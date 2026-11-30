@@ -421,6 +421,7 @@ export type PageViewOptions = {
 	scrollWheel: Input<boolean>?,
 	indicators: boolean?,
 	indicatorPlacement: ("footer" | "overlay")?,
+	indicatorInset: boolean?,
 	summary: boolean?,
 	controls: boolean?,
 }

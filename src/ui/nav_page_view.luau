@@ -27,7 +27,13 @@ return function(
 				or spec.indicatorPlacement == "overlay",
 			"PageView.indicatorPlacement must be footer or overlay"
 		)
+		assert(
+			spec.indicatorInset == nil or type(spec.indicatorInset) == "boolean",
+			"PageView.indicatorInset must be a boolean"
+		)
 		local overlayIndicators = spec.indicatorPlacement == "overlay"
+		local reservesStrip = overlayIndicators and spec.indicators ~= false and spec.indicatorInset ~= false
+		local strip = Compose.cell(0)
 		local byId = checkedSelection(spec.selection, spec.pages, "PageView")
 		local indexById: { [string]: number } = {}
 		for index, page in spec.pages do
@@ -37,6 +43,8 @@ return function(
 			+ (if spec.indicators ~= false and not overlayIndicators then 48 else 0)
 			+ (if spec.controls ~= false then 48 else 0)
 		local pageNodes: { [string]: Frame } = {}
+		local bodies: { [string]: Instance } = {}
+		local rooms: { [string]: Frame } = {}
 		local reduced = reducedMotion(ctx)
 		local hugs = spec.AutomaticSize == E.AutomaticSize.Y or spec.AutomaticSize == E.AutomaticSize.XY
 		local tallest = Compose.cell(0)
@@ -47,13 +55,25 @@ return function(
 			if hugs and body:IsA("GuiObject") then
 				table.insert(heights, ctx.observe.AbsoluteSize(body))
 			end
+			local room = if reservesStrip
+				then Host.Frame "IndicatorInset" {
+					BackgroundTransparency = 1,
+					ClipsDescendants = true,
+					Size = function(use: ComposeTypes.Use): UDim2
+						return D2.new(1, 0, 1, -use(strip))
+					end,
+					body,
+				}
+				else nil
 			local node = Host.Frame(page.id)({
 				BackgroundTransparency = 1,
 				Size = D2.fromScale(1, 1),
 				LayoutOrder = index,
-				body,
+				room or body,
 			})
 			pageNodes[page.id] = node
+			bodies[page.id] = body
+			rooms[page.id] = room or node
 		end
 		local width = Compose.cell(1)
 		local effectiveInput = ctx.effectiveInput()
@@ -395,6 +415,12 @@ return function(
 			assert(row:FindFirstChildWhichIsA("UIListLayout")).Padding = ctx.types.UDim.new(0, 0)
 			if overlayIndicators then
 				indicatorRow = row
+				if reservesStrip then
+					local rowSize, rowUnit = ctx.observe.AbsoluteSize(row), ctx.layoutUnit(row)
+					Compose.watch(function(use: ComposeTypes.Use)
+						strip:set(math.ceil(use(rowSize).Y / math.max(use(rowUnit), 0.001) - 1e-3))
+					end)
+				end
 			else
 				table.insert(footer, row)
 			end
@@ -448,6 +474,7 @@ return function(
 			"selection",
 			"indicators",
 			"indicatorPlacement",
+			"indicatorInset",
 			"summary",
 			"controls",
 			"autoAdvanceSeconds",
@@ -460,7 +487,40 @@ return function(
 				for _, height in heights do
 					most = math.max(most, use(height).Y)
 				end
-				tallest:set(math.ceil(most / use(unit) - 1e-3))
+				tallest:set(math.ceil(most / use(unit) - 1e-3) + use(strip))
+			end)
+		end
+		local cutWarned: { [string]: boolean } = {}
+		for _, page in spec.pages do
+			local id, body = page.id, bodies[page.id]
+			if not body:IsA("GuiObject") or body:IsA("ScrollingFrame") then
+				continue
+			end
+			local roomSize, bodySize = ctx.observe.AbsoluteSize(rooms[id]), ctx.observe.AbsoluteSize(body)
+			local layout = body:FindFirstChildWhichIsA("UIGridStyleLayout")
+			local content = if layout then ctx.observe.AbsoluteContentSize(layout) else nil
+			local key = `cut:{id}`
+			Compose.watch(function(use: ComposeTypes.Use)
+				local scale = math.max(use(unit), 0.001)
+				local area = use(roomSize).Y
+				local needed = use(bodySize).Y
+				if content then
+					local padding = body:FindFirstChildWhichIsA("UIPadding")
+					local inset = if padding then padding.PaddingTop.Offset + padding.PaddingBottom.Offset else 0
+					needed = math.max(needed, use(content).Y + inset * scale)
+				end
+				if cutWarned[id] or area <= 0 or needed <= area + 1 then
+					later.cancel(key)
+					return
+				end
+				later.replace(key, 1, function()
+					cutWarned[id] = true
+					warn(
+						`Facet PageView '{root.Name}': page '{id}' needs {math.ceil(needed / scale)} of height but has {math.floor(
+							area / scale
+						)}, so its lower part is cut off. Give the PageView more height, set AutomaticSize = Y, or shorten the page`
+					)
+				end)
 			end)
 		end
 		return root

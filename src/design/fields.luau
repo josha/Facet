@@ -1750,6 +1750,7 @@ local derived: Types.Derived = {
 				ZIndex = { type = "number" },
 				autoAdvanceSeconds = { type = "number" },
 				controls = { type = "boolean" },
+				indicatorInset = { type = "boolean" },
 				indicatorPlacement = { type = "choice", options = { "footer", "overlay" } },
 				indicators = { type = "boolean" },
 				pages = { type = "value" },

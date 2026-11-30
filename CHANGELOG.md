@@ -8,6 +8,15 @@ Compose and Verify are development dependencies locked in `pkg.lock.luau`.
 Verify is no longer vendored and tests reach it through the `@verify` alias.
 Compose moves to `fe52814`, whose shipped source matches `2694de7`.
 
+PageView overlay dots no longer cover page content. With
+`indicatorPlacement = "overlay"`, page content stays in a clipped area that
+ends above the dot row, and a PageView with `AutomaticSize = Y` adds the row
+height to its tallest page. `indicatorInset = false` keeps the earlier full-bleed behavior.
+A page whose content is taller than its room prints one warning, and the
+audit reports text under a dot as `page-indicator-overlap`. Before, the dots
+sat on the last row of a full page, and a page that did not fit was cut off
+without a message.
+
 A theme can set the margin of a centered Sheet. `controls.sheet.edgeMargin`
 is the margin from each edge of the safe area, and
 `controls.sheet.shortEdgeMargin` is the margin above and below when the safe

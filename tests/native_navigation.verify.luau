@@ -547,6 +547,112 @@ return function(verifyHarness: Verify.Harness)
 			expect(chosen:peek()):toBe("two")
 			world.stop()
 		end)
+		it("overlay indicators reserve their row at the bottom of each page", function()
+			local chosen = Compose.cell("one")
+			local function build(reserve: boolean?): any
+				return setup(function(UI: FacetControls)
+					return UI.PageView {
+						selection = chosen,
+						pages = {
+							{ id = "one", content = UI.Text { text = "One" } },
+							{ id = "two", content = UI.Text { text = "Two" } },
+						},
+						indicatorPlacement = "overlay",
+						indicatorInset = reserve,
+						controls = false,
+						summary = false,
+					}
+				end)
+			end
+			local world = build(nil)
+			local V2 = world.engine.types.Vector2
+			world.engine.environment.poke(find(world.screen, "Indicators"), "AbsoluteSize", V2.new(48, 44))
+			world.settle()
+			local pages = find(world.screen, "Pages")
+			for _, id in { "one", "two" } do
+				local room = find(pages, id):FindFirstChild("IndicatorInset", true)
+				expect(room.Size.Y.Scale):toBe(1)
+				expect(room.Size.Y.Offset):toBe(-44)
+				expect(room.ClipsDescendants):toBe(true)
+			end
+			world.stop()
+			local flat = build(false)
+			flat.engine.environment.poke(find(flat.screen, "Indicators"), "AbsoluteSize", V2.new(48, 44))
+			flat.settle()
+			expect(find(find(flat.screen, "Pages"), "IndicatorInset")):toBe(nil)
+			flat.stop()
+		end)
+		it("a hugging PageView adds the overlay indicator row to its tallest page", function()
+			local chosen = Compose.cell("one")
+			local world = setup(function(UI: FacetControls, _host: RobloxHost, engine: engines.Engine)
+				return UI.PageView {
+					selection = chosen,
+					AutomaticSize = engine.types.Enum.AutomaticSize.Y,
+					pages = {
+						{ id = "one", content = UI.Text "Short" { text = "One" } },
+						{ id = "two", content = UI.Text "Tall" { text = "Two" } },
+					},
+					indicatorPlacement = "overlay",
+					controls = false,
+					summary = false,
+				}
+			end)
+			local V2 = world.engine.types.Vector2
+			world.engine.environment.poke(find(world.screen, "Short"), "AbsoluteSize", V2.new(320, 60))
+			world.engine.environment.poke(find(world.screen, "Tall"), "AbsoluteSize", V2.new(320, 120))
+			world.engine.environment.poke(find(world.screen, "Indicators"), "AbsoluteSize", V2.new(48, 44))
+			world.settle()
+			local pages, dots = find(world.screen, "Pages"), find(world.screen, "Indicators")
+			expect(pages.Size.Y.Offset):toBe(164)
+			expect(dots.Position.Y.Offset):toBe(164)
+			world.stop()
+		end)
+		it("warns once when a page is taller than the space the PageView gives it", function()
+			local env = (getfenv(require("../src/ui/nav_page_view"))) :: { [string]: unknown }
+			local warnings: { string } = {}
+			env.warn = function(message: string)
+				table.insert(warnings, message)
+			end
+			local ok, failure = pcall(function()
+				local chosen = Compose.cell("quests")
+				local world = setup(function(UI: FacetControls)
+					return UI.PageView "Rewards" {
+						selection = chosen,
+						pages = {
+							{ id = "quests", content = UI.Text "Quests" { text = "Win a game" } },
+							{ id = "shop", content = UI.Text "Shop" { text = "Shop" } },
+						},
+						indicatorPlacement = "overlay",
+						controls = false,
+						summary = false,
+					}
+				end)
+				local V2 = world.engine.types.Vector2
+				world.engine.environment.poke(find(world.screen, "Indicators"), "AbsoluteSize", V2.new(48, 44))
+				for _, body in { "Quests", "Shop" } do
+					world.engine.environment.poke(find(world.screen, body).Parent, "AbsoluteSize", V2.new(320, 116))
+				end
+				world.engine.environment.poke(find(world.screen, "Quests"), "AbsoluteSize", V2.new(320, 110))
+				world.engine.environment.poke(find(world.screen, "Shop"), "AbsoluteSize", V2.new(320, 40))
+				play(world.engine, 2)
+				expect(#warnings):toBe(0)
+				world.engine.environment.poke(find(world.screen, "Quests"), "AbsoluteSize", V2.new(320, 150))
+				play(world.engine, 2)
+				expect(#warnings):toBe(1)
+				expect(string.find(warnings[1], "PageView 'Rewards': page 'quests' needs 150", 1, true) ~= nil):toBe(
+					true
+				)
+				expect(string.find(warnings[1], "has 116", 1, true) ~= nil):toBe(true)
+				world.engine.environment.poke(find(world.screen, "Quests"), "AbsoluteSize", V2.new(320, 155))
+				play(world.engine, 2)
+				expect(#warnings):toBe(1)
+				world.stop()
+			end)
+			env.warn = nil
+			if not ok then
+				error(failure, 0)
+			end
+		end)
 		it("keyboard paging keeps focus on pages without an interactive child", function()
 			local chosen = Compose.cell("one")
 			local world = setup(function(UI: FacetControls)
