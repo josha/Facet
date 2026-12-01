@@ -8,6 +8,15 @@ Compose and Verify are development dependencies locked in `pkg.lock.luau`.
 Verify is no longer vendored and tests reach it through the `@verify` alias.
 Compose moves to `fe52814`, whose shipped source matches `2694de7`.
 
+Top bar regions now line up with the Roblox buttons on phones where Roblox
+draws its top bar smaller. The Composition strip scales by
+`TopbarInset.Height / 58`. Before, it assumed 44-pixel buttons in a 58-pixel
+band, so on an iPhone in portrait the regions sat about 4 points high and
+looked larger than the Roblox buttons. On a console, the 87-pixel band and
+the ten-foot controls now meet: top bar regions stay in the strip, where
+before every 66-pixel control was too tall for it and moved to the `top`
+zone. With a 58-pixel band and no ten-foot scale nothing changes.
+
 PageView overlay dots no longer cover page content. With
 `indicatorPlacement = "overlay"`, page content stays in a clipped area that
 ends above the dot row, and a PageView with `AutomaticSize = Y` adds the row
