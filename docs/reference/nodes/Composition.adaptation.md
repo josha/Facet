@@ -30,6 +30,9 @@ Top-bar strip layout, fallback and overlays.
 - The strip row aligns with the Roblox buttons. It is 44 pixels high and sits
   2 pixels above the bottom of the band. Regions centre on the Roblox buttons.
   A region taller than 44 pixels does not fit the strip.
+  Roblox draws its top bar smaller on some phones. The strip then scales by
+  `TopbarInset.Height / 58`, with a UIScale on the `Topbar` Frame, so the
+  regions keep the size and centre of the Roblox buttons.
   The leading row starts one `gap` after the Roblox buttons.
   The strip's far end keeps the composition's own edge `padding`, or one `gap` when
   the padding is smaller, so trailing regions line up with the zones below.
