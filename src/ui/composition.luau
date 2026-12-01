@@ -70,6 +70,7 @@ local function regionsKey(list: { resolver.Declared }): string
 end
 
 local EXPAND_EDGE: { Overlay.Edge } = { "trailing", "bottom", "leading" }
+local ENGINE_BAND = 58
 local ENGINE_BUTTON = 44
 local ENGINE_MARGIN = 2
 local SETTLE_PASSES = 30
@@ -997,6 +998,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		local topbarBand = if #stripRegions > 0 and ctx.config.guiService
 			then ctx.observe.TopbarInset(ctx.config.guiService)
 			else nil
+		local function stripScale(use: ComposeTypes.Use): number
+			local rect: Rect? = if topbarBand then use(topbarBand) else nil
+			return if rect and rect.Height > 0 then rect.Height / ENGINE_BAND else 1
+		end
 		if #stripRegions > 0 then
 			local screen = Compose.cell<<ScreenGui?>>(nil)
 			local holder = Compose.cell<<Instance?>>(nil)
@@ -1084,11 +1089,15 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				Visible = trailsAny,
 			})
 			local topbarZone = row("Topbar", E.HorizontalAlignment.Left, {
-				Size = D2.fromScale(1, 1),
+				Size = function(use: ComposeTypes.Use): UDim2
+					local scale = stripScale(use)
+					return D2.fromScale(1 / scale, 1 / scale)
+				end,
+				Host.UIScale { Scale = stripScale },
 				Host.UIPadding {
 					PaddingTop = function(use: ComposeTypes.Use): UDim
 						local rect: Rect? = if band then use(band) else nil
-						local tall = if rect then rect.Height else 0
+						local tall = if rect then rect.Height / stripScale(use) else 0
 						return D.new(0, math.max(0, tall - ENGINE_BUTTON - ENGINE_MARGIN))
 					end,
 					PaddingBottom = D.new(0, ENGINE_MARGIN),
@@ -1096,7 +1105,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 						return D.new(0, kit.spacing(gap, use))
 					end,
 					PaddingRight = function(use: ComposeTypes.Use): UDim
-						return D.new(0, stripEnd(use))
+						return D.new(0, stripEnd(use) / stripScale(use))
 					end,
 				},
 				leadingRow,
@@ -1574,10 +1583,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				local inset = use(topbarBand)
 				strip = V2.new(inset.Width, inset.Height) / use(stripUnit)
 			end
+			local scale = stripScale(use)
 			local band: resolver.Strip? = if strip
 				then {
-					x = strip.X - kit.spacing(gap, use) - stripEnd(use),
-					y = math.min(strip.Y - ENGINE_MARGIN, ENGINE_BUTTON),
+					x = (strip.X - stripEnd(use)) / scale - kit.spacing(gap, use),
+					y = math.min(strip.Y / scale - ENGINE_MARGIN, ENGINE_BUTTON),
 					lanes = stripLanes,
 				}
 				else nil

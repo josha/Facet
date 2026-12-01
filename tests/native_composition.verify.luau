@@ -822,6 +822,33 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("scales the top bar strip with a Roblox top bar shorter than 58", {
+			id = "native_composition::Composition::scales the top bar strip with a Roblox top bar shorter than 58",
+			run = function()
+				local root: any, engine, forms, gui, stop = mount(nil, true)
+				local T = engine.types
+				local region = root:FindFirstChild("Strip", true)
+				engine.environment.poke(gui, "TopbarInset", T.Rect.new(143.5, 0, 389, 50.75))
+				expect(region.Parent.Name):toBe("Middle")
+				local strip = region:FindFirstAncestorWhichIsA("ScreenGui")
+				local topbar = strip:FindFirstChild("Topbar")
+				expect(topbar:FindFirstChildWhichIsA("UIScale").Scale):toBe(0.875)
+				expect(topbar.Size):toBe(T.UDim2.fromScale(1 / 0.875, 1 / 0.875))
+				local row = topbar:FindFirstChildWhichIsA("UIPadding")
+				expect(row.PaddingTop):toBe(T.UDim.new(0, 12))
+				expect(row.PaddingBottom):toBe(T.UDim.new(0, 2))
+				expect(row.PaddingLeft):toBe(T.UDim.new(0, 8))
+				expect(row.PaddingRight):toBe(T.UDim.new(0, 8 / 0.875))
+				sized(engine, strip, 245.5, 50.75)
+				sized(engine, root:FindFirstChild("Zones"), 390, 700)
+				expect(forms.peek().Strip):toBe(1)
+				engine.environment.poke(gui, "TopbarInset", T.Rect.new(164, 0, 844, 58))
+				expect(topbar:FindFirstChildWhichIsA("UIScale").Scale):toBe(1)
+				expect(topbar.Size):toBe(T.UDim2.fromScale(1, 1))
+				stop()
+			end,
+		})
+
 		it("lands its top bar regions in the top zone when the strip cannot hold their smallest forms", {
 			id = "native_composition::Composition::lands its top bar regions in the top zone when the strip cannot hold their smallest forms",
 			run = function()
