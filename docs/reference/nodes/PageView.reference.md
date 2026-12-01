@@ -34,8 +34,14 @@ name is `Page n of m`. `indicators = false` hides them.
 Use `indicatorPlacement = "overlay"` to place the dots inside the lower edge
 of the page. The default is `"footer"`. Overlay dots use compact inline targets,
 24 pixels wide and at least 44 pixels high with the default theme. Each target
-remains separate. They do not reserve a row below the page. Leave space in page
-content for them.
+remains separate. Page content stays in an area that ends above the dots,
+and the area clips. With `AutomaticSize = Y` the PageView adds the dot height
+to its tallest page. `indicatorInset = false` lets content run under
+the dots, for a full-bleed picture. Then keep text out of the page bottom.
+
+A page taller than its room is cut off, and PageView prints one warning for
+that page. Give the PageView more height, use `AutomaticSize = Y`, or shorten
+the page. The audit reports text under a dot as `page-indicator-overlap`.
 
 While the selection is on a control in a page, Left and Right (and the D-pad
 Left and Right) page back and forward. The selection then moves into the new

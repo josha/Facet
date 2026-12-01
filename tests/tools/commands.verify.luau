@@ -289,6 +289,63 @@ return function(harness: Verify.Harness)
 		zone("Bottom", 40, 548, 300, 40)
 		t:expect(covered()):toBe(1)
 	end)
+	it("audit reports text that PageView dots cover", function(_own, t)
+		local Look = require("../../tools/facet/lib/look")
+		local Audit = require("@verify/src/roblox/ui-audit")
+		local dump = Look.decode(Look.sample(false))
+		local template = dump.elements[1]
+		local function add(path: string, rect: Audit.Rect, content: string?, width: number?): Audit.Element
+			local element = table.clone(template)
+			element.path = path
+			element.rect = rect
+			element.visible = true
+			element.clip = nil
+			element.scrollClip = nil
+			element.opacity = nil
+			element.text = if content
+				then {
+					content = content,
+					size = 18,
+					bounds = { width = width or 0, height = 22 },
+					xAlignment = "Left",
+					yAlignment = "Center",
+					scaled = false,
+					wrapped = false,
+					bold = false,
+					color = { r = 1, g = 1, b = 1 },
+					transparency = 0,
+				}
+				else nil
+			table.insert(dump.elements, element)
+			return element
+		end
+		local function covered(): number
+			local count = 0
+			for _, finding in Look.audit(dump, "desktop").violations do
+				if finding.rule == "page-indicator-overlap" then
+					count += 1
+				end
+			end
+			return count
+		end
+		local dot = add("PlayerGui.Quest.Weekly.Indicators.quests.Dot", { x = 376, y = 284, width = 8, height = 8 })
+		local row = add(
+			"PlayerGui.Quest.Weekly.Pages.quests.List.Long",
+			{ x = 90, y = 276, width = 400, height = 24 },
+			"Play a word with 6+ letters",
+			356
+		)
+		t:expect(#Look.pageIndicatorProblems(dump)):toBe(1)
+		t:expect(covered()):toBe(1)
+		row.clip = { x = 0, y = 0, width = 800, height = 270 }
+		t:expect(covered()):toBe(0)
+		row.clip = nil
+		assert(row.text).bounds.width = 200
+		t:expect(covered()):toBe(0)
+		assert(row.text).bounds.width = 356
+		dot.visible = false
+		t:expect(covered()):toBe(0)
+	end)
 	it("static output groups by rule message and hint and bounds locations", function(_own, t)
 		local findings: { Static.Finding } = {}
 		for index = 1, 8 do

@@ -39,6 +39,88 @@ export type Line = { text: string, y: number, x: number }
 
 local Look = {}
 
+local function overlap(left: Audit.Rect, right: Audit.Rect): Audit.Rect?
+	local x = math.max(left.x, right.x)
+	local y = math.max(left.y, right.y)
+	local width = math.min(left.x + left.width, right.x + right.width) - x
+	local height = math.min(left.y + left.height, right.y + right.height) - y
+	if width <= 1 or height <= 1 then
+		return nil
+	end
+	return { x = x, y = y, width = width, height = height }
+end
+
+local function shown(element: Audit.Element): Audit.Rect?
+	local rect: Audit.Rect? = element.rect
+	for _, bound in { element.clip, element.scrollClip } do
+		if rect and bound then
+			rect = overlap(rect, bound)
+		end
+	end
+	return rect
+end
+
+local function ink(element: Audit.Element): Audit.Rect?
+	local text = element.text
+	if
+		text == nil
+		or string.match(text.content, "%S") == nil
+		or text.transparency >= 1
+		or (element.opacity or 1) <= 0
+	then
+		return nil
+	end
+	local box, width, height = element.rect, text.bounds.width, text.bounds.height
+	local x = if text.xAlignment == "Left"
+		then box.x
+		elseif text.xAlignment == "Right" then box.x + box.width - width
+		else box.x + (box.width - width) / 2
+	local y = if text.yAlignment == "Top"
+		then box.y
+		elseif text.yAlignment == "Bottom" then box.y + box.height - height
+		else box.y + (box.height - height) / 2
+	local visible = shown(element)
+	return if visible then overlap({ x = x, y = y, width = width, height = height }, visible) else nil
+end
+
+function Look.pageIndicatorProblems(dump: Audit.Dump): { Audit.Violation }
+	local dots: { { path: string, rect: Audit.Rect } } = {}
+	for _, element in dump.elements do
+		local rect = if element.visible and string.match(element.path, "%.Indicators%.[^%.]+%.Dot$")
+			then shown(element)
+			else nil
+		if rect then
+			table.insert(dots, { path = element.path, rect = rect })
+		end
+	end
+	local problems: { Audit.Violation } = {}
+	if #dots == 0 then
+		return problems
+	end
+	for _, element in dump.elements do
+		if not element.visible or string.find(element.path, ".Indicators.", 1, true) then
+			continue
+		end
+		local text = ink(element)
+		if text == nil then
+			continue
+		end
+		for _, dot in dots do
+			if overlap(text, dot.rect) then
+				local problem: Audit.Violation = {
+					rule = "page-indicator-overlap",
+					severity = "high",
+					path = element.path,
+					detail = "a page indicator covers the text: " .. dot.path,
+				}
+				table.insert(problems, problem)
+				break
+			end
+		end
+	end
+	return problems
+end
+
 function Look.presentationProblems(dump: Audit.Dump): { Audit.Violation }
 	local problems: { Audit.Violation } = {}
 	for _, element in dump.elements do
@@ -443,6 +525,15 @@ function Look.audit(dump: Audit.Dump, device: string): Audit.Report
 	if #problems > 0 then
 		local penalty = #problems * report.options.weights.high
 		report.rules["modal-presentation"] = { count = #problems, severity = "high", penalty = penalty }
+		report.score = math.max(0, report.score - penalty)
+	end
+	local underDots = Look.pageIndicatorProblems(dump)
+	for _, problem in underDots do
+		table.insert(report.violations, problem)
+	end
+	if #underDots > 0 then
+		local penalty = #underDots * report.options.weights.high
+		report.rules["page-indicator-overlap"] = { count = #underDots, severity = "high", penalty = penalty }
 		report.score = math.max(0, report.score - penalty)
 	end
 	local zones: { HudView.Element } = {}
