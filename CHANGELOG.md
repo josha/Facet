@@ -12,7 +12,10 @@ Top bar regions now line up with the Roblox buttons on phones where Roblox
 draws its top bar smaller. The Composition strip scales by
 `TopbarInset.Height / 58`. Before, it assumed 44-pixel buttons in a 58-pixel
 band, so on an iPhone in portrait the regions sat about 4 points high and
-looked larger than the Roblox buttons. With a 58-pixel band nothing changes.
+looked larger than the Roblox buttons. On a console, the 87-pixel band and
+the ten-foot controls now meet: top bar regions stay in the strip, where
+before every 66-pixel control was too tall for it and moved to the `top`
+zone. With a 58-pixel band and no ten-foot scale nothing changes.
 
 PageView overlay dots no longer cover page content. With
 `indicatorPlacement = "overlay"`, page content stays in a clipped area that

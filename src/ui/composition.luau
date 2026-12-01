@@ -998,9 +998,12 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		local topbarBand = if #stripRegions > 0 and ctx.config.guiService
 			then ctx.observe.TopbarInset(ctx.config.guiService)
 			else nil
-		local function stripScale(use: ComposeTypes.Use): number
+		local function barScale(use: ComposeTypes.Use): number
 			local rect: Rect? = if topbarBand then use(topbarBand) else nil
 			return if rect and rect.Height > 0 then rect.Height / ENGINE_BAND else 1
+		end
+		local function stripScale(use: ComposeTypes.Use): number
+			return barScale(use) / kit.lengthScale(use)
 		end
 		if #stripRegions > 0 then
 			local screen = Compose.cell<<ScreenGui?>>(nil)
@@ -1098,9 +1101,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					PaddingTop = function(use: ComposeTypes.Use): UDim
 						local rect: Rect? = if band then use(band) else nil
 						local tall = if rect then rect.Height / stripScale(use) else 0
-						return D.new(0, math.max(0, tall - ENGINE_BUTTON - ENGINE_MARGIN))
+						return D.new(0, math.max(0, tall - (ENGINE_BUTTON + ENGINE_MARGIN) * kit.lengthScale(use)))
 					end,
-					PaddingBottom = D.new(0, ENGINE_MARGIN),
+					PaddingBottom = function(use: ComposeTypes.Use): UDim
+						return D.new(0, ENGINE_MARGIN * kit.lengthScale(use))
+					end,
 					PaddingLeft = function(use: ComposeTypes.Use): UDim
 						return D.new(0, kit.spacing(gap, use))
 					end,
@@ -1583,11 +1588,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				local inset = use(topbarBand)
 				strip = V2.new(inset.Width, inset.Height) / use(stripUnit)
 			end
-			local scale = stripScale(use)
+			local scale, length = stripScale(use), kit.lengthScale(use)
 			local band: resolver.Strip? = if strip
 				then {
 					x = (strip.X - stripEnd(use)) / scale - kit.spacing(gap, use),
-					y = math.min(strip.Y / scale - ENGINE_MARGIN, ENGINE_BUTTON),
+					y = math.min(strip.Y / scale - ENGINE_MARGIN * length, ENGINE_BUTTON * length),
 					lanes = stripLanes,
 				}
 				else nil
