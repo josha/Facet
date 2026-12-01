@@ -3323,6 +3323,15 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				name = "overlay indicators",
 				props = properties { indicatorPlacement = "overlay", summary = false, controls = false },
 			},
+			{
+				name = "overlay indicators over full-bleed content",
+				props = properties {
+					indicatorPlacement = "overlay",
+					indicatorInset = false,
+					summary = false,
+					controls = false,
+				},
+			},
 		},
 	},
 	StepIndicator = {
