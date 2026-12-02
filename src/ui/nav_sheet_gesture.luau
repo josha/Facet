@@ -267,15 +267,22 @@ return function(
 			end
 			return heightOf(selected(use), use)
 		end
-		local shownHeight = heightOf(selected())
+		local lastDetent = selected()
+		local lastGoal = heightOf(lastDetent)
+		local shownHeight = lastGoal
 		Compose.watch(function(use: ComposeTypes.Use)
 			local drag = use(dragHeight)
-			local goal = heightOf(selected(use), use)
+			local current = selected(use)
+			local goal = heightOf(current, use)
+			local grew = current.hug and current == lastDetent and goal > lastGoal
+			lastDetent, lastGoal = current, goal
 			if drag then
 				shownHeight = drag
 				return
 			end
-			if use(ready) and settleTo.value:peek() == nil and math.abs(goal - shownHeight) > 0.5 then
+			if grew then
+				halt()
+			elseif use(ready) and settleTo.value:peek() == nil and math.abs(goal - shownHeight) > 0.5 then
 				launch(shownHeight, 0)
 			end
 			shownHeight = goal

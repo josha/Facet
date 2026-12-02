@@ -1325,6 +1325,26 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		verifyHarness:case("keeps a growing hug detent above the bottom edge", {
+			id = "native_sheet_parts::hug-growth",
+			run = function()
+				local room = Vector2.new(390, 786)
+				local w = mount({ detents = { "hug" } }, { detent = "hug", room = room }, { size = room })
+				local panel = w.find("SheetPanel")
+				content(w, 370)
+				w.advance(2, 120)
+				local before = panel.Size.Y.Offset
+				content(w, 460)
+				local standing = panel.Size.Y.Offset
+				local bottom = room.Y + panel.Position.Y.Offset
+				local painted = standing - panel.Position.Y.Offset
+				Verify.expect(standing >= before + 90):toBe(true)
+				Verify.expect(painted >= standing):toBe(true)
+				Verify.expect(bottom <= room.Y):toBe(true)
+				w.stop()
+			end,
+		})
+
 		verifyHarness:case("hug measures the content, not the scroll canvas that fills the window", {
 			id = "native_sheet_parts::native Sheet: parts::hug measures the content, not the scroll canvas that fills the window",
 			run = function()
