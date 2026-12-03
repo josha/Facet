@@ -105,10 +105,7 @@ local function resolve(
 			for _, key in { 4 + row, 12 + row } do
 				for _, index in members[key] or ({} :: { number }) do
 					local region, form = regions[index], forms[index]
-					local lands = strip ~= nil
-						and region.zone == "topbar"
-						and not landed[index]
-						and not returned[index]
+					local lands = strip ~= nil and region.zone == "topbar" and not landed[index] and not returned[index]
 					if form > 0 and (form < #region.sizes or region.mayDrop or lands) then
 						return lane, 0, side, lone
 					end
