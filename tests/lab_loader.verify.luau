@@ -161,7 +161,7 @@ return function(harness: Verify.Harness)
 		Verify.expect(#lab.report().missing):toBe(0)
 		local refusals: { [string]: string } = {}
 		for _, id in pages do
-			Verify.expect(lab.open(id).ok):toBe(true)
+			assert(lab.open(id).ok, `Page_{id} did not open: {lab.report().errors.page or "no page error"}`)
 			assert(
 				target:FindFirstChild("Page_" .. id, true) ~= nil,
 				`Page_{id} did not mount: {lab.report().errors.page or "no page error"}`
@@ -191,8 +191,11 @@ return function(harness: Verify.Harness)
 			end
 		end
 		local failures: { string } = {}
-		Verify.expect(lab.open("Button").ok):toBe(true)
-		Verify.expect(lab.configure("+reactive width (tap to change)").ok):toBe(true)
+		assert(lab.open("Button").ok, `lab.open('Button') failed: {lab.report().errors.page or "no page error"}`)
+		assert(
+			lab.configure("+reactive width (tap to change)").ok,
+			`lab.configure('+reactive width (tap to change)') failed: {lab.report().errors.page or "no page error"}`
+		)
 		local page = assert(target:FindFirstChild("Page_Button", true))
 		local playground = assert(page:FindFirstChild("Playground"))
 		local live = assert(playground:FindFirstChild("Live"))
@@ -201,7 +204,10 @@ return function(harness: Verify.Harness)
 			activate(button)
 			Verify.expect(lab.report().values.plainWidth):toBe(expected)
 		end
-		Verify.expect(lab.open("Composition").ok):toBe(true)
+		assert(
+			lab.open("Composition").ok,
+			`lab.open('Composition') failed: {lab.report().errors.page or "no page error"}`
+		)
 		local composition = assert(target:FindFirstChild("Page_Composition", true))
 		local stripPlayground = assert(composition:FindFirstChild("Playground"))
 		local strip = assert(stripPlayground:FindFirstChild("StripSettingsButton", true))
@@ -209,7 +215,7 @@ return function(harness: Verify.Harness)
 		Verify.expect(lab.report().values.stripSettingsOpen):toBe("true")
 		activate(strip)
 		Verify.expect(lab.report().values.stripSettingsOpen):toBe("false")
-		Verify.expect(lab.open("Minimap").ok):toBe(true)
+		assert(lab.open("Minimap").ok, `lab.open('Minimap') failed: {lab.report().errors.page or "no page error"}`)
 		local mapPage = assert(target:FindFirstChild("Page_Minimap", true))
 		local mapDemo = assert(mapPage:FindFirstChild("MinimapDemo", true))
 		local function pressMap(name: string)
@@ -253,7 +259,10 @@ return function(harness: Verify.Harness)
 		end
 		assert(mapDemo:FindFirstChild("FullMap", true) == nil, "closed map was not released after shrinking")
 		motion:set("none")
-		Verify.expect(lab.configure("radar=true").ok):toBe(true)
+		assert(
+			lab.configure("radar=true").ok,
+			`lab.configure('radar=true') failed: {lab.report().errors.page or "no page error"}`
+		)
 		mapDemo = assert(mapPage:FindFirstChild("MinimapDemo", true))
 		pressMap("OpenMap")
 		pressMap("RadarRange")
@@ -263,7 +272,10 @@ return function(harness: Verify.Harness)
 		Verify.expect(lab.report().values.mapRange):toBe("80")
 		Verify.expect(lab.report().values.mapHeadingUp):toBe("true")
 		pressMap("CloseMap")
-		Verify.expect(lab.configure("expandable=false").ok):toBe(true)
+		assert(
+			lab.configure("expandable=false").ok,
+			`lab.configure('expandable=false') failed: {lab.report().errors.page or "no page error"}`
+		)
 		mapDemo = assert(mapPage:FindFirstChild("MinimapDemo", true))
 		assert(mapDemo:FindFirstChild("OpenMapSurface", true) == nil, "passive minimap has surface opener")
 		assert(mapDemo:FindFirstChild("OpenMap", true) == nil, "passive minimap has open button")
