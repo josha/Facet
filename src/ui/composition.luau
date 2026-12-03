@@ -52,7 +52,7 @@ local function regionsKey(list: { resolver.Declared }): string
 	for _, entry in list do
 		table.insert(
 			parts,
-			`{entry.zone}:{entry.rank}:{entry.mayDrop}:{entry.leading == true}:{entry.trailing == true}`
+			`{entry.zone}:{entry.rank}:{entry.mayDrop}:{entry.leading == true}:{entry.trailing == true}:{entry.collapses == true}`
 		)
 		for _, size in entry.sizes do
 			table.insert(parts, `{size.x}x{size.y}`)
@@ -1133,6 +1133,41 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					end,
 				})
 			end
+			local function holdsLanded(landing: Frame?, lane: (Declared) -> boolean)
+				if landing == nil then
+					return
+				end
+				runtime.decorate(landing, {
+					Visible = function(use: ComposeTypes.Use): boolean
+						local rides, down = riding(use), use(landed)
+						for _, region in stripRegions do
+							local entry = declared[region]
+							local order = assert(table.find(regions, region))
+							local shown = entry.sizes[use(entry.form)]
+							local size = if shown then use(shown) else V2.zero
+							if
+								lane(entry)
+								and (not rides or down[order])
+								and use(regionPresence[region])
+								and size.X > 0
+								and size.Y > 0
+							then
+								return true
+							end
+						end
+						return false
+					end,
+				})
+			end
+			holdsLanded(landedTrailing, function(entry: Declared): boolean
+				return entry.trailing
+			end)
+			holdsLanded(landedLeading, function(entry: Declared): boolean
+				return entry.leading
+			end)
+			holdsLanded(landedZone, function(entry: Declared): boolean
+				return not entry.trailing and not entry.leading
+			end)
 			local created = Host.ScreenGui "CompositionTopbar" {
 				ResetOnSpawn = false,
 				ZIndexBehavior = E.ZIndexBehavior.Sibling,
@@ -1581,6 +1616,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					hangs = if hanging and read(entry.authored, use) ~= false then hangs else nil,
 					leading = entry.leading,
 					trailing = entry.trailing,
+					collapses = entry.mayDrop and entry.reveals,
 				}
 			end
 			local strip = if stripSize and rides then use(stripSize) else nil
