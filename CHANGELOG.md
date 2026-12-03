@@ -8,6 +8,28 @@ Compose and Verify are development dependencies locked in `pkg.lock.luau`.
 Verify is no longer vendored and tests reach it through the `@verify` alias.
 Compose moves to `fe52814`, whose shipped source matches `2694de7`.
 
+A top bar region that can drop now moves below the strip whole before it
+becomes its badge. Before, a `mayDrop` region in a strip without room became
+a 28-pixel "…" badge at once, so menu buttons disappeared on a 402-pixel phone
+that had room for them under the strip, while a narrower phone showed them.
+The badge now appears only when the region does not fit below the strip
+either, and it stays in the strip.
+
+Corner zones no longer start one gap low when the Composition has a leading
+or trailing top bar region. The empty landing frame of that region took a
+row in the `topLeft` or `topRight` zone, so the zone content sat one gap
+lower than the layout assumed, and a `left` or `right` region below it
+touched it. The landing frame is now hidden until a region lands in it.
+Corner content in such a HUD moves up by one gap.
+
+An option name that another control uses for the same thing is now repaired
+or named. `title` or `text` where a control takes `label`, and `tone` or
+`severity` where it takes `status` (and the reverse cases), give
+`unknown option 'title'. Did you mean 'label'?` in a strict build. In a live
+client Facet uses the value as that option and reports the name, so the
+control shows its content. Before, `UI.Badge { title = ... }` failed with
+"Badge requires meaningful text" and showed a red placeholder in Play.
+
 Top bar regions now line up with the Roblox buttons on phones where Roblox
 draws its top bar smaller. The Composition strip scales by
 `TopbarInset.Height / 58`. Before, it assumed 44-pixel buttons in a 58-pixel

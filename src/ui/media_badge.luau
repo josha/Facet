@@ -73,10 +73,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 		local size: Types.Input<UDim2> = if dynamic(ctx.config.theme) or dynamic(spec.controlSize)
 			then height
 			else height()
-		assert(
-			named or type(spec.label) == "function" or Compose.isValue(spec.label) or caption() ~= "",
-			"Facet Badge requires meaningful text or a named icon"
-		)
 		local native = ctx.props(
 			spec,
 			{ "label", "status", "icon", "iconPosition", "name", "appearance", "corners", "controlSize", "Visible" },
@@ -87,6 +83,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 				AutomaticSize = E.AutomaticSize.XY,
 				Size = size,
 			}
+		)
+		assert(
+			named or type(spec.label) == "function" or Compose.isValue(spec.label) or caption() ~= "",
+			"Facet Badge requires meaningful text or a named icon"
 		)
 		local node = ctx.styled(Host.TextLabel(native), "text")
 		ctx.textRole(node, "caption")

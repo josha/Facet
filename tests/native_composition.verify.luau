@@ -1041,6 +1041,78 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("hides a landing frame until a top bar region lands in it", {
+			id = "native_composition::Composition::hides a landing frame until a top bar region lands in it",
+			run = function()
+				local engine, runtime, UI, gui = make()
+				local T = engine.types
+				local layer = engine.new("ScreenGui")
+				layer.Parent = engine.new("Folder")
+				local menu: Frame
+				runtime.mount(function()
+					local Host = Facet.host(runtime)
+					menu = UI.Region {
+						Name = "Menu",
+						zone = "topbar",
+						rank = 1,
+						trailing = true,
+						Host.Frame { Name = "MenuFull" },
+					}
+					return UI.Composition { gap = 8, padding = 0, menu }
+				end, layer)
+				engine.environment.poke(gui, "TopbarInset", T.Rect.new(164, 0, 844, 58))
+				local strip = assert(menu:FindFirstAncestorWhichIsA("ScreenGui"))
+				sized(engine, menu:FindFirstChild("MenuFull", true), 40, 40)
+				sized(engine, layer:FindFirstChild("Zones", true), 844, 330)
+				sized(engine, strip, 64, 58)
+				local landing = assert(layer:FindFirstChild("LandedTrailing", true))
+				assert(landing:IsA("GuiObject"))
+				expect(parentOf(menu).Name):toBe("Trailing")
+				expect(landing.Visible):toBe(false)
+				sized(engine, strip, 63, 58)
+				expect(parentOf(menu).Name):toBe("LandedTrailing")
+				expect(landing.Visible):toBe(true)
+				runtime:dispose()
+			end,
+		})
+
+		it("lands a top bar region whole before it collapses to its mark", {
+			id = "native_composition::Composition::lands a top bar region whole before it collapses to its mark",
+			run = function()
+				local resolver = require("../src/ui/composition_resolve")
+				type Declared = resolver.Declared
+				local status: Declared = {
+					zone = "topbar" :: "topbar",
+					rank = 1,
+					mayDrop = false,
+					leading = true,
+					sizes = { { x = 157, y = 36 }, { x = 85, y = 36 } },
+				}
+				local menu: Declared = {
+					zone = "topbar" :: "topbar",
+					rank = 2,
+					mayDrop = true,
+					trailing = true,
+					collapses = true,
+					sizes = { { x = 96, y = 44 }, { x = 28, y = 20 } },
+				}
+				local wall: Declared =
+					{ zone = "topRight" :: "topRight", rank = 1, mayDrop = false, sizes = { { x = 380, y = 690 } } }
+				local forms, landed = resolver.resolve(800, 700, 8, { status, menu }, { x = 400, y = 44, lanes = 3 })
+				expect(forms[2]):toBe(1)
+				expect(landed[2]):toBe(false)
+				forms, landed = resolver.resolve(400, 700, 8, { status, menu }, { x = 229, y = 44, lanes = 3 })
+				expect(forms[1]):toBe(1)
+				expect(forms[2]):toBe(1)
+				expect(landed[2]):toBe(true)
+				forms, landed = resolver.resolve(400, 700, 8, { status, menu, wall }, { x = 229, y = 44, lanes = 3 })
+				expect(forms[2]):toBe(2)
+				expect(landed[2]):toBe(false)
+				forms = resolver.resolve(400, 700, 8, { status, menu, wall }, { x = 170, y = 44, lanes = 3 })
+				expect(forms[2]):toBe(0)
+			end,
+		})
+
 		it("opens an overlay from a top bar region in the composition's ScreenGui", {
 			id = "native_composition::Composition::opens an overlay from a top bar region in the composition's ScreenGui",
 			run = function()

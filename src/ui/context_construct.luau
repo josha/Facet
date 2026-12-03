@@ -2,9 +2,35 @@
 local Shared = require("./types")
 local tag = require("./tag")
 
+local FAMILY: { [string]: { string } } = {}
+for _, family in { { "label", "title", "text" }, { "status", "tone", "severity" } } do
+	for _, name in family do
+		FAMILY[name] = family
+	end
+end
+
+local function kin(key: string, known: { [string]: boolean }): string?
+	local family = FAMILY[key]
+	if family == nil or known[key] then
+		return nil
+	end
+	local found: string? = nil
+	for _, name in family do
+		if known[name] then
+			if found then
+				return nil
+			end
+			found = name
+		end
+	end
+	return found
+end
+
 return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 	local Compose = ctx.Compose
 	local building: string? = nil
+	local current: unknown = nil
+	local accepted: { [string]: boolean }? = nil
 	local track: ((Instance) -> ())? = nil
 	local metatableOf: (unknown) -> unknown = getmetatable
 	local native: { [unknown]: boolean } = {}
@@ -43,6 +69,10 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 			return `Facet UI.{building or "control"}: unknown option '{key}'. `
 				.. "Use native Size and AutomaticSize on this control, or size its layout container. "
 				.. "Read Layout-options for leaf sizing."
+		end
+		local related = kin(key, known)
+		if related then
+			return `Facet UI.{building or "control"}: unknown option '{key}'. Did you mean '{related}'?`
 		end
 		local best: string? = nil
 		local bestDistance = 3
@@ -118,6 +148,18 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 			then table.clone(defaults :: { [unknown]: unknown })
 			else {}
 		local consumed = consumedFor(behavioralKeys)
+		if (spec :: unknown) == current then
+			local known = accepted
+			if known == nil then
+				accepted = consumed
+			elseif known ~= consumed then
+				local merged = table.clone(known)
+				for key in consumed do
+					merged[key] = true
+				end
+				accepted = merged
+			end
+		end
 		local unknown: { string }? = nil
 		for key, value in (spec :: unknown) :: { [unknown]: unknown } do
 			if type(key) == "number" then
@@ -170,6 +212,27 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 		label:SetAttribute("FacetError", message)
 		return label
 	end
+	local function adopted(
+		control: string,
+		fields: { [unknown]: unknown },
+		known: { [string]: boolean }
+	): { [unknown]: unknown }?
+		local repaired: { [unknown]: unknown }? = nil
+		for key, value in fields do
+			local related = if type(key) == "string" then kin(key, known) else nil
+			if related and fields[related] == nil and (repaired == nil or repaired[related] == nil) then
+				local copy = repaired or table.clone(fields)
+				repaired = copy
+				copy[related] = value
+				copy[key] = nil
+				ctx.recover(
+					`Facet UI.{control}: unknown option '{tostring(key)}'. Did you mean '{related}'? `
+						.. `This {control} uses it as '{related}'.`
+				)
+			end
+		end
+		return repaired
+	end
 	function ctx.build<P, N>(control: string, build: (P) -> N, spec: P?, name: string?): N
 		if spec ~= nil and type(spec) ~= "table" then
 			error(`Facet UI.{control}: expected a property table, got {typeof(spec)}`, 0)
@@ -191,8 +254,13 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 				0
 			)
 		end
+		local lenient = not strictNow()
+		local familial = false
 		for key, value in fields do
 			if type(key) == "string" then
+				if lenient and FAMILY[key] then
+					familial = true
+				end
 				if Compose.isValue(value) then
 					if not native[metatableOf(value)] then
 						reject(key)
@@ -212,7 +280,23 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 				end
 			end
 		end
+		local held, heldAccepted = current, accepted
+		current, accepted = fields, nil
 		local built, node = pcall(build, (fields :: unknown) :: P)
+		local known = accepted
+		local repaired = if familial and known then adopted(control, fields, known) else nil
+		if repaired then
+			if built then
+				local first = node
+				pcall(function()
+					((first :: unknown) :: Instance):Destroy()
+				end)
+			end
+			fields = repaired
+			current, accepted = fields, nil
+			built, node = pcall(build, (fields :: unknown) :: P)
+		end
+		current, accepted = held, heldAccepted
 		building = outer
 		if not built then
 			if strictNow() then

@@ -60,6 +60,57 @@ return function(verifyHarness: Verify.Harness)
 		end,
 	})
 
+	verifyHarness:case("a live build uses a misnamed option as the option it names in another control", {
+		id = "native_compose_contract::a live build uses a misnamed option as the option it names in another control",
+		run = function()
+			local engine = engineLib.new()
+			local runtime = Facet.Roblox.createRuntime(engine)
+			local failures: { unknown } = {}
+			local first: Instance? = nil
+			local second: Instance? = nil
+			local stop = runtime.mount(function()
+				local UI = Facet.controls(runtime, {
+					types = engine.types,
+					strictBuild = false,
+					onError = function(failure: unknown)
+						table.insert(failures, failure)
+					end,
+				})
+				local misnamed: { [string]: unknown } = { title = "NEW", tone = "accent" }
+				local again: { [string]: unknown } = { text = "SALE", severity = "warning" }
+				local badge = (UI.Badge :: unknown) :: ({ [string]: unknown }) -> Instance
+				first = badge(misnamed)
+				second = badge(again)
+				return Facet.host(runtime).Frame { assert(first), assert(second) }
+			end, engine.new("ScreenGui"))
+			local one, two = assert(first), assert(second)
+			assert(one:IsA("TextLabel") and two:IsA("TextLabel"))
+			Verify.expect(one:GetAttribute("FacetError")):toBeNil()
+			Verify.expect(one.Text):toBe("NEW")
+			Verify.expect(one:HasTag("facet-status-accent")):toBe(true)
+			Verify.expect(two:GetAttribute("FacetError")):toBeNil()
+			Verify.expect(two.Text):toBe("SALE")
+			Verify.expect(two:HasTag("facet-status-warning")):toBe(true)
+			Verify.expect(
+				table.find(
+					failures,
+					"Facet UI.Badge: unknown option 'severity'. Did you mean 'status'? This Badge uses it as 'status'."
+				) ~= nil
+			):toBe(true)
+			stop()
+			local strict = runtime.mount(function()
+				local UI = Facet.controls(runtime, { types = engine.types })
+				local badge = (UI.Badge :: unknown) :: ({ [string]: unknown }) -> Instance
+				Verify.expect(function()
+					badge({ title = "NEW" })
+				end):toThrow("Facet UI.Badge: unknown option 'title'. Did you mean 'label'?")
+				return Facet.host(runtime).Frame {}
+			end, engine.new("ScreenGui"))
+			strict()
+			runtime:dispose()
+		end,
+	})
+
 	verifyHarness:case("holds the native size that passed readiness when an observation is deferred", {
 		id = "native_compose_contract::holds the native size that passed readiness when an observation is deferred",
 		run = function()

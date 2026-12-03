@@ -18,6 +18,7 @@ export type Declared = {
 	hangs: { number }?,
 	leading: boolean?,
 	trailing: boolean?,
+	collapses: boolean?,
 }
 export type Strip = { x: number, y: number, lanes: number? }
 export type Shift = {
@@ -74,6 +75,7 @@ local function resolve(
 ): ({ number }, { boolean }, Shift, { number }, Rows, { number })
 	local forms = table.create(#regions, 1)
 	local landed = table.create(#regions, false)
+	local returned = table.create(#regions, false)
 	local shift: Shift = { top = 0, bottom = 0, hang = 0, leanTop = 0, leanBottom = 0, lift = {} }
 	if width <= 0 or height <= 0 then
 		return forms, landed, shift, {}, { top = 0, bottom = 0 }, {}
@@ -103,7 +105,7 @@ local function resolve(
 			for _, key in { 4 + row, 12 + row } do
 				for _, index in members[key] or ({} :: { number }) do
 					local region, form = regions[index], forms[index]
-					local lands = strip ~= nil and region.zone == "topbar" and not landed[index]
+					local lands = strip ~= nil and region.zone == "topbar" and not landed[index] and not returned[index]
 					if form > 0 and (form < #region.sizes or region.mayDrop or lands) then
 						return lane, 0, side, lone
 					end
@@ -472,7 +474,7 @@ local function resolve(
 		local chosen: number? = nil
 		for index, region in regions do
 			local form = forms[index]
-			local lands = strip ~= nil and region.zone == "topbar" and not landed[index]
+			local lands = strip ~= nil and region.zone == "topbar" and not landed[index] and not returned[index]
 			local steppable = failing[index] and form > 0 and (form < #region.sizes or region.mayDrop or lands)
 			if steppable and (chosen == nil or region.rank >= regions[chosen].rank) then
 				chosen = index
@@ -598,11 +600,18 @@ local function resolve(
 			return forms, landed, shift, overflow, { top = zoneW[9] or 0, bottom = zoneW[11] or 0 }, colliding
 		end
 		local region = regions[chosen]
-		if forms[chosen] < #region.sizes then
-			forms[chosen] += 1
-		elseif strip ~= nil and region.zone == "topbar" and not landed[chosen] then
+		local form, last = forms[chosen], #region.sizes
+		local authored = if region.collapses and last > 1 then last - 1 else last
+		local strips = strip ~= nil and region.zone == "topbar"
+		if strips and not landed[chosen] and not returned[chosen] and form >= authored then
 			landed[chosen] = true
 			forms[chosen] = 1
+		elseif strips and landed[chosen] and authored < last and form == authored then
+			landed[chosen] = false
+			returned[chosen] = true
+			forms[chosen] = last
+		elseif form < last then
+			forms[chosen] += 1
 		else
 			forms[chosen] = 0
 		end

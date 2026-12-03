@@ -524,6 +524,11 @@ one of these:
 - a higher `rank` number than the regions that must stay, so that it steps
   down first.
 
+Do not set `mayDrop = true` on a region that holds commands that the player
+needs, such as menu buttons. A region that drops leaves only a small badge.
+Give that region an icon-only form. Roblox draws the thumbstick and the jump
+button on a touch screen: do not add a label or a second button for them.
+
 `reveal = false` only removes the badge of a dropped region. It does not let
 a region give way. A region with one form, no `mayDrop` and the lowest rank
 cannot move, so it overlaps its neighbor when the room ends. After you build
@@ -758,7 +763,10 @@ visual change, not after every step.
 A mounted surface with no content, or a missing control, is a construction
 error to find, not a style to adjust. A control that fails to build shows a red
 placeholder with its error while the rest of the screen builds, so collect
-every failure from one Play session and fix them together.
+every failure from one Play session and fix them together. An option name
+from another control, such as `title` on a Badge that takes `label`, is an
+error in Edit that names the option to use. During Play, Facet uses the value
+as that option and reports the name in the Output: correct the name.
 `Facet.review.screens()` in the Client opens, reviews and closes each mounted
 Sheet and returns build errors and findings; pass `{ Name = presentedCell }`
 for other screens. If the command tool cannot require modules, call it from a
