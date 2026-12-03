@@ -1141,16 +1141,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					Visible = function(use: ComposeTypes.Use): boolean
 						local rides, down = riding(use), use(landed)
 						for _, region in stripRegions do
-							local entry = declared[region]
 							local order = assert(table.find(regions, region))
-							local shown = entry.sizes[use(entry.form)]
-							local size = if shown then use(shown) else V2.zero
 							if
-								lane(entry)
+								lane(declared[region])
 								and (not rides or down[order])
 								and use(regionPresence[region])
-								and size.X > 0
-								and size.Y > 0
 							then
 								return true
 							end
