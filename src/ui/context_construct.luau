@@ -30,7 +30,7 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 	local Compose = ctx.Compose
 	local building: string? = nil
 	local current: unknown = nil
-	local options: { [string]: { [string]: boolean } } = {}
+	local accepted: { [string]: boolean }? = nil
 	local track: ((Instance) -> ())? = nil
 	local metatableOf: (unknown) -> unknown = getmetatable
 	local native: { [unknown]: boolean } = {}
@@ -148,8 +148,17 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 			then table.clone(defaults :: { [unknown]: unknown })
 			else {}
 		local consumed = consumedFor(behavioralKeys)
-		if building and (spec :: unknown) == current then
-			options[building] = consumed
+		if (spec :: unknown) == current then
+			local known = accepted
+			if known == nil then
+				accepted = consumed
+			elseif known ~= consumed then
+				local merged = table.clone(known)
+				for key in consumed do
+					merged[key] = true
+				end
+				accepted = merged
+			end
 		end
 		local unknown: { string }? = nil
 		for key, value in (spec :: unknown) :: { [unknown]: unknown } do
@@ -203,11 +212,11 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 		label:SetAttribute("FacetError", message)
 		return label
 	end
-	local function adopted(control: string, fields: { [unknown]: unknown }): { [unknown]: unknown }?
-		local known = options[control]
-		if known == nil then
-			return nil
-		end
+	local function adopted(
+		control: string,
+		fields: { [unknown]: unknown },
+		known: { [string]: boolean }
+	): { [unknown]: unknown }?
 		local repaired: { [unknown]: unknown }? = nil
 		for key, value in fields do
 			local related = if type(key) == "string" then kin(key, known) else nil
@@ -246,12 +255,11 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 			)
 		end
 		local lenient = not strictNow()
-		local known = if lenient then options[control] else nil
-		local stray = false
+		local familial = false
 		for key, value in fields do
 			if type(key) == "string" then
-				if known and FAMILY[key] and not known[key] then
-					stray = true
+				if lenient and FAMILY[key] then
+					familial = true
 				end
 				if Compose.isValue(value) then
 					if not native[metatableOf(value)] then
@@ -272,21 +280,23 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 				end
 			end
 		end
-		if stray then
-			fields = adopted(control, fields) or fields
-		end
-		local held = current
-		current = fields
+		local held, heldAccepted = current, accepted
+		current, accepted = fields, nil
 		local built, node = pcall(build, (fields :: unknown) :: P)
-		if not built and lenient and not stray then
-			local repaired = adopted(control, fields)
-			if repaired then
-				fields = repaired
-				current = fields
-				built, node = pcall(build, (fields :: unknown) :: P)
+		local known = accepted
+		local repaired = if familial and known then adopted(control, fields, known) else nil
+		if repaired then
+			if built then
+				local first = node
+				pcall(function()
+					((first :: unknown) :: Instance):Destroy()
+				end)
 			end
+			fields = repaired
+			current, accepted = fields, nil
+			built, node = pcall(build, (fields :: unknown) :: P)
 		end
-		current = held
+		current, accepted = held, heldAccepted
 		building = outer
 		if not built then
 			if strictNow() then
