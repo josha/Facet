@@ -228,7 +228,33 @@ return function(harness: Verify.Harness)
 		Verify.expect(lab.report().values.mapRunning):toBe("false")
 		pressMap("AdvanceMap")
 		local advanced = lab.report().values.mapProgress
-		Verify.expect(advanced ~= "0.15"):toBe(true)
+		if advanced == "0.15" then
+			local trail: { string } = {}
+			local at: Instance? = mapDemo:FindFirstChild("AdvanceMap", true)
+			while at and at ~= mapPage do
+				local shown = if at:IsA("GuiObject") then tostring(at.Visible) else "-"
+				table.insert(trail, `{at.Name}:{at.ClassName}:{shown}`)
+				at = at.Parent
+			end
+			local found: { string } = {}
+			for _, node in mapDemo:GetDescendants() do
+				if node.Name == "AdvanceMap" or string.find(node.Name, "^FacetFailed") then
+					table.insert(found, node:GetFullName())
+				end
+			end
+			local values: { string } = {}
+			for name, value in lab.report().values do
+				table.insert(values, `{name}={tostring(value)}`)
+			end
+			table.sort(values)
+			error(
+				`AdvanceMap did not move. trail {table.concat(trail, " < ")} | found {table.concat(found, ", ")} | {table.concat(
+					values,
+					" "
+				)}`,
+				0
+			)
+		end
 		pressMap("OpenMap")
 		assert(mapDemo:FindFirstChild("FullMap", true), "minimap full map did not open")
 		local hud = assert(mapDemo:FindFirstChild("MinimapHUD", true))
