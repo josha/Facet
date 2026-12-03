@@ -8,17 +8,19 @@ local ConsumerTypes = require("../lib/consumer_types")
 local Files = require("../lib/files")
 local Encoding = require("../lib/encoding")
 local Run = require("../lib/run")
+local lintRepository = require("@verify/src/checks/lint-repository")
 local UsageLint = require("../lib/usage_lint")
 local Static = require("../lib/static_findings")
 
 local USAGE =
-	[[usage: lute run tools/facet lint [paths...] [--types] [--verbose] [--project FILE] [--solver new] [--rules] [--usage] [--json]
+	[[usage: lute run tools/facet lint [paths...] [--repository] [--types] [--verbose] [--project FILE] [--solver new] [--rules] [--usage] [--json]
 
 Checks interface code for Facet usage problems: any casts, reserved keys,
 deprecated schedulers, dot calls of cell methods, Instance.new for interface
 objects, literal paint, fonts and motion, device branches and raw input. Each
 finding names the rule, the line and the fix.
 
+  --repository    Check maintained repository sources with the shared Verify lint rules.
   paths           Luau files or directories. The default is src/client.
   --types         Also type-check the paths with luau-lsp in strict Roblox mode.
                   It makes a Rojo sourcemap of --project and uses the Roblox
@@ -143,12 +145,18 @@ local function usageReport(invocation: Cli.Invocation, sources: { { file: string
 end
 
 local function run(invocation: Cli.Invocation): number
-	local unknown =
-		Cli.unknownFlags(invocation, { "types", "verbose", "project", "solver", "rules", "usage", "warning-counts" })
+	local unknown = Cli.unknownFlags(
+		invocation,
+		{ "types", "verbose", "project", "solver", "rules", "usage", "warning-counts", "repository" }
+	)
 	if unknown ~= nil then
 		print("facet lint: unknown flags " .. unknown)
 		print(USAGE)
 		return 2
+	end
+	if Cli.switch(invocation, "repository") then
+		lintRepository()
+		return 0
 	end
 	if Cli.switch(invocation, "rules") then
 		for _, rule in UsageLint.rules() do
@@ -293,6 +301,37 @@ local function rulesOf(findings: { UsageLint.Finding }): { [string]: number }
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
+	harness:case(prefix .. "repository lint reports each shared rule", {
+		id = prefix .. "repository lint reports each shared rule",
+		tags = { "tier:full" },
+		run = function(test: Verify.Context)
+			local directory = Files.temporaryDirectory("facet-source-lint")
+			test:defer(function()
+				Files.remove(directory)
+			end)
+			local spec = Files.join(directory, "fault.verify.luau")
+			Files.write(
+				spec,
+				[[local result = typeof(shared == nil)
+return (game:GetService("Players") :: any), "\q", result]]
+			)
+			local result = Run.capture({ Run.lute(), "lint", "--sequential", "-c", "lint.config.luau", spec })
+			Verify.expect(result.ok):toBe(false)
+			for _, rule in
+				{
+					"type_boundaries",
+					"source_directives",
+					"global_table_usage",
+					"type_check_inside_call",
+					"bad_string_escape",
+					"specification_policy",
+				}
+			do
+				Verify.expect(string.find(result.stdout .. result.stderr, "[" .. rule .. "]", 1, true) ~= nil)
+					:toBeTrueWith(rule)
+			end
+		end,
+	})
 	harness:case(prefix .. "clean Facet code has no findings, and strings and comments do not count", {
 		id = prefix .. "clean Facet code has no findings, and strings and comments do not count",
 		run = function(test: Verify.Context)

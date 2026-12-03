@@ -198,7 +198,7 @@ function focus.atlas(
 		end
 		return path
 	end
-	function chainOf(node: Instance): { string }
+	chainOf = function(node: Instance): { string }
 		local chain = {}
 		local at: Instance? = node.Parent
 		while at and not at:IsA("LayerCollector") do

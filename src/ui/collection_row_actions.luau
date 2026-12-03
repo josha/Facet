@@ -840,7 +840,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		Compose.watch(function(use: ComposeTypes.Use)
 			dimensions:set(use(measured))
 		end)
-		function reveal()
+		reveal = function()
 			if
 				read(spec.enabled) ~= false
 				and committing:peek() == nil
