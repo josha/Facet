@@ -88,7 +88,7 @@ Verify is a development dependency pinned in `pkg.luau` and `pkg.lock.luau`.
 aliases it as `@verify`. It is not part of the Facet model. Change shared testing
 mechanisms in `voidmeld/verify`, then move the revision in `pkg.luau` and the
 alias. The consumer guide is
-[Verify's skill](https://github.com/voidmeld/verify/blob/2e8cedeb260dd61d29b6f4be51a5fc250254e80b/.agents/skills/verify/SKILL.md).
+[Verify's skill](https://github.com/voidmeld/verify/blob/07e48d9cdf46ec4d19eb34d5078dd63dba6c2031/.agents/skills/verify/SKILL.md).
 [Verify integration](tools/verify-adoption.md) lists what Verify owns and what
 Facet keeps. [Verify UI fixtures](tools/verify-ui-adoption.md) describes the
 engine fixture boundary.
@@ -112,6 +112,29 @@ After a source change, run `lute run tools/facet package build` and
 `lute run tools/facet package status`. Cloud publication is not part of a code change.
 
 ## Tooling
+
+Run `lute run tools/facet lint --repository` to run the Gate's `source-lint`
+producer locally. It checks tracked and unignored Luau files, including new
+files. For consumer UI usage and types, use `facet lint [paths] --types`.
+
+The Verify rules in `lint.config.luau` use these Facet conventions:
+
+- `tools/typecheck/boundary_limits.luau` records the existing count of type
+  assertions and explicit `any` types in each file. New files start at zero.
+  Lower a limit when you remove a boundary. The separate `type-policy` check
+  still rejects every explicit `any` in owned library source.
+- The word lists keep their provenance notices. The parchment theme keeps
+  its sync markers. Lute generates the lock file without a strict directive.
+- The listed Studio drivers use `shared` to communicate across live probes.
+  The listed string files use escaped literal braces in interpolated strings.
+  The pinned escape rule reports these valid braces.
+- The listed numeric input specs construct NaN to test rejection. Callback
+  signatures and registration functions can have unused parameters. The
+  generated Compose copy includes a nested assignment to a local function.
+- The eleven host specs in `specification_lint.luau` supply a host fixture,
+  exercise scheduling or measure time. Verify still checks external mutations
+  and native directives in these specs. Facet specs can register cases on
+  the supplied harness.
 
 The maintainer tools are strict Luau programs that run on Lute. `rokit install`
 installs Lute. Run `lute run tools/facet help` to list the commands.

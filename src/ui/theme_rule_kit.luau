@@ -156,7 +156,7 @@ return function(
 		end
 		return list :: { { [string]: unknown } }
 	end
-	function dataValue(key: string, value: { [string]: unknown }): ThemeTypes.StyleValue
+	dataValue = function(key: string, value: { [string]: unknown }): ThemeTypes.StyleValue
 		if value.udim ~= nil then
 			local parts = numbers(key, "udim", value.udim, 2)
 			return types.UDim.new(parts[1], parts[2])

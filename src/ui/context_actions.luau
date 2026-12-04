@@ -370,7 +370,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			return false
 		end
 		if keyInput then
-			function held(): boolean
+			held = function(): boolean
 				for _, binding in keyCodes do
 					local key = bindingKey(binding)
 					if key then

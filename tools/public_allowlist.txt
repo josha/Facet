@@ -23,6 +23,8 @@ stylua.toml
 # ^ Strict Luau mode and repository aliases used by the comprehensive type checker.
 pkg.luau
 pkg.lock.luau
+# The source-lint Gate producer reads the shared rule configuration from the repository root.
+lint.config.luau
 # ^ The lute pkg manifest and lock: consumers install Facet from them, and they pin the development dependencies.
 src/
 assets/
