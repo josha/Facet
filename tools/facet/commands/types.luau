@@ -351,11 +351,11 @@ local function luteRun(files: { string }): Analyzer.Run
 end
 
 local NEGATIVE_PROBES: { { string } } = {
+	{ "Button label", "UI.Button({ label = 42 })" },
 	{
 		"Recovered control may return a placeholder",
 		'local function build(ctx: Context): Frame return ctx.build("Panel", function(_: {}): Frame return Instance.new("Frame") end, {}) end',
 	},
-	{ "Button label", "UI.Button({ label = 42 })" },
 	{ "Menu command callback", 'local item: Facet.MenuCommand = { label = "Open", onSelect = 42 }' },
 	{
 		"Radial command callback",
@@ -1429,11 +1429,12 @@ return {}
 			local source, expected, count = probeSource({ "Badge", "Button", "helper" })
 			local lines = string.split(source, "\n")
 			Verify.expect(names):toEqual({ "Badge", "Button", "Label", "helper" })
-			Verify.expect(lines[6]):toBe("UI.Badge(42)")
-			Verify.expect(expected[6]):toBe("Badge: table required")
-			Verify.expect(expected[7]):toBe("Button: table required")
-			Verify.expect(lines[8]):toBe("UI.Button({ label = 42 })")
-			Verify.expect(count):toBe(#lines - 6)
+			local first = #PROBE_HEADER + 1
+			Verify.expect(lines[first]):toBe("UI.Badge(42)")
+			Verify.expect(expected[first]):toBe("Badge: table required")
+			Verify.expect(expected[first + 1]):toBe("Button: table required")
+			Verify.expect(lines[first + 2]):toBe("UI.Button({ label = 42 })")
+			Verify.expect(count):toBe(#lines - first)
 			Verify.expect(Analyzer.named('local wrong: number = UI.Button({ label = "Save" })'))
 				:toBe('local wrong: number = UI.Button({ label = "Save" }, "Typed")')
 			Verify.expect(string.find(source, 'UI.ThisControlDoesNotExist("Typed")', 1, true) == nil)
