@@ -52,9 +52,11 @@ local function register(harness: Verify.Harness, prefix: string)
 	end)
 end
 
-return {
+local rule: Rule.Rule = {
 	name = "register-limit",
 	summary = "Every shipped module compiles at optimization level zero.",
 	check = check,
 	register = register,
 }
+
+return rule
