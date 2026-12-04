@@ -676,11 +676,13 @@ harness:suite("Facet gate through Verify", function()
 			seen[producer.id] = producer
 			tiers[producer.tier :: string] += 1
 		end
-		context:expect(tiers):toEqual({ fast = 19, full = 25, release = 3 })
+		context:expect(tiers):toEqual({ fast = 20, full = 25, release = 3 })
 		context:expect(seen["source-lint"].tier):toBe("fast")
 		context:expect(seen["source-lint"].argv):toEqual({ "lute", "run", "tools/facet", "lint", "--repository" })
 		context:expect(seen["group-costs"].tier):toBe("full")
 		context:expect(seen["environments"].tier):toBe("fast")
+		context:expect(seen["register-limit"].tier):toBe("fast")
+		context:expect(seen["register-limit"].argv):toEqual({ "lute", "run", "tools/facet", "check", "register-limit" })
 		context:expect(seen["environments"].argv):toEqual({ "lute", "run", "tools/facet", "check", "environments" })
 		context:expect(seen["studio-live"].requires):toEqual({ "native-studio" })
 		context:expect(seen["studio-live"].report):toEqual({ minimum = 1 })
