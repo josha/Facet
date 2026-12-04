@@ -249,7 +249,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_compose_contract::native Compose integration contract::starts ready motion with the next frame delta",
 			run = function()
 				local engine = engineLib.new()
-				local runtime: ComposeRuntime = Facet.Roblox.createRuntime((engine :: unknown) :: Roblox.Engine)
+				local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 				local amount: ReadOnlyValue<number> = Compose.cell(0)
 				local stop = runtime.mount(function()
 					runtime.timeline { duration = 1 }
@@ -284,7 +284,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_compose_contract::native Compose integration contract::disposes child watches with their parent and tolerates repeated disposal",
 			run = function()
 				local engine = engineLib.new()
-				local runtime: ComposeRuntime = Facet.Roblox.createRuntime((engine :: unknown) :: Roblox.Engine)
+				local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 				local source, calls, cleanups = Compose.cell(0), 0, 0
 				local child: Owner? = nil
 				local unwatch: (() -> ())? = nil

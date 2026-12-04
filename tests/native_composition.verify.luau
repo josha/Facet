@@ -3109,17 +3109,15 @@ return function(verifyHarness: Verify.Harness)
 		it("counts the caption overhang when it fits the bottom row under the zone above", function(_own, t)
 			local resolver = require("../src/ui/composition_resolve")
 			type Declared = resolver.Declared
-			local status: Declared =
-				{ zone = "topLeft" :: "topLeft", rank = 1, mayDrop = false, sizes = { { x = 100, y = 44 } } }
+			local status: Declared = { zone = "topLeft", rank = 1, mayDrop = false, sizes = { { x = 100, y = 44 } } }
 			local actions: Declared = {
-				zone = "bottomLeft" :: "bottomLeft",
+				zone = "bottomLeft",
 				rank = 2,
 				mayDrop = false,
 				sizes = { { x = 156, y = 44 }, { x = 44, y = 44 } },
 				hangs = { 18, 0 },
 			}
-			local race: Declared =
-				{ zone = "bottomRight" :: "bottomRight", rank = 1, mayDrop = false, sizes = { { x = 80, y = 44 } } }
+			local race: Declared = { zone = "bottomRight", rank = 1, mayDrop = false, sizes = { { x = 80, y = 44 } } }
 			local forms, _, shift = resolver.resolve(390, 120, 8, { status, actions, race })
 			expect(forms[2]):toBe(1)
 			expect(shift.hang):toBe(18)

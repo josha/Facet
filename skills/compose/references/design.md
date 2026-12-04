@@ -22,7 +22,7 @@ not overwrite the module. Keep every edit inside the shapes below.
 2. Exported types: one `export type <List>Item` for each list input with
    fields, and `export type Props`. The editor writes these from the contract.
    Do not edit them by hand. Change the contract in the header.
-3. The header: `local _design = { name = ..., contract = { inputs = ..., outputs = ... }, state = ..., sequences = ... }`.
+3. The header: `local _design = { name = name, contract = { inputs = inputs, outputs = outputs }, state = state, sequences = sequences }`.
    - An input has `id`, `kind` (`value`, `readable` or `cell`), `type`
      (`string`, `number`, `boolean`, `color`, `image`, `list`, `record` or
      `slot`) and an optional `preview`, `fields` and `required`.
@@ -103,7 +103,7 @@ not overwrite the module. Keep every edit inside the shapes below.
   is `{ ["$input"] = "title" }`; it names one input and contains no other keys.
 - A content property that holds a subtree: `glyph = function() return <node> end`.
   The node is a child of the control in the editor.
-- A value property that takes one node: `trailing = UI.Kind "Name" { ... }`.
+- A value property that takes one node: `trailing = UI.Kind "Name" {}`.
   `Design.document.content` on a value field stores the child with a top-level
   `$template` marker. It builds the node directly before the receiving control.
 - An imported Design registered by the library's `Design.imports`:
