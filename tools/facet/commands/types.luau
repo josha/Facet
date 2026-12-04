@@ -351,6 +351,10 @@ local function luteRun(files: { string }): Analyzer.Run
 end
 
 local NEGATIVE_PROBES: { { string } } = {
+	{
+		"Recovered control may return a placeholder",
+		'local function build(ctx: Context): Frame return ctx.build("Panel", function(_: {}): Frame return Instance.new("Frame") end, {}) end',
+	},
 	{ "Button label", "UI.Button({ label = 42 })" },
 	{ "Menu command callback", 'local item: Facet.MenuCommand = { label = "Open", onSelect = 42 }' },
 	{
@@ -450,6 +454,8 @@ local NEGATIVE_PROBES: { { string } } = {
 local PROBE_HEADER = {
 	"--!strict",
 	'local Facet = require("@repo/src")',
+	'local Shared = require("@repo/src/ui/types")',
+	"type Context = Shared.Context",
 	"local runtime = Facet.Roblox.createRuntime()",
 	"local UI = Facet.controls(runtime)",
 	"local nullable: string? = nil; local nullableText: Facet.Value<string?> = Facet.Compose.cell(nullable)",

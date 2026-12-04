@@ -308,7 +308,7 @@ export type Context = {
 	playWhileShown: (Playback, Instance) -> (),
 	props: <P>(P, { string } | { [string]: boolean }?, unknown?) -> P,
 	construct: (string, (never) -> unknown) -> never,
-	build: <P, N>(string, (P) -> N, P?, string?) -> N,
+	build: <P>(string, (P) -> Instance, P?, string?) -> Instance,
 	styled: typeof(tag),
 	padding: (number, number) -> UIPadding,
 	round: (ComposeTypes.Use?, ...UDim?) -> UDim,

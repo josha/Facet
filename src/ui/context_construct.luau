@@ -233,7 +233,7 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 		end
 		return repaired
 	end
-	function ctx.build<P, N>(control: string, build: (P) -> N, spec: P?, name: string?): N
+	function ctx.build<P>(control: string, build: (P) -> Instance, spec: P?, name: string?): Instance
 		if spec ~= nil and type(spec) ~= "table" then
 			error(`Facet UI.{control}: expected a property table, got {typeof(spec)}`, 0)
 		end
@@ -289,7 +289,7 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 			if built then
 				local first = node
 				pcall(function()
-					((first :: unknown) :: Instance):Destroy()
+					first:Destroy()
 				end)
 			end
 			fields = repaired
@@ -302,10 +302,10 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 			if strictNow() then
 				error(node, 0)
 			end
-			node = (failedControl(control, node) :: unknown) :: N
+			node = failedControl(control, node)
 		end
 		if track and (type(node) == "userdata" or type(node) == "table") then
-			track(node :: Instance)
+			track(node)
 		end
 		if fields.ref then
 			assert(type(fields.ref) == "function")
@@ -314,10 +314,10 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 		end
 		return node
 	end
-	local function construct<P, N>(control: string, build: (P) -> N)
-		return function(spec: P | string, name: string?)
+	local function construct<P>(control: string, build: (P) -> Instance)
+		return function(spec: P | string, name: string?): Instance | ((P) -> Instance)
 			if type(spec) == "string" then
-				return function(fields: P): N
+				return function(fields: P): Instance
 					return ctx.build(control, build, fields, spec)
 				end
 			end
