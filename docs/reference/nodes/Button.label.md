@@ -35,7 +35,10 @@ so it reads over any scene. The theme metric `controls.button.captionStroke`
 sets the outline width (the default is 1.5). A value of 0 draws no outline.
 
 `shortcutHint = action` shows the binding of a native InputAction on the
-Button, as a `ShortcutHint` with `cap = false`. The hint shows only while the
+Button. The value can also be a cell or a function that gives an InputAction
+or nil, for an action that arrives after the Button is built, for example
+from the server. The hint follows the current action and takes no space while
+the value is nil. It shows as a `ShortcutHint` with `cap = false`. The hint shows only while the
 action's `Enabled` is not false, the device has a binding for the action, and
 the input is not touch. A hidden hint takes no space. On a rect Button, the
 hint is the last part of the content row. On a `circle` Button, it sits on the

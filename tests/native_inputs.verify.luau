@@ -2201,6 +2201,55 @@ return function(verifyHarness: Verify.Harness)
 				end):toThrow("shortcutHint must be a native InputAction")
 			end,
 		})
+		it("follows a shortcut hint action that arrives after the Button is built", {
+			id = "native_inputs::native input controls::follows a shortcut hint action that arrives after the Button is built",
+			run = function()
+				local slot = Compose.cell<<InputAction?>>(nil)
+				local standalone: GuiObject
+				local node, stop, engine = world(function(UI: FacetControls, _engine, runtime)
+					standalone = UI.ShortcutHint "Standalone" { action = slot, cap = false }
+					return runtime.constructors.Frame "Row" {
+						UI.Button "Boost" {
+							label = "Boost",
+							shortcutHint = function(use: Use): InputAction?
+								return use(slot)
+							end,
+						},
+						standalone,
+					}
+				end)
+				local K = engine.types.Enum.KeyCode
+				local function action(code: EnumItem): InputAction
+					local made = engine.new("InputAction")
+					local binding = engine.new("InputBinding")
+					binding.KeyCode = code
+					engine.environment.poke(made, "PreferredBinding", binding)
+					return made
+				end
+				local hint = find(find(node, "Content"), "ShortcutHint")
+				expect(hint.Visible):toBe(false)
+				expect(find(standalone, "Key")):toBeNil()
+				local boost = action(K.B)
+				slot:set(boost)
+				expect(hint.Visible):toBe(true)
+				expect(find(hint, "Key").Text):toBe("B")
+				expect(find(standalone, "Key").Text):toBe("B")
+				local nitro = action(K.N)
+				slot:set(nitro)
+				expect(find(hint, "Key").Text):toBe("N")
+				expect(find(standalone, "Key").Text):toBe("N")
+				boost.Enabled = false
+				expect(hint.Visible):toBe(true)
+				nitro.Enabled = false
+				expect(hint.Visible):toBe(false)
+				nitro.Enabled = true
+				expect(hint.Visible):toBe(true)
+				slot:set(nil)
+				expect(hint.Visible):toBe(false)
+				expect(find(standalone, "Key")):toBeNil()
+				stop()
+			end,
+		})
 		it("places a circle Button's shortcut hint on its rim beside the icon and caption", {
 			id = "native_inputs::native input controls::places a circle Button's shortcut hint on its rim beside the icon and caption",
 			run = function()

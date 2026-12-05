@@ -210,7 +210,9 @@ motion. The button does not run a game timer or block the action. Bind
 nonnegative integer, including zero, and shows as a corner badge. Use `icon`,
 `glyph`, and `shortcutHint` for the subject and native InputAction hint.
 `icon` takes a theme icon name, an `rbx` asset, or an emoji or short symbol
-that Facet draws as text. Theme
+that Facet draws as text.
+`shortcutHint` takes an InputAction, or a cell or a function that gives one
+or nil. Theme
 rules can target `.facet-cooldown-track`, `.facet-cooldown-bar`,
 `.facet-cooldown` (the wipe) and `.facet-charges` for separate paint.
 

@@ -37,6 +37,12 @@ The Button reference now shows how to put a full-colour picture on a Button:
 return `UI.AsyncImage` with a `placeholder` from `glyph`.  Facet does not tint
 it, and the placeholder shows while the image loads and when the load fails.
 
+Button `shortcutHint` and ShortcutHint `action` now also take a cell or a
+function that gives an InputAction or nil.  The hint follows the current
+action, its `Enabled` and its `PreferredBinding`, and takes no space while the
+value is nil.  An action that replicates after the HUD is built now shows its
+key without a rebuild.  A fixed InputAction works as before.
+
 A top bar region that can drop now moves below the strip whole before it
 becomes its badge. Before, a `mayDrop` region in a strip without room became
 a 28-pixel "…" badge at once, so menu buttons disappeared on a 402-pixel phone

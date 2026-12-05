@@ -165,10 +165,6 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			"Facet.Button: imageFraming must be fit or crop"
 		)
 		local hinted = spec.shortcutHint
-		assert(
-			hinted == nil or (hinted.IsA and hinted:IsA("InputAction")),
-			"Facet.Button: shortcutHint must be a native InputAction"
-		)
 		local declaredSize = read<<(number | Shared.TextRole)?>>(spec.textSize)
 		assert(
 			declaredSize == nil
@@ -561,7 +557,11 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		local corner = spec.shape == "circle"
 		if hinted then
 			local effective = ctx.effectiveInput()
-			local live, binding = ctx.observe.Enabled(hinted), ctx.observe.PreferredBinding(hinted)
+			local facts = kit.actionFacts(
+				hinted,
+				"Facet.Button: shortcutHint must be a native InputAction, or a cell or function that gives one or nil"
+			)
+			local live, binding = facts.enabled, facts.binding
 			local function cornerSize(use: ComposeTypes.Use): Shared.ControlSize
 				return SMALLER[read<<Shared.ControlSize?>>(spec.controlSize, use) or "regular"]
 			end
