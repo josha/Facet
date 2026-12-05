@@ -13,6 +13,8 @@ local NATIVE_KEYS = table.freeze({ "ref" })
 local STYLED: ComposeTypes.ObserveOptions = { styled = true }
 
 type Geometry = { apply: () -> (), frame: number }
+type Glyph = { read text: string?, read codepoint: number?, read font: (Font | Theme.FontSpec)? }
+type Drawn = string | Glyph
 
 local geometryQueue: { [() -> ()]: Geometry } = {}
 local geometryStop: (() -> ())? = nil
@@ -1127,7 +1129,9 @@ return function(
 		if name == "" then
 			return false
 		end
-		return string.match(name, "^rbx") ~= nil or themes.resolveIcon(registry(), name, "default") ~= nil
+		return string.match(name, "^rbx") ~= nil
+			or themes.resolveIcon(registry(), name, "default") ~= nil
+			or standardIcons.textGlyph(name)
 	end
 	function ctx.iconVaries(name: Shared.Input<Theme.ResolvedIcon?>?): boolean
 		if name == nil then
@@ -1147,7 +1151,11 @@ return function(
 			or themes.resolveIcon(package, requested, "selected") ~= resting
 			or themes.resolveIcon(package, requested, "disabled") ~= resting
 	end
-	local function glyphText(glyph: Theme.IconGlyph): string
+	local function glyphText(glyph: Glyph): string
+		local text = glyph.text
+		if text ~= nil then
+			return text
+		end
 		local point = glyph.codepoint
 		assert(
 			type(point) == "number" and point % 1 == 0 and point >= 0 and point <= 0x10FFFF,
@@ -1155,15 +1163,15 @@ return function(
 		)
 		return utf8.char(point)
 	end
-	local function glyphFace(glyph: Theme.IconGlyph): Font
-		assert(glyph.font ~= nil, "Facet icon glyph requires a font")
-		return support.font(types, glyph.font)
+	local function glyphFace(glyph: Glyph): Font
+		if glyph.text ~= nil then
+			return support.font(types, {})
+		end
+		local font = glyph.font
+		assert(font ~= nil, "Facet icon glyph requires a font")
+		return support.font(types, font)
 	end
-	local function glyphLabel(
-		icon: ImageLabel,
-		glyph: (ComposeTypes.Use?) -> Theme.IconGlyph,
-		changing: boolean
-	): TextLabel
+	local function glyphLabel(icon: ImageLabel, glyph: (ComposeTypes.Use?) -> Glyph, changing: boolean): TextLabel
 		local box = runtime.observe(icon, "Size")
 		local measured = ctx.observe.AbsoluteSize(icon)
 		local ink = runtime.observe(icon, "ImageColor3", STYLED)
@@ -1211,9 +1219,9 @@ return function(
 		}
 		return ctx.styled(Host.TextLabel(native), "icon-glyph")
 	end
-	local function armGlyph(icon: ImageLabel, resolved: (ComposeTypes.Use?) -> Theme.ResolvedIcon?)
-		local last: Theme.IconGlyph? = nil
-		local function current(use: ComposeTypes.Use?): Theme.IconGlyph
+	local function armGlyph(icon: ImageLabel, resolved: (ComposeTypes.Use?) -> Drawn?)
+		local last: Glyph? = nil
+		local function current(use: ComposeTypes.Use?): Glyph
 			local found = resolved(use)
 			if type(found) == "table" then
 				last = found
@@ -1314,7 +1322,7 @@ return function(
 		properties: Shared.ImageLabelNativeProps?,
 		state: Shared.Input<Theme.SkinState>?
 	): ImageLabel
-		local function resolve(use: ComposeTypes.Use?, skin: Theme.SkinState?): Theme.ResolvedIcon?
+		local function resolve(use: ComposeTypes.Use?, skin: Theme.SkinState?): Drawn?
 			local requested = ctx.read<<Theme.ResolvedIcon?>>(name, use)
 			if requested == nil or requested == "" then
 				return nil
@@ -1329,10 +1337,16 @@ return function(
 			if icon == nil and standardIcons.registered(requested) then
 				return nil
 			end
-			assert(icon ~= nil, `Facet icon {requested} requires an image asset or a font glyph`)
+			if icon == nil and standardIcons.textGlyph(requested) then
+				return { text = requested }
+			end
+			assert(
+				icon ~= nil,
+				`Facet icon '{requested}' is not a theme icon name, an rbx asset, an emoji or a short symbol; see Icons.names`
+			)
 			return icon
 		end
-		local function resolved(use: ComposeTypes.Use?): Theme.ResolvedIcon?
+		local function resolved(use: ComposeTypes.Use?): Drawn?
 			return resolve(use, ctx.read<<Theme.SkinState?>>(state, use))
 		end
 		local changing = live(name) or live(config.theme) or live(config.icons) or live(state)

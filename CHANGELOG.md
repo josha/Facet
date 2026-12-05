@@ -26,6 +26,13 @@ the region while it gives way or yields its zone, also when `Visible` is true.
 Before, an authored `Visible` replaced those rules, and a hidden region still
 took part in layout and warnings.
 
+An `icon` can be an emoji or a short symbol, such as `"🏁"` or `"★"`.  Facet draws
+it as text in the icon box, in the `Glyph` TextLabel that theme font glyphs use.
+Before, `icon` refused it and the control showed the error placeholder.  This
+applies to every control that draws an icon through Facet, and to `UI.Label`.
+A name that is not a theme icon, an `rbx` asset, an emoji or a symbol of up to
+eight characters still stops with an error that names these choices.
+
 A top bar region that can drop now moves below the strip whole before it
 becomes its badge. Before, a `mayDrop` region in a strip without room became
 a 28-pixel "…" badge at once, so menu buttons disappeared on a 402-pixel phone

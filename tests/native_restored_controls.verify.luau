@@ -160,6 +160,48 @@ return function(verifyHarness: Verify.Harness)
 			})
 		end
 
+		verifyHarness:case("draws an emoji or a short symbol icon as text and refuses an unknown icon name", {
+			id = "native_restored_controls::native restored controls: Label::draws an emoji or a short symbol icon as text and refuses an unknown icon name",
+			run = function()
+				local picture = Compose.cell("🏁")
+				local root, _, stop = build(nil, function(UI)
+					return UI.VStack "Row" {
+						UI.Button "Go" { label = "Go", icon = "🏁" },
+						UI.Button "Star" { name = "Star", icon = "★", shape = "circle" },
+						UI.Button "Live" { label = "Live", icon = picture },
+						UI.Label "Note" { title = "Finish", icon = "🏆" },
+					}
+				end)
+				local function glyphOf(name: string, iconName: string)
+					local icon = root:FindFirstChild(name, true):FindFirstChild(iconName, true)
+					Verify.expect(icon.ClassName):toBe("ImageLabel")
+					Verify.expect(icon.Image):toBe("")
+					local glyph = icon:FindFirstChild("Glyph")
+					Verify.expect(glyph.ClassName):toBe("TextLabel")
+					return glyph
+				end
+				Verify.expect(glyphOf("Go", "LeadingIcon").Text):toBe("🏁")
+				Verify.expect(glyphOf("Star", "LeadingIcon").Text):toBe("★")
+				Verify.expect(glyphOf("Note", "Icon").Text):toBe("🏆")
+				Verify.expect(glyphOf("Live", "LeadingIcon").Text):toBe("🏁")
+				picture:set("🏆")
+				Verify.expect(glyphOf("Live", "LeadingIcon").Text):toBe("🏆")
+				for _, node in root:GetDescendants() do
+					Verify.expect(node:GetAttribute("FacetError")):toBeNil()
+				end
+				stop()
+				local typo = refusal(function(UI)
+					return UI.Button { label = "Kart", icon = "kart" }
+				end)
+				Verify.expect((mentions(typo, "is not a theme icon name, an rbx asset, an emoji or a short symbol")))
+					:toBe(true)
+				local long = refusal(function(UI)
+					return UI.Button { label = "Long", icon = "🏁🏁🏁🏁🏁🏁🏁🏁🏁" }
+				end)
+				Verify.expect((mentions(long, "is not a theme icon name"))):toBe(true)
+			end,
+		})
+
 		verifyHarness:case("refuses an unknown semantic icon and plain-text options", {
 			id = "native_restored_controls::native restored controls: Label::refuses an unknown semantic icon and plain-text options",
 			run = function()

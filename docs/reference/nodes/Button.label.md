@@ -51,3 +51,5 @@ places and sizes the result from the control icon metric; keep `label` for
 visible text and `name` for an icon-only accessible name. The result can contain
 `UI.Path` controls. The theme applies action, selection and disabled colours
 to those paths. Do not set both `glyph` and `icon` or `row.icon`.
+
+See [Button.icon](Button.icon.md) for emoji icons and full-colour pictures.
