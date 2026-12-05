@@ -277,9 +277,7 @@ it in the same row as a control.
 This example declares a game-owned action for a RadialMenu over play. Its Q and
 ButtonY bindings and chat content are illustrative; choose bindings that fit
 the application's existing commands. The shortcut hint displays the binding;
-the action must also drive the menu. The example makes the context on the
-client. Under Server Authority, make it on the server; see
-[runtime essentials](runtime.md#server-authority).
+the action must also drive the menu.
 
 ```luau
 local chatAction = Host.InputAction "QuickChat" { Type = Enum.InputActionType.Bool,

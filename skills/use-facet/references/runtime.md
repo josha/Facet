@@ -79,7 +79,7 @@ component it calls.
 | A thin frame as a rule | `UI.Divider` |
 | Pixel tables chosen by screen size | `AdaptiveStack`, `ViewThatFits`, or one `UI.environment()` class |
 | `TweenService` | Theme motion with `UI.countUp`, `UI.follow`, `UI.sequence`, `UI.shake`, `Flash` and `Travel` |
-| `UserInputService` key checks | An `InputAction` with the Button's `shortcutHint`; under Server Authority the server makes it ([Server Authority](#server-authority)) |
+| `UserInputService` key checks | An `InputAction` with the Button's `shortcutHint` |
 
 
 Put `table.unpack(rows)` last in a constructor; before another entry or a
@@ -216,41 +216,6 @@ can act, the next move leaves it, and Return activates it. An injected
 activation and the return for each kind of surface. The first injected key
 after a change of device can clear the selection, so send one key before you
 select.
-
-### Server Authority
-
-Under Roblox Server Authority, the server owns every InputAction. An
-InputContext or an InputAction that a client script makes does not fire, and
-the server logs "Unknown action nil" when the player presses its binding.
-Make the game's own contexts on the server, for each player, and pass the
-replicated action to `shortcutHint` as a cell, as above. Do not make them in
-a LocalScript.
-
-Facet makes some contexts on the client today. Under Server Authority, the
-engine rule above applies to them. These are the ones a game notices:
-
-- Back and Cancel: ButtonB and Escape on a Sheet, Dialog, Popover,
-  NavigationStack page and a `UI.responder` HUD root.
-- Tab between controls, and the gameplay guard that keeps a UI press from
-  also jumping.
-- Keys of controls: `commandScope` shortcuts, Stepper and Slider
-  adjustment, collection keys, TabView shoulders and the camera rig.
-
-Native selection still works: the D-pad and the left stick move it, and
-ButtonA and Return activate it. Until Facet changes, a game under Server
-Authority does this:
-
-- Back each surface's B with a `UserInputService.InputBegan` handler for
-  `Enum.KeyCode.ButtonB` that closes the surface the way its owner does:
-  set `isPresented` to false, pop the path or call `resign`. Check
-  `GuiService.SelectedObject` or the open state first, so that B still
-  reaches gameplay when no surface is open.
-- Back each key shortcut that the player needs with a server-made
-  InputAction, or with a `UserInputService` handler for a key that only the
-  UI uses.
-- Test each surface with a pad in a Server Authority Play session: the
-  first move, an activation and B. A native engine double and a Play
-  session without Server Authority do not show this fault.
 
 A page whose builder errors shows "This page could not be displayed." and
 warns with the page id and the error in the output; read the output after
