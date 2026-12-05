@@ -40,7 +40,12 @@ return function(verifyHarness: Verify.Harness)
 			{ zone = "topLeft", rank = 2, mayDrop = false, sizes = { { x = 52, y = 52 } } },
 			{ zone = "topRight", rank = 2, mayDrop = true, sizes = { { x = 96, y = 96 }, { x = 54, y = 54 } } },
 			{ zone = "topLeft", rank = 1, mayDrop = false, sizes = { { x = 166, y = 66 } } },
-			{ zone = "top", rank = 2, mayDrop = false, sizes = { { x = 900, y = 44 }, { x = 333, y = 44 }, { x = 230, y = 73 } } },
+			{
+				zone = "top",
+				rank = 2,
+				mayDrop = false,
+				sizes = { { x = 900, y = 44 }, { x = 333, y = 44 }, { x = 230, y = 73 } },
+			},
 		}
 		local forms, _, shift, overflow = resolver.resolve(369, 687, 8, regions)
 		t:expect(#overflow):toBe(0)
