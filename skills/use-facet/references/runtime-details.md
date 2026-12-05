@@ -188,6 +188,22 @@ command or plugin can have permissions that the game script does not. After
 an access setting changes, start a fresh Play session and exercise the actual
 success path; a successful privileged probe does not establish that it works.
 
+## Keeping a look when you update Facet
+
+This applies when a game moves its pinned Facet to a newer version and wants
+its screens to stay the same. Compare each screen before and after on
+desktop, phone landscape and phone portrait. These options keep an earlier
+look where a newer Facet changes a default:
+
+- Facet puts a panel plate under a `topbar` form that is bare text, and an
+  outline on bare text in the other zones. `plate = false` on the Region
+  keeps the text bare.
+- The smallest text role in Facet Neutral is 16. A theme whose smallest text
+  is 14 sets `controls.typography.minimumSize = 14`.
+- A Dialog with the automatic presentation can cover the safe area when its
+  content is taller than the room. `presentation = "inset"` keeps the outer
+  margin.
+
 ## Exact contracts
 
 With filesystem access, request one canonical node per invocation:

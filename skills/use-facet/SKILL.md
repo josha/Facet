@@ -537,6 +537,16 @@ the Composition at each size. Facet also checks a reference phone in both
 orientations with the default touch controls, so a desktop capture reports a
 HUD that does not fit a phone.
 
+**One Composition for each HUD.** This is a layout requirement for a HUD over
+play. Each Composition lays out only its own regions, and two Compositions
+that place visible regions in the same zone warn and can overlap. Put every
+region of the HUD in the one Composition of that screen, including on-screen
+action buttons for touch: give them a region with `zone = "action"`, the
+thumb zone. When a region belongs to one mode of the screen only, keep it in
+the same Composition and bind its `Visible` to that mode. While `Visible` is
+false, the region takes no room, claims no zone and gives no fit warning. A
+modal surface or a separate page is not part of the HUD Composition.
+
 Put compact status that the player looks at quickly, such as the round, the
 score, a timer or the currency, in `zone = "topbar"` with `leading = true` or
 `trailing = true`. It sits in the strip at the top of the screen beside the
@@ -554,9 +564,13 @@ small. A destination whose mark players know, such as a bag for the
 inventory or a trophy for the rankings, is icon-only in the same way. A
 destination or an action that is particular to the game, such as Boost or a
 named shop, shows its icon and a short word, and the icon alone in the
-shorter form of its region. An icon can be a Facet icon name or an emoji.
-The Roblox emoji font does not have every emoji, and some newer ones draw as
-an empty box, so look at each emoji on the device.
+shorter form of its region. An `icon` can be a Facet icon name, an emoji or
+a short symbol; Facet draws an emoji as text in its own colors. The Roblox
+emoji font does not have every emoji, and some newer ones draw as an empty
+box, so look at each emoji on the device. For a full-colour picture, such as
+a sticker asset, return `UI.AsyncImage` with a `placeholder` from the Button
+`glyph`; node `Button.label` shows it. An asset id in `icon` takes the
+theme's tint.
 
 A Sheet, Dialog or Popover draws its own Close. Do not add a Close, Done or
 Cancel button to its content, because the player then sees two controls for

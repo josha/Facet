@@ -169,6 +169,9 @@ bounds, painted bounds under a clip, image skins and the size of a TextInput.
 
 Bind game commands as native InputActions in a game-owned InputContext. A
 Button's `shortcutHint` shows an action's binding; it does not connect it.
+When the action arrives after the HUD is built, for example when it
+replicates from the server, give `shortcutHint` a cell or a function that
+gives the action or nil. The hint shows the key when the action arrives.
 Gate gameplay commands while `UI.environment().gameplaySuspended` is true. Do
 not bind Escape or gamepad Start. Facet activates the focused control with
 Space and Return, so do not bind those keys to a game command as well. `UI.environment()` gives the viewport size,
