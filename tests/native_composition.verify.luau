@@ -57,6 +57,23 @@ return function(verifyHarness: Verify.Harness)
 		t:expect(#overflow > 0):toBe(true)
 	end)
 
+	verifyHarness:case("an empty corner region does not give the top center a lane it cannot use", function(t)
+		local resolver = require("../src/ui/composition_resolve")
+		local left: resolver.Declared = { zone = "topLeft", rank = 1, mayDrop = false, sizes = { { x = 170, y = 40 } } }
+		local empty: resolver.Declared =
+			{ zone = "topLeft", rank = 3, mayDrop = true, sizes = { { x = 0, y = 0 }, { x = 0, y = 0 } } }
+		local right: resolver.Declared =
+			{ zone = "topRight", rank = 1, mayDrop = false, sizes = { { x = 170, y = 40 } } }
+		local top: resolver.Declared =
+			{ zone = "top", rank = 2, mayDrop = false, sizes = { { x = 150, y = 40 }, { x = 60, y = 40 } } }
+		local regions: { resolver.Declared } = { left, empty, right, top }
+		local forms, _, _, overflow = resolver.resolve(500, 400, 8, regions)
+		local alone, _, _, aloneOverflow = resolver.resolve(500, 400, 8, { left, right, top })
+		t:expect(forms[4]):toBe(2)
+		t:expect(forms[4]):toBe(alone[3])
+		t:expect(#overflow):toBe(#aloneOverflow)
+	end)
+
 	verifyHarness:case("collection row values wrap within narrow rows and release room after edits", function(t)
 		local roots: { Roblox.Instance } = {}
 		local viewport = { X = 390, Y = 844 }

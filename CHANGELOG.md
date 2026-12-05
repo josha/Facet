@@ -13,7 +13,10 @@ zone stacks under its corners, a corner zone gets the row's width only once its
 regions are at their last form; a region whose content measured zero counted as
 able to step down, so on a portrait phone a 166-pixel corner region was held to
 a third of the screen and warned that it did not fit, though nothing moved.  A
-region that measures zero now counts as settled.
+region that measures zero now counts as settled.  The same rule now applies when
+the top center measures its room between the corners: an empty corner region no
+longer gives the top center a lane that the corners do not leave, so a top region
+steps down instead of overlapping a corner.
 
 A top bar region that can drop now moves below the strip whole before it
 becomes its badge. Before, a `mayDrop` region in a strip without room became
