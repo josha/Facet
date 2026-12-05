@@ -33,6 +33,10 @@ applies to every control that draws an icon through Facet, and to `UI.Label`.
 A name that is not a theme icon, an `rbx` asset, an emoji or a symbol of up to
 eight characters still stops with an error that names these choices.
 
+The Button reference now shows how to put a full-colour picture on a Button:
+return `UI.AsyncImage` with a `placeholder` from `glyph`.  Facet does not tint
+it, and the placeholder shows while the image loads and when the load fails.
+
 A top bar region that can drop now moves below the strip whole before it
 becomes its badge. Before, a `mayDrop` region in a strip without room became
 a 28-pixel "…" badge at once, so menu buttons disappeared on a 402-pixel phone

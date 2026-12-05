@@ -202,6 +202,61 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		verifyHarness:case(
+			"draws a full-colour image icon through glyph, with its placeholder while it loads or fails",
+			{
+				id = "native_restored_controls::native restored controls: Label::draws a full-colour image icon through glyph, with its placeholder while it loads or fails",
+				run = function()
+					local settle: { (string?) -> () } = {}
+					local refuse: { (unknown) -> () } = {}
+					local root, _, stop = build(nil, function(UI)
+						local function sticker(name: string): Instance
+							return UI.Button(name)({
+								label = name,
+								glyph = function(): GuiObject
+									return UI.AsyncImage {
+										image = "rbxassetid://123",
+										loader = function(
+											_source: string,
+											resolve: (string?) -> (),
+											reject: (unknown) -> ()
+										)
+											table.insert(settle, resolve)
+											table.insert(refuse, reject)
+											return function() end
+										end,
+										placeholder = function(): GuiObject
+											return UI.Text { text = "🛒" }
+										end,
+									}
+								end,
+							})
+						end
+						return UI.VStack "Row" { sticker("Shop"), sticker("Pass") }
+					end)
+					local function parts(name: string)
+						local glyph = root:FindFirstChild(name, true):FindFirstChild("LeadingGlyph", true)
+						return glyph, glyph:FindFirstChild("Image", true), glyph:FindFirstChild("Placeholder", true)
+					end
+					local glyph, image, placeholder = parts("Shop")
+					Verify.expect(glyph:HasTag("facet-button-glyph")):toBe(true)
+					Verify.expect(image:HasTag("facet-icon")):toBe(false)
+					Verify.expect(image.Visible):toBe(false)
+					Verify.expect(placeholder.Visible):toBe(true)
+					Verify.expect(placeholder:FindFirstChildWhichIsA("TextLabel", true).Text):toBe("🛒")
+					settle[1]("rbxassetid://123")
+					Verify.expect(image.Visible):toBe(true)
+					Verify.expect(image.Image):toBe("rbxassetid://123")
+					Verify.expect(placeholder.Visible):toBe(false)
+					local _, failedImage, failedPlaceholder = parts("Pass")
+					refuse[2]("withheld")
+					Verify.expect(failedImage.Visible):toBe(false)
+					Verify.expect(failedPlaceholder.Visible):toBe(true)
+					stop()
+				end,
+			}
+		)
+
 		verifyHarness:case("refuses an unknown semantic icon and plain-text options", {
 			id = "native_restored_controls::native restored controls: Label::refuses an unknown semantic icon and plain-text options",
 			run = function()
