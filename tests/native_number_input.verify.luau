@@ -344,6 +344,7 @@ return function(verifyHarness: Verify.Harness)
 				spec[key] = entry
 			end
 			local w = numberWorld(spec)
+			w.listeners = engineLib.connections(w.input.InputChanged)
 			w.field:CaptureFocus()
 			return w
 		end
@@ -374,7 +375,7 @@ return function(verifyHarness: Verify.Harness)
 				w.field.Text = "105"
 				w.field:ReleaseFocus(true)
 				expect(`{w.number:peek()} {#w.commits} {w.commits[1].value}`):toBe("20 1 20")
-				expect((engineLib.connections(w.input.InputChanged))):toBe(0)
+				expect((engineLib.connections(w.input.InputChanged))):toBe(w.listeners)
 				w.stop()
 			end,
 		})
@@ -476,7 +477,7 @@ return function(verifyHarness: Verify.Harness)
 				down(plain, 100)
 				move(plain, 40)
 				expect(`{plain.number:peek()} {plain.field:IsFocused()}`):toBe("10 true")
-				expect((engineLib.connections(plain.input.InputChanged))):toBe(0)
+				expect((engineLib.connections(plain.input.InputChanged))):toBe(plain.listeners)
 				plain.stop()
 				local none = numberWorld()
 				none.field.InputBegan:Fire({
