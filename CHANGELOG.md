@@ -26,6 +26,13 @@ the region while it gives way or yields its zone, also when `Visible` is true.
 Before, an authored `Visible` replaced those rules, and a hidden region still
 took part in layout and warnings.
 
+A left-stick push still enters the selection when nothing is selected, but
+Facet now reads the stick from `UserInputService.InputChanged`, as it reads the
+D-pad, instead of from a `FacetEntry` InputContext that it made on the client.
+Under Server Authority the server owns every InputAction, so the client-made
+`Direction2D` action had the server log "Unknown action nil" about once a frame
+while the stick moved.  Facet no longer makes the `FacetEntry` context.
+
 An `icon` can be an emoji or a short symbol, such as `"🏁"` or `"★"`.  Facet draws
 it as text in the icon box, in the `Glyph` TextLabel that theme font glyphs use.
 Before, `icon` refused it and the control showed the error placeholder.  This

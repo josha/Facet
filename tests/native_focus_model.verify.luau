@@ -58,6 +58,13 @@ return function(verifyHarness: Verify.Harness)
 		function world.tab()
 			world.find("Traverse", parent).Pressed:Fire()
 		end
+		function world.stick(x: number, y: number)
+			input.InputChanged:Fire({
+				UserInputType = engine.types.Enum.UserInputType.Gamepad1,
+				KeyCode = engine.types.Enum.KeyCode.Thumbstick1,
+				Position = engine.types.Vector3.new(x, y, 0),
+			}, false)
+		end
 		function world.selected(): string
 			return if gui.SelectedObject then gui.SelectedObject.Name else "nil"
 		end
@@ -209,14 +216,54 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "B" { label = "B" },
 					}
 				end)
-				local V2 = w.engine.types.Vector2
-				local context = w.find("FacetEntry", w.parent)
-				expect(context.Sink):toBe(false)
-				local enter = context:FindFirstChild("Enter")
-				enter.StateChanged:Fire(V2.new(0.2, -0.1))
+				w.stick(0.2, -0.1)
 				expect((w.selected())):toBe("nil")
-				enter.StateChanged:Fire(V2.new(0, -1))
+				w.stick(0, -1)
 				expect((w.selected())):toBe("A")
+				w.stop()
+			end,
+		})
+
+		it("a moving stick over a resting HUD leaves no client input action live", {
+			id = "native_focus_model::stick entry::a moving stick over a resting HUD leaves no client input action live",
+			run = function()
+				local w = setup(function(UI)
+					return UI.Screen "Page" {
+						UI.Composition "Hud" {
+							UI.Region "Wallet" {
+								zone = "topLeft",
+								rank = 1,
+								UI.Button "Shop" { label = "Shop" },
+							},
+						},
+					}
+				end, { keyboardNavigation = false })
+				local E = w.engine.types.Enum
+				local function made(): ({ string }, { string })
+					local enabled, analog = {}, {}
+					local function walk(at: Instance)
+						for _, child in at:GetChildren() do
+							if child:IsA("InputContext") and child.Enabled ~= false then
+								table.insert(enabled, child.Name)
+							elseif child:IsA("InputAction") and child.Type ~= E.InputActionType.Bool then
+								table.insert(analog, child.Name)
+							end
+							walk(child)
+						end
+					end
+					walk(w.parent)
+					return enabled, analog
+				end
+				local enabled, analog = made()
+				expect(#analog):toBe(0)
+				expect(table.concat(enabled, ",")):toBe("")
+				for frame = 1, 60 do
+					w.stick(math.sin(frame / 10), -math.cos(frame / 10))
+				end
+				expect((w.selected())):toBe("nil")
+				enabled, analog = made()
+				expect(#analog):toBe(0)
+				expect(table.concat(enabled, ",")):toBe("")
 				w.stop()
 			end,
 		})
@@ -265,9 +312,7 @@ return function(verifyHarness: Verify.Harness)
 					return last
 				end
 				w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Gamepad)
-				w.find("FacetEntry", w.parent)
-					:FindFirstChild("Enter").StateChanged
-					:Fire(w.engine.types.Vector2.new(0, -1))
+				w.stick(0, -1)
 				expect((w.selected())):toBe("Q")
 				w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.KeyboardAndMouse)
 				expect((w.selected())):toBe("nil")
@@ -692,9 +737,7 @@ return function(verifyHarness: Verify.Harness)
 					false
 				)
 				expect((w.selected())):toBe("nil")
-				w.find("FacetEntry", w.parent)
-					:FindFirstChild("Enter").StateChanged
-					:Fire(w.engine.types.Vector2.new(0, -1))
+				w.stick(0, -1)
 				expect((w.selected())):toBe("nil")
 				expect(w.find("FacetTraversal", w.parent).Enabled):toBe(false)
 				w.stop()
