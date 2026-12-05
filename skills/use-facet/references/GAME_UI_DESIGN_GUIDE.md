@@ -88,6 +88,68 @@ replaces gameplay must own input and restore the previous state on return.
 Opening an overlay does not pause the world. The
 [input chapter](game-ui/INPUT_FOCUS_AND_ACCESS.md) explains input ownership.
 
+## Keep the HUD still
+
+During play, the player reads the HUD in short looks and keeps the eyes on
+the world. A control that moved between two looks gets a missed press. Text
+that changes several times a second is noise. These rules apply to a HUD over
+play. A page that replaces play, or a text-led game that the player reads at
+rest, has more freedom.
+
+- **Controls keep their place.** The place of a persistent control does not
+  depend on transient content, such as a tip, a charge readout or a status
+  line. Showing, changing or hiding that content moves nothing else.
+  [Game screens](game-screens.md#keep-controls-in-place) shows how in a
+  Composition and how to test it.
+- **Prefer the signal in the world.** When the world already shows a state,
+  such as the color of sparks for a charge level or a glow for a boost, do
+  not repeat it as HUD text. When the HUD must show it, give it a fixed place
+  and a fixed size, and change it calmly: a fill grows or a number changes,
+  and nothing else pops. A word that changes three times in two seconds
+  cannot be read.
+- **Mark the world only where the player acts.** A marker over every object,
+  or a name board above the area that the player aims at, covers play. Keep
+  the markers that change the next decision, such as the current target.
+  Fade or shrink a label that crosses the area where the player aims. Remove
+  a marker that the player does not use.
+- **Use the top bar row first.** Put compact status and a mode's own compact
+  control in the strip beside the Roblox buttons before you start a HUD row
+  below it. Each row below the strip covers more of the world. The
+  [skill](../SKILL.md#3-make-one-build-fit-every-screen) says how to
+  measure the strip.
+
+## Teach with short tips
+
+A tip tells the player how to do one thing now. It is not a control and it
+is not content. These rules apply to a tip over play. A help page or a
+tutorial Sheet is content, and it can have paragraphs.
+
+- Write one short line. It does not wrap at any form. When it wraps,
+  shorten it.
+- Put it next to the control that it explains, on the side away from play.
+  Do not put it in the same row as a control, over the middle of the view or
+  over the thing that the player aims at.
+- Show one tip at a time. Remove it when the player does the thing, and do
+  not show it again.
+- Do not repeat what a control already shows. A row of buttons that show
+  their own key glyphs needs no legend of keys.
+
+[Game screens](game-screens.md#hud-and-contextual-help) has the Facet route.
+
+## Use few words
+
+Each word on a HUD is read during play and translated for each language.
+
+- Prefer an icon and a numeral to a word when the meaning survives without
+  the word, such as a camera icon and `2/4` in place of `VIEW 2 OF 4`.
+- Avoid a short word that is both a noun and a verb, such as "Stop". A
+  translation can give the verb, and the label then gives the player an
+  order. Prefer a word that many languages share, such as "camera".
+- Give a control with no visible word its accessible name: the `name` of an
+  icon-only Button.
+- Check each label in its longest translation and with its input glyph.
+  [Runtime details](runtime-details.md) has the translator setup.
+
 ## Adapt the task
 
 Room, physical readability, reach, input precision and pace are separate

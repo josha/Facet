@@ -40,7 +40,10 @@ Neither should disable another valid input.
 Distinguish gameplay, UI navigation, text editing, manipulation and modal
 response. A UI activation must not also jump, steer or fire. Use native
 InputAction/InputContext for game commands and Facet's input mechanisms for
-controls. Do not bind Roblox's Escape or gamepad Start.
+controls. Do not bind Roblox's Escape or gamepad Start. Under Server
+Authority, the server makes every InputAction, and some of Facet's own
+keys need a game handler; read
+[Server Authority](../runtime.md#server-authority).
 
 A Composition is already passive, with `gameplayGuard = false` and
 `engageOnPress = false`. Do not add a second responder. Give each HUD task an
