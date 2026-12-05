@@ -33,6 +33,47 @@ return function(verifyHarness: Verify.Harness)
 		t:expect(forms[1]):toBe(0)
 	end)
 
+	verifyHarness:case("an empty corner region does not hold its corner to a third of a portrait screen", function(t)
+		local resolver = require("../src/ui/composition_resolve")
+		local regions: { resolver.Declared } = {
+			{ zone = "topLeft", rank = 1, mayDrop = false, sizes = { { x = 0, y = 0 }, { x = 0, y = 0 } } },
+			{ zone = "topLeft", rank = 2, mayDrop = false, sizes = { { x = 52, y = 52 } } },
+			{ zone = "topRight", rank = 2, mayDrop = true, sizes = { { x = 96, y = 96 }, { x = 54, y = 54 } } },
+			{ zone = "topLeft", rank = 1, mayDrop = false, sizes = { { x = 166, y = 66 } } },
+			{
+				zone = "top",
+				rank = 2,
+				mayDrop = false,
+				sizes = { { x = 900, y = 44 }, { x = 333, y = 44 }, { x = 230, y = 73 } },
+			},
+		}
+		local forms, _, shift, overflow = resolver.resolve(369, 687, 8, regions)
+		t:expect(#overflow):toBe(0)
+		t:expect(forms[4]):toBe(1)
+		t:expect(forms[5]):toBe(2)
+		t:expect(shift.top):toBe(134)
+		regions[1].sizes = { { x = 90, y = 74 }, { x = 68, y = 54 } }
+		_, _, _, overflow = resolver.resolve(369, 687, 8, regions)
+		t:expect(#overflow > 0):toBe(true)
+	end)
+
+	verifyHarness:case("an empty corner region does not give the top center a lane it cannot use", function(t)
+		local resolver = require("../src/ui/composition_resolve")
+		local left: resolver.Declared = { zone = "topLeft", rank = 1, mayDrop = false, sizes = { { x = 170, y = 40 } } }
+		local empty: resolver.Declared =
+			{ zone = "topLeft", rank = 3, mayDrop = true, sizes = { { x = 0, y = 0 }, { x = 0, y = 0 } } }
+		local right: resolver.Declared =
+			{ zone = "topRight", rank = 1, mayDrop = false, sizes = { { x = 170, y = 40 } } }
+		local top: resolver.Declared =
+			{ zone = "top", rank = 2, mayDrop = false, sizes = { { x = 150, y = 40 }, { x = 60, y = 40 } } }
+		local regions: { resolver.Declared } = { left, empty, right, top }
+		local forms, _, _, overflow = resolver.resolve(500, 400, 8, regions)
+		local alone, _, _, aloneOverflow = resolver.resolve(500, 400, 8, { left, right, top })
+		t:expect(forms[4]):toBe(2)
+		t:expect(forms[4]):toBe(alone[3])
+		t:expect(#overflow):toBe(#aloneOverflow)
+	end)
+
 	verifyHarness:case("collection row values wrap within narrow rows and release room after edits", function(t)
 		local roots: { Roblox.Instance } = {}
 		local viewport = { X = 390, Y = 844 }
@@ -739,6 +780,51 @@ return function(verifyHarness: Verify.Harness)
 				expect(root:GetAttribute("FacetUnfit")):toBe(true)
 				expect(string.find(details.Value, "358 by 812: Actions", 1, true) ~= nil):toBe(true)
 				expect(string.find(details.Value, " now: ", 1, true)):toBeNil()
+				stop()
+			end,
+		})
+
+		it("leaves a region out of layout and fit warnings while its author hides it", {
+			id = "native_composition::Composition::leaves a region out of layout and fit warnings while its author hides it",
+			run = function()
+				local shown = Compose.cell(true)
+				local root, engine, stop = actionRow({ captions = false, shown = shown })
+				local region = assert(root:FindFirstChild("Actions", true))
+				assert(region:IsA("Frame"))
+				sized(engine, root:FindFirstChild("Zones"), 1920, 1080)
+				sized(engine, root:FindFirstChild("Circles", true), 400, 44)
+				local details = root:FindFirstChild("FacetUnfitDetails")
+				assert(details and details:IsA("StringValue"))
+				expect(root:GetAttribute("FacetUnfit")):toBe(true)
+				expect(string.find(details.Value, "Actions", 1, true) ~= nil):toBe(true)
+				shown:set(false)
+				expect(region.Visible):toBe(false)
+				expect(root:GetAttribute("FacetUnfit")):toBeNil()
+				expect(details.Value):toBe("")
+				shown:set(true)
+				expect(region.Visible):toBe(true)
+				expect(root:GetAttribute("FacetUnfit")):toBe(true)
+				stop()
+			end,
+		})
+
+		it("hides a region that gives way even while its author shows it", {
+			id = "native_composition::Composition::hides a region that gives way even while its author shows it",
+			run = function()
+				local form = Compose.cell(1)
+				local root, engine, stop = actionRow({
+					captions = false,
+					mayDrop = true,
+					reveal = false,
+					form = form,
+					shown = Compose.cell(true),
+				})
+				local region = assert(root:FindFirstChild("Actions", true))
+				assert(region:IsA("Frame"))
+				expect(region.Visible):toBe(true)
+				sized(engine, root:FindFirstChild("Zones"), 240, 700)
+				expect(form:peek()):toBe(0)
+				expect(region.Visible):toBe(false)
 				stop()
 			end,
 		})

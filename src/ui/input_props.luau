@@ -140,7 +140,7 @@ export type ButtonProps = {
 	charges: Shared.ValueNumber?,
 	caption: Shared.ValueString?,
 	glyph: (() -> GuiObject)?,
-	shortcutHint: InputAction?,
+	shortcutHint: Inputs.Input<InputAction?>?,
 	selected: Shared.ValueBoolean?,
 	onActivate: ((InputObject?, number?) -> ())?,
 	compactLabel: Shared.ValueString?,
@@ -280,7 +280,7 @@ export type ButtonPropsInput = {
 	read charges: Shared.ValueNumber?,
 	read caption: Shared.ValueString?,
 	read glyph: (() -> GuiObject)?,
-	read shortcutHint: InputAction?,
+	read shortcutHint: Inputs.Input<InputAction?>?,
 	read selected: Shared.ValueBoolean?,
 	read onActivate: ((InputObject?, number?) -> ())?,
 	read compactLabel: Shared.ValueString?,
@@ -2384,7 +2384,7 @@ type ShortcutHintShape<KeysField, ActionField> = {
 	[number]: Compose.Child?,
 }
 export type ShortcutHintKeysProps = ShortcutHintShape<Inputs.Input<{ { string } }>, nil?>
-export type ShortcutHintActionProps = ShortcutHintShape<nil?, InputAction>
+export type ShortcutHintActionProps = ShortcutHintShape<nil?, InputAction | Compose.Source<InputAction?>>
 export type ShortcutHintProps = ShortcutHintKeysProps | ShortcutHintActionProps
 type ShortcutHintShapeInput<KeysField, ActionField> = {
 	read Changed: ((string) -> ())?,
@@ -2480,7 +2480,7 @@ type ShortcutHintShapeInput<KeysField, ActionField> = {
 	read [number]: Compose.Child?,
 }
 export type ShortcutHintKeysPropsInput = ShortcutHintShapeInput<Inputs.Input<{ { string } }>, nil?>
-export type ShortcutHintActionPropsInput = ShortcutHintShapeInput<nil?, InputAction>
+export type ShortcutHintActionPropsInput = ShortcutHintShapeInput<nil?, InputAction | Compose.Source<InputAction?>>
 export type ShortcutHintPropsInput = ShortcutHintKeysPropsInput | ShortcutHintActionPropsInput
 export type ButtonGuideProps = {
 	Changed: ((string) -> ())?,

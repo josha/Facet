@@ -11,6 +11,10 @@ export type NumberSpec = {
 	read readOnly: boolean?,
 }
 type Unskinned = { [unknown]: boolean }
+export type ActionFacts = {
+	enabled: ComposeTypes.ReadOnlyValue<boolean?>,
+	binding: ComposeTypes.ReadOnlyValue<InputBinding?>,
+}
 export type Kit = {
 	lists: layoutKit.Kit,
 	noKey: Enum.KeyCode,
@@ -30,6 +34,7 @@ export type Kit = {
 	valueAttributes: (GuiObject, Shared.Input<number>, valueModel.Model, TextLabel) -> (),
 	adjustment: inputAdjustment.Adjustment,
 	paintedPart: (Shared.FrameProps, Shared.Input<string>?, string, string) -> Frame,
+	actionFacts: (Shared.Input<InputAction?>, string) -> ActionFacts,
 }
 
 local REPEAT_DELAY, REPEAT_INTERVAL = 0.4, 0.1
@@ -175,6 +180,48 @@ return function(ctx: Shared.Context): Kit
 		end
 		return node
 	end
+	local function isAction(value: unknown): boolean
+		return typeof(value) == "Instance" and value:IsA("InputAction")
+	end
+	local function actionFacts(source: Shared.Input<InputAction?>, message: string): ActionFacts
+		assert(dynamic(source) or isAction(source), message)
+		local enabledNow = Compose.cell<<boolean?>>(nil)
+		local bindingNow = Compose.cell<<InputBinding?>>(nil)
+		local owner = assert(Compose.currentOwner())
+		local scope: ComposeTypes.Owner? = nil
+		local current: InputAction? = nil
+		local function release()
+			if scope then
+				ComposeTypes.owner.dispose(scope)
+				scope = nil
+			end
+		end
+		Compose.watch(function(use: ComposeTypes.Use)
+			local action = read<<InputAction?>>(source, use)
+			assert(action == nil or isAction(action), message)
+			if action == current and (action == nil or scope ~= nil) then
+				return
+			end
+			release()
+			current = action
+			if action == nil then
+				enabledNow:set(nil)
+				bindingNow:set(nil)
+				return
+			end
+			local child = ComposeTypes.owner.createChild(owner)
+			scope = child
+			Compose.withOwner(child, function()
+				local enabled, binding = ctx.observe.Enabled(action), ctx.observe.PreferredBinding(action)
+				Compose.watch(function(inner: ComposeTypes.Use)
+					enabledNow:set(inner(enabled))
+					bindingNow:set(inner(binding))
+				end)
+			end)
+		end)
+		Compose.cleanup(release)
+		return { enabled = enabledNow, binding = bindingNow }
+	end
 	return {
 		lists = lists,
 		noKey = noKey,
@@ -194,5 +241,6 @@ return function(ctx: Shared.Context): Kit
 		valueAttributes = valueAttributes,
 		adjustment = adjustment,
 		paintedPart = paintedPart,
+		actionFacts = actionFacts,
 	}
 end

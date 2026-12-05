@@ -24,7 +24,9 @@ A Chip has the `facet-selection-mark` tag. A chosen chip uses the `selection`
 and `onSelection` colors when a palette of the theme package declares
 `selection`. Otherwise it keeps the selected wash (`controlSelected`).
 
-ShortcutHint takes `keys = { { "Ctrl", "K" } }` or an `action` InputAction. It
+ShortcutHint takes `keys = { { "Ctrl", "K" } }` or an `action` InputAction.
+`action` can also be a cell or a function that gives an InputAction or nil;
+the hint follows the current action and shows nothing while it is nil. It
 also takes an optional `separator` and `controlSize`. `cap = false` draws the
 keys or the platform glyph without the key cap (no fill, outline or side
 padding), for a glyph that sits on a button or a panel of its own; the glyph

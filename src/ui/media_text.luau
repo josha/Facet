@@ -556,7 +556,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 				package = { icons = overrides, assets = package.assets }
 			end
 			local known = themes.resolveIcon(package, icon)
-			assert(known ~= nil or standardIcons.registered(icon), `Facet UI.Label: unknown icon '{icon}'.`)
+			assert(
+				known ~= nil or standardIcons.registered(icon) or standardIcons.textGlyph(icon),
+				`Facet UI.Label: unknown icon '{icon}'. Use a theme icon name, an rbx asset, an emoji or a short symbol.`
+			)
 		end
 		local children: { ComposeTypes.Child } = {}
 		if effective ~= "titleOnly" then

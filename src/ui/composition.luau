@@ -417,11 +417,12 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				BorderSizePixel = 0,
 				Size = D2.new(),
 				AutomaticSize = E.AutomaticSize.XY,
-				Visible = function(use: ComposeTypes.Use): boolean
-					return not use(absent) and not use(yielding)
-				end,
 			}
 		)
+		local authored = spec.Visible
+		properties.Visible = function(use: ComposeTypes.Use): boolean
+			return not use(absent) and not use(yielding) and read(authored, use) ~= false
+		end
 		local open, hosted = Compose.cell(false), Compose.cell(false)
 		local richest: GuiObject? = nil
 		local unnamed: Frame? = nil
@@ -610,7 +611,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		if unnamed then
 			unnamed:SetAttribute("FacetReveal", node.Name)
 		end
-		local authored = spec.Visible
 		regionPresence[node] = Compose.formula(function(use: ComposeTypes.Use): boolean
 			return not use(absent) and read(authored, use) ~= false
 		end)
@@ -1597,8 +1597,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			for index, region in regions do
 				local entry = declared[region]
 				local measured, hangs, hanging = {}, {}, false
+				local present = read(entry.authored, use) ~= false
 				for form, observed in entry.sizes do
-					local value = use(observed)
+					local value = if present then use(observed) else V2.zero
 					measured[form] = { x = value.X, y = value.Y }
 					hangs[form] = use(entry.hangs[form])
 					hanging = hanging or hangs[form] > 0

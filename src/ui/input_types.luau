@@ -83,7 +83,7 @@ export type ButtonOptions = {
 	charges: Shared.ValueNumber?,
 	caption: Shared.ValueString?,
 	glyph: (() -> GuiObject)?,
-	shortcutHint: InputAction?,
+	shortcutHint: Input<InputAction?>?,
 	selected: Shared.ValueBoolean?,
 	onActivate: ((InputObject?, number?) -> ())?,
 }
@@ -342,7 +342,7 @@ export type ChipImplementationProps =
 		read onRemove: (() -> ())?,
 	}
 export type ShortcutKeys = { keys: Input<{ { string } }>, action: nil? }
-export type ShortcutAction = { action: InputAction, keys: nil? }
+export type ShortcutAction = { action: InputAction | ComposeTypes.Source<InputAction?>, keys: nil? }
 export type ShortcutHintSource = ShortcutKeys | ShortcutAction
 export type ShortcutHintOptions = {
 	ref: ((TextLabel | Frame) -> ())?,
@@ -353,7 +353,7 @@ export type ShortcutHintOptions = {
 	cap: boolean?,
 }
 export type ShortcutHintImplementationProps = Shared.TextLabelNativeProps & ShortcutHintOptions & {
-	read action: InputAction?,
+	read action: Input<InputAction?>?,
 	read keys: Input<{ { string } }>?,
 }
 export type ButtonGuideEntry = {

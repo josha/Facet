@@ -88,6 +88,11 @@ local function resolve(
 		local flowItems: { [number]: { Extent } }, landedBlock: { [number]: Extent } = {}, {}
 		local hang = 0
 		local lift: { [number]: number } = {}
+		local function steps(index: number, lands: boolean): boolean
+			local region, form = regions[index], forms[index]
+			local size = if form > 0 then region.sizes[form] else nil
+			return size ~= nil and size.x > 0 and size.y > 0 and (form < #region.sizes or region.mayDrop or lands)
+		end
 		local function between(row: number, edge: string?): (number, number, number, number)
 			local left, right = zoneW[4 + row] or 0, zoneW[12 + row] or 0
 			local side = math.max(left, right)
@@ -104,9 +109,13 @@ local function resolve(
 			end
 			for _, key in { 4 + row, 12 + row } do
 				for _, index in members[key] or ({} :: { number }) do
-					local region, form = regions[index], forms[index]
-					local lands = strip ~= nil and region.zone == "topbar" and not landed[index] and not returned[index]
-					if form > 0 and (form < #region.sizes or region.mayDrop or lands) then
+					local region = regions[index]
+					if
+						steps(
+							index,
+							strip ~= nil and region.zone == "topbar" and not landed[index] and not returned[index]
+						)
+					then
 						return lane, 0, side, lone
 					end
 				end
@@ -291,8 +300,7 @@ local function resolve(
 		end
 		local function settled(key: number): boolean
 			for _, index in members[key] or ({} :: { number }) do
-				local region, form = regions[index], forms[index]
-				if form > 0 and (form < #region.sizes or region.mayDrop) then
+				if steps(index, false) then
 					return false
 				end
 			end

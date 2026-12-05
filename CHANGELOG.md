@@ -8,6 +8,41 @@ Compose and Verify are development dependencies locked in `pkg.lock.luau`.
 Verify is no longer vendored and tests reach it through the `@verify` alias.
 Compose moves to `fe52814`, whose shipped source matches `2694de7`.
 
+An empty region no longer keeps its corner from the full row.  When the top
+zone stacks under its corners, a corner zone gets the row's width only once its
+regions are at their last form; a region whose content measured zero counted as
+able to step down, so on a portrait phone a 166-pixel corner region was held to
+a third of the screen and warned that it did not fit, though nothing moved.  A
+region that measures zero now counts as settled.  The same rule now applies when
+the top center measures its room between the corners: an empty corner region no
+longer gives the top center a lane that the corners do not leave, so a top region
+steps down instead of overlapping a corner.
+
+A Region now takes part in layout only while its native `Visible` is not false.
+`Visible` can be a boolean, a cell or a function.  While it is false, the region
+is hidden, takes no room, claims no zone and gives no fit warning, so one
+Composition can show a region in one mode of a screen only.  Facet still hides
+the region while it gives way or yields its zone, also when `Visible` is true.
+Before, an authored `Visible` replaced those rules, and a hidden region still
+took part in layout and warnings.
+
+An `icon` can be an emoji or a short symbol, such as `"🏁"` or `"★"`.  Facet draws
+it as text in the icon box, in the `Glyph` TextLabel that theme font glyphs use.
+Before, `icon` refused it and the control showed the error placeholder.  This
+applies to every control that draws an icon through Facet, and to `UI.Label`.
+A name that is not a theme icon, an `rbx` asset, an emoji or a symbol of up to
+eight characters still stops with an error that names these choices.
+
+The Button reference now shows how to put a full-colour picture on a Button:
+return `UI.AsyncImage` with a `placeholder` from `glyph`.  Facet does not tint
+it, and the placeholder shows while the image loads and when the load fails.
+
+Button `shortcutHint` and ShortcutHint `action` now also take a cell or a
+function that gives an InputAction or nil.  The hint follows the current
+action, its `Enabled` and its `PreferredBinding`, and takes no space while the
+value is nil.  An action that replicates after the HUD is built now shows its
+key without a rebuild.  A fixed InputAction works as before.
+
 A top bar region that can drop now moves below the strip whole before it
 becomes its badge. Before, a `mayDrop` region in a strip without room became
 a 28-pixel "…" badge at once, so menu buttons disappeared on a 402-pixel phone

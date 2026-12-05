@@ -246,6 +246,15 @@ function standard_icons.registered(name: string): boolean
 	return standard_icons.ART[regular] ~= nil or standard_icons.BUILTIN[regular] ~= nil
 end
 
+function standard_icons.textGlyph(name: string): boolean
+	local count = utf8.len(name)
+	return count ~= nil
+		and count >= 1
+		and count <= 8
+		and string.find(name, "[\128-\255]") ~= nil
+		and string.match(name, "^rbx") == nil
+end
+
 function standard_icons.resolve(name: string): IconArt?
 	local entry = standard_icons.ART[name] or standard_icons.BUILTIN[name]
 	if entry == nil or type(entry.contentId) ~= "string" or entry.contentId == "" then

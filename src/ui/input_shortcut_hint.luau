@@ -116,12 +116,10 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				end
 				return cap
 			end
-			local action = spec.action
-			assert(
-				action and action.IsA and action:IsA("InputAction"),
-				"Facet.ShortcutHint: action must be a native InputAction"
-			)
-			local binding = ctx.observe.PreferredBinding(action)
+			local binding = kit.actionFacts(
+				assert(spec.action),
+				"Facet.ShortcutHint: action must be a native InputAction, or a cell or function that gives one or nil"
+			).binding
 			local input = ctx.effectiveInput()
 			local function shown(use: ComposeTypes.Use): InputBinding?
 				local value = use(binding)
