@@ -33,6 +33,25 @@ return function(verifyHarness: Verify.Harness)
 		t:expect(forms[1]):toBe(0)
 	end)
 
+	verifyHarness:case("an empty corner region does not hold its corner to a third of a portrait screen", function(t)
+		local resolver = require("../src/ui/composition_resolve")
+		local regions: { resolver.Declared } = {
+			{ zone = "topLeft", rank = 1, mayDrop = false, sizes = { { x = 0, y = 0 }, { x = 0, y = 0 } } },
+			{ zone = "topLeft", rank = 2, mayDrop = false, sizes = { { x = 52, y = 52 } } },
+			{ zone = "topRight", rank = 2, mayDrop = true, sizes = { { x = 96, y = 96 }, { x = 54, y = 54 } } },
+			{ zone = "topLeft", rank = 1, mayDrop = false, sizes = { { x = 166, y = 66 } } },
+			{ zone = "top", rank = 2, mayDrop = false, sizes = { { x = 900, y = 44 }, { x = 333, y = 44 }, { x = 230, y = 73 } } },
+		}
+		local forms, _, shift, overflow = resolver.resolve(369, 687, 8, regions)
+		t:expect(#overflow):toBe(0)
+		t:expect(forms[4]):toBe(1)
+		t:expect(forms[5]):toBe(2)
+		t:expect(shift.top):toBe(134)
+		regions[1].sizes = { { x = 90, y = 74 }, { x = 68, y = 54 } }
+		_, _, _, overflow = resolver.resolve(369, 687, 8, regions)
+		t:expect(#overflow > 0):toBe(true)
+	end)
+
 	verifyHarness:case("collection row values wrap within narrow rows and release room after edits", function(t)
 		local roots: { Roblox.Instance } = {}
 		local viewport = { X = 390, Y = 844 }

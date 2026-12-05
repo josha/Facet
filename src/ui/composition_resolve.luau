@@ -292,7 +292,8 @@ local function resolve(
 		local function settled(key: number): boolean
 			for _, index in members[key] or ({} :: { number }) do
 				local region, form = regions[index], forms[index]
-				if form > 0 and (form < #region.sizes or region.mayDrop) then
+				local size = if form > 0 then region.sizes[form] else nil
+				if size and size.x > 0 and size.y > 0 and (form < #region.sizes or region.mayDrop) then
 					return false
 				end
 			end
