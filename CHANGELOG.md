@@ -18,6 +18,14 @@ the top center measures its room between the corners: an empty corner region no
 longer gives the top center a lane that the corners do not leave, so a top region
 steps down instead of overlapping a corner.
 
+A Region now takes part in layout only while its native `Visible` is not false.
+`Visible` can be a boolean, a cell or a function.  While it is false, the region
+is hidden, takes no room, claims no zone and gives no fit warning, so one
+Composition can show a region in one mode of a screen only.  Facet still hides
+the region while it gives way or yields its zone, also when `Visible` is true.
+Before, an authored `Visible` replaced those rules, and a hidden region still
+took part in layout and warnings.
+
 A top bar region that can drop now moves below the strip whole before it
 becomes its badge. Before, a `mayDrop` region in a strip without room became
 a 28-pixel "…" badge at once, so menu buttons disappeared on a 402-pixel phone

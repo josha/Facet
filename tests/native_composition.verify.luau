@@ -784,6 +784,51 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("leaves a region out of layout and fit warnings while its author hides it", {
+			id = "native_composition::Composition::leaves a region out of layout and fit warnings while its author hides it",
+			run = function()
+				local shown = Compose.cell(true)
+				local root, engine, stop = actionRow({ captions = false, shown = shown })
+				local region = assert(root:FindFirstChild("Actions", true))
+				assert(region:IsA("Frame"))
+				sized(engine, root:FindFirstChild("Zones"), 1920, 1080)
+				sized(engine, root:FindFirstChild("Circles", true), 400, 44)
+				local details = root:FindFirstChild("FacetUnfitDetails")
+				assert(details and details:IsA("StringValue"))
+				expect(root:GetAttribute("FacetUnfit")):toBe(true)
+				expect(string.find(details.Value, "Actions", 1, true) ~= nil):toBe(true)
+				shown:set(false)
+				expect(region.Visible):toBe(false)
+				expect(root:GetAttribute("FacetUnfit")):toBeNil()
+				expect(details.Value):toBe("")
+				shown:set(true)
+				expect(region.Visible):toBe(true)
+				expect(root:GetAttribute("FacetUnfit")):toBe(true)
+				stop()
+			end,
+		})
+
+		it("hides a region that gives way even while its author shows it", {
+			id = "native_composition::Composition::hides a region that gives way even while its author shows it",
+			run = function()
+				local form = Compose.cell(1)
+				local root, engine, stop = actionRow({
+					captions = false,
+					mayDrop = true,
+					reveal = false,
+					form = form,
+					shown = Compose.cell(true),
+				})
+				local region = assert(root:FindFirstChild("Actions", true))
+				assert(region:IsA("Frame"))
+				expect(region.Visible):toBe(true)
+				sized(engine, root:FindFirstChild("Zones"), 240, 700)
+				expect(form:peek()):toBe(0)
+				expect(region.Visible):toBe(false)
+				stop()
+			end,
+		})
+
 		it("names the regions that do not fit the size it has now", {
 			id = "native_composition::Composition::names the regions that do not fit the size it has now",
 			run = function()
