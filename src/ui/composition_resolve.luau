@@ -107,18 +107,28 @@ local function resolve(
 			if centered >= lane then
 				return centered, 0, side, lone
 			end
+			local shrinks = false
 			for _, key in { 4 + row, 12 + row } do
 				for _, index in members[key] or ({} :: { number }) do
 					local region = regions[index]
+					local form = forms[index]
+					local size = if form > 0 then region.sizes[form] else nil
 					if
 						steps(
 							index,
 							strip ~= nil and region.zone == "topbar" and not landed[index] and not returned[index]
 						)
 					then
-						return lane, 0, side, lone
+						shrinks = true
+					elseif size and size.x > lane and size.y > 0 then
+						-- a corner member at its last form and wider than a lane: the corner never narrows to one, so
+						-- the centre gets only what the corners leave (and can lean away from a lone corner)
+						return math.max(0, centered), 0, side, lone
 					end
 				end
+			end
+			if shrinks then
+				return lane, 0, side, lone
 			end
 			return math.max(0, centered), 0, side, lone
 		end
@@ -325,6 +335,11 @@ local function resolve(
 						then 0
 						else zoneW[(if column == 1 then 12 else 4) + row] or 0
 					room = math.max(lane, if opposite > 0 then width - opposite - gap else width)
+				end
+				local leaning: Edge? = if row == 1 then "top" elseif row == 3 then "bottom" else nil
+				if column ~= 2 and leaning and lean[leaning] == (if column == 1 then 1 else -1) and not below then
+					-- the centre leans away from this lone corner: the corner has the width the centre leaves
+					room = math.max(room, width - (zoneW[8 + row] or 0) - gap)
 				end
 				if column == 2 then
 					local edge: Edge? = if row == 1 then "top" elseif row == 3 then "bottom" else nil

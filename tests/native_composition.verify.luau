@@ -74,6 +74,31 @@ return function(verifyHarness: Verify.Harness)
 		t:expect(#overflow):toBe(#aloneOverflow)
 	end)
 
+	verifyHarness:case("the top center leans away from a lone corner whose last form is wider than a lane", function(t)
+		local resolver = require("../src/ui/composition_resolve")
+		-- a portrait phone: a one-form tip over a minimap in the top-right column, a button alone in the top center
+		local tip: resolver.Declared = { zone = "topRight", rank = 1, mayDrop = false, sizes = { { x = 145, y = 30 } } }
+		local map: resolver.Declared =
+			{ zone = "topRight", rank = 2, mayDrop = true, sizes = { { x = 96, y = 96 }, { x = 60, y = 60 } } }
+		local button: resolver.Declared = { zone = "top", rank = 3, mayDrop = false, sizes = { { x = 87, y = 44 } } }
+		local forms, _, shift, overflow, _, colliding = resolver.resolve(369, 686, 8, { tip, map, button })
+		t:expect(#overflow):toBe(0)
+		t:expect(#colliding):toBe(0)
+		t:expect(forms[1]):toBe(1)
+		t:expect(forms[2]):toBe(1)
+		t:expect(forms[3]):toBe(1)
+		-- the button's right edge clears the tip's left edge by the gap
+		t:expect((369 + 87) / 2 + shift.leanTop + 8 <= 369 - 145):toBe(true)
+		-- with the tip alone the corner is not leaned against
+		local _, _, alone = resolver.resolve(369, 686, 8, { tip, map })
+		t:expect(alone.leanTop):toBe(0)
+		-- a corner that can still narrow to a lane keeps the centred lane
+		local wide: resolver.Declared =
+			{ zone = "topRight", rank = 2, mayDrop = true, sizes = { { x = 145, y = 30 }, { x = 100, y = 30 } } }
+		local narrowed = resolver.resolve(369, 686, 8, { wide, button })
+		t:expect(narrowed[1]):toBe(2)
+	end)
+
 	verifyHarness:case("collection row values wrap within narrow rows and release room after edits", function(t)
 		local roots: { Roblox.Instance } = {}
 		local viewport = { X = 390, Y = 844 }
