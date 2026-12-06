@@ -768,23 +768,15 @@ return function(ctx: Shared.Context): Selection
 					end
 				end)
 			end
+			if input then
+				runtime.connect(input, "InputBegan", function(event: InputObject)
+					local key = event.KeyCode
+					if (key == E.KeyCode.ButtonB or key == E.KeyCode.Escape) and engaged:peek() then
+						resign()
+					end
+				end)
+			end
 			if parent then
-				ctx.Host.InputContext {
-					Name = "FacetResponderCancel",
-					Parent = parent,
-					Priority = 30,
-					Sink = false,
-					Enabled = function(use: ComposeTypes.Use): boolean
-						return use(engaged)
-					end,
-					ctx.Host.InputAction {
-						Name = "Cancel",
-						Type = E.InputActionType.Bool,
-						Pressed = resign,
-						ctx.Host.InputBinding { KeyCode = E.KeyCode.ButtonB },
-						ctx.Host.InputBinding { KeyCode = E.KeyCode.Escape },
-					},
-				}
 				if settings.gameplayGuard ~= false then
 					ctx.Host.InputContext {
 						Name = "FacetGameplayGuard",
