@@ -8,6 +8,17 @@ Compose and Verify are development dependencies locked in `pkg.lock.luau`.
 Verify is no longer vendored and tests reach it through the `@verify` alias.
 Compose moves to `fe52814`, whose shipped source matches `2694de7`.
 
+The Lute package now vendors only the library. `pkg.luau` sets
+`content_root = "src"`, so `lute pkg install --vendor` copies the contents of
+`src/` into `.lpm/facet@<commit>`: consumers require `@facet` instead of
+`@facet/src`, and map `.lpm/facet@<commit>` in Rojo. The package previously
+copied `docs/`, `tools/` and `skills/` too. On Windows without long paths, a
+file under `skills/` passed the 260-character path limit inside Loom's store,
+so the install stopped before it reached `src/` (#588). Keeping the old layout
+and shortening those file names was rejected: any long name added later would
+break Windows installs again, and the library root still would not be the
+package root.
+
 An empty region no longer keeps its corner from the full row.  When the top
 zone stacks under its corners, a corner zone gets the row's width only once its
 regions are at their last form; a region whose content measured zero counted as

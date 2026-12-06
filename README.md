@@ -116,10 +116,10 @@ return {
 }
 ```
 
-Run `lute pkg install --vendor`, which writes `pkg.lock.luau` and copies Facet into
-`.lpm/facet@<commit>` (ignore `.lpm/` in git). Alias it in `.config.luau` with
-`facet = "./.lpm/facet@<commit>"`, require `@facet/src`, and map
-`.lpm/facet@<commit>/src` in your Rojo project. Compose ships inside `src/vendor/compose`,
+Run `lute pkg install --vendor`, which writes `pkg.lock.luau` and copies the library,
+the contents of `src/`, into `.lpm/facet@<commit>` (ignore `.lpm/` in git). Alias it in
+`.config.luau` with `facet = "./.lpm/facet@<commit>"`, require `@facet`, and map
+`.lpm/facet@<commit>` in your Rojo project. Compose ships inside `src/vendor/compose`,
 so the package has no runtime dependencies.
 
 ### Git and Rojo
