@@ -155,6 +155,14 @@ smaller at the same value. Judge rendered text at the intended viewing size,
 then adjust its role and recheck control insets and compact layout together.
 Use `textRole` or `textSize` roles on Text so accessibility scaling works.
 
+Keep small text plain. An outline stroke on `body`, `label` or `caption`
+text fills the open parts of the letters and makes them harder to read. Keep
+a stroke for display type at `title` or `heading` size, when the style asks
+for it. Put a short line over play on a calm plate in the HUD's own style,
+with strong contrast, not on a bright saturated fill. Do not size a role
+below the theme's `controls.typography.minimumSize`. Two lines of heavy type
+on a bright plate are a paragraph: shorten them to one line.
+
 ## The ground
 
 The ground is the largest surface on the screen, so it sets the first

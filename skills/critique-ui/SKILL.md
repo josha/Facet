@@ -1,6 +1,6 @@
 ---
 name: critique-ui
-description: Assess and improve how a Facet game interface looks, with captures, design rules and a fresh-context reviewer that scores it against a rubric. Use after building a screen and before repeating its layout, or when asked to review, critique or polish UI.
+description: Assess and improve how a Facet game interface looks, with captures, design rules and a fresh-context reviewer that scores it against a rubric. Run its quick review on captures of a desktop, a phone in landscape and a phone in portrait before you report any UI change as done, HUD changes included. Use the full loop after building a screen and before repeating its layout, or when asked to review, critique or polish UI.
 ---
 
 # Critique UI
@@ -18,6 +18,8 @@ world imagery a Facet implementation requirement.
 
 ## When
 
+- Before you report any UI change as done: the quick review, on captures of
+  each form.
 - When a new composition or substantial visual change needs deeper review.
 - When asked to review, critique, assess or polish an interface.
 
@@ -28,7 +30,11 @@ sizes. Scale the evidence to the change; there is no fixed time per screen.
 
 1. In Play, in the Client, `return Facet.review.screen().text`. Investigate
    findings against the actual task and record justified exceptions.
-2. Capture the changed state in context.
+2. Capture the changed state in context on a desktop, a phone in landscape
+   and the same phone in portrait, with the Studio device preview that
+   [use-facet step 3](../use-facet/SKILL.md#3-make-one-build-fit-every-screen)
+   shows. For a HUD, capture each transient part, such as a tip, shown and
+   hidden, and answer the [HUD checks](references/rubric.md#hud-checks).
 3. Check whether the user can find the needed facts, distinguish selection,
    predict the action and return. Check readability, fit and the requested
    visual direction. Text-led, quiet or full-screen designs can satisfy these.

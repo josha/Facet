@@ -1,6 +1,6 @@
 ---
 name: use-facet
-description: Design, build and refine Roblox game UI and Studio plugin interfaces with Facet, including touch, pointer and controller use.
+description: Design, build and refine Roblox game UI and Studio plugin interfaces with Facet, including touch, pointer and controller use. Load it before you build or change any Facet UI, a game HUD or a small edit included.
 ---
 
 # Use Facet
@@ -557,6 +557,26 @@ player watches. When the value already names itself, such as `ROUND 01`,
 show it with no label before it. Composition moves it
 below the strip when the strip has no room.
 
+When a mode of the screen hides the status that usually sits in the strip,
+put that mode's compact control or status in the strip, such as a view
+switch. Do not start the mode's HUD below the Roblox buttons and stack it
+down into the view. Frequent actions stay in the thumb zone. On a phone,
+measure the strip before you plan it: in the device preview, read
+`GuiService.TopbarInset` and the safe-area insets. A portrait phone's strip
+holds only a few short parts.
+
+**Controls stay in place.** The place of a control must not depend on
+transient content, such as a tip or a readout that shows in one state only.
+In a `top` or `bottom` zone, one Region that shows or grows moves every
+Region in its row. Give transient content its own zone, a reserved slot or
+an overlay, and measure each control with and without it;
+[game screens](references/game-screens.md#keep-controls-in-place) has the
+forms and the test. Tips follow
+[the tip rules](references/GAME_UI_DESIGN_GUIDE.md#teach-with-short-tips).
+A group of sibling actions is one row or one column at every form, with
+parts of one size, in one Region:
+[a group of peers](references/game-screens.md#a-group-of-peers).
+
 A standard command, such as settings, close, back, menu or more, is an
 icon-only Button with a name: `UI.Button { icon = "settings", name =
 "Settings" }`. Players know these marks on every platform, and the HUD stays
@@ -614,7 +634,8 @@ check.
    UI ground reaches every edge when a covering surface is intended; a HUD
    leaves the game view visible. Every part of the desktop screen is present at
    every size under the same label. The main action is inside the thumb's
-   reach on a phone. A HUD Composition has no `FacetUnfit` attribute.
+   reach on a phone. A HUD Composition has no `FacetUnfit` attribute. No
+   control moves when transient content shows or goes.
 2. **Lead.** The subject or the content is the largest and clearest thing on
    the screen, at every size. On a desktop its objects and markings span most
    of the width.
@@ -685,7 +706,10 @@ touches.
 - After a change to a HUD region, review the HUD again on the phone in both
   orientations. A region that is added late is the one that overlaps.
 
-Use the [critique-ui loop](../critique-ui/SKILL.md#the-loop) when the user
+Before you report any UI change as done, a HUD change included, run the
+[critique-ui quick review](../critique-ui/SKILL.md#quick-review) on captures
+of a desktop, a phone in landscape and the same phone in portrait. Use the
+[critique-ui loop](../critique-ui/SKILL.md#the-loop) when the user
 asks for a review or a polish pass, or after choosing from rendered
 alternatives when a separate reviewer is available.
 

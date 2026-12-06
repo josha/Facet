@@ -183,6 +183,26 @@ each other, is a `must` fix. A Composition with the `FacetUnfit` attribute
 has such a collision on this screen or on a reference phone; name the regions
 that `FacetUnfitDetails` lists.
 
+### HUD checks
+
+Ask these of a HUD over play, at each form: desktop, phone landscape and
+phone portrait. Compare the captures with and without each transient part,
+such as a tip or a charge readout. A missing pair is missing evidence.
+
+| Check | Level and tag |
+|---|---|
+| Does any control move, resize or wrap when a tip or another transient part shows, changes or goes? | `must`, `commit-unclear` |
+| Is a group of sibling actions wrapped onto two rows, or are its parts of different sizes, at any form? | `must`, `crowded` |
+| Is a touch button larger than the thumb needs, so that it covers play? | `should`, `crowded` |
+| Is anything of the HUD in the middle of the view, or over the thing that the player aims at? | `must`, `crowded` |
+| Is a HUD row below the Roblox top bar that could be in the strip beside its buttons? | `should`, `crowded` |
+| Is a tip longer than one line, in the same row as a control, or a repeat of what a control shows? | `should`, `repeated-facts` |
+| Does a label truncate, for example when it shows a pad glyph? | `must`, `crowded` |
+| Is small text outlined, or set on a bright saturated plate, so that it is hard to read? | `must`, `low-contrast` |
+| Do previous, a value and next show as three plates in place of one control? | `should`, `crowded` |
+| Does a world marker or a label stand over every object, or cross the area that the player aims at? | `should`, `crowded` |
+| Does a HUD word change several times a second while the world already shows that state? | `should`, `repeated-facts` |
+
 An emoji that draws as an empty box is a `must` fix: the Roblox emoji font
 does not have every emoji. A standard command (settings, close,
 back, menu, more) that shows a word in place of its icon is a `should` fix.

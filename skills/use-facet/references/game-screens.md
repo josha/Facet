@@ -111,6 +111,26 @@ one right edge. A label is a word that the player knows, not an identifier
 from the data. More than four or five peers in one row is a Picker, a menu
 or a collection.
 
+A group of peers stays one row or one column at every form, with parts of
+one size. In a HUD, put the group in one Region. The `top` and `bottom`
+zones wrap Regions onto a new row, so a Region for each button breaks the
+group in two when the row is narrow. Size each part from
+`UI.environment().thumbTarget` and no larger: a larger button covers play
+and does not help the thumb. When the group does not fit, shorten the
+labels, then show the icon with a short word, then the icon alone in the
+shorter form of the Region. Do not let the group wrap. Measure each label
+with its input glyph: a Button with `shortcutHint` is wider when it shows a
+pad glyph than a key glyph. A label that shows "…" at a form is a fault.
+
+Previous, a value and next are one control, not three plates. For a
+numbered set, such as views or pages, use a `Stepper` with `min`, `max` and
+a `format` that returns the value as the player reads it, such as `2/4`.
+For named options, use a `Picker`. When each step needs its own key, such as
+a pair of shoulder buttons, make one plate: an `HStack` with
+`surface = "panel"` that holds an icon Button, the value and an icon Button,
+in one Region. Give each step Button its `shortcutHint`, so that its glyph
+shows on that Button and only while the device has a binding.
+
 A named palette of colors is a ColorPicker with its palette stated. Each
 swatch shows its color and its label, a check marks the selection, and
 `onChange` gets the palette's own Color3:
@@ -146,6 +166,72 @@ Use emphasis to establish action priority; every affordable item need not have
 an equally prominent Buy button. Keep owned, unavailable and selected states
 clear when they affect the decision.
 
+## Keep controls in place
+
+A player finds a control by its place. A control that the player uses more
+than once keeps its place while other content shows, changes or goes.
+Transient content is content that shows in one state only: a tip, a charge
+readout, a status line, a count. This rule applies to every HUD and to a
+page with a fixed row of actions. A list that grows as the player adds
+items is content, not a control, and it can push the items after it.
+
+In a Composition, transient content moves a control in these ways:
+
+- The `top` and `bottom` zones centre each row of Regions. A Region that
+  shows, grows or goes in that row moves every other Region in the row.
+- A corner or side zone hugs its Regions and stacks them. A Region that
+  shows or grows there changes the zone and can move the other Regions in
+  it.
+- A Region that grows can make its lane too wide. Then a Region wraps to a
+  new row, the zone moves below the corners, or other Regions change form.
+
+A Region whose content measures zero, or whose `Visible` is false, takes no
+room. That is correct for a mode of the screen. For transient content, it
+means that the content takes its room from its neighbors when it shows.
+
+Give transient content one of these:
+
+- **A zone of its own.** Put it in a zone that holds no control.
+- **A reserved slot.** Keep its Region mounted with a holder of fixed size,
+  such as a `ZStack` with `width` and `height`, and put the `Compose.show`
+  inside the holder. Size the holder to the widest content in the player's
+  language. The holder keeps its size when it is empty, so nothing moves.
+- **An overlay.** A Callout anchored to the control, for teaching, or a
+  Toast, for a passing message. Neither takes room in the Composition.
+
+A readout that changes during play keeps a fixed size too. Make a bar as
+wide as its widest label. Scale a pop inside a holder of fixed size, as
+`Composition.layout.step-down` describes, so that the measured size of the
+Region never changes.
+
+This example assumes a practice HUD with two persistent actions and a charge
+bar that shows only while the player charges. The sizes are samples.
+
+```luau
+local C = Facet.Compose
+UI.Composition "HUD" {
+  UI.Region "Start" { zone = "bottom", rank = 1,
+    UI.Grid "Actions" { columns = 2, gap = "s",
+      UI.Button "Start" { label = "Start", appearance = "emphasis", onActivate = start },
+      UI.Button "Invite" { label = "Invite", onActivate = invite },
+    },
+  },
+  UI.Region "Charge" { zone = "bottomLeft", rank = 2, mayDrop = true, label = "Charge",
+    UI.ZStack "Slot" { width = 160, height = 24,
+      C.show(charging, function()
+        return UI.ProgressView "Charge" { value = charge }
+      end),
+    },
+  },
+}
+```
+
+Test it. In Play, at each form (desktop, phone landscape and phone
+portrait), read the `AbsolutePosition` and `AbsoluteSize` of each persistent
+control. Show the transient content with its longest text, wait for the
+layout to settle, and read them again. The values must not change. Then hide
+the content and read them a third time.
+
 ## HUD and contextual help
 
 For a course map, radar or spatial overview, use the
@@ -176,6 +262,15 @@ covers. A region that can take its compact form hides the anchor at that
 size, and the Callout waits behind the mark of the region. Anchor a lesson
 that must show at once on a control in a region that stays, and look at the
 lesson at each form.
+
+A tip over play follows [the tip rules](GAME_UI_DESIGN_GUIDE.md#teach-with-short-tips).
+In Facet it is a Callout anchored to the control that it explains, with one
+line of text as its content. Set `featureUsed` to the fact that the player
+did the thing, and save that fact with the player's progress, so that the
+tip retires and does not come back. Set `edge` to the side away from play.
+When a tip cannot be a Callout, give it a reserved slot under its control,
+as [keep controls in place](#keep-controls-in-place) describes. Do not put
+it in the same row as a control.
 
 ## Quick wheel example
 

@@ -17,7 +17,11 @@ Check these in order and stop at the first failure.
    and labels of the desktop capture and find each one in the other captures.
    A part stays with its group at every size, and an action that discards
    work does not sit beside the main action. The furniture of the place stays
-   where it is when the state changes. On a phone, a row of controls keeps a
+   where it is when the state changes. A control keeps its place when a tip
+   or another transient part shows or goes: measure it with and without that
+   part, as [game screens](game-screens.md#keep-controls-in-place)
+   describes. A group of sibling actions is one row or one column at each
+   size. On a phone, a row of controls keeps a
    margin of 16 pixels or more at each side.
 2. **Lead.** The subject or the content is the largest and clearest thing on
    the screen, at every size. On a desktop its objects and markings span most

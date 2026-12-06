@@ -6,7 +6,11 @@ Roblox engine. Read [the API reference](docs/reference/api.md) and
 contract.
 
 For UI design, implementation, examples or review, use the
-[use-facet skill](skills/use-facet/SKILL.md). Follow its task-based reading
+[use-facet skill](skills/use-facet/SKILL.md). Load it before you build or
+change any Facet UI, a game HUD or a small edit included. Before you report
+a UI change as done, run the
+[critique-ui quick review](skills/critique-ui/SKILL.md#quick-review) on
+captures of each form. Follow the use-facet skill's task-based reading
 routes before choosing controls or layouts. The skill's current examples and
 compact compositions define the authoring workflow; retain older design
 chapters as reference, not as a second required reading path.
