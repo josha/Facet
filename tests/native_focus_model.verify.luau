@@ -595,9 +595,37 @@ return function(verifyHarness: Verify.Harness)
 				local w, formState = form()
 				w.gui.SelectedObject = w.find("Two")
 				expect((formState.responder.state:peek())):toBe("engaged")
-				local cancel = w.find("FacetResponderCancel", w.parent)
-				expect(cancel.Sink):toBe(false)
-				cancel:FindFirstChild("Cancel").Pressed:Fire()
+				local E = w.engine.types.Enum
+				w.input.InputBegan:Fire(
+					{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.ButtonB },
+					false
+				)
+				expect((formState.responder.state:peek())):toBe("passive")
+				expect((w.selected())):toBe("nil")
+				w.stop()
+			end,
+		})
+		it("Cancel makes no client input context: B and Escape resign only an engaged surface", {
+			id = "native_focus_model::responder: engage, resign and the gameplay guard (DK-13/DK-15)::Cancel makes no client input context: B and Escape resign only an engaged surface",
+			run = function()
+				local w, formState = form()
+				local E = w.engine.types.Enum
+				local function press(key: Enum.KeyCode)
+					w.input.InputBegan:Fire({ UserInputType = E.UserInputType.Gamepad1, KeyCode = key }, false)
+				end
+				expect(w.find("FacetResponderCancel", w.parent)):toBeNil()
+				press(E.KeyCode.ButtonB)
+				expect((formState.responder.state:peek())):toBe("passive")
+				w.gui.SelectedObject = w.find("One")
+				expect((formState.responder.state:peek())):toBe("engaged")
+				expect(w.find("FacetResponderCancel", w.parent)):toBeNil()
+				press(E.KeyCode.ButtonA)
+				expect((w.selected())):toBe("One")
+				press(E.KeyCode.Escape)
+				expect((formState.responder.state:peek())):toBe("passive")
+				expect((w.selected())):toBe("nil")
+				w.gui.SelectedObject = w.find("Two")
+				press(E.KeyCode.ButtonB)
 				expect((formState.responder.state:peek())):toBe("passive")
 				expect((w.selected())):toBe("nil")
 				w.stop()

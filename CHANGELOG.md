@@ -33,6 +33,15 @@ Under Server Authority the server owns every InputAction, so the client-made
 `Direction2D` action had the server log "Unknown action nil" about once a frame
 while the stick moved.  Facet no longer makes the `FacetEntry` context.
 
+B and Escape still resign an engaged passive responder, but Facet now reads
+them from `UserInputService.InputBegan` instead of from a
+`FacetResponderCancel` InputContext that it made on the client.  The Cancel
+action disabled its own context from its `Pressed` handler, while the key was
+still down.  Under Server Authority the engine then kept sending that action's
+state, and the server logged "Unknown action nil" about once a frame until the
+context was destroyed, after one B press.  The context never sank a key, so
+nothing else changes.  Facet no longer makes the `FacetResponderCancel` context.
+
 An `icon` can be an emoji or a short symbol, such as `"🏁"` or `"★"`.  Facet draws
 it as text in the icon box, in the `Glyph` TextLabel that theme font glyphs use.
 Before, `icon` refused it and the control showed the error placeholder.  This
