@@ -8,6 +8,10 @@ exists. This page does not repeat them.
 A check compares each table on this page with the tree. See
 [How this page stays true](#how-this-page-stays-true).
 
+## Guidance and the showcase
+
+Changes to the consumer skills, their design guides and the internal showcase follow [Maintaining guidance and the showcase](extending/guidance.md).
+
 ## Documentation nodes
 
 `facet docs` derives its index from Markdown files in `docs/reference/nodes`.
@@ -52,7 +56,7 @@ Workspace's `UseNewLuauTypeSolver` property to `Enabled`.
 
 The public root exports Compose, its Roblox host, the control factory, the
 themes and the control types. `src/ui` implements the controls directly over
-the supplied runtime. A tool generates `src/vendor/compose`. Do not edit it.
+the supplied runtime. A tool generates `src/vendor/compose`. The [rules for code](../CONTRIBUTING.md#rules-for-code) say how to change it.
 
 Facet has none of these:
 
@@ -203,7 +207,7 @@ Studio evidence. The live runner uses Verify to produce case reports.
 Hand-written observations do not replace those reports. The `plan` producer
 checks that `tests/plan.json` lists each spec file on disk exactly once. When
 you retire tests of removed mechanisms, keep the behavior coverage of each control family.
-The current suite is the evidence. A passing run proves only the selected cases. The
+The
 [verification scope](guide/verification-scope.md) describes the checks and
 their limits.
 

@@ -3,7 +3,7 @@ return {
   dependencies = {},
   devDependencies = {
     compose = "compose@2a6887419ee84d786cccf977b01c1352c8bfb559",
-    verify = "verify@df26a386e0f40501dd030821542486537af9ac94",
+    verify = "verify@049ace64ba0a002f0cdabdbcf1d8cd564967aa18",
   },
   packages = {
     ["compose@2a6887419ee84d786cccf977b01c1352c8bfb559"] = {
@@ -14,10 +14,10 @@ return {
       sourceKind = "github",
       dependencies = {},
     },
-    ["verify@df26a386e0f40501dd030821542486537af9ac94"] = {
-      installPath = "@pkg/verify--github-9b95307317cbb8ffea90a54d89adef426bcfff213e68a31456b46de292b7e2b6@0f7aa5fb17cecd258ba83526fc4e044090890bb8525d68e465331e30e3723407/.",
+    ["verify@049ace64ba0a002f0cdabdbcf1d8cd564967aa18"] = {
+      installPath = "@pkg/verify--github-9b95307317cbb8ffea90a54d89adef426bcfff213e68a31456b46de292b7e2b6@63c15363e9f7ce012a3de60a7e458eaef9307e4e63472925de4e4eca5f10d0f4/.",
       name = "verify",
-      rev = "df26a386e0f40501dd030821542486537af9ac94",
+      rev = "049ace64ba0a002f0cdabdbcf1d8cd564967aa18",
       source = "https://github.com/voidmeld/verify",
       sourceKind = "github",
       dependencies = {},
