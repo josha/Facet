@@ -4,6 +4,7 @@ local Verify = require("@verify/src/core")
 local Files = require("../lib/files")
 local Packages = require("../lib/packages")
 local Rule = require("../lib/rule")
+local Run = require("../lib/run")
 local Snapshot = require("../lib/snapshot")
 
 local APPROVED: { [string]: { string } } = {
@@ -12,7 +13,7 @@ local APPROVED: { [string]: { string } } = {
 
 local PINNED = { "compose", "verify" }
 
-local function check(context: Rule.Context): { string }
+local function checkDependencies(context: Rule.Context): { string }
 	local findings: { string } = {}
 	local composeOk, composeMessage = Snapshot.check(context.root, "compose")
 	if not composeOk then
@@ -55,6 +56,50 @@ local function check(context: Rule.Context): { string }
 	end
 	if Files.exists(context.path("tools/vendor")) then
 		table.insert(findings, "tools/vendor: development dependencies come from lute pkg, not a vendored copy")
+	end
+	return findings
+end
+
+local function check(context: Rule.Context): { string }
+	local findings = checkDependencies(context)
+	local license = context.path("src/LICENSE")
+	if not Files.isFile(license) or Files.read(license) ~= Files.read(context.path("LICENSE")) then
+		table.insert(findings, "src/LICENSE must match LICENSE byte for byte. Run cp LICENSE src/LICENSE")
+	end
+	local listed = Run.capture({ Run.lute(), "pkg", "publish", "--list" }, { cwd = context.root })
+	local tracked = Run.git({ "ls-files", "-z", "--", "src" }, context.root)
+	if not listed.ok or not tracked.ok then
+		table.insert(
+			findings,
+			if not listed.ok
+				then "lute pkg publish --list failed: " .. listed.stderr
+				else "git ls-files src failed: " .. tracked.stderr
+		)
+		return findings
+	end
+	local allowed: { [string]: boolean } = {}
+	for _, path in string.split(tracked.stdout, "\0") do
+		allowed[path] = true
+	end
+	local paths = string.split(string.gsub(listed.stdout, "\r\n", "\n"), "\n")
+	for _, required in { "init.luau", "LICENSE" } do
+		if not table.find(paths, required) then
+			table.insert(findings, "Lute package root is missing " .. required)
+		end
+	end
+	for _, path in paths do
+		if path == "" or path == "pkg.luau" or path == "PUBLISHED_README.md" then
+			continue
+		end
+		if not allowed["src/" .. path] then
+			table.insert(findings, `Lute package entry {path} is not tracked under src/`)
+		end
+		if (utf8.len(path) or #path) > 64 then
+			table.insert(
+				findings,
+				`{path} exceeds the 64-character Windows package path budget. Upstream Compose paths count too.`
+			)
+		end
 	end
 	table.sort(findings)
 	return findings
@@ -104,6 +149,28 @@ local function tree(): { [string]: string }
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
+	harness:case(prefix .. "a 65-character package path fails", {
+		id = prefix .. "a 65-character package path fails",
+		run = function(test: Verify.Context)
+			local files = tree()
+			local path = string.rep("a", 60) .. ".luau"
+			files["pkg.luau"] =
+				'return { package = { name = "test/facet", version = "0.1.0", content_root = "src", files = { "**" } } }'
+			files["LICENSE"] = "MIT\n"
+			files["src/LICENSE"] = files["LICENSE"]
+			files["src/" .. path] = "return {}\n"
+			Rule.within(test, files, function(context)
+				for _, args in { { "init", "-q" }, { "add", "--chmod=-x", "src" } } do
+					local result = Run.git(args, context.root)
+					Verify.expect(result.ok):toBeTrueWith(result.stderr)
+				end
+				local findings = check(context)
+				Verify.expect(#findings == 1):toBeTrueWith(Rule.describe(findings))
+				Verify.expect(Rule.contains(findings, path .. " exceeds the 64-character"))
+					:toBeTrueWith(Rule.describe(findings))
+			end)
+		end,
+	})
 	harness:case(prefix .. "a notice or COMPOSE_COMMIT that differs from the lock fails", {
 		id = prefix .. "a notice or COMPOSE_COMMIT that differs from the lock fails",
 		run = function(test: Verify.Context)
@@ -111,7 +178,7 @@ local function register(harness: Verify.Harness, prefix: string): ()
 			files["THIRD_PARTY_NOTICES.md"] = "Compose and Verify at an older commit.\n"
 			files["src/init.luau"] = 'local COMPOSE_COMMIT = "old"\n'
 			Rule.within(test, files, function(context)
-				local findings = table.concat(check(context), "\n")
+				local findings = table.concat(checkDependencies(context), "\n")
 				for _, expected in
 					{ "name the pinned compose commit", "name the pinned verify commit", "COMPOSE_COMMIT must be" }
 				do
@@ -127,7 +194,7 @@ local function register(harness: Verify.Harness, prefix: string): ()
 		id = prefix .. "a copy that matches the installed package passes",
 		run = function(test: Verify.Context)
 			Rule.within(test, tree(), function(context)
-				local findings = check(context)
+				local findings = checkDependencies(context)
 				Verify.expect(#findings == 0):toBeTrueWith(Rule.describe(findings))
 			end)
 		end,
@@ -137,7 +204,9 @@ local function register(harness: Verify.Harness, prefix: string): ()
 		run = function(test: Verify.Context)
 			Rule.within(test, tree(), function(context)
 				Files.write(context.path("src/vendor/compose/core/init.luau"), "return { changed = true }\n")
-				Verify.expect(Rule.contains(check(context), "Compose: src/vendor/compose/core/init.luau differs"))
+				Verify.expect(
+					Rule.contains(checkDependencies(context), "Compose: src/vendor/compose/core/init.luau differs")
+				)
 					:toBeTrueWith("the change passed")
 			end)
 		end,
@@ -147,7 +216,7 @@ local function register(harness: Verify.Harness, prefix: string): ()
 		run = function(test: Verify.Context)
 			Rule.within(test, tree(), function(context)
 				Files.write(context.path("skills/compose/SKILL.md"), "Changed\n")
-				Verify.expect(Rule.contains(check(context), "Compose: skills/compose/SKILL.md differs"))
+				Verify.expect(Rule.contains(checkDependencies(context), "Compose: skills/compose/SKILL.md differs"))
 					:toBeTrueWith("the change passed")
 			end)
 		end,
@@ -159,7 +228,7 @@ local function register(harness: Verify.Harness, prefix: string): ()
 			files["src/vendor/other/init.luau"] = "return {}\n"
 			files["tools/vendor/verify/src/core/init.luau"] = "return {}\n"
 			Rule.within(test, files, function(context)
-				local findings = check(context)
+				local findings = checkDependencies(context)
 				Verify.expect(Rule.contains(findings, "src/vendor/other")):toBeTrueWith("the extra vendor passed")
 				Verify.expect(Rule.contains(findings, "tools/vendor:")):toBeTrueWith("a vendored Verify passed")
 			end)
@@ -169,7 +238,7 @@ end
 
 local rule: Rule.Rule = {
 	name = "vendor",
-	summary = "The Compose copy matches the package lute pkg installed, the notices name the locked commits, and no other vendor exists.",
+	summary = "Check dependency pins, the Compose copy, notices and the files that Lute vendors on Windows.",
 	check = check,
 	register = register,
 }

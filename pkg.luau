@@ -4,24 +4,12 @@ return {
 	package = {
 		name = "josha/facet",
 		version = "0.12.0",
-		files = {
-			"/src/**",
-			"/tools/**",
-			"/docs/**",
-			"/skills/**",
-			"/.luaurc",
-			"/README.md",
-			"/CHANGELOG.md",
-			"/LICENSE",
-			"/THIRD_PARTY_NOTICES.md",
-		},
+		content_root = "src",
+		files = { "**" },
 		metadata = {
 			description = "Roblox UI controls built on Compose and native engine APIs.",
 			license = "MIT",
 			repository = "https://github.com/josha/Facet",
-			exports = {
-				Facet = "src",
-			},
 		},
 		dependencies = {},
 		dev_dependencies = {
