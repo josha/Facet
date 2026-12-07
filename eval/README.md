@@ -236,8 +236,13 @@ world-only view can pass those heuristics and must not count as UI evidence.
 
 A capture enters the matched comparison only when its interface dump shows
 the requested state. List each candidate in `judge-candidates.json` in the
-evidence directory: `{ arms, captures = { { id, arm, device, screen, image,
-dump, attempt, expect = { visible, absent, modal } } } }`. `visible` names
+evidence directory, in this shape:
+
+```luau
+{ arms, captures = { { id, arm, device, screen, image, dump, attempt, expect = { visible, absent, modal } } } }
+```
+
+`visible` names
 texts that the state must show, in the words of that submission, and
 `absent` names texts that it must not show. `lute run tools/facet facetbench
 admit --evidence DIR` checks each dump and writes `admission.json`:

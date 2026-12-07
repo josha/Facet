@@ -13,8 +13,7 @@ policy and small bindings.
   the build identity.
 - The `suite` producer is a `tests` producer. Verify runs each source in its
   own Lute worker, up to eight at a time within the CPU and memory limits, with a deadline for each source and a
-  run-bound receipt. `tests/plan.json` lists the sources. There is no committed
-  case list. A source that reports no case or a duplicate case fails the
+  run-bound receipt. `tests/plan.json` lists the sources. A source that reports no case or a duplicate case fails the
   producer.
 - A case with the tag `tier:release` runs only in the release tier. Below that
   tier, Verify records the case as deselected, and the run is not complete.

@@ -124,7 +124,7 @@ and stretched vertical lists. Unsupported shaping and text modes raise errors.
 Verify checks 348 shared text layout configurations against Studio and the
 double. This checks the selected model behavior, not arbitrary text rendering.
 
-The 2026-10-24 full live-source audit uses the engine model from Verify commit
+The latest full live-source audit uses the engine model from Verify commit
 `4d0b46de7c8fb97ea2e4a21f4d8c99086ea7d325`. It
 reports 40 passed, 894 failed and 108 unsupported out of 1,042 cases. Two passes
 are diagnostic probes. The 38 original passing cases are selected in the
