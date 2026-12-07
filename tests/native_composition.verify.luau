@@ -76,7 +76,6 @@ return function(verifyHarness: Verify.Harness)
 
 	verifyHarness:case("the top center leans away from a lone corner whose last form is wider than a lane", function(t)
 		local resolver = require("../src/ui/composition_resolve")
-		-- a portrait phone: a one-form tip over a minimap in the top-right column, a button alone in the top center
 		local tip: resolver.Declared = { zone = "topRight", rank = 1, mayDrop = false, sizes = { { x = 145, y = 30 } } }
 		local map: resolver.Declared =
 			{ zone = "topRight", rank = 2, mayDrop = true, sizes = { { x = 96, y = 96 }, { x = 60, y = 60 } } }
@@ -87,19 +86,17 @@ return function(verifyHarness: Verify.Harness)
 		t:expect(forms[1]):toBe(1)
 		t:expect(forms[2]):toBe(1)
 		t:expect(forms[3]):toBe(1)
-		-- the button's right edge clears the tip's left edge by the gap
 		t:expect((369 + 87) / 2 + shift.leanTop + 8 <= 369 - 145):toBe(true)
-		-- with the tip alone the corner is not leaned against
 		local _, _, alone = resolver.resolve(369, 686, 8, { tip, map })
 		t:expect(alone.leanTop):toBe(0)
-		-- a corner that can still narrow to a lane keeps the centred lane
 		local wide: resolver.Declared =
 			{ zone = "topRight", rank = 2, mayDrop = true, sizes = { { x = 145, y = 30 }, { x = 100, y = 30 } } }
 		local narrowed = resolver.resolve(369, 686, 8, { wide, button })
 		t:expect(narrowed[1]):toBe(2)
-		-- a corner wider than a lane beside a centred button that leaves it room: no lean, nothing fails
-		local slim: resolver.Declared = { zone = "topRight", rank = 1, mayDrop = false, sizes = { { x = 126, y = 90 } } }
-		local slimForms, _, slimShift, slimOverflow, _, slimColliding = resolver.resolve(369, 686, 8, { slim, map, button })
+		local slim: resolver.Declared =
+			{ zone = "topRight", rank = 1, mayDrop = false, sizes = { { x = 126, y = 90 } } }
+		local slimForms, _, slimShift, slimOverflow, _, slimColliding =
+			resolver.resolve(369, 686, 8, { slim, map, button })
 		t:expect(#slimOverflow):toBe(0)
 		t:expect(#slimColliding):toBe(0)
 		t:expect(slimShift.leanTop):toBe(0)

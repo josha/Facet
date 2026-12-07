@@ -121,8 +121,6 @@ local function resolve(
 					then
 						shrinks = true
 					elseif size and size.x > lane and size.y > 0 then
-						-- a corner member at its last form and wider than a lane: the corner never narrows to one, so
-						-- the centre gets only what the corners leave (and can lean away from a lone corner)
 						return math.max(0, centered), 0, side, lone
 					end
 				end
@@ -340,10 +338,8 @@ local function resolve(
 				local middle = zoneW[8 + row] or 0
 				if column ~= 2 and leaning and middle > 0 and not below then
 					if lean[leaning] == (if column == 1 then 1 else -1) then
-						-- the centre leans away from this lone corner: the corner has the width the centre leaves
 						room = math.max(room, width - middle - gap)
 					elseif lean[leaning] == 0 then
-						-- a centred centre leaves each corner half of what it does not use
 						room = math.max(room, (width - middle) / 2 - gap)
 					end
 				end
