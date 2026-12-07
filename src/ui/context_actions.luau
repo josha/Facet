@@ -18,7 +18,6 @@ local inputRoots: { [Instance]: Instance } = setmetatable({}, { __mode = "k" })
 
 return function(ctx: Shared.Context, config: Shared.Config)
 	local Compose, runtime, Host, Enum = ctx.Compose, ctx.runtime, ctx.Host, ctx.types.Enum
-	local warnedPlayerParent = false
 	function ctx.contextParent(): (Instance?, Instance?)
 		local services: Shared.Services = config.services or {}
 		local players, storage = services.Players, services.ReplicatedStorage
@@ -26,12 +25,6 @@ return function(ctx: Shared.Context, config: Shared.Config)
 		local chosen = config.inputParent
 		if player == nil or storage == nil or (chosen ~= nil and not chosen:IsDescendantOf(player)) then
 			return chosen, nil
-		end
-		if chosen and not warnedPlayerParent then
-			warnedPlayerParent = true
-			warn(
-				"Facet: inputParent is inside the Player. Facet puts its input contexts in ReplicatedStorage.FacetInput, so that they stay local input under Server Authority."
-			)
 		end
 		local root = inputRoots[storage]
 		if root == nil or root.Parent ~= storage then

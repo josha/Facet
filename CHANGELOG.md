@@ -51,7 +51,7 @@ that the server owns every InputAction under Server Authority.  The server owns
 only the ones inside a Player.
 
 - `inputParent` still wins when you set it, except when it is inside the
-  Player.  Then Facet uses `FacetInput` and warns once.  A host without a
+  Player.  Then Facet uses `FacetInput`.  A host without a
   `LocalPlayer` (a plugin or Edit mode) keeps the earlier parent, so Facet
   never adds an instance to the place.
 - An action is live only while its control is inside a LayerCollector, in the

@@ -64,6 +64,6 @@ Factory-options.keyboardNavigation option values and behavior.
   a ScreenGui in it) is that player's server input, and the server logs
   "Unknown action" for each one that the client made. `inputParent` still
   wins when you set it outside the Player. When it is inside the Player,
-  Facet uses `FacetInput` and warns once. A host without a `LocalPlayer`
+  Facet uses `FacetInput`. A host without a `LocalPlayer`
   (a plugin or Edit mode) makes no folder and uses `inputParent`, or else the
   control's ScreenGui. Do not move or destroy `FacetInput`.

@@ -9,7 +9,6 @@ type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetContro
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 local GuiService = game:GetService("GuiService")
-local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
 type Case = {
@@ -129,18 +128,18 @@ local function visitedNames(value: any): { string }
 	return names
 end
 
-local function traversals(): { Instance }
+local function traversals(contexts: { InputContext }): { Instance }
 	local out: { Instance } = {}
-	for _, node in (Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui):GetChildren() do
-		if node:IsA("InputContext") and node.Name == "FacetTraversal" then
+	for _, node in contexts do
+		if node.Name == "FacetTraversal" then
 			table.insert(out, node)
 		end
 	end
 	return out
 end
 
-local function newTraversal(before: { Instance }): any
-	for _, node in traversals() do
+local function newTraversal(contexts: { InputContext }, before: { Instance }): any
+	for _, node in traversals(contexts) do
 		if not table.find(before, node) then
 			return node:FindFirstChild("Traverse")
 		end
@@ -198,19 +197,22 @@ local function stops(root: Instance, into: { string }, rects: boolean)
 	end
 end
 
-local function bindings(root: Instance): string
+local function bindings(live: { InputContext }): string
 	local contexts, actions, keys = 0, 0, {}
-	for _, node in root:GetDescendants() do
-		if node:IsA("InputContext") and node.Enabled then
+	for _, context in live do
+		if context.Enabled then
 			contexts += 1
-		elseif node:IsA("InputAction") and node.Enabled then
-			actions += 1
-		elseif node:IsA("InputBinding") then
-			table.insert(keys, node.KeyCode.Name)
+		end
+		for _, node in context:GetDescendants() do
+			if node:IsA("InputAction") and node.Enabled then
+				actions += 1
+			elseif node:IsA("InputBinding") then
+				table.insert(keys, node.KeyCode.Name)
+			end
 		end
 	end
 	table.sort(keys)
-	return `contexts={contexts} actions={actions} keys={table.concat(keys, ",")} traversal={#traversals()}`
+	return `contexts={contexts} actions={actions} keys={table.concat(keys, ",")} traversal={#traversals(live)}`
 end
 
 local function scenario(t: any, name: string, size: any, options: { [string]: any }?): (any, any)
@@ -318,7 +320,7 @@ end, {
 })
 
 add("tab-scrolls-host-to-selection", {}, function(t)
-	local before = traversals()
+	local before = traversals(t.inputContexts())
 	local stage = t.mount(function(UI: FacetControls)
 		local rows: { Instance } = {}
 		for index = 1, 12 do
@@ -333,7 +335,7 @@ add("tab-scrolls-host-to-selection", {}, function(t)
 			UI.ScrollView "List" { height = 160, width = 300, table.unpack(rows) },
 		}
 	end, { size = Vector2.new(400, 300), frames = 12 })
-	local action = newTraversal(before)
+	local action = newTraversal(t.inputContexts(), before)
 	t.check("the mount owns a Tab traversal action", action ~= nil)
 	if not action then
 		return
@@ -510,11 +512,11 @@ add("hud-sequence-equals-fresh-mount", {}, function(t)
 			table.insert(ring, name)
 		end
 		GuiService.SelectedObject = nil
-		return table.concat(rects, " "), table.concat(ring, ","), bindings(stage:FindFirstAncestorWhichIsA("ScreenGui"))
+		return table.concat(rects, " "), table.concat(ring, ","), bindings(t.inputContexts())
 	end
-	local before = traversals()
+	local before = traversals(t.inputContexts())
 	local fresh, freshBuilt = scenario(t, "hud", LANDSCAPE)
-	local freshAction = newTraversal(before)
+	local freshAction = newTraversal(t.inputContexts(), before)
 	t.check("the fresh mount owns a Tab traversal action", freshAction ~= nil)
 	if not freshAction then
 		return
@@ -526,10 +528,10 @@ add("hud-sequence-equals-fresh-mount", {}, function(t)
 	t.note("fresh bindings", wantBound)
 	t.check("the fresh HUD reports landscape forms", freshBuilt.report().urlBar == false)
 	t.cleanup()
-	before = traversals()
+	before = traversals(t.inputContexts())
 	local size = t.Facet.Compose.cell(LANDSCAPE)
 	local live, built = scenario(t, "hud", size)
-	local action = newTraversal(before)
+	local action = newTraversal(t.inputContexts(), before)
 	t.stable(live)
 	local startRects = {}
 	stops(live, startRects, true)
