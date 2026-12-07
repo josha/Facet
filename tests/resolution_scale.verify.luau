@@ -20,6 +20,10 @@ local function theme(): Facet.ThemePackage
 	return package
 end
 
+local function unchecked(value: unknown): any
+	return value
+end
+
 return function(harness: Verify.Harness)
 	harness:case("resolution scale follows the short display edge without shrinking compact UI", {
 		id = "resolution-scale-display-room",
@@ -145,9 +149,7 @@ return function(harness: Verify.Harness)
 				)
 				plate = UI.VStack "Plate" {
 					surface = "panel",
-					padding = (
-							{ top = engine.types.UDim.new(0.05, 0), left = 8, right = 8, bottom = 8 } :: unknown
-						) :: Facet.Sides,
+					padding = unchecked({ top = engine.types.UDim.new(0.05, 0), left = 8, right = 8, bottom = 8 }),
 				}
 				return Facet.host(runtime).Folder({ plate })
 			end, engine.new("ScreenGui"))
@@ -185,6 +187,31 @@ return function(harness: Verify.Harness)
 			Verify.expect(assert(geometry):peek()):toBe(52)
 			stop()
 			runtime:dispose()
+		end,
+	})
+	harness:case("a theme whose scaled metrics hold a non-number fails at define and names the key", {
+		id = "resolution-scale-numeric-metrics",
+		run = function()
+			local written: unknown = {
+				identity = { id = "numeric-metrics-test", displayName = "Numeric Metrics Test" },
+				metrics = {
+					controls = { toy = { minDepth = 4, shineImage = "rbxassetid://1" } },
+					iconSizes = { small = "big" },
+				},
+			}
+			local definition: Facet.ThemeDefinition = unchecked(written)
+			local package, report = Facet.themes.define(definition)
+			Verify.expect(package == nil):toBe(true)
+			local fields: { [string]: boolean } = {}
+			for _, entry in report.errors do
+				fields[entry.field] = true
+			end
+			Verify.expect(fields["metrics.controls.toy.shineImage"]):toBe(true)
+			Verify.expect(fields["metrics.iconSizes.small"]):toBe(true)
+			Verify.expect(fields["metrics.controls.toy.minDepth"] == nil):toBe(true)
+			local base = theme()
+			Verify.expect(Facet.themes.forDistance(base, "ten-foot").metrics.iconSizes.small)
+				:toBe(base.metrics.iconSizes.small * Facet.adaptive.TEN_FOOT_SCALE)
 		end,
 	})
 end
