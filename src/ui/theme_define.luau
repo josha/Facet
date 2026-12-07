@@ -481,6 +481,31 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 				end
 			end
 		end
+		local function numbersOnly(path: string, values: { [string]: number })
+			if type(values) ~= "table" then
+				table.insert(errors, { field = path, message = `{path} must be a table of numbers` })
+				return
+			end
+			for name, value in values do
+				if type(value) ~= "number" then
+					table.insert(errors, {
+						field = path .. "." .. tostring(name),
+						message = `{path}.{tostring(name)} must be a number: viewing distance and resolution scale it`,
+					})
+				end
+			end
+		end
+		local metrics = package.metrics
+		numbersOnly("metrics.space", metrics.space)
+		numbersOnly("metrics.strokes", metrics.strokes)
+		numbersOnly("metrics.iconSizes", metrics.iconSizes)
+		numbersOnly("metrics.radii", metrics.radii)
+		numbersOnly("metrics.targetSizes", metrics.targetSizes)
+		if type(metrics.controls) == "table" then
+			for family, values in metrics.controls do
+				numbersOnly("metrics.controls." .. family, values)
+			end
+		end
 		local motion = (package.metrics :: { motion: unknown }).motion
 		if type(motion) ~= "table" then
 			table.insert(errors, { field = "metrics.motion", message = "Motion tokens must be a table" })

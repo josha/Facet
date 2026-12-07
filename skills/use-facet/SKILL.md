@@ -273,6 +273,11 @@ definition, and a line with no value there is not in the product.
 | A second kind of panel, such as rows | `finish.plates` and `plate` on the Card or the panel stack; see `Themes.plates` |
 | Signature and response | `chrome.focus`, `metrics.motion` and the effect controls |
 
+Theme metrics are numbers only in `strokes`, `radii`, `iconSizes`,
+`targetSizes` and every `metrics.controls` family: the ten-foot and
+resolution derives multiply them, and `themes.define` rejects any other value.
+Keep an image id or a name a control needs in your own module.
+
 State `finish` in every theme. Its values come from the card as the concept
 corrected it, not from a sample theme. A mail client states a hairline and
 zeros, and stays plain. A neon racing game states a bright edge, a wide glow
