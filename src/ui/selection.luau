@@ -390,14 +390,19 @@ return function(ctx: Shared.Context): Selection
 		return nil
 	end
 
-	local function inputHost(): Instance?
-		local parent = ctx.contextParent()
+	local function inputHost(use: ComposeTypes.Use?): Instance?
+		local parent = ctx.contextParent(use)
 		if parent == nil then
 			local players = config.services.Players
 			local player = if players then players.LocalPlayer else nil
 			parent = if player then player:FindFirstChildOfClass("PlayerGui") else nil
 		end
 		return parent
+	end
+	local function inputHostSource(): ComposeTypes.ReadOnlyValue<Instance?>
+		return Compose.formula(function(use: ComposeTypes.Use): Instance?
+			return inputHost(use)
+		end)
 	end
 
 	local acquire = Compose.createSharedResource(function(): (nil, (() -> ())?)
@@ -549,11 +554,11 @@ return function(ctx: Shared.Context): Selection
 				enter()
 			end
 		end)
-		local parent = inputHost()
-		if parent then
+		local host = inputHostSource()
+		if host:peek() then
 			ctx.Host.InputContext {
 				Name = "FacetEntry",
-				Parent = parent,
+				Parent = host,
 				Priority = 30,
 				Sink = false,
 				ctx.Host.InputAction {
@@ -622,7 +627,7 @@ return function(ctx: Shared.Context): Selection
 			})
 			ctx.Host.InputContext {
 				Name = "FacetTraversal",
-				Parent = parent,
+				Parent = host,
 				Priority = 1500,
 				Sink = true,
 				Enabled = traversable,
@@ -699,7 +704,7 @@ return function(ctx: Shared.Context): Selection
 				ctx.selection.set(nil)
 			end
 		end
-		local parent = inputHost()
+		local host = inputHostSource()
 		if passive and gui and gui.GetPropertyChangedSignal then
 			local selected = ctx.selection.observe()
 			Compose.watch(function(use: ComposeTypes.Use)
@@ -779,19 +784,39 @@ return function(ctx: Shared.Context): Selection
 					end
 				end)
 			end
-			ctx.action(
-				root,
-				"ResponderCancel",
-				{ E.KeyCode.ButtonB, E.KeyCode.Escape },
-				engaged,
-				resign,
-				{ priority = 30, sink = false }
-			)
-			if parent then
+			ctx.reserveKeys({
+				keys = { Escape = true },
+				priority = 30,
+				sink = false,
+				node = root,
+				gui = gui,
+				selected = ctx.selection.get,
+				enabled = function(): boolean
+					return engaged:peek()
+				end,
+				press = resign,
+				release = function() end,
+			})
+			if host:peek() then
+				ctx.Host.InputContext {
+					Name = "FacetResponderCancel",
+					Parent = host,
+					Priority = 30,
+					Sink = false,
+					Enabled = function(use: ComposeTypes.Use): boolean
+						return use(engaged)
+					end,
+					ctx.Host.InputAction {
+						Name = "Cancel",
+						Type = E.InputActionType.Bool,
+						Pressed = resign,
+						ctx.Host.InputBinding { KeyCode = E.KeyCode.ButtonB },
+					},
+				}
 				if settings.gameplayGuard ~= false then
 					ctx.Host.InputContext {
 						Name = "FacetGameplayGuard",
-						Parent = parent,
+						Parent = host,
 						Priority = 3000,
 						Sink = true,
 						Enabled = function(use: ComposeTypes.Use): boolean

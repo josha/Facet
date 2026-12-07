@@ -99,7 +99,8 @@ return function(verifyHarness: Verify.Harness)
 			end
 			local names = {}
 			for _, action in hits do
-				table.insert(names, action.Name)
+				local owner = action.Parent
+				table.insert(names, if owner then owner.Name else action.Name)
 				engine.environment.fire(Roblox.assertInstance(action), "Pressed")
 			end
 			for _, action in hits do
@@ -638,25 +639,25 @@ return function(verifyHarness: Verify.Harness)
 				w.gui.SelectedObject = w.find("Two")
 				expect((formState.responder.state:peek())):toBe("engaged")
 				local E = w.engine.types.Enum
-				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("ResponderCancel")
+				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("FacetResponderCancel")
 				expect((formState.responder.state:peek())):toBe("passive")
 				expect((w.selected())):toBe("nil")
 				w.stop()
 			end,
 		})
-		it("Cancel is a low, non-sinking action: B and Escape resign only an engaged surface", {
-			id = "native_focus_model::responder: engage, resign and the gameplay guard (DK-13/DK-15)::Cancel is a low, non-sinking action: B and Escape resign only an engaged surface",
+		it("Cancel is a low, non-sinking B action and an Escape dispatch: both resign only an engaged surface", {
+			id = "native_focus_model::responder: engage, resign and the gameplay guard (DK-13/DK-15)::Cancel is a low, non-sinking B action and an Escape dispatch: both resign only an engaged surface",
 			run = function()
 				local w, formState = form()
 				local E = w.engine.types.Enum
 				local cancel = w.find("FacetResponderCancel", w.parent)
 				expect(`{cancel.Priority} {cancel.Sink}`):toBe("30 false")
 				local keys = {}
-				for _, binding in w.find("ResponderCancel", cancel):GetChildren() do
+				for _, binding in w.find("Cancel", cancel):GetChildren() do
 					table.insert(keys, binding.KeyCode.Name)
 				end
 				table.sort(keys)
-				expect(table.concat(keys, ",")):toBe("ButtonB,Escape")
+				expect(table.concat(keys, ",")):toBe("ButtonB")
 				expect(cancel.Enabled):toBe(false)
 				expect(#w.press(E.KeyCode.ButtonB)):toBe(0)
 				expect((formState.responder.state:peek())):toBe("passive")
@@ -672,6 +673,50 @@ return function(verifyHarness: Verify.Harness)
 				w.input.InputEnded:Fire({ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Escape }, false)
 				w.gui.SelectedObject = w.find("Two")
 				w.press(E.KeyCode.ButtonB)
+				expect((formState.responder.state:peek())):toBe("passive")
+				expect((w.selected())):toBe("nil")
+				w.stop()
+			end,
+		})
+		it("a hidden engaged surface still resigns on B and on Escape, and its guard turns off", {
+			id = "native_focus_model::responder: engage, resign and the gameplay guard (DK-13/DK-15)::a hidden engaged surface still resigns on B and on Escape, and its guard turns off",
+			run = function()
+				local w, formState = form()
+				local E = w.engine.types.Enum
+				w.gui.SelectedObject = w.find("One")
+				expect((formState.responder.state:peek())):toBe("engaged")
+				w.find("Hud").Visible = false
+				w.gui.SelectedObject = nil
+				expect((formState.responder.state:peek())):toBe("engaged")
+				expect((formState.guard())):toBe(true)
+				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("FacetResponderCancel")
+				expect((formState.responder.state:peek())):toBe("passive")
+				expect((formState.guard())):toBe(false)
+				formState.responder.engage()
+				expect((formState.guard())):toBe(true)
+				w.input.InputBegan:Fire({ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Escape }, false)
+				w.input.InputEnded:Fire({ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Escape }, false)
+				expect((formState.responder.state:peek())):toBe("passive")
+				expect((formState.guard())):toBe(false)
+				w.stop()
+			end,
+		})
+		it("a surface engaged while B is held resigns on the very next B press", {
+			id = "native_focus_model::responder: engage, resign and the gameplay guard (DK-13/DK-15)::a surface engaged while B is held resigns on the very next B press",
+			run = function()
+				local w, formState = form()
+				local E = w.engine.types.Enum
+				local holding = true
+				w.input.IsGamepadButtonDown = function(_, _, key: Enum.KeyCode): boolean
+					return holding and key == E.KeyCode.ButtonB
+				end
+				w.input.IsKeyDown = function(): boolean
+					return false
+				end
+				w.gui.SelectedObject = w.find("Two")
+				expect((formState.responder.state:peek())):toBe("engaged")
+				holding = false
+				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("FacetResponderCancel")
 				expect((formState.responder.state:peek())):toBe("passive")
 				expect((w.selected())):toBe("nil")
 				w.stop()
@@ -703,11 +748,11 @@ return function(verifyHarness: Verify.Harness)
 				w.gui.SelectedObject = slider
 				local surface = assert(responder)
 				expect((surface.state:peek())):toBe("engaged")
-				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("Cancel")
+				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("FacetCancel")
 				expect((surface.state:peek())):toBe("engaged")
 				expect(w.gui.SelectedObject):toBe(slider)
 				w.gui.SelectedObject = w.find("Done")
-				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("ResponderCancel")
+				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("FacetResponderCancel")
 				expect((surface.state:peek())):toBe("passive")
 				expect((w.selected())):toBe("nil")
 				w.stop()
