@@ -3,7 +3,9 @@
 Selection.SelectedObject option values and behavior.
 
 - Entry. When nothing is selected, the first D-pad press or left-stick push
-  selects the first control of the active screen in layout order. An open
+  selects the first control of the active screen in layout order. The stick
+  push comes from the `FacetEntry` input context (priority 30, no sink), next
+  to `FacetTraversal`. An open
   modal is the active screen. The press does not move a selection that
   already exists. It skips a passive [responder](responder.md) at rest,
   such as a `Composition` HUD, so the stick and the D-pad keep driving the
@@ -32,8 +34,12 @@ Selection.SelectedObject option values and behavior.
   overflowing Dialog body, a Collection or Pagination root).
   The native `SelectionOrder` of a control is its traversal tier: a lower
   value comes first, and within a tier layout order wins (the `tabindex`
-  model). The `FacetTraversal` input context is a child of `inputParent`, or
-  of the local `PlayerGui` when you do not set `inputParent`. It is enabled
+  model). The `FacetTraversal` input context is a child of
+  `ReplicatedStorage.FacetInput` in a running client, of `inputParent` when
+  you set it outside the Player, or of the local `PlayerGui` in a host without
+  a `LocalPlayer`. See
+  [Factory-options.keyboardNavigation](Factory-options.keyboardNavigation.md).
+  It is enabled
   only while `UserInputService.KeyboardEnabled` is true, so a phone binds
   nothing. The engine keeps Tab and Escape from input actions, so Facet also
   reads both keys from `UserInputService.InputBegan` and runs the one enabled

@@ -37,21 +37,37 @@ the region while it gives way or yields its zone, also when `Visible` is true.
 Before, an authored `Visible` replaced those rules, and a hidden region still
 took part in layout and warnings.
 
-A left-stick push still enters the selection when nothing is selected, but
-Facet now reads the stick from `UserInputService.InputChanged`, as it reads the
-D-pad, instead of from a `FacetEntry` InputContext that it made on the client.
-Under Server Authority the server owns every InputAction, so the client-made
-`Direction2D` action had the server log "Unknown action nil" about once a frame
-while the stick moved.  Facet no longer makes the `FacetEntry` context.
+Facet now puts every InputContext that it makes in one client folder,
+`ReplicatedStorage.FacetInput`, when the host is a running client (it has a
+`Players.LocalPlayer`).  Before, the contexts were children of the control's
+ScreenGui or of the `PlayerGui`, inside the Player.  Under Server Authority the
+engine sends the state of a context inside a Player to the server as that
+player's input.  The server does not know a context that the client made, so it
+logged "Unknown action nil" about once a frame while a bound key was held.
+A context outside the Player is local input: it fires, it sinks contexts of
+lower priority (also the ones that the server made inside the Player), and it
+sends nothing to the server.  This replaces the earlier statement in this file
+that the server owns every InputAction under Server Authority.  The server owns
+only the ones inside a Player.
 
-B and Escape still resign an engaged passive responder, but Facet now reads
-them from `UserInputService.InputBegan` instead of from a
-`FacetResponderCancel` InputContext that it made on the client.  The Cancel
-action disabled its own context from its `Pressed` handler, while the key was
-still down.  Under Server Authority the engine then kept sending that action's
-state, and the server logged "Unknown action nil" about once a frame until the
-context was destroyed, after one B press.  The context never sank a key, so
-nothing else changes.  Facet no longer makes the `FacetResponderCancel` context.
+- `inputParent` still wins when you set it, except when it is inside the
+  Player.  Then Facet uses `FacetInput` and warns once.  A host without a
+  `LocalPlayer` (a plugin or Edit mode) keeps the earlier parent, so Facet
+  never adds an instance to the place.
+- An action is live only while its control is inside a LayerCollector, in the
+  DataModel, and visible, interactable and enabled.  When a ScreenGui is
+  destroyed outside Compose (`ResetOnSpawn`, a cleared `PlayerGui`), its
+  contexts become disabled and leave `FacetInput`.
+- `FacetEntry` (left stick, `Direction2D`, priority 30, no sink) and
+  `FacetResponderCancel` (ButtonB, priority 30, no sink) are input contexts
+  again.  Facet no longer reads the stick from `UserInputService.InputChanged`
+  or B from `UserInputService.InputBegan` for these.  The engine does not send
+  Escape to input actions, so Escape reaches the responder cancel through
+  Facet's Tab and Escape dispatch, as it reaches every other Escape action.
+  The responder cancel has the lowest priority and does not sink.  A control
+  that takes B or Escape (a text edit, a modal Back, a slider) handles the
+  press, and the responder resigns only on a press that no control takes.
+  Before, B resigned the responder also when a control took the press.
 
 An `icon` can be an emoji or a short symbol, such as `"🏁"` or `"★"`.  Facet draws
 it as text in the icon box, in the `Glyph` TextLabel that theme font glyphs use.
