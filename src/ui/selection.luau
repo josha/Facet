@@ -549,13 +549,24 @@ return function(ctx: Shared.Context): Selection
 				enter()
 			end
 		end)
-		runtime.connect(keys, "InputChanged", function(event: InputObject)
-			if event.KeyCode == E.KeyCode.Thumbstick1 and event.Position.Magnitude >= 0.5 then
-				enter()
-			end
-		end)
 		local parent = inputHost()
 		if parent then
+			ctx.Host.InputContext {
+				Name = "FacetEntry",
+				Parent = parent,
+				Priority = 30,
+				Sink = false,
+				ctx.Host.InputAction {
+					Name = "Enter",
+					Type = E.InputActionType.Direction2D,
+					StateChanged = function(value: unknown)
+						if typeof(value) == "Vector2" and value.Magnitude >= 0.5 then
+							enter()
+						end
+					end,
+					ctx.Host.InputBinding { KeyCode = E.KeyCode.Thumbstick1 },
+				},
+			}
 			local traversable = Compose.formula(function(use: ComposeTypes.Use): boolean
 				if not keyboardNavigation or use(keyboard) ~= true then
 					return false
@@ -768,14 +779,14 @@ return function(ctx: Shared.Context): Selection
 					end
 				end)
 			end
-			if input then
-				runtime.connect(input, "InputBegan", function(event: InputObject)
-					local key = event.KeyCode
-					if (key == E.KeyCode.ButtonB or key == E.KeyCode.Escape) and engaged:peek() then
-						resign()
-					end
-				end)
-			end
+			ctx.action(
+				root,
+				"ResponderCancel",
+				{ E.KeyCode.ButtonB, E.KeyCode.Escape },
+				engaged,
+				resign,
+				{ priority = 30, sink = false }
+			)
 			if parent then
 				if settings.gameplayGuard ~= false then
 					ctx.Host.InputContext {

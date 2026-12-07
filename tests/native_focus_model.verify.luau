@@ -1,6 +1,7 @@
 --!strict
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
+local Roblox = require("@verify/src/roblox")
 
 return function(verifyHarness: Verify.Harness)
 	local test = Bdd.create(verifyHarness)
@@ -59,11 +60,52 @@ return function(verifyHarness: Verify.Harness)
 			world.find("Traverse", parent).Pressed:Fire()
 		end
 		function world.stick(x: number, y: number)
-			input.InputChanged:Fire({
-				UserInputType = engine.types.Enum.UserInputType.Gamepad1,
-				KeyCode = engine.types.Enum.KeyCode.Thumbstick1,
-				Position = engine.types.Vector3.new(x, y, 0),
-			}, false)
+			world.find("Enter", world.find("FacetEntry", parent)).StateChanged:Fire(engine.types.Vector2.new(x, y))
+		end
+		function world.press(key: Enum.KeyCode): { string }
+			local contexts = {}
+			local function walk(at: Instance)
+				for _, child in at:GetChildren() do
+					if child:IsA("InputContext") then
+						table.insert(contexts, child)
+					else
+						walk(child)
+					end
+				end
+			end
+			walk(parent)
+			table.sort(contexts, function(a: InputContext, b: InputContext): boolean
+				return a.Priority > b.Priority
+			end)
+			local hits: { InputAction } = {}
+			for _, context in contexts do
+				if context.Enabled then
+					local took = false
+					for _, action in context:GetChildren() do
+						if action:IsA("InputAction") and action.Enabled then
+							for _, binding in action:GetChildren() do
+								if binding:IsA("InputBinding") and binding.KeyCode == key then
+									table.insert(hits, action)
+									took = true
+									break
+								end
+							end
+						end
+					end
+					if took and context.Sink then
+						break
+					end
+				end
+			end
+			local names = {}
+			for _, action in hits do
+				table.insert(names, action.Name)
+				engine.environment.fire(Roblox.assertInstance(action), "Pressed")
+			end
+			for _, action in hits do
+				engine.environment.fire(Roblox.assertInstance(action), "Released")
+			end
+			return names
 		end
 		function world.selected(): string
 			return if gui.SelectedObject then gui.SelectedObject.Name else "nil"
@@ -224,8 +266,8 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
-		it("a moving stick over a resting HUD leaves no client input action live", {
-			id = "native_focus_model::stick entry::a moving stick over a resting HUD leaves no client input action live",
+		it("a moving stick over a resting HUD enters nothing and takes no key from the game", {
+			id = "native_focus_model::stick entry::a moving stick over a resting HUD enters nothing and takes no key from the game",
 			run = function()
 				local w = setup(function(UI)
 					return UI.Screen "Page" {
@@ -244,7 +286,7 @@ return function(verifyHarness: Verify.Harness)
 					local function walk(at: Instance)
 						for _, child in at:GetChildren() do
 							if child:IsA("InputContext") and child.Enabled ~= false then
-								table.insert(enabled, child.Name)
+								table.insert(enabled, `{child.Name}:{child.Priority}:{child.Sink}`)
 							elseif child:IsA("InputAction") and child.Type ~= E.InputActionType.Bool then
 								table.insert(analog, child.Name)
 							end
@@ -255,15 +297,15 @@ return function(verifyHarness: Verify.Harness)
 					return enabled, analog
 				end
 				local enabled, analog = made()
-				expect(#analog):toBe(0)
-				expect(table.concat(enabled, ",")):toBe("")
+				expect(table.concat(analog, ",")):toBe("Enter")
+				expect(table.concat(enabled, ",")):toBe("FacetEntry:30:false")
 				for frame = 1, 60 do
 					w.stick(math.sin(frame / 10), -math.cos(frame / 10))
 				end
 				expect((w.selected())):toBe("nil")
 				enabled, analog = made()
-				expect(#analog):toBe(0)
-				expect(table.concat(enabled, ",")):toBe("")
+				expect(table.concat(analog, ",")):toBe("Enter")
+				expect(table.concat(enabled, ",")):toBe("FacetEntry:30:false")
 				w.stop()
 			end,
 		})
@@ -596,37 +638,77 @@ return function(verifyHarness: Verify.Harness)
 				w.gui.SelectedObject = w.find("Two")
 				expect((formState.responder.state:peek())):toBe("engaged")
 				local E = w.engine.types.Enum
-				w.input.InputBegan:Fire(
-					{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.ButtonB },
-					false
-				)
+				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("ResponderCancel")
 				expect((formState.responder.state:peek())):toBe("passive")
 				expect((w.selected())):toBe("nil")
 				w.stop()
 			end,
 		})
-		it("Cancel makes no client input context: B and Escape resign only an engaged surface", {
-			id = "native_focus_model::responder: engage, resign and the gameplay guard (DK-13/DK-15)::Cancel makes no client input context: B and Escape resign only an engaged surface",
+		it("Cancel is a low, non-sinking action: B and Escape resign only an engaged surface", {
+			id = "native_focus_model::responder: engage, resign and the gameplay guard (DK-13/DK-15)::Cancel is a low, non-sinking action: B and Escape resign only an engaged surface",
 			run = function()
 				local w, formState = form()
 				local E = w.engine.types.Enum
-				local function press(key: Enum.KeyCode)
-					w.input.InputBegan:Fire({ UserInputType = E.UserInputType.Gamepad1, KeyCode = key }, false)
+				local cancel = w.find("FacetResponderCancel", w.parent)
+				expect(`{cancel.Priority} {cancel.Sink}`):toBe("30 false")
+				local keys = {}
+				for _, binding in w.find("ResponderCancel", cancel):GetChildren() do
+					table.insert(keys, binding.KeyCode.Name)
 				end
-				expect(w.find("FacetResponderCancel", w.parent)):toBeNil()
-				press(E.KeyCode.ButtonB)
+				table.sort(keys)
+				expect(table.concat(keys, ",")):toBe("ButtonB,Escape")
+				expect(cancel.Enabled):toBe(false)
+				expect(#w.press(E.KeyCode.ButtonB)):toBe(0)
 				expect((formState.responder.state:peek())):toBe("passive")
 				w.gui.SelectedObject = w.find("One")
 				expect((formState.responder.state:peek())):toBe("engaged")
-				expect(w.find("FacetResponderCancel", w.parent)):toBeNil()
-				press(E.KeyCode.ButtonA)
+				expect(cancel.Enabled):toBe(true)
+				w.press(E.KeyCode.ButtonA)
 				expect((w.selected())):toBe("One")
-				press(E.KeyCode.Escape)
+				w.input.InputBegan:Fire({ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Escape }, false)
 				expect((formState.responder.state:peek())):toBe("passive")
 				expect((w.selected())):toBe("nil")
+				expect(cancel.Enabled):toBe(false)
+				w.input.InputEnded:Fire({ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Escape }, false)
 				w.gui.SelectedObject = w.find("Two")
-				press(E.KeyCode.ButtonB)
+				w.press(E.KeyCode.ButtonB)
 				expect((formState.responder.state:peek())):toBe("passive")
+				expect((w.selected())):toBe("nil")
+				w.stop()
+			end,
+		})
+		it("one B press does one thing: a control's own cancel takes it before the responder resigns", {
+			id = "native_focus_model::responder: engage, resign and the gameplay guard (DK-13/DK-15)::one B press does one thing: a control's own cancel takes it before the responder resigns",
+			run = function()
+				local value = Compose.cell(5)
+				local responder: EnvironmentTypes.Responder? = nil
+				local w = setup(function(UI)
+					local hud = UI.Screen "Hud" {
+						UI.Slider "Volume" {
+							label = "Volume",
+							value = value,
+							min = 0,
+							max = 10,
+						},
+						UI.Button "Done" { label = "Done" },
+					}
+					responder = UI.responder(hud)
+					return hud
+				end)
+				local E = w.engine.types.Enum
+				local slider = w.find("Volume")
+				while slider and not slider:GetAttribute("axis") do
+					slider = slider:FindFirstChild("Volume", true)
+				end
+				w.gui.SelectedObject = slider
+				local surface = assert(responder)
+				expect((surface.state:peek())):toBe("engaged")
+				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("Cancel")
+				expect((surface.state:peek())):toBe("engaged")
+				expect(w.gui.SelectedObject):toBe(slider)
+				w.gui.SelectedObject = w.find("Done")
+				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("ResponderCancel")
+				expect((surface.state:peek())):toBe("passive")
 				expect((w.selected())):toBe("nil")
 				w.stop()
 			end,
