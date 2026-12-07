@@ -18,13 +18,19 @@ local inputRoots: { [Instance]: Instance } = setmetatable({}, { __mode = "k" })
 
 return function(ctx: Shared.Context, config: Shared.Config)
 	local Compose, runtime, Host, Enum = ctx.Compose, ctx.runtime, ctx.Host, ctx.types.Enum
-	function ctx.contextParent(): (Instance?, Instance?)
+	local function client(): (Player?, ReplicatedStorage?)
 		local services: Shared.Services = config.services or {}
 		local players, storage = services.Players, services.ReplicatedStorage
 		local player: Player? = if players then players.LocalPlayer else nil
-		local chosen = config.inputParent
-		if player == nil or storage == nil or (chosen ~= nil and not chosen:IsDescendantOf(player)) then
-			return chosen, nil
+		if player == nil or storage == nil then
+			return nil, nil
+		end
+		return player, storage
+	end
+	function ctx.inputRoot(): (Instance?, Instance?)
+		local _, storage = client()
+		if storage == nil then
+			return nil, nil
 		end
 		local root = inputRoots[storage]
 		if root == nil or root.Parent ~= storage then
@@ -41,6 +47,32 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			inputRoots[storage] = assert(root)
 		end
 		return root, storage.Parent
+	end
+	local placement = Compose.cell(0)
+	do
+		local chosen = config.inputParent
+		local player = client()
+		if chosen and player then
+			local connection = chosen.AncestryChanged:Connect(function()
+				placement:set(placement:peek() + 1)
+			end)
+			if Compose.currentOwner() then
+				Compose.cleanup(function()
+					connection:Disconnect()
+				end)
+			end
+		end
+	end
+	function ctx.contextParent(use: ComposeTypes.Use?): (Instance?, Instance?)
+		if use then
+			use(placement)
+		end
+		local chosen = config.inputParent
+		local player = client()
+		if player == nil or (chosen ~= nil and not chosen:IsDescendantOf(player)) then
+			return chosen, nil
+		end
+		return ctx.inputRoot()
 	end
 	local function bindingKey(binding: Shared.ActionBinding): Enum.KeyCode?
 		return if type(binding) == "string"
@@ -255,7 +287,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 				while collector and not collector:IsA("LayerCollector") do
 					collector = collector.Parent
 				end
-				local target, world = ctx.contextParent()
+				local _, world = ctx.contextParent()
 				if collector == nil or (world ~= nil and not node:IsDescendantOf(world)) then
 					parent:set(nil)
 					available:set(false)
@@ -276,7 +308,12 @@ return function(ctx: Shared.Context, config: Shared.Config)
 						end
 						at = at.Parent
 					end
-					parent:set(target or collector)
+					Compose.watch(function(use: ComposeTypes.Use)
+						local placed, placedWorld = ctx.contextParent(use)
+						parent:set(
+							if placedWorld and not node:IsDescendantOf(placedWorld) then nil else placed or collector
+						)
+					end)
 					Compose.watch(function(use: ComposeTypes.Use)
 						local enabled = true
 						for _, source in sources do

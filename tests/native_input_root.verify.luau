@@ -243,9 +243,9 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				})
 				local window = assert(host.window)
-				expect(host.root()):toBeNil()
 				expect(table.find(host.contexts(window), "FacetTraversal") ~= nil):toBe(true)
-				expect(table.find(host.contexts(window), "FacetCameraRig") ~= nil):toBe(true)
+				expect(table.find(host.contexts(window), "FacetCameraRig")):toBeNil()
+				expect(table.concat(host.contexts(assert(host.root())), ",")):toBe("FacetCameraRig")
 				expect(table.concat(host.contexts(host.player), ",")):toBe("")
 				host.stop()
 				local under = client(surface, {
@@ -256,6 +256,33 @@ return function(verifyHarness: Verify.Harness)
 				expect(under.root() ~= nil):toBe(true)
 				expect(table.concat(under.contexts(under.player), ",")):toBe("")
 				under.stop()
+			end,
+		})
+		it("an inputParent moved into the Player later takes every context to the root", {
+			id = "native_input_root::the Facet input root under Server Authority::an inputParent moved into the Player later takes every context to the root",
+			run = function()
+				local w = client(surface, {
+					inputParent = function(world: World): Instance
+						local window: Folder = world.engine.new("Folder")
+						world.window = window
+						return window
+					end,
+				})
+				local window = assert(w.window)
+				assert(w.responder).engage()
+				w.select("Play")
+				local before = w.contexts(window)
+				expect(table.find(before, "FacetActivate") ~= nil):toBe(true)
+				window.Parent = w.playerGui
+				expect(table.concat(w.contexts(w.player), ",")):toBe("")
+				local root = assert(w.root())
+				local moved = w.contexts(root)
+				for _, name in before do
+					expect(if table.find(moved, name) then name else "missing " .. name):toBe(name)
+				end
+				window.Parent = nil
+				expect(table.find(w.contexts(window), "FacetTraversal") ~= nil):toBe(true)
+				w.stop()
 			end,
 		})
 	end)

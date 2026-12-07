@@ -51,23 +51,29 @@ that the server owns every InputAction under Server Authority.  The server owns
 only the ones inside a Player.
 
 - `inputParent` still wins when you set it, except when it is inside the
-  Player.  Then Facet uses `FacetInput`.  A host without a
-  `LocalPlayer` (a plugin or Edit mode) keeps the earlier parent, so Facet
-  never adds an instance to the place.
+  Player.  Then Facet uses `FacetInput`, without a warning.  When an
+  `inputParent` moves into or out of the Player later, the contexts move with
+  that choice.  A host without a `LocalPlayer` (a plugin or Edit mode) keeps
+  the earlier parent, so Facet never adds an instance to the place.
+  CameraRig uses `FacetInput` in a running client and its `inputRoot`
+  elsewhere.
 - An action is live only while its control is inside a LayerCollector, in the
   DataModel, and visible, interactable and enabled.  When a ScreenGui is
   destroyed outside Compose (`ResetOnSpawn`, a cleared `PlayerGui`), its
   contexts become disabled and leave `FacetInput`.
 - `FacetEntry` (left stick, `Direction2D`, priority 30, no sink) and
-  `FacetResponderCancel` (ButtonB, priority 30, no sink) are input contexts
-  again.  Facet no longer reads the stick from `UserInputService.InputChanged`
-  or B from `UserInputService.InputBegan` for these.  The engine does not send
-  Escape to input actions, so Escape reaches the responder cancel through
-  Facet's Tab and Escape dispatch, as it reaches every other Escape action.
-  The responder cancel has the lowest priority and does not sink.  A control
-  that takes B or Escape (a text edit, a modal Back, a slider) handles the
-  press, and the responder resigns only on a press that no control takes.
-  Before, B resigned the responder also when a control took the press.
+  `FacetResponderCancel` (a `Cancel` action on ButtonB, priority 30, no sink,
+  enabled while the responder is engaged) are input contexts again.  Facet
+  no longer reads the stick from `UserInputService.InputChanged` or B from
+  `UserInputService.InputBegan` for these.  The engine does not send Escape
+  to input actions, so Escape resigns the responder through Facet's Tab and
+  Escape dispatch at the same priority, without sink.
+- The responder cancel has the lowest priority and does not sink.  A control
+  whose B or Escape action sinks (a text edit, a modal Back, a slider) takes
+  the press, and the responder stays engaged.  Before, B resigned the
+  responder also then.  Some controls still handle B or Escape without an
+  action that sinks (the NumberInput scrub, a text field or date field that
+  loses focus).  A press there also resigns the responder, as it did before.
 
 An `icon` can be an emoji or a short symbol, such as `"🏁"` or `"★"`.  Facet draws
 it as text in the icon box, in the `Glyph` TextLabel that theme font glyphs use.

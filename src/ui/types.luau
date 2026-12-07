@@ -341,7 +341,8 @@ export type Context = {
 	available: (Instance, Use?) -> boolean,
 	withinModal: (Instance, Use?) -> boolean,
 	navigationGamepads: () -> { Enum.UserInputType },
-	contextParent: () -> (Instance?, Instance?),
+	inputRoot: () -> (Instance?, Instance?),
+	contextParent: (Use?) -> (Instance?, Instance?),
 	reserveKeys: (ReservedKeyHandler) -> (),
 	action: (
 		Instance,

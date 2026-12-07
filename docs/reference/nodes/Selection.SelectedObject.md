@@ -34,10 +34,11 @@ Selection.SelectedObject option values and behavior.
   overflowing Dialog body, a Collection or Pagination root).
   The native `SelectionOrder` of a control is its traversal tier: a lower
   value comes first, and within a tier layout order wins (the `tabindex`
-  model). The `FacetTraversal` input context is a child of
-  `ReplicatedStorage.FacetInput` in a running client, of `inputParent` when
-  you set it outside the Player, or of the local `PlayerGui` in a host without
-  a `LocalPlayer`. See
+  model). The `FacetTraversal` input context is a child of `inputParent` when
+  you set it outside the Player, else of `ReplicatedStorage.FacetInput` in a
+  running client. A host without a `LocalPlayer` and without `inputParent`
+  makes no `FacetTraversal`, `FacetEntry`, `FacetGameplayGuard` or
+  `FacetResponderCancel` context. See
   [Factory-options.keyboardNavigation](Factory-options.keyboardNavigation.md).
   It is enabled
   only while `UserInputService.KeyboardEnabled` is true, so a phone binds
