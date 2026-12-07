@@ -10,9 +10,6 @@ return {
 			description = "Roblox UI controls built on Compose and native engine APIs.",
 			license = "MIT",
 			repository = "https://github.com/josha/Facet",
-			exports = {
-				Facet = "src",
-			},
 		},
 		dependencies = {},
 		dev_dependencies = {
