@@ -97,6 +97,14 @@ return function(verifyHarness: Verify.Harness)
 			{ zone = "topRight", rank = 2, mayDrop = true, sizes = { { x = 145, y = 30 }, { x = 100, y = 30 } } }
 		local narrowed = resolver.resolve(369, 686, 8, { wide, button })
 		t:expect(narrowed[1]):toBe(2)
+		-- a corner wider than a lane beside a centred button that leaves it room: no lean, nothing fails
+		local slim: resolver.Declared = { zone = "topRight", rank = 1, mayDrop = false, sizes = { { x = 126, y = 90 } } }
+		local slimForms, _, slimShift, slimOverflow, _, slimColliding = resolver.resolve(369, 686, 8, { slim, map, button })
+		t:expect(#slimOverflow):toBe(0)
+		t:expect(#slimColliding):toBe(0)
+		t:expect(slimShift.leanTop):toBe(0)
+		t:expect(slimForms[1]):toBe(1)
+		t:expect(slimForms[3]):toBe(1)
 	end)
 
 	verifyHarness:case("collection row values wrap within narrow rows and release room after edits", function(t)

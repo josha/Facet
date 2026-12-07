@@ -337,9 +337,15 @@ local function resolve(
 					room = math.max(lane, if opposite > 0 then width - opposite - gap else width)
 				end
 				local leaning: Edge? = if row == 1 then "top" elseif row == 3 then "bottom" else nil
-				if column ~= 2 and leaning and lean[leaning] == (if column == 1 then 1 else -1) and not below then
-					-- the centre leans away from this lone corner: the corner has the width the centre leaves
-					room = math.max(room, width - (zoneW[8 + row] or 0) - gap)
+				local middle = zoneW[8 + row] or 0
+				if column ~= 2 and leaning and middle > 0 and not below then
+					if lean[leaning] == (if column == 1 then 1 else -1) then
+						-- the centre leans away from this lone corner: the corner has the width the centre leaves
+						room = math.max(room, width - middle - gap)
+					elseif lean[leaning] == 0 then
+						-- a centred centre leaves each corner half of what it does not use
+						room = math.max(room, (width - middle) / 2 - gap)
+					end
 				end
 				if column == 2 then
 					local edge: Edge? = if row == 1 then "top" elseif row == 3 then "bottom" else nil
