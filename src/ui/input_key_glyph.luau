@@ -24,6 +24,10 @@ local KEY_NAMES: { [string]: string } = {
 	RightControl = "Ctrl",
 	LeftAlt = "Alt",
 	RightAlt = "Alt",
+	Left = "←",
+	Right = "→",
+	Up = "↑",
+	Down = "↓",
 }
 
 return function(ctx: Shared.Context, noKey: Enum.KeyCode): Glyph
