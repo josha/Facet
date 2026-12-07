@@ -396,7 +396,7 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 		)
 		local active = Compose.cell(available())
 		local context = Host.InputContext "FacetCameraRig" {
-			Parent = Compose.static(spec.inputRoot),
+			Parent = Compose.static(ctx.contextParent() or spec.inputRoot),
 			Priority = 250,
 			Sink = true,
 			Enabled = active,

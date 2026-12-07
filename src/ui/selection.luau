@@ -391,7 +391,7 @@ return function(ctx: Shared.Context): Selection
 	end
 
 	local function inputHost(): Instance?
-		local parent = config.inputParent
+		local parent = ctx.contextParent()
 		if parent == nil then
 			local players = config.services.Players
 			local player = if players then players.LocalPlayer else nil

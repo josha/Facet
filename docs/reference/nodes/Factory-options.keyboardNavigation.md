@@ -56,3 +56,14 @@ Factory-options.keyboardNavigation option values and behavior.
   mount inside `overlayParent` when you set it. They measure its live bounds
   for placement and size, including color and date pickers, menus, dialogs,
   sheets, popovers, callouts and help plates.
+- Input root. In a running client (`Players.LocalPlayer` exists), Facet puts
+  every input context that it makes in one Folder,
+  `ReplicatedStorage.FacetInput`, made when first needed. A context outside the Player is local input, also under Server
+  Authority: it fires, it sinks contexts of lower priority, and the engine
+  sends nothing to the server. A context inside a Player (the `PlayerGui` or
+  a ScreenGui in it) is that player's server input, and the server logs
+  "Unknown action" for each one that the client made. `inputParent` still
+  wins when you set it outside the Player. When it is inside the Player,
+  Facet uses `FacetInput` and warns once. A host without a `LocalPlayer`
+  (a plugin or Edit mode) makes no folder and uses `inputParent`, or else the
+  control's ScreenGui. Do not move or destroy `FacetInput`.

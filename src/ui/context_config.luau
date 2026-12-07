@@ -45,6 +45,7 @@ return function(
 		services.ContentProvider = services.ContentProvider or game:GetService("ContentProvider")
 		services.Workspace = services.Workspace or game:GetService("Workspace")
 		services.TweenService = services.TweenService or game:GetService("TweenService")
+		services.ReplicatedStorage = services.ReplicatedStorage or game:GetService("ReplicatedStorage")
 	end
 	config.services = services
 	config.guiService = config.guiService or services.GuiService
