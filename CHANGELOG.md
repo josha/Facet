@@ -71,9 +71,11 @@ only the ones inside a Player.
 - The responder cancel has the lowest priority and does not sink.  A control
   whose B or Escape action sinks (a text edit, a modal Back, a slider) takes
   the press, and the responder stays engaged.  Before, B resigned the
-  responder also then.  Some controls still handle B or Escape without an
-  action that sinks (the NumberInput scrub, a text field or date field that
-  loses focus).  A press there also resigns the responder, as it did before.
+  responder also then.  The NumberInput scrub still cancels on B or Escape
+  without an action that sinks, so a press during a scrub also resigns the
+  responder, as it did before.  A focused text field or date field does not
+  resign it: a key that starts while a TextBox has focus does not reach input
+  actions, and Facet's Escape dispatch skips the responder then.
 
 An `icon` can be an emoji or a short symbol, such as `"🏁"` or `"★"`.  Facet draws
 it as text in the icon box, in the `Glyph` TextLabel that theme font glyphs use.
