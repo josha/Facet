@@ -2172,6 +2172,14 @@ return function(verifyHarness: Verify.Harness)
 				expect(hint.Visible):toBe(true)
 				expect(find(hint, "Key").Text):toBe("B")
 				expect(find(hint, "Glyph")):toBeNil()
+				local K = engine.types.Enum.KeyCode
+				for _, arrow in { { K.Left, "←" }, { K.Right, "→" }, { K.Up, "↑" }, { K.Down, "↓" } } do
+					local arrowKey = engine.new("InputBinding")
+					arrowKey.KeyCode = arrow[1]
+					bind(arrowKey)
+					expect(find(hint, "Key").Text):toBe(arrow[2])
+				end
+				bind(key)
 				bind(binding)
 				prefer(P.Touch)
 				expect(hint.Visible):toBe(false)
