@@ -295,6 +295,59 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("skips events for codes nobody subscribed and does not call a subscriber added during the dispatch", {
+			id = "input_foundation_keys::selection keys::skips events for codes nobody subscribed and does not call a subscriber added during the dispatch",
+			run = function()
+				local w = client()
+				local E = w.E
+				local log: { string } = {}
+				local stops: { () -> () } = {}
+				local added = false
+				table.insert(
+					stops,
+					selectionKeys.subscribe(w.ctx, {
+						codes = { W = true },
+						began = function(code: Enum.KeyCode)
+							table.insert(log, `first {code.Name}`)
+							if not added then
+								added = true
+								table.insert(
+									stops,
+									selectionKeys.subscribe(w.ctx, {
+										codes = { W = true, Up = true },
+										began = function(late: Enum.KeyCode)
+											table.insert(log, `late {late.Name}`)
+										end,
+									})
+								)
+							end
+						end,
+						changed = function(code: Enum.KeyCode)
+							table.insert(log, `first changed {code.Name}`)
+						end,
+					})
+				)
+				began(w, key(w, E.KeyCode.S))
+				changed(w, key(w, E.KeyCode.Thumbstick2, E.UserInputType.Gamepad1))
+				began(w, key(w, E.KeyCode.Up))
+				expect(table.concat(log, "; ")):toBe("")
+				began(w, key(w, E.KeyCode.W))
+				expect(table.concat(log, "; ")):toBe("first W")
+				began(w, key(w, E.KeyCode.W))
+				began(w, key(w, E.KeyCode.Up))
+				expect(table.concat(log, "; ")):toBe("first W; first W; late W; late Up")
+				assert(table.remove(stops, 2))()
+				table.clear(log)
+				began(w, key(w, E.KeyCode.Up))
+				began(w, key(w, E.KeyCode.W))
+				expect(table.concat(log, "; ")):toBe("first W")
+				stops[1]()
+				began(w, key(w, E.KeyCode.W))
+				expect(table.concat(log, "; ")):toBe("first W")
+				w.dispose()
+			end,
+		})
+
 		it(
 			"keeps one InputBegan, InputEnded and InputChanged connection per UserInputService while anyone subscribes",
 			{

@@ -26,8 +26,8 @@ or InputAction becomes enabled, and releases a held action when it is disabled
 `IsGamepadButtonDown` for a stale hold.  Bindings do not change: Tab and Escape
 stay on the action, and an action that binds them still presses once when both
 its InputAction and the reserved dispatcher see the press.  Native selection
-navigation consumes arrows, Return, the D-pad, the stick and ButtonA before
-IAS, so `capture`, the slider landing guard and stick and the scroller's arrow
+navigation consumes arrows, Return, W/A/S/D, the D-pad, the stick, ButtonA and
+ButtonR2 before IAS, so `capture`, the slider landing guard and stick and the scroller's arrow
 repair take those keys from `selection_keys`, the one module that subscribes to
 `UserInputService` events and reads its held keys and stick for a selected
 control.  `ctx.modifiers.of` reads Shift, Control, Meta and Alt from the

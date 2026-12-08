@@ -7,14 +7,14 @@ export type Subscription = {
 	ended: ((Enum.KeyCode, InputObject) -> ())?,
 	changed: ((Enum.KeyCode, InputObject) -> ())?,
 }
-type Entry = { subscription: Subscription, live: boolean }
-type Tracker = { subscribers: { Entry }, connections: { RBXScriptConnection } }
+type Entry = { subscription: Subscription, live: boolean, names: { string } }
+type Tracker = { subscribers: { Entry }, wanted: { [string]: number }, connections: { RBXScriptConnection } }
 
 local trackers: { [UserInputService]: Tracker } = setmetatable({}, { __mode = "k" })
 
 local function deliver(tracker: Tracker, event: InputObject, phase: "began" | "ended" | "changed"): ()
 	local code = event.KeyCode
-	if code == nil then
+	if code == nil or tracker.wanted[code.Name] == nil then
 		return
 	end
 	for _, entry in table.clone(tracker.subscribers) do
@@ -36,7 +36,7 @@ local function open(input: UserInputService): Tracker
 	if existing then
 		return existing
 	end
-	local tracker: Tracker = { subscribers = {}, connections = {} }
+	local tracker: Tracker = { subscribers = {}, wanted = {}, connections = {} }
 	trackers[input] = tracker
 	table.insert(
 		tracker.connections,
@@ -76,7 +76,14 @@ local function subscribe(ctx: Shared.Context, subscription: Subscription): () ->
 		return function() end
 	end
 	local tracker = open(input)
-	local entry: Entry = { subscription = subscription, live = true }
+	local names: { string } = {}
+	for name, on in subscription.codes do
+		if on then
+			table.insert(names, name)
+			tracker.wanted[name] = (tracker.wanted[name] or 0) + 1
+		end
+	end
+	local entry: Entry = { subscription = subscription, live = true, names = names }
 	table.insert(tracker.subscribers, entry)
 	return function()
 		if not entry.live then
@@ -86,6 +93,10 @@ local function subscribe(ctx: Shared.Context, subscription: Subscription): () ->
 		local index = table.find(tracker.subscribers, entry)
 		if index then
 			table.remove(tracker.subscribers, index)
+		end
+		for _, name in entry.names do
+			local count = (tracker.wanted[name] or 1) - 1
+			tracker.wanted[name] = if count > 0 then count else nil
 		end
 		close(input, tracker)
 	end

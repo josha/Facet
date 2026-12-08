@@ -102,9 +102,22 @@ return function(harness: Verify.Harness)
 					local runtime = Facet.Roblox.createRuntime(engine)
 					local input, gui = engine.new("UserInputService"), engine.new("GuiService")
 					local chat: TextBox? = nil
+					local held: { [string]: boolean } = {}
 					input.GetFocusedTextBox = function()
 						return chat
 					end
+					input.IsKeyDown = function(_, key: Enum.KeyCode)
+						return held[key.Name] == true
+					end
+					input.IsGamepadButtonDown = function(_, _, key: Enum.KeyCode)
+						return held[key.Name] == true
+					end
+					input.InputBegan:Connect(function(event: InputObject)
+						held[event.KeyCode.Name] = true
+					end)
+					input.InputEnded:Connect(function(event: InputObject)
+						held[event.KeyCode.Name] = nil
+					end)
 					local UI =
 						Facet.controls(runtime, { types = engine.types, userInputService = input, guiService = gui })
 					local Host = (

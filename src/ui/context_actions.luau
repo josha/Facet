@@ -365,7 +365,9 @@ return function(ctx: Shared.Context, config: Shared.Config)
 				local owner = route
 				if owner then
 					if owner.by == "input" then
-						return
+						if selectionKeys.anyHeld(ctx, boundCodes) then
+							return
+						end
 					end
 					owner.by = "action"
 				end

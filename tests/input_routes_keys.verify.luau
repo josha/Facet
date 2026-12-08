@@ -31,7 +31,10 @@ return function(verifyHarness: Verify.Harness)
 		dispose: () -> (),
 	}
 
-	local function world(keys: { string }, settings: Settings?): World
+	local keys: { [string]: boolean } = {}
+
+	local function world(bindings: { string }, settings: Settings?): World
+		table.clear(keys)
 		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local model: Instance = engine.new("DataModel")
@@ -39,6 +42,9 @@ return function(verifyHarness: Verify.Harness)
 		local gui: GuiService = engine.new("GuiService")
 		engine.environment.fakeOn(input, "GetFocusedTextBox", function(): TextBox?
 			return nil
+		end)
+		engine.environment.fakeOn(input, "IsKeyDown", function(_: unknown, code: Enum.KeyCode): boolean
+			return keys[code.Name] == true
 		end)
 		local ctx = context(Compose, runtime, {
 			types = engine.types,
@@ -52,7 +58,7 @@ return function(verifyHarness: Verify.Harness)
 		local made: { target: Frame?, action: InputAction?, context: InputContext? } = {}
 		local stop = runtime.mount(function()
 			local frame: Frame = ctx.Host.Frame { Name = "Target", Selectable = true }
-			local action, inputContext = ctx.action(frame, "Probe", keys, enabled, function()
+			local action, inputContext = ctx.action(frame, "Probe", bindings, enabled, function()
 				log.presses += 1
 			end, {
 				capture = if settings then settings.capture else nil,
@@ -104,6 +110,11 @@ return function(verifyHarness: Verify.Harness)
 	end
 
 	local function signal(w: World, name: string, event: InputObject): ()
+		if name == "InputBegan" then
+			keys[event.KeyCode.Name] = true
+		elseif name == "InputEnded" then
+			keys[event.KeyCode.Name] = nil
+		end
 		w.engine.environment.fire(VerifyRoblox.assertInstance(w.input), name, event, false)
 	end
 
@@ -207,6 +218,25 @@ return function(verifyHarness: Verify.Harness)
 				w.dispose()
 			end,
 		})
+
+		it(
+			"a reserved press whose release the Roblox menu swallowed does not block the next press of another binding",
+			{
+				id = "input_routes_keys::ctx.action without stale or route reconciliation::a reserved press whose release the Roblox menu swallowed does not block the next press of another binding",
+				run = function()
+					local w = world({ "Escape", "ButtonB" })
+					signal(w, "InputBegan", key(w, "Escape"))
+					expect(w.log.presses):toBe(1)
+					keys.Escape = nil
+					w.action:Fire(true)
+					expect(w.log.presses):toBe(2)
+					signal(w, "InputBegan", key(w, "Escape"))
+					expect(w.log.presses):toBe(2)
+					w.action:Fire(false)
+					w.dispose()
+				end,
+			}
+		)
 
 		it("a grouped action keeps its Escape binding and the dispatcher follows the action's gate", {
 			id = "input_routes_keys::ctx.action without stale or route reconciliation::a grouped action keeps its Escape binding and the dispatcher follows the action's gate",
