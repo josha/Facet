@@ -10,6 +10,7 @@ local DragTypes = require("../src/ui/drag_types")
 local sessionOf = require("../src/ui/drag_session")
 local gestureOf = require("../src/ui/gesture_service")
 local engineLib = require("./lib/native_engine")
+local pointerInput = require("./lib/pointer_input")
 local ComposeTypes = require("../src/vendor/compose/core")
 
 local function inputObject(
@@ -155,8 +156,9 @@ return function(harness: Verify.Harness)
 		w.stop()
 	end)
 
-	local function fixture()
+	local function fixture(options: { pointer: boolean? }?)
 		local engine = engineLib.new()
+		local pointerHost = if options and options.pointer then pointerInput.parent(engine) else nil
 		local runtime = Facet.Roblox.createRuntime(engine)
 		local playerGui, screen = engine.new("PlayerGui"), engine.new("ScreenGui")
 		screen.Parent = playerGui
@@ -179,11 +181,12 @@ return function(harness: Verify.Harness)
 			return hits
 		end
 		local input = engine.new("UserInputService")
-		local ctx = context(
-			Facet.Compose,
-			runtime,
-			{ types = engine.types, userInputService = input, services = { TweenService = engine.new("TweenService") } }
-		)
+		local ctx = context(Facet.Compose, runtime, {
+			types = engine.types,
+			userInputService = input,
+			inputParent = pointerHost,
+			services = { TweenService = engine.new("TweenService") },
+		})
 		local service = sessionOf(ctx)
 		local owner = Facet.Compose.createRootOwner(function() end, runtime.reactor)
 		Facet.Compose.withOwner(owner.owner, function()
@@ -192,6 +195,9 @@ return function(harness: Verify.Harness)
 		return {
 			engine = engine,
 			input = input,
+			mouse = function(x: number, y: number)
+				pointerInput.mouse(assert(pointerHost), engine.types.Vector2.new(x, y))
+			end,
 			bind = function(spec: Facet.DraggableSpec)
 				Facet.Compose.withOwner(owner.owner, function()
 					local UI = ({}) :: Environment.EnvironmentControls
@@ -1928,14 +1934,13 @@ return function(harness: Verify.Harness)
 				outer.Parent, inner.Parent, w.source.Parent = w.screen, outer, inner
 				outer.ScrollingEnabled, inner.ScrollingEnabled = true, false
 				w.bind({ payload = "tile", returnTravel = true, touchPickup = pickup :: "immediate" | "longPress" })
-				local event = {
+				local event = inputObject(w.engine, {
 					Position = w.engine.types.Vector3.new(28, 95, 0),
 					UserInputType = w.engine.types.Enum.UserInputType.Touch,
 					UserInputState = w.engine.types.Enum.UserInputState.Begin,
-				}
+				})
 				w.source.InputBegan:Fire(event)
 				event.Position = w.engine.types.Vector3.new(36, 95, 0)
-				w.input.InputChanged:Fire(event)
 				if pickup == "immediate" then
 					Verify.expect(assert(w.service.state:peek()).source):toBe(w.source)
 					Verify.expect(outer.ScrollingEnabled):toBe(false)
@@ -1957,14 +1962,13 @@ return function(harness: Verify.Harness)
 			for _, mark in { true, false } do
 				local w = fixture()
 				w.bind({ payload = "tile", mark = mark, touchPickup = "immediate" })
-				local event = {
+				local event = inputObject(w.engine, {
 					Position = w.engine.types.Vector3.new(28, 95, 0),
 					UserInputType = w.engine.types.Enum.UserInputType.Touch,
 					UserInputState = w.engine.types.Enum.UserInputState.Begin,
-				}
+				})
 				w.source.InputBegan:Fire(event)
 				event.Position = w.engine.types.Vector3.new(36, 95, 0)
-				w.input.InputChanged:Fire(event)
 				Verify.expect(assert(w.service.state:peek()).source):toBe(w.source)
 				Verify.expect(w.source:HasTag("facet-drag-held")):toBe(mark)
 				w.stop()
@@ -1990,7 +1994,7 @@ return function(harness: Verify.Harness)
 			w.stop()
 		end)
 		harness:case("scaled scroll parent mouse capture does not require native detector continuation", function()
-			local w = fixture()
+			local w = fixture({ pointer = true })
 			local E, V3 = w.engine.types.Enum, w.engine.types.Vector3
 			local ended = 0
 			w.bind({
@@ -2013,14 +2017,12 @@ return function(harness: Verify.Harness)
 				Position = V3.new(30, 70, 0),
 			})
 			local event = (w.source.InputBegan) :: { Fire: (unknown, InputObject) -> () }
+			w.mouse(30, 70)
 			event:Fire(pointer)
-			w.input.InputChanged:Fire(
-				inputObject(w.engine, { UserInputType = E.UserInputType.MouseMovement, Position = V3.new(40, 70, 0) })
-			)
+			w.mouse(40, 70)
 			Verify.expect(w.service.state:peek() ~= nil):toBe(true)
-			w.input.InputChanged:Fire({ UserInputType = E.UserInputType.MouseMovement, Position = V3.new(260, 180, 0) })
+			w.mouse(260, 180)
 			pointer.UserInputState = E.UserInputState.End
-			w.input.InputEnded:Fire(pointer)
 			for _ = 1, 240 do
 				w.engine.heartbeat:Fire(1 / 60)
 			end
@@ -2028,7 +2030,7 @@ return function(harness: Verify.Harness)
 			w.stop()
 		end)
 		harness:case("a consumed mouse tap does not block the next press on the reused input from dragging", function()
-			local w = fixture()
+			local w = fixture({ pointer = true })
 			local E, V3 = w.engine.types.Enum, w.engine.types.Vector3
 			w.bind({ payload = "tile", hitArea = w.source })
 			local pointer = inputObject(w.engine, {
@@ -2037,14 +2039,14 @@ return function(harness: Verify.Harness)
 				Position = V3.new(30, 70, 0),
 			})
 			local event = (w.source.InputBegan) :: { Fire: (unknown, InputObject) -> () }
+			w.mouse(30, 70)
 			event:Fire(pointer)
 			activation.consume(pointer)
 			pointer.UserInputState = E.UserInputState.End
-			w.input.InputEnded:Fire(pointer)
 			Verify.expect(w.service.state:peek()):toBeNil()
 			pointer.UserInputState = E.UserInputState.Begin
 			event:Fire(pointer)
-			w.input.InputChanged:Fire({ UserInputType = E.UserInputType.MouseMovement, Position = V3.new(60, 70, 0) })
+			w.mouse(60, 70)
 			Verify.expect(w.service.state:peek() ~= nil):toBe(true)
 			w.stop()
 		end)
@@ -2056,11 +2058,11 @@ return function(harness: Verify.Harness)
 			end)
 			w.bind({ payload = "tile" })
 			local at = w.engine.types.Vector2.new(28, 95)
-			w.source.InputBegan:Fire({
+			w.source.InputBegan:Fire(inputObject(w.engine, {
 				Position = w.engine.types.Vector3.new(at.X, at.Y, 0),
 				UserInputType = w.engine.types.Enum.UserInputType.MouseButton1,
 				UserInputState = w.engine.types.Enum.UserInputState.Begin,
-			})
+			}))
 			local detector = assert(w.source:FindFirstChildWhichIsA("UIDragDetector"))
 			detector.DragStart:Fire(at)
 			detector.DragEnd:Fire(at)

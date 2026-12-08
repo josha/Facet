@@ -11,6 +11,7 @@ return function(verifyHarness: Verify.Harness)
 	local test = Bdd.create(verifyHarness)
 	local describe, it, expect = test.describe, test.it, test.expect
 	local nativeDrag = require("./lib/native_drag")
+	local pointerInput = require("./lib/pointer_input")
 	local cells = require("./lib/cells")
 
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
@@ -64,6 +65,9 @@ return function(verifyHarness: Verify.Harness)
 		local gui = (engine.new("GuiService") :: unknown) :: GuiService
 		gui.TouchControlsEnabled = true
 		local root = engine.new("ScreenGui")
+		if options and options.pointer then
+			root.Parent = engine.new("DataModel")
+		end
 		engine.environment.fakeOn(VerifyRoblox.assertInstance(gui), "GetInsetArea", function()
 			return engine.types.Rect.new(0, 0, 800, 600)
 		end)
@@ -75,7 +79,7 @@ return function(verifyHarness: Verify.Harness)
 			motionLevel = "none",
 		}
 		for field, value in (options or {}) :: { [string]: any } do
-			if field ~= "engine" then
+			if field ~= "engine" and field ~= "pointer" then
 				config[field] = value
 			end
 		end
@@ -4470,7 +4474,7 @@ return function(verifyHarness: Verify.Harness)
 		it("scrolls a horizontal rail by a mouse drag and keeps the press from activating a card", {
 			id = "native_collections::Compose native collections::scrolls a horizontal rail by a mouse drag and keeps the press from activating a card",
 			run = function()
-				local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
+				local engine, runtime, UI, target, _, ctx = setup({ userInputService = {}, pointer = true })
 				local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
 				local stop, node: any = runtime.mount(function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
@@ -4486,23 +4490,34 @@ return function(verifyHarness: Verify.Harness)
 				end, target)
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(300, 100))
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", V2.new(300, 100))
-				local input: any = assert(ctx.config.userInputService)
-				local function mouse(kind, x)
-					return { UserInputType = kind, Position = V3.new(x, 50, 0) }
+				local press = engine.new("InputObject")
+				press.UserInputType = E.UserInputType.MouseButton1
+				local function down(x: number)
+					press.UserInputState = E.UserInputState.Begin
+					press.Position = V3.new(x, 50, 0)
+					pointerInput.mouse(target, V2.new(x, 50))
+					node.InputBegan:Fire(press)
 				end
-				input.InputBegan:Fire(mouse(E.UserInputType.MouseButton1, 250))
-				input.InputChanged:Fire(mouse(E.UserInputType.MouseMovement, 247))
+				local function move(x: number)
+					pointerInput.mouse(target, V2.new(x, 50))
+				end
+				local function up(x: number)
+					press.Position = V3.new(x, 50, 0)
+					press.UserInputState = E.UserInputState.End
+				end
+				down(250)
+				move(247)
 				expect(node.CanvasPosition.X):toBe(0)
-				input.InputChanged:Fire(mouse(E.UserInputType.MouseMovement, 150))
+				move(150)
 				expect(node.CanvasPosition.X):toBe(100)
 				expect(node:FindFirstChild("Items").Interactable):toBe(false)
-				input.InputChanged:Fire(mouse(E.UserInputType.MouseMovement, 400))
+				move(400)
 				expect(node.CanvasPosition.X):toBe(0)
-				input.InputEnded:Fire(mouse(E.UserInputType.MouseButton1, 400))
+				up(400)
 				engine.heartbeat:Fire(1 / 60)
 				expect(node:FindFirstChild("Items").Interactable):toBe(true)
-				input.InputBegan:Fire(mouse(E.UserInputType.MouseButton1, 900))
-				input.InputChanged:Fire(mouse(E.UserInputType.MouseMovement, 700))
+				down(900)
+				move(700)
 				expect(node.CanvasPosition.X):toBe(0)
 				stop()
 				runtime:dispose()
@@ -4515,6 +4530,7 @@ return function(verifyHarness: Verify.Harness)
 				local now = 0
 				local engine, runtime, UI, target, _, ctx = setup({
 					userInputService = {},
+					pointer = true,
 					clock = function()
 						return now
 					end,
@@ -4534,20 +4550,31 @@ return function(verifyHarness: Verify.Harness)
 				end, target)
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(300, 100))
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", V2.new(300, 100))
-				local input: any = assert(ctx.config.userInputService)
-				local function mouse(kind, x)
-					return { UserInputType = kind, Position = V3.new(x, 50, 0) }
+				local press = engine.new("InputObject")
+				press.UserInputType = E.UserInputType.MouseButton1
+				local function down(x: number)
+					press.UserInputState = E.UserInputState.Begin
+					press.Position = V3.new(x, 50, 0)
+					pointerInput.mouse(target, V2.new(x, 50))
+					node.InputBegan:Fire(press)
 				end
-				input.InputBegan:Fire(mouse(E.UserInputType.MouseButton1, 280))
+				local function move(x: number)
+					pointerInput.mouse(target, V2.new(x, 50))
+				end
+				local function up(x: number)
+					press.Position = V3.new(x, 50, 0)
+					press.UserInputState = E.UserInputState.End
+				end
+				down(280)
 				for x = 260, 180, -20 do
 					now += 1 / 60
-					input.InputChanged:Fire(mouse(E.UserInputType.MouseMovement, x))
+					move(x)
 				end
 				now += 1 / 120
-				input.InputChanged:Fire(mouse(E.UserInputType.MouseMovement, 180))
+				move(180)
 				local released = node.CanvasPosition.X
 				expect(released):toBe(100)
-				input.InputEnded:Fire(mouse(E.UserInputType.MouseButton1, 180))
+				up(180)
 				local previous, step = released, 0
 				for _ = 1, 20 do
 					now += 1 / 60
@@ -4566,8 +4593,8 @@ return function(verifyHarness: Verify.Harness)
 				engine.heartbeat:Fire(1 / 60)
 				expect(node.CanvasPosition.X):toBe(rest)
 				expect(step > 0):toBe(true)
-				input.InputBegan:Fire(mouse(E.UserInputType.MouseButton1, 200))
-				input.InputEnded:Fire(mouse(E.UserInputType.MouseButton1, 200))
+				down(200)
+				up(200)
 				now += 1 / 60
 				engine.heartbeat:Fire(1 / 60)
 				expect(node.CanvasPosition.X):toBe(rest)
@@ -6553,7 +6580,10 @@ return function(verifyHarness: Verify.Harness)
 				node.CanvasPosition = engine.types.Vector2.new(0, 26)
 				advance(0.14)
 				expect(node.CanvasPosition.Y >= 26 and node.CanvasPosition.Y < 40):toBe(true)
-				local input = { UserInputType = engine.types.Enum.UserInputType.MouseButton1 }
+				local input = engine.new("InputObject")
+				input.UserInputType = engine.types.Enum.UserInputType.MouseButton1
+				input.UserInputState = engine.types.Enum.UserInputState.Begin
+				input.Position = engine.types.Vector3.zero
 				node.InputBegan:Fire(input)
 				local interrupted = node.CanvasPosition.Y
 				advance(0.5)

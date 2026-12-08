@@ -35,6 +35,7 @@ return function(verifyHarness: Verify.Harness)
 	local Facet = require("../src")
 	local StandardIcons = require("../examples/standard_icons")
 	local engines = require("./lib/native_engine")
+	local pointerInput = require("./lib/pointer_input")
 	local LIFT = 16 * math.sqrt(2) / 2
 	local function noop() end
 	local function menuCommand(id: string, label: string): Navigation.MenuCommand
@@ -89,9 +90,11 @@ return function(verifyHarness: Verify.Harness)
 			preRender: boolean?,
 			suspendGameplay: boolean?,
 			tweens: unknown?,
+			pointer: boolean?,
 		}?
 	)
 		local engine = engines.new({ layout = options and options.layout })
+		local pointerHost = if options and options.pointer then pointerInput.parent(engine) else nil
 		local gui = engine.new("GuiService")
 		gui.GuiNavigationEnabled = true
 		gui.AutoSelectGuiEnabled = true
@@ -132,6 +135,7 @@ return function(verifyHarness: Verify.Harness)
 			pressHaptic = options and options.pressHaptic and options.pressHaptic(engine),
 			motionLevel = options and options.motionLevel,
 			suspendGameplay = options and options.suspendGameplay,
+			inputParent = pointerHost,
 		})
 		local target = engine.new("Folder")
 		local stop, screen: any = runtime.mount(function()
@@ -153,6 +157,7 @@ return function(verifyHarness: Verify.Harness)
 			input = input,
 			runtime = runtime,
 			screen = screen,
+			pointerHost = pointerHost,
 			settle = function()
 				for _ = 1, 60 do
 					engine.heartbeat:Fire(1 / 60)
@@ -314,6 +319,8 @@ return function(verifyHarness: Verify.Harness)
 					world.engine.environment.poke(pages, "AbsoluteCanvasSize", V2.new(1600, 160))
 					local touch = world.engine.new("InputObject")
 					world.engine.environment.poke(touch, "UserInputType", E.UserInputType.Touch)
+					world.engine.environment.poke(touch, "UserInputState", E.UserInputState.Begin)
+					world.engine.environment.poke(touch, "Position", world.engine.types.Vector3.zero)
 					pages.InputBegan:Fire(touch)
 					world.engine.environment.step(sample.seconds)
 					pages.CanvasPosition = V2.new(640 + sample.distance, 0)
@@ -323,7 +330,7 @@ return function(verifyHarness: Verify.Harness)
 						end)
 					end
 					world.engine.environment.step(sample.idle)
-					world.engine.environment.fire(world.input, "InputEnded", touch)
+					touch.UserInputState = E.UserInputState.End
 					expect(chosen:peek()):toBe("three")
 					expect(find(find(world.screen, "Indicators"), "three"):HasTag("facet-selected")):toBe(true)
 					expect(pages.CanvasPosition.X):toBe(640 + sample.distance)
@@ -376,12 +383,14 @@ return function(verifyHarness: Verify.Harness)
 				pages.CanvasPosition = V2.new(100, 0)
 				local touch = world.engine.new("InputObject")
 				world.engine.environment.poke(touch, "UserInputType", E.UserInputType.Touch)
+				world.engine.environment.poke(touch, "UserInputState", E.UserInputState.Begin)
+				world.engine.environment.poke(touch, "Position", world.engine.types.Vector3.zero)
 				pages.InputBegan:Fire(touch)
 				expect(created[1].cancelled):toBe(1)
 				expect(pages.CanvasPosition.X):toBe(100)
 				world.engine.environment.step(0.02)
 				pages.CanvasPosition = V2.new(130, 0)
-				world.engine.environment.fire(world.input, "InputEnded", touch)
+				touch.UserInputState = E.UserInputState.End
 				world.settle()
 				expect(pages.CanvasPosition.X):toBe(320)
 				expect(chosen:peek()):toBe("two")
@@ -408,19 +417,22 @@ return function(verifyHarness: Verify.Harness)
 				world.engine.environment.poke(pages, "AbsoluteCanvasSize", V2.new(640, 160))
 				local touch = world.engine.new("InputObject")
 				world.engine.environment.poke(touch, "UserInputType", E.UserInputType.Touch)
+				world.engine.environment.poke(touch, "UserInputState", E.UserInputState.Begin)
+				world.engine.environment.poke(touch, "Position", world.engine.types.Vector3.zero)
 				pages.InputBegan:Fire(touch)
 				world.engine.environment.step(0.02)
 				pages.CanvasPosition = V2.new(40, 0)
-				world.engine.environment.fire(world.input, "InputEnded", touch)
+				touch.UserInputState = E.UserInputState.End
 				world.engine.environment.step(0.04)
 				local interrupted = pages.CanvasPosition.X
 				expect(interrupted > 40 and interrupted < 320):toBe(true)
+				touch.UserInputState = E.UserInputState.Begin
 				pages.InputBegan:Fire(touch)
 				world.settle()
 				expect(pages.CanvasPosition.X):toBe(interrupted)
 				pages.CanvasPosition = V2.new(20, 0)
 				world.engine.environment.step(0.2)
-				world.engine.environment.fire(world.input, "InputEnded", touch)
+				touch.UserInputState = E.UserInputState.End
 				world.settle()
 				expect(pages.CanvasPosition.X):toBe(0)
 				expect(chosen:peek()):toBe("one")
@@ -441,7 +453,7 @@ return function(verifyHarness: Verify.Harness)
 							{ id = "three", content = UI.Text { text = "Three" } },
 						},
 					}
-				end)
+				end, { pointer = true })
 				local pages, V2, V3, E =
 					find(world.screen, "Pages"),
 					world.engine.types.Vector2,
@@ -450,17 +462,16 @@ return function(verifyHarness: Verify.Harness)
 				world.engine.environment.poke(pages, "AbsoluteSize", V2.new(320, 160))
 				world.engine.environment.poke(pages, "AbsoluteWindowSize", V2.new(320, 160))
 				world.engine.environment.poke(pages, "AbsoluteCanvasSize", V2.new(960, 160))
-				local mouse, movement = world.engine.new("InputObject"), world.engine.new("InputObject")
+				local mouse = world.engine.new("InputObject")
 				world.engine.environment.poke(mouse, "UserInputType", E.UserInputType.MouseButton1)
+				world.engine.environment.poke(mouse, "UserInputState", E.UserInputState.Begin)
 				world.engine.environment.poke(mouse, "Position", V3.new(200, 80, 0))
-				world.engine.environment.poke(movement, "UserInputType", E.UserInputType.MouseMovement)
-				world.engine.environment.poke(movement, "Position", V3.new(50, 80, 0))
+				pointerInput.mouse(assert(world.pointerHost), V2.new(200, 80))
 				pages.InputBegan:Fire(mouse)
-				world.engine.environment.fire(world.input, "InputBegan", mouse)
 				world.engine.environment.step(0.02)
-				world.engine.environment.fire(world.input, "InputChanged", movement)
+				pointerInput.mouse(assert(world.pointerHost), V2.new(50, 80))
 				expect(pages.CanvasPosition.X):toBe(150)
-				world.engine.environment.fire(world.input, "InputEnded", mouse)
+				mouse.UserInputState = E.UserInputState.End
 				world.settle()
 				expect(pages.CanvasPosition.X):toBe(320)
 				expect(chosen:peek()):toBe("two")
@@ -497,11 +508,13 @@ return function(verifyHarness: Verify.Harness)
 				world.engine.environment.poke(pages, "AbsoluteCanvasSize", V2.new(640, 160))
 				local touch = world.engine.new("InputObject")
 				world.engine.environment.poke(touch, "UserInputType", E.UserInputType.Touch)
+				world.engine.environment.poke(touch, "UserInputState", E.UserInputState.Begin)
+				world.engine.environment.poke(touch, "Position", world.engine.types.Vector3.zero)
 				find(world.screen, "TouchCard").InputBegan:Fire(touch)
 				world.engine.heartbeat:Fire(3)
 				expect(chosen:peek()):toBe("one")
 				pages.CanvasPosition = V2.new(200, 0)
-				world.engine.environment.fire(world.input, "InputEnded", touch)
+				touch.UserInputState = E.UserInputState.End
 				expect(chosen:peek()):toBe("two")
 				expect(pages.CanvasPosition.X):toBe(320)
 				world.engine.heartbeat:Fire(0.2)
@@ -2583,6 +2596,10 @@ return function(verifyHarness: Verify.Harness)
 				local first, second = world.engine.new("InputObject"), world.engine.new("InputObject")
 				world.engine.environment.poke(first, "UserInputType", E.UserInputType.Touch)
 				world.engine.environment.poke(second, "UserInputType", E.UserInputType.Touch)
+				world.engine.environment.poke(first, "UserInputState", E.UserInputState.Begin)
+				world.engine.environment.poke(second, "UserInputState", E.UserInputState.Begin)
+				world.engine.environment.poke(first, "Position", world.engine.types.Vector3.zero)
+				world.engine.environment.poke(second, "Position", world.engine.types.Vector3.zero)
 				local artwork = world.engine.new("Frame")
 				artwork.Name = "LateArtwork"
 				artwork.Parent = find(world.screen, "CardOne")
@@ -2592,10 +2609,10 @@ return function(verifyHarness: Verify.Harness)
 				expect(pages.CanvasPosition.X):toBe(120)
 				expect(selection:peek()):toBe("one")
 				find(world.screen, "CardOne").InputBegan:Fire(second)
-				world.engine.environment.fire(world.input, "InputEnded", first)
+				first.UserInputState = E.UserInputState.End
 				world.engine.heartbeat:Fire(1)
 				expect(pages.CanvasPosition.X):toBe(120)
-				world.engine.environment.fire(world.input, "InputEnded", second)
+				second.UserInputState = E.UserInputState.End
 				for _ = 1, 120 do
 					world.engine.heartbeat:Fire(0.016)
 				end
