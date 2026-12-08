@@ -236,6 +236,75 @@ return function(harness: Verify.Harness)
 			w.stop()
 		end)
 
+		harness:case("pointer-teardown-positions-raise-and-emit-nothing", function()
+			local w = world()
+			local V2 = w.engine.types.Vector2
+			local user = Compose.owner.createChild(w.owner)
+			local pointer = Compose.withOwner(user, function()
+				return pointerService.pointerOf(w.ctx)
+			end)
+			local log: { string } = {}
+			pointer.pressed(function(contact)
+				table.insert(log, `pressed {contact.state}`)
+			end)
+			pointer.moved(function(contact)
+				table.insert(log, `moved {contact.position.X},{contact.position.Y}`)
+			end)
+			pointer.released(function(contact)
+				table.insert(log, `released {contact.state}`)
+			end)
+			pointer.wheel(function(notches)
+				table.insert(log, `wheel {notches}`)
+			end)
+			local actions = {}
+			for _, name in { "MousePosition", "TouchPosition", "Wheel", "MousePrimary", "MouseSecondary" } do
+				actions[name] = w.action(name)
+			end
+			actions.MousePosition:Fire(V2.new(10, 68))
+			actions.MousePrimary:Fire(true)
+			actions.MousePosition:Fire(V2.new(20, 78))
+			actions.TouchPosition:Fire(V2.new(30, 40))
+			local mouseBefore, touchBefore = pointer.mouse:peek(), pointer.touch:peek()
+			local teardown: { string } = {}
+			local pointerContext = assert(actions.MousePosition.Parent)
+			pointerContext.Destroying:Connect(function()
+				for _, name in { "MousePosition", "TouchPosition" } do
+					local ok, problem = pcall(function()
+						w.engine.environment.fire(
+							VerifyRoblox.assertInstance(actions[name]),
+							"StateChanged",
+							V2.new(-1, -1)
+						)
+					end)
+					table.insert(teardown, if ok then `{name} ok` else tostring(problem))
+				end
+			end)
+			local settled = #log
+			Compose.owner.dispose(user)
+			expect(table.concat(teardown, "|")):toBe("MousePosition ok|TouchPosition ok")
+			expect(table.concat(log, "|", settled + 1)):toBe("")
+			local mouseAfter, touchAfter = pointer.mouse:peek(), pointer.touch:peek()
+			expect(mouseAfter == nil or mouseAfter == mouseBefore):toBe(true)
+			expect(touchAfter == nil or touchAfter == touchBefore):toBe(true)
+			local ok, problem = pcall(function()
+				local fire = w.engine.environment.fire
+				fire(VerifyRoblox.assertInstance(actions.MousePosition), "StateChanged", V2.new(-1, -1))
+				fire(VerifyRoblox.assertInstance(actions.TouchPosition), "StateChanged", V2.new(-1, -1))
+				fire(VerifyRoblox.assertInstance(actions.Wheel), "StateChanged", 1)
+				fire(VerifyRoblox.assertInstance(actions.MousePrimary), "Released")
+				fire(VerifyRoblox.assertInstance(actions.MousePrimary), "Pressed")
+				fire(VerifyRoblox.assertInstance(actions.MouseSecondary), "Pressed")
+				fire(VerifyRoblox.assertInstance(actions.MouseSecondary), "Released")
+			end)
+			expect(if ok then "ok" else tostring(problem)):toBe("ok")
+			expect(#log):toBe(settled)
+			expect(table.concat(log, "|", 1, 2)):toBe("pressed Begin|moved 20,20")
+			expect(mouseBefore ~= nil and touchBefore ~= nil):toBe(true)
+			expect(pointer.mouse:peek()):toBe(mouseAfter)
+			expect(pointer.touch:peek()):toBe(touchAfter)
+			w.stop()
+		end)
+
 		harness:case("pointer-no-context-parent-is-inert", function()
 			local w = world({ client = false })
 			local pointer = w.run(function()

@@ -62,6 +62,7 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 	local step = FALLBACK_STEP
 	local stopFrames: (() -> ())? = nil
 	local positionAction: InputAction? = nil
+	local closed = false
 
 	local parent = Compose.formula(function(use: ComposeTypes.Use): Instance?
 		local placed = ctx.contextParent(use)
@@ -99,7 +100,7 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 			finish(button, "Cancel")
 		end
 		local at = current()
-		if at == nil or parent:peek() == nil then
+		if closed or at == nil or parent:peek() == nil then
 			return
 		end
 		local contact: Contact = { kind = "Mouse", button = button, origin = at, position = at, state = "Begin" }
@@ -111,10 +112,14 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 			Name = name,
 			Type = E.InputActionType.Bool,
 			Pressed = function()
-				press(button)
+				if not closed then
+					press(button)
+				end
 			end,
 			Released = function()
-				finish(button, "End")
+				if not closed then
+					finish(button, "End")
+				end
 			end,
 			Host.InputBinding { KeyCode = code },
 		}
@@ -124,7 +129,7 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 		Name = "MousePosition",
 		Type = E.InputActionType.ViewportPosition,
 		StateChanged = function(value: unknown)
-			if typeof(value) ~= "Vector2" or parent:peek() == nil then
+			if closed or typeof(value) ~= "Vector2" or parent:peek() == nil then
 				return
 			end
 			local at = toGui(value)
@@ -152,7 +157,7 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 			Name = "Wheel",
 			Type = E.InputActionType.Direction1D,
 			StateChanged = function(value: unknown)
-				if type(value) ~= "number" or value == 0 or parent:peek() == nil then
+				if closed or type(value) ~= "number" or value == 0 or parent:peek() == nil then
 					return
 				end
 				local at = current()
@@ -168,7 +173,7 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 			Name = "TouchPosition",
 			Type = E.InputActionType.ViewportPosition,
 			StateChanged = function(value: unknown)
-				if typeof(value) ~= "Vector2" or parent:peek() == nil then
+				if closed or typeof(value) ~= "Vector2" or parent:peek() == nil then
 					return
 				end
 				touch:set(if value.X == -1 and value.Y == -1 then nil else fromDevice(value))
@@ -184,6 +189,9 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 			finish("Primary", "Cancel")
 			finish("Secondary", "Cancel")
 		end
+	end)
+	Compose.cleanup(function()
+		closed = true
 	end)
 
 	local function watchFrames()
@@ -227,6 +235,7 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 	}
 	return pointer,
 		function()
+			closed = true
 			if stopFrames then
 				stopFrames()
 				stopFrames = nil
