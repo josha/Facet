@@ -3,6 +3,7 @@ local ComposeTypes = require("../vendor/compose/core")
 local Shared = require("./types")
 local Env = require("./environment_types")
 local outsidePress = require("./outside_press")
+local selectionKeys = require("./selection_keys")
 
 type Level = { child: Instance, parent: Instance, siblings: { Instance } }
 type Snapshot = { node: GuiObject, levels: { Level }, modal: boolean }
@@ -544,6 +545,12 @@ return function(ctx: Shared.Context): Selection
 				schedule()
 			end
 		end)
+		Compose.cleanup(selectionKeys.subscribe(ctx, {
+			codes = { DPadUp = true, DPadDown = true, DPadLeft = true, DPadRight = true },
+			began = function()
+				enter()
+			end,
+		}))
 		local host = inputHostSource()
 		if host:peek() then
 			ctx.Host.InputContext {
@@ -560,12 +567,6 @@ return function(ctx: Shared.Context): Selection
 						end
 					end,
 					ctx.Host.InputBinding { KeyCode = E.KeyCode.Thumbstick1 },
-					ctx.Host.InputBinding {
-						Up = E.KeyCode.DPadUp,
-						Down = E.KeyCode.DPadDown,
-						Left = E.KeyCode.DPadLeft,
-						Right = E.KeyCode.DPadRight,
-					},
 				},
 			}
 			local traversable = Compose.formula(function(use: ComposeTypes.Use): boolean

@@ -514,21 +514,16 @@ return function(verifyHarness: Verify.Harness)
 					return responder.state:peek()
 				end
 				return hud
-			end, { motionLevel = "none" }, { inputs = true })
+			end, { motionLevel = "none" })
 			w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
 			open:set(true)
 			resign()
 			Verify.expect(state()):toBe("passive")
 			Verify.expect(if w.gui.SelectedObject then w.gui.SelectedObject.Name else "nil"):toBe("nil")
-			local enter = overlay.find(overlay.find(w.screen.Parent, "FacetEntry"), "Enter")
-			local dpad = nil
-			for _, binding in enter:GetChildren() do
-				if binding:IsA("InputBinding") and binding.Down == w.Enum.KeyCode.DPadDown then
-					dpad = binding
-				end
-			end
-			Verify.expect(dpad ~= nil):toBe(true)
-			enter.StateChanged:Fire(w.Vector2.new(0, -1))
+			w.input.InputBegan:Fire(
+				{ UserInputType = w.Enum.UserInputType.Gamepad1, KeyCode = w.Enum.KeyCode.DPadDown },
+				false
+			)
 			Verify.expect(if w.gui.SelectedObject then w.gui.SelectedObject.Name else "nil"):toBe("Buy")
 			w.stop()
 		end)

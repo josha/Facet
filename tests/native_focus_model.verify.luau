@@ -37,6 +37,9 @@ return function(verifyHarness: Verify.Harness)
 		for key, value in (options or {} :: { [string]: any }) do
 			config[key] = value
 		end
+		if config.inputParent == false then
+			config.inputParent = nil
+		end
 		local UI = Facet.controls(runtime, config)
 		local Host = Facet.host(runtime)
 		local stop, screen: any = runtime.mount(function()
@@ -70,31 +73,6 @@ return function(verifyHarness: Verify.Harness)
 		end
 		function world.stick(x: number, y: number)
 			world.find("Enter", world.find("FacetEntry", parent)).StateChanged:Fire(engine.types.Vector2.new(x, y))
-		end
-		function world.dpad(direction: "Up" | "Down" | "Left" | "Right")
-			local E = engine.types.Enum
-			local enter = world.find("Enter", world.find("FacetEntry", parent))
-			local composite: InputBinding? = nil
-			for _, child in enter:GetChildren() do
-				if child:IsA("InputBinding") then
-					local bound = if direction == "Up"
-						then child.Up == E.KeyCode.DPadUp
-						elseif direction == "Down" then child.Down == E.KeyCode.DPadDown
-						elseif direction == "Left" then child.Left == E.KeyCode.DPadLeft
-						else child.Right == E.KeyCode.DPadRight
-					if bound then
-						composite = child
-					end
-				end
-			end
-			assert(composite ~= nil, `no D-pad {direction} binding on FacetEntry.Enter`)
-			local vector = if direction == "Up"
-				then engine.types.Vector2.new(0, 1)
-				elseif direction == "Down" then engine.types.Vector2.new(0, -1)
-				elseif direction == "Left" then engine.types.Vector2.new(-1, 0)
-				else engine.types.Vector2.new(1, 0)
-			enter.StateChanged:Fire(vector)
-			enter.StateChanged:Fire(engine.types.Vector2.zero)
 		end
 		function world.press(key: Enum.KeyCode): { string }
 			local contexts = {}
@@ -354,8 +332,8 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
-		it("the D-pad enters through a composite binding on FacetEntry.Enter, low and not sinking", {
-			id = "native_focus_model::stick entry::the D-pad enters through a composite binding on FacetEntry.Enter, low and not sinking",
+		it("the D-pad enters through the selected-control fallback; FacetEntry.Enter keeps only the stick", {
+			id = "native_focus_model::stick entry::the D-pad enters through the selected-control fallback; FacetEntry.Enter keeps only the stick",
 			run = function()
 				for _, direction: "Up" | "Down" | "Left" | "Right" in { "Up", "Down", "Left", "Right" } do
 					local w = setup(function(UI)
@@ -367,20 +345,73 @@ return function(verifyHarness: Verify.Harness)
 					local E = w.engine.types.Enum
 					local entry = w.find("FacetEntry", w.parent)
 					expect(`{entry.Priority} {entry.Sink}`):toBe("30 false")
-					expect(w.find("Enter", entry).Type):toBe(E.InputActionType.Direction2D)
+					local enter = w.find("Enter", entry)
+					expect(enter.Type):toBe(E.InputActionType.Direction2D)
+					local bound = {}
+					for _, binding in enter:GetChildren() do
+						table.insert(bound, binding.KeyCode.Name)
+					end
+					expect(table.concat(bound, ",")):toBe("Thumbstick1")
 					local code = if direction == "Up"
 						then E.KeyCode.DPadUp
 						elseif direction == "Down" then E.KeyCode.DPadDown
 						elseif direction == "Left" then E.KeyCode.DPadLeft
 						else E.KeyCode.DPadRight
-					w.input.InputBegan:Fire({ UserInputType = E.UserInputType.Gamepad1, KeyCode = code }, false)
-					expect((w.selected())):toBe("nil")
-					w.dpad(direction)
+					local event = { UserInputType = E.UserInputType.Gamepad1, KeyCode = code }
+					w.input.InputBegan:Fire(event, false)
+					w.input.InputEnded:Fire(event, false)
 					expect((w.selected())):toBe("A")
-					w.dpad(direction)
+					w.input.InputBegan:Fire(event, true)
+					w.input.InputEnded:Fire(event, true)
 					expect((w.selected())):toBe("A")
 					w.stop()
 				end
+			end,
+		})
+		it("the D-pad enters past a stale selection whose screen is disabled", {
+			id = "native_focus_model::stick entry::the D-pad enters past a stale selection whose screen is disabled",
+			run = function()
+				local w = setup(function(UI, Host)
+					return Host.Frame {
+						Host.ScreenGui {
+							Name = "Gone",
+							UI.Button "Old" { label = "Old" },
+						},
+						UI.Screen "Page" {
+							UI.Button "A" { label = "A" },
+						},
+					}
+				end)
+				local E = w.engine.types.Enum
+				local old = w.find("Old")
+				w.gui.SelectedObject = old
+				w.find("Gone").Enabled = false
+				w.engine.environment.poke(w.gui, "SelectedObject", old)
+				expect((w.selected())):toBe("Old")
+				w.input.InputBegan:Fire(
+					{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.DPadDown },
+					true
+				)
+				expect((w.selected())):toBe("A")
+				w.stop()
+			end,
+		})
+		it("the D-pad enters in a host with no input parent, where no FacetEntry exists", {
+			id = "native_focus_model::stick entry::the D-pad enters in a host with no input parent, where no FacetEntry exists",
+			run = function()
+				local w = setup(function(UI)
+					return UI.Screen "Page" {
+						UI.Button "A" { label = "A" },
+					}
+				end, { inputParent = false })
+				local E = w.engine.types.Enum
+				expect(w.find("FacetEntry", w.parent)):toBeNil()
+				w.input.InputBegan:Fire(
+					{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.DPadDown },
+					false
+				)
+				expect((w.selected())):toBe("A")
+				w.stop()
 			end,
 		})
 
@@ -705,7 +736,10 @@ return function(verifyHarness: Verify.Harness)
 				expect((formState.traversal())):toBe(false)
 				expect((formState.guard())):toBe(false)
 				local E = w.engine.types.Enum
-				w.dpad("Down")
+				w.input.InputBegan:Fire(
+					{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.DPadDown },
+					false
+				)
 				expect((w.selected())):toBe("nil")
 				w.stop()
 			end,
@@ -888,11 +922,17 @@ return function(verifyHarness: Verify.Harness)
 					local w, formState = form(if wanted then { resignOnActivate = true } else nil)
 					E = w.engine.types.Enum
 					w.gui.SelectedObject = w.find("Two")
-					w.find("Two").Activated
-						:Fire({ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.ButtonX }, 1)
+					w.find("Two").Activated:Fire({
+						UserInputType = E.UserInputType.Gamepad1,
+						KeyCode = E.KeyCode.ButtonX,
+						UserInputState = E.UserInputState.End,
+					}, 0)
 					expect((w.selected())):toBe("Two")
-					w.find("Two").Activated
-						:Fire({ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.ButtonA }, 1)
+					w.find("Two").Activated:Fire({
+						UserInputType = E.UserInputType.Gamepad1,
+						KeyCode = E.KeyCode.ButtonA,
+						UserInputState = E.UserInputState.End,
+					}, 0)
 					expect((w.selected())):toBe(if wanted then "nil" else "Two")
 					expect((formState.responder.state:peek())):toBe(if wanted then "passive" else "engaged")
 					w.stop()
@@ -904,21 +944,26 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w, formState = form({ resignOnActivate = true })
 				local E = w.engine.types.Enum
-				local pad = { UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.ButtonA }
+				local pad = {
+					UserInputType = E.UserInputType.Gamepad1,
+					KeyCode = E.KeyCode.ButtonA,
+					UserInputState = E.UserInputState.End,
+				}
 				local late = w.engine.new("TextButton")
 				late.Name = "Late"
 				late.Selectable = true
 				late.Parent = w.find("Hud")
 				w.gui.SelectedObject = late
 				expect((formState.responder.state:peek())):toBe("engaged")
-				w.find("One").Activated:Fire(pad, 1)
+				w.find("One").Activated:Fire(pad, 0)
 				expect((w.selected())):toBe("Late")
-				late.Activated:Fire(
-					{ UserInputType = E.UserInputType.MouseButton1, KeyCode = E.KeyCode:FromValue(0) },
-					1
-				)
+				late.Activated:Fire({
+					UserInputType = E.UserInputType.MouseButton1,
+					KeyCode = E.KeyCode:FromValue(0),
+					UserInputState = E.UserInputState.End,
+				}, 0)
 				expect((w.selected())):toBe("Late")
-				late.Activated:Fire(pad, 1)
+				late.Activated:Fire(pad, 0)
 				expect((w.selected())):toBe("nil")
 				expect((formState.responder.state:peek())):toBe("passive")
 				w.stop()
@@ -948,7 +993,11 @@ return function(verifyHarness: Verify.Harness)
 					boost = boost:FindFirstChild("Boost", true)
 				end
 				w.gui.SelectedObject = boost
-				boost.Activated:Fire({ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.ButtonA }, 1)
+				boost.Activated:Fire({
+					UserInputType = E.UserInputType.Gamepad1,
+					KeyCode = E.KeyCode.ButtonA,
+					UserInputState = E.UserInputState.End,
+				}, 0)
 				expect(w.gui.SelectedObject):toBeNil()
 				w.stop()
 			end,
@@ -1029,7 +1078,10 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = hud()
 				local E = w.engine.types.Enum
-				w.dpad("Down")
+				w.input.InputBegan:Fire(
+					{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.DPadDown },
+					false
+				)
 				expect((w.selected())):toBe("nil")
 				w.stick(0, -1)
 				expect((w.selected())):toBe("nil")
@@ -1042,7 +1094,10 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = hud(false)
 				local E = w.engine.types.Enum
-				w.dpad("Down")
+				w.input.InputBegan:Fire(
+					{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.DPadDown },
+					false
+				)
 				expect((w.selected())):toBe("Shop")
 				w.stop()
 			end,
@@ -1062,7 +1117,10 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				expect(w.find("FacetTraversal", w.parent).Enabled):toBe(true)
 				local E = w.engine.types.Enum
-				w.dpad("Down")
+				w.input.InputBegan:Fire(
+					{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.DPadDown },
+					false
+				)
 				expect((w.selected())):toBe("Play")
 				w.stop()
 			end,
