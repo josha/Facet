@@ -10,7 +10,6 @@ return function(verifyHarness: Verify.Harness)
 	local Facet = require("../src")
 	local Compose = require("../src/vendor/compose/core")
 	local overlay = require("./lib/overlay_world")
-	local actions = require("./lib/actions")
 	local datatypes = require("./lib/native_engine").types
 	local UDim2, Vector2 = datatypes.UDim2, datatypes.Vector2
 
@@ -86,15 +85,10 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("full-value disclosure of truncated text", function()
-		local function label(spec: { [any]: any }, pointer: boolean?): any
+		local function label(spec: { [any]: any }): any
 			local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 				return Host.Frame { Name = "Screen", UI.Text "Name"(spec) }
-			end, { motionLevel = "none" }, { pointer = pointer })
-			if pointer then
-				w.engine.environment.fakeOn(VerifyRoblox.assertInstance(w.gui), "GetInsetArea", function()
-					return w.engine.types.Rect.new(0, 0, 800, 600)
-				end)
-			end
+			end, { motionLevel = "none" })
 			place(w.find("Name"), w.engine.environment)
 			return w
 		end
@@ -104,41 +98,50 @@ return function(verifyHarness: Verify.Harness)
 			{
 				id = "native_overlay_reach::full-value disclosure of truncated text::touch long-press on a truncated label shows it until the next tap (the label is not Active, so the engine long-press is hit-tested)",
 				run = function()
-					local w = label({ text = LONG, truncate = "end" :: "end", disclose = true }, true)
+					local w = label({ text = LONG, truncate = "end" :: "end", disclose = true })
 					w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
 					local name = w.find("Name")
 					w.engine.environment.poke(name, "TextFits", false)
-					local function hold(at: Vector2, seconds: number?): () -> ()
-						local root = w.inputParent
-						local primary = actions.find(root, "FacetPointer", "TouchPrimary")
-						local position = actions.find(root, "FacetPointer", "TouchPosition")
-						if primary and position then
-							position:Fire(at)
-							primary:Fire(true)
-						end
-						w.advance(seconds or 0.55, 11)
-						return function()
-							w.input.InputEnded:Fire({ UserInputType = w.Enum.UserInputType.Touch }, false)
-							if primary and position then
-								position:Fire(Vector2.new(-1, -1))
-								primary:Fire(false)
-							end
-							w.advance(1 / 60)
-						end
-					end
 					longPress(w, name)
 					Verify.expect((w.find("Disclosure"))):toBeNil()
-					local release = hold(Vector2.new(500, 500))
+					w.input.TouchLongPress:Fire({ Vector2.new(500, 500) }, w.Enum.UserInputState.Begin, false)
+					w.advance(0.05)
 					Verify.expect((w.find("Disclosure"))):toBeNil()
-					release()
-					local early = hold(Vector2.new(320, 220), 0.3)
-					Verify.expect((w.find("Disclosure"))):toBeNil()
-					early()
-					w.advance(0.4)
-					Verify.expect((w.find("Disclosure"))):toBeNil()
-					local lift = hold(Vector2.new(320, 220))
+					w.input.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.Begin, false)
+					w.advance(0.05)
 					Verify.expect(w.find("HelpText").Text):toBe(LONG)
-					lift()
+					tap(w)
+					Verify.expect((w.find("Disclosure"))):toBeNil()
+					w.stop()
+				end,
+			}
+		)
+
+		verifyHarness:case(
+			"a long-press on a label inside a scrolling list, which never reaches the input actions, discloses it",
+			{
+				id = "native_overlay_reach::full-value disclosure of truncated text::a long-press on a label inside a scrolling list, which never reaches the input actions, discloses it",
+				run = function()
+					local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+						return Host.Frame {
+							Name = "Screen",
+							UI.ScrollView {
+								Name = "List",
+								UI.Text "Name" { text = LONG, truncate = "end", disclose = true },
+							},
+						}
+					end, { motionLevel = "none" })
+					local name = w.find("Name")
+					place(name, w.engine.environment)
+					Verify.expect(name.Active):toBe(false)
+					Verify.expect(name:FindFirstAncestorWhichIsA("ScrollingFrame") ~= nil):toBe(true)
+					w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
+					w.engine.environment.poke(name, "TextFits", false)
+					w.input.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.Begin, false)
+					w.advance(0.05)
+					Verify.expect(w.find("HelpText").Text):toBe(LONG)
+					w.input.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.End, false)
+					w.advance(0.05)
 					Verify.expect(w.find("HelpText").Text):toBe(LONG)
 					tap(w)
 					Verify.expect((w.find("Disclosure"))):toBeNil()

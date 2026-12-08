@@ -12,6 +12,7 @@ local overlayPortal = require("./nav_overlay_portal")
 local popoverPlacement = require("./nav_popover_placement")
 local textMeasure = require("./text_measure")
 local outsidePress = require("./outside_press")
+local multiTouch = require("./multi_touch")
 local pointerService = require("./pointer_service")
 
 local HELP_DWELL = 0.45
@@ -144,52 +145,21 @@ return function(
 			end
 		end)
 		if not button then
-			local touches = pointerService.pointerOf(ctx)
-			local waiting = runtime.timeline({ duration = pointerService.TOUCH_LONG_PRESS, autoplay = false })
-			local touching: pointerService.Contact? = nil
-			local fired = false
-			local function over(point: Vector2): Vector2?
+			Compose.cleanup(multiTouch.longPress(ctx, function(points: { Vector2 }, phase: Enum.UserInputState)
+				local point: Vector2? = points[1]
+				if anchor.Active then
+					return
+				end
 				local layer = anchor:FindFirstAncestorWhichIsA("ScreenGui")
-				if layer == nil or not kit.displayed(anchor) then
-					return nil
+				if point == nil or layer == nil or not kit.displayed(anchor) then
+					return
 				end
 				local offset = if layer.IgnoreGuiInset and gui then gui:GetGuiInset() else V2.zero
 				local at, size = anchor.AbsolutePosition - offset, anchor.AbsoluteSize
 				if point.X >= at.X and point.X <= at.X + size.X and point.Y >= at.Y and point.Y <= at.Y + size.Y then
-					return offset
-				end
-				return nil
-			end
-			Compose.cleanup(touches.pressed(function(contact: pointerService.Contact)
-				if contact.kind ~= "Touch" or anchor.Active or over(contact.origin) == nil then
-					return
-				end
-				touching, fired = contact, false
-				waiting:restart()
-			end))
-			Compose.cleanup(touches.released(function(contact: pointerService.Contact)
-				if contact ~= touching then
-					return
-				end
-				touching = nil
-				waiting:pause()
-				if fired then
-					fired = false
-					local offset = over(contact.position)
-					press({ contact.position + (offset or V2.zero) }, E.UserInputState.End)
+					press({ point + offset }, phase)
 				end
 			end))
-			Compose.watch(function(use: ComposeTypes.Use)
-				local contact = touching
-				if not use(waiting.completed) or contact == nil or fired or anchor.Active then
-					return
-				end
-				local offset = over(contact.position)
-				if offset then
-					fired = true
-					press({ contact.position + offset }, E.UserInputState.Begin)
-				end
-			end)
 		end
 		runtime.connect(anchor, "InputBegan", function()
 			help.hold(anchor, false)
