@@ -1450,6 +1450,60 @@ return function(verifyHarness: Verify.Harness)
 				expect(world.engine.environment.isAlive(panel)):toBe(false)
 			end,
 		})
+		it("opening and closing without a press sets up no pointer input; a press follows and lets go", {
+			id = "native_radial_controls::native radial interaction policies::opening and closing without a press sets up no pointer input; a press follows and lets go",
+			run = function()
+				local count = 0
+				local world = setup({
+					isPresented = Compose.cell(false),
+					items = compass(function()
+						count += 1
+					end),
+				})
+				local made: { Instance } = {}
+				local watching = world.engine.environment.onCreate(function(node)
+					if typeof(node) == "Instance" and node:IsA("InputContext") then
+						table.insert(made, node)
+					end
+				end)
+				local function pointerContexts(): number
+					local total = 0
+					for _, node in made do
+						if node.Name == "FacetPointer" then
+							total += 1
+						end
+					end
+					return total
+				end
+				local function uis(): number
+					return engines.connections(world.input.InputBegan)
+						+ engines.connections(world.input.InputChanged)
+						+ engines.connections(world.input.InputEnded)
+				end
+				local closed = uis()
+				for _ = 1, 3 do
+					world.opened:set(true)
+					world.step(1 / 60)
+					world.opened:set(false)
+					world.step(1 / 60)
+				end
+				expect(`{pointerContexts()} {uis()}`):toBe(`0 {closed}`)
+				world.opened:set(true)
+				local north = world.find("N")
+				local touch = pointer(world, north.Position.X.Offset, north.Position.Y.Offset)
+				world.find("RadialPanel").InputBegan:Fire(touch)
+				expect(engines.connections(touch:GetPropertyChangedSignal("UserInputState")) > 0):toBe(true)
+				lift(world, touch)
+				expect((engines.connections(touch:GetPropertyChangedSignal("UserInputState")))):toBe(0)
+				expect(`{pointerContexts()} {count}`):toBe("0 1")
+				world.opened:set(false)
+				world.step(1 / 60)
+				expect((uis())):toBe(closed)
+				watching:Disconnect()
+				world.stop()
+			end,
+		})
+
 		it("NRAD-10 reduced motion closes immediately and releases listeners", {
 			id = "native_radial_controls::native radial interaction policies::NRAD-10 reduced motion closes immediately and releases listeners",
 			run = function()
