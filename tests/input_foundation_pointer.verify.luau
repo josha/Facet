@@ -113,11 +113,14 @@ return function(harness: Verify.Harness)
 			}
 			local count = 0
 			for _, child in found:GetChildren() do
-				local spec = assert(expected[child.Name], child.Name)
-				count += 1
-				expect(child.Type):toBe(spec[1])
-				local binding = assert(child:FindFirstChildWhichIsA("InputBinding"))
-				expect(binding.KeyCode):toBe(spec[2])
+				local spec = expected[child.Name]
+				expect(spec ~= nil):toBe(true)
+				if spec then
+					count += 1
+					expect(child.Type):toBe(spec[1])
+					local binding = child:FindFirstChildWhichIsA("InputBinding")
+					expect(binding and binding.KeyCode):toBe(spec[2])
+				end
 			end
 			expect(count):toBe(5)
 			w.stop()
