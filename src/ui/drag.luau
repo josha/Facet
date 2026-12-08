@@ -10,6 +10,7 @@ local Gesture = require("./gesture_arbitration")
 local scrollLock = require("./scroll_lock")
 local pointerOf = require("./drag_pointer")
 local pointerFollow = require("./pointer_follow")
+local outsidePress = require("./outside_press")
 local pointerService = require("./pointer_service")
 local liftOf = require("./drag_lift")
 local worldOf = require("./drag_world")
@@ -248,11 +249,15 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 		end
 		local frames = ctx.runtime.host.frames
 		local stopFallback: (() -> ())? = nil
+		local stopRelease: (() -> ())? = nil
 		local function cancelFallback()
-			local stop = stopFallback
-			stopFallback = nil
+			local stop, release = stopFallback, stopRelease
+			stopFallback, stopRelease = nil, nil
 			if stop then
 				stop()
+			end
+			if release then
+				release()
 			end
 		end
 		Compose.cleanup(cancelFallback)
@@ -296,6 +301,11 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				else
 					armPending = value
 					cancelFallback()
+					stopRelease = outsidePress.observe(ctx, function(event: InputObject, _: boolean, phase)
+						if phase == "End" and event == value then
+							fallbackInOwner(value)
+						end
+					end)
 					if frames then
 						stopFallback = frames.onFrame(function()
 							fallbackInOwner(value)
