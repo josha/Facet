@@ -66,11 +66,23 @@ fires on release, with click count 0); the D-pad still enters through
 `selection_keys`, and the stick through `FacetEntry`.  Difference: a selected
 button that does not fire `Activated` no longer resigns on A.
 
+A followed touch moves and ends through `multi_touch` (UserInputService
+`InputChanged` / `InputEnded` for its own InputObject), as before the pointer
+conversion, as well as through the InputObject's own `Position` and
+`UserInputState` changes, each move and the end delivered once.  A touch that
+begins inside a scrolling frame belongs to the engine, and its InputObject is
+not known to report movement there: on a phone a one-finger drag on a ZoomView
+did not follow the finger until the lift.  Mouse follows are unchanged.
+
 Gestures that start on a control no longer listen to UserInputService.  A
 calendar range drag, a RadialMenu aim, a NumberInput scrub, a row-action
 press and nested scroll chaining now follow the InputObject that the
 control's own `InputBegan` delivered, with mouse movement from the
-`FacetPointer` input context.  Where `FacetPointer` cannot run (a plugin
+`FacetPointer` input context.  A scroll chain still starts from a touch's
+begin anywhere, now through the `multi_touch` fallback (a touch inside a
+ScrollingFrame never reaches the input actions), with the same hit test as
+before: one shared listener per service and no listener per descendant.
+Where `FacetPointer` cannot run (a plugin
 widget, or a host with no player and no `inputParent`), mouse movement for
 these presses still comes from UserInputService, as before.  Changes that a
 player can see:
@@ -83,9 +95,12 @@ player can see:
   still also resigns an engaged responder.
 - When a field with `selectOnFocus` gets focus from the keyboard or a gamepad
   before it has ever been clicked, the selection now lands one frame later.
-- Long-press help on an Active label or frame now comes from that object's
-  own `TouchLongPress`.  On other labels it still comes from the engine-wide
-  long-press, also inside a scrolling list.
+
+A RadialMenu's hover and hold label is drawn on its plate again.  The name of
+an icon-only item showed as an empty tooltip plate: the plate was a child of the
+panel at ZIndex 105 and the name a child of the list header, whose own ZIndex is
+1, so under sibling ordering the plate covered the name.  The plate is now in
+the list header with the name, beneath it.
 
 The camera rig, world drags and ZoomView take pointer input without
 `UserInputService` routes of their own (PR B4).  A world press, its

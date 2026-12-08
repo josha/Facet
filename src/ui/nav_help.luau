@@ -138,18 +138,13 @@ return function(
 				help.hold(anchor, true)
 			end
 		end
-		local button = anchor:IsA("GuiButton")
-		runtime.connect(anchor, "TouchLongPress", function(points: { Vector2 }, phase: Enum.UserInputState)
-			if button or anchor.Active then
+		if anchor:IsA("GuiButton") then
+			runtime.connect(anchor, "TouchLongPress", function(points: { Vector2 }, phase: Enum.UserInputState)
 				press(points, phase)
-			end
-		end)
-		if not button then
+			end)
+		else
 			Compose.cleanup(multiTouch.longPress(ctx, function(points: { Vector2 }, phase: Enum.UserInputState)
 				local point: Vector2? = points[1]
-				if anchor.Active then
-					return
-				end
 				local layer = anchor:FindFirstAncestorWhichIsA("ScreenGui")
 				if point == nil or layer == nil or not kit.displayed(anchor) then
 					return
