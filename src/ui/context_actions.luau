@@ -2,6 +2,7 @@
 local ComposeTypes = require("../vendor/compose/core")
 local Shared = require("./types")
 local reservedKeys = require("./reserved_keys")
+local selectionKeys = require("./selection_keys")
 
 type ModalPortal = { node: Instance, anchor: Instance }
 type ActionSettings = {
@@ -127,18 +128,11 @@ return function(ctx: Shared.Context, config: Shared.Config)
 		end)
 	end
 	function ctx.shiftActivation(node: Instance, input: InputObject?): (() -> ())?
-		local service = config.userInputService
 		if
-			not service
-			or not (type(input) == "table" or (typeof(input) == "Instance" and input:IsA("InputObject")))
+			not (type(input) == "table" or (typeof(input) == "Instance" and input:IsA("InputObject")))
 			or input.KeyCode ~= Enum.KeyCode.Return
+			or not ctx.modifiers.of(input, "Shift")
 		then
-			return nil
-		end
-		local ok, shifted = pcall(function()
-			return service:IsKeyDown(Enum.KeyCode.LeftShift) or service:IsKeyDown(Enum.KeyCode.RightShift)
-		end)
-		if not ok or not shifted then
 			return nil
 		end
 		local at: Instance? = node
@@ -347,23 +341,31 @@ return function(ctx: Shared.Context, config: Shared.Config)
 		local groups = activeScope.groups
 		local group = if settings.group then groups[settings.group] else nil
 		local gui = config.guiService
-		local stale = false
-		local viaAction, viaInput = false, false
+		local keyInput = config.userInputService
+		local captured: { by: ("action" | "keys")? }? = nil
+		local function engaged(): boolean
+			return ctx.readSource(available) and ctx.available(node) and ctx.read(enabledSource) ~= false
+		end
 		local p: Shared.InputActionProps = {
 			Name = name,
 			Type = if settings.direction2D then Enum.InputActionType.Direction2D else Enum.InputActionType.Bool,
 			Pressed = function()
-				if stale or viaInput then
-					return
+				local capture = captured
+				if capture then
+					if capture.by == "keys" then
+						return
+					end
+					capture.by = "action"
 				end
-				viaAction = true
-				if ctx.readSource(available) and ctx.available(node) and ctx.read(enabledSource) ~= false then
+				if engaged() then
 					onPressed()
 				end
 			end,
 			Released = function()
-				stale = false
-				viaAction = false
+				local capture = captured
+				if capture then
+					capture.by = nil
+				end
 				if settings.onReleased then
 					settings.onReleased()
 				end
@@ -376,8 +378,23 @@ return function(ctx: Shared.Context, config: Shared.Config)
 					KeyCode = bindingKey(binding),
 				})
 		end
+		local reservedBound: { [string]: boolean } = {}
+		local reservedProps: Shared.InputActionProps = {
+			Name = name .. "Reserved",
+			Type = Enum.InputActionType.Bool,
+		}
+		local boundCodes: { Enum.KeyCode } = {}
 		for _, binding in keyCodes do
-			p[#p + 1] = bind(binding)
+			local code = bindingKey(binding)
+			if code then
+				table.insert(boundCodes, code)
+			end
+			if code and keyInput and reservedKeys.KEYS[code.Name] then
+				reservedBound[code.Name] = true
+				reservedProps[#reservedProps + 1] = bind(binding)
+			else
+				p[#p + 1] = bind(binding)
+			end
 		end
 		local conditional = settings.conditional
 		if conditional then
@@ -386,6 +403,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			end)
 		end
 		local action = Host.InputAction(p)
+		local reservedAction = if next(reservedBound) ~= nil then Host.InputAction(reservedProps) else nil
 		if settings.direction2D then
 			runtime.connect(action, "StateChanged", settings.direction2D)
 		end
@@ -396,15 +414,8 @@ return function(ctx: Shared.Context, config: Shared.Config)
 				and withinModal(node, use)
 		end
 		local activationGate: (InputContext | InputAction)? = nil
-		local reservedBound: { [string]: boolean } = {}
-		for _, binding in keyCodes do
-			local code = bindingKey(binding)
-			local codeName = if code then code.Name else nil
-			if codeName and reservedKeys.KEYS[codeName] then
-				reservedBound[codeName] = true
-			end
-		end
-		if next(reservedBound) ~= nil and config.userInputService then
+		if reservedAction then
+			local down = false
 			ctx.reserveKeys({
 				keys = reservedBound,
 				priority = settings.priority or 2000,
@@ -417,54 +428,36 @@ return function(ctx: Shared.Context, config: Shared.Config)
 					return gate ~= nil and gate.Enabled
 				end,
 				press = function()
-					if viaAction then
-						return
-					end
-					viaInput = true
-					if ctx.readSource(available) and ctx.available(node) and ctx.read(enabledSource) ~= false then
+					down = true
+					if engaged() then
 						onPressed()
 					end
 				end,
 				release = function()
-					local pressed = viaInput
-					viaAction, viaInput = false, false
-					if pressed and settings.onReleased then
+					if not down then
+						return
+					end
+					down = false
+					if settings.onReleased then
 						settings.onReleased()
 					end
 				end,
 			})
-		end
-		local keyInput = config.userInputService
-		local held = function(): boolean
-			return false
-		end
-		if keyInput then
-			held = function(): boolean
-				for _, binding in keyCodes do
-					local key = bindingKey(binding)
-					if key then
-						if keyInput.IsGamepadButtonDown then
-							for _, pad in ctx.navigationGamepads() do
-								if keyInput:IsGamepadButtonDown(pad, key) then
-									return true
-								end
-							end
-						end
-						if keyInput.IsKeyDown and keyInput:IsKeyDown(key) then
-							return true
-						end
-					end
-				end
-				return false
-			end
 		end
 		local context: InputContext
 		if group then
 			context = group.context
 			runtime.decorate(action, { Enabled = enabledBody })
 			action.Parent = context
+			if reservedAction then
+				runtime.decorate(reservedAction, { Enabled = enabledBody })
+				reservedAction.Parent = context
+			end
 		elseif settings.group then
 			runtime.decorate(action, { Enabled = enabledBody })
+			if reservedAction then
+				runtime.decorate(reservedAction, { Enabled = enabledBody })
+			end
 			context = Host.InputContext("Facet" .. settings.group)({
 				Parent = parent,
 				Priority = settings.priority or 2000,
@@ -473,6 +466,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 					return use(parent) ~= nil and use(available)
 				end,
 				action,
+				reservedAction,
 			})
 			groups[settings.group] = { context = context }
 		else
@@ -482,21 +476,12 @@ return function(ctx: Shared.Context, config: Shared.Config)
 				Sink = settings.sink ~= false,
 				Enabled = enabledBody,
 				action,
+				reservedAction,
 			})
 		end
 		local gate = if settings.group then action else context
 		activationGate = gate
-		if keyInput then
-			local function changed()
-				if gate.Enabled then
-					stale = held()
-				end
-			end
-			Compose.cleanup(assert(runtime.host.observation).observeProperty(gate, "Enabled", changed))
-			changed()
-		end
-		local inputService = config.userInputService
-		if settings.capture and gui and gui.GetPropertyChangedSignal and inputService then
+		if settings.capture and gui and gui.GetPropertyChangedSignal and keyInput then
 			local selection = ctx.selection.observe()
 			local enabled = ctx.observe.Enabled(gate)
 			local steering: { [string]: string } = {}
@@ -527,6 +512,12 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			if next(steering) == nil then
 				return action, context
 			end
+			local steeringCodes: { [string]: boolean } = {}
+			for codeName in steering do
+				steeringCodes[codeName] = true
+			end
+			local capture: { by: ("action" | "keys")? } = { by = nil }
+			captured = capture
 			local heldDirections: ComposeTypes.Value<{ [string]: boolean }> = Compose.cell({})
 			for _, direction in steering do
 				if not table.find(directions, direction) then
@@ -548,6 +539,25 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			end
 			local function setNextSelection(target: GuiObject, direction: string, value: GuiObject?): ()
 				runtime.host.render.setProperty(target, "NextSelection" .. direction, value)
+			end
+			local departed: { from: GuiObject, to: GuiObject }? = nil
+			local forget: (() -> ())? = nil
+			local function settle(): ()
+				departed = nil
+				local stop = forget
+				forget = nil
+				if stop then
+					stop()
+				end
+			end
+			Compose.cleanup(settle)
+			local function depart(from: GuiObject, to: GuiObject): ()
+				settle()
+				departed = { from = from, to = to }
+				local frames = runtime.host.frames
+				if frames then
+					forget = frames.onFrame(settle)
+				end
 			end
 			local pinned: GuiObject? = nil
 			local pinnedLetters: { [string]: boolean }? = nil
@@ -572,17 +582,19 @@ return function(ctx: Shared.Context, config: Shared.Config)
 				if target == pinned and heldLetters == pinnedLetters then
 					return
 				end
-				if target and pinned and target ~= pinned and not viaAction and not viaInput then
+				if target and pinned and target ~= pinned and capture.by == nil then
 					for letter in letters do
-						local code = assert(Enum.KeyCode:FromName(letter))
-						if inputService:IsKeyDown(code) then
+						if selectionKeys.held(ctx, assert(Enum.KeyCode:FromName(letter))) then
 							ctx.selection.set(pinned)
 							return
 						end
 					end
+					if next(letters) ~= nil then
+						depart(pinned, target)
+					end
 				end
-				if target ~= pinned and not held() then
-					viaAction, viaInput = false, false
+				if target ~= pinned and not selectionKeys.anyHeld(ctx, boundCodes) then
+					capture.by = nil
 				end
 				release()
 				pinnedLetters = heldLetters
@@ -598,38 +610,46 @@ return function(ctx: Shared.Context, config: Shared.Config)
 				end
 			end)
 			Compose.cleanup(release)
-			runtime.connect(inputService, "InputBegan", function(event: InputObject)
-				if event.KeyCode and steering[event.KeyCode.Name] and steerable:peek() then
-					local direction = letters[event.KeyCode.Name]
+			local released = settings.onReleased
+			Compose.cleanup(selectionKeys.subscribe(ctx, {
+				codes = steeringCodes,
+				began = function(code: Enum.KeyCode, _event: InputObject)
+					if not steerable:peek() then
+						return
+					end
+					local direction = letters[code.Name]
+					local away = departed
+					settle()
+					local returning = if direction and away and ctx.selection.get() == away.to then away.from else nil
 					if direction then
 						local heldLetters = table.clone(heldDirections:peek())
 						heldLetters[direction] = true
 						heldDirections:set(heldLetters)
 					end
-					if viaAction then
+					if capture.by == "action" then
 						return
 					end
-					viaInput = true
-					if ctx.readSource(available) and ctx.available(node) and ctx.read(enabledSource) ~= false then
+					capture.by = "keys"
+					if returning and returning.Parent ~= nil then
+						ctx.selection.set(returning)
+					end
+					if engaged() then
 						onPressed()
 					end
-				end
-			end)
-			local released = settings.onReleased
-			runtime.connect(inputService, "InputEnded", function(event: InputObject)
-				if event.KeyCode and steering[event.KeyCode.Name] then
-					local direction = letters[event.KeyCode.Name]
+				end,
+				ended = function(code: Enum.KeyCode, _event: InputObject)
+					local direction = letters[code.Name]
 					if direction then
 						local heldLetters = table.clone(heldDirections:peek())
 						heldLetters[direction] = nil
 						heldDirections:set(heldLetters)
 					end
-					viaAction, viaInput = false, false
+					capture.by = nil
 					if released then
 						released()
 					end
-				end
-			end)
+				end,
+			}))
 		end
 		return action, context
 	end
