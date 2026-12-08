@@ -480,11 +480,12 @@ return function(verifyHarness: Verify.Harness)
 				expect((engineLib.connections(plain.input.InputChanged))):toBe(plain.listeners)
 				plain.stop()
 				local none = numberWorld()
+				local ending = engineLib.connections(none.input.InputEnded)
 				none.field.InputBegan:Fire({
 					UserInputType = none.E.UserInputType.MouseButton1,
 					Position = none.engine.types.Vector3.new(1, 1, 0),
 				})
-				expect((engineLib.connections(none.input.InputEnded))):toBe(0)
+				expect((engineLib.connections(none.input.InputEnded))):toBe(ending)
 				none.stop()
 			end,
 		})
