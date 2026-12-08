@@ -63,6 +63,27 @@ still enters through `selection_keys`, and the stick through `FacetEntry`.
 Difference: a selected button that does not fire `Activated` no longer
 resigns on A.
 
+Gestures that start on a control no longer listen to UserInputService.  A
+calendar range drag, a RadialMenu aim, a NumberInput scrub, a row-action
+press and nested scroll chaining now follow the InputObject that the
+control's own `InputBegan` delivered, with mouse movement from the
+`FacetPointer` input context.  Where `FacetPointer` cannot run (a plugin
+widget, or a host with no player and no `inputParent`), mouse movement for
+these presses still comes from UserInputService, as before.  Changes that a
+player can see:
+
+- A calendar range drag follows only the finger that started it.  Another
+  finger no longer moves or ends it.  A RadialMenu and scroll chaining follow
+  only their own touch too.
+- Escape does not cancel a NumberInput scrub while Ctrl, Alt or Meta is held,
+  or while the Roblox menu is open.  ButtonB still cancels it, and one press
+  still also resigns an engaged responder.
+- When a field with `selectOnFocus` gets focus from the keyboard or a gamepad
+  before it has ever been clicked, the selection now lands one frame later.
+- Long-press help on an Active label or frame now comes from that object's
+  own `TouchLongPress`.  On other labels it still comes from the engine-wide
+  long-press, also inside a scrolling list.
+
 An empty region no longer keeps its corner from the full row.  When the top
 zone stacks under its corners, a corner zone gets the row's width only once its
 regions are at their last form; a region whose content measured zero counted as
