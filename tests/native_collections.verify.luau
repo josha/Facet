@@ -8436,7 +8436,12 @@ return function(verifyHarness: Verify.Harness)
 				local w = editableWorld("Touch", { reorderable = true }, false)
 				local E, V3 = w.engine.types.Enum, w.engine.types.Vector3
 				local hit = w.row(2):FindFirstChild("RowHit", true) or w.row(2)
-				hit.InputBegan:Fire({ UserInputType = E.UserInputType.Touch, Position = V3.new(50, 60, 0) })
+				hit.InputBegan:Fire(
+					pointerInput.object(
+						w.engine,
+						{ UserInputType = E.UserInputType.Touch, Position = V3.new(50, 60, 0) }
+					)
+				)
 				for _ = 1, 30 do
 					w.engine.heartbeat:Fire(1 / 60)
 				end
