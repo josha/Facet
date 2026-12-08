@@ -30,6 +30,7 @@ export type Session<V> = {
 	aimAnalog: ((Vector2) -> ())?,
 	candidateSector: (() -> Radial.Sector<V>?)?,
 	freezeCenter: (() -> ())?,
+	followCapture: ((InputObject) -> ())?,
 	returnSelection: ((() -> (), string?) -> ())?,
 }
 export type Menu<V> = {
@@ -352,6 +353,9 @@ return function<V>(ctx: Types.Context, surfaces: Navigation.Surfaces, spec: Radi
 				session.freezeCenter()
 			end
 			interacting:set(true)
+			if session.followCapture then
+				session.followCapture(input)
+			end
 		end
 	end
 	local function skin(node: GuiObject, definition: Radial.SkinImages?, selected: Types.Input<boolean>?)

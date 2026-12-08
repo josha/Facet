@@ -41,17 +41,18 @@ handler and reads Ctrl, Alt and Meta from it.
 Pointer input moves off `UserInputService` for presses that begin on a control,
 and selection takes no input from it (PR B2).  `FacetPointer` is one
 non-sinking InputContext per runtime at priority 1000000 that gives the mouse
-and touch positions, mouse presses that begin on the world and wheel notches;
-it is inert in a plugin host and without a context parent.  `pointer_follow`
-follows a press that began on a control through its own InputObject (touch
+and touch positions and mouse presses that begin on the world; it carries no
+wheel, because an input action gives the wheel only as a rate, so the amount
+of a notch or a fractional trackpad delta cannot be recovered.  It is inert
+in a plugin host and without a context parent.  `pointer_follow` follows a press that began on a control through its own InputObject (touch
 `Position` and `UserInputState`; a mouse press ends through `UserInputState`
 and moves through `FacetPointer`), so drag and drop, row reorder, horizontal
 fling and input contacts no longer listen to `UserInputService`.  A press or
 touch that begins on another control never reaches an input action, so
 `outside_press` and `multi_touch` are the measured fallbacks for presses
-anywhere, the wheel over controls, fingers, pan and pinch; a listener removed
-during a dispatch is skipped, as a Roblox signal skips a disconnected
-connection.  An activation mark clears when its InputObject begins again (the
+anywhere, the mouse wheel (with its InputObject and processed flag),
+fingers, pan and pinch; a listener removed during a dispatch is skipped, as a
+Roblox signal skips a disconnected connection.  An activation mark clears when its InputObject begins again (the
 engine reuses the MouseButton1 and MouseButton2 InputObjects), on every press
 as before (now through `outside_press`), and at a drag source's own press when
 an earlier press left it.  Selection: Tab steps only through the reserved
@@ -62,6 +63,27 @@ only sinks Tab; a passive responder engages or resigns on a press through
 still enters through `selection_keys`, and the stick through `FacetEntry`.
 Difference: a selected button that does not fire `Activated` no longer
 resigns on A.
+
+Gestures that start on a control no longer listen to UserInputService.  A
+calendar range drag, a RadialMenu aim, a NumberInput scrub, a row-action
+press and nested scroll chaining now follow the InputObject that the
+control's own `InputBegan` delivered, with mouse movement from the
+`FacetPointer` input context.  Where `FacetPointer` cannot run (a plugin
+widget, or a host with no player and no `inputParent`), mouse movement for
+these presses still comes from UserInputService, as before.  Changes that a
+player can see:
+
+- A calendar range drag follows only the finger that started it.  Another
+  finger no longer moves or ends it.  A RadialMenu and scroll chaining follow
+  only their own touch too.
+- Escape does not cancel a NumberInput scrub while Ctrl, Alt or Meta is held,
+  or while the Roblox menu is open.  ButtonB still cancels it, and one press
+  still also resigns an engaged responder.
+- When a field with `selectOnFocus` gets focus from the keyboard or a gamepad
+  before it has ever been clicked, the selection now lands one frame later.
+- Long-press help on an Active label or frame now comes from that object's
+  own `TouchLongPress`.  On other labels it still comes from the engine-wide
+  long-press, also inside a scrolling list.
 
 The camera rig, world drags and ZoomView take pointer input without
 `UserInputService` routes of their own (PR B4).  A world press, its

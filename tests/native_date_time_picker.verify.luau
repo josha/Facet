@@ -17,6 +17,7 @@ return function(verifyHarness: Verify.Harness)
 	local themes = require("../src/ui/themes")
 	local civil: any = require("../src/ui/civil_date")
 	local engines = require("./lib/native_engine")
+	local pointerInput = require("./lib/pointer_input")
 	local expect = Verify.expect
 
 	local TODAY: CivilDate = { year = 2026, month = 9, day = 23 }
@@ -101,6 +102,7 @@ return function(verifyHarness: Verify.Harness)
 		end
 		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
 		local errors: { any } = {}
+		local inputParent = if o.pointer then pointerInput.parent(engine) else nil
 		local UI: FacetControls = controls(
 			Compose,
 			runtime,
@@ -108,6 +110,7 @@ return function(verifyHarness: Verify.Harness)
 				types = engine.types,
 				theme = o.theme,
 				services = { GuiService = gui, UserInputService = input },
+				inputParent = inputParent,
 				onError = function(message)
 					table.insert(errors, message)
 				end,
@@ -129,6 +132,7 @@ return function(verifyHarness: Verify.Harness)
 			screen = screen,
 			E = E,
 			errors = errors,
+			inputParent = inputParent,
 			V2 = engine.types.Vector2,
 			V3 = engine.types.Vector3,
 			weekStart = 1,
@@ -905,21 +909,16 @@ return function(verifyHarness: Verify.Harness)
 			return w.V3.new(node.AbsolutePosition.X + 22, node.AbsolutePosition.Y + 22, 0)
 		end
 		local function drag(w: any, from: any, to: { any }, finish: string?, fromPane: number?)
-			local touch = w.E.UserInputType.Touch
-			w.cellOf(from, fromPane).InputBegan:Fire({ UserInputType = touch, Position = centre(w, from, fromPane) })
+			local touch = pointerInput.object(
+				w.engine,
+				{ UserInputType = w.E.UserInputType.Touch, Position = centre(w, from, fromPane) }
+			)
+			w.cellOf(from, fromPane).InputBegan:Fire(touch)
 			for _, step in to do
-				w.input.InputChanged:Fire({
-					UserInputType = touch,
-					UserInputState = w.E.UserInputState.Change,
-					Position = centre(w, step[1], step[2]),
-				})
+				touch.UserInputState = w.E.UserInputState.Change
+				touch.Position = centre(w, step[1], step[2])
 			end
-			local last = to[#to]
-			w.input.InputEnded:Fire({
-				UserInputType = touch,
-				UserInputState = if finish == "cancel" then w.E.UserInputState.Cancel else w.E.UserInputState.End,
-				Position = centre(w, last[1], last[2]),
-			})
+			touch.UserInputState = if finish == "cancel" then w.E.UserInputState.Cancel else w.E.UserInputState.End
 		end
 
 		verifyHarness:case("a range's end drags across days and panes, crossing swaps, release commits once", {
@@ -950,15 +949,12 @@ return function(verifyHarness: Verify.Harness)
 				expect((span(cell))):toBe("2026-10-06..2026-10-08")
 				expect(#commits):toBe(2)
 				local between = w.cellOf(D(2026, 10, 7), 2)
-				between.InputBegan:Fire({
+				local tap = pointerInput.object(w.engine, {
 					UserInputType = w.E.UserInputType.Touch,
 					Position = centre(w, D(2026, 10, 7), 2),
 				})
-				w.input.InputEnded:Fire({
-					UserInputType = w.E.UserInputType.Touch,
-					UserInputState = w.E.UserInputState.End,
-					Position = centre(w, D(2026, 10, 7), 2),
-				})
+				between.InputBegan:Fire(tap)
+				tap.UserInputState = w.E.UserInputState.End
 				between.Activated:Fire()
 				expect((span(cell))):toBe("2026-10-07..nil")
 				w.stop()
@@ -986,6 +982,74 @@ return function(verifyHarness: Verify.Harness)
 				expect(commits):toBe(0)
 				must(w.picker(), "Apply").Activated:Fire()
 				expect(commits):toBe(1)
+				w.stop()
+			end,
+		})
+
+		verifyHarness:case("a mouse drag follows the pointer off the cell and commits at a release over the world", {
+			id = "native_date_time_picker::DateTimePicker: ranges, presets and drafts::a mouse drag follows the pointer off the cell and commits at a release over the world",
+			run = function()
+				local cell, _, change = caller({ start = D(2026, 9, 10), finish = D(2026, 9, 15) })
+				local commits = 0
+				local props: typeof(require("@repo/tools/typecheck/aliases").DateTimePickerProps) = {
+					selection = "range",
+					range = cell,
+					onRangeChange = change,
+					onRangeCommit = function()
+						commits += 1
+					end,
+					style = "inline",
+				}
+				local w = mount(props, { pointer = true })
+				layout(w, 1)
+				local press = pointerInput.object(w.engine, {
+					UserInputType = w.E.UserInputType.MouseButton1,
+					Position = centre(w, D(2026, 9, 15)),
+				})
+				w.cellOf(D(2026, 9, 15)).InputBegan:Fire(press)
+				local target = centre(w, D(2026, 9, 18))
+				pointerInput.mouse(w.inputParent, w.V2.new(target.X, target.Y))
+				expect((span(cell))):toBe("2026-09-10..2026-09-18")
+				pointerInput.mouse(w.inputParent, w.V2.new(2000, 2000))
+				press.Position = w.V3.new(2000, 2000, 0)
+				press.UserInputState = w.E.UserInputState.End
+				expect(`{span(cell)} {commits}`):toBe("2026-09-10..2026-09-18 1")
+				press.UserInputState = w.E.UserInputState.Begin
+				pointerInput.mouse(w.inputParent, w.V2.new(target.X + 44, target.Y))
+				press.UserInputState = w.E.UserInputState.End
+				expect(`{span(cell)} {commits}`):toBe("2026-09-10..2026-09-18 1")
+				w.stop()
+			end,
+		})
+
+		verifyHarness:case("window focus loss cancels a range drag and its later release changes nothing", {
+			id = "native_date_time_picker::DateTimePicker: ranges, presets and drafts::window focus loss cancels a range drag and its later release changes nothing",
+			run = function()
+				local cell, _, change = caller({ start = D(2026, 9, 10), finish = D(2026, 9, 15) })
+				local commits = 0
+				local props: typeof(require("@repo/tools/typecheck/aliases").DateTimePickerProps) = {
+					selection = "range",
+					range = cell,
+					onRangeChange = change,
+					onRangeCommit = function()
+						commits += 1
+					end,
+					style = "inline",
+				}
+				local w = mount(props)
+				layout(w, 1)
+				local touch = pointerInput.object(w.engine, {
+					UserInputType = w.E.UserInputType.Touch,
+					Position = centre(w, D(2026, 9, 15)),
+				})
+				w.cellOf(D(2026, 9, 15)).InputBegan:Fire(touch)
+				touch.Position = centre(w, D(2026, 9, 18))
+				expect((span(cell))):toBe("2026-09-10..2026-09-18")
+				w.input.WindowFocusReleased:Fire()
+				expect((span(cell))):toBe("2026-09-10..2026-09-15")
+				touch.Position = centre(w, D(2026, 9, 22))
+				touch.UserInputState = w.E.UserInputState.End
+				expect(`{span(cell)} {commits}`):toBe("2026-09-10..2026-09-15 0")
 				w.stop()
 			end,
 		})

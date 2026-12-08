@@ -11,6 +11,9 @@ local overlayPresence = require("./nav_overlay_presence")
 local overlayPortal = require("./nav_overlay_portal")
 local popoverPlacement = require("./nav_popover_placement")
 local textMeasure = require("./text_measure")
+local outsidePress = require("./outside_press")
+local multiTouch = require("./multi_touch")
+local pointerService = require("./pointer_service")
 
 local HELP_DWELL = 0.45
 
@@ -50,6 +53,7 @@ return function(
 		local function finish(event: InputObject)
 			if mouseButton(event.UserInputType) then
 				buttons[event.UserInputType.Name] = nil
+				buttons.Seeded = nil
 				pressed:set(next(buttons) ~= nil)
 				disturb()
 			end
@@ -62,16 +66,34 @@ return function(
 				disturb()
 			end
 		end
-		if input then
-			if input.GetMouseButtonsPressed then
-				for _, event in input:GetMouseButtonsPressed() do
-					begin(event)
-				end
-			end
-			runtime.connect(input, "InputBegan", begin)
-			runtime.connect(input, "InputEnded", finish)
-			runtime.connect(input, "InputChanged", change)
+		local seeded = outsidePress.held(ctx)
+		if seeded:peek() then
+			buttons.Seeded = true
+			pressed:set(true)
 		end
+		Compose.watch(function(use: ComposeTypes.Use)
+			if not use(seeded) and buttons.Seeded then
+				buttons.Seeded = nil
+				pressed:set(next(buttons) ~= nil)
+			end
+		end)
+		Compose.cleanup(outsidePress.observe(ctx, function(event: InputObject, _: boolean, phase: outsidePress.Phase)
+			if phase == "Begin" then
+				begin(event)
+			else
+				finish(event)
+			end
+		end))
+		Compose.cleanup(outsidePress.wheel(ctx, disturb))
+		local mouse = pointerService.pointerOf(ctx).mouse
+		local last = mouse:peek()
+		Compose.watch(function(use: ComposeTypes.Use)
+			local position = use(mouse)
+			if position ~= nil and position ~= last then
+				last = position
+				disturb()
+			end
+		end)
 		local window = ctx.config.inputParent
 		local focusSource = if window and window:IsA("PluginGui") then window else input
 		if focusSource then
@@ -116,13 +138,18 @@ return function(
 				help.hold(anchor, true)
 			end
 		end
-		if anchor:IsA("GuiButton") then
-			runtime.connect(anchor, "TouchLongPress", function(points: { Vector2 }, phase: Enum.UserInputState)
+		local button = anchor:IsA("GuiButton")
+		runtime.connect(anchor, "TouchLongPress", function(points: { Vector2 }, phase: Enum.UserInputState)
+			if button or anchor.Active then
 				press(points, phase)
-			end)
-		elseif input then
-			runtime.connect(input, "TouchLongPress", function(points: { Vector2 }, phase: Enum.UserInputState)
+			end
+		end)
+		if not button then
+			Compose.cleanup(multiTouch.longPress(ctx, function(points: { Vector2 }, phase: Enum.UserInputState)
 				local point: Vector2? = points[1]
+				if anchor.Active then
+					return
+				end
 				local layer = anchor:FindFirstAncestorWhichIsA("ScreenGui")
 				if point == nil or layer == nil or not kit.displayed(anchor) then
 					return
@@ -132,7 +159,7 @@ return function(
 				if point.X >= at.X and point.X <= at.X + size.X and point.Y >= at.Y and point.Y <= at.Y + size.Y then
 					press({ point + offset }, phase)
 				end
-			end)
+			end))
 		end
 		runtime.connect(anchor, "InputBegan", function()
 			help.hold(anchor, false)
@@ -148,14 +175,30 @@ return function(
 				touchOffset:set(nil)
 			end
 		end)
-		if input then
-			runtime.connect(input, "InputBegan", function(event: InputObject)
-				if held:peek() and event.UserInputType == E.UserInputType.Touch then
-					held:set(false)
-					touchOffset:set(nil)
-				end
-			end)
+		local stopTouches: (() -> ())? = nil
+		local function release()
+			local stop = stopTouches
+			stopTouches = nil
+			if stop then
+				stop()
+			end
 		end
+		Compose.cleanup(release)
+		Compose.watch(function(use: ComposeTypes.Use)
+			if not use(held) then
+				release()
+			elseif stopTouches == nil then
+				stopTouches = outsidePress.observe(
+					ctx,
+					function(event: InputObject, _: boolean, phase: outsidePress.Phase)
+						if phase == "Begin" and held:peek() and event.UserInputType == E.UserInputType.Touch then
+							held:set(false)
+							touchOffset:set(nil)
+						end
+					end
+				)
+			end
+		end)
 		local wanted = Compose.formula(function(use: ComposeTypes.Use): boolean
 			local kind = if preferred then use(preferred) else nil
 			if kind == E.PreferredInput.Touch or use(pointer.pressed) or not use(pointer.focused) then

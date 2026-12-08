@@ -4,7 +4,7 @@ local Types = require("./types")
 
 export type Phase = "Begin" | "End"
 type Observer = (event: InputObject, processed: boolean, phase: Phase) -> ()
-type Wheel = (event: InputObject, processed: boolean) -> ()
+export type Wheel = (event: InputObject, processed: boolean) -> ()
 type Watch = {
 	observers: { Observer },
 	starts: { (event: InputObject) -> () },

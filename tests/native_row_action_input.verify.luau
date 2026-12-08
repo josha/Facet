@@ -11,6 +11,7 @@ return function(verifyHarness: Verify.Harness)
 	local describe, it, expect = test.describe, test.it, test.expect
 	local nativeDrag = require("./lib/native_drag")
 	local cells = require("./lib/cells")
+	local pointerInput = require("./lib/pointer_input")
 
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 	type FrameConstructor = typeof(require("@repo/tools/typecheck/aliases").FrameConstructor)
@@ -139,18 +140,84 @@ return function(verifyHarness: Verify.Harness)
 				stopOne()
 				local stopMany, nodes = rows(5)
 				expect(count(service)):toBe(one)
-				local press = {
+				local press = pointerInput.object(engine, {
 					UserInputType = engine.types.Enum.UserInputType.MouseButton1,
 					UserInputState = engine.types.Enum.UserInputState.Begin,
 					Position = engine.types.Vector3.new(10, 10, 0),
-				}
+				})
 				engine.environment.fire(VerifyRoblox.assertInstance(nodes[1]), "InputBegan", press)
 				local held = count(service)
 				expect(held > one):toBe(true)
 				press.UserInputState = engine.types.Enum.UserInputState.End
-				engine.environment.fire(service, "InputEnded", press)
+				expect(count(service)):toBe(one)
+				press.UserInputState = engine.types.Enum.UserInputState.Begin
+				engine.environment.fire(VerifyRoblox.assertInstance(nodes[2]), "InputBegan", press)
+				expect(count(service)):toBe(held)
+				press.UserInputState = engine.types.Enum.UserInputState.Cancel
 				expect(count(service)):toBe(one)
 				stopMany()
+				runtime:dispose()
+			end,
+		})
+
+		it("a cancelled press or a lost window drops a row drag, and an outside press closes revealed actions", {
+			id = "native_row_action_input::row action input::a cancelled press or a lost window drops a row drag, and an outside press closes revealed actions",
+			run = function()
+				local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
+				local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
+				local service = VerifyRoblox.assertInstance(ctx.config.userInputService)
+				local open = Compose.cell<<("leading" | "trailing")?>>(nil)
+				local row: Frame? = nil
+				local stop = runtime.mount(function()
+					local content: GuiObject = Facet.host(runtime).Frame {}
+					local spec: FixtureCollectionProps.RowActionsSpec = {
+						open = open,
+						content = content,
+						trailing = { { id = "Delete", label = "Delete", onActivate = function() end } },
+					}
+					local node = UI.RowActions(spec)
+					row = node
+					return node
+				end, target)
+				local node = assert(row)
+				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", V2.new(300, 40))
+				local grip = VerifyRoblox.assertInstance(node:FindFirstChild("SwipeGrip", true))
+				local detector = VerifyRoblox.assertInstance(grip:FindFirstChildWhichIsA("UIDragDetector"))
+				local function swipe(finish: (InputObject) -> ())
+					local press = pointerInput.object(engine, {
+						UserInputType = E.UserInputType.MouseButton1,
+						Position = V3.new(200, 20, 0),
+					})
+					engine.environment.fire(grip, "InputBegan", press)
+					engine.environment.fire(detector, "DragStart", V2.new(200, 20))
+					engine.environment.fire(detector, "DragContinue", V2.new(120, 20))
+					finish(press)
+					engine.environment.fire(detector, "DragEnd")
+				end
+				swipe(function(press: InputObject)
+					press.UserInputState = E.UserInputState.Cancel
+				end)
+				expect((open:peek())):toBeNil()
+				swipe(function()
+					engine.environment.fire(service, "WindowFocusReleased")
+				end)
+				expect((open:peek())):toBeNil()
+				swipe(function(press: InputObject)
+					press.UserInputState = E.UserInputState.End
+				end)
+				expect((open:peek())):toBe("trailing")
+				local function tap(x: number, y: number)
+					local event = pointerInput.object(engine, {
+						UserInputType = E.UserInputType.Touch,
+						Position = V3.new(x, y, 0),
+					})
+					engine.environment.fire(service, "InputBegan", event, false)
+				end
+				tap(150, 20)
+				expect((open:peek())):toBe("trailing")
+				tap(150, 200)
+				expect((open:peek())):toBeNil()
+				stop()
 				runtime:dispose()
 			end,
 		})

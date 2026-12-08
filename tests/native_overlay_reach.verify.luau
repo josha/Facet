@@ -117,6 +117,58 @@ return function(verifyHarness: Verify.Harness)
 			}
 		)
 
+		verifyHarness:case(
+			"a long-press on a label inside a scrolling list, which never reaches the input actions, discloses it",
+			{
+				id = "native_overlay_reach::full-value disclosure of truncated text::a long-press on a label inside a scrolling list, which never reaches the input actions, discloses it",
+				run = function()
+					local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+						return Host.Frame {
+							Name = "Screen",
+							UI.ScrollView {
+								Name = "List",
+								UI.Text "Name" { text = LONG, truncate = "end", disclose = true },
+							},
+						}
+					end, { motionLevel = "none" })
+					local name = w.find("Name")
+					place(name, w.engine.environment)
+					Verify.expect(name.Active):toBe(false)
+					Verify.expect(name:FindFirstAncestorWhichIsA("ScrollingFrame") ~= nil):toBe(true)
+					w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
+					w.engine.environment.poke(name, "TextFits", false)
+					w.input.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.Begin, false)
+					w.advance(0.05)
+					Verify.expect(w.find("HelpText").Text):toBe(LONG)
+					w.input.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.End, false)
+					w.advance(0.05)
+					Verify.expect(w.find("HelpText").Text):toBe(LONG)
+					tap(w)
+					Verify.expect((w.find("Disclosure"))):toBeNil()
+					w.stop()
+				end,
+			}
+		)
+
+		verifyHarness:case("an Active label takes its own long-press and leaves the engine-wide one alone", {
+			id = "native_overlay_reach::full-value disclosure of truncated text::an Active label takes its own long-press and leaves the engine-wide one alone",
+			run = function()
+				local w = label({ text = LONG, truncate = "end", disclose = true })
+				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
+				local name = w.find("Name")
+				w.engine.environment.poke(name, "TextFits", false)
+				name.Active = true
+				w.input.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.Begin, false)
+				w.advance(0.05)
+				Verify.expect((w.find("Disclosure"))):toBeNil()
+				longPress(w, name)
+				Verify.expect(w.find("HelpText").Text):toBe(LONG)
+				tap(w)
+				Verify.expect((w.find("Disclosure"))):toBeNil()
+				w.stop()
+			end,
+		})
+
 		verifyHarness:case("a keyboard or gamepad selection on the row that holds the label discloses it", {
 			id = "native_overlay_reach::full-value disclosure of truncated text::a keyboard or gamepad selection on the row that holds the label discloses it",
 			run = function()

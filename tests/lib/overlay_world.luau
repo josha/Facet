@@ -9,9 +9,11 @@ local controls = require("../../src/ui")
 local engines = require("./native_engine")
 local Shared = require("../../src/ui/types")
 local Facet = require("../../src")
+local pointerInput = require("./pointer_input")
 
 export type Setup = {
 	inputs: boolean?,
+	pointer: boolean?,
 	runService: boolean?,
 	preRender: boolean?,
 	lastInputType: Enum.UserInputType?,
@@ -86,7 +88,8 @@ function world.new(
 	local config: Shared.Config = options or {}
 	config = table.clone(config)
 	config.types = engine.types
-	config.inputParent = if o.inputs then target else nil
+	local pointerHost = if o.pointer then pointerInput.parent(engine) else nil
+	config.inputParent = if o.inputs then target else pointerHost
 	config.services = {
 		GuiService = gui,
 		UserInputService = input,
@@ -109,6 +112,7 @@ function world.new(
 		engine = engine,
 		gui = gui,
 		input = input,
+		inputParent = pointerHost,
 		runtime = runtime,
 		screen = screen,
 		UI = UI,

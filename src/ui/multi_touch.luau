@@ -18,11 +18,13 @@ export type PinchListener = (
 	state: Enum.UserInputState,
 	processed: boolean
 ) -> ()
+export type LongPressListener = (points: { Vector2 }, state: Enum.UserInputState, processed: boolean) -> ()
 type Group = { count: number, connections: { RBXScriptConnection } }
 type Watch = {
 	contacts: { ContactListener },
 	pans: { PanListener },
 	pinches: { PinchListener },
+	longPresses: { LongPressListener },
 	fingers: { [InputObject]: boolean },
 	free: ComposeTypes.Value<boolean>,
 	groups: { [string]: Group },
@@ -42,6 +44,7 @@ local function watchOf(ctx: Types.Context): (UserInputService?, Watch?)
 			contacts = {},
 			pans = {},
 			pinches = {},
+			longPresses = {},
 			fingers = fingers,
 			free = ctx.Compose.cell(true),
 			groups = {},
@@ -96,6 +99,14 @@ local function connect(
 			input.InputEnded:Connect(function(event: InputObject)
 				if event.UserInputType == touch then
 					lift(event)
+				end
+			end),
+		}
+	elseif name == "longPress" then
+		return {
+			input.TouchLongPress:Connect(function(points: { Vector2 }, state: Enum.UserInputState, processed: boolean)
+				for _, listener in table.clone(watch.longPresses) do
+					listener(points, state, processed == true)
 				end
 			end),
 		}
@@ -198,6 +209,12 @@ local function pan(ctx: Types.Context, listener: PanListener): () -> ()
 	end, listener)
 end
 
+local function longPress(ctx: Types.Context, listener: LongPressListener): () -> ()
+	return add(ctx, "longPress", function(watch: Watch): { LongPressListener }
+		return watch.longPresses
+	end, listener)
+end
+
 local function pinch(ctx: Types.Context, listener: PinchListener): () -> ()
 	return add(ctx, "pinch", function(watch: Watch): { PinchListener }
 		return watch.pinches
@@ -214,4 +231,4 @@ local function free(ctx: Types.Context): ComposeTypes.ReadOnlyValue<boolean>
 	return watch.free
 end
 
-return table.freeze({ contacts = contacts, free = free, pan = pan, pinch = pinch })
+return table.freeze({ contacts = contacts, free = free, pan = pan, pinch = pinch, longPress = longPress })

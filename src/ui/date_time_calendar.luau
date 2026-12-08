@@ -7,6 +7,8 @@ local ComposeTypes = require("../vendor/compose/core")
 local Parts = require("./date_time_parts")
 local Options = require("./date_time_options")
 local PickerState = require("./date_time_state")
+local pointerFollow = require("./pointer_follow")
+local pointerService = require("./pointer_service")
 
 type CivilDate = DTP.CivilDate
 type Range = DTP.Range
@@ -140,29 +142,38 @@ return function(
 			state.commit()
 		end
 	end
-	if isRange and input then
-		local function pointer(event: InputObject): boolean
-			return event.UserInputType == E.UserInputType.MouseButton1
-				or event.UserInputType == E.UserInputType.MouseMovement
-				or event.UserInputType == E.UserInputType.Touch
+	local stopFollow: (() -> ())? = nil
+	local function unfollow()
+		local stop = stopFollow
+		stopFollow = nil
+		if stop then
+			stop()
 		end
-		runtime.connect(input, "InputChanged", function(event: InputObject)
-			if grab ~= nil and pointer(event) then
-				if event.UserInputState == E.UserInputState.Cancel then
-					release(true)
-				else
-					dragTo(event.Position.X, event.Position.Y)
-				end
+	end
+	local followEvent: (InputObject) -> () = function() end
+	if isRange then
+		pointerService.pointerOf(ctx)
+		Compose.cleanup(unfollow)
+		local movedInOwner = Compose.bindOwner(function(position: Vector2)
+			dragTo(position.X, position.Y)
+		end)
+		local endedInOwner = Compose.bindOwner(function(cancelled: boolean, _: Vector2)
+			stopFollow = nil
+			release(cancelled)
+		end)
+		followEvent = function(event: InputObject)
+			unfollow()
+			local stop = pointerFollow.follow(ctx, event, { moved = movedInOwner, ended = endedInOwner })
+			if grab ~= nil then
+				stopFollow = stop
 			end
-		end)
-		runtime.connect(input, "InputEnded", function(event: InputObject)
-			if grab ~= nil and pointer(event) then
-				release(event.UserInputState == E.UserInputState.Cancel)
-			end
-		end)
-		runtime.connect(input, "WindowFocusReleased", function()
-			release(true)
-		end)
+		end
+		if input then
+			runtime.connect(input, "WindowFocusReleased", function()
+				unfollow()
+				release(true)
+			end)
+		end
 	end
 
 	local upTarget = Compose.cell<<GuiObject?>>(nil)
@@ -353,8 +364,8 @@ return function(
 					or event.UserInputType == E.UserInputType.Touch
 				then
 					swallowTap = false
-					if not outside:peek() then
-						grabEnd(date:peek())
+					if not outside:peek() and grabEnd(date:peek()) then
+						followEvent(event)
 					end
 				end
 			end)

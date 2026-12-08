@@ -1,6 +1,9 @@
 --!strict
 local pointerDragOf = require("./pointer_drag")
 local activation = require("./activation")
+local outsidePress = require("./outside_press")
+local pointerFollow = require("./pointer_follow")
+local pointerService = require("./pointer_service")
 local scrollLock = require("./scroll_lock")
 local reducedMotion = require("./motion").reduced
 local settling = require("./settle")
@@ -371,7 +374,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		local activeInput: InputObject?
 		local reveal: () -> ()
 		local listening: { RBXScriptConnection }? = nil
+		local following: (() -> ())? = nil
 		local function unlisten(): ()
+			local stop = following
+			following = nil
+			if stop then
+				stop()
+			end
 			if listening then
 				for _, connection in listening do
 					connection:Disconnect()
@@ -857,68 +866,104 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 
 		runtime.connect(root, "InputBegan", began)
 		local inputService = ctx.config.userInputService
-		local function cancelInput(input: InputObject): ()
+		pointerService.pointerOf(ctx)
+		local followEnded = Compose.bindOwner(function(input: InputObject, cancelled: boolean)
 			if activeInput ~= input then
 				return
 			end
-			if input.UserInputState == E.UserInputState.Cancel then
+			if cancelled then
 				cancelDrag()
-			elseif input.UserInputState == E.UserInputState.End and start == nil then
+			elseif start == nil then
 				unlisten()
 			end
-		end
+		end)
+		local function ignore(_: Vector2) end
+		local followed: InputObject? = nil
 		listen = function()
-			local service = inputService
-			if listening or service == nil then
+			local input = activeInput
+			if input == nil then
 				return
 			end
-			listening = {
-				service.InputChanged:Connect(cancelInput),
-				service.InputEnded:Connect(cancelInput),
-				service.WindowFocusReleased:Connect(cancelDrag),
-			}
+			local current = listening
+			if current == nil then
+				local created: { RBXScriptConnection } = {}
+				current = created
+				listening = created
+				local service = inputService
+				if service then
+					table.insert(created, service.WindowFocusReleased:Connect(cancelDrag))
+				end
+			elseif followed == input and following ~= nil then
+				return
+			end
+			local previous = following
+			following, followed = nil, input
+			if previous then
+				previous()
+			end
+			local stop = pointerFollow.follow(ctx, input, {
+				moved = ignore,
+				ended = function(cancelled: boolean, _: Vector2)
+					if followed == input then
+						following = nil
+					end
+					followEnded(input, cancelled)
+				end,
+			})
+			if
+				listening == current
+				and followed == input
+				and input.UserInputState ~= E.UserInputState.End
+				and input.UserInputState ~= E.UserInputState.Cancel
+			then
+				following = stop
+			else
+				stop()
+			end
 		end
-		if inputService then
-			local service = inputService
-			local function outside(input: InputObject): boolean
-				local layer = root:FindFirstAncestorWhichIsA("LayerCollector")
-				if layer == nil or not layer:IsA("ScreenGui") then
-					return false
-				end
-				local point = V2.new(input.Position.X, input.Position.Y)
-				local guiService = ctx.config.guiService
-				if layer.IgnoreGuiInset and guiService then
-					point += guiService:GetGuiInset()
-				end
-				local at, size = root.AbsolutePosition, root.AbsoluteSize
-				return point.X < at.X or point.Y < at.Y or point.X > at.X + size.X or point.Y > at.Y + size.Y
+		local function outside(input: InputObject): boolean
+			local layer = root:FindFirstAncestorWhichIsA("LayerCollector")
+			if layer == nil or not layer:IsA("ScreenGui") then
+				return false
 			end
-			local listening: RBXScriptConnection? = nil
-			local function release(): ()
-				if listening then
-					listening:Disconnect()
-					listening = nil
-				end
+			local point = V2.new(input.Position.X, input.Position.Y)
+			local guiService = ctx.config.guiService
+			if layer.IgnoreGuiInset and guiService then
+				point += guiService:GetGuiInset()
 			end
-			Compose.watch(function(use: ComposeTypes.Use)
-				if readSource(open, use) == nil then
-					release()
-				elseif listening == nil then
-					listening = service.InputBegan:Connect(function(input: InputObject)
+			local at, size = root.AbsolutePosition, root.AbsoluteSize
+			return point.X < at.X or point.Y < at.Y or point.X > at.X + size.X or point.Y > at.Y + size.Y
+		end
+		local stopOutside: (() -> ())? = nil
+		local function release(): ()
+			local stop = stopOutside
+			stopOutside = nil
+			if stop then
+				stop()
+			end
+		end
+		Compose.watch(function(use: ComposeTypes.Use)
+			if readSource(open, use) == nil then
+				release()
+			elseif stopOutside == nil then
+				stopOutside = outsidePress.observe(
+					ctx,
+					function(input: InputObject, _: boolean, phase: outsidePress.Phase)
 						local kind = input.UserInputType
 						if
-							(kind == E.UserInputType.MouseButton1 or kind == E.UserInputType.Touch)
+							phase == "Begin"
+							and (kind == E.UserInputType.MouseButton1 or kind == E.UserInputType.Touch)
 							and committing:peek() == nil
 							and readSource(open) ~= nil
 							and outside(input)
 						then
 							setOpen(nil)
 						end
-					end)
-				end
-			end)
-			Compose.cleanup(release)
-		end
+					end
+				)
+			end
+		end)
+		Compose.cleanup(release)
 		longPress = function(_: { Vector2 }, state: Enum.UserInputState)
 			if state == E.UserInputState.Begin and #cellEdits == 0 then
 				reveal()
