@@ -114,12 +114,13 @@ halts and waits for release on a press over UI, and halts on a notch over
 a control, and it hit-tests hover only while it has motion to halt; a
 world drag can still start from a processed press at the detector's
 `DragStart`, which now finds the held press through `Pointer.held`.  A
-mouse press on a world drag's hit area or on a ZoomView is followed
-through its own InputObject; a touch there takes its movement and end
-from `multi_touch`, as main did, because a touch inside a ScrollingFrame
-does not reliably report its own `Position`.  ZoomView takes the wheel from the
-view's `InputBegan` and `InputChanged`, with Ctrl and Shift read from the
-notch.  Touch, pan and pinch stay on `multi_touch`, so a second finger
+press on a world drag's hit area or on a ZoomView is followed through its
+own InputObject with `pointer_follow`, which also takes a touch's movement
+and end from `multi_touch`.  ZoomView starts a press from the view's own
+`InputBegan` and, for a press over its content, from one shared
+`outside_press` listener, as main did from UserInputService: no listener
+per descendant.  It takes the wheel from the view's `InputBegan` and
+`InputChanged`, with Ctrl and Shift read from the notch.  Touch, pan and pinch stay on `multi_touch`, so a second finger
 does not end a world touch drag.  Where `FacetPointer` is inert (no
 context parent, plugin host), mouse presses, movement and the wheel come
 from `outside_press` as before; `Pointer.live` says which, and

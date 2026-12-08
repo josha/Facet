@@ -14,7 +14,6 @@ local pointerFollow = require("./pointer_follow")
 local pointerService = require("./pointer_service")
 local ControlTypes = require("./control_types")
 local ZoomTravelProps = require("./zoom_travel_props")
-local ComposeTypes = require("../vendor/compose/core")
 
 return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 	local Compose, Host, runtime = ctx.Compose, ctx.Host, ctx.runtime
@@ -736,9 +735,6 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 				return
 			end
 			follows[event] = function() end
-			if event.UserInputType == E.UserInputType.Touch then
-				return
-			end
 			local stop = pointerFollow.follow(ctx, event, {
 				moved = function(at: Vector2)
 					followed(event, at)
@@ -758,18 +754,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 				stop()
 			end
 		end)
-		Compose.cleanup(multiTouch.contacts(ctx, function(event: InputObject, _processed: boolean, phase)
-			if not follows[event] then
-				return
-			end
-			local at = V2.new(event.Position.X, event.Position.Y)
-			if phase == "Change" then
-				followed(event, at)
-			elseif phase == "End" then
-				finished(event, event.UserInputState == E.UserInputState.Cancel, at)
-			end
-		end))
-		local pressedOn = Compose.bindOwner(function(node: GuiObject, event: InputObject)
+		local pressedOn = Compose.bindOwner(function(node: GuiObject?, event: InputObject)
 			if event.UserInputType ~= E.UserInputType.Touch and event.UserInputType ~= E.UserInputType.MouseButton1 then
 				return
 			end
@@ -798,33 +783,24 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 				end
 			end)
 		)
-		local listeners: { [Instance]: ComposeTypes.Owner } = {}
-		local owner = assert(Compose.currentOwner())
-		local function listen(node: Instance)
-			if not node:IsA("GuiObject") or listeners[node] then
-				return
-			end
-			local scope = Compose.owner.createChild(owner)
-			listeners[node] = scope
-			Compose.withOwner(scope, function()
-				runtime.connect(node, "InputBegan", function(event: InputObject)
-					pressedOn(node, event)
+		Compose.cleanup(
+			outsidePress.observe(
+				ctx,
+				Compose.bindOwner(function(event: InputObject, _processed: boolean, phase: outsidePress.Phase)
+					local kind = event.UserInputType
+					if phase ~= "Begin" or (kind ~= E.UserInputType.Touch and kind ~= E.UserInputType.MouseButton1) then
+						return
+					end
+					if not inside(V2.new(event.Position.X, event.Position.Y)) then
+						return
+					end
+					pressedOn(nil, event)
+					if event == press and suppressing then
+						activation.consume(event)
+					end
 				end)
-				Compose.cleanup(function()
-					listeners[node] = nil
-				end)
-			end)
-		end
-		for _, node in root:GetDescendants() do
-			listen(node)
-		end
-		runtime.connect(root, "DescendantAdded", listen)
-		runtime.connect(root, "DescendantRemoving", function(node: Instance)
-			local scope = listeners[node]
-			if scope then
-				Compose.owner.dispose(scope)
-			end
-		end)
+			)
+		)
 		local lastMouse = mouseAt
 		Compose.watch(function(use: Shared.Use)
 			local at = use(pointer.mouse)

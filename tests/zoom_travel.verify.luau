@@ -117,6 +117,7 @@ local function inputWorld(
 				engine.environment.fire(FixtureRoblox.assertInstance(node), "InputBegan", value)
 			end
 		end
+		input.InputBegan:Fire(value, true)
 	end
 	local function lift(value: InputObject)
 		value.UserInputState = E.UserInputState.End
@@ -402,6 +403,7 @@ return function(harness: Verify.Harness)
 			pointer.UserInputState = engine.types.Enum.UserInputState.Begin
 			pointer.Position = engine.types.Vector3.new(10, 10, 0)
 			engine.environment.fire(FixtureRoblox.assertInstance(tile), "InputBegan", pointer)
+			input.InputBegan:Fire(pointer, false)
 			local owner = C.createRootOwner(function() end, runtime.reactor)
 			local arbiter = C.withOwner(owner.owner, function()
 				return UI.gestureArbiter(tile)
@@ -630,7 +632,7 @@ return function(harness: Verify.Harness)
 			w.mouse(V2.new(220, 180))
 			t:expect(w.view.CanvasPosition):toBe(after)
 		end)
-		harness:case("descendant press listeners leave with their nodes and follow a node to another view", function(t)
+		harness:case("descendants add no press listeners and a node moved to another view presses there", function(t)
 			local w = inputWorld()
 			t:defer(w.stop)
 			local V2, E = w.engine.types.Vector2, w.engine.types.Enum
@@ -643,7 +645,7 @@ return function(harness: Verify.Harness)
 				node.Parent = canvas
 				table.insert(nodes, node)
 			end
-			t:expect(w.engine.census().connections > baseline):toBe(true)
+			t:expect(w.engine.census().connections):toBe(baseline)
 			for _, node in nodes do
 				node.Parent = nil
 			end
@@ -675,8 +677,8 @@ return function(harness: Verify.Harness)
 			end
 			w.mouse(V2.new(220, 180))
 			local press = w.event(E.UserInputType.MouseButton1, V2.new(220, 180), E.UserInputState.Begin)
-
 			w.engine.environment.fire(FixtureRoblox.assertInstance(moved), "InputBegan", press)
+			w.input.InputBegan:Fire(press, true)
 			local first, before = w.view.CanvasPosition, second.CanvasPosition
 			w.mouse(V2.new(260, 180))
 			t:expect(second.CanvasPosition):toBe(before - V2.new(40, 0))
@@ -771,6 +773,44 @@ return function(harness: Verify.Harness)
 			t:expect(w.outer.ScrollingEnabled):toBe(true)
 		end)
 
+		harness:case("a child-held touch released through UserInputService alone leaves the canvas free", function(t)
+			local tile: TextButton? = nil
+			local w = inputWorld(function(Host, _UI): GuiObject
+				tile = Host.TextButton { Name = "Tile" }
+				return assert(tile)
+			end)
+			t:defer(w.stop)
+			local V2, V3, E = w.engine.types.Vector2, w.engine.types.Vector3, w.engine.types.Enum
+			local child = assert(tile)
+			w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Touch)
+			w.player.GetGuiObjectsAtPosition = function()
+				return { child, w.view, w.outer }
+			end
+			local owner = Facet.Compose.createRootOwner(function() end, w.runtime.reactor)
+			t:defer(owner.dispose)
+			local arbiter = Facet.Compose.withOwner(owner.owner, function()
+				return w.UI.gestureArbiter(child)
+			end)
+			local silent = w.engine.new("BindableEvent")
+			local value = w.event(E.UserInputType.Touch, V2.new(220, 236), E.UserInputState.Begin)
+			w.engine.environment.fakeOn(
+				FixtureRoblox.assertInstance(value),
+				"GetPropertyChangedSignal",
+				function(_self: unknown, _name: string)
+					return silent.Event
+				end
+			)
+			w.press(value)
+			arbiter.begin(value, V2.new(220, 236), { pickup = "immediate" })
+			value.Position = V3.new(220, 230, 0)
+			w.input.InputChanged:Fire(value, true)
+			w.lift(value)
+			w.engine.heartbeat:Fire(0.016)
+			local placed = w.view.CanvasPosition + V2.new(0, 40)
+			w.view.CanvasPosition = placed
+			w.engine.heartbeat:Fire(0.016)
+			t:expect(w.view.CanvasPosition):toBe(placed)
+		end)
 		harness:case("touch movement and release come from UserInputService, not the touch's own signals", function(t)
 			local w = inputWorld()
 			t:defer(w.stop)
