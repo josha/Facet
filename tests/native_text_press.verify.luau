@@ -210,6 +210,25 @@ return function(verifyHarness: Verify.Harness)
 						expect(`{order} released: {p.caret()}`):toBe(`{order} released: 8 1`)
 						p.stop()
 					end
+					for _, order in { "press first", "focus first" } do
+						local p = probe("12.5 km", "all")
+						local tap = pointerInput.object(p.engine, {
+							UserInputType = p.E.UserInputType.Touch,
+							Position = p.engine.types.Vector3.new(50, 20, 0),
+						})
+						if order == "press first" then
+							p.instance.InputBegan:Fire(tap)
+							p.focus()
+						else
+							p.focus()
+							p.instance.InputBegan:Fire(tap)
+						end
+						p.engine.heartbeat:Fire(1 / 60)
+						expect(`touch {order} held: {#p.writes}`):toBe(`touch {order} held: 0`)
+						tap.UserInputState = p.E.UserInputState.End
+						expect(`touch {order} lifted: {p.caret()}`):toBe(`touch {order} lifted: 8 1`)
+						p.stop()
+					end
 				end,
 			}
 		)

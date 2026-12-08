@@ -155,7 +155,7 @@ return function(options: Options): () -> ()
 			if current == nil then
 				local policy = options.policy()
 				local selects = policy == "all" or policy == "end"
-				if again ~= nil and not touch and event.UserInputState == E.UserInputState.Begin then
+				if again ~= nil and event.UserInputState == E.UserInputState.Begin then
 					pending = again
 				elseif not scrub and not (touch and selects) then
 					return
