@@ -20,14 +20,22 @@ export type PinchListener = (
 	processed: boolean
 ) -> ()
 export type LongPressListener = (points: { Vector2 }, state: Enum.UserInputState, processed: boolean) -> ()
+export type Fingers = {
+	free: ComposeTypes.ReadOnlyValue<boolean>,
+	lifted: ComposeTypes.ReadOnlyValue<boolean>,
+}
+type Tracker = {
+	fingers: { [InputObject]: boolean },
+	free: ComposeTypes.Value<boolean>,
+	lifted: ComposeTypes.Value<boolean>,
+}
 type Group = { count: number, connections: { RBXScriptConnection } }
 type Watch = {
 	contacts: { ContactListener },
 	pans: { PanListener },
 	pinches: { PinchListener },
 	longPresses: { LongPressListener },
-	fingers: { [InputObject]: boolean },
-	free: ComposeTypes.Value<boolean>,
+	trackers: { Tracker },
 	groups: { [string]: Group },
 }
 
@@ -40,20 +48,29 @@ local function watchOf(ctx: Types.Context): (UserInputService?, Watch?)
 	end
 	local watch = watches[input]
 	if watch == nil then
-		local fingers: { [InputObject]: boolean } = setmetatable({}, { __mode = "k" })
 		local created: Watch = {
 			contacts = {},
 			pans = {},
 			pinches = {},
 			longPresses = {},
-			fingers = fingers,
-			free = ctx.Compose.cell(true),
+			trackers = {},
 			groups = {},
 		}
 		watch = created
 		watches[input] = created
 	end
 	return input, watch
+end
+
+local function lifted(tracker: Tracker, event: InputObject): ()
+	tracker.fingers[event] = nil
+	tracker.free:set(next(tracker.fingers) == nil)
+	tracker.lifted:set(true)
+end
+
+local function landed(tracker: Tracker, event: InputObject): ()
+	tracker.fingers[event] = true
+	tracker.free:set(false)
 end
 
 local function connect(
@@ -69,8 +86,13 @@ local function connect(
 		listenerCalls.report(listenerCalls.each(watch.contacts, nil, event, processed == true, phase))
 	end
 	local function lift(event: InputObject)
-		watch.fingers[event] = nil
-		watch.free:set(next(watch.fingers) == nil)
+		local failures: { string }? = nil
+		for _, tracker in table.clone(watch.trackers) do
+			if table.find(watch.trackers, tracker) then
+				failures = listenerCalls.call(failures, lifted, tracker, event)
+			end
+		end
+		listenerCalls.report(failures)
 	end
 	if name == "contacts" then
 		return {
@@ -84,13 +106,16 @@ local function connect(
 				emit(event, processed, "End")
 			end),
 		}
-	elseif name == "free" then
-		table.clear(watch.fingers)
-		watch.free:set(true)
+	elseif name == "fingers" then
 		return {
 			input.TouchStarted:Connect(function(event: InputObject)
-				watch.fingers[event] = true
-				watch.free:set(false)
+				local failures: { string }? = nil
+				for _, tracker in table.clone(watch.trackers) do
+					if table.find(watch.trackers, tracker) then
+						failures = listenerCalls.call(failures, landed, tracker, event)
+					end
+				end
+				listenerCalls.report(failures)
 			end),
 			input.TouchEnded:Connect(lift),
 			input.InputEnded:Connect(function(event: InputObject)
@@ -210,14 +235,13 @@ local function pinch(ctx: Types.Context, listener: PinchListener): () -> ()
 	end, listener)
 end
 
-local function free(ctx: Types.Context): ComposeTypes.ReadOnlyValue<boolean>
-	local _, watch = watchOf(ctx)
-	local release = hold(ctx, "free")
-	if watch == nil or release == nil then
-		return ctx.Compose.cell(true)
-	end
-	ctx.Compose.cleanup(release)
-	return watch.free
+local function track(ctx: Types.Context): Fingers
+	local fingers: { [InputObject]: boolean } = {}
+	local tracker: Tracker = { fingers = fingers, free = ctx.Compose.cell(true), lifted = ctx.Compose.cell(false) }
+	ctx.Compose.cleanup(add(ctx, "fingers", function(watch: Watch): { Tracker }
+		return watch.trackers
+	end, tracker))
+	return { free = tracker.free, lifted = tracker.lifted }
 end
 
-return table.freeze({ contacts = contacts, free = free, pan = pan, pinch = pinch, longPress = longPress })
+return table.freeze({ contacts = contacts, track = track, pan = pan, pinch = pinch, longPress = longPress })

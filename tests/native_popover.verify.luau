@@ -706,6 +706,45 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("takes no outside mouse press through the touch route", {
+			id = "native_popover::native Popover: the compact sheet and the live route switch::takes no outside mouse press through the touch route",
+			run = function()
+				local open, log, change = caller()
+				local w = mount(standard(open, log, change))
+				w.engine.environment.poke(w.screen, "AbsoluteSize", Vector2.new(390, 800))
+				open:set(true)
+				local panel = w.find("Panel")
+				w.engine.environment.poke(
+					FixtureRoblox.assertInstance(panel),
+					"AbsolutePosition",
+					Vector2.new(100, 100)
+				)
+				w.engine.environment.poke(FixtureRoblox.assertInstance(panel), "AbsoluteSize", Vector2.new(200, 150))
+				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
+				local click = {
+					UserInputType = w.Enum.UserInputType.MouseButton1,
+					UserInputState = w.Enum.UserInputState.Begin,
+					Position = Vector2.new(10, 10),
+				}
+				w.input.InputBegan:Fire(click)
+				click.UserInputState = w.Enum.UserInputState.End
+				w.input.InputEnded:Fire(click)
+				expect(open:peek()):toBe(true)
+				expect(#log.dismissed):toBe(0)
+				local touch = {
+					UserInputType = w.Enum.UserInputType.Touch,
+					UserInputState = w.Enum.UserInputState.Begin,
+					Position = Vector2.new(10, 10),
+				}
+				w.input.InputBegan:Fire(touch)
+				touch.UserInputState = w.Enum.UserInputState.End
+				w.input.InputEnded:Fire(touch)
+				expect(open:peek()):toBe(false)
+				expect(log.dismissed[1]):toBe("outside")
+				w.stop()
+			end,
+		})
+
 		it("a live class change switches the route silently, with one content owner", {
 			id = "native_popover::native Popover: the compact sheet and the live route switch::a live class change switches the route silently, with one content owner",
 			run = function()

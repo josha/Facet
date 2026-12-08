@@ -6,6 +6,7 @@ local Inputs = require("./input_types")
 local ComposeTypes = require("../vendor/compose/core")
 local NavigationProps = require("./navigation_props")
 local MenuPanel = require("./nav_menu_panel")
+local outsidePress = require("./outside_press")
 
 return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Surfaces)
 	local Host, Compose, runtime, read = ctx.Host, ctx.Compose, ctx.runtime, ctx.read
@@ -214,25 +215,33 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				end)
 				local input = surfaces.service("UserInputService")
 				if input then
-					runtime.connect(input, "InputBegan", function(event: InputObject)
-						if
-							event.UserInputType ~= E.UserInputType.MouseButton1
-							and event.UserInputType ~= E.UserInputType.Touch
-						then
-							return
-						end
-						local function hit(node: GuiObject): boolean
-							local at, size, point = node.AbsolutePosition, node.AbsoluteSize, event.Position
-							return point.X >= at.X
-								and point.Y >= at.Y
-								and point.X <= at.X + size.X
-								and point.Y <= at.Y + size.Y
-						end
-						local menu = panel:FindFirstChild("MenuPanel")
-						if not hit(row) and menu and menu:IsA("GuiObject") and not hit(menu) then
-							close()
-						end
-					end)
+					Compose.cleanup(
+						outsidePress.observe(
+							ctx,
+							function(event: InputObject, _processed: boolean, phase: "Begin" | "End")
+								if phase ~= "Begin" then
+									return
+								end
+								if
+									event.UserInputType ~= E.UserInputType.MouseButton1
+									and event.UserInputType ~= E.UserInputType.Touch
+								then
+									return
+								end
+								local function hit(node: GuiObject): boolean
+									local at, size, point = node.AbsolutePosition, node.AbsoluteSize, event.Position
+									return point.X >= at.X
+										and point.Y >= at.Y
+										and point.X <= at.X + size.X
+										and point.Y <= at.Y + size.Y
+								end
+								local menu = panel:FindFirstChild("MenuPanel")
+								if not hit(row) and menu and menu:IsA("GuiObject") and not hit(menu) then
+									close()
+								end
+							end
+						)
+					)
 				end
 				return panel
 			end),

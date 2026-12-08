@@ -1507,6 +1507,46 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("leaves entered actions on a primary press outside the card and keeps them otherwise", {
+			id = "native_card::native Card::leaves entered actions on a primary press outside the card and keeps them otherwise",
+			run = function()
+				local g = gridWorld(12)
+				local world = g.world
+				local Enum = world.engine.types.Enum
+				local card = g.card("i2")
+				world.gui.SelectedObject = g.hit("i2")
+				g.hit("i2").Activated:Fire()
+				expect((attr(card, "Entered"))):toBe(true)
+				world.engine.environment.poke(card, "AbsolutePosition", world.V2(100, 100))
+				world.engine.environment.poke(card, "AbsoluteSize", world.V2(200, 200))
+				local function press(kind: Enum.UserInputType, x: number, y: number)
+					world.engine.environment.fire(world.input, "InputBegan", {
+						UserInputType = kind,
+						UserInputState = Enum.UserInputState.Begin,
+						Position = world.V2(x, y),
+					}, false)
+				end
+				press(Enum.UserInputType.MouseButton1, 150, 150)
+				expect((attr(card, "Entered"))):toBe(true)
+				press(Enum.UserInputType.MouseButton2, 600, 600)
+				expect((attr(card, "Entered"))):toBe(true)
+				local trigger = card:FindFirstChild("More", true)
+				world.gui.SelectedObject = trigger
+				trigger.Activated:Fire()
+				expect((attr(card, "MenuOpen"))):toBe(true)
+				press(Enum.UserInputType.MouseButton1, 600, 600)
+				expect((attr(card, "Entered"))):toBe(true)
+				expect((attr(card, "MenuOpen"))):toBe(true)
+				world.action("ModalBack").Pressed:Fire()
+				expect((attr(card, "MenuOpen"))):toBe(false)
+				world.gui.SelectedObject = trigger
+				expect((attr(card, "Entered"))):toBe(true)
+				press(Enum.UserInputType.MouseButton1, 600, 600)
+				expect((attr(card, "Entered"))):toBe(false)
+				world.stop()
+			end,
+		})
+
 		it("leaves no trap, menu or controls behind when an entered card is removed or replaced", {
 			id = "native_card::native Card::leaves no trap, menu or controls behind when an entered card is removed or replaced",
 			run = function()
