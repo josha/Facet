@@ -38,7 +38,9 @@ end
 
 local function emit<T...>(list: { (T...) -> () }, ...: T...)
 	for _, listener in table.clone(list) do
-		listener(...)
+		if table.find(list, listener) then
+			listener(...)
+		end
 	end
 end
 

@@ -290,7 +290,7 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				}
 			end, function(engine)
-				input = (engine.new("UserInputService") :: unknown) :: UserInputService
+				input = engine.new("UserInputService")
 				return { services = { UserInputService = input } }
 			end)
 			local E = engine.types.Enum

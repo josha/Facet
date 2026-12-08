@@ -216,6 +216,26 @@ return function(harness: Verify.Harness)
 			w.stop()
 		end)
 
+		harness:case("pointer-skips-a-listener-removed-mid-dispatch", function()
+			local w = world()
+			local pointer = w.run(function()
+				return pointerService.pointerOf(w.ctx)
+			end)
+			local log: { string } = {}
+			local stopSecond: () -> () = function() end
+			pointer.pressed(function()
+				table.insert(log, "first")
+				stopSecond()
+			end)
+			stopSecond = pointer.pressed(function()
+				table.insert(log, "second")
+			end)
+			w.action("MousePrimary"):Fire(true)
+			w.action("MousePrimary"):Fire(false)
+			expect(table.concat(log, "|")):toBe("first")
+			w.stop()
+		end)
+
 		harness:case("pointer-no-context-parent-is-inert", function()
 			local w = world({ client = false })
 			local pointer = w.run(function()
@@ -618,6 +638,44 @@ return function(harness: Verify.Harness)
 			w.stop()
 		end)
 
+		harness:case("outside-skips-an-observer-removed-mid-dispatch", function()
+			local w = world()
+			local E = w.engine.types.Enum
+			local log: { string } = {}
+			local stopSecond: () -> () = function() end
+			local stopStart: () -> () = function() end
+			local stopFirst = outsidePress.observe(w.ctx, function()
+				table.insert(log, "first")
+				stopSecond()
+			end)
+			stopSecond = outsidePress.observe(w.ctx, function()
+				table.insert(log, "second")
+			end)
+			local stopEarly = outsidePress.began(w.ctx, function(event)
+				table.insert(log, `began {event.UserInputType.Name}`)
+				stopStart()
+			end)
+			stopStart = outsidePress.began(w.ctx, function()
+				table.insert(log, "late start")
+			end)
+			w.engine.environment.fire(
+				w.input,
+				"InputBegan",
+				w.event(E.UserInputType.MouseButton1, E.UserInputState.Begin),
+				false
+			)
+			w.engine.environment.fire(
+				w.input,
+				"InputBegan",
+				w.event(E.UserInputType.Keyboard, E.UserInputState.Begin),
+				false
+			)
+			expect(table.concat(log, "|")):toBe("began MouseButton1|first|began Keyboard")
+			stopFirst()
+			stopEarly()
+			w.stop()
+		end)
+
 		harness:case("outside-held-seeds-and-tracks-buttons", function()
 			local w = world()
 			local E = w.engine.types.Enum
@@ -697,6 +755,57 @@ return function(harness: Verify.Harness)
 			stop()
 			w.engine.environment.fire(w.input, "InputBegan", touch, false)
 			expect(table.concat(log, "|")):toBe("Touch true Begin|Touch false Change|Touch false End")
+			w.stop()
+		end)
+
+		harness:case("multi-touch-skips-a-listener-removed-mid-dispatch", function()
+			local w = world()
+			local E = w.engine.types.Enum
+			local log: { string } = {}
+			local stopSecond: () -> () = function() end
+			local stopFirst = multiTouch.contacts(w.ctx, function()
+				table.insert(log, "first")
+				stopSecond()
+			end)
+			stopSecond = multiTouch.contacts(w.ctx, function()
+				table.insert(log, "second")
+			end)
+			local stopPan: () -> () = function() end
+			local stopPanFirst = multiTouch.pan(w.ctx, function()
+				table.insert(log, "pan first")
+				stopPan()
+			end)
+			stopPan = multiTouch.pan(w.ctx, function()
+				table.insert(log, "pan second")
+			end)
+			local stopPinch: () -> () = function() end
+			local stopPinchFirst = multiTouch.pinch(w.ctx, function()
+				table.insert(log, "pinch first")
+				stopPinch()
+			end)
+			stopPinch = multiTouch.pinch(w.ctx, function()
+				table.insert(log, "pinch second")
+			end)
+			w.engine.environment.fire(
+				w.input,
+				"InputBegan",
+				w.event(E.UserInputType.Touch, E.UserInputState.Begin),
+				false
+			)
+			w.engine.environment.fire(
+				w.input,
+				"TouchPan",
+				{},
+				w.engine.types.Vector2.zero,
+				w.engine.types.Vector2.zero,
+				E.UserInputState.Begin,
+				false
+			)
+			w.engine.environment.fire(w.input, "TouchPinch", {}, 1, 0, E.UserInputState.Begin, false)
+			expect(table.concat(log, "|")):toBe("first|pan first|pinch first")
+			stopFirst()
+			stopPanFirst()
+			stopPinchFirst()
 			w.stop()
 		end)
 

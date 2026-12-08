@@ -63,7 +63,9 @@ local function connect(
 			return
 		end
 		for _, listener in table.clone(watch.contacts) do
-			listener(event, processed == true, phase)
+			if table.find(watch.contacts, listener) then
+				listener(event, processed == true, phase)
+			end
 		end
 	end
 	local function lift(event: InputObject)
@@ -108,7 +110,9 @@ local function connect(
 					processed: boolean
 				)
 					for _, listener in table.clone(watch.pans) do
-						listener(points, translation, velocity, state, processed)
+						if table.find(watch.pans, listener) then
+							listener(points, translation, velocity, state, processed)
+						end
 					end
 				end
 			),
@@ -124,7 +128,9 @@ local function connect(
 				processed: boolean
 			)
 				for _, listener in table.clone(watch.pinches) do
-					listener(points, scale, velocity, state, processed)
+					if table.find(watch.pinches, listener) then
+						listener(points, scale, velocity, state, processed)
+					end
 				end
 			end
 		),
