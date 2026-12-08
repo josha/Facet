@@ -9,6 +9,7 @@ local placement = require("./overlay_placement")
 local activation = require("./activation")
 local OverlayProps = require("./overlay_props")
 local NavigationProps = require("./navigation_props")
+local outsidePress = require("./outside_press")
 
 local KEYS = {
 	"isPresented",
@@ -576,39 +577,40 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local resetRect: RBXScriptConnection? = nil
 		local frames = ctx.config.services.RunService
 		if input then
-			runtime.connect(input, "InputBegan", function(event: InputObject)
-				local box = previousRect
-				if
-					box
-					and event.UserInputType == E.UserInputType.Touch
-					and activeModal
-					and ctx.available(activeModal)
-				then
-					local point = event.Position
-					if
-						point.X < box.x - 24
-						or point.X > box.x + box.w + 24
-						or point.Y < box.y - 24
-						or point.Y > box.y + box.h + 24
-					then
-						outsideTouch = event
+			Compose.cleanup(
+				outsidePress.observe(ctx, function(event: InputObject, _processed: boolean, phase: "Begin" | "End")
+					if phase == "Begin" then
+						local box = previousRect
+						if
+							box
+							and event.UserInputType == E.UserInputType.Touch
+							and activeModal
+							and ctx.available(activeModal)
+						then
+							local point = event.Position
+							if
+								point.X < box.x - 24
+								or point.X > box.x + box.w + 24
+								or point.Y < box.y - 24
+								or point.Y > box.y + box.h + 24
+							then
+								outsideTouch = event
+							end
+						end
+					elseif event == outsideTouch then
+						outsideTouch = nil
+						if
+							event.UserInputState ~= E.UserInputState.Cancel
+							and wanted()
+							and activeModal
+							and ctx.available(activeModal)
+							and spec.cancelPolicy ~= "none"
+						then
+							propose(false, "outside")
+						end
 					end
-				end
-			end)
-			runtime.connect(input, "InputEnded", function(event: InputObject)
-				if event == outsideTouch then
-					outsideTouch = nil
-					if
-						event.UserInputState ~= E.UserInputState.Cancel
-						and wanted()
-						and activeModal
-						and ctx.available(activeModal)
-						and spec.cancelPolicy ~= "none"
-					then
-						propose(false, "outside")
-					end
-				end
-			end)
+				end)
+			)
 		end
 		Compose.cleanup(function()
 			if resetRect then
