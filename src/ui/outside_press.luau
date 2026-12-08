@@ -1,6 +1,7 @@
 --!strict
 local ComposeTypes = require("../vendor/compose/core")
 local Types = require("./types")
+local listenerCalls = require("./listener_calls")
 
 export type Phase = "Begin" | "End"
 type Observer = (event: InputObject, processed: boolean, phase: Phase) -> ()
@@ -65,7 +66,7 @@ local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch
 			or kind == E.UserInputType.MouseButton2
 			or kind == E.UserInputType.MouseButton3
 	end
-	local function dispatch(event: InputObject, processed: boolean, phase: Phase)
+	local function dispatch(event: InputObject, processed: boolean, phase: Phase, failures: { string })
 		local kind = event.UserInputType
 		local mouse = button(kind)
 		if mouse then
@@ -73,11 +74,7 @@ local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch
 			watch.held:set(next(watch.buttons) ~= nil)
 		end
 		if mouse or kind == E.UserInputType.Touch then
-			for _, observer in table.clone(watch.observers) do
-				if table.find(watch.observers, observer) then
-					observer(event, processed, phase)
-				end
-			end
+			listenerCalls.each(watch.observers, failures, event, processed, phase)
 		end
 	end
 	table.clear(watch.buttons)
@@ -92,36 +89,31 @@ local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch
 	table.insert(
 		watch.connections,
 		input.InputBegan:Connect(function(event: InputObject, processed: boolean)
-			for _, start in table.clone(watch.starts) do
-				if table.find(watch.starts, start) then
-					start(event)
-				end
-			end
-			dispatch(event, processed == true, "Begin")
+			local failures: { string } = {}
+			listenerCalls.each(watch.starts, failures, event)
+			dispatch(event, processed == true, "Begin", failures)
+			listenerCalls.report(failures)
 		end)
 	)
 	table.insert(
 		watch.connections,
 		input.InputEnded:Connect(function(event: InputObject, processed: boolean)
-			dispatch(event, processed == true, "End")
+			local failures: { string } = {}
+			dispatch(event, processed == true, "End", failures)
+			listenerCalls.report(failures)
 		end)
 	)
 	table.insert(
 		watch.connections,
 		input.InputChanged:Connect(function(event: InputObject, processed: boolean)
 			if event.UserInputType == E.UserInputType.MouseWheel then
-				for _, listener in table.clone(watch.wheels) do
-					if table.find(watch.wheels, listener) then
-						listener(event, processed == true)
-					end
-				end
+				local failures: { string } = {}
+				listenerCalls.each(watch.wheels, failures, event, processed == true)
+				listenerCalls.report(failures)
 			elseif event.UserInputType == E.UserInputType.MouseMovement and #watch.movers > 0 then
-				local at = ctx.types.Vector2.new(event.Position.X, event.Position.Y)
-				for _, listener in table.clone(watch.movers) do
-					if table.find(watch.movers, listener) then
-						listener(at)
-					end
-				end
+				local failures: { string } = {}
+				listenerCalls.each(watch.movers, failures, ctx.types.Vector2.new(event.Position.X, event.Position.Y))
+				listenerCalls.report(failures)
 			end
 		end)
 	)
