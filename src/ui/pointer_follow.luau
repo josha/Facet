@@ -19,6 +19,7 @@ local function follow(ctx: Types.Context, input: InputObject, handlers: Handlers
 		handlers.ended(state == E.UserInputState.Cancel, at())
 		return function() end
 	end
+	local caller = Compose.currentOwner()
 	local connections: { RBXScriptConnection } = {}
 	local owner: ComposeTypes.Owner? = nil
 	local done = false
@@ -37,6 +38,26 @@ local function follow(ctx: Types.Context, input: InputObject, handlers: Handlers
 			ComposeTypes.owner.dispose(scope)
 		end
 	end
+	local function moved(position: Vector2)
+		if caller == nil then
+			handlers.moved(position)
+		elseif ComposeTypes.owner.isDisposed(caller) then
+			stop()
+		else
+			Compose.withOwner(caller, function()
+				handlers.moved(position)
+			end)
+		end
+	end
+	local function ended(cancelled: boolean, position: Vector2)
+		if caller == nil then
+			handlers.ended(cancelled, position)
+		elseif not ComposeTypes.owner.isDisposed(caller) then
+			Compose.withOwner(caller, function()
+				handlers.ended(cancelled, position)
+			end)
+		end
+	end
 	table.insert(
 		connections,
 		input:GetPropertyChangedSignal("UserInputState"):Connect(function()
@@ -45,7 +66,7 @@ local function follow(ctx: Types.Context, input: InputObject, handlers: Handlers
 				return
 			end
 			stop()
-			handlers.ended(now == E.UserInputState.Cancel, at())
+			ended(now == E.UserInputState.Cancel, at())
 		end)
 	)
 	local kind = input.UserInputType
@@ -54,7 +75,7 @@ local function follow(ctx: Types.Context, input: InputObject, handlers: Handlers
 			connections,
 			input:GetPropertyChangedSignal("Position"):Connect(function()
 				if not done then
-					handlers.moved(at())
+					moved(at())
 				end
 			end)
 		)
@@ -72,7 +93,7 @@ local function follow(ctx: Types.Context, input: InputObject, handlers: Handlers
 				local position = use(mouse)
 				if position and position ~= last and not done then
 					last = position
-					handlers.moved(position)
+					moved(position)
 				end
 			end)
 		end)

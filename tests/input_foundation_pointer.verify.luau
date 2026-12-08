@@ -366,6 +366,100 @@ return function(harness: Verify.Harness)
 			expect(if root then root:FindFirstChild("FacetPointer") else nil):toBeNil()
 			w.stop()
 		end)
+
+		for _, kind in { "MouseButton1", "Touch" } do
+			harness:case(`follow-handlers-run-under-the-caller-owner-{kind}`, function()
+				local w = world()
+				local E, V2, V3 = w.engine.types.Enum, w.engine.types.Vector2, w.engine.types.Vector3
+				local holder = w.engine.new("Folder")
+				local press = w.event(
+					if kind == "Touch" then E.UserInputType.Touch else E.UserInputType.MouseButton1,
+					E.UserInputState.Begin,
+					V2.new(5, 5)
+				)
+				local caller = Compose.createOwner()
+				local log: { string } = {}
+				local owners: { string } = {}
+				Compose.withOwner(caller, function()
+					pointerFollow.follow(w.ctx, press, {
+						moved = function()
+							table.insert(owners, tostring(Compose.currentOwner() == caller))
+							if #log == 0 then
+								Compose.cleanup(function()
+									table.insert(log, "moved cleanup")
+								end)
+								w.ctx.Host.Folder({ Name = "FromMove", Parent = holder })
+							end
+						end,
+						ended = function()
+							table.insert(owners, tostring(Compose.currentOwner() == caller))
+							Compose.cleanup(function()
+								table.insert(log, "ended cleanup")
+							end)
+							w.ctx.Host.Folder({ Name = "FromEnd", Parent = holder })
+						end,
+					})
+				end)
+				if kind == "Touch" then
+					press.Position = V3.new(50, 50, 0)
+				else
+					w.action("MousePosition"):Fire(V2.new(50, 108))
+				end
+				press.UserInputState = E.UserInputState.End
+				expect(table.concat(owners, ",")):toBe("true,true")
+				expect(#log):toBe(0)
+				expect(holder:FindFirstChild("FromMove") ~= nil):toBe(true)
+				expect(holder:FindFirstChild("FromEnd") ~= nil):toBe(true)
+				Compose.owner.dispose(caller)
+				table.sort(log)
+				expect(table.concat(log, "|")):toBe("ended cleanup|moved cleanup")
+				expect(holder:FindFirstChild("FromMove")):toBeNil()
+				expect(holder:FindFirstChild("FromEnd")):toBeNil()
+				w.stop()
+			end)
+		end
+
+		harness:case("follow-touch-without-a-caller-owner-runs-handlers-without-one", function()
+			local w = world()
+			local E, V2, V3 = w.engine.types.Enum, w.engine.types.Vector2, w.engine.types.Vector3
+			local press = w.event(E.UserInputType.Touch, E.UserInputState.Begin, V2.new(5, 5))
+			local owners: { string } = {}
+			pointerFollow.follow(w.ctx, press, {
+				moved = function()
+					table.insert(owners, tostring(Compose.currentOwner() == nil))
+				end,
+				ended = function()
+					table.insert(owners, tostring(Compose.currentOwner() == nil))
+				end,
+			})
+			press.Position = V3.new(50, 50, 0)
+			press.UserInputState = E.UserInputState.End
+			expect(table.concat(owners, ",")):toBe("true,true")
+			w.stop()
+		end)
+
+		harness:case("follow-stops-when-the-caller-owner-ends", function()
+			local w = world()
+			local E, V2, V3 = w.engine.types.Enum, w.engine.types.Vector2, w.engine.types.Vector3
+			local touch = w.event(E.UserInputType.Touch, E.UserInputState.Begin, V2.new(5, 5))
+			local caller = Compose.createOwner()
+			local calls = 0
+			Compose.withOwner(caller, function()
+				pointerFollow.follow(w.ctx, touch, {
+					moved = function()
+						calls += 1
+					end,
+					ended = function()
+						calls += 1
+					end,
+				})
+			end)
+			Compose.owner.dispose(caller)
+			touch.Position = V3.new(9, 9, 0)
+			touch.UserInputState = E.UserInputState.End
+			expect(calls):toBe(0)
+			w.stop()
+		end)
 	end)
 
 	harness:suite("activation consumption lifecycle", function()
