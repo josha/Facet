@@ -7,6 +7,7 @@ local Theme = require("./theme_types")
 local themeDistance = require("./theme_distance")
 local adaptive = require("./adaptive")
 local gameplayHold = require("./gameplay_hold")
+local multiTouch = require("./multi_touch")
 local themeSupport = require("./theme_support")
 
 export type Place = (GuiObject, number) -> ()
@@ -1205,24 +1206,8 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 					end
 				end
 				local touch = ctx.observe.TouchEnabled(input)
-				local fingers: { [InputObject]: boolean } = {}
-				local free = Compose.cell(true)
-				local lifted = Compose.cell(false)
-				local function lift(contact: InputObject)
-					fingers[contact] = nil
-					free:set(next(fingers) == nil)
-					lifted:set(true)
-				end
-				runtime.connect(input, "TouchStarted", function(contact: InputObject)
-					fingers[contact] = true
-					free:set(false)
-				end)
-				runtime.connect(input, "TouchEnded", lift)
-				runtime.connect(input, "InputEnded", function(contact: InputObject)
-					if contact.UserInputType == types.Enum.UserInputType.Touch then
-						lift(contact)
-					end
-				end)
+				local fingers = multiTouch.track(ctx)
+				local free, lifted = fingers.free, fingers.lifted
 				local enabled = if touchGui then ctx.observe.Enabled(touchGui) else nil
 				local controlsEnabled = if config.guiService
 					then runtime.observe(config.guiService, "TouchControlsEnabled")
