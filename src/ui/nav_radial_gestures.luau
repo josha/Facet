@@ -9,7 +9,6 @@ local ArrangementTypes = require("./nav_radial_layout")
 local PaintTypes = require("./nav_radial_sectors")
 local HubTypes = require("./nav_radial_center")
 local pointerFollow = require("./pointer_follow")
-local pointerService = require("./pointer_service")
 
 type NavigationHold = { count: number, saved: boolean, changed: boolean, watch: RBXScriptConnection? }
 local navigationHolds: { [Instance]: NavigationHold } = setmetatable({}, { __mode = "k" })
@@ -225,39 +224,38 @@ return function<V>(
 			stop()
 		end
 	end
-	pointerService.pointerOf(ctx)
-	local bare = ctx.config.userInputService == nil
-	runtime.connect(panel, "InputChanged", function(input: InputObject)
-		local capture = session.capture
-		if
-			capture == nil
-			or not bare
-			or capture.UserInputType ~= E.UserInputType.MouseButton1
-			or input.UserInputType ~= E.UserInputType.MouseMovement
-		then
-			return
-		end
-		movedInOwner(capture, V2.new(input.Position.X, input.Position.Y))
-	end)
-	runtime.connect(panel, "InputEnded", function(input: InputObject)
-		local capture = session.capture
-		if capture == nil or not bare then
-			return
-		end
-		if
-			input == capture
-			or (
-				capture.UserInputType == E.UserInputType.MouseButton1
-				and input.UserInputType == E.UserInputType.MouseButton1
-			)
-		then
-			endedInOwner(
-				capture,
-				input.UserInputState == E.UserInputState.Cancel,
-				V2.new(input.Position.X, input.Position.Y)
-			)
-		end
-	end)
+	if ctx.config.userInputService == nil then
+		runtime.connect(panel, "InputChanged", function(input: InputObject)
+			local capture = session.capture
+			if
+				capture == nil
+				or capture.UserInputType ~= E.UserInputType.MouseButton1
+				or input.UserInputType ~= E.UserInputType.MouseMovement
+			then
+				return
+			end
+			movedInOwner(capture, V2.new(input.Position.X, input.Position.Y))
+		end)
+		runtime.connect(panel, "InputEnded", function(input: InputObject)
+			local capture = session.capture
+			if capture == nil then
+				return
+			end
+			if
+				input == capture
+				or (
+					capture.UserInputType == E.UserInputType.MouseButton1
+					and input.UserInputType == E.UserInputType.MouseButton1
+				)
+			then
+				endedInOwner(
+					capture,
+					input.UserInputState == E.UserInputState.Cancel,
+					V2.new(input.Position.X, input.Position.Y)
+				)
+			end
+		end)
+	end
 	session.followCapture = function(input: InputObject)
 		unfollow()
 		local stop = pointerFollow.follow(ctx, input, {

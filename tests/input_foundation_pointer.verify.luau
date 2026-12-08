@@ -1048,6 +1048,42 @@ return function(harness: Verify.Harness)
 			w.stop()
 		end)
 
+		harness:case("long-press-and-movement-a-failing-listener-does-not-stop-the-next", function()
+			local w = world({ inputParent = "DockWidgetPluginGui" })
+			local E, V2 = w.engine.types.Enum, w.engine.types.Vector2
+			local log: { string } = {}
+			local stops: { () -> () } = {
+				multiTouch.longPress(w.ctx, function()
+					error("listener-boom")
+				end),
+				multiTouch.longPress(w.ctx, function(_, state)
+					table.insert(log, `long {state.Name}`)
+				end),
+				outsidePress.movement(w.ctx, function()
+					error("listener-boom")
+				end),
+				outsidePress.movement(w.ctx, function(at: Vector2)
+					table.insert(log, `moved {at.X},{at.Y}`)
+				end),
+			}
+			expect(failedOnce(function()
+				w.engine.environment.fire(w.input, "TouchLongPress", { V2.zero }, E.UserInputState.Begin, false)
+			end)):toBe("false 1")
+			expect(failedOnce(function()
+				w.engine.environment.fire(
+					w.input,
+					"InputChanged",
+					w.event(E.UserInputType.MouseMovement, E.UserInputState.Change, V2.new(7, 9)),
+					false
+				)
+			end)):toBe("false 1")
+			expect(table.concat(log, "|")):toBe("long Begin|moved 7,9")
+			for _, stop in stops do
+				stop()
+			end
+			w.stop()
+		end)
+
 		harness:case("multi-touch-free-counts-fingers", function()
 			local w = world()
 			local E = w.engine.types.Enum

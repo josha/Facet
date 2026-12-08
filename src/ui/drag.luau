@@ -237,7 +237,6 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 		local function arm(value: InputObject)
 			if
 				eligible == true
-				and enabled(nil)
 				and not activation.consumed(value)
 				and not dragged
 				and not scrolling

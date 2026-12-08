@@ -37,9 +37,7 @@ local function subscribe<T...>(list: { (T...) -> () }, listener: (T...) -> ()): 
 end
 
 local function emit<T...>(list: { (T...) -> () }, ...: T...)
-	local failures: { string } = {}
-	listenerCalls.each(list, failures, ...)
-	listenerCalls.report(failures)
+	listenerCalls.report(listenerCalls.each(list, nil, ...))
 end
 
 local function inPlugin(parent: Instance): boolean
