@@ -12,7 +12,6 @@ local installContent = require("./context_content")
 local installNative = require("./context_native")
 local installActions = require("./context_actions")
 local inputModifiers = require("./input_modifiers")
-local selectionKeys = require("./selection_keys")
 local inputRead = require("./input_read")
 local sourceRead = require("./source_read")
 
@@ -48,7 +47,6 @@ return function(Compose: Shared.ComposeModule, runtime: ComposeTypes.Runtime, op
 	installActions(ctx, config)
 	Compose.withOwner(ctx.lifetime, function()
 		inputModifiers.install(ctx)
-		Compose.cleanup(selectionKeys.acquire(ctx))
 	end)
 	local selected = selection(ctx)
 	ctx.responder, ctx.spaceActivates = selected.responder, selected.spaceActivates

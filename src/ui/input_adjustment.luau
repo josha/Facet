@@ -67,17 +67,16 @@ return function(ctx: Shared.Context, base: Base): Adjustment
 		end
 		local landing = false
 		local function arrowHeld(): boolean
-			if selectionKeys.anyHeld(ctx, { E.KeyCode.Up, E.KeyCode.Down, E.KeyCode.Left, E.KeyCode.Right }) then
-				return true
-			end
-			for _, pad in ctx.navigationGamepads() do
-				for _, key in { E.KeyCode.DPadUp, E.KeyCode.DPadDown, E.KeyCode.DPadLeft, E.KeyCode.DPadRight } do
-					if selectionKeys.held(ctx, key, pad) then
-						return true
-					end
-				end
-			end
-			return false
+			return selectionKeys.anyHeld(ctx, {
+				E.KeyCode.Up,
+				E.KeyCode.Down,
+				E.KeyCode.Left,
+				E.KeyCode.Right,
+				E.KeyCode.DPadUp,
+				E.KeyCode.DPadDown,
+				E.KeyCode.DPadLeft,
+				E.KeyCode.DPadRight,
+			})
 		end
 		local function stickHeld(): boolean
 			for _, pad in ctx.navigationGamepads() do

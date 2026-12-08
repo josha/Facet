@@ -706,16 +706,8 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w, formState = form()
 				local E = w.engine.types.Enum
-				local holding = true
-				w.input.IsGamepadButtonDown = function(_, _, key: Enum.KeyCode): boolean
-					return holding and key == E.KeyCode.ButtonB
-				end
-				w.input.IsKeyDown = function(): boolean
-					return false
-				end
 				w.gui.SelectedObject = w.find("Two")
 				expect((formState.responder.state:peek())):toBe("engaged")
-				holding = false
 				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("FacetResponderCancel")
 				expect((formState.responder.state:peek())):toBe("passive")
 				expect((w.selected())):toBe("nil")

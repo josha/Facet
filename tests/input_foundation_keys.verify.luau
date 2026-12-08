@@ -202,54 +202,77 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	describe("selection keys", function()
-		it("tracks held keys per device from InputBegan and InputEnded", {
-			id = "input_foundation_keys::selection keys::tracks held keys per device from InputBegan and InputEnded",
+		it("reads held keys live from UserInputService, the keyboard and the navigation pads", {
+			id = "input_foundation_keys::selection keys::reads held keys live from UserInputService, the keyboard and the navigation pads",
 			run = function()
 				local w = client()
 				local E = w.E
+				local keys: { [string]: boolean } = {}
+				local pads: { [string]: { [string]: boolean } } = { Gamepad1 = {}, Gamepad2 = {} }
+				w.engine.environment.fakeOn(w.input, "IsKeyDown", function(_: unknown, code: Enum.KeyCode): boolean
+					return keys[code.Name] == true
+				end)
+				w.engine.environment.fakeOn(
+					w.input,
+					"IsGamepadButtonDown",
+					function(_: unknown, pad: Enum.UserInputType, code: Enum.KeyCode): boolean
+						local buttons = pads[pad.Name]
+						return buttons ~= nil and buttons[code.Name] == true
+					end
+				)
+				w.engine.environment.fakeOn(w.input, "GetNavigationGamepads", function(): { Enum.UserInputType }
+					return { E.UserInputType.Gamepad1 }
+				end)
 				expect(selectionKeys.held(w.ctx, E.KeyCode.W)):toBe(false)
-				began(w, key(w, E.KeyCode.W))
+				keys.W = true
 				expect(selectionKeys.held(w.ctx, E.KeyCode.W)):toBe(true)
-				expect(selectionKeys.held(w.ctx, E.KeyCode.W, E.UserInputType.Keyboard)):toBe(true)
 				expect(selectionKeys.held(w.ctx, E.KeyCode.W, E.UserInputType.Gamepad1)):toBe(false)
-				began(w, key(w, E.KeyCode.DPadUp, E.UserInputType.Gamepad2))
-				expect(selectionKeys.held(w.ctx, E.KeyCode.DPadUp)):toBe(true)
-				expect(selectionKeys.held(w.ctx, E.KeyCode.DPadUp, E.UserInputType.Gamepad1)):toBe(false)
+				pads.Gamepad2.DPadUp = true
+				expect(selectionKeys.held(w.ctx, E.KeyCode.DPadUp)):toBe(false)
 				expect(selectionKeys.held(w.ctx, E.KeyCode.DPadUp, E.UserInputType.Gamepad2)):toBe(true)
+				expect(selectionKeys.anyHeld(w.ctx, { E.KeyCode.Up, E.KeyCode.DPadUp })):toBe(false)
+				pads.Gamepad1.DPadUp = true
+				expect(selectionKeys.held(w.ctx, E.KeyCode.DPadUp)):toBe(true)
 				expect(selectionKeys.anyHeld(w.ctx, { E.KeyCode.Up, E.KeyCode.DPadUp })):toBe(true)
 				expect(selectionKeys.anyHeld(w.ctx, { E.KeyCode.Up, E.KeyCode.Down })):toBe(false)
-				ended(w, key(w, E.KeyCode.W))
+				keys.W, pads.Gamepad1.DPadUp = false, false
 				expect(selectionKeys.held(w.ctx, E.KeyCode.W)):toBe(false)
-				ended(w, key(w, E.KeyCode.DPadUp, E.UserInputType.Gamepad2))
 				expect(selectionKeys.anyHeld(w.ctx, { E.KeyCode.Up, E.KeyCode.DPadUp })):toBe(false)
 				w.dispose()
-				expect(selectionKeys.held(w.ctx, E.KeyCode.W)):toBe(false)
 			end,
 		})
 
-		it("keeps the last Thumbstick1 position per pad and zeroes it when the stick ends", {
-			id = "input_foundation_keys::selection keys::keeps the last Thumbstick1 position per pad and zeroes it when the stick ends",
+		it("reads Thumbstick1 live from GetGamepadState per pad", {
+			id = "input_foundation_keys::selection keys::reads Thumbstick1 live from GetGamepadState per pad",
 			run = function()
 				local w = client()
 				local E, V2, V3 = w.E, w.engine.types.Vector2, w.engine.types.Vector3
+				local states: { [string]: { { KeyCode: Enum.KeyCode, Position: Vector3 } } } = {}
+				w.engine.environment.fakeOn(
+					w.input,
+					"GetGamepadState",
+					function(_: unknown, pad: Enum.UserInputType): { { KeyCode: Enum.KeyCode, Position: Vector3 } }
+						return states[pad.Name] or {}
+					end
+				)
 				local function at(pad: Enum.UserInputType, x: number, y: number): boolean
 					return selectionKeys.stick(w.ctx, pad) == V2.new(x, y)
 				end
 				expect(at(E.UserInputType.Gamepad1, 0, 0)):toBe(true)
-				local lean = key(w, E.KeyCode.Thumbstick1, E.UserInputType.Gamepad1, V3.new(0.5, -0.25, 0))
-				changed(w, lean)
+				states.Gamepad1 = {
+					{ KeyCode = E.KeyCode.Thumbstick2, Position = V3.new(1, 1, 0) },
+					{ KeyCode = E.KeyCode.Thumbstick1, Position = V3.new(0.5, -0.25, 0) },
+				}
 				expect(at(E.UserInputType.Gamepad1, 0.5, -0.25)):toBe(true)
 				expect(at(E.UserInputType.Gamepad2, 0, 0)):toBe(true)
-				changed(w, key(w, E.KeyCode.Thumbstick2, E.UserInputType.Gamepad1, V3.new(1, 1, 0)))
-				expect(at(E.UserInputType.Gamepad1, 0.5, -0.25)):toBe(true)
-				ended(w, lean)
+				states.Gamepad1 = {}
 				expect(at(E.UserInputType.Gamepad1, 0, 0)):toBe(true)
 				w.dispose()
 			end,
 		})
 
-		it("delivers to subscribers in subscription order, after the held state changes", {
-			id = "input_foundation_keys::selection keys::delivers to subscribers in subscription order, after the held state changes",
+		it("delivers to subscribers in subscription order", {
+			id = "input_foundation_keys::selection keys::delivers to subscribers in subscription order",
 			run = function()
 				local w = client()
 				local E = w.E
@@ -260,10 +283,10 @@ return function(verifyHarness: Verify.Harness)
 					Compose.cleanup(selectionKeys.subscribe(w.ctx, {
 						codes = { W = true, Thumbstick1 = true },
 						began = function(code: Enum.KeyCode)
-							table.insert(log, `first began {code.Name} {selectionKeys.held(w.ctx, code)}`)
+							table.insert(log, `first began {code.Name}`)
 						end,
 						ended = function(code: Enum.KeyCode)
-							table.insert(log, `first ended {code.Name} {selectionKeys.held(w.ctx, code)}`)
+							table.insert(log, `first ended {code.Name}`)
 							stopSecond()
 						end,
 						changed = function(code: Enum.KeyCode, event: InputObject)
@@ -290,58 +313,55 @@ return function(verifyHarness: Verify.Harness)
 				ended(w, key(w, E.KeyCode.W))
 				ended(w, key(w, E.KeyCode.S))
 				expect(table.concat(log, "; ")):toBe(
-					"first began W true; second began W; second began S; first changed Thumbstick1 0.75; first ended W false"
+					"first began W; second began W; second began S; first changed Thumbstick1 0.75; first ended W"
 				)
 				table.clear(log)
 				Compose.owner.dispose(owner)
 				began(w, key(w, E.KeyCode.W))
 				expect(#log):toBe(0)
-				expect(selectionKeys.held(w.ctx, E.KeyCode.W)):toBe(true)
 				w.dispose()
 			end,
 		})
 
 		it(
-			"keeps one InputBegan, InputEnded and InputChanged connection per UserInputService until the last user leaves",
+			"keeps one InputBegan, InputEnded and InputChanged connection per UserInputService while anyone subscribes",
 			{
-				id = "input_foundation_keys::selection keys::keeps one InputBegan, InputEnded and InputChanged connection per UserInputService until the last user leaves",
+				id = "input_foundation_keys::selection keys::keeps one InputBegan, InputEnded and InputChanged connection per UserInputService while anyone subscribes",
 				run = function()
 					local first = client()
 					local signals = { first.input.InputBegan, first.input.InputEnded, first.input.InputChanged }
-					local function counts(): string
+					local function counts(): { number }
 						local out = {}
 						for _, signal in signals do
-							table.insert(out, tostring(engineLib.connections(signal)))
+							table.insert(out, engineLib.connections(signal))
+						end
+						return out
+					end
+					local function above(base: { number }): string
+						local out = {}
+						for index, count in counts() do
+							table.insert(out, tostring(count - base[index]))
 						end
 						return table.concat(out, ",")
 					end
-					local one = counts()
+					local base = counts()
 					local runtime: ComposeRuntime = Facet.Roblox.createRuntime(first.engine)
-					local second: World = table.clone(first)
-					second.runtime = runtime
-					second.ctx = context(Compose, runtime, {
+					local second = context(Compose, runtime, {
 						types = first.engine.types,
 						services = { UserInputService = first.input },
 					})
-					second.dispose = function()
-						runtime:dispose()
-					end
-					expect(counts()):toBe(one)
-					began(first, key(first, first.E.KeyCode.A))
-					expect(selectionKeys.held(second.ctx, first.E.KeyCode.A)):toBe(true)
-					local stop = selectionKeys.subscribe(second.ctx, {
-						codes = { A = true },
-						began = function() end,
-					})
-					expect(counts()):toBe(one)
+					expect(above(base)):toBe("0,0,0")
+					local stopFirst =
+						selectionKeys.subscribe(first.ctx, { codes = { A = true }, began = function() end })
+					expect(above(base)):toBe("1,1,1")
+					local stopSecond = selectionKeys.subscribe(second, { codes = { A = true }, began = function() end })
+					expect(above(base)):toBe("1,1,1")
+					stopFirst()
+					expect(above(base)):toBe("1,1,1")
+					stopSecond()
+					expect(above(base)):toBe("0,0,0")
+					runtime:dispose()
 					first.dispose()
-					expect(counts()):toBe(one)
-					expect(selectionKeys.held(second.ctx, first.E.KeyCode.A)):toBe(true)
-					second.dispose()
-					expect(counts()):toBe(one)
-					stop()
-					expect(counts()):toBe("0,0,0")
-					expect(selectionKeys.held(second.ctx, first.E.KeyCode.A)):toBe(false)
 				end,
 			}
 		)

@@ -8,32 +8,18 @@ export type Subscription = {
 	changed: ((Enum.KeyCode, InputObject) -> ())?,
 }
 type Entry = { subscription: Subscription, live: boolean }
-type Tracker = {
-	users: number,
-	subscribers: { Entry },
-	pressed: { [string]: { [string]: boolean } },
-	sticks: { [string]: Vector2 },
-	connections: { RBXScriptConnection },
-}
+type Tracker = { subscribers: { Entry }, connections: { RBXScriptConnection } }
 
 local trackers: { [UserInputService]: Tracker } = setmetatable({}, { __mode = "k" })
 
-local function codeOf(event: InputObject): (Enum.KeyCode?, string?)
-	local code = event.KeyCode
-	if code == nil or code.Name == "Unknown" then
-		return nil, nil
-	end
-	return code, code.Name
-end
-
 local function deliver(tracker: Tracker, event: InputObject, phase: "began" | "ended" | "changed"): ()
-	local code, name = codeOf(event)
-	if code == nil or name == nil then
+	local code = event.KeyCode
+	if code == nil then
 		return
 	end
 	for _, entry in table.clone(tracker.subscribers) do
 		local subscription = entry.subscription
-		if entry.live and subscription.codes[name] then
+		if entry.live and subscription.codes[code.Name] then
 			local listener = if phase == "began"
 				then subscription.began
 				elseif phase == "ended" then subscription.ended
@@ -45,68 +31,28 @@ local function deliver(tracker: Tracker, event: InputObject, phase: "began" | "e
 	end
 end
 
-local function open(ctx: Shared.Context, input: UserInputService): Tracker
+local function open(input: UserInputService): Tracker
 	local existing = trackers[input]
 	if existing then
-		existing.users += 1
 		return existing
 	end
-	local zero = ctx.types.Vector2.zero
-	local tracker: Tracker = { users = 1, subscribers = {}, pressed = {}, sticks = {}, connections = {} }
+	local tracker: Tracker = { subscribers = {}, connections = {} }
 	trackers[input] = tracker
-	local function device(event: InputObject): string
-		local kind = event.UserInputType
-		return if kind then kind.Name else "None"
-	end
-	local function stick(event: InputObject, ended: boolean): ()
-		if event.KeyCode.Name ~= "Thumbstick1" then
-			return
-		end
-		local position = event.Position
-		tracker.sticks[device(event)] = if ended or position == nil
-			then zero
-			else ctx.types.Vector2.new(position.X, position.Y)
-	end
 	table.insert(
 		tracker.connections,
 		input.InputBegan:Connect(function(event: InputObject)
-			local _, name = codeOf(event)
-			if name == nil then
-				return
-			end
-			local held = tracker.pressed[device(event)]
-			if held == nil then
-				held = {}
-				tracker.pressed[device(event)] = held
-			end
-			assert(held)[name] = true
-			stick(event, false)
 			deliver(tracker, event, "began")
 		end)
 	)
 	table.insert(
 		tracker.connections,
 		input.InputEnded:Connect(function(event: InputObject)
-			local _, name = codeOf(event)
-			if name == nil then
-				return
-			end
-			local held = tracker.pressed[device(event)]
-			if held then
-				held[name] = nil
-			end
-			stick(event, true)
 			deliver(tracker, event, "ended")
 		end)
 	)
 	table.insert(
 		tracker.connections,
 		input.InputChanged:Connect(function(event: InputObject)
-			local _, name = codeOf(event)
-			if name == nil then
-				return
-			end
-			stick(event, false)
 			deliver(tracker, event, "changed")
 		end)
 	)
@@ -114,8 +60,7 @@ local function open(ctx: Shared.Context, input: UserInputService): Tracker
 end
 
 local function close(input: UserInputService, tracker: Tracker): ()
-	tracker.users -= 1
-	if tracker.users > 0 or trackers[input] ~= tracker then
+	if #tracker.subscribers > 0 or trackers[input] ~= tracker then
 		return
 	end
 	trackers[input] = nil
@@ -123,24 +68,6 @@ local function close(input: UserInputService, tracker: Tracker): ()
 		connection:Disconnect()
 	end
 	table.clear(tracker.connections)
-	table.clear(tracker.subscribers)
-	table.clear(tracker.pressed)
-	table.clear(tracker.sticks)
-end
-
-local function acquire(ctx: Shared.Context): () -> ()
-	local input = ctx.config.userInputService
-	if input == nil then
-		return function() end
-	end
-	local tracker = open(ctx, input)
-	local released = false
-	return function()
-		if not released then
-			released = true
-			close(input, tracker)
-		end
-	end
 end
 
 local function subscribe(ctx: Shared.Context, subscription: Subscription): () -> ()
@@ -148,7 +75,7 @@ local function subscribe(ctx: Shared.Context, subscription: Subscription): () ->
 	if input == nil then
 		return function() end
 	end
-	local tracker = open(ctx, input)
+	local tracker = open(input)
 	local entry: Entry = { subscription = subscription, live = true }
 	table.insert(tracker.subscribers, entry)
 	return function()
@@ -164,22 +91,23 @@ local function subscribe(ctx: Shared.Context, subscription: Subscription): () ->
 	end
 end
 
-local function trackerOf(ctx: Shared.Context): Tracker?
-	local input = ctx.config.userInputService
-	return if input then trackers[input] else nil
+local function padHeld(input: UserInputService, code: Enum.KeyCode, pad: Enum.UserInputType): boolean
+	return input.IsGamepadButtonDown ~= nil and input:IsGamepadButtonDown(pad, code)
 end
 
 local function held(ctx: Shared.Context, code: Enum.KeyCode, pad: Enum.UserInputType?): boolean
-	local tracker = trackerOf(ctx)
-	if tracker == nil then
+	local input = ctx.config.userInputService
+	if input == nil then
 		return false
 	end
 	if pad then
-		local keys = tracker.pressed[pad.Name]
-		return keys ~= nil and keys[code.Name] == true
+		return padHeld(input, code, pad)
 	end
-	for _, keys in tracker.pressed do
-		if keys[code.Name] then
+	if input.IsKeyDown ~= nil and input:IsKeyDown(code) then
+		return true
+	end
+	for _, navigation in ctx.navigationGamepads() do
+		if padHeld(input, code, navigation) then
 			return true
 		end
 	end
@@ -196,13 +124,20 @@ local function anyHeld(ctx: Shared.Context, codes: { Enum.KeyCode }): boolean
 end
 
 local function stick(ctx: Shared.Context, pad: Enum.UserInputType): Vector2
-	local tracker = trackerOf(ctx)
-	local position = if tracker then tracker.sticks[pad.Name] else nil
-	return position or ctx.types.Vector2.zero
+	local Vector2 = ctx.types.Vector2
+	local input = ctx.config.userInputService
+	if input == nil or input.GetGamepadState == nil then
+		return Vector2.zero
+	end
+	for _, state in input:GetGamepadState(pad) do
+		if state.KeyCode.Name == "Thumbstick1" then
+			return Vector2.new(state.Position.X, state.Position.Y)
+		end
+	end
+	return Vector2.zero
 end
 
 return table.freeze({
-	acquire = acquire,
 	subscribe = subscribe,
 	held = held,
 	anyHeld = anyHeld,

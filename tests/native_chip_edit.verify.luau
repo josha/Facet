@@ -179,6 +179,10 @@ return function(verifyHarness: Verify.Harness)
 						expect(`{key} last of {n}: {#items:peek()} left, focus {landed and landed.Name}`):toBe(
 							`{key} last of {n}: {n - 1} left, focus {all[n - 1]}`
 						)
+						again:Fire(true)
+						expect(`{key} next press of {n}: {#items:peek()} left`):toBe(
+							`{key} next press of {n}: {n - 2} left`
+						)
 						w.stop()
 					end
 				end

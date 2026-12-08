@@ -141,22 +141,17 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
-		it("an Escape binding presses once, through the reserved dispatcher, and stays sunk in the context", {
-			id = "input_routes_keys::ctx.action without stale or route reconciliation::an Escape binding presses once, through the reserved dispatcher, and stays sunk in the context",
+		it("an Escape binding stays on the action and presses once through the reserved dispatcher", {
+			id = "input_routes_keys::ctx.action without stale or route reconciliation::an Escape binding stays on the action and presses once through the reserved dispatcher",
 			run = function()
 				local w = world({ "Escape", "ButtonB" })
-				local reserved = assert(w.context:FindFirstChild("ProbeReserved"))
-				assert(reserved:IsA("InputAction"))
-				expect(bound(w.action)):toBe("ButtonB")
-				expect(bound(reserved)):toBe("Escape")
+				expect(bound(w.action)):toBe("ButtonB Escape")
+				expect(#w.context:GetChildren()):toBe(1)
 				expect(w.context.Sink):toBe(true)
 				local escape = key(w, "Escape")
 				signal(w, "InputBegan", escape)
 				expect(w.log.presses):toBe(1)
-				reserved:Fire(true)
-				expect(w.log.presses):toBe(1)
 				signal(w, "InputEnded", escape)
-				reserved:Fire(false)
 				expect(w.log.releases):toBe(1)
 				w.action:Fire(true)
 				expect(w.log.presses):toBe(2)
@@ -171,40 +166,57 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
-		it("a Tab that reaches both the reserved action and the dispatcher steps once", {
-			id = "input_routes_keys::ctx.action without stale or route reconciliation::a Tab that reaches both the reserved action and the dispatcher steps once",
+		it("a Tab that reaches both the action and the dispatcher steps once, in either order", {
+			id = "input_routes_keys::ctx.action without stale or route reconciliation::a Tab that reaches both the action and the dispatcher steps once, in either order",
 			run = function()
 				local w = world({ "Tab" })
-				local reserved = assert(w.context:FindFirstChild("ProbeReserved"))
-				assert(reserved:IsA("InputAction"))
-				expect(bound(w.action)):toBe("")
-				expect(bound(reserved)):toBe("Tab")
+				expect(bound(w.action)):toBe("Tab")
 				local tab = key(w, "Tab")
-				reserved:Fire(true)
+				w.action:Fire(true)
 				signal(w, "InputBegan", tab)
 				expect(w.log.presses):toBe(1)
-				reserved:Fire(false)
+				w.action:Fire(false)
 				signal(w, "InputEnded", tab)
-				expect(w.log.releases):toBe(1)
+				signal(w, "InputBegan", tab)
+				w.action:Fire(true)
+				expect(w.log.presses):toBe(2)
+				signal(w, "InputEnded", tab)
+				w.action:Fire(false)
 				signal(w, "InputBegan", key(w, "Tab", "Ctrl"))
-				expect(w.log.presses):toBe(1)
+				expect(w.log.presses):toBe(2)
 				w.dispose()
 			end,
 		})
 
-		it("a grouped action keeps its reserved twin in the group context under the same gate", {
-			id = "input_routes_keys::ctx.action without stale or route reconciliation::a grouped action keeps its reserved twin in the group context under the same gate",
+		it("Escape pressed while ButtonB holds the same action presses once", {
+			id = "input_routes_keys::ctx.action without stale or route reconciliation::Escape pressed while ButtonB holds the same action presses once",
+			run = function()
+				local w = world({ "Escape", "ButtonB" })
+				w.action:Fire(true)
+				expect(w.log.presses):toBe(1)
+				local escape = key(w, "Escape")
+				signal(w, "InputBegan", escape)
+				expect(w.log.presses):toBe(1)
+				signal(w, "InputEnded", escape)
+				w.action:Fire(false)
+				signal(w, "InputBegan", escape)
+				expect(w.log.presses):toBe(2)
+				signal(w, "InputEnded", escape)
+				w.dispose()
+			end,
+		})
+
+		it("a grouped action keeps its Escape binding and the dispatcher follows the action's gate", {
+			id = "input_routes_keys::ctx.action without stale or route reconciliation::a grouped action keeps its Escape binding and the dispatcher follows the action's gate",
 			run = function()
 				local w = world({ "Escape", "X" }, { group = "Probes" })
 				expect(w.context.Name):toBe("FacetProbes")
-				local reserved = assert(w.context:FindFirstChild("ProbeReserved"))
-				assert(reserved:IsA("InputAction"))
-				expect(reserved.Enabled):toBe(true)
+				expect(bound(w.action)):toBe("Escape X")
 				w.enabled:set(false)
 				expect(w.action.Enabled):toBe(false)
-				expect(reserved.Enabled):toBe(false)
 				signal(w, "InputBegan", key(w, "Escape"))
 				expect(w.log.presses):toBe(0)
+				signal(w, "InputEnded", key(w, "Escape"))
 				w.enabled:set(true)
 				signal(w, "InputBegan", key(w, "Escape"))
 				expect(w.log.presses):toBe(1)

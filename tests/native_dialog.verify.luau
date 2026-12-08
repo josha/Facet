@@ -159,7 +159,6 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local open, log, change = caller()
 				open:set(false)
-				local held = false
 				local opener: GuiObject
 				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost, _, gui)
 					opener = UI.Button "Opener" {
@@ -184,16 +183,11 @@ return function(verifyHarness: Verify.Harness)
 						UI.Dialog(standard(open, log, change)(UI, Host), "Confirm"),
 					}
 				end, { motionLevel = "none" })
-				w.input.IsGamepadButtonDown = function(_, _, key)
-					return held and key == w.Enum.KeyCode.ButtonB
-				end
 				w.gui.SelectedObject = opener
 				open:set(true)
 				w.advance(0.1)
 				expect(w.gui.SelectedObject ~= opener):toBe(true)
-				held = true
 				w.action("ModalBack").Pressed:Fire()
-				held = false
 				w.advance(0.1)
 				expect((open:peek())):toBe(false)
 				expect(w.gui.SelectedObject):toBe(opener)

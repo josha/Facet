@@ -342,7 +342,19 @@ return function(ctx: Shared.Context, config: Shared.Config)
 		local group = if settings.group then groups[settings.group] else nil
 		local gui = config.guiService
 		local keyInput = config.userInputService
-		local captured: { by: ("action" | "keys")? }? = nil
+		local reservedBound: { [string]: boolean } = {}
+		local boundCodes: { Enum.KeyCode } = {}
+		for _, binding in keyCodes do
+			local code = bindingKey(binding)
+			if code then
+				table.insert(boundCodes, code)
+				if reservedKeys.KEYS[code.Name] then
+					reservedBound[code.Name] = true
+				end
+			end
+		end
+		local reserving = next(reservedBound) ~= nil and keyInput ~= nil
+		local route: { by: ("action" | "input")? }? = if reserving then { by = nil } else nil
 		local function engaged(): boolean
 			return ctx.readSource(available) and ctx.available(node) and ctx.read(enabledSource) ~= false
 		end
@@ -350,21 +362,21 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			Name = name,
 			Type = if settings.direction2D then Enum.InputActionType.Direction2D else Enum.InputActionType.Bool,
 			Pressed = function()
-				local capture = captured
-				if capture then
-					if capture.by == "keys" then
+				local owner = route
+				if owner then
+					if owner.by == "input" then
 						return
 					end
-					capture.by = "action"
+					owner.by = "action"
 				end
 				if engaged() then
 					onPressed()
 				end
 			end,
 			Released = function()
-				local capture = captured
-				if capture then
-					capture.by = nil
+				local owner = route
+				if owner and owner.by == "action" then
+					owner.by = nil
 				end
 				if settings.onReleased then
 					settings.onReleased()
@@ -378,23 +390,8 @@ return function(ctx: Shared.Context, config: Shared.Config)
 					KeyCode = bindingKey(binding),
 				})
 		end
-		local reservedBound: { [string]: boolean } = {}
-		local reservedProps: Shared.InputActionProps = {
-			Name = name .. "Reserved",
-			Type = Enum.InputActionType.Bool,
-		}
-		local boundCodes: { Enum.KeyCode } = {}
 		for _, binding in keyCodes do
-			local code = bindingKey(binding)
-			if code then
-				table.insert(boundCodes, code)
-			end
-			if code and keyInput and reservedKeys.KEYS[code.Name] then
-				reservedBound[code.Name] = true
-				reservedProps[#reservedProps + 1] = bind(binding)
-			else
-				p[#p + 1] = bind(binding)
-			end
+			p[#p + 1] = bind(binding)
 		end
 		local conditional = settings.conditional
 		if conditional then
@@ -403,7 +400,6 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			end)
 		end
 		local action = Host.InputAction(p)
-		local reservedAction = if next(reservedBound) ~= nil then Host.InputAction(reservedProps) else nil
 		if settings.direction2D then
 			runtime.connect(action, "StateChanged", settings.direction2D)
 		end
@@ -414,8 +410,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 				and withinModal(node, use)
 		end
 		local activationGate: (InputContext | InputAction)? = nil
-		if reservedAction then
-			local down = false
+		if reserving then
 			ctx.reserveKeys({
 				keys = reservedBound,
 				priority = settings.priority or 2000,
@@ -428,17 +423,20 @@ return function(ctx: Shared.Context, config: Shared.Config)
 					return gate ~= nil and gate.Enabled
 				end,
 				press = function()
-					down = true
+					local owner = assert(route)
+					if owner.by == "action" then
+						return
+					end
+					owner.by = "input"
 					if engaged() then
 						onPressed()
 					end
 				end,
 				release = function()
-					if not down then
-						return
-					end
-					down = false
-					if settings.onReleased then
+					local owner = assert(route)
+					local pressed = owner.by == "input"
+					owner.by = nil
+					if pressed and settings.onReleased then
 						settings.onReleased()
 					end
 				end,
@@ -449,15 +447,8 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			context = group.context
 			runtime.decorate(action, { Enabled = enabledBody })
 			action.Parent = context
-			if reservedAction then
-				runtime.decorate(reservedAction, { Enabled = enabledBody })
-				reservedAction.Parent = context
-			end
 		elseif settings.group then
 			runtime.decorate(action, { Enabled = enabledBody })
-			if reservedAction then
-				runtime.decorate(reservedAction, { Enabled = enabledBody })
-			end
 			context = Host.InputContext("Facet" .. settings.group)({
 				Parent = parent,
 				Priority = settings.priority or 2000,
@@ -466,7 +457,6 @@ return function(ctx: Shared.Context, config: Shared.Config)
 					return use(parent) ~= nil and use(available)
 				end,
 				action,
-				reservedAction,
 			})
 			groups[settings.group] = { context = context }
 		else
@@ -476,7 +466,6 @@ return function(ctx: Shared.Context, config: Shared.Config)
 				Sink = settings.sink ~= false,
 				Enabled = enabledBody,
 				action,
-				reservedAction,
 			})
 		end
 		local gate = if settings.group then action else context
@@ -485,6 +474,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			local selection = ctx.selection.observe()
 			local enabled = ctx.observe.Enabled(gate)
 			local steering: { [string]: string } = {}
+			local steeringCodes: { [string]: boolean } = {}
 			local letters: { [string]: string } = {}
 			local dedicated: { [string]: boolean } = {}
 			for _, binding in keyCodes do
@@ -500,6 +490,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 						)
 					then
 						steering[code.Name] = direction
+						steeringCodes[code.Name] = true
 						if code == Enum.KeyCode:FromName(letter) then
 							letters[letter] = direction
 						else
@@ -512,12 +503,8 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			if next(steering) == nil then
 				return action, context
 			end
-			local steeringCodes: { [string]: boolean } = {}
-			for codeName in steering do
-				steeringCodes[codeName] = true
-			end
-			local capture: { by: ("action" | "keys")? } = { by = nil }
-			captured = capture
+			local owner: { by: ("action" | "input")? } = route or { by = nil }
+			route = owner
 			local heldDirections: ComposeTypes.Value<{ [string]: boolean }> = Compose.cell({})
 			for _, direction in steering do
 				if not table.find(directions, direction) then
@@ -539,25 +526,6 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			end
 			local function setNextSelection(target: GuiObject, direction: string, value: GuiObject?): ()
 				runtime.host.render.setProperty(target, "NextSelection" .. direction, value)
-			end
-			local departed: { from: GuiObject, to: GuiObject }? = nil
-			local forget: (() -> ())? = nil
-			local function settle(): ()
-				departed = nil
-				local stop = forget
-				forget = nil
-				if stop then
-					stop()
-				end
-			end
-			Compose.cleanup(settle)
-			local function depart(from: GuiObject, to: GuiObject): ()
-				settle()
-				departed = { from = from, to = to }
-				local frames = runtime.host.frames
-				if frames then
-					forget = frames.onFrame(settle)
-				end
 			end
 			local pinned: GuiObject? = nil
 			local pinnedLetters: { [string]: boolean }? = nil
@@ -582,19 +550,16 @@ return function(ctx: Shared.Context, config: Shared.Config)
 				if target == pinned and heldLetters == pinnedLetters then
 					return
 				end
-				if target and pinned and target ~= pinned and capture.by == nil then
+				if target and pinned and target ~= pinned and owner.by == nil then
 					for letter in letters do
 						if selectionKeys.held(ctx, assert(Enum.KeyCode:FromName(letter))) then
 							ctx.selection.set(pinned)
 							return
 						end
 					end
-					if next(letters) ~= nil then
-						depart(pinned, target)
-					end
 				end
 				if target ~= pinned and not selectionKeys.anyHeld(ctx, boundCodes) then
-					capture.by = nil
+					owner.by = nil
 				end
 				release()
 				pinnedLetters = heldLetters
@@ -618,21 +583,15 @@ return function(ctx: Shared.Context, config: Shared.Config)
 						return
 					end
 					local direction = letters[code.Name]
-					local away = departed
-					settle()
-					local returning = if direction and away and ctx.selection.get() == away.to then away.from else nil
 					if direction then
 						local heldLetters = table.clone(heldDirections:peek())
 						heldLetters[direction] = true
 						heldDirections:set(heldLetters)
 					end
-					if capture.by == "action" then
+					if owner.by == "action" then
 						return
 					end
-					capture.by = "keys"
-					if returning and returning.Parent ~= nil then
-						ctx.selection.set(returning)
-					end
+					owner.by = "input"
 					if engaged() then
 						onPressed()
 					end
@@ -644,7 +603,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 						heldLetters[direction] = nil
 						heldDirections:set(heldLetters)
 					end
-					capture.by = nil
+					owner.by = nil
 					if released then
 						released()
 					end
