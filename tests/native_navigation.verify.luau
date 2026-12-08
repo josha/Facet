@@ -2899,6 +2899,53 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("closes open combo suggestions only on a press outside both the field and the suggestions", {
+			id = "native_navigation::native navigation controls::closes open combo suggestions only on a press outside both the field and the suggestions",
+			run = function()
+				local text = Compose.cell("Al")
+				local world = setup(function(UI: FacetControls)
+					return UI.ComboBox {
+						value = Compose.cell("a"),
+						text = text,
+						options = {
+							{ value = "a", label = "Alpha" } :: Navigation.PickerOption<string>,
+							{ value = "b", label = "Alder" } :: Navigation.PickerOption<string>,
+						},
+						acceptCustom = function()
+							return true, nil
+						end,
+					}
+				end)
+				local Enum, V2 = world.engine.types.Enum, world.engine.types.Vector2
+				find(find(world.screen, "Suggestions"), "Trigger").Activated:Fire()
+				expect(find(world.screen, "SuggestionsOverlay") ~= nil):toBe(true)
+				local row = find(find(world.screen, "ComboBox"), "Row")
+				local menu = find(find(world.screen, "SuggestionsOverlay"), "MenuPanel")
+				world.engine.environment.poke(row, "AbsolutePosition", V2.new(100, 100))
+				world.engine.environment.poke(row, "AbsoluteSize", V2.new(300, 44))
+				world.engine.environment.poke(menu, "AbsolutePosition", V2.new(100, 150))
+				world.engine.environment.poke(menu, "AbsoluteSize", V2.new(300, 200))
+				local function fire(signal: string, x: number, y: number)
+					world.engine.environment.fire(world.input, signal, {
+						UserInputType = Enum.UserInputType.MouseButton1,
+						UserInputState = if signal == "InputBegan"
+							then Enum.UserInputState.Begin
+							else Enum.UserInputState.End,
+						Position = V2.new(x, y),
+					}, false)
+				end
+				fire("InputBegan", 200, 120)
+				expect(find(world.screen, "SuggestionsOverlay") ~= nil):toBe(true)
+				fire("InputBegan", 200, 250)
+				expect(find(world.screen, "SuggestionsOverlay") ~= nil):toBe(true)
+				fire("InputEnded", 700, 700)
+				expect(find(world.screen, "SuggestionsOverlay") ~= nil):toBe(true)
+				fire("InputBegan", 700, 700)
+				expect(find(world.screen, "SuggestionsOverlay") ~= nil):toBe(false)
+				world.stop()
+			end,
+		})
+
 		it("reopens combo suggestions after selected-result alerts finish their exit and the editor refocuses", {
 			id = "native_navigation::native navigation controls::reopens combo suggestions after selected-result alerts finish their exit and the editor refocuses",
 			run = function()
