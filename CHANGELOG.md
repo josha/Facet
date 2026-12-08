@@ -63,6 +63,30 @@ still enters through `selection_keys`, and the stick through `FacetEntry`.
 Difference: a selected button that does not fire `Activated` no longer
 resigns on A.
 
+The camera rig, world drags and ZoomView take pointer input without
+`UserInputService` routes of their own (PR B4).  A world press, its
+movement, its release and a wheel notch over the world or a non-Active
+frame come from `FacetPointer`; a press or notch that the engine marks
+processed never reaches an input action, so `outside_press` carries it,
+and each press and notch has one route.  The camera still halts and waits
+for release on a press over UI, and halts on a notch over a control; a
+world drag can still start from a processed press at the detector's
+`DragStart`, which now finds the held press through `Pointer.held`.  A
+press on a world drag's hit area and every press on a ZoomView are
+followed through their own InputObject; ZoomView takes the wheel from the
+view's `InputBegan` and `InputChanged`, with Ctrl and Shift read from the
+notch.  Touch, pan and pinch stay on `multi_touch`, so a second finger
+does not end a world touch drag.  Where `FacetPointer` is inert (no
+context parent, plugin host), mouse presses, movement and the wheel come
+from `outside_press` as before; `Pointer.live` says which, and
+`outside_press.wheel` now passes the notch and its processed flag.
+Differences: one wheel event moves the camera by whole notches (at least
+one), so a trackpad's fractional scroll zooms in notch steps; the camera
+judges hover over UI by a hit test on its input root, so movement over the
+CoreGui top bar no longer halts it; a ZoomView holds its page only after
+the mouse first moves, not from mount; and in a plugin host a ZoomView now
+pans and zooms with the wheel over it.
+
 An empty region no longer keeps its corner from the full row.  When the top
 zone stacks under its corners, a corner zone gets the row's width only once its
 regions are at their last form; a region whose content measured zero counted as

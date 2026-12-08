@@ -105,8 +105,7 @@ local function inputWorld(
 				return control and key == E.ModifierKey.Ctrl
 			end
 		)
-		local nativeView = (view :: unknown) :: { InputChanged: engineLib.Signal<InputObject> }
-		nativeView.InputChanged:Fire(value)
+		engine.environment.fire(FixtureRoblox.assertInstance(view), "InputChanged", value)
 		return value
 	end
 	local function press(value: InputObject)
@@ -115,8 +114,7 @@ local function inputWorld(
 		local within = at.X >= low.X and at.Y >= low.Y and at.X < low.X + size.X and at.Y < low.Y + size.Y
 		for _, node in player:GetGuiObjectsAtPosition(at.X, at.Y) do
 			if (node == view and within) or node:IsDescendantOf(view) then
-				local native = (node :: unknown) :: { InputBegan: engineLib.Signal<InputObject> }
-				native.InputBegan:Fire(value)
+				engine.environment.fire(FixtureRoblox.assertInstance(node), "InputBegan", value)
 			end
 		end
 	end
@@ -397,8 +395,7 @@ return function(harness: Verify.Harness)
 			pointer.UserInputType = engine.types.Enum.UserInputType.Touch
 			pointer.UserInputState = engine.types.Enum.UserInputState.Begin
 			pointer.Position = engine.types.Vector3.new(10, 10, 0)
-			local nativeTile = (tile :: unknown) :: { InputBegan: engineLib.Signal<InputObject> }
-			nativeTile.InputBegan:Fire(pointer)
+			engine.environment.fire(FixtureRoblox.assertInstance(tile), "InputBegan", pointer)
 			local owner = C.createRootOwner(function() end, runtime.reactor)
 			local arbiter = C.withOwner(owner.owner, function()
 				return UI.gestureArbiter(tile)
@@ -554,24 +551,22 @@ return function(harness: Verify.Harness)
 					local w = inputWorld()
 					t:defer(w.stop)
 					local V2, V3, E = w.engine.types.Vector2, w.engine.types.Vector3, w.engine.types.Enum
-					local child = w.engine.new(className) :: GuiObject
+					local child = w.engine.new(className)
+					assert(child:IsA("GuiObject"))
 					child.Active = className == "TextButton"
 					child.Parent = w.view:FindFirstChild("ZoomContent")
 					w.mouse(V2.new(220, 180))
 					local before = w.view.CanvasPosition
 					local notch = w.event(E.UserInputType.MouseWheel, V2.new(220, 180), E.UserInputState.Begin)
 					notch.Position = V3.new(220, 180, -1)
-					local nativeChild = (child :: unknown) :: {
-						InputBegan: engineLib.Signal<InputObject>,
-						InputChanged: engineLib.Signal<InputObject>,
-					}
-					local nativeView = (w.view :: unknown) :: { InputChanged: engineLib.Signal<InputObject> }
-					nativeChild.InputBegan:Fire(notch)
-					nativeView.InputChanged:Fire(notch)
+					local nativeChild = FixtureRoblox.assertInstance(child)
+					local nativeView = FixtureRoblox.assertInstance(w.view)
+					w.engine.environment.fire(nativeChild, "InputBegan", notch)
+					w.engine.environment.fire(nativeView, "InputChanged", notch)
 					local step = 48
 					t:expect(w.view.CanvasPosition):toBe(before + V2.new(0, step))
-					nativeChild.InputChanged:Fire(notch)
-					nativeView.InputChanged:Fire(notch)
+					w.engine.environment.fire(nativeChild, "InputChanged", notch)
+					w.engine.environment.fire(nativeView, "InputChanged", notch)
 					t:expect(w.view.CanvasPosition):toBe(before + V2.new(0, 2 * step))
 				end
 			)
@@ -591,8 +586,7 @@ return function(harness: Verify.Harness)
 					return key == E.ModifierKey.Shift
 				end
 			)
-			local nativeView = (w.view :: unknown) :: { InputChanged: engineLib.Signal<InputObject> }
-			nativeView.InputChanged:Fire(notch)
+			w.engine.environment.fire(FixtureRoblox.assertInstance(w.view), "InputChanged", notch)
 			local step = 48
 			t:expect(w.view.CanvasPosition):toBe(before + V2.new(step, 0))
 			t:expect(w.scale.Scale):toBe(2)
