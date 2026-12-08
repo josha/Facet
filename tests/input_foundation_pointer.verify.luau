@@ -17,21 +17,9 @@ return function(harness: Verify.Harness)
 	local engineLib = require("./lib/native_engine")
 	local expect = Verify.expect
 
-	type World = {
-		engine: engineLib.Engine,
-		ctx: SharedTypes.Context,
-		input: any,
-		gui: any,
-		storage: any,
-		owner: any,
-		run: <T>(() -> T) -> T,
-		action: (string) -> any,
-		event: (Enum.UserInputType, Enum.UserInputState, Vector2?) -> any,
-		stop: () -> (),
-	}
-	type Options = { client: boolean?, inputParent: ((any) -> any)? }
+	type Options = { client: boolean?, inputParent: string? }
 
-	local function world(options: Options?): World
+	local function world(options: Options?)
 		local o: Options = options or {}
 		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
@@ -54,7 +42,7 @@ return function(harness: Verify.Harness)
 			return engine.types.Rect.new(-47, -58, 800, 600)
 		end)
 		local input = engine.new("UserInputService")
-		local config: { [string]: any } = {
+		local config: SharedTypes.Config = {
 			types = engine.types,
 			guiService = gui,
 			services = {
@@ -66,12 +54,13 @@ return function(harness: Verify.Harness)
 			motionLevel = "none",
 		}
 		if o.inputParent then
-			config.inputParent = o.inputParent(model)
+			local window = engine.new(o.inputParent)
+			window.Parent = model
+			config.inputParent = window
 		end
-		local ctx = context(Compose, runtime, config :: SharedTypes.Config)
+		local ctx = context(Compose, runtime, config)
 		local owner = Compose.createOwner()
-		local w: World
-		w = {
+		local w = {
 			engine = engine,
 			ctx = ctx,
 			input = input,
@@ -81,12 +70,12 @@ return function(harness: Verify.Harness)
 			run = function<T>(body: () -> T): T
 				return Compose.withOwner(owner, body)
 			end,
-			action = function(name: string): any
+			action = function(name: string)
 				local root = storage:FindFirstChild("FacetInput")
 				local pointer = root and root:FindFirstChild("FacetPointer")
 				return assert(pointer and pointer:FindFirstChild(name), name)
 			end,
-			event = function(kind: Enum.UserInputType, state: Enum.UserInputState, at: Vector2?): any
+			event = function(kind: Enum.UserInputType, state: Enum.UserInputState, at: Vector2?)
 				local value = engine.new("InputObject")
 				value.UserInputType, value.UserInputState = kind, state
 				local point = at or V2.zero
@@ -109,8 +98,8 @@ return function(harness: Verify.Harness)
 				return pointerService.pointerOf(w.ctx)
 			end)
 			local E = w.engine.types.Enum
-			local root: any = assert(w.storage:FindFirstChild("FacetInput"))
-			local found: any = assert(root:FindFirstChild("FacetPointer"))
+			local root = w.storage:FindFirstChild("FacetInput")
+			local found = root:FindFirstChild("FacetPointer")
 			expect(found.ClassName):toBe("InputContext")
 			expect(found.Priority):toBe(pointerService.INPUT_OBSERVER_PRIORITY)
 			expect(pointerService.INPUT_OBSERVER_PRIORITY):toBe(1000000)
@@ -166,7 +155,7 @@ return function(harness: Verify.Harness)
 				return pointerService.pointerOf(w.ctx)
 			end)
 			local log: { string } = {}
-			local seen: { any } = {}
+			local seen: { pointerService.Contact } = {}
 			pointer.pressed(function(contact)
 				table.insert(log, `pressed {contact.button} {contact.state} {contact.origin.X},{contact.origin.Y}`)
 				table.insert(seen, contact)
@@ -233,6 +222,18 @@ return function(harness: Verify.Harness)
 			expect(pointer.mouse:peek()):toBeNil()
 			expect(pointer.touch:peek()):toBeNil()
 			expect(pointer.held("Primary")):toBeNil()
+			w.stop()
+		end)
+
+		harness:case("pointer-plugin-host-is-inert", function()
+			local w = world({ inputParent = "DockWidgetPluginGui" })
+			local pointer = w.run(function()
+				return pointerService.pointerOf(w.ctx)
+			end)
+			local window = w.ctx.config.inputParent
+			expect(window and window:FindFirstChild("FacetPointer")):toBeNil()
+			expect(w.storage:FindFirstChild("FacetInput")):toBeNil()
+			expect(pointer.mouse:peek()):toBeNil()
 			w.stop()
 		end)
 
@@ -544,11 +545,9 @@ return function(harness: Verify.Harness)
 		harness:case("outside-wheel-and-one-connection-set", function()
 			local w = world()
 			local E = w.engine.types.Enum
-			local other = context(
-				Compose,
-				Roblox.createRuntime(w.engine),
-				{ types = w.engine.types, services = { UserInputService = w.input } } :: SharedTypes.Config
-			)
+			local otherConfig: SharedTypes.Config =
+				{ types = w.engine.types, services = { UserInputService = w.input } }
+			local other = context(Compose, Roblox.createRuntime(w.engine), otherConfig)
 			local base = w.engine.census().connections
 			local wheels = 0
 			local stopWheel = outsidePress.wheel(w.ctx, function()
