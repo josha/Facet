@@ -44,20 +44,21 @@ return function(ctx: Types.Context, label: Instance, listener: Listener, onStop:
 		entry = created
 		entries[label] = created
 	else
-		if entry.first == listener or entry.second == listener then
-		elseif entry.first == nil then
-			entry.first = listener
-		elseif entry.second == nil then
-			entry.second = listener
-		else
-			local extra = entry.extra
-			if extra == nil then
-				extra = { listener }
-				entry.extra = extra
-			elseif table.find(extra, listener) == nil then
-				local copy = table.clone(extra)
-				table.insert(copy, listener)
-				entry.extra = copy
+		if entry.first ~= listener and entry.second ~= listener then
+			if entry.first == nil then
+				entry.first = listener
+			elseif entry.second == nil then
+				entry.second = listener
+			else
+				local extra = entry.extra
+				if extra == nil then
+					extra = { listener }
+					entry.extra = extra
+				elseif table.find(extra, listener) == nil then
+					local copy = table.clone(extra)
+					table.insert(copy, listener)
+					entry.extra = copy
+				end
 			end
 		end
 	end
