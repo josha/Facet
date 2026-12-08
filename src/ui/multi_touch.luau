@@ -37,11 +37,12 @@ local function watchOf(ctx: Types.Context): (UserInputService?, Watch?)
 	end
 	local watch = watches[input]
 	if watch == nil then
+		local fingers: { [InputObject]: boolean } = setmetatable({}, { __mode = "k" })
 		local created: Watch = {
 			contacts = {},
 			pans = {},
 			pinches = {},
-			fingers = setmetatable({}, { __mode = "k" }) :: any,
+			fingers = fingers,
 			free = ctx.Compose.cell(true),
 			groups = {},
 		}

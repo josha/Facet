@@ -166,7 +166,7 @@ local function watch(input: InputObject)
 	if watched[input] then
 		return
 	end
-	local reference = setmetatable({ input }, { __mode = "v" }) :: { InputObject }
+	local reference: { InputObject } = setmetatable({ input }, { __mode = "v" })
 	watched[input] = input:GetPropertyChangedSignal("UserInputState"):Connect(function()
 		local current = reference[1]
 		if current then

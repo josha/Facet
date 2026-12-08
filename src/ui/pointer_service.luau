@@ -22,6 +22,7 @@ export type Pointer = {
 
 local INPUT_OBSERVER_PRIORITY = 1000000
 local FALLBACK_STEP = 1 / 60
+local BUTTONS: { Button } = { "Primary", "Secondary" }
 
 local resources: { [Types.Context]: ComposeTypes.AcquireSharedResource<Pointer> } = setmetatable({}, { __mode = "k" })
 
@@ -126,7 +127,7 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 			end
 			local at = toGui(value)
 			mouse:set(at)
-			for _, button in { "Primary", "Secondary" } :: { Button } do
+			for _, button in BUTTONS do
 				local contact = contacts[button]
 				if contact then
 					contact.position = at
