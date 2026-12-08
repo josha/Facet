@@ -83,9 +83,6 @@ player can see:
   still also resigns an engaged responder.
 - When a field with `selectOnFocus` gets focus from the keyboard or a gamepad
   before it has ever been clicked, the selection now lands one frame later.
-- Long-press help on an Active label or frame now comes from that object's
-  own `TouchLongPress`.  On other labels it still comes from the engine-wide
-  long-press, also inside a scrolling list.
 
 An empty region no longer keeps its corner from the full row.  When the top
 zone stacks under its corners, a corner zone gets the row's width only once its

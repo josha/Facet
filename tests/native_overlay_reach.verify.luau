@@ -151,21 +151,18 @@ return function(verifyHarness: Verify.Harness)
 			}
 		)
 
-		verifyHarness:case("an Active label takes its own long-press and leaves the engine-wide one alone", {
-			id = "native_overlay_reach::full-value disclosure of truncated text::an Active label takes its own long-press and leaves the engine-wide one alone",
+		verifyHarness:case("an Active label is served by the engine-wide long-press and ignores its own", {
+			id = "native_overlay_reach::full-value disclosure of truncated text::an Active label is served by the engine-wide long-press and ignores its own",
 			run = function()
 				local w = label({ text = LONG, truncate = "end", disclose = true })
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
 				local name = w.find("Name")
 				w.engine.environment.poke(name, "TextFits", false)
-				w.engine.environment.fakeOn(VerifyRoblox.assertInstance(w.gui), "GetInsetArea", function()
-					return w.engine.types.Rect.new(0, 0, 800, 600)
-				end)
 				name.Active = true
+				longPress(w, name)
+				Verify.expect((w.find("Disclosure"))):toBeNil()
 				w.input.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.Begin, false)
 				w.advance(0.05)
-				Verify.expect((w.find("Disclosure"))):toBeNil()
-				longPress(w, name)
 				Verify.expect(w.find("HelpText").Text):toBe(LONG)
 				tap(w)
 				Verify.expect((w.find("Disclosure"))):toBeNil()
@@ -174,9 +171,9 @@ return function(verifyHarness: Verify.Harness)
 		})
 
 		verifyHarness:case(
-			"an Active label's own long-press point is moved into the engine-wide space, a button's is not",
+			"an Active label's help sits where a label that is not Active puts it, on a notched device too; a button's is unchanged",
 			{
-				id = "native_overlay_reach::full-value disclosure of truncated text::an Active label's own long-press point is moved into the engine-wide space, a button's is not",
+				id = "native_overlay_reach::full-value disclosure of truncated text::an Active label's help sits where a label that is not Active puts it, on a notched device too; a button's is unchanged",
 				run = function()
 					local function corner(panel: GuiObject): string
 						return `{panel.Position.X.Offset - panel.AnchorPoint.X * panel.AbsoluteSize.X},{panel.Position.Y.Offset - panel.AnchorPoint.Y * panel.AbsoluteSize.Y}`
@@ -195,7 +192,7 @@ return function(verifyHarness: Verify.Harness)
 							return Vector2.new(0, 58), Vector2.zero
 						end)
 						w.engine.environment.fakeOn(VerifyRoblox.assertInstance(w.gui), "GetInsetArea", function()
-							return w.engine.types.Rect.new(0, -58, 800, 542)
+							return w.engine.types.Rect.new(-47, -58, 753, 542)
 						end)
 						w.screen.IgnoreGuiInset = ignore
 						local name = w.find("Name")
@@ -206,11 +203,14 @@ return function(verifyHarness: Verify.Harness)
 						end
 						local finger = Vector2.new(320, 220) - (if ignore then Vector2.new(0, 58) else Vector2.zero)
 						local own = finger + Vector2.new(0, 58)
-						if kind == "engine-wide" then
-							w.input.TouchLongPress:Fire({ finger }, w.Enum.UserInputState.Begin, false)
-						else
-							name.Active = true
+						if kind == "button" then
 							name.TouchLongPress:Fire({ own }, w.Enum.UserInputState.Begin)
+						else
+							if kind == "active" then
+								name.Active = true
+								name.TouchLongPress:Fire({ own }, w.Enum.UserInputState.Begin)
+							end
+							w.input.TouchLongPress:Fire({ finger }, w.Enum.UserInputState.Begin, false)
 						end
 						w.advance(0.05)
 						local panel = assert(w.find("Disclosure") or w.find("Help"))

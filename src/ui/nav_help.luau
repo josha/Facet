@@ -138,36 +138,18 @@ return function(
 				help.hold(anchor, true)
 			end
 		end
-		local button = anchor:IsA("GuiButton")
-		local function layerOffset(layer: ScreenGui): Vector2
-			return if layer.IgnoreGuiInset and gui then gui:GetGuiInset() else V2.zero
-		end
-		runtime.connect(anchor, "TouchLongPress", function(points: { Vector2 }, phase: Enum.UserInputState)
-			if button then
+		if anchor:IsA("GuiButton") then
+			runtime.connect(anchor, "TouchLongPress", function(points: { Vector2 }, phase: Enum.UserInputState)
 				press(points, phase)
-			elseif anchor.Active then
-				local point: Vector2? = points[1]
-				local layer = anchor:FindFirstAncestorWhichIsA("ScreenGui")
-				local service = gui
-				if point == nil or layer == nil or service == nil then
-					press(points, phase)
-					return
-				end
-				local engineWide = point + service:GetInsetArea(E.ScreenInsets.None).Min
-				press({ engineWide + layerOffset(layer) }, phase)
-			end
-		end)
-		if not button then
+			end)
+		else
 			Compose.cleanup(multiTouch.longPress(ctx, function(points: { Vector2 }, phase: Enum.UserInputState)
 				local point: Vector2? = points[1]
-				if anchor.Active then
-					return
-				end
 				local layer = anchor:FindFirstAncestorWhichIsA("ScreenGui")
 				if point == nil or layer == nil or not kit.displayed(anchor) then
 					return
 				end
-				local offset = layerOffset(layer)
+				local offset = if layer.IgnoreGuiInset and gui then gui:GetGuiInset() else V2.zero
 				local at, size = anchor.AbsolutePosition - offset, anchor.AbsoluteSize
 				if point.X >= at.X and point.X <= at.X + size.X and point.Y >= at.Y and point.Y <= at.Y + size.Y then
 					press({ point + offset }, phase)
