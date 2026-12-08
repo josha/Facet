@@ -31,7 +31,7 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 	local input, gui = ctx.config.userInputService, ctx.config.guiService
 	local arbiter = gestureOf(ctx)
 	local pointer = pointerService.pointerOf(ctx)
-	type Press = { key: unknown, input: InputObject?, contact: pointerService.Contact?, touch: boolean }
+	type Press = { key: unknown, object: InputObject?, contact: pointerService.Contact?, touch: boolean }
 	local press: Press? = nil
 	local detected = false
 	local heldMouse: InputObject? = nil
@@ -80,17 +80,17 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 	end
 	local function at(value: Press): Vector2
 		local contact = value.contact
-		return if contact then contact.origin else positionOf(assert(value.input))
+		return if contact then contact.origin else positionOf(assert(value.object))
 	end
 	local function fromInput(value: InputObject): Press
-		return { key = value, input = value, touch = value.UserInputType == E.UserInputType.Touch }
+		return { key = value, object = value, touch = value.UserInputType == E.UserInputType.Touch }
 	end
 	local function cancelled(value: Press): boolean
 		local contact = value.contact
 		if contact then
 			return contact.state == "Cancel"
 		end
-		return assert(value.input).UserInputState == E.UserInputState.Cancel
+		return assert(value.object).UserInputState == E.UserInputState.Cancel
 	end
 	local function begin(mode: "pointer" | "armed", value: Press?)
 		if service.state:peek() or not enabled(nil) then
@@ -99,7 +99,7 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 		if value and value.contact then
 			service.begin(source, owned, mode, nil, false, nil, at(value))
 		else
-			service.begin(source, owned, mode, if value then value.input else nil, false)
+			service.begin(source, owned, mode, if value then value.object else nil, false)
 		end
 	end
 	local function pointerHit(position: Vector2): boolean
@@ -261,14 +261,14 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 	if area then
 		local moved = Compose.bindOwner(function(value: InputObject, position: Vector2)
 			local current = press
-			if value.UserInputType == E.UserInputType.Touch and current and current.input == value then
+			if value.UserInputType == E.UserInputType.Touch and current and current.object == value then
 				changed(current, position)
 			end
 		end)
 		local finished = Compose.bindOwner(function(value: InputObject, cancel: boolean, position: Vector2)
 			hits[value] = nil
 			local current = press
-			if current and current.input == value then
+			if current and current.object == value then
 				ended(current, position, cancel)
 			end
 		end)
@@ -361,7 +361,7 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 			heldMouse = nil
 		end
 		local current = press
-		if current and current.input == value then
+		if current and current.object == value then
 			ended(current, positionOf(value), value.UserInputState == E.UserInputState.Cancel)
 		end
 	end))
@@ -371,7 +371,7 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 			return
 		elseif phase == "Begin" then
 			began(fromInput(value), processed)
-		elseif current and current.input == value then
+		elseif current and current.object == value then
 			if phase == "Change" then
 				changed(current, positionOf(value))
 			else
