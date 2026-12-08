@@ -88,6 +88,12 @@ player can see:
 - When a field with `selectOnFocus` gets focus from the keyboard or a gamepad
   before it has ever been clicked, the selection now lands one frame later.
 
+A RadialMenu's hover and hold label is drawn on its plate again.  The name of
+an icon-only item showed as an empty tooltip plate: the plate was a child of the
+panel at ZIndex 105 and the name a child of the list header, whose own ZIndex is
+1, so under sibling ordering the plate covered the name.  The plate is now in
+the list header with the name, beneath it.
+
 An empty region no longer keeps its corner from the full row.  When the top
 zone stacks under its corners, a corner zone gets the row's width only once its
 regions are at their last form; a region whose content measured zero counted as

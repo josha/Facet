@@ -159,8 +159,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Navigat
 								paintSectors<<V>>(ctx, UI, surfaces, lists, menu, arrangement, layoutUnit, phase)
 							local hub =
 								buildCenter<<V>>(ctx, UI, surfaces, menu, arrangement, paint, root, layoutUnit, phase)
-							surfaces.attach(paint.listHeader, { hub.centerHit, hub.centerNode, hub.preview })
-							surfaces.attach(paint.panel, { hub.previewPlate })
+							surfaces.attach(
+								paint.listHeader,
+								{ hub.centerHit, hub.centerNode, hub.previewPlate, hub.preview }
+							)
 							return arrangement, paint, hub
 						end
 					)
