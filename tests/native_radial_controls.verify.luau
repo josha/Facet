@@ -48,7 +48,8 @@ return function(verifyHarness: Verify.Harness)
 		nativeOptions: engines.Options?,
 		measuresText: boolean?,
 		pointer: boolean?,
-		plugin: boolean?
+		plugin: boolean?,
+		bare: boolean?
 	): World
 		local engine, bridge = engines.new(nativeOptions)
 		local now = 0
@@ -85,7 +86,7 @@ return function(verifyHarness: Verify.Harness)
 			types = engine.types,
 			services = {
 				GuiService = gui,
-				UserInputService = input,
+				UserInputService = if bare then nil else input,
 				TextService = if measuresText then engine.new("TextService") else nil,
 			},
 			motionLevel = if not animated then "none" else "normal",
@@ -2567,47 +2568,59 @@ return function(verifyHarness: Verify.Harness)
 				world.stop()
 			end,
 		})
-		it("in a plugin host the panel's own mouse events aim and release, as without an input service", {
-			id = "native_radial_controls::RadialMenu centre and corner controls (restored from 0.11)::in a plugin host the panel's own mouse events aim and release, as without an input service",
+		it("where FacetPointer is inert the input service, or without one the panel, aims and releases", {
+			id = "native_radial_controls::RadialMenu centre and corner controls (restored from 0.11)::where FacetPointer is inert the input service, or without one the panel, aims and releases",
 			run = function()
-				local picks = {}
-				local function item(slot: Radial.CompassSlot): Radial.RadialItem<string>
-					return action({
-						id = slot,
-						slot = slot,
-						label = slot,
-						icon = "flag",
-						labelStyle = "icon",
-						onSelect = function()
-							table.insert(picks, slot)
-						end,
-					})
+				for _, host in { "plugin", "bare" } do
+					local picks = {}
+					local function item(slot: Radial.CompassSlot): Radial.RadialItem<string>
+						return action({
+							id = slot,
+							slot = slot,
+							label = slot,
+							icon = "flag",
+							labelStyle = "icon",
+							onSelect = function()
+								table.insert(picks, slot)
+							end,
+						})
+					end
+					local spec: RadialProps.RadialMenuSpec<string> = {
+						distribution = "compass",
+						completion = "stay",
+						items = { item("N"), item("E") },
+					}
+					local world = setup(spec, nil, nil, nil, nil, nil, host == "plugin", host == "bare")
+					local E, V3 = world.engine.types.Enum, world.engine.types.Vector3
+					local panel, north, east = world.find("RadialPanel"), world.find("N"), world.find("E")
+					local n = V3.new(north.Position.X.Offset, north.Position.Y.Offset, 0)
+					local e = V3.new(east.Position.X.Offset, east.Position.Y.Offset, 0)
+					local press = pointerInput.object(
+						world.engine,
+						{ UserInputType = E.UserInputType.MouseButton1, Position = n }
+					)
+					panel.InputBegan:Fire(press)
+					local movement = pointerInput.object(
+						world.engine,
+						{ UserInputType = E.UserInputType.MouseMovement, Position = e }
+					)
+					if host == "plugin" then
+						world.input.InputChanged:Fire(movement, false)
+					else
+						panel.InputChanged:Fire(movement)
+					end
+					expect(`{host} {east:HasTag("facet-radial-candidate")} {north:HasTag("facet-radial-candidate")}`):toBe(
+						`{host} true false`
+					)
+					press.Position = e
+					if host == "bare" then
+						panel.InputEnded:Fire(press)
+						expect(`{host} {table.concat(picks, ",")}`):toBe(`{host} E`)
+					end
+					press.UserInputState = E.UserInputState.End
+					expect(`{host} {table.concat(picks, ",")}`):toBe(`{host} E`)
+					world.stop()
 				end
-				local spec: RadialProps.RadialMenuSpec<string> = {
-					distribution = "compass",
-					completion = "stay",
-					items = { item("N"), item("E") },
-				}
-				local world = setup(spec, nil, nil, nil, nil, nil, true)
-				local E, V3 = world.engine.types.Enum, world.engine.types.Vector3
-				local panel, north, east = world.find("RadialPanel"), world.find("N"), world.find("E")
-				local n = V3.new(north.Position.X.Offset, north.Position.Y.Offset, 0)
-				local e = V3.new(east.Position.X.Offset, east.Position.Y.Offset, 0)
-				local press =
-					pointerInput.object(world.engine, { UserInputType = E.UserInputType.MouseButton1, Position = n })
-				panel.InputBegan:Fire(press)
-				panel.InputChanged:Fire(
-					pointerInput.object(world.engine, { UserInputType = E.UserInputType.MouseMovement, Position = e })
-				)
-				expect(`{east:HasTag("facet-radial-candidate")} {north:HasTag("facet-radial-candidate")}`):toBe(
-					"true false"
-				)
-				press.Position = e
-				panel.InputEnded:Fire(press)
-				expect((table.concat(picks, ","))):toBe("E")
-				press.UserInputState = E.UserInputState.End
-				expect((table.concat(picks, ","))):toBe("E")
-				world.stop()
 			end,
 		})
 

@@ -353,6 +353,47 @@ return function(harness: Verify.Harness)
 			w.stop()
 		end)
 
+		harness:case("follow-mouse-in-an-inert-host-moves-on-the-input-service-only-there", function()
+			for _, host in { "plugin", "live" } do
+				local w = world(if host == "plugin" then { inputParent = "DockWidgetPluginGui" } else nil)
+				local E, V2, V3 = w.engine.types.Enum, w.engine.types.Vector2, w.engine.types.Vector3
+				local press = w.event(E.UserInputType.MouseButton1, E.UserInputState.Begin, V2.new(5, 5))
+				local log: { string } = {}
+				local changed = engineLib.connections(w.input.InputChanged)
+				local stop = pointerFollow.follow(w.ctx, press, {
+					moved = function(at: Vector2)
+						table.insert(log, `moved {at.X},{at.Y}`)
+					end,
+					ended = function(cancelled: boolean, at: Vector2)
+						table.insert(log, `ended {cancelled} {at.X},{at.Y}`)
+					end,
+				})
+				local listening = engineLib.connections(w.input.InputChanged) - changed
+				w.input.InputChanged:Fire(
+					w.event(E.UserInputType.MouseMovement, E.UserInputState.Change, V2.new(40, 50)),
+					false
+				)
+				w.input.InputChanged:Fire(
+					w.event(E.UserInputType.MouseWheel, E.UserInputState.Change, V2.new(41, 50)),
+					false
+				)
+				press.Position = V3.new(40, 50, 0)
+				press.UserInputState = E.UserInputState.End
+				w.input.InputChanged:Fire(
+					w.event(E.UserInputType.MouseMovement, E.UserInputState.Change, V2.new(90, 90)),
+					false
+				)
+				if host == "plugin" then
+					expect(`{host} {listening} {table.concat(log, "|")}`):toBe(`{host} 1 moved 40,50|ended false 40,50`)
+				else
+					expect(`{host} {listening} {table.concat(log, "|")}`):toBe(`{host} 0 ended false 40,50`)
+				end
+				expect(engineLib.connections(w.input.InputChanged)):toBe(changed)
+				stop()
+				w.stop()
+			end
+		end)
+
 		harness:case("follow-stop-silences", function()
 			local w = world()
 			local E, V3 = w.engine.types.Enum, w.engine.types.Vector3

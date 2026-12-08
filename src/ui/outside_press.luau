@@ -8,6 +8,7 @@ type Watch = {
 	observers: { Observer },
 	starts: { (event: InputObject) -> () },
 	wheels: { () -> () },
+	movers: { (Vector2) -> () },
 	holders: number,
 	buttons: { [string]: boolean },
 	held: ComposeTypes.Value<boolean>,
@@ -27,6 +28,7 @@ local function watchOf(ctx: Types.Context): (UserInputService?, Watch?)
 			observers = {},
 			starts = {},
 			wheels = {},
+			movers = {},
 			holders = 0,
 			buttons = {},
 			held = ctx.Compose.cell(false),
@@ -40,7 +42,11 @@ end
 
 local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch)
 	local E = ctx.types.Enum
-	local wanted = #watch.observers > 0 or #watch.starts > 0 or #watch.wheels > 0 or watch.holders > 0
+	local wanted = #watch.observers > 0
+		or #watch.starts > 0
+		or #watch.wheels > 0
+		or #watch.movers > 0
+		or watch.holders > 0
 	if not wanted then
 		for _, connection in watch.connections do
 			connection:Disconnect()
@@ -108,6 +114,13 @@ local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch
 						listener()
 					end
 				end
+			elseif event.UserInputType == E.UserInputType.MouseMovement and #watch.movers > 0 then
+				local at = ctx.types.Vector2.new(event.Position.X, event.Position.Y)
+				for _, listener in table.clone(watch.movers) do
+					if table.find(watch.movers, listener) then
+						listener(at)
+					end
+				end
 			end
 		end)
 	)
@@ -153,6 +166,12 @@ local function wheel(ctx: Types.Context, listener: () -> ()): () -> ()
 	end, listener)
 end
 
+local function movement(ctx: Types.Context, listener: (Vector2) -> ()): () -> ()
+	return add(ctx, function(watch: Watch): { (Vector2) -> () }
+		return watch.movers
+	end, listener)
+end
+
 local function held(ctx: Types.Context): ComposeTypes.ReadOnlyValue<boolean>
 	local input, watch = watchOf(ctx)
 	if input == nil or watch == nil then
@@ -167,4 +186,4 @@ local function held(ctx: Types.Context): ComposeTypes.ReadOnlyValue<boolean>
 	return watch.held
 end
 
-return table.freeze({ observe = observe, began = began, held = held, wheel = wheel })
+return table.freeze({ observe = observe, began = began, held = held, wheel = wheel, movement = movement })

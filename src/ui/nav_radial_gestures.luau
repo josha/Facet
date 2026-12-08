@@ -225,12 +225,13 @@ return function<V>(
 			stop()
 		end
 	end
-	local pointer = pointerService.pointerOf(ctx)
+	pointerService.pointerOf(ctx)
+	local bare = ctx.config.userInputService == nil
 	runtime.connect(panel, "InputChanged", function(input: InputObject)
 		local capture = session.capture
 		if
 			capture == nil
-			or pointer.live:peek()
+			or not bare
 			or capture.UserInputType ~= E.UserInputType.MouseButton1
 			or input.UserInputType ~= E.UserInputType.MouseMovement
 		then
@@ -240,7 +241,7 @@ return function<V>(
 	end)
 	runtime.connect(panel, "InputEnded", function(input: InputObject)
 		local capture = session.capture
-		if capture == nil or pointer.live:peek() then
+		if capture == nil or not bare then
 			return
 		end
 		if
