@@ -4,6 +4,10 @@ local Env = require("./environment_types")
 local Drag = require("./drag_types")
 local gestureOf = require("./gesture_service")
 local activation = require("./activation")
+local multiTouch = require("./multi_touch")
+local outsidePress = require("./outside_press")
+local pointerFollow = require("./pointer_follow")
+local pointerService = require("./pointer_service")
 
 return function(ctx: Types.Context, source: BasePart | Model, spec: Env.DraggableSpec, service: Drag.Service)
 	local options = assert(spec.world, "Facet world draggable needs world.plane")
@@ -23,11 +27,18 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 			anchored(part)
 		end
 	end
-	local Compose, E = ctx.Compose, ctx.types.Enum
+	local Compose, E, V2 = ctx.Compose, ctx.types.Enum, ctx.types.Vector2
 	local input, gui = ctx.config.userInputService, ctx.config.guiService
 	local arbiter = gestureOf(ctx)
-	local pressed: InputObject? = nil
+	local pointer = pointerService.pointerOf(ctx)
+	type Press = { key: unknown, input: InputObject?, contact: pointerService.Contact?, touch: boolean }
+	local press: Press? = nil
 	local detected = false
+	local heldMouse: InputObject? = nil
+	local hits: { [InputObject]: () -> () } = {}
+	local function release()
+		press = nil
+	end
 	local function held(): boolean
 		local session = service.state:peek()
 		return session ~= nil and session.source == source
@@ -58,26 +69,43 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 	end
 	owned.onEnd = function(accepted, reason)
 		arbiter.cancelOwner(source)
-		pressed = nil
+		release()
 		if spec.onEnd then
 			spec.onEnd(accepted, reason)
 		end
 	end
 	service.own(source)
-	local function begin(mode: "pointer" | "armed", pointer: InputObject?)
+	local function positionOf(value: InputObject): Vector2
+		return V2.new(value.Position.X, value.Position.Y)
+	end
+	local function at(value: Press): Vector2
+		local contact = value.contact
+		return if contact then contact.origin else positionOf(assert(value.input))
+	end
+	local function fromInput(value: InputObject): Press
+		return { key = value, input = value, touch = value.UserInputType == E.UserInputType.Touch }
+	end
+	local function cancelled(value: Press): boolean
+		local contact = value.contact
+		if contact then
+			return contact.state == "Cancel"
+		end
+		return assert(value.input).UserInputState == E.UserInputState.Cancel
+	end
+	local function begin(mode: "pointer" | "armed", value: Press?)
 		if service.state:peek() or not enabled(nil) then
 			return
 		end
-		service.begin(source, owned, mode, pointer, false)
+		if value and value.contact then
+			service.begin(source, owned, mode, nil, false, nil, at(value))
+		else
+			service.begin(source, owned, mode, if value then value.input else nil, false)
+		end
 	end
-	local function at(pointer: InputObject): Vector2
-		return ctx.types.Vector2.new(pointer.Position.X, pointer.Position.Y)
-	end
-	local function pointerHit(pointer: InputObject): boolean
+	local function pointerHit(position: Vector2): boolean
 		local players = ctx.config.services.Players
 		local player = players and players.LocalPlayer
 		local playerGui = player and player:FindFirstChildWhichIsA("PlayerGui")
-		local position = at(pointer)
 		if playerGui then
 			for _, node in playerGui:GetGuiObjectsAtPosition(position.X, position.Y) do
 				local transparency = node:GetStyled("BackgroundTransparency")
@@ -108,20 +136,79 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 		local player = players and players.LocalPlayer
 		return player ~= nil and player.Character ~= nil
 	end
-	local function claim(pointer: InputObject): boolean
-		if not pointerHit(pointer) then
+	local function claim(value: Press): boolean
+		local position = at(value)
+		if not pointerHit(position) then
 			return false
 		end
-		local position = at(pointer)
 		if
-			not arbiter.begin(pointer, source, position, { pickup = "immediate" })
-			or not arbiter.claim(pointer, source, "drag")
+			not arbiter.begin(value.key, source, position, { pickup = "immediate" })
+			or not arbiter.claim(value.key, source, "drag")
 		then
 			return false
 		end
-		pressed = pointer
-		activation.consume(pointer)
+		press = value
+		activation.consume(value.key)
 		return true
+	end
+	local function began(value: Press, processed: boolean)
+		local session = service.state:peek()
+		local current = press
+		if
+			session
+			and session.source == source
+			and session.mode == "pointer"
+			and value.touch
+			and current ~= nil
+			and not current.touch
+		then
+			press = value
+			return
+		end
+		if (not processed or detected) and enabled(nil) and service.state:peek() == nil and pointerHit(at(value)) then
+			press = value
+			if (detected or not embodied()) and claim(value) then
+				begin("pointer", value)
+			end
+		end
+	end
+	local function changed(value: Press, position: Vector2)
+		if
+			options.hitArea
+			and not held()
+			and service.state:peek() == nil
+			and enabled(nil)
+			and arbiter.move(value.key, position) == "drag"
+		then
+			activation.consume(value.key)
+			begin("pointer", value)
+		end
+		if dragging() then
+			service.update(position)
+		end
+	end
+	local function ended(value: Press, position: Vector2, cancel: boolean)
+		if dragging() then
+			if cancel then
+				service.finish(false, "Cancelled")
+			else
+				if value.touch then
+					service.update(position)
+				end
+				service.commit(nil)
+			end
+		end
+		arbiter.cancelOwner(source)
+		release()
+		detected = false
+	end
+	local function hitMouse(): boolean
+		for value in hits do
+			if value.UserInputType == E.UserInputType.MouseButton1 then
+				return true
+			end
+		end
+		return false
 	end
 	local detector = ctx.Host.DragDetector {
 		Name = "FacetWorldDragDetector",
@@ -137,136 +224,165 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 				and (session == nil or (session.source == source and session.mode == "pointer" and not session.pending))
 		end,
 		DragStart = function()
-			if not input or service.state:peek() then
+			if service.state:peek() then
 				return
 			end
 			detected = true
-			if not pressed then
-				for _, pointer in input:GetMouseButtonsPressed() do
-					if pointer.UserInputType == E.UserInputType.MouseButton1 and claim(pointer) then
-						break
-					end
+			if not press then
+				local contact = pointer.held("Primary")
+				local mouse = heldMouse
+				if contact then
+					claim({ key = contact, contact = contact, touch = false })
+				elseif mouse and mouse.UserInputState == E.UserInputState.Begin then
+					claim(fromInput(mouse))
 				end
 			end
-			if pressed and claim(pressed) then
-				begin("pointer", pressed)
+			local current = press
+			if current and claim(current) then
+				begin("pointer", current)
 			end
 		end,
 		DragEnd = function()
 			detected = false
 			if held() then
-				if pressed and pressed.UserInputState == E.UserInputState.Cancel then
+				local current = press
+				if current and cancelled(current) then
 					service.finish(false, "Cancelled")
 				else
 					service.commit(nil)
 				end
 			end
 			arbiter.cancelOwner(source)
-			pressed = nil
+			release()
 		end,
 	}
 	detector.Parent = source
 	local area = options.hitArea
-	local candidate: InputObject? = nil
 	if area then
-		ctx.runtime.connect(area, "InputBegan", function(pointer: InputObject)
-			if
-				pointer.UserInputType == E.UserInputType.MouseButton1
-				or pointer.UserInputType == E.UserInputType.Touch
-			then
-				candidate = pointer
+		local moved = Compose.bindOwner(function(value: InputObject, position: Vector2)
+			local current = press
+			if value.UserInputType == E.UserInputType.Touch and current and current.input == value then
+				changed(current, position)
 			end
 		end)
-	end
-	if input then
-		ctx.runtime.connect(input, "InputBegan", function(pointer: InputObject, processed: boolean)
-			if candidate ~= nil and pointer == candidate then
-				candidate = nil
+		local finished = Compose.bindOwner(function(value: InputObject, cancel: boolean, position: Vector2)
+			hits[value] = nil
+			local current = press
+			if current and current.input == value then
+				ended(current, position, cancel)
+			end
+		end)
+		ctx.runtime.connect(
+			area,
+			"InputBegan",
+			Compose.bindOwner(function(value: InputObject)
+				if
+					value.UserInputType ~= E.UserInputType.MouseButton1
+					and value.UserInputType ~= E.UserInputType.Touch
+				then
+					return
+				end
+				local previous = hits[value]
+				if previous then
+					previous()
+				end
+				hits[value] = function() end
 				if
 					service.state:peek() == nil
 					and enabled(nil)
-					and arbiter.begin(pointer, source, at(pointer), { pickup = "immediate" })
+					and arbiter.begin(value, source, positionOf(value), { pickup = "immediate" })
 				then
-					pressed = pointer
+					press = fromInput(value)
 				end
-				return
-			end
-			local session = service.state:peek()
-			if
-				session
-				and session.source == source
-				and session.mode == "pointer"
-				and pointer.UserInputType == E.UserInputType.Touch
-				and pressed ~= nil
-				and pressed.UserInputType ~= E.UserInputType.Touch
-			then
-				pressed = pointer
-				return
-			end
-			if
-				(not processed or detected)
-				and enabled(nil)
-				and service.state:peek() == nil
-				and (pointer.UserInputType == E.UserInputType.MouseButton1 or pointer.UserInputType == E.UserInputType.Touch)
-				and pointerHit(pointer)
-			then
-				pressed = pointer
-				if (detected or not embodied()) and claim(pointer) then
-					begin("pointer", pointer)
+				local stop = pointerFollow.follow(ctx, value, {
+					moved = function(position: Vector2)
+						moved(value, position)
+					end,
+					ended = function(cancel: boolean, position: Vector2)
+						finished(value, cancel, position)
+					end,
+				})
+				if hits[value] then
+					hits[value] = stop
 				end
+			end)
+		)
+		Compose.cleanup(function()
+			local stops = hits
+			hits = {}
+			for _, stop in stops do
+				stop()
 			end
 		end)
-		ctx.runtime.connect(input, "InputChanged", function(pointer: InputObject)
-			if
-				not pressed
-				or (
-					pointer ~= pressed
-					and not (
-						pressed.UserInputType == E.UserInputType.MouseButton1
-						and pointer.UserInputType == E.UserInputType.MouseMovement
-					)
-				)
-			then
-				return
+	end
+	Compose.cleanup(pointer.pressed(function(contact: pointerService.Contact)
+		if contact.button == "Primary" and not hitMouse() then
+			began({ key = contact, contact = contact, touch = false }, false)
+		end
+	end))
+	Compose.cleanup(pointer.released(function(contact: pointerService.Contact)
+		local current = press
+		if current and current.key == contact then
+			ended(current, contact.position, contact.state == "Cancel")
+		end
+	end))
+	local function hovered(position: Vector2)
+		local current = press
+		if current and not current.touch then
+			changed(current, position)
+		end
+	end
+	local lastMouse = pointer.mouse:peek()
+	Compose.watch(function(use)
+		local position = use(pointer.mouse)
+		if position and position ~= lastMouse then
+			lastMouse = position
+			hovered(position)
+		end
+	end)
+	Compose.watch(function(use)
+		if use(pointer.live) then
+			return
+		end
+		Compose.cleanup(outsidePress.movement(ctx, hovered))
+	end)
+	Compose.cleanup(outsidePress.observe(ctx, function(value: InputObject, processed: boolean, phase)
+		if value.UserInputType ~= E.UserInputType.MouseButton1 or hits[value] then
+			return
+		end
+		if phase == "Begin" then
+			if processed or not pointer.live:peek() then
+				heldMouse = value
+				began(fromInput(value), processed)
 			end
-			if
-				area
-				and not held()
-				and service.state:peek() == nil
-				and enabled(nil)
-				and arbiter.move(pressed, at(pointer)) == "drag"
-			then
-				activation.consume(pressed)
-				begin("pointer", pressed)
+			return
+		end
+		if heldMouse == value then
+			heldMouse = nil
+		end
+		local current = press
+		if current and current.input == value then
+			ended(current, positionOf(value), value.UserInputState == E.UserInputState.Cancel)
+		end
+	end))
+	Compose.cleanup(multiTouch.contacts(ctx, function(value: InputObject, processed: boolean, phase)
+		local current = press
+		if hits[value] then
+			return
+		elseif phase == "Begin" then
+			began(fromInput(value), processed)
+		elseif current and current.input == value then
+			if phase == "Change" then
+				changed(current, positionOf(value))
+			else
+				ended(current, positionOf(value), value.UserInputState == E.UserInputState.Cancel)
 			end
-			if dragging() then
-				service.update(at(pointer))
-			end
-		end)
-		ctx.runtime.connect(input, "InputEnded", function(pointer: InputObject)
-			if pointer == candidate then
-				candidate = nil
-			end
-			if pointer ~= pressed then
-				return
-			end
-			if dragging() then
-				if pointer.UserInputState == E.UserInputState.Cancel then
-					service.finish(false, "Cancelled")
-				else
-					if pointer.UserInputType == E.UserInputType.Touch then
-						service.update(at(pointer))
-					end
-					service.commit(nil)
-				end
-			end
-			arbiter.cancelOwner(source)
-			pressed = nil
-			detected = false
-		end)
+		end
+	end))
+	if input then
 		ctx.runtime.connect(input, "WindowFocusReleased", function()
 			arbiter.cancelOwner(source)
-			pressed = nil
+			release()
 			detected = false
 			if held() then
 				service.finish(false, "Window lost focus")

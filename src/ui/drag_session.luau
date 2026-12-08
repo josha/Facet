@@ -903,7 +903,8 @@ return function(ctx: Types.Context): Drag.Service
 		mode: "pointer" | "armed",
 		press: InputObject?,
 		preview: (GuiObject | false)?,
-		pickup: { position: Vector2, source: GuiObject }?
+		pickup: { position: Vector2, source: GuiObject }?,
+		origin: Vector2?
 	)
 		if current then
 			return
@@ -931,6 +932,7 @@ return function(ctx: Types.Context): Drag.Service
 			position = if mode == "pointer" and pickup
 				then pickup.position
 				elseif mode == "pointer" and press then V2.new(press.Position.X, press.Position.Y)
+				elseif mode == "pointer" then origin
 				else nil,
 			source = source,
 			spec = spec,
