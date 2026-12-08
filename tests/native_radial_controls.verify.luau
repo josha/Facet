@@ -34,7 +34,6 @@ return function(verifyHarness: Verify.Harness)
 		input: any,
 		screen: any,
 		opened: Compose.Value<boolean>,
-		ending: number,
 		find: (string) -> any,
 		step: (number) -> (),
 		stop: () -> (),
@@ -96,7 +95,6 @@ return function(verifyHarness: Verify.Harness)
 		})
 		local opened = actual.isPresented or Compose.cell(true)
 		actual.isPresented = opened
-		local ending = engines.connections(input.InputEnded)
 		local stopInitialBounds = engine.environment.onCreate(function(node)
 			if node:IsA("ScreenGui") then
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", engine.types.Vector2.zero)
@@ -114,7 +112,6 @@ return function(verifyHarness: Verify.Harness)
 			input = input,
 			screen = screen,
 			opened = opened,
-			ending = ending,
 			find = function(name)
 				return screen:FindFirstChild(name, true)
 			end,
@@ -1445,12 +1442,17 @@ return function(verifyHarness: Verify.Harness)
 				})
 				local closed = engines.connections(world.input.InputEnded)
 				world.opened:set(true)
-				expect(engines.connections(world.input.InputEnded) > closed):toBe(true)
 				local north = world.find("N")
 				local touch = pointer(world, north.Position.X.Offset, north.Position.Y.Offset)
+				local function following(): number
+					return engines.connections(touch:GetPropertyChangedSignal("Position"))
+						+ engines.connections(touch:GetPropertyChangedSignal("UserInputState"))
+				end
 				world.find("RadialPanel").InputBegan:Fire(touch)
+				expect(following() > 0):toBe(true)
 				world.opened:set(false)
 				expect((world.find("RadialPanel"))):toBe(nil)
+				expect((following())):toBe(0)
 				touch.Position = world.engine.types.Vector3.new(north.Position.X.Offset + 4, north.Position.Y.Offset, 0)
 				lift(world, touch)
 				expect(count):toBe(0)
