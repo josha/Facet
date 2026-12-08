@@ -140,6 +140,15 @@ order among outside-press listeners on one press is now their subscription
 order; the callout stays on the fallback rather than an input action, because
 the engine's processed flag is the rule an input action cannot reproduce.
 
+The gate has an `input-routes` producer (PR B6).  It fails when code in `src`
+connects a `UserInputService` input event, polls its input state or binds a
+`ContextActionService` action outside the measured fallbacks
+(`reserved_keys`, `selection_keys`, `outside_press`, `multi_touch` and the
+`PreferredInput` filter), when a fallback uses a member more often than its
+row allows, and when a row allows more than the module uses.  The
+architecture guide's "Input routes" section lists each fallback with what was
+measured.
+
 An empty region no longer keeps its corner from the full row.  When the top
 zone stacks under its corners, a corner zone gets the row's width only once its
 regions are at their last form; a region whose content measured zero counted as

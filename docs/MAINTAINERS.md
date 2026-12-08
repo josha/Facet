@@ -178,6 +178,12 @@ and reference places. `theme-artifacts` builds and probes themes.
 plate samples. `perf` reports budgets and metrics; `perf-scenes` checks both
 production and theme scenes. `perf-place` keeps its Studio environment.
 
+`input-routes` keeps each `UserInputService` input route in `src` inside a
+measured fallback module, at an exact count (see
+[input routes](guide/architecture.md#input-routes)). The rule and its
+`FALLBACKS` list are in `tools/facet/checks/input_routes.luau`. Its planted
+cases and the case for the real tree run in `tests/tools/rules.verify.luau`.
+
 `studio-live` uses the committed [live source plan](../tools/studio/live/plan.json).
 The `plan` producer checks its source coverage. The [CI guide](../tools/studio/CI.md)
 defines complete native runs, hosted CI coverage and the final Verify job.
