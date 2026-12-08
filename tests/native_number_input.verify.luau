@@ -31,6 +31,25 @@ return function(verifyHarness: Verify.Harness)
 		return at
 	end
 
+	local function foundationEnded(): number
+		local engine = engineLib.new()
+		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
+		local gui, input = engine.new("GuiService"), engine.new("UserInputService")
+		engine.environment.poke(input, "PreferredInput", engine.types.Enum.PreferredInput.KeyboardAndMouse)
+		local UI = Facet.controls(runtime, {
+			types = engine.types,
+			services = { GuiService = gui, UserInputService = input },
+			guiService = gui,
+		})
+		local stop = runtime.mount(function()
+			return Facet.host(runtime).Frame({ UI.Button "Plain" { label = "Plain" } })
+		end, engine.new("ScreenGui"))
+		local count = engineLib.connections(input.InputEnded)
+		stop()
+		runtime:dispose()
+		return count
+	end
+
 	local function numberWorld(spec: any?): any
 		local o = spec or {}
 		local engine: any = engineLib.new()
@@ -512,12 +531,14 @@ return function(verifyHarness: Verify.Harness)
 				plain.stop()
 				local none = numberWorld()
 				local ending = engineLib.connections(none.input.InputEnded)
+				expect(ending):toBe(foundationEnded())
 				none.field.InputBegan:Fire({
 					UserInputType = none.E.UserInputType.MouseButton1,
 					Position = none.engine.types.Vector3.new(1, 1, 0),
 				})
 				expect((engineLib.connections(none.input.InputEnded))):toBe(ending)
 				none.stop()
+				expect((engineLib.connections(none.input.InputEnded))):toBe(0)
 			end,
 		})
 	end)

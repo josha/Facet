@@ -2336,18 +2336,21 @@ return function(verifyHarness: Verify.Harness)
 				local V3 = engine.types.Vector3
 				local press = pointerInput.object(engine, {
 					UserInputType = E.UserInputType.MouseButton1,
-					UserInputState = E.UserInputState.End,
+					UserInputState = E.UserInputState.Begin,
 					Position = V3.new(35, 0, 0),
 				})
 				row.MouseButton1Down:Fire(97, 20)
 				row.InputBegan:Fire(press)
 				press.Position = V3.new(35, 2, 0)
+				press.UserInputState = E.UserInputState.End
 				row.InputEnded:Fire(press)
 				expect(#reorders):toBe(0)
 				press.Position = V3.new(35, 0, 0)
+				press.UserInputState = E.UserInputState.Begin
 				row.MouseButton1Down:Fire(97, 20)
 				row.InputBegan:Fire(press)
 				press.Position = V3.new(35, 90, 0)
+				press.UserInputState = E.UserInputState.End
 				row.InputEnded:Fire(press)
 				expect(reorders):toEqual({ { keys = { 1 }, slot = 2 } })
 				press.Position = V3.new(35, 0, 0)
