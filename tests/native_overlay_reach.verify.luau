@@ -13,6 +13,7 @@ return function(verifyHarness: Verify.Harness)
 	local datatypes = require("./lib/native_engine").types
 	local UDim2, Vector2 = datatypes.UDim2, datatypes.Vector2
 
+	local BUTTON_PLACEMENT = "240,136 240,194"
 	local LONG = "Coastal circuit, reverse layout, lap fourteen"
 
 	local function place(node: any, environment: VerifyRoblox.Environment)
@@ -157,6 +158,9 @@ return function(verifyHarness: Verify.Harness)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
 				local name = w.find("Name")
 				w.engine.environment.poke(name, "TextFits", false)
+				w.engine.environment.fakeOn(VerifyRoblox.assertInstance(w.gui), "GetInsetArea", function()
+					return w.engine.types.Rect.new(0, 0, 800, 600)
+				end)
 				name.Active = true
 				w.input.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.Begin, false)
 				w.advance(0.05)
@@ -168,6 +172,61 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end,
 		})
+
+		verifyHarness:case(
+			"an Active label's own long-press point is moved into the engine-wide space, a button's is not",
+			{
+				id = "native_overlay_reach::full-value disclosure of truncated text::an Active label's own long-press point is moved into the engine-wide space, a button's is not",
+				run = function()
+					local function corner(panel: GuiObject): string
+						return `{panel.Position.X.Offset - panel.AnchorPoint.X * panel.AbsoluteSize.X},{panel.Position.Y.Offset - panel.AnchorPoint.Y * panel.AbsoluteSize.Y}`
+					end
+					local function placed(ignore: boolean, kind: string): string
+						local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+							if kind == "button" then
+								return Host.Frame { Name = "Screen", UI.Button "Name" { label = "", help = LONG } }
+							end
+							return Host.Frame {
+								Name = "Screen",
+								UI.Text "Name" { text = LONG, truncate = "end", disclose = true },
+							}
+						end, { motionLevel = "none" })
+						w.engine.environment.fakeOn(VerifyRoblox.assertInstance(w.gui), "GetGuiInset", function()
+							return Vector2.new(0, 58), Vector2.zero
+						end)
+						w.engine.environment.fakeOn(VerifyRoblox.assertInstance(w.gui), "GetInsetArea", function()
+							return w.engine.types.Rect.new(0, -58, 800, 542)
+						end)
+						w.screen.IgnoreGuiInset = ignore
+						local name = w.find("Name")
+						place(name, w.engine.environment)
+						w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
+						if kind ~= "button" then
+							w.engine.environment.poke(name, "TextFits", false)
+						end
+						local finger = Vector2.new(320, 220) - (if ignore then Vector2.new(0, 58) else Vector2.zero)
+						local own = finger + Vector2.new(0, 58)
+						if kind == "engine-wide" then
+							w.input.TouchLongPress:Fire({ finger }, w.Enum.UserInputState.Begin, false)
+						else
+							name.Active = true
+							name.TouchLongPress:Fire({ own }, w.Enum.UserInputState.Begin)
+						end
+						w.advance(0.05)
+						local panel = assert(w.find("Disclosure") or w.find("Help"))
+						w.size(panel, 160, 32)
+						local at = corner(panel)
+						w.stop()
+						return at
+					end
+					for _, ignore in { true, false } do
+						Verify.expect(`{ignore} {placed(ignore, "active")}`)
+							:toBe(`{ignore} {placed(ignore, "engine-wide")}`)
+					end
+					Verify.expect(`{placed(true, "button")} {placed(false, "button")}`):toBe(BUTTON_PLACEMENT)
+				end,
+			}
+		)
 
 		verifyHarness:case("a keyboard or gamepad selection on the row that holds the label discloses it", {
 			id = "native_overlay_reach::full-value disclosure of truncated text::a keyboard or gamepad selection on the row that holds the label discloses it",
