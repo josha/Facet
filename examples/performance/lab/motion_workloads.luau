@@ -311,8 +311,20 @@ function motion.create(ctx: Context, name: string, _dataset)
 				signal:Fire()
 			else
 				game:GetService("GuiService").SelectedObject = state.button
+				local context: Instance? = nil
+				local root = game:GetService("ReplicatedStorage"):FindFirstChild("FacetInput")
+				if root then
+					for _, node in root:GetChildren() do
+						if
+							node.Name == "FacetActivate"
+							and node:IsA("InputContext")
+							and (context == nil or node.Enabled)
+						then
+							context = node
+						end
+					end
+				end
 				local parent = state.button.Parent
-				local context
 				while parent and not context do
 					context = parent:FindFirstChild("FacetActivate")
 					parent = parent.Parent

@@ -157,6 +157,7 @@ export type Services = {
 	ContentProvider: ContentProvider?,
 	Workspace: Workspace?,
 	TweenService: TweenService?,
+	ReplicatedStorage: ReplicatedStorage?,
 }
 export type MotionLevel = "normal" | "limited" | "none"
 export type HapticKind = "selection" | "impact" | "success" | "warning" | "error"
@@ -340,6 +341,8 @@ export type Context = {
 	available: (Instance, Use?) -> boolean,
 	withinModal: (Instance, Use?) -> boolean,
 	navigationGamepads: () -> { Enum.UserInputType },
+	inputRoot: () -> (Instance?, Instance?),
+	contextParent: (Use?) -> (Instance?, Instance?),
 	reserveKeys: (ReservedKeyHandler) -> (),
 	action: (
 		Instance,

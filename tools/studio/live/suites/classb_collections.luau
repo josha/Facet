@@ -870,8 +870,8 @@ local function departureCase(t: any, entry: any, edge: string, scroll: boolean)
 	GuiService.SelectedObject = body
 	t.settle(2)
 	local inputAction = nil
-	for _, node in stage:FindFirstAncestorWhichIsA("ScreenGui"):GetDescendants() do
-		if node:IsA("InputContext") and node.Name == "FacetRowActionsDelete" and node.Enabled then
+	for _, node in t.inputContexts() do
+		if node.Name == "FacetRowActionsDelete" and node.Enabled then
 			inputAction = node:FindFirstChild("RowActionsDelete")
 		end
 	end

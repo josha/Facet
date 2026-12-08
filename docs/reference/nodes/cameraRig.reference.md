@@ -7,7 +7,7 @@ Camera's `CFrame` to `rig.camera`. The rig does not replace CurrentCamera.
 
 | Option | Contract |
 | --- | --- |
-| `inputRoot` | PlayerGui for native input contexts and GUI hit tests. |
+| `inputRoot` | PlayerGui for GUI hit tests. It is also the parent of the `FacetCameraRig` input context in a host without a `LocalPlayer` and `inputParent`. |
 | `initial` | `Facet.CameraPose`: `focus: Vector3`, `yaw`, `pitch` and `distance`. Angles use radians. Yaw zero places the camera on local +Z. Positive pitch raises it. |
 | `focusBounds` | `{ min: Vector3, max: Vector3 }` in world coordinates. Pan and focus targets stay inside this box. |
 | `distanceBounds` | Vector2 with positive minimum and maximum distance. |

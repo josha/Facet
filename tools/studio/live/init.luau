@@ -182,6 +182,26 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 	t.Facet = Facet
 	t.themes = themes
 	t.environment = environment()
+	function t.inputContexts(): { InputContext }
+		local out: { InputContext } = {}
+		local roots: { Instance } = {}
+		local root = storage:FindFirstChild("FacetInput")
+		if root then
+			table.insert(roots, root)
+		end
+		local playerGui = Players.LocalPlayer:FindFirstChild("PlayerGui")
+		if playerGui then
+			table.insert(roots, playerGui)
+		end
+		for _, at in roots do
+			for _, node in at:GetDescendants() do
+				if node:IsA("InputContext") then
+					table.insert(out, node)
+				end
+			end
+		end
+		return out
+	end
 	function t.check(name: string, ok: boolean, detail: any?)
 		table.insert(record.checks, { name = name, ok = ok == true, detail = encode(detail) })
 		if context then

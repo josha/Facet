@@ -14,8 +14,66 @@ type ActionSettings = {
 	direction2D: ((Vector2) -> ())?,
 }
 
+local inputRoots: { [Instance]: Instance } = setmetatable({}, { __mode = "k" })
+
 return function(ctx: Shared.Context, config: Shared.Config)
 	local Compose, runtime, Host, Enum = ctx.Compose, ctx.runtime, ctx.Host, ctx.types.Enum
+	local function client(): (Player?, ReplicatedStorage?)
+		local services: Shared.Services = config.services or {}
+		local players, storage = services.Players, services.ReplicatedStorage
+		local player: Player? = if players then players.LocalPlayer else nil
+		if player == nil or storage == nil then
+			return nil, nil
+		end
+		return player, storage
+	end
+	function ctx.inputRoot(): (Instance?, Instance?)
+		local _, storage = client()
+		if storage == nil then
+			return nil, nil
+		end
+		local root = inputRoots[storage]
+		if root == nil or root.Parent ~= storage then
+			local found = storage:FindFirstChild("FacetInput")
+			if found and found:IsA("Folder") then
+				root = found
+			else
+				local folder = runtime.host.render.createNode("Folder")
+				assert(typeof(folder) == "Instance" and folder:IsA("Folder"))
+				folder.Name = "FacetInput"
+				folder.Parent = storage
+				root = folder
+			end
+			inputRoots[storage] = assert(root)
+		end
+		return root, storage.Parent
+	end
+	local placement = Compose.cell(0)
+	do
+		local chosen = config.inputParent
+		local player = client()
+		if chosen and player then
+			local connection = chosen.AncestryChanged:Connect(function()
+				placement:set(placement:peek() + 1)
+			end)
+			if Compose.currentOwner() then
+				Compose.cleanup(function()
+					connection:Disconnect()
+				end)
+			end
+		end
+	end
+	function ctx.contextParent(use: ComposeTypes.Use?): (Instance?, Instance?)
+		if use then
+			use(placement)
+		end
+		local chosen = config.inputParent
+		local player = client()
+		if player == nil or (chosen ~= nil and not chosen:IsDescendantOf(player)) then
+			return chosen, nil
+		end
+		return ctx.inputRoot()
+	end
 	local function bindingKey(binding: Shared.ActionBinding): Enum.KeyCode?
 		return if type(binding) == "string"
 			then assert(Enum.KeyCode:FromName(binding), `Facet action: unknown key '{binding}'`)
@@ -225,37 +283,37 @@ return function(ctx: Shared.Context, config: Shared.Config)
 					ComposeTypes.owner.dispose(ancestryOwner)
 					ancestryOwner = nil
 				end
-				local inputParent: Instance? = config.inputParent
-				if inputParent == nil then
-					local root: Instance? = node
-					while root and not root:IsA("LayerCollector") do
-						root = root.Parent
-					end
-					if root == nil then
-						parent:set(nil)
-						available:set(false)
-						return
-					end
+				local collector: Instance? = node
+				while collector and not collector:IsA("LayerCollector") do
+					collector = collector.Parent
+				end
+				local _, world = ctx.contextParent()
+				if collector == nil or (world ~= nil and not node:IsDescendantOf(world)) then
+					parent:set(nil)
+					available:set(false)
+					return
 				end
 				local childOwner = ComposeTypes.owner.createChild(owner)
 				ancestryOwner = childOwner
 				Compose.withOwner(childOwner, function()
 					local sources: { ComposeTypes.ReadOnlyValue<boolean> } = {}
 					local at: Instance? = node
-					local collector: Instance? = nil
 					while at do
 						if at:IsA("GuiObject") then
 							table.insert(sources, ctx.observe.Visible(at))
 							table.insert(sources, ctx.observe.Interactable(at))
 						elseif at:IsA("LayerCollector") then
-							collector = at
 							table.insert(sources, ctx.observe.Enabled(at))
 							break
 						end
 						at = at.Parent
 					end
-					local target: Instance? = if inputParent then inputParent else collector
-					parent:set(target)
+					Compose.watch(function(use: ComposeTypes.Use)
+						local placed, placedWorld = ctx.contextParent(use)
+						parent:set(
+							if placedWorld and not node:IsDescendantOf(placedWorld) then nil else placed or collector
+						)
+					end)
 					Compose.watch(function(use: ComposeTypes.Use)
 						local enabled = true
 						for _, source in sources do
@@ -269,6 +327,17 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			end
 			locate()
 			runtime.connect(node, "AncestryChanged", locate)
+			runtime.connect(node, "Destroying", function()
+				if ComposeTypes.owner.isDisposed(owner) then
+					return
+				end
+				if ancestryOwner then
+					ComposeTypes.owner.dispose(ancestryOwner)
+					ancestryOwner = nil
+				end
+				parent:set(nil)
+				available:set(false)
+			end)
 			local created: ActionScope = { parent = parent, available = available, groups = {} }
 			scope = created
 			byNode[node] = created

@@ -1461,16 +1461,6 @@ add("pad-temperature-a-enters-edit", {}, function(t: any)
 	GuiService.SelectedObject = nil
 end)
 
-local function contexts(): { InputContext }
-	local out = {}
-	for _, node in (Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui):GetDescendants() do
-		if node:IsA("InputContext") then
-			table.insert(out, node)
-		end
-	end
-	return out
-end
-
 add("native-context-arbitration", {}, function(t: any)
 	local io = device(t)
 	local value: any = { high = 0, low = 0, highReleased = 0 }
@@ -1705,7 +1695,7 @@ end)
 
 add("actions-released-with-their-owner", {}, function(t: any)
 	local io = device(t)
-	local baseline = #contexts()
+	local baseline = #t.inputContexts()
 	local fired = 0
 	t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
 		return UI.VStack "Owned" {
@@ -1720,7 +1710,7 @@ add("actions-released-with-their-owner", {}, function(t: any)
 			UI.TextInput "Name" { value = Compose.cell("seed"), onChange = function() end },
 		}
 	end, { frames = 12 })
-	local mounted = #contexts()
+	local mounted = #t.inputContexts()
 	t.note("contexts", { baseline = baseline, mounted = mounted })
 	t.check("the mounted controls own native input contexts", mounted > baseline, { baseline, mounted })
 	io.key(Enum.KeyCode.K)
@@ -1729,8 +1719,8 @@ add("actions-released-with-their-owner", {}, function(t: any)
 	t.settle(4)
 	t.check(
 		"unmounting destroys every context the controls created",
-		#contexts() == baseline,
-		{ baseline, #contexts() }
+		#t.inputContexts() == baseline,
+		{ baseline, #t.inputContexts() }
 	)
 	local ok = pcall(function()
 		io.key(Enum.KeyCode.K)
@@ -1742,6 +1732,7 @@ end)
 add("one-action-many-devices", {}, function(t: any)
 	local io = device(t)
 	local fired = 0
+	local before: { InputContext } = t.inputContexts()
 	local stage = t.mount(function(UI: FacetControls)
 		return UI.Button "Close" {
 			label = "Close",
@@ -1753,8 +1744,9 @@ add("one-action-many-devices", {}, function(t: any)
 		}
 	end, { frames = 12 })
 	local action: Instance?
-	for _, context in contexts() do
-		if context:IsDescendantOf(stage:FindFirstAncestorWhichIsA("LayerCollector")) then
+	local after: { InputContext } = t.inputContexts()
+	for _, context in after do
+		if not table.find(before, context) then
 			local found = context:FindFirstChild("Shortcut")
 			if found then
 				action = found
