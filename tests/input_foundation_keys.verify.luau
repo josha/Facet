@@ -100,6 +100,13 @@ return function(verifyHarness: Verify.Harness)
 		signal(w, "InputChanged", event)
 	end
 
+	local function failedOnce(body: () -> ()): string
+		local ok, problem = pcall(body)
+		local text = if ok then "" else tostring(problem)
+		local _, count = string.gsub(text, "listener%-boom", "")
+		return `{ok} {count}`
+	end
+
 	describe("ctx.modifiers", function()
 		it("makes no input context of its own", {
 			id = "input_foundation_keys::ctx.modifiers::makes no input context of its own",
@@ -391,6 +398,34 @@ return function(verifyHarness: Verify.Harness)
 			}
 		)
 
+		it("a subscriber that fails does not stop the next one, and the failure is reported once", {
+			id = "input_foundation_keys::selection keys::a subscriber that fails does not stop the next one, and the failure is reported once",
+			run = function()
+				local w = client()
+				local E = w.E
+				local log: { string } = {}
+				local stopFirst = selectionKeys.subscribe(w.ctx, {
+					codes = { W = true },
+					began = function()
+						error("listener-boom")
+					end,
+				})
+				local stopSecond = selectionKeys.subscribe(w.ctx, {
+					codes = { W = true },
+					began = function(code: Enum.KeyCode)
+						table.insert(log, `second {code.Name}`)
+					end,
+				})
+				expect(failedOnce(function()
+					began(w, key(w, E.KeyCode.W))
+				end)):toBe("false 1")
+				expect(table.concat(log, "; ")):toBe("second W")
+				stopFirst()
+				stopSecond()
+				w.dispose()
+			end,
+		})
+
 		it("answers false and subscribes to nothing without a UserInputService", {
 			id = "input_foundation_keys::selection keys::answers false and subscribes to nothing without a UserInputService",
 			run = function()
@@ -456,6 +491,49 @@ return function(verifyHarness: Verify.Harness)
 				began(w, event)
 				expect(seen == event):toBe(true)
 				ended(w, event)
+				Compose.owner.dispose(owner)
+				w.dispose()
+			end,
+		})
+
+		it("a handler that fails does not stop the next press or release, and the failure is reported once", {
+			id = "input_foundation_keys::reserved keys::a handler that fails does not stop the next press or release, and the failure is reported once",
+			run = function()
+				local w = client()
+				local log: { string } = {}
+				local owner = Compose.createOwner(w.runtime.reactor)
+				Compose.withOwner(owner, function()
+					for index = 1, 2 do
+						w.ctx.reserveKeys({
+							keys = { Tab = true },
+							priority = 2000,
+							sink = false,
+							enabled = function(): boolean
+								return true
+							end,
+							press = function()
+								if index == 2 then
+									error("listener-boom")
+								end
+								table.insert(log, `press {index}`)
+							end,
+							release = function()
+								if index == 1 then
+									error("listener-boom")
+								end
+								table.insert(log, `release {index}`)
+							end,
+						})
+					end
+				end)
+				local event = key(w, w.E.KeyCode.Tab)
+				expect(failedOnce(function()
+					began(w, event)
+				end)):toBe("false 1")
+				expect(failedOnce(function()
+					ended(w, event)
+				end)):toBe("false 1")
+				expect(table.concat(log, "; ")):toBe("press 1; release 2")
 				Compose.owner.dispose(owner)
 				w.dispose()
 			end,
