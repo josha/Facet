@@ -62,6 +62,17 @@ local function watchOf(ctx: Types.Context): (UserInputService?, Watch?)
 	return input, watch
 end
 
+local function lifted(tracker: Tracker, event: InputObject): ()
+	tracker.fingers[event] = nil
+	tracker.free:set(next(tracker.fingers) == nil)
+	tracker.lifted:set(true)
+end
+
+local function landed(tracker: Tracker, event: InputObject): ()
+	tracker.fingers[event] = true
+	tracker.free:set(false)
+end
+
 local function connect(
 	input: UserInputService,
 	watch: Watch,
@@ -72,18 +83,16 @@ local function connect(
 		if event.UserInputType ~= touch then
 			return
 		end
-		local failures: { string } = {}
-		listenerCalls.each(watch.contacts, failures, event, processed == true, phase)
-		listenerCalls.report(failures)
+		listenerCalls.report(listenerCalls.each(watch.contacts, nil, event, processed == true, phase))
 	end
 	local function lift(event: InputObject)
+		local failures: { string }? = nil
 		for _, tracker in table.clone(watch.trackers) do
 			if table.find(watch.trackers, tracker) then
-				tracker.fingers[event] = nil
-				tracker.free:set(next(tracker.fingers) == nil)
-				tracker.lifted:set(true)
+				failures = listenerCalls.call(failures, lifted, tracker, event)
 			end
 		end
+		listenerCalls.report(failures)
 	end
 	if name == "contacts" then
 		return {
@@ -100,12 +109,13 @@ local function connect(
 	elseif name == "fingers" then
 		return {
 			input.TouchStarted:Connect(function(event: InputObject)
+				local failures: { string }? = nil
 				for _, tracker in table.clone(watch.trackers) do
 					if table.find(watch.trackers, tracker) then
-						tracker.fingers[event] = true
-						tracker.free:set(false)
+						failures = listenerCalls.call(failures, landed, tracker, event)
 					end
 				end
+				listenerCalls.report(failures)
 			end),
 			input.TouchEnded:Connect(lift),
 			input.InputEnded:Connect(function(event: InputObject)
@@ -117,9 +127,7 @@ local function connect(
 	elseif name == "longPress" then
 		return {
 			input.TouchLongPress:Connect(function(points: { Vector2 }, state: Enum.UserInputState, processed: boolean)
-				local failures: { string } = {}
-				listenerCalls.each(watch.longPresses, failures, points, state, processed == true)
-				listenerCalls.report(failures)
+				listenerCalls.report(listenerCalls.each(watch.longPresses, nil, points, state, processed == true))
 			end),
 		}
 	elseif name == "pan" then
@@ -132,9 +140,9 @@ local function connect(
 					state: Enum.UserInputState,
 					processed: boolean
 				)
-					local failures: { string } = {}
-					listenerCalls.each(watch.pans, failures, points, translation, velocity, state, processed)
-					listenerCalls.report(failures)
+					listenerCalls.report(
+						listenerCalls.each(watch.pans, nil, points, translation, velocity, state, processed)
+					)
 				end
 			),
 		}
@@ -148,9 +156,7 @@ local function connect(
 				state: Enum.UserInputState,
 				processed: boolean
 			)
-				local failures: { string } = {}
-				listenerCalls.each(watch.pinches, failures, points, scale, velocity, state, processed)
-				listenerCalls.report(failures)
+				listenerCalls.report(listenerCalls.each(watch.pinches, nil, points, scale, velocity, state, processed))
 			end
 		),
 	}

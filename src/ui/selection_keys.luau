@@ -18,7 +18,7 @@ local function deliver(tracker: Tracker, event: InputObject, phase: "began" | "e
 	if code == nil or tracker.wanted[code.Name] == nil then
 		return
 	end
-	local failures: { string } = {}
+	local failures: { string }? = nil
 	for _, entry in table.clone(tracker.subscribers) do
 		local subscription = entry.subscription
 		if entry.live and subscription.codes[code.Name] then
@@ -27,7 +27,7 @@ local function deliver(tracker: Tracker, event: InputObject, phase: "began" | "e
 				elseif phase == "ended" then subscription.ended
 				else subscription.changed
 			if listener then
-				listenerCalls.call(failures, listener, code, event)
+				failures = listenerCalls.call(failures, listener, code, event)
 			end
 		end
 	end
