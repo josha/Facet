@@ -2,7 +2,7 @@
 local ComposeTypes = require("../vendor/compose/core")
 local Shared = require("./types")
 local Env = require("./environment_types")
-local activation = require("./activation")
+local outsidePress = require("./outside_press")
 
 type Level = { child: Instance, parent: Instance, siblings: { Instance } }
 type Snapshot = { node: GuiObject, levels: { Level }, modal: boolean }
@@ -29,7 +29,6 @@ return function(ctx: Shared.Context): Selection
 		then KEYBOARD_NAVIGATION_DEFAULT
 		else config.keyboardNavigation
 	local registry: { [Instance]: boolean } = setmetatable({}, { __mode = "k" })
-	local directionKeys = { E.KeyCode.DPadUp, E.KeyCode.DPadDown, E.KeyCode.DPadLeft, E.KeyCode.DPadRight }
 
 	local function ordered(parent: Instance): { Instance }
 		local children = parent:GetChildren()
@@ -409,9 +408,6 @@ return function(ctx: Shared.Context): Selection
 		local service = gui
 		local keys = input
 		if service == nil or keys == nil or not service.GetPropertyChangedSignal then
-			if keys then
-				runtime.connect(keys, "InputBegan", activation.release)
-			end
 			return nil, nil
 		end
 		local selectedObject = ctx.selection.observe()
@@ -548,12 +544,6 @@ return function(ctx: Shared.Context): Selection
 				schedule()
 			end
 		end)
-		runtime.connect(keys, "InputBegan", function(event: InputObject)
-			activation.release(event)
-			if table.find(directionKeys, event.KeyCode) then
-				enter()
-			end
-		end)
 		local host = inputHostSource()
 		if host:peek() then
 			ctx.Host.InputContext {
@@ -570,6 +560,12 @@ return function(ctx: Shared.Context): Selection
 						end
 					end,
 					ctx.Host.InputBinding { KeyCode = E.KeyCode.Thumbstick1 },
+					ctx.Host.InputBinding {
+						Up = E.KeyCode.DPadUp,
+						Down = E.KeyCode.DPadDown,
+						Left = E.KeyCode.DPadLeft,
+						Right = E.KeyCode.DPadRight,
+					},
 				},
 			}
 			local traversable = Compose.formula(function(use: ComposeTypes.Use): boolean
@@ -599,11 +595,8 @@ return function(ctx: Shared.Context): Selection
 				end
 				return not resting
 			end)
-			local viaAction, viaInput = false, false
-			local function step()
-				local back = keys.IsKeyDown ~= nil
-					and (keys:IsKeyDown(E.KeyCode.LeftShift) or keys:IsKeyDown(E.KeyCode.RightShift))
-				traverse(if back then -1 else 1)
+			local function step(event: InputObject?)
+				traverse(if ctx.modifiers.of(event, "Shift") then -1 else 1)
 			end
 			ctx.reserveKeys({
 				keys = { Tab = true },
@@ -615,15 +608,8 @@ return function(ctx: Shared.Context): Selection
 				enabled = function(): boolean
 					return traversable:peek()
 				end,
-				press = function()
-					if not viaAction then
-						viaInput = true
-						step()
-					end
-				end,
-				release = function()
-					viaAction, viaInput = false, false
-				end,
+				press = step,
+				release = function() end,
 			})
 			ctx.Host.InputContext {
 				Name = "FacetTraversal",
@@ -634,15 +620,6 @@ return function(ctx: Shared.Context): Selection
 				ctx.Host.InputAction {
 					Name = "Traverse",
 					Type = E.InputActionType.Bool,
-					Pressed = function()
-						if not viaInput then
-							viaAction = true
-							step()
-						end
-					end,
-					Released = function()
-						viaAction, viaInput = false, false
-					end,
 					ctx.Host.InputBinding { KeyCode = E.KeyCode.Tab },
 				},
 			}
@@ -720,7 +697,10 @@ return function(ctx: Shared.Context): Selection
 			end)
 			if input then
 				local keys = input
-				runtime.connect(keys, "InputBegan", function(event: InputObject)
+				Compose.cleanup(outsidePress.observe(ctx, function(event: InputObject, _: boolean, phase)
+					if phase ~= "Begin" then
+						return
+					end
 					local kind = event.UserInputType
 					if kind ~= E.UserInputType.MouseButton1 and kind ~= E.UserInputType.Touch then
 						return
@@ -761,28 +741,40 @@ return function(ctx: Shared.Context): Selection
 					if engaged:peek() then
 						resign()
 					end
-				end)
+				end))
 			end
-			if input and settings.resignOnActivate then
-				runtime.connect(input, "InputEnded", function(event: InputObject)
-					if event.KeyCode ~= E.KeyCode.ButtonA then
+			if settings.resignOnActivate then
+				local listening: { [Instance]: boolean } = setmetatable({}, { __mode = "k" })
+				local function listen(node: Instance): ()
+					if not node:IsA("GuiButton") or listening[node] then
 						return
 					end
-					local pressed = ctx.selection.get()
-					if pressed == nil or not inside(pressed) or not pressed:IsA("GuiButton") then
-						return
-					end
-					local function settle()
-						if ctx.selection.get() == pressed and ctx.withinModal(root) then
-							resign()
+					listening[node] = true
+					local button: GuiButton = node
+					runtime.connect(button, "Activated", function(event: InputObject?)
+						if event == nil or event.KeyCode ~= E.KeyCode.ButtonA then
+							return
 						end
-					end
-					if task and task.defer then
-						task.defer(settle)
-					else
-						settle()
-					end
-				end)
+						if ctx.selection.get() ~= button or not inside(button) then
+							return
+						end
+						local function settle()
+							if ctx.selection.get() == button and ctx.withinModal(root) then
+								resign()
+							end
+						end
+						if task and task.defer then
+							task.defer(settle)
+						else
+							settle()
+						end
+					end)
+				end
+				listen(root)
+				for _, node in root:GetDescendants() do
+					listen(node)
+				end
+				runtime.connect(root, "DescendantAdded", Compose.bindOwner(listen))
 			end
 			ctx.reserveKeys({
 				keys = { Escape = true },

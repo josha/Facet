@@ -267,8 +267,12 @@ return function(verifyHarness: Verify.Harness)
 				key(w, "Tab", false)
 				traverse.Released:Fire()
 				traverse.Pressed:Fire()
+				key(w, "Tab", true)
 				expect(w.gui.SelectedObject ~= second):toBe(true)
+				local third = w.gui.SelectedObject
 				traverse.Released:Fire()
+				key(w, "Tab", false)
+				expect(w.gui.SelectedObject):toBe(third)
 				w.stop()
 			end,
 		})
@@ -1187,8 +1191,11 @@ return function(verifyHarness: Verify.Harness)
 				expect(traverse ~= nil):toBe(true)
 				local visited = {}
 				for _ = 1, 8 do
+					local event = { KeyCode = w.Enum.KeyCode.Tab, UserInputType = w.Enum.UserInputType.Keyboard }
 					traverse.Pressed:Fire()
+					w.input.InputBegan:Fire(event, true)
 					traverse.Released:Fire()
+					w.input.InputEnded:Fire(event, true)
 					visited[w.gui.SelectedObject] = true
 				end
 				expect(visited[body]):toBe(true)
