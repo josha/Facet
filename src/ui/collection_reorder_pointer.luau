@@ -93,14 +93,22 @@ return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 		ended(value, cancelled)
 	end)
 	local function track(value: InputObject)
-		if pluginGui or following[value] then
+		if following[value] then
+			return
+		end
+		if
+			pluginGui
+			and (value.UserInputState == E.UserInputState.End or value.UserInputState == E.UserInputState.Cancel)
+		then
 			return
 		end
 		local placeholder = function() end
 		following[value] = placeholder
 		local stop = pointerFollow.follow(ctx, value, {
 			moved = function(position: Vector2)
-				movedInOwner(value, position)
+				if not pluginGui then
+					movedInOwner(value, position)
+				end
 			end,
 			ended = function(cancelled: boolean, _: Vector2)
 				endedInOwner(value, cancelled)

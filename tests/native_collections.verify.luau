@@ -2364,6 +2364,61 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("in a plugin window a press released outside its row starts no drag on the next mouse move", {
+			id = "native_collections::Compose native collections::in a plugin window a press released outside its row starts no drag on the next mouse move",
+			run = function()
+				local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
+				local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
+				engine.environment.poke(
+					VerifyRoblox.assertInstance(assert(ctx.config.userInputService)),
+					"PreferredInput",
+					E.PreferredInput.KeyboardAndMouse
+				)
+				local widget = engine.new("DockWidgetPluginGui")
+				ctx.config.inputParent = (widget :: unknown) :: DockWidgetPluginGui
+				local reorders = {}
+				local stop, list: any = runtime.mount(function()
+					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
+						from = records(3),
+						key = key,
+						mode = "all" :: "all",
+						itemSize = 40,
+						reorderable = true,
+						onReorder = function(keys: { number }, slot: number)
+							table.insert(reorders, { keys = keys, slot = slot })
+						end,
+						render = function(current): GuiObject
+							return button(UI, current)
+						end,
+					}
+					return UI.VirtualList(listSpec)
+				end, target)
+				engine.environment.poke(VerifyRoblox.assertInstance(list), "AbsoluteWindowSize", V2.new(200, 120))
+				local row = list:FindFirstChild("1", true):FindFirstChild("Action", true)
+				local function dragging(): boolean
+					for _, node in list:GetDescendants() do
+						if node:GetAttribute("FacetDragging") == true then
+							return true
+						end
+					end
+					return false
+				end
+				local press = pointerInput.object(engine, {
+					UserInputType = E.UserInputType.MouseButton1,
+					Position = V3.new(35, 0, 0),
+				})
+				row.MouseButton1Down:Fire(97, 20)
+				row.InputBegan:Fire(press)
+				press.Position = V3.new(35, 300, 0)
+				press.UserInputState = E.UserInputState.End
+				list.MouseMoved:Fire(97, 110)
+				expect(dragging()):toBe(false)
+				expect(#reorders):toBe(0)
+				stop()
+				runtime:dispose()
+			end,
+		})
+
 		it("reuses row containers, replaces reactive items and anchors native scrolling", {
 			id = "native_collections::Compose native collections::reuses row containers, replaces reactive items and anchors native scrolling",
 			run = function()
