@@ -15,6 +15,18 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 	local D, D2, E = ctx.types.UDim, ctx.types.UDim2, ctx.types.Enum
 	local lists, enabled = kit.lists, kit.enabled
 	local changed = kit.changed
+	local STEPPER_KEYS = table.freeze({
+		"value",
+		"min",
+		"max",
+		"step",
+		"format",
+		"enabled",
+		"onChange",
+		"label",
+		"repeatDelay",
+		"repeatInterval",
+	})
 	UI.Stepper = ctx.construct("Stepper", function(spec: InputTypes.StepperImplementationProps): Frame
 		kit.requireValue(spec, "number", "Stepper")
 		local model = valueModel({ min = spec.min, max = spec.max, step = spec.step or 1, format = spec.format }, read)
@@ -100,18 +112,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				})
 			)
 		end
-		local p = ctx.props(spec, {
-			"value",
-			"min",
-			"max",
-			"step",
-			"format",
-			"enabled",
-			"onChange",
-			"label",
-			"repeatDelay",
-			"repeatInterval",
-		}, {
+		local p = ctx.props(spec, STEPPER_KEYS, {
 			Selectable = function(use: ComposeTypes.Use): boolean
 				return kit.stopEnabled(spec, use)
 			end,

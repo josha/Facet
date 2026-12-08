@@ -36,6 +36,7 @@ local entries = erase<<(props: unknown) -> { [number]: Host.Child? }>>(identity)
 local props = erase<<(source: unknown) -> Host.PropTable>>(identity)
 local handler = erase<<(callback: Host.PropFunction) -> (...unknown) -> ()>>(identity)
 local listener = erase<<(callback: unknown) -> (unknown) -> ()>>(identity)
+local mapper = erase<<(callback: unknown) -> (unknown) -> unknown>>(identity)
 local node = erase<<(subject: unknown) -> Types.Node>>(identity)
 local valueNode = erase<<(subject: unknown) -> Types.Node & Types.ReadOnlyValue<unknown>>>(identity)
 local nodeList = erase<<(produced: unknown) -> { Host.Node }>>(identity)
@@ -56,6 +57,7 @@ return {
 	entries = entries,
 	handler = handler,
 	listener = listener,
+	mapper = mapper,
 	props = props,
 	invoke = dynamicInvoke,
 	raw = dynamicRaw,

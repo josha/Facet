@@ -38,7 +38,8 @@ local function write(self: Node)
 	elseif first == nil then
 		return
 	else
-		local consumer: Node? = first[2]
+		local direct = first.kind ~= nil
+		local consumer: Node? = if direct then first else first[2]
 		if consumer == nil then
 			if rawget(first, 4) == nil or first.listenerGroup then
 				local reactor = first.reactor
@@ -54,15 +55,14 @@ local function write(self: Node)
 				end
 				return
 			end
-		elseif rawget(first, 4) == nil then
+		elseif direct or rawget(first, 4) == nil then
 			local state = consumer.state
-			if state == DIRTY and not consumer.retry then
+			if state == DIRTY then
 				return
-			elseif state == CHECK and not consumer.retry then
+			elseif state == CHECK then
 				consumer.state = DIRTY
 				return
 			elseif consumer.run ~= nil then
-				consumer.retry = false
 				consumer.state = DIRTY
 				local reactor = consumer.reactor
 				if reactor ~= nil and reactor.batching then
@@ -138,7 +138,8 @@ function CELL.set<T>(self: Value<T>, incoming: T)
 		node.version = version
 		return
 	end
-	local consumer: Node? = if first ~= nil then first[2] else nil
+	local direct = first ~= nil and first.kind ~= nil
+	local consumer: Node? = if direct then first elseif first ~= nil then first[2] else nil
 	if
 		first ~= nil
 		and not statsOn.enabled
@@ -170,10 +171,9 @@ function CELL.set<T>(self: Value<T>, incoming: T)
 		and consumer.group
 		and not statsOn.enabled
 		and first ~= nil
-		and rawget(first, 4) == nil
-		and not consumer.retry
+		and (direct or rawget(first, 4) == nil)
 	then
-		if consumer[2] == nil and consumer.queued then
+		if (consumer.deps == nil or (consumer.depCount or 0) <= 1) and consumer.queued then
 			Graph.coalesce(node, consumer, coalesced)
 		end
 		return
@@ -188,14 +188,13 @@ function CELL.set<T>(self: Value<T>, incoming: T)
 	elseif first == nil then
 		return
 	else
-		if consumer ~= nil and rawget(first, 4) == nil then
-			if state == DIRTY and not consumer.retry then
+		if consumer ~= nil and (direct or rawget(first, 4) == nil) then
+			if state == DIRTY then
 				return
-			elseif state == CHECK and not consumer.retry then
+			elseif state == CHECK then
 				consumer.state = DIRTY
 				return
 			elseif consumer.run ~= nil then
-				consumer.retry = false
 				consumer.state = DIRTY
 				local reactor = consumer.reactor
 				if reactor ~= nil and reactor.batching then

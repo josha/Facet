@@ -12,7 +12,62 @@ return function(ctx: Types.Context, frame: ScrollingFrame)
 	local anchor: GuiObject? = nil
 	local distance = 0
 
+	local children: { GuiObject } = {}
+	local childrenDirty = true
+	local anchorIndex = 0
+
+	local function refreshChildren()
+		table.clear(children)
+		for _, child in frame:GetChildren() do
+			if child:IsA("GuiObject") then
+				table.insert(children, child)
+			end
+		end
+		childrenDirty = false
+	end
+
 	local function first(parent: Instance, line: number): GuiObject?
+		if parent == frame then
+			if childrenDirty then
+				refreshChildren()
+			end
+			local count = #children
+			if count == 0 then
+				return nil
+			end
+			local best: GuiObject? = nil
+			local bestTop = math.huge
+			local hint = anchorIndex
+			if hint >= 1 and hint <= count then
+				local step = if children[hint].AbsolutePosition.Y > line then -1 else 1
+				local cursor = hint
+				local checked = 0
+				while cursor >= 1 and cursor <= count and checked < 16 do
+					local child = children[cursor]
+					if child.Visible then
+						local top, height = child.AbsolutePosition.Y, child.AbsoluteSize.Y
+						if height > 0 and top <= line and top + height > line then
+							anchorIndex = cursor
+							return child
+						end
+					end
+					cursor += step
+					checked += 1
+				end
+			end
+			local bestIndex = 0
+			for index = 1, count do
+				local child = children[index]
+				if child.Visible then
+					local top, height = child.AbsolutePosition.Y, child.AbsoluteSize.Y
+					if height > 0 and top + height > line and top < bestTop then
+						best, bestTop, bestIndex = child, top, index
+					end
+				end
+			end
+			anchorIndex = bestIndex
+			return best
+		end
 		local best: GuiObject? = nil
 		local bestTop = math.huge
 		for _, child in parent:GetChildren() do
@@ -41,6 +96,12 @@ return function(ctx: Types.Context, frame: ScrollingFrame)
 	end
 
 	local function record()
+		if frame.CanvasPosition.Y <= 0 or frame.AbsoluteCanvasSize.Y <= 0 or frame.AbsoluteWindowSize.Y <= 0 then
+			anchor = nil
+			distance = 0
+			anchorIndex = 0
+			return
+		end
 		local line = frame.AbsolutePosition.Y
 		local current = anchor
 		local top = if current then current.AbsolutePosition.Y else 0
@@ -50,7 +111,7 @@ return function(ctx: Types.Context, frame: ScrollingFrame)
 			or top > line
 			or top + current.AbsoluteSize.Y <= line
 		then
-			current = if frame.CanvasPosition.Y > 0 then pick(line) else nil
+			current = pick(line)
 			anchor = current
 			distance = if current then current.AbsolutePosition.Y - origin.AbsolutePosition.Y else 0
 		end
@@ -72,6 +133,11 @@ return function(ctx: Types.Context, frame: ScrollingFrame)
 	end
 
 	local observation = assert(runtime.host.observation)
+	local function markDirty()
+		childrenDirty = true
+	end
+	ctx.runtime.connect(frame, "ChildAdded", markDirty)
+	ctx.runtime.connect(frame, "ChildRemoved", markDirty)
 	ctx.Compose.cleanup(observation.observeProperty(frame, "CanvasPosition", record))
 	ctx.Compose.cleanup(observation.observeProperty(frame, "AbsoluteCanvasSize", settle))
 end

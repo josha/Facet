@@ -403,9 +403,8 @@ return function(
 			}))
 		end
 		if node:FindFirstChildWhichIsA("UIPadding") == nil then
-			runtime.mount(function()
-				return Host.UIPadding {}
-			end, node)
+			local pad = Host.UIPadding {}
+			pad.Parent = node
 		end
 		local function place(art: GuiObject?)
 			if art and stateOptions.visible ~= nil then

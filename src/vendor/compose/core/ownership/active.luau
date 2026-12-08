@@ -11,6 +11,7 @@ type Dispose = Types.Dispose
 local owners: { Owner.Owner } = {}
 local threads: { thread } = {}
 local evaluations: { number } = {}
+local runningThread = coroutine.running
 
 local function findOn(create: boolean, running: thread): Owner.Owner?
 	local context, evaluation, evaluating = Evaluation.contextOn(running)
@@ -75,17 +76,17 @@ local function findOn(create: boolean, running: thread): Owner.Owner?
 end
 
 local function current(): Owner.Owner?
-	return findOn(true, coroutine.running())
+	return findOn(true, runningThread())
 end
 
 local function nearest(): Owner.Owner?
-	return findOn(false, coroutine.running())
+	return findOn(false, runningThread())
 end
 
 local evaluationCache = Evaluation.cache
 
 local function resolve(): (Owner.Owner?, boolean)
-	local running = coroutine.running()
+	local running = runningThread()
 	local last = #threads
 	if threads[last] == running then
 		if evaluationCache.active == 0 then
@@ -108,7 +109,7 @@ local function resolve(): (Owner.Owner?, boolean)
 end
 
 local function push(owner: Owner.Owner): thread
-	local running = coroutine.running()
+	local running = runningThread()
 	local index = #threads + 1
 	threads[index] = running
 	owners[index] = owner

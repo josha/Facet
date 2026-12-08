@@ -53,6 +53,11 @@ end
 local function belongsTo<R>(node: Node, owner: OwnerTypes.Owner<R>): boolean
 	local known = custody[node]
 	if type(known) == "table" or type(known) == "userdata" then
+		for index = 1, #owner do
+			if owner[index] == node then
+				return true
+			end
+		end
 		local entry = owner.head
 		while entry ~= nil do
 			for index = 1, #entry do
@@ -97,6 +102,16 @@ local function foreignLeaves<R>(
 		if (type(known) == "table" or type(known) == "userdata") and survey[child] == nil then
 			survey[child] = true
 			pending += 1
+		end
+	end
+	for index = #owner, 1, -1 do
+		local subject = owner[index]
+		if survey[subject] ~= nil then
+			survey[subject] = nil
+			pending -= 1
+			if pending == 0 then
+				return nil
+			end
 		end
 	end
 	local entry = owner.head

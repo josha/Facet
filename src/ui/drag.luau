@@ -210,6 +210,107 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 		}
 		detector.Parent = source
 		local ended: { [InputObject]: true } = setmetatable({}, { __mode = "k" })
+		local inputConnections: { RBXScriptConnection }? = nil
+		local function detachInput()
+			local list = inputConnections
+			if list ~= nil then
+				inputConnections = nil
+				for _, connection in list do
+					connection:Disconnect()
+				end
+			end
+		end
+		local function attachInput()
+			if input == nil or inputConnections ~= nil then
+				return
+			end
+			local list: { RBXScriptConnection } = {}
+			inputConnections = list
+			table.insert(
+				list,
+				input.InputChanged:Connect(function(value: InputObject)
+					local touch = value == pressed and value.UserInputType == E.UserInputType.Touch
+					local mouse = pressed ~= nil
+						and pressed.UserInputType == E.UserInputType.MouseButton1
+						and value.UserInputType == E.UserInputType.MouseMovement
+					if not touch and not mouse then
+						return
+					end
+					local position = ctx.types.Vector2.new(value.Position.X, value.Position.Y)
+					local kind = arbiter.move(assert(pressed), position)
+					if not active and kind == "drag" and enabled(nil) then
+						lock()
+						begin("pointer")
+					elseif kind == "scroll" or kind == "pan" then
+						scrolling = true
+						if lift then
+							lift.release()
+						end
+					end
+					if active then
+						service.update(position)
+					end
+				end)
+			)
+			table.insert(
+				list,
+				input.InputEnded:Connect(function(value: InputObject)
+					ended[value] = true
+					if value == pressed then
+						arbiter.finish(value, source, value.UserInputState == E.UserInputState.Cancel)
+					end
+					if value == pressed and value.UserInputState == E.UserInputState.Cancel then
+						origin, eligible = nil, false
+						dragged, scrolling = true, true
+						activation.consume(value)
+						if held() then
+							service.finish(false, "Cancelled")
+						end
+					end
+					if active and value == pressed then
+						if value.UserInputType == E.UserInputType.Touch then
+							service.update(ctx.types.Vector2.new(value.Position.X, value.Position.Y))
+						end
+						service.commit(nil)
+					end
+					if
+						value == pressed
+						and spec.armOnTap
+						and eligible == true
+						and not activation.consumed(value)
+						and value.UserInputState ~= E.UserInputState.Cancel
+						and value.UserInputType == E.UserInputType.Touch
+						and not dragged
+						and not scrolling
+						and not active
+						and service.state:peek() == nil
+					then
+						begin("armed")
+					end
+					if value == pressed then
+						if not held() and lift then
+							lift.release()
+						end
+						pressed = nil
+						detachInput()
+					end
+				end)
+			)
+			table.insert(
+				list,
+				input.WindowFocusReleased:Connect(function()
+					arbiter.cancelOwner(source)
+					pressed = nil
+					detachInput()
+					if lift then
+						lift.release()
+					end
+					if held() then
+						service.finish(false, "Window lost focus")
+					end
+				end)
+			)
+		end
 		ctx.runtime.connect(source, "InputBegan", function(value: InputObject)
 			if value.UserInputType == E.UserInputType.MouseButton1 or value.UserInputType == E.UserInputType.Touch then
 				eligible = false
@@ -242,6 +343,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				activation.release(value)
 				pressed, dragged, scrolling = value, false, false
 				origin = at
+				attachInput()
 				if lift then
 					lift.press()
 				end
@@ -260,89 +362,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				service.update(contact(pointerOf(ctx, positions[1])))
 			end
 		end)
-		if input then
-			ctx.runtime.connect(input, "InputBegan", activation.release)
-			ctx.runtime.connect(input, "InputChanged", function(value: InputObject)
-				local touch = value == pressed and value.UserInputType == E.UserInputType.Touch
-				local mouse = pressed ~= nil
-					and pressed.UserInputType == E.UserInputType.MouseButton1
-					and value.UserInputType == E.UserInputType.MouseMovement
-				if not touch and not mouse then
-					return
-				end
-				local position = ctx.types.Vector2.new(value.Position.X, value.Position.Y)
-				local kind = arbiter.move(assert(pressed), position)
-				if not active and kind == "drag" and enabled(nil) then
-					lock()
-					begin("pointer")
-				elseif kind == "scroll" or kind == "pan" then
-					scrolling = true
-					if lift then
-						lift.release()
-					end
-				end
-				if active then
-					service.update(position)
-				end
-			end)
-			ctx.runtime.connect(input, "InputEnded", function(value: InputObject)
-				ended[value] = true
-				if value == pressed then
-					arbiter.finish(value, source, value.UserInputState == E.UserInputState.Cancel)
-				end
-				if value == pressed and value.UserInputState == E.UserInputState.Cancel then
-					origin, eligible = nil, false
-					dragged, scrolling = true, true
-					activation.consume(value)
-					if held() then
-						service.finish(false, "Cancelled")
-					end
-				end
-				if active and value == pressed then
-					if value.UserInputType == E.UserInputType.Touch then
-						service.update(ctx.types.Vector2.new(value.Position.X, value.Position.Y))
-					end
-					service.commit(nil)
-				end
-				if
-					value == pressed
-					and spec.armOnTap
-					and eligible == true
-					and not activation.consumed(value)
-					and value.UserInputState ~= E.UserInputState.Cancel
-					and value.UserInputType == E.UserInputType.Touch
-					and not dragged
-					and not scrolling
-					and not active
-					and service.state:peek() == nil
-				then
-					begin("armed")
-				end
-				if value == pressed and not held() and lift then
-					lift.release()
-				end
-			end)
-			ctx.runtime.connect(input, "WindowFocusReleased", function()
-				arbiter.cancelOwner(source)
-				pressed = nil
-				if lift then
-					lift.release()
-				end
-				if held() then
-					service.finish(false, "Window lost focus")
-				end
-			end)
-		end
 		local selected = if gui then ctx.selection.observe() else nil
-		if selected then
-			Compose.watch(function(use)
-				local target = use(selected)
-				local current = service.state:peek()
-				if current and current.source == source and current.mode == "armed" then
-					service.hover(service.targetOf(target), nil)
-				end
-			end)
-		end
 		local function pickUp(): boolean
 			if service.state:peek() ~= nil or not enabled(nil) then
 				return false
@@ -367,13 +387,8 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				pickUp()
 			end, { priority = 250 })
 		end
-		ctx.action(source, "DragCancel", { E.KeyCode.Escape, E.KeyCode.ButtonB }, function(use)
-			local current = use(service.state)
-			return current ~= nil and current.source == source
-		end, function()
-			service.finish(false, "Cancelled")
-		end, { priority = 250 })
 		Compose.cleanup(function()
+			detachInput()
 			arbiter.cancelOwner(source)
 			if held() then
 				service.finish(false, "The source was removed")
