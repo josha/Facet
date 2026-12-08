@@ -74,6 +74,12 @@ begins inside a scrolling frame belongs to the engine, and its InputObject is
 not known to report movement there: on a phone a one-finger drag on a ZoomView
 did not follow the finger until the lift.  Mouse follows are unchanged.
 
+A RadialMenu's hover and hold label is drawn on its plate again.  The name of
+an icon-only item showed as an empty tooltip plate: the plate was a child of the
+panel at ZIndex 105 and the name a child of the list header, whose own ZIndex is
+1, so under sibling ordering the plate covered the name.  The plate is now in
+the list header with the name, beneath it.
+
 An empty region no longer keeps its corner from the full row.  When the top
 zone stacks under its corners, a corner zone gets the row's width only once its
 regions are at their last form; a region whose content measured zero counted as
