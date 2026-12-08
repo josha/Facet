@@ -80,7 +80,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			elseif type(binding) == "table" then ctx.read<<Enum.KeyCode?>>(binding.KeyCode)
 			else binding
 	end
-	local reservedCodes: { [string]: Enum.KeyCode } = setmetatable({}, { __index = Enum.KeyCode })
+	local reservedModifiers = table.freeze({ Enum.ModifierKey.Ctrl, Enum.ModifierKey.Alt, Enum.ModifierKey.Meta })
 	type SelectionWaiters = { waiting: { [unknown]: () -> () }, count: number, stop: (() -> ())? }
 	local selectionWaiters: { [Instance]: SelectionWaiters } = {}
 	function ctx.whenSelected(gui: Instance, node: Instance, callback: () -> ()): ()
@@ -237,7 +237,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 		if input == nil then
 			return
 		end
-		Compose.cleanup(reservedKeys.add(input, reservedCodes, handler))
+		Compose.cleanup(reservedKeys.add(input, reservedModifiers, handler))
 	end
 	function ctx.navigationGamepads(): { Enum.UserInputType }
 		local service = config.userInputService

@@ -235,8 +235,14 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	describe("native Dialog: Tab and Escape arrive through UserInputService", function()
-		local function key(w: any, name: string, began: boolean)
-			local event = { KeyCode = (w.Enum.KeyCode :: any)[name], UserInputType = w.Enum.UserInputType.Keyboard }
+		local function key(w: any, name: string, began: boolean, modifier: string?)
+			local event = {
+				KeyCode = (w.Enum.KeyCode :: any)[name],
+				UserInputType = w.Enum.UserInputType.Keyboard,
+				IsModifierKeyDown = function(_: unknown, held: Enum.ModifierKey): boolean
+					return held.Name == modifier
+				end,
+			}
 			if began then
 				w.input.InputBegan:Fire(event, true)
 			else
@@ -362,17 +368,15 @@ return function(verifyHarness: Verify.Harness)
 				w.input.GetFocusedTextBox = function()
 					return nil
 				end
-				local down = {}
-				w.input.IsKeyDown = function(_, code)
-					return down[code.Name] == true
-				end
-				for _, modifier in { "LeftControl", "RightAlt", "LeftMeta" } do
-					down[modifier] = true
-					key(w, "Tab", true)
-					key(w, "Tab", false)
+				for _, modifier in { "Ctrl", "Alt", "Meta" } do
+					key(w, "Tab", true, modifier)
+					key(w, "Tab", false, modifier)
 					expect(w.gui.SelectedObject):toBe(start)
-					down[modifier] = nil
 				end
+				key(w, "Tab", true, "Shift")
+				key(w, "Tab", false, "Shift")
+				expect(w.gui.SelectedObject ~= start):toBe(true)
+				w.gui.SelectedObject = start
 				key(w, "Tab", true)
 				key(w, "Tab", false)
 				expect(w.gui.SelectedObject ~= start):toBe(true)

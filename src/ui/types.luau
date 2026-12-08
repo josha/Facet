@@ -234,7 +234,7 @@ export type ReservedKeyHandler = {
 	gui: GuiService?,
 	selected: (() -> GuiObject?)?,
 	enabled: () -> boolean,
-	press: () -> (),
+	press: (InputObject?) -> (),
 	release: () -> (),
 }
 export type ListRow = {
