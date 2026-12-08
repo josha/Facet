@@ -450,6 +450,26 @@ return function(harness: Verify.Harness)
 			w.stop()
 		end)
 
+		harness:case("follow-touch-property-signals-alone-deliver-the-move-and-the-end", function()
+			local w = world()
+			local E, V2, V3 = w.engine.types.Enum, w.engine.types.Vector2, w.engine.types.Vector3
+			local touch = w.event(E.UserInputType.Touch, E.UserInputState.Begin, V2.new(5, 5))
+			local log: { string } = {}
+			pointerFollow.follow(w.ctx, touch, {
+				moved = function(at: Vector2)
+					table.insert(log, `moved {at.X},{at.Y}`)
+				end,
+				ended = function(cancelled: boolean, at: Vector2)
+					table.insert(log, `ended {cancelled} {at.X},{at.Y}`)
+				end,
+			})
+			touch.UserInputState = E.UserInputState.Change
+			touch.Position = V3.new(500, 400, 0)
+			touch.UserInputState = E.UserInputState.Cancel
+			expect(table.concat(log, "|")):toBe("moved 500,400|ended true 500,400")
+			w.stop()
+		end)
+
 		harness:case("follow-touch-connections-live-only-while-following", function()
 			local w = world()
 			local E = w.engine.types.Enum
