@@ -8,6 +8,8 @@ local MenuTypes = require("./nav_radial_menu")
 local ArrangementTypes = require("./nav_radial_layout")
 local PaintTypes = require("./nav_radial_sectors")
 local HubTypes = require("./nav_radial_center")
+local pointerFollow = require("./pointer_follow")
+local pointerService = require("./pointer_service")
 
 type NavigationHold = { count: number, saved: boolean, changed: boolean, watch: RBXScriptConnection? }
 local navigationHolds: { [Instance]: NavigationHold } = setmetatable({}, { __mode = "k" })
@@ -167,72 +169,81 @@ return function<V>(
 	runtime.connect(panel, "InputBegan", function(input: InputObject)
 		menu.beginPointer(input, true)
 	end)
-	local inputService = surfaces.service("UserInputService")
-	runtime.connect(inputService or panel, "InputChanged", function(input: InputObject)
+	pointerService.pointerOf(ctx)
+	local V3 = ctx.types.Vector3
+	local function moved(input: InputObject, at: Vector2)
+		local capture = session.capture
+		if capture ~= input then
+			return
+		end
+		local position = V3.new(at.X, at.Y, 0)
 		if
-			session.capture
-			and (
-				input == session.capture
-				or (
-					session.capture.UserInputType == E.UserInputType.MouseButton1
-					and input.UserInputType == E.UserInputType.MouseMovement
-				)
-			)
+			session.launcherGesture
+			and not naming:peek()
+			and session.heldAt
+			and (position - session.heldAt).Magnitude < 14
 		then
-			if input.UserInputState == E.UserInputState.Cancel then
-				cancel()
-			else
-				if
-					session.launcherGesture
-					and not naming:peek()
-					and session.heldAt
-					and (input.Position - session.heldAt).Magnitude < 14
-				then
-					return
-				end
-				if session.capture.UserInputType == E.UserInputType.Touch then
-					touchPoint:set(input.Position)
-				end
-				if session.heldAt and (input.Position - session.heldAt).Magnitude > 14 then
-					holding:pause()
-					if session.inspectedUntil == math.huge then
-						session.inspectedUntil = nil
-					end
-				end
-				naming:set(true)
-				assert(session.aimPointer)(input.Position, true)
+			return
+		end
+		if capture.UserInputType == E.UserInputType.Touch then
+			touchPoint:set(position)
+		end
+		if session.heldAt and (position - session.heldAt).Magnitude > 14 then
+			holding:pause()
+			if session.inspectedUntil == math.huge then
+				session.inspectedUntil = nil
 			end
 		end
-	end)
-	runtime.connect(inputService or panel, "InputEnded", function(input: InputObject)
-		if
-			session.capture
-			and (
-				input == session.capture
-				or (
-					session.capture.UserInputType == E.UserInputType.MouseButton1
-					and input.UserInputType == E.UserInputType.MouseButton1
-				)
-			)
-		then
-			if input.UserInputState == E.UserInputState.Cancel then
-				cancel()
-				return
-			end
-			local still = session.pressedAt and (input.Position - session.pressedAt).Magnitude < 8
-			local outside = still and beyond(session.pressedAt :: Vector3) and beyond(input.Position)
-			local launcherTap = session.launcherGesture
-				and session.heldAt
-				and (input.Position - session.heldAt).Magnitude < 14
-			local sector = if outside or launcherTap then nil else assert(session.aimPointer)(input.Position, true)
+		naming:set(true)
+		assert(session.aimPointer)(position, true)
+	end
+	local function ended(input: InputObject, cancelled: boolean, at: Vector2)
+		if session.capture ~= input then
+			return
+		end
+		if cancelled then
 			cancel()
-			if outside then
-				menu.close()
-			elseif type(sector) == "table" then
-				nativeActivate(sector, input, "gesture")
-			end
+			return
 		end
-	end)
+		local position = V3.new(at.X, at.Y, 0)
+		local still = session.pressedAt and (position - session.pressedAt).Magnitude < 8
+		local outside = still and beyond(session.pressedAt :: Vector3) and beyond(position)
+		local launcherTap = session.launcherGesture
+			and session.heldAt
+			and (position - session.heldAt).Magnitude < 14
+		local sector = if outside or launcherTap then nil else assert(session.aimPointer)(position, true)
+		cancel()
+		if outside then
+			menu.close()
+		elseif type(sector) == "table" then
+			nativeActivate(sector, input, "gesture")
+		end
+	end
+	local movedInOwner = Compose.bindOwner(moved)
+	local endedInOwner = Compose.bindOwner(ended)
+	local stopFollow: (() -> ())? = nil
+	local function unfollow()
+		local stop = stopFollow
+		stopFollow = nil
+		if stop then
+			stop()
+		end
+	end
+	session.followCapture = function(input: InputObject)
+		unfollow()
+		local stop = pointerFollow.follow(ctx, input, {
+			moved = function(at: Vector2)
+				movedInOwner(input, at)
+			end,
+			ended = function(cancelled: boolean, at: Vector2)
+				stopFollow = nil
+				endedInOwner(input, cancelled, at)
+			end,
+		})
+		if session.capture == input then
+			stopFollow = stop
+		end
+	end
 	session.returnSelection = function(change: () -> (), key: string?)
 		local held = gui ~= nil and surfaces.within(ctx.selection.get(), panel)
 		change()
@@ -242,8 +253,9 @@ return function<V>(
 		end
 	end
 	Compose.cleanup(function()
+		unfollow()
 		cancel()
-		session.aimPointer, session.aimAnalog, session.returnSelection = nil, nil, nil
+		session.aimPointer, session.aimAnalog, session.returnSelection, session.followCapture = nil, nil, nil, nil
 	end)
 
 	if gui then

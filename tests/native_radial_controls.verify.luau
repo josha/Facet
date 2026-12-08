@@ -19,6 +19,7 @@ return function(verifyHarness: Verify.Harness)
 	local Roblox = require("../src/vendor/compose/roblox")
 	local controls = require("../src/ui")
 	local engines = require("./lib/native_engine")
+	local pointerInput = require("./lib/pointer_input")
 	type Context = typeof(require("@repo/examples/types").Context)
 	type Item = Radial.RadialItem<string>
 	local function action(item: Radial.RadialAction<string>): Item
@@ -33,17 +34,20 @@ return function(verifyHarness: Verify.Harness)
 		input: any,
 		screen: any,
 		opened: Compose.Value<boolean>,
+		ending: number,
 		find: (string) -> any,
 		step: (number) -> (),
 		stop: () -> (),
 		layout: VerifyRoblox.UiLayoutController?,
+		pointerHost: Instance?,
 	}
 	local function setup(
 		spec: RadialProps.RadialMenuSpec<string> | ((engines.Engine) -> RadialProps.RadialMenuSpec<string>),
 		animated: boolean?,
 		environment: Shared.EnvironmentPreview?,
 		nativeOptions: engines.Options?,
-		measuresText: boolean?
+		measuresText: boolean?,
+		pointer: boolean?
 	): World
 		local engine, bridge = engines.new(nativeOptions)
 		local now = 0
@@ -72,6 +76,7 @@ return function(verifyHarness: Verify.Harness)
 			return now
 		end
 		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
+		local pointerHost = if pointer then pointerInput.parent(engine) else nil
 		local UI = controls(Compose, runtime, {
 			types = engine.types,
 			services = {
@@ -82,9 +87,11 @@ return function(verifyHarness: Verify.Harness)
 			motionLevel = if not animated then "none" else "normal",
 			environment = environment,
 			icons = StandardIcons.apply(Facet.themes.neutralPackage()).icons,
+			inputParent = pointerHost,
 		})
 		local opened = actual.isPresented or Compose.cell(true)
 		actual.isPresented = opened
+		local ending = engines.connections(input.InputEnded)
 		local stopInitialBounds = engine.environment.onCreate(function(node)
 			if node:IsA("ScreenGui") then
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", engine.types.Vector2.zero)
@@ -97,10 +104,12 @@ return function(verifyHarness: Verify.Harness)
 		return {
 			engine = engine,
 			layout = bridge.layout,
+			pointerHost = pointerHost,
 			gui = gui,
 			input = input,
 			screen = screen,
 			opened = opened,
+			ending = ending,
 			find = function(name)
 				return screen:FindFirstChild(name, true)
 			end,
@@ -135,12 +144,18 @@ return function(verifyHarness: Verify.Harness)
 		end
 		return entries
 	end
-	local function pointer(world: World, x: number, y: number)
-		return {
+	local function pointer(world: World, x: number, y: number): InputObject
+		return pointerInput.object(world.engine, {
 			UserInputType = world.engine.types.Enum.UserInputType.Touch,
 			UserInputState = world.engine.types.Enum.UserInputState.Begin,
 			Position = world.engine.types.Vector3.new(x, y, 0),
-		}
+		})
+	end
+	local function lift(world: World, touch: InputObject)
+		local E = world.engine.types.Enum
+		if touch.UserInputState ~= E.UserInputState.End and touch.UserInputState ~= E.UserInputState.Cancel then
+			touch.UserInputState = E.UserInputState.End
+		end
 	end
 	describe("radial label fit", function()
 		it("keeps opaque skins behind button content", {
@@ -704,7 +719,7 @@ return function(verifyHarness: Verify.Harness)
 				world.engine.environment.poke(modal, "AbsoluteSize", world.screen.AbsoluteSize)
 				world.step(0.25)
 				expect(center.Position):toBe(original)
-				world.input.InputEnded:Fire(touch)
+				lift(world, touch)
 				world.step(0.25)
 				expect(center.Position):toBe(original)
 				world.stop()
@@ -1096,10 +1111,10 @@ return function(verifyHarness: Verify.Harness)
 				})
 				local panel, touch = world.find("RadialPanel"), pointer(world, 320, 110)
 				panel.InputBegan:Fire(touch)
-				world.input.InputEnded:Fire(pointer(world, 320, 110))
+				lift(world, pointer(world, 320, 110))
 				expect(count):toBe(0)
 				touch.UserInputState = world.engine.types.Enum.UserInputState.Cancel
-				world.input.InputEnded:Fire(touch)
+				lift(world, touch)
 				expect(count):toBe(0)
 				world.stop()
 			end,
@@ -1116,11 +1131,11 @@ return function(verifyHarness: Verify.Harness)
 				})
 				local touch = pointer(world, 320, 110)
 				world.find("N").InputBegan:Fire(touch)
-				world.input.InputEnded:Fire(touch)
+				lift(world, touch)
 				world.find("N").Activated:Fire(touch)
 				expect(count):toBe(1)
 				world.find("N").InputBegan:Fire(touch)
-				world.input.InputEnded:Fire(touch)
+				lift(world, touch)
 				expect(count):toBe(2)
 				world.stop()
 			end,
@@ -1140,8 +1155,7 @@ return function(verifyHarness: Verify.Harness)
 					local touch = pointer(world, 320, 110)
 					world.find("RadialPanel").InputBegan:Fire(touch)
 					touch.Position = world.engine.types.Vector3.new(320, -600, 0)
-					world.input.InputChanged:Fire(touch)
-					world.input.InputEnded:Fire(touch)
+					lift(world, touch)
 					expect(count):toBe(if mode == "direction" then 1 else 0)
 					world.stop()
 				end
@@ -1159,7 +1173,7 @@ return function(verifyHarness: Verify.Harness)
 				world.find("RadialPanel").InputBegan:Fire(touch)
 				anchor:set({ x = 400, y = 240 })
 				expect(world.find("N").Position.X.Offset):toBe(320)
-				world.input.InputEnded:Fire(touch)
+				lift(world, touch)
 				expect(world.find("N").Position.X.Offset):toBe(400)
 				anchor:set({ x = 400, y = 240, visible = false })
 				expect((world.opened:peek())):toBe(false)
@@ -1190,7 +1204,7 @@ return function(verifyHarness: Verify.Harness)
 					expect(north.Position.X.Offset):toBe(x)
 					anchor:set({ x = x + 20, y = 240 })
 					expect(north.Position.X.Offset):toBe(x)
-					world.input.InputEnded:Fire(touch)
+					lift(world, touch)
 					expect(selected):toBe("N")
 					expect(north.Position.X.Offset):toBe(x + 20)
 					selected = ""
@@ -1417,12 +1431,25 @@ return function(verifyHarness: Verify.Harness)
 		it("NRAD-10 reduced motion closes immediately and releases listeners", {
 			id = "native_radial_controls::native radial interaction policies::NRAD-10 reduced motion closes immediately and releases listeners",
 			run = function()
-				local world = setup({ items = compass(function() end), isPresented = Compose.cell(false) })
+				local count = 0
+				local world = setup({
+					distribution = "compass" :: "compass",
+					items = compass(function()
+						count += 1
+					end),
+					isPresented = Compose.cell(false),
+				})
 				local closed = engines.connections(world.input.InputEnded)
 				world.opened:set(true)
 				expect(engines.connections(world.input.InputEnded) > closed):toBe(true)
+				local north = world.find("N")
+				local touch = pointer(world, north.Position.X.Offset, north.Position.Y.Offset)
+				world.find("RadialPanel").InputBegan:Fire(touch)
 				world.opened:set(false)
 				expect((world.find("RadialPanel"))):toBe(nil)
+				touch.Position = world.engine.types.Vector3.new(north.Position.X.Offset + 4, north.Position.Y.Offset, 0)
+				lift(world, touch)
+				expect(count):toBe(0)
 				expect((engines.connections(world.input.InputEnded))):toBe(closed)
 				world.stop()
 			end,
@@ -1538,14 +1565,12 @@ return function(verifyHarness: Verify.Harness)
 				end
 				unselected()
 				touch.Position = world.engine.types.Vector3.new(321, 111, 0)
-				world.input.InputChanged:Fire(touch)
 				world.step(0.6)
 				unselected()
 				touch.Position = world.engine.types.Vector3.new(322, 112, 0)
-				world.input.InputChanged:Fire(touch)
 				unselected()
 				touch.UserInputState = world.engine.types.Enum.UserInputState.End
-				world.input.InputEnded:Fire(touch)
+				lift(world, touch)
 				launcher.Activated:Fire(touch)
 				expect(count):toBe(0)
 				expect((world.opened:peek())):toBe(true)
@@ -1571,8 +1596,7 @@ return function(verifyHarness: Verify.Harness)
 				launcher.InputBegan:Fire(touch)
 				expect((world.opened:peek())):toBe(true)
 				touch.Position = world.engine.types.Vector3.new(320, 110, 0)
-				world.input.InputChanged:Fire(touch)
-				world.input.InputEnded:Fire(touch)
+				lift(world, touch)
 				launcher.Activated:Fire(touch)
 				expect(count):toBe(1)
 				expect((world.opened:peek())):toBe(true)
@@ -1669,17 +1693,16 @@ return function(verifyHarness: Verify.Harness)
 				expect((world.find("Scrim"):HasTag("facet-scrim"))):toBe(true)
 				local near = pointer(world, 330, 250)
 				world.find("RadialPanel").InputBegan:Fire(near)
-				world.input.InputEnded:Fire(near)
+				lift(world, near)
 				expect((world.opened:peek())):toBe(true)
 				local slide = pointer(world, 630, 10)
 				world.find("RadialPanel").InputBegan:Fire(slide)
 				slide.Position = world.engine.types.Vector3.new(600, 40, 0)
-				world.input.InputChanged:Fire(slide)
-				world.input.InputEnded:Fire(slide)
+				lift(world, slide)
 				expect((world.opened:peek())):toBe(true)
 				local outside = pointer(world, 630, 10)
 				world.find("RadialPanel").InputBegan:Fire(outside)
-				world.input.InputEnded:Fire(outside)
+				lift(world, outside)
 				expect((world.opened:peek())):toBe(false)
 				world.stop()
 			end,
@@ -2305,14 +2328,14 @@ return function(verifyHarness: Verify.Harness)
 				local x, y = north.Position.X.Offset, north.Position.Y.Offset
 				local tap = pointer(world, x, y)
 				panel.InputBegan:Fire(tap)
-				world.input.InputEnded:Fire(tap)
+				lift(world, tap)
 				expect(preview.Text):toBe("")
 				local hold = pointer(world, x, y)
 				panel.InputBegan:Fire(hold)
 				expect(preview.Text):toBe("")
 				world.step(0.5)
 				expect(preview.Text):toBe("Lantern")
-				world.input.InputEnded:Fire(hold)
+				lift(world, hold)
 				expect(preview.Text):toBe("")
 				world.find("E").Activated:Fire()
 				expect(world.find("stow") ~= nil):toBe(true)
@@ -2473,25 +2496,70 @@ return function(verifyHarness: Verify.Harness)
 				world.step(0.5)
 				expect(preview.Text):toBe("Lantern")
 				hold.UserInputState = world.engine.types.Enum.UserInputState.End
-				world.input.InputEnded:Fire(hold)
+				lift(world, hold)
 				north.Activated:Fire(hold)
 				expect(picked):toBe(0)
 				local tap = pointer(world, x, y)
 				north.InputBegan:Fire(tap)
 				tap.UserInputState = world.engine.types.Enum.UserInputState.End
-				world.input.InputEnded:Fire(tap)
+				lift(world, tap)
 				north.Activated:Fire(tap)
 				expect(picked):toBe(1)
 				local slide = pointer(world, x, y)
 				panel.InputBegan:Fire(slide)
 				slide.Position = world.engine.types.Vector3.new(x + 30, y, 0)
-				world.input.InputChanged:Fire(slide)
 				slide.Position = world.engine.types.Vector3.new(x, y, 0)
-				world.input.InputChanged:Fire(slide)
 				world.step(0.5)
 				slide.UserInputState = world.engine.types.Enum.UserInputState.End
-				world.input.InputEnded:Fire(slide)
+				lift(world, slide)
 				expect(picked):toBe(2)
+				world.stop()
+			end,
+		})
+		it("a mouse press follows the pointer through FacetPointer and picks where it is released", {
+			id = "native_radial_controls::RadialMenu centre and corner controls (restored from 0.11)::a mouse press follows the pointer through FacetPointer and picks where it is released",
+			run = function()
+				local picks = {}
+				local function item(id: string): any
+					return {
+						id = id,
+						slot = id :: Radial.CompassSlot,
+						label = id,
+						icon = "flag",
+						labelStyle = "icon" :: "icon",
+						onSelect = function()
+							table.insert(picks, id)
+						end,
+					}
+				end
+				local world = setup({
+					distribution = "compass" :: "compass",
+					completion = "stay" :: "stay",
+					items = { item("N"), item("E") },
+				}, nil, nil, nil, nil, true)
+				local root = assert(world.pointerHost)
+				local E, V2, V3 = world.engine.types.Enum, world.engine.types.Vector2, world.engine.types.Vector3
+				local panel, north, east = world.find("RadialPanel"), world.find("N"), world.find("E")
+				local n = V2.new(north.Position.X.Offset, north.Position.Y.Offset)
+				local e = V2.new(east.Position.X.Offset, east.Position.Y.Offset)
+				local press = pointerInput.object(world.engine, {
+					UserInputType = E.UserInputType.MouseButton1,
+					Position = V3.new(n.X, n.Y, 0),
+				})
+				panel.InputBegan:Fire(press)
+				pointerInput.mouse(root, e)
+				expect(`{east:HasTag("facet-radial-candidate")} {north:HasTag("facet-radial-candidate")}`):toBe(
+					"true false"
+				)
+				press.Position = V3.new(e.X, e.Y, 0)
+				press.UserInputState = E.UserInputState.End
+				expect((table.concat(picks, ","))):toBe("E")
+				press.Position = V3.new(n.X, n.Y, 0)
+				press.UserInputState = E.UserInputState.Begin
+				pointerInput.mouse(root, n)
+				panel.InputBegan:Fire(press)
+				press.UserInputState = E.UserInputState.End
+				expect((table.concat(picks, ","))):toBe("E,N")
 				world.stop()
 			end,
 		})
@@ -2521,9 +2589,8 @@ return function(verifyHarness: Verify.Harness)
 				panel.InputBegan:Fire(hold)
 				world.step(0.5)
 				hold.Position = world.engine.types.Vector3.new(east.Position.X.Offset, east.Position.Y.Offset, 0)
-				world.input.InputChanged:Fire(hold)
 				hold.UserInputState = world.engine.types.Enum.UserInputState.End
-				world.input.InputEnded:Fire(hold)
+				lift(world, hold)
 				expect((table.concat(picks, ","))):toBe("E")
 				world.stop()
 			end,
@@ -2558,7 +2625,7 @@ return function(verifyHarness: Verify.Harness)
 				local width = world.find("SelectionPlate").Size.X.Offset
 				local left = preview.Position.X.Offset - preview.AnchorPoint.X * width
 				expect(left >= 8 and left + width <= 382):toBe(true)
-				world.input.InputEnded:Fire(hold)
+				lift(world, hold)
 				world.stop()
 			end,
 		})
@@ -2749,14 +2816,13 @@ return function(verifyHarness: Verify.Harness)
 				expect(preview.AutomaticSize):toBe(E.AutomaticSize.XY)
 				for _, y in { 680, 720 } do
 					held.Position = V3.new(245, y, 0)
-					world.input.InputChanged:Fire(held)
 					local bottom = preview.Position.Y.Offset
 					expect(bottom <= y - 80 - 44):toBe(true)
 					expect(bottom >= world.find("SelectionPlate").Size.Y.Offset + 8):toBe(true)
 					expect(plate.Position):toBe(preview.Position)
 				end
 				held.UserInputState = E.UserInputState.Cancel
-				world.input.InputEnded:Fire(held)
+				lift(world, held)
 				expect(plate.Visible):toBe(false)
 				world.stop()
 			end,
@@ -2798,7 +2864,7 @@ return function(verifyHarness: Verify.Harness)
 					local left = preview.Position.X.Offset
 						- preview.AnchorPoint.X * world.find("SelectionPlate").Size.X.Offset
 					expect(left >= 8 and left + world.find("SelectionPlate").Size.X.Offset <= 382):toBe(true)
-					world.input.InputEnded:Fire(held)
+					lift(world, held)
 					world.engine.environment.poke(
 						world.input,
 						"PreferredInput",
