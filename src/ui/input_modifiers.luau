@@ -19,6 +19,7 @@ local function install(ctx: Shared.Context): Shared.Modifiers
 		Alt = Enum.ModifierKey.Alt,
 	}
 	local actions: { [string]: InputAction } = {}
+	local placed = ctx.contextParent()
 	local function side(name: string): InputAction
 		local action = Host.InputAction {
 			Name = name,
@@ -28,26 +29,29 @@ local function install(ctx: Shared.Context): Shared.Modifiers
 		actions[name] = action
 		return action
 	end
-	Host.InputContext {
-		Name = "FacetModifiers",
-		Parent = Compose.formula(function(use: ComposeTypes.Use): Instance?
-			local placed = ctx.contextParent(use)
-			return placed
-		end),
-		Priority = OBSERVER_PRIORITY,
-		Sink = false,
-		side("LeftShift"),
-		side("RightShift"),
-		side("LeftControl"),
-		side("RightControl"),
-		side("LeftMeta"),
-		side("RightMeta"),
-		side("LeftAlt"),
-		side("RightAlt"),
-	}
+	if placed ~= nil or ctx.config.inputParent ~= nil then
+		Host.InputContext {
+			Name = "FacetModifiers",
+			Parent = Compose.formula(function(use: ComposeTypes.Use): Instance?
+				local parent = ctx.contextParent(use)
+				return parent
+			end),
+			Priority = OBSERVER_PRIORITY,
+			Sink = false,
+			side("LeftShift"),
+			side("RightShift"),
+			side("LeftControl"),
+			side("RightControl"),
+			side("LeftMeta"),
+			side("RightMeta"),
+			side("LeftAlt"),
+			side("RightAlt"),
+		}
+	end
 	local function down(modifier: Shared.Modifier): boolean
 		for _, name in SIDES[modifier] do
-			if actions[name]:GetState() == true then
+			local action = actions[name]
+			if action ~= nil and action:GetState() == true then
 				return true
 			end
 		end
