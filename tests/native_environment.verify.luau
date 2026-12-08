@@ -1355,6 +1355,54 @@ return function(verifyHarness: Verify.Harness)
 		)
 
 		verifyHarness:case(
+			"an armOnTap tap runs the source's own activation first, then arms; a mouse click only activates",
+			{
+				id = "native_environment::draggable and dropTarget::an armOnTap tap runs the source's own activation first, then arms; a mouse click only activates",
+				run = function()
+					for _, kind in { "Touch", "MouseButton1" } do
+						local w = world()
+						local screen = w.engine.new("ScreenGui")
+						local log = {}
+						local stop = w.runtime.mount(function()
+							local card = w.UI.Button "Card" {
+								label = "Card",
+								onActivate = function()
+									table.insert(log, "ACT Card")
+								end,
+							}
+							w.UI.draggable(card, {
+								payload = "card",
+								armOnTap = true,
+								onStart = function(_, mode)
+									table.insert(log, `START {mode}`)
+								end,
+							})
+							return card
+						end, screen)
+						local card = screen:FindFirstChild("Card", true)
+						local press = pointerInput.object(w.engine, {
+							UserInputType = w.Enum.UserInputType[kind],
+							Position = w.engine.types.Vector3.new(10, 10, 0),
+						})
+						nativeDrag.press(card, press)
+						press.UserInputState = w.Enum.UserInputState.End
+						card.Activated:Fire(press, 0)
+						card.InputEnded:Fire(press)
+						if kind == "Touch" then
+							Verify.expect(`{kind}: {table.concat(log, "; ")}`):toBe("Touch: ACT Card; START armed")
+							Verify.expect((card:GetAttribute("FacetDragHeld"))):toBe(true)
+						else
+							Verify.expect(`{kind}: {table.concat(log, "; ")}`):toBe("MouseButton1: ACT Card")
+							Verify.expect((card:GetAttribute("FacetDragHeld"))):toBeNil()
+						end
+						stop()
+						w.stop()
+					end
+				end,
+			}
+		)
+
+		verifyHarness:case(
 			"leaves a moving finger to the scroller and picks up on the engine's long press, whose press never activates",
 			{
 				id = "native_environment::draggable and dropTarget::leaves a moving finger to the scroller and picks up on the engine's long press, whose press never activates",
@@ -1448,6 +1496,7 @@ return function(verifyHarness: Verify.Harness)
 				local tap = pointer(w, "Touch", 20, true)
 				nativeDrag.press(card, tap)
 				nativeDrag.finish(w.input, tap)
+				card.InputEnded:Fire(tap)
 				Verify.expect((card:GetAttribute("FacetDragHeld"))):toBe(true)
 				nativeDrag.press(open, pointer(w, "Touch", 120))
 				Verify.expect((table.concat(log, "; "))):toBe("drop sponsor Open armed")
