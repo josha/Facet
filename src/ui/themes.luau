@@ -1029,8 +1029,8 @@ local function rulesFor(
 			{ BackgroundColor3 = tailWash.fill }
 		)
 	end
-	local outlineInk = color(types, source("hairline")) :: Color3
-	local outlineFill = color(types, source("surfaceStrong")) :: Color3
+	local outlineInk = assert(color(types, source("hairline")))
+	local outlineFill = assert(color(types, source("surfaceStrong")))
 	rule(".facet-outlined::UIStroke", { Transparency = 1 })
 	rule(".facet-outline", { Color3 = outlineInk:Lerp(outlineFill, 0.3), Thickness = 1 })
 	rule(".facet-outline-tooltip", { Color3 = outlineInk:Lerp(outlineFill, 0.4) })
@@ -1093,7 +1093,7 @@ local function rulesFor(
 	rule(".facet-quiet-destructive >> .facet-icon", { ImageColor3 = c("danger") })
 
 	local track, quiet, loud =
-		resolved("control") :: Color3, resolved("contentSecondary") :: Color3, resolved("content") :: Color3
+		assert(resolved("control")), assert(resolved("contentSecondary")), assert(resolved("content"))
 	local segmentInk = if contrast(quiet, track) >= 4.5 or contrast(quiet, track) >= contrast(loud, track)
 		then c("contentSecondary")
 		else c("content")
