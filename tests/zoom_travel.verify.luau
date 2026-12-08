@@ -123,6 +123,9 @@ local function inputWorld(
 	end
 	return {
 		player = player,
+		UI = UI,
+		runtime = runtime,
+		Host = Host,
 		engine = engine,
 		input = input,
 		gui = gui,
@@ -622,6 +625,59 @@ return function(harness: Verify.Harness)
 			local after = w.view.CanvasPosition
 			w.mouse(V2.new(220, 180))
 			t:expect(w.view.CanvasPosition):toBe(after)
+		end)
+		harness:case("descendant press listeners leave with their nodes and follow a node to another view", function(t)
+			local w = inputWorld()
+			t:defer(w.stop)
+			local V2, E = w.engine.types.Vector2, w.engine.types.Enum
+			local canvas = assert(w.view:FindFirstChild("ZoomContent"))
+			local baseline = w.engine.census().connections
+			local nodes: { Instance } = {}
+			for index = 1, 40 do
+				local node = w.engine.new("Frame")
+				node.Name = "Added" .. index
+				node.Parent = canvas
+				table.insert(nodes, node)
+			end
+			t:expect(w.engine.census().connections > baseline):toBe(true)
+			for _, node in nodes do
+				node.Parent = nil
+			end
+			t:expect(w.engine.census().connections):toBe(baseline)
+			local other: ScrollingFrame? = nil
+			local stopOther = w.runtime.mount(function()
+				other = w.UI.ZoomView {
+					zoom = Facet.Compose.cell(2),
+					contentSize = V2.new(1000, 1000),
+					content = function(): GuiObject
+						return w.Host.Frame { Name = "OtherBoard" }
+					end,
+				}
+				return w.Host.ScreenGui { other }
+			end, w.player)
+			t:defer(stopOther)
+			local second = assert(other)
+			w.engine.environment.poke(FixtureRoblox.assertInstance(second), "AbsolutePosition", V2.new(20, 30))
+			w.engine.environment.poke(FixtureRoblox.assertInstance(second), "AbsoluteWindowSize", V2.new(400, 400))
+			second.ResetScrollVelocity = function(): nil
+				return nil
+			end
+			w.engine.heartbeat:Fire(0.016)
+			local moved = w.engine.new("TextButton")
+			moved.Parent = canvas
+			moved.Parent = assert(second:FindFirstChild("ZoomContent"))
+			w.player.GetGuiObjectsAtPosition = function()
+				return { moved, second }
+			end
+			w.mouse(V2.new(220, 180))
+			local press = w.event(E.UserInputType.MouseButton1, V2.new(220, 180), E.UserInputState.Begin)
+
+			w.engine.environment.fire(FixtureRoblox.assertInstance(moved), "InputBegan", press)
+			local first, before = w.view.CanvasPosition, second.CanvasPosition
+			w.mouse(V2.new(260, 180))
+			t:expect(second.CanvasPosition):toBe(before - V2.new(40, 0))
+			t:expect(w.view.CanvasPosition):toBe(first)
+			w.lift(press)
 		end)
 		harness:case("wheel hands the scroll chain to the page only at the board edge", function(t)
 			local w = inputWorld()

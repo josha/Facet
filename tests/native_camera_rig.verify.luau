@@ -50,6 +50,7 @@ local function fixture(inertia: boolean?, smoothing: boolean?, initial: CameraRi
 		},
 	})
 	local rig: Facet.CameraRig? = nil
+	local activations = 0
 	local button: TextButton? = nil
 	local baselineConnections = engine.census().connections
 	local function App(): ScreenGui
@@ -71,6 +72,9 @@ local function fixture(inertia: boolean?, smoothing: boolean?, initial: CameraRi
 		}
 		button = UI.Button "Control" {
 			label = "Press",
+			onActivate = function()
+				activations += 1
+			end,
 			Position = engine.types.UDim2.fromOffset(10, 10),
 			Size = engine.types.UDim2.fromOffset(100, 50),
 		}
@@ -147,6 +151,9 @@ local function fixture(inertia: boolean?, smoothing: boolean?, initial: CameraRi
 		action = action,
 		backend = backend,
 		host = host,
+		activations = function(): number
+			return activations
+		end,
 		hover = hover,
 		wheel = wheel,
 		focusText = function(value: TextBox?)
@@ -236,20 +243,71 @@ return function(harness: Verify.Harness)
 			t:expect(w.rig.state:peek().distance):toBe(10 + 8)
 			w.wheel(650, 450, 1)
 			t:expect(w.rig.state:peek().distance):toBe(10)
+			w.engine.environment.step(0.5)
+			w.engine.heartbeat:Fire(0.5)
+			w.wheel(400, 300, -1)
+			t:expect(w.rig.state:peek().distance):toBe(10 + 8)
+		end)
+		harness:case("cameraRig zooms by fractional wheel deltas in proportion " .. host, function(t)
+			local w = fixture(nil, nil, nil, inert)
+			t:defer(w.close)
+			for _ = 1, 4 do
+				w.wheel(400, 300, -0.25)
+			end
+			t:expect(w.rig.state:peek().distance):toBe(18)
 		end)
 	end
-	harness:case("cameraRig takes a FacetPointer press, not the same press from UserInputService", function(t)
+	harness:case("cameraRig hit-tests no hover while nothing can be halted", function(t)
 		local w = fixture()
 		t:defer(w.close)
-		local press = w.event(w.E.UserInputType.MouseButton1)
-		w.fire("InputBegan", press, false)
-		w.fire("InputChanged", w.event(w.E.UserInputType.MouseMovement, 10000, 10000), false)
-		w.fire("InputEnded", press, false)
-		w.fire("InputChanged", w.event(w.E.UserInputType.MouseWheel, 400, 300, 1), false)
-		t:expect(w.rig.state:peek().yaw):toBe(0)
-		t:expect(w.rig.state:peek().distance):toBe(10)
-		t:expect(w.host:FindFirstChild("FacetPointer") ~= nil):toBe(true)
+		local service = Roblox.assertInstance(w.player)
+		local original = w.engine.environment.method(service, "GetGuiObjectsAtPosition")
+		local tests = 0
+		w.engine.environment.fakeOn(service, "GetGuiObjectsAtPosition", function(_self: unknown, x: number, y: number)
+			tests += 1
+			return original(service, x, y)
+		end)
+		w.step(2)
+		for index = 1, 5 do
+			w.hover(300 + index * 10, 200)
+		end
+		t:expect(tests):toBe(0)
+		w.backend.pointer({ x = 400, y = 300, button = "right", down = true })
+		local pressed = tests
+		w.hover(60, 30)
+		t:expect(tests > pressed):toBe(true)
+		w.backend.pointer({ x = 60, y = 30, button = "right", down = false })
 	end)
+	harness:case("cameraRig leaves a Facet Button alone when a world press is released over it", function(t)
+		local w = fixture()
+		t:defer(w.close)
+		w.backend.pointer({ x = 400, y = 300, button = "left", down = true })
+		w.hover(300, 300)
+		t:expect(w.rig.state:peek().yaw):toBe(100 * 0.005)
+		w.hover(30, 30)
+		w.backend.pointer({ x = 30, y = 30, button = "left", down = false })
+		w.step(2)
+		t:expect(w.activations()):toBe(0)
+		w.backend.pointer({ x = 30, y = 30, button = "left", down = true })
+		w.backend.pointer({ x = 30, y = 30, button = "left", down = false })
+		w.step(2)
+		t:expect(w.activations()):toBe(1)
+	end)
+	harness:case(
+		"cameraRig takes a FacetPointer press, not the same press, and every notch from UserInputService",
+		function(t)
+			local w = fixture()
+			t:defer(w.close)
+			local press = w.event(w.E.UserInputType.MouseButton1)
+			w.fire("InputBegan", press, false)
+			w.fire("InputChanged", w.event(w.E.UserInputType.MouseMovement, 10000, 10000), false)
+			w.fire("InputEnded", press, false)
+			t:expect(w.rig.state:peek().yaw):toBe(0)
+			w.fire("InputChanged", w.event(w.E.UserInputType.MouseWheel, 400, 300, 1), false)
+			t:expect(w.rig.state:peek().distance):toBe(10 - 8)
+			t:expect(w.host:FindFirstChild("FacetPointer") ~= nil):toBe(true)
+		end
+	)
 	harness:case("cameraRig zooms once for a notch over a non-Active frame", function(t)
 		local w = fixture()
 		t:defer(w.close)

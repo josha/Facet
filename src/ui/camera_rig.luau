@@ -287,6 +287,17 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 			end
 		end
 		local function hovered(point: Vector2)
+			if
+				not inputMotion
+				and orbiting == nil
+				and next(keys) == nil
+				and stick == V2.zero
+				and not panActive
+				and not pinchActive
+				and next(touchContacts) == nil
+			then
+				return
+			end
 			if sunk(point) or not available() then
 				haltInput()
 				return
@@ -300,23 +311,10 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 				lastPoint = point
 			end
 		end
-		local function wheeled(notches: number, point: Vector2, processed: boolean)
-			if processed or not available() then
-				haltInput()
-				return
-			end
-			if empty(point) then
-				interrupt()
-				request(targetFocus, targetOrbit - V3.new(0, 0, notches * zoomSpeed), 0)
-			end
-		end
 		Compose.cleanup(pointer.pressed(function(contact: pointerService.Contact)
 			pressed(contact, contact.origin, false)
 		end))
 		Compose.cleanup(pointer.released(released))
-		Compose.cleanup(pointer.wheel(function(notches: number, at: Vector2)
-			wheeled(notches, at, false)
-		end))
 		local lastMouse = pointer.mouse:peek()
 		Compose.watch(function(use: Types.Use)
 			local at = use(pointer.mouse)
@@ -343,8 +341,13 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 			end
 		end))
 		Compose.cleanup(outsidePress.wheel(ctx, function(event: InputObject, processed: boolean)
-			if processed or not pointer.live:peek() then
-				wheeled(event.Position.Z, V2.new(event.Position.X, event.Position.Y), processed)
+			if processed or not available() then
+				haltInput()
+				return
+			end
+			if empty(V2.new(event.Position.X, event.Position.Y)) then
+				interrupt()
+				request(targetFocus, targetOrbit - V3.new(0, 0, event.Position.Z * zoomSpeed), 0)
 			end
 		end))
 		Compose.cleanup(multiTouch.contacts(ctx, function(event: InputObject, processed: boolean, phase)
@@ -577,6 +580,11 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 					targetOrbit + V3.new(-(x + axis.X) * orbitSpeed, (y + axis.Y) * orbitSpeed, z * zoomSpeed) * delta,
 					0
 				)
+			elseif inputMotion and orbiting == nil and not panActive and not pinchActive then
+				local point, orbit = painted()
+				if (point - targetFocus).Magnitude < 1e-4 and (orbit - targetOrbit).Magnitude < 1e-4 then
+					inputMotion = false
+				end
 			end
 		end
 		runtime.connect(input, "WindowFocusReleased", function()
