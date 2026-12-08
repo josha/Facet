@@ -88,20 +88,21 @@ return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 	end
 	local following: { [InputObject]: () -> () } = {}
 	local movedInOwner = ctx.Compose.bindOwner(moved)
+	local finishMouse: (InputObject) -> () = function() end
+	local finishedByFollow: { [InputObject]: boolean } = setmetatable({}, { __mode = "k" })
 	local endedInOwner = ctx.Compose.bindOwner(function(value: InputObject, cancelled: boolean)
 		following[value] = nil
+		if pluginGui and mouseKind(value) then
+			finishMouse(value)
+			finishedByFollow[value] = true
+		end
 		ended(value, cancelled)
 	end)
 	local function track(value: InputObject)
 		if following[value] then
 			return
 		end
-		if
-			pluginGui
-			and (value.UserInputState == E.UserInputState.End or value.UserInputState == E.UserInputState.Cancel)
-		then
-			return
-		end
+		finishedByFollow[value] = nil
 		local placeholder = function() end
 		following[value] = placeholder
 		local stop = pointerFollow.follow(ctx, value, {
@@ -243,9 +244,15 @@ return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 			movePointer(position)
 		end
 	end
-	local function finishMouse(value: InputObject)
+	function finishMouse(value: InputObject)
 		if value.UserInputType ~= E.UserInputType.MouseButton1 then
 			return
+		end
+		if finishedByFollow[value] then
+			finishedByFollow[value] = nil
+			if pressed == nil and moving:peek() == nil then
+				return
+			end
 		end
 		if pluginGui and value == gesture.pendingInput and value.UserInputState ~= E.UserInputState.Cancel then
 			moveMouse(V2.new(value.Position.X, value.Position.Y) + pointerOffset)
