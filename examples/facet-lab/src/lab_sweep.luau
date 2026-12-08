@@ -53,12 +53,12 @@ end
 function Sweep.escapeInput(
 	input: UserInputService,
 	gui: GuiService,
-	keys: { [string]: Enum.KeyCode },
+	modifiers: { Enum.ModifierKey },
 	reservedKeys: ReservedKeys,
 	send: () -> ()
 ): boolean
 	local delivered = false
-	local release = reservedKeys.add(input, keys, {
+	local release = reservedKeys.add(input, modifiers, {
 		keys = { Escape = true },
 		priority = math.huge,
 		sink = false,
@@ -378,7 +378,7 @@ function Sweep.run(lab: any, playerGui: PlayerGui, ids: { string }, supplied: De
 			return Sweep.escapeInput(
 				inputService,
 				gui,
-				(Enum.KeyCode :: unknown) :: { [string]: Enum.KeyCode },
+				{ Enum.ModifierKey.Ctrl, Enum.ModifierKey.Alt, Enum.ModifierKey.Meta },
 				reservedKeys,
 				send
 			)
