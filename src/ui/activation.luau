@@ -1,6 +1,7 @@
 --!strict
 local Types = require("./types")
 local InputTypes = require("./input_types")
+local outsidePress = require("./outside_press")
 local activation = {}
 
 export type EditAction = {
@@ -195,8 +196,18 @@ function activation.release(input: unknown)
 	end
 end
 
+function activation.renew(input: unknown)
+	if input ~= nil and consumed[input] == "armed" then
+		activation.release(input)
+	end
+end
+
 function activation.consumed(input: unknown): boolean
 	return input ~= nil and consumed[input] ~= nil
+end
+
+function activation.install(ctx: Types.Context): ()
+	ctx.Compose.cleanup(outsidePress.began(ctx, activation.release))
 end
 
 local pressers: { [Instance]: (InputObject) -> () } = setmetatable({}, { __mode = "k" })

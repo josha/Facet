@@ -300,6 +300,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 		ctx.runtime.connect(source, "InputBegan", function(value: InputObject)
 			if value.UserInputType == E.UserInputType.MouseButton1 or value.UserInputType == E.UserInputType.Touch then
 				eligible = false
+				activation.renew(value)
 				if active or activation.consumed(value) then
 					return
 				end

@@ -6,6 +6,7 @@ export type Phase = "Begin" | "End"
 type Observer = (event: InputObject, processed: boolean, phase: Phase) -> ()
 type Watch = {
 	observers: { Observer },
+	starts: { (event: InputObject) -> () },
 	wheels: { () -> () },
 	holders: number,
 	buttons: { [string]: boolean },
@@ -24,6 +25,7 @@ local function watchOf(ctx: Types.Context): (UserInputService?, Watch?)
 	if watch == nil then
 		local created: Watch = {
 			observers = {},
+			starts = {},
 			wheels = {},
 			holders = 0,
 			buttons = {},
@@ -38,7 +40,7 @@ end
 
 local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch)
 	local E = ctx.types.Enum
-	local wanted = #watch.observers > 0 or #watch.wheels > 0 or watch.holders > 0
+	local wanted = #watch.observers > 0 or #watch.starts > 0 or #watch.wheels > 0 or watch.holders > 0
 	if not wanted then
 		for _, connection in watch.connections do
 			connection:Disconnect()
@@ -65,7 +67,9 @@ local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch
 		end
 		if mouse or kind == E.UserInputType.Touch then
 			for _, observer in table.clone(watch.observers) do
-				observer(event, processed, phase)
+				if table.find(watch.observers, observer) then
+					observer(event, processed, phase)
+				end
 			end
 		end
 	end
@@ -81,6 +85,11 @@ local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch
 	table.insert(
 		watch.connections,
 		input.InputBegan:Connect(function(event: InputObject, processed: boolean)
+			for _, start in table.clone(watch.starts) do
+				if table.find(watch.starts, start) then
+					start(event)
+				end
+			end
 			dispatch(event, processed == true, "Begin")
 		end)
 	)
@@ -95,7 +104,9 @@ local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch
 		input.InputChanged:Connect(function(event: InputObject)
 			if event.UserInputType == E.UserInputType.MouseWheel then
 				for _, listener in table.clone(watch.wheels) do
-					listener()
+					if table.find(watch.wheels, listener) then
+						listener()
+					end
 				end
 			end
 		end)
@@ -130,6 +141,12 @@ local function observe(ctx: Types.Context, listener: Observer): () -> ()
 	end, listener)
 end
 
+local function began(ctx: Types.Context, listener: (event: InputObject) -> ()): () -> ()
+	return add(ctx, function(watch: Watch): { (event: InputObject) -> () }
+		return watch.starts
+	end, listener)
+end
+
 local function wheel(ctx: Types.Context, listener: () -> ()): () -> ()
 	return add(ctx, function(watch: Watch): { () -> () }
 		return watch.wheels
@@ -150,4 +167,4 @@ local function held(ctx: Types.Context): ComposeTypes.ReadOnlyValue<boolean>
 	return watch.held
 end
 
-return table.freeze({ observe = observe, held = held, wheel = wheel })
+return table.freeze({ observe = observe, began = began, held = held, wheel = wheel })

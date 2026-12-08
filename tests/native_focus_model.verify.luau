@@ -15,7 +15,11 @@ return function(verifyHarness: Verify.Harness)
 	local engineLib = require("./lib/native_engine")
 	local Compose: ComposeModule = Facet.Compose
 
-	local function setup(build: (Facet.Controls, RobloxHost) -> Facet.Child, options: Facet.ControlOptions?)
+	local function setup(
+		build: (Facet.Controls, RobloxHost) -> Facet.Child,
+		options: Facet.ControlOptions?,
+		withoutInputParent: boolean?
+	)
 		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local gui = engine.new("GuiService")
@@ -37,7 +41,7 @@ return function(verifyHarness: Verify.Harness)
 		for key, value in (options or {} :: { [string]: any }) do
 			config[key] = value
 		end
-		if config.inputParent == false then
+		if withoutInputParent then
 			config.inputParent = nil
 		end
 		local UI = Facet.controls(runtime, config)
@@ -403,7 +407,7 @@ return function(verifyHarness: Verify.Harness)
 					return UI.Screen "Page" {
 						UI.Button "A" { label = "A" },
 					}
-				end, { inputParent = false })
+				end, nil, true)
 				local E = w.engine.types.Enum
 				expect(w.find("FacetEntry", w.parent)):toBeNil()
 				w.input.InputBegan:Fire(

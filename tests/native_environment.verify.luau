@@ -5,6 +5,7 @@ local Verify = require("@verify/src/core")
 return function(verifyHarness: Verify.Harness)
 	local nativeDrag = require("./lib/native_drag")
 	local pointerInput = require("./lib/pointer_input")
+	local activation = require("../src/ui/activation")
 
 	type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
@@ -1204,6 +1205,27 @@ return function(verifyHarness: Verify.Harness)
 					mouse.Position = w.engine.types.Vector3.new(50, 220, 0)
 					nativeDrag.finish(w.input, mouse)
 					Verify.expect((table.concat(log, "; "))):toBe("reject sponsor FULL")
+					stop()
+					w.stop()
+				end,
+			}
+		)
+		verifyHarness:case(
+			"a press on the source releases a mark an earlier press left, even when its object already reads End",
+			{
+				id = "native_environment::draggable and dropTarget::a press on the source releases a mark an earlier press left, even when its object already reads End",
+				run = function()
+					local w, _, card, _, _, _, stop = stage()
+					local mouse = pointer(w, "MouseButton1", 20, false)
+					activation.consume(mouse)
+					Verify.expect(activation.consumed(mouse)):toBe(true)
+					nativeDrag.press(card, mouse)
+					Verify.expect(activation.consumed(mouse)):toBe(false)
+					local held = pointer(w, "MouseButton1", 20, true)
+					activation.consume(held)
+					nativeDrag.press(card, held)
+					Verify.expect(activation.consumed(held)):toBe(true)
+					activation.release(held)
 					stop()
 					w.stop()
 				end,

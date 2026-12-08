@@ -2,6 +2,7 @@
 local ComposeTypes = require("../vendor/compose/core")
 local Shared = require("./types")
 local Env = require("./environment_types")
+local activation = require("./activation")
 local outsidePress = require("./outside_press")
 local selectionKeys = require("./selection_keys")
 
@@ -408,6 +409,7 @@ return function(ctx: Shared.Context): Selection
 	local acquire = Compose.createSharedResource(function(): (nil, (() -> ())?)
 		local service = gui
 		local keys = input
+		activation.install(ctx)
 		if service == nil or keys == nil or not service.GetPropertyChangedSignal then
 			return nil, nil
 		end
