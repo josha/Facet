@@ -91,6 +91,13 @@ return function(harness: Verify.Harness)
 		return w
 	end
 
+	local function failedOnce(body: () -> ()): string
+		local ok, problem = pcall(body)
+		local text = if ok then "" else tostring(problem)
+		local _, count = string.gsub(text, "listener%-boom", "")
+		return `{ok} {count}`
+	end
+
 	harness:suite("FacetPointer", function()
 		harness:case("pointer-context-shape", function()
 			local w = world()
@@ -291,6 +298,28 @@ return function(harness: Verify.Harness)
 			expect(mouseBefore ~= nil and touchBefore ~= nil):toBe(true)
 			expect(pointer.mouse:peek()):toBe(mouseAfter)
 			expect(pointer.touch:peek()):toBe(touchAfter)
+			w.stop()
+		end)
+
+		harness:case("pointer-a-failing-listener-does-not-stop-the-next", function()
+			local w = world()
+			local V2 = w.engine.types.Vector2
+			local pointer = w.run(function()
+				return pointerService.pointerOf(w.ctx)
+			end)
+			local log: { string } = {}
+			pointer.pressed(function()
+				error("listener-boom")
+			end)
+			pointer.pressed(function(contact)
+				table.insert(log, `second {contact.state}`)
+			end)
+			w.action("MousePosition"):Fire(V2.new(10, 68))
+			expect(failedOnce(function()
+				w.action("MousePrimary"):Fire(true)
+			end)):toBe("false 1")
+			expect(table.concat(log, "|")):toBe("second Begin")
+			w.action("MousePrimary"):Fire(false)
 			w.stop()
 		end)
 
@@ -777,6 +806,52 @@ return function(harness: Verify.Harness)
 			w.stop()
 		end)
 
+		harness:case("outside-a-failing-listener-does-not-stop-the-next", function()
+			local w = world()
+			local E = w.engine.types.Enum
+			local log: { string } = {}
+			local stops: { () -> () } = {
+				outsidePress.began(w.ctx, function()
+					error("listener-boom")
+				end),
+				outsidePress.began(w.ctx, function()
+					table.insert(log, "began")
+				end),
+				outsidePress.observe(w.ctx, function()
+					error("listener-boom")
+				end),
+				outsidePress.observe(w.ctx, function(_, _, phase)
+					table.insert(log, `observe {phase}`)
+				end),
+				outsidePress.wheel(w.ctx, function()
+					error("listener-boom")
+				end),
+				outsidePress.wheel(w.ctx, function()
+					table.insert(log, "wheel")
+				end),
+			}
+			local press = w.event(E.UserInputType.MouseButton1, E.UserInputState.Begin)
+			expect(failedOnce(function()
+				w.engine.environment.fire(w.input, "InputBegan", press, false)
+			end)):toBe("false 2")
+			expect(failedOnce(function()
+				w.engine.environment.fire(w.input, "InputEnded", press, false)
+			end)):toBe("false 1")
+			expect(failedOnce(function()
+				w.engine.environment.fire(
+					w.input,
+					"InputChanged",
+					w.event(E.UserInputType.MouseWheel, E.UserInputState.Change),
+					false
+				)
+			end)):toBe("false 1")
+			expect(table.concat(log, "|")):toBe("began|observe Begin|observe End|wheel")
+			for _, stop in stops do
+				stop()
+			end
+			w.stop()
+		end)
+
 		harness:case("outside-held-seeds-and-tracks-buttons", function()
 			local w = world()
 			local E = w.engine.types.Enum
@@ -924,6 +999,52 @@ return function(harness: Verify.Harness)
 			stopFirst()
 			stopPanFirst()
 			stopPinchFirst()
+			w.stop()
+		end)
+
+		harness:case("multi-touch-a-failing-listener-does-not-stop-the-next", function()
+			local w = world()
+			local E = w.engine.types.Enum
+			local log: { string } = {}
+			local stops: { () -> () } = {
+				multiTouch.contacts(w.ctx, function()
+					error("listener-boom")
+				end),
+				multiTouch.contacts(w.ctx, function(_, _, phase)
+					table.insert(log, `contact {phase}`)
+				end),
+				multiTouch.pan(w.ctx, function()
+					error("listener-boom")
+				end),
+				multiTouch.pan(w.ctx, function()
+					table.insert(log, "pan")
+				end),
+				multiTouch.pinch(w.ctx, function()
+					error("listener-boom")
+				end),
+				multiTouch.pinch(w.ctx, function()
+					table.insert(log, "pinch")
+				end),
+			}
+			local zero = w.engine.types.Vector2.zero
+			expect(failedOnce(function()
+				w.engine.environment.fire(
+					w.input,
+					"InputBegan",
+					w.event(E.UserInputType.Touch, E.UserInputState.Begin),
+					false
+				)
+			end)):toBe("false 1")
+			expect(failedOnce(function()
+				w.engine.environment.fire(w.input, "TouchPan", {}, zero, zero, E.UserInputState.Begin, false)
+			end)):toBe("false 1")
+			expect(failedOnce(function()
+				w.engine.environment.fire(w.input, "TouchPinch", {}, 1, 0, E.UserInputState.Begin, false)
+			end)):toBe("false 1")
+			expect(table.concat(log, "|")):toBe("contact Begin|pan|pinch")
+			for _, stop in stops do
+				stop()
+			end
 			w.stop()
 		end)
 

@@ -1,5 +1,6 @@
 --!strict
 local Shared = require("./types")
+local listenerCalls = require("./listener_calls")
 
 export type Subscription = {
 	codes: { [string]: boolean },
@@ -17,6 +18,7 @@ local function deliver(tracker: Tracker, event: InputObject, phase: "began" | "e
 	if code == nil or tracker.wanted[code.Name] == nil then
 		return
 	end
+	local failures: { string } = {}
 	for _, entry in table.clone(tracker.subscribers) do
 		local subscription = entry.subscription
 		if entry.live and subscription.codes[code.Name] then
@@ -25,10 +27,11 @@ local function deliver(tracker: Tracker, event: InputObject, phase: "began" | "e
 				elseif phase == "ended" then subscription.ended
 				else subscription.changed
 			if listener then
-				listener(code, event)
+				listenerCalls.call(failures, listener, code, event)
 			end
 		end
 	end
+	listenerCalls.report(failures)
 end
 
 local function open(input: UserInputService): Tracker

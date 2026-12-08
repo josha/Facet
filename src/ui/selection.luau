@@ -601,6 +601,8 @@ return function(ctx: Shared.Context): Selection
 			local function step(event: InputObject?)
 				traverse(if ctx.modifiers.of(event, "Shift") then -1 else 1)
 			end
+			local tabCodes = { E.KeyCode.Tab }
+			local route: ("action" | "input")? = nil
 			ctx.reserveKeys({
 				keys = { Tab = true },
 				priority = 1500,
@@ -611,8 +613,18 @@ return function(ctx: Shared.Context): Selection
 				enabled = function(): boolean
 					return traversable:peek()
 				end,
-				press = step,
-				release = function() end,
+				press = function(event: InputObject?)
+					if route == "action" then
+						return
+					end
+					route = "input"
+					step(event)
+				end,
+				release = function()
+					if route == "input" then
+						route = nil
+					end
+				end,
 			})
 			ctx.Host.InputContext {
 				Name = "FacetTraversal",
@@ -623,6 +635,18 @@ return function(ctx: Shared.Context): Selection
 				ctx.Host.InputAction {
 					Name = "Traverse",
 					Type = E.InputActionType.Bool,
+					Pressed = function()
+						if route == "input" and selectionKeys.anyHeld(ctx, tabCodes) then
+							return
+						end
+						route = "action"
+						step(nil)
+					end,
+					Released = function()
+						if route == "action" then
+							route = nil
+						end
+					end,
 					ctx.Host.InputBinding { KeyCode = E.KeyCode.Tab },
 				},
 			}

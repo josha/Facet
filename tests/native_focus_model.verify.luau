@@ -235,13 +235,16 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end,
 		})
-		it("Tab steps once through the reserved dispatcher; the Traverse action only sinks Tab", {
-			id = "native_focus_model::Tab traversal priority and the keyboard opt-in::Tab steps once through the reserved dispatcher; the Traverse action only sinks Tab",
+		it("Tab steps once through the reserved dispatcher, the Traverse action, or both", {
+			id = "native_focus_model::Tab traversal priority and the keyboard opt-in::Tab steps once through the reserved dispatcher, the Traverse action, or both",
 			run = function()
 				local w = setup(function(UI)
 					return UI.Screen "Page" {
 						UI.Button "A" { label = "A" },
 						UI.Button "B" { label = "B" },
+						UI.Button "C" { label = "C" },
+						UI.Button "D" { label = "D" },
+						UI.Button "F" { label = "F" },
 					}
 				end)
 				local E = w.engine.types.Enum
@@ -253,19 +256,39 @@ return function(verifyHarness: Verify.Harness)
 					table.insert(keys, binding.KeyCode.Name)
 				end
 				expect(table.concat(keys, ",")):toBe("Tab")
+				local held = false
+				w.input.IsKeyDown = function(_: unknown, code: Enum.KeyCode): boolean
+					return held and code == E.KeyCode.Tab
+				end
+				local event = { KeyCode = E.KeyCode.Tab, UserInputType = E.UserInputType.Keyboard }
+				local function down()
+					held = true
+					w.input.InputBegan:Fire(event, false)
+				end
+				local function up()
+					held = false
+					w.input.InputEnded:Fire(event, false)
+				end
 				traverse.Pressed:Fire()
-				traverse.Released:Fire()
-				expect((w.selected())):toBe("nil")
-				traverse.Pressed:Fire()
-				w.tab()
 				traverse.Released:Fire()
 				expect((w.selected())):toBe("A")
-				w.tab()
+				down()
 				traverse.Pressed:Fire()
 				traverse.Released:Fire()
+				up()
 				expect((w.selected())):toBe("B")
-				expect(#w.press(E.KeyCode.Tab)):toBe(1)
-				expect((w.selected())):toBe("B")
+				held = true
+				traverse.Pressed:Fire()
+				w.input.InputBegan:Fire(event, false)
+				up()
+				traverse.Released:Fire()
+				expect((w.selected())):toBe("C")
+				down()
+				held = false
+				expect((w.selected())):toBe("D")
+				traverse.Pressed:Fire()
+				traverse.Released:Fire()
+				expect((w.selected())):toBe("F")
 				w.stop()
 			end,
 		})
