@@ -9,6 +9,8 @@ return function(verifyHarness: Verify.Harness)
 	local Compose = require("../src/vendor/compose/core")
 	local Roblox = require("../src/vendor/compose/roblox")
 	local engineLib = require("./lib/native_engine")
+	local actions = require("./lib/actions")
+	local pointerInput = require("./lib/pointer_input")
 	local expect = Verify.expect
 
 	local function find(root: any, path: string): any
@@ -35,15 +37,18 @@ return function(verifyHarness: Verify.Harness)
 		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
 		local gui, input = engine.new("GuiService"), engine.new("UserInputService")
 		engine.environment.poke(input, "PreferredInput", engine.types.Enum.PreferredInput.KeyboardAndMouse)
+		local pointerHost = if o.pointer then pointerInput.parent(engine) else nil
 		local UI = Facet.controls(runtime, {
 			types = engine.types,
 			services = { GuiService = gui, UserInputService = input },
 			guiService = gui,
+			inputParent = pointerHost,
 		})
 		local w: any = {
 			engine = engine,
 			runtime = runtime,
 			input = input,
+			pointerHost = pointerHost,
 			E = engine.types.Enum,
 			draft = Compose.cell(o.draft or "3"),
 			number = Compose.cell(o.number or 3),
@@ -63,7 +68,7 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		}
 		for key, entry in o do
-			if key ~= "draft" and key ~= "number" then
+			if key ~= "draft" and key ~= "number" and key ~= "pointer" then
 				merged[key] = entry
 			end
 		end
@@ -339,7 +344,7 @@ return function(verifyHarness: Verify.Harness)
 
 	verifyHarness:suite("native NumberInput scrub", function()
 		local function scrubWorld(extra: any?): any
-			local spec: any = { draft = "10", number = 10, scrub = true, min = 0, max = 20 }
+			local spec: any = { draft = "10", number = 10, scrub = true, min = 0, max = 20, pointer = true }
 			for key, entry in extra or {} do
 				spec[key] = entry
 			end
@@ -349,19 +354,25 @@ return function(verifyHarness: Verify.Harness)
 			return w
 		end
 		local function down(w: any, x: number)
-			local mouse =
-				{ UserInputType = w.E.UserInputType.MouseButton1, Position = w.engine.types.Vector3.new(x, 10, 0) }
+			local mouse = pointerInput.object(w.engine, {
+				UserInputType = w.E.UserInputType.MouseButton1,
+				Position = w.engine.types.Vector3.new(x, 10, 0),
+			})
 			w.mouse = mouse
 			w.field.InputBegan:Fire(mouse)
 		end
 		local function move(w: any, dx: number, dy: number?)
-			w.input.InputChanged:Fire({
-				UserInputType = w.E.UserInputType.MouseMovement,
-				Position = w.engine.types.Vector3.new(100 + dx, 10 + (dy or 0), 0),
-			})
+			pointerInput.mouse(w.pointerHost, w.engine.types.Vector2.new(100 + dx, 10 + (dy or 0)))
 		end
 		local function up(w: any)
-			w.input.InputEnded:Fire(w.mouse)
+			w.mouse.UserInputState = w.E.UserInputState.End
+		end
+		local function buttonB(w: any)
+			local action = actions.find(w.pointerHost, "FacetScrubCancel", "ScrubCancel")
+			if action then
+				action:Fire(true)
+				action:Fire(false)
+			end
 		end
 
 		verifyHarness:case("a press that never promotes leaves the native tap and typing alone", {
@@ -442,10 +453,7 @@ return function(verifyHarness: Verify.Harness)
 						move(w, 24)
 						expect(`{how} moved {w.number:peek()}`):toBe(`{how} moved 13`)
 						if how == "cancel" then
-							w.input.InputBegan:Fire({
-								KeyCode = w.E.KeyCode.ButtonB,
-								UserInputType = w.E.UserInputType.Gamepad1,
-							})
+							buttonB(w)
 						elseif how == "class" then
 							w.engine.environment.poke(w.input, "PreferredInput", w.E.PreferredInput.Gamepad)
 						elseif how == "off" then
@@ -461,6 +469,28 @@ return function(verifyHarness: Verify.Harness)
 				end,
 			}
 		)
+
+		verifyHarness:case("the scrub cancel action is live only while a scrub is promoted and does not sink", {
+			id = "native_number_input::native NumberInput scrub::the scrub cancel action is live only while a scrub is promoted and does not sink",
+			run = function()
+				local w = scrubWorld()
+				local function live(): boolean
+					return actions.find(w.pointerHost, "FacetScrubCancel", "ScrubCancel") ~= nil
+				end
+				expect((live())):toBe(false)
+				down(w, 100)
+				move(w, 4)
+				expect((live())):toBe(false)
+				move(w, 8)
+				expect((live())):toBe(true)
+				local context = assert(actions.find(w.pointerHost, "FacetScrubCancel", "ScrubCancel")).Parent :: InputContext
+				expect(`{context.Sink} {context.Priority}`):toBe("false 1000000")
+				up(w)
+				expect((live())):toBe(false)
+				expect(`{w.number:peek()} {#w.commits}`):toBe("11 1")
+				w.stop()
+			end,
+		})
 
 		verifyHarness:case("disposal mid-gesture restores the snapshot; an unscrubbable field adds no listener", {
 			id = "native_number_input::native NumberInput scrub::disposal mid-gesture restores the snapshot; an unscrubbable field adds no listener",

@@ -1,17 +1,21 @@
 --!strict
+local Types = require("./types")
+local pointerFollow = require("./pointer_follow")
+local pointerService = require("./pointer_service")
+
 export type Phase = "press" | "begin" | "move" | "end" | "cancel"
 export type Scrub = (Phase, (string | number)?) -> boolean
 export type Options = {
 	box: TextBox,
-	input: UserInputService,
-	Enum: typeof(Enum),
+	ctx: Types.Context,
 	policy: () -> string?,
 	disabled: () -> boolean,
 	onScrub: Scrub?,
 }
 type Press = {
-	touch: InputObject?,
-	connections: { RBXScriptConnection },
+	input: InputObject,
+	touch: boolean,
+	stop: (() -> ())?,
 	start: Vector3?,
 	scrub: boolean,
 	promoted: boolean,
@@ -21,9 +25,14 @@ type Press = {
 local POINTER_SLOP, TOUCH_SLOP = 6, 14
 
 return function(options: Options): () -> ()
-	local box, input, E = options.box, options.input, options.Enum
+	local box, ctx = options.box, options.ctx
+	local Compose, E = ctx.Compose, ctx.types.Enum
 	local pending: string? = nil
+	local refocus: string? = nil
 	local press: Press? = nil
+	local mouse: InputObject? = nil
+	local promoted = Compose.cell(false)
+	pointerService.pointerOf(ctx)
 	local function select(policy: string)
 		if options.disabled() or not box:IsFocused() then
 			return
@@ -35,74 +44,84 @@ return function(options: Options): () -> ()
 		local ended = press
 		if ended ~= nil then
 			press = nil
-			for _, connection in ended.connections do
-				connection:Disconnect()
+			promoted:set(false)
+			local stop = ended.stop
+			ended.stop = nil
+			if stop then
+				stop()
 			end
 			if ended.promoted and options.onScrub then
 				options.onScrub(phase)
 			end
 		end
 	end
-	local function follow(touch: InputObject?): Press
-		local current: Press = { touch = touch, connections = {}, scrub = false, promoted = false, gate = POINTER_SLOP }
+	local function moved(current: Press, position: Vector2)
+		local start = current.start
+		if press ~= current or not current.scrub or start == nil then
+			return
+		end
+		local dx, dy = position.X - start.X, position.Y - start.Y
+		if not current.promoted then
+			if dx * dx + dy * dy < current.gate * current.gate then
+				return
+			end
+			local scrub = options.onScrub
+			if math.abs(dx) <= math.abs(dy) or scrub == nil or not scrub("begin") then
+				current.scrub = false
+				return
+			end
+			current.promoted, pending = true, nil
+			promoted:set(true)
+			if box:IsFocused() then
+				box:ReleaseFocus(false)
+			end
+		end
+		local scrub = options.onScrub
+		if scrub then
+			scrub("move", dx)
+		end
+	end
+	local function ended(current: Press)
+		if press ~= current then
+			return
+		end
+		finish("end")
+		if pending ~= nil then
+			local policy = pending
+			pending = nil
+			select(policy)
+		end
+	end
+	local movedInOwner = Compose.bindOwner(moved)
+	local endedInOwner = Compose.bindOwner(ended)
+	local function follow(input: InputObject, touch: boolean): Press
+		local current: Press = {
+			input = input,
+			touch = touch,
+			stop = nil,
+			scrub = false,
+			promoted = false,
+			gate = POINTER_SLOP,
+		}
 		press = current
-		table.insert(
-			current.connections,
-			input.InputEnded:Connect(function(event: InputObject)
-				local origin = if current.touch ~= nil
-					then event == current.touch
-					else event.UserInputType == E.UserInputType.MouseButton1
-				if not origin then
-					return
-				end
-				finish("end")
-				if pending ~= nil then
-					local policy = pending
-					pending = nil
-					select(policy)
-				end
-			end)
-		)
-		table.insert(
-			current.connections,
-			input.InputChanged:Connect(function(event: InputObject)
-				local moved = if current.touch ~= nil
-					then event == current.touch
-					else event.UserInputType == E.UserInputType.MouseMovement
-				local start = current.start
-				if not current.scrub or not moved or start == nil then
-					return
-				end
-				local dx, dy = event.Position.X - start.X, event.Position.Y - start.Y
-				if not current.promoted then
-					if dx * dx + dy * dy < current.gate * current.gate then
-						return
-					end
-					local scrub = options.onScrub
-					if math.abs(dx) <= math.abs(dy) or scrub == nil or not scrub("begin") then
-						current.scrub = false
-						return
-					end
-					current.promoted, pending = true, nil
-					if box:IsFocused() then
-						box:ReleaseFocus(false)
-					end
-				end
-				local scrub = options.onScrub
-				if scrub then
-					scrub("move", dx)
-				end
-			end)
-		)
-		table.insert(
-			current.connections,
-			input.InputBegan:Connect(function(event: InputObject)
-				if current.promoted and (event.KeyCode == E.KeyCode.Escape or event.KeyCode == E.KeyCode.ButtonB) then
-					finish("cancel")
-				end
-			end)
-		)
+		local stop = pointerFollow.follow(ctx, input, {
+			moved = function(position: Vector2)
+				movedInOwner(current, position)
+			end,
+			ended = function()
+				current.stop = nil
+				endedInOwner(current)
+			end,
+		})
+		if press == current then
+			current.stop = stop
+		end
 		return current
+	end
+	if options.onScrub then
+		ctx.action(box, "ScrubCancel", { E.KeyCode.ButtonB, E.KeyCode.Escape }, promoted, function()
+			finish("cancel")
+		end, { priority = pointerService.INPUT_OBSERVER_PRIORITY, sink = false })
 	end
 	local connections: { RBXScriptConnection } = {
 		box.InputBegan:Connect(function(event: InputObject)
@@ -110,22 +129,29 @@ return function(options: Options): () -> ()
 			if not touch and event.UserInputType ~= E.UserInputType.MouseButton1 then
 				return
 			end
+			local again = refocus
+			refocus = nil
+			if not touch then
+				mouse = event
+			end
 			local current = press
-			if not touch and current ~= nil and current.start ~= nil and current.touch == nil then
+			if not touch and current ~= nil and current.start ~= nil and not current.touch then
 				finish("cancel")
 				current = nil
 			end
-			if current ~= nil and (current.start ~= nil or touch or current.touch ~= nil) then
+			if current ~= nil and (current.start ~= nil or touch or current.touch) then
 				return
 			end
 			local scrub = options.onScrub ~= nil and options.onScrub("press", if touch then "touch" else "pointer")
 			if current == nil then
 				local policy = options.policy()
 				local selects = policy == "all" or policy == "end"
-				if not scrub and not (touch and selects) then
+				if again ~= nil and not touch and event.UserInputState == E.UserInputState.Begin then
+					pending = again
+				elseif not scrub and not (touch and selects) then
 					return
 				end
-				current = follow(if touch then event else nil)
+				current = follow(event, touch)
 			end
 			local active = assert(current)
 			active.start, active.scrub = event.Position, scrub == true
@@ -133,30 +159,35 @@ return function(options: Options): () -> ()
 		end),
 		box.Focused:Connect(function()
 			local policy = options.policy()
-			pending = nil
+			pending, refocus = nil, nil
 			if policy ~= "all" and policy ~= "end" then
 				return
 			end
-			local held = (
-				input :: unknown
-			) :: { IsMouseButtonPressed: ((UserInputService, Enum.UserInputType) -> boolean)? }
-			local mouseDown = held.IsMouseButtonPressed ~= nil
-				and input:IsMouseButtonPressed(E.UserInputType.MouseButton1)
+			local held = mouse
+			local mouseDown = held ~= nil and held.UserInputState == E.UserInputState.Begin
 			if press ~= nil or mouseDown then
 				pending = policy
-				if press == nil then
-					follow(nil)
+				if press == nil and held ~= nil then
+					follow(held, false)
 				end
 			else
 				select(policy)
+				if held == nil then
+					refocus = policy
+					if task and task.defer then
+						task.defer(function()
+							refocus = nil
+						end)
+					end
+				end
 			end
 		end),
 		box.FocusLost:Connect(function()
-			pending = nil
+			pending, refocus = nil, nil
 		end),
 	}
 	return function()
-		pending = nil
+		pending, refocus = nil, nil
 		finish("cancel")
 		for _, connection in connections do
 			connection:Disconnect()

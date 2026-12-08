@@ -172,8 +172,7 @@ return function<V>(
 	pointerService.pointerOf(ctx)
 	local V3 = ctx.types.Vector3
 	local function moved(input: InputObject, at: Vector2)
-		local capture = session.capture
-		if capture ~= input then
+		if session.capture ~= input then
 			return
 		end
 		local position = V3.new(at.X, at.Y, 0)
@@ -185,7 +184,7 @@ return function<V>(
 		then
 			return
 		end
-		if capture.UserInputType == E.UserInputType.Touch then
+		if input.UserInputType == E.UserInputType.Touch then
 			touchPoint:set(position)
 		end
 		if session.heldAt and (position - session.heldAt).Magnitude > 14 then

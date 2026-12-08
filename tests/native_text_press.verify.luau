@@ -1,111 +1,149 @@
 --!strict
 local Verify = require("@verify/src/core")
-local VerifyRoblox = require("@verify/src/roblox")
 
 return function(verifyHarness: Verify.Harness)
+	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 	local expect = Verify.expect
 	local textPress = require("../src/ui/text_press")
-
-	local Enum = {
-		UserInputType = { MouseButton1 = "MB1", Touch = "Touch", MouseMovement = "Move", Keyboard = "Keyboard" },
-		KeyCode = { Escape = "Escape", ButtonB = "ButtonB", Unknown = "Unknown" },
-	}
+	local Compose = require("../src/vendor/compose/core")
+	local Roblox = require("../src/vendor/compose/roblox")
+	local SharedTypes = require("../src/ui/types")
+	local context = require("../src/ui/context")
+	local engineLib = require("./lib/native_engine")
+	local actions = require("./lib/actions")
+	local pointerInput = require("./lib/pointer_input")
 
 	local function probe(text: string?, policy: string?, handlers: any?)
-		local environment = VerifyRoblox.testEnvironment({ handlerErrors = "raise" })
-		local writes: { string } = {}
-		local state: any = { Text = text or "12.5 km", CursorPosition = -1, SelectionStart = -1 }
-		local focused, mouseDown = false, false
-		local p: any = { environment = environment }
-		local instance = setmetatable({
-			Focused = environment.newSignal(),
-			FocusLost = environment.newSignal(),
-			InputBegan = environment.newSignal(),
-			IsFocused = function()
-				return focused
-			end,
-			ReleaseFocus = function()
-				if focused then
-					focused = false
-					state.CursorPosition, state.SelectionStart = -1, -1
-					p.instance.FocusLost:Fire(false)
-				end
-			end,
-		}, {
-			__index = state,
-			__newindex = function(_, key, value)
-				table.insert(writes, `{key}={value}`)
-				state[key] = value
-			end,
-		})
-		local uis = {
-			InputBegan = environment.newSignal(),
-			InputChanged = environment.newSignal(),
-			InputEnded = environment.newSignal(),
-			IsMouseButtonPressed = function(_, kind)
-				return kind == "MB1" and mouseDown
-			end,
+		local engine: any = engineLib.new()
+		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
+		local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
+		local gui, uis = engine.new("GuiService"), engine.new("UserInputService")
+		local host = pointerInput.parent(engine)
+		local config: SharedTypes.Config = {
+			types = engine.types,
+			guiService = gui,
+			services = { GuiService = gui, UserInputService = uis },
+			inputParent = host,
+			motionLevel = "none",
 		}
+		local ctx = context(Compose, runtime, config)
+		local screen = engine.new("ScreenGui")
+		local instance = engine.new("TextBox")
+		instance.ClearTextOnFocus = false
+		instance.Text = text or "12.5 km"
+		instance.Parent = screen
+		local writes: { string } = {}
+		local quiet = false
+		engine.onWrite(function(object: any, member: string, value: any)
+			if object == instance and not quiet and (member == "CursorPosition" or member == "SelectionStart") then
+				table.insert(writes, `{member}={value}`)
+			end
+		end)
+		local function engineWrite(cursor: number, selection: number)
+			quiet = true
+			instance.CursorPosition, instance.SelectionStart = cursor, selection
+			quiet = false
+		end
+		engineWrite(-1, -1)
 		local handle: any = { instance = instance, selectOnFocus = policy }
-		p.instance, p.uis, p.handle, p.state, p.writes = instance, uis, handle, state, writes
+		local p: any = {
+			engine = engine,
+			ctx = ctx,
+			E = E,
+			host = host,
+			uis = uis,
+			instance = instance,
+			handle = handle,
+			writes = writes,
+		}
+		local root = Compose.createOwner()
+		local wired: any = nil
 		local reset: (() -> ())? = nil
 		function p.wire(h: any?)
 			if reset then
 				reset()
 			end
-			local chosen = h or handlers or {}
-			reset = textPress({
-				box = instance :: any,
-				input = uis :: any,
-				Enum = Enum :: any,
-				policy = function()
-					return handle.selectOnFocus
-				end,
-				disabled = function()
-					return handle.disabledState == true
-				end,
-				onScrub = chosen.onScrub,
-			})
-		end
-		local function engine(cursor: number, selection: number)
-			state.CursorPosition, state.SelectionStart = cursor, selection
-		end
-		p.mouse = { UserInputType = "MB1", Position = { X = 100, Y = 30 } }
-		function p.mouseDown()
-			mouseDown = true
-			if not focused then
-				engine(5, -1)
-				focused = true
-				instance.Focused:Fire()
+			if wired then
+				Compose.owner.dispose(wired)
 			end
+			local chosen = h or handlers or {}
+			local scope = Compose.owner.createChild(root)
+			wired = scope
+			reset = Compose.withOwner(scope, function()
+				return textPress({
+					box = instance,
+					ctx = ctx,
+					policy = function()
+						return handle.selectOnFocus
+					end,
+					disabled = function()
+						return handle.disabledState == true
+					end,
+					onScrub = chosen.onScrub,
+				})
+			end)
+		end
+		p.mouse = pointerInput.object(engine, { UserInputType = E.UserInputType.MouseButton1, Position = V3.new(100, 30, 0) })
+		function p.focus()
+			quiet = true
+			instance:CaptureFocus()
+			quiet = false
+		end
+		function p.mouseDown()
+			p.mouse.UserInputState = E.UserInputState.Begin
+			local focusing = not instance:IsFocused()
 			instance.InputBegan:Fire(p.mouse)
+			if focusing then
+				p.focus()
+				engineWrite(5, -1)
+			end
 		end
 		function p.mouseMove(dx: number, dy: number)
-			uis.InputChanged:Fire({ UserInputType = "Move", Position = { X = 100 + dx, Y = 30 + dy } })
+			pointerInput.mouse(host, V2.new(100 + dx, 30 + dy))
 		end
 		function p.key(code: string)
-			uis.InputBegan:Fire({ UserInputType = "Keyboard", KeyCode = code })
+			uis.InputBegan:Fire({
+				UserInputType = E.UserInputType.Keyboard,
+				KeyCode = if code == "Unknown" then nil else E.KeyCode[code],
+			})
+		end
+		function p.buttonB()
+			local action = actions.find(host, "FacetScrubCancel", "ScrubCancel")
+			if action then
+				action:Fire(true)
+				action:Fire(false)
+			end
 		end
 		function p.mouseUp()
-			if focused then
-				engine(5, -1)
+			if instance:IsFocused() then
+				engineWrite(5, -1)
 			end
-			mouseDown = false
-			uis.InputEnded:Fire(p.mouse)
+			p.mouse.UserInputState = E.UserInputState.End
 		end
 		function p.capture()
-			focused = true
-			engine(#state.Text + 1, -1)
-			instance.Focused:Fire()
+			p.focus()
+			engineWrite(#instance.Text + 1, -1)
 		end
 		function p.blur()
-			focused = false
-			instance.FocusLost:Fire(false)
+			instance:ReleaseFocus(false)
 		end
 		function p.caret(): string
-			return `{state.CursorPosition} {state.SelectionStart}`
+			return `{instance.CursorPosition} {instance.SelectionStart}`
+		end
+		function p.census(): number
+			return engine.census().connections
+		end
+		function p.following(value: InputObject?): number
+			local input = value or p.mouse
+			return engineLib.connections(input:GetPropertyChangedSignal("UserInputState"))
+				+ engineLib.connections(input:GetPropertyChangedSignal("Position"))
+		end
+		function p.stop()
+			Compose.owner.dispose(root)
+			runtime:dispose()
 		end
 		p.wire()
+		p.ending = engineLib.connections(uis.InputEnded)
 		return p
 	end
 
@@ -126,6 +164,24 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		verifyHarness:case("a first click whose focus lands before the box's own press still selects at its release", {
+			id = "native_text_press::native text press selectOnFocus::a first click whose focus lands before the box's own press still selects at its release",
+			run = function()
+				for _, case in { { "all", "8 1" }, { "end", "8 -1" } } do
+					local p = probe("12.5 km", case[1])
+					p.focus()
+					p.instance.InputBegan:Fire(p.mouse)
+					p.mouseUp()
+					expect(`{case[1]} released: {p.caret()}`):toBe(`{case[1]} released: {case[2]}`)
+					p.capture()
+					p.mouseDown()
+					p.mouseUp()
+					expect(`{case[1]} later click: {p.caret()}`):toBe(`{case[1]} later click: 5 -1`)
+					p.stop()
+				end
+			end,
+		})
+
 		verifyHarness:case("blur before release, recycle and disabled cancel a pending selection", {
 			id = "native_text_press::native text press selectOnFocus::blur before release, recycle and disabled cancel a pending selection",
 			run = function()
@@ -140,7 +196,7 @@ return function(verifyHarness: Verify.Harness)
 				p.mouseUp()
 				p.capture()
 				expect(#p.writes):toBe(0)
-				expect((p.environment.connectionsOf(p.uis.InputEnded))):toBe(0)
+				expect((engineLib.connections(p.uis.InputEnded))):toBe(p.ending)
 				local d = probe("12.5 km", "all")
 				d.handle.disabledState = true
 				d.capture()
@@ -152,12 +208,14 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_text_press::native text press selectOnFocus::a touch on a field with nothing to select or scrub adds no listener",
 			run = function()
 				local p = probe("12.5 km", "none")
-				p.instance.InputBegan:Fire({ UserInputType = "Touch", Position = { X = 50, Y = 20 } })
-				expect(
-					p.environment.connectionsOf(p.uis.InputEnded)
-						+ p.environment.connectionsOf(p.uis.InputChanged)
-						+ p.environment.connectionsOf(p.uis.InputBegan)
-				):toBe(0)
+				local before = p.census()
+				local touch = pointerInput.object(
+					p.engine,
+					{ UserInputType = p.E.UserInputType.Touch, Position = p.engine.types.Vector3.new(50, 20, 0) }
+				)
+				p.instance.InputBegan:Fire(touch)
+				expect(`{p.census() - before} {p.following(touch)}`):toBe("0 0")
+				p.stop()
 			end,
 		})
 	end)
@@ -179,12 +237,13 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local p, log = scrubProbe()
 				p.mouseDown()
+				local held = p.following()
 				p.mouseMove(4, 3)
 				p.mouseUp()
 				expect(`{table.concat(log, " ")} | {p.caret()} {p.instance:IsFocused()} {#p.writes}`):toBe(
 					"press:pointer | 5 -1 true 0"
 				)
-				expect((p.environment.connectionsOf(p.uis.InputChanged))):toBe(0)
+				expect(`{held > 0} {p.following()}`):toBe("true 0")
 			end,
 		})
 
@@ -225,9 +284,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(`{table.concat(refused, " ")} {r.instance:IsFocused()}`):toBe("press:pointer begin true")
 				local n, never = scrubProbe("press")
 				n.mouseDown()
-				expect(`{table.concat(never, " ")} {n.environment.connectionsOf(n.uis.InputChanged)}`):toBe(
-					"press:pointer 0"
-				)
+				expect(`{table.concat(never, " ")} {n.following()}`):toBe("press:pointer 0")
 			end,
 		})
 
@@ -249,19 +306,97 @@ return function(verifyHarness: Verify.Harness)
 				r.mouseUp()
 				expect((table.concat(recycled, " "))):toBe("press:pointer begin move:8 cancel")
 				local t2, touches = scrubProbe()
-				local finger = { UserInputType = "Touch", Position = { X = 50, Y = 20 } }
-				local other = { UserInputType = "Touch", Position = { X = 90, Y = 20 } }
+				local V3, Touch, End = t2.engine.types.Vector3, t2.E.UserInputType.Touch, t2.E.UserInputState.End
+				local finger = pointerInput.object(t2.engine, { UserInputType = Touch, Position = V3.new(50, 20, 0) })
+				local other = pointerInput.object(t2.engine, { UserInputType = Touch, Position = V3.new(90, 20, 0) })
+				local stray = pointerInput.object(t2.engine, { UserInputType = Touch, Position = V3.new(70, 20, 0) })
 				t2.instance.InputBegan:Fire(finger)
 				t2.instance.InputBegan:Fire(other)
-				t2.uis.InputChanged:Fire({ UserInputType = "Touch", Position = { X = 80, Y = 20 } })
-				finger.Position = { X = 63, Y = 20 }
-				t2.uis.InputChanged:Fire(finger)
-				t2.uis.InputChanged:Fire(other)
-				finger.Position = { X = 65, Y = 20 }
-				t2.uis.InputChanged:Fire(finger)
-				t2.uis.InputEnded:Fire(other)
-				t2.uis.InputEnded:Fire(finger)
+				stray.Position = V3.new(80, 20, 0)
+				finger.Position = V3.new(63, 20, 0)
+				other.Position = V3.new(120, 20, 0)
+				finger.Position = V3.new(65, 20, 0)
+				other.UserInputState = End
+				finger.UserInputState = End
 				expect((table.concat(touches, " "))):toBe("press:touch begin move:15 end")
+			end,
+		})
+
+		verifyHarness:case("ButtonB cancels a promoted scrub and is not live before the promotion", {
+			id = "native_text_press::native text press scrub::ButtonB cancels a promoted scrub and is not live before the promotion",
+			run = function()
+				local p, log = scrubProbe()
+				p.mouseDown()
+				p.buttonB()
+				p.mouseMove(8, 0)
+				p.buttonB()
+				p.mouseMove(30, 0)
+				p.mouseUp()
+				expect((table.concat(log, " "))):toBe("press:pointer begin move:8 cancel")
+				p.stop()
+			end,
+		})
+
+		verifyHarness:case("Escape cancels the scrub without sinking a lower handler, and a higher sinking one cannot stop it", {
+			id = "native_text_press::native text press scrub::Escape cancels the scrub without sinking a lower handler, and a higher sinking one cannot stop it",
+			run = function()
+				local p, log = scrubProbe()
+				local heard: { string } = {}
+				local owner = Compose.createOwner()
+				Compose.withOwner(owner, function()
+					type Entry = { name: string, priority: number, sink: boolean }
+					local entries: { Entry } = {
+						{ name = "lower", priority = 30, sink = false },
+						{ name = "modal", priority = 2000, sink = true },
+					}
+					for _, entry in entries do
+						p.ctx.reserveKeys({
+							keys = { Escape = true },
+							priority = entry.priority,
+							sink = entry.sink,
+							enabled = function(): boolean
+								return true
+							end,
+							press = function()
+								table.insert(heard, entry.name)
+							end,
+							release = function() end,
+						})
+					end
+				end)
+				p.mouseDown()
+				p.mouseMove(8, 0)
+				p.key("Escape")
+				expect(`{table.concat(log, " ")} | {table.concat(heard, " ")}`):toBe(
+					"press:pointer begin move:8 cancel | modal"
+				)
+				Compose.owner.dispose(owner)
+				local q, other = scrubProbe()
+				local lower: { string } = {}
+				local scope = Compose.createOwner()
+				Compose.withOwner(scope, function()
+					q.ctx.reserveKeys({
+						keys = { Escape = true },
+						priority = 30,
+						sink = false,
+						enabled = function(): boolean
+							return true
+						end,
+						press = function()
+							table.insert(lower, "lower")
+						end,
+						release = function() end,
+					})
+				end)
+				q.mouseDown()
+				q.mouseMove(8, 0)
+				q.key("Escape")
+				expect(`{table.concat(other, " ")} | {table.concat(lower, " ")}`):toBe(
+					"press:pointer begin move:8 cancel | lower"
+				)
+				Compose.owner.dispose(scope)
+				p.stop()
+				q.stop()
 			end,
 		})
 
