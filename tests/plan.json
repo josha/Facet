@@ -935,6 +935,11 @@
       ]
     },
     {
+      "id": "input_foundation_pointer",
+      "locator": "tests/input_foundation_pointer.verify.luau",
+      "requires": ["local-luau"]
+    },
+    {
       "id": "tools/commands",
       "locator": "tests/tools/commands.verify.luau",
       "requires": [

@@ -1,0 +1,83 @@
+--!strict
+local ComposeTypes = require("../vendor/compose/core")
+local Types = require("./types")
+local pointerService = require("./pointer_service")
+
+export type Handlers = {
+	moved: (Vector2) -> (),
+	ended: (cancelled: boolean, at: Vector2) -> (),
+}
+
+local function follow(ctx: Types.Context, input: InputObject, handlers: Handlers): () -> ()
+	local Compose, E, V2 = ctx.Compose, ctx.types.Enum, ctx.types.Vector2
+	local function at(): Vector2
+		local position = input.Position
+		return V2.new(position.X, position.Y)
+	end
+	local state = input.UserInputState
+	if state == E.UserInputState.End or state == E.UserInputState.Cancel then
+		handlers.ended(state == E.UserInputState.Cancel, at())
+		return function() end
+	end
+	local connections: { RBXScriptConnection } = {}
+	local owner: ComposeTypes.Owner? = nil
+	local done = false
+	local function stop()
+		if done then
+			return
+		end
+		done = true
+		for _, connection in connections do
+			connection:Disconnect()
+		end
+		table.clear(connections)
+		local scope = owner
+		owner = nil
+		if scope then
+			ComposeTypes.owner.dispose(scope)
+		end
+	end
+	table.insert(
+		connections,
+		input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+			local now = input.UserInputState
+			if done or (now ~= E.UserInputState.End and now ~= E.UserInputState.Cancel) then
+				return
+			end
+			stop()
+			handlers.ended(now == E.UserInputState.Cancel, at())
+		end)
+	)
+	local kind = input.UserInputType
+	if kind == E.UserInputType.Touch then
+		table.insert(
+			connections,
+			input:GetPropertyChangedSignal("Position"):Connect(function()
+				if not done then
+					handlers.moved(at())
+				end
+			end)
+		)
+	elseif
+		kind == E.UserInputType.MouseButton1
+		or kind == E.UserInputType.MouseButton2
+		or kind == E.UserInputType.MouseButton3
+	then
+		local scope = Compose.createOwner()
+		owner = scope
+		Compose.withOwner(scope, function()
+			local mouse = pointerService.pointerOf(ctx).mouse
+			local last = mouse:peek()
+			Compose.watch(function(use: ComposeTypes.Use)
+				local position = use(mouse)
+				if position and position ~= last and not done then
+					last = position
+					handlers.moved(position)
+				end
+			end)
+		end)
+	end
+	return stop
+end
+
+return table.freeze({ follow = follow })

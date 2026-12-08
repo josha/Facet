@@ -1,0 +1,210 @@
+--!strict
+local ComposeTypes = require("../vendor/compose/core")
+local Types = require("./types")
+
+export type Phase = "Begin" | "Change" | "End"
+export type ContactListener = (event: InputObject, processed: boolean, phase: Phase) -> ()
+export type PanListener = (
+	points: { Vector2 },
+	translation: Vector2,
+	velocity: Vector2,
+	state: Enum.UserInputState,
+	processed: boolean
+) -> ()
+export type PinchListener = (
+	points: { Vector2 },
+	scale: number,
+	velocity: number,
+	state: Enum.UserInputState,
+	processed: boolean
+) -> ()
+type Group = { count: number, connections: { RBXScriptConnection } }
+type Watch = {
+	contacts: { ContactListener },
+	pans: { PanListener },
+	pinches: { PinchListener },
+	fingers: { [InputObject]: boolean },
+	free: ComposeTypes.Value<boolean>,
+	groups: { [string]: Group },
+}
+
+local watches: { [UserInputService]: Watch } = setmetatable({}, { __mode = "k" })
+
+local function watchOf(ctx: Types.Context): (UserInputService?, Watch?)
+	local input = ctx.config.userInputService
+	if input == nil then
+		return nil, nil
+	end
+	local watch = watches[input]
+	if watch == nil then
+		local created: Watch = {
+			contacts = {},
+			pans = {},
+			pinches = {},
+			fingers = setmetatable({}, { __mode = "k" }) :: any,
+			free = ctx.Compose.cell(true),
+			groups = {},
+		}
+		watch = created
+		watches[input] = created
+	end
+	return input, watch
+end
+
+local function connect(
+	input: UserInputService,
+	watch: Watch,
+	name: string,
+	touch: Enum.UserInputType
+): { RBXScriptConnection }
+	local function emit(event: InputObject, processed: boolean?, phase: Phase)
+		if event.UserInputType ~= touch then
+			return
+		end
+		for _, listener in table.clone(watch.contacts) do
+			listener(event, processed == true, phase)
+		end
+	end
+	local function lift(event: InputObject)
+		watch.fingers[event] = nil
+		watch.free:set(next(watch.fingers) == nil)
+	end
+	if name == "contacts" then
+		return {
+			input.InputBegan:Connect(function(event: InputObject, processed: boolean)
+				emit(event, processed, "Begin")
+			end),
+			input.InputChanged:Connect(function(event: InputObject, processed: boolean)
+				emit(event, processed, "Change")
+			end),
+			input.InputEnded:Connect(function(event: InputObject, processed: boolean)
+				emit(event, processed, "End")
+			end),
+		}
+	elseif name == "free" then
+		table.clear(watch.fingers)
+		watch.free:set(true)
+		return {
+			input.TouchStarted:Connect(function(event: InputObject)
+				watch.fingers[event] = true
+				watch.free:set(false)
+			end),
+			input.TouchEnded:Connect(lift),
+			input.InputEnded:Connect(function(event: InputObject)
+				if event.UserInputType == touch then
+					lift(event)
+				end
+			end),
+		}
+	elseif name == "pan" then
+		return {
+			input.TouchPan:Connect(
+				function(
+					points: { Vector2 },
+					translation: Vector2,
+					velocity: Vector2,
+					state: Enum.UserInputState,
+					processed: boolean
+				)
+					for _, listener in table.clone(watch.pans) do
+						listener(points, translation, velocity, state, processed)
+					end
+				end
+			),
+		}
+	end
+	return {
+		input.TouchPinch:Connect(
+			function(
+				points: { Vector2 },
+				scale: number,
+				velocity: number,
+				state: Enum.UserInputState,
+				processed: boolean
+			)
+				for _, listener in table.clone(watch.pinches) do
+					listener(points, scale, velocity, state, processed)
+				end
+			end
+		),
+	}
+end
+
+local function hold(ctx: Types.Context, name: string): (() -> ())?
+	local input, watch = watchOf(ctx)
+	if input == nil or watch == nil then
+		return nil
+	end
+	local group = watch.groups[name]
+	if group == nil then
+		local created: Group = { count = 0, connections = {} }
+		group = created
+		watch.groups[name] = created
+	end
+	local current = assert(group)
+	current.count += 1
+	if current.count == 1 then
+		current.connections = connect(input, watch, name, ctx.types.Enum.UserInputType.Touch)
+	end
+	local released = false
+	return function()
+		if released then
+			return
+		end
+		released = true
+		current.count -= 1
+		if current.count == 0 then
+			for _, connection in current.connections do
+				connection:Disconnect()
+			end
+			table.clear(current.connections)
+		end
+	end
+end
+
+local function add<T>(ctx: Types.Context, name: string, list: (Watch) -> { T }, listener: T): () -> ()
+	local _, watch = watchOf(ctx)
+	local release = hold(ctx, name)
+	if watch == nil or release == nil then
+		return function() end
+	end
+	local listeners = list(watch)
+	table.insert(listeners, listener)
+	return function()
+		local index = table.find(listeners, listener)
+		if index then
+			table.remove(listeners, index)
+		end
+		release()
+	end
+end
+
+local function contacts(ctx: Types.Context, listener: ContactListener): () -> ()
+	return add(ctx, "contacts", function(watch: Watch): { ContactListener }
+		return watch.contacts
+	end, listener)
+end
+
+local function pan(ctx: Types.Context, listener: PanListener): () -> ()
+	return add(ctx, "pan", function(watch: Watch): { PanListener }
+		return watch.pans
+	end, listener)
+end
+
+local function pinch(ctx: Types.Context, listener: PinchListener): () -> ()
+	return add(ctx, "pinch", function(watch: Watch): { PinchListener }
+		return watch.pinches
+	end, listener)
+end
+
+local function free(ctx: Types.Context): ComposeTypes.ReadOnlyValue<boolean>
+	local _, watch = watchOf(ctx)
+	local release = hold(ctx, "free")
+	if watch == nil or release == nil then
+		return ctx.Compose.cell(true)
+	end
+	ctx.Compose.cleanup(release)
+	return watch.free
+end
+
+return table.freeze({ contacts = contacts, free = free, pan = pan, pinch = pinch })
