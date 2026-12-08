@@ -19,6 +19,27 @@ and shortening those file names was rejected: any long name added later would
 break Windows installs again, and the library root still would not be the
 package root.
 
+Keys and buttons no longer go through two routes (PR B1).  The engine ignores
+a key that is already held when an InputContext or InputAction becomes
+enabled, and releases a held action when it is disabled (Studio 0.749,
+2026-12-07), so `ctx.action` no longer polls `IsKeyDown` /
+`IsGamepadButtonDown` for a stale hold and no longer reconciles an IAS press
+with a `UserInputService` press.  Tab and Escape, which reach an InputAction
+seldom or never, move to a handler-less `<name>Reserved` action in the same
+context: it keeps the sink against lower contexts, and the reserved dispatcher
+is their only press route.  A command scope's `actions[id]` therefore no longer
+carries a Tab or Escape binding; its `<id>Reserved` sibling does.  Native
+selection consumes arrows, Return, W/A/S/D, the D-pad, the stick, ButtonA and
+ButtonR2 before IAS, so `capture`, the slider landing guard and stick, and the
+scroller's arrow repair read them from `selection_keys`, the one
+`UserInputService` subscription for a selected control.  `ctx.modifiers` reads
+Shift, Control, Meta and Alt from the `FacetModifiers` observer context or,
+when there is one, from the InputObject; Shift+Return, Shift-range and
+Ctrl/Meta-toggle selection and the modified click in a table editor use it.
+The Windows key (Super) no longer toggles collection selection, because no
+`ModifierKey` names it.  The reserved dispatcher passes its InputObject to the
+handler and ignores Ctrl, Alt and Meta from that object.
+
 An empty region no longer keeps its corner from the full row.  When the top
 zone stacks under its corners, a corner zone gets the row's width only once its
 regions are at their last form; a region whose content measured zero counted as
