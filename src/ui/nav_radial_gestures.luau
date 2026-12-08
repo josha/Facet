@@ -169,7 +169,6 @@ return function<V>(
 	runtime.connect(panel, "InputBegan", function(input: InputObject)
 		menu.beginPointer(input, true)
 	end)
-	pointerService.pointerOf(ctx)
 	local V3 = ctx.types.Vector3
 	local function moved(input: InputObject, at: Vector2)
 		if session.capture ~= input then
@@ -226,6 +225,38 @@ return function<V>(
 			stop()
 		end
 	end
+	local pointer = pointerService.pointerOf(ctx)
+	runtime.connect(panel, "InputChanged", function(input: InputObject)
+		local capture = session.capture
+		if
+			capture == nil
+			or pointer.live:peek()
+			or capture.UserInputType ~= E.UserInputType.MouseButton1
+			or input.UserInputType ~= E.UserInputType.MouseMovement
+		then
+			return
+		end
+		movedInOwner(capture, V2.new(input.Position.X, input.Position.Y))
+	end)
+	runtime.connect(panel, "InputEnded", function(input: InputObject)
+		local capture = session.capture
+		if capture == nil or pointer.live:peek() then
+			return
+		end
+		if
+			input == capture
+			or (
+				capture.UserInputType == E.UserInputType.MouseButton1
+				and input.UserInputType == E.UserInputType.MouseButton1
+			)
+		then
+			endedInOwner(
+				capture,
+				input.UserInputState == E.UserInputState.Cancel,
+				V2.new(input.Position.X, input.Position.Y)
+			)
+		end
+	end)
 	session.followCapture = function(input: InputObject)
 		unfollow()
 		local stop = pointerFollow.follow(ctx, input, {

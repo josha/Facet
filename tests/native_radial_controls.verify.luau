@@ -47,7 +47,8 @@ return function(verifyHarness: Verify.Harness)
 		environment: Shared.EnvironmentPreview?,
 		nativeOptions: engines.Options?,
 		measuresText: boolean?,
-		pointer: boolean?
+		pointer: boolean?,
+		plugin: boolean?
 	): World
 		local engine, bridge = engines.new(nativeOptions)
 		local now = 0
@@ -76,7 +77,10 @@ return function(verifyHarness: Verify.Harness)
 			return now
 		end
 		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
-		local pointerHost = if pointer then pointerInput.parent(engine) else nil
+		local pointerHost = if pointer
+			then pointerInput.parent(engine)
+			elseif plugin then engine.new("DockWidgetPluginGui")
+			else nil
 		local UI = controls(Compose, runtime, {
 			types = engine.types,
 			services = {
@@ -2563,6 +2567,50 @@ return function(verifyHarness: Verify.Harness)
 				world.stop()
 			end,
 		})
+		it("in a plugin host the panel's own mouse events aim and release, as without an input service", {
+			id = "native_radial_controls::RadialMenu centre and corner controls (restored from 0.11)::in a plugin host the panel's own mouse events aim and release, as without an input service",
+			run = function()
+				local picks = {}
+				local function item(slot: Radial.CompassSlot): Radial.RadialItem<string>
+					return action({
+						id = slot,
+						slot = slot,
+						label = slot,
+						icon = "flag",
+						labelStyle = "icon",
+						onSelect = function()
+							table.insert(picks, slot)
+						end,
+					})
+				end
+				local spec: RadialProps.RadialMenuSpec<string> = {
+					distribution = "compass",
+					completion = "stay",
+					items = { item("N"), item("E") },
+				}
+				local world = setup(spec, nil, nil, nil, nil, nil, true)
+				local E, V3 = world.engine.types.Enum, world.engine.types.Vector3
+				local panel, north, east = world.find("RadialPanel"), world.find("N"), world.find("E")
+				local n = V3.new(north.Position.X.Offset, north.Position.Y.Offset, 0)
+				local e = V3.new(east.Position.X.Offset, east.Position.Y.Offset, 0)
+				local press =
+					pointerInput.object(world.engine, { UserInputType = E.UserInputType.MouseButton1, Position = n })
+				panel.InputBegan:Fire(press)
+				panel.InputChanged:Fire(
+					pointerInput.object(world.engine, { UserInputType = E.UserInputType.MouseMovement, Position = e })
+				)
+				expect(`{east:HasTag("facet-radial-candidate")} {north:HasTag("facet-radial-candidate")}`):toBe(
+					"true false"
+				)
+				press.Position = e
+				panel.InputEnded:Fire(press)
+				expect((table.concat(picks, ","))):toBe("E")
+				press.UserInputState = E.UserInputState.End
+				expect((table.concat(picks, ","))):toBe("E")
+				world.stop()
+			end,
+		})
+
 		it("a hold that then slides to another item picks the item under the finger on release", {
 			id = "native_radial_controls::RadialMenu centre and corner controls (restored from 0.11)::a hold that then slides to another item picks the item under the finger on release",
 			run = function()
