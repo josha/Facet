@@ -1900,8 +1900,13 @@ return function(verifyHarness: Verify.Harness)
 					engine.heartbeat:Fire(1 / 60)
 					expect(painted()):toBe(0)
 					stop()
-					expect(#target:GetChildren()):toBe(0)
+					local left: { string } = {}
+					for _, child in target:GetChildren() do
+						table.insert(left, child.Name)
+					end
+					expect(table.concat(left, ",")):toBe("FacetModifiers")
 					runtime:dispose()
+					expect(#target:GetChildren()):toBe(0)
 				end,
 			})
 		end

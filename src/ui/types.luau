@@ -237,6 +237,11 @@ export type ReservedKeyHandler = {
 	press: (InputObject?) -> (),
 	release: () -> (),
 }
+export type Modifier = "Shift" | "Control" | "Meta" | "Alt"
+export type Modifiers = {
+	down: (Modifier) -> boolean,
+	of: (InputObject?, Modifier) -> boolean,
+}
 export type ListRow = {
 	leading: { Child }?,
 	captions: { GuiObject },
@@ -344,6 +349,7 @@ export type Context = {
 	inputRoot: () -> (Instance?, Instance?),
 	contextParent: (Use?) -> (Instance?, Instance?),
 	reserveKeys: (ReservedKeyHandler) -> (),
+	modifiers: Modifiers,
 	action: (
 		Instance,
 		string,
