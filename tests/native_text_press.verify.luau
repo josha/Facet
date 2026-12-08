@@ -183,6 +183,37 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		verifyHarness:case(
+			"a focus with no press on a never-clicked box selects at the next frame, either event order",
+			{
+				id = "native_text_press::native text press selectOnFocus::a focus with no press on a never-clicked box selects at the next frame, either event order",
+				run = function()
+					local keys = probe("12.5 km", "all")
+					keys.capture()
+					expect(`keys focused: {#keys.writes}`):toBe("keys focused: 0")
+					keys.engine.heartbeat:Fire(1 / 60)
+					expect(`keys next frame: {keys.caret()}`):toBe("keys next frame: 8 1")
+					keys.stop()
+					for _, order in { "press first", "focus first" } do
+						local p = probe("12.5 km", "all")
+						p.mouse.UserInputState = p.E.UserInputState.Begin
+						if order == "press first" then
+							p.instance.InputBegan:Fire(p.mouse)
+							p.focus()
+						else
+							p.focus()
+							p.instance.InputBegan:Fire(p.mouse)
+						end
+						p.engine.heartbeat:Fire(1 / 60)
+						expect(`{order} held: {#p.writes}`):toBe(`{order} held: 0`)
+						p.mouseUp()
+						expect(`{order} released: {p.caret()}`):toBe(`{order} released: 8 1`)
+						p.stop()
+					end
+				end,
+			}
+		)
+
 		verifyHarness:case("blur before release, recycle and disabled cancel a pending selection", {
 			id = "native_text_press::native text press selectOnFocus::blur before release, recycle and disabled cancel a pending selection",
 			run = function()

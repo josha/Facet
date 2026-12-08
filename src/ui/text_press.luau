@@ -28,7 +28,16 @@ return function(options: Options): () -> ()
 	local box, ctx = options.box, options.ctx
 	local Compose, E = ctx.Compose, ctx.types.Enum
 	local pending: string? = nil
-	local refocus: string? = nil
+	local deciding: string? = nil
+	local stopDeciding: (() -> ())? = nil
+	local function undecide()
+		deciding = nil
+		local stop = stopDeciding
+		stopDeciding = nil
+		if stop then
+			stop()
+		end
+	end
 	local press: Press? = nil
 	local mouse: InputObject? = nil
 	local promoted = Compose.cell(false)
@@ -129,8 +138,8 @@ return function(options: Options): () -> ()
 			if not touch and event.UserInputType ~= E.UserInputType.MouseButton1 then
 				return
 			end
-			local again = refocus
-			refocus = nil
+			local again = deciding
+			undecide()
 			if not touch then
 				mouse = event
 			end
@@ -159,7 +168,8 @@ return function(options: Options): () -> ()
 		end),
 		box.Focused:Connect(function()
 			local policy = options.policy()
-			pending, refocus = nil, nil
+			pending = nil
+			undecide()
 			if policy ~= "all" and policy ~= "end" then
 				return
 			end
@@ -170,24 +180,37 @@ return function(options: Options): () -> ()
 				if press == nil and held ~= nil then
 					follow(held, false)
 				end
-			else
-				select(policy)
-				if held == nil then
-					refocus = policy
-					if task and task.defer then
-						task.defer(function()
-							refocus = nil
-						end)
-					end
-				end
+				return
 			end
+			local frames = ctx.runtime.host.frames
+			if held ~= nil or frames == nil then
+				select(policy)
+				return
+			end
+			deciding = policy
+			stopDeciding = frames.onFrame(function()
+				local chosen = deciding
+				undecide()
+				local seen = mouse
+				if chosen == nil then
+					return
+				end
+				if seen ~= nil and seen.UserInputState == E.UserInputState.Begin and press == nil then
+					pending = chosen
+					follow(seen, false)
+				else
+					select(chosen)
+				end
+			end)
 		end),
 		box.FocusLost:Connect(function()
-			pending, refocus = nil, nil
+			pending = nil
+			undecide()
 		end),
 	}
 	return function()
-		pending, refocus = nil, nil
+		pending = nil
+		undecide()
 		finish("cancel")
 		for _, connection in connections do
 			connection:Disconnect()
