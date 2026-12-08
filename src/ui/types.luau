@@ -239,7 +239,6 @@ export type ReservedKeyHandler = {
 }
 export type Modifier = "Shift" | "Control" | "Meta" | "Alt"
 export type Modifiers = {
-	down: (Modifier) -> boolean,
 	of: (InputObject?, Modifier) -> boolean,
 }
 export type ListRow = {

@@ -121,7 +121,7 @@ return function<V, K>(
 		publish(selected)
 	end
 	local function extend(from: K?, to: K): ()
-		if mode ~= "multiple" or from == nil or rawequal(from, to) or not ctx.modifiers.down("Shift") then
+		if mode ~= "multiple" or from == nil or rawequal(from, to) or not ctx.modifiers.of(nil, "Shift") then
 			return
 		end
 		if anchor == nil or assert(controls.indexOfKey)(anchor :: K) == nil then

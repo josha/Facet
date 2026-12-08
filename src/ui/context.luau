@@ -45,9 +45,7 @@ return function(Compose: Shared.ComposeModule, runtime: ComposeTypes.Runtime, op
 	installContent(ctx, config, services, themes, live)
 	installNative(ctx, config, services, themes, observation.observeStyled, authoredTheme)
 	installActions(ctx, config)
-	Compose.withOwner(ctx.lifetime, function()
-		inputModifiers.install(ctx)
-	end)
+	inputModifiers.install(ctx)
 	local selected = selection(ctx)
 	ctx.responder, ctx.spaceActivates = selected.responder, selected.spaceActivates
 	track(selected.track)

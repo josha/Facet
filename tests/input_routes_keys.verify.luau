@@ -147,6 +147,8 @@ return function(verifyHarness: Verify.Harness)
 				local w = world({ "Escape", "ButtonB" })
 				expect(bound(w.action)):toBe("ButtonB Escape")
 				expect(#w.context:GetChildren()):toBe(1)
+				local preferred = w.action.PreferredBinding
+				expect(preferred and preferred.KeyCode.Name):toBe("Escape")
 				expect(w.context.Sink):toBe(true)
 				local escape = key(w, "Escape")
 				signal(w, "InputBegan", escape)

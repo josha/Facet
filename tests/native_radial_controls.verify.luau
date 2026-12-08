@@ -33,7 +33,6 @@ return function(verifyHarness: Verify.Harness)
 		input: any,
 		screen: any,
 		opened: Compose.Value<boolean>,
-		ending: number,
 		find: (string) -> any,
 		step: (number) -> (),
 		stop: () -> (),
@@ -86,7 +85,6 @@ return function(verifyHarness: Verify.Harness)
 		})
 		local opened = actual.isPresented or Compose.cell(true)
 		actual.isPresented = opened
-		local ending = engines.connections(input.InputEnded)
 		local stopInitialBounds = engine.environment.onCreate(function(node)
 			if node:IsA("ScreenGui") then
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", engine.types.Vector2.zero)
@@ -103,7 +101,6 @@ return function(verifyHarness: Verify.Harness)
 			input = input,
 			screen = screen,
 			opened = opened,
-			ending = ending,
 			find = function(name)
 				return screen:FindFirstChild(name, true)
 			end,
@@ -1421,10 +1418,10 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_radial_controls::native radial interaction policies::NRAD-10 reduced motion closes immediately and releases listeners",
 			run = function()
 				local world = setup({ items = compass(function() end) })
-				expect(engines.connections(world.input.InputEnded) > world.ending):toBe(true)
+				expect(engines.connections(world.input.InputEnded) > 0):toBe(true)
 				world.opened:set(false)
 				expect((world.find("RadialPanel"))):toBe(nil)
-				expect((engines.connections(world.input.InputEnded))):toBe(world.ending)
+				expect((engines.connections(world.input.InputEnded))):toBe(0)
 				world.stop()
 			end,
 		})

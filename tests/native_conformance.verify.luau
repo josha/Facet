@@ -354,9 +354,9 @@ return function(verifyHarness: Verify.Harness)
 					for _, named in { false, true } do
 						local engine = engineLib.new()
 						local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
+						local UI = Facet.controls(runtime, { types = engine.types, motionLevel = "none" })
 						local root = engine.new("ScreenGui")
 						local baseline = engine.census()
-						local UI = Facet.controls(runtime, { types = engine.types, motionLevel = "none" })
 						local zIndex, calls, reference, refCalls = Compose.cell(7), 0, nil, 0
 						local stop, node: any = runtime.mount(function()
 							local props = fixtures[name](Facet.host(runtime))

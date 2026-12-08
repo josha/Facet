@@ -11,10 +11,8 @@ return function(verifyHarness: Verify.Harness)
 	local Facet = require("../src")
 	local Shared = require("../src/ui/types")
 	local context = require("../src/ui/context")
-	local inputModifiers = require("../src/ui/input_modifiers")
 	local selectionKeys = require("../src/ui/selection_keys")
 	local engineLib = require("./lib/native_engine")
-	local actions = require("./lib/actions")
 	local Compose = Facet.Compose
 
 	type World = {
@@ -102,74 +100,30 @@ return function(verifyHarness: Verify.Harness)
 		signal(w, "InputChanged", event)
 	end
 
-	describe("FacetModifiers", function()
-		it("is one non-sinking observer context outside the Player, made when the controls install", {
-			id = "input_foundation_keys::FacetModifiers::is one non-sinking observer context outside the Player, made when the controls install",
+	describe("ctx.modifiers", function()
+		it("makes no input context of its own", {
+			id = "input_foundation_keys::ctx.modifiers::makes no input context of its own",
 			run = function()
 				local w = client()
-				local root = assert(w.storage:FindFirstChild("FacetInput"))
-				local found = assert(root:FindFirstChild("FacetModifiers"))
-				assert(found:IsA("InputContext"))
-				expect(found.Priority):toBe(inputModifiers.OBSERVER_PRIORITY)
-				expect(found.Priority):toBe(1000000)
-				expect(found.Sink):toBe(false)
-				expect(found.Enabled):toBe(true)
-				local names = {}
-				for _, child in found:GetChildren() do
-					assert(child:IsA("InputAction"))
-					expect(child.Type):toBe(w.E.InputActionType.Bool)
-					local binding = assert(child:FindFirstChildWhichIsA("InputBinding"))
-					expect(binding.KeyCode.Name):toBe(child.Name)
-					table.insert(names, child.Name)
-				end
-				table.sort(names)
-				expect(table.concat(names, ",")):toBe(
-					"LeftAlt,LeftControl,LeftMeta,LeftShift,RightAlt,RightControl,RightMeta,RightShift"
-				)
-				expect(found:IsDescendantOf(w.player)):toBe(false)
-				w.dispose()
-				expect(w.engine.environment.isAlive(VerifyRoblox.assertInstance(found))):toBe(false)
-			end,
-		})
-
-		it("down reads each modifier from its left and right actions", {
-			id = "input_foundation_keys::FacetModifiers::down reads each modifier from its left and right actions",
-			run = function()
-				local w = client()
-				local root = assert(w.storage:FindFirstChild("FacetInput"))
-				local modifiers = w.ctx.modifiers
-				local all: { Shared.Modifier } = { "Shift", "Control", "Meta", "Alt" }
-				local sides: { [Shared.Modifier]: string } =
-					{ Shift = "Shift", Control = "Control", Meta = "Meta", Alt = "Alt" }
-				for _, modifier in all do
-					for _, side in { "Left", "Right" } do
-						local action = assert(actions.find(root, "FacetModifiers", side .. sides[modifier]))
-						expect(modifiers.down(modifier)):toBe(false)
-						action:Fire(true)
-						for _, other in all do
-							expect(`{other} {modifiers.down(other)}`):toBe(`{other} {other == modifier}`)
-						end
-						expect(modifiers.of(nil, modifier)):toBe(true)
-						action:Fire(false)
-						expect(modifiers.down(modifier)):toBe(false)
+				local observers = 0
+				for _, node in w.model:GetDescendants() do
+					if node:IsA("InputContext") and node.Name == "FacetModifiers" then
+						observers += 1
 					end
 				end
+				expect(observers):toBe(0)
 				w.dispose()
 			end,
 		})
 
-		it("of reads the InputObject when there is one and the actions when there is none", {
-			id = "input_foundation_keys::FacetModifiers::of reads the InputObject when there is one and the actions when there is none",
+		it("of reads the InputObject when there is one", {
+			id = "input_foundation_keys::ctx.modifiers::of reads the InputObject when there is one",
 			run = function()
 				local w = client()
-				local root = assert(w.storage:FindFirstChild("FacetInput"))
 				local modifiers = w.ctx.modifiers
-				local shift = assert(actions.find(root, "FacetModifiers", "LeftShift"))
-				shift:Fire(true)
-				local control = modified(w, w.E.KeyCode.Return, "Ctrl")
-				expect(modifiers.of(control, "Control")):toBe(true)
-				expect(modifiers.of(control, "Shift")):toBe(false)
-				expect(modifiers.of(nil, "Shift")):toBe(true)
+				w.engine.environment.fakeOn(w.input, "IsKeyDown", function(): boolean
+					return true
+				end)
 				local cases: { { key: string, modifier: Shared.Modifier } } = {
 					{ key = "Shift", modifier = "Shift" },
 					{ key = "Ctrl", modifier = "Control" },
@@ -188,14 +142,32 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
-		it("stays inert without a context parent and still reads the InputObject", {
-			id = "input_foundation_keys::FacetModifiers::stays inert without a context parent and still reads the InputObject",
+		it("of reads the keyboard live, left or right, when there is no InputObject", {
+			id = "input_foundation_keys::ctx.modifiers::of reads the keyboard live, left or right, when there is no InputObject",
 			run = function()
-				local w = client({ players = false })
-				expect((w.storage:FindFirstChild("FacetInput"))):toBe(nil)
-				expect(w.ctx.modifiers.down("Shift")):toBe(false)
-				local event = modified(w, w.E.KeyCode.Return, "Shift")
-				expect(w.ctx.modifiers.of(event, "Shift")):toBe(true)
+				local w = client()
+				local modifiers = w.ctx.modifiers
+				local down: string? = nil
+				w.engine.environment.fakeOn(w.input, "IsKeyDown", function(_: unknown, code: Enum.KeyCode): boolean
+					return code.Name == down
+				end)
+				local all: { Shared.Modifier } = { "Shift", "Control", "Meta", "Alt" }
+				for _, modifier in all do
+					for _, side in { "Left", "Right" } do
+						down = side .. modifier
+						for _, other in all do
+							expect(`{down} {other} {modifiers.of(nil, other)}`):toBe(
+								`{down} {other} {other == modifier}`
+							)
+						end
+					end
+				end
+				down = nil
+				expect(modifiers.of(nil, "Shift")):toBe(false)
+				local none = client({ input = false })
+				expect(none.ctx.modifiers.of(nil, "Shift")):toBe(false)
+				expect(none.ctx.modifiers.of(modified(w, w.E.KeyCode.Return, "Shift"), "Shift")):toBe(true)
+				none.dispose()
 				w.dispose()
 			end,
 		})

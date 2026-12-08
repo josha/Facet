@@ -299,14 +299,14 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local enabled, analog = made()
 				expect(table.concat(analog, ",")):toBe("Enter")
-				expect(table.concat(enabled, ",")):toBe("FacetModifiers:1000000:false,FacetEntry:30:false")
+				expect(table.concat(enabled, ",")):toBe("FacetEntry:30:false")
 				for frame = 1, 60 do
 					w.stick(math.sin(frame / 10), -math.cos(frame / 10))
 				end
 				expect((w.selected())):toBe("nil")
 				enabled, analog = made()
 				expect(table.concat(analog, ",")):toBe("Enter")
-				expect(table.concat(enabled, ",")):toBe("FacetModifiers:1000000:false,FacetEntry:30:false")
+				expect(table.concat(enabled, ",")):toBe("FacetEntry:30:false")
 				w.stop()
 			end,
 		})

@@ -13,10 +13,6 @@ return function(verifyHarness: Verify.Harness)
 		local input = engine.new("UserInputService")
 		local runtime: Runtime = Facet.Roblox.createRuntime(engine)
 		local UI = Facet.controls(runtime, { types = engine.types, services = { UserInputService = input } })
-		local standing = {
-			began = engines.connections(input.InputBegan),
-			changed = engines.connections(input.InputChanged),
-		}
 		local screen = engine.new("ScreenGui")
 		local playerGui = engine.new("PlayerGui")
 		screen.Parent = playerGui
@@ -61,7 +57,6 @@ return function(verifyHarness: Verify.Harness)
 			playerGui = playerGui,
 			begin = begin,
 			move = move,
-			standing = standing,
 			stop = stop,
 		}
 	end
@@ -229,8 +224,8 @@ return function(verifyHarness: Verify.Harness)
 						Verify.expect((engines.connections(w.input.InputChanged))):toBe(baseline)
 						w.stop()
 					end
-					Verify.expect((engines.connections(w.input.InputChanged))):toBe(w.standing.changed)
-					Verify.expect((engines.connections(w.input.InputBegan))):toBe(w.standing.began)
+					Verify.expect((engines.connections(w.input.InputChanged))):toBe(0)
+					Verify.expect((engines.connections(w.input.InputBegan))):toBe(0)
 				end
 			end,
 		})

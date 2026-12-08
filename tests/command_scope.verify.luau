@@ -300,6 +300,106 @@ return function(harness: Verify.Harness)
 			stop()
 			runtime:dispose()
 		end)
+		harness:case(
+			"a letter that native navigation handled first runs its command once on the original target and keeps the selection",
+			function()
+				for _, letter in { "D", "A", "W" } do
+					local engine = engineLib.new()
+					local runtime = Facet.Roblox.createRuntime(engine)
+					local input, gui = engine.new("UserInputService"), engine.new("GuiService")
+					local down: string? = nil
+					input.GetFocusedTextBox = function()
+						return nil
+					end
+					input.IsKeyDown = function(_, key: Enum.KeyCode)
+						return key.Name == down
+					end
+					local UI =
+						Facet.controls(runtime, { types = engine.types, userInputService = input, guiService = gui })
+					local scope: Scope?
+					local cells: { GuiObject } = {}
+					local outside: GuiObject?
+					local ran: { string } = {}
+					local stop = runtime.mount(function()
+						local above = UI.Button "Above" { label = "Above" }
+						local t1 = UI.Button "T1" { label = "One" }
+						local t2 = UI.Button "T2" { label = "Two" }
+						local t3 = UI.Button "T3" { label = "Three" }
+						t2.NextSelectionLeft, t2.NextSelectionRight, t2.NextSelectionUp = t1, t3, above
+						cells, outside = { t1, t2, t3 }, above
+						local root = UI.HStack { t1, t2, t3 }
+						local targets: { Facet.CommandTarget<number> } =
+							{ { key = 1, node = t1 }, { key = 2, node = t2 }, { key = 3, node = t3 } }
+						local commands: { Commands.Command<number> } = {}
+						for _, id in { "D", "A", "W" } do
+							table.insert(commands, {
+								id = id,
+								keys = { id },
+								onInvoke = function(key: number)
+									table.insert(ran, `{id}{key}`)
+								end,
+							})
+						end
+						scope = UI.commandScope(root, { targets = targets, commands = commands })
+						return Facet.host(runtime).Frame { above, root }
+					end, engine.new("ScreenGui"))
+					local commands = assert(scope)
+					Verify.expect(commands.focus(2)):toBe(true)
+					local moved = if letter == "D" then cells[3] elseif letter == "A" then cells[1] else assert(outside)
+					local event = {
+						KeyCode = assert(engine.types.Enum.KeyCode:FromName(letter)),
+						UserInputType = engine.types.Enum.UserInputType.Keyboard,
+					}
+					down = letter
+					gui.SelectedObject = moved
+					input.InputBegan:Fire(event, true)
+					down = nil
+					input.InputEnded:Fire(event, true)
+					Verify.expect(
+						`{letter}: {table.concat(ran, ",")} on {gui.SelectedObject and gui.SelectedObject.Name}`
+					)
+						:toBe(`{letter}: {letter}2 on T2`)
+					stop()
+					runtime:dispose()
+				end
+			end
+		)
+		harness:case("Escape and Tab stay bound on a command's own action", function()
+			local engine = engineLib.new()
+			local runtime = Facet.Roblox.createRuntime(engine)
+			local input, gui = engine.new("UserInputService"), engine.new("GuiService")
+			input.GetFocusedTextBox = function()
+				return nil
+			end
+			local UI = Facet.controls(runtime, { types = engine.types, userInputService = input, guiService = gui })
+			local scope: Scope?
+			local stop = runtime.mount(function()
+				local cell = UI.Button "Cell" { label = "Cell" }
+				local root = UI.HStack { cell }
+				scope = UI.commandScope(root, {
+					targets = { { key = 1, node = cell } },
+					commands = {
+						{ id = "Back", keys = { "Escape", "ButtonB" }, onInvoke = function() end },
+						{ id = "Only", keys = { "Tab" }, onInvoke = function() end },
+					},
+				})
+				return root
+			end, engine.new("ScreenGui"))
+			local function bound(action: InputAction): string
+				local names = {}
+				for _, child in action:GetChildren() do
+					if child:IsA("InputBinding") then
+						table.insert(names, child.KeyCode.Name)
+					end
+				end
+				return table.concat(names, ",")
+			end
+			local commands = assert(scope)
+			Verify.expect(`Back=[{bound(commands.actions.Back)}] Only=[{bound(commands.actions.Only)}]`)
+				:toBe("Back=[Escape,ButtonB] Only=[Tab]")
+			stop()
+			runtime:dispose()
+		end)
 		harness:case("F-024 nested scope wins, pointer focus follows targets and disposal releases commands", function()
 			local engine = engineLib.new()
 			local runtime = Facet.Roblox.createRuntime(engine)

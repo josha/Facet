@@ -423,14 +423,12 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_inputs::native input controls::installs text editing contexts once on first focus",
 			run = function()
 				local tracking: FixtureBridge.Tracking
-				local bridge: FixtureBridge.Bridge
 				local value = Compose.cell("Player")
 				local node, stop, engine = world(function(UI: FacetControls)
-					tracking = bridge.track()
 					local props: InputProps.TextInputCellProps = { value = value }
 					return UI.TextInput(props)
 				end, function(_, fixture)
-					bridge = fixture
+					tracking = fixture.track()
 					return {}
 				end)
 				local function contexts(): number
@@ -1833,14 +1831,12 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_inputs::native input controls::updates explicit shortcut alternatives without owning input bindings",
 			run = function()
 				local tracking: FixtureBridge.Tracking
-				local bridge: FixtureBridge.Bridge
 				local separator, chords = Compose.cell(" or "), Compose.cell({ { "Ctrl", "K" }, { "F1" } })
 				local node, stop, engine = world(function(UI: FacetControls)
-					tracking = bridge.track()
 					local props: InputProps.ShortcutHintKeysProps = { keys = chords, separator = separator }
 					return UI.ShortcutHint(props)
 				end, function(_, fixture)
-					bridge = fixture
+					tracking = fixture.track()
 					return {}
 				end)
 				expect(node.Text):toBe("Ctrl+K or F1")
@@ -2803,16 +2799,14 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_inputs::native input controls::gives native dialog contexts ordered sink priority and live eligibility",
 			run = function()
 				local tracking: FixtureBridge.Tracking
-				local bridge: FixtureBridge.Bridge
 				local firstEnabled = Compose.cell(false)
 				local node, stop, engine = world(function(UI: FacetControls, _, runtime)
-					tracking = bridge.track()
 					return Facet.host(runtime).Frame({
 						UI.Button "First" { dialogAction = "default" :: "default", enabled = firstEnabled },
 						UI.Button "Second" { dialogAction = "default" :: "default" },
 					})
 				end, function(_, fixture)
-					bridge = fixture
+					tracking = fixture.track()
 					return {}
 				end)
 				local contexts: { VerifyRoblox.Object } = {}

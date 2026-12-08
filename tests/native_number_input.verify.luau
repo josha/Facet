@@ -471,7 +471,7 @@ return function(verifyHarness: Verify.Harness)
 				expect((w.number:peek())):toBe(12)
 				w.visible:set(false)
 				expect(`{w.number:peek()} {w.draft:peek()}`):toBe("10 10")
-				expect((engineLib.connections(w.input.InputChanged))):toBe(w.listeners)
+				expect((engineLib.connections(w.input.InputChanged))):toBe(0)
 				w.stop()
 				local plain = scrubWorld({ scrub = false })
 				down(plain, 100)
@@ -480,12 +480,11 @@ return function(verifyHarness: Verify.Harness)
 				expect((engineLib.connections(plain.input.InputChanged))):toBe(plain.listeners)
 				plain.stop()
 				local none = numberWorld()
-				local ending = engineLib.connections(none.input.InputEnded)
 				none.field.InputBegan:Fire({
 					UserInputType = none.E.UserInputType.MouseButton1,
 					Position = none.engine.types.Vector3.new(1, 1, 0),
 				})
-				expect((engineLib.connections(none.input.InputEnded))):toBe(ending)
+				expect((engineLib.connections(none.input.InputEnded))):toBe(0)
 				none.stop()
 			end,
 		})

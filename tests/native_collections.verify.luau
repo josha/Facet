@@ -36,7 +36,6 @@ return function(verifyHarness: Verify.Harness)
 	local registerRowActions = require("../src/ui/collection_row_actions")
 	local registerTable = require("../src/ui/collection_table")
 	local engineLib = require("./lib/native_engine")
-	local inputActions = require("./lib/actions")
 	local function idleInput(engine: engineLib.Engine, input: VerifyRoblox.Instance)
 		for _, name in { "GetKeysPressed", "GetMouseButtonsPressed", "GetGamepadState", "GetNavigationGamepads" } do
 			engine.environment.fakeOn(VerifyRoblox.assertInstance(input), name, function()
@@ -323,8 +322,14 @@ return function(verifyHarness: Verify.Harness)
 		id = "native_collections::multiple selection keeps distinct equal table keys",
 		run = function(_own, t)
 			local createSelection = require("../src/ui/collection_selection")
-			local engine, runtime, _, target, _, ctx = setup({ userInputService = {} })
-			target.Parent = engine.new("DataModel")
+			local shift = false
+			local _, runtime, _, target, _, ctx = setup({
+				userInputService = {
+					IsKeyDown = function(_service: unknown, key: unknown): boolean
+						return shift and tostring(key) == "Enum.KeyCode.LeftShift"
+					end,
+				},
+			})
 			t:defer(function()
 				runtime:dispose()
 			end)
@@ -355,8 +360,7 @@ return function(verifyHarness: Verify.Harness)
 			expect(selected:peek()[keys[1]]):toBe(true)
 			expect(selected:peek()[keys[2]]):toBe(nil)
 			editing:set(false)
-			assert(inputActions.find(target, "FacetModifiers", "LeftShift")):Fire(true)
-			expect(ctx.modifiers.down("Shift")):toBe(true)
+			shift = true
 			assert(extend)(keys[1], keys[2])
 			expect(selected:peek()[keys[1]]):toBe(true)
 			expect(selected:peek()[keys[2]]):toBe(true)
@@ -1896,13 +1900,8 @@ return function(verifyHarness: Verify.Harness)
 					engine.heartbeat:Fire(1 / 60)
 					expect(painted()):toBe(0)
 					stop()
-					local left: { string } = {}
-					for _, child in target:GetChildren() do
-						table.insert(left, child.Name)
-					end
-					expect(table.concat(left, ",")):toBe("FacetModifiers")
-					runtime:dispose()
 					expect(#target:GetChildren()):toBe(0)
+					runtime:dispose()
 				end,
 			})
 		end

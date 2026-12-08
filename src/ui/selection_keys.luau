@@ -100,10 +100,11 @@ local function held(ctx: Shared.Context, code: Enum.KeyCode, pad: Enum.UserInput
 	if input == nil then
 		return false
 	end
+	local keyboard = input.IsKeyDown ~= nil and input:IsKeyDown(code)
 	if pad then
-		return padHeld(input, code, pad)
+		return if pad.Name == "Keyboard" then keyboard else padHeld(input, code, pad)
 	end
-	if input.IsKeyDown ~= nil and input:IsKeyDown(code) then
+	if keyboard then
 		return true
 	end
 	for _, navigation in ctx.navigationGamepads() do

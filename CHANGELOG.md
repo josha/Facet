@@ -30,9 +30,9 @@ navigation consumes arrows, Return, the D-pad, the stick and ButtonA before
 IAS, so `capture`, the slider landing guard and stick and the scroller's arrow
 repair take those keys from `selection_keys`, the one module that subscribes to
 `UserInputService` events and reads its held keys and stick for a selected
-control.  `ctx.modifiers` reads Shift, Control, Meta and Alt from the
-activating InputObject or, without one, from the `FacetModifiers` observer
-context; Shift+Return, Shift-range and Ctrl/Meta-toggle selection and the
+control.  `ctx.modifiers.of` reads Shift, Control, Meta and Alt from the
+activating InputObject or, without one, from the keyboard through
+`selection_keys`; Shift+Return, Shift-range and Ctrl/Meta-toggle selection and the
 modified click in a table editor use it.  The Windows key (Super) no longer
 toggles collection selection or suppresses Tab and Escape, because no
 `ModifierKey` names it.  The reserved dispatcher passes its InputObject to the
