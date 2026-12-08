@@ -108,7 +108,6 @@ return function(harness: Verify.Harness)
 				MousePosition = { E.InputActionType.ViewportPosition, E.KeyCode.MousePosition },
 				MousePrimary = { E.InputActionType.Bool, E.KeyCode.MouseLeftButton },
 				MouseSecondary = { E.InputActionType.Bool, E.KeyCode.MouseRightButton },
-				Wheel = { E.InputActionType.Direction1D, E.KeyCode.MouseWheel },
 				TouchPosition = { E.InputActionType.ViewportPosition, E.KeyCode.TouchPosition },
 			}
 			local count = 0
@@ -122,7 +121,7 @@ return function(harness: Verify.Harness)
 					expect(binding and binding.KeyCode):toBe(spec[2])
 				end
 			end
-			expect(count):toBe(5)
+			expect(count):toBe(4)
 			w.stop()
 		end)
 
@@ -190,29 +189,22 @@ return function(harness: Verify.Harness)
 			w.stop()
 		end)
 
-		harness:case("pointer-wheel-notches-from-frame-step", function()
+		harness:case("pointer-has-no-wheel-route", function()
 			local w = world()
-			local V2 = w.engine.types.Vector2
-			local pointer = w.run(function()
+			w.run(function()
 				return pointerService.pointerOf(w.ctx)
 			end)
-			local got: { string } = {}
-			local stop = pointer.wheel(function(notches: number, at: Vector2)
-				table.insert(got, `{notches}@{at.X},{at.Y}`)
-			end)
-			w.action("MousePosition"):Fire(V2.new(40, 98))
-			w.engine.heartbeat:Fire(0.0166)
-			w.action("Wheel"):Fire(1 / 0.0166 * 0.998)
-			w.action("Wheel"):Fire(0)
-			w.engine.heartbeat:Fire(0.033)
-			w.action("Wheel"):Fire(-2 / 0.033)
-			w.action("Wheel"):Fire(0)
-			w.action("Wheel"):Fire(1)
-			expect(table.concat(got, "|")):toBe("1@40,40|-2@40,40|1@40,40")
-			stop()
-			w.action("Wheel"):Fire(0)
-			w.action("Wheel"):Fire(60)
-			expect(#got):toBe(3)
+			local E = w.engine.types.Enum
+			local root = w.storage:FindFirstChild("FacetInput")
+			local found = root:FindFirstChild("FacetPointer")
+			local wheelBound = false
+			for _, node in found:GetDescendants() do
+				if node:IsA("InputBinding") and node.KeyCode == E.KeyCode.MouseWheel then
+					wheelBound = true
+				end
+			end
+			expect(wheelBound):toBe(false)
+			expect(found:FindFirstChild("Wheel")):toBeNil()
 			w.stop()
 		end)
 
@@ -253,11 +245,8 @@ return function(harness: Verify.Harness)
 			pointer.released(function(contact)
 				table.insert(log, `released {contact.state}`)
 			end)
-			pointer.wheel(function(notches)
-				table.insert(log, `wheel {notches}`)
-			end)
 			local actions = {}
-			for _, name in { "MousePosition", "TouchPosition", "Wheel", "MousePrimary", "MouseSecondary" } do
+			for _, name in { "MousePosition", "TouchPosition", "MousePrimary", "MouseSecondary" } do
 				actions[name] = w.action(name)
 			end
 			actions.MousePosition:Fire(V2.new(10, 68))
@@ -290,7 +279,6 @@ return function(harness: Verify.Harness)
 				local fire = w.engine.environment.fire
 				fire(VerifyRoblox.assertInstance(actions.MousePosition), "StateChanged", V2.new(-1, -1))
 				fire(VerifyRoblox.assertInstance(actions.TouchPosition), "StateChanged", V2.new(-1, -1))
-				fire(VerifyRoblox.assertInstance(actions.Wheel), "StateChanged", 1)
 				fire(VerifyRoblox.assertInstance(actions.MousePrimary), "Released")
 				fire(VerifyRoblox.assertInstance(actions.MousePrimary), "Pressed")
 				fire(VerifyRoblox.assertInstance(actions.MouseSecondary), "Pressed")
@@ -764,6 +752,23 @@ return function(harness: Verify.Harness)
 			expect(held:peek()):toBe(false)
 			w.engine.environment.fire(w.input, "InputBegan", w.event(E.UserInputType.Touch, E.UserInputState.Begin))
 			expect(held:peek()):toBe(false)
+			w.stop()
+		end)
+
+		harness:case("outside-wheel-passes-the-event-and-processed-flag", function()
+			local w = world()
+			local E = w.engine.types.Enum
+			local got: { string } = {}
+			local stop = outsidePress.wheel(w.ctx, function(event, processed)
+				table.insert(got, `{event.Position.Z} {processed}`)
+			end)
+			local notch = w.event(E.UserInputType.MouseWheel, E.UserInputState.Change)
+			notch.Position = w.engine.types.Vector3.new(4, 5, -0.25)
+			w.engine.environment.fire(w.input, "InputChanged", notch, true)
+			notch.Position = w.engine.types.Vector3.new(4, 5, 1)
+			w.engine.environment.fire(w.input, "InputChanged", notch, false)
+			expect(table.concat(got, "|")):toBe("-0.25 true|1 false")
+			stop()
 			w.stop()
 		end)
 

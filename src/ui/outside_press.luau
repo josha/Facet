@@ -4,10 +4,11 @@ local Types = require("./types")
 
 export type Phase = "Begin" | "End"
 type Observer = (event: InputObject, processed: boolean, phase: Phase) -> ()
+export type Wheel = (event: InputObject, processed: boolean) -> ()
 type Watch = {
 	observers: { Observer },
 	starts: { (event: InputObject) -> () },
-	wheels: { () -> () },
+	wheels: { Wheel },
 	holders: number,
 	buttons: { [string]: boolean },
 	held: ComposeTypes.Value<boolean>,
@@ -101,11 +102,11 @@ local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch
 	)
 	table.insert(
 		watch.connections,
-		input.InputChanged:Connect(function(event: InputObject)
+		input.InputChanged:Connect(function(event: InputObject, processed: boolean)
 			if event.UserInputType == E.UserInputType.MouseWheel then
 				for _, listener in table.clone(watch.wheels) do
 					if table.find(watch.wheels, listener) then
-						listener()
+						listener(event, processed == true)
 					end
 				end
 			end
@@ -147,8 +148,8 @@ local function began(ctx: Types.Context, listener: (event: InputObject) -> ()): 
 	end, listener)
 end
 
-local function wheel(ctx: Types.Context, listener: () -> ()): () -> ()
-	return add(ctx, function(watch: Watch): { () -> () }
+local function wheel(ctx: Types.Context, listener: Wheel): () -> ()
+	return add(ctx, function(watch: Watch): { Wheel }
 		return watch.wheels
 	end, listener)
 end

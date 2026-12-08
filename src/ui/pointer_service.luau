@@ -16,12 +16,10 @@ export type Pointer = {
 	pressed: (listener: (Contact) -> ()) -> () -> (),
 	moved: (listener: (Contact) -> ()) -> () -> (),
 	released: (listener: (Contact) -> ()) -> () -> (),
-	wheel: (listener: (notches: number, at: Vector2) -> ()) -> () -> (),
 	held: (Button) -> Contact?,
 }
 
 local INPUT_OBSERVER_PRIORITY = 1000000
-local FALLBACK_STEP = 1 / 60
 local BUTTONS: { Button } = { "Primary", "Secondary" }
 
 local resources: { [Types.Context]: ComposeTypes.AcquireSharedResource<Pointer> } = setmetatable({}, { __mode = "k" })
@@ -51,16 +49,12 @@ end
 local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 	local Compose, Host, E = ctx.Compose, ctx.Host, ctx.types.Enum
 	local gui = ctx.config.guiService
-	local frames = ctx.runtime.host.frames
 	local mouse = Compose.cell<<Vector2?>>(nil)
 	local touch = Compose.cell<<Vector2?>>(nil)
 	local pressedListeners: { (Contact) -> () } = {}
 	local movedListeners: { (Contact) -> () } = {}
 	local releasedListeners: { (Contact) -> () } = {}
-	local wheelListeners: { (number, Vector2) -> () } = {}
 	local contacts: { [Button]: Contact } = {}
-	local step = FALLBACK_STEP
-	local stopFrames: (() -> ())? = nil
 	local positionAction: InputAction? = nil
 	local closed = false
 
@@ -154,22 +148,6 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 		bool("MousePrimary", "Primary", E.KeyCode.MouseLeftButton),
 		bool("MouseSecondary", "Secondary", E.KeyCode.MouseRightButton),
 		Host.InputAction {
-			Name = "Wheel",
-			Type = E.InputActionType.Direction1D,
-			StateChanged = function(value: unknown)
-				if closed or type(value) ~= "number" or value == 0 or parent:peek() == nil then
-					return
-				end
-				local at = current()
-				if at == nil then
-					return
-				end
-				local notches = math.round(value * step)
-				emit(wheelListeners, if notches == 0 then math.sign(value) else notches, at)
-			end,
-			Host.InputBinding { KeyCode = E.KeyCode.MouseWheel },
-		},
-		Host.InputAction {
 			Name = "TouchPosition",
 			Type = E.InputActionType.ViewportPosition,
 			StateChanged = function(value: unknown)
@@ -194,21 +172,6 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 		closed = true
 	end)
 
-	local function watchFrames()
-		if #wheelListeners > 0 and stopFrames == nil and frames then
-			stopFrames = frames.onFrame(function(delta: number)
-				if delta > 0 then
-					step = delta
-				end
-			end)
-		elseif #wheelListeners == 0 and stopFrames then
-			local stop = stopFrames
-			stopFrames = nil
-			stop()
-			step = FALLBACK_STEP
-		end
-	end
-
 	local pointer: Pointer = {
 		mouse = mouse,
 		touch = touch,
@@ -221,27 +184,14 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 		released = function(listener: (Contact) -> ()): () -> ()
 			return subscribe(releasedListeners, listener)
 		end,
-		wheel = function(listener: (number, Vector2) -> ()): () -> ()
-			local stop = subscribe(wheelListeners, listener)
-			watchFrames()
-			return function()
-				stop()
-				watchFrames()
-			end
-		end,
 		held = function(button: Button): Contact?
 			return contacts[button]
 		end,
 	}
-	return pointer,
-		function()
-			closed = true
-			if stopFrames then
-				stopFrames()
-				stopFrames = nil
-			end
-			resources[ctx] = nil
-		end
+	return pointer, function()
+		closed = true
+		resources[ctx] = nil
+	end
 end
 
 local function pointerOf(ctx: Types.Context): Pointer
