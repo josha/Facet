@@ -1,6 +1,7 @@
 --!strict
 local InputTypes = require("./input_types")
 local Shared = require("./types")
+local selectionKeys = require("./selection_keys")
 local ComposeTypes = require("../vendor/compose/core")
 
 export type Adjust = {
@@ -66,34 +67,21 @@ return function(ctx: Shared.Context, base: Base): Adjustment
 		end
 		local landing = false
 		local function arrowHeld(): boolean
-			local input = ctx.config.services.UserInputService
-			if input == nil then
-				return false
-			end
-			for _, key in { E.KeyCode.Up, E.KeyCode.Down, E.KeyCode.Left, E.KeyCode.Right } do
-				if input:IsKeyDown(key) then
-					return true
-				end
-			end
-			for _, pad in ctx.navigationGamepads() do
-				for _, key in { E.KeyCode.DPadUp, E.KeyCode.DPadDown, E.KeyCode.DPadLeft, E.KeyCode.DPadRight } do
-					if input:IsGamepadButtonDown(pad, key) then
-						return true
-					end
-				end
-			end
-			return false
+			return selectionKeys.anyHeld(ctx, {
+				E.KeyCode.Up,
+				E.KeyCode.Down,
+				E.KeyCode.Left,
+				E.KeyCode.Right,
+				E.KeyCode.DPadUp,
+				E.KeyCode.DPadDown,
+				E.KeyCode.DPadLeft,
+				E.KeyCode.DPadRight,
+			})
 		end
 		local function stickHeld(): boolean
-			local service = ctx.config.services.UserInputService
-			if service == nil then
-				return false
-			end
 			for _, pad in ctx.navigationGamepads() do
-				for _, state in service:GetGamepadState(pad) do
-					if state.KeyCode == E.KeyCode.Thumbstick1 and state.Position.Magnitude >= STICK_PRESS then
-						return true
-					end
+				if selectionKeys.stick(ctx, pad).Magnitude >= STICK_PRESS then
+					return true
 				end
 			end
 			return false
@@ -255,7 +243,6 @@ return function(ctx: Shared.Context, base: Base): Adjustment
 						end
 						local leaning = 0
 						local settling = stickHeld()
-						local stickInput = ctx.config.services.UserInputService
 						local function lean(event: InputObject, ended: boolean)
 							if
 								event.KeyCode ~= E.KeyCode.Thumbstick1
@@ -292,14 +279,16 @@ return function(ctx: Shared.Context, base: Base): Adjustment
 								end)
 							end
 						end
-						if stickInput then
-							runtime.connect(stickInput, "InputChanged", function(event: InputObject)
+						Compose.cleanup(selectionKeys.subscribe(ctx, {
+							codes = { Thumbstick1 = true },
+							began = function(_code: Enum.KeyCode, _event: InputObject) end,
+							changed = function(_code: Enum.KeyCode, event: InputObject)
 								lean(event, false)
-							end)
-							runtime.connect(stickInput, "InputEnded", function(event: InputObject)
+							end,
+							ended = function(_code: Enum.KeyCode, event: InputObject)
 								lean(event, true)
-							end)
-						end
+							end,
+						}))
 					end
 					if adjust.extra then
 						adjust.extra(active)

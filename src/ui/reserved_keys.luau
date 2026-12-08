@@ -8,21 +8,11 @@ type Dispatcher = {
 	count: number,
 	began: RBXScriptConnection?,
 	ending: { [string]: RBXScriptConnection },
-	keyCodes: { [string]: Enum.KeyCode },
+	modifiers: { Enum.ModifierKey },
 }
 
 local keyNames: { [string]: boolean } = { Tab = true, Escape = true }
 local KEYS = table.freeze(keyNames)
-local MODIFIERS = table.freeze({
-	"LeftControl",
-	"RightControl",
-	"LeftAlt",
-	"RightAlt",
-	"LeftMeta",
-	"RightMeta",
-	"LeftSuper",
-	"RightSuper",
-})
 
 local dispatchers: { [UserInputService]: Dispatcher } = setmetatable({}, { __mode = "k" })
 
@@ -53,10 +43,9 @@ local function dispatch(input: UserInputService, dispatcher: Dispatcher, event: 
 		end)
 		dispatcher.ending[name] = connection
 	end
-	if probe.IsKeyDown then
-		for _, modifier in MODIFIERS do
-			local key = dispatcher.keyCodes[modifier]
-			if key and input:IsKeyDown(key) then
+	if event.IsModifierKeyDown then
+		for _, modifier in dispatcher.modifiers do
+			if event:IsModifierKeyDown(modifier) then
 				return
 			end
 		end
@@ -82,7 +71,7 @@ local function dispatch(input: UserInputService, dispatcher: Dispatcher, event: 
 		local menuOpen = name == "Escape" and gui ~= nil and gui.MenuIsOpen == true
 		local typing = box ~= nil and not (handler.editing ~= nil and handler.editing(box))
 		if handler.keys[name] and not menuOpen and not typing and handler.enabled() then
-			handler.press()
+			handler.press(event)
 			if handler.sink then
 				return
 			end
@@ -90,11 +79,11 @@ local function dispatch(input: UserInputService, dispatcher: Dispatcher, event: 
 	end
 end
 
-local function add(input: UserInputService, keyCodes: { [string]: Enum.KeyCode }, handler: Handler): () -> ()
+local function add(input: UserInputService, modifiers: { Enum.ModifierKey }, handler: Handler): () -> ()
 	local dispatcher = dispatchers[input]
 	if dispatcher == nil then
 		local created: Dispatcher =
-			{ handlers = {}, order = {}, count = 0, began = nil, ending = {}, keyCodes = keyCodes }
+			{ handlers = {}, order = {}, count = 0, began = nil, ending = {}, modifiers = modifiers }
 		dispatcher = created
 		dispatchers[input] = created
 	end

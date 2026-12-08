@@ -446,7 +446,8 @@ return function(verifyHarness: Verify.Harness)
 					return UI.Label { title = "Escape receiver" }
 				end)
 				local calls = 0
-				local keys = (w.engine.types.Enum.KeyCode) :: { [string]: Enum.KeyCode }
+				local E = w.engine.types.Enum
+				local keys: { Enum.ModifierKey } = { E.ModifierKey.Ctrl, E.ModifierKey.Alt, E.ModifierKey.Meta }
 				local release = reservedKeys.add(w.input, keys, {
 					keys = { Escape = true },
 					priority = 2000,

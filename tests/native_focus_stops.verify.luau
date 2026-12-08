@@ -439,7 +439,7 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				local E = w.engine.types.Enum
 				w.input.GetGamepadState = function()
-					return { { KeyCode = E.KeyCode.Thumbstick1, Position = { Magnitude = 0.9 } } }
+					return { { KeyCode = E.KeyCode.Thumbstick1, Position = w.engine.types.Vector3.new(0.9, 0, 0) } }
 				end
 				w.gui.SelectedObject = w.find("Volume")
 				w.stick(0.9, 0)
@@ -461,7 +461,7 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				local E = w.engine.types.Enum
 				w.input.GetGamepadState = function()
-					return { { KeyCode = E.KeyCode.Thumbstick1, Position = { Magnitude = 0.98 } } }
+					return { { KeyCode = E.KeyCode.Thumbstick1, Position = w.engine.types.Vector3.new(0.4, 0.9, 0) } }
 				end
 				w.gui.SelectedObject = w.find("Volume")
 				for _, push in { { 0.4, 0.9 }, { 0.7, 0.6 }, { 0.95, 0.1 } } do

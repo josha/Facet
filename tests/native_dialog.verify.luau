@@ -159,7 +159,6 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local open, log, change = caller()
 				open:set(false)
-				local held = false
 				local opener: GuiObject
 				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost, _, gui)
 					opener = UI.Button "Opener" {
@@ -184,16 +183,11 @@ return function(verifyHarness: Verify.Harness)
 						UI.Dialog(standard(open, log, change)(UI, Host), "Confirm"),
 					}
 				end, { motionLevel = "none" })
-				w.input.IsGamepadButtonDown = function(_, _, key)
-					return held and key == w.Enum.KeyCode.ButtonB
-				end
 				w.gui.SelectedObject = opener
 				open:set(true)
 				w.advance(0.1)
 				expect(w.gui.SelectedObject ~= opener):toBe(true)
-				held = true
 				w.action("ModalBack").Pressed:Fire()
-				held = false
 				w.advance(0.1)
 				expect((open:peek())):toBe(false)
 				expect(w.gui.SelectedObject):toBe(opener)
@@ -205,7 +199,6 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local outerOpen, outerLog, outerChange = caller()
 				local innerOpen, innerLog, innerChange = caller()
-				local held = true
 				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost, _, gui)
 					local opener = UI.Button "Opener" { label = "Open" }
 					gui.SelectedObject = opener
@@ -215,19 +208,20 @@ return function(verifyHarness: Verify.Harness)
 						UI.Dialog(standard(innerOpen, innerLog, innerChange)(UI, Host), "Inner"),
 					}
 				end, { motionLevel = "none" })
-				w.input.IsGamepadButtonDown = function(_, _, key)
-					return held and key == w.Enum.KeyCode.ButtonB
-				end
+				w.screen.Parent.Parent = w.engine.new("DataModel")
 				w.advance(0.1)
-				w.action("ModalBack").Pressed:Fire()
+				local closing = w.action("ModalBack")
+				closing:Fire(true)
 				expect((innerOpen:peek())):toBe(false)
 				local under = w.action("ModalBack")
 				expect(under ~= nil):toBe(true)
-				under.Pressed:Fire()
+				expect(under ~= closing):toBe(true)
+				expect((under:GetState())):toBe(false)
 				expect((outerOpen:peek())):toBe(true)
-				held = false
-				under.Released:Fire()
-				under.Pressed:Fire()
+				closing:Fire(false)
+				under:Fire(false)
+				expect((outerOpen:peek())):toBe(true)
+				under:Fire(true)
 				expect((outerOpen:peek())):toBe(false)
 				w.stop()
 			end,
@@ -235,8 +229,14 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	describe("native Dialog: Tab and Escape arrive through UserInputService", function()
-		local function key(w: any, name: string, began: boolean)
-			local event = { KeyCode = (w.Enum.KeyCode :: any)[name], UserInputType = w.Enum.UserInputType.Keyboard }
+		local function key(w: any, name: string, began: boolean, modifier: string?)
+			local event = {
+				KeyCode = (w.Enum.KeyCode :: any)[name],
+				UserInputType = w.Enum.UserInputType.Keyboard,
+				IsModifierKeyDown = function(_: unknown, held: Enum.ModifierKey): boolean
+					return held.Name == modifier
+				end,
+			}
 			if began then
 				w.input.InputBegan:Fire(event, true)
 			else
@@ -362,17 +362,15 @@ return function(verifyHarness: Verify.Harness)
 				w.input.GetFocusedTextBox = function()
 					return nil
 				end
-				local down = {}
-				w.input.IsKeyDown = function(_, code)
-					return down[code.Name] == true
-				end
-				for _, modifier in { "LeftControl", "RightAlt", "LeftMeta" } do
-					down[modifier] = true
-					key(w, "Tab", true)
-					key(w, "Tab", false)
+				for _, modifier in { "Ctrl", "Alt", "Meta" } do
+					key(w, "Tab", true, modifier)
+					key(w, "Tab", false, modifier)
 					expect(w.gui.SelectedObject):toBe(start)
-					down[modifier] = nil
 				end
+				key(w, "Tab", true, "Shift")
+				key(w, "Tab", false, "Shift")
+				expect(w.gui.SelectedObject ~= start):toBe(true)
+				w.gui.SelectedObject = start
 				key(w, "Tab", true)
 				key(w, "Tab", false)
 				expect(w.gui.SelectedObject ~= start):toBe(true)

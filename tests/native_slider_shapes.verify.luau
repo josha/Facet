@@ -235,6 +235,37 @@ return function(verifyHarness: Verify.Harness)
 				tabbed.stop()
 			end,
 		})
+
+		verifyHarness:case(
+			"the arrow that lands the ring is not a value step when its InputBegan arrives after selection moved",
+			{
+				id = "native_slider_shapes::native Slider axis::the arrow that lands the ring is not a value step when its InputBegan arrives after selection moved",
+				run = function()
+					for _, key in { "Up", "DPadUp" } do
+						local vertical: { axis: "y", step: number } = { axis = "y", step = 10 }
+						local w = world(vertical)
+						local event = {
+							KeyCode = assert(w.E.KeyCode:FromName(key)),
+							UserInputType = if key == "DPadUp"
+								then w.E.UserInputType.Gamepad1
+								else w.E.UserInputType.Keyboard,
+						}
+						w.held[key] = true
+						w.gui.SelectedObject = w.node
+						w.input.InputBegan:Fire(event, false)
+						expect(`{key} landed {w.value:peek()}`):toBe(`{key} landed 50`)
+						w.held[key] = nil
+						w.input.InputEnded:Fire(event, false)
+						w.held[key] = true
+						w.input.InputBegan:Fire(event, false)
+						w.held[key] = nil
+						w.input.InputEnded:Fire(event, false)
+						expect(`{key} next {w.value:peek()}`):toBe(`{key} next 60`)
+						w.stop()
+					end
+				end,
+			}
+		)
 	end)
 
 	verifyHarness:suite("native Slider rotation", function()

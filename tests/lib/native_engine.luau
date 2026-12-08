@@ -116,7 +116,7 @@ local inputMethods: { [string]: unknown } = {
 		return library.Enum.UserInputType.None
 	end,
 }
-local actionMethods: { [string]: unknown } = { GetState = unpressed }
+local inputObjectMethods: { [string]: unknown } = { IsModifierKeyDown = unpressed }
 local hitMethods: { [string]: unknown } = { GetGuiObjectsAtPosition = emptyResults }
 local guiProperties: { [string]: unknown } = {
 	PreferredTransparency = 1,
@@ -136,7 +136,7 @@ local classes: { [string]: VerifyRoblox.EnvironmentClass } = {
 	Instance = { methods = instanceMethods },
 	LocalizationTable = { methods = localizationMethods },
 	UserInputService = { methods = inputMethods },
-	InputAction = { methods = actionMethods },
+	InputObject = { methods = inputObjectMethods },
 	BasePlayerGui = { methods = hitMethods },
 	LayerCollector = { methods = hitMethods },
 	GuiService = { properties = guiProperties, methods = guiMethods },

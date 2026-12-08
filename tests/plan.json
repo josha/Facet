@@ -353,6 +353,20 @@
       ]
     },
     {
+      "id": "input_foundation_keys",
+      "locator": "tests/input_foundation_keys.verify.luau",
+      "requires": [
+        "local-luau"
+      ]
+    },
+    {
+      "id": "input_routes_keys",
+      "locator": "tests/input_routes_keys.verify.luau",
+      "requires": [
+        "local-luau"
+      ]
+    },
+    {
       "id": "native_focus_stops",
       "locator": "tests/native_focus_stops.verify.luau",
       "requires": [

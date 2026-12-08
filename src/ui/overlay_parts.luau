@@ -5,6 +5,7 @@ local ThemeTypes = require("./theme_types")
 local Overlay = require("./overlay_types")
 local measuredScroll = require("./measured_scroll")
 local scrollLock = require("./scroll_lock")
+local selectionKeys = require("./selection_keys")
 local freeze = require("./freeze")
 local InputProps = require("./input_props")
 local decoration = require("./native_decoration")
@@ -510,9 +511,8 @@ function parts.reach(
 )
 	local Compose, V2 = ctx.Compose, ctx.types.Vector2
 	local gui = ctx.config.guiService
-	local input = ctx.config.userInputService
 	local frames = ctx.runtime.host.frames
-	if gui == nil or input == nil or frames == nil then
+	if gui == nil or ctx.config.userInputService == nil or frames == nil then
 		return
 	end
 	local function shown(node: Instance): boolean
@@ -611,8 +611,9 @@ function parts.reach(
 	end)
 	Compose.cleanup(untrack)
 	local directions: { [string]: number } = { Down = 1, DPadDown = 1, Up = -1, DPadUp = -1 }
-	ctx.runtime.connect(input, "InputBegan", function(event: InputObject)
-		local direction = if event.KeyCode then directions[event.KeyCode.Name] else nil
+	local codes: { [string]: boolean } = { Down = true, DPadDown = true, Up = true, DPadUp = true }
+	local function began(code: Enum.KeyCode, _event: InputObject): ()
+		local direction = directions[code.Name]
 		local from = ctx.selection.get()
 		if
 			direction == nil
@@ -640,7 +641,8 @@ function parts.reach(
 				ctx.selection.set(target)
 			end
 		end)
-	end)
+	end
+	Compose.cleanup(selectionKeys.subscribe(ctx, { codes = codes, began = began }))
 end
 
 function parts.back(
