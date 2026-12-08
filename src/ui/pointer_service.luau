@@ -20,7 +20,10 @@ export type Pointer = {
 	held: (Button) -> Contact?,
 }
 
+local multiTouch = require("./multi_touch")
+
 local INPUT_OBSERVER_PRIORITY = 1000000
+local TOUCH_LONG_PRESS = 0.5
 local FALLBACK_STEP = 1 / 60
 local BUTTONS: { Button } = { "Primary", "Secondary" }
 
@@ -59,6 +62,11 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 	local releasedListeners: { (Contact) -> () } = {}
 	local wheelListeners: { (number, Vector2) -> () } = {}
 	local contacts: { [Button]: Contact } = {}
+	local touchContact: Contact? = nil
+	local touchPending = false
+	local touchLifted = false
+	local stopLifts: (() -> ())? = nil
+	local stopSettle: (() -> ())? = nil
 	local step = FALLBACK_STEP
 	local stopFrames: (() -> ())? = nil
 	local positionAction: InputAction? = nil
@@ -120,6 +128,71 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 		}
 	end
 
+	local function unwatchLifts()
+		local stop = stopLifts
+		stopLifts = nil
+		if stop then
+			stop()
+		end
+		local settle = stopSettle
+		stopSettle = nil
+		if settle then
+			settle()
+		end
+	end
+	local function endTouch(state: "End" | "Cancel")
+		unwatchLifts()
+		touchPending = false
+		local contact = touchContact
+		if contact == nil then
+			return
+		end
+		touchContact = nil
+		contact.state = state
+		emit(releasedListeners, contact)
+	end
+	local function startTouch(at: Vector2)
+		touchPending = false
+		local contact: Contact = { kind = "Touch", button = nil, origin = at, position = at, state = "Begin" }
+		touchContact = contact
+		emit(pressedListeners, contact)
+	end
+	local function touchPressed()
+		endTouch("Cancel")
+		if parent:peek() == nil then
+			return
+		end
+		touchLifted = false
+		stopLifts = multiTouch.contacts(ctx, function(_: InputObject, _: boolean, phase: multiTouch.Phase)
+			if phase == "End" then
+				touchLifted = true
+			end
+		end)
+		local at = touch:peek()
+		if at then
+			startTouch(at)
+		else
+			touchPending = true
+		end
+	end
+	local function touchReleased()
+		if touchContact == nil then
+			endTouch("Cancel")
+			return
+		end
+		local function settle()
+			endTouch(if touchLifted then "End" else "Cancel")
+		end
+		local clock = frames
+		if touchLifted or clock == nil then
+			settle()
+			return
+		end
+		stopSettle = clock.onFrame(function()
+			settle()
+		end)
+	end
+
 	positionAction = Host.InputAction {
 		Name = "MousePosition",
 		Type = E.InputActionType.ViewportPosition,
@@ -171,8 +244,30 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 				if typeof(value) ~= "Vector2" or parent:peek() == nil then
 					return
 				end
-				touch:set(if value.X == -1 and value.Y == -1 then nil else fromDevice(value))
+				if value.X == -1 and value.Y == -1 then
+					touch:set(nil)
+					return
+				end
+				local at = fromDevice(value)
+				touch:set(at)
+				if touchPending then
+					startTouch(at)
+					return
+				end
+				local contact = touchContact
+				if contact and stopSettle == nil and contact.position ~= at then
+					contact.position = at
+					contact.state = "Change"
+					emit(movedListeners, contact)
+				end
 			end,
+			Host.InputBinding { KeyCode = E.KeyCode.TouchPosition },
+		},
+		Host.InputAction {
+			Name = "TouchPrimary",
+			Type = E.InputActionType.Bool,
+			Pressed = touchPressed,
+			Released = touchReleased,
 			Host.InputBinding { KeyCode = E.KeyCode.TouchPosition },
 		},
 	}
@@ -183,6 +278,7 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 			touch:set(nil)
 			finish("Primary", "Cancel")
 			finish("Secondary", "Cancel")
+			endTouch("Cancel")
 		end
 	end)
 
@@ -227,6 +323,7 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 	}
 	return pointer,
 		function()
+			unwatchLifts()
 			if stopFrames then
 				stopFrames()
 				stopFrames = nil
@@ -248,5 +345,6 @@ end
 
 return table.freeze({
 	INPUT_OBSERVER_PRIORITY = INPUT_OBSERVER_PRIORITY,
+	TOUCH_LONG_PRESS = TOUCH_LONG_PRESS,
 	pointerOf = pointerOf,
 })

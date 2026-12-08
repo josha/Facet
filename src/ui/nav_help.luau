@@ -143,20 +143,51 @@ return function(
 				press(points, phase)
 			end
 		end)
-		if not button and input then
-			runtime.connect(input, "TouchLongPress", function(points: { Vector2 }, phase: Enum.UserInputState)
-				local point: Vector2? = points[1]
-				if anchor.Active then
-					return
-				end
+		if not button then
+			local touches = pointerService.pointerOf(ctx)
+			local waiting = runtime.timeline({ duration = pointerService.TOUCH_LONG_PRESS, autoplay = false })
+			local touching: pointerService.Contact? = nil
+			local fired = false
+			local function over(point: Vector2): Vector2?
 				local layer = anchor:FindFirstAncestorWhichIsA("ScreenGui")
-				if point == nil or layer == nil or not kit.displayed(anchor) then
-					return
+				if layer == nil or not kit.displayed(anchor) then
+					return nil
 				end
 				local offset = if layer.IgnoreGuiInset and gui then gui:GetGuiInset() else V2.zero
 				local at, size = anchor.AbsolutePosition - offset, anchor.AbsoluteSize
 				if point.X >= at.X and point.X <= at.X + size.X and point.Y >= at.Y and point.Y <= at.Y + size.Y then
-					press({ point + offset }, phase)
+					return offset
+				end
+				return nil
+			end
+			Compose.cleanup(touches.pressed(function(contact: pointerService.Contact)
+				if contact.kind ~= "Touch" or anchor.Active or over(contact.origin) == nil then
+					return
+				end
+				touching, fired = contact, false
+				waiting:restart()
+			end))
+			Compose.cleanup(touches.released(function(contact: pointerService.Contact)
+				if contact ~= touching then
+					return
+				end
+				touching = nil
+				waiting:pause()
+				if fired then
+					fired = false
+					local offset = over(contact.position)
+					press({ contact.position + (offset or V2.zero) }, E.UserInputState.End)
+				end
+			end))
+			Compose.watch(function(use: ComposeTypes.Use)
+				local contact = touching
+				if not use(waiting.completed) or contact == nil or fired or anchor.Active then
+					return
+				end
+				local offset = over(contact.position)
+				if offset then
+					fired = true
+					press({ contact.position + offset }, E.UserInputState.Begin)
 				end
 			end)
 		end

@@ -10,6 +10,7 @@ return function(verifyHarness: Verify.Harness)
 	local Facet = require("../src")
 	local Compose = require("../src/vendor/compose/core")
 	local overlay = require("./lib/overlay_world")
+	local actions = require("./lib/actions")
 	local datatypes = require("./lib/native_engine").types
 	local UDim2, Vector2 = datatypes.UDim2, datatypes.Vector2
 
@@ -23,6 +24,25 @@ return function(verifyHarness: Verify.Harness)
 	local function longPress(w: any, node: any)
 		node.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.Begin)
 		w.advance(0.05)
+	end
+
+	local function hold(w: any, at: Vector2, seconds: number?): () -> ()
+		local root = w.inputParent
+		local primary = actions.find(root, "FacetPointer", "TouchPrimary")
+		local position = actions.find(root, "FacetPointer", "TouchPosition")
+		if primary and position then
+			position:Fire(at)
+			primary:Fire(true)
+		end
+		w.advance(seconds or 0.55, 11)
+		return function()
+			w.input.InputEnded:Fire({ UserInputType = w.Enum.UserInputType.Touch }, false)
+			if primary and position then
+				position:Fire(Vector2.new(-1, -1))
+				primary:Fire(false)
+			end
+			w.advance(1 / 60)
+		end
 	end
 
 	local function tap(w: any)
@@ -85,10 +105,15 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("full-value disclosure of truncated text", function()
-		local function label(spec: { [any]: any }): any
+		local function label(spec: { [any]: any }, pointer: boolean?): any
 			local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 				return Host.Frame { Name = "Screen", UI.Text "Name"(spec) }
-			end, { motionLevel = "none" })
+			end, { motionLevel = "none" }, { pointer = pointer })
+			if pointer then
+				w.engine.environment.fakeOn(VerifyRoblox.assertInstance(w.gui), "GetInsetArea", function()
+					return w.engine.types.Rect.new(0, 0, 800, 600)
+				end)
+			end
 			place(w.find("Name"), w.engine.environment)
 			return w
 		end
@@ -98,17 +123,23 @@ return function(verifyHarness: Verify.Harness)
 			{
 				id = "native_overlay_reach::full-value disclosure of truncated text::touch long-press on a truncated label shows it until the next tap (the label is not Active, so the engine long-press is hit-tested)",
 				run = function()
-					local w = label({ text = LONG, truncate = "end" :: "end", disclose = true })
+					local w = label({ text = LONG, truncate = "end" :: "end", disclose = true }, true)
 					w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
 					local name = w.find("Name")
 					w.engine.environment.poke(name, "TextFits", false)
 					longPress(w, name)
 					Verify.expect((w.find("Disclosure"))):toBeNil()
-					w.input.TouchLongPress:Fire({ Vector2.new(500, 500) }, w.Enum.UserInputState.Begin, false)
-					w.advance(0.05)
+					local release = hold(w, Vector2.new(500, 500))
 					Verify.expect((w.find("Disclosure"))):toBeNil()
-					w.input.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.Begin, false)
-					w.advance(0.05)
+					release()
+					local early = hold(w, Vector2.new(320, 220), 0.3)
+					Verify.expect((w.find("Disclosure"))):toBeNil()
+					early()
+					w.advance(0.4)
+					Verify.expect((w.find("Disclosure"))):toBeNil()
+					local lift = hold(w, Vector2.new(320, 220))
+					Verify.expect(w.find("HelpText").Text):toBe(LONG)
+					lift()
 					Verify.expect(w.find("HelpText").Text):toBe(LONG)
 					tap(w)
 					Verify.expect((w.find("Disclosure"))):toBeNil()

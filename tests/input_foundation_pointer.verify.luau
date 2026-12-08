@@ -110,6 +110,7 @@ return function(harness: Verify.Harness)
 				MouseSecondary = { E.InputActionType.Bool, E.KeyCode.MouseRightButton },
 				Wheel = { E.InputActionType.Direction1D, E.KeyCode.MouseWheel },
 				TouchPosition = { E.InputActionType.ViewportPosition, E.KeyCode.TouchPosition },
+				TouchPrimary = { E.InputActionType.Bool, E.KeyCode.TouchPosition },
 			}
 			local count = 0
 			for _, child in found:GetChildren() do
@@ -122,7 +123,7 @@ return function(harness: Verify.Harness)
 					expect(binding and binding.KeyCode):toBe(spec[2])
 				end
 			end
-			expect(count):toBe(5)
+			expect(count):toBe(6)
 			w.stop()
 		end)
 
@@ -187,6 +188,124 @@ return function(harness: Verify.Harness)
 			w.action("MouseSecondary"):Fire(false)
 			expect(#log):toBe(4)
 			expect(log[4]):toBe("pressed Secondary Begin 30,30")
+			w.stop()
+		end)
+
+		harness:case("pointer-touch-press-move-release-contact", function()
+			local w = world()
+			local E, V2 = w.engine.types.Enum, w.engine.types.Vector2
+			local pointer = w.run(function()
+				return pointerService.pointerOf(w.ctx)
+			end)
+			local log: { string } = {}
+			local seen: { pointerService.Contact } = {}
+			local function record(name: string)
+				return function(contact: pointerService.Contact)
+					table.insert(
+						log,
+						`{name} {contact.kind} {contact.button} {contact.state} {contact.position.X},{contact.position.Y}`
+					)
+					table.insert(seen, contact)
+				end
+			end
+			pointer.pressed(record("pressed"))
+			pointer.moved(record("moved"))
+			pointer.released(record("released"))
+			w.action("TouchPrimary"):Fire(true)
+			expect(#log):toBe(0)
+			w.action("TouchPosition"):Fire(V2.new(100, 100))
+			w.action("TouchPosition"):Fire(V2.new(120, 100))
+			expect(pointer.held("Primary")):toBeNil()
+			w.input.InputEnded:Fire(w.event(E.UserInputType.Touch, E.UserInputState.End, V2.new(73, 42)), false)
+			w.action("TouchPosition"):Fire(V2.new(-1, -1))
+			w.action("TouchPrimary"):Fire(false)
+			expect(table.concat(log, "|")):toBe(
+				"pressed Touch nil Begin 53,42|moved Touch nil Change 73,42|released Touch nil End 73,42"
+			)
+			expect(seen[1]):toBe(seen[3])
+			w.action("TouchPosition"):Fire(V2.new(200, 200))
+			w.action("TouchPrimary"):Fire(true)
+			expect(log[4]):toBe("pressed Touch nil Begin 153,142")
+			expect(seen[4] ~= seen[1]):toBe(true)
+			w.stop()
+		end)
+
+		harness:case("pointer-touch-second-finger-cancels-and-the-remaining-finger-is-a-new-contact", function()
+			local w = world()
+			local V2 = w.engine.types.Vector2
+			local pointer = w.run(function()
+				return pointerService.pointerOf(w.ctx)
+			end)
+			local log: { string } = {}
+			local seen: { pointerService.Contact } = {}
+			local function record(name: string)
+				return function(contact: pointerService.Contact)
+					table.insert(log, `{name} {contact.state} {contact.position.X},{contact.position.Y}`)
+					table.insert(seen, contact)
+				end
+			end
+			pointer.pressed(record("pressed"))
+			pointer.moved(record("moved"))
+			pointer.released(record("released"))
+			w.action("TouchPosition"):Fire(V2.new(100, 100))
+			w.action("TouchPrimary"):Fire(true)
+			w.action("TouchPosition"):Fire(V2.new(-1, -1))
+			w.action("TouchPrimary"):Fire(false)
+			expect(table.concat(log, "|")):toBe("pressed Begin 53,42")
+			w.engine.heartbeat:Fire(1 / 60)
+			expect(table.concat(log, "|")):toBe("pressed Begin 53,42|released Cancel 53,42")
+			w.action("TouchPosition"):Fire(V2.new(110, 100))
+			w.action("TouchPrimary"):Fire(true)
+			expect(log[3]):toBe("pressed Begin 63,42")
+			expect(seen[3] ~= seen[1]):toBe(true)
+			w.engine.heartbeat:Fire(1 / 60)
+			expect(#log):toBe(3)
+			w.stop()
+		end)
+
+		harness:case("pointer-touch-leaves-mouse-contacts-alone", function()
+			local w = world()
+			local V2 = w.engine.types.Vector2
+			local pointer = w.run(function()
+				return pointerService.pointerOf(w.ctx)
+			end)
+			local mouse: { string } = {}
+			local function record(name: string)
+				return function(contact: pointerService.Contact)
+					if contact.kind == "Mouse" then
+						table.insert(mouse, `{name} {contact.button} {contact.state}`)
+					end
+				end
+			end
+			pointer.pressed(record("pressed"))
+			pointer.released(record("released"))
+			w.action("MousePosition"):Fire(V2.new(10, 68))
+			w.action("MousePrimary"):Fire(true)
+			local held = pointer.held("Primary")
+			w.action("TouchPosition"):Fire(V2.new(100, 100))
+			w.action("TouchPrimary"):Fire(true)
+			w.action("TouchPrimary"):Fire(false)
+			w.engine.heartbeat:Fire(1 / 60)
+			expect(pointer.held("Primary")):toBe(held)
+			expect(pointer.mouse:peek()):toBe(V2.new(10, 10))
+			w.action("MousePrimary"):Fire(false)
+			expect(table.concat(mouse, "|")):toBe("pressed Primary Begin|released Primary End")
+			w.stop()
+		end)
+
+		harness:case("pointer-touch-inert-in-a-plugin-host", function()
+			local w = world({ inputParent = "DockWidgetPluginGui" })
+			local pointer = w.run(function()
+				return pointerService.pointerOf(w.ctx)
+			end)
+			local count = 0
+			pointer.pressed(function()
+				count += 1
+			end)
+			local window = w.ctx.config.inputParent
+			expect(window and window:FindFirstChild("TouchPrimary", true)):toBeNil()
+			expect(pointer.touch:peek()):toBeNil()
+			expect(count):toBe(0)
 			w.stop()
 		end)
 
