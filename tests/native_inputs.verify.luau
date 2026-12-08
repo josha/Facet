@@ -29,6 +29,7 @@ return function(verifyHarness: Verify.Harness)
 		return assert(package)
 	end
 	local engineLib = require("./lib/native_engine")
+	local pointerInput = require("./lib/pointer_input")
 	local readSource = require("../src/ui/source_read")
 
 	it("source reads track bodies only when a reader is supplied", function()
@@ -275,6 +276,40 @@ return function(verifyHarness: Verify.Harness)
 			node.Activated:Fire(press)
 			expect(calls):toBe(1)
 			activation.release(press)
+			stop()
+		end)
+		it("a press releases a mark whose object already reads End, and a press that never left Begin", function()
+			local activation = require("../src/ui/activation")
+			local input
+			local calls = 0
+			local node, stop, engine = world(function(UI: FacetControls)
+				return UI.Button {
+					label = "Next",
+					onActivate = function()
+						calls += 1
+					end,
+				}
+			end, function(engine)
+				input = engine.new("UserInputService")
+				return { services = { UserInputService = input } }
+			end)
+			local E = engine.types.Enum
+			local ended = pointerInput.object(engine, { UserInputType = E.UserInputType.MouseButton1 })
+			activation.consume(ended)
+			ended.UserInputState = E.UserInputState.End
+			node.Activated:Fire(ended, 0)
+			expect(calls):toBe(0)
+			engine.environment.fire(VerifyRoblox.assertInstance(input), "InputBegan", ended, false)
+			node.Activated:Fire(ended, 0)
+			expect(calls):toBe(1)
+			local stuck = pointerInput.object(engine, { UserInputType = E.UserInputType.MouseButton1 })
+			activation.consume(stuck)
+			node.Activated:Fire(stuck, 0)
+			expect(calls):toBe(1)
+			engine.environment.fire(VerifyRoblox.assertInstance(input), "InputBegan", stuck, false)
+			expect(stuck.UserInputState):toBe(E.UserInputState.Begin)
+			node.Activated:Fire(stuck, 0)
+			expect(calls):toBe(2)
 			stop()
 		end)
 		it("floors default button widths on touch and releases the idle constraint", {

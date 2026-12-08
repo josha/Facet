@@ -1,6 +1,7 @@
 --!strict
 local Types = require("./types")
 local InputTypes = require("./input_types")
+local outsidePress = require("./outside_press")
 local activation = {}
 
 export type EditAction = {
@@ -130,22 +131,83 @@ function activation.notify(node: Instance, input: InputObject?, clicks: number?)
 	end
 end
 
-local consumed: { [unknown]: boolean } = setmetatable({}, { __mode = "k" })
+type Mark = "waiting" | "armed"
+local consumed: { [unknown]: Mark } = setmetatable({}, { __mode = "k" })
+local watched: { [InputObject]: RBXScriptConnection } = setmetatable({}, { __mode = "k" })
+
+local function stateful(input: unknown): InputObject?
+	if typeof(input) == "Instance" and input:IsA("InputObject") and input.UserInputState ~= nil then
+		return input
+	end
+	return nil
+end
+
+local function unwatch(input: unknown)
+	local object = stateful(input)
+	local connection = if object then watched[object] else nil
+	if object and connection then
+		watched[object] = nil
+		connection:Disconnect()
+	end
+end
+
+local function settle(input: InputObject)
+	local mark = consumed[input]
+	if mark == nil then
+		unwatch(input)
+	elseif input.UserInputState.Name ~= "Begin" then
+		consumed[input] = "armed"
+	elseif mark == "armed" then
+		consumed[input] = nil
+		unwatch(input)
+	end
+end
+
+local function watch(input: InputObject)
+	if watched[input] then
+		return
+	end
+	local reference: { InputObject } = setmetatable({ input }, { __mode = "v" })
+	watched[input] = input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+		local current = reference[1]
+		if current then
+			settle(current)
+		end
+	end)
+end
 
 function activation.consume(input: unknown)
-	if input ~= nil then
-		consumed[input] = true
+	if input == nil then
+		return
+	end
+	local object = stateful(input)
+	if object then
+		consumed[object] = if object.UserInputState.Name == "Begin" then "waiting" else "armed"
+		watch(object)
+	else
+		consumed[input] = "armed"
 	end
 end
 
 function activation.release(input: unknown)
 	if input ~= nil then
 		consumed[input] = nil
+		unwatch(input)
+	end
+end
+
+function activation.renew(input: unknown)
+	if input ~= nil and consumed[input] == "armed" then
+		activation.release(input)
 	end
 end
 
 function activation.consumed(input: unknown): boolean
-	return input ~= nil and consumed[input] == true
+	return input ~= nil and consumed[input] ~= nil
+end
+
+function activation.install(ctx: Types.Context): ()
+	ctx.Compose.cleanup(outsidePress.began(ctx, activation.release))
 end
 
 local pressers: { [Instance]: (InputObject) -> () } = setmetatable({}, { __mode = "k" })

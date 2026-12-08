@@ -230,6 +230,12 @@ return function(verifyHarness: Verify.Harness)
 
 	describe("native Dialog: Tab and Escape arrive through UserInputService", function()
 		local function key(w: any, name: string, began: boolean, modifier: string?)
+			local held: { [string]: boolean } = w.heldKeys or {}
+			w.heldKeys = held
+			held[name] = if began then true else nil
+			w.input.IsKeyDown = function(_: unknown, code: Enum.KeyCode): boolean
+				return held[code.Name] == true
+			end
 			local event = {
 				KeyCode = (w.Enum.KeyCode :: any)[name],
 				UserInputType = w.Enum.UserInputType.Keyboard,

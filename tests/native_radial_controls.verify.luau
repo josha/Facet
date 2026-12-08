@@ -116,6 +116,26 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		}
 	end
+	local function foundationEnded(): number
+		local engine = engines.new()
+		local gui: GuiService, input: UserInputService = engine.new("GuiService"), engine.new("UserInputService")
+		engine.environment.fakeOn(VerifyRoblox.assertInstance(input), "GetLastInputType", function()
+			return engine.types.Enum.UserInputType.Keyboard
+		end)
+		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
+		local UI = controls(Compose, runtime, {
+			types = engine.types,
+			services = { GuiService = gui, UserInputService = input },
+			motionLevel = "none",
+		})
+		local stop = runtime.mount(function()
+			return Facet.host(runtime).ScreenGui({ UI.Button "Plain" { label = "Plain" } })
+		end, engine.new("Folder"))
+		local count = engines.connections(input.InputEnded)
+		stop()
+		runtime:dispose()
+		return count
+	end
 	local function compass(callback: (string) -> ()): { Radial.RadialItem<string> }
 		local entries: { Radial.RadialItem<string> } = {}
 		local slots: { Radial.CompassSlot } = { "N", "E", "S", "W" }
@@ -1417,12 +1437,16 @@ return function(verifyHarness: Verify.Harness)
 		it("NRAD-10 reduced motion closes immediately and releases listeners", {
 			id = "native_radial_controls::native radial interaction policies::NRAD-10 reduced motion closes immediately and releases listeners",
 			run = function()
-				local world = setup({ items = compass(function() end) })
-				expect(engines.connections(world.input.InputEnded) > 0):toBe(true)
+				local world = setup({ items = compass(function() end), isPresented = Compose.cell(false) })
+				local closed = engines.connections(world.input.InputEnded)
+				expect(closed):toBe(foundationEnded())
+				world.opened:set(true)
+				expect(engines.connections(world.input.InputEnded) > closed):toBe(true)
 				world.opened:set(false)
 				expect((world.find("RadialPanel"))):toBe(nil)
-				expect((engines.connections(world.input.InputEnded))):toBe(0)
+				expect((engines.connections(world.input.InputEnded))):toBe(closed)
 				world.stop()
+				expect((engines.connections(world.input.InputEnded))):toBe(0)
 			end,
 		})
 

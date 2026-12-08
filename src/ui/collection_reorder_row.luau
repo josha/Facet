@@ -251,6 +251,7 @@ return function<V, K>(
 						or value.UserInputType == E.UserInputType.Touch
 					then
 						gesture.pendingInput = value
+						pointer.track(value)
 						local move = moving:peek()
 						if move and move.pointer and gesture.captured == nil then
 							gesture.captured = value

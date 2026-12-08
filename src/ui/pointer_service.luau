@@ -1,0 +1,208 @@
+--!strict
+local ComposeTypes = require("../vendor/compose/core")
+local Types = require("./types")
+local listenerCalls = require("./listener_calls")
+
+export type Button = "Primary" | "Secondary"
+export type Contact = {
+	kind: "Mouse" | "Touch",
+	button: Button?,
+	origin: Vector2,
+	position: Vector2,
+	state: "Begin" | "Change" | "End" | "Cancel",
+}
+export type Pointer = {
+	mouse: ComposeTypes.ReadOnlyValue<Vector2?>,
+	touch: ComposeTypes.ReadOnlyValue<Vector2?>,
+	pressed: (listener: (Contact) -> ()) -> () -> (),
+	moved: (listener: (Contact) -> ()) -> () -> (),
+	released: (listener: (Contact) -> ()) -> () -> (),
+	held: (Button) -> Contact?,
+}
+
+local INPUT_OBSERVER_PRIORITY = 1000000
+local BUTTONS: { Button } = { "Primary", "Secondary" }
+
+local resources: { [Types.Context]: ComposeTypes.AcquireSharedResource<Pointer> } = setmetatable({}, { __mode = "k" })
+
+local function subscribe<T...>(list: { (T...) -> () }, listener: (T...) -> ()): () -> ()
+	table.insert(list, listener)
+	return function()
+		local index = table.find(list, listener)
+		if index then
+			table.remove(list, index)
+		end
+	end
+end
+
+local function emit<T...>(list: { (T...) -> () }, ...: T...)
+	listenerCalls.report(listenerCalls.each(list, nil, ...))
+end
+
+local function inPlugin(parent: Instance): boolean
+	return parent:IsA("PluginGui") or parent:FindFirstAncestorWhichIsA("PluginGui") ~= nil
+end
+
+local function create(ctx: Types.Context): (Pointer, (() -> ())?)
+	local Compose, Host, E = ctx.Compose, ctx.Host, ctx.types.Enum
+	local gui = ctx.config.guiService
+	local mouse = Compose.cell<<Vector2?>>(nil)
+	local touch = Compose.cell<<Vector2?>>(nil)
+	local pressedListeners: { (Contact) -> () } = {}
+	local movedListeners: { (Contact) -> () } = {}
+	local releasedListeners: { (Contact) -> () } = {}
+	local contacts: { [Button]: Contact } = {}
+	local positionAction: InputAction? = nil
+	local closed = false
+
+	local parent = Compose.formula(function(use: ComposeTypes.Use): Instance?
+		local placed = ctx.contextParent(use)
+		return if placed and not inPlugin(placed) then placed else nil
+	end)
+
+	local function toGui(value: Vector2): Vector2
+		return if gui then value - gui:GetGuiInset() else value
+	end
+	local function fromDevice(value: Vector2): Vector2
+		return if gui then value + gui:GetInsetArea(E.ScreenInsets.None).Min else value
+	end
+	local function current(): Vector2?
+		local known = mouse:peek()
+		if known then
+			return known
+		end
+		local action = positionAction
+		local state: unknown = if action then action:GetState() else nil
+		return if typeof(state) == "Vector2" then toGui(state) else nil
+	end
+
+	local function finish(button: Button, state: "End" | "Cancel")
+		local contact = contacts[button]
+		if contact == nil then
+			return
+		end
+		contacts[button] = nil
+		contact.state = state
+		contact.position = current() or contact.position
+		emit(releasedListeners, contact)
+	end
+	local function press(button: Button)
+		if contacts[button] then
+			finish(button, "Cancel")
+		end
+		local at = current()
+		if closed or at == nil or parent:peek() == nil then
+			return
+		end
+		local contact: Contact = { kind = "Mouse", button = button, origin = at, position = at, state = "Begin" }
+		contacts[button] = contact
+		emit(pressedListeners, contact)
+	end
+	local function bool(name: string, button: Button, code: Enum.KeyCode): InputAction
+		return Host.InputAction {
+			Name = name,
+			Type = E.InputActionType.Bool,
+			Pressed = function()
+				if not closed then
+					press(button)
+				end
+			end,
+			Released = function()
+				if not closed then
+					finish(button, "End")
+				end
+			end,
+			Host.InputBinding { KeyCode = code },
+		}
+	end
+
+	positionAction = Host.InputAction {
+		Name = "MousePosition",
+		Type = E.InputActionType.ViewportPosition,
+		StateChanged = function(value: unknown)
+			if closed or typeof(value) ~= "Vector2" or parent:peek() == nil then
+				return
+			end
+			local at = toGui(value)
+			mouse:set(at)
+			for _, button in BUTTONS do
+				local contact = contacts[button]
+				if contact then
+					contact.position = at
+					contact.state = "Change"
+					emit(movedListeners, contact)
+				end
+			end
+		end,
+		Host.InputBinding { KeyCode = E.KeyCode.MousePosition },
+	}
+	Host.InputContext {
+		Name = "FacetPointer",
+		Parent = parent,
+		Priority = INPUT_OBSERVER_PRIORITY,
+		Sink = false,
+		positionAction,
+		bool("MousePrimary", "Primary", E.KeyCode.MouseLeftButton),
+		bool("MouseSecondary", "Secondary", E.KeyCode.MouseRightButton),
+		Host.InputAction {
+			Name = "TouchPosition",
+			Type = E.InputActionType.ViewportPosition,
+			StateChanged = function(value: unknown)
+				if closed or typeof(value) ~= "Vector2" or parent:peek() == nil then
+					return
+				end
+				touch:set(if value.X == -1 and value.Y == -1 then nil else fromDevice(value))
+			end,
+			Host.InputBinding { KeyCode = E.KeyCode.TouchPosition },
+		},
+	}
+
+	Compose.watch(function(use: ComposeTypes.Use)
+		if use(parent) == nil then
+			mouse:set(nil)
+			touch:set(nil)
+			finish("Primary", "Cancel")
+			finish("Secondary", "Cancel")
+		end
+	end)
+	Compose.cleanup(function()
+		closed = true
+	end)
+
+	local pointer: Pointer = {
+		mouse = mouse,
+		touch = touch,
+		pressed = function(listener: (Contact) -> ()): () -> ()
+			return subscribe(pressedListeners, listener)
+		end,
+		moved = function(listener: (Contact) -> ()): () -> ()
+			return subscribe(movedListeners, listener)
+		end,
+		released = function(listener: (Contact) -> ()): () -> ()
+			return subscribe(releasedListeners, listener)
+		end,
+		held = function(button: Button): Contact?
+			return contacts[button]
+		end,
+	}
+	return pointer, function()
+		closed = true
+		resources[ctx] = nil
+	end
+end
+
+local function pointerOf(ctx: Types.Context): Pointer
+	local acquire = resources[ctx]
+	if not acquire then
+		acquire = ctx.Compose.createSharedResource(function(): (Pointer, (() -> ())?)
+			return create(ctx)
+		end)
+		resources[ctx] = acquire
+	end
+	return assert(acquire)()
+end
+
+return table.freeze({
+	INPUT_OBSERVER_PRIORITY = INPUT_OBSERVER_PRIORITY,
+	pointerOf = pointerOf,
+})

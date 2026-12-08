@@ -8,12 +8,13 @@ export type Options = {
 }
 export type Decision = { owner: Instance, origin: Vector2, kind: Kind }
 type Contact = Decision & { options: Options }
+type Pointer = unknown
 export type Arbiter = {
-	begin: (InputObject, Instance, Vector2, Options) -> boolean,
-	move: (InputObject, Vector2) -> Kind?,
-	claim: (InputObject, Instance, Kind) -> boolean,
-	get: (InputObject) -> Decision?,
-	finish: (InputObject, Instance, boolean?) -> Kind?,
+	begin: (Pointer, Instance, Vector2, Options) -> boolean,
+	move: (Pointer, Vector2) -> Kind?,
+	claim: (Pointer, Instance, Kind) -> boolean,
+	get: (Pointer) -> Decision?,
+	finish: (Pointer, Instance, boolean?) -> Kind?,
 	cancelOwner: (Instance) -> (),
 	capture: (Instance, () -> ()) -> (),
 	claimCamera: (Instance) -> boolean,
@@ -29,14 +30,14 @@ export type Binding = {
 local arbitration = {}
 
 function arbitration.new(): Arbiter
-	local contacts: { [InputObject]: Contact } = {}
+	local contacts: { [Pointer]: Contact } = {}
 	local arbiter = {}
 	local captureOwner: Instance? = nil
 	local cameras: { [Instance]: boolean } = {}
 	function arbiter.busy(): boolean
 		return next(contacts) ~= nil or captureOwner ~= nil
 	end
-	function arbiter.begin(pointer: InputObject, owner: Instance, origin: Vector2, options: Options): boolean
+	function arbiter.begin(pointer: Pointer, owner: Instance, origin: Vector2, options: Options): boolean
 		local held = contacts[pointer]
 		if held and (held.owner == owner or held.kind ~= "pending" or not owner:IsDescendantOf(held.owner)) then
 			return held.owner == owner
@@ -46,7 +47,7 @@ function arbitration.new(): Arbiter
 		contacts[pointer] = { owner = owner, origin = origin, kind = "pending", options = table.clone(options) }
 		return true
 	end
-	function arbiter.move(pointer: InputObject, position: Vector2): Kind?
+	function arbiter.move(pointer: Pointer, position: Vector2): Kind?
 		local contact = contacts[pointer]
 		if not contact then
 			return nil
@@ -67,7 +68,7 @@ function arbitration.new(): Arbiter
 			else "pan"
 		return contact.kind
 	end
-	function arbiter.claim(pointer: InputObject, owner: Instance, kind: Kind): boolean
+	function arbiter.claim(pointer: Pointer, owner: Instance, kind: Kind): boolean
 		local contact = contacts[pointer]
 		if not contact or contact.owner ~= owner then
 			return false
@@ -84,11 +85,11 @@ function arbitration.new(): Arbiter
 		contact.kind = kind
 		return true
 	end
-	function arbiter.get(pointer: InputObject): Decision?
+	function arbiter.get(pointer: Pointer): Decision?
 		local contact = contacts[pointer]
 		return if contact then { owner = contact.owner, origin = contact.origin, kind = contact.kind } else nil
 	end
-	function arbiter.finish(pointer: InputObject, owner: Instance, cancelled: boolean?): Kind?
+	function arbiter.finish(pointer: Pointer, owner: Instance, cancelled: boolean?): Kind?
 		local contact = contacts[pointer]
 		if not contact or contact.owner ~= owner then
 			return nil

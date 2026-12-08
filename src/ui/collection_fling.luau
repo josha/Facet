@@ -1,6 +1,8 @@
 --!strict
 local Types = require("./types")
 local State = require("./collection_state")
+local pointerFollow = require("./pointer_follow")
+local pointerService = require("./pointer_service")
 local FLING_MINIMUM = 200
 local FLING_STOP = 20
 local FLING_WINDOW = 0.1
@@ -9,8 +11,8 @@ return function<V, K>(ctx: Types.Context, view: State.View<V, K>, root: Scrollin
 	local V2, E = ctx.types.Vector2, ctx.types.Enum
 	local gui = ctx.config.guiService
 	local spec, frames = view.spec, view.frames
-	local input = ctx.config.userInputService
-	if view.horizontal and input and not spec.reorderable then
+	if view.horizontal and not spec.reorderable then
+		pointerService.pointerOf(ctx)
 		local pressAt: number? = nil
 		local startOffset, dragging = 0, false
 		local samples: { Vector2 } = {}
@@ -49,22 +51,21 @@ return function<V, K>(ctx: Types.Context, view: State.View<V, K>, root: Scrollin
 			local at, size = root.AbsolutePosition, root.AbsoluteSize
 			return point.X >= at.X and point.Y >= at.Y and point.X <= at.X + size.X and point.Y <= at.Y + size.Y
 		end
-		runtime.connect(input, "InputBegan", function(value: InputObject)
-			if
-				value.UserInputType == E.UserInputType.MouseButton1
-				and inside(value.Position)
-				and ctx.available(root)
-			then
-				halt()
-				pressAt, startOffset, dragging = value.Position.X, root.CanvasPosition.X, false
-				samples = { V2.new(frames.now(), value.Position.X) }
+		local following: InputObject? = nil
+		local stopFollow: (() -> ())? = nil
+		local function unfollow()
+			local stop = stopFollow
+			following, stopFollow = nil, nil
+			if stop then
+				stop()
 			end
-		end)
-		runtime.connect(input, "InputChanged", function(value: InputObject)
-			if pressAt == nil or value.UserInputType ~= E.UserInputType.MouseMovement then
+		end
+		ctx.Compose.cleanup(unfollow)
+		local function moved(position: Vector2)
+			if pressAt == nil then
 				return
 			end
-			local travel = value.Position.X - pressAt
+			local travel = position.X - pressAt
 			if not dragging and math.abs(travel) >= 6 then
 				dragging = true
 				local node = items()
@@ -73,16 +74,17 @@ return function<V, K>(ctx: Types.Context, view: State.View<V, K>, root: Scrollin
 				end
 			end
 			local now = frames.now()
-			table.insert(samples, V2.new(now, value.Position.X))
+			table.insert(samples, V2.new(now, position.X))
 			while #samples > 2 and now - samples[1].X > FLING_WINDOW do
 				table.remove(samples, 1)
 			end
 			if dragging then
 				write(V2.new(math.clamp(startOffset - travel, 0, limit()), root.CanvasPosition.Y))
 			end
-		end)
-		runtime.connect(input, "InputEnded", function(value: InputObject)
-			if value.UserInputType ~= E.UserInputType.MouseButton1 or pressAt == nil then
+		end
+		local function ended()
+			unfollow()
+			if pressAt == nil then
 				return
 			end
 			pressAt = nil
@@ -119,6 +121,44 @@ return function<V, K>(ctx: Types.Context, view: State.View<V, K>, root: Scrollin
 					end)
 				end
 			end
+		end
+		local movedInOwner = ctx.Compose.bindOwner(moved)
+		local endedInOwner = ctx.Compose.bindOwner(function(_: boolean, _: Vector2)
+			ended()
 		end)
+		local function began(value: InputObject)
+			if
+				value.UserInputType ~= E.UserInputType.MouseButton1
+				or value == following
+				or not inside(value.Position)
+				or not ctx.available(root)
+			then
+				return
+			end
+			unfollow()
+			halt()
+			pressAt, startOffset, dragging = value.Position.X, root.CanvasPosition.X, false
+			samples = { V2.new(frames.now(), value.Position.X) }
+			following = value
+			local stop = pointerFollow.follow(ctx, value, {
+				moved = movedInOwner,
+				ended = endedInOwner,
+			})
+			if following == value then
+				stopFollow = stop
+			end
+		end
+		local listening: { [GuiObject]: boolean } = setmetatable({}, { __mode = "k" })
+		local function listen(node: Instance)
+			if node:IsA("GuiObject") and not listening[node] then
+				listening[node] = true
+				runtime.connect(node, "InputBegan", began)
+			end
+		end
+		listen(root)
+		for _, node in root:GetDescendants() do
+			listen(node)
+		end
+		runtime.connect(root, "DescendantAdded", ctx.Compose.bindOwner(listen))
 	end
 end

@@ -4,6 +4,8 @@ local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
 	local nativeDrag = require("./lib/native_drag")
+	local pointerInput = require("./lib/pointer_input")
+	local activation = require("../src/ui/activation")
 
 	type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
@@ -892,11 +894,11 @@ return function(verifyHarness: Verify.Harness)
 				local stop = owned(w.runtime, function()
 					w.UI.draggable(card, { payload = 1 })
 				end)
-				local touch = {
+				local touch = pointerInput.object(w.engine, {
 					UserInputType = w.Enum.UserInputType.Touch,
 					UserInputState = w.Enum.UserInputState.Begin,
 					Position = V3.new(10, 80, 0),
-				}
+				})
 				nativeDrag.press(card, touch)
 				card.TouchLongPress:Fire({ V2.new(10, 138) }, w.Enum.UserInputState.Begin)
 				local ghost = screen:FindFirstChild("DragGhost")
@@ -927,11 +929,11 @@ return function(verifyHarness: Verify.Harness)
 							{ payload = 1, touchPickup = "immediate", touchDragAxis = "X", armOnTap = true }
 						)
 					end)
-					local touch = {
+					local touch = pointerInput.object(w.engine, {
 						UserInputType = w.Enum.UserInputType.Touch,
 						UserInputState = w.Enum.UserInputState.Begin,
 						Position = V3.new(10, 80, 0),
-					}
+					})
 					nativeDrag.press(card, touch)
 					Verify.expect(screen:FindFirstChild("DragGhost")):toBeNil()
 					touch.Position = V3.new(12, 81, 0)
@@ -1008,12 +1010,19 @@ return function(verifyHarness: Verify.Harness)
 			end)
 			return w, screen, card, open, closed, log, stop
 		end
-		local function pointer(w: any, kind: string, y: number): any
-			return {
+		local function pointer(w: any, kind: string, y: number, held: boolean?): any
+			if kind == "MouseMovement" then
+				return {
+					UserInputType = w.Enum.UserInputType[kind],
+					UserInputState = w.Enum.UserInputState.End,
+					Position = w.engine.types.Vector3.new(50, y, 0),
+				}
+			end
+			return pointerInput.object(w.engine, {
 				UserInputType = w.Enum.UserInputType[kind],
-				UserInputState = w.Enum.UserInputState.End,
+				UserInputState = if held then w.Enum.UserInputState.Begin else w.Enum.UserInputState.End,
 				Position = w.engine.types.Vector3.new(50, y, 0),
-			}
+			})
 		end
 		local function press(screen: any, name: string): boolean
 			for _, node in screen:GetDescendants() do
@@ -1165,7 +1174,8 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_environment::draggable and dropTarget::picks a source up after a pointer travels, shows a ghost and drops on the target under it",
 				run = function()
 					local w, screen, card, _, _, log, stop = stage()
-					nativeDrag.press(card, pointer(w, "MouseButton1", 20))
+					local mouse = pointer(w, "MouseButton1", 20, true)
+					nativeDrag.press(card, mouse)
 					nativeDrag.move(w.input, pointer(w, "MouseMovement", 23))
 					Verify.expect((screen:FindFirstChild("DragGhost"))):toBeNil()
 					nativeDrag.move(w.input, pointer(w, "MouseMovement", 120))
@@ -1178,7 +1188,8 @@ return function(verifyHarness: Verify.Harness)
 					Verify.expect(ghost.Position.Y.Offset):toBe(121 + 58)
 					Verify.expect((card:GetAttribute("FacetDragHeld"))):toBe(true)
 					Verify.expect((card:HasTag("facet-drag-held"))):toBe(true)
-					nativeDrag.finish(w.input, pointer(w, "MouseButton1", 120))
+					mouse.Position = w.engine.types.Vector3.new(50, 120, 0)
+					nativeDrag.finish(w.input, mouse)
 					Verify.expect((table.concat(log, "; ")))
 						:toBe("enter sponsor; drop sponsor Open pointer; leave sponsor")
 					for _ = 1, 60 do
@@ -1187,10 +1198,34 @@ return function(verifyHarness: Verify.Harness)
 					Verify.expect((screen:FindFirstChild("DragGhost"))):toBeNil()
 					Verify.expect((card:GetAttribute("FacetDragHeld"))):toBeNil()
 					table.clear(log)
-					nativeDrag.press(card, pointer(w, "MouseButton1", 20))
+					mouse.Position = w.engine.types.Vector3.new(50, 20, 0)
+					mouse.UserInputState = w.Enum.UserInputState.Begin
+					nativeDrag.press(card, mouse)
 					nativeDrag.move(w.input, pointer(w, "MouseMovement", 220))
-					nativeDrag.finish(w.input, pointer(w, "MouseButton1", 220))
+					mouse.Position = w.engine.types.Vector3.new(50, 220, 0)
+					nativeDrag.finish(w.input, mouse)
 					Verify.expect((table.concat(log, "; "))):toBe("reject sponsor FULL")
+					stop()
+					w.stop()
+				end,
+			}
+		)
+		verifyHarness:case(
+			"a press on the source releases a mark an earlier press left, even when its object already reads End",
+			{
+				id = "native_environment::draggable and dropTarget::a press on the source releases a mark an earlier press left, even when its object already reads End",
+				run = function()
+					local w, _, card, _, _, _, stop = stage()
+					local mouse = pointer(w, "MouseButton1", 20, false)
+					activation.consume(mouse)
+					Verify.expect(activation.consumed(mouse)):toBe(true)
+					nativeDrag.press(card, mouse)
+					Verify.expect(activation.consumed(mouse)):toBe(false)
+					local held = pointer(w, "MouseButton1", 20, true)
+					activation.consume(held)
+					nativeDrag.press(card, held)
+					Verify.expect(activation.consumed(held)):toBe(true)
+					activation.release(held)
 					stop()
 					w.stop()
 				end,
@@ -1216,7 +1251,7 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local detector = card:FindFirstChild("FacetDragDetector")
 				detector.DragStart:Fire(V2.new(50, 20))
-				card.InputBegan:Fire(pointer(w, "MouseButton1", 20))
+				card.InputBegan:Fire(pointer(w, "MouseButton1", 20, true))
 				detector.DragContinue:Fire(V2.new(50, 120))
 				Verify.expect(screen:FindFirstChild("DragGhost").Position.Y.Offset):toBe(120)
 				detector.DragEnd:Fire(V2.new(50, 120))
@@ -1243,7 +1278,6 @@ return function(verifyHarness: Verify.Harness)
 						value.Position = V3.new(12, 31, 0)
 						card.TouchLongPress:Fire({ V2.new(12, 31) }, w.Enum.UserInputState.Begin)
 						value.Position = V3.new(25, 32, 0)
-						w.input.InputChanged:Fire(value)
 					else
 						value.Position = V3.new(25, 32, 0)
 						local movement = pointer(w, "MouseMovement", 32)
@@ -1319,6 +1353,183 @@ return function(verifyHarness: Verify.Harness)
 				end,
 			}
 		)
+
+		verifyHarness:case(
+			"an armOnTap tap runs the source's own activation first, then arms; a mouse click only activates",
+			{
+				id = "native_environment::draggable and dropTarget::an armOnTap tap runs the source's own activation first, then arms; a mouse click only activates",
+				run = function()
+					for _, kind in { "Touch", "MouseButton1" } do
+						local w = world()
+						local screen = w.engine.new("ScreenGui")
+						local log = {}
+						local stop = w.runtime.mount(function()
+							local card = w.UI.Button "Card" {
+								label = "Card",
+								onActivate = function()
+									table.insert(log, "ACT Card")
+								end,
+							}
+							w.UI.draggable(card, {
+								payload = "card",
+								armOnTap = true,
+								onStart = function(_, mode)
+									table.insert(log, `START {mode}`)
+								end,
+							})
+							return card
+						end, screen)
+						local card = screen:FindFirstChild("Card", true)
+						local press = pointerInput.object(w.engine, {
+							UserInputType = w.Enum.UserInputType[kind],
+							Position = w.engine.types.Vector3.new(10, 10, 0),
+						})
+						nativeDrag.press(card, press)
+						press.UserInputState = w.Enum.UserInputState.End
+						card.Activated:Fire(press, 0)
+						card.InputEnded:Fire(press)
+						if kind == "Touch" then
+							Verify.expect(`{kind}: {table.concat(log, "; ")}`):toBe("Touch: ACT Card; START armed")
+							Verify.expect((card:GetAttribute("FacetDragHeld"))):toBe(true)
+						else
+							Verify.expect(`{kind}: {table.concat(log, "; ")}`):toBe("MouseButton1: ACT Card")
+							Verify.expect((card:GetAttribute("FacetDragHeld"))):toBeNil()
+						end
+						stop()
+						w.stop()
+					end
+				end,
+			}
+		)
+
+		verifyHarness:case(
+			"an armOnTap tap whose source InputEnded never comes arms on the next frame, once, and a source disabled before then arms and ends as on main",
+			{
+				id = "native_environment::draggable and dropTarget::an armOnTap tap whose source InputEnded never comes arms on the next frame, once, and a source disabled before then arms and ends as on main",
+				run = function()
+					for _, variant in { "noEnded", "withEnded", "ineligible", "unmounted" } do
+						local w = world(nil, { motionLevel = "none" })
+						local screen = w.engine.new("ScreenGui")
+						local log = {}
+						local allowed = Compose.cell(true)
+						local stop = w.runtime.mount(function()
+							local card = w.UI.Button "Card" {
+								label = "Card",
+								onActivate = function()
+									table.insert(log, "ACT Card")
+								end,
+							}
+							w.UI.draggable(card, {
+								payload = "card",
+								armOnTap = true,
+								previewScale = 1.25,
+								enabled = allowed,
+								onStart = function(_, mode)
+									table.insert(log, `START {mode}`)
+								end,
+								onEnd = function(accepted, reason)
+									table.insert(log, `END {accepted} {reason}`)
+								end,
+							})
+							return card
+						end, screen)
+						local card = screen:FindFirstChild("Card", true)
+						local scaler = card:FindFirstChild("PressLift", true)
+						local press = pointerInput.object(w.engine, {
+							UserInputType = w.Enum.UserInputType.Touch,
+							Position = w.engine.types.Vector3.new(10, 10, 0),
+						})
+						nativeDrag.press(card, press)
+						Verify.expect(`{variant}: {scaler.Scale}`):toBe(`{variant}: 1.25`)
+						press.UserInputState = w.Enum.UserInputState.End
+						card.Activated:Fire(press, 0)
+						if variant == "withEnded" then
+							card.InputEnded:Fire(press)
+						elseif variant == "ineligible" then
+							allowed:set(false)
+						elseif variant == "unmounted" then
+							stop()
+						end
+						Verify.expect(`{variant}: {table.concat(log, "; ")}`):toBe(
+							if variant == "withEnded" then "withEnded: ACT Card; START armed" else `{variant}: ACT Card`
+						)
+						w.engine.heartbeat:Fire(1 / 60)
+						local armed = variant == "noEnded" or variant == "withEnded"
+						local started = armed or variant == "ineligible"
+						local expected = if started then `{variant}: ACT Card; START armed` else `{variant}: ACT Card`
+						Verify.expect(`{variant}: {table.concat(log, "; ")}`):toBe(expected)
+						w.engine.heartbeat:Fire(1 / 60)
+						if variant == "noEnded" then
+							card.InputEnded:Fire(press)
+						end
+						if variant == "ineligible" then
+							expected ..= "; END false The source changed"
+						end
+						Verify.expect(`{variant}: {table.concat(log, "; ")}`):toBe(expected)
+						if variant ~= "unmounted" then
+							Verify.expect(`{variant}: {card:GetAttribute("FacetDragHeld")}`)
+								:toBe(if armed then `{variant}: true` else `{variant}: nil`)
+							if not armed then
+								Verify.expect(`{variant}: {scaler.Scale}`):toBe(`{variant}: 1`)
+							end
+							stop()
+						end
+						w.stop()
+					end
+				end,
+			}
+		)
+
+		verifyHarness:case("an armOnTap source disabled by its own activation still arms, then its session ends", {
+			id = "native_environment::draggable and dropTarget::an armOnTap source disabled by its own activation still arms, then its session ends",
+			run = function()
+				local w = world(nil, { motionLevel = "none" })
+				local screen = w.engine.new("ScreenGui")
+				local log = {}
+				local allowed = Compose.cell(true)
+				local stop = w.runtime.mount(function()
+					local card = w.UI.Button "Card" {
+						label = "Card",
+						onActivate = function()
+							table.insert(log, "ACT Card")
+							allowed:set(false)
+						end,
+					}
+					w.UI.draggable(card, {
+						payload = "card",
+						armOnTap = true,
+						previewScale = 1.25,
+						enabled = allowed,
+						onStart = function(_, mode)
+							table.insert(log, `START {mode}`)
+						end,
+						onEnd = function(accepted, reason)
+							table.insert(log, `END {accepted} {reason}`)
+						end,
+					})
+					return card
+				end, screen)
+				local card = screen:FindFirstChild("Card", true)
+				local scaler = card:FindFirstChild("PressLift", true)
+				local press = pointerInput.object(w.engine, {
+					UserInputType = w.Enum.UserInputType.Touch,
+					Position = w.engine.types.Vector3.new(10, 10, 0),
+				})
+				nativeDrag.press(card, press)
+				press.UserInputState = w.Enum.UserInputState.End
+				card.Activated:Fire(press, 0)
+				card.InputEnded:Fire(press)
+				w.input.InputEnded:Fire(press, false)
+				local atRelease = `{table.concat(log, "; ")} | {card:GetAttribute("FacetDragHeld")} | {scaler.Scale}`
+				w.engine.heartbeat:Fire(1 / 60)
+				w.engine.heartbeat:Fire(1 / 60)
+				local after = `{table.concat(log, "; ")} | {card:GetAttribute("FacetDragHeld")} | {scaler.Scale}`
+				Verify.expect(atRelease):toBe("ACT Card; START armed | true | 1.25")
+				Verify.expect(after):toBe("ACT Card; START armed; END false The source changed | nil | 1")
+				stop()
+				w.stop()
+			end,
+		})
 
 		verifyHarness:case(
 			"leaves a moving finger to the scroller and picks up on the engine's long press, whose press never activates",
@@ -1411,9 +1622,10 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_environment::draggable and dropTarget::arms on a tap when armOnTap is set and places on the next tapped target",
 			run = function()
 				local w, _, card, open, _, log, stop = stage()
-				local tap = pointer(w, "Touch", 20)
+				local tap = pointer(w, "Touch", 20, true)
 				nativeDrag.press(card, tap)
 				nativeDrag.finish(w.input, tap)
+				card.InputEnded:Fire(tap)
 				Verify.expect((card:GetAttribute("FacetDragHeld"))):toBe(true)
 				nativeDrag.press(open, pointer(w, "Touch", 120))
 				Verify.expect((table.concat(log, "; "))):toBe("drop sponsor Open armed")
@@ -2146,10 +2358,10 @@ return function(verifyHarness: Verify.Harness)
 						Roblox.Vector2.new(80, 40)
 					)
 					local function fail()
-						local press = {
+						local press = pointerInput.object(w.engine, {
 							UserInputType = w.Enum.UserInputType.MouseButton1,
 							Position = Roblox.Vector3.new(28, 60, 0),
-						}
+						})
 						nativeDrag.press(source, press)
 						nativeDrag.move(w.input, {
 							UserInputType = w.Enum.UserInputType.MouseMovement,

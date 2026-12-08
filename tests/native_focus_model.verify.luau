@@ -15,7 +15,11 @@ return function(verifyHarness: Verify.Harness)
 	local engineLib = require("./lib/native_engine")
 	local Compose: ComposeModule = Facet.Compose
 
-	local function setup(build: (Facet.Controls, RobloxHost) -> Facet.Child, options: Facet.ControlOptions?)
+	local function setup(
+		build: (Facet.Controls, RobloxHost) -> Facet.Child,
+		options: Facet.ControlOptions?,
+		withoutInputParent: boolean?
+	)
 		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local gui = engine.new("GuiService")
@@ -37,6 +41,9 @@ return function(verifyHarness: Verify.Harness)
 		for key, value in (options or {} :: { [string]: any }) do
 			config[key] = value
 		end
+		if withoutInputParent then
+			config.inputParent = nil
+		end
 		local UI = Facet.controls(runtime, config)
 		local Host = Facet.host(runtime)
 		local stop, screen: any = runtime.mount(function()
@@ -56,8 +63,17 @@ return function(verifyHarness: Verify.Harness)
 			end
 			return nil
 		end
-		function world.tab()
-			world.find("Traverse", parent).Pressed:Fire()
+		function world.tab(shift: boolean?)
+			local E = engine.types.Enum
+			local event = {
+				KeyCode = E.KeyCode.Tab,
+				UserInputType = E.UserInputType.Keyboard,
+				IsModifierKeyDown = function(_: unknown, modifier: Enum.ModifierKey): boolean
+					return shift == true and modifier == E.ModifierKey.Shift
+				end,
+			}
+			input.InputBegan:Fire(event, false)
+			input.InputEnded:Fire(event, false)
 		end
 		function world.stick(x: number, y: number)
 			world.find("Enter", world.find("FacetEntry", parent)).StateChanged:Fire(engine.types.Vector2.new(x, y))
@@ -164,19 +180,11 @@ return function(verifyHarness: Verify.Harness)
 				expect(contexts):toHaveLength(2)
 				w.gui.SelectedObject = w.find("A", screen)
 				expect(first.Enabled):toBe(false)
-				for _, context in contexts do
-					if context.Enabled then
-						context.Traverse.Pressed:Fire()
-					end
-				end
+				w.tab()
 				expect(w.selected()):toBe("B")
 				w.gui.SelectedObject = w.find("OldA")
 				expect(first.Enabled):toBe(true)
-				for _, context in contexts do
-					if context.Enabled then
-						context.Traverse.Pressed:Fire()
-					end
-				end
+				w.tab()
 				expect(w.selected()):toBe("OldB")
 				stop()
 				runtime:dispose()
@@ -227,6 +235,90 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end,
 		})
+		it("Tab steps once through the reserved dispatcher, the Traverse action, or both", {
+			id = "native_focus_model::Tab traversal priority and the keyboard opt-in::Tab steps once through the reserved dispatcher, the Traverse action, or both",
+			run = function()
+				local w = setup(function(UI)
+					return UI.Screen "Page" {
+						UI.Button "A" { label = "A" },
+						UI.Button "B" { label = "B" },
+						UI.Button "C" { label = "C" },
+						UI.Button "D" { label = "D" },
+						UI.Button "F" { label = "F" },
+					}
+				end)
+				local E = w.engine.types.Enum
+				local context = w.find("FacetTraversal", w.parent)
+				expect(`{context.Priority} {context.Sink}`):toBe("1500 true")
+				local traverse = w.find("Traverse", context)
+				local keys = {}
+				for _, binding in traverse:GetChildren() do
+					table.insert(keys, binding.KeyCode.Name)
+				end
+				expect(table.concat(keys, ",")):toBe("Tab")
+				local held = false
+				w.input.IsKeyDown = function(_: unknown, code: Enum.KeyCode): boolean
+					return held and code == E.KeyCode.Tab
+				end
+				local event = { KeyCode = E.KeyCode.Tab, UserInputType = E.UserInputType.Keyboard }
+				local function down()
+					held = true
+					w.input.InputBegan:Fire(event, false)
+				end
+				local function up()
+					held = false
+					w.input.InputEnded:Fire(event, false)
+				end
+				traverse.Pressed:Fire()
+				traverse.Released:Fire()
+				expect((w.selected())):toBe("A")
+				down()
+				traverse.Pressed:Fire()
+				traverse.Released:Fire()
+				up()
+				expect((w.selected())):toBe("B")
+				held = true
+				traverse.Pressed:Fire()
+				w.input.InputBegan:Fire(event, false)
+				up()
+				traverse.Released:Fire()
+				expect((w.selected())):toBe("C")
+				down()
+				held = false
+				expect((w.selected())):toBe("D")
+				traverse.Pressed:Fire()
+				traverse.Released:Fire()
+				expect((w.selected())):toBe("F")
+				w.stop()
+			end,
+		})
+		it("Shift+Tab reads Shift from the Tab InputObject, not from the keyboard state", {
+			id = "native_focus_model::Tab traversal priority and the keyboard opt-in::Shift+Tab reads Shift from the Tab InputObject, not from the keyboard state",
+			run = function()
+				local w = setup(function(UI)
+					return UI.Screen "Page" {
+						UI.Button "A" { label = "A" },
+						UI.Button "B" { label = "B" },
+						UI.Button "C" { label = "C" },
+					}
+				end)
+				w.input.IsKeyDown = function()
+					return true
+				end
+				w.tab()
+				expect((w.selected())):toBe("A")
+				w.tab()
+				expect((w.selected())):toBe("B")
+				w.input.IsKeyDown = function()
+					return false
+				end
+				w.tab(true)
+				expect((w.selected())):toBe("A")
+				w.tab(true)
+				expect((w.selected())):toBe("C")
+				w.stop()
+			end,
+		})
 		it("binds Tab only while a keyboard is live and keyboardNavigation is not false", {
 			id = "native_focus_model::Tab traversal priority and the keyboard opt-in::binds Tab only while a keyboard is live and keyboardNavigation is not false",
 			run = function()
@@ -262,6 +354,89 @@ return function(verifyHarness: Verify.Harness)
 				w.stick(0.2, -0.1)
 				expect((w.selected())):toBe("nil")
 				w.stick(0, -1)
+				expect((w.selected())):toBe("A")
+				w.stop()
+			end,
+		})
+
+		it("the D-pad enters through the selected-control fallback; FacetEntry.Enter keeps only the stick", {
+			id = "native_focus_model::stick entry::the D-pad enters through the selected-control fallback; FacetEntry.Enter keeps only the stick",
+			run = function()
+				for _, direction: "Up" | "Down" | "Left" | "Right" in { "Up", "Down", "Left", "Right" } do
+					local w = setup(function(UI)
+						return UI.Screen "Page" {
+							UI.Button "A" { label = "A" },
+							UI.Button "B" { label = "B" },
+						}
+					end)
+					local E = w.engine.types.Enum
+					local entry = w.find("FacetEntry", w.parent)
+					expect(`{entry.Priority} {entry.Sink}`):toBe("30 false")
+					local enter = w.find("Enter", entry)
+					expect(enter.Type):toBe(E.InputActionType.Direction2D)
+					local bound = {}
+					for _, binding in enter:GetChildren() do
+						table.insert(bound, binding.KeyCode.Name)
+					end
+					expect(table.concat(bound, ",")):toBe("Thumbstick1")
+					local code = if direction == "Up"
+						then E.KeyCode.DPadUp
+						elseif direction == "Down" then E.KeyCode.DPadDown
+						elseif direction == "Left" then E.KeyCode.DPadLeft
+						else E.KeyCode.DPadRight
+					local event = { UserInputType = E.UserInputType.Gamepad1, KeyCode = code }
+					w.input.InputBegan:Fire(event, false)
+					w.input.InputEnded:Fire(event, false)
+					expect((w.selected())):toBe("A")
+					w.input.InputBegan:Fire(event, true)
+					w.input.InputEnded:Fire(event, true)
+					expect((w.selected())):toBe("A")
+					w.stop()
+				end
+			end,
+		})
+		it("the D-pad enters past a stale selection whose screen is disabled", {
+			id = "native_focus_model::stick entry::the D-pad enters past a stale selection whose screen is disabled",
+			run = function()
+				local w = setup(function(UI, Host)
+					return Host.Frame {
+						Host.ScreenGui {
+							Name = "Gone",
+							UI.Button "Old" { label = "Old" },
+						},
+						UI.Screen "Page" {
+							UI.Button "A" { label = "A" },
+						},
+					}
+				end)
+				local E = w.engine.types.Enum
+				local old = w.find("Old")
+				w.gui.SelectedObject = old
+				w.find("Gone").Enabled = false
+				w.engine.environment.poke(w.gui, "SelectedObject", old)
+				expect((w.selected())):toBe("Old")
+				w.input.InputBegan:Fire(
+					{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.DPadDown },
+					true
+				)
+				expect((w.selected())):toBe("A")
+				w.stop()
+			end,
+		})
+		it("the D-pad enters in a host with no input parent, where no FacetEntry exists", {
+			id = "native_focus_model::stick entry::the D-pad enters in a host with no input parent, where no FacetEntry exists",
+			run = function()
+				local w = setup(function(UI)
+					return UI.Screen "Page" {
+						UI.Button "A" { label = "A" },
+					}
+				end, nil, true)
+				local E = w.engine.types.Enum
+				expect(w.find("FacetEntry", w.parent)):toBeNil()
+				w.input.InputBegan:Fire(
+					{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.DPadDown },
+					false
+				)
 				expect((w.selected())):toBe("A")
 				w.stop()
 			end,
@@ -632,6 +807,21 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end,
 		})
+		it("a press outside the surface over another control resigns it through the outside-press fallback", {
+			id = "native_focus_model::responder: engage, resign and the gameplay guard (DK-13/DK-15)::a press outside the surface over another control resigns it through the outside-press fallback",
+			run = function()
+				local w, formState = form()
+				formState.tap({ w.find("Two") })
+				expect((formState.responder.state:peek())):toBe("engaged")
+				expect((w.selected())):toBe("Two")
+				local other = w.engine.new("TextButton")
+				other.Name = "Other"
+				formState.tap({ other })
+				expect((formState.responder.state:peek())):toBe("passive")
+				expect((w.selected())):toBe("nil")
+				w.stop()
+			end,
+		})
 		it("the selection entering the surface engages it; Cancel resigns it", {
 			id = "native_focus_model::responder: engage, resign and the gameplay guard (DK-13/DK-15)::the selection entering the surface engages it; Cancel resigns it",
 			run = function()
@@ -759,19 +949,51 @@ return function(verifyHarness: Verify.Harness)
 					local w, formState = form(if wanted then { resignOnActivate = true } else nil)
 					E = w.engine.types.Enum
 					w.gui.SelectedObject = w.find("Two")
-					w.input.InputEnded:Fire(
-						{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.ButtonX },
-						true
-					)
+					w.find("Two").Activated:Fire({
+						UserInputType = E.UserInputType.Gamepad1,
+						KeyCode = E.KeyCode.ButtonX,
+						UserInputState = E.UserInputState.End,
+					}, 0)
 					expect((w.selected())):toBe("Two")
-					w.input.InputEnded:Fire(
-						{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.ButtonA },
-						true
-					)
+					w.find("Two").Activated:Fire({
+						UserInputType = E.UserInputType.Gamepad1,
+						KeyCode = E.KeyCode.ButtonA,
+						UserInputState = E.UserInputState.End,
+					}, 0)
 					expect((w.selected())):toBe(if wanted then "nil" else "Two")
 					expect((formState.responder.state:peek())):toBe(if wanted then "passive" else "engaged")
 					w.stop()
 				end
+			end,
+		})
+		it("resignOnActivate follows Activated on buttons added later, by ButtonA, on the selected button only", {
+			id = "native_focus_model::responder: engage, resign and the gameplay guard (DK-13/DK-15)::resignOnActivate follows Activated on buttons added later, by ButtonA, on the selected button only",
+			run = function()
+				local w, formState = form({ resignOnActivate = true })
+				local E = w.engine.types.Enum
+				local pad = {
+					UserInputType = E.UserInputType.Gamepad1,
+					KeyCode = E.KeyCode.ButtonA,
+					UserInputState = E.UserInputState.End,
+				}
+				local late = w.engine.new("TextButton")
+				late.Name = "Late"
+				late.Selectable = true
+				late.Parent = w.find("Hud")
+				w.gui.SelectedObject = late
+				expect((formState.responder.state:peek())):toBe("engaged")
+				w.find("One").Activated:Fire(pad, 0)
+				expect((w.selected())):toBe("Late")
+				late.Activated:Fire({
+					UserInputType = E.UserInputType.MouseButton1,
+					KeyCode = E.KeyCode:FromValue(0),
+					UserInputState = E.UserInputState.End,
+				}, 0)
+				expect((w.selected())):toBe("Late")
+				late.Activated:Fire(pad, 0)
+				expect((w.selected())):toBe("nil")
+				expect((formState.responder.state:peek())):toBe("passive")
+				w.stop()
 			end,
 		})
 		it("a Composition HUD button returns the selection to the game after A", {
@@ -798,7 +1020,11 @@ return function(verifyHarness: Verify.Harness)
 					boost = boost:FindFirstChild("Boost", true)
 				end
 				w.gui.SelectedObject = boost
-				w.input.InputEnded:Fire({ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.ButtonA }, true)
+				boost.Activated:Fire({
+					UserInputType = E.UserInputType.Gamepad1,
+					KeyCode = E.KeyCode.ButtonA,
+					UserInputState = E.UserInputState.End,
+				}, 0)
 				expect(w.gui.SelectedObject):toBeNil()
 				w.stop()
 			end,
@@ -957,12 +1183,9 @@ return function(verifyHarness: Verify.Harness)
 				expect((w.selected())):toBe("B")
 				w.tab()
 				expect((w.selected())):toBe("B")
-				w.input.IsKeyDown = function()
-					return true
-				end
-				w.tab()
+				w.tab(true)
 				expect((w.selected())):toBe("A")
-				w.tab()
+				w.tab(true)
 				expect((w.selected())):toBe("A")
 				w.stop()
 			end,
