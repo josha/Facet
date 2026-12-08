@@ -259,12 +259,6 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 	detector.Parent = source
 	local area = options.hitArea
 	if area then
-		local moved = Compose.bindOwner(function(value: InputObject, position: Vector2)
-			local current = press
-			if value.UserInputType == E.UserInputType.Touch and current and current.object == value then
-				changed(current, position)
-			end
-		end)
 		local finished = Compose.bindOwner(function(value: InputObject, cancel: boolean, position: Vector2)
 			hits[value] = nil
 			local current = press
@@ -294,10 +288,11 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 				then
 					press = fromInput(value)
 				end
+				if value.UserInputType == E.UserInputType.Touch then
+					return
+				end
 				local stop = pointerFollow.follow(ctx, value, {
-					moved = function(position: Vector2)
-						moved(value, position)
-					end,
+					moved = function(_: Vector2) end,
 					ended = function(cancel: boolean, position: Vector2)
 						finished(value, cancel, position)
 					end,
@@ -367,11 +362,16 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 	end))
 	Compose.cleanup(multiTouch.contacts(ctx, function(value: InputObject, processed: boolean, phase)
 		local current = press
-		if hits[value] then
+		if phase == "Begin" then
+			if not hits[value] then
+				began(fromInput(value), processed)
+			end
 			return
-		elseif phase == "Begin" then
-			began(fromInput(value), processed)
-		elseif current and current.object == value then
+		end
+		if phase == "End" then
+			hits[value] = nil
+		end
+		if current and current.object == value then
 			if phase == "Change" then
 				changed(current, positionOf(value))
 			else

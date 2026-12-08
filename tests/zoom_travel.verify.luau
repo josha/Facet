@@ -120,6 +120,9 @@ local function inputWorld(
 	end
 	local function lift(value: InputObject)
 		value.UserInputState = E.UserInputState.End
+		if value.UserInputType == E.UserInputType.Touch then
+			input.InputEnded:Fire(value, true)
+		end
 	end
 	return {
 		player = player,
@@ -419,6 +422,7 @@ return function(harness: Verify.Harness)
 			tile.Parent = canvas
 			arbiter.finish(pointer)
 			pointer.UserInputState = engine.types.Enum.UserInputState.End
+			input.InputEnded:Fire(pointer, false)
 			for _ = 1, 20 do
 				engine.heartbeat:Fire(0.016)
 			end
@@ -767,6 +771,73 @@ return function(harness: Verify.Harness)
 			t:expect(w.outer.ScrollingEnabled):toBe(true)
 		end)
 
+		harness:case("touch movement and release come from UserInputService, not the touch's own signals", function(t)
+			local w = inputWorld()
+			t:defer(w.stop)
+			local V2, V3, E = w.engine.types.Vector2, w.engine.types.Vector3, w.engine.types.Enum
+			w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Touch)
+			local silent = w.engine.new("BindableEvent")
+			local function touch(at: Vector2): InputObject
+				local value = w.event(E.UserInputType.Touch, at, E.UserInputState.Begin)
+				w.engine.environment.fakeOn(
+					FixtureRoblox.assertInstance(value),
+					"GetPropertyChangedSignal",
+					function(_self: unknown, _name: string)
+						return silent.Event
+					end
+				)
+				return value
+			end
+			local before = w.scale.Scale
+			local canvas = w.view.CanvasPosition
+			for _ = 1, 2 do
+				local value = touch(V2.new(220, 236))
+				w.press(value)
+				for step = 1, 5 do
+					value.Position = V3.new(220, 236 - step * 20, 0)
+					w.input.InputChanged:Fire(value, true)
+				end
+				w.lift(value)
+			end
+			for _ = 1, 40 do
+				w.engine.heartbeat:Fire(0.016)
+			end
+			t:expect(w.scale.Scale):toBe(before)
+			t:expect(w.view.CanvasPosition):toBe(canvas)
+			for _ = 1, 2 do
+				local value = touch(V2.new(220, 236))
+				w.press(value)
+				w.lift(value)
+			end
+			for _ = 1, 40 do
+				w.engine.heartbeat:Fire(0.016)
+			end
+			t:expect(w.scale.Scale ~= before):toBe(true)
+		end)
+		harness:case("a touch drag that starts on a child button neither pans nor zooms the board", function(t)
+			local w = inputWorld()
+			t:defer(w.stop)
+			local V2, V3, E = w.engine.types.Vector2, w.engine.types.Vector3, w.engine.types.Enum
+			w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Touch)
+			local child = w.engine.new("TextButton")
+			child.Parent = w.view:FindFirstChild("ZoomContent")
+			w.player.GetGuiObjectsAtPosition = function()
+				return { child, w.view, w.outer }
+			end
+			local before, canvas = w.scale.Scale, w.view.CanvasPosition
+			for _ = 1, 2 do
+				local value = w.event(E.UserInputType.Touch, V2.new(220, 236), E.UserInputState.Begin)
+				w.press(value)
+				value.Position = V3.new(220, 176, 0)
+				w.input.InputChanged:Fire(value, true)
+				w.lift(value)
+			end
+			for _ = 1, 40 do
+				w.engine.heartbeat:Fire(0.016)
+			end
+			t:expect(w.scale.Scale):toBe(before)
+			t:expect(w.view.CanvasPosition):toBe(canvas)
+		end)
 		harness:case("a touch double tap on board content toggles zoom only inside the viewport", function(t)
 			local w = inputWorld()
 			t:defer(w.stop)

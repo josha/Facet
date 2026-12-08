@@ -433,6 +433,62 @@ return function(h: Verify.Harness)
 		lift(held)
 		Verify.expect(ended):toBe(1)
 	end)
+	h:case("a touch on the hit area drags from UserInputService moves, not the touch's own signals", function(test)
+		local w = fixture(test, "none")
+		local controlOptions: Facet.ControlOptions = {
+			types = w.engine.types,
+			motionLevel = "none",
+			userInputService = w.input,
+			guiService = w.gui,
+			inputParent = w.screen,
+			services = { Workspace = w.world },
+		}
+		local UI = Facet.controls(w.runtime, controlOptions)
+		local starts, ended = 0, 0
+		local stop = w.runtime.mount(function()
+			local Host = w.ctx.Host
+			local slot = Host.TextButton { Name = "SlotButton" }
+			local tile = Host.Part { Anchored = true, Parent = Facet.Compose.static(w.world) }
+			local options: Facet.WorldDragOptions = {
+				plane = w.engine.types.CFrame.identity,
+				focusTarget = slot,
+				hitArea = slot,
+			}
+			UI.draggable(tile, {
+				payload = "tile",
+				world = options,
+				onStart = function()
+					starts += 1
+				end,
+				onEnd = function()
+					ended += 1
+				end,
+			})
+			local panel: Native.FrameNativeProps = { slot }
+			return Host.Frame(panel)
+		end, w.screen)
+		test:defer(stop)
+		local slot = Roblox.assertInstance(assert(w.screen:FindFirstChild("SlotButton", true)))
+		local Enum = w.engine.types.Enum
+		local silent = w.engine.new("BindableEvent")
+		local finger = w.object(Enum.UserInputType.Touch, 10, 10)
+		w.engine.environment.fakeOn(
+			Roblox.assertInstance(finger),
+			"GetPropertyChangedSignal",
+			function(_self: unknown, _name: string)
+				return silent.Event
+			end
+		)
+		w.engine.environment.fire(slot, "InputBegan", finger)
+		w.fire("InputBegan", finger, true)
+		finger.Position = w.engine.types.Vector3.new(40, 10, 0)
+		w.fire("InputChanged", finger, true)
+		Verify.expect(starts):toBe(1)
+		Verify.expect(ended):toBe(0)
+		finger.UserInputState = Enum.UserInputState.End
+		w.fire("InputEnded", finger, true)
+		Verify.expect(ended):toBe(1)
+	end)
 	h:case("a tap on a Facet Button that is the hit area and focus target arms pickup", function(test)
 		local w = fixture(test, "none")
 		local controlOptions: Facet.ControlOptions = {

@@ -736,6 +736,9 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 				return
 			end
 			follows[event] = function() end
+			if event.UserInputType == E.UserInputType.Touch then
+				return
+			end
 			local stop = pointerFollow.follow(ctx, event, {
 				moved = function(at: Vector2)
 					followed(event, at)
@@ -755,6 +758,17 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 				stop()
 			end
 		end)
+		Compose.cleanup(multiTouch.contacts(ctx, function(event: InputObject, _processed: boolean, phase)
+			if not follows[event] then
+				return
+			end
+			local at = V2.new(event.Position.X, event.Position.Y)
+			if phase == "Change" then
+				followed(event, at)
+			elseif phase == "End" then
+				finished(event, event.UserInputState == E.UserInputState.Cancel, at)
+			end
+		end))
 		local pressedOn = Compose.bindOwner(function(node: GuiObject, event: InputObject)
 			if event.UserInputType ~= E.UserInputType.Touch and event.UserInputType ~= E.UserInputType.MouseButton1 then
 				return
