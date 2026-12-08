@@ -927,6 +927,48 @@ return function(harness: Verify.Harness)
 			w.stop()
 		end)
 
+		harness:case("multi-touch-track-skips-a-tracker-disposed-mid-dispatch", function()
+			local w = world()
+			local E = w.engine.types.Enum
+			local secondOwner = Compose.createOwner()
+			local first = w.run(function()
+				local fingers = multiTouch.track(w.ctx)
+				Compose.watch(function(use: Compose.Use)
+					if not use(fingers.free) or use(fingers.lifted) then
+						Compose.owner.dispose(secondOwner)
+					end
+				end)
+				return fingers
+			end)
+			local second = Compose.withOwner(secondOwner, function()
+				return multiTouch.track(w.ctx)
+			end)
+			local one = w.event(E.UserInputType.Touch, E.UserInputState.Begin)
+			w.engine.environment.fire(w.input, "TouchStarted", one, false)
+			expect(first.free:peek()):toBe(false)
+			expect(second.free:peek()):toBe(true)
+			local thirdOwner = Compose.createOwner()
+			local fourthOwner = Compose.createOwner()
+			local third = Compose.withOwner(thirdOwner, function()
+				local fingers = multiTouch.track(w.ctx)
+				Compose.watch(function(use: Compose.Use)
+					if use(fingers.lifted) then
+						Compose.owner.dispose(fourthOwner)
+					end
+				end)
+				return fingers
+			end)
+			local fourth = Compose.withOwner(fourthOwner, function()
+				return multiTouch.track(w.ctx)
+			end)
+			w.engine.environment.fire(w.input, "TouchEnded", one, false)
+			expect(first.lifted:peek()):toBe(true)
+			expect(third.lifted:peek()):toBe(true)
+			expect(fourth.lifted:peek()):toBe(false)
+			Compose.owner.dispose(thirdOwner)
+			w.stop()
+		end)
+
 		harness:case("multi-touch-track-counts-fingers-and-lifts", function()
 			local w = world()
 			local E = w.engine.types.Enum

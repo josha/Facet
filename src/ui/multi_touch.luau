@@ -79,9 +79,11 @@ local function connect(
 	end
 	local function lift(event: InputObject)
 		for _, tracker in table.clone(watch.trackers) do
-			tracker.fingers[event] = nil
-			tracker.free:set(next(tracker.fingers) == nil)
-			tracker.lifted:set(true)
+			if table.find(watch.trackers, tracker) then
+				tracker.fingers[event] = nil
+				tracker.free:set(next(tracker.fingers) == nil)
+				tracker.lifted:set(true)
+			end
 		end
 	end
 	if name == "contacts" then
@@ -100,8 +102,10 @@ local function connect(
 		return {
 			input.TouchStarted:Connect(function(event: InputObject)
 				for _, tracker in table.clone(watch.trackers) do
-					tracker.fingers[event] = true
-					tracker.free:set(false)
+					if table.find(watch.trackers, tracker) then
+						tracker.fingers[event] = true
+						tracker.free:set(false)
+					end
 				end
 			end),
 			input.TouchEnded:Connect(lift),
