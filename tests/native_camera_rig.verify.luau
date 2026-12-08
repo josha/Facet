@@ -101,7 +101,8 @@ local function fixture(inertia: boolean?, smoothing: boolean?, initial: CameraRi
 		end
 	end
 	local service = Roblox.assertInstance(input)
-	local virtual = engine.environment.assertObject(engine.environment.method(service, "CreateVirtualInput")(service))
+	local device = engine.environment.method(service, "CreateVirtualInput")(service)
+	local virtual = engine.environment.assertObject(device)
 	step()
 	backend.pointer({ x = 400, y = 300, button = "left", down = true })
 	backend.pointer({ x = 400, y = 300, button = "left", down = false })

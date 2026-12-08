@@ -23,14 +23,10 @@ local function fixture(test: Verify.Context, level: ("normal" | "limited" | "non
 	parent.Parent = engine.new("DataModel")
 	screen.Parent = parent
 	local camera: Camera = engine.new("Camera")
+	camera.CFrame = engine.types.CFrame.lookAt(engine.types.Vector3.new(2, 20, 6), engine.types.Vector3.new(2, 0, 0))
+	engine.environment.poke(Roblox.assertInstance(camera), "ViewportSize", engine.types.Vector2.new(800, 600))
 	camera.Parent = world
 	world.CurrentCamera = camera
-	engine.environment.fakeOn(camera, "ScreenPointToRay", function(_self: Camera, x: number, y: number): Ray
-		return engine.types.Ray.new(
-			engine.types.Vector3.new((x - 400) / 50, 10, (y - 300) / 50),
-			engine.types.Vector3.new(0, -1, 0)
-		)
-	end)
 	local config: Facet.ControlOptions = {
 		types = engine.types,
 		motionLevel = level or "normal",
@@ -121,6 +117,10 @@ local function fixture(test: Verify.Context, level: ("normal" | "limited" | "non
 		registrations = registrations,
 		counts = function()
 			return { starts = starts, ends = ends, enters = enters, leaves = leaves }
+		end,
+		screenOf = function(part: BasePart): Vector2
+			local point = camera:WorldToScreenPoint(part.Position)
+			return engine.types.Vector2.new(point.X, point.Y)
 		end,
 		mouse = function(x: number, y: number)
 			for _, node in screen:GetDescendants() do
@@ -541,18 +541,19 @@ return function(h: Verify.Harness)
 	h:case("a world mouse press through FacetPointer drags and drops where it was last moved", function(test)
 		local w = fixture(test, "none")
 		local Enum = w.engine.types.Enum
-		local echo = w.object(Enum.UserInputType.MouseButton1, 400, 300)
+		local from, to = w.screenOf(w.source), w.screenOf(w.target)
+		local echo = w.object(Enum.UserInputType.MouseButton1, from.X, from.Y)
 		w.fire("InputBegan", echo, false)
 		Verify.expect(w.session.state:peek()):toBeNil()
-		w.mouse(400, 300)
+		w.mouse(from.X, from.Y)
 		w.primary(true)
 		local session = assert(w.session.state:peek())
 		Verify.expect(session.mode):toBe("pointer")
-		Verify.expect(session.position):toBe(w.engine.types.Vector2.new(400, 300))
-		w.mouse(600, 300)
+		Verify.expect(session.position):toBe(from)
+		w.mouse(to.X, to.Y)
 		Verify.expect(w.target:GetAttribute("FacetDropState")):toBe("accepted")
 		w.mouse(30, 30)
-		w.mouse(600, 300)
+		w.mouse(to.X, to.Y)
 		w.primary(false)
 		w.engine.environment.poke(Roblox.assertInstance(echo), "UserInputState", Enum.UserInputState.End)
 		w.fire("InputEnded", echo, false)
@@ -564,7 +565,8 @@ return function(h: Verify.Harness)
 	h:case("a second finger during a world touch drag neither ends nor takes it", function(test)
 		local w = fixture(test, "none")
 		local Enum = w.engine.types.Enum
-		local one = w.object(Enum.UserInputType.Touch, 400, 300)
+		local from, to = w.screenOf(w.source), w.screenOf(w.target)
+		local one = w.object(Enum.UserInputType.Touch, from.X, from.Y)
 		w.fire("InputBegan", one, false)
 		Verify.expect(assert(w.session.state:peek()).mode):toBe("pointer")
 		local two = w.object(Enum.UserInputType.Touch, 100, 100)
@@ -575,7 +577,7 @@ return function(h: Verify.Harness)
 		w.fire("InputEnded", two, false)
 		Verify.expect(assert(w.session.state:peek()).source):toBe(w.source)
 		Verify.expect(#w.drops):toBe(0)
-		w.engine.environment.poke(Roblox.assertInstance(one), "Position", w.engine.types.Vector3.new(600, 300, 0))
+		w.engine.environment.poke(Roblox.assertInstance(one), "Position", w.engine.types.Vector3.new(to.X, to.Y, 0))
 		w.fire("InputChanged", one, false)
 		Verify.expect(w.target:GetAttribute("FacetDropState")):toBe("accepted")
 		w.engine.environment.poke(Roblox.assertInstance(one), "UserInputState", Enum.UserInputState.End)
@@ -586,14 +588,15 @@ return function(h: Verify.Harness)
 	h:case("a processed press that the world detector starts drags with FacetPointer movement", function(test)
 		local w = fixture(test, "none")
 		local Enum = w.engine.types.Enum
-		local press = w.object(Enum.UserInputType.MouseButton1, 400, 300)
+		local from, to = w.screenOf(w.source), w.screenOf(w.target)
+		local press = w.object(Enum.UserInputType.MouseButton1, from.X, from.Y)
 		w.fire("InputBegan", press, true)
 		Verify.expect(w.session.state:peek()):toBeNil()
 		local detector = Roblox.assertInstance(assert(w.source:FindFirstChild("FacetWorldDragDetector")))
 		w.engine.environment.fire(detector, "DragStart")
 		Verify.expect(assert(w.session.state:peek()).mode):toBe("pointer")
-		w.mouse(400, 300)
-		w.mouse(600, 300)
+		w.mouse(from.X, from.Y)
+		w.mouse(to.X, to.Y)
 		Verify.expect(w.target:GetAttribute("FacetDropState")):toBe("accepted")
 		w.engine.environment.fire(detector, "DragEnd")
 		w.engine.environment.poke(Roblox.assertInstance(press), "UserInputState", Enum.UserInputState.End)
@@ -604,10 +607,11 @@ return function(h: Verify.Harness)
 	h:case("where FacetPointer is inert a world mouse drag comes from UserInputService as before", function(test)
 		local w = fixture(test, "none", true)
 		local Enum = w.engine.types.Enum
-		local press = w.object(Enum.UserInputType.MouseButton1, 400, 300)
+		local from, to = w.screenOf(w.source), w.screenOf(w.target)
+		local press = w.object(Enum.UserInputType.MouseButton1, from.X, from.Y)
 		w.fire("InputBegan", press, false)
 		Verify.expect(assert(w.session.state:peek()).mode):toBe("pointer")
-		w.fire("InputChanged", w.object(Enum.UserInputType.MouseMovement, 600, 300), false)
+		w.fire("InputChanged", w.object(Enum.UserInputType.MouseMovement, to.X, to.Y), false)
 		Verify.expect(w.target:GetAttribute("FacetDropState")):toBe("accepted")
 		w.engine.environment.poke(Roblox.assertInstance(press), "UserInputState", Enum.UserInputState.End)
 		w.fire("InputEnded", press, false)

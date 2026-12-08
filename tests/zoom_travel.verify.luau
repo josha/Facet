@@ -9,30 +9,38 @@ local ZoomTypesControls = require("../src/ui/control_types")
 local engineLib = require("./lib/native_engine")
 local geometry = require("../src/ui/zoom_geometry")
 
-local function inputWorld(content: ((Facet.Host, Facet.Controls) -> GuiObject)?, preferred: Shared.Input<GuiObject?>?)
+local function inputWorld(
+	content: ((Facet.Host, Facet.Controls) -> GuiObject)?,
+	preferred: Shared.Input<GuiObject?>?,
+	inert: boolean?
+)
 	local engine = engineLib.new({ lenientProperties = true })
 	local C = Facet.Compose
 	local runtime = Facet.Roblox.createRuntime(engine)
 	local Host = Facet.host(runtime)
 	local input, gui = engine.new("UserInputService"), engine.new("GuiService")
 	local V2, E = engine.types.Vector2, engine.types.Enum
-	local mouse, control = V2.new(220, 236), false
+	local control = false
 	gui.GetGuiInset = function(): (Vector2, Vector2)
 		return V2.new(0, 56), V2.zero
 	end
-	input.GetMouseLocation = function(): Vector2
-		return mouse
-	end
-	input.IsKeyDown = function(_service: UserInputService, key: Enum.KeyCode): boolean
-		return control and (key == E.KeyCode.LeftControl or key == E.KeyCode.RightControl)
-	end
-	local UI = Facet.controls(runtime, { types = engine.types, userInputService = input, guiService = gui })
+	local model = engine.new("DataModel")
+	local host = engine.new("Folder")
+	host.Name = "FacetPointerHost"
+	host.Parent = model
+	local UI = Facet.controls(runtime, {
+		types = engine.types,
+		userInputService = input,
+		guiService = gui,
+		inputParent = if inert then nil else host,
+	})
 	local view: ScrollingFrame
 	local outer: ScrollingFrame
 	local zoom = C.cell(2)
 	local controls: ZoomTypes.ZoomControls = {}
 	local enabled = C.cell(true)
 	local player = engine.new("PlayerGui")
+	player.Parent = model
 	local stop = runtime.mount(function()
 		view = UI.ZoomView {
 			controls = controls,
@@ -72,6 +80,49 @@ local function inputWorld(content: ((Facet.Host, Facet.Controls) -> GuiObject)?,
 		value.Position = engine.types.Vector3.new(point.X, point.Y, 0)
 		return value
 	end
+	local function setMouse(point: Vector2)
+		if inert then
+			input.InputChanged:Fire(
+				event(E.UserInputType.MouseMovement, point - V2.new(0, 56), E.UserInputState.Change),
+				false
+			)
+			return
+		end
+		for _, node in host:GetDescendants() do
+			if node:IsA("InputAction") and node.Name == "MousePosition" then
+				node:Fire(point)
+			end
+		end
+	end
+	local function wheel(z: number, point: Vector2?): InputObject
+		local at = point or V2.new(220, 180)
+		local value = event(E.UserInputType.MouseWheel, at, E.UserInputState.Change)
+		value.Position = engine.types.Vector3.new(at.X, at.Y, z)
+		engine.environment.fakeOn(
+			FixtureRoblox.assertInstance(value),
+			"IsModifierKeyDown",
+			function(_self: unknown, key: Enum.ModifierKey): boolean
+				return control and key == E.ModifierKey.Ctrl
+			end
+		)
+		local nativeView = (view :: unknown) :: { InputChanged: engineLib.Signal<InputObject> }
+		nativeView.InputChanged:Fire(value)
+		return value
+	end
+	local function press(value: InputObject)
+		local at = value.Position
+		local low, size = view.AbsolutePosition, view.AbsoluteWindowSize
+		local within = at.X >= low.X and at.Y >= low.Y and at.X < low.X + size.X and at.Y < low.Y + size.Y
+		for _, node in player:GetGuiObjectsAtPosition(at.X, at.Y) do
+			if (node == view and within) or node:IsDescendantOf(view) then
+				local native = (node :: unknown) :: { InputBegan: engineLib.Signal<InputObject> }
+				native.InputBegan:Fire(value)
+			end
+		end
+	end
+	local function lift(value: InputObject)
+		value.UserInputState = E.UserInputState.End
+	end
 	return {
 		player = player,
 		engine = engine,
@@ -84,9 +135,14 @@ local function inputWorld(content: ((Facet.Host, Facet.Controls) -> GuiObject)?,
 		controls = controls,
 		scale = scale,
 		event = event,
-		setMouse = function(point: Vector2)
-			mouse = point
+		setMouse = setMouse,
+		mouse = function(point: Vector2)
+			setMouse(point + V2.new(0, 56))
 		end,
+		wheel = wheel,
+		press = press,
+		lift = lift,
+		host = host,
 		setControl = function(value: boolean)
 			control = value
 		end,
@@ -126,7 +182,7 @@ return function(harness: Verify.Harness)
 					world.engine.environment.poke(VerifyRoblox.assertInstance(cell), "AbsoluteSize", V2.new(20, 20))
 				end
 				local action: Instance? = nil
-				for _, node in world.player:GetDescendants() do
+				for _, node in world.host:GetDescendants() do
 					if node:IsA("InputAction") and node.Name == "ZoomEnter" then
 						action = node
 					end
@@ -339,8 +395,10 @@ return function(harness: Verify.Harness)
 			end
 			local pointer = engine.new("InputObject")
 			pointer.UserInputType = engine.types.Enum.UserInputType.Touch
+			pointer.UserInputState = engine.types.Enum.UserInputState.Begin
 			pointer.Position = engine.types.Vector3.new(10, 10, 0)
-			input.InputBegan:Fire(pointer, false)
+			local nativeTile = (tile :: unknown) :: { InputBegan: engineLib.Signal<InputObject> }
+			nativeTile.InputBegan:Fire(pointer)
 			local owner = C.createRootOwner(function() end, runtime.reactor)
 			local arbiter = C.withOwner(owner.owner, function()
 				return UI.gestureArbiter(tile)
@@ -360,7 +418,7 @@ return function(harness: Verify.Harness)
 			end
 			tile.Parent = canvas
 			arbiter.finish(pointer)
-			input.InputEnded:Fire(pointer, false)
+			pointer.UserInputState = engine.types.Enum.UserInputState.End
 			for _ = 1, 20 do
 				engine.heartbeat:Fire(0.016)
 			end
@@ -396,43 +454,43 @@ return function(harness: Verify.Harness)
 			t:expect(assert(controls.fit)()):toBe(false)
 		end)
 
-		harness:case("pans from separate native mouse movement objects before the next frame", function(t)
-			local w = inputWorld()
-			t:defer(w.stop)
-			local V2, E = w.engine.types.Vector2, w.engine.types.Enum
-			local button = w.event(E.UserInputType.MouseButton1, V2.new(220, 180), E.UserInputState.Begin)
-			local nativeView = (w.view :: unknown) :: { InputBegan: engineLib.Signal<InputObject> }
-			nativeView.InputBegan:Fire(button)
-			w.input.InputBegan:Fire(button, true)
-			local before = w.view.CanvasPosition
-			for index = 1, 5 do
-				local at = V2.new(220 + index * 10, 180 + index * 4)
-				w.setMouse(at + V2.new(0, 56))
-				local movement = w.event(E.UserInputType.MouseMovement, at, E.UserInputState.Change)
-				w.input.InputChanged:Fire(movement, true)
-				t:expect((w.view.CanvasPosition - (before - V2.new(index * 10, index * 4))).Magnitude < 0.001)
-					:toBe(true)
-			end
-			t:expect(button.Position.X):toBe(220)
-			local detector = (w.view:FindFirstChild("ZoomPanDetector") :: unknown) :: {
-				DragStart: engineLib.Signal<Vector2>,
-				DragContinue: engineLib.Signal<Vector2>,
-			}
-			local atRest = w.view.CanvasPosition
-			detector.DragStart:Fire(V2.new(270, 256))
-			detector.DragContinue:Fire(V2.new(300, 256))
-			t:expect(w.view.CanvasPosition):toBe(atRest)
-			local endAt = w.view.CanvasPosition
-			w.input.InputEnded:Fire(button, true)
-			w.setMouse(V2.new(300, 256))
-			w.input.InputChanged:Fire(
-				w.event(E.UserInputType.MouseMovement, V2.new(300, 200), E.UserInputState.Change),
-				true
+		for _, inert in { false, true } do
+			harness:case(
+				"pans from separate native mouse movement objects before the next frame"
+					.. (if inert then " where FacetPointer is inert" else ""),
+				function(t)
+					local w = inputWorld(nil, nil, inert)
+					t:defer(w.stop)
+					local V2, E = w.engine.types.Vector2, w.engine.types.Enum
+					local button = w.event(E.UserInputType.MouseButton1, V2.new(220, 180), E.UserInputState.Begin)
+					local nativeView = (w.view :: unknown) :: { InputBegan: engineLib.Signal<InputObject> }
+					nativeView.InputBegan:Fire(button)
+					w.input.InputBegan:Fire(button, true)
+					local before = w.view.CanvasPosition
+					for index = 1, 5 do
+						local at = V2.new(220 + index * 10, 180 + index * 4)
+						w.setMouse(at + V2.new(0, 56))
+						t:expect((w.view.CanvasPosition - (before - V2.new(index * 10, index * 4))).Magnitude < 0.001)
+							:toBe(true)
+					end
+					t:expect(button.Position.X):toBe(220)
+					local detector = (w.view:FindFirstChild("ZoomPanDetector") :: unknown) :: {
+						DragStart: engineLib.Signal<Vector2>,
+						DragContinue: engineLib.Signal<Vector2>,
+					}
+					local atRest = w.view.CanvasPosition
+					detector.DragStart:Fire(V2.new(270, 256))
+					detector.DragContinue:Fire(V2.new(300, 256))
+					t:expect(w.view.CanvasPosition):toBe(atRest)
+					local endAt = w.view.CanvasPosition
+					w.lift(button)
+					w.setMouse(V2.new(300, 256))
+					t:expect(w.view.CanvasPosition):toBe(endAt)
+					w.engine.heartbeat:Fire(0.016)
+					t:expect(w.view.CanvasPosition):toBe(endAt)
+				end
 			)
-			t:expect(w.view.CanvasPosition):toBe(endAt)
-			w.engine.heartbeat:Fire(0.016)
-			t:expect(w.view.CanvasPosition):toBe(endAt)
-		end)
+		end
 
 		harness:case("accepts zero-scale pinch begin and preserves the inset-adjusted focus", function(t)
 			local w = inputWorld()
@@ -457,19 +515,14 @@ return function(harness: Verify.Harness)
 		harness:case("keeps Ctrl-wheel focus and plain wheel inside the board", function(t)
 			local w = inputWorld()
 			t:defer(w.stop)
-			local V2, E = w.engine.types.Vector2, w.engine.types.Enum
-			w.input.InputChanged:Fire(
-				w.event(E.UserInputType.MouseMovement, V2.new(220, 180), E.UserInputState.Change),
-				true
-			)
+			local V2 = w.engine.types.Vector2
+			w.mouse(V2.new(220, 180))
 			local before = w.view.CanvasPosition
 			local localAt = V2.new(200, 150)
 			local point = (localAt + before) / w.scale.Scale
 			local outer = w.outer.CanvasPosition
-			local wheel = w.event(E.UserInputType.MouseWheel, V2.zero, E.UserInputState.Change)
-			wheel.Position = w.engine.types.Vector3.new(0, 0, 1)
 			w.setControl(true)
-			w.input.InputChanged:Fire(wheel, true)
+			w.wheel(1)
 			if w.view.ScrollingEnabled then
 				w.view.CanvasPosition += V2.new(0, -40)
 			elseif w.outer.ScrollingEnabled then
@@ -482,7 +535,7 @@ return function(harness: Verify.Harness)
 			t:expect(w.outer.CanvasPosition):toBe(outer)
 			w.setControl(false)
 			before = w.view.CanvasPosition
-			w.input.InputChanged:Fire(wheel, true)
+			w.wheel(1)
 			if w.view.ScrollingEnabled then
 				w.view.CanvasPosition += V2.new(0, -40)
 			elseif w.outer.ScrollingEnabled then
@@ -491,28 +544,101 @@ return function(harness: Verify.Harness)
 			t:expect(w.view.CanvasPosition.Y < before.Y):toBe(true)
 			t:expect(w.outer.CanvasPosition):toBe(outer)
 			w.setMouse(V2.new(700, 756))
-			w.input.InputChanged:Fire(
-				w.event(E.UserInputType.MouseMovement, V2.new(700, 700), E.UserInputState.Change),
-				false
-			)
 			t:expect(w.outer.ScrollingEnabled):toBe(true)
 		end)
 
+		for _, className in { "Frame", "TextButton" } do
+			harness:case(
+				"one wheel notch over a child " .. className .. " and the view pans the board once",
+				function(t)
+					local w = inputWorld()
+					t:defer(w.stop)
+					local V2, V3, E = w.engine.types.Vector2, w.engine.types.Vector3, w.engine.types.Enum
+					local child = w.engine.new(className) :: GuiObject
+					child.Active = className == "TextButton"
+					child.Parent = w.view:FindFirstChild("ZoomContent")
+					w.mouse(V2.new(220, 180))
+					local before = w.view.CanvasPosition
+					local notch = w.event(E.UserInputType.MouseWheel, V2.new(220, 180), E.UserInputState.Begin)
+					notch.Position = V3.new(220, 180, -1)
+					local nativeChild = (child :: unknown) :: {
+						InputBegan: engineLib.Signal<InputObject>,
+						InputChanged: engineLib.Signal<InputObject>,
+					}
+					local nativeView = (w.view :: unknown) :: { InputChanged: engineLib.Signal<InputObject> }
+					nativeChild.InputBegan:Fire(notch)
+					nativeView.InputChanged:Fire(notch)
+					local step = 48
+					t:expect(w.view.CanvasPosition):toBe(before + V2.new(0, step))
+					nativeChild.InputChanged:Fire(notch)
+					nativeView.InputChanged:Fire(notch)
+					t:expect(w.view.CanvasPosition):toBe(before + V2.new(0, 2 * step))
+				end
+			)
+		end
+		harness:case("Shift with the wheel pans the board sideways from the notch's own modifiers", function(t)
+			local w = inputWorld()
+			t:defer(w.stop)
+			local V2, V3, E = w.engine.types.Vector2, w.engine.types.Vector3, w.engine.types.Enum
+			w.mouse(V2.new(220, 180))
+			local before = w.view.CanvasPosition
+			local notch = w.event(E.UserInputType.MouseWheel, V2.new(220, 180), E.UserInputState.Change)
+			notch.Position = V3.new(220, 180, -1)
+			w.engine.environment.fakeOn(
+				FixtureRoblox.assertInstance(notch),
+				"IsModifierKeyDown",
+				function(_self: unknown, key: Enum.ModifierKey): boolean
+					return key == E.ModifierKey.Shift
+				end
+			)
+			local nativeView = (w.view :: unknown) :: { InputChanged: engineLib.Signal<InputObject> }
+			nativeView.InputChanged:Fire(notch)
+			local step = 48
+			t:expect(w.view.CanvasPosition):toBe(before + V2.new(step, 0))
+			t:expect(w.scale.Scale):toBe(2)
+		end)
+		harness:case("where FacetPointer is inert the view holds its page while the mouse is over it", function(t)
+			local w = inputWorld(nil, nil, true)
+			t:defer(w.stop)
+			local V2 = w.engine.types.Vector2
+			t:expect(w.outer.ScrollingEnabled):toBe(true)
+			w.mouse(V2.new(220, 180))
+			t:expect(w.outer.ScrollingEnabled):toBe(false)
+			w.mouse(V2.new(700, 700))
+			t:expect(w.outer.ScrollingEnabled):toBe(true)
+			t:expect(w.host:FindFirstChild("FacetPointer", true)):toBeNil()
+		end)
+		harness:case("a mouse press over a child button ends when released over the page", function(t)
+			local w = inputWorld()
+			t:defer(w.stop)
+			local V2, E = w.engine.types.Vector2, w.engine.types.Enum
+			local child = w.engine.new("TextButton")
+			child.Parent = w.view:FindFirstChild("ZoomContent")
+			w.player.GetGuiObjectsAtPosition = function()
+				return { child, w.view, w.outer }
+			end
+			w.mouse(V2.new(220, 180))
+			local press = w.event(E.UserInputType.MouseButton1, V2.new(220, 180), E.UserInputState.Begin)
+			w.press(press)
+			local before = w.view.CanvasPosition
+			w.mouse(V2.new(260, 180))
+			t:expect(w.view.CanvasPosition):toBe(before - V2.new(40, 0))
+			w.mouse(V2.new(700, 700))
+			w.lift(press)
+			local after = w.view.CanvasPosition
+			w.mouse(V2.new(220, 180))
+			t:expect(w.view.CanvasPosition):toBe(after)
+		end)
 		harness:case("wheel hands the scroll chain to the page only at the board edge", function(t)
 			local w = inputWorld()
 			t:defer(w.stop)
-			local E, V2, V3 = w.engine.types.Enum, w.engine.types.Vector2, w.engine.types.Vector3
-			local wheel = w.event(E.UserInputType.MouseWheel, V2.zero, E.UserInputState.Change)
-			wheel.Position = V3.new(0, 0, -100)
-			w.input.InputChanged:Fire(wheel, true)
+			w.wheel(-100)
 			t:expect(w.view.CanvasPosition.Y):toBe(1600)
 			w.engine.heartbeat:Fire(1 / 60)
 			t:expect(w.outer.ScrollingEnabled):toBe(true)
-			wheel.Position = V3.new(0, 0, -1)
-			w.input.InputChanged:Fire(wheel, true)
+			w.wheel(-1)
 			t:expect(w.outer.ScrollingEnabled):toBe(true)
-			wheel.Position = V3.new(0, 0, 1)
-			w.input.InputChanged:Fire(wheel, true)
+			w.wheel(1)
 			t:expect(w.view.CanvasPosition.Y < 1600):toBe(true)
 			t:expect(w.outer.ScrollingEnabled):toBe(false)
 		end)
@@ -520,22 +646,21 @@ return function(harness: Verify.Harness)
 		harness:case("releases wheel ownership for overlays focus loss disable and disposal", function(t)
 			local w = inputWorld()
 			t:defer(w.stop)
-			local V2, E = w.engine.types.Vector2, w.engine.types.Enum
-			local movement = w.event(E.UserInputType.MouseMovement, V2.new(220, 180), E.UserInputState.Change)
-			w.input.InputChanged:Fire(movement, true)
+			local V2 = w.engine.types.Vector2
+			w.mouse(V2.new(220, 180))
 			t:expect(w.outer.ScrollingEnabled):toBe(false)
 			w.input.WindowFocusReleased:Fire()
 			t:expect(w.outer.ScrollingEnabled):toBe(true)
 			w.engine.heartbeat:Fire(0.016)
 			t:expect(w.outer.ScrollingEnabled):toBe(true)
 			w.input.WindowFocused:Fire()
-			w.input.InputChanged:Fire(movement, true)
+			w.mouse(V2.new(221, 180))
 			t:expect(w.outer.ScrollingEnabled):toBe(false)
 			local blocker = w.engine.new("TextButton")
 			w.player.GetGuiObjectsAtPosition = function()
 				return { blocker, w.view, w.outer }
 			end
-			w.input.InputChanged:Fire(movement, true)
+			w.mouse(V2.new(220, 180))
 			t:expect(w.outer.ScrollingEnabled):toBe(true)
 			w.player.GetGuiObjectsAtPosition = function()
 				return { w.view, w.outer }
@@ -568,6 +693,7 @@ return function(harness: Verify.Harness)
 		harness:case("releases the mouse scroll hold for touch during an ownerless frame callback", function(t)
 			local w = inputWorld()
 			t:defer(w.stop)
+			w.mouse(w.engine.types.Vector2.new(220, 180))
 			t:expect(w.view.ScrollingEnabled):toBe(false)
 			w.engine.environment.poke(w.input, "PreferredInput", w.engine.types.Enum.PreferredInput.Touch)
 			w.engine.heartbeat:Fire(0.016)
@@ -579,10 +705,7 @@ return function(harness: Verify.Harness)
 			local w = inputWorld()
 			t:defer(w.stop)
 			local V2, E = w.engine.types.Vector2, w.engine.types.Enum
-			w.input.InputChanged:Fire(
-				w.event(E.UserInputType.MouseMovement, V2.new(220, 180), E.UserInputState.Change),
-				true
-			)
+			w.mouse(V2.new(220, 180))
 			t:expect(w.outer.ScrollingEnabled):toBe(false)
 			w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Touch)
 			w.input.TouchPinch:Fire({ V2.new(170, 186), V2.new(270, 286) }, 0, 0, E.UserInputState.Begin, true)
@@ -602,9 +725,8 @@ return function(harness: Verify.Harness)
 			local before = w.scale.Scale
 			for _ = 1, 2 do
 				local touch = w.event(E.UserInputType.Touch, V2.new(220, 236), E.UserInputState.Begin)
-				w.input.InputBegan:Fire(touch, true)
-				touch.UserInputState = E.UserInputState.End
-				w.input.InputEnded:Fire(touch, true)
+				w.press(touch)
+				w.lift(touch)
 			end
 			for _ = 1, 40 do
 				w.engine.heartbeat:Fire(0.016)
@@ -613,9 +735,8 @@ return function(harness: Verify.Harness)
 			local outside = w.scale.Scale
 			for _ = 1, 2 do
 				local touch = w.event(E.UserInputType.Touch, V2.new(560, 560), E.UserInputState.Begin)
-				w.input.InputBegan:Fire(touch, true)
-				touch.UserInputState = E.UserInputState.End
-				w.input.InputEnded:Fire(touch, true)
+				w.press(touch)
+				w.lift(touch)
 			end
 			for _ = 1, 40 do
 				w.engine.heartbeat:Fire(0.016)
@@ -667,11 +788,10 @@ return function(harness: Verify.Harness)
 								point,
 								E.UserInputState.Begin
 							)
-							w.input.InputBegan:Fire(pointer, true)
+							w.press(pointer)
 							w.engine.heartbeat:Fire(0)
 							t:expect(first.Active):toBe(not suppressed)
 							t:expect(second.Active):toBe(not suppressed)
-							pointer.UserInputState = E.UserInputState.End
 							local function activate()
 								if not native or button.Active then
 									w.engine.environment.fire(
@@ -685,7 +805,7 @@ return function(harness: Verify.Harness)
 							if beforeEnd then
 								activate()
 							end
-							w.input.InputEnded:Fire(pointer, true)
+							w.lift(pointer)
 							if not beforeEnd then
 								activate()
 							end
@@ -739,9 +859,8 @@ return function(harness: Verify.Harness)
 							V2.new(220, 180),
 							E.UserInputState.Begin
 						)
-						w.input.InputBegan:Fire(pointer, true)
-						pointer.UserInputState = E.UserInputState.End
-						w.input.InputEnded:Fire(pointer, true)
+						w.press(pointer)
+						w.lift(pointer)
 					end
 					for _ = 1, 40 do
 						w.engine.heartbeat:Fire(0.016)
