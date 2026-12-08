@@ -75,6 +75,12 @@ return function(harness: Verify.Harness)
 				local pointer = root and root:FindFirstChild("FacetPointer")
 				return assert(pointer and pointer:FindFirstChild(name), name)
 			end,
+			silence = function(value: InputObject)
+				local quiet = engine.environment.newSignal()
+				engine.environment.fakeOn(VerifyRoblox.assertInstance(value), "GetPropertyChangedSignal", function()
+					return quiet
+				end)
+			end,
 			event = function(kind: Enum.UserInputType, state: Enum.UserInputState, at: Vector2?)
 				local value = engine.new("InputObject")
 				value.UserInputType, value.UserInputState = kind, state
@@ -373,6 +379,7 @@ return function(harness: Verify.Harness)
 			local w = world()
 			local E, V2, V3 = w.engine.types.Enum, w.engine.types.Vector2, w.engine.types.Vector3
 			local touch = w.event(E.UserInputType.Touch, E.UserInputState.Begin, V2.new(5, 5))
+			w.silence(touch)
 			local log: { string } = {}
 			local stop = pointerFollow.follow(w.ctx, touch, {
 				moved = function(at: Vector2)
@@ -384,9 +391,13 @@ return function(harness: Verify.Harness)
 			})
 			touch.UserInputState = E.UserInputState.Change
 			touch.Position = V3.new(500, 400, 0)
+			w.engine.environment.fire(w.input, "InputChanged", touch, true)
 			touch.Position = V3.new(900, 700, 0)
+			w.engine.environment.fire(w.input, "InputChanged", touch, true)
 			touch.UserInputState = E.UserInputState.End
+			w.engine.environment.fire(w.input, "InputEnded", touch, true)
 			touch.Position = V3.new(1, 1, 0)
+			w.engine.environment.fire(w.input, "InputChanged", touch, true)
 			stop()
 			expect(table.concat(log, "|")):toBe("moved 500,400|moved 900,700|ended false 900,700")
 			w.stop()
@@ -396,6 +407,7 @@ return function(harness: Verify.Harness)
 			local w = world()
 			local E = w.engine.types.Enum
 			local touch = w.event(E.UserInputType.Touch, E.UserInputState.Begin)
+			w.silence(touch)
 			local result: boolean? = nil
 			pointerFollow.follow(w.ctx, touch, {
 				moved = function() end,
@@ -404,7 +416,78 @@ return function(harness: Verify.Harness)
 				end,
 			})
 			touch.UserInputState = E.UserInputState.Cancel
+			w.engine.environment.fire(w.input, "InputEnded", touch, false)
 			expect(result):toBe(true)
+			w.stop()
+		end)
+
+		harness:case("follow-touch-both-sources-deliver-each-move-and-the-end-once", function()
+			local w = world()
+			local E, V2, V3 = w.engine.types.Enum, w.engine.types.Vector2, w.engine.types.Vector3
+			local touch = w.event(E.UserInputType.Touch, E.UserInputState.Begin, V2.new(5, 5))
+			local other = w.event(E.UserInputType.Touch, E.UserInputState.Begin, V2.new(50, 50))
+			local log: { string } = {}
+			local stop = pointerFollow.follow(w.ctx, touch, {
+				moved = function(at: Vector2)
+					table.insert(log, `moved {at.X},{at.Y}`)
+				end,
+				ended = function(cancelled: boolean, at: Vector2)
+					table.insert(log, `ended {cancelled} {at.X},{at.Y}`)
+				end,
+			})
+			touch.UserInputState = E.UserInputState.Change
+			touch.Position = V3.new(500, 400, 0)
+			w.engine.environment.fire(w.input, "InputChanged", touch, true)
+			other.Position = V3.new(70, 70, 0)
+			w.engine.environment.fire(w.input, "InputChanged", other, false)
+			other.UserInputState = E.UserInputState.End
+			w.engine.environment.fire(w.input, "InputEnded", other, false)
+			w.engine.environment.fire(w.input, "InputChanged", touch, true)
+			touch.UserInputState = E.UserInputState.End
+			w.engine.environment.fire(w.input, "InputEnded", touch, true)
+			stop()
+			expect(table.concat(log, "|")):toBe("moved 500,400|ended false 500,400")
+			w.stop()
+		end)
+
+		harness:case("follow-touch-connections-live-only-while-following", function()
+			local w = world()
+			local E = w.engine.types.Enum
+			local function counts(): string
+				return `{engineLib.connections(w.input.InputBegan)},{engineLib.connections(w.input.InputChanged)},{engineLib.connections(
+					w.input.InputEnded
+				)}`
+			end
+			local base = counts()
+			local mouse = w.event(E.UserInputType.MouseButton1, E.UserInputState.Begin)
+			local stopMouse = w.run(function()
+				return pointerFollow.follow(w.ctx, mouse, { moved = function() end, ended = function() end })
+			end)
+			expect(counts()):toBe(base)
+			stopMouse()
+			local touch = w.event(E.UserInputType.Touch, E.UserInputState.Begin)
+			local stopTouch = pointerFollow.follow(w.ctx, touch, { moved = function() end, ended = function() end })
+			expect(counts() ~= base):toBe(true)
+			stopTouch()
+			expect(counts()):toBe(base)
+			local log: { string } = {}
+			local caller = Compose.owner.createChild(w.owner)
+			local second = w.event(E.UserInputType.Touch, E.UserInputState.Begin)
+			Compose.withOwner(caller, function()
+				pointerFollow.follow(w.ctx, second, {
+					moved = function()
+						table.insert(log, "moved")
+					end,
+					ended = function()
+						table.insert(log, "ended")
+					end,
+				})
+			end)
+			Compose.owner.dispose(caller)
+			second.Position = w.engine.types.Vector3.new(9, 9, 0)
+			w.engine.environment.fire(w.input, "InputChanged", second, false)
+			expect(counts()):toBe(base)
+			expect(#log):toBe(0)
 			w.stop()
 		end)
 

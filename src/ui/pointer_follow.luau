@@ -2,6 +2,7 @@
 local ComposeTypes = require("../vendor/compose/core")
 local Types = require("./types")
 local pointerService = require("./pointer_service")
+local multiTouch = require("./multi_touch")
 
 export type Handlers = {
 	moved: (Vector2) -> (),
@@ -21,6 +22,7 @@ local function follow(ctx: Types.Context, input: InputObject, handlers: Handlers
 	end
 	local caller = Compose.currentOwner()
 	local connections: { RBXScriptConnection } = {}
+	local stopContacts: (() -> ())? = nil
 	local owner: ComposeTypes.Owner? = nil
 	local done = false
 	local function stop()
@@ -32,13 +34,23 @@ local function follow(ctx: Types.Context, input: InputObject, handlers: Handlers
 			connection:Disconnect()
 		end
 		table.clear(connections)
+		local contacts = stopContacts
+		stopContacts = nil
+		if contacts then
+			contacts()
+		end
 		local scope = owner
 		owner = nil
 		if scope then
 			ComposeTypes.owner.dispose(scope)
 		end
 	end
+	local delivered: Vector2? = nil
 	local function moved(position: Vector2)
+		if position == delivered then
+			return
+		end
+		delivered = position
 		if caller == nil then
 			handlers.moved(position)
 		elseif ComposeTypes.owner.isDisposed(caller) then
@@ -58,6 +70,20 @@ local function follow(ctx: Types.Context, input: InputObject, handlers: Handlers
 			end)
 		end
 	end
+	local kind = input.UserInputType
+	if kind == E.UserInputType.Touch then
+		stopContacts = multiTouch.contacts(ctx, function(event: InputObject, _: boolean, phase: multiTouch.Phase)
+			if done or event ~= input then
+				return
+			end
+			if phase == "Change" then
+				moved(at())
+			elseif phase == "End" then
+				stop()
+				ended(event.UserInputState == E.UserInputState.Cancel, at())
+			end
+		end)
+	end
 	table.insert(
 		connections,
 		input:GetPropertyChangedSignal("UserInputState"):Connect(function()
@@ -69,7 +95,6 @@ local function follow(ctx: Types.Context, input: InputObject, handlers: Handlers
 			ended(now == E.UserInputState.Cancel, at())
 		end)
 	)
-	local kind = input.UserInputType
 	if kind == E.UserInputType.Touch then
 		table.insert(
 			connections,
