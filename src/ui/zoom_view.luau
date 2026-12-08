@@ -8,6 +8,10 @@ local sessionOf = require("./drag_session")
 local arbiterOf = require("./gesture_service")
 local scrollLock = require("./scroll_lock")
 local activation = require("./activation")
+local multiTouch = require("./multi_touch")
+local outsidePress = require("./outside_press")
+local pointerFollow = require("./pointer_follow")
+local pointerService = require("./pointer_service")
 local ControlTypes = require("./control_types")
 local ZoomTravelProps = require("./zoom_travel_props")
 
@@ -51,6 +55,8 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 		local stick = V2.zero
 		local input, gui = ctx.config.userInputService, ctx.config.guiService
 		local effectiveInput = ctx.effectiveInput()
+		local pointer = pointerService.pointerOf(ctx)
+		local mouseAt: Vector2? = pointer.mouse:peek()
 		local function extent(): Vector2
 			local size = ctx.read<<Vector2>>(spec.contentSize)
 			assert(
@@ -217,9 +223,6 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 				return top
 			end
 			return V2.zero
-		end
-		local function mousePoint(): Vector2
-			return if input then input:GetMouseLocation() - inset() else V2.zero
 		end
 		local releaseMouseScrollers: (() -> ())? = nil
 		local wheelDirection: Vector2? = nil
@@ -578,8 +581,9 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 			end
 			return ownsPoint(point, false)
 		end
-		local function overMouse(): boolean
-			return effectiveInput() == "KeyboardAndMouse" and overPoint(mousePoint())
+		local function overMouse(point: Vector2?): boolean
+			local at = point or mouseAt
+			return effectiveInput() == "KeyboardAndMouse" and at ~= nil and overPoint(at)
 		end
 		local function canWheelPan(delta: Vector2): boolean
 			local size, area, position = extent() * applied, window(), root.CanvasPosition
@@ -590,7 +594,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 				or (delta.Y > 0 and position.Y < limit.Y - 0.5)
 		end
 		refreshMouse = function()
-			if overMouse() and (wheelDirection == nil or canWheelPan(wheelDirection)) then
+			if overMouse(nil) and (wheelDirection == nil or canWheelPan(wheelDirection)) then
 				if not releaseMouseScrollers then
 					releaseMouseScrollers = scrollLock.holdAncestors(canvas)
 					root:ResetScrollVelocity()
@@ -632,11 +636,188 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 				end
 			end
 		end
-		runtime.connect(root, "InputBegan", beginPointer)
-		if input then
-			runtime.connect(
-				input,
-				"TouchPinch",
+		local function finishPress(event: InputObject, cancelled: boolean, at: Vector2)
+			contacts[event] = nil
+			capturedContacts[event] = nil
+			if event ~= press then
+				return
+			end
+			press, mousePanning = nil, false
+			restorePending = suppressing
+			local decision = arbiter.get(event)
+			local kind = arbiter.finish(event, root, cancelled)
+			if decision and decision.owner ~= root then
+				lastTap = nil
+				return
+			end
+			if
+				moved
+				or not boardTap
+				or not inside(at)
+				or kind == "scroll"
+				or kind == "pan"
+				or cancelled
+				or not enabled()
+			then
+				lastTap = nil
+				return
+			end
+			local frames = runtime.host.frames
+			local now = if frames then frames.now() else os.clock()
+			local prior = lastTap
+			if
+				prior
+				and now - prior.at <= ctx.metric("controls.zoom.doubleTapSeconds")
+				and (pressPoint - prior.point).Magnitude <= ctx.metric("controls.zoom.doubleTapDistance")
+			then
+				capture(localPoint(pressPoint))
+				local minimum = bounds()
+				request(
+					if applied > minimum + 0.001 then minimum else spec.doubleTapZoom or math.min(maximum, minimum * 2)
+				)
+				lastTap = nil
+			else
+				lastTap = { at = now, point = pressPoint }
+			end
+		end
+		local function touchMoved(event: InputObject, at: Vector2)
+			if event == press and (at - pressPoint).Magnitude >= 6 then
+				arbiter.move(event, at)
+				moved, lastTap = true, nil
+			end
+		end
+		local function mouseMoved(point: Vector2)
+			mouseAt = point
+			wheelDirection = nil
+			refreshMouse()
+			local current = press
+			if current and current.UserInputType == E.UserInputType.MouseButton1 then
+				local kind = arbiter.move(current, point)
+				local decision = arbiter.get(current)
+				if kind == "pan" and decision and decision.owner == root then
+					moved, lastTap = true, nil
+					moveMouse(point)
+				end
+			end
+		end
+		local function wheeled(event: InputObject)
+			local point = V2.new(event.Position.X, event.Position.Y)
+			mouseAt = point
+			local control = ctx.modifiers.of(event, "Control")
+			local distance = -event.Position.Z * ctx.metric("controls.zoom.panStep")
+			local horizontal = ctx.modifiers.of(event, "Shift")
+			wheelDirection = if control then nil else (if horizontal then V2.new(distance, 0) else V2.new(0, distance))
+			refreshMouse()
+			if overMouse(point) and enabled() then
+				if control then
+					capture(localPoint(point))
+					request(zoom:peek() * ctx.metric("controls.zoom.stepRatio") ^ event.Position.Z)
+				elseif wheelDirection and canWheelPan(wheelDirection) then
+					ramp.retarget(applied, 0)
+					pan(wheelDirection)
+					render(0)
+				end
+			end
+		end
+		local follows: { [InputObject]: () -> () } = {}
+		local finished = Compose.bindOwner(function(event: InputObject, cancelled: boolean, at: Vector2)
+			follows[event] = nil
+			finishPress(event, cancelled, at)
+		end)
+		local followed = Compose.bindOwner(function(event: InputObject, at: Vector2)
+			if event.UserInputType == E.UserInputType.Touch then
+				touchMoved(event, at)
+			end
+		end)
+		local function track(event: InputObject)
+			contacts[event] = true
+			if follows[event] then
+				return
+			end
+			follows[event] = function() end
+			local stop = pointerFollow.follow(ctx, event, {
+				moved = function(at: Vector2)
+					followed(event, at)
+				end,
+				ended = function(cancelled: boolean, at: Vector2)
+					finished(event, cancelled, at)
+				end,
+			})
+			if follows[event] then
+				follows[event] = stop
+			end
+		end
+		Compose.cleanup(function()
+			local stops = follows
+			follows = {}
+			for _, stop in stops do
+				stop()
+			end
+		end)
+		local pressedOn = Compose.bindOwner(function(node: GuiObject?, event: InputObject)
+			if event.UserInputType ~= E.UserInputType.Touch and event.UserInputType ~= E.UserInputType.MouseButton1 then
+				return
+			end
+			track(event)
+			if node == root or overPoint(V2.new(event.Position.X, event.Position.Y)) then
+				beginPointer(event)
+			end
+		end)
+		runtime.connect(
+			root,
+			"InputBegan",
+			Compose.bindOwner(function(event: InputObject)
+				if event.UserInputType == E.UserInputType.MouseWheel then
+					wheeled(event)
+				else
+					pressedOn(root, event)
+				end
+			end)
+		)
+		runtime.connect(
+			root,
+			"InputChanged",
+			Compose.bindOwner(function(event: InputObject)
+				if event.UserInputType == E.UserInputType.MouseWheel then
+					wheeled(event)
+				end
+			end)
+		)
+		Compose.cleanup(
+			outsidePress.observe(
+				ctx,
+				Compose.bindOwner(function(event: InputObject, _processed: boolean, phase: outsidePress.Phase)
+					local kind = event.UserInputType
+					if phase ~= "Begin" or (kind ~= E.UserInputType.Touch and kind ~= E.UserInputType.MouseButton1) then
+						return
+					end
+					if not inside(V2.new(event.Position.X, event.Position.Y)) then
+						return
+					end
+					pressedOn(nil, event)
+					if event == press and suppressing then
+						activation.consume(event)
+					end
+				end)
+			)
+		)
+		local lastMouse = mouseAt
+		Compose.watch(function(use: Shared.Use)
+			local at = use(pointer.mouse)
+			if at and at ~= lastMouse then
+				lastMouse = at
+				mouseMoved(at)
+			end
+		end)
+		Compose.watch(function(use: Shared.Use)
+			if use(pointer.live) then
+				return
+			end
+			Compose.cleanup(outsidePress.movement(ctx, mouseMoved))
+		end)
+		Compose.cleanup(
+			multiTouch.pinch(
+				ctx,
 				function(points: { Vector2 }, ratio: number, _velocity: number, state: Enum.UserInputState)
 					if not enabled() or #points < 2 then
 						pinchActive = false
@@ -671,103 +852,8 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 					end
 				end
 			)
-		end
+		)
 		if input then
-			runtime.connect(input, "InputBegan", function(event: InputObject)
-				if
-					event.UserInputType == E.UserInputType.Touch
-					or event.UserInputType == E.UserInputType.MouseButton1
-				then
-					contacts[event] = true
-					if overPoint(V2.new(event.Position.X, event.Position.Y)) then
-						beginPointer(event)
-					end
-				end
-			end)
-			runtime.connect(input, "InputChanged", function(event: InputObject)
-				if event == press and (V2.new(event.Position.X, event.Position.Y) - pressPoint).Magnitude >= 6 then
-					arbiter.move(event, V2.new(event.Position.X, event.Position.Y))
-					moved, lastTap = true, nil
-				end
-				if event.UserInputType == E.UserInputType.MouseMovement then
-					wheelDirection = nil
-					refreshMouse()
-					local pointer = press
-					if pointer and pointer.UserInputType == E.UserInputType.MouseButton1 then
-						local point = V2.new(event.Position.X, event.Position.Y)
-						local kind = arbiter.move(pointer, point)
-						local decision = arbiter.get(pointer)
-						if kind == "pan" and decision and decision.owner == root then
-							moved, lastTap = true, nil
-							moveMouse(point)
-						end
-					end
-				elseif event.UserInputType == E.UserInputType.MouseWheel then
-					local control = input:IsKeyDown(E.KeyCode.LeftControl) or input:IsKeyDown(E.KeyCode.RightControl)
-					local distance = -event.Position.Z * ctx.metric("controls.zoom.panStep")
-					local horizontal = input:IsKeyDown(E.KeyCode.LeftShift) or input:IsKeyDown(E.KeyCode.RightShift)
-					wheelDirection = if control
-						then nil
-						else (if horizontal then V2.new(distance, 0) else V2.new(0, distance))
-					refreshMouse()
-					if overMouse() and enabled() then
-						if control then
-							capture(localPoint(mousePoint()))
-							request(zoom:peek() * ctx.metric("controls.zoom.stepRatio") ^ event.Position.Z)
-						elseif wheelDirection and canWheelPan(wheelDirection) then
-							ramp.retarget(applied, 0)
-							pan(wheelDirection)
-							render(0)
-						end
-					end
-				end
-			end)
-			runtime.connect(input, "InputEnded", function(event: InputObject)
-				contacts[event] = nil
-				capturedContacts[event] = nil
-				if event ~= press then
-					return
-				end
-				press, mousePanning = nil, false
-				restorePending = suppressing
-				local decision = arbiter.get(event)
-				local kind = arbiter.finish(event, root, event.UserInputState == E.UserInputState.Cancel)
-				if decision and decision.owner ~= root then
-					lastTap = nil
-					return
-				end
-				if
-					moved
-					or not boardTap
-					or not inside(V2.new(event.Position.X, event.Position.Y))
-					or kind == "scroll"
-					or kind == "pan"
-					or event.UserInputState == E.UserInputState.Cancel
-					or not enabled()
-				then
-					lastTap = nil
-					return
-				end
-				local frames = runtime.host.frames
-				local now = if frames then frames.now() else os.clock()
-				local prior = lastTap
-				if
-					prior
-					and now - prior.at <= ctx.metric("controls.zoom.doubleTapSeconds")
-					and (pressPoint - prior.point).Magnitude <= ctx.metric("controls.zoom.doubleTapDistance")
-				then
-					capture(localPoint(pressPoint))
-					local minimum = bounds()
-					request(
-						if applied > minimum + 0.001
-							then minimum
-							else spec.doubleTapZoom or math.min(maximum, minimum * 2)
-					)
-					lastTap = nil
-				else
-					lastTap = { at = now, point = pressPoint }
-				end
-			end)
 			runtime.connect(input, "WindowFocused", function()
 				focused = true
 			end)

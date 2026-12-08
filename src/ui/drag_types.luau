@@ -86,7 +86,8 @@ export type Service = {
 		"pointer" | "armed",
 		InputObject?,
 		(GuiObject | false)?,
-		{ position: Vector2, source: GuiObject }?
+		{ position: Vector2, source: GuiObject }?,
+		Vector2?
 	) -> (),
 	preview: (GuiObject, ScrollingFrame, UDim2?) -> (),
 	register: (Instance, TargetSpec) -> (),

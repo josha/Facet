@@ -4,6 +4,9 @@ local Props = require("./camera_rig_types")
 local Controls = require("./control_types")
 local gestureOf = require("./gesture_service")
 local sessionOf = require("./drag_session")
+local multiTouch = require("./multi_touch")
+local outsidePress = require("./outside_press")
+local pointerService = require("./pointer_service")
 local Motion = require("./motion")
 local Core = require("../vendor/compose/core")
 
@@ -16,6 +19,7 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 		local input = assert(ctx.config.userInputService, "cameraRig requires UserInputService")
 		local workspace = assert(ctx.config.services.Workspace, "cameraRig requires Workspace")
 		local arbiter, drag = gestureOf(ctx), sessionOf(ctx)
+		local pointer = pointerService.pointerOf(ctx)
 		local reduce = Motion.reduced(ctx)
 		local yawBounds = spec.yawBounds or V2.new(-math.pi, math.pi)
 		local pitchBounds = spec.pitchBounds or V2.new(-math.pi / 2 + 0.01, math.pi / 2 - 0.01)
@@ -85,10 +89,10 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 		local inputMotion = false
 		local direct = Compose.cell(false)
 		local halted = Compose.cell(false)
-		local pointer: InputObject? = nil
+		local orbiting: unknown = nil
 		local lastPoint = V2.zero
 		local touchContacts: { [InputObject]: boolean } = {}
-		local uiContacts: { [InputObject]: boolean } = {}
+		local uiContacts: { [unknown]: boolean } = {}
 		local worldDrags: { [Instance]: boolean } = {}
 		local windowFocused = true
 		local panActive, pinchActive = false, false
@@ -135,8 +139,16 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 			end
 			return true
 		end
+		local function sunk(point: Vector2): boolean
+			for _, hit in spec.inputRoot:GetGuiObjectsAtPosition(point.X, point.Y) do
+				if hit.Active then
+					return true
+				end
+			end
+			return false
+		end
 		local function clear()
-			pointer, panActive, pinchActive = nil, false, false
+			orbiting, panActive, pinchActive = nil, false, false
 			panCount = 0
 			direct:set(false)
 			table.clear(touchContacts)
@@ -253,68 +265,104 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 				Compose.owner.dispose(scope)
 			end
 		end)
-		runtime.connect(input, "InputBegan", function(event: InputObject, processed: boolean)
-			local kind = event.UserInputType
-			if
-				kind ~= E.UserInputType.Touch
-				and kind ~= E.UserInputType.MouseButton1
-				and kind ~= E.UserInputType.MouseButton2
-			then
-				return
-			end
-			local point = V2.new(event.Position.X, event.Position.Y)
+		local function pressed(key: unknown, point: Vector2, processed: boolean)
 			if processed or not empty(point) then
-				uiContacts[event] = true
+				uiContacts[key] = true
 				haltInput()
 				return
 			end
 			if not available() then
 				return
 			end
-			if event.UserInputType == E.UserInputType.Touch then
-				touchContacts[event] = true
-			elseif
-				event.UserInputType == E.UserInputType.MouseButton1
-				or event.UserInputType == E.UserInputType.MouseButton2
-			then
-				interrupt()
-				pointer, lastPoint = event, point
-				direct:set(true)
+			interrupt()
+			orbiting, lastPoint = key, point
+			direct:set(true)
+		end
+		local function released(key: unknown)
+			uiContacts[key] = nil
+			if key ~= nil and key == orbiting then
+				orbiting = nil
+				settle()
+				direct:set(panActive or pinchActive)
 			end
-		end)
-		runtime.connect(input, "InputChanged", function(event: InputObject, processed: boolean)
+		end
+		local function hovered(point: Vector2)
 			if
-				event.UserInputType ~= E.UserInputType.MouseMovement
-				and event.UserInputType ~= E.UserInputType.MouseWheel
+				not inputMotion
+				and orbiting == nil
+				and next(keys) == nil
+				and stick == V2.zero
+				and not panActive
+				and not pinchActive
+				and next(touchContacts) == nil
 			then
 				return
 			end
-			if processed or not available() then
+			if sunk(point) or not available() then
 				haltInput()
 				return
 			end
-			if event.UserInputType == E.UserInputType.MouseMovement and pointer then
-				local point = V2.new(event.Position.X, event.Position.Y)
+			if orbiting ~= nil then
 				if not empty(point) then
 					clear()
 					return
 				end
 				move(point - lastPoint, false)
 				lastPoint = point
-			elseif event.UserInputType == E.UserInputType.MouseWheel and empty(input:GetMouseLocation() - inset()) then
+			end
+		end
+		Compose.cleanup(pointer.pressed(function(contact: pointerService.Contact)
+			pressed(contact, contact.origin, false)
+		end))
+		Compose.cleanup(pointer.released(released))
+		local lastMouse = pointer.mouse:peek()
+		Compose.watch(function(use: Types.Use)
+			local at = use(pointer.mouse)
+			if at and at ~= lastMouse then
+				lastMouse = at
+				hovered(at)
+			end
+		end)
+		Compose.watch(function(use: Types.Use)
+			if use(pointer.live) then
+				return
+			end
+			Compose.cleanup(outsidePress.movement(ctx, hovered))
+		end)
+		Compose.cleanup(outsidePress.observe(ctx, function(event: InputObject, processed: boolean, phase)
+			local kind = event.UserInputType
+			if kind ~= E.UserInputType.MouseButton1 and kind ~= E.UserInputType.MouseButton2 then
+				return
+			end
+			if phase == "End" then
+				released(event)
+			elseif processed or not pointer.live:peek() then
+				pressed(event, V2.new(event.Position.X, event.Position.Y), processed)
+			end
+		end))
+		Compose.cleanup(outsidePress.wheel(ctx, function(event: InputObject, processed: boolean)
+			if processed or not available() then
+				haltInput()
+				return
+			end
+			if empty(V2.new(event.Position.X, event.Position.Y)) then
 				interrupt()
 				request(targetFocus, targetOrbit - V3.new(0, 0, event.Position.Z * zoomSpeed), 0)
 			end
-		end)
-		runtime.connect(input, "InputEnded", function(event: InputObject)
-			uiContacts[event] = nil
-			touchContacts[event] = nil
-			if event == pointer then
-				pointer = nil
-				settle()
-				direct:set(panActive or pinchActive)
+		end))
+		Compose.cleanup(multiTouch.contacts(ctx, function(event: InputObject, processed: boolean, phase)
+			if phase == "End" then
+				uiContacts[event] = nil
+				touchContacts[event] = nil
+			elseif phase == "Begin" then
+				if processed or not empty(V2.new(event.Position.X, event.Position.Y)) then
+					uiContacts[event] = true
+					haltInput()
+				elseif available() then
+					touchContacts[event] = true
+				end
 			end
-		end)
+		end))
 		local function ownsTouches(points: { Vector2 }, processed: boolean): boolean
 			if processed or not available() or #points == 0 then
 				return false
@@ -333,66 +381,68 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 			end
 			return true
 		end
-		runtime.connect(
-			input,
-			"TouchPan",
-			function(
-				points: { Vector2 },
-				translation: Vector2,
-				velocity: Vector2,
-				state: Enum.UserInputState,
-				processed: boolean
-			)
-				if state == E.UserInputState.End or state == E.UserInputState.Cancel then
-					if panActive and state == E.UserInputState.End then
-						settle()
+		Compose.cleanup(
+			multiTouch.pan(
+				ctx,
+				function(
+					points: { Vector2 },
+					translation: Vector2,
+					velocity: Vector2,
+					state: Enum.UserInputState,
+					processed: boolean
+				)
+					if state == E.UserInputState.End or state == E.UserInputState.Cancel then
+						if panActive and state == E.UserInputState.End then
+							settle()
+						end
+						panActive = false
+						direct:set(orbiting ~= nil or pinchActive)
+						return
 					end
-					panActive = false
-					direct:set(pointer ~= nil or pinchActive)
-					return
+					if not ownsTouches(points, processed) then
+						clear()
+						return
+					end
+					if state == E.UserInputState.Begin or panCount ~= #points then
+						interrupt()
+						panTranslation, panActive = translation, true
+						panCount = #points
+						direct:set(true)
+					elseif panActive then
+						move(translation - panTranslation, #points >= 2, velocity)
+						panTranslation = translation
+					end
 				end
-				if not ownsTouches(points, processed) then
-					clear()
-					return
-				end
-				if state == E.UserInputState.Begin or panCount ~= #points then
-					interrupt()
-					panTranslation, panActive = translation, true
-					panCount = #points
-					direct:set(true)
-				elseif panActive then
-					move(translation - panTranslation, #points >= 2, velocity)
-					panTranslation = translation
-				end
-			end
-		)
-		runtime.connect(
-			input,
-			"TouchPinch",
-			function(
-				points: { Vector2 },
-				scale: number,
-				_velocity: number,
-				state: Enum.UserInputState,
-				processed: boolean
 			)
-				if state == E.UserInputState.End or state == E.UserInputState.Cancel then
-					pinchActive = false
-					direct:set(pointer ~= nil or panActive)
-					return
+		)
+		Compose.cleanup(
+			multiTouch.pinch(
+				ctx,
+				function(
+					points: { Vector2 },
+					scale: number,
+					_velocity: number,
+					state: Enum.UserInputState,
+					processed: boolean
+				)
+					if state == E.UserInputState.End or state == E.UserInputState.Cancel then
+						pinchActive = false
+						direct:set(orbiting ~= nil or panActive)
+						return
+					end
+					if #points < 2 or not ownsTouches(points, processed) then
+						clear()
+						return
+					end
+					if state == E.UserInputState.Begin then
+						interrupt()
+						pinchDistance, pinchActive = targetOrbit.Z, true
+						direct:set(true)
+					elseif pinchActive and finite(scale) and scale > 0 then
+						request(targetFocus, V3.new(targetOrbit.X, targetOrbit.Y, pinchDistance / scale), 0)
+					end
 				end
-				if #points < 2 or not ownsTouches(points, processed) then
-					clear()
-					return
-				end
-				if state == E.UserInputState.Begin then
-					interrupt()
-					pinchDistance, pinchActive = targetOrbit.Z, true
-					direct:set(true)
-				elseif pinchActive and finite(scale) and scale > 0 then
-					request(targetFocus, V3.new(targetOrbit.X, targetOrbit.Y, pinchDistance / scale), 0)
-				end
-			end
+			)
 		)
 		local active = Compose.cell(available())
 		local context = Host.InputContext "FacetCameraRig" {
@@ -530,6 +580,11 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 					targetOrbit + V3.new(-(x + axis.X) * orbitSpeed, (y + axis.Y) * orbitSpeed, z * zoomSpeed) * delta,
 					0
 				)
+			elseif inputMotion and orbiting == nil and not panActive and not pinchActive then
+				local point, orbit = painted()
+				if (point - targetFocus).Magnitude < 1e-4 and (orbit - targetOrbit).Magnitude < 1e-4 then
+					inputMotion = false
+				end
 			end
 		end
 		runtime.connect(input, "WindowFocusReleased", function()

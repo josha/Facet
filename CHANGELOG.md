@@ -102,6 +102,34 @@ panel at ZIndex 105 and the name a child of the list header, whose own ZIndex is
 1, so under sibling ordering the plate covered the name.  The plate is now in
 the list header with the name, beneath it.
 
+The camera rig, world drags and ZoomView take pointer input without
+`UserInputService` routes of their own (PR B4).  A world press, its
+movement and its release come from `FacetPointer`; a press that the engine
+marks processed never reaches an input action, so `outside_press` carries
+it, and each press has one route.  An input action gets the wheel only as
+a rate, without the frame time that recovers its amount, so the camera
+takes every notch from `outside_press.wheel` and zooms by its
+`Position.Z`, fractional deltas included, as before.  The camera still
+halts and waits for release on a press over UI, and halts on a notch over
+a control, and it hit-tests hover only while it has motion to halt; a
+world drag can still start from a processed press at the detector's
+`DragStart`, which now finds the held press through `Pointer.held`.  A
+press on a world drag's hit area or on a ZoomView is followed through its
+own InputObject with `pointer_follow`, which also takes a touch's movement
+and end from `multi_touch`.  ZoomView starts a press from the view's own
+`InputBegan` and, for a press over its content, from one shared
+`outside_press` listener, as main did from UserInputService: no listener
+per descendant.  It takes the wheel from the view's `InputBegan` and
+`InputChanged`, with Ctrl and Shift read from the notch.  Touch, pan and pinch stay on `multi_touch`, so a second finger
+does not end a world touch drag.  Where `FacetPointer` is inert (no
+context parent, plugin host), mouse presses, movement and the wheel come
+from `outside_press` as before; `Pointer.live` says which, and
+`outside_press.wheel` now passes the notch and its processed flag.
+Differences: the camera judges hover over UI by a hit test on its input
+root, so movement over the CoreGui top bar no longer halts it; a ZoomView holds its page only after
+the mouse first moves, not from mount; and in a plugin host a ZoomView now
+pans and zooms with the wheel over it.
+
 An empty region no longer keeps its corner from the full row.  When the top
 zone stacks under its corners, a corner zone gets the row's width only once its
 regions are at their last form; a region whose content measured zero counted as
