@@ -55,9 +55,9 @@ fingers, pan and pinch; a listener removed during a dispatch is skipped, as a
 Roblox signal skips a disconnected connection.  An activation mark clears when its InputObject begins again (the
 engine reuses the MouseButton1 and MouseButton2 InputObjects), on every press
 as before (now through `outside_press`), and at a drag source's own press when
-an earlier press left it.  Selection: Tab steps only through the reserved
-dispatcher, with Shift read from the Tab InputObject, and `FacetTraversal`
-only sinks Tab; a passive responder engages or resigns on a press through
+an earlier press left it.  Selection: Tab steps once per press whether the
+reserved dispatcher, `FacetTraversal`'s action or both see it, with Shift read
+from the Tab InputObject on the dispatcher route; a passive responder engages or resigns on a press through
 `outside_press`; `resignOnActivate` resigns on the selected button's
 `Activated` with ButtonA (it fires on release, with click count 0); the D-pad
 still enters through `selection_keys`, and the stick through `FacetEntry`.
