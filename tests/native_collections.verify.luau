@@ -4302,7 +4302,6 @@ return function(verifyHarness: Verify.Harness)
 					pointerInput.object(engine, { UserInputType = E.UserInputType.Touch, Position = V3.new(50, 10, 0) })
 				action.InputBegan:Fire(swipe)
 				swipe.Position = V3.new(50, 40, 0)
-				input.InputChanged:Fire(swipe)
 				for _ = 1, 30 do
 					engine.heartbeat:Fire(1 / 60)
 				end
@@ -4318,9 +4317,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(node:FindFirstChild("DragImage", true) ~= nil):toBe(true)
 				expect(node.ScrollingEnabled):toBe(false)
 				hold.Position = V3.new(50, 70, 0)
-				input.InputChanged:Fire(hold)
 				hold.UserInputState = E.UserInputState.End
-				input.InputEnded:Fire(hold)
 				expect(reorders):toBe(1)
 				expect(node.ScrollingEnabled):toBe(true)
 				stop()
@@ -4431,6 +4428,54 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("ends a pointer row drag whose release lands over the world without a detector end", {
+			id = "native_collections::Compose native collections::ends a pointer row drag whose release lands over the world without a detector end",
+			run = function()
+				local engine, runtime, UI, target = setup({ userInputService = {}, pointer = true })
+				local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
+				local reorders = 0
+				local stop, node: any = runtime.mount(function()
+					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
+						from = records(6),
+						key = key,
+						itemSize = 20,
+						reorderable = true,
+						onReorder = function()
+							reorders += 1
+						end,
+						render = function(current): GuiObject
+							return button(UI, current)
+						end,
+					}
+					return UI.VirtualList(listSpec)
+				end, target)
+				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(200, 120))
+				local row = node:FindFirstChild("1", true):FindFirstChild("Reorderable", true)
+				local press = pointerInput.object(
+					engine,
+					{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(50, 10, 0) }
+				)
+				pointerInput.mouse(target, V2.new(50, 10))
+				nativeDrag.press(node:FindFirstChild("1", true):FindFirstChild("Action", true), press)
+				nativeDrag.move(nil, { UserInputType = E.UserInputType.MouseMovement, Position = V3.new(50, 50, 0) })
+				expect(row:GetAttribute("FacetDragging")):toBe(true)
+				pointerInput.mouse(target, V2.new(700, 600))
+				expect(row:GetAttribute("FacetDragging")):toBe(true)
+				press.Position = V3.new(700, 600, 0)
+				press.UserInputState = E.UserInputState.End
+				for _ = 1, 120 do
+					engine.heartbeat:Fire(1 / 60)
+				end
+				expect(row:GetAttribute("FacetDragging")):toBe(false)
+				expect((node:FindFirstChild("DragImage", true))):toBeNil()
+				expect(reorders):toBe(0)
+				pointerInput.mouse(target, V2.new(50, 90))
+				expect((node:FindFirstChild("DragImage", true))):toBeNil()
+				stop()
+				runtime:dispose()
+			end,
+		})
+
 		it("hands edge autoscroll to the enclosing scroller once the list can travel no further", {
 			id = "native_collections::Compose native collections::hands edge autoscroll to the enclosing scroller once the list can travel no further",
 			run = function()
@@ -4524,6 +4569,58 @@ return function(verifyHarness: Verify.Harness)
 				down(900)
 				move(700)
 				expect(node.CanvasPosition.X):toBe(0)
+				stop()
+				runtime:dispose()
+			end,
+		})
+
+		it("follows a rail press that begins on a card and leaves the rail until it ends over the world", {
+			id = "native_collections::Compose native collections::follows a rail press that begins on a card and leaves the rail until it ends over the world",
+			run = function()
+				local engine, runtime, UI, target = setup({ userInputService = {}, pointer = true })
+				local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
+				local stop, node: any = runtime.mount(function()
+					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
+						from = records(20),
+						key = key,
+						direction = "horizontal" :: "horizontal",
+						itemSize = 100,
+						render = function(current): GuiObject
+							return button(UI, current)
+						end,
+					}
+					return UI.VirtualList(listSpec)
+				end, target)
+				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(300, 100))
+				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", V2.new(300, 100))
+				local card = node:FindFirstChild("3", true):FindFirstChild("Action", true)
+				local press = pointerInput.object(
+					engine,
+					{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(250, 50, 0) }
+				)
+				pointerInput.mouse(target, V2.new(250, 50))
+				card.InputBegan:Fire(press)
+				node.InputBegan:Fire(press)
+				pointerInput.mouse(target, V2.new(150, 50))
+				expect(node.CanvasPosition.X):toBe(100)
+				pointerInput.mouse(target, V2.new(100, 400))
+				expect(node.CanvasPosition.X):toBe(150)
+				card.InputEnded:Fire(press)
+				pointerInput.mouse(target, V2.new(50, 400))
+				expect(node.CanvasPosition.X):toBe(200)
+				press.Position = V3.new(50, 400, 0)
+				press.UserInputState = E.UserInputState.End
+				engine.heartbeat:Fire(1 / 60)
+				expect(node:FindFirstChild("Items").Interactable):toBe(true)
+				local rest = node.CanvasPosition.X
+				pointerInput.mouse(target, V2.new(0, 400))
+				expect(node.CanvasPosition.X >= rest):toBe(true)
+				for _ = 1, 600 do
+					engine.heartbeat:Fire(1 / 60)
+				end
+				local settled = node.CanvasPosition.X
+				pointerInput.mouse(target, V2.new(300, 400))
+				expect(node.CanvasPosition.X):toBe(settled)
 				stop()
 				runtime:dispose()
 			end,
@@ -7580,7 +7677,6 @@ return function(verifyHarness: Verify.Harness)
 					detector.DragStart:Fire(V2.new(100, y))
 					detector.DragEnd:Fire()
 					press.UserInputState = E.UserInputState.End
-					input.InputEnded:Fire(press)
 				end
 				click("3", 100)
 				expect((selection:peek())):toEqual({ [3] = true })
@@ -7594,15 +7690,10 @@ return function(verifyHarness: Verify.Harness)
 				local detector = g:FindFirstChildWhichIsA("UIDragDetector")
 				detector.DragStart:Fire(V2.new(100, 100))
 				for y = 90, 10, -20 do
-					input.InputChanged:Fire({
-						UserInputType = E.UserInputType.MouseMovement,
-						Position = V3.new(100, y, 0),
-					})
 					detector.DragContinue:Fire(V2.new(100, y))
 				end
 				press.UserInputState = E.UserInputState.End
 				press.Position = V3.new(100, 10, 0)
-				input.InputEnded:Fire(press)
 				detector.DragEnd:Fire()
 				engine.heartbeat:Fire(1)
 				expect(rows:peek()[1].id):toBe(3)
@@ -9760,13 +9851,11 @@ return function(verifyHarness: Verify.Harness)
 					)
 					local function tap(id: number, cancelled: boolean?)
 						press.UserInputState = E.UserInputState.Begin
-						input.InputBegan:Fire(press)
 						local card = list:FindFirstChild(tostring(id), true):FindFirstChild("Card", true)
 						card.InputBegan:Fire(press)
 						local detector = card:FindFirstChild("FacetCollectionDrag")
 						detector.DragStart:Fire(V2.new(20, 20))
 						press.UserInputState = if cancelled then E.UserInputState.Cancel else E.UserInputState.End
-						input.InputEnded:Fire(press)
 						detector.DragEnd:Fire()
 					end
 					tap(1)
@@ -9776,7 +9865,6 @@ return function(verifyHarness: Verify.Harness)
 					expect(opened):toEqual({ 1 })
 					local card = list:FindFirstChild("1", true):FindFirstChild("Card", true)
 					press.UserInputState = E.UserInputState.Begin
-					input.InputBegan:Fire(press)
 					card.InputBegan:Fire(press)
 					local detector = card:FindFirstChild("FacetCollectionDrag")
 					engine.environment.poke(
@@ -9800,7 +9888,6 @@ return function(verifyHarness: Verify.Harness)
 					detector.DragStart:Fire(V2.new(20, 20))
 					detector.DragContinue:Fire(V2.new(20, 140))
 					press.UserInputState = E.UserInputState.End
-					input.InputEnded:Fire(press)
 					detector.DragEnd:Fire()
 					expect((selection:peek())):toEqual({ [1] = true })
 					tap(2)
@@ -9857,14 +9944,12 @@ return function(verifyHarness: Verify.Harness)
 					)
 					local function gesture(to: number?)
 						press.UserInputState = E.UserInputState.Begin
-						input.InputBegan:Fire(press)
 						detector.DragStart:Fire(V2.new(20, 30))
 						row.InputBegan:Fire(press)
 						if to then
 							detector.DragContinue:Fire(V2.new(20, to))
 						end
 						press.UserInputState = E.UserInputState.End
-						input.InputEnded:Fire(press)
 						detector.DragEnd:Fire()
 					end
 					gesture()

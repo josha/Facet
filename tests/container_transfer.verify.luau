@@ -93,7 +93,6 @@ return function(harness: Verify.Harness)
 		pointer.Position = V3.new(46, 226, 0)
 		source.InputBegan:Fire(pointer)
 		pointer.Position = V3.new(46, 206, 0)
-		w.input.InputChanged:Fire(pointer)
 		local ghost = assert(w.find("DragGhost"))
 		Verify.expect(painted.Visible):toBe(false)
 		local painted: Instance? = ghost:FindFirstChild("Reorderable", true)
@@ -109,7 +108,6 @@ return function(harness: Verify.Harness)
 		Verify.expect(readable):toBe(true)
 		Verify.expect(w.find("PaintedTile").Parent ~= ghost):toBe(true)
 		pointer.UserInputState = E.UserInputState.End
-		w.input.InputEnded:Fire(pointer)
 		Verify.expect(reorderable.Visible):toBe(true)
 		w.stop()
 	end)
@@ -260,7 +258,8 @@ return function(harness: Verify.Harness)
 		playerGui.GetGuiObjectsAtPosition = function()
 			return {}
 		end
-		local UI = Facet.controls(runtime, { types = engine.types, userInputService = input })
+		local host = pointerInput.parent(engine)
+		local UI = Facet.controls(runtime, { types = engine.types, userInputService = input, inputParent = host })
 		local starts = 0
 		local stop, mounted = runtime.mount(function()
 			return list(UI, {
@@ -317,20 +316,16 @@ return function(harness: Verify.Harness)
 				return assert(tile:FindFirstChild("PressLift", true)) :: UIScale
 			end,
 			press = function()
+				if kind ~= "Touch" then
+					pointerInput.mouse(host, V2.new(20, 20))
+				end
 				began:Fire(pointer)
 			end,
 			move = function(x: number)
 				pointer.UserInputState = E.UserInputState.Change
 				pointer.Position = V3.new(x, 20, 0)
-				if kind == "Touch" then
-					input.InputChanged:Fire(pointer)
-				else
-					local movement = inputObject(engine, {
-						UserInputType = E.UserInputType.MouseMovement,
-						UserInputState = E.UserInputState.Change,
-						Position = V3.new(x, 20, 0),
-					})
-					input.InputChanged:Fire(movement)
+				if kind ~= "Touch" then
+					pointerInput.mouse(host, V2.new(x, 20))
 					local detector = assert(tile:FindFirstChild("FacetCollectionDrag")) :: UIDragDetector
 					local continued = (detector.DragContinue) :: { Fire: (unknown, Vector2) -> () }
 					continued:Fire(V2.new(x, 20))
@@ -338,7 +333,6 @@ return function(harness: Verify.Harness)
 			end,
 			release = function()
 				pointer.UserInputState = E.UserInputState.End
-				input.InputEnded:Fire(pointer)
 			end,
 			stop = function()
 				stop()
@@ -1428,12 +1422,9 @@ return function(harness: Verify.Harness)
 			local began = (hit.InputBegan) :: { Fire: (unknown, InputObject) -> () }
 			began:Fire(pointer)
 			pointer.Position = V3.new(18, 10, 0)
-			input.InputChanged:Fire(pointer)
 			hits = { board }
 			pointer.Position = V3.new(260, 70, 0)
-			input.InputChanged:Fire(pointer)
 			pointer.UserInputState = E.UserInputState.End
-			input.InputEnded:Fire(pointer)
 			for _ = 1, 240 do
 				engine.heartbeat:Fire(1 / 60)
 			end
@@ -1632,12 +1623,9 @@ return function(harness: Verify.Harness)
 			local signal = (hit.InputBegan) :: { Fire: (unknown, InputObject) -> () }
 			signal:Fire(pointer)
 			pointer.Position = V3.new(18, 10, 0)
-			input.InputChanged:Fire(pointer)
 			hits = { target :: GuiObject }
 			pointer.Position = V3.new(300, 200, 0)
-			input.InputChanged:Fire(pointer)
 			pointer.UserInputState = E.UserInputState.End
-			input.InputEnded:Fire(pointer)
 			Verify.expect(drops):toBe(1)
 			Verify.expect(#results):toBe(1)
 			Verify.expect(results[1]):toBe(true)
@@ -1715,13 +1703,11 @@ return function(harness: Verify.Harness)
 			local hitInput = (hit.InputBegan) :: { Fire: (unknown, InputObject) -> () }
 			hitInput:Fire(pointer)
 			pointer.Position = V3.new(15, 10, 0)
-			input.InputChanged:Fire(pointer)
 			Verify.expect(starts):toBe(0)
 			local neighbor = assert(assert(body:FindFirstChild("2", true)):FindFirstChild("Tile", true)) :: GuiObject
 			local neighborInput = (neighbor.InputBegan) :: { Fire: (unknown, InputObject) -> () }
 			neighborInput:Fire(pointer)
 			pointer.Position = V3.new(16, 10, 0)
-			input.InputChanged:Fire(pointer)
 			Verify.expect(starts):toBe(1)
 			Verify.expect(carried):toBe(1)
 			Verify.expect(body.ScrollingEnabled):toBe(false)
@@ -1732,14 +1718,12 @@ return function(harness: Verify.Harness)
 			local initialSlot = dropLine.Position
 			for frame = 1, 30 do
 				pointer.Position = V3.new(18 + frame * 2, 10, 0)
-				input.InputChanged:Fire(pointer)
 				Verify.expect(math.abs(ghost.Position.X.Offset - pointer.Position.X) <= 1):toBe(true)
 				engine.heartbeat:Fire(1 / 120)
 				Verify.expect(math.abs(ghost.Position.X.Offset - pointer.Position.X) <= 1):toBe(true)
 			end
 			Verify.expect(dropLine.Position ~= initialSlot):toBe(true)
 			pointer.UserInputState = E.UserInputState.Cancel
-			input.InputEnded:Fire(pointer)
 			Verify.expect(ends):toBe(1)
 			Verify.expect(body.ScrollingEnabled):toBe(true)
 			Verify.expect(factories):toBe(1)
@@ -1751,16 +1735,13 @@ return function(harness: Verify.Harness)
 			})
 			hitInput:Fire(scrollPointer)
 			scrollPointer.Position = V3.new(10, 18, 0)
-			input.InputChanged:Fire(scrollPointer)
 			local longPress = (row.TouchLongPress) :: { Fire: (unknown, { Vector2 }, Enum.UserInputState) -> () }
 			longPress:Fire({ V2.new(10, 18) }, E.UserInputState.Begin)
 			Verify.expect(starts):toBe(1)
 			Verify.expect(body.ScrollingEnabled):toBe(true)
 			scrollPointer.Position = V3.new(50, 18, 0)
-			input.InputChanged:Fire(scrollPointer)
 			Verify.expect(starts):toBe(1)
 			scrollPointer.UserInputState = E.UserInputState.End
-			input.InputEnded:Fire(scrollPointer)
 			touchAxis = "XY"
 			local stopTarget, target = runtime.mount(function()
 				local target = UI.Button "Destination" { label = "Place here" }
@@ -1780,11 +1761,8 @@ return function(harness: Verify.Harness)
 			})
 			hitInput:Fire(dropPointer)
 			dropPointer.Position = V3.new(18, 10, 0)
-			input.InputChanged:Fire(dropPointer)
 			dropPointer.Position = V3.new(300, 200, 0)
-			input.InputChanged:Fire(dropPointer)
 			dropPointer.UserInputState = E.UserInputState.End
-			input.InputEnded:Fire(dropPointer)
 			Verify.expect(starts):toBe(2)
 			Verify.expect(ends):toBe(2)
 			Verify.expect(drops):toBe(1)
@@ -2069,6 +2047,118 @@ return function(harness: Verify.Harness)
 			Verify.expect(presses):toBe(1)
 			Verify.expect(w.service.state:peek()):toBeNil()
 			disconnect()
+			w.stop()
+		end)
+		harness:case(
+			"a mouse drag that leaves the source follows the pointer and ends on a release over the world",
+			function()
+				local w = fixture({ pointer = true })
+				local E, V3 = w.engine.types.Enum, w.engine.types.Vector3
+				local results: { string } = {}
+				w.bind({
+					payload = "tile",
+					hitArea = w.source,
+					onEnd = function(accepted, reason)
+						table.insert(results, `{accepted} {reason}`)
+					end,
+				})
+				local drops = 0
+				w.register({
+					onDrop = function()
+						drops += 1
+						return true
+					end,
+				})
+				w.useMeasuredHits({ w.target })
+				local pointer = inputObject(w.engine, {
+					UserInputType = E.UserInputType.MouseButton1,
+					UserInputState = E.UserInputState.Begin,
+					Position = V3.new(30, 70, 0),
+				})
+				w.mouse(30, 70)
+				local event = (w.source.InputBegan) :: { Fire: (unknown, InputObject) -> () }
+				event:Fire(pointer)
+				w.mouse(42, 70)
+				local session = assert(w.service.state:peek())
+				Verify.expect(session.source):toBe(w.source)
+				w.mouse(600, 500)
+				local ghost = assert(w.screen:FindFirstChild("DragGhost")) :: GuiObject
+				Verify.expect(ghost.Position.X.Offset):toBe(600)
+				Verify.expect(ghost.Position.Y.Offset):toBe(500)
+				Verify.expect(assert(w.service.state:peek()).target):toBeNil()
+				pointer.Position = V3.new(600, 500, 0)
+				pointer.UserInputState = E.UserInputState.End
+				for _ = 1, 240 do
+					w.engine.heartbeat:Fire(1 / 60)
+				end
+				Verify.expect(w.service.state:peek()):toBeNil()
+				Verify.expect(drops):toBe(0)
+				Verify.expect(#results):toBe(1)
+				Verify.expect(string.sub(results[1], 1, 5)):toBe("false")
+				w.mouse(240, 180)
+				Verify.expect(w.service.state:peek()):toBeNil()
+				w.stop()
+			end
+		)
+		harness:case("a touch drag keeps following its finger after the source's own InputEnded", function()
+			local w = fixture()
+			local E, V3 = w.engine.types.Enum, w.engine.types.Vector3
+			w.bind({ payload = "tile", touchPickup = "immediate" })
+			local drops = 0
+			w.register({
+				onDrop = function()
+					drops += 1
+					return true
+				end,
+			})
+			w.useMeasuredHits({ w.target })
+			local touch = inputObject(w.engine, {
+				UserInputType = E.UserInputType.Touch,
+				UserInputState = E.UserInputState.Begin,
+				Position = V3.new(28, 95, 0),
+			})
+			w.source.InputBegan:Fire(touch)
+			touch.Position = V3.new(40, 95, 0)
+			Verify.expect(assert(w.service.state:peek()).source):toBe(w.source)
+			w.source.InputEnded:Fire(touch)
+			touch.Position = V3.new(260, 180, 0)
+			Verify.expect(assert(w.service.state:peek()).target):toBe(w.target)
+			touch.UserInputState = E.UserInputState.End
+			for _ = 1, 240 do
+				w.engine.heartbeat:Fire(1 / 60)
+			end
+			Verify.expect(drops):toBe(1)
+			Verify.expect(w.service.state:peek()):toBeNil()
+			w.stop()
+		end)
+		harness:case("window focus loss ends a followed drag once and stops following the press", function()
+			local w = fixture({ pointer = true })
+			local E, V3 = w.engine.types.Enum, w.engine.types.Vector3
+			local results: { string } = {}
+			w.bind({
+				payload = "tile",
+				hitArea = w.source,
+				onEnd = function(accepted, reason)
+					table.insert(results, `{accepted} {reason}`)
+				end,
+			})
+			local pointer = inputObject(w.engine, {
+				UserInputType = E.UserInputType.MouseButton1,
+				UserInputState = E.UserInputState.Begin,
+				Position = V3.new(30, 70, 0),
+			})
+			w.mouse(30, 70)
+			local event = (w.source.InputBegan) :: { Fire: (unknown, InputObject) -> () }
+			event:Fire(pointer)
+			w.mouse(42, 70)
+			Verify.expect(w.service.state:peek() ~= nil):toBe(true)
+			w.input.WindowFocusReleased:Fire()
+			Verify.expect(w.service.state:peek()):toBeNil()
+			Verify.expect(table.concat(results, ";")):toBe("false Window lost focus")
+			w.mouse(200, 200)
+			pointer.UserInputState = E.UserInputState.End
+			Verify.expect(w.service.state:peek()):toBeNil()
+			Verify.expect(#results):toBe(1)
 			w.stop()
 		end)
 		harness:case("a second source cannot replace the captured tile", function()
