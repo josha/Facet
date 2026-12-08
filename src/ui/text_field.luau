@@ -1146,8 +1146,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 		if input and (spec.selectOnFocus ~= nil or onScrub ~= nil) then
 			Compose.cleanup(textPress({
 				box = node,
-				input = input,
-				Enum = E :: typeof(Enum),
+				ctx = ctx,
 				policy = function(): string?
 					return lastPolicy
 				end,

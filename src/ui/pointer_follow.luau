@@ -1,6 +1,7 @@
 --!strict
 local ComposeTypes = require("../vendor/compose/core")
 local Types = require("./types")
+local outsidePress = require("./outside_press")
 local pointerService = require("./pointer_service")
 local multiTouch = require("./multi_touch")
 
@@ -112,7 +113,8 @@ local function follow(ctx: Types.Context, input: InputObject, handlers: Handlers
 		local scope = Compose.createOwner()
 		owner = scope
 		Compose.withOwner(scope, function()
-			local mouse = pointerService.pointerOf(ctx).mouse
+			local pointer = pointerService.pointerOf(ctx)
+			local mouse = pointer.mouse
 			local last = mouse:peek()
 			Compose.watch(function(use: ComposeTypes.Use)
 				local position = use(mouse)
@@ -120,6 +122,17 @@ local function follow(ctx: Types.Context, input: InputObject, handlers: Handlers
 					last = position
 					moved(position)
 				end
+			end)
+			Compose.watch(function(use: ComposeTypes.Use)
+				if use(pointer.live) then
+					return
+				end
+				Compose.cleanup(outsidePress.movement(ctx, function(position: Vector2)
+					if position ~= last and not done then
+						last = position
+						moved(position)
+					end
+				end))
 			end)
 		end)
 	end

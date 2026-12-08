@@ -8,6 +8,7 @@ local Navigation = require("./navigation_types")
 local ControlTypes = require("./control_types")
 local RadialProps = require("./radial_props")
 local ComposeTypes = require("../vendor/compose/core")
+local pointerService = require("./pointer_service")
 
 local HOLD = 0.4
 
@@ -30,6 +31,7 @@ export type Session<V> = {
 	aimAnalog: ((Vector2) -> ())?,
 	candidateSector: (() -> Radial.Sector<V>?)?,
 	freezeCenter: (() -> ())?,
+	followCapture: ((InputObject) -> ())?,
 	returnSelection: ((() -> (), string?) -> ())?,
 }
 export type Menu<V> = {
@@ -150,6 +152,7 @@ return function<V>(ctx: Types.Context, surfaces: Navigation.Surfaces, spec: Radi
 	local opened: ComposeTypes.Value<boolean> = spec.isPresented or Compose.cell(spec.launcher == false)
 	local path: ComposeTypes.Value<{ string }> = Compose.cell({})
 	local candidate: ComposeTypes.Value<string?> = Compose.cell(nil :: string?)
+	pointerService.pointerOf(ctx)
 	local session: Session<V> = { analog = false, held = false, openedByLauncher = false, launcherGesture = false }
 	local origins: { [string]: Radial.SectorShape } = {}
 	local function jump(entries: { string })
@@ -352,6 +355,9 @@ return function<V>(ctx: Types.Context, surfaces: Navigation.Surfaces, spec: Radi
 				session.freezeCenter()
 			end
 			interacting:set(true)
+			if session.followCapture then
+				session.followCapture(input)
+			end
 		end
 	end
 	local function skin(node: GuiObject, definition: Radial.SkinImages?, selected: Types.Input<boolean>?)

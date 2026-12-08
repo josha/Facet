@@ -12,6 +12,7 @@ export type Contact = {
 	state: "Begin" | "Change" | "End" | "Cancel",
 }
 export type Pointer = {
+	live: ComposeTypes.ReadOnlyValue<boolean>,
 	mouse: ComposeTypes.ReadOnlyValue<Vector2?>,
 	touch: ComposeTypes.ReadOnlyValue<Vector2?>,
 	pressed: (listener: (Contact) -> ()) -> () -> (),
@@ -169,7 +170,11 @@ local function create(ctx: Types.Context): (Pointer, (() -> ())?)
 		closed = true
 	end)
 
+	local live = Compose.formula(function(use: ComposeTypes.Use): boolean
+		return use(parent) ~= nil
+	end)
 	local pointer: Pointer = {
+		live = live,
 		mouse = mouse,
 		touch = touch,
 		pressed = function(listener: (Contact) -> ()): () -> ()

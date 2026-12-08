@@ -145,6 +145,7 @@ return function(harness: Verify.Harness)
 				return pointerService.pointerOf(w.ctx)
 			end)
 			expect(pointer.mouse:peek()):toBeNil()
+			expect(pointer.live:peek()):toBe(true)
 			w.action("MousePosition"):Fire(V2.new(100, 158))
 			expect(pointer.mouse:peek()):toBe(V2.new(100, 100))
 			w.stop()
@@ -336,6 +337,7 @@ return function(harness: Verify.Harness)
 			expect(w.storage:FindFirstChild("FacetInput")):toBeNil()
 			expect(pointer.mouse:peek()):toBeNil()
 			expect(pointer.touch:peek()):toBeNil()
+			expect(pointer.live:peek()):toBe(false)
 			expect(pointer.held("Primary")):toBeNil()
 			w.stop()
 		end)
@@ -349,6 +351,7 @@ return function(harness: Verify.Harness)
 			expect(window and window:FindFirstChild("FacetPointer")):toBeNil()
 			expect(w.storage:FindFirstChild("FacetInput")):toBeNil()
 			expect(pointer.mouse:peek()):toBeNil()
+			expect(pointer.live:peek()):toBe(false)
 			w.stop()
 		end)
 
@@ -537,6 +540,47 @@ return function(harness: Verify.Harness)
 			expect(root:FindFirstChild("FacetPointer")):toBeNil()
 			stop()
 			w.stop()
+		end)
+
+		harness:case("follow-mouse-in-an-inert-host-moves-on-the-input-service-only-there", function()
+			for _, host in { "plugin", "live" } do
+				local w = world(if host == "plugin" then { inputParent = "DockWidgetPluginGui" } else nil)
+				local E, V2, V3 = w.engine.types.Enum, w.engine.types.Vector2, w.engine.types.Vector3
+				local press = w.event(E.UserInputType.MouseButton1, E.UserInputState.Begin, V2.new(5, 5))
+				local log: { string } = {}
+				local changed = engineLib.connections(w.input.InputChanged)
+				local stop = pointerFollow.follow(w.ctx, press, {
+					moved = function(at: Vector2)
+						table.insert(log, `moved {at.X},{at.Y}`)
+					end,
+					ended = function(cancelled: boolean, at: Vector2)
+						table.insert(log, `ended {cancelled} {at.X},{at.Y}`)
+					end,
+				})
+				local listening = engineLib.connections(w.input.InputChanged) - changed
+				w.input.InputChanged:Fire(
+					w.event(E.UserInputType.MouseMovement, E.UserInputState.Change, V2.new(40, 50)),
+					false
+				)
+				w.input.InputChanged:Fire(
+					w.event(E.UserInputType.MouseWheel, E.UserInputState.Change, V2.new(41, 50)),
+					false
+				)
+				press.Position = V3.new(40, 50, 0)
+				press.UserInputState = E.UserInputState.End
+				w.input.InputChanged:Fire(
+					w.event(E.UserInputType.MouseMovement, E.UserInputState.Change, V2.new(90, 90)),
+					false
+				)
+				if host == "plugin" then
+					expect(`{host} {listening} {table.concat(log, "|")}`):toBe(`{host} 1 moved 40,50|ended false 40,50`)
+				else
+					expect(`{host} {listening} {table.concat(log, "|")}`):toBe(`{host} 0 ended false 40,50`)
+				end
+				expect(engineLib.connections(w.input.InputChanged)):toBe(changed)
+				stop()
+				w.stop()
+			end
 		end)
 
 		harness:case("follow-stop-silences", function()
@@ -1107,6 +1151,42 @@ return function(harness: Verify.Harness)
 			w.stop()
 		end)
 
+		harness:case("long-press-and-movement-a-failing-listener-does-not-stop-the-next", function()
+			local w = world({ inputParent = "DockWidgetPluginGui" })
+			local E, V2 = w.engine.types.Enum, w.engine.types.Vector2
+			local log: { string } = {}
+			local stops: { () -> () } = {
+				multiTouch.longPress(w.ctx, function()
+					error("listener-boom")
+				end),
+				multiTouch.longPress(w.ctx, function(_, state)
+					table.insert(log, `long {state.Name}`)
+				end),
+				outsidePress.movement(w.ctx, function()
+					error("listener-boom")
+				end),
+				outsidePress.movement(w.ctx, function(at: Vector2)
+					table.insert(log, `moved {at.X},{at.Y}`)
+				end),
+			}
+			expect(failedOnce(function()
+				w.engine.environment.fire(w.input, "TouchLongPress", { V2.zero }, E.UserInputState.Begin, false)
+			end)):toBe("false 1")
+			expect(failedOnce(function()
+				w.engine.environment.fire(
+					w.input,
+					"InputChanged",
+					w.event(E.UserInputType.MouseMovement, E.UserInputState.Change, V2.new(7, 9)),
+					false
+				)
+			end)):toBe("false 1")
+			expect(table.concat(log, "|")):toBe("long Begin|moved 7,9")
+			for _, stop in stops do
+				stop()
+			end
+			w.stop()
+		end)
+
 		harness:case("multi-touch-free-counts-fingers", function()
 			local w = world()
 			local E = w.engine.types.Enum
@@ -1153,6 +1233,27 @@ return function(harness: Verify.Harness)
 			stopPan()
 			stopPinch()
 			stopPinchTwo()
+			expect(w.engine.census().connections):toBe(base)
+			w.stop()
+		end)
+
+		harness:case("multi-touch-long-press-rebroadcast", function()
+			local w = world()
+			local E, V2 = w.engine.types.Enum, w.engine.types.Vector2
+			local log: { string } = {}
+			local base = w.engine.census().connections
+			local stopOne = multiTouch.longPress(w.ctx, function(points, state, processed)
+				table.insert(log, `one {#points} {points[1].X} {state.Name} {processed}`)
+			end)
+			local stopTwo = multiTouch.longPress(w.ctx, function(_, state)
+				table.insert(log, `two {state.Name}`)
+			end)
+			expect(w.engine.census().connections - base):toBe(1)
+			w.engine.environment.fire(w.input, "TouchLongPress", { V2.new(12, 0) }, E.UserInputState.Begin, true)
+			stopTwo()
+			w.engine.environment.fire(w.input, "TouchLongPress", { V2.new(12, 0) }, E.UserInputState.End, false)
+			expect(table.concat(log, "|")):toBe("one 1 12 Begin true|two Begin|one 1 12 End false")
+			stopOne()
 			expect(w.engine.census().connections):toBe(base)
 			w.stop()
 		end)

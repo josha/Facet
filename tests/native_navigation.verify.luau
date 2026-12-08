@@ -7888,18 +7888,17 @@ return function(verifyHarness: Verify.Harness)
 					)
 					expect(bar.ScrollBarThickness):toBe(0)
 					expect(bar.ScrollingEnabled):toBe(true)
-					local touch = {
+					local touch = pointerInput.object(world.engine, {
 						UserInputType = types.Enum.UserInputType.Touch,
 						UserInputState = types.Enum.UserInputState.Begin,
 						Position = types.Vector3.new(50, 20, 0),
-					}
+					})
 					bar.InputBegan:Fire(touch)
 					touch.UserInputState = types.Enum.UserInputState.Change
 					touch.Position = types.Vector3.new(50, 60, 0)
-					world.input.InputChanged:Fire(touch)
 					expect(bar.ScrollingEnabled):toBe(false)
 					expect(page.ScrollingEnabled):toBe(true)
-					world.input.InputEnded:Fire(touch)
+					touch.UserInputState = types.Enum.UserInputState.End
 					expect(bar.ScrollingEnabled):toBe(true)
 					world.stop()
 				end,
@@ -8010,18 +8009,17 @@ return function(verifyHarness: Verify.Harness)
 					poke(strip, "AbsoluteWindowSize", V2(world, 401, 50))
 					poke(strip:FindFirstChildWhichIsA("UIListLayout"), "AbsoluteContentSize", V2(world, 466, 44))
 					expect(strip.ScrollingEnabled):toBe(true)
-					local touch = {
+					local touch = pointerInput.object(world.engine, {
 						UserInputType = types.Enum.UserInputType.Touch,
 						UserInputState = types.Enum.UserInputState.Begin,
 						Position = types.Vector3.new(50, 20, 0),
-					}
+					})
 					strip.InputBegan:Fire(touch)
 					touch.UserInputState = types.Enum.UserInputState.Change
 					touch.Position = types.Vector3.new(50, 60, 0)
-					world.input.InputChanged:Fire(touch)
 					expect(strip.ScrollingEnabled):toBe(false)
 					expect(page.ScrollingEnabled):toBe(true)
-					world.input.InputEnded:Fire(touch)
+					touch.UserInputState = types.Enum.UserInputState.End
 					expect(strip.ScrollingEnabled):toBe(true)
 					world.stop()
 				end,
