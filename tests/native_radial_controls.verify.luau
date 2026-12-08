@@ -1433,7 +1433,6 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local count = 0
 				local world = setup({
-					distribution = "compass" :: "compass",
 					items = compass(function()
 						count += 1
 					end),
@@ -2520,23 +2519,24 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_radial_controls::RadialMenu centre and corner controls (restored from 0.11)::a mouse press follows the pointer through FacetPointer and picks where it is released",
 			run = function()
 				local picks = {}
-				local function item(id: string): any
-					return {
-						id = id,
-						slot = id :: Radial.CompassSlot,
-						label = id,
+				local function item(slot: Radial.CompassSlot): Radial.RadialItem<string>
+					return action({
+						id = slot,
+						slot = slot,
+						label = slot,
 						icon = "flag",
-						labelStyle = "icon" :: "icon",
+						labelStyle = "icon",
 						onSelect = function()
-							table.insert(picks, id)
+							table.insert(picks, slot)
 						end,
-					}
+					})
 				end
-				local world = setup({
-					distribution = "compass" :: "compass",
-					completion = "stay" :: "stay",
+				local spec: RadialProps.RadialMenuSpec<string> = {
+					distribution = "compass",
+					completion = "stay",
 					items = { item("N"), item("E") },
-				}, nil, nil, nil, nil, true)
+				}
+				local world = setup(spec, nil, nil, nil, nil, true)
 				local root = assert(world.pointerHost)
 				local E, V2, V3 = world.engine.types.Enum, world.engine.types.Vector2, world.engine.types.Vector3
 				local panel, north, east = world.find("RadialPanel"), world.find("N"), world.find("E")

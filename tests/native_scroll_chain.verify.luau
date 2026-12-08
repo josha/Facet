@@ -213,31 +213,34 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
-		verifyHarness:case("a touch reported on a child and on its pane chains once; one inside an unowned pane does not chain", {
-			id = "native_scroll_chain::native nested scroll handoff::a touch reported on a child and on its pane chains once; one inside an unowned pane does not chain",
-			run = function()
-				local w = world()
-				w.inner.CanvasPosition = w.engine.types.Vector2.zero
-				local label = w.engine.new("TextLabel")
-				label.Parent = w.inner
-				local touch = w.begin({ label, w.inner, w.middle, w.root })
-				Verify.expect((w.following(touch))):toBe(2)
-				w.move(touch, 50, 80)
-				Verify.expect(w.inner.ScrollingEnabled):toBe(false)
-				w.lift(touch)
-				Verify.expect(w.inner.ScrollingEnabled and w.middle.ScrollingEnabled):toBe(true)
-				local unowned = w.engine.new("ScrollingFrame")
-				unowned.Parent = w.inner
-				local tile = w.engine.new("TextButton")
-				tile.Parent = unowned
-				local nested = w.begin({ tile, unowned })
-				Verify.expect((w.following(nested))):toBe(0)
-				w.move(nested, 50, 80)
-				Verify.expect(w.inner.ScrollingEnabled and w.middle.ScrollingEnabled):toBe(true)
-				w.lift(nested)
-				w.stop()
-			end,
-		})
+		verifyHarness:case(
+			"a touch reported on a child and on its pane chains once; one inside an unowned pane does not chain",
+			{
+				id = "native_scroll_chain::native nested scroll handoff::a touch reported on a child and on its pane chains once; one inside an unowned pane does not chain",
+				run = function()
+					local w = world()
+					w.inner.CanvasPosition = w.engine.types.Vector2.zero
+					local label = w.engine.new("TextLabel")
+					label.Parent = w.inner
+					local touch = w.begin({ label, w.inner, w.middle, w.root })
+					Verify.expect((w.following(touch))):toBe(2)
+					w.move(touch, 50, 80)
+					Verify.expect(w.inner.ScrollingEnabled):toBe(false)
+					w.lift(touch)
+					Verify.expect(w.inner.ScrollingEnabled and w.middle.ScrollingEnabled):toBe(true)
+					local unowned = w.engine.new("ScrollingFrame")
+					unowned.Parent = w.inner
+					local tile = w.engine.new("TextButton")
+					tile.Parent = unowned
+					local nested = w.begin({ tile, unowned })
+					Verify.expect((w.following(nested))):toBe(0)
+					w.move(nested, 50, 80)
+					Verify.expect(w.inner.ScrollingEnabled and w.middle.ScrollingEnabled):toBe(true)
+					w.lift(nested)
+					w.stop()
+				end,
+			}
+		)
 
 		verifyHarness:case("releases gesture connections on cancellation, focus loss and disposal", {
 			id = "native_scroll_chain::native nested scroll handoff::releases gesture connections on cancellation, focus loss and disposal",

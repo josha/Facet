@@ -165,36 +165,41 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
 				local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
-				local service: any = ctx.config.userInputService
-				local open = Compose.cell(nil :: ("leading" | "trailing")?)
-				local stop, node: any = runtime.mount(function()
+				local service = VerifyRoblox.assertInstance(ctx.config.userInputService)
+				local open = Compose.cell<<("leading" | "trailing")?>>(nil)
+				local row: Frame? = nil
+				local stop = runtime.mount(function()
+					local content: GuiObject = Facet.host(runtime).Frame {}
 					local spec: FixtureCollectionProps.RowActionsSpec = {
 						open = open,
-						content = Facet.host(runtime).Frame {} :: GuiObject,
+						content = content,
 						trailing = { { id = "Delete", label = "Delete", onActivate = function() end } },
 					}
-					return UI.RowActions(spec)
+					local node = UI.RowActions(spec)
+					row = node
+					return node
 				end, target)
+				local node = assert(row)
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", V2.new(300, 40))
-				local grip = node:FindFirstChild("SwipeGrip", true)
-				local detector = grip:FindFirstChildWhichIsA("UIDragDetector")
+				local grip = VerifyRoblox.assertInstance(node:FindFirstChild("SwipeGrip", true))
+				local detector = VerifyRoblox.assertInstance(grip:FindFirstChildWhichIsA("UIDragDetector"))
 				local function swipe(finish: (InputObject) -> ())
 					local press = pointerInput.object(engine, {
 						UserInputType = E.UserInputType.MouseButton1,
 						Position = V3.new(200, 20, 0),
 					})
-					engine.environment.fire(VerifyRoblox.assertInstance(grip), "InputBegan", press)
-					detector.DragStart:Fire(V2.new(200, 20))
-					detector.DragContinue:Fire(V2.new(120, 20))
+					engine.environment.fire(grip, "InputBegan", press)
+					engine.environment.fire(detector, "DragStart", V2.new(200, 20))
+					engine.environment.fire(detector, "DragContinue", V2.new(120, 20))
 					finish(press)
-					detector.DragEnd:Fire()
+					engine.environment.fire(detector, "DragEnd")
 				end
 				swipe(function(press: InputObject)
 					press.UserInputState = E.UserInputState.Cancel
 				end)
 				expect((open:peek())):toBeNil()
 				swipe(function()
-					service.WindowFocusReleased:Fire()
+					engine.environment.fire(service, "WindowFocusReleased")
 				end)
 				expect((open:peek())):toBeNil()
 				swipe(function(press: InputObject)

@@ -83,7 +83,8 @@ return function(verifyHarness: Verify.Harness)
 				})
 			end)
 		end
-		p.mouse = pointerInput.object(engine, { UserInputType = E.UserInputType.MouseButton1, Position = V3.new(100, 30, 0) })
+		p.mouse =
+			pointerInput.object(engine, { UserInputType = E.UserInputType.MouseButton1, Position = V3.new(100, 30, 0) })
 		function p.focus()
 			quiet = true
 			instance:CaptureFocus()
@@ -337,68 +338,71 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
-		verifyHarness:case("Escape cancels the scrub without sinking a lower handler, and a higher sinking one cannot stop it", {
-			id = "native_text_press::native text press scrub::Escape cancels the scrub without sinking a lower handler, and a higher sinking one cannot stop it",
-			run = function()
-				local p, log = scrubProbe()
-				local heard: { string } = {}
-				local owner = Compose.createOwner()
-				Compose.withOwner(owner, function()
-					type Entry = { name: string, priority: number, sink: boolean }
-					local entries: { Entry } = {
-						{ name = "lower", priority = 30, sink = false },
-						{ name = "modal", priority = 2000, sink = true },
-					}
-					for _, entry in entries do
-						p.ctx.reserveKeys({
+		verifyHarness:case(
+			"Escape cancels the scrub without sinking a lower handler, and a higher sinking one cannot stop it",
+			{
+				id = "native_text_press::native text press scrub::Escape cancels the scrub without sinking a lower handler, and a higher sinking one cannot stop it",
+				run = function()
+					local p, log = scrubProbe()
+					local heard: { string } = {}
+					local owner = Compose.createOwner()
+					Compose.withOwner(owner, function()
+						type Entry = { name: string, priority: number, sink: boolean }
+						local entries: { Entry } = {
+							{ name = "lower", priority = 30, sink = false },
+							{ name = "modal", priority = 2000, sink = true },
+						}
+						for _, entry in entries do
+							p.ctx.reserveKeys({
+								keys = { Escape = true },
+								priority = entry.priority,
+								sink = entry.sink,
+								enabled = function(): boolean
+									return true
+								end,
+								press = function()
+									table.insert(heard, entry.name)
+								end,
+								release = function() end,
+							})
+						end
+					end)
+					p.mouseDown()
+					p.mouseMove(8, 0)
+					p.key("Escape")
+					expect(`{table.concat(log, " ")} | {table.concat(heard, " ")}`):toBe(
+						"press:pointer begin move:8 cancel | modal"
+					)
+					Compose.owner.dispose(owner)
+					local q, other = scrubProbe()
+					local lower: { string } = {}
+					local scope = Compose.createOwner()
+					Compose.withOwner(scope, function()
+						q.ctx.reserveKeys({
 							keys = { Escape = true },
-							priority = entry.priority,
-							sink = entry.sink,
+							priority = 30,
+							sink = false,
 							enabled = function(): boolean
 								return true
 							end,
 							press = function()
-								table.insert(heard, entry.name)
+								table.insert(lower, "lower")
 							end,
 							release = function() end,
 						})
-					end
-				end)
-				p.mouseDown()
-				p.mouseMove(8, 0)
-				p.key("Escape")
-				expect(`{table.concat(log, " ")} | {table.concat(heard, " ")}`):toBe(
-					"press:pointer begin move:8 cancel | modal"
-				)
-				Compose.owner.dispose(owner)
-				local q, other = scrubProbe()
-				local lower: { string } = {}
-				local scope = Compose.createOwner()
-				Compose.withOwner(scope, function()
-					q.ctx.reserveKeys({
-						keys = { Escape = true },
-						priority = 30,
-						sink = false,
-						enabled = function(): boolean
-							return true
-						end,
-						press = function()
-							table.insert(lower, "lower")
-						end,
-						release = function() end,
-					})
-				end)
-				q.mouseDown()
-				q.mouseMove(8, 0)
-				q.key("Escape")
-				expect(`{table.concat(other, " ")} | {table.concat(lower, " ")}`):toBe(
-					"press:pointer begin move:8 cancel | lower"
-				)
-				Compose.owner.dispose(scope)
-				p.stop()
-				q.stop()
-			end,
-		})
+					end)
+					q.mouseDown()
+					q.mouseMove(8, 0)
+					q.key("Escape")
+					expect(`{table.concat(other, " ")} | {table.concat(lower, " ")}`):toBe(
+						"press:pointer begin move:8 cancel | lower"
+					)
+					Compose.owner.dispose(scope)
+					p.stop()
+					q.stop()
+				end,
+			}
+		)
 
 		verifyHarness:case("a mouse press whose release never came does not block the next scrub", {
 			id = "native_text_press::native text press scrub::a mouse press whose release never came does not block the next scrub",

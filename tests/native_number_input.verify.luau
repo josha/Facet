@@ -367,14 +367,6 @@ return function(verifyHarness: Verify.Harness)
 		local function up(w: any)
 			w.mouse.UserInputState = w.E.UserInputState.End
 		end
-		local function buttonB(w: any)
-			local action = actions.find(w.pointerHost, "FacetScrubCancel", "ScrubCancel")
-			if action then
-				action:Fire(true)
-				action:Fire(false)
-			end
-		end
-
 		verifyHarness:case("a press that never promotes leaves the native tap and typing alone", {
 			id = "native_number_input::native NumberInput scrub::a press that never promotes leaves the native tap and typing alone",
 			run = function()
@@ -453,7 +445,12 @@ return function(verifyHarness: Verify.Harness)
 						move(w, 24)
 						expect(`{how} moved {w.number:peek()}`):toBe(`{how} moved 13`)
 						if how == "cancel" then
-							buttonB(w)
+							local action = actions.find(w.pointerHost, "FacetScrubCancel", "ScrubCancel")
+							expect(action ~= nil):toBe(true)
+							if action then
+								action:Fire(true)
+								action:Fire(false)
+							end
 						elseif how == "class" then
 							w.engine.environment.poke(w.input, "PreferredInput", w.E.PreferredInput.Gamepad)
 						elseif how == "off" then
@@ -483,8 +480,12 @@ return function(verifyHarness: Verify.Harness)
 				expect((live())):toBe(false)
 				move(w, 8)
 				expect((live())):toBe(true)
-				local context = assert(actions.find(w.pointerHost, "FacetScrubCancel", "ScrubCancel")).Parent :: InputContext
-				expect(`{context.Sink} {context.Priority}`):toBe("false 1000000")
+				local context = w.pointerHost:FindFirstChild("FacetScrubCancel", true)
+				if context and context:IsA("InputContext") then
+					expect(`{context.Sink} {context.Priority}`):toBe("false 1000000")
+				else
+					expect(context ~= nil):toBe(true)
+				end
 				up(w)
 				expect((live())):toBe(false)
 				expect(`{w.number:peek()} {#w.commits}`):toBe("11 1")

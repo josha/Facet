@@ -991,15 +991,16 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local cell, _, change = caller({ start = D(2026, 9, 10), finish = D(2026, 9, 15) })
 				local commits = 0
-				local w = mount({
-					selection = "range" :: "range",
+				local props: typeof(require("@repo/tools/typecheck/aliases").DateTimePickerProps) = {
+					selection = "range",
 					range = cell,
 					onRangeChange = change,
 					onRangeCommit = function()
 						commits += 1
 					end,
-					style = "inline" :: "inline",
-				}, { pointer = true })
+					style = "inline",
+				}
+				local w = mount(props, { pointer = true })
 				layout(w, 1)
 				local press = pointerInput.object(w.engine, {
 					UserInputType = w.E.UserInputType.MouseButton1,
@@ -1026,15 +1027,16 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local cell, _, change = caller({ start = D(2026, 9, 10), finish = D(2026, 9, 15) })
 				local commits = 0
-				local w = mount({
-					selection = "range" :: "range",
+				local props: typeof(require("@repo/tools/typecheck/aliases").DateTimePickerProps) = {
+					selection = "range",
 					range = cell,
 					onRangeChange = change,
 					onRangeCommit = function()
 						commits += 1
 					end,
-					style = "inline" :: "inline",
-				})
+					style = "inline",
+				}
+				local w = mount(props)
 				layout(w, 1)
 				local touch = pointerInput.object(w.engine, {
 					UserInputType = w.E.UserInputType.Touch,

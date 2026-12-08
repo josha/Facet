@@ -187,12 +187,15 @@ return function(
 			if not use(held) then
 				release()
 			elseif stopTouches == nil then
-				stopTouches = outsidePress.observe(ctx, function(event: InputObject, _: boolean, phase: outsidePress.Phase)
-					if phase == "Begin" and held:peek() and event.UserInputType == E.UserInputType.Touch then
-						held:set(false)
-						touchOffset:set(nil)
+				stopTouches = outsidePress.observe(
+					ctx,
+					function(event: InputObject, _: boolean, phase: outsidePress.Phase)
+						if phase == "Begin" and held:peek() and event.UserInputType == E.UserInputType.Touch then
+							held:set(false)
+							touchOffset:set(nil)
+						end
 					end
-				end)
+				)
 			end
 		end)
 		local wanted = Compose.formula(function(use: ComposeTypes.Use): boolean

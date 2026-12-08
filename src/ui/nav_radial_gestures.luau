@@ -207,9 +207,7 @@ return function<V>(
 		local position = V3.new(at.X, at.Y, 0)
 		local still = session.pressedAt and (position - session.pressedAt).Magnitude < 8
 		local outside = still and beyond(session.pressedAt :: Vector3) and beyond(position)
-		local launcherTap = session.launcherGesture
-			and session.heldAt
-			and (position - session.heldAt).Magnitude < 14
+		local launcherTap = session.launcherGesture and session.heldAt and (position - session.heldAt).Magnitude < 14
 		local sector = if outside or launcherTap then nil else assert(session.aimPointer)(position, true)
 		cancel()
 		if outside then

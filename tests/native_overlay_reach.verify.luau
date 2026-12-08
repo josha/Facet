@@ -120,7 +120,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("an Active label takes its own long-press and leaves the engine-wide one alone", {
 			id = "native_overlay_reach::full-value disclosure of truncated text::an Active label takes its own long-press and leaves the engine-wide one alone",
 			run = function()
-				local w = label({ text = LONG, truncate = "end" :: "end", disclose = true })
+				local w = label({ text = LONG, truncate = "end", disclose = true })
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
 				local name = w.find("Name")
 				w.engine.environment.poke(name, "TextFits", false)

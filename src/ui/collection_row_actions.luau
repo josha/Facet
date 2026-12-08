@@ -910,7 +910,12 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 					followEnded(input, cancelled)
 				end,
 			})
-			if listening == current and followed == input and input.UserInputState ~= E.UserInputState.End and input.UserInputState ~= E.UserInputState.Cancel then
+			if
+				listening == current
+				and followed == input
+				and input.UserInputState ~= E.UserInputState.End
+				and input.UserInputState ~= E.UserInputState.Cancel
+			then
 				following = stop
 			else
 				stop()
@@ -941,18 +946,21 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			if readSource(open, use) == nil then
 				release()
 			elseif stopOutside == nil then
-				stopOutside = outsidePress.observe(ctx, function(input: InputObject, _: boolean, phase: outsidePress.Phase)
-					local kind = input.UserInputType
-					if
-						phase == "Begin"
-						and (kind == E.UserInputType.MouseButton1 or kind == E.UserInputType.Touch)
-						and committing:peek() == nil
-						and readSource(open) ~= nil
-						and outside(input)
-					then
-						setOpen(nil)
+				stopOutside = outsidePress.observe(
+					ctx,
+					function(input: InputObject, _: boolean, phase: outsidePress.Phase)
+						local kind = input.UserInputType
+						if
+							phase == "Begin"
+							and (kind == E.UserInputType.MouseButton1 or kind == E.UserInputType.Touch)
+							and committing:peek() == nil
+							and readSource(open) ~= nil
+							and outside(input)
+						then
+							setOpen(nil)
+						end
 					end
-				end)
+				)
 			end
 		end)
 		Compose.cleanup(release)
