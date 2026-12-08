@@ -231,6 +231,46 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				service.update(position)
 			end
 		end
+		local armPending: InputObject? = nil
+		local left: { [InputObject]: boolean } = setmetatable({}, { __mode = "k" })
+		local function arm(value: InputObject)
+			if
+				eligible == true
+				and enabled(nil)
+				and not activation.consumed(value)
+				and not dragged
+				and not scrolling
+				and not active
+				and service.state:peek() == nil
+			then
+				begin("armed")
+			end
+		end
+		local frames = ctx.runtime.host.frames
+		local stopFallback: (() -> ())? = nil
+		local function cancelFallback()
+			local stop = stopFallback
+			stopFallback = nil
+			if stop then
+				stop()
+			end
+		end
+		Compose.cleanup(cancelFallback)
+		local function armNow(value: InputObject)
+			armPending = nil
+			cancelFallback()
+			arm(value)
+			if not held() and lift then
+				lift.release()
+			end
+		end
+		local fallbackInOwner = Compose.bindOwner(function(value: InputObject)
+			if armPending == value then
+				armNow(value)
+			else
+				cancelFallback()
+			end
+		end)
 		local function finished(value: InputObject, cancelled: boolean, at: Vector2)
 			if value ~= pressed then
 				return
@@ -250,20 +290,20 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				end
 				service.commit(nil)
 			end
-			if
-				spec.armOnTap
-				and eligible == true
-				and not activation.consumed(value)
-				and not cancelled
-				and value.UserInputType == E.UserInputType.Touch
-				and not dragged
-				and not scrolling
-				and not active
-				and service.state:peek() == nil
-			then
-				begin("armed")
+			if spec.armOnTap and not cancelled and value.UserInputType == E.UserInputType.Touch then
+				if left[value] then
+					arm(value)
+				else
+					armPending = value
+					cancelFallback()
+					if frames then
+						stopFallback = frames.onFrame(function()
+							fallbackInOwner(value)
+						end)
+					end
+				end
 			end
-			if not held() and lift then
+			if armPending ~= value and not held() and lift then
 				lift.release()
 			end
 		end
@@ -297,9 +337,19 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			end
 		end
 		Compose.cleanup(unfollow)
+		ctx.runtime.connect(source, "InputEnded", function(value: InputObject)
+			if armPending == value then
+				armNow(value)
+			elseif value.UserInputType == E.UserInputType.Touch and value == pressed then
+				left[value] = true
+			end
+		end)
 		ctx.runtime.connect(source, "InputBegan", function(value: InputObject)
 			if value.UserInputType == E.UserInputType.MouseButton1 or value.UserInputType == E.UserInputType.Touch then
 				eligible = false
+				armPending = nil
+				cancelFallback()
+				left[value] = nil
 				activation.renew(value)
 				if active or activation.consumed(value) then
 					return

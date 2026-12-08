@@ -9,7 +9,7 @@ copy.
 ## Compose
 
 **Origin.** [voidmeld/compose](https://github.com/voidmeld/compose), commit
-`2a6887419ee84d786cccf977b01c1352c8bfb559`,
+`a45a71b7ad5e661d873b8237c52ba2781898196e`,
 `src/core`, `src/roblox`, `src/design` and `src/design-editor`.
 
 **Distribution.** `pkg.lock.luau` pins that commit as a development dependency.
@@ -515,7 +515,7 @@ does not belong in the repository.
 
 The development tree includes Verify from
 [voidmeld/verify](https://github.com/voidmeld/verify), commit
-`049ace64ba0a002f0cdabdbcf1d8cd564967aa18`, under the MIT License. `pkg.lock.luau`
+`1685fa877bc483f8f9a4164d41cfa94682abd15f`, under the MIT License. `pkg.lock.luau`
 pins it as a development dependency and `lute pkg install --vendor` installs it
 into `.lpm/`, which is not tracked; its license travels in that package.
 Verify is not included in the Facet model.
