@@ -66,9 +66,11 @@ return function(verifyHarness: Verify.Harness)
 		options.types = engine.types
 		local ctx = context(Compose, runtime, options)
 		register(ctx, UI)
+		local screen = engine.new("ScreenGui")
+		screen.Parent = engine.new("DataModel")
 		local stop, node: any = runtime.mount(function()
 			return build(UI, engine, runtime)
-		end, engine.new("ScreenGui"))
+		end, screen)
 		return node, stop, engine, runtime, ctx
 	end
 
@@ -2845,18 +2847,14 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				gui.SelectedObject = node
 				local increase = assert(enabledAction(node.Parent, "IncreaseArrow"))
-				local held = true
-				engine.environment.fakeOn(increase, "GetState", function()
-					return held
-				end)
-				engine.environment.fire(VerifyRoblox.assertInstance(increase), "Pressed")
+				increase:Fire(true)
 				for _ = 1, 20 do
 					engine.heartbeat:Fire(0.1)
 				end
 				expect((value:peek())):toBe(100)
 				expect(actionContext(increase).Enabled):toBe(false)
-				held = false
-				engine.environment.fire(VerifyRoblox.assertInstance(increase), "Released")
+				expect(increase:GetState()):toBe(false)
+				increase:Fire(false)
 				expect(actionContext(increase).Enabled):toBe(false)
 				expect(actionContext(assert(enabledAction(node.Parent, "DecreaseArrow"))).Enabled):toBe(true)
 				value:set(99)
@@ -2878,23 +2876,16 @@ return function(verifyHarness: Verify.Harness)
 				local increase = find(node.Parent, "IncreaseArrow")
 				local decrease = find(node.Parent, "DecreaseArrow")
 				local bumper = find(node.Parent, "Increase")
-				local held = true
-				for _, action in { increase, decrease } do
-					engine.environment.fakeOn(VerifyRoblox.assertInstance(action), "GetState", function()
-						return held
-					end)
-				end
 				expect(actionContext(increase).Enabled):toBe(true)
-				engine.environment.fire(VerifyRoblox.assertInstance(increase), "Pressed")
+				increase:Fire(true)
 				expect((value:peek())):toBe(5)
 				expect(actionContext(increase).Enabled):toBe(false)
-				held = false
-				engine.environment.fire(VerifyRoblox.assertInstance(increase), "Released")
+				expect(increase:GetState()):toBe(false)
+				increase:Fire(false)
 				expect(actionContext(increase).Enabled):toBe(false)
 				expect(bumper.Parent.Enabled):toBe(true)
 				expect(actionContext(decrease).Enabled):toBe(true)
-				held = true
-				engine.environment.fire(VerifyRoblox.assertInstance(decrease), "Pressed")
+				decrease:Fire(true)
 				expect((value:peek())):toBe(4)
 				expect(actionContext(increase).Enabled):toBe(true)
 				node.SelectionLost:Fire()
@@ -2902,12 +2893,9 @@ return function(verifyHarness: Verify.Harness)
 				expect((find(node.Parent, "IncreaseArrow"))):toBe(nil)
 				node.SelectionGained:Fire()
 				local rearmed = find(node.Parent, "IncreaseArrow")
-				engine.environment.fakeOn(rearmed, "GetState", function()
-					return held
-				end)
 				expect(rearmed ~= increase):toBe(true)
 				expect(rearmed.Parent.Enabled):toBe(true)
-				rearmed.Pressed:Fire()
+				rearmed:Fire(true)
 				expect((value:peek())):toBe(5)
 				stop()
 			end,
@@ -3287,11 +3275,7 @@ return function(verifyHarness: Verify.Harness)
 				gui.SelectedObject = find(node, "Slider")
 				expect((activeContextCount())):toBe(5)
 				local sliderAction = find(node.Parent, "FacetIncrease"):FindFirstChild("Increase")
-				local held = true
-				engine.environment.fakeOn(sliderAction, "GetState", function()
-					return held
-				end)
-				sliderAction.Pressed:Fire()
+				sliderAction:Fire(true)
 				expect((sliderValue:peek())):toBe(0.51)
 				local stepper = find(node, "Stepper")
 				gui.SelectedObject = stepper
@@ -3299,10 +3283,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(engine.environment.isAlive(sliderAction)):toBe(false)
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
 				local action = find(node.Parent, "FacetIncrease"):FindFirstChild("Increase")
-				engine.environment.fakeOn(VerifyRoblox.assertInstance(action), "GetState", function()
-					return held
-				end)
-				engine.environment.fire(VerifyRoblox.assertInstance(action), "Pressed")
+				action:Fire(true)
 				expect((stepperValue:peek())):toBe(4)
 				enabled:set(false)
 				expect((activeContextCount())):toBe(0)
@@ -3327,11 +3308,8 @@ return function(verifyHarness: Verify.Harness)
 					return { services = { GuiService = gui } }
 				end)
 				local initialAction = find(initial.Parent, "FacetIncrease"):FindFirstChild("Increase")
-				initialEngine.environment.fakeOn(initialAction, "GetState", function()
-					return held
-				end)
 				expect(initialAction.Parent.Enabled):toBe(true)
-				initialAction.Pressed:Fire()
+				initialAction:Fire(true)
 				expect((stepperValue:peek())):toBe(5)
 				initialStop()
 				expect(initialEngine.environment.isAlive(initialAction)):toBe(false)
@@ -3401,36 +3379,23 @@ return function(verifyHarness: Verify.Harness)
 				expect((enabledAction(screen, "IncreaseArrow"))):toBe(nil)
 				gui.SelectedObject = dial
 				local up = assert(enabledAction(screen, "IncreaseArrow"))
-				local held = true
-				engine.environment.fakeOn(up, "GetState", function()
-					return held
-				end)
 				expect(up ~= nil):toBe(true)
 				expect(assert(up:FindFirstChildWhichIsA("InputBinding")).KeyCode):toBe(engine.types.Enum.KeyCode.Up)
-				engine.environment.fire(VerifyRoblox.assertInstance(up), "Pressed")
+				up:Fire(true)
 				expect(steps[1]):toBe(1)
 				engine.heartbeat:Fire(0.4)
 				expect(steps[2]):toBe(1)
-				held = false
-				engine.environment.fire(VerifyRoblox.assertInstance(up), "Released")
+				up:Fire(false)
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
 				local decrease = assert(enabledAction(screen, "Decrease"))
-				engine.environment.fakeOn(decrease, "GetState", function()
-					return held
-				end)
-				held = true
-				engine.environment.fire(VerifyRoblox.assertInstance(decrease), "Pressed")
-				held = false
+				decrease:Fire(true)
+				decrease:Fire(false)
 				expect(steps[3]):toBe(-1)
 				gui.SelectedObject = knob
 				expect((enabledAction(screen, "IncreaseArrow"))):toBe(nil)
 				local shoulder = assert(enabledAction(screen, "Increase"))
-				engine.environment.fakeOn(shoulder, "GetState", function()
-					return held
-				end)
-				held = true
-				engine.environment.fire(VerifyRoblox.assertInstance(shoulder), "Pressed")
-				held = false
+				shoulder:Fire(true)
+				shoulder:Fire(false)
 				expect(steps[4]):toBe(10)
 				engine.heartbeat:Fire(1)
 				expect(#steps):toBe(4)
@@ -3464,11 +3429,7 @@ return function(verifyHarness: Verify.Harness)
 				expect((find(node, "Hidden"):GetAttribute("FacetFocusPart"))):toBe("Track")
 				gui.SelectedObject = volume
 				local increase = assert(enabledAction(node.Parent, "IncreaseArrow"))
-				local held = true
-				engine.environment.fakeOn(increase, "GetState", function()
-					return held
-				end)
-				engine.environment.fire(VerifyRoblox.assertInstance(increase), "Pressed")
+				increase:Fire(true)
 				expect(math.abs(value:peek() - 0.6) < 1e-9):toBe(true)
 				stop()
 			end,
@@ -3485,11 +3446,7 @@ return function(verifyHarness: Verify.Harness)
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
 				node.SelectionGained:Fire()
 				local increase = find(node.Parent, "FacetIncrease"):FindFirstChild("Increase")
-				local held = true
-				engine.environment.fakeOn(increase, "GetState", function()
-					return held
-				end)
-				engine.environment.fire(VerifyRoblox.assertInstance(increase), "Pressed")
+				increase:Fire(true)
 				expect((value:peek())):toBe(1)
 				expect((engineLib.connections(engine.heartbeat))):toBe(1)
 				engine.heartbeat:Fire(0.35)
@@ -3498,11 +3455,9 @@ return function(verifyHarness: Verify.Harness)
 				expect((value:peek())):toBe(4)
 				engine.heartbeat:Fire(20)
 				expect((value:peek())):toBe(9)
-				held = false
-				engine.environment.fire(VerifyRoblox.assertInstance(increase), "Released")
+				increase:Fire(false)
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
-				held = true
-				engine.environment.fire(VerifyRoblox.assertInstance(increase), "Pressed")
+				increase:Fire(true)
 				node.SelectionLost:Fire()
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
 				stop()
@@ -3520,19 +3475,14 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				node.SelectionGained:Fire()
 				local increase = find(node.Parent, "FacetIncrease"):FindFirstChild("Increase")
-				local held = true
-				engine.environment.fakeOn(increase, "GetState", function()
-					return held
-				end)
-				engine.environment.fire(VerifyRoblox.assertInstance(increase), "Pressed")
+				increase:Fire(true)
 				engine.heartbeat:Fire(0.9)
 				expect((value:peek())):toBe(1)
 				engine.heartbeat:Fire(0.2)
 				expect((value:peek())):toBe(2)
 				engine.heartbeat:Fire(0.5)
 				expect((value:peek())):toBe(3)
-				held = false
-				engine.environment.fire(VerifyRoblox.assertInstance(increase), "Released")
+				increase:Fire(false)
 				local button
 				for _, child in node:GetDescendants() do
 					if child.ClassName == "TextButton" and child.Name == "Increase" then
