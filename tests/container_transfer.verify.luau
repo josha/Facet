@@ -2076,13 +2076,12 @@ return function(harness: Verify.Harness)
 					Position = V3.new(30, 70, 0),
 				})
 				w.mouse(30, 70)
-				local event = (w.source.InputBegan) :: { Fire: (unknown, InputObject) -> () }
-				event:Fire(pointer)
+				w.source.InputBegan:Fire(pointer)
 				w.mouse(42, 70)
 				local session = assert(w.service.state:peek())
 				Verify.expect(session.source):toBe(w.source)
 				w.mouse(600, 500)
-				local ghost = assert(w.screen:FindFirstChild("DragGhost")) :: GuiObject
+				local ghost = assert(w.screen:FindFirstChild("DragGhost"))
 				Verify.expect(ghost.Position.X.Offset):toBe(600)
 				Verify.expect(ghost.Position.Y.Offset):toBe(500)
 				Verify.expect(assert(w.service.state:peek()).target):toBeNil()
@@ -2148,8 +2147,7 @@ return function(harness: Verify.Harness)
 				Position = V3.new(30, 70, 0),
 			})
 			w.mouse(30, 70)
-			local event = (w.source.InputBegan) :: { Fire: (unknown, InputObject) -> () }
-			event:Fire(pointer)
+			w.source.InputBegan:Fire(pointer)
 			w.mouse(42, 70)
 			Verify.expect(w.service.state:peek() ~= nil):toBe(true)
 			w.input.WindowFocusReleased:Fire()

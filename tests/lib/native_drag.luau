@@ -5,14 +5,7 @@ local active: any = nil
 local pointerRoot: Instance? = nil
 local api = {}
 
-local function stateful(value: any): boolean
-	local ok, object = pcall(function(): boolean
-		return value:IsA("InputObject")
-	end)
-	return ok and object and value.UserInputState ~= nil
-end
-
-local function named(value: any, name: string): boolean
+local function named(value: unknown, name: string): boolean
 	return tostring(value) == name
 end
 
@@ -39,7 +32,7 @@ function api.press(node: any, value: any)
 	end
 end
 
-function api.move(_input: any, value: any)
+function api.move(_input: unknown, value: any)
 	local V2 = require("./native_engine").types.Vector2
 	local mouse = named(value.UserInputType, "Enum.UserInputType.MouseMovement")
 	if mouse and pointerRoot and value.Position then
@@ -54,8 +47,13 @@ function api.move(_input: any, value: any)
 end
 
 local function release(value: any)
+	local ok, object = pcall(function(): boolean
+		return value:IsA("InputObject")
+	end)
 	if
-		stateful(value)
+		ok
+		and object
+		and value.UserInputState ~= nil
 		and not named(value.UserInputState, "Enum.UserInputState.End")
 		and not named(value.UserInputState, "Enum.UserInputState.Cancel")
 	then
@@ -63,7 +61,7 @@ local function release(value: any)
 	end
 end
 
-function api.finish(_input: any, value: any)
+function api.finish(_input: unknown, value: any)
 	local drag = active
 	if drag and value ~= drag.press and named(value.UserInputType, "Enum.UserInputType.Touch") then
 		release(value)
