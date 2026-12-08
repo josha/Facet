@@ -242,6 +242,39 @@ return function(verifyHarness: Verify.Harness)
 			}
 		)
 
+		verifyHarness:case("descendant listeners leave with their nodes, and a moved node chains for its new pane", {
+			id = "native_scroll_chain::native nested scroll handoff::descendant listeners leave with their nodes, and a moved node chains for its new pane",
+			run = function()
+				local w = world()
+				w.inner.CanvasPosition = w.engine.types.Vector2.zero
+				local base = w.engine.census().connections
+				local labels: { Instance } = {}
+				for index = 1, 200 do
+					local label = w.engine.new("TextLabel")
+					label.Name = `Row{index}`
+					label.Parent = w.inner
+					labels[index] = label
+				end
+				Verify.expect(w.engine.census().connections > base):toBe(true)
+				for _, label in labels do
+					label.Parent = nil
+				end
+				Verify.expect(w.engine.census().connections):toBe(base)
+				local label = w.engine.new("TextLabel")
+				label.Parent = w.inner
+				local touch = w.begin({ label, w.inner })
+				Verify.expect((w.following(touch))):toBe(2)
+				w.lift(touch)
+				local unowned = w.engine.new("ScrollingFrame")
+				unowned.Parent = w.inner
+				label.Parent = unowned
+				local moved = w.begin({ label })
+				Verify.expect((w.following(moved))):toBe(0)
+				w.lift(moved)
+				w.stop()
+			end,
+		})
+
 		verifyHarness:case("releases gesture connections on cancellation, focus loss and disposal", {
 			id = "native_scroll_chain::native nested scroll handoff::releases gesture connections on cancellation, focus loss and disposal",
 			run = function()

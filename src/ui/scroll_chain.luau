@@ -138,23 +138,37 @@ return function(
 			gesture.stop = stop
 		end
 	end
-	local function descendant(input: InputObject)
-		if input.UserInputType ~= E.UserInputType.Touch then
-			return
+	local listening: { [GuiObject]: RBXScriptConnection } = {}
+	local function unwatch(node: Instance)
+		if node:IsA("GuiObject") then
+			local connection = listening[node]
+			if connection then
+				listening[node] = nil
+				connection:Disconnect()
+			end
 		end
-		begin(input)
 	end
-	local listening: { [GuiObject]: boolean } = setmetatable({}, { __mode = "k" })
 	local function watch(node: Instance)
-		if node:IsA("GuiObject") and not listening[node] and nearest(node) == frame and node ~= frame then
-			listening[node] = true
-			ctx.runtime.connect(node, "InputBegan", descendant)
+		if node:IsA("GuiObject") and listening[node] == nil then
+			local object = node
+			listening[object] = object.InputBegan:Connect(function(input: InputObject)
+				if input.UserInputType == E.UserInputType.Touch and nearest(object) == frame then
+					begin(input)
+				end
+			end)
 		end
 	end
 	for _, node in frame:GetDescendants() do
 		watch(node)
 	end
-	ctx.runtime.connect(frame, "DescendantAdded", ctx.Compose.bindOwner(watch))
+	ctx.runtime.connect(frame, "DescendantAdded", watch)
+	ctx.runtime.connect(frame, "DescendantRemoving", unwatch)
+	ctx.Compose.cleanup(function()
+		for _, connection in listening do
+			connection:Disconnect()
+		end
+		table.clear(listening)
+	end)
 	ctx.runtime.connect(frame, "InputBegan", begin)
 	ctx.Compose.cleanup(function()
 		for input, gesture in gestures do
