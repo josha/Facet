@@ -66,6 +66,14 @@ fires on release, with click count 0); the D-pad still enters through
 `selection_keys`, and the stick through `FacetEntry`.  Difference: a selected
 button that does not fire `Activated` no longer resigns on A.
 
+A followed touch moves and ends through `multi_touch` (UserInputService
+`InputChanged` / `InputEnded` for its own InputObject), as before the pointer
+conversion, as well as through the InputObject's own `Position` and
+`UserInputState` changes, each move and the end delivered once.  A touch that
+begins inside a scrolling frame belongs to the engine, and its InputObject is
+not known to report movement there: on a phone a one-finger drag on a ZoomView
+did not follow the finger until the lift.  Mouse follows are unchanged.
+
 A RadialMenu's hover and hold label is drawn on its plate again.  The name of
 an icon-only item showed as an empty tooltip plate: the plate was a child of the
 panel at ZIndex 105 and the name a child of the list header, whose own ZIndex is
