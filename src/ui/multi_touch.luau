@@ -1,6 +1,7 @@
 --!strict
 local ComposeTypes = require("../vendor/compose/core")
 local Types = require("./types")
+local listenerCalls = require("./listener_calls")
 
 export type Phase = "Begin" | "Change" | "End"
 export type ContactListener = (event: InputObject, processed: boolean, phase: Phase) -> ()
@@ -62,11 +63,9 @@ local function connect(
 		if event.UserInputType ~= touch then
 			return
 		end
-		for _, listener in table.clone(watch.contacts) do
-			if table.find(watch.contacts, listener) then
-				listener(event, processed == true, phase)
-			end
-		end
+		local failures: { string } = {}
+		listenerCalls.each(watch.contacts, failures, event, processed == true, phase)
+		listenerCalls.report(failures)
 	end
 	local function lift(event: InputObject)
 		watch.fingers[event] = nil
@@ -109,11 +108,9 @@ local function connect(
 					state: Enum.UserInputState,
 					processed: boolean
 				)
-					for _, listener in table.clone(watch.pans) do
-						if table.find(watch.pans, listener) then
-							listener(points, translation, velocity, state, processed)
-						end
-					end
+					local failures: { string } = {}
+					listenerCalls.each(watch.pans, failures, points, translation, velocity, state, processed)
+					listenerCalls.report(failures)
 				end
 			),
 		}
@@ -127,11 +124,9 @@ local function connect(
 				state: Enum.UserInputState,
 				processed: boolean
 			)
-				for _, listener in table.clone(watch.pinches) do
-					if table.find(watch.pinches, listener) then
-						listener(points, scale, velocity, state, processed)
-					end
-				end
+				local failures: { string } = {}
+				listenerCalls.each(watch.pinches, failures, points, scale, velocity, state, processed)
+				listenerCalls.report(failures)
 			end
 		),
 	}

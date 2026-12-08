@@ -1,6 +1,7 @@
 --!strict
 local ComposeTypes = require("../vendor/compose/core")
 local Types = require("./types")
+local listenerCalls = require("./listener_calls")
 
 export type Button = "Primary" | "Secondary"
 export type Contact = {
@@ -35,11 +36,9 @@ local function subscribe<T...>(list: { (T...) -> () }, listener: (T...) -> ()): 
 end
 
 local function emit<T...>(list: { (T...) -> () }, ...: T...)
-	for _, listener in table.clone(list) do
-		if table.find(list, listener) then
-			listener(...)
-		end
-	end
+	local failures: { string } = {}
+	listenerCalls.each(list, failures, ...)
+	listenerCalls.report(failures)
 end
 
 local function inPlugin(parent: Instance): boolean

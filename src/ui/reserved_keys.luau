@@ -1,5 +1,6 @@
 --!strict
 local Shared = require("./types")
+local listenerCalls = require("./listener_calls")
 
 type Handler = Shared.ReservedKeyHandler
 type Dispatcher = {
@@ -34,11 +35,13 @@ local function dispatch(input: UserInputService, dispatcher: Dispatcher, event: 
 			if ended.KeyCode == code then
 				connection:Disconnect()
 				dispatcher.ending[name] = nil
+				local failures: { string } = {}
 				for _, handler in table.clone(dispatcher.handlers) do
 					if handler.keys[name] then
-						handler.release()
+						listenerCalls.call(failures, handler.release)
 					end
 				end
+				listenerCalls.report(failures)
 			end
 		end)
 		dispatcher.ending[name] = connection
@@ -66,17 +69,19 @@ local function dispatch(input: UserInputService, dispatcher: Dispatcher, event: 
 		end
 		return dispatcher.order[a] > dispatcher.order[b]
 	end)
+	local failures: { string } = {}
 	for _, handler in ordered do
 		local gui = handler.gui
 		local menuOpen = name == "Escape" and gui ~= nil and gui.MenuIsOpen == true
 		local typing = box ~= nil and not (handler.editing ~= nil and handler.editing(box))
 		if handler.keys[name] and not menuOpen and not typing and handler.enabled() then
-			handler.press(event)
+			listenerCalls.call(failures, handler.press, event)
 			if handler.sink then
-				return
+				break
 			end
 		end
 	end
+	listenerCalls.report(failures)
 end
 
 local function add(input: UserInputService, modifiers: { Enum.ModifierKey }, handler: Handler): () -> ()
