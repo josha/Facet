@@ -2,6 +2,7 @@
 local Types = require("./types")
 local gestureOf = require("./gesture_service")
 local pointerFollow = require("./pointer_follow")
+local multiTouch = require("./multi_touch")
 
 type Gesture = {
 	origin: ScrollingFrame,
@@ -13,15 +14,66 @@ type Gesture = {
 }
 local gestures: { [InputObject]: Gesture } = {}
 
-local function nearest(node: Instance): ScrollingFrame?
-	local at: Instance? = node
-	while at do
-		if at:IsA("ScrollingFrame") then
-			return at
-		end
-		at = at.Parent
+type Listener = {
+	frames: { [ScrollingFrame]: (InputObject) -> () },
+	stop: (() -> ())?,
+}
+local listeners: { [UserInputService]: Listener } = {}
+
+local function listen(
+	ctx: Types.Context,
+	service: UserInputService,
+	frame: ScrollingFrame,
+	begin: (InputObject) -> ()
+): () -> ()
+	local listener = listeners[service]
+	if not listener then
+		local created: Listener = { frames = {}, stop = nil }
+		listeners[service] = created
+		listener = created
+		created.stop = multiTouch.contacts(ctx, function(input: InputObject, _: boolean, phase: multiTouch.Phase)
+			if phase ~= "Begin" then
+				return
+			end
+			local checked: { [Instance]: boolean } = {}
+			for candidate in created.frames do
+				local host = candidate:FindFirstAncestorWhichIsA("BasePlayerGui")
+				if host and not checked[host] then
+					checked[host] = true
+					local hits = (host :: PlayerGui):GetGuiObjectsAtPosition(input.Position.X, input.Position.Y)
+					for _, hit in hits do
+						local node: Instance? = hit
+						while node do
+							if node:IsA("ScrollingFrame") then
+								local start = created.frames[node]
+								if start then
+									start(input)
+								end
+								return
+							end
+							node = node.Parent
+						end
+						if hit.Active or hit:IsA("GuiButton") or hit:IsA("TextBox") then
+							return
+						end
+					end
+				end
+			end
+		end)
 	end
-	return nil
+	local current = assert(listener)
+	current.frames[frame] = begin
+	return function()
+		current.frames[frame] = nil
+		if next(current.frames) == nil and listeners[service] == current then
+			listeners[service] = nil
+			local stop = current.stop
+			current.stop = nil
+			if stop then
+				stop()
+			end
+		end
+	end
 end
 
 local function finish(input: InputObject)
@@ -138,37 +190,7 @@ return function(
 			gesture.stop = stop
 		end
 	end
-	local listening: { [GuiObject]: RBXScriptConnection } = {}
-	local function unwatch(node: Instance)
-		if node:IsA("GuiObject") then
-			local connection = listening[node]
-			if connection then
-				listening[node] = nil
-				connection:Disconnect()
-			end
-		end
-	end
-	local function watch(node: Instance)
-		if node:IsA("GuiObject") and listening[node] == nil then
-			local object = node
-			listening[object] = object.InputBegan:Connect(function(input: InputObject)
-				if input.UserInputType == E.UserInputType.Touch and nearest(object) == frame then
-					begin(input)
-				end
-			end)
-		end
-	end
-	for _, node in frame:GetDescendants() do
-		watch(node)
-	end
-	ctx.runtime.connect(frame, "DescendantAdded", watch)
-	ctx.runtime.connect(frame, "DescendantRemoving", unwatch)
-	ctx.Compose.cleanup(function()
-		for _, connection in listening do
-			connection:Disconnect()
-		end
-		table.clear(listening)
-	end)
+	ctx.Compose.cleanup(listen(ctx, service, frame, begin))
 	ctx.runtime.connect(frame, "InputBegan", begin)
 	ctx.Compose.cleanup(function()
 		for input, gesture in gestures do

@@ -70,7 +70,11 @@ Gestures that start on a control no longer listen to UserInputService.  A
 calendar range drag, a RadialMenu aim, a NumberInput scrub, a row-action
 press and nested scroll chaining now follow the InputObject that the
 control's own `InputBegan` delivered, with mouse movement from the
-`FacetPointer` input context.  Where `FacetPointer` cannot run (a plugin
+`FacetPointer` input context.  A scroll chain still starts from a touch's
+begin anywhere, now through the `multi_touch` fallback (a touch inside a
+ScrollingFrame never reaches the input actions), with the same hit test as
+before: one shared listener per service and no listener per descendant.
+Where `FacetPointer` cannot run (a plugin
 widget, or a host with no player and no `inputParent`), mouse movement for
 these presses still comes from UserInputService, as before.  Changes that a
 player can see:

@@ -35,14 +35,20 @@ return function(verifyHarness: Verify.Harness)
 		end
 		local tile = engine.new("TextButton")
 		tile.Parent = inner
-		local function begin(on: { any }?): InputObject
+		local hits: { Instance } = { tile, inner, middle, root }
+		playerGui.GetGuiObjectsAtPosition = function()
+			return hits
+		end
+		local function begin(under: { Instance }?, panes: { GuiObject }?): InputObject
 			local touch = pointerInput.object(engine, {
 				UserInputType = engine.types.Enum.UserInputType.Touch,
 				UserInputState = engine.types.Enum.UserInputState.Begin,
 				Position = Vector3.new(50, 50, 0),
 			})
-			for _, target in on or { tile } do
-				target.InputBegan:Fire(touch)
+			hits = under or { tile, inner, middle, root }
+			input.InputBegan:Fire(touch, true)
+			for _, pane in panes or {} do
+				pane.InputBegan:Fire(touch)
 			end
 			return touch
 		end
@@ -203,7 +209,7 @@ return function(verifyHarness: Verify.Harness)
 					w.inner.CanvasPosition = w.engine.types.Vector2.zero
 					local blocker = w.engine.new(className)
 					blocker.Parent = w.screen
-					local touch = w.begin({ blocker })
+					local touch = w.begin({ blocker, w.inner, w.middle, w.root })
 					Verify.expect((w.following(touch))):toBe(0)
 					w.move(touch, 50, 80)
 					Verify.expect(w.inner.ScrollingEnabled and w.middle.ScrollingEnabled):toBe(true)
@@ -222,7 +228,7 @@ return function(verifyHarness: Verify.Harness)
 					w.inner.CanvasPosition = w.engine.types.Vector2.zero
 					local label = w.engine.new("TextLabel")
 					label.Parent = w.inner
-					local touch = w.begin({ label, w.inner, w.middle, w.root })
+					local touch = w.begin({ label, w.inner, w.middle, w.root }, { w.inner, w.middle, w.root })
 					Verify.expect((w.following(touch))):toBe(2)
 					w.move(touch, 50, 80)
 					Verify.expect(w.inner.ScrollingEnabled):toBe(false)
@@ -232,7 +238,7 @@ return function(verifyHarness: Verify.Harness)
 					unowned.Parent = w.inner
 					local tile = w.engine.new("TextButton")
 					tile.Parent = unowned
-					local nested = w.begin({ tile, unowned })
+					local nested = w.begin({ tile, unowned, w.inner, w.middle, w.root })
 					Verify.expect((w.following(nested))):toBe(0)
 					w.move(nested, 50, 80)
 					Verify.expect(w.inner.ScrollingEnabled and w.middle.ScrollingEnabled):toBe(true)
@@ -242,8 +248,8 @@ return function(verifyHarness: Verify.Harness)
 			}
 		)
 
-		verifyHarness:case("descendant listeners leave with their nodes, and a moved node chains for its new pane", {
-			id = "native_scroll_chain::native nested scroll handoff::descendant listeners leave with their nodes, and a moved node chains for its new pane",
+		verifyHarness:case("descendants add no listeners, and a moved node chains for its new pane", {
+			id = "native_scroll_chain::native nested scroll handoff::descendants add no listeners, and a moved node chains for its new pane",
 			run = function()
 				local w = world()
 				w.inner.CanvasPosition = w.engine.types.Vector2.zero
@@ -255,20 +261,27 @@ return function(verifyHarness: Verify.Harness)
 					label.Parent = w.inner
 					labels[index] = label
 				end
-				Verify.expect(w.engine.census().connections > base):toBe(true)
+				Verify.expect(w.engine.census().connections):toBe(base)
+				local listened = 0
+				for _, label in labels do
+					if label:IsA("GuiObject") then
+						listened += engines.connections(label.InputBegan)
+					end
+				end
+				Verify.expect(listened):toBe(0)
 				for _, label in labels do
 					label.Parent = nil
 				end
 				Verify.expect(w.engine.census().connections):toBe(base)
 				local label = w.engine.new("TextLabel")
 				label.Parent = w.inner
-				local touch = w.begin({ label, w.inner })
+				local touch = w.begin({ label, w.inner, w.middle, w.root })
 				Verify.expect((w.following(touch))):toBe(2)
 				w.lift(touch)
 				local unowned = w.engine.new("ScrollingFrame")
 				unowned.Parent = w.inner
 				label.Parent = unowned
-				local moved = w.begin({ label })
+				local moved = w.begin({ label, unowned, w.inner, w.middle, w.root })
 				Verify.expect((w.following(moved))):toBe(0)
 				w.lift(moved)
 				w.stop()
