@@ -236,6 +236,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 		local function arm(value: InputObject)
 			if
 				eligible == true
+				and enabled(nil)
 				and not activation.consumed(value)
 				and not dragged
 				and not scrolling
@@ -245,6 +246,31 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				begin("armed")
 			end
 		end
+		local frames = ctx.runtime.host.frames
+		local stopFallback: (() -> ())? = nil
+		local function cancelFallback()
+			local stop = stopFallback
+			stopFallback = nil
+			if stop then
+				stop()
+			end
+		end
+		Compose.cleanup(cancelFallback)
+		local function armNow(value: InputObject)
+			armPending = nil
+			cancelFallback()
+			arm(value)
+			if not held() and lift then
+				lift.release()
+			end
+		end
+		local fallbackInOwner = Compose.bindOwner(function(value: InputObject)
+			if armPending == value then
+				armNow(value)
+			else
+				cancelFallback()
+			end
+		end)
 		local function finished(value: InputObject, cancelled: boolean, at: Vector2)
 			if value ~= pressed then
 				return
@@ -269,6 +295,12 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 					arm(value)
 				else
 					armPending = value
+					cancelFallback()
+					if frames then
+						stopFallback = frames.onFrame(function()
+							fallbackInOwner(value)
+						end)
+					end
 				end
 			end
 			if armPending ~= value and not held() and lift then
@@ -307,11 +339,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 		Compose.cleanup(unfollow)
 		ctx.runtime.connect(source, "InputEnded", function(value: InputObject)
 			if armPending == value then
-				armPending = nil
-				arm(value)
-				if not held() and lift then
-					lift.release()
-				end
+				armNow(value)
 			elseif value.UserInputType == E.UserInputType.Touch and value == pressed then
 				left[value] = true
 			end
@@ -320,6 +348,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			if value.UserInputType == E.UserInputType.MouseButton1 or value.UserInputType == E.UserInputType.Touch then
 				eligible = false
 				armPending = nil
+				cancelFallback()
 				left[value] = nil
 				activation.renew(value)
 				if active or activation.consumed(value) then

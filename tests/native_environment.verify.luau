@@ -1403,6 +1403,77 @@ return function(verifyHarness: Verify.Harness)
 		)
 
 		verifyHarness:case(
+			"an armOnTap tap whose source InputEnded never comes arms on the next frame, once, and only while eligible",
+			{
+				id = "native_environment::draggable and dropTarget::an armOnTap tap whose source InputEnded never comes arms on the next frame, once, and only while eligible",
+				run = function()
+					for _, variant in { "noEnded", "withEnded", "ineligible", "unmounted" } do
+						local w = world(nil, { motionLevel = "none" })
+						local screen = w.engine.new("ScreenGui")
+						local log = {}
+						local allowed = Compose.cell(true)
+						local stop = w.runtime.mount(function()
+							local card = w.UI.Button "Card" {
+								label = "Card",
+								onActivate = function()
+									table.insert(log, "ACT Card")
+								end,
+							}
+							w.UI.draggable(card, {
+								payload = "card",
+								armOnTap = true,
+								previewScale = 1.25,
+								enabled = allowed,
+								onStart = function(_, mode)
+									table.insert(log, `START {mode}`)
+								end,
+							})
+							return card
+						end, screen)
+						local card = screen:FindFirstChild("Card", true)
+						local scaler = card:FindFirstChild("PressLift", true)
+						local press = pointerInput.object(w.engine, {
+							UserInputType = w.Enum.UserInputType.Touch,
+							Position = w.engine.types.Vector3.new(10, 10, 0),
+						})
+						nativeDrag.press(card, press)
+						Verify.expect(`{variant}: {scaler.Scale}`):toBe(`{variant}: 1.25`)
+						press.UserInputState = w.Enum.UserInputState.End
+						card.Activated:Fire(press, 0)
+						if variant == "withEnded" then
+							card.InputEnded:Fire(press)
+						elseif variant == "ineligible" then
+							allowed:set(false)
+						elseif variant == "unmounted" then
+							stop()
+						end
+						Verify.expect(`{variant}: {table.concat(log, "; ")}`):toBe(
+							if variant == "withEnded" then "withEnded: ACT Card; START armed" else `{variant}: ACT Card`
+						)
+						w.engine.heartbeat:Fire(1 / 60)
+						local armed = variant == "noEnded" or variant == "withEnded"
+						local expected = if armed then `{variant}: ACT Card; START armed` else `{variant}: ACT Card`
+						Verify.expect(`{variant}: {table.concat(log, "; ")}`):toBe(expected)
+						w.engine.heartbeat:Fire(1 / 60)
+						if variant == "noEnded" then
+							card.InputEnded:Fire(press)
+						end
+						Verify.expect(`{variant}: {table.concat(log, "; ")}`):toBe(expected)
+						if variant ~= "unmounted" then
+							Verify.expect(`{variant}: {card:GetAttribute("FacetDragHeld")}`)
+								:toBe(if armed then `{variant}: true` else `{variant}: nil`)
+							if not armed then
+								Verify.expect(`{variant}: {scaler.Scale}`):toBe(`{variant}: 1`)
+							end
+							stop()
+						end
+						w.stop()
+					end
+				end,
+			}
+		)
+
+		verifyHarness:case(
 			"leaves a moving finger to the scroller and picks up on the engine's long press, whose press never activates",
 			{
 				id = "native_environment::draggable and dropTarget::leaves a moving finger to the scroller and picks up on the engine's long press, whose press never activates",
