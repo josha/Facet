@@ -5185,6 +5185,14 @@ return function(verifyHarness: Verify.Harness)
 					world.input,
 					"InputBegan",
 					{ UserInputType = world.engine.types.Enum.UserInputType.MouseButton1, Position = V.new(10, 350) },
+					true
+				)
+				expect(retired):toBe(nil)
+				expect((find(world.screen, "CalloutPanel")) ~= nil):toBe(true)
+				world.engine.environment.fire(
+					world.input,
+					"InputBegan",
+					{ UserInputType = world.engine.types.Enum.UserInputType.MouseButton1, Position = V.new(10, 350) },
 					false
 				)
 				expect(retired):toBe("tapAway")
