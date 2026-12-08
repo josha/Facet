@@ -26,25 +26,6 @@ return function(verifyHarness: Verify.Harness)
 		w.advance(0.05)
 	end
 
-	local function hold(w: any, at: Vector2, seconds: number?): () -> ()
-		local root = w.inputParent
-		local primary = actions.find(root, "FacetPointer", "TouchPrimary")
-		local position = actions.find(root, "FacetPointer", "TouchPosition")
-		if primary and position then
-			position:Fire(at)
-			primary:Fire(true)
-		end
-		w.advance(seconds or 0.55, 11)
-		return function()
-			w.input.InputEnded:Fire({ UserInputType = w.Enum.UserInputType.Touch }, false)
-			if primary and position then
-				position:Fire(Vector2.new(-1, -1))
-				primary:Fire(false)
-			end
-			w.advance(1 / 60)
-		end
-	end
-
 	local function tap(w: any)
 		w.input.InputBegan:Fire({ UserInputType = w.Enum.UserInputType.Touch }, false)
 		w.advance(0.3)
@@ -127,17 +108,35 @@ return function(verifyHarness: Verify.Harness)
 					w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
 					local name = w.find("Name")
 					w.engine.environment.poke(name, "TextFits", false)
+					local function hold(at: Vector2, seconds: number?): () -> ()
+						local root = w.inputParent
+						local primary = actions.find(root, "FacetPointer", "TouchPrimary")
+						local position = actions.find(root, "FacetPointer", "TouchPosition")
+						if primary and position then
+							position:Fire(at)
+							primary:Fire(true)
+						end
+						w.advance(seconds or 0.55, 11)
+						return function()
+							w.input.InputEnded:Fire({ UserInputType = w.Enum.UserInputType.Touch }, false)
+							if primary and position then
+								position:Fire(Vector2.new(-1, -1))
+								primary:Fire(false)
+							end
+							w.advance(1 / 60)
+						end
+					end
 					longPress(w, name)
 					Verify.expect((w.find("Disclosure"))):toBeNil()
-					local release = hold(w, Vector2.new(500, 500))
+					local release = hold(Vector2.new(500, 500))
 					Verify.expect((w.find("Disclosure"))):toBeNil()
 					release()
-					local early = hold(w, Vector2.new(320, 220), 0.3)
+					local early = hold(Vector2.new(320, 220), 0.3)
 					Verify.expect((w.find("Disclosure"))):toBeNil()
 					early()
 					w.advance(0.4)
 					Verify.expect((w.find("Disclosure"))):toBeNil()
-					local lift = hold(w, Vector2.new(320, 220))
+					local lift = hold(Vector2.new(320, 220))
 					Verify.expect(w.find("HelpText").Text):toBe(LONG)
 					lift()
 					Verify.expect(w.find("HelpText").Text):toBe(LONG)
