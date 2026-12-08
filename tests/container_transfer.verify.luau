@@ -1496,7 +1496,11 @@ return function(harness: Verify.Harness)
 			playerGui.GetGuiObjectsAtPosition = function()
 				return { assert(rack) :: GuiObject }
 			end
-			local UI = Facet.controls(runtime, { types = engine.types, userInputService = input, motionLevel = "none" })
+			local host = pointerInput.parent(engine)
+			local UI = Facet.controls(
+				runtime,
+				{ types = engine.types, userInputService = input, motionLevel = "none", inputParent = host }
+			)
 			local reorders, accepted = 0, 0
 			local stop, mounted = runtime.mount(function()
 				return grid(UI, {
@@ -1544,6 +1548,7 @@ return function(harness: Verify.Harness)
 				UserInputState = E.UserInputState.Begin,
 				Position = V3.new(60, 20, 0),
 			})
+			pointerInput.mouse(host, V2.new(60, 20))
 			local began = (tile.InputBegan) :: { Fire: (unknown, InputObject) -> () }
 			began:Fire(pointer)
 			local start = (detector) :: {
@@ -1554,14 +1559,9 @@ return function(harness: Verify.Harness)
 			start.DragStart:Fire(V2.new(60, 20))
 			start.DragContinue:Fire(V2.new(68, 20))
 			Verify.expect(row:GetAttribute("FacetDragging")):toBe(true)
-			input.InputChanged:Fire(inputObject(engine, {
-				UserInputType = E.UserInputType.MouseMovement,
-				UserInputState = E.UserInputState.Change,
-				Position = V3.new(2, 20, 0),
-			}))
+			pointerInput.mouse(host, V2.new(2, 20))
 			start.DragEnd:Fire()
 			pointer.UserInputState = E.UserInputState.End
-			input.InputEnded:Fire(pointer)
 			Verify.expect(reorders):toBe(1)
 			Verify.expect(accepted):toBe(1)
 			stop()

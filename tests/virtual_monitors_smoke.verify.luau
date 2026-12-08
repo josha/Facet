@@ -9,6 +9,7 @@ local modelModule = require("../examples/virtual_monitors/model")
 local screens = require("../examples/virtual_monitors/screens")
 local overlay = require("./lib/overlay_world")
 local nativeDrag = require("./lib/native_drag")
+local pointerInput = require("./lib/pointer_input")
 local spatial = require("../examples/virtual_monitors/spatial")
 
 local function hasPaintedRow(feed: ScrollingFrame): boolean
@@ -165,11 +166,11 @@ return function(harness: Verify.Harness)
 			world.engine.environment.poke(artwork, "AbsolutePosition", world.Vector2.zero)
 			world.engine.environment.poke(artwork, "AbsoluteSize", world.Vector2.new(100, 100))
 			nativeDrag.measure(artwork, world.engine.environment)
-			local press = {
+			local press = pointerInput.object(world.engine, {
 				UserInputType = world.Enum.UserInputType.MouseButton1,
 				UserInputState = world.Enum.UserInputState.Begin,
 				Position = world.engine.types.Vector3.new(50, 50, 0),
-			}
+			})
 			nativeDrag.press(artwork, press)
 			press.UserInputState = world.Enum.UserInputState.End
 			nativeDrag.finish(world.input, press)
@@ -177,7 +178,6 @@ return function(harness: Verify.Harness)
 			overlay.find(world.screen, "Body").Activated:Fire(press, 1)
 			Verify.expect(activations):toBe(1)
 			press.UserInputState = world.Enum.UserInputState.Begin
-			world.input.InputBegan:Fire(press)
 			press.UserInputState = world.Enum.UserInputState.End
 			overlay.find(world.screen, "Body").Activated:Fire(press, 1)
 			Verify.expect(activations):toBe(2)

@@ -1,7 +1,24 @@
 --!strict
 local VerifyRoblox = require("@verify/src/roblox")
+local actions = require("./actions")
 local active: any = nil
+local pointerRoot: Instance? = nil
 local api = {}
+
+local function stateful(value: any): boolean
+	local ok, object = pcall(function(): boolean
+		return value:IsA("InputObject")
+	end)
+	return ok and object and value.UserInputState ~= nil
+end
+
+local function named(value: any, name: string): boolean
+	return tostring(value) == name
+end
+
+function api.pointer(root: Instance?)
+	pointerRoot = root
+end
 
 function api.press(node: any, value: any)
 	node.InputBegan:Fire(value)
@@ -22,28 +39,38 @@ function api.press(node: any, value: any)
 	end
 end
 
-function api.move(input: any, value: any)
-	input.InputChanged:Fire(value)
-	if
-		active
-		and active.detector.Parent
-		and value.Position
-		and (value == active.press or tostring(value.UserInputType) == "Enum.UserInputType.MouseMovement")
-	then
-		local V2 = require("./native_engine").types.Vector2
+function api.move(_input: any, value: any)
+	local V2 = require("./native_engine").types.Vector2
+	local mouse = named(value.UserInputType, "Enum.UserInputType.MouseMovement")
+	if mouse and pointerRoot and value.Position then
+		local action = actions.find(pointerRoot, "FacetPointer", "MousePosition")
+		if action then
+			action:Fire(V2.new(value.Position.X, value.Position.Y))
+		end
+	end
+	if active and active.detector.Parent and value.Position and (value == active.press or mouse) then
 		active.detector.DragContinue:Fire(V2.new(value.Position.X, value.Position.Y))
 	end
 end
 
-function api.finish(input: any, value: any)
+local function release(value: any)
+	if
+		stateful(value)
+		and not named(value.UserInputState, "Enum.UserInputState.End")
+		and not named(value.UserInputState, "Enum.UserInputState.Cancel")
+	then
+		value.UserInputState = require("./native_engine").types.Enum.UserInputState.End
+	end
+end
+
+function api.finish(_input: any, value: any)
 	local drag = active
-	if drag and value ~= drag.press and tostring(value.UserInputType) == "Enum.UserInputType.Touch" then
-		input.InputEnded:Fire(value)
+	if drag and value ~= drag.press and named(value.UserInputType, "Enum.UserInputType.Touch") then
+		release(value)
 		return
 	end
 	active = nil
-	if tostring(value.UserInputState) == "Enum.UserInputState.Cancel" then
-		input.InputEnded:Fire(value)
+	if named(value.UserInputState, "Enum.UserInputState.Cancel") then
 		return
 	end
 	if drag and drag.detector.Parent then
@@ -51,7 +78,7 @@ function api.finish(input: any, value: any)
 		local V2 = require("./native_engine").types.Vector2
 		drag.detector.DragEnd:Fire(V2.new(position.X, position.Y))
 	end
-	input.InputEnded:Fire(value)
+	release(value)
 end
 
 function api.measure(node: any, environment: VerifyRoblox.Environment)

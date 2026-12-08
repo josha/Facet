@@ -4,6 +4,7 @@ local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
 	local nativeDrag = require("./lib/native_drag")
+	local pointerInput = require("./lib/pointer_input")
 
 	type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
@@ -892,11 +893,11 @@ return function(verifyHarness: Verify.Harness)
 				local stop = owned(w.runtime, function()
 					w.UI.draggable(card, { payload = 1 })
 				end)
-				local touch = {
+				local touch = pointerInput.object(w.engine, {
 					UserInputType = w.Enum.UserInputType.Touch,
 					UserInputState = w.Enum.UserInputState.Begin,
 					Position = V3.new(10, 80, 0),
-				}
+				})
 				nativeDrag.press(card, touch)
 				card.TouchLongPress:Fire({ V2.new(10, 138) }, w.Enum.UserInputState.Begin)
 				local ghost = screen:FindFirstChild("DragGhost")
@@ -927,11 +928,11 @@ return function(verifyHarness: Verify.Harness)
 							{ payload = 1, touchPickup = "immediate", touchDragAxis = "X", armOnTap = true }
 						)
 					end)
-					local touch = {
+					local touch = pointerInput.object(w.engine, {
 						UserInputType = w.Enum.UserInputType.Touch,
 						UserInputState = w.Enum.UserInputState.Begin,
 						Position = V3.new(10, 80, 0),
-					}
+					})
 					nativeDrag.press(card, touch)
 					Verify.expect(screen:FindFirstChild("DragGhost")):toBeNil()
 					touch.Position = V3.new(12, 81, 0)
@@ -1009,11 +1010,23 @@ return function(verifyHarness: Verify.Harness)
 			return w, screen, card, open, closed, log, stop
 		end
 		local function pointer(w: any, kind: string, y: number): any
-			return {
+			if kind == "MouseMovement" then
+				return {
+					UserInputType = w.Enum.UserInputType[kind],
+					UserInputState = w.Enum.UserInputState.End,
+					Position = w.engine.types.Vector3.new(50, y, 0),
+				}
+			end
+			return pointerInput.object(w.engine, {
 				UserInputType = w.Enum.UserInputType[kind],
 				UserInputState = w.Enum.UserInputState.End,
 				Position = w.engine.types.Vector3.new(50, y, 0),
-			}
+			})
+		end
+		local function held(w: any, value: any, y: number): any
+			value.Position = w.engine.types.Vector3.new(50, y, 0)
+			value.UserInputState = w.Enum.UserInputState.Begin
+			return value
 		end
 		local function press(screen: any, name: string): boolean
 			for _, node in screen:GetDescendants() do
@@ -1165,7 +1178,8 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_environment::draggable and dropTarget::picks a source up after a pointer travels, shows a ghost and drops on the target under it",
 				run = function()
 					local w, screen, card, _, _, log, stop = stage()
-					nativeDrag.press(card, pointer(w, "MouseButton1", 20))
+					local mouse = pointer(w, "MouseButton1", 20)
+					nativeDrag.press(card, held(w, mouse, 20))
 					nativeDrag.move(w.input, pointer(w, "MouseMovement", 23))
 					Verify.expect((screen:FindFirstChild("DragGhost"))):toBeNil()
 					nativeDrag.move(w.input, pointer(w, "MouseMovement", 120))
@@ -1178,7 +1192,8 @@ return function(verifyHarness: Verify.Harness)
 					Verify.expect(ghost.Position.Y.Offset):toBe(121 + 58)
 					Verify.expect((card:GetAttribute("FacetDragHeld"))):toBe(true)
 					Verify.expect((card:HasTag("facet-drag-held"))):toBe(true)
-					nativeDrag.finish(w.input, pointer(w, "MouseButton1", 120))
+					mouse.Position = w.engine.types.Vector3.new(50, 120, 0)
+					nativeDrag.finish(w.input, mouse)
 					Verify.expect((table.concat(log, "; ")))
 						:toBe("enter sponsor; drop sponsor Open pointer; leave sponsor")
 					for _ = 1, 60 do
@@ -1187,9 +1202,10 @@ return function(verifyHarness: Verify.Harness)
 					Verify.expect((screen:FindFirstChild("DragGhost"))):toBeNil()
 					Verify.expect((card:GetAttribute("FacetDragHeld"))):toBeNil()
 					table.clear(log)
-					nativeDrag.press(card, pointer(w, "MouseButton1", 20))
+					nativeDrag.press(card, held(w, mouse, 20))
 					nativeDrag.move(w.input, pointer(w, "MouseMovement", 220))
-					nativeDrag.finish(w.input, pointer(w, "MouseButton1", 220))
+					mouse.Position = w.engine.types.Vector3.new(50, 220, 0)
+					nativeDrag.finish(w.input, mouse)
 					Verify.expect((table.concat(log, "; "))):toBe("reject sponsor FULL")
 					stop()
 					w.stop()
@@ -1216,7 +1232,7 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local detector = card:FindFirstChild("FacetDragDetector")
 				detector.DragStart:Fire(V2.new(50, 20))
-				card.InputBegan:Fire(pointer(w, "MouseButton1", 20))
+				card.InputBegan:Fire(held(w, pointer(w, "MouseButton1", 20), 20))
 				detector.DragContinue:Fire(V2.new(50, 120))
 				Verify.expect(screen:FindFirstChild("DragGhost").Position.Y.Offset):toBe(120)
 				detector.DragEnd:Fire(V2.new(50, 120))
@@ -1243,7 +1259,6 @@ return function(verifyHarness: Verify.Harness)
 						value.Position = V3.new(12, 31, 0)
 						card.TouchLongPress:Fire({ V2.new(12, 31) }, w.Enum.UserInputState.Begin)
 						value.Position = V3.new(25, 32, 0)
-						w.input.InputChanged:Fire(value)
 					else
 						value.Position = V3.new(25, 32, 0)
 						local movement = pointer(w, "MouseMovement", 32)
@@ -1411,7 +1426,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_environment::draggable and dropTarget::arms on a tap when armOnTap is set and places on the next tapped target",
 			run = function()
 				local w, _, card, open, _, log, stop = stage()
-				local tap = pointer(w, "Touch", 20)
+				local tap = held(w, pointer(w, "Touch", 20), 20)
 				nativeDrag.press(card, tap)
 				nativeDrag.finish(w.input, tap)
 				Verify.expect((card:GetAttribute("FacetDragHeld"))):toBe(true)
@@ -2146,10 +2161,10 @@ return function(verifyHarness: Verify.Harness)
 						Roblox.Vector2.new(80, 40)
 					)
 					local function fail()
-						local press = {
+						local press = pointerInput.object(w.engine, {
 							UserInputType = w.Enum.UserInputType.MouseButton1,
 							Position = Roblox.Vector3.new(28, 60, 0),
-						}
+						})
 						nativeDrag.press(source, press)
 						nativeDrag.move(w.input, {
 							UserInputType = w.Enum.UserInputType.MouseMovement,

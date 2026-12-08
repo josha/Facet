@@ -3,6 +3,8 @@ local activation = require("./activation")
 local ComposeTypes = require("../vendor/compose/core")
 local DragTypes = require("./drag_types")
 local pointerOf = require("./drag_pointer")
+local pointerFollow = require("./pointer_follow")
+local pointerService = require("./pointer_service")
 local State = require("./collection_reorder_state")
 local SLOP = 10
 export type Pointer<K> = {
@@ -10,6 +12,7 @@ export type Pointer<K> = {
 	press: (K, InputObject) -> (),
 	finish: (InputObject) -> (),
 	listen: (ScrollingFrame) -> (),
+	track: (InputObject) -> (),
 }
 return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 	local ctx, spec, gesture = shared.ctx, shared.spec, shared.gesture
@@ -25,6 +28,96 @@ return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 	local pressOrigin: Vector2? = nil
 	local nativeOrigin: Vector2? = nil
 	local pointerOffset = V2.new()
+	local function mouseKind(value: InputObject): boolean
+		return value.UserInputType == E.UserInputType.MouseButton1
+	end
+	local function follows(value: InputObject): boolean
+		local captured = gesture.captured
+		return captured ~= nil and (value == captured or (mouseKind(captured) and mouseKind(value)))
+	end
+	local function moved(value: InputObject, position: Vector2)
+		if mouseKind(value) and gesture.pendingInput then
+			arbiter.move(gesture.pendingInput, position)
+		end
+		if gesture.touchOrigin and value == gesture.pendingInput and value.UserInputType == E.UserInputType.Touch then
+			local kind = arbiter.move(value, position)
+			if kind == "drag" and gesture.touchKey ~= nil then
+				local key = gesture.touchKey
+				disarm()
+				begin(key, position)
+				movePointer(position)
+				return
+			end
+			if kind == "scroll" or kind == "pan" or (position - gesture.touchOrigin).Magnitude > SLOP then
+				disarm()
+				shared.settle()
+			end
+			return
+		end
+		if follows(value) then
+			if value.UserInputState == E.UserInputState.Cancel then
+				cancel()
+			else
+				if gesture.origin then
+					gesture.travel = math.max(gesture.travel, (position - gesture.origin).Magnitude)
+				end
+				movePointer(position)
+			end
+		end
+	end
+	local function ended(value: InputObject, cancelled: boolean)
+		if gesture.gestureOwner then
+			arbiter.finish(value, gesture.gestureOwner, cancelled)
+		end
+		if mouseKind(value) then
+			pressed, pressOrigin = nil, nil
+		end
+		if gesture.touchOrigin and value == gesture.pendingInput then
+			disarm()
+		end
+		if moving:peek() == nil and (value == gesture.pendingInput or mouseKind(value)) then
+			shared.settle()
+		end
+		if follows(value) then
+			if cancelled then
+				cancel()
+			else
+				commit()
+			end
+		end
+	end
+	local following: { [InputObject]: () -> () } = {}
+	local movedInOwner = ctx.Compose.bindOwner(moved)
+	local endedInOwner = ctx.Compose.bindOwner(function(value: InputObject, cancelled: boolean)
+		following[value] = nil
+		ended(value, cancelled)
+	end)
+	local function track(value: InputObject)
+		if pluginGui or following[value] then
+			return
+		end
+		local placeholder = function() end
+		following[value] = placeholder
+		local stop = pointerFollow.follow(ctx, value, {
+			moved = function(position: Vector2)
+				movedInOwner(value, position)
+			end,
+			ended = function(cancelled: boolean, _: Vector2)
+				endedInOwner(value, cancelled)
+			end,
+		})
+		if following[value] == placeholder then
+			following[value] = stop
+		end
+	end
+	pointerService.pointerOf(ctx)
+	ctx.Compose.cleanup(function()
+		local stops = following
+		following = {}
+		for _, stop in stops do
+			stop()
+		end
+	end)
 	local function mouseDown(position: Vector2)
 		if pluginGui then
 			nativeOrigin = position
@@ -91,6 +184,7 @@ return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 				activation.release(value)
 			end
 			pressed, pressOrigin, gesture.pendingInput = key, V2.new(at.X, at.Y), value
+			track(value)
 			if pluginGui and nativeOrigin then
 				pressOrigin = nativeOrigin
 				pointerOffset = nativeOrigin - V2.new(at.X, at.Y)
@@ -99,6 +193,7 @@ return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 		elseif touch and (editing == nil or editing == false) then
 			disarm()
 			gesture.touchKey, gesture.touchOrigin, gesture.pendingInput = key, V2.new(at.X, at.Y), value
+			track(value)
 			gesture.pickupPosition = gesture.touchOrigin
 			if row then
 				gesture.touchHold = row.TouchLongPress:Connect(
@@ -172,103 +267,6 @@ return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 			end)
 		end
 		if input then
-			ctx.runtime.connect(input, "InputBegan", activation.release)
-			ctx.runtime.connect(input, "InputChanged", function(value: InputObject)
-				if gesture.pendingInput and value.UserInputType == E.UserInputType.MouseMovement then
-					arbiter.move(gesture.pendingInput, V2.new(value.Position.X, value.Position.Y))
-				end
-				if gesture.touchOrigin and value == gesture.pendingInput then
-					local position = V2.new(value.Position.X, value.Position.Y)
-					local kind = arbiter.move(value, position)
-					if kind == "drag" and gesture.touchKey ~= nil then
-						local key = gesture.touchKey
-						disarm()
-						begin(key, position)
-						movePointer(position)
-						return
-					end
-					if kind == "scroll" or kind == "pan" or (position - gesture.touchOrigin).Magnitude > SLOP then
-						disarm()
-						shared.settle()
-					end
-					return
-				end
-				if
-					pluginGui ~= nil
-					and pressed ~= nil
-					and pressOrigin ~= nil
-					and gesture.captured == nil
-					and value.UserInputType == E.UserInputType.MouseMovement
-				then
-					local position = V2.new(value.Position.X, value.Position.Y)
-					if
-						(
-							if grid
-								then (position - pressOrigin).Magnitude
-								else math.abs(axis(position) - axis(pressOrigin))
-						) >= 6
-					then
-						local key = pressed
-						pressed, pressOrigin = nil, nil
-						begin(key, position)
-						movePointer(position)
-					end
-					return
-				end
-				if
-					gesture.captured
-					and (
-						value == gesture.captured
-						or (
-							gesture.captured.UserInputType == E.UserInputType.MouseButton1
-							and value.UserInputType == E.UserInputType.MouseMovement
-						)
-					)
-				then
-					if value.UserInputState == E.UserInputState.Cancel then
-						cancel()
-					else
-						local position = V2.new(value.Position.X, value.Position.Y)
-						if gesture.origin then
-							gesture.travel = math.max(gesture.travel, (position - gesture.origin).Magnitude)
-						end
-						movePointer(position)
-					end
-				end
-			end)
-			ctx.runtime.connect(input, "InputEnded", function(value: InputObject)
-				if gesture.gestureOwner then
-					arbiter.finish(value, gesture.gestureOwner, value.UserInputState == E.UserInputState.Cancel)
-				end
-				if value.UserInputType == E.UserInputType.MouseButton1 then
-					pressed, pressOrigin = nil, nil
-				end
-				if gesture.touchOrigin and value == gesture.pendingInput then
-					disarm()
-				end
-				if
-					moving:peek() == nil
-					and (value == gesture.pendingInput or value.UserInputType == E.UserInputType.MouseButton1)
-				then
-					shared.settle()
-				end
-				if
-					gesture.captured
-					and (
-						value == gesture.captured
-						or (
-							gesture.captured.UserInputType == E.UserInputType.MouseButton1
-							and value.UserInputType == E.UserInputType.MouseButton1
-						)
-					)
-				then
-					if value.UserInputState == E.UserInputState.Cancel then
-						cancel()
-					else
-						commit()
-					end
-				end
-			end)
 			ctx.runtime.connect(input, "WindowFocusReleased", cancel)
 			local touch, mouse, keyboard, gamepad =
 				ctx.observe.TouchEnabled(input),
@@ -301,5 +299,5 @@ return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 			end)
 		end
 	end
-	return { mouseDown = mouseDown, press = press, finish = finishMouse, listen = listen }
+	return { mouseDown = mouseDown, press = press, finish = finishMouse, listen = listen, track = track }
 end

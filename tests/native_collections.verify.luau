@@ -2282,21 +2282,19 @@ return function(verifyHarness: Verify.Harness)
 				engine.environment.poke(VerifyRoblox.assertInstance(handle), "AbsolutePosition", V2.new(290, 244))
 				engine.environment.poke(VerifyRoblox.assertInstance(handle), "AbsoluteSize", V2.new(44, 44))
 				local input = assert(ctx.config.userInputService)
-				nativeDrag.press(handle, {
+				local press = pointerInput.object(engine, {
 					UserInputType = E.UserInputType.MouseButton1,
 					UserInputState = E.UserInputState.Begin,
 					Position = V3.new(312, 266, 0),
 				})
+				nativeDrag.press(handle, press)
 				nativeDrag.move(input, {
 					UserInputType = E.UserInputType.MouseMovement,
 					Position = V3.new(312, 314, 0),
 				})
 				expect(row:GetAttribute("FacetDragging")):toBe(true)
-				nativeDrag.finish(input, {
-					UserInputType = E.UserInputType.MouseButton1,
-					UserInputState = E.UserInputState.End,
-					Position = V3.new(312, 314, 0),
-				})
+				press.Position = V3.new(312, 314, 0)
+				nativeDrag.finish(input, press)
 				expect(moved):toEqual({ { keys = { 2 }, slot = 2 } })
 				expect(row:GetAttribute("FacetDragging")):toBe(false)
 				stop()
@@ -2336,11 +2334,11 @@ return function(verifyHarness: Verify.Harness)
 				engine.environment.poke(VerifyRoblox.assertInstance(list), "AbsoluteWindowSize", V2.new(200, 120))
 				local row = list:FindFirstChild("1", true):FindFirstChild("Action", true)
 				local V3 = engine.types.Vector3
-				local press = {
+				local press = pointerInput.object(engine, {
 					UserInputType = E.UserInputType.MouseButton1,
 					UserInputState = E.UserInputState.End,
 					Position = V3.new(35, 0, 0),
-				}
+				})
 				row.MouseButton1Down:Fire(97, 20)
 				row.InputBegan:Fire(press)
 				press.Position = V3.new(35, 2, 0)
@@ -4300,7 +4298,8 @@ return function(verifyHarness: Verify.Harness)
 				)
 				local input: any = assert(ctx.config.userInputService)
 				local action = node:FindFirstChild("1", true):FindFirstChild("Action", true)
-				local swipe = { UserInputType = E.UserInputType.Touch, Position = V3.new(50, 10, 0) }
+				local swipe =
+					pointerInput.object(engine, { UserInputType = E.UserInputType.Touch, Position = V3.new(50, 10, 0) })
 				action.InputBegan:Fire(swipe)
 				swipe.Position = V3.new(50, 40, 0)
 				input.InputChanged:Fire(swipe)
@@ -4308,7 +4307,8 @@ return function(verifyHarness: Verify.Harness)
 					engine.heartbeat:Fire(1 / 60)
 				end
 				expect((node:FindFirstChild("DragImage", true))):toBeNil()
-				local hold = { UserInputType = E.UserInputType.Touch, Position = V3.new(50, 10, 0) }
+				local hold =
+					pointerInput.object(engine, { UserInputType = E.UserInputType.Touch, Position = V3.new(50, 10, 0) })
 				action.InputBegan:Fire(hold)
 				engine.heartbeat:Fire(0.2)
 				expect((node:FindFirstChild("DragImage", true))):toBeNil()
@@ -4353,10 +4353,13 @@ return function(verifyHarness: Verify.Harness)
 						"AbsoluteWindowSize",
 						engine.types.Vector2.new(200, 100)
 					)
-					nativeDrag.press(node:FindFirstChild("1", true):FindFirstChild("Action", true), {
-						UserInputType = E.UserInputType.MouseButton1,
-						Position = V3.new(50, 10, 0),
-					})
+					nativeDrag.press(
+						node:FindFirstChild("1", true):FindFirstChild("Action", true),
+						pointerInput.object(engine, {
+							UserInputType = E.UserInputType.MouseButton1,
+							Position = V3.new(50, 10, 0),
+						})
+					)
 					nativeDrag.move(ctx.config.userInputService, {
 						UserInputType = E.UserInputType.MouseMovement,
 						Position = V3.new(50, 98, 0),
@@ -4410,19 +4413,18 @@ return function(verifyHarness: Verify.Harness)
 					engine.types.Vector2.new(200, 200)
 				)
 				nativeDrag.measure(node, engine.environment)
-				nativeDrag.press(node:FindFirstChild("1", true):FindFirstChild("Action", true), {
+				local press = pointerInput.object(engine, {
 					UserInputType = E.UserInputType.MouseButton1,
 					Position = V3.new(50, 10, 0),
 				})
+				nativeDrag.press(node:FindFirstChild("1", true):FindFirstChild("Action", true), press)
 				nativeDrag.move(ctx.config.userInputService, {
 					UserInputType = E.UserInputType.MouseMovement,
 					Position = V3.new(50, 198, 0),
 				})
 				engine.heartbeat:Fire(1 / 60)
-				nativeDrag.finish(ctx.config.userInputService, {
-					UserInputType = E.UserInputType.MouseButton1,
-					Position = V3.new(50, 198, 0),
-				})
+				press.Position = V3.new(50, 198, 0)
+				nativeDrag.finish(ctx.config.userInputService, press)
 				expect(slots):toEqual({ 10 })
 				stop()
 				runtime:dispose()
@@ -4451,10 +4453,13 @@ return function(verifyHarness: Verify.Harness)
 					return UI.VirtualList(listSpec)
 				end, page)
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(200, 100))
-				nativeDrag.press(node:FindFirstChild("1", true):FindFirstChild("Action", true), {
-					UserInputType = E.UserInputType.MouseButton1,
-					Position = V3.new(50, 10, 0),
-				})
+				nativeDrag.press(
+					node:FindFirstChild("1", true):FindFirstChild("Action", true),
+					pointerInput.object(engine, {
+						UserInputType = E.UserInputType.MouseButton1,
+						Position = V3.new(50, 10, 0),
+					})
+				)
 				nativeDrag.move(ctx.config.userInputService, {
 					UserInputType = E.UserInputType.MouseMovement,
 					Position = V3.new(50, 98, 0),
@@ -4631,17 +4636,16 @@ return function(verifyHarness: Verify.Harness)
 				)
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(400, 400))
 				local input: any = assert(ctx.config.userInputService)
-				nativeDrag.press(node:FindFirstChild("1", true):FindFirstChild("Action", true), {
+				local press = pointerInput.object(engine, {
 					UserInputType = E.UserInputType.MouseButton1,
 					Position = V3.new(50, 20, 0),
 				})
+				nativeDrag.press(node:FindFirstChild("1", true):FindFirstChild("Action", true), press)
 
 				nativeDrag.move(input, { UserInputType = E.UserInputType.MouseMovement, Position = V3.new(50, 130, 0) })
 				expect(node:FindFirstChild("DragImage", true).Position.Y.Offset):toBe(65 - 10)
-				nativeDrag.finish(
-					input,
-					{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(50, 130, 0) }
-				)
+				press.Position = V3.new(50, 130, 0)
+				nativeDrag.finish(input, press)
 				expect(moved):toBe("1@2")
 				stop()
 				runtime:dispose()
@@ -4690,7 +4694,10 @@ return function(verifyHarness: Verify.Harness)
 						"AbsoluteSize",
 						if horizontal then V2.new(80, 100) else V2.new(100, 80)
 					)
-					local press = { UserInputType = E.UserInputType.MouseButton1, Position = V3.new(20, 20, 0) }
+					local press = pointerInput.object(
+						engine,
+						{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(20, 20, 0) }
+					)
 					nativeDrag.press(row:FindFirstChild("RowHit", true), press)
 					nativeDrag.move(ctx.config.userInputService, {
 						UserInputType = E.UserInputType.MouseMovement,
@@ -4768,7 +4775,10 @@ return function(verifyHarness: Verify.Harness)
 						"AbsoluteSize",
 						engine.types.Vector2.new(200, 20)
 					)
-					local press = { UserInputType = E.UserInputType.MouseButton1, Position = V3.new(50, 10, 0) }
+					local press = pointerInput.object(
+						engine,
+						{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(50, 10, 0) }
+					)
 					nativeDrag.press(row:FindFirstChild("Action", true), press)
 					nativeDrag.move(ctx.config.userInputService, {
 						UserInputType = E.UserInputType.MouseMovement,
@@ -5325,11 +5335,11 @@ return function(verifyHarness: Verify.Harness)
 				gui.SelectedObject = handle
 				local detector = handle:FindFirstChildWhichIsA("UIDragDetector")
 				expect(detector.Enabled):toBe(true)
-				local input = {
+				local input = pointerInput.object(engine, {
 					UserInputType = E.UserInputType.Touch,
 					UserInputState = E.UserInputState.Begin,
 					Position = V3.new(10, 40, 0),
-				}
+				})
 				detector.DragStart:Fire(V2.new(10, 40))
 				handle.InputBegan:Fire(input)
 				expect(body.ScrollingEnabled):toBe(false)
@@ -6388,7 +6398,7 @@ return function(verifyHarness: Verify.Harness)
 		it("keeps native reorder capture and keyboard drop alive across offscreen autoscroll", {
 			id = "native_collections::Compose native collections::keeps native reorder capture and keyboard drop alive across offscreen autoscroll",
 			run = function()
-				local engine, runtime, UI, target, gui, ctx = setup({ userInputService = {} })
+				local engine, runtime, UI, target, gui, ctx = setup({ userInputService = {}, pointer = true })
 				local requests: { { keys: { number }, slot: number } } = {}
 				local stop, node: any = runtime.mount(function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
@@ -6419,10 +6429,11 @@ return function(verifyHarness: Verify.Harness)
 				)
 				local handle = body:FindFirstChild("1", true):FindFirstChild("Move", true)
 				local detector = handle:FindFirstChildWhichIsA("UIDragDetector")
-				local input = {
+				local input = pointerInput.object(engine, {
 					UserInputType = engine.types.Enum.UserInputType.MouseButton1,
 					Position = engine.types.Vector3.new(10, 10, 0),
-				}
+				})
+				pointerInput.mouse(target, engine.types.Vector2.new(10, 10))
 				handle.InputBegan:Fire(input)
 				detector.DragStart:Fire(engine.types.Vector2.new(10, 10))
 				detector.DragContinue:Fire(engine.types.Vector2.new(10, 99))
@@ -6431,13 +6442,8 @@ return function(verifyHarness: Verify.Harness)
 				end
 				expect(body.CanvasPosition.Y > 200):toBe(true)
 				expect((body:FindFirstChild("1", true))):toBeNil()
-				local injectedInputChanged = assert(ctx.config.userInputService).InputChanged :: any
-				injectedInputChanged:Fire({
-					UserInputType = engine.types.Enum.UserInputType.MouseMovement,
-					Position = engine.types.Vector3.new(10, 80, 0),
-				})
-				local injectedInputEnded = assert(ctx.config.userInputService).InputEnded :: any
-				injectedInputEnded:Fire(input)
+				pointerInput.mouse(target, engine.types.Vector2.new(10, 80))
+				input.UserInputState = engine.types.Enum.UserInputState.End
 				expect(#requests):toBe(1)
 				expect(requests[1].keys):toEqual({ 1 })
 				expect(requests[1].slot > 10):toBe(true)
@@ -6470,12 +6476,12 @@ return function(verifyHarness: Verify.Harness)
 				handle = body:FindFirstChild("1", true):FindFirstChild("Move", true)
 				expect(gui.SelectedObject):toBe(handle)
 				detector = handle:FindFirstChildWhichIsA("UIDragDetector")
+				input.UserInputState = engine.types.Enum.UserInputState.Begin
 				handle.InputBegan:Fire(input)
 				detector.DragStart:Fire(engine.types.Vector2.new(10, 10))
 				engine.environment.poke(VerifyRoblox.assertInstance(ctx.config.userInputService), "MouseEnabled", false)
 				expect((node:FindFirstChild("DropLine", true))):toBeNil()
-				local injectedInputEnded = assert(ctx.config.userInputService).InputEnded :: any
-				injectedInputEnded:Fire(input)
+				input.UserInputState = engine.types.Enum.UserInputState.End
 				expect(#requests):toBe(2)
 				stop()
 				runtime:dispose()
@@ -6816,10 +6822,10 @@ return function(verifyHarness: Verify.Harness)
 					engine.types.Vector2.new(300, 40)
 				)
 				local detector = node:FindFirstChild("SwipeGrip", true):FindFirstChildWhichIsA("UIDragDetector")
-				local pointer = {
+				local pointer = pointerInput.object(engine, {
 					UserInputType = engine.types.Enum.UserInputType.Touch,
 					UserInputState = engine.types.Enum.UserInputState.Begin,
-				}
+				})
 				node.InputBegan:Fire(pointer)
 				detector.DragStart:Fire(engine.types.Vector2.new(280, 0))
 				detector.DragContinue:Fire(engine.types.Vector2.new(10, 0))
@@ -7360,7 +7366,10 @@ return function(verifyHarness: Verify.Harness)
 					detector.DragEnd:Fire()
 					return rowNode
 				end
-				local mouse = { UserInputType = E.UserInputType.MouseButton1, UserInputState = E.UserInputState.Begin }
+				local mouse = pointerInput.object(
+					engine,
+					{ UserInputType = E.UserInputType.MouseButton1, UserInputState = E.UserInputState.Begin }
+				)
 				local first = tap("1", mouse)
 				expect((selection:peek())):toEqual({ [1] = true })
 				expect(rating):toBe(0)
@@ -7411,7 +7420,10 @@ return function(verifyHarness: Verify.Harness)
 					V2.new(400, 40)
 				)
 				engine.heartbeat:Fire(1)
-				local press = { UserInputType = E.UserInputType.MouseButton1, Position = V3.new(100, 20, 0) }
+				local press = pointerInput.object(
+					engine,
+					{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(100, 20, 0) }
+				)
 				nativeDrag.press(grip, press)
 				local activation = require("../src/ui/activation")
 				activation.drag(grip, "start", V2.new(100, 20))
@@ -7486,7 +7498,10 @@ return function(verifyHarness: Verify.Harness)
 				engine.heartbeat:Fire(1)
 				expect(content.Parent:FindFirstChild("trailing").Visible):toBe(true)
 				expect(content.Position.X.Offset < 0):toBe(true)
-				local press = { UserInputType = E.UserInputType.MouseButton1, Position = V3.new(100, 20, 0) }
+				local press = pointerInput.object(
+					engine,
+					{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(100, 20, 0) }
+				)
 				local dismiss = content:FindFirstChild("DismissTray")
 				expect(dismiss.Visible):toBe(true)
 				nativeDrag.press(dismiss, press)
@@ -7554,11 +7569,11 @@ return function(verifyHarness: Verify.Harness)
 					return body:FindFirstChild("Items"):FindFirstChild(rowKey):FindFirstChild("SwipeGrip", true)
 				end
 				local function click(rowKey, y)
-					local press = {
+					local press = pointerInput.object(engine, {
 						UserInputType = E.UserInputType.MouseButton1,
 						UserInputState = E.UserInputState.Begin,
 						Position = V3.new(100, y, 0),
-					}
+					})
 					local g = grip(rowKey)
 					g.InputBegan:Fire(press)
 					local detector = g:FindFirstChildWhichIsA("UIDragDetector")
@@ -7569,11 +7584,11 @@ return function(verifyHarness: Verify.Harness)
 				end
 				click("3", 100)
 				expect((selection:peek())):toEqual({ [3] = true })
-				local press = {
+				local press = pointerInput.object(engine, {
 					UserInputType = E.UserInputType.MouseButton1,
 					UserInputState = E.UserInputState.Begin,
 					Position = V3.new(100, 100, 0),
-				}
+				})
 				local g = grip("3")
 				g.InputBegan:Fire(press)
 				local detector = g:FindFirstChildWhichIsA("UIDragDetector")
@@ -7935,10 +7950,11 @@ return function(verifyHarness: Verify.Harness)
 					expect((w.row(2):FindFirstChild("Move", true))):toBeNil()
 					expect(w.row(2):FindFirstChild("Cells", true).Position.X.Offset):toBe(0)
 					local hit = w.row(2):FindFirstChild("RowHit", true)
-					nativeDrag.press(hit, {
+					local press = pointerInput.object(w.engine, {
 						UserInputType = w.engine.types.Enum.UserInputType.MouseButton1,
-						Position = V2.new(10, 50),
+						Position = w.engine.types.Vector3.new(10, 50, 0),
 					})
+					nativeDrag.press(hit, press)
 					nativeDrag.move(w.service, {
 						UserInputType = w.engine.types.Enum.UserInputType.MouseMovement,
 						UserInputState = w.engine.types.Enum.UserInputState.Change,
@@ -7966,10 +7982,7 @@ return function(verifyHarness: Verify.Harness)
 						expect(copy:FindFirstChild("Action", true).Text):toBe("2")
 						expect((copy:FindFirstChild("Action", true):HasTag("facet-button"))):toBe(true)
 					end
-					nativeDrag.finish(w.service, {
-						UserInputType = w.engine.types.Enum.UserInputType.MouseButton1,
-						UserInputState = w.engine.types.Enum.UserInputState.End,
-					})
+					nativeDrag.finish(w.service, press)
 					expect(#w.reorders):toBe(1)
 					expect(w.reorders[1].keys):toEqual({ 2 })
 					w.stop()
@@ -8001,7 +8014,10 @@ return function(verifyHarness: Verify.Harness)
 				)
 				local V2, E = w.engine.types.Vector2, w.engine.types.Enum
 				local hit = w.row(2):FindFirstChild("RowHit", true)
-				local press = { UserInputType = E.UserInputType.MouseButton1, Position = V2.new(10, 50) }
+				local press = pointerInput.object(
+					w.engine,
+					{ UserInputType = E.UserInputType.MouseButton1, Position = w.engine.types.Vector3.new(10, 50, 0) }
+				)
 				nativeDrag.press(hit, press)
 				for _, y in { 150, 50 } do
 					nativeDrag.move(w.service, {
@@ -8222,11 +8238,11 @@ return function(verifyHarness: Verify.Harness)
 				local function drag(rowKey, from, to, pressFirst)
 					local handle = w.row(rowKey):FindFirstChild("Move", true)
 					local detector = handle:FindFirstChildWhichIsA("UIDragDetector")
-					local touch = {
+					local touch = pointerInput.object(w.engine, {
 						UserInputType = E.UserInputType.Touch,
 						UserInputState = E.UserInputState.Begin,
 						Position = V3.new(280, from, 0),
-					}
+					})
 					if pressFirst then
 						handle.InputBegan:Fire(touch)
 					end
@@ -8237,7 +8253,6 @@ return function(verifyHarness: Verify.Harness)
 					detector.DragContinue:Fire(V2.new(280, to))
 					detector.DragEnd:Fire()
 					touch.UserInputState = E.UserInputState.End
-					w.service.InputEnded:Fire(touch)
 				end
 				drag(1, 20, 100, true)
 				expect(#w.reorders):toBe(1)
@@ -8291,7 +8306,12 @@ return function(verifyHarness: Verify.Harness)
 				local w = editableWorld("Touch", { reorderable = true, editing = false }, true)
 				local E, V3 = w.engine.types.Enum, w.engine.types.Vector3
 				local hit = w.row(2):FindFirstChild("RowHit", true) or w.row(2)
-				hit.InputBegan:Fire({ UserInputType = E.UserInputType.Touch, Position = V3.new(50, 60, 0) })
+				hit.InputBegan:Fire(
+					pointerInput.object(
+						w.engine,
+						{ UserInputType = E.UserInputType.Touch, Position = V3.new(50, 60, 0) }
+					)
+				)
 				for _ = 1, 30 do
 					w.engine.heartbeat:Fire(1 / 60)
 				end
@@ -9734,7 +9754,10 @@ return function(verifyHarness: Verify.Harness)
 						return (if kind == "VirtualList" then UI.VirtualList else UI.VirtualGrid)(listSpec)
 					end, target)
 					local input: any = assert(ctx.config.userInputService)
-					local press = { UserInputType = E.UserInputType.MouseButton1, Position = V3.new(20, 20, 0) }
+					local press = pointerInput.object(
+						engine,
+						{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(20, 20, 0) }
+					)
 					local function tap(id: number, cancelled: boolean?)
 						press.UserInputState = E.UserInputState.Begin
 						input.InputBegan:Fire(press)
@@ -9828,7 +9851,10 @@ return function(verifyHarness: Verify.Harness)
 					local row = list:FindFirstChild("2", true):FindFirstChild("Action", true)
 					local detector = row:FindFirstChild("FacetCollectionDrag")
 					expect(detector.Enabled):toBe(true)
-					local press = { UserInputType = E.UserInputType.MouseButton1, Position = V3.new(20, 30, 0) }
+					local press = pointerInput.object(
+						engine,
+						{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(20, 30, 0) }
+					)
 					local function gesture(to: number?)
 						press.UserInputState = E.UserInputState.Begin
 						input.InputBegan:Fire(press)
@@ -9858,7 +9884,7 @@ return function(verifyHarness: Verify.Harness)
 		it("continues a mouse drag from a selected Move handle with the captured pointer", {
 			id = "native_collections::native collection detector taps::continues a mouse drag from a selected Move handle with the captured pointer",
 			run = function()
-				local engine, runtime, UI, target, gui, ctx = setup({ userInputService = {} })
+				local engine, runtime, UI, target, gui, ctx = setup({ userInputService = {}, pointer = true })
 				local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
 				local requests = {}
 				local stop, list: any = runtime.mount(function()
@@ -9882,14 +9908,15 @@ return function(verifyHarness: Verify.Harness)
 				local handle = list:FindFirstChild("2", true):FindFirstChild("Move", true)
 				local detector = handle:FindFirstChildWhichIsA("UIDragDetector")
 				local reorderable = handle.Parent
-				local press = { UserInputType = E.UserInputType.MouseButton1, Position = V3.new(10, 30, 0) }
+				local press = pointerInput.object(
+					engine,
+					{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(10, 30, 0) }
+				)
 				local function tap()
 					press.UserInputState = E.UserInputState.Begin
-					input.InputBegan:Fire(press)
 					detector.DragStart:Fire(V2.new(10, 30))
 					handle.InputBegan:Fire(press)
 					press.UserInputState = E.UserInputState.End
-					input.InputEnded:Fire(press)
 					detector.DragEnd:Fire()
 				end
 				tap()
@@ -9901,18 +9928,13 @@ return function(verifyHarness: Verify.Harness)
 				expect(detector.Enabled):toBe(true)
 				expect(#requests):toBe(0)
 				press.UserInputState = E.UserInputState.Begin
-				input.InputBegan:Fire(press)
+				pointerInput.mouse(target, V2.new(10, 30))
 				detector.DragStart:Fire(V2.new(10, 30))
 				handle.InputBegan:Fire(press)
-				input.InputChanged:Fire({
-					UserInputType = E.UserInputType.MouseMovement,
-					UserInputState = E.UserInputState.Change,
-					Position = V3.new(10, 75, 0),
-				})
+				pointerInput.mouse(target, V2.new(10, 75))
 				expect((reorderable:GetAttribute("FacetDragging"))):toBe(true)
 				expect(list:FindFirstChild("DragImage", true) ~= nil):toBe(true)
 				press.UserInputState = E.UserInputState.End
-				input.InputEnded:Fire(press)
 				detector.DragEnd:Fire()
 				expect(requests):toEqual({ { keys = { 2 }, slot = 3 } })
 				expect((reorderable:GetAttribute("FacetDragging"))):toBe(false)

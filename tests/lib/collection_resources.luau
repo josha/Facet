@@ -6,6 +6,7 @@ local Collections = require("../../src/ui/collection_types")
 local Props = require("../../src/ui/collection_props")
 local EngineTypes = require("../../src/ui/engine_types")
 local engineLib = require("./native_engine")
+local pointerInput = require("./pointer_input")
 local Compose = Facet.Compose
 
 local function setup()
@@ -173,12 +174,14 @@ return function(harness: Verify.Harness)
 		t:expect(signal.connections()):toBe(0)
 		t:expect(idle.connections()):toBe(0)
 		local hit = VerifyRoblox.assertInstance(assert(second:FindFirstChild("RowHit", true)))
-		local contact = { UserInputType = E.UserInputType.Touch, Position = V3.new(50, 60, 0) }
+		local contact =
+			pointerInput.object(engine, { UserInputType = E.UserInputType.Touch, Position = V3.new(50, 60, 0) })
 		engine.environment.fire(hit, "InputBegan", contact)
 		t:expect(signal.connections()):toBe(1)
 		t:expect(idle.connections()):toBe(0)
-		engine.environment.fire(VerifyRoblox.assertInstance(input), "InputEnded", contact)
+		contact.UserInputState = E.UserInputState.End
 		t:expect(signal.connections()):toBe(0)
+		contact.UserInputState = E.UserInputState.Begin
 		engine.environment.fire(hit, "InputBegan", contact)
 		t:expect(signal.connections()):toBe(1)
 		stop()
