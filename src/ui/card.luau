@@ -9,6 +9,7 @@ local ContentProps = require("./content_props")
 local ControlTypes = require("./control_types")
 local InputProps = require("./input_props")
 local reducedMotion = require("./motion").reduced
+local outsidePress = require("./outside_press")
 local feedbackPaint = require("./feedback_paint")
 local standardIcons = require("./icons")
 local themeSupport = require("./theme_support")
@@ -989,21 +990,23 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 				return use(entered) and not use(menuOpen)
 			end, leaveActions, { priority = 1500 })
 			if input then
-				runtime.connect(input, "InputBegan", function(event: InputObject)
-					if not entered:peek() or menuOpen:peek() then
-						return
-					end
-					if
-						event.UserInputType ~= E.UserInputType.MouseButton1
-						and event.UserInputType ~= E.UserInputType.Touch
-					then
-						return
-					end
-					local at, size, point = card.AbsolutePosition, card.AbsoluteSize, event.Position
-					if point.X < at.X or point.Y < at.Y or point.X > at.X + size.X or point.Y > at.Y + size.Y then
-						entered:set(false)
-					end
-				end)
+				Compose.cleanup(
+					outsidePress.observe(ctx, function(event: InputObject, _processed: boolean, phase: "Begin" | "End")
+						if phase ~= "Begin" or not entered:peek() or menuOpen:peek() then
+							return
+						end
+						if
+							event.UserInputType ~= E.UserInputType.MouseButton1
+							and event.UserInputType ~= E.UserInputType.Touch
+						then
+							return
+						end
+						local at, size, point = card.AbsolutePosition, card.AbsoluteSize, event.Position
+						if point.X < at.X or point.Y < at.Y or point.X > at.X + size.X or point.Y > at.Y + size.Y then
+							entered:set(false)
+						end
+					end)
+				)
 			end
 			Compose.cleanup(function()
 				if entered:peek() and gui and within(ctx.selection.get(), card) then
