@@ -206,22 +206,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 						return
 					end
 					local row = rowHit()
-					local service = ctx.config.userInputService
-					local modified = false
-					if service then
-						for _, code in
-							{
-								E.KeyCode.LeftControl,
-								E.KeyCode.RightControl,
-								E.KeyCode.LeftMeta,
-								E.KeyCode.RightMeta,
-								E.KeyCode.LeftShift,
-								E.KeyCode.RightShift,
-							}
-						do
-							modified = modified or service:IsKeyDown(code)
-						end
-					end
+					local modified = ctx.modifiers.of(input, "Control")
+						or ctx.modifiers.of(input, "Meta")
+						or ctx.modifiers.of(input, "Shift")
 					if
 						not modified
 						and enabled()

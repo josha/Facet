@@ -36,6 +36,7 @@ return function(verifyHarness: Verify.Harness)
 	local registerRowActions = require("../src/ui/collection_row_actions")
 	local registerTable = require("../src/ui/collection_table")
 	local engineLib = require("./lib/native_engine")
+	local inputActions = require("./lib/actions")
 	local function idleInput(engine: engineLib.Engine, input: VerifyRoblox.Instance)
 		for _, name in { "GetKeysPressed", "GetMouseButtonsPressed", "GetGamepadState", "GetNavigationGamepads" } do
 			engine.environment.fakeOn(VerifyRoblox.assertInstance(input), name, function()
@@ -322,14 +323,8 @@ return function(verifyHarness: Verify.Harness)
 		id = "native_collections::multiple selection keeps distinct equal table keys",
 		run = function(_own, t)
 			local createSelection = require("../src/ui/collection_selection")
-			local shift = false
-			local _, runtime, _, target, _, ctx = setup({
-				userInputService = {
-					IsKeyDown = function(_service: unknown, key: unknown): boolean
-						return shift and tostring(key) == "Enum.KeyCode.LeftShift"
-					end,
-				},
-			})
+			local engine, runtime, _, target, _, ctx = setup({ userInputService = {} })
+			target.Parent = engine.new("DataModel")
 			t:defer(function()
 				runtime:dispose()
 			end)
@@ -360,7 +355,8 @@ return function(verifyHarness: Verify.Harness)
 			expect(selected:peek()[keys[1]]):toBe(true)
 			expect(selected:peek()[keys[2]]):toBe(nil)
 			editing:set(false)
-			shift = true
+			assert(inputActions.find(target, "FacetModifiers", "LeftShift")):Fire(true)
+			expect(ctx.modifiers.down("Shift")):toBe(true)
 			assert(extend)(keys[1], keys[2])
 			expect(selected:peek()[keys[1]]):toBe(true)
 			expect(selected:peek()[keys[2]]):toBe(true)
@@ -5122,12 +5118,8 @@ return function(verifyHarness: Verify.Harness)
 		it("selects ranges across unmounted rows while honoring row capability policies", {
 			id = "native_collections::Compose native collections::selects ranges across unmounted rows while honoring row capability policies",
 			run = function()
-				local shifted = false
 				local engine, runtime, UI, target = setup({
 					userInputService = {
-						IsKeyDown = function()
-							return shifted
-						end,
 						GetFocusedTextBox = function()
 							return nil
 						end,
@@ -5164,9 +5156,17 @@ return function(verifyHarness: Verify.Harness)
 					body.AbsoluteWindowSize
 				)
 				body:FindFirstChild("2", true):FindFirstChild("RowHit", true).Activated:Fire()
-				shifted = true
+				local shifted: InputObject = engine.new("InputObject")
+				shifted.UserInputType = engine.types.Enum.UserInputType.MouseButton1
+				engine.environment.fakeOn(
+					VerifyRoblox.assertInstance(shifted),
+					"IsModifierKeyDown",
+					function(_: unknown, modifier: Enum.ModifierKey): boolean
+						return modifier.Name == "Shift"
+					end
+				)
 				body.CanvasPosition = engine.types.Vector2.new(0, 180)
-				body:FindFirstChild("10", true):FindFirstChild("RowHit", true).Activated:Fire()
+				body:FindFirstChild("10", true):FindFirstChild("RowHit", true).Activated:Fire(shifted)
 				for index = 2, 10 do
 					expect(selected:peek()[index] == true):toBe(index ~= 4 and index ~= 5)
 				end
@@ -10050,8 +10050,13 @@ return function(verifyHarness: Verify.Harness)
 					end
 					expect(actionButtons):toBe(1)
 					local hit = row:FindFirstChild("EditLabel", true)
-					local function click(inputType)
-						hit.Activated:Fire({ UserInputType = inputType })
+					local function click(inputType, modifier: string?)
+						hit.Activated:Fire({
+							UserInputType = inputType,
+							IsModifierKeyDown = function(_: unknown, held: Enum.ModifierKey): boolean
+								return held.Name == modifier
+							end,
+						})
 					end
 					click(E.UserInputType.MouseButton1)
 					expect((selected:peek())):toEqual({ child = true })
@@ -10061,22 +10066,8 @@ return function(verifyHarness: Verify.Harness)
 					click(E.UserInputType.MouseButton1)
 					expect((editing:peek())):toBe(true)
 					editing:set(false)
-					engine.environment.fakeOn(
-						VerifyRoblox.assertInstance(assert(ctx.config.userInputService)),
-						"IsKeyDown",
-						function(_, code)
-							return code == E.KeyCode.LeftControl
-						end
-					)
-					click(E.UserInputType.MouseButton1)
+					click(E.UserInputType.MouseButton1, "Ctrl")
 					expect((editing:peek())):toBe(false)
-					engine.environment.fakeOn(
-						VerifyRoblox.assertInstance(assert(ctx.config.userInputService)),
-						"IsKeyDown",
-						function()
-							return false
-						end
-					)
 					selected:set({ child = true })
 					gui.SelectedObject = row:FindFirstChild("RowHit", true)
 					local rename = target:FindFirstChild("RenameCell", true)

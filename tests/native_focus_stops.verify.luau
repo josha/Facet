@@ -437,10 +437,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = setup(function(UI: FacetControls, Host: RobloxHost)
 					return Host.Frame { UI.Stepper "Volume" { value = value, max = 20 } }
 				end)
-				local E = w.engine.types.Enum
-				w.input.GetGamepadState = function()
-					return { { KeyCode = E.KeyCode.Thumbstick1, Position = { Magnitude = 0.9 } } }
-				end
+				w.stick(0.9, 0)
 				w.gui.SelectedObject = w.find("Volume")
 				w.stick(0.9, 0)
 				w.stick(0.8, 0)
@@ -459,10 +456,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = setup(function(UI: FacetControls, Host: RobloxHost)
 					return Host.Frame { UI.Stepper "Volume" { value = value, max = 20 } }
 				end)
-				local E = w.engine.types.Enum
-				w.input.GetGamepadState = function()
-					return { { KeyCode = E.KeyCode.Thumbstick1, Position = { Magnitude = 0.98 } } }
-				end
+				w.stick(0.4, 0.9)
 				w.gui.SelectedObject = w.find("Volume")
 				for _, push in { { 0.4, 0.9 }, { 0.7, 0.6 }, { 0.95, 0.1 } } do
 					w.stick(push[1], push[2])

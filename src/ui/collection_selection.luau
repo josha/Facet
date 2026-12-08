@@ -12,7 +12,7 @@ return function<V, K>(
 	selection: ComposeTypes.Value<CollectionTypes.Selection<K>>,
 	defaultMode: "none" | "single" | "multiple"
 ): ((K, V, InputObject?) -> (), (K?, K) -> ())
-	local Compose, read, E = ctx.Compose, ctx.read, ctx.types.Enum
+	local Compose, read = ctx.Compose, ctx.read
 	local readRows = ctx.read<<{ V }>>
 	local anchor: K?
 	local mode = spec.selectionMode or defaultMode
@@ -59,26 +59,8 @@ return function<V, K>(
 		end
 	end)
 	local base: CollectionTypes.Selection<K> = {}
-	local shift = { E.KeyCode.LeftShift, E.KeyCode.RightShift }
-	local toggle = {
-		E.KeyCode.LeftControl,
-		E.KeyCode.RightControl,
-		E.KeyCode.LeftMeta,
-		E.KeyCode.RightMeta,
-		E.KeyCode.LeftSuper,
-		E.KeyCode.RightSuper,
-	}
-	local function held(keys: { Enum.KeyCode }): boolean
-		local input = ctx.config.userInputService
-		if input == nil then
-			return false
-		end
-		for _, keyCode in keys do
-			if input:IsKeyDown(keyCode) then
-				return true
-			end
-		end
-		return false
+	local function toggling(input: InputObject?): boolean
+		return ctx.modifiers.of(input, "Control") or ctx.modifiers.of(input, "Meta")
 	end
 	local function eligible(item: V): boolean
 		return policy.allows(spec.selectable, item) and not policy.disabled(spec.disabled, item)
@@ -109,7 +91,7 @@ return function<V, K>(
 		anchor = key
 		base = table.clone(selected)
 	end
-	local function choose(key: K, item: V, _input: InputObject?): ()
+	local function choose(key: K, item: V, input: InputObject?): ()
 		if mode == "none" or not eligible(item) then
 			return
 		end
@@ -118,11 +100,11 @@ return function<V, K>(
 			publish(selected)
 			return
 		end
-		if anchor ~= nil and held(shift) and range(anchor, key) then
+		if anchor ~= nil and ctx.modifiers.of(input, "Shift") and range(anchor, key) then
 			return
 		end
 		local selected: CollectionTypes.Selection<K> = {}
-		if held(toggle) or read(spec.editing) == true then
+		if toggling(input) or read(spec.editing) == true then
 			local current = selection:peek()
 			for other, on in current do
 				if on and not rawequal(other, key) then
@@ -139,7 +121,7 @@ return function<V, K>(
 		publish(selected)
 	end
 	local function extend(from: K?, to: K): ()
-		if mode ~= "multiple" or from == nil or rawequal(from, to) or not held(shift) then
+		if mode ~= "multiple" or from == nil or rawequal(from, to) or not ctx.modifiers.down("Shift") then
 			return
 		end
 		if anchor == nil or assert(controls.indexOfKey)(anchor :: K) == nil then

@@ -192,41 +192,9 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					end,
 				} :: Shared.Attributes
 			)
-			local holding = false
-			local function removalHeld(): boolean
-				local input = ctx.config.services.UserInputService
-				local probe = (input :: unknown) :: {
-					IsKeyDown: ((UserInputService, Enum.KeyCode) -> boolean)?,
-					GetConnectedGamepads: ((UserInputService) -> { Enum.UserInputType })?,
-					IsGamepadButtonDown: ((UserInputService, Enum.UserInputType, Enum.KeyCode) -> boolean)?,
-				}?
-				if input == nil or probe == nil or probe.IsKeyDown == nil then
-					return false
-				end
-				if input:IsKeyDown(E.KeyCode.Delete) or input:IsKeyDown(E.KeyCode.Backspace) then
-					return true
-				end
-				if probe.GetConnectedGamepads == nil or probe.IsGamepadButtonDown == nil then
-					return false
-				end
-				for _, pad in input:GetConnectedGamepads() do
-					if input:IsGamepadButtonDown(pad, E.KeyCode.ButtonX) then
-						return true
-					end
-				end
-				return false
-			end
 			local focused: ComposeTypes.ReadOnlyValue<GuiObject?> = if gui
 				then ctx.selection.observe()
 				else Compose.cell(nil :: GuiObject?)
-			local wasFocused = false
-			Compose.watch(function(use: ComposeTypes.Use)
-				local now = use(focused) == (node :: Instance)
-				if now and not wasFocused then
-					holding = removalHeld()
-				end
-				wasFocused = now
-			end)
 			ctx.action(
 				node,
 				"RemoveChip",
@@ -234,18 +202,8 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				function(use: ComposeTypes.Use)
 					return use(focused) == (node :: Instance) and editing(use) and enabled(spec, use)
 				end,
-				function()
-					if holding then
-						return
-					end
-					remove()
-				end,
-				{
-					priority = 100,
-					onReleased = function()
-						holding = false
-					end,
-				}
+				remove,
+				{ priority = 100 }
 			)
 		end
 		Compose.cleanup(restore)

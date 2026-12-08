@@ -34,13 +34,19 @@ return function(verifyHarness: Verify.Harness)
 		input.GetLastInputType = function()
 			return E.UserInputType.MouseMovement
 		end
-		local held: { [any]: boolean } = {}
-		engine.environment.fakeOn(input, "IsKeyDown", function(_: unknown, key: Enum.KeyCode)
-			return held[key.Name] == true
-		end)
-		engine.environment.fakeOn(input, "IsGamepadButtonDown", function(_: unknown, _pad: unknown, key: Enum.KeyCode)
-			return held[key.Name] == true
-		end)
+		local function hold(name: string, down: boolean)
+			local event = {
+				KeyCode = assert(E.KeyCode:FromName(name)),
+				UserInputType = if string.find(name, "^DPad")
+					then E.UserInputType.Gamepad1
+					else E.UserInputType.Keyboard,
+			}
+			if down then
+				input.InputBegan:Fire(event, false)
+			else
+				input.InputEnded:Fire(event, false)
+			end
+		end
 		local UI = Facet.controls(runtime, {
 			types = engine.types,
 			services = { GuiService = gui, UserInputService = input },
@@ -51,7 +57,7 @@ return function(verifyHarness: Verify.Harness)
 			runtime = runtime,
 			gui = gui,
 			input = input,
-			held = held,
+			hold = hold,
 			E = E,
 			changes = {},
 			commits = {},
@@ -216,12 +222,12 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for _, key in { "Up", "DPadUp" } do
 					local w = world({ axis = "y" :: "y", step = 10 })
-					w.held[key] = true
+					w.hold(key, true)
 					w.gui.SelectedObject = w.node
 					local increase = action(w, "IncreaseArrow")
 					increase.Pressed:Fire()
 					expect(`{key} landed {w.value:peek()}`):toBe(`{key} landed 50`)
-					w.held[key] = nil
+					w.hold(key, false)
 					increase.Released:Fire()
 					increase.Pressed:Fire()
 					increase.Released:Fire()

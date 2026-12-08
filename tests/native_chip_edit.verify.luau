@@ -27,21 +27,7 @@ return function(verifyHarness: Verify.Harness)
 		local engine: any = engineLib.new()
 		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
 		local gui = engine.new("GuiService")
-		local held: { [string]: boolean } = {}
 		local input = engine.new("UserInputService")
-		engine.environment.fakeOn(input, "IsKeyDown", function(_: unknown, key: Enum.KeyCode)
-			return key.Name ~= "ButtonX" and held[key.Name] == true
-		end)
-		engine.environment.fakeOn(input, "GetConnectedGamepads", function()
-			return { engine.types.Enum.UserInputType.Gamepad1 }
-		end)
-		engine.environment.fakeOn(
-			input,
-			"IsGamepadButtonDown",
-			function(_: unknown, pad: Enum.UserInputType, key: Enum.KeyCode)
-				return pad == engine.types.Enum.UserInputType.Gamepad1 and held[key.Name] == true
-			end
-		)
 		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 			return nil
 		end)
@@ -55,7 +41,7 @@ return function(verifyHarness: Verify.Harness)
 		local stop = runtime.mount(function()
 			return build(UI, Facet.host(runtime))
 		end, screen)
-		return { engine = engine, gui = gui, held = held, screen = screen, stop = stop, E = engine.types.Enum }
+		return { engine = engine, gui = gui, screen = screen, stop = stop, E = engine.types.Enum }
 	end
 
 	local function action(w: any, name: string): any
@@ -181,15 +167,15 @@ return function(verifyHarness: Verify.Harness)
 								}),
 							}
 						end)
+						w.screen.Parent = w.engine.new("DataModel")
 						w.gui.SelectedObject = find(w.screen, all[n])
-						w.held[key] = true
 						local remove = action(w, "RemoveChip")
-						remove.Pressed:Fire()
+						remove:Fire(true)
 						local landed = w.gui.SelectedObject
 						local again = action(w, "RemoveChip")
-						again.Pressed:Fire()
-						w.held[key] = nil
-						again.Released:Fire()
+						expect(again ~= remove):toBe(true)
+						expect((again:GetState())):toBe(false)
+						again:Fire(false)
 						expect(`{key} last of {n}: {#items:peek()} left, focus {landed and landed.Name}`):toBe(
 							`{key} last of {n}: {n - 1} left, focus {all[n - 1]}`
 						)
