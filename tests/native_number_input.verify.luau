@@ -30,7 +30,7 @@ return function(verifyHarness: Verify.Harness)
 	end
 
 	local function foundationEnded(): number
-		local engine: any = engineLib.new()
+		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
 		local gui, input = engine.new("GuiService"), engine.new("UserInputService")
 		engine.environment.poke(input, "PreferredInput", engine.types.Enum.PreferredInput.KeyboardAndMouse)

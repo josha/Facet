@@ -244,7 +244,7 @@ return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 			movePointer(position)
 		end
 	end
-	function finishMouse(value: InputObject)
+	finishMouse = function(value: InputObject)
 		if value.UserInputType ~= E.UserInputType.MouseButton1 then
 			return
 		end
