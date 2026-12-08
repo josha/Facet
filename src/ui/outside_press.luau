@@ -60,7 +60,7 @@ local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch
 			or kind == E.UserInputType.MouseButton2
 			or kind == E.UserInputType.MouseButton3
 	end
-	local function dispatch(event: InputObject, processed: boolean, phase: Phase, failures: { string })
+	local function dispatch(event: InputObject, processed: boolean, phase: Phase, failures: { string }?): { string }?
 		local kind = event.UserInputType
 		local mouse = button(kind)
 		if mouse then
@@ -68,8 +68,9 @@ local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch
 			watch.held:set(next(watch.buttons) ~= nil)
 		end
 		if mouse or kind == E.UserInputType.Touch then
-			listenerCalls.each(watch.observers, failures, event, processed, phase)
+			return listenerCalls.each(watch.observers, failures, event, processed, phase)
 		end
+		return failures
 	end
 	table.clear(watch.buttons)
 	if input.GetMouseButtonsPressed then
@@ -83,27 +84,21 @@ local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch
 	table.insert(
 		watch.connections,
 		input.InputBegan:Connect(function(event: InputObject, processed: boolean)
-			local failures: { string } = {}
-			listenerCalls.each(watch.starts, failures, event)
-			dispatch(event, processed == true, "Begin", failures)
-			listenerCalls.report(failures)
+			local failures = listenerCalls.each(watch.starts, nil, event)
+			listenerCalls.report(dispatch(event, processed == true, "Begin", failures))
 		end)
 	)
 	table.insert(
 		watch.connections,
 		input.InputEnded:Connect(function(event: InputObject, processed: boolean)
-			local failures: { string } = {}
-			dispatch(event, processed == true, "End", failures)
-			listenerCalls.report(failures)
+			listenerCalls.report(dispatch(event, processed == true, "End", nil))
 		end)
 	)
 	table.insert(
 		watch.connections,
 		input.InputChanged:Connect(function(event: InputObject, processed: boolean)
 			if event.UserInputType == E.UserInputType.MouseWheel then
-				local failures: { string } = {}
-				listenerCalls.each(watch.wheels, failures, event, processed == true)
-				listenerCalls.report(failures)
+				listenerCalls.report(listenerCalls.each(watch.wheels, nil, event, processed == true))
 			end
 		end)
 	)
