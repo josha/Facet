@@ -46,6 +46,13 @@ return function(verifyHarness: Verify.Harness)
 		engine.environment.fakeOn(input, "IsKeyDown", function(_: unknown, code: Enum.KeyCode): boolean
 			return keys[code.Name] == true
 		end)
+		engine.environment.fakeOn(
+			input,
+			"IsGamepadButtonDown",
+			function(_: unknown, _pad: Enum.UserInputType, code: Enum.KeyCode): boolean
+				return keys[code.Name] == true
+			end
+		)
 		local ctx = context(Compose, runtime, {
 			types = engine.types,
 			guiService = gui,
@@ -205,12 +212,14 @@ return function(verifyHarness: Verify.Harness)
 			id = "input_routes_keys::ctx.action without stale or route reconciliation::Escape pressed while ButtonB holds the same action presses once",
 			run = function()
 				local w = world({ "Escape", "ButtonB" })
+				keys.ButtonB = true
 				w.action:Fire(true)
 				expect(w.log.presses):toBe(1)
 				local escape = key(w, "Escape")
 				signal(w, "InputBegan", escape)
 				expect(w.log.presses):toBe(1)
 				signal(w, "InputEnded", escape)
+				keys.ButtonB = nil
 				w.action:Fire(false)
 				signal(w, "InputBegan", escape)
 				expect(w.log.presses):toBe(2)
@@ -228,10 +237,12 @@ return function(verifyHarness: Verify.Harness)
 					signal(w, "InputBegan", key(w, "Escape"))
 					expect(w.log.presses):toBe(1)
 					keys.Escape = nil
+					keys.ButtonB = true
 					w.action:Fire(true)
 					expect(w.log.presses):toBe(2)
 					signal(w, "InputBegan", key(w, "Escape"))
 					expect(w.log.presses):toBe(2)
+					keys.ButtonB = nil
 					w.action:Fire(false)
 					w.dispose()
 				end,

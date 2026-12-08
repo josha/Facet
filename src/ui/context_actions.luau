@@ -344,12 +344,14 @@ return function(ctx: Shared.Context, config: Shared.Config)
 		local keyInput = config.userInputService
 		local reservedBound: { [string]: boolean } = {}
 		local boundCodes: { Enum.KeyCode } = {}
+		local routedCodes: { Enum.KeyCode } = {}
 		for _, binding in keyCodes do
 			local code = bindingKey(binding)
 			if code then
 				table.insert(boundCodes, code)
 				if reservedKeys.KEYS[code.Name] then
 					reservedBound[code.Name] = true
+					table.insert(routedCodes, code)
 				end
 			end
 		end
@@ -365,7 +367,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 				local owner = route
 				if owner then
 					if owner.by == "input" then
-						if selectionKeys.anyHeld(ctx, boundCodes) then
+						if selectionKeys.anyHeld(ctx, routedCodes) then
 							return
 						end
 					end
@@ -492,6 +494,9 @@ return function(ctx: Shared.Context, config: Shared.Config)
 						)
 					then
 						steering[code.Name] = direction
+						if not steeringCodes[code.Name] then
+							table.insert(routedCodes, code)
+						end
 						steeringCodes[code.Name] = true
 						if code == Enum.KeyCode:FromName(letter) then
 							letters[letter] = direction
