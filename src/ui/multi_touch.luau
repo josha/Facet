@@ -66,9 +66,7 @@ local function connect(
 		if event.UserInputType ~= touch then
 			return
 		end
-		local failures: { string } = {}
-		listenerCalls.each(watch.contacts, failures, event, processed == true, phase)
-		listenerCalls.report(failures)
+		listenerCalls.report(listenerCalls.each(watch.contacts, nil, event, processed == true, phase))
 	end
 	local function lift(event: InputObject)
 		watch.fingers[event] = nil
@@ -104,9 +102,7 @@ local function connect(
 	elseif name == "longPress" then
 		return {
 			input.TouchLongPress:Connect(function(points: { Vector2 }, state: Enum.UserInputState, processed: boolean)
-				local failures: { string } = {}
-				listenerCalls.each(watch.longPresses, failures, points, state, processed == true)
-				listenerCalls.report(failures)
+				listenerCalls.report(listenerCalls.each(watch.longPresses, nil, points, state, processed == true))
 			end),
 		}
 	elseif name == "pan" then
@@ -119,9 +115,9 @@ local function connect(
 					state: Enum.UserInputState,
 					processed: boolean
 				)
-					local failures: { string } = {}
-					listenerCalls.each(watch.pans, failures, points, translation, velocity, state, processed)
-					listenerCalls.report(failures)
+					listenerCalls.report(
+						listenerCalls.each(watch.pans, nil, points, translation, velocity, state, processed)
+					)
 				end
 			),
 		}
@@ -135,9 +131,7 @@ local function connect(
 				state: Enum.UserInputState,
 				processed: boolean
 			)
-				local failures: { string } = {}
-				listenerCalls.each(watch.pinches, failures, points, scale, velocity, state, processed)
-				listenerCalls.report(failures)
+				listenerCalls.report(listenerCalls.each(watch.pinches, nil, points, scale, velocity, state, processed))
 			end
 		),
 	}

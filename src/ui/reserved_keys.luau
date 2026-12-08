@@ -35,10 +35,10 @@ local function dispatch(input: UserInputService, dispatcher: Dispatcher, event: 
 			if ended.KeyCode == code then
 				connection:Disconnect()
 				dispatcher.ending[name] = nil
-				local failures: { string } = {}
+				local failures: { string }? = nil
 				for _, handler in table.clone(dispatcher.handlers) do
 					if handler.keys[name] then
-						listenerCalls.call(failures, handler.release)
+						failures = listenerCalls.call(failures, handler.release)
 					end
 				end
 				listenerCalls.report(failures)
@@ -69,13 +69,13 @@ local function dispatch(input: UserInputService, dispatcher: Dispatcher, event: 
 		end
 		return dispatcher.order[a] > dispatcher.order[b]
 	end)
-	local failures: { string } = {}
+	local failures: { string }? = nil
 	for _, handler in ordered do
 		local gui = handler.gui
 		local menuOpen = name == "Escape" and gui ~= nil and gui.MenuIsOpen == true
 		local typing = box ~= nil and not (handler.editing ~= nil and handler.editing(box))
 		if handler.keys[name] and not menuOpen and not typing and handler.enabled() then
-			listenerCalls.call(failures, handler.press, event)
+			failures = listenerCalls.call(failures, handler.press, event)
 			if handler.sink then
 				break
 			end
