@@ -170,15 +170,15 @@ return function(verifyHarness: Verify.Harness)
 				expect(modifiers.of(control, "Control")):toBe(true)
 				expect(modifiers.of(control, "Shift")):toBe(false)
 				expect(modifiers.of(nil, "Shift")):toBe(true)
-				local pairs: { { key: string, modifier: Shared.Modifier } } = {
+				local cases: { { key: string, modifier: Shared.Modifier } } = {
 					{ key = "Shift", modifier = "Shift" },
 					{ key = "Ctrl", modifier = "Control" },
 					{ key = "Alt", modifier = "Alt" },
 					{ key = "Meta", modifier = "Meta" },
 				}
-				for _, pair in pairs do
+				for _, pair in cases do
 					local event = modified(w, w.E.KeyCode.Return, pair.key)
-					for _, other in pairs do
+					for _, other in cases do
 						expect(`{pair.key} {other.modifier} {modifiers.of(event, other.modifier)}`):toBe(
 							`{pair.key} {other.modifier} {other == pair}`
 						)
