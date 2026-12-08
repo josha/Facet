@@ -110,6 +110,16 @@ root, so movement over the CoreGui top bar no longer halts it; a ZoomView holds 
 the mouse first moves, not from mount; and in a plugin host a ZoomView now
 pans and zooms with the wheel over it.
 
+Card, ComboBox, Popover and Callout take "press outside" from the shared
+`outside_press` fallback, and touch clearance tracks fingers per scope through
+`multi_touch.track`, which replaces `multi_touch.free`.  Unchanged: the phases,
+the input types, the processed rule (only the callout ignores processed
+presses), the popover's 24 px touch margin applied at release, what counts as
+inside, when listeners are subscribed, and the clearance timing.  Differences:
+order among outside-press listeners on one press is now their subscription
+order; the callout stays on the fallback rather than an input action, because
+the engine's processed flag is the rule an input action cannot reproduce.
+
 An empty region no longer keeps its corner from the full row.  When the top
 zone stacks under its corners, a corner zone gets the row's width only once its
 regions are at their last form; a region whose content measured zero counted as
