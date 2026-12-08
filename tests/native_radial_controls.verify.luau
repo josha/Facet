@@ -1417,11 +1417,13 @@ return function(verifyHarness: Verify.Harness)
 		it("NRAD-10 reduced motion closes immediately and releases listeners", {
 			id = "native_radial_controls::native radial interaction policies::NRAD-10 reduced motion closes immediately and releases listeners",
 			run = function()
-				local world = setup({ items = compass(function() end) })
-				expect(engines.connections(world.input.InputEnded) > 0):toBe(true)
+				local world = setup({ items = compass(function() end), isPresented = Compose.cell(false) })
+				local closed = engines.connections(world.input.InputEnded)
+				world.opened:set(true)
+				expect(engines.connections(world.input.InputEnded) > closed):toBe(true)
 				world.opened:set(false)
 				expect((world.find("RadialPanel"))):toBe(nil)
-				expect((engines.connections(world.input.InputEnded))):toBe(0)
+				expect((engines.connections(world.input.InputEnded))):toBe(closed)
 				world.stop()
 			end,
 		})
