@@ -9,6 +9,7 @@ local neighbors = require("./composition_neighbors")
 local Overlay = require("./overlay_types")
 local NavigationProps = require("./navigation_props")
 local surfaceParts = require("./nav_surface_parts")
+local outsidePress = require("./outside_press")
 
 return function(
 	ctx: Types.Context,
@@ -466,27 +467,33 @@ return function(
 					else nil
 				local input = surfaces.service("UserInputService")
 				if input then
-					runtime.connect(input, "InputBegan", function(event: InputObject, processed: boolean)
-						if
-							processed
-							or (
-								event.UserInputType ~= E.UserInputType.MouseButton1
-								and event.UserInputType ~= E.UserInputType.Touch
-							)
-						then
-							return
-						end
-						local function hit(node: GuiObject): boolean
-							local point, at, bounds = event.Position, node.AbsolutePosition, node.AbsoluteSize
-							return point.X >= at.X
-								and point.X <= at.X + bounds.X
-								and point.Y >= at.Y
-								and point.Y <= at.Y + bounds.Y
-						end
-						if not hit(panel) and not hit(spec.anchor) then
-							retire("tapAway")
-						end
-					end)
+					Compose.cleanup(
+						outsidePress.observe(
+							ctx,
+							function(event: InputObject, processed: boolean, phase: "Begin" | "End")
+								if
+									phase ~= "Begin"
+									or processed
+									or (
+										event.UserInputType ~= E.UserInputType.MouseButton1
+										and event.UserInputType ~= E.UserInputType.Touch
+									)
+								then
+									return
+								end
+								local function hit(node: GuiObject): boolean
+									local point, at, bounds = event.Position, node.AbsolutePosition, node.AbsoluteSize
+									return point.X >= at.X
+										and point.X <= at.X + bounds.X
+										and point.Y >= at.Y
+										and point.Y <= at.Y + bounds.Y
+								end
+								if not hit(panel) and not hit(spec.anchor) then
+									retire("tapAway")
+								end
+							end
+						)
+					)
 				end
 				local gui = ctx.config.guiService
 				plate = panel
