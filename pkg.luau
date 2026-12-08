@@ -16,7 +16,7 @@ return {
 			compose = {
 				sourceKind = "github",
 				source = "https://github.com/voidmeld/compose",
-				rev = "a45a71b7ad5e661d873b8237c52ba2781898196e",
+				rev = "66807339127e6f08e53e91abbd6c61c1e7b8943e",
 			},
 			verify = {
 				sourceKind = "github",

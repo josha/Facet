@@ -121,7 +121,7 @@ local function easingStyle(name: string): (string, string)
 	return EASING_STYLES[rest] or "Quad", direction
 end
 
-type Sized = { rules: { NativeRule }, sizes: { [string]: number } }
+type Sized = { rules: { NativeRule }, sizes: { [string]: number }, tokens: { [string]: Color3? } }
 local function textSizeToken(size: number): string
 	return "FacetTextSize_" .. string.gsub(tostring(size), "%.", "_")
 end
@@ -135,22 +135,83 @@ local function sized(rules: { NativeRule }): Sized
 			definition.properties.TextSize = "$" .. token
 		end
 	end
-	return { rules = rules, sizes = sizes }
+	return { rules = rules, sizes = sizes, tokens = (rules[1] and rules[1].tokens) or {} }
+end
+type PaintState = "normal" | "press" | "hover" | "pop" | "instant"
+local TOKENS: { [PaintState]: string } = {
+	normal = "FacetMotionNormal",
+	press = "FacetMotionPress",
+	hover = "FacetMotionHover",
+	pop = "FacetMotionRegionPop",
+	instant = "FacetMotionInstant",
+}
+local TEXT_RANKS: { [unknown]: number } = { Medium = 0, Large = 1, Larger = 2, Largest = 3 }
+local stateCache: { [string]: PaintState } = {}
+local function stateOf(selector: string): PaintState
+	local cached = stateCache[selector]
+	if cached then
+		return cached
+	end
+	local state: PaintState = if string.find(selector, ".facet-region-pop#Rest", 1, true)
+		then "instant"
+		elseif string.find(selector, ".facet-region-pop", 1, true) then "pop"
+		elseif string.find(selector, ":Press", 1, true) then "press"
+		elseif string.find(selector, ":Hover", 1, true) then "hover"
+		else "normal"
+	stateCache[selector] = state
+	return state
+end
+local alternativesCache: { [string]: { { string } } } = {}
+local function classesIn(selector: string): { { string } }
+	local cached = alternativesCache[selector]
+	if cached then
+		return cached
+	end
+	local alternatives: { { string } } = {}
+	for _, part in string.split(selector, ",") do
+		local classes: { string } = {}
+		for class in string.gmatch(part, "%.([%w_%-]+)") do
+			table.insert(classes, class)
+		end
+		table.insert(alternatives, classes)
+	end
+	alternativesCache[selector] = alternatives
+	return alternatives
 end
 type ByTiming = { [string]: { [string]: string } }
-local transitionTables = (setmetatable({}, { __mode = "k" }) :: unknown) :: { [ThemeTypes.RuleProperties]: ByTiming }
+local emptyTransitions: { [string]: string } = {}
+local EMPTY_TRANSITIONS: { [string]: string } = table.freeze(emptyTransitions)
+local transitionTables: { [ThemeTypes.RuleProperties]: ByTiming } = {}
+support.weakKeys(transitionTables)
 type Known = { [ThemeTypes.RuleProperties]: boolean }
-local comparisons = (setmetatable({}, { __mode = "k" }) :: unknown) :: { [ThemeTypes.RuleProperties]: Known }
-local compiledFor: { [Engine.RobloxTypes]: { [ThemeTypes.ReadOnlyThemePackage]: { [string]: Sized } } } = setmetatable(
-	{},
-	{ __mode = "k" }
-)
+local comparisons: { [ThemeTypes.RuleProperties]: Known } = {}
+support.weakKeys(comparisons)
+local compiledFor: { [Engine.RobloxTypes]: { [ThemeTypes.ReadOnlyThemePackage]: { [string]: Sized } } } = {}
+support.weakKeys(compiledFor)
 type TimingMemo = { [boolean]: { [string]: TweenInfo } }
 type MotionCache = { defaults: { [string]: TweenInfo }, packages: { [ThemeTypes.ReadOnlyThemePackage]: TimingMemo } }
-local timingsFor: { [Engine.RobloxTypes]: MotionCache } = setmetatable({}, { __mode = "k" })
+local timingsFor: { [Engine.RobloxTypes]: MotionCache } = {}
+support.weakKeys(timingsFor)
 local CONTENT_CACHE_LIMIT = 16
 type ContentCache = { entries: { [string]: Sized }, count: number }
-local compiledByContent: { [Engine.RobloxTypes]: ContentCache } = setmetatable({}, { __mode = "k" })
+local compiledByContent: { [Engine.RobloxTypes]: ContentCache } = {}
+support.weakKeys(compiledByContent)
+type LastBuilt = {
+	package: ThemeTypes.ReadOnlyThemePackage,
+	palette: string?,
+	compiled: Sized,
+}
+local lastBuiltFor: { [Engine.RobloxTypes]: LastBuilt } = {}
+support.weakKeys(lastBuiltFor)
+
+type PaletteUpdater = (
+	ThemeTypes.ReadOnlyThemePackage,
+	string?,
+	Engine.RobloxTypes,
+	ThemeTypes.ReadOnlyThemePackage,
+	string?,
+	{ [string]: Color3? }
+) -> { [string]: Color3? }?
 
 return function(
 	neutral: ThemeTypes.ReadOnlyThemePackage,
@@ -159,7 +220,8 @@ return function(
 	Compose: typeof(ComposeTypes),
 	runtime: ComposeTypes.Runtime,
 	packageOrReadable: Engine.Input<ThemeTypes.ReadOnlyThemePackage>?,
-	options: ThemeTypes.ThemeOptions?
+	options: ThemeTypes.ThemeOptions?,
+	paletteOnlyTokens: PaletteUpdater?
 ): StyleSheet
 	local settings: ThemeTypes.ThemeOptions = options or {}
 	local types = typesFor(settings)
@@ -198,7 +260,7 @@ return function(
 	end
 	local function textRank(value: unknown): number
 		local name = if typeof(value) == "EnumItem" then value.Name else value
-		return ({ Medium = 0, Large = 1, Larger = 2, Largest = 3 } :: { [unknown]: number })[name] or 0
+		return TEXT_RANKS[name] or 0
 	end
 	local preferredTransparency = settings.preferredTransparency
 	if preferredTransparency == nil then
@@ -317,7 +379,6 @@ return function(
 		timingsFor[types] = motionCache
 	end
 	local defaultTimings = motionCache.defaults
-	type PaintState = "normal" | "press" | "hover" | "pop" | "instant"
 	local function timingFor(
 		package: ThemeTypes.ReadOnlyThemePackage,
 		role: PaintState,
@@ -358,14 +419,6 @@ return function(
 		defaultTimings[key] = timing
 		return timing
 	end
-	local function stateOf(selector: string): PaintState
-		return if string.find(selector, ".facet-region-pop#Rest", 1, true)
-			then "instant"
-			elseif string.find(selector, ".facet-region-pop", 1, true) then "pop"
-			elseif string.find(selector, ":Press", 1, true) then "press"
-			elseif string.find(selector, ":Hover", 1, true) then "hover"
-			else "normal"
-	end
 	local tagService: CollectionService? = settings.collectionService
 	if tagService == nil then
 		local game = dataModel()
@@ -374,23 +427,6 @@ return function(
 	local present: { [string]: boolean } = {}
 	local awaited: { [string]: RBXScriptConnection } = {}
 	local arrivals = Compose.cell(0)
-	local alternativesOf: { [string]: { { string } } } = {}
-	local function classesIn(selector: string): { { string } }
-		local cached = alternativesOf[selector]
-		if cached then
-			return cached
-		end
-		local alternatives: { { string } } = {}
-		for _, part in string.split(selector, ",") do
-			local classes: { string } = {}
-			for class in string.gmatch(part, "%.([%w_%-]+)") do
-				table.insert(classes, class)
-			end
-			table.insert(alternatives, classes)
-		end
-		alternativesOf[selector] = alternatives
-		return alternatives
-	end
 	local function inUse(service: CollectionService, class: string): boolean
 		if present[class] then
 			return true
@@ -437,8 +473,30 @@ return function(
 		table.clear(awaited)
 	end)
 	local definitions: { [string]: NativeRule } = {}
+	local function tryPaletteFastPath(package: ThemeTypes.ReadOnlyThemePackage, palette: string?): Sized?
+		if paletteOnlyTokens == nil then
+			return nil
+		end
+		local last = lastBuiltFor[types]
+		if last == nil then
+			return nil
+		end
+		local updated = paletteOnlyTokens(package, palette, types, last.package, last.palette, last.compiled.tokens)
+		if updated == nil then
+			return nil
+		end
+		local cachedTimings = motionCache.packages[last.package]
+		if cachedTimings ~= nil and motionCache.packages[package] == nil and support.sealed(package) then
+			motionCache.packages[package] = cachedTimings
+		end
+		return { rules = last.compiled.rules, sizes = last.compiled.sizes, tokens = updated }
+	end
 	local function compiledRules(package: ThemeTypes.ReadOnlyThemePackage, palette: string?): Sized
 		if not support.sealed(package) then
+			local reused = tryPaletteFastPath(package, palette)
+			if reused ~= nil then
+				return reused
+			end
 			local cache = compiledByContent[types]
 			if cache == nil then
 				local fresh: ContentCache = { entries = {}, count = 0 }
@@ -476,6 +534,11 @@ return function(
 		if cached then
 			return cached
 		end
+		local reused = tryPaletteFastPath(package, palette)
+		if reused ~= nil then
+			byPalette[key] = reused
+			return reused
+		end
 		local compiled = sized(rulesFor(package, palette, types))
 		local result = compiled.rules
 		local previous = lastCompiled[types]
@@ -496,7 +559,7 @@ return function(
 				end
 			end
 			changesBetween(previous, result)
-			local before, after = previous[1] and previous[1].tokens, result[1] and result[1].tokens
+			local before, after = previous[1] and previous[1].tokens, compiled.tokens
 			if before and after then
 				tokenChanges(before, after)
 				tokenChanges(after, before)
@@ -504,6 +567,7 @@ return function(
 		end
 		indexById(result)
 		lastCompiled[types] = result
+		lastBuiltFor[types] = { package = package, palette = palette, compiled = compiled }
 		return compiled
 	end
 	local scaled: { [NativeRule]: { preference: number, properties: ThemeTypes.RuleProperties } } = setmetatable(
@@ -536,32 +600,25 @@ return function(
 		}
 	end
 	local currentIds: { string } = {}
-	local TOKENS: { [PaintState]: string } = {
-		normal = "FacetMotionNormal",
-		press = "FacetMotionPress",
-		hover = "FacetMotionHover",
-		pop = "FacetMotionRegionPop",
-		instant = "FacetMotionInstant",
-	}
 	type MountedRule = {
 		node: StyleRule,
 		priority: number,
 		properties: ThemeTypes.RuleProperties?,
 		transitions: { [string]: string }?,
 		timing: string,
-		release: () -> (),
+		sizeToken: string?,
 	}
 	local mounted: { [string]: MountedRule } = {}
 	local function transitionsFor(properties: ThemeTypes.RuleProperties, timing: string): { [string]: string }
 		local byTiming = transitionTables[properties]
 		if byTiming == nil then
-			local fresh = (setmetatable({}, { __mode = "k" }) :: unknown) :: ByTiming
+			local fresh: ByTiming = {}
 			byTiming = fresh
 			transitionTables[properties] = fresh
 		end
 		local transitions = byTiming[timing]
 		if transitions == nil then
-			local built: { [string]: string } = {}
+			local built: { [string]: string }? = nil
 			local scales = timing == "FacetMotionRegionPop" or timing == "FacetMotionInstant"
 			for property, value in properties do
 				if
@@ -570,19 +627,25 @@ return function(
 					or string.find(property, "Transparency$")
 					or (scales and property == "Scale")
 				then
-					built[property] = "$" .. timing
+					if built == nil then
+						built = {}
+					end
+					assert(built)[property] = "$" .. timing
 				end
 			end
-			byTiming[timing] = built
-			transitions = built
+			local final = built or EMPTY_TRANSITIONS
+			byTiming[timing] = final
+			transitions = final
 		end
 		return transitions
 	end
 	local function sameRuleProperties(left: ThemeTypes.RuleProperties, right: ThemeTypes.RuleProperties): boolean
 		local known = comparisons[left]
 		if known == nil then
-			known = (setmetatable({}, { __mode = "k" }) :: unknown) :: Known
-			comparisons[left] = known
+			local fresh: Known = {}
+			support.weakKeys(fresh)
+			known = fresh
+			comparisons[left] = fresh
 		end
 		local same = known[right]
 		if same == nil then
@@ -590,6 +653,56 @@ return function(
 			known[right] = same
 		end
 		return same
+	end
+	local written: { [string]: TweenInfo } = {}
+	local writtenTokens: { [string]: Color3? }? = nil
+	local writtenSizes: { [string]: number } = {}
+	local mountedSizeCounts: { [string]: number } = {}
+	local currentSizes: { [string]: number } = {}
+	local currentTextOffset = 0
+	local timingMemo: { [ThemeTypes.ReadOnlyThemePackage]: TimingMemo } = {}
+	support.weakKeys(timingMemo)
+	local sharedTimings = motionCache.packages
+	local applied: { NativeRule }? = nil
+	local appliedArrivals = 0
+	local initialIds: { [string]: boolean }? = nil
+	local warmed: { [ThemeTypes.ReadOnlyThemePackage]: boolean } = setmetatable({}, { __mode = "k" })
+	local sheet = Host.StyleSheet(settings.name or "FacetTheme")({})
+	local createNode = runtime.host.render.createNode
+	local function ensureSizeToken(token: string)
+		local base = currentSizes[token]
+		if base ~= nil then
+			local value = math.max(1, base + currentTextOffset)
+			if writtenSizes[token] ~= value then
+				writtenSizes[token] = value
+				sheet:SetAttribute(token, value)
+			end
+		end
+	end
+	local function trackSizeToken(record: MountedRule, properties: ThemeTypes.RuleProperties?)
+		if tagService == nil then
+			return
+		end
+		local nextToken: string? = nil
+		if properties ~= nil then
+			local value = properties.TextSize
+			if type(value) == "string" and string.sub(value, 1, 15) == "$FacetTextSize_" then
+				nextToken = string.sub(value, 2)
+			end
+		end
+		local previousToken = record.sizeToken
+		if previousToken == nextToken then
+			return
+		end
+		if previousToken ~= nil then
+			local left = (mountedSizeCounts[previousToken] or 1) - 1
+			mountedSizeCounts[previousToken] = if left > 0 then left else nil
+		end
+		record.sizeToken = nextToken
+		if nextToken ~= nil then
+			mountedSizeCounts[nextToken] = (mountedSizeCounts[nextToken] or 0) + 1
+			ensureSizeToken(nextToken)
+		end
 	end
 	local function apply(record: MountedRule, definition: NativeRule)
 		if record.priority ~= definition.priority then
@@ -602,46 +715,37 @@ return function(
 		then
 			return
 		end
+		trackSizeToken(record, properties)
 		local transitions = transitionsFor(properties, record.timing)
 		local previous = record.transitions
-		if previous ~= transitions and (previous == nil or not sameProperties(previous, transitions)) then
+		if
+			previous ~= transitions
+			and (previous ~= nil or next(transitions) ~= nil)
+			and (previous == nil or not sameProperties(previous, transitions))
+		then
 			record.node:SetPropertyTransitions(transitions)
 			record.transitions = transitions
 		end
 		record.node:SetProperties(properties)
 		record.properties = properties
 	end
-	local written: { [string]: TweenInfo } = {}
-	local writtenTokens: { [string]: Color3? }? = nil
-	local writtenSizes: { [string]: number } = {}
-	local timingMemo: { [ThemeTypes.ReadOnlyThemePackage]: TimingMemo } = {}
-	support.weakKeys(timingMemo)
-	local sharedTimings = motionCache.packages
-	local applied: { NativeRule }? = nil
-	local appliedArrivals = 0
-	local initialIds: { [string]: boolean }? = nil
-	local warmed: { [ThemeTypes.ReadOnlyThemePackage]: boolean } = setmetatable({}, { __mode = "k" })
-	local sheet = Host.StyleSheet(settings.name or "FacetTheme")({})
 	local function place(id: string)
 		local initial = definitions[id]
-		local made: StyleRule? = nil
-		local scope = Compose.createRootOwner(function()
-			made = Host.StyleRule {
-				Name = initial.id,
-				Selector = initial.selector,
-				Priority = initial.priority,
-			}
-		end, runtime.reactor)
-		local node = assert(made)
+		local node = createNode("StyleRule") :: StyleRule
+		node.Name = initial.id
+		node.Selector = initial.selector
+		if initial.priority ~= 0 then
+			node.Priority = initial.priority
+		end
 		local record: MountedRule = {
 			node = node,
 			priority = initial.priority,
 			timing = TOKENS[stateOf(initial.selector)],
-			release = scope.dispose,
 		}
 		mounted[id] = record
 		local known = initialIds
 		if known ~= nil and not known[id] and task then
+			trackSizeToken(record, initial.properties)
 			node:SetProperties(initial.properties)
 			task.defer(function()
 				if mounted[id] == record then
@@ -660,8 +764,9 @@ return function(
 		end
 		for id, record in mounted do
 			if not keep[id] then
+				trackSizeToken(record, nil)
 				mounted[id] = nil
-				record.release()
+				record.node:Destroy()
 			end
 		end
 		for _, id in nextIds do
@@ -673,7 +778,7 @@ return function(
 	Compose.cleanup(function()
 		for id, record in mounted do
 			mounted[id] = nil
-			record.release()
+			record.node:Destroy()
 		end
 	end)
 	local compiledTheme = Compose.formula(function(use: ComposeTypes.Use): {
@@ -687,7 +792,6 @@ return function(
 		local package = if read(distant, use) == true then forDistance(base, "ten-foot") else base
 		local compiled = compiledRules(package, read<<string?>>(settings.theme, use))
 		local rules = compiled.rules
-		local tokens: { [string]: Color3? } = rules[1].tokens or {}
 		local hovering = read(settings.hover, use)
 		if hovering == nil then
 			hovering = read(hover, use)
@@ -695,9 +799,33 @@ return function(
 		return {
 			package = package,
 			rules = if hovering == false then withoutHover(rules) else rules,
-			tokens = tokens,
+			tokens = compiled.tokens,
 			sizes = compiled.sizes,
 		}
+	end)
+	Compose.watch(function(use: ComposeTypes.Use)
+		local compiled = use(compiledTheme)
+		local package, sizes = compiled.package, compiled.sizes
+		local typography = package.metrics.controls.typography or neutral.metrics.controls.typography
+		local textChoice = read(preferredTextSize, use)
+		local textOffset = if textChoice ~= nil
+			then (textRank(textChoice) - textRank(read(nativeTextSize, use))) * typography.preferredSizeStep
+			else 0
+		currentSizes = sizes
+		currentTextOffset = textOffset
+		if tagService ~= nil then
+			for token in mountedSizeCounts do
+				ensureSizeToken(token)
+			end
+		else
+			for token, size in sizes do
+				local value = math.max(1, size + textOffset)
+				if writtenSizes[token] ~= value then
+					writtenSizes[token] = value
+					sheet:SetAttribute(token, value)
+				end
+			end
+		end
 	end)
 	Compose.watch(function(use: ComposeTypes.Use)
 		local authored = read<<ThemeTypes.ReadOnlyThemePackage?>>(packageOrReadable, use)
@@ -727,7 +855,7 @@ return function(
 			end
 		end
 		local compiled = use(compiledTheme)
-		local package, current, colorTokens, sizes = compiled.package, compiled.rules, compiled.tokens, compiled.sizes
+		local package, current, colorTokens = compiled.package, compiled.rules, compiled.tokens
 		local explicit = read<<(TweenInfo | false)?>>(settings.transition, use)
 		local snapped = snaps(use)
 		local cache = if support.sealed(package) then sharedTimings else timingMemo
@@ -764,18 +892,6 @@ return function(
 		end
 		writtenTokens = colorTokens
 		local preference = preferenceFor(use)
-		local typography = package.metrics.controls.typography or neutral.metrics.controls.typography
-		local textChoice = read(preferredTextSize, use)
-		local textOffset = if textChoice ~= nil
-			then (textRank(textChoice) - textRank(read(nativeTextSize, use))) * typography.preferredSizeStep
-			else 0
-		for token, size in sizes do
-			local value = math.max(1, size + textOffset)
-			if writtenSizes[token] ~= value then
-				writtenSizes[token] = value
-				sheet:SetAttribute(token, value)
-			end
-		end
 		local arrived = use(arrivals)
 		local plain = preference >= 1
 		if plain and applied == current and arrived == appliedArrivals then
@@ -824,7 +940,7 @@ return function(
 				end
 			end
 		end
-		if initialIds == nil then
+		if tagService ~= nil and initialIds == nil then
 			local first: { [string]: boolean } = {}
 			for _, id in nextIds do
 				first[id] = true
@@ -841,16 +957,23 @@ return function(
 			byIdOf[current] = definitions
 		end
 	end)
+	local tokenConnections: { RBXScriptConnection } = {}
 	for _, token in TOKENS do
-		local connection = sheet:GetAttributeChangedSignal(token):Connect(function()
-			local timing: unknown = written[token]
-			if timing ~= nil and sheet:GetAttribute(token) ~= timing then
-				sheet:SetAttribute(token, timing)
-			end
-		end)
-		Compose.cleanup(function()
-			connection:Disconnect()
-		end)
+		table.insert(
+			tokenConnections,
+			sheet:GetAttributeChangedSignal(token):Connect(function()
+				local timing: unknown = written[token]
+				if timing ~= nil and sheet:GetAttribute(token) ~= timing then
+					sheet:SetAttribute(token, timing)
+				end
+			end)
+		)
 	end
+	Compose.cleanup(function()
+		for _, connection in tokenConnections do
+			connection:Disconnect()
+		end
+		table.clear(tokenConnections)
+	end)
 	return sheet
 end

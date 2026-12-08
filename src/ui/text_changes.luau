@@ -2,48 +2,83 @@
 local Types = require("./types")
 
 type Listener = (string) -> ()
-type Entry = { listeners: { [Listener]: boolean }, order: { Listener }, connection: RBXScriptConnection? }
+type Entry = {
+	first: Listener?,
+	second: Listener?,
+	extra: { Listener }?,
+	connection: RBXScriptConnection?,
+}
 local entries: { [Instance]: Entry } = setmetatable({}, { __mode = "k" })
 
 return function(ctx: Types.Context, label: Instance, listener: Listener, onStop: (() -> ())?): () -> ()
 	local entry = entries[label]
 	if entry == nil then
-		local created: Entry = { listeners = {}, order = {} }
+		local created: Entry = { first = listener }
 		created.connection = label.Changed:Connect(function(property: string)
 			if property == "AbsolutePosition" then
 				return
 			end
-			local listeners = created.listeners
-			for _, callback in created.order do
-				if listeners[callback] then
-					callback(property)
+			local first, second, extra = created.first, created.second, created.extra
+			if first ~= nil then
+				first(property)
+			end
+			if second ~= nil and (created.second == second or created.first == second) then
+				second(property)
+			end
+			if extra ~= nil then
+				for index = 1, #extra do
+					local callback = extra[index]
+					if
+						callback ~= nil
+						and (
+							created.first == callback
+							or created.second == callback
+							or (created.extra ~= nil and table.find(created.extra, callback) ~= nil)
+						)
+					then
+						callback(property)
+					end
 				end
 			end
 		end)
 		entry = created
-		entries[label] = entry
+		entries[label] = created
+	else
+		if entry.first == listener or entry.second == listener then
+		elseif entry.first == nil then
+			entry.first = listener
+		elseif entry.second == nil then
+			entry.second = listener
+		else
+			local extra = entry.extra
+			if extra == nil then
+				extra = { listener }
+				entry.extra = extra
+			elseif table.find(extra, listener) == nil then
+				local copy = table.clone(extra)
+				table.insert(copy, listener)
+				entry.extra = copy
+			end
+		end
 	end
 	local held = entry
-	if not held.listeners[listener] then
-		held.listeners[listener] = true
-		local order = table.clone(held.order)
-		table.insert(order, listener)
-		held.order = order
-	end
 	return ctx.Compose.cleanup(function()
-		if held.listeners[listener] then
-			held.listeners[listener] = nil
-			local order: { Listener } = {}
-			for _, callback in held.order do
-				if callback ~= listener then
-					table.insert(order, callback)
-				end
+		if held.first == listener then
+			held.first = nil
+		elseif held.second == listener then
+			held.second = nil
+		elseif held.extra ~= nil then
+			local found = table.find(held.extra, listener)
+			if found ~= nil then
+				local copy = table.clone(held.extra)
+				table.remove(copy, found)
+				held.extra = if #copy > 0 then copy else nil
 			end
-			held.order = order
 		end
-		if next(held.listeners) == nil then
+		if held.first == nil and held.second == nil and held.extra == nil then
 			if held.connection then
 				held.connection:Disconnect()
+				held.connection = nil
 			end
 			entries[label] = nil
 		end

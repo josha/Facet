@@ -542,7 +542,9 @@ local function createRuntime(host: Host.Host): Runtime
 		if made ~= nil then
 			return made
 		end
-		local created = typedMotion(Codec.number)
+		local loaded = motionModule or require "./animation/motion"
+		motionModule = loaded
+		local created = loaded.createScalarMotion(host, requireOwner)
 		motion = created
 		return created
 	end

@@ -180,17 +180,32 @@ local function deeplySame(left: unknown, right: unknown, ignored: { [unknown]: u
 		return left == right
 	end
 	local leftRecord, rightRecord = left :: { [unknown]: unknown }, right :: { [unknown]: unknown }
+	local leftCount = 0
 	for key, value in leftRecord do
+		leftCount += 1
 		local skip = if ignored then ignored[key] else nil
-		local nested = if type(skip) == "table" then skip :: { [unknown]: unknown } else nil
-		if skip ~= true and not deeplySame(value, rightRecord[key], nested) then
-			return false
+		if skip ~= true then
+			local other = rightRecord[key]
+			if not rawequal(value, other) then
+				if type(value) ~= "table" or type(other) ~= "table" then
+					if value ~= other then
+						return false
+					end
+				else
+					local nested = if type(skip) == "table" then skip :: { [unknown]: unknown } else nil
+					if not deeplySame(value, other, nested) then
+						return false
+					end
+				end
+			end
 		end
 	end
-	for key in rightRecord do
-		if leftRecord[key] == nil then
-			return false
-		end
+	local rightCount = 0
+	for _ in rightRecord do
+		rightCount += 1
+	end
+	if leftCount ~= rightCount then
+		return false
 	end
 	return true
 end
@@ -212,7 +227,10 @@ local function deeplyFrozen(value: unknown, visited: { [unknown]: boolean }): bo
 	end
 	visited[record] = true
 	for key, child in record do
-		if not deeplyFrozen(key, visited) or not deeplyFrozen(child, visited) then
+		if type(key) == "table" and not deeplyFrozen(key, visited) then
+			return false
+		end
+		if type(child) == "table" and not deeplyFrozen(child, visited) then
 			return false
 		end
 	end
@@ -262,13 +280,19 @@ local function sealed(package: ThemeTypes.ReadOnlyThemePackage): boolean
 	if known == nil then
 		known = deeplyFrozen(package, {})
 		frozenPackages[package] = known
-		if known then
-			local parts: { string } = {}
-			describe(package, PALETTES, parts)
-			fingerprints[package] = table.concat(parts)
-		end
 	end
 	return known
+end
+
+local function fingerprintOf(package: ThemeTypes.ReadOnlyThemePackage): string
+	local cached = fingerprints[package]
+	if cached == nil then
+		local parts: { string } = {}
+		describe(package, PALETTES, parts)
+		cached = table.concat(parts)
+		fingerprints[package] = cached
+	end
+	return cached
 end
 
 local function contentKey(package: ThemeTypes.ReadOnlyThemePackage): string
@@ -290,7 +314,7 @@ local function sameBesidesPalettes(
 	if not sealed(left) or not sealed(right) then
 		return deeplySame(left, right, PALETTES)
 	end
-	return fingerprints[left] == fingerprints[right]
+	return fingerprintOf(left) == fingerprintOf(right)
 end
 
 local function neutralBase(
@@ -445,6 +469,7 @@ return {
 	typesFor = typesFor,
 	font = font,
 	sameProperties = sameProperties,
+	deeplySame = deeplySame,
 	deeplyFrozen = deeplyFrozen,
 	sameBesidesPalettes = sameBesidesPalettes,
 	sealed = sealed,

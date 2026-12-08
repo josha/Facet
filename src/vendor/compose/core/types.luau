@@ -5,6 +5,11 @@ local Host = require "./host"
 local Owner = require "./ownership/owner"
 local Types = require "./reactive/types"
 
+export type Context<T> = {
+	provide: <R...>(value: T, body: () -> R...) -> R...,
+	read: () -> T,
+}
+
 export type AcquireSharedResource<T> = setmetatable<{
 	read detached: () -> (T, () -> ()),
 }, {

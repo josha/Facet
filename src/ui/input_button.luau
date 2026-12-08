@@ -94,6 +94,305 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 	end
 	local escapeRich = richText.escape
 	local idle: ComposeTypes.Directive = function() end
+	local createNode = runtime.host.render.createNode
+	local function mountButtonTighten(
+		owner: ComposeTypes.Owner,
+		node: TextButton,
+		controlSize: Shared.Input<Shared.ControlSize?>?,
+		getCaptionFits: () -> ComposeTypes.Value<boolean>?
+	)
+		Compose.withOwner(owner, function()
+			local sizing = ctx.observe.AutomaticSize(node)
+			runtime.mountFragment(function()
+				return {
+					Compose.show(function(use: ComposeTypes.Use)
+						local grows = use(sizing)
+						return grows ~= E.AutomaticSize.X and grows ~= E.AutomaticSize.XY
+					end, function()
+						local words = ctx.observe.Text(node)
+						return Compose.show(function(use: ComposeTypes.Use)
+							return use(words) ~= ""
+						end, function()
+							local fits, box = ctx.observe.TextFits(node), ctx.observe.AbsoluteSize(node)
+							local measured: string? = nil
+							Compose.watch(function(use: ComposeTypes.Use)
+								use(box)
+								use(fits)
+								local captionFits = getCaptionFits()
+								local width, whole =
+									node.AbsoluteSize.X, node.TextFits and (captionFits == nil or use(captionFits))
+								if not node:HasTag("facet-button-tight") and (whole or width <= 0) then
+									return
+								end
+								local points, face = ctx.observeStyled.TextSize(node), ctx.observeStyled.FontFace(node)
+								local metrics = `{width}|{use(words)}|{use(points)}|{use(face)}`
+								if metrics ~= measured and node:HasTag("facet-button-tight") then
+									measured = metrics
+									local drawn = node.TextBounds.X
+									local unit = 1
+									local at: Instance? = node
+									while at do
+										local transform = at:FindFirstChildWhichIsA("UIScale")
+										if transform then
+											unit *= transform.Scale
+										end
+										at = at.Parent
+									end
+									local package = read<<ThemeTypes.ReadOnlyThemePackage?>>(ctx.config.theme, use)
+									local skin = package and package.chrome and package.chrome.control
+									local carve: ThemeTypes.Insets = if skin then skin.contentInsets or {} else {}
+									local padding = (
+										2 * ctx.controlSize(controlSize, "paddingX", use)
+										+ (carve.left or 0)
+										+ (carve.right or 0)
+									) * unit
+									if drawn == 0 or (whole and drawn + padding <= width) then
+										node:RemoveTag("facet-button-tight")
+									end
+								end
+								if not whole and width > 0 and not node:HasTag("facet-button-tight") then
+									measured = metrics
+									node:AddTag("facet-button-tight")
+								end
+							end)
+							Compose.cleanup(function()
+								node:RemoveTag("facet-button-tight")
+							end)
+							return idle
+						end)
+					end),
+				}
+			end, node)
+		end)
+	end
+	local function mountButtonCaption(
+		node: TextButton,
+		needsCaption: (ComposeTypes.Use?) -> boolean,
+		ensureCaptionFits: () -> ComposeTypes.Value<boolean>,
+		tighten: (() -> ())?
+	): GuiObject
+		Compose.cleanup(function()
+			node:RemoveTag("facet-button-captioned")
+		end)
+		local labelProps: Shared.TextLabelNativeProps = {
+			Name = "Label",
+			Size = D2.fromScale(1, 1),
+			AutomaticSize = E.AutomaticSize.None,
+			ZIndex = 1,
+			Text = ctx.observe.Text(node),
+			TextColor3 = ctx.observeStyled.TextColor3(node),
+			FontFace = ctx.observeStyled.FontFace(node),
+			TextSize = ctx.observeStyled.TextSize(node),
+			TextXAlignment = ctx.observeStyled.TextXAlignment(node),
+			TextYAlignment = ctx.observeStyled.TextYAlignment(node),
+			TextWrapped = ctx.observeStyled.TextWrapped(node),
+			RichText = ctx.observeStyled.RichText(node),
+			TextScaled = ctx.observeStyled.TextScaled(node),
+			TextTruncate = ctx.observeStyled.TextTruncate(node),
+			LineHeight = ctx.observeStyled.LineHeight(node),
+		}
+		local label = ctx.styled(ctx.text(labelProps), "button-caption")
+		local captionCell = ensureCaptionFits()
+		local fits, size = ctx.observe.TextFits(label), ctx.observe.AbsoluteSize(label)
+		Compose.watch(function(use: ComposeTypes.Use)
+			use(size)
+			use(fits)
+			local whole = not needsCaption(use) or label.TextFits
+			captionCell:set(whole)
+			if not whole and tighten then
+				tighten()
+			end
+		end)
+		local boundary = decoration(Compose, runtime, ctx.types, node, label, { inset = true })
+		Compose.watch(function(use: ComposeTypes.Use)
+			local visible = needsCaption(use)
+			boundary.Visible = visible
+			if visible then
+				node:AddTag("facet-button-captioned")
+			else
+				node:RemoveTag("facet-button-captioned")
+			end
+		end)
+		return boundary
+	end
+	local function mountTargetFloors(
+		owner: ComposeTypes.Owner,
+		node: TextButton,
+		constrainedCaption: boolean,
+		hasBusy: boolean,
+		enabledProperty: Shared.Input<boolean>,
+		plateFloor: (ComposeTypes.Use?) -> number,
+		reachFloor: (ComposeTypes.Use?) -> number,
+		targetWidth: (number, ComposeTypes.Use?) -> number,
+		press: (InputObject, number) -> (),
+		pressBegan: ((InputObject) -> ())?,
+		pressEnded: ((InputObject) -> ())?,
+		pressCancelled: (() -> ())?
+	)
+		Compose.withOwner(owner, function()
+			if not constrainedCaption then
+				local constraint: UISizeConstraint? = nil
+				local extra: sizeFloor.Floor? = nil
+				local appliedMin: Vector2? = nil
+				Compose.watch(function(use: ComposeTypes.Use)
+					local minimum = plateFloor(use)
+					if minimum <= 0 then
+						if constraint ~= nil then
+							constraint:Destroy()
+							constraint = nil
+							appliedMin = nil
+						end
+						return
+					end
+					local floor = extra
+					if floor == nil then
+						floor = sizeFloor.of(node, Compose.cell)
+						extra = floor
+					end
+					local heldFloor = assert(floor)
+					local targetX = math.max(targetWidth(minimum, use), use(heldFloor.x))
+					local targetY = math.max(minimum, use(heldFloor.y))
+					local current = constraint
+					if current == nil then
+						local made = createNode("UISizeConstraint") :: UISizeConstraint
+						made.Name = "TargetFloor"
+						local nextMin = V2.new(targetX, targetY)
+						made.MinSize = nextMin
+						made.Parent = node
+						constraint = made
+						appliedMin = nextMin
+					else
+						local prev = appliedMin
+						if prev == nil or prev.X ~= targetX or prev.Y ~= targetY then
+							local nextMin = V2.new(targetX, targetY)
+							current.MinSize = nextMin
+							appliedMin = nextMin
+						end
+					end
+				end)
+				Compose.cleanup(function()
+					if constraint ~= nil then
+						constraint:Destroy()
+						constraint = nil
+					end
+				end)
+			end
+			local function reached(input: InputObject, clicks: number)
+				local layer = node:FindFirstAncestorWhichIsA("LayerCollector")
+				local host = if layer then layer:FindFirstAncestorWhichIsA("BasePlayerGui") else nil
+				if host and input then
+					local point = input.Position
+					for _, hit in host:GetGuiObjectsAtPosition(point.X, point.Y) do
+						if node:IsDescendantOf(hit) then
+							break
+						elseif
+							hit ~= node
+							and not hit:IsDescendantOf(node)
+							and activation.marked(hit)
+							and activation.trigger(hit, input, clicks)
+						then
+							return
+						end
+					end
+				end
+				press(input, clicks)
+			end
+			local function hitTarget(margin: ComposeTypes.ReadOnlyValue<Vector2>): GuiObject | ComposeTypes.Directive
+				local function strip(name: string, anchor: Vector2, at: UDim2, band: boolean): TextButton
+					local props: Shared.TextButtonProps = {
+						Text = "",
+						BackgroundTransparency = 1,
+						AutoButtonColor = false,
+						Selectable = false,
+						Interactable = enabledProperty,
+						AnchorPoint = anchor,
+						Position = at,
+						Size = function(use: ComposeTypes.Use): UDim2
+							local gap = use(margin)
+							return if band then D2.new(1, 2 * gap.X, 0, gap.Y) else D2.new(0, gap.X, 1, 0)
+						end,
+						Visible = function(use: ComposeTypes.Use): boolean
+							local gap = use(margin)
+							return (if band then gap.Y else gap.X) > 0
+						end,
+						Activated = reached,
+					}
+					local made = Host.TextButton(name)(props)
+					if pressBegan and pressEnded and pressCancelled then
+						runtime.connect(made, "InputBegan", pressBegan)
+						runtime.connect(made, "InputEnded", pressEnded)
+						runtime.connect(made, "MouseLeave", pressCancelled)
+					end
+					return made
+				end
+				local strips = {
+					strip("HitTop", V2.new(0.5, 1), D2.fromScale(0.5, 0), true),
+					strip("HitBottom", V2.new(0.5, 0), D2.fromScale(0.5, 1), true),
+					strip("HitLeading", V2.new(1, 0.5), D2.fromScale(0, 0.5), false),
+					strip("HitTrailing", V2.new(0, 0.5), D2.fromScale(1, 0.5), false),
+				}
+				if not hasBusy then
+					return Compose.fragment(function()
+						return strips
+					end)
+				end
+				local area = Host.Frame "HitTarget" {
+					Size = D2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					table.unpack(strips),
+				}
+				return decoration(Compose, runtime, ctx.types, node, area)
+			end
+			runtime.mountFragment(function()
+				return {
+					Compose.show(function(use: ComposeTypes.Use): boolean
+						return reachFloor(use) > 0
+					end, function()
+						local moved = Compose.cell(0)
+						runtime.connect(node, "AncestryChanged", function()
+							moved:set(moved:peek() + 1)
+						end)
+						local holder = Compose.formula(function(use: ComposeTypes.Use): GuiBase2d?
+							use(moved)
+							local parent = node.Parent
+							if
+								parent
+								and parent:IsA("GuiBase2d")
+								and (parent:IsA("LayerCollector") or parent:FindFirstAncestorWhichIsA("LayerCollector"))
+							then
+								return parent
+							end
+							return nil
+						end)
+						local unit = Compose.cell(1)
+						Compose.watch(function(use: ComposeTypes.Use)
+							local parent = use(holder)
+							if parent then
+								local measured = ctx.layoutUnit(parent)
+								Compose.watch(function(inner: ComposeTypes.Use)
+									unit:set(inner(measured))
+								end)
+							end
+						end)
+						local plate = ctx.layoutSize(node, unit)
+						local margin = Compose.formula(function(use: ComposeTypes.Use): Vector2
+							local size, floor = use(plate), reachFloor(use)
+							return V2.new(
+								math.max(0, (targetWidth(floor, use) - size.X) / 2),
+								math.max(0, (floor - size.Y) / 2)
+							)
+						end)
+						return Compose.show(function(use: ComposeTypes.Use): boolean
+							local gap = use(margin)
+							return gap.X > 0 or gap.Y > 0
+						end, function()
+							return hitTarget(margin)
+						end)
+					end),
+				}
+			end, node)
+		end)
+	end
 	local function sized(label: TextLabel | TextButton, textSize: Shared.Input<(number | Shared.TextRole)?>?)
 		if textSize == nil then
 			return
@@ -586,7 +885,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		if rich then
 			fillsGlyph, markRow = buttonContent(ctx, kit, spec, p, iconState, bounded, sized, rowHint)
 		end
-		local captionFits = if ctx.config.theme ~= nil then Compose.cell(true) else nil
+		local captionFits: ComposeTypes.Value<boolean>? = nil
 		local tighten: (() -> ())? = nil
 		local keyboardAttached = false
 		local hapticSwitch = p.PressHapticEffect == nil and dynamic(spec.haptic)
@@ -649,72 +948,8 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 						detach()
 						detach = nil
 					end
-					Compose.withOwner(owner, function()
-						local sizing = ctx.observe.AutomaticSize(node)
-						runtime.mountFragment(function()
-							return {
-								Compose.show(function(use: ComposeTypes.Use)
-									local grows = use(sizing)
-									return grows ~= E.AutomaticSize.X and grows ~= E.AutomaticSize.XY
-								end, function()
-									local words = ctx.observe.Text(node)
-									return Compose.show(function(use: ComposeTypes.Use)
-										return use(words) ~= ""
-									end, function()
-										local fits, box = ctx.observe.TextFits(node), ctx.observe.AbsoluteSize(node)
-										local measured: string? = nil
-										Compose.watch(function(use: ComposeTypes.Use)
-											use(box)
-											use(fits)
-											local width, whole =
-												node.AbsoluteSize.X,
-												node.TextFits and (captionFits == nil or use(captionFits))
-											if not node:HasTag("facet-button-tight") and (whole or width <= 0) then
-												return
-											end
-											local points, face =
-												ctx.observeStyled.TextSize(node), ctx.observeStyled.FontFace(node)
-											local metrics = `{width}|{use(words)}|{use(points)}|{use(face)}`
-											if metrics ~= measured and node:HasTag("facet-button-tight") then
-												measured = metrics
-												local drawn = node.TextBounds.X
-												local unit = 1
-												local at: Instance? = node
-												while at do
-													local transform = at:FindFirstChildWhichIsA("UIScale")
-													if transform then
-														unit *= transform.Scale
-													end
-													at = at.Parent
-												end
-												local package =
-													read<<ThemeTypes.ReadOnlyThemePackage?>>(ctx.config.theme, use)
-												local skin = package and package.chrome and package.chrome.control
-												local carve: ThemeTypes.Insets = if skin
-													then skin.contentInsets or {}
-													else {}
-												local padding = (
-													2 * ctx.controlSize(spec.controlSize, "paddingX", use)
-													+ (carve.left or 0)
-													+ (carve.right or 0)
-												) * unit
-												if drawn == 0 or (whole and drawn + padding <= width) then
-													node:RemoveTag("facet-button-tight")
-												end
-											end
-											if not whole and width > 0 and not node:HasTag("facet-button-tight") then
-												measured = metrics
-												node:AddTag("facet-button-tight")
-											end
-										end)
-										Compose.cleanup(function()
-											node:RemoveTag("facet-button-tight")
-										end)
-										return idle
-									end)
-								end),
-							}
-						end, node)
+					mountButtonTighten(owner, node, spec.controlSize, function()
+						return captionFits
 					end)
 				end
 				tighten = attach
@@ -849,59 +1084,30 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			end)
 		end
 		if not rich and ctx.config.theme ~= nil then
-			local function needsCaption(use)
-				return captioned(read<<ThemeTypes.ReadOnlyThemePackage?>>(ctx.config.theme, use))
-			end
-			local function caption()
-				Compose.cleanup(function()
-					node:RemoveTag("facet-button-captioned")
-				end)
-				local labelProps: Shared.TextLabelNativeProps = {
-					Name = "Label",
-					Size = D2.fromScale(1, 1),
-					AutomaticSize = E.AutomaticSize.None,
-					ZIndex = 1,
-					Text = ctx.observe.Text(node),
-					TextColor3 = ctx.observeStyled.TextColor3(node),
-					FontFace = ctx.observeStyled.FontFace(node),
-					TextSize = ctx.observeStyled.TextSize(node),
-					TextXAlignment = ctx.observeStyled.TextXAlignment(node),
-					TextYAlignment = ctx.observeStyled.TextYAlignment(node),
-					TextWrapped = ctx.observeStyled.TextWrapped(node),
-					RichText = ctx.observeStyled.RichText(node),
-					TextScaled = ctx.observeStyled.TextScaled(node),
-					TextTruncate = ctx.observeStyled.TextTruncate(node),
-					LineHeight = ctx.observeStyled.LineHeight(node),
-				}
-				local label = ctx.styled(ctx.text(labelProps), "button-caption")
-				local fits, size = ctx.observe.TextFits(label), ctx.observe.AbsoluteSize(label)
-				Compose.watch(function(use: ComposeTypes.Use)
-					use(size)
-					use(fits)
-					local whole = not needsCaption(use) or label.TextFits
-					assert(captionFits):set(whole)
-					if not whole and tighten then
-						tighten()
+			local liveTheme = Compose.isValue(ctx.config.theme) or type(ctx.config.theme) == "function"
+			if liveTheme or captioned(read<<ThemeTypes.ReadOnlyThemePackage?>>(ctx.config.theme)) then
+				local function needsCaption(use: ComposeTypes.Use?)
+					return captioned(read<<ThemeTypes.ReadOnlyThemePackage?>>(ctx.config.theme, use))
+				end
+				local function ensureCaptionFits(): ComposeTypes.Value<boolean>
+					local cell = captionFits
+					if cell ~= nil then
+						return cell
 					end
-				end)
-				local boundary = decoration(Compose, runtime, ctx.types, node, label, { inset = true })
-				Compose.watch(function(use: ComposeTypes.Use)
-					local visible = needsCaption(use)
-					boundary.Visible = visible
-					if visible then
-						node:AddTag("facet-button-captioned")
-					else
-						node:RemoveTag("facet-button-captioned")
-					end
-				end)
-				return boundary
-			end
-			if Compose.isValue(ctx.config.theme) or type(ctx.config.theme) == "function" then
-				ctx.whenTheme("caption", captioned, function()
+					local created = Compose.cell(true)
+					captionFits = created
+					return created
+				end
+				local function caption()
+					return mountButtonCaption(node, needsCaption, ensureCaptionFits, tighten)
+				end
+				if liveTheme then
+					ctx.whenTheme("caption", captioned, function()
+						runtime.mount(caption, node)
+					end)
+				else
 					runtime.mount(caption, node)
-				end)
-			elseif needsCaption() then
-				runtime.mount(caption, node)
+				end
 			end
 		end
 		if spec.compactLabel then
@@ -950,7 +1156,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			})
 		end
 
-		if not kit.unskinned[spec] then
+		if ctx.config.theme ~= nil and not kit.unskinned[spec] then
 			local function skin(use: ComposeTypes.Use?)
 				ctx.skin(node, ctx.skinSlots[spec] or "control", {
 					emphasis = read(spec.appearance, use) == "emphasis",
@@ -978,92 +1184,6 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			end
 		end
 
-		local guiState = if iconState then ctx.observe.GuiState(node) else nil
-		local previousTags: { [string]: true? } = {}
-		local previousAttributes: { [string]: boolean | string } = {}
-		local initialized = false
-		local previousRung: Shared.ControlSize? = nil
-		local function tag(name: string, active: boolean)
-			if (previousTags[name] == true) ~= active then
-				previousTags[name] = if active then true else nil
-				if active then
-					node:AddTag(name)
-				else
-					node:RemoveTag(name)
-				end
-			end
-		end
-		local setAttribute = node.SetAttribute
-		local function attribute(name: string, value: boolean | string)
-			if not initialized or previousAttributes[name] ~= value then
-				previousAttributes[name] = value
-				setAttribute(node, name, value)
-			end
-		end
-		local function updateState(use)
-			local selected, busy = read(spec.selected, use) == true, read(spec.busy, use) == true
-			local available = isEnabled(use) and not recharging(use)
-			local role, appearance =
-				read<<InputTypes.ButtonRole?>>(spec.role, use) or "default",
-				read<<string?>>(spec.appearance, use) or "standard"
-			local roleChanged = not initialized or previousAttributes.role ~= role
-			local appearanceChanged = not initialized or previousAttributes.appearance ~= appearance
-			assert(roles[role], "Facet.Button: invalid semantic role")
-			if not initialized then
-				for _, name in node:GetTags() do
-					previousTags[name] = true
-				end
-			end
-			if iconState then
-				local state = read(guiState, use)
-				local visualState: ThemeTypes.SkinState = if not available
-					then "disabled"
-					elseif state == E.GuiState.Press then "pressed"
-					elseif state == E.GuiState.Hover then "hover"
-					elseif selected then "selected"
-					else "default"
-				iconState:set(visualState)
-			end
-			if roleChanged then
-				for name: string, tagName in roleTags do
-					tag(tagName, role == name)
-				end
-			end
-			tag("facet-selected", selected)
-			tag("facet-busy", busy)
-			if not initialized then
-				tag("facet-shape-circle", spec.shape == "circle")
-			end
-			tag("facet-disabled", not available)
-			if appearanceChanged then
-				tag("facet-accent", appearance == "emphasis")
-				tag("facet-appearance-soft", appearance == "soft")
-				tag("facet-appearance-utility", appearance == "utility")
-				tag("facet-appearance-link", appearance == "link")
-				tag("facet-appearance-bare", appearance == "bare")
-				tag("facet-appearance-inverse", appearance == "inverse")
-			end
-			if roleChanged or appearanceChanged then
-				tag(
-					"facet-quiet-destructive",
-					role == "destructive" and (appearance == "utility" or appearance == "link")
-				)
-			end
-			local rung = read<<Shared.ControlSize?>>(spec.controlSize, use)
-			if not initialized or previousRung ~= rung then
-				for index, name in CONTROL_RUNGS do
-					tag(rungTags[index], rung == name)
-				end
-				previousRung = rung
-			end
-			attribute("selected", selected)
-			attribute("busy", busy)
-			attribute("appearance", appearance)
-			attribute("controlSize", rung or "regular")
-			attribute("role", role)
-			attribute("label", read<<string?>>(spec.name or spec.label or "", use) or "")
-			initialized = true
-		end
 		local stateIsDynamic = iconState ~= nil
 			or dynamic(spec.selected)
 			or dynamic(spec.busy)
@@ -1075,10 +1195,146 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			or dynamic(spec.name)
 			or dynamic(spec.label)
 			or (spec.cooldown ~= nil and (dynamic(spec.cooldown.remaining) or dynamic(spec.charges)))
-		if stateIsDynamic then
-			Compose.watch(updateState)
+		if not stateIsDynamic then
+			local selected = read(spec.selected) == true
+			local busy = read(spec.busy) == true
+			local available = isEnabled() and not recharging()
+			local role = read<<InputTypes.ButtonRole?>>(spec.role) or "default"
+			local appearance = read<<string?>>(spec.appearance) or "standard"
+			assert(roles[role], "Facet.Button: invalid semantic role")
+			local rung = read<<Shared.ControlSize?>>(spec.controlSize)
+			node:AddTag(roleTags[role])
+			if selected then
+				node:AddTag("facet-selected")
+			end
+			if busy then
+				node:AddTag("facet-busy")
+			end
+			if spec.shape == "circle" then
+				node:AddTag("facet-shape-circle")
+			end
+			if not available then
+				node:AddTag("facet-disabled")
+			end
+			if appearance == "emphasis" then
+				node:AddTag("facet-accent")
+			elseif appearance == "soft" then
+				node:AddTag("facet-appearance-soft")
+			elseif appearance == "utility" then
+				node:AddTag("facet-appearance-utility")
+			elseif appearance == "link" then
+				node:AddTag("facet-appearance-link")
+			elseif appearance == "bare" then
+				node:AddTag("facet-appearance-bare")
+			elseif appearance == "inverse" then
+				node:AddTag("facet-appearance-inverse")
+			end
+			if role == "destructive" and (appearance == "utility" or appearance == "link") then
+				node:AddTag("facet-quiet-destructive")
+			end
+			if rung ~= nil then
+				for index, name in CONTROL_RUNGS do
+					if rung == name then
+						node:AddTag(rungTags[index])
+						break
+					end
+				end
+			end
+			local setAttribute = node.SetAttribute
+			setAttribute(node, "selected", selected)
+			setAttribute(node, "busy", busy)
+			setAttribute(node, "appearance", appearance)
+			setAttribute(node, "controlSize", rung or "regular")
+			setAttribute(node, "role", role)
+			setAttribute(node, "label", read<<string?>>(spec.name or spec.label or "") or "")
 		else
-			updateState()
+			local guiState = if iconState then ctx.observe.GuiState(node) else nil
+			local previousTags: { [string]: true? } = {}
+			local previousAttributes: { [string]: boolean | string } = {}
+			local initialized = false
+			local previousRung: Shared.ControlSize? = nil
+			local function tag(name: string, active: boolean)
+				if (previousTags[name] == true) ~= active then
+					previousTags[name] = if active then true else nil
+					if active then
+						node:AddTag(name)
+					else
+						node:RemoveTag(name)
+					end
+				end
+			end
+			local setAttribute = node.SetAttribute
+			local function attribute(name: string, value: boolean | string)
+				if not initialized or previousAttributes[name] ~= value then
+					previousAttributes[name] = value
+					setAttribute(node, name, value)
+				end
+			end
+			local function updateState(use)
+				local selected, busy = read(spec.selected, use) == true, read(spec.busy, use) == true
+				local available = isEnabled(use) and not recharging(use)
+				local role, appearance =
+					read<<InputTypes.ButtonRole?>>(spec.role, use) or "default",
+					read<<string?>>(spec.appearance, use) or "standard"
+				local roleChanged = not initialized or previousAttributes.role ~= role
+				local appearanceChanged = not initialized or previousAttributes.appearance ~= appearance
+				assert(roles[role], "Facet.Button: invalid semantic role")
+				if not initialized then
+					for _, name in node:GetTags() do
+						previousTags[name] = true
+					end
+				end
+				if iconState then
+					local state = read(guiState, use)
+					local visualState: ThemeTypes.SkinState = if not available
+						then "disabled"
+						elseif state == E.GuiState.Press then "pressed"
+						elseif state == E.GuiState.Hover then "hover"
+						elseif selected then "selected"
+						else "default"
+					iconState:set(visualState)
+				end
+				if roleChanged then
+					for name: string, tagName in roleTags do
+						tag(tagName, role == name)
+					end
+				end
+				tag("facet-selected", selected)
+				tag("facet-busy", busy)
+				if not initialized then
+					tag("facet-shape-circle", spec.shape == "circle")
+				end
+				tag("facet-disabled", not available)
+				if appearanceChanged then
+					tag("facet-accent", appearance == "emphasis")
+					tag("facet-appearance-soft", appearance == "soft")
+					tag("facet-appearance-utility", appearance == "utility")
+					tag("facet-appearance-link", appearance == "link")
+					tag("facet-appearance-bare", appearance == "bare")
+					tag("facet-appearance-inverse", appearance == "inverse")
+				end
+				if roleChanged or appearanceChanged then
+					tag(
+						"facet-quiet-destructive",
+						role == "destructive" and (appearance == "utility" or appearance == "link")
+					)
+				end
+				local rung = read<<Shared.ControlSize?>>(spec.controlSize, use)
+				if not initialized or previousRung ~= rung then
+					for index, name in CONTROL_RUNGS do
+						tag(rungTags[index], rung == name)
+					end
+					previousRung = rung
+				end
+				attribute("selected", selected)
+				attribute("busy", busy)
+				attribute("appearance", appearance)
+				attribute("controlSize", rung or "regular")
+				attribute("role", role)
+				attribute("label", read<<string?>>(spec.name or spec.label or "", use) or "")
+				initialized = true
+			end
+			Compose.watch(updateState)
 		end
 		local pressBegan: ((InputObject) -> ())? = nil
 		local pressEnded: ((InputObject) -> ())? = nil
@@ -1151,196 +1407,69 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			runtime.connect(node, "MouseLeave", cancel)
 		end
 
-		local bindings: { Shared.InputBindingNativeProps } = {}
-		if spec.shortcut then
-			local shortcut = spec.shortcut
-			assert(
-				shortcut.keyCode ~= "Escape" and shortcut.keyCode ~= "Tab",
-				"Facet.Button: Escape and Tab retain native navigation ownership"
-			)
-			local modifiers: { shift: boolean? } = shortcut.modifiers or {}
-			local shifts: { Enum.KeyCode } = if modifiers.shift
-				then { E.KeyCode.LeftShift, E.KeyCode.RightShift }
-				else { noKey }
-			for _, shift in shifts do
-				bindings[#bindings + 1] =
-					{ KeyCode = assert(E.KeyCode:FromName(shortcut.keyCode)), PrimaryModifier = shift }
-			end
-		end
-		if spec.dialogAction then
-			local key = if spec.dialogAction == "default" then E.KeyCode.Return else E.KeyCode.ButtonB
-			local duplicate = false
-			for _, binding in bindings do
-				if binding.KeyCode == key and binding.PrimaryModifier == noKey then
-					duplicate = true
+		if spec.shortcut ~= nil or spec.dialogAction ~= nil then
+			local bindings: { Shared.InputBindingNativeProps } = {}
+			if spec.shortcut then
+				local shortcut = spec.shortcut
+				assert(
+					shortcut.keyCode ~= "Escape" and shortcut.keyCode ~= "Tab",
+					"Facet.Button: Escape and Tab retain native navigation ownership"
+				)
+				local modifiers: { shift: boolean? } = shortcut.modifiers or {}
+				local shifts: { Enum.KeyCode } = if modifiers.shift
+					then { E.KeyCode.LeftShift, E.KeyCode.RightShift }
+					else { noKey }
+				for _, shift in shifts do
+					bindings[#bindings + 1] =
+						{ KeyCode = assert(E.KeyCode:FromName(shortcut.keyCode)), PrimaryModifier = shift }
 				end
 			end
-			if not duplicate then
-				bindings[#bindings + 1] = { KeyCode = key }
-			end
-		end
-		if #bindings > 0 then
-			local modified = spec.shortcut ~= nil
-				and spec.shortcut.modifiers ~= nil
-				and spec.shortcut.modifiers.shift == true
-			local priority = if modified then 2001 else 2000
 			if spec.dialogAction then
-				dialogOrder += 1
-				priority -= dialogOrder
+				local key = if spec.dialogAction == "default" then E.KeyCode.Return else E.KeyCode.ButtonB
+				local duplicate = false
+				for _, binding in bindings do
+					if binding.KeyCode == key and binding.PrimaryModifier == noKey then
+						duplicate = true
+					end
+				end
+				if not duplicate then
+					bindings[#bindings + 1] = { KeyCode = key }
+				end
 			end
-			ctx.action(node, "Shortcut", bindings, shortcutActive, activateShortcut, {
-				priority = priority,
-				sink = spec.dialogAction ~= nil or modified,
-			})
+			if #bindings > 0 then
+				local modified = spec.shortcut ~= nil
+					and spec.shortcut.modifiers ~= nil
+					and spec.shortcut.modifiers.shift == true
+				local priority = if modified then 2001 else 2000
+				if spec.dialogAction then
+					dialogOrder += 1
+					priority -= dialogOrder
+				end
+				ctx.action(node, "Shortcut", bindings, shortcutActive, activateShortcut, {
+					priority = priority,
+					sink = spec.dialogAction ~= nil or modified,
+				})
+			end
 		end
 		if targetFloor then
-			local mountFloors = Compose.bindOwner(function()
-				if not constrainedCaption then
-					runtime.mountFragment(function()
-						return {
-							Compose.show(function(use: ComposeTypes.Use): boolean
-								return plateFloor(use) > 0
-							end, function()
-								local extra = sizeFloor.of(node, Compose.cell)
-								return Host.UISizeConstraint "TargetFloor" {
-									MinSize = function(use: ComposeTypes.Use): Vector2
-										local minimum = plateFloor(use)
-										return V2.new(
-											math.max(targetWidth(minimum, use), use(extra.x)),
-											math.max(minimum, use(extra.y))
-										)
-									end,
-								}
-							end),
-						}
-					end, node)
-				end
-				local function reached(input: InputObject, clicks: number)
-					local layer = node:FindFirstAncestorWhichIsA("LayerCollector")
-					local host = if layer then layer:FindFirstAncestorWhichIsA("BasePlayerGui") else nil
-					if host and input then
-						local point = input.Position
-						for _, hit in (host :: BasePlayerGui):GetGuiObjectsAtPosition(point.X, point.Y) do
-							if node:IsDescendantOf(hit) then
-								break
-							elseif
-								hit ~= node
-								and not hit:IsDescendantOf(node)
-								and activation.marked(hit)
-								and activation.trigger(hit, input, clicks)
-							then
-								return
-							end
-						end
-					end
-					press(input, clicks)
-				end
-				local function hitTarget(
-					margin: ComposeTypes.ReadOnlyValue<Vector2>
-				): GuiObject | ComposeTypes.Directive
-					local function strip(name: string, anchor: Vector2, at: UDim2, band: boolean): TextButton
-						local props: Shared.TextButtonProps = {
-							Text = "",
-							BackgroundTransparency = 1,
-							AutoButtonColor = false,
-							Selectable = false,
-							Interactable = enabledProperty,
-							AnchorPoint = anchor,
-							Position = at,
-							Size = function(use: ComposeTypes.Use): UDim2
-								local gap = use(margin)
-								return if band then D2.new(1, 2 * gap.X, 0, gap.Y) else D2.new(0, gap.X, 1, 0)
-							end,
-							Visible = function(use: ComposeTypes.Use): boolean
-								local gap = use(margin)
-								return (if band then gap.Y else gap.X) > 0
-							end,
-							Activated = reached,
-						}
-						local made = Host.TextButton(name)(props)
-						local began, ended, cancelled = pressBegan, pressEnded, pressCancelled
-						if began and ended and cancelled then
-							runtime.connect(made, "InputBegan", began)
-							runtime.connect(made, "InputEnded", ended)
-							runtime.connect(made, "MouseLeave", cancelled)
-						end
-						return made
-					end
-					local strips = {
-						strip("HitTop", V2.new(0.5, 1), D2.fromScale(0.5, 0), true),
-						strip("HitBottom", V2.new(0.5, 0), D2.fromScale(0.5, 1), true),
-						strip("HitLeading", V2.new(1, 0.5), D2.fromScale(0, 0.5), false),
-						strip("HitTrailing", V2.new(0, 0.5), D2.fromScale(1, 0.5), false),
-					}
-					if spec.busy == nil then
-						return Compose.fragment(function()
-							return strips
-						end)
-					end
-					local area = Host.Frame "HitTarget" {
-						Size = D2.fromScale(1, 1),
-						BackgroundTransparency = 1,
-						table.unpack(strips),
-					}
-					return decoration(Compose, runtime, ctx.types, node, area)
-				end
-				runtime.mountFragment(function()
-					return {
-						Compose.show(function(use: ComposeTypes.Use): boolean
-							return reachFloor(use) > 0
-						end, function()
-							local moved = Compose.cell(0)
-							runtime.connect(node, "AncestryChanged", function()
-								moved:set(moved:peek() + 1)
-							end)
-							local holder = Compose.formula(function(use: ComposeTypes.Use): GuiBase2d?
-								use(moved)
-								local parent = node.Parent
-								if
-									parent
-									and parent:IsA("GuiBase2d")
-									and (
-										parent:IsA("LayerCollector")
-										or parent:FindFirstAncestorWhichIsA("LayerCollector")
-									)
-								then
-									return parent
-								end
-								return nil
-							end)
-							local unit = Compose.cell(1)
-							Compose.watch(function(use: ComposeTypes.Use)
-								local parent = use(holder)
-								if parent then
-									local measured = ctx.layoutUnit(parent)
-									Compose.watch(function(inner: ComposeTypes.Use)
-										unit:set(inner(measured))
-									end)
-								end
-							end)
-							local plate = ctx.layoutSize(node, unit)
-							local margin = Compose.formula(function(use: ComposeTypes.Use): Vector2
-								local size, floor = use(plate), reachFloor(use)
-								return V2.new(
-									math.max(0, (targetWidth(floor, use) - size.X) / 2),
-									math.max(0, (floor - size.Y) / 2)
-								)
-							end)
-							return Compose.show(function(use: ComposeTypes.Use): boolean
-								local gap = use(margin)
-								return gap.X > 0 or gap.Y > 0
-							end, function()
-								return hitTarget(margin)
-							end)
-						end),
-					}
-				end, node)
-			end)
 			local floorsMounted = false
 			local function arm(active: boolean)
 				if active and not floorsMounted then
 					floorsMounted = true
-					mountFloors()
+					mountTargetFloors(
+						owner,
+						node,
+						constrainedCaption,
+						spec.busy ~= nil,
+						enabledProperty,
+						plateFloor,
+						reachFloor,
+						targetWidth,
+						press,
+						pressBegan,
+						pressEnded,
+						pressCancelled
+					)
 				end
 			end
 			local touchFloorActive = ctx.touchFloorActive()

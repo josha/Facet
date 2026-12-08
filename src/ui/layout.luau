@@ -1314,8 +1314,8 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 					watched[part] = nil
 				end
 			end
-			local function adopt(child: Instance)
-				if child:IsA("GuiObject") then
+			local function adoptNode(child: Instance): boolean
+				if child:IsA("GuiObject") and not child:IsA("GuiButton") then
 					for _, part in child:GetChildren() do
 						watch(part)
 					end
@@ -1332,22 +1332,37 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 							child:GetPropertyChangedSignal("Visible"):Connect(measure),
 						}
 					end
+					return true
 				end
-				measure()
+				return false
+			end
+			local function adopt(child: Instance)
+				if adoptNode(child) then
+					measure()
+				end
 			end
 			local function release(child: Instance)
-				for _, connection in adopted[child] or {} do
-					connection:Disconnect()
+				local connections = adopted[child]
+				if connections ~= nil then
+					for _, connection in connections do
+						connection:Disconnect()
+					end
+					adopted[child] = nil
+					for _, part in child:GetChildren() do
+						unwatch(part)
+					end
+					heights[child] = nil
+					measure()
 				end
-				adopted[child] = nil
-				for _, part in child:GetChildren() do
-					unwatch(part)
-				end
-				heights[child] = nil
-				measure()
 			end
+			local anyAdopted = false
 			for _, child in node:GetChildren() do
-				adopt(child)
+				if adoptNode(child) then
+					anyAdopted = true
+				end
+			end
+			if anyAdopted then
+				measure()
 			end
 			runtime.connect(node, "ChildAdded", adopt)
 			runtime.connect(node, "ChildRemoved", release)

@@ -36,9 +36,30 @@ return function(ctx: Types.Context): Drag.Service
 	local proxies: { [Instance]: Instance } = {}
 	local current: Drag.Session? = nil
 	local returning: { [Instance]: () -> () } = {}
-	local state = Compose.cell(nil :: Drag.Session?)
+	local initialState: Drag.Session? = nil
+	local state = Compose.cell(initialState)
 	local service = { state = state } :: Drag.Service
 	services[ctx] = service
+	local sessionScope: { dispose: () -> () }? = nil
+	local function ensureSessionListeners()
+		if sessionScope ~= nil then
+			return
+		end
+		local guiService = ctx.config.guiService
+		if guiService == nil then
+			return
+		end
+		sessionScope = Compose.createRootOwner(function()
+			local selected = ctx.selection.observe()
+			Compose.watch(function(use)
+				local target = use(selected)
+				local session = current
+				if session ~= nil and session.mode == "armed" and session.spec.world == nil then
+					service.hover(service.targetOf(target), nil)
+				end
+			end)
+		end, ctx.runtime.reactor)
+	end
 
 	local function ancestor(node: Instance?): Instance?
 		while node do
@@ -230,14 +251,14 @@ return function(ctx: Types.Context): Drag.Service
 			end
 		end
 	end
+	local createNode = ctx.runtime.host.render.createNode
 	local function heldScale(ghost: GuiObject, value: number): (() -> (), UIScale)
-		local created: UIScale? = nil
-		local stop = ctx.runtime.mount(function()
-			local scale = ctx.Host.UIScale { Scale = value }
-			created = scale
-			return scale
-		end, ghost)
-		return stop, assert(created)
+		local scale = createNode("UIScale") :: UIScale
+		scale.Scale = value
+		scale.Parent = ghost
+		return function()
+			scale:Destroy()
+		end, scale
 	end
 	local function nativeScale(node: Instance?): number
 		local scaler = node and node:FindFirstChildWhichIsA("UIScale")
@@ -438,13 +459,21 @@ return function(ctx: Types.Context): Drag.Service
 	end
 	local panels: { [GuiBase2d]: StatusPanel } = {}
 	local owners = 0
+	local function releaseSessionListeners()
+		if sessionScope ~= nil then
+			local scope = sessionScope
+			sessionScope = nil
+			scope.dispose()
+		end
+	end
 	local function releasePanels()
 		for layer, panel in panels do
 			panels[layer] = nil
 			panel.stop()
 		end
+		releaseSessionListeners()
 	end
-	local function statusPanel(layer: GuiBase2d): StatusPanel
+	local function statusPanel(layer: GuiBase2d, includeCancel: boolean?): StatusPanel
 		local label: TextLabel? = nil
 		local shell: Frame? = nil
 		local input: ((Types.Use?) -> "Touch" | "Gamepad" | "KeyboardAndMouse")? = nil
@@ -488,6 +517,15 @@ return function(ctx: Types.Context): Drag.Service
 				text,
 			}
 			local made = ctx.styled(ctx.Host.Frame(panelProps), "tooltip")
+			if includeCancel then
+				local E = ctx.types.Enum
+				ctx.action(made, "DragCancel", { E.KeyCode.Escape, E.KeyCode.ButtonB }, function(use)
+					local active = use(state)
+					return active ~= nil and active.spec.world == nil
+				end, function()
+					service.finish(false, "Cancelled")
+				end, { priority = 250 })
+			end
 			shell = made
 			return made
 		end, layer)
@@ -495,6 +533,7 @@ return function(ctx: Types.Context): Drag.Service
 	end
 	function service.own(source: Env.DropDestination)
 		owners += 1
+		ensureSessionListeners()
 		Compose.cleanup(function()
 			if returning[source] then
 				returning[source]()
@@ -653,6 +692,9 @@ return function(ctx: Types.Context): Drag.Service
 					stop()
 				end
 			end)
+		end
+		if owners == 0 and current == nil then
+			releaseSessionListeners()
 		end
 	end
 	function service.hover(target: Instance?, hit: RaycastResult?)
@@ -909,6 +951,7 @@ return function(ctx: Types.Context): Drag.Service
 		if current then
 			return
 		end
+		ensureSessionListeners()
 		if returning[source] then
 			returning[source]()
 		end
@@ -987,7 +1030,7 @@ return function(ctx: Types.Context): Drag.Service
 			else
 				local cached = panels[layer]
 				if cached == nil or cached.frame.Parent ~= layer then
-					cached = statusPanel(layer)
+					cached = statusPanel(layer, true)
 					panels[layer] = cached
 				end
 				local shown = cached
@@ -1000,6 +1043,17 @@ return function(ctx: Types.Context): Drag.Service
 			session.status = panel.label
 			session.effectiveInput = panel.input
 			updateStatus(session)
+		elseif not spec.world then
+			local E = ctx.types.Enum
+			local cancelScope = Compose.createRootOwner(function()
+				ctx.action(source, "DragCancel", { E.KeyCode.Escape, E.KeyCode.ButtonB }, function(use)
+					local active = use(state)
+					return active ~= nil and active.source == source
+				end, function()
+					service.finish(false, "Cancelled")
+				end, { priority = 250 })
+			end, ctx.runtime.reactor)
+			created.stopStatus = cancelScope.dispose
 		end
 		activation.consume(press)
 		if preview ~= false and source:IsA("GuiObject") then

@@ -148,7 +148,7 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 			then table.clone(defaults :: { [unknown]: unknown })
 			else {}
 		local consumed = consumedFor(behavioralKeys)
-		if (spec :: unknown) == current then
+		if not strictNow() and (spec :: unknown) == current then
 			local known = accepted
 			if known == nil then
 				accepted = consumed
@@ -165,10 +165,13 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 			if type(key) == "number" then
 				result[#result + 1] = value
 			elseif type(key) ~= "string" or not consumed[key] then
-				if type(key) == "string" and string.match(key, "^[a-z]") then
-					local list = unknown or {}
-					unknown = list
-					table.insert(list, key)
+				if type(key) == "string" then
+					local first = string.byte(key, 1)
+					if first ~= nil and first >= 97 and first <= 122 then
+						local list = unknown or {}
+						unknown = list
+						table.insert(list, key)
+					end
 				end
 				result[key] = value
 			end
@@ -261,20 +264,30 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 				if lenient and FAMILY[key] then
 					familial = true
 				end
-				if Compose.isValue(value) then
-					if not native[metatableOf(value)] then
-						reject(key)
-					end
-				elseif type(value) == "table" and metatableOf(value) == nil then
-					for _, entry in value do
-						if type(entry) == "table" and not Compose.isValue(entry) then
-							for field, inner in entry do
-								if Compose.isValue(inner) and not native[metatableOf(inner)] then
-									reject(`{key}.{tostring(field)}`)
+				if type(value) == "table" then
+					if Compose.isValue(value) then
+						if not native[metatableOf(value)] then
+							reject(key)
+						end
+					elseif metatableOf(value) == nil then
+						for _, entry in value do
+							if type(entry) == "table" then
+								if Compose.isValue(entry) then
+									if not native[metatableOf(entry)] then
+										reject(key)
+									end
+								else
+									for field, inner in entry do
+										if
+											type(inner) == "table"
+											and Compose.isValue(inner)
+											and not native[metatableOf(inner)]
+										then
+											reject(`{key}.{tostring(field)}`)
+										end
+									end
 								end
 							end
-						elseif Compose.isValue(entry) and not native[metatableOf(entry)] then
-							reject(key)
 						end
 					end
 				end
