@@ -18,6 +18,7 @@ return function(verifyHarness: Verify.Harness)
 	local Compose = require("../src/vendor/compose/core")
 	local themes = require("../src/ui/themes")(Compose)
 	local overlay = require("./lib/overlay_world")
+	local pointerInput = require("./lib/pointer_input")
 	local placement = require("../src/ui/overlay_placement")
 	local Vector2 = require("./lib/native_engine").types.Vector2
 
@@ -977,13 +978,13 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "First" { label = "First", help = "First help" },
 						UI.Button "Second" { label = "Second", help = "Second help" },
 					}
-				end, { motionLevel = "none" })
+				end, { motionLevel = "none" }, { pointer = true })
 				local E = w.Enum
 				w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.KeyboardAndMouse)
 				w.engine.environment.poke(w.find("First"), "GuiState", E.GuiState.Hover)
 				w.advance(0.3)
-				for _ = 1, 4 do
-					w.input.InputChanged:Fire({ UserInputType = E.UserInputType.MouseMovement })
+				for step = 1, 4 do
+					pointerInput.mouse(w.inputParent, Vector2.new(10 + step, 10))
 					w.advance(0.3)
 					expect((w.find("Help"))):toBeNil()
 				end
@@ -1007,6 +1008,31 @@ return function(verifyHarness: Verify.Harness)
 				expect(w.find("HelpText").Text):toBe("Second help")
 				w.stop()
 				expect((NativeEngine.connections(w.input.InputChanged))):toBe(0)
+			end,
+		})
+
+		it("a mouse button already held when help installs suppresses it until a button is released", {
+			id = "native_callout_help::help while using the pointer::a mouse button already held when help installs suppresses it until a button is released",
+			run = function()
+				local w = overlay.new(function(_: FacetControls, Host: RobloxHost)
+					return Host.Frame {}
+				end, { motionLevel = "none" })
+				local E = w.Enum
+				w.engine.environment.fakeOn(w.input, "GetMouseButtonsPressed", function()
+					return { { UserInputType = E.UserInputType.MouseButton1 } }
+				end)
+				w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.KeyboardAndMouse)
+				local stop = w.runtime.mount(function()
+					return w.UI.Button "Late" { label = "Late", help = "Late help" }
+				end, w.screen)
+				w.engine.environment.poke(w.find("Late"), "GuiState", E.GuiState.Hover)
+				w.advance(1)
+				expect((w.find("Help"))):toBeNil()
+				w.input.InputEnded:Fire({ UserInputType = E.UserInputType.MouseButton1 })
+				w.advance(0.5)
+				expect(w.find("HelpText").Text):toBe("Late help")
+				stop()
+				w.stop()
 			end,
 		})
 

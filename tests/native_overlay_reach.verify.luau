@@ -117,6 +117,25 @@ return function(verifyHarness: Verify.Harness)
 			}
 		)
 
+		verifyHarness:case("an Active label takes its own long-press and leaves the engine-wide one alone", {
+			id = "native_overlay_reach::full-value disclosure of truncated text::an Active label takes its own long-press and leaves the engine-wide one alone",
+			run = function()
+				local w = label({ text = LONG, truncate = "end" :: "end", disclose = true })
+				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
+				local name = w.find("Name")
+				w.engine.environment.poke(name, "TextFits", false)
+				name.Active = true
+				w.input.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.Begin, false)
+				w.advance(0.05)
+				Verify.expect((w.find("Disclosure"))):toBeNil()
+				longPress(w, name)
+				Verify.expect(w.find("HelpText").Text):toBe(LONG)
+				tap(w)
+				Verify.expect((w.find("Disclosure"))):toBeNil()
+				w.stop()
+			end,
+		})
+
 		verifyHarness:case("a keyboard or gamepad selection on the row that holds the label discloses it", {
 			id = "native_overlay_reach::full-value disclosure of truncated text::a keyboard or gamepad selection on the row that holds the label discloses it",
 			run = function()
