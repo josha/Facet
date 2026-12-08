@@ -2903,14 +2903,15 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_navigation::native navigation controls::closes open combo suggestions only on a press outside both the field and the suggestions",
 			run = function()
 				local text = Compose.cell("Al")
+				local options: { Navigation.PickerOption<string> } = {
+					{ value = "a", label = "Alpha" },
+					{ value = "b", label = "Alder" },
+				}
 				local world = setup(function(UI: FacetControls)
 					return UI.ComboBox {
 						value = Compose.cell("a"),
 						text = text,
-						options = {
-							{ value = "a", label = "Alpha" } :: Navigation.PickerOption<string>,
-							{ value = "b", label = "Alder" } :: Navigation.PickerOption<string>,
-						},
+						options = options,
 						acceptCustom = function()
 							return true, nil
 						end,
