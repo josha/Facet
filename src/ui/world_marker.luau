@@ -200,10 +200,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		local lastArrowX: number?, lastArrowY: number? = nil, nil
 		Compose.watch(function(use: ComposeTypes.Use)
 			local point = ctx.readSource(spec.anchor, use) :: Env.WorldAnchorPoint
-			local edge = staticEdge
-			if edge == nil then
-				edge = read(spec.edge, use) or "clamp"
-				assert(EDGES[edge :: string] == true, "Facet WorldMarker edge must be clamp or hide")
+			local edge: string
+			if staticEdge ~= nil then
+				edge = staticEdge
+			else
+				local dynamicEdge = read<<string?>>(spec.edge, use) or "clamp"
+				assert(EDGES[dynamicEdge] == true, "Facet WorldMarker edge must be clamp or hide")
+				edge = dynamicEdge
 			end
 			use(geometry)
 			local factor = use(unit)

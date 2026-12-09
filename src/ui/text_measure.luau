@@ -44,7 +44,7 @@ local older: { [string]: { [string]: Vector2 } } = {}
 local recentCount = 0
 
 type Requests = { [string]: { GetTextBoundsParams } }
-type RequestPool = { available: Requests, alive: boolean }
+type RequestPool = { available: Requests, owner: ComposeTypes.Owner, alive: boolean }
 local requests: { [ComposeTypes.Owner]: ComposeTypes.AcquireSharedResource<RequestPool> } = setmetatable(
 	{},
 	{ __mode = "k" }
@@ -55,7 +55,8 @@ local function prepare(ctx: Types.Context): (string, boolean, Font, number, numb
 	local acquire = requests[ctx.lifetime]
 	if acquire == nil then
 		acquire = ctx.Compose.createSharedResource(function(): (RequestPool, (() -> ())?)
-			local pool: RequestPool = { available = {}, alive = true }
+			local poolOwner = ctx.Compose.createOwner()
+			local pool: RequestPool = { available = {}, owner = poolOwner, alive = true }
 			ctx.Compose.cleanup(function()
 				pool.alive = false
 				for _, list in pool.available do
@@ -64,6 +65,7 @@ local function prepare(ctx: Types.Context): (string, boolean, Font, number, numb
 					end
 				end
 				table.clear(pool.available)
+				ctx.Compose.owner.dispose(poolOwner)
 				requests[ctx.lifetime] = nil
 			end)
 			return pool, nil
@@ -72,7 +74,6 @@ local function prepare(ctx: Types.Context): (string, boolean, Font, number, numb
 	end
 	local pool = assert(acquire)()
 	local available = pool.available
-	local createNode = ctx.runtime.host.render.createNode
 	return function(
 		words: string,
 		markup: boolean,
@@ -91,17 +92,15 @@ local function prepare(ctx: Types.Context): (string, boolean, Font, number, numb
 			end
 		end
 		if request == nil then
-			local created = createNode("GetTextBoundsParams") :: GetTextBoundsParams
-			created.Text = words
-			if markup then
-				created.RichText = true
-			end
-			created.Font = face
-			created.Size = size
-			if width ~= 0 then
-				created.Width = width
-			end
-			request = created
+			request = ctx.Compose.withOwner(pool.owner, function(): GetTextBoundsParams
+				return ctx.Host.GetTextBoundsParams {
+					Text = words,
+					RichText = if markup then true else nil,
+					Font = face,
+					Size = size,
+					Width = if width ~= 0 then width else nil,
+				}
+			end)
 		else
 			if request.Text ~= words then
 				request.Text = words

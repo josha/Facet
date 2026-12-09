@@ -972,55 +972,85 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 		local cameraOption = options.camera
 		local dynamicTarget = Compose.isValue(targetOption) or type(targetOption) == "function"
 		local dynamicCamera = Compose.isValue(cameraOption) or type(cameraOption) == "function"
+		local staticTarget: (BasePart | Model | Player)? = if dynamicTarget
+			then nil
+			else ctx.read<<BasePart | Model | Player?>>(targetOption)
+		local staticCamera: Camera? = if dynamicCamera then nil else ctx.read<<Camera?>>(cameraOption)
 		local retainOffscreen = options.offscreen == "retain"
 		local checkOcclusion = options.occlusion == true
 		local cachedFound: (BasePart | Model | Player)? = nil
-		local cachedKind = 0
+		local cachedPart: BasePart? = nil
+		local cachedModel: Model? = nil
+		local cachedPlayer: Player? = nil
 		local cornerX: { number }? = nil
 		local cornerY: { number }? = nil
 		local function sample(): Env.WorldAnchorPoint
 			local place = world
 			local found: (BasePart | Model | Player)? = if dynamicTarget
 				then ctx.read<<BasePart | Model | Player?>>(targetOption)
-				else targetOption :: (BasePart | Model | Player)?
-			local chosen: Camera? = if dynamicCamera then ctx.read<<Camera?>>(cameraOption) else cameraOption :: Camera?
+				else staticTarget
+			local chosen: Camera? = if dynamicCamera then ctx.read<<Camera?>>(cameraOption) else staticCamera
 			local camera = chosen or (if place then place.CurrentCamera else nil)
 			if found == nil or camera == nil or place == nil then
 				return HIDDEN_POINT
 			end
-			local kind = cachedKind
 			if found ~= cachedFound then
+				cachedFound = found
+				cachedPart, cachedModel, cachedPlayer = nil, nil, nil
 				if found:IsA("BasePart") then
-					kind = 1
+					cachedPart = found
 				elseif found:IsA("Model") then
-					kind = 2
+					cachedModel = found
 				elseif found:IsA("Player") then
-					kind = 3
+					cachedPlayer = found
 				else
 					error("Facet UI.worldAnchor: target must be a BasePart, Model or Player", 0)
 				end
-				cachedFound, cachedKind = found, kind
 			end
-			local target: Instance? = if kind == 3 then (found :: Player).Character else found
-			if target == nil or not target:IsDescendantOf(place) then
-				return HIDDEN_POINT
-			end
+			local target: Instance?
 			local frame: CFrame, size: Vector3
-			if kind == 2 or (kind == 3 and target:IsA("Model")) then
-				local model = target :: Model
-				if not model:FindFirstChildWhichIsA("BasePart", true) then
+			if cachedPart ~= nil then
+				if not cachedPart:IsDescendantOf(place) then
 					return HIDDEN_POINT
 				end
-				frame, size = model:GetBoundingBox()
+				target = cachedPart
+				frame, size = cachedPart.CFrame, cachedPart.Size
+			elseif cachedModel ~= nil then
+				if
+					not cachedModel:IsDescendantOf(place) or not cachedModel:FindFirstChildWhichIsA("BasePart", true)
+				then
+					return HIDDEN_POINT
+				end
+				target = cachedModel
+				frame, size = cachedModel:GetBoundingBox()
+			elseif cachedPlayer ~= nil then
+				local character = cachedPlayer.Character
+				if character == nil or not character:IsDescendantOf(place) then
+					return HIDDEN_POINT
+				end
+				target = character
+				if character:IsA("Model") then
+					if not character:FindFirstChildWhichIsA("BasePart", true) then
+						return HIDDEN_POINT
+					end
+					frame, size = character:GetBoundingBox()
+				elseif character:IsA("BasePart") then
+					frame, size = character.CFrame, character.Size
+				else
+					return HIDDEN_POINT
+				end
 			else
-				local part = target :: BasePart
-				frame, size = part.CFrame, part.Size
+				return HIDDEN_POINT
 			end
-			if checkOcclusion then
+			if checkOcclusion and target ~= nil then
 				local origin = camera.CFrame.Position
 				local hit = place:Raycast(origin, frame.Position - origin)
-				if hit and hit.Instance ~= target and not hit.Instance:IsDescendantOf(target) then
-					return OCCLUDED_POINT
+				if hit then
+					local hitInstance: Instance = hit.Instance
+					local targetInstance: Instance = target
+					if hitInstance ~= targetInstance and not hitInstance:IsDescendantOf(targetInstance) then
+						return OCCLUDED_POINT
+					end
 				end
 			end
 			local near = math.abs(camera.NearPlaneZ)
