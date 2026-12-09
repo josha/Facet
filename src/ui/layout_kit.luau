@@ -619,9 +619,6 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		height: Shared.Extent?
 	): Frame
 		local size, automatic = kit.extent(flow, width or "hug", height or "hug")
-		if properties ~= nil and properties.Size ~= nil and properties.AutomaticSize == nil then
-			automatic = kit.trimAutomatic(automatic, properties.Size, flow)
-		end
 		local native: Shared.FrameNativeProps = {
 			BorderSizePixel = 0,
 			Size = size,
