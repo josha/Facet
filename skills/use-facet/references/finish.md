@@ -48,7 +48,7 @@ finish = {
 ```
 
 Take the values from the card as [the concept corrected
-it](../SKILL.md#read-the-card-off-the-concept):
+it](concept-and-art.md#read-the-card-off-the-concept):
 
 - **The edge.** `width` in pixels, the palette `role` of the line and its
   `transparency`. A panel radius of 0 gives the line square corners.

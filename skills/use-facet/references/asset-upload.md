@@ -3,7 +3,7 @@
 Use this route when a design needs authored image files: icons, illustrations,
 textures and control surfaces. Native text, paths and standard controls need no
 image asset when they already give the intended result. Use the
-[native or image criteria](../SKILL.md#choose-native-drawing-or-image-assets)
+[native or image criteria](concept-and-art.md#choose-native-drawing-or-image-assets)
 to establish that fit from the visible result; availability of a native
 control alone does not establish it.
 

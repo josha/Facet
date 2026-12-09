@@ -32,7 +32,13 @@ public static class SealWindow {
 	[DllImport("user32.dll")] public static extern bool AttachThreadInput(uint attach, uint attachTo, bool flag);
 	[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
 	[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
+	[DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr window, bool altTab);
+	[DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int processId);
+	[DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr l);
+	[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint msg, IntPtr wParam, IntPtr lParam);
+	[DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window, out RECT rect);
 	[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+	[StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
 }
 '@
 $place = '%s'
@@ -90,8 +96,19 @@ function Invoke-UiSave([IntPtr]$target, [int]$procId) {
 		$fileCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'File')
 		$fileMenu = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $fileCond)
 		if ($fileMenu -eq $null) { return $false }
-		$exp = $fileMenu.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
-		$exp.Expand()
+		$opened = $false
+		try {
+			$exp = $fileMenu.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+			$exp.Expand()
+			$opened = $true
+		} catch {
+			try {
+				$invFile = $fileMenu.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+				$invFile.Invoke()
+				$opened = $true
+			} catch { }
+		}
+		if (-not $opened) { return $false }
 		Start-Sleep -Milliseconds 400
 		$desktop = [System.Windows.Automation.AutomationElement]::RootElement
 		$pidCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $procId)
@@ -101,7 +118,7 @@ function Invoke-UiSave([IntPtr]$target, [int]$procId) {
 			for ($i = 0; $i -lt $all.Count; $i++) {
 				$el = $all.Item($i)
 				$n = $el.Current.Name
-				if (($n -eq 'Save to File' -or $n -eq 'Save') -and $el.Current.IsEnabled) {
+				if (($n -eq 'Save to File' -or $n -eq 'Save' -or $n -like 'Save to File*') -and $el.Current.IsEnabled) {
 					$inv = $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
 					$inv.Invoke()
 					return $true
@@ -110,6 +127,14 @@ function Invoke-UiSave([IntPtr]$target, [int]$procId) {
 		}
 	} catch { }
 	return $false
+}
+function Test-StudioFocused([IntPtr]$target, [uint32]$procId) {
+	$fg = [SealWindow]::GetForegroundWindow()
+	if ($fg -eq [IntPtr]::Zero) { return $false }
+	if ($fg -eq $target) { return $true }
+	$fgPid = [uint32]0
+	[void][SealWindow]::GetWindowThreadProcessId($fg, [ref]$fgPid)
+	return $fgPid -eq $procId
 }
 function Focus-Studio([IntPtr]$target) {
 	$fg = [SealWindow]::GetForegroundWindow()
@@ -120,17 +145,85 @@ function Focus-Studio([IntPtr]$target) {
 	$attachedFg = $false
 	$attachedTarget = $false
 	try {
+		[void][SealWindow]::AllowSetForegroundWindow(-1)
 		if ($fgThread -ne 0 -and $fgThread -ne $curThread) { $attachedFg = [SealWindow]::AttachThreadInput($curThread, $fgThread, $true) }
 		if ($targetThread -ne 0 -and $targetThread -ne $curThread) { $attachedTarget = [SealWindow]::AttachThreadInput($curThread, $targetThread, $true) }
-		[void][SealWindow]::ShowWindow($target, 3)
+		if ([SealWindow]::IsIconic($target)) { [void][SealWindow]::ShowWindow($target, 9) } else { [void][SealWindow]::ShowWindow($target, 5) }
+		[SealWindow]::SwitchToThisWindow($target, $true)
 		[void][SealWindow]::BringWindowToTop($target)
 		[SealWindow]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
 		[SealWindow]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
 		[void][SealWindow]::SetForegroundWindow($target)
+		try {
+			$el = [System.Windows.Automation.AutomationElement]::FromHandle($target)
+			if ($el -ne $null) { $el.SetFocus() }
+		} catch { }
 	} finally {
 		if ($attachedTarget) { [void][SealWindow]::AttachThreadInput($curThread, $targetThread, $false) }
 		if ($attachedFg) { [void][SealWindow]::AttachThreadInput($curThread, $fgThread, $false) }
 	}
+}
+function Invoke-CloseSave([IntPtr]$target, [uint32]$procId) {
+	[void][SealWindow]::PostMessage($target, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+	$dlg = [IntPtr]::Zero
+	for ($t = 0; $t -lt 35; $t++) {
+		Start-Sleep -Milliseconds 150
+		$script:foundDlg = [IntPtr]::Zero
+		[void][SealWindow]::EnumWindows({
+			param($h, $l)
+			if ($h -eq $target -or -not [SealWindow]::IsWindowVisible($h)) { return $true }
+			$p = [uint32]0
+			[void][SealWindow]::GetWindowThreadProcessId($h, [ref]$p)
+			if ($p -eq $procId) {
+				$sb = New-Object System.Text.StringBuilder 128
+				[void][SealWindow]::GetWindowText($h, $sb, 128)
+				$title = $sb.ToString()
+				if ($title -eq 'RobloxStudio' -or $title -like '*Save*') {
+					$rc = New-Object SealWindow+RECT
+					[void][SealWindow]::GetClientRect($h, [ref]$rc)
+					if ($rc.Right -gt 150 -and $rc.Right -lt 900 -and $rc.Bottom -gt 50 -and $rc.Bottom -lt 400) {
+						$script:foundDlg = $h
+						return $false
+					}
+				}
+			}
+			return $true
+		}, [IntPtr]::Zero)
+		if ($script:foundDlg -ne [IntPtr]::Zero) { $dlg = $script:foundDlg; break }
+	}
+	if ($dlg -eq [IntPtr]::Zero) { return $false }
+	try {
+		$dEl = [System.Windows.Automation.AutomationElement]::FromHandle($dlg)
+		if ($dEl -ne $null) {
+			$all = $dEl.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+			for ($i = 0; $i -lt $all.Count; $i++) {
+				$el = $all.Item($i)
+				$n = $el.Current.Name
+				if (($n -eq 'Save' -or $n -eq 'Yes' -or $n -eq '&Yes') -and $el.Current.IsEnabled) {
+					$el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+					return $true
+				}
+			}
+		}
+	} catch { }
+	$script:dlgChild = [IntPtr]::Zero
+	[void][SealWindow]::EnumChildWindows($dlg, {
+		param($ch, $l)
+		if ($script:dlgChild -eq [IntPtr]::Zero) { $script:dlgChild = $ch }
+		return $true
+	}, [IntPtr]::Zero)
+	$clickTarget = if ($script:dlgChild -ne [IntPtr]::Zero) { $script:dlgChild } else { $dlg }
+	$crc = New-Object SealWindow+RECT
+	[void][SealWindow]::GetClientRect($clickTarget, [ref]$crc)
+	$cx = [int]($crc.Right * 0.50)
+	$cy = [int]($crc.Bottom * 0.80)
+	$lp = [IntPtr](($cy -shl 16) -bor ($cx -band 0xFFFF))
+	[void][SealWindow]::PostMessage($clickTarget, 0x0200, [IntPtr]0, $lp)
+	Start-Sleep -Milliseconds 60
+	[void][SealWindow]::PostMessage($clickTarget, 0x0201, [IntPtr]1, $lp)
+	Start-Sleep -Milliseconds 60
+	[void][SealWindow]::PostMessage($clickTarget, 0x0202, [IntPtr]0, $lp)
+	return $true
 }
 $attempt = 0
 while ((Get-Item -LiteralPath $place).LastWriteTimeUtc -le $before) {
@@ -138,17 +231,21 @@ while ((Get-Item -LiteralPath $place).LastWriteTimeUtc -le $before) {
 	if ($attempt -gt 5) { throw 'Studio did not save the place' }
 	$invoked = Invoke-UiSave $window ([int]$targetPid)
 	if (-not $invoked) {
-		if ([SealWindow]::IsIconic($window)) { [void][SealWindow]::ShowWindow($window, 3) }
-		$deadline = (Get-Date).AddSeconds(10)
-		while ([SealWindow]::GetForegroundWindow() -ne $window) {
-			if ((Get-Date) -gt $deadline) { throw 'the kept Studio did not take focus' }
+		if ([SealWindow]::IsIconic($window)) { [void][SealWindow]::ShowWindow($window, 9) }
+		$deadline = (Get-Date).AddSeconds(3)
+		while (-not (Test-StudioFocused $window $targetPid) -and (Get-Date) -lt $deadline) {
 			Focus-Studio $window
 			Start-Sleep -Milliseconds 200
 		}
-		[SealWindow]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
-		[SealWindow]::keybd_event(0x53, 0, 0, [UIntPtr]::Zero)
-		[SealWindow]::keybd_event(0x53, 0, 2, [UIntPtr]::Zero)
-		[SealWindow]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
+		if (Test-StudioFocused $window $targetPid) {
+			[SealWindow]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
+			[SealWindow]::keybd_event(0x53, 0, 0, [UIntPtr]::Zero)
+			[SealWindow]::keybd_event(0x53, 0, 2, [UIntPtr]::Zero)
+			[SealWindow]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
+		} elseif (-not (Invoke-CloseSave $window $targetPid)) {
+			$fgNow = [SealWindow]::GetForegroundWindow()
+			throw "the kept Studio did not take focus and close-save dialog did not appear (FG=$fgNow, target=$window, pid=$targetPid)"
+		}
 	}
 	$deadline = (Get-Date).AddSeconds(30)
 	while (((Get-Item -LiteralPath $place).LastWriteTimeUtc -le $before) -and ((Get-Date) -lt $deadline)) {
