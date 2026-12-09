@@ -1270,10 +1270,16 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
-		local function stacked(reduced: FixtureComposeTypes.Value<boolean>, container: string?): worlds.World
+		local function stacked(
+			reduced: FixtureComposeTypes.Value<boolean>,
+			container: string?,
+			keepActivate: boolean?
+		): worlds.World
 			local spec = cardSpec({})
 			spec.image = nil
-			spec.onActivate = nil
+			if not keepActivate then
+				spec.onActivate = nil
+			end
 			local world = worlds.new(function(UI: FacetControls, Host: RobloxHost)
 				return Host.Frame {
 					Name = "Stack",
@@ -1376,7 +1382,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_card::native Card::keeps a lifted text card's panel and its color on its paint and clears only the parts inside it",
 			run = function()
 				for _, container in { "", "facet-sheet", "facet-panel" } do
-					local world = stacked(Compose.cell(false), if container == "" then nil else container)
+					local world = stacked(Compose.cell(false), if container == "" then nil else container, true)
 					local _, sheet = world.runtime.mount(function()
 						return Facet.themes.createStyleSheet(world.runtime, Facet.themes.neutralPackage(), {
 							types = world.engine.types,
@@ -1796,6 +1802,29 @@ return function(verifyHarness: Verify.Harness)
 				pickers.stop()
 			end,
 		})
+
+		it(
+			"keeps primaryAction in flow below title and caption when the card has no body activation",
+			function(_own, check)
+				local world = worlds.new(function(UI: FacetControls, Host: RobloxHost)
+					return Host.Frame {
+						Size = UDim2.fromOffset(320, 800),
+						UI.Card "ShopPart" {
+							title = "Flux Coil V2",
+							caption = "+5 SPD induction motor",
+							glyph = "wrench",
+							primaryAction = { label = "Buy Part", onActivate = function() end },
+						},
+					}
+				end, { motionLevel = "none" })
+				check:defer(world.stop)
+				local card = world.find("ShopPart")
+				local reveal = world.find("Reveal", card)
+				expect(reveal.Parent):toBe(card)
+				expect(reveal.AnchorPoint):toBe(world.V2(0, 0))
+				expect(reveal.Interactable):toBe(true)
+			end
+		)
 	end)
 
 	return nil

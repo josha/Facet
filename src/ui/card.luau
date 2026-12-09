@@ -263,7 +263,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			return use(touchEnabled) == true or prefersTouch(use)
 		end
 		local inFlow = function(use: ComposeTypes.Use): boolean
-			return reveal == "always" or touch(use)
+			return reveal == "always" or not hasStop or touch(use)
 		end
 		local trailing, span, natural =
 			if row then Compose.cell(0) else zero,

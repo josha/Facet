@@ -133,6 +133,7 @@ return function(ctx: Types.Context): Detents
 		end
 		local initial = if type(authored) == "string" and prepared.byId[authored]
 			then authored
+			elseif spec.detents == nil and spec.placement == "center" and prepared.byId.large then "large"
 			else prepared.detents[1].id
 		return ctx.Compose.cell(initial)
 	end
