@@ -33,7 +33,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): BuildList
 	local read = ctx.read
 	local observe = ctx.observe
 	local D2, V2, E = ctx.types.UDim2, ctx.types.Vector2, ctx.types.Enum
-	local behavior = {
+	local behavior = table.freeze({
 		"children",
 		"expanded",
 		"onExpansionChange",
@@ -96,7 +96,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): BuildList
 		"onSelectionChange",
 		"onActivate",
 		"onReachEnd",
-	}
+	})
 	local function collection<V, K>(
 		spec: CollectionTypes.CollectionShape<V, K>,
 		kind: ComposeTypes.OrderedCollectionLayoutKind,

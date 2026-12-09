@@ -374,6 +374,20 @@ local function mountSingle(
 	return owner, built[1]
 end
 
+local function finishSingle(
+	host: Host.Host,
+	target: Node,
+	owner: Owner.Owner,
+	component: () -> ...unknown,
+	ok: boolean,
+	...: unknown
+): Node
+	local ran, node, nodes = rowOutputs(ok, ...)
+	local built =
+		place(wholeOf(host, target), owner, ran, if ran then nodes or { node } else node, nameOf(component), nil, nil)
+	return built[1]
+end
+
 local function releaseNode(mountPoint: MountPoint, node: Node)
 	mountPoint.remove(node)
 end
@@ -384,6 +398,7 @@ return {
 		mountRow = mountRow,
 		mountRows = mountRows,
 		mountSingle = mountSingle,
+		finishSingle = finishSingle,
 		releaseNode = releaseNode,
 		releaseNodes = releaseNodes,
 		nameOf = nameOf,

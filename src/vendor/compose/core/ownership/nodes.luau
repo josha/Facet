@@ -78,16 +78,18 @@ end
 
 local survey: { [unknown]: true } = {}
 
-local function membership<R>(node: Node, owner: OwnerTypes.Owner<R>): boolean?
+local function isOwnedDestructible(node: Node, token: number?): boolean?
 	local known = custody[node]
+	if known == token and token ~= nil then
+		return true
+	end
+	if type(known) == "number" then
+		return token ~= nil and known == token + ADOPTED_TAG
+	end
 	if type(known) == "table" or type(known) == "userdata" then
 		return nil
 	end
-	local token = owner.nodeToken
-	if token == nil then
-		return false
-	end
-	return known == token or known == token + BORROWED_TAG or known == token + ADOPTED_TAG
+	return false
 end
 
 local function foreignLeaves<R>(
@@ -354,7 +356,7 @@ return {
 	markOwned = markOwned,
 	ownerToken = ownerToken,
 	belongsTo = belongsTo,
-	membership = membership,
+	isOwnedDestructible = isOwnedDestructible,
 	foreignLeaves = foreignLeaves,
 	rememberEvent = rememberEvent,
 	takeEvent = takeEvent,

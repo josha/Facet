@@ -9,6 +9,7 @@ local detachers: { [Node]: () -> () } = {}
 Weak.keys(detachers)
 
 local classes: { [unknown]: boolean } = {}
+Weak.keys(classes)
 
 local metatableOf: (subject: unknown) -> unknown = getmetatable
 

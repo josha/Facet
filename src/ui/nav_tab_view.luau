@@ -18,6 +18,33 @@ local transition = require("./transition")
 local layoutKit = require("./layout_kit")
 local preparation = require("./preparation")
 
+local TAB_VIEW_KEYS = table.freeze({
+	"selection",
+	"tabs",
+	"sections",
+	"customization",
+	"accessories",
+	"railWidth",
+	"transition",
+	"retention",
+	"placement",
+	"style",
+	"sidebarPreference",
+	"sidebarExpanded",
+	"restoreScroll",
+	"shoulderNavigation",
+	"restoreFocus",
+	"indicator",
+	"track",
+	"indicatorPlacement",
+	"iconOnly",
+	"textSize",
+	"labelPlacement",
+	"enabled",
+	"onChange",
+	"controlSize",
+})
+
 return function(
 	ctx: Types.Context,
 	UI: ControlTypes.Controls,
@@ -102,32 +129,8 @@ return function(
 			end
 			return result
 		end)
-		local properties = ctx.props(spec, {
-			"selection",
-			"tabs",
-			"sections",
-			"customization",
-			"accessories",
-			"railWidth",
-			"transition",
-			"retention",
-			"placement",
-			"style",
-			"sidebarPreference",
-			"sidebarExpanded",
-			"restoreScroll",
-			"shoulderNavigation",
-			"restoreFocus",
-			"indicator",
-			"track",
-			"indicatorPlacement",
-			"iconOnly",
-			"textSize",
-			"labelPlacement",
-			"enabled",
-			"onChange",
-			"controlSize",
-		}, { Name = "TabView", BackgroundTransparency = 1, Size = D2.fromScale(1, 1) })
+		local properties =
+			ctx.props(spec, TAB_VIEW_KEYS, { Name = "TabView", BackgroundTransparency = 1, Size = D2.fromScale(1, 1) })
 		local frames = ctx.config.services.RunService
 		local preparing = frames ~= nil and frames.PreRender ~= nil and runtime.host.frames ~= nil
 		local root = if preparing

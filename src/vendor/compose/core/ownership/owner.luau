@@ -113,7 +113,7 @@ local function releasePairs(batch: Entry, keep: number)
 	end
 end
 
-local function releaseBatch(batch: Entry, keep: number, failures: { unknown })
+local function releaseBatch(batch: Entry, keep: number, failures: { unknown }?): { unknown }?
 	local outer = cursor
 	local release = batch.batchRelease
 	if release ~= nil then
@@ -123,13 +123,15 @@ local function releaseBatch(batch: Entry, keep: number, failures: { unknown })
 			if ok then
 				break
 			end
-			table.insert(failures, failure)
+			local list = failures or {}
+			failures = list
+			table.insert(list, failure)
 		end
 		cursor = outer
 		if keep == 0 then
 			batch.batchRelease = nil
 		end
-		return
+		return failures
 	end
 	cursor = #batch - 1
 	while true do
@@ -137,9 +139,12 @@ local function releaseBatch(batch: Entry, keep: number, failures: { unknown })
 		if ok then
 			break
 		end
-		table.insert(failures, failure)
+		local list = failures or {}
+		failures = list
+		table.insert(list, failure)
 	end
 	cursor = outer
+	return failures
 end
 
 local function releaseEntry(entry: Entry, failures: { unknown })
@@ -485,12 +490,12 @@ disposeOwner = function(owner: Owner)
 		if not hasInline then
 			return
 		end
-		local failures: { unknown } = {}
-		releaseBatch(owner, 0, failures)
-		raiseAll(failures)
+		local failures = releaseBatch(owner, 0, nil)
+		if failures ~= nil then
+			raiseAll(failures)
+		end
 		return
 	end
-	local failures: { unknown } = {}
 	if
 		not hasInline
 		and pending.following == nil
@@ -499,18 +504,22 @@ disposeOwner = function(owner: Owner)
 		and pending.release == nil
 		and pending[1] ~= nil
 	then
-		releaseBatch(pending, 0, failures)
-	else
-		local following: { Entry? } = { pending }
-		local marks: { number } = { 0 }
-		local inline: { Entry? } = { if hasInline then owner else nil }
-		repeat
-			local ok, failure: unknown = pcall(releaseTree, following, marks, inline, failures)
-			if not ok then
-				table.insert(failures, failure)
-			end
-		until #marks == 0
+		local failures = releaseBatch(pending, 0, nil)
+		if failures ~= nil then
+			raiseAll(failures)
+		end
+		return
 	end
+	local failures: { unknown } = {}
+	local following: { Entry? } = { pending }
+	local marks: { number } = { 0 }
+	local inline: { Entry? } = { if hasInline then owner else nil }
+	repeat
+		local ok, failure: unknown = pcall(releaseTree, following, marks, inline, failures)
+		if not ok then
+			table.insert(failures, failure)
+		end
+	until #marks == 0
 	raiseAll(failures)
 end
 

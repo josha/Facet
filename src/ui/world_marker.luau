@@ -9,7 +9,9 @@ local layoutKit = require("./layout_kit")
 type Props = HudProps.WorldMarkerProps
 
 local EDGES: { [string]: boolean } = { clamp = true, hide = true }
+local MARKER_KEYS = table.freeze({ "anchor", "edge", "margin", "arrow" })
 local STILL_PIXELS = 1
+local STILL_PIXELS_SQ = STILL_PIXELS * STILL_PIXELS
 local STILL_RADIANS = 0.025
 
 return function(ctx: Types.Context, UI: ControlTypes.Controls)
@@ -23,51 +25,73 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		local function pad(use: ComposeTypes.Use?): number
 			return if read(spec.arrow, use) == false then 0 else ctx.controlSize(nil, "iconSize", use) + 8
 		end
+		local dynamicPad = Compose.isValue(spec.arrow)
+			or type(spec.arrow) == "function"
+			or Compose.isValue(ctx.config.theme)
+			or type(ctx.config.theme) == "function"
+		local staticPadNumber = if dynamicPad then 0 else pad()
+		local staticPadDim = if dynamicPad then nil else types.UDim.new(0, staticPadNumber)
+		local staticArrowSize = if dynamicPad then nil else D2.fromOffset(staticPadNumber, staticPadNumber)
+		local staticArrowDisabled = not (Compose.isValue(spec.arrow) or type(spec.arrow) == "function")
+			and spec.arrow == false
 		local shown = Compose.cell(false)
 		local clamped = Compose.cell(false)
 		local heading = Compose.cell(0)
-		local root = Host.Frame(ctx.props(spec, { "anchor", "edge", "margin", "arrow" }, {
+		local root = Host.Frame(ctx.props(spec, MARKER_KEYS, {
 			BackgroundTransparency = 1,
 			AnchorPoint = V2.new(0.5, 0.5),
 			Size = function(use: ComposeTypes.Use): UDim2
-				local inner, ring = use(content), pad(use)
+				local inner = use(content)
+				local ring = if dynamicPad then pad(use) else staticPadNumber
 				return D2.fromOffset(inner.X + 2 * ring, inner.Y + 2 * ring)
 			end,
 			Position = function(use: ComposeTypes.Use): UDim2
 				local at = use(placed)
 				return D2.fromOffset(at.X, at.Y)
 			end,
-			Visible = function(use: ComposeTypes.Use): boolean
-				return use(shown)
-			end,
+			Visible = shown,
 		}))
-		local ring = Host.UIPadding {
-			PaddingTop = function(use: ComposeTypes.Use): UDim
-				return types.UDim.new(0, pad(use))
-			end,
-			PaddingBottom = function(use: ComposeTypes.Use): UDim
-				return types.UDim.new(0, pad(use))
-			end,
-			PaddingLeft = function(use: ComposeTypes.Use): UDim
-				return types.UDim.new(0, pad(use))
-			end,
-			PaddingRight = function(use: ComposeTypes.Use): UDim
-				return types.UDim.new(0, pad(use))
-			end,
-		}
+		local ring = if dynamicPad
+			then Host.UIPadding {
+				PaddingTop = function(use: ComposeTypes.Use): UDim
+					return types.UDim.new(0, pad(use))
+				end,
+				PaddingBottom = function(use: ComposeTypes.Use): UDim
+					return types.UDim.new(0, pad(use))
+				end,
+				PaddingLeft = function(use: ComposeTypes.Use): UDim
+					return types.UDim.new(0, pad(use))
+				end,
+				PaddingRight = function(use: ComposeTypes.Use): UDim
+					return types.UDim.new(0, pad(use))
+				end,
+			}
+			else Host.UIPadding {
+				PaddingTop = assert(staticPadDim),
+				PaddingBottom = assert(staticPadDim),
+				PaddingLeft = assert(staticPadDim),
+				PaddingRight = assert(staticPadDim),
+			}
 		ring.Parent = root
 		local pointer = Host.Folder "Pointer" {}
 		pointer.Parent = root
 		local arrow = ctx.styled(
 			Host.Frame "Arrow" {
 				AnchorPoint = V2.new(0.5, 0.5),
-				Size = function(use: ComposeTypes.Use): UDim2
-					local side = pad(use)
-					return D2.fromOffset(side, side)
-				end,
-				Visible = function(use: ComposeTypes.Use): boolean
-					return use(clamped) and read(spec.arrow, use) ~= false
-				end,
+				Size = if dynamicPad
+					then function(use: ComposeTypes.Use): UDim2
+						local side = pad(use)
+						return D2.fromOffset(side, side)
+					end
+					else assert(staticArrowSize),
+				Visible = if staticArrowDisabled
+					then false
+					elseif Compose.isValue(spec.arrow) or type(spec.arrow) == "function" then function(
+						use: ComposeTypes.Use
+					): boolean
+						return use(clamped) and read(spec.arrow, use) ~= false
+					end
+					else clamped,
 				Rotation = function(use: ComposeTypes.Use): number
 					return math.deg(use(heading))
 				end,
@@ -141,9 +165,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			geometry:set(geometry:peek() + 1)
 		end
 		local moved = ctx.afterLayout(bump)
+		local inScreenGui = false
 		local function hold()
 			release()
 			local parent = root.Parent
+			inScreenGui = root:FindFirstAncestorWhichIsA("ScreenGui") ~= nil
 			if parent and parent:IsA("GuiObject") then
 				table.insert(holding, parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(moved))
 				table.insert(holding, parent:GetPropertyChangedSignal("AbsolutePosition"):Connect(moved))
@@ -163,88 +189,124 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		end)
 		local size = ctx.observe.AbsoluteSize(root)
 		local literalMargin = kit.literal(spec.margin)
+		local edgeSource = spec.edge
+		local staticEdge: string? = if edgeSource == nil
+			then "clamp"
+			elseif type(edgeSource) == "string" then edgeSource
+			else nil
+		if staticEdge ~= nil then
+			assert(EDGES[staticEdge] == true, "Facet WorldMarker edge must be clamp or hide")
+		end
+		local lastArrowX: number?, lastArrowY: number? = nil, nil
 		Compose.watch(function(use: ComposeTypes.Use)
 			local point = ctx.readSource(spec.anchor, use) :: Env.WorldAnchorPoint
-			local edgeSource = spec.edge
-			local edge = if edgeSource == nil
-				then "clamp"
-				elseif type(edgeSource) == "string" then edgeSource
-				else ctx.readSource(edgeSource, use)
-			assert(EDGES[edge] == true, "Facet WorldMarker edge must be clamp or hide")
+			local edge = staticEdge
+			if edge == nil then
+				edge = read(spec.edge, use) or "clamp"
+				assert(EDGES[edge :: string] == true, "Facet WorldMarker edge must be clamp or hide")
+			end
 			use(geometry)
 			local factor = use(unit)
 			local scale = if factor > 0 then factor else 1
-			local extent = use(size) / scale
+			local rawExtent = use(size)
+			local halfX, halfY = (rawExtent.X / scale) * 0.5, (rawExtent.Y / scale) * 0.5
 			local requested = read(spec.margin, use)
-			local function side(key: "top" | "right" | "bottom" | "left"): number
-				if type(requested) == "table" then
-					local value = (requested :: Types.Sides)[key]
-					return kit.spacing(if value == nil then "m" else value, use, literalMargin)
-				end
-				return kit.spacing(if requested == nil then "m" else requested :: Types.Space, use, literalMargin)
+			local marginLeft: number, marginTop: number, marginRight: number, marginBottom: number
+			if type(requested) == "table" then
+				local sides = requested :: Types.Sides
+				marginLeft = kit.spacing(if sides.left == nil then "m" else sides.left, use, literalMargin)
+				marginTop = kit.spacing(if sides.top == nil then "m" else sides.top, use, literalMargin)
+				marginRight = kit.spacing(if sides.right == nil then "m" else sides.right, use, literalMargin)
+				marginBottom = kit.spacing(if sides.bottom == nil then "m" else sides.bottom, use, literalMargin)
+			else
+				local uniform =
+					kit.spacing(if requested == nil then "m" else requested :: Types.Space, use, literalMargin)
+				marginLeft, marginTop, marginRight, marginBottom = uniform, uniform, uniform, uniform
 			end
 			local parent = root.Parent
 			if not point.visible or point.x == nil or point.y == nil or not (parent and parent:IsA("GuiObject")) then
-				shown:set(false)
+				if shown:peek() then
+					shown:set(false)
+				end
 				return
 			end
 			local holder = parent :: GuiObject
 			local x, y = point.x :: number, point.y :: number
 			local gui = ctx.config.guiService
-			if gui and root:FindFirstAncestorWhichIsA("ScreenGui") then
+			if gui and inScreenGui then
 				local ok, inset = pcall(gui.GetGuiInset, gui)
 				if ok and typeof(inset) == "Vector2" then
 					x, y = x - inset.X, y - inset.Y
 				end
 			end
-			local origin, room = holder.AbsolutePosition, holder.AbsoluteSize / scale
+			local origin, holderSize = holder.AbsolutePosition, holder.AbsoluteSize
 			x, y = (x - origin.X) / scale, (y - origin.Y) / scale
-			local half = extent / 2
-			local left, top = side("left") + half.X, side("top") + half.Y
-			local right, bottom = room.X - side("right") - half.X, room.Y - side("bottom") - half.Y
+			local roomX, roomY = holderSize.X / scale, holderSize.Y / scale
+			local left, top = marginLeft + halfX, marginTop + halfY
+			local right, bottom = roomX - marginRight - halfX, roomY - marginBottom - halfY
 			local inside = point.onscreen ~= false and x >= left and x <= right and y >= top and y <= bottom
-			local function place(at: Vector2)
-				local snapped = V2.new(math.round(at.X), math.round(at.Y))
-				if (snapped - placed:peek()).Magnitude >= STILL_PIXELS or not shown:peek() then
-					placed:set(snapped)
-				end
-			end
+			local wasShown = shown:peek()
 			if inside then
-				place(V2.new(x, y))
-				clamped:set(false)
-				shown:set(true)
+				local sx, sy = math.round(x), math.round(y)
+				local prev = placed:peek()
+				local ddx, ddy = sx - prev.X, sy - prev.Y
+				if ddx * ddx + ddy * ddy >= STILL_PIXELS_SQ or not wasShown then
+					placed:set(V2.new(sx, sy))
+				end
+				if clamped:peek() then
+					clamped:set(false)
+				end
+				if not wasShown then
+					shown:set(true)
+				end
 				return
 			end
 			if edge == "hide" then
-				shown:set(false)
+				if wasShown then
+					shown:set(false)
+				end
 				return
 			end
-			local cx, cy = (left + right) / 2, (top + bottom) / 2
+			local cx, cy = (left + right) * 0.5, (top + bottom) * 0.5
 			local dx, dy = x - cx, y - cy
 			if math.abs(dx) < 0.001 and math.abs(dy) < 0.001 then
 				dy = 1
 			end
-			local spanX, spanY = math.max(0, (right - left) / 2), math.max(0, (bottom - top) / 2)
+			local spanX, spanY = math.max(0, (right - left) * 0.5), math.max(0, (bottom - top) * 0.5)
 			local reachEdge = math.min(
 				if math.abs(dx) > 0.001 then spanX / math.abs(dx) else math.huge,
 				if math.abs(dy) > 0.001 then spanY / math.abs(dy) else math.huge
 			)
 			local turned = math.atan2(dy, dx)
+			local wasClamped = clamped:peek()
 			local delta = (turned - heading:peek() + math.pi) % (2 * math.pi) - math.pi
-			if math.abs(delta) >= STILL_RADIANS or not clamped:peek() then
+			if math.abs(delta) >= STILL_RADIANS or not wasClamped then
 				heading:set(turned)
 			end
 			local angle = heading:peek()
-			place(V2.new(cx + dx * reachEdge, cy + dy * reachEdge))
-			local inset = pad() / 2
+			local sx, sy = math.round(cx + dx * reachEdge), math.round(cy + dy * reachEdge)
+			local prev = placed:peek()
+			local ddx, ddy = sx - prev.X, sy - prev.Y
+			if ddx * ddx + ddy * ddy >= STILL_PIXELS_SQ or not wasShown then
+				placed:set(V2.new(sx, sy))
+			end
+			local inset = (if dynamicPad then pad() else staticPadNumber) * 0.5
 			local cos, sin = math.cos(angle), math.sin(angle)
 			local reach = math.min(
-				if math.abs(cos) > 0.001 then math.max(0, half.X - inset) / math.abs(cos) else math.huge,
-				if math.abs(sin) > 0.001 then math.max(0, half.Y - inset) / math.abs(sin) else math.huge
+				if math.abs(cos) > 0.001 then math.max(0, halfX - inset) / math.abs(cos) else math.huge,
+				if math.abs(sin) > 0.001 then math.max(0, halfY - inset) / math.abs(sin) else math.huge
 			)
-			arrow.Position = D2.new(0.5, math.round(cos * reach), 0.5, math.round(sin * reach))
-			clamped:set(true)
-			shown:set(true)
+			local arrowX, arrowY = math.round(cos * reach), math.round(sin * reach)
+			if arrowX ~= lastArrowX or arrowY ~= lastArrowY then
+				lastArrowX, lastArrowY = arrowX, arrowY
+				arrow.Position = D2.new(0.5, arrowX, 0.5, arrowY)
+			end
+			if not wasClamped then
+				clamped:set(true)
+			end
+			if not wasShown then
+				shown:set(true)
+			end
 		end)
 		return root
 	end)

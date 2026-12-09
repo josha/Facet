@@ -6,6 +6,7 @@ local InputProps = require("./input_props")
 local State = require("./collection_reorder_state")
 local STACK = 6
 local FEEDBACK_Z = 1000
+local HIDDEN_CONTROLS = table.freeze({ "Move", "SelectMark", "Minus", "Confirm" })
 return function<V, K>(
 	shared: State.Reorder<V, K>,
 	body: ScrollingFrame,
@@ -144,19 +145,30 @@ return function<V, K>(
 				local row = if copy.Name == "Reorderable" then copy else copy:FindFirstChild("Reorderable", true)
 				if row then
 					row:SetAttribute("FacetDragging", nil)
-					for _, name in { "Move", "SelectMark", "Minus", "Confirm" } do
+					for _, name in HIDDEN_CONTROLS do
 						local control = row:FindFirstChild(name)
 						if control and control:IsA("GuiObject") then
 							control.Visible = false
 						end
 					end
 				end
-				for _, node in copy:GetDescendants() do
+				local nodes = copy:GetDescendants()
+				local excluded: { Instance }? = nil
+				for _, node in nodes do
 					if node:GetAttribute("FacetDragExclude") == true then
-						node:Destroy()
+						if excluded == nil then
+							excluded = { node }
+						else
+							table.insert(excluded, node)
+						end
 					end
 				end
-				local nodes = copy:GetDescendants()
+				if excluded ~= nil then
+					for _, node in excluded do
+						node:Destroy()
+					end
+					nodes = copy:GetDescendants()
+				end
 				table.insert(nodes, copy)
 				local base = top
 				for _, node in nodes do

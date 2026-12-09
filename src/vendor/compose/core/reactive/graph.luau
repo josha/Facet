@@ -268,15 +268,15 @@ local function trim(consumer: Node, from: number)
 			end
 		end
 		if from == 1 then
-			consumer.dep1 = nil
+			consumer[1] = nil
 			consumer.ver1 = nil
 		end
 		consumer.depCount = from - 1
 	elseif from <= 1 then
-		local producer = consumer.dep1
+		local producer = consumer[1]
 		if producer ~= nil then
 			unsubscribe(producer, consumer, if edges ~= nil then edges[1] else nil)
-			consumer.dep1 = nil
+			consumer[1] = nil
 			consumer.ver1 = nil
 			if edges ~= nil then
 				edges[1] = nil
@@ -303,6 +303,12 @@ local function markStale(producer: Node, state: number)
 			local retry = current == RETRY
 			if current < state or retry then
 				edge.state = state
+				if kind == 1 or kind == 2 then
+					local version = edge.version
+					if version ~= nil and version >= 0 then
+						edge.version = -1 - version
+					end
+				end
 				if current == CLEAN or retry then
 					if kind == 1 then
 						source = edge
@@ -345,6 +351,12 @@ local function markStale(producer: Node, state: number)
 				local retry = current == RETRY
 				if current < state or retry then
 					consumer.state = state
+					if kind == 1 or kind == 2 then
+						local version = consumer.version
+						if version ~= nil and version >= 0 then
+							consumer.version = -1 - version
+						end
+					end
 					if current == CLEAN or retry then
 						if kind == 1 then
 							if following == nil then
@@ -358,6 +370,10 @@ local function markStale(producer: Node, state: number)
 								cutoff(consumer)
 							end
 						elseif kind == nil then
+							local onStale = consumer.onStale
+							if onStale ~= nil then
+								onStale()
+							end
 							table.insert(invalidated, consumer)
 						elseif state == DIRTY and kind == 4 then
 							local reactor = consumer.reactor
@@ -432,10 +448,90 @@ local function noEvaluation()
 	})
 end
 
+local fastThread: thread? = nil
+local fastFrame: Evaluation.Evaluation? = nil
+local fastConsumer: Node? = nil
+local fastReads: number? = nil
+local fastDeps: { Node? }? = nil
+local fastVers: { number? }? = nil
+local dirtyRouters = 0
+
+local function markRouterDirty()
+	dirtyRouters += 1
+end
+
+local function markRouterClean()
+	dirtyRouters -= 1
+end
+
+Evaluation.installFastSync(function(thread: thread?, consumer: Node?, frame: Evaluation.Evaluation?)
+	if fastFrame ~= nil and fastFrame ~= frame then
+		fastFrame.reads = fastReads
+		fastFrame.consumer = fastConsumer
+	end
+	fastThread = thread
+	fastFrame = frame
+	fastConsumer = consumer
+	fastReads = if frame ~= nil then frame.reads else nil
+	fastDeps = if consumer ~= nil then consumer.deps else nil
+	fastVers = if consumer ~= nil then consumer.vers else nil
+end, function(consumer: Node)
+	if fastConsumer == consumer then
+		fastReads = nil
+	end
+end, function(_frame: Evaluation.Evaluation)
+	if fastFrame ~= nil then
+		fastFrame.reads = fastReads
+		fastFrame.consumer = fastConsumer
+	end
+end)
+
 local function use<T>(value: Types.ReadOnlyValue<T>): T
-	local consumer = evaluationCache.consumer
-	local frame = evaluationCache.frame
-	if consumer == nil or frame == nil or evaluationCache.thread ~= runningThread() then
+	local consumer = fastConsumer
+	local running = runningThread()
+	if consumer ~= nil and fastThread == running then
+		local at = fastReads
+		if at ~= nil then
+			local following = at + 1
+			local deps = fastDeps
+			if deps ~= nil then
+				if deps[following] == value then
+					local node: Node = value
+					local ver = node.version
+					if ver ~= nil and ver >= 0 and dirtyRouters == 0 then
+						fastReads = following
+						local vers = fastVers
+						if vers ~= nil then
+							vers[following] = ver
+						end
+						local cached = value.cache
+						if cached ~= nil then
+							return cached.value
+						end
+						return Nodes.readCached(value)
+					end
+				end
+			elseif following == 1 and consumer[1] == value then
+				local node: Node = value
+				local ver = node.version
+				if ver ~= nil and ver >= 0 and dirtyRouters == 0 then
+					fastReads = 1
+					consumer.ver1 = ver
+					local cached = value.cache
+					if cached ~= nil then
+						return cached.value
+					end
+					return Nodes.readCached(value)
+				end
+			end
+		end
+	end
+	local frame = fastFrame
+	if frame ~= nil then
+		frame.reads = fastReads
+		frame.consumer = fastConsumer
+	end
+	if consumer == nil or frame == nil or fastThread ~= running then
 		frame = Evaluation.activeFrame()
 		consumer = if frame ~= nil then frame.consumer else nil
 	end
@@ -456,14 +552,18 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 	local active: Evaluation.Evaluation = frame
 	local currentConsumer: Node = consumer
 	local node: Node = value
+	local isFast = currentConsumer == fastConsumer and active == fastFrame
 	local at = active.reads
 	if at == nil then
 		if type(value) ~= "table" or node.version == nil then
 			return notANode("use", value)
 		end
-		local update = node.refresh
-		if update then
-			update(node)
+		local ver = node.version
+		if (ver ~= nil and ver < 0) or (dirtyRouters > 0 and node.refresh ~= nil) then
+			local update = node.refresh
+			if update then
+				update(node)
+			end
 		end
 		return Nodes.readCached(value)
 	end
@@ -473,16 +573,8 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 	if deps ~= nil then
 		if deps[following] == value then
 			active.reads = following
-			if node.state == CLEAN then
-				local vers = currentConsumer.vers
-				if vers ~= nil then
-					vers[following] = node.version
-				end
-				local cached = value.cache
-				if cached ~= nil then
-					return cached.value
-				end
-				return Nodes.readCached(value)
+			if isFast then
+				fastReads = following
 			end
 			slot = following
 		elseif at > 0 and deps[at] == value then
@@ -492,6 +584,9 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 				return notANode("use", value)
 			end
 			active.reads = following
+			if isFast then
+				fastReads = following
+			end
 			trim(currentConsumer, following)
 			deps[following] = node
 			currentConsumer.depCount = following
@@ -507,27 +602,25 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 			end
 			slot = following
 		end
-	elseif following == 1 and currentConsumer.dep1 == value then
+	elseif following == 1 and currentConsumer[1] == value then
 		active.reads = 1
-		if node.state == CLEAN then
-			currentConsumer.ver1 = node.version
-			local cached = value.cache
-			if cached ~= nil then
-				return cached.value
-			end
-			return Nodes.readCached(value)
+		if isFast then
+			fastReads = 1
 		end
 		slot = 1
-	elseif at == 1 and currentConsumer.dep1 == value then
+	elseif at == 1 and currentConsumer[1] == value then
 		slot = 1
 	else
 		if type(value) ~= "table" or node.version == nil then
 			return notANode("use", value)
 		end
 		active.reads = following
+		if isFast then
+			fastReads = following
+		end
 		trim(currentConsumer, following)
 		if following == 1 then
-			currentConsumer.dep1 = node
+			currentConsumer[1] = node
 			local edge = subscribe(node, currentConsumer)
 			if edge ~= nil then
 				local edges = currentConsumer.edges
@@ -539,11 +632,15 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 				edges[1] = edge
 			end
 		else
-			local freshDeps: { Node? } = { currentConsumer.dep1, node }
+			local freshDeps: { Node? } = { currentConsumer[1], node }
 			local freshVers: { number? } = { currentConsumer.ver1, nil }
 			currentConsumer.deps = freshDeps
 			currentConsumer.vers = freshVers
 			deps = freshDeps
+			if isFast then
+				fastDeps = freshDeps
+				fastVers = freshVers
+			end
 			currentConsumer.depCount = 2
 			local edge = subscribe(node, currentConsumer)
 			if edge ~= nil then
@@ -558,9 +655,12 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 		end
 		slot = following
 	end
-	local update = if node.state ~= CLEAN then node.refresh else nil
-	if update ~= nil then
-		update(node)
+	local ver = node.version
+	if (ver ~= nil and ver < 0) or (dirtyRouters > 0 and node.refresh ~= nil) then
+		local update = node.refresh
+		if update ~= nil then
+			update(node)
+		end
 	end
 	if deps ~= nil then
 		local vers = currentConsumer.vers
@@ -580,11 +680,14 @@ end
 local function dependenciesMoved(consumer: Node): boolean
 	local deps = consumer.deps
 	if deps == nil then
-		local producer = consumer.dep1
+		local producer = consumer[1]
 		if producer ~= nil then
-			local update = if producer.state ~= CLEAN then producer.refresh else nil
-			if update ~= nil then
-				update(producer)
+			local ver = producer.version
+			if (ver ~= nil and ver < 0) or (dirtyRouters > 0 and producer.refresh ~= nil) then
+				local update = producer.refresh
+				if update ~= nil then
+					update(producer)
+				end
 			end
 			if producer.version ~= consumer.ver1 then
 				return true
@@ -597,9 +700,12 @@ local function dependenciesMoved(consumer: Node): boolean
 	for index = 1, count do
 		local producer = deps[index]
 		if producer ~= nil then
-			local update = if producer.state ~= CLEAN then producer.refresh else nil
-			if update ~= nil then
-				update(producer)
+			local ver = producer.version
+			if (ver ~= nil and ver < 0) or (dirtyRouters > 0 and producer.refresh ~= nil) then
+				local update = producer.refresh
+				if update ~= nil then
+					update(producer)
+				end
 			end
 			if producer.version ~= (if vers ~= nil then vers[index] else nil) then
 				return true
@@ -609,46 +715,196 @@ local function dependenciesMoved(consumer: Node): boolean
 	return false
 end
 
-local function evaluate<A, T>(consumer: Node, body: (A) -> T, argument: A): T
-	local running = runningThread()
-	local cached = if running == evaluationCache.thread then evaluationCache.frame else nil
-	local current: Evaluation.Evaluation = if cached ~= nil then cached else Evaluation.frame()
-	local previousConsumer, previousOrder, previousReads = current.consumer, current.order, current.reads
-	if previousOrder == 0 then
-		evaluationCache.active += 1
-	end
-	local order = evaluationCache.order + 1
-	evaluationCache.order = order
-	current.consumer = consumer
-	current.order = order
-	current.reads = 0
-	evaluationCache.consumer = consumer
+local function makeFormulaRefresh(
+	defaultEquals: (unknown, unknown) -> boolean,
+	compare: (unknown, unknown, unknown) -> boolean,
+	disposed: () -> never,
+	none: (Types.Use) -> unknown
+): (Node) -> ()
+	local RELEASED = 4
+	local function refresh(self: Node)
+		local state = self.state
+		if state == RELEASED then
+			disposed()
+		end
+		if state == CLEAN then
+			return
+		end
+		if state == CHECK then
+			self.state = RETRY
+			local moved = false
+			local deps = self.deps
+			if deps == nil then
+				local producer = self[1]
+				if producer ~= nil then
+					local ver = producer.version
+					if (ver ~= nil and ver < 0) or (dirtyRouters > 0 and producer.refresh ~= nil) then
+						local update = producer.refresh
+						if update ~= nil then
+							update(producer)
+						end
+					end
+					if producer.version ~= self.ver1 then
+						moved = true
+					end
+				end
+			else
+				local count = self.depCount or 0
+				local vers = self.vers
+				for index = 1, count do
+					local producer = deps[index]
+					if producer ~= nil then
+						local ver = producer.version
+						if (ver ~= nil and ver < 0) or (dirtyRouters > 0 and producer.refresh ~= nil) then
+							local update = producer.refresh
+							if update ~= nil then
+								update(producer)
+							end
+						end
+						if producer.version ~= (if vers ~= nil then vers[index] else nil) then
+							moved = true
+							break
+						end
+					end
+				end
+			end
+			if not moved then
+				if self.state ~= RELEASED then
+					self.state = CLEAN
+					local ver = self.version
+					if ver ~= nil and ver < 0 then
+						self.version = -1 - ver
+					end
+				end
+				return
+			end
+		end
 
+		self.state = if self.state == RELEASED then RELEASED else CLEAN
+		local body = self.body or none
+		local running = runningThread()
+		local current = fastFrame
+		local ok: boolean
+		local incoming: unknown
+		local reads: number
+		if current ~= nil and fastThread == running and (fastConsumer == nil or fastConsumer.inherited == nil) then
+			local prevOrder = current.order
+			local prevConsumer, prevReads, prevDeps, prevVers = fastConsumer, fastReads, fastDeps, fastVers
+			if prevOrder == 0 then
+				evaluationCache.active += 1
+				local order = evaluationCache.order + 1
+				evaluationCache.order = order
+				current.order = order
+			end
+			fastConsumer = self
+			fastReads = 0
+			local selfDeps = self.deps
+			fastDeps = selfDeps
+			fastVers = if selfDeps ~= nil then self.vers else nil
+			if validationState.validating then
+				ok, incoming = pcall(Evaluation.call, body, use)
+			else
+				ok, incoming = pcall(body, use)
+			end
+			if fastFrame == current then
+				reads = fastReads or 0
+			else
+				reads = current.reads or 0
+				current.consumer = prevConsumer
+				current.reads = prevReads
+			end
+			if prevOrder == 0 then
+				current.order = 0
+				evaluationCache.active -= 1
+			end
+			fastThread = running
+			fastFrame = current
+			fastConsumer = prevConsumer
+			fastReads = prevReads
+			fastDeps = prevDeps
+			fastVers = prevVers
+		else
+			if current ~= nil then
+				current.reads = fastReads
+				current.consumer = fastConsumer
+			end
+			local active, previousConsumer, previousOrder, previousReads = Evaluation.enterFrame(self, 0)
+			if validationState.validating then
+				ok, incoming = pcall(Evaluation.call, body, use)
+			else
+				ok, incoming = pcall(body, use)
+			end
+			reads = (if fastFrame == active then fastReads else active.reads) or 0
+			Evaluation.leaveFrame(active, previousConsumer, previousOrder, previousReads)
+		end
+		if not ok then
+			self.state = if self.released then RELEASED else RETRY
+			error(incoming, 0)
+		end
+		if (if self.deps ~= nil then (self.depCount or 0) elseif self[1] ~= nil then 1 else 0) > reads then
+			trim(self, reads + 1)
+		end
+		if self.state == RELEASED then
+			disposed()
+		end
+		if statsOn.enabled then
+			stats.bump "formulaRecomputations"
+			statsOn.recorder.recompute(self)
+		end
+		local prior = self.value
+		local equals = self.equals
+		local unchanged: boolean
+		if equals == nil then
+			unchanged = if validationState.validating
+				then Evaluation.call(defaultEquals, prior, incoming)
+				else prior == incoming
+		else
+			local previousCache = self.cache
+			unchanged = previousCache ~= nil and Evaluation.call(compare, equals, prior, incoming)
+			if previousCache == nil then
+				Dynamic.cache(self, incoming)
+			end
+		end
+		if unchanged then
+			local ver = self.version
+			if ver ~= nil and ver < 0 then
+				self.version = -1 - ver
+			end
+			if statsOn.enabled then
+				stats.bump "formulaRecomputationsSuppressed"
+				statsOn.recorder.suppressedRecompute(self)
+			end
+			return
+		end
+		self.value = incoming
+		local version = clock.now + 1
+		clock.now = version
+		self.version = version
+	end
+	return refresh
+end
+
+local function evaluate<A, T>(consumer: Node, body: (A) -> T, argument: A): T
+	if fastFrame ~= nil then
+		fastFrame.reads = fastReads
+		fastFrame.consumer = fastConsumer
+	end
+	local current, previousConsumer, previousOrder, previousReads = Evaluation.enterFrame(consumer, 0)
 	local ok, result
 	if validationState.validating then
 		ok, result = pcall(Evaluation.call, body, argument)
 	else
 		ok, result = pcall(body, argument)
 	end
-
-	local reads = current.reads or 0
-	current.consumer = previousConsumer
-	current.order = previousOrder
-	current.reads = previousReads
-	if previousOrder == 0 then
-		evaluationCache.active -= 1
-	end
-	evaluationCache.thread = running
-	evaluationCache.frame = current
-	evaluationCache.consumer = if previousOrder > 0 then previousConsumer else nil
+	local reads = (if fastFrame == current then fastReads else current.reads) or 0
+	Evaluation.leaveFrame(current, previousConsumer, previousOrder, previousReads)
 	if not ok then
 		if consumer.run == nil then
 			consumer.state = RETRY
 		end
 		error(result, 0)
 	end
-
-	if (if consumer.deps ~= nil then (consumer.depCount or 0) elseif consumer.dep1 ~= nil then 1 else 0) > reads then
+	if (if consumer.deps ~= nil then (consumer.depCount or 0) elseif consumer[1] ~= nil then 1 else 0) > reads then
 		trim(consumer, reads + 1)
 	end
 	return result
@@ -659,6 +915,10 @@ local function runEffect(consumer: Node)
 	if type(producer) == "table" then
 		resumeSet(producer)
 	end
+	if fastFrame ~= nil then
+		fastFrame.reads = fastReads
+		fastFrame.consumer = fastConsumer
+	end
 	local frame, previousConsumer, previousOrder, previousReads = Evaluation.enterFrame(consumer, 0)
 	local effect = consumer.effect
 	if effect then
@@ -668,9 +928,9 @@ local function runEffect(consumer: Node)
 			effect(use, consumer)
 		end
 	end
-	local reads = frame.reads or 0
+	local reads = (if fastFrame == frame then fastReads else frame.reads) or 0
 	Evaluation.leaveFrame(frame, previousConsumer, previousOrder, previousReads)
-	if (if consumer.deps ~= nil then (consumer.depCount or 0) elseif consumer.dep1 ~= nil then 1 else 0) > reads then
+	if (if consumer.deps ~= nil then (consumer.depCount or 0) elseif consumer[1] ~= nil then 1 else 0) > reads then
 		trim(consumer, reads + 1)
 	end
 end
@@ -680,12 +940,27 @@ local function runEffectIn(frame: Evaluation.Evaluation, consumer: Node)
 	if type(producer) == "table" then
 		resumeSet(producer)
 	end
-	frame.consumer = consumer
-	local previousReads = frame.reads
-	frame.reads = 0
-	if evaluationCache.frame == frame then
-		evaluationCache.consumer = consumer
+	local prevThread, prevFrame, prevConsumer, prevReads, prevDeps, prevVers =
+		fastThread, fastFrame, fastConsumer, fastReads, fastDeps, fastVers
+	local scoped = consumer.inherited ~= nil
+	if scoped then
+		frame.consumer = consumer
+		frame.reads = 0
+		if evaluationCache.frame == frame then
+			evaluationCache.consumer = consumer
+		end
 	end
+	if fastFrame ~= nil and fastFrame ~= frame then
+		fastFrame.reads = fastReads
+		fastFrame.consumer = fastConsumer
+	end
+	fastThread = runningThread()
+	fastFrame = frame
+	fastConsumer = consumer
+	fastReads = 0
+	local cDeps = consumer.deps
+	fastDeps = cDeps
+	fastVers = if cDeps ~= nil then consumer.vers else nil
 	local effect = consumer.effect
 	if effect then
 		if validationState.validating then
@@ -694,9 +969,28 @@ local function runEffectIn(frame: Evaluation.Evaluation, consumer: Node)
 			effect(use, consumer)
 		end
 	end
-	local reads = frame.reads or 0
-	frame.reads = previousReads
-	if (if consumer.deps ~= nil then (consumer.depCount or 0) elseif consumer.dep1 ~= nil then 1 else 0) > reads then
+	local reads: number
+	if fastFrame == frame then
+		reads = fastReads or 0
+	else
+		reads = frame.reads or 0
+		frame.consumer = prevConsumer
+		frame.reads = prevReads
+	end
+	if scoped then
+		frame.consumer = prevConsumer
+		frame.reads = prevReads
+		if evaluationCache.frame == frame then
+			evaluationCache.consumer = prevConsumer
+		end
+	end
+	fastThread = prevThread
+	fastFrame = prevFrame
+	fastConsumer = prevConsumer
+	fastReads = prevReads
+	fastDeps = prevDeps
+	fastVers = prevVers
+	if (if consumer.deps ~= nil then (consumer.depCount or 0) elseif consumer[1] ~= nil then 1 else 0) > reads then
 		trim(consumer, reads + 1)
 	end
 end
@@ -731,6 +1025,10 @@ local function subscriberCount(producer: Node): number
 end
 
 local function untracked<T>(body: () -> T): T
+	if fastFrame ~= nil then
+		fastFrame.reads = fastReads
+		fastFrame.consumer = fastConsumer
+	end
 	local frame, previousConsumer, previousOrder, previousReads = Evaluation.enterFrame(nil)
 	local ok, result = pcall(body)
 	Evaluation.leaveFrame(frame, previousConsumer, previousOrder, previousReads)
@@ -830,11 +1128,14 @@ function LISTENER.run(leader: Node)
 	if (leader.version or 0) < 0 then
 		resumeSet(producer)
 	end
-	local update = producer.refresh
-	if update then
-		update(producer)
+	local prodVer = producer.version
+	if (prodVer ~= nil and prodVer < 0) or (dirtyRouters > 0 and producer.refresh ~= nil) then
+		local update = producer.refresh
+		if update then
+			update(producer)
+		end
 	end
-	if producer.first == leader and rawget(leader, 4) == nil and not statsOn.enabled then
+	if producer.first == leader and leader[4] == nil and not statsOn.enabled then
 		local listener = leader.listener
 		local version = producer.version
 		if listener ~= nil and leader.version ~= version then
@@ -862,13 +1163,15 @@ function CELL_LISTENER.run(leader: Node)
 	if producer == nil then
 		return
 	end
-	if (leader.version or 0) < 0 then
+	local leaderVer = leader.version
+	if leaderVer ~= nil and leaderVer < 0 then
 		resumeSet(producer)
+		leaderVer = leader.version
 	end
-	if producer.first == leader and rawget(leader, 4) == nil and not statsOn.enabled then
+	if producer.first == leader and leader[4] == nil and not statsOn.enabled then
 		local listener = leader.listener
 		local version = producer.version
-		if listener ~= nil and leader.version ~= version then
+		if listener ~= nil and leaderVer ~= version then
 			leader.version = version
 			if leader.subject ~= nil then
 				listener(producer.value, leader)
@@ -912,12 +1215,14 @@ local function makePropClasses(reactor: Types.Reactor, write: WriteFn): ClassPai
 		if producer == nil then
 			return
 		end
-		if (leader.version or 0) < 0 then
+		local leaderVer = leader.version
+		if leaderVer ~= nil and leaderVer < 0 then
 			resumeSet(producer)
+			leaderVer = leader.version
 		end
-		if producer.first == leader and rawget(leader, 4) == nil and not statsOn.enabled then
+		if producer.first == leader and leader[4] == nil and not statsOn.enabled then
 			local version = producer.version
-			if leader.version ~= version then
+			if leaderVer ~= version then
 				leader.version = version
 				local subject, key = leader.subject, leader.fastKey
 				if subject ~= nil and key ~= nil then
@@ -942,16 +1247,21 @@ local function makePropClasses(reactor: Types.Reactor, write: WriteFn): ClassPai
 		if producer == nil or producer.released then
 			return
 		end
-		if (leader.version or 0) < 0 then
+		local leaderVer = leader.version
+		if leaderVer ~= nil and leaderVer < 0 then
 			resumeSet(producer)
+			leaderVer = leader.version
 		end
-		local update = producer.refresh
-		if update then
-			update(producer)
+		local prodVer = producer.version
+		if (prodVer ~= nil and prodVer < 0) or (dirtyRouters > 0 and producer.refresh ~= nil) then
+			local update = producer.refresh
+			if update then
+				update(producer)
+			end
 		end
-		if producer.first == leader and rawget(leader, 4) == nil and not statsOn.enabled then
+		if producer.first == leader and leader[4] == nil and not statsOn.enabled then
 			local version = producer.version
-			if leader.version ~= version then
+			if leaderVer ~= version then
 				leader.version = version
 				local subject, key = leader.subject, leader.fastKey
 				if subject ~= nil and key ~= nil then
@@ -1027,12 +1337,14 @@ local function makeMappedClasses(
 		if producer == nil then
 			return
 		end
-		if (leader.version or 0) < 0 then
+		local leaderVer = leader.version
+		if leaderVer ~= nil and leaderVer < 0 then
 			resumeSet(producer)
+			leaderVer = leader.version
 		end
-		if producer.first == leader and rawget(leader, 4) == nil and not statsOn.enabled then
+		if producer.first == leader and leader[4] == nil and not statsOn.enabled then
 			local version = producer.version
-			if leader.version ~= version then
+			if leaderVer ~= version then
 				leader.version = version
 				applyMapped(producer.value, leader)
 			end
@@ -1053,16 +1365,21 @@ local function makeMappedClasses(
 		if producer == nil or producer.released then
 			return
 		end
-		if (leader.version or 0) < 0 then
+		local leaderVer = leader.version
+		if leaderVer ~= nil and leaderVer < 0 then
 			resumeSet(producer)
+			leaderVer = leader.version
 		end
-		local update = producer.refresh
-		if update then
-			update(producer)
+		local prodVer = producer.version
+		if (prodVer ~= nil and prodVer < 0) or (dirtyRouters > 0 and producer.refresh ~= nil) then
+			local update = producer.refresh
+			if update then
+				update(producer)
+			end
 		end
-		if producer.first == leader and rawget(leader, 4) == nil and not statsOn.enabled then
+		if producer.first == leader and leader[4] == nil and not statsOn.enabled then
 			local version = producer.version
-			if leader.version ~= version then
+			if leaderVer ~= version then
 				leader.version = version
 				applyMapped(producer.value, leader)
 			end
@@ -1226,12 +1543,15 @@ return {
 	observe = observe,
 	trim = trim,
 	markStale = markStale,
+	markRouterDirty = markRouterDirty,
+	markRouterClean = markRouterClean,
 	settleTouched = settleTouched,
 	notANode = notANode,
 	use = use,
 	runEffect = runEffect,
 	runEffectIn = runEffectIn,
 	dependenciesMoved = dependenciesMoved,
+	makeFormulaRefresh = makeFormulaRefresh,
 	evaluate = evaluate,
 	release = release,
 	untracked = untracked,

@@ -6,7 +6,6 @@ local stats = Evaluation.stats
 local evaluationCache = Evaluation.cache
 local Types = require "./types"
 local statsOn = stats.state
-local runningThread = coroutine.running
 
 type Node = Types.Node
 export type Reactor = Types.Reactor
@@ -82,9 +81,16 @@ local function rearm(node: Node)
 		return
 	end
 	node.state = 3
+	local kind = node.kind
+	if kind == 1 or kind == 2 then
+		local version = node.version
+		if version ~= nil and version >= 0 then
+			node.version = -1 - version
+		end
+	end
 	local deps = node.deps
 	if deps == nil then
-		local producer = node.dep1
+		local producer = node[1]
 		if producer ~= nil and producer.refresh ~= nil then
 			rearm(producer)
 		end
@@ -149,9 +155,11 @@ local function runInRest(reactor: Reactor): unknown
 			if runIn ~= nil then
 				runIn(node, frame)
 			else
-				frame.consumer = previousConsumer
-				if evaluationCache.frame == frame then
-					evaluationCache.consumer = previousConsumer
+				if not node.listenerGroup then
+					frame.consumer = previousConsumer
+					if evaluationCache.frame == frame then
+						evaluationCache.consumer = previousConsumer
+					end
 				end
 				local run = node.run
 				if run then
@@ -186,13 +194,7 @@ local function drain(reactor: Reactor): { string }?
 	end
 	local openedAt = if statsOn.enabled then statsOn.recorder.nowOrNil() else nil
 
-	local consumer: Types.Node?, at: number, reads: number?
-	local cached = evaluationCache.frame
-	if cached ~= nil and evaluationCache.thread == runningThread() then
-		consumer, at, reads = cached.consumer, cached.order, cached.reads
-	else
-		consumer, at, reads = Evaluation.snapshot()
-	end
+	local consumer, at, reads = Evaluation.snapshot()
 	local only = if reactor.count == 1 and reactor.cursor == 0 then reactor.queue[1] else nil
 	local producer = if only ~= nil then only[1] else nil
 	local listener = if only ~= nil then only.listener else nil
@@ -202,7 +204,7 @@ local function drain(reactor: Reactor): { string }?
 		and listener ~= nil
 		and producer.refresh == nil
 		and producer.first == only
-		and rawget(only, 4) == nil
+		and only[4] == nil
 		and (only.version or 0) >= 0
 		and not statsOn.enabled
 	then
@@ -246,26 +248,31 @@ local function drain(reactor: Reactor): { string }?
 	end
 
 	local queue = reactor.queue
+	local count = reactor.count
 	if reactor.abandoned then
 		local resume = statsOn.resume
 		if resume ~= nil then
 			resume()
 		end
-		for index = cursor + 1, reactor.count do
+		for index = cursor + 1, count do
 			rearm(queue[index])
 		end
-		for index = reactor.count, 1, -1 do
+		for index = count, 1, -1 do
 			queue[index].queued = false
 			queue[index] = nil
 		end
+		if count > 2048 then
+			reactor.queue = {}
+		end
 	else
-		local count = reactor.count
 		if count <= 16 then
 			for index = 1, count do
 				queue[index] = nil
 			end
-		else
+		elseif count <= 2048 then
 			table.clear(queue)
+		else
+			reactor.queue = {}
 		end
 	end
 	reactor.count = 0

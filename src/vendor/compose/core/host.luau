@@ -125,15 +125,6 @@ local function fail(code: string, name: string?, actual: unknown?, method: strin
 	return loaded(code, name, actual, method)
 end
 
-local REQUIRED_RENDERER = {
-	"createNode",
-	"setProperty",
-	"clearProperty",
-	"insertChild",
-	"removeChild",
-	"destroyNode",
-}
-
 local function validate(host: Host)
 	if type(host) ~= "table" then
 		return fail("not-a-host", nil, host)
@@ -146,18 +137,23 @@ local function validate(host: Host)
 		return fail("no-renderer", host.name)
 	end
 	local renderer = host.render
-	local methods: { [string]: unknown } = {
-		createNode = renderer.createNode,
-		setProperty = renderer.setProperty,
-		clearProperty = renderer.clearProperty,
-		insertChild = renderer.insertChild,
-		removeChild = renderer.removeChild,
-		destroyNode = renderer.destroyNode,
-	}
-	for _, method in REQUIRED_RENDERER do
-		if type(methods[method]) ~= "function" then
-			return fail("incomplete-renderer", host.name, methods[method], method)
-		end
+	if type(renderer.createNode) ~= "function" then
+		return fail("incomplete-renderer", host.name, renderer.createNode, "createNode")
+	end
+	if type(renderer.setProperty) ~= "function" then
+		return fail("incomplete-renderer", host.name, renderer.setProperty, "setProperty")
+	end
+	if type(renderer.clearProperty) ~= "function" then
+		return fail("incomplete-renderer", host.name, renderer.clearProperty, "clearProperty")
+	end
+	if type(renderer.insertChild) ~= "function" then
+		return fail("incomplete-renderer", host.name, renderer.insertChild, "insertChild")
+	end
+	if type(renderer.removeChild) ~= "function" then
+		return fail("incomplete-renderer", host.name, renderer.removeChild, "removeChild")
+	end
+	if type(renderer.destroyNode) ~= "function" then
+		return fail("incomplete-renderer", host.name, renderer.destroyNode, "destroyNode")
 	end
 
 	local events = host.events

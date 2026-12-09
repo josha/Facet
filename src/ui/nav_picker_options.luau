@@ -110,15 +110,17 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			end
 			return { origin, extent }
 		end)
-		local function shown(use: ComposeTypes.Use): boolean
+		local shown = Compose.formula(function(use: ComposeTypes.Use): boolean
 			return read(indicator, use) ~= "underline"
 				and not reduced(use)
 				and use(rect) ~= nil
 				and use(currentOrder) ~= 0
-		end
+		end)
 		Compose.watch(function(use: ComposeTypes.Use)
-			if shown(use) then
-				picker:AddTag("facet-segmented-slides")
+			if use(shown) then
+				if not picker:HasTag("facet-segmented-slides") then
+					picker:AddTag("facet-segmented-slides")
+				end
 			elseif picker:HasTag("facet-segmented-slides") then
 				picker:RemoveTag("facet-segmented-slides")
 			end
@@ -289,21 +291,32 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					source: ComposeTypes.ReadOnlyValue<Nav.PickerOption<V>>,
 					index: ComposeTypes.ReadOnlyValue<number>
 				): Instance
-					local selected = function(use: ComposeTypes.Use)
-						return isSelected(use(source).value, use)
-					end
 					local current = source:peek()
 					local fixed = fixedOptions and spec.query == nil
+					local fixedValue = current.value
+					local selected: (ComposeTypes.Use) -> boolean = if fixed
+						then function(use: ComposeTypes.Use): boolean
+							return isSelected(fixedValue, use)
+						end
+						else function(use: ComposeTypes.Use): boolean
+							return isSelected(use(source).value, use)
+						end
 					local sealed = style == "segmented" and current.icon ~= nil
 					local function labelOf(use: ComposeTypes.Use?): string
 						if read(spec.iconOnly, use) then
 							return ""
 						end
-						local option = if use then use(source) else source:peek()
+						local option = if use and not fixed then use(source) else current
 						return read<<string>>(option.label, use)
 					end
+					local function nameOf(use: ComposeTypes.Use?): string
+						local option = if use and not fixed then use(source) else current
+						local badge = read(option.badge, use)
+						return tostring(read(option.label, use))
+							.. (if badge ~= nil and badge ~= "" then ` ({badge})` else "")
+					end
 					local function enabledOf(use: ComposeTypes.Use?): boolean
-						local option = if use then use(source) else source:peek()
+						local option = if use and not fixed then use(source) else current
 						return read(spec.enabled, use) ~= false and read(option.enabled, use) ~= false
 					end
 					local button = UI.Button {
@@ -335,12 +348,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 									else E.AutomaticSize.Y
 							end, spec.axis, spec.AutomaticSize),
 						label = derive(labelOf, if fixed then nil else source, spec.iconOnly, current.label),
-						name = function(use: ComposeTypes.Use): string
-							local option = use(source)
-							local badge = read(option.badge, use)
-							return tostring(read(option.label, use))
-								.. (if badge ~= nil and badge ~= "" then ` ({badge})` else "")
-						end,
+						name = derive(nameOf, if fixed then nil else source, current.label, current.badge),
 						subtitle = if source:peek().description ~= nil
 								or source:peek().badge ~= nil
 								or style == "radioGroup"
@@ -589,6 +597,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					if style ~= "segmented" and layout then
 						layout.HorizontalAlignment = E.HorizontalAlignment.Left
 					end
+					local currentTag = family .. "-current"
+					local trackMultiple = style == "segmented" and spec.multiple == true
 					Compose.watch(function(use: ComposeTypes.Use)
 						local indicator = read(spec.indicator, use)
 						local chosen = selected(use)
@@ -596,14 +606,16 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 							and indicator ~= "underline"
 							and (indicator ~= "none" or style == "segmented")
 						if current then
-							button:AddTag(family .. "-current")
-						elseif button:HasTag(family .. "-current") then
-							button:RemoveTag(family .. "-current")
+							if not button:HasTag(currentTag) then
+								button:AddTag(currentTag)
+							end
+						elseif button:HasTag(currentTag) then
+							button:RemoveTag(currentTag)
 						end
-						local order = use(index)
-						if style ~= "segmented" or spec.multiple ~= true then
+						if not trackMultiple then
 							return
 						end
+						local order = use(index)
 						local selectedOrder = assert(multipleOrder)
 						if chosen then
 							selectedOrder:set(order)

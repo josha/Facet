@@ -265,25 +265,30 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 					familial = true
 				end
 				if type(value) == "table" then
-					if Compose.isValue(value) then
-						if not native[metatableOf(value)] then
+					local valueMeta = metatableOf(value)
+					if valueMeta ~= nil then
+						if not native[valueMeta] and Compose.isValue(value) then
 							reject(key)
 						end
-					elseif metatableOf(value) == nil then
+					else
 						for _, entry in value do
 							if type(entry) == "table" then
-								if Compose.isValue(entry) then
-									if not native[metatableOf(entry)] then
+								local entryMeta = metatableOf(entry)
+								if entryMeta ~= nil then
+									if not native[entryMeta] and Compose.isValue(entry) then
 										reject(key)
 									end
 								else
 									for field, inner in entry do
-										if
-											type(inner) == "table"
-											and Compose.isValue(inner)
-											and not native[metatableOf(inner)]
-										then
-											reject(`{key}.{tostring(field)}`)
+										if type(inner) == "table" then
+											local innerMeta = metatableOf(inner)
+											if
+												innerMeta ~= nil
+												and not native[innerMeta]
+												and Compose.isValue(inner)
+											then
+												reject(`{key}.{tostring(field)}`)
+											end
 										end
 									end
 								end

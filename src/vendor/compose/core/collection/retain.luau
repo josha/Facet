@@ -45,11 +45,11 @@ local function retainKeyed<V, S, K>(options: Options<V, S, K>, render: Render<V,
 		return selection.values
 	end
 
-	local function collect(_list: { V }, wanted: number, keys: { K }, states: { S }): { S }
+	local function collect(_list: { V }, wanted: number, keys: { K }, states: { S }): ({ S }, { K }?)
 		local selection = assert(selected)
 		table.move(selection.keys, 1, wanted, 1, keys)
 		table.move(selection.states, 1, wanted, 1, states)
-		return states
+		return states, nil
 	end
 
 	return keyedRows(slice, render, collect, nil, options.equals)
@@ -172,9 +172,14 @@ local function retainSlots<V, S, K>(
 		return values
 	end
 
-	local function collect(_list: { V }, wanted: number, slots: { number }, unread: { number }): { number }
+	local function collect(
+		_list: { V },
+		wanted: number,
+		slots: { number },
+		unread: { number }
+	): ({ number }, { number }?)
 		table.move(slotsAt, 1, wanted, 1, slots)
-		return unread
+		return unread, nil
 	end
 
 	local function renderSlot(

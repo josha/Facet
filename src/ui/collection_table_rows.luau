@@ -258,8 +258,9 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 				end
 				return label
 			end
-			local wordFits = Compose.cell<<boolean?>>(nil)
-			local longestWord: Types.Child? = if render or definition.wrap == false
+			local canWrap = not render and definition.wrap ~= false
+			local wordFits: ComposeTypes.Value<boolean?>? = if canWrap then Compose.cell<<boolean?>>(nil) else nil
+			local longestWord: Types.Child? = if not canWrap
 				then nil
 				else Compose.show(function(use: ComposeTypes.Use): boolean
 					return layout.textWrap(readColumn(column, use), use)
@@ -267,14 +268,26 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 					local measure = probe("LongestWord", words, false)
 					local fits = ctx.observe.TextFits(measure)
 					Compose.watch(function(use: ComposeTypes.Use)
-						wordFits:set(use(fits))
+						assert(wordFits):set(use(fits))
 					end)
 					Compose.cleanup(function()
-						wordFits:set(nil)
+						assert(wordFits):set(nil)
 					end)
 					return measure
 				end)
 			local undisclosed = if render then nil else probe("Undisclosed", nil, true)
+			local alignX: Enum.TextXAlignment | (ComposeTypes.Use) -> Enum.TextXAlignment = if staticColumns ~= nil
+				then (if definition.align == "end"
+					then E.TextXAlignment.Right
+					elseif definition.align == "center" then E.TextXAlignment.Center
+					else E.TextXAlignment.Left)
+				else function(use: ComposeTypes.Use)
+					local align = readColumn(column, use).align or "start"
+					return if align == "end"
+						then E.TextXAlignment.Right
+						elseif align == "center" then E.TextXAlignment.Center
+						else E.TextXAlignment.Left
+				end
 			local content: GuiObject = if render
 				then ctx.styled(
 					Host.Frame "Inset" {
@@ -291,17 +304,13 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 				else ctx.styled(
 					ctx.text({
 						Name = "Value",
-						TextXAlignment = function(use: ComposeTypes.Use)
-							local align = readColumn(column, use).align or "start"
-							return if align == "end"
-								then E.TextXAlignment.Right
-								elseif align == "center" then E.TextXAlignment.Center
-								else E.TextXAlignment.Left
-						end,
+						TextXAlignment = alignX,
 						TextTruncate = E.TextTruncate.AtEnd,
-						TextWrapped = function(use: ComposeTypes.Use): boolean
-							return layout.textWrap(readColumn(column, use), use) and use(wordFits) ~= false
-						end,
+						TextWrapped = if not canWrap
+							then false
+							else function(use: ComposeTypes.Use): boolean
+								return layout.textWrap(readColumn(column, use), use) and use(assert(wordFits)) ~= false
+							end,
 						Size = D2.fromScale(1, 1),
 						AutomaticSize = E.AutomaticSize.None,
 						Text = function(use: ComposeTypes.Use): string
@@ -377,21 +386,24 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 			if not render then
 				assert(content:IsA("TextLabel"))
 				local fits = ctx.observe.TextFits(assert(undisclosed))
-				local bounds = ctx.observe.TextBounds(assert(undisclosed))
-				local size = ctx.observe.AbsoluteSize(assert(undisclosed))
-				local hidden = false
-				hides[definition.id] = function(use: ComposeTypes.Use): boolean
-					if
-						not tree
-						or (
+				if tree then
+					local bounds = ctx.observe.TextBounds(assert(undisclosed))
+					local size = ctx.observe.AbsoluteSize(assert(undisclosed))
+					local hidden = false
+					hides[definition.id] = function(use: ComposeTypes.Use): boolean
+						if
 							use(size).X > 0
 							and use(bounds).Y > 0
 							and use(size).Y >= use(bounds).Y + CELL_PADDING * use(unitScale)
-						)
-					then
-						hidden = use(fits) == false
+						then
+							hidden = use(fits) == false
+						end
+						return hidden
 					end
-					return hidden
+				else
+					hides[definition.id] = function(use: ComposeTypes.Use): boolean
+						return use(fits) == false
+					end
 				end
 				measureHeight(definition.id, metrics.textHeight(content, CELL_PADDING))
 			end

@@ -115,9 +115,26 @@ export type Cache = { thread: thread?, frame: Evaluation?, consumer: Node?, acti
 
 local cache: Cache = { thread = nil, frame = nil, consumer = nil, active = 0, order = 0 }
 
+local syncFast: ((thread?, Node?, Evaluation?) -> ())? = nil
+local clearFastReads: ((Node) -> ())? = nil
+local flushFastReads: ((Evaluation) -> ())? = nil
+
+local function installFastSync(
+	sync: (thread?, Node?, Evaluation?) -> (),
+	clear: (Node) -> (),
+	flush: (Evaluation) -> ()
+)
+	syncFast = sync
+	clearFastReads = clear
+	flushFastReads = flush
+end
+
 local function contextOn(running: thread): (Node?, number, thread?)
 	if cache.active == 0 then
 		return nil, 0, nil
+	end
+	if flushFastReads ~= nil and cache.frame ~= nil then
+		flushFastReads(cache.frame)
 	end
 	if running == cache.thread then
 		local cached = cache.frame
@@ -176,6 +193,9 @@ local function activeFrame(): Evaluation?
 end
 
 local function clearReads(consumer: Node)
+	if clearFastReads ~= nil then
+		clearFastReads(consumer)
+	end
 	local cached = cache.frame
 	if cached ~= nil and cached.consumer == consumer then
 		cached.reads = nil
@@ -225,6 +245,9 @@ local function enterFrame(consumer: Node?, reads: number?): (Evaluation, Node?, 
 	local running = runningThread()
 	local cached = if running == cache.thread then cache.frame else nil
 	local current: Evaluation = if cached ~= nil then cached else frame()
+	if flushFastReads ~= nil then
+		flushFastReads(current)
+	end
 	local previousConsumer, previousOrder, previousReads = current.consumer, current.order, current.reads
 	if previousOrder == 0 then
 		cache.active += 1
@@ -235,6 +258,9 @@ local function enterFrame(consumer: Node?, reads: number?): (Evaluation, Node?, 
 	current.order = order
 	current.reads = reads
 	cache.consumer = consumer
+	if syncFast ~= nil then
+		syncFast(running, consumer, current)
+	end
 	return current, previousConsumer, previousOrder, previousReads
 end
 
@@ -242,8 +268,20 @@ local function leaveFrame(current: Evaluation, previousConsumer: Node?, previous
 	current.consumer = previousConsumer
 	current.order = previousOrder
 	current.reads = previousReads
+	local restored = if previousOrder > 0 then previousConsumer else nil
 	if cache.frame == current then
-		cache.consumer = if previousOrder > 0 then previousConsumer else nil
+		cache.consumer = restored
+		if syncFast ~= nil then
+			syncFast(cache.thread, restored, current)
+		end
+	else
+		local running = runningThread()
+		cache.thread = running
+		cache.frame = current
+		cache.consumer = restored
+		if syncFast ~= nil then
+			syncFast(running, restored, current)
+		end
 	end
 	if previousOrder == 0 then
 		cache.active -= 1
@@ -253,6 +291,9 @@ end
 local function snapshot(): (Node?, number, number?)
 	local cached = cache.frame
 	local current: Evaluation = if cached ~= nil and runningThread() == cache.thread then cached else frame()
+	if flushFastReads ~= nil then
+		flushFastReads(current)
+	end
 	return current.consumer, current.order, current.reads
 end
 
@@ -266,7 +307,11 @@ local function leave(previousConsumer: Node?, previousOrder: number, previousRea
 	current.consumer = previousConsumer
 	current.order = previousOrder
 	current.reads = previousReads
-	cache.consumer = if previousOrder > 0 then previousConsumer else nil
+	local restored = if previousOrder > 0 then previousConsumer else nil
+	cache.consumer = restored
+	if syncFast ~= nil then
+		syncFast(running, restored, current)
+	end
 end
 
 local validation = { validating = false }
@@ -303,6 +348,7 @@ return {
 	contextOn = contextOn,
 	enterFrame = enterFrame,
 	leaveFrame = leaveFrame,
+	installFastSync = installFastSync,
 	snapshot = snapshot,
 	leave = leave,
 }

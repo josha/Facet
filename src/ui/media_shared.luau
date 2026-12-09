@@ -65,9 +65,9 @@ return function(ctx: Types.Context): Shared
 		elseif type(source) ~= "function" then
 			return if source == nil then fallback else source
 		end
-		local live = source
+		local live = source :: (ComposeTypes.Use) -> T
 		return function(use: ComposeTypes.Use): T
-			local value = read<<T>>(live, use)
+			local value = live(use)
 			local present: unknown = value
 			return if present == nil then fallback else value
 		end
