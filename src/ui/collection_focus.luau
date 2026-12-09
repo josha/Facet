@@ -316,10 +316,13 @@ return function<V, K>(
 			if field:IsDescendantOf(node) then
 				local index = assert(controls.indexOfKey)(key)
 				local at = index and assert(controls.placementOf)(index)
-				if at and at.offset < current.offset then
-					setOffset(at.offset)
-				elseif at and at.offset + at.size > current.offset + current.size then
-					setOffset(math.max(at.offset, at.offset + at.size - current.size))
+				if at then
+					local lastStart = at.offset + at.size - current.size
+					local target =
+						math.clamp(current.offset, math.min(at.offset, lastStart), math.max(at.offset, lastStart))
+					if target ~= current.offset then
+						setOffset(math.max(0, target))
+					end
 				end
 				break
 			end

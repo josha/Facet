@@ -33,6 +33,10 @@ return function(verifyHarness: Verify.Harness)
 		return engine, runtime, UI, root, gui
 	end
 
+	local function scroller(mounted: unknown): ScrollingFrame
+		return (mounted :: unknown) :: ScrollingFrame
+	end
+
 	local function records(count: number, base: number?): { Record }
 		local values: { Record } = {}
 		for index = 1, count do
@@ -55,6 +59,40 @@ return function(verifyHarness: Verify.Harness)
 	end
 
 	describe("collection focus and windowing", function()
+		it("keeps a focused field's scroll still in a row taller than the viewport and still reveals short rows", {
+			id = "native_collection_focus::collection focus and windowing::keeps a focused field's scroll still in a row taller than the viewport and still reveals short rows",
+			run = function()
+				for _, case in
+					{
+						{ size = 300, count = 3, row = "1", expected = 100 },
+						{ size = 60, count = 10, row = "4", expected = 40 },
+					}
+				do
+					local engine, runtime, UI, target, gui = setup()
+					local stop, mounted = runtime.mount(function()
+						local listSpec: Facet.KeyedCollectionSpec<Record, number> = {
+							from = records(case.count),
+							key = key,
+							itemSize = case.size,
+							render = function(): GuiObject
+								return UI.TextInput "Field" { value = Compose.cell(""), placeholder = "Name" }
+							end,
+						}
+						return UI.VirtualList(listSpec)
+					end, target)
+					local node = scroller(mounted)
+					local V2 = engine.types.Vector2
+					engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(300, 200))
+					local row = assert(node:FindFirstChild(case.row, true))
+					local field = assert(row:FindFirstChildWhichIsA("TextBox", true))
+					gui.SelectedObject = field
+					expect(node.CanvasPosition.Y):toBe(case.expected)
+					stop()
+					runtime:dispose()
+				end
+			end,
+		})
+
 		it("keeps a windowed list's mounted rows bounded after a long scroll", {
 			id = "native_collection_focus::collection focus and windowing::keeps a windowed list's mounted rows bounded after a long scroll",
 			run = function()
@@ -73,7 +111,7 @@ return function(verifyHarness: Verify.Harness)
 						}
 						return UI.VirtualList(listSpec)
 					end, target)
-					local node = (mounted :: unknown) :: ScrollingFrame
+					local node = scroller(mounted)
 					local V2 = engine.types.Vector2
 					engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(300, 400))
 					local items = assert(node:FindFirstChild("Items", true))
@@ -128,7 +166,7 @@ return function(verifyHarness: Verify.Harness)
 						}
 						return UI.VirtualList(listSpec)
 					end, target)
-					local node = (mounted :: unknown) :: ScrollingFrame
+					local node = scroller(mounted)
 					local V2 = engine.types.Vector2
 					engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(300, 200))
 					for _, shelf in node:GetDescendants() do
