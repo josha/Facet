@@ -676,7 +676,9 @@ harness:suite("Facet gate through Verify", function()
 			seen[producer.id] = producer
 			tiers[producer.tier :: string] += 1
 		end
-		context:expect(tiers):toEqual({ fast = 21, full = 25, release = 3 })
+		context:expect(tiers):toEqual({ fast = 22, full = 25, release = 3 })
+		context:expect(seen["input-routes"].tier):toBe("fast")
+		context:expect(seen["input-routes"].argv):toEqual({ "lute", "run", "tools/facet", "check", "input-routes" })
 		context:expect(seen["source-lint"].tier):toBe("fast")
 		context:expect(seen["source-lint"].argv):toEqual({ "lute", "run", "tools/facet", "lint", "--repository" })
 		context:expect(seen["group-costs"].tier):toBe("full")
