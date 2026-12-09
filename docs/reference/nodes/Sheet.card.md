@@ -8,17 +8,15 @@ Inside an app mount, set `local UI = app.UI`.
 UI.Sheet "Sheet" { title = "Details", isPresented = Facet.Compose.cell(true), content = function() return UI.Text { text = "Ready" } end }
 ```
 
-Key options: `detents`, `placement`, `actions`, `onPresentedChange`.
+Key options: `detents`, `placement`, `width`, `actions`, `onPresentedChange`.
 
-For a centered task panel, use `placement = "center"`. It shows Close without
-a grabber. Use one `hug` detent for short content, or a bounded height for a
-collection. Dock at an edge when dragging between task heights helps the player.
-A bottom sheet's plate reaches the glass, and its content stays safe.
+For a centered task panel, use `placement = "center"` (Close, no grabber) and
+`width = "wide"` (`800` px max, clamped on phones) for shops, garages, catalogs,
+or two-column panels. Use `hug` for short content, or a bounded height for a
+collection. Dock at an edge when dragging heights helps.
 
-The content factory takes no arguments and runs when the Sheet is built.
-Changing `isPresented` does not rebuild it. Use Compose branches inside the
-content; see [State](State.md). Sheet owns scrolling and Back. Use
-`onPresentedChange` to guard an unsaved draft.
+The content factory runs once on build; use Compose branches inside ([State](State.md)).
+Sheet owns scrolling and Back. Use `onPresentedChange` to guard unsaved drafts.
 
 Related controls: [Controls](Controls.md).
 

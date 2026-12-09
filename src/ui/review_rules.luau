@@ -43,6 +43,7 @@ local fixes: { [string]: string } = {
 	["overlapping-text"] = "Two texts are drawn over each other. Siblings placed by Position or AnchorPoint collide when the room shrinks. Put them in one VStack or HStack so that each keeps its own space, and use a Spacer or UI.fill() to push a group to the far edge.",
 	["covered-text"] = "A plate or an image from another part covers a text at this size. The layers of a ZStack do not make room for each other, and a child that is wider than its slot in a stack runs over its neighbor. Put the parts that must not cover each other in one VStack, HStack or AdaptiveStack, let each part fit its slot, and keep the ZStack for the parts that are meant to overlap.",
 	["collapsed-text"] = 'A text has no width, so none of it is drawn. Its holder is as wide as its content, and the content waits for a width from the holder. Give the holder a width: a width in pixels or fill, a Size with a width, or align = "stretch" on the list that holds it.',
+	["crushed-text"] = 'A wrapped multi-word text is squeezed into a narrow vertical sliver beside a wide sibling or inside a narrow modal. Give wide catalog or two-pane Sheets width = "wide", give a Stage parent an explicit pixel width or height (not width = "fill" next to UI.fill() in a row), or let the parent stack vertically.',
 	["cut-at-edge"] = "A text, a control or a plate crosses the edge of the screen, so part of it is not drawn. A part with a width in pixels, or a row that hugs its content, is wider than the room at this size. A bounded HStack that does not fit wraps its last parts onto a new line, and that line can fall below the room. Give the part a width that follows the room (fill, a share or a maxWidth), let the row reflow with an AdaptiveStack, set wrap = false on a row whose parts must stay side by side and make them fit, or use a shorter form of the part at this size.",
 	["covered-control"] = "A plate from another part covers a part of a control at this size. The control reads as joined to the plate, and the covered part does not take a press. A Callout, a Popover, a help plate and the layers of a ZStack float over the screen and do not make room for what is under them. Give the floating part an edge and an align where it has room, give it a shorter form at this size, or put the control and the part in one stack. A control that is wholly under another part, or under a presented modal, is taken as layered on purpose.",
 	["touching-controls"] = "The edge or the shadow of a control is drawn outside its box and reaches the control beside it, so the two read as one. Set finish.edge.controls in the theme so that the edge is drawn inside the box, and give the stack that holds the two a gap that is larger than the shadow.",
@@ -1204,20 +1205,28 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 	end
 
 	local screen: ReviewRect = { x = 0, y = 0, width = snapshot.width, height = snapshot.height }
-	local strays, flats = 0, 0
+	local strays, flats, crushed = 0, 0, 0
 	for _, element in snapshot.elements do
-		if strays >= 3 and flats >= 3 then
+		if strays >= 3 and flats >= 3 and crushed >= 3 then
 			break
 		end
 		local text = element.text
-		if text == nil or not element.visible or text.size < 8 or clean(text.content) == "" then
+		local cleaned = if text ~= nil then clean(text.content) else ""
+		if text == nil or not element.visible or text.size < 8 or cleaned == "" then
 			continue
 		end
 		local flat = element.rect.width < 1 and element.rect.height >= 4
+		local squeezed = not flat
+			and text.size >= 10
+			and #cleaned >= 12
+			and string.find(cleaned, "%s") ~= nil
+			and element.rect.width >= 1
+			and element.rect.width < math.max(56, text.size * 3.5)
+			and element.rect.height >= text.size * 4
 		local ink = text.ink or element.rect
 		local seen = overlap(ink, screen)
 		local away = ink.width >= 4 and ink.height >= 4 and (seen == nil or area(seen) < 0.5 * area(ink))
-		if not flat and not away then
+		if not flat and not squeezed and not away then
 			continue
 		end
 		local chain = lineage(element)
@@ -1225,9 +1234,24 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		local clipped = false
 		for _, ancestor in chain do
 			local empty = area(ancestor.rect) <= 0
-			if not ancestor.visible or (ancestor.clips and (empty or not flat)) then
+			if not ancestor.visible then
 				clipped = true
 				break
+			end
+			if ancestor.clips then
+				if empty then
+					clipped = true
+					break
+				elseif squeezed then
+					local visiblePart = overlap(element.rect, ancestor.rect)
+					if visiblePart == nil or visiblePart.height < text.size * 3 then
+						clipped = true
+						break
+					end
+				elseif not flat then
+					clipped = true
+					break
+				end
 			end
 			if holder == nil and not empty then
 				holder = ancestor
@@ -1237,10 +1261,22 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		if clipped or holder == nil or held == nil or area(held) < 0.5 * area(holder.rect) then
 			continue
 		end
-		local words = quote(clean(text.content))
+		local words = quote(cleaned)
 		if flat and flats < 3 then
 			add("collapsed-text", "high", element, ("%s has no width"):format(words))
 			flats += 1
+		elseif squeezed and crushed < 3 then
+			add(
+				"crushed-text",
+				"high",
+				element,
+				("%s is squeezed to %d px wide and %d px tall"):format(
+					words,
+					math.floor(element.rect.width),
+					math.floor(element.rect.height)
+				)
+			)
+			crushed += 1
 		elseif away and strays < 3 then
 			add("offscreen-text", "high", element, ("%s is outside the screen"):format(words))
 			strays += 1

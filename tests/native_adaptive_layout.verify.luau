@@ -271,6 +271,40 @@ return function(verifyHarness: Verify.Harness)
 					stop()
 				end,
 			})
+
+			verifyHarness:case("stacks vertically when a width-fill child sits beside a UI.fill sibling", {
+				id = "native_adaptive_layout::AdaptiveStack that fits::stacks vertically when a width-fill child sits beside a UI.fill sibling",
+				run = function()
+					local root, engine, stop = build(function(UI)
+						return UI.AdaptiveStack {
+							width = "fill",
+							gap = 12,
+							UI.VStack "Preview" { width = "fill", height = 180 },
+							UI.VStack "Details" { UI.fill(), UI.Text { text = "Balanced racer", wrap = true } },
+						}
+					end)
+					local E = engine.types.Enum
+					local layout = list(root)
+					sized(engine, root, 560, 200)
+					Verify.expect(layout.FillDirection):toBe(E.FillDirection.Vertical)
+					stop()
+				end,
+			})
+
+			verifyHarness:case("authored Size on VStack clears AutomaticSize on fixed axes", {
+				id = "native_adaptive_layout::AdaptiveStack that fits::authored Size on VStack clears AutomaticSize on fixed axes",
+				run = function()
+					local root, engine, stop = build(function(UI)
+						return UI.VStack "StageWrap" {
+							width = "fill",
+							Size = engineLib.types.UDim2.new(1, 0, 0, 185),
+							UI.Text { text = "Inside" },
+						}
+					end)
+					Verify.expect(root.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.None)
+					stop()
+				end,
+			})
 		end)
 	end)
 end

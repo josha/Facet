@@ -2,7 +2,8 @@
 
 Inspect a 3D object in a bounded area with a native ViewportFrame and WorldModel.
 
-Inside an app mount, set `local UI = app.UI`. The parent must bound both axes.
+Inside an app mount, set `local UI = app.UI`. Bound both axes on the parent
+(e.g. `height = 180`; keep it compact on landscape phones).
 
 ```luau
 UI.Stage "Preview" {

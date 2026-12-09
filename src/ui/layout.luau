@@ -409,6 +409,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		if properties.AutomaticSize == nil and fills(children) then
 			local bounded = Compose.cell("none" :: FillAxis)
 			local _, automatic = kit.extent(flow, "hug", "hug")
+			automatic = kit.trimAutomatic(automatic, properties.Size, flow)
 			properties.AutomaticSize = function(use: ComposeTypes.Use): Enum.AutomaticSize
 				return withoutAxis(read<<Enum.AutomaticSize>>(automatic, use), use(bounded))
 			end
@@ -1591,8 +1592,13 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			for child, extent in sizes do
 				if use(parents[child]) == node and use(shown[child]) then
 					count += 1
-					if child.Size.X.Scale == 0 and child:FindFirstChildWhichIsA("UIFlexItem") == nil then
-						total += use(extent).X
+					if child:FindFirstChildWhichIsA("UIFlexItem") == nil then
+						local sx = child.Size.X.Scale
+						if sx == 0 then
+							total += use(extent).X
+						elseif offered > 0 and not child:HasTag("facet-divider") then
+							total += math.max(0, offered * sx + child.Size.X.Offset)
+						end
 					end
 				end
 			end
