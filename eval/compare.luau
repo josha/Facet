@@ -18,9 +18,9 @@ local DEFAULT_IDENTITY: Identity = {
 	task = "run",
 	agent = "codex-sol",
 	adapter = "codex",
-	model = "gpt-6.1-sol",
+	model = "gpt-6.2-sol",
 	seed = 1,
-	judgeModel = "gpt-6.1-sol",
+	judgeModel = "gpt-6.2-sol",
 }
 table.freeze(DEFAULT_IDENTITY)
 

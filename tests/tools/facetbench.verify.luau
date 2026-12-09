@@ -5,6 +5,7 @@ local Audit = require("@verify/src/roblox/ui-audit")
 local RaceSpace = require("../../tools/play/host/space")
 local Play = require("../../tools/play/host/play")
 local Setup = require("../../tools/facet/lib/facetbench_setup")
+local ScopedMcp = require("../../tools/facet/lib/scoped_studio_mcp")
 local Json = require("../../tools/facet/lib/json")
 local Files = require("../../tools/facet/lib/files")
 local Admission = require("../../tools/facet/lib/facetbench_admission")
@@ -358,15 +359,63 @@ return function(harness: Verify.Harness)
 			t:expect(Json.encode(catalog)):toBe(before)
 		end
 	)
-	harness:case("Studio-only preparation restricts only Codex models when a Claude author is declared", function(t)
-		local requested = Setup.authorModels(Json.decode([[{"agents":[
-			{"adapter":"codex","model":"gpt-6.1-sol"},
-			{"adapter":"claude-code","model":"claude-opus-5-5"}
+	harness:case(
+		"Studio-only preparation restricts only Codex models when Claude or Agy authors are declared",
+		function(t)
+			local requested = Setup.authorModels(Json.decode([[{"agents":[
+			{"adapter":"codex","model":"gpt-6.2-sol"},
+			{"adapter":"claude-code","model":"claude-opus-5-5"},
+			{"adapter":"agy","model":"gemini-4-neon-medium"}
 		]}]]))
-		t:expect(#requested):toBe(1)
-		t:expect(requested[1]):toBe("gpt-6.1-sol")
-		t:expect(#Setup.authorModels(Json.decode([[{"agents":[{"adapter":"claude-code","model":"claude-opus-5-5"}]}]])))
-			:toBe(0)
+			t:expect(#requested):toBe(1)
+			t:expect(requested[1]):toBe("gpt-6.2-sol")
+			t
+				:expect(
+					#Setup.authorModels(
+						Json.decode([[{"agents":[{"adapter":"claude-code","model":"claude-opus-5-5"}]}]])
+					)
+				)
+				:toBe(0)
+			t:expect(#Setup.authorModels(
+				Json.decode([[{"agents":[
+				{"id":"codex-sol","adapter":"codex","model":"gpt-6.2-sol"},
+				{"id":"agy-neon","adapter":"agy","model":"gemini-4-neon-medium"}
+			]}]]),
+				"agy-neon"
+			)):toBe(0)
+		end
+	)
+	harness:case("scoped Studio MCP isolates one Studio id and translates input to Client execute_luau", function(t)
+		local forwarded: { { name: string, args: { [string]: unknown } } } = {}
+		local scope = ScopedMcp.create({ id = "studio-a", name = "Plain.rbxlx" }, {
+			call = function(name: string, args: { [string]: unknown }): unknown
+				table.insert(forwarded, { name = name, args = args })
+				if name == "get_console_output" then
+					return { content = { { type = "text", text = "warn\nwarn\nwarn\nok" } } }
+				end
+				return { content = { { type = "text", text = "ok" } } }
+			end,
+		}, function(value: unknown): string
+			return Json.encode(value)
+		end)
+		local listed = Json.asObject(scope.dispatch("tools/call", { name = "list_roblox_studios", arguments = {} }))
+		t:expect(listed ~= nil):toBe(true)
+		t:expect(#forwarded):toBe(0)
+		scope.dispatch("tools/call", { name = "input", arguments = { code = "return 1" } })
+		t:expect(forwarded[1].name):toBe("execute_luau")
+		t:expect(forwarded[1].args.studio_id):toBe("studio-a")
+		t:expect(forwarded[1].args.datamodel_type):toBe("Client")
+		local otherOk = pcall(scope.dispatch, "tools/call", {
+			name = "execute_luau",
+			arguments = { studio_id = "studio-b", datamodel_type = "Edit", code = "return 1" },
+		})
+		t:expect(otherOk):toBe(false)
+		local consoleReply =
+			Json.asObject(scope.dispatch("tools/call", { name = "get_console_output", arguments = {} }))
+		local content = Json.asArray(if consoleReply then consoleReply.content else nil)
+		local first = Json.asObject(if content then content[1] else nil)
+		t:expect(if first then first.text else nil):toBe("warn (repeated 3 times)\nok")
+		scope.close()
 	end)
 	harness:case("Studio-only preparation rejects missing or ambiguous model profiles", function(t)
 		for _, source in
@@ -377,7 +426,7 @@ return function(harness: Verify.Harness)
 				[[{"agents":[{"adapter":"other","model":"gpt-6-astra"}]}]],
 			}
 		do
-			local accepted = pcall(Setup.authorModels, Json.decode(source))
+			local accepted = pcall(Setup.authorModels, Json.decode(source), nil)
 			t:expect(accepted):toBe(false)
 		end
 		local missing = pcall(Setup.restrictCatalog, Json.decode([[{"models":[]}]]), { "gpt-6-astra" })

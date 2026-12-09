@@ -13,7 +13,9 @@ local Admission = require("../lib/facetbench_admission")
 local Preflight = require("../lib/facetbench_preflight")
 local Hash = require("../lib/hash")
 local Look = require("../lib/look")
+local Runner = require("../lib/facetbench_runner")
 local Setup = require("../lib/facetbench_setup")
+local Judge = require("../../../eval/judge")
 local Process = require("@std/process")
 
 local function preparePlaces()
@@ -217,11 +219,70 @@ end
 
 return {
 	name = "facetbench",
-	summary = "Prepare the thirty-minute run or compare its recorded evidence with Verify.",
-	usage = "usage: lute run tools/facet facetbench prepare|preflight|compare|snapshot|seal|check-submission|admit [--suite PATH --agent ID --judge-model ID --model-catalog PATH --place PATH --evidence PATH --report PATH --run ID]",
-	values = { "place", "evidence", "report", "run", "model-catalog", "suite", "agent", "judge-model" },
+	summary = "Prepare, run, judge, or compare the thirty-minute FacetBench evaluation with Verify.",
+	usage = "usage: lute run tools/facet facetbench prepare|run|judge|preflight|compare|snapshot|seal|check-submission|admit [--suite PATH --agent ID --arms A,B --judge-adapter ADAPTER --judge-model ID --judge-effort LEVEL --parallelism N --neutral-dir PATH --wall-seconds N --model-catalog PATH --place PATH --evidence PATH --report PATH --run ID]",
+	values = {
+		"place",
+		"evidence",
+		"report",
+		"run",
+		"model-catalog",
+		"suite",
+		"agent",
+		"arms",
+		"judge-adapter",
+		"judge-model",
+		"judge-effort",
+		"parallelism",
+		"neutral-dir",
+		"wall-seconds",
+	},
 	run = function(invocation: Cli.Invocation): number
 		local action = invocation.positional[1]
+		if #invocation.positional == 1 and action == "run" then
+			local armsFlag = Cli.flag(invocation, "arms")
+			local arms: { string }? = nil
+			if armsFlag ~= nil and armsFlag ~= "" then
+				local parsed: { string } = {}
+				for arm in string.gmatch(armsFlag, "[^,]+") do
+					table.insert(parsed, arm)
+				end
+				arms = parsed
+			end
+			local wallFlag = Cli.flag(invocation, "wall-seconds")
+			local wallSeconds = if wallFlag ~= nil then tonumber(wallFlag) else nil
+			return Runner.runPair({
+				suitePath = Cli.flag(invocation, "suite") or "eval/run.json",
+				agentId = assert(Cli.flag(invocation, "agent"), "--agent is required"),
+				arms = arms,
+				evidence = Cli.flag(invocation, "evidence"),
+				wallSeconds = wallSeconds,
+				keepStudios = Cli.switch(invocation, "keep-studios"),
+			})
+		end
+		if #invocation.positional == 1 and action == "judge" then
+			local adapterFlag = Cli.flag(invocation, "judge-adapter")
+			local adapter: Judge.Adapter? = nil
+			if adapterFlag ~= nil then
+				if adapterFlag == "codex" or adapterFlag == "claude-code" or adapterFlag == "agy" then
+					adapter = adapterFlag
+				else
+					error("--judge-adapter must be codex, claude-code, or agy", 0)
+				end
+			end
+			local parallelismFlag = Cli.flag(invocation, "parallelism")
+			return Runner.runJudge({
+				suitePath = Cli.flag(invocation, "suite") or "eval/run.json",
+				agentId = Cli.flag(invocation, "agent"),
+				evidence = Cli.flag(invocation, "evidence"),
+				adapter = adapter,
+				model = Cli.flag(invocation, "judge-model"),
+				effort = Cli.flag(invocation, "judge-effort"),
+				parallelism = if parallelismFlag ~= nil then tonumber(parallelismFlag) else nil,
+				neutralDir = Cli.flag(invocation, "neutral-dir"),
+				resume = not Cli.switch(invocation, "no-resume"),
+			})
+		end
 		if #invocation.positional == 1 and action == "admit" then
 			return admit(assert(Cli.flag(invocation, "evidence"), "--evidence is required"))
 		end
@@ -327,7 +388,10 @@ return {
 			return 0
 		end
 		assert(#invocation.positional == 1 and invocation.positional[1] == "prepare", "expected prepare")
-		local models = Setup.authorModels(Json.decode(Files.read(Cli.flag(invocation, "suite") or "eval/run.json")))
+		local models = Setup.authorModels(
+			Json.decode(Files.read(Cli.flag(invocation, "suite") or "eval/run.json")),
+			Cli.flag(invocation, "agent")
+		)
 		if #models > 0 then
 			local codexDirectory = Process.env.CODEX_HOME
 			if codexDirectory == nil then

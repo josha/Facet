@@ -1,5 +1,5 @@
 --!strict
-local verify = ".lpm/verify@f1d5f7686ba1d5fd6616d3e6338ceb0291526275/"
+local verify = ".lpm/verify@8040552a1f23517bf6e53b36f489e36972f1776f/"
 return {
 	lute = {
 		lint = {
