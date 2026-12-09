@@ -301,8 +301,8 @@ return function(live: any, suite: string, options: Options): any
 		live.step("scrolled")
 	end
 	drivers["files-linked-input"] = function(t, value, io)
-		local api = workspace:WaitForChild("FacetShowcaseAPI") :: BindableFunction
-		api:Invoke("device", "desktop")
+		local api = assert(workspace:WaitForChild("FacetShowcaseAPI"))
+		live.invoke(api, "device", "desktop")
 		settle(20)
 		local detail = value.root:FindFirstChild("Detail")
 		if detail == nil or not detail:IsA("GuiObject") or not detail.Visible then
@@ -335,7 +335,7 @@ return function(live: any, suite: string, options: Options): any
 			"Native SelectedObject changes from sidebar to detail; resize and Back use native input."
 		)
 		live.step("divider")
-		api:Invoke("device", "phone")
+		live.invoke(api, "device", "phone")
 		settle(20)
 		if not gui(value.root.Detail).Visible then
 			io.click(centre(assert(value.root.NavigationBar:FindFirstChild("ShowDetail"))))
@@ -346,10 +346,10 @@ return function(live: any, suite: string, options: Options): any
 		io.click(centre(back))
 		settle(12)
 		live.step("back")
-		api:Invoke("device", "automatic")
+		live.invoke(api, "device", "automatic")
 	end
 	drivers["files-nested-touch-handoff"] = function(t, value, io)
-		(workspace:WaitForChild("FacetShowcaseAPI") :: BindableFunction):Invoke("device", "phone")
+		live.invoke(assert(workspace:WaitForChild("FacetShowcaseAPI")), "device", "phone")
 		settle(30)
 		local function swipe(direction: number)
 			local clip: { x: number, y: number, w: number, h: number }? = t.clipped(value.inner)

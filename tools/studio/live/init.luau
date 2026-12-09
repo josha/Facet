@@ -182,6 +182,7 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 	t.Facet = Facet
 	t.themes = themes
 	t.environment = environment()
+	t.invoke = live.invoke
 	function t.inputContexts(): { InputContext }
 		local out: { InputContext } = {}
 		local roots: { Instance } = {}
@@ -1097,6 +1098,40 @@ function live.signal(name: string, body: () -> ...unknown): ...unknown
 		results = collect(body())
 	end)
 	return table.unpack(results, 1, results.n)
+end
+
+local invokeSerial = 0
+
+function live.invoke(target: Instance, command: string, argument: unknown?): unknown
+	if target:IsA("BindableFunction") then
+		local ok, result = pcall(function()
+			return target:Invoke(command, argument)
+		end)
+		if ok then
+			return result
+		end
+		if string.find(tostring(result), "cannot invoke", 1, true) == nil then
+			error(result, 0)
+		end
+	end
+	invokeSerial += 1
+	local id = tostring(invokeSerial)
+	local replyKey = "FacetReply_" .. id
+	target:SetAttribute(replyKey, nil)
+	target:SetAttribute("FacetRequest", HttpService:JSONEncode({ id = id, command = command, argument = argument }))
+	local deadline = os.clock() + 60
+	local raw = target:GetAttribute(replyKey)
+	while raw == nil and os.clock() < deadline do
+		RunService.Heartbeat:Wait()
+		raw = target:GetAttribute(replyKey)
+	end
+	target:SetAttribute(replyKey, nil)
+	assert(type(raw) == "string", `live.invoke timed out waiting for {target.Name}.{command}`)
+	local reply = HttpService:JSONDecode(raw)
+	if reply.ok ~= true then
+		error(tostring(reply.value), 0)
+	end
+	return reply.value
 end
 
 return live

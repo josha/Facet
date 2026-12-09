@@ -4,6 +4,7 @@ type Context = {
 	check: (string, boolean) -> (),
 	note: (string, unknown) -> (),
 	settle: (number) -> (),
+	invoke: (Instance, string, unknown?) -> unknown,
 }
 local GuiService = game:GetService("GuiService")
 local function pointer(t: Context, playerGui: Instance)
@@ -44,17 +45,13 @@ return {
 		keepGallery = false,
 		run = function(t: Context)
 			local api = assert(workspace:WaitForChild("FacetLabAPI", 20))
-			local sweep = api:FindFirstChild("mountSweep") :: BindableFunction
-			local rows = game:GetService("HttpService"):JSONDecode(sweep:Invoke())
+			local rows = game:GetService("HttpService"):JSONDecode(tostring(t.invoke(api, "mountSweep")))
 			local count = 0
 			for id, row in rows do
 				count += 1
 				t.check(id .. " mounts without refusals", row.open == true and row.refusals == 0)
 			end
 			t.note("catalog pages", count)
-			local open = api:FindFirstChild("open") :: BindableFunction
-			local configure = api:FindFirstChild("configure") :: BindableFunction
-			local report = api:FindFirstChild("report") :: BindableFunction
 			for _, variant in
 				{
 					{ "CollapsibleView", "+outside dismissal disabled" },
@@ -65,10 +62,11 @@ return {
 					{ "sequence", "pulse=true" },
 				}
 			do
-				open:Invoke(variant[1])
-				local result = game:GetService("HttpService"):JSONDecode(configure:Invoke(variant[2]))
+				t.invoke(api, "open", variant[1])
+				local result = game:GetService("HttpService")
+					:JSONDecode(tostring(t.invoke(api, "configure", variant[2])))
 				t.settle(10)
-				local state = game:GetService("HttpService"):JSONDecode(report:Invoke())
+				local state = game:GetService("HttpService"):JSONDecode(tostring(t.invoke(api, "report")))
 				t.note(table.concat(variant, " "), { result = result, errors = state.errors })
 				t.check(
 					table.concat(variant, " ") .. " uses the current API",
@@ -84,9 +82,6 @@ return {
 		run = function(t: Context)
 			local api = workspace:WaitForChild("FacetLabAPI", 20)
 			assert(api, "Lab starts")
-			local open = api:FindFirstChild("open") :: BindableFunction
-			local configure = api:FindFirstChild("configure") :: BindableFunction
-			local report = api:FindFirstChild("report") :: BindableFunction
 			local playerGui = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
 			local virtual, inset = pointer(t, playerGui)
 			local function press(button: GuiObject)
@@ -110,10 +105,10 @@ return {
 				t.settle(30)
 			end
 			for _, state in { "reactive width (tap to change)", "reactive width with subtitle" } do
-				open:Invoke("Button")
-				configure:Invoke("-reactive width (tap to change)")
-				configure:Invoke("-reactive width with subtitle")
-				configure:Invoke("+" .. state)
+				t.invoke(api, "open", "Button")
+				t.invoke(api, "configure", "-reactive width (tap to change)")
+				t.invoke(api, "configure", "-reactive width with subtitle")
+				t.invoke(api, "configure", "+" .. state)
 				t.settle(30)
 				local playground = t.find(t.find(playerGui, "Page_Button"), "Playground")
 				local button = t.find(playground, "Live"):FindFirstChildWhichIsA("GuiButton", true)
@@ -132,20 +127,20 @@ return {
 					press(button)
 				end
 			end
-			t.note("Button report", game:GetService("HttpService"):JSONDecode(report:Invoke()))
-			open:Invoke("Composition")
-			configure:Invoke("topbar=true")
+			t.note("Button report", game:GetService("HttpService"):JSONDecode(tostring(t.invoke(api, "report"))))
+			t.invoke(api, "open", "Composition")
+			t.invoke(api, "configure", "topbar=true")
 			t.settle(45)
 			local strip = playerGui:FindFirstChild("CompositionTopbar")
 			assert(strip, "real top bar mounts")
 			press(t.find(strip, "StripSettingsButton") :: GuiObject)
-			local state = game:GetService("HttpService"):JSONDecode(report:Invoke())
+			local state = game:GetService("HttpService"):JSONDecode(tostring(t.invoke(api, "report")))
 			t.check("strip trigger commands the presentation cell", state.values.stripSettingsOpen == "true")
 			local overlays = t.find(playerGui, "PreviewOverlays")
 			local popup = t.find(overlays, "Popup")
 			t.check("popup is outside the top bar", not popup:IsDescendantOf(strip))
 			press(t.find(popup, "CloseCommand") :: GuiObject)
-			state = game:GetService("HttpService"):JSONDecode(report:Invoke())
+			state = game:GetService("HttpService"):JSONDecode(tostring(t.invoke(api, "report")))
 			t.check("Close commands the presentation cell", state.values.stripSettingsOpen == "false")
 			t.note("Lab report", state)
 			t.check("Lab has no refusals", state.totalErrors == 0)
@@ -160,10 +155,8 @@ return {
 			local playerGui = player:WaitForChild("PlayerGui")
 			local api = workspace:WaitForChild("FacetLabAPI", 20)
 			assert(api, "Lab starts")
-			local open = api:FindFirstChild("open") :: BindableFunction
-			open:Invoke("Button")
-			local top = api:FindFirstChild("top") :: BindableFunction
-			top:Invoke("drag-drop")
+			t.invoke(api, "open", "Button")
+			t.invoke(api, "top", "drag-drop")
 			t.settle(90)
 			local virtual, inset = pointer(t, playerGui)
 			local function click(node: GuiObject)

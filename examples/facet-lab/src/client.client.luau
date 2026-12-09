@@ -323,6 +323,27 @@ for name, impl in handlers do
 	bf.OnInvoke = impl
 	bf.Parent = api
 end
+local requestConnection = api:GetAttributeChangedSignal("FacetRequest"):Connect(function()
+	local raw = api:GetAttribute("FacetRequest")
+	if type(raw) ~= "string" or raw == "" then
+		return
+	end
+	local decoded = HttpService:JSONDecode(raw)
+	if type(decoded) ~= "table" then
+		return
+	end
+	local id = tostring(decoded.id)
+	local name = tostring(decoded.command)
+	local handler = handlers[name]
+	local ok, result = pcall(function()
+		assert(handler, "unknown lab command: " .. name)
+		return handler(decoded.argument)
+	end)
+	api:SetAttribute(
+		"FacetReply_" .. id,
+		HttpService:JSONEncode({ ok = ok, value = if ok then result else tostring(result) })
+	)
+end)
 api.Parent = workspace
 workspace:SetAttribute("FacetLabReady", true)
 print(
@@ -331,6 +352,7 @@ print(
 	)}`
 )
 script.Destroying:Connect(function()
+	requestConnection:Disconnect()
 	owner.dispose()
 	runtime:dispose()
 end)

@@ -53,7 +53,7 @@ local function keyedRows<V, K, S>(
 		local stale: { number } = {}
 		local retainedPositions: { number } = {}
 		local retainedTargets: { number } = {}
-		local base, count, epoch = 0, 0, 0
+		local base, count, epoch, depth, passes = 0, 0, 0, 0, 0
 
 		Owners.own(owner, function()
 			for _, entry in entries do
@@ -95,10 +95,16 @@ local function keyedRows<V, K, S>(
 			end
 		end
 
-		local function mountRow(index: number, itemKey: K, at: number, item: V): Entry<V, K, S>
+		local function mountRow(index: number, itemKey: K, at: number, item: V): Entry<V, K, S>?
+			local pass = passes
 			local value = cellModule.cell(item)
 			local position = if shared ~= nil then shared else cellModule.cell(seconds[index])
 			local node, rowOwner = Block.mountRow(mountPoint, owner, render, value, position, itemKey, "keyed row", at)
+			if passes ~= pass then
+				Block.releaseNode(mountPoint, node)
+				Owners.dispose(rowOwner)
+				return nil
+			end
 			local entry: Entry<V, K, S> = {
 				owner = rowOwner,
 				node = node,
@@ -177,16 +183,20 @@ local function keyedRows<V, K, S>(
 					setSecond(entry, index)
 				end
 			end
+			local pass = passes
 			local failures: { string }? = nil
 			for index = kept + 1, wanted do
 				local itemKey = keys[index]
 				local ok, made = pcall(mountRow, index, itemKey, count + 1, list[index])
-				if ok then
+				if passes ~= pass then
+					return true
+				end
+				if ok and made ~= nil then
 					count += 1
 					local at = base + count
 					order[at] = made
 					made.position = at
-				else
+				elseif not ok then
 					local collected: { string } = failures or {}
 					failures = collected
 					table.insert(collected, tostring(made))
@@ -199,7 +209,6 @@ local function keyedRows<V, K, S>(
 			return true
 		end
 
-		local depth, passes = 0, 0
 		local function reconcile(use: Types.Use)
 			passes += 1
 			local pass = passes
@@ -532,7 +541,7 @@ local function keyedRows<V, K, S>(
 							live -= 1
 							continue
 						end
-						table.insert(order, live, made)
+						table.insert(order, live, assert(made))
 						reindex(live, #order)
 					elseif retained < middle and order[live] ~= entry then
 						local from = entry.position
@@ -567,9 +576,10 @@ local function keyedRows<V, K, S>(
 							table.insert(collected, tostring(made))
 							continue
 						end
-						table.insert(order, anchorLive, made)
+						local mounted = assert(made)
+						table.insert(order, anchorLive, mounted)
 						reindex(anchorLive, #order)
-						entry = made
+						entry = mounted
 					elseif index ~= retainedTargets[stays[staying]] then
 						local from = entry.position
 						table.remove(order, from)

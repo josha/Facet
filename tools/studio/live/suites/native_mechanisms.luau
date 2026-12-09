@@ -431,7 +431,7 @@ add("safe-area-and-topbar", {}, function(t)
 	if not gui then
 		return
 	end
-	local api = workspace:FindFirstChild("FacetShowcaseAPI") :: any
+	local api = workspace:FindFirstChild("FacetShowcaseAPI")
 	local inset = GuiService:GetGuiInset()
 	local topbar = GuiService.TopbarInset
 	t.note("gui inset", inset)
@@ -444,7 +444,7 @@ add("safe-area-and-topbar", {}, function(t)
 	)
 	for _, demo in { "all-controls", "hud", "radial-menu" } do
 		if api then
-			api:Invoke("show", demo)
+			t.invoke(api, "show", demo)
 		end
 		t.settle(30)
 		local layer = t.rect(gui)
@@ -458,7 +458,7 @@ add("safe-area-and-topbar", {}, function(t)
 		t.check(`{demo} nothing leaves the safe layer vertically`, #found.vertical == 0, found.vertical)
 	end
 	if api then
-		api:Invoke("show", "all-controls")
+		t.invoke(api, "show", "all-controls")
 	end
 end)
 

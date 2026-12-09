@@ -17,7 +17,10 @@ type Virtual = {
 	SendMouseButton: (Virtual, Vector2, Enum.UserInputType, boolean) -> (),
 }
 local function api(command: string, value: unknown?): Report
-	return (assert(workspace:WaitForChild("FacetShowcaseAPI", 10)) :: BindableFunction):Invoke(command, value) :: Report
+	local live = (require :: (Instance) -> { invoke: (Instance, string, unknown?) -> unknown })(
+		game:GetService("ReplicatedStorage"):WaitForChild("FacetLive")
+	)
+	return live.invoke(assert(workspace:WaitForChild("FacetShowcaseAPI", 10)), command, value) :: Report
 end
 local function stage(): Instance
 	return Players.LocalPlayer:WaitForChild("PlayerGui"):WaitForChild("FacetGallery")

@@ -577,7 +577,7 @@ end, {
 })
 
 add("showcase-outside-dismiss", {}, function(t)
-	local api = workspace:WaitForChild("FacetShowcaseAPI") :: BindableFunction
+	local api = assert(workspace:WaitForChild("FacetShowcaseAPI"))
 	local playerGui = game:GetService("Players").LocalPlayer.PlayerGui
 	local input = game:GetService("UserInputService")
 	local virtual = input:CreateVirtualInput()
@@ -624,7 +624,7 @@ add("showcase-outside-dismiss", {}, function(t)
 		t.note("delivered input", delivered)
 	end
 	for _, section in { "demos", "settings" } do
-		api:Invoke("panel", section)
+		t.invoke(api, "panel", section)
 		t.settle(40)
 		local panel = t.find(playerGui, "Expanded")
 		t.check(section .. " opens", panel ~= nil)
@@ -643,8 +643,9 @@ add("showcase-outside-dismiss", {}, function(t)
 		t.note(section .. " outside hit targets", names)
 		click(outside)
 		t.check(section .. " closes outside", t.find(playerGui, "Expanded") == nil)
-		if api:Invoke("report").panel then
-			api:Invoke("panel")
+		local state = t.invoke(api, "report")
+		if type(state) == "table" and state.panel then
+			t.invoke(api, "panel")
 		end
 		t.settle(30)
 	end

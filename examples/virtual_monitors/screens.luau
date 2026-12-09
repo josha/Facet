@@ -50,7 +50,28 @@ screens.APPS = table.freeze({ "Discover", "Avatar", "Chat", "Flap" })
 function screens.create(Facet: FacetModule, runtime: Runtime, actions: Actions)
 	local Compose, Host, civil = Facet.Compose, Facet.host(runtime), Facet.civilDate
 	local model = actions.model
-	local types: RobloxTypes = actions.types or getfenv(0)
+	local types: RobloxTypes = actions.types
+		or {
+			UDim = UDim,
+			UDim2 = UDim2,
+			Vector2 = Vector2,
+			Vector3 = Vector3,
+			Color3 = Color3,
+			CFrame = CFrame,
+			RaycastParams = RaycastParams,
+			Rect = Rect,
+			Enum = Enum,
+			Font = Font,
+			NumberRange = NumberRange,
+			BrickColor = BrickColor,
+			TweenInfo = TweenInfo,
+			Path2DControlPoint = Path2DControlPoint,
+			NumberSequence = NumberSequence,
+			NumberSequenceKeypoint = NumberSequenceKeypoint,
+			ColorSequence = ColorSequence,
+			ColorSequenceKeypoint = ColorSequenceKeypoint,
+			FloatCurveKey = FloatCurveKey,
+		}
 	local D, D2, V2, C3, CF, E = types.UDim, types.UDim2, types.Vector2, types.Color3, types.CFrame, types.Enum
 	local environment: EnvironmentPreview = if actions.spatial then { viewingDistance = "near" } else nil
 	local UI = Facet.controls(runtime, {
@@ -63,9 +84,8 @@ function screens.create(Facet: FacetModule, runtime: Runtime, actions: Actions)
 	})
 	local observation = assert(runtime.host.observation, "Virtual Monitors needs property observation")
 	local services = actions.services
-	local environmentGame = getfenv(0).game
 	local inputService = (services and services.UserInputService)
-		or (environmentGame and environmentGame:GetService("UserInputService"))
+		or (if game ~= nil then game:GetService("UserInputService") else nil)
 	local touchEnabled = Compose.cell(inputService ~= nil and inputService.TouchEnabled == true)
 	if inputService then
 		Compose.cleanup(observation.observeProperty(inputService, "TouchEnabled", function()

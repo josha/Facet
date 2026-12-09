@@ -392,7 +392,7 @@ return function(
 					Name = `W{c + 1}`,
 					Text = options.weekdays[dayIndex],
 					Size = D2.fromOffset(CELL, 20),
-					AutomaticSize = E.AutomaticSize.None,
+					AutomaticSize = E.AutomaticSize.Y,
 					TextXAlignment = E.TextXAlignment.Center,
 				}, nil, "caption")
 			)
