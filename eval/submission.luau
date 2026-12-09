@@ -37,30 +37,51 @@ public static class SealWindow {
 '@
 $place = '%s'
 $placeLeaf = [System.IO.Path]::GetFileName($place)
+$placeStem = [System.IO.Path]::GetFileNameWithoutExtension($place)
 $targetPid = [uint32]%d
-$studio = Get-Process -Id $targetPid
+$studio = Get-Process -Id $targetPid -ErrorAction SilentlyContinue
 $script:window = [IntPtr]::Zero
 $script:fallbackWindow = [IntPtr]::Zero
+$script:titleWindow = [IntPtr]::Zero
+$script:titlePid = [uint32]0
 [void][SealWindow]::EnumWindows({
 	param($h, $l)
+	if (-not [SealWindow]::IsWindowVisible($h)) { return $true }
 	$p = [uint32]0
 	[void][SealWindow]::GetWindowThreadProcessId($h, [ref]$p)
-	if ($p -eq $targetPid -and [SealWindow]::IsWindowVisible($h)) {
-		$sb = New-Object System.Text.StringBuilder 512
-		[void][SealWindow]::GetWindowText($h, $sb, 512)
-		$title = $sb.ToString()
-		if ($title -like "*$placeLeaf*") {
+	$sb = New-Object System.Text.StringBuilder 512
+	[void][SealWindow]::GetWindowText($h, $sb, 512)
+	$title = $sb.ToString()
+	if ($p -eq $targetPid) {
+		if ($title -like "*$placeLeaf*" -or $title -like "*$placeStem*") {
 			$script:window = $h
 			return $false
 		}
 		if ($title -like '*Roblox Studio*' -and $script:fallbackWindow -eq [IntPtr]::Zero) {
 			$script:fallbackWindow = $h
 		}
+	} elseif (($title -like "*$placeLeaf*" -or $title -like "*$placeStem*") -and $script:titleWindow -eq [IntPtr]::Zero) {
+		$proc = Get-Process -Id $p -ErrorAction SilentlyContinue
+		if ($proc -ne $null -and $proc.ProcessName -like 'RobloxStudio*') {
+			$script:titleWindow = $h
+			$script:titlePid = $p
+		}
 	}
 	return $true
 }, [IntPtr]::Zero)
-$window = if ($script:window -ne [IntPtr]::Zero) { $script:window } elseif ($script:fallbackWindow -ne [IntPtr]::Zero) { $script:fallbackWindow } else { $studio.MainWindowHandle }
-if ($window -eq [IntPtr]::Zero) { throw 'the kept Studio has no main window' }
+if ($script:window -ne [IntPtr]::Zero) {
+	$window = $script:window
+} elseif ($script:titleWindow -ne [IntPtr]::Zero) {
+	$window = $script:titleWindow
+	$targetPid = $script:titlePid
+} elseif ($script:fallbackWindow -ne [IntPtr]::Zero) {
+	$window = $script:fallbackWindow
+} elseif ($studio -ne $null) {
+	$window = $studio.MainWindowHandle
+} else {
+	$window = [IntPtr]::Zero
+}
+if ($window -eq [IntPtr]::Zero) { throw "the kept Studio (PID $targetPid) has no matching window for $placeLeaf" }
 $before = (Get-Item -LiteralPath $place).LastWriteTimeUtc
 function Invoke-UiSave([IntPtr]$target, [int]$procId) {
 	try {
