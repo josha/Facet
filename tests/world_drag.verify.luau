@@ -594,6 +594,61 @@ return function(h: Verify.Harness)
 			Verify.expect(string.find(status.Text, "Enter: drop", 1, true) ~= nil):toBe(true)
 		end
 	)
+	h:case("a world drag keeps running when its status panel is destroyed under it", function(test)
+		local w = fixture(test, "none")
+		local overlay: Frame = w.engine.new("Frame")
+		overlay.Parent = w.screen
+		local controlOptions: Facet.ControlOptions = {
+			types = w.engine.types,
+			motionLevel = "none",
+			userInputService = w.input,
+			guiService = w.gui,
+			inputParent = w.screen,
+			overlayParent = overlay,
+			services = { Workspace = w.world },
+		}
+		local UI = Facet.controls(w.runtime, controlOptions)
+		local surface: SurfaceGui = w.engine.new("SurfaceGui")
+		surface.Parent = w.screen
+		local stop = w.runtime.mount(function()
+			local Host = w.ctx.Host
+			local slot = Host.TextButton { Name = "SlotButton" }
+			local tile = Host.Part { Anchored = true, Parent = Facet.Compose.static(w.world) }
+			local options: Facet.WorldDragOptions = {
+				plane = w.engine.types.CFrame.identity,
+				focusTarget = slot,
+			}
+			UI.draggable(tile, { payload = "tile", world = options })
+			local panel: Native.FrameNativeProps = { slot }
+			return Host.Frame(panel)
+		end, surface)
+		test:defer(stop)
+		local Enum = w.engine.types.Enum
+		w.engine.environment.poke(Roblox.assertInstance(w.input), "PreferredInput", Enum.PreferredInput.Gamepad)
+		local pickup = assert(surface:FindFirstChild("SlotButton", true))
+		w.engine.environment.poke(Roblox.assertInstance(w.gui), "SelectedObject", pickup)
+		local action: Instance? = nil
+		for _, node in w.screen:GetDescendants() do
+			if node:IsA("InputAction") and node.Name == "WorldDragPickUp" then
+				action = node
+			end
+		end
+		w.engine.environment.fire(Roblox.assertInstance(assert(action)), "Pressed")
+		local status = assert(overlay:FindFirstChild("DragStatus", true))
+		status:Destroy()
+		w.engine.environment.poke(
+			Roblox.assertInstance(w.input),
+			"PreferredInput",
+			Enum.PreferredInput.KeyboardAndMouse
+		)
+		local held = 0
+		for _, node in w.world:GetDescendants() do
+			if node:GetAttribute("FacetDragHeld") == true then
+				held += 1
+			end
+		end
+		Verify.expect(held):toBe(1)
+	end)
 	h:case("a world mouse press through FacetPointer drags and drops where it was last moved", function(test)
 		local w = fixture(test, "none")
 		local Enum = w.engine.types.Enum
