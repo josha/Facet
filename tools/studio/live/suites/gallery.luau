@@ -21,7 +21,8 @@ local function add(id: string, contracts: { string }, run: (any) -> ())
 end
 
 local function api(command: string, argument: any): any
-	return (workspace:WaitForChild("FacetShowcaseAPI") :: any):Invoke(command, argument)
+	local live = (require :: any)(storage:WaitForChild("FacetLive"))
+	return live.invoke(workspace:WaitForChild("FacetShowcaseAPI"), command, argument)
 end
 
 local function gallery(): ScreenGui

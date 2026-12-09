@@ -866,9 +866,9 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		local target: GuiObject? = nil
 		local function apply(node: GuiObject, floor: sizeFloor.Floor, value: number)
 			local size = if axis == "x" then floor.x else floor.y
-			local shrinking = value < size:peek()
+			local changed = value ~= size:peek()
 			size:set(value)
-			if shrinking then
+			if changed then
 				local automatic = node.AutomaticSize
 				node.AutomaticSize = Enum.AutomaticSize.None
 				node.AutomaticSize = automatic

@@ -114,7 +114,7 @@
         "$path": "../../tools/studio/live"
       },
       "FacetVerify": {
-        "$path": "../../.lpm/verify@1685fa877bc483f8f9a4164d41cfa94682abd15f/src"
+        "$path": "../../.lpm/verify@f1d5f7686ba1d5fd6616d3e6338ceb0291526275/src"
       }
     }
   }

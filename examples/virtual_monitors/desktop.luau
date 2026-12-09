@@ -26,9 +26,10 @@ function desktop.create(
 ): () -> CanvasGroup
 	local Host, Compose = Facet.host(runtime), Facet.Compose
 	local config: ControlOptions = options or {}
-	local types: RobloxTypes = config.types or getfenv(0)
-	local UDim2 = types.UDim2
-	local Vector2, Enum = types.Vector2, types.Enum
+	local givenTypes = config.types
+	local UDim2 = if givenTypes then givenTypes.UDim2 else UDim2
+	local Vector2 = if givenTypes then givenTypes.Vector2 else Vector2
+	local Enum = if givenTypes then givenTypes.Enum else Enum
 	local UI = Facet.controls(runtime, config)
 	local adaptive = Facet.adaptive
 	return function(): CanvasGroup

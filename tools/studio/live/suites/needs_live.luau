@@ -502,8 +502,8 @@ end)
 
 add("playlist-resize-grip-touch-target", {}, function(t)
 	t.device({ device = "iphone_14", input = Enum.PreferredInput.Touch })
-	local api = workspace:WaitForChild("FacetShowcaseAPI") :: any
-	local result = api:Invoke("show", "ex02")
+	local api = assert(workspace:WaitForChild("FacetShowcaseAPI"))
+	local result = t.invoke(api, "show", "ex02")
 	t.settle(20)
 	t.check("gallery shows the playlist", result.ok == true, result)
 	local gui = (game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui):WaitForChild(
@@ -536,7 +536,7 @@ add("playlist-resize-grip-touch-target", {}, function(t)
 end)
 
 add("gallery-current-tab-fill-at-first-frame", {}, function(t)
-	local api = workspace:WaitForChild("FacetShowcaseAPI") :: any
+	local api = assert(workspace:WaitForChild("FacetShowcaseAPI"))
 	local gui = (game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui):WaitForChild(
 		"FacetGallery"
 	)
@@ -578,12 +578,12 @@ add("gallery-current-tab-fill-at-first-frame", {}, function(t)
 		t.check(where .. " tab shows its fill", transparency < 1, transparency)
 		t.note(where .. " fill", (tab :: any):GetStyled("BackgroundColor3"))
 	end
-	api:Invoke("show", "all-controls")
+	t.invoke(api, "show", "all-controls")
 	t.settle(10)
 	check("first")
-	api:Invoke("show", "collections")
+	t.invoke(api, "show", "collections")
 	t.settle(10)
-	api:Invoke("show", "all-controls")
+	t.invoke(api, "show", "all-controls")
 	t.settle(10)
 	check("after a round trip")
 end)

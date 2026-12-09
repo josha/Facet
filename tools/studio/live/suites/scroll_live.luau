@@ -230,7 +230,7 @@ table.insert(cases, {
 	contracts = {},
 	keepGallery = true,
 	setup = function(t: any)
-		(workspace:WaitForChild("FacetShowcaseAPI") :: BindableFunction):Invoke("show", "files")
+		t.invoke(assert(workspace:WaitForChild("FacetShowcaseAPI")), "show", "files")
 		t.settle(20)
 		local layer = game:GetService("Players").LocalPlayer.PlayerGui:WaitForChild("FacetGallery")
 		local outer = t.find(layer, "FileViewport")

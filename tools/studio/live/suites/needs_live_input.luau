@@ -20,6 +20,7 @@ type RunContext = {
 	note: (string, unknown) -> (),
 	settle: (number) -> (),
 	device: ({ device: string, input: Enum.PreferredInput }) -> (),
+	invoke: (Instance, string, unknown?) -> { panel: string? },
 }
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -168,13 +169,13 @@ end, {
 })
 
 add("sidebar-dpad-to-collections", {}, function(t)
-	local api = workspace:WaitForChild("FacetShowcaseAPI")
-	assert(api:IsA("BindableFunction"))
-	local shown = api:Invoke("show", "all-controls")
-	if shown.panel ~= "demos" then
-		api:Invoke("panel", "demos")
+	local api = assert(workspace:WaitForChild("FacetShowcaseAPI"))
+	local shown = t.invoke(api, "show", "all-controls")
+	if type(shown) == "table" and shown.panel ~= "demos" then
+		t.invoke(api, "panel", "demos")
 	end
-	t.check("the Demos panel is open", api:Invoke("report").panel == "demos")
+	local currentReport = t.invoke(api, "report")
+	t.check("the Demos panel is open", type(currentReport) == "table" and currentReport.panel == "demos")
 	t.settle(10)
 	local gui = (Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui):WaitForChild("FacetGallery")
 	local tabs = gui:FindFirstChild("DemoList", true)
@@ -982,10 +983,9 @@ table.insert(cases, {
 	keepGallery = true,
 	run = function(t: RunContext)
 		t.device({ device = "xbox", input = Enum.PreferredInput.Gamepad })
-		local api = workspace:WaitForChild("FacetShowcaseAPI")
-		assert(api:IsA("BindableFunction"))
-		api:Invoke("show", "all-controls")
-		api:Invoke("panel", "demos")
+		local api = assert(workspace:WaitForChild("FacetShowcaseAPI"))
+		t.invoke(api, "show", "all-controls")
+		t.invoke(api, "panel", "demos")
 		t.settle(10)
 		local gui = Players.LocalPlayer.PlayerGui:WaitForChild("FacetGallery")
 		local tabs = gui:FindFirstChild("DemoList", true)
@@ -1048,21 +1048,20 @@ table.insert(cases, {
 	contracts = {},
 	keepGallery = true,
 	run = function(t: RunContext)
-		local api = workspace:WaitForChild("FacetShowcaseAPI")
-		assert(api:IsA("BindableFunction"))
-		local before = api:Invoke("report")
+		local api = assert(workspace:WaitForChild("FacetShowcaseAPI"))
+		local before = t.invoke(api, "report")
 		if before.panel ~= "demos" then
-			api:Invoke("panel", "demos")
+			t.invoke(api, "panel", "demos")
 		end
 		t.settle(30)
-		t.check("the Demos panel is already open before setup", api:Invoke("report").panel == "demos")
+		t.check("the Demos panel is already open before setup", t.invoke(api, "report").panel == "demos")
 		for _, case in cases do
 			if case.id == "sidebar-dpad-to-collections" then
 				assert(case.setup)(t)
 				break
 			end
 		end
-		t.check("sidebar setup keeps the Demos panel open", api:Invoke("report").panel == "demos")
+		t.check("sidebar setup keeps the Demos panel open", t.invoke(api, "report").panel == "demos")
 		t.settle(30)
 		local selected = GuiService.SelectedObject
 		t.note("selection after repeated setup", selected)

@@ -175,7 +175,7 @@ Verify is a development dependency pinned in `pkg.luau` and `pkg.lock.luau`.
 aliases it as `@verify`. It is not part of the Facet model. Change shared testing
 mechanisms in `voidmeld/verify`, then move the revision in `pkg.luau` and the
 alias. The consumer guide is
-[Verify's skill](https://github.com/voidmeld/verify/blob/1685fa877bc483f8f9a4164d41cfa94682abd15f/.agents/skills/verify/SKILL.md).
+[Verify's skill](https://github.com/voidmeld/verify/blob/f1d5f7686ba1d5fd6616d3e6338ceb0291526275/.agents/skills/verify/SKILL.md).
 [Verify integration](tools/verify-adoption.md) lists what Verify owns and what
 Facet keeps. [Verify UI fixtures](tools/verify-ui-adoption.md) describes the
 engine fixture boundary.

@@ -16,12 +16,12 @@ return {
 			compose = {
 				sourceKind = "github",
 				source = "https://github.com/voidmeld/compose",
-				rev = "66807339127e6f08e53e91abbd6c61c1e7b8943e",
+				rev = "c495e3dc6d0dacd81974ebb33a715061f285a6d4",
 			},
 			verify = {
 				sourceKind = "github",
 				source = "https://github.com/voidmeld/verify",
-				rev = "1685fa877bc483f8f9a4164d41cfa94682abd15f",
+				rev = "f1d5f7686ba1d5fd6616d3e6338ceb0291526275",
 			},
 		},
 	},

@@ -318,9 +318,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			end
 			props[#props + 1] = Compose.keyed({
 				from = function(use: ComposeTypes.Use): { Nav.PickerStyle }
-					local chosen = use(resolved)
 					if not retained then
-						return { chosen }
+						return { use(resolved) }
 					end
 					local choices: { Nav.PickerStyle } = { "menu" }
 					local list = readOptions(spec.options, use)

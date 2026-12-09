@@ -26,7 +26,10 @@ type Case = {
 local cases: { Case } = {}
 
 local function api(command: string, argument: unknown): PageReport
-	return (workspace:WaitForChild("FacetShowcaseAPI") :: BindableFunction):Invoke(command, argument)
+	local live = (require :: (Instance) -> { invoke: (Instance, string, unknown?) -> PageReport })(
+		game:GetService("ReplicatedStorage"):WaitForChild("FacetLive")
+	)
+	return live.invoke(assert(workspace:WaitForChild("FacetShowcaseAPI")), command, argument)
 end
 
 local function pages(): { { id: string, tab: string? } }

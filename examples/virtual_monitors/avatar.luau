@@ -71,7 +71,7 @@ return function(ctx: Context): (GuiObject, GuiObject)
 					Host.UICorner { CornerRadius = ctx.D.new(0, 8) },
 					quiet(id .. "Label", title, "caption", {
 						TextWrapped = false,
-						Size = D2.new(1, 0, 0, 14),
+						Size = D2.new(1, 0, 0, 16),
 						AutomaticSize = E.AutomaticSize.None,
 					}),
 					words(id .. "Rich", rich, "label", {

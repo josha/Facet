@@ -65,7 +65,8 @@ local CASES: {
 	}
 
 local function api(command: string, argument: any): any
-	return (workspace:WaitForChild("FacetShowcaseAPI") :: any):Invoke(command, argument)
+	local live = (require :: any)(game:GetService("ReplicatedStorage"):WaitForChild("FacetLive"))
+	return live.invoke(workspace:WaitForChild("FacetShowcaseAPI"), command, argument)
 end
 
 type Case = {

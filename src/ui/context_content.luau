@@ -1133,7 +1133,8 @@ return function(
 				runtime.mount(function()
 					return Host.UISizeConstraint "TrailingBounds" {
 						MaxSize = function(use: ComposeTypes.Use): Vector2
-							return types.Vector2.new(math.max(0, use(room).X / 2), math.huge)
+							local width = use(room).X
+							return types.Vector2.new(if width > 0 then width / 2 else math.huge, math.huge)
 						end,
 					}
 				end, child)

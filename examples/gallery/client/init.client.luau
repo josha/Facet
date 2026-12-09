@@ -181,6 +181,26 @@ local owner = Compose.createRootOwner(function()
 	api.OnInvoke = function(command: string, argument: unknown)
 		return gallery.dispatch(context, command, argument)
 	end
+	local http = game:GetService("HttpService")
+	local requestConnection = api:GetAttributeChangedSignal("FacetRequest"):Connect(function()
+		local raw = api:GetAttribute("FacetRequest")
+		if type(raw) ~= "string" or raw == "" then
+			return
+		end
+		local decoded = http:JSONDecode(raw)
+		if type(decoded) ~= "table" then
+			return
+		end
+		local id = tostring(decoded.id)
+		local ok, result = pcall(gallery.dispatch, context, tostring(decoded.command), decoded.argument)
+		api:SetAttribute(
+			"FacetReply_" .. id,
+			http:JSONEncode({ ok = ok, value = if ok then result else tostring(result) })
+		)
+	end)
+	Compose.cleanup(function()
+		requestConnection:Disconnect()
+	end)
 	workspace:SetAttribute("Facet_Version", Facet.VERSION)
 	workspace:SetAttribute("Facet_ShowcaseReady", true)
 end, runtime.reactor)
