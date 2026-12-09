@@ -1273,40 +1273,54 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			local watched: { [Instance]: RBXScriptConnection } = {}
 			local adopted: { [Instance]: { RBXScriptConnection } } = {}
 			local heights: { [Instance]: number } = {}
+			local measuring = false
 			local function measure()
-				local unit = scale:peek()
-				for _, child in node:GetChildren() do
-					if child:IsA("GuiObject") and not child.Visible then
-						heights[child] = nil
-					elseif child:IsA("GuiObject") and not child:IsA("GuiButton") then
-						local reach, found, card = 0, false, false
-						for _, part in child:GetChildren() do
-							if part:IsA("GuiObject") then
-								card = card or part:HasTag("facet-card-part")
-								if part.Visible and part.Size.Y.Scale == 0 then
-									found = true
-									local bottom = part.AbsolutePosition.Y + part.AbsoluteSize.Y
-									reach = math.max(reach, (bottom - child.AbsolutePosition.Y) / unit)
+				if measuring then
+					return
+				end
+				measuring = true
+				local ok, err = pcall(function()
+					local unit = scale:peek()
+					for _, child in node:GetChildren() do
+						if child:IsA("GuiObject") and not child.Visible then
+							heights[child] = nil
+						elseif child:IsA("GuiObject") and not child:IsA("GuiButton") then
+							local reach, found, card = 0, false, false
+							for _, part in child:GetChildren() do
+								if part:IsA("GuiObject") then
+									card = card or part:HasTag("facet-card-part")
+									if part.Visible and part.Size.Y.Scale == 0 then
+										found = true
+										local bottom = part.AbsolutePosition.Y + part.AbsoluteSize.Y
+										reach = math.max(reach, (bottom - child.AbsolutePosition.Y) / unit)
+									end
 								end
 							end
-						end
-						local hugging = child.AutomaticSize == E.AutomaticSize.Y
-							or child.AutomaticSize == E.AutomaticSize.XY
-						if found and (card or hugging) then
-							local padding = child:FindFirstChildWhichIsA("UIPadding")
-							heights[child] = reach + (if padding then padding.PaddingBottom.Offset else 0)
+							local hugging = child.AutomaticSize == E.AutomaticSize.Y
+								or child.AutomaticSize == E.AutomaticSize.XY
+							if found and (card or hugging) then
+								local padding = child:FindFirstChildWhichIsA("UIPadding")
+								heights[child] = reach + (if padding then padding.PaddingBottom.Offset else 0)
+							end
 						end
 					end
-				end
-				local best = 0
-				for child, reach in heights do
-					if child.Parent == node then
-						best = math.max(best, reach)
-					else
-						heights[child] = nil
+					local best = 0
+					for child, reach in heights do
+						if child.Parent == node then
+							best = math.max(best, reach)
+						else
+							heights[child] = nil
+						end
 					end
+					local nextHeight = math.ceil(best - 0.01)
+					if nextHeight ~= cardHeight:peek() then
+						cardHeight:set(nextHeight)
+					end
+				end)
+				measuring = false
+				if not ok then
+					error(err, 0)
 				end
-				cardHeight:set(math.ceil(best - 0.01))
 			end
 			local function watch(part: Instance)
 				if part:IsA("GuiObject") and watched[part] == nil then
@@ -1570,11 +1584,27 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			AutomaticSize = automatic,
 		}
 		local room = if spec.padding ~= nil then Compose.cell({ top = 0, right = 0, bottom = 0, left = 0 }) else nil
+		local ADAPTIVE_FILL_MIN = 260
+		local managedFlex: { [GuiObject]: UIFlexItem } = setmetatable({}, { __mode = "k" })
 		local node = kit.plain(
 			Host.Frame(
 				kit.assemble(native, properties, { layout, kit.insets(spec.padding, room) }, children, function(child)
 					shown[child] = ctx.observe.Visible(child)
 					tracked(child, sizes, parents, members)
+					if
+						child.Size.X.Scale > 0
+						and not child:HasTag("facet-divider")
+						and child:FindFirstChildWhichIsA("UIFlexItem") == nil
+					then
+						local flex = Host.UIFlexItem {
+							Name = "FacetAdaptiveFill",
+							FlexMode = function(use: ComposeTypes.Use): Enum.UIFlexMode
+								return if use(vertical) then E.UIFlexMode.None else E.UIFlexMode.Fill
+							end,
+							Parent = Compose.static(child),
+						}
+						managedFlex[child] = flex
+					end
 				end)
 			),
 			properties
@@ -1601,18 +1631,24 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			local padding = node:FindFirstChildWhichIsA("UIPadding")
 			local offered = if padding then width - padding.PaddingLeft.Offset - padding.PaddingRight.Offset else width
 			local count, total = 0, 0
+			local scalePanes, flexCount = 0, 0
 			for child, extent in sizes do
 				if use(parents[child]) == node and use(shown[child]) then
 					count += 1
-					if child:FindFirstChildWhichIsA("UIFlexItem") == nil then
-						local sx = child.Size.X.Scale
-						if sx == 0 then
-							total += use(extent).X
-						elseif offered > 0 and not child:HasTag("facet-divider") then
-							total += math.max(0, offered * sx + child.Size.X.Offset)
-						end
+					local userFlex = child:FindFirstChildWhichIsA("UIFlexItem")
+					local managed = managedFlex[child]
+					local hasUserFlex = userFlex ~= nil and userFlex ~= managed
+					if hasUserFlex then
+						flexCount += 1
+					elseif child.Size.X.Scale == 0 then
+						total += use(extent).X
+					elseif not child:HasTag("facet-divider") then
+						scalePanes += 1
 					end
 				end
+			end
+			if scalePanes > 0 then
+				total += (scalePanes + flexCount) * ADAPTIVE_FILL_MIN
 			end
 			local need = total + kit.spacing(spec.gap, use) * math.max(count - 1, 0)
 			local stretched = read(spec.align, use) == "stretch"

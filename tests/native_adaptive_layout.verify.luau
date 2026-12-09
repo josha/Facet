@@ -272,24 +272,33 @@ return function(verifyHarness: Verify.Harness)
 				end,
 			})
 
-			verifyHarness:case("stacks vertically when a width-fill child sits beside a UI.fill sibling", {
-				id = "native_adaptive_layout::AdaptiveStack that fits::stacks vertically when a width-fill child sits beside a UI.fill sibling",
-				run = function()
-					local root, engine, stop = build(function(UI)
-						return UI.AdaptiveStack {
-							width = "fill",
-							gap = 12,
-							UI.VStack "Preview" { width = "fill", height = 180 },
-							UI.VStack "Details" { UI.fill(), UI.Text { text = "Balanced racer", wrap = true } },
-						}
-					end)
-					local E = engine.types.Enum
-					local layout = list(root)
-					sized(engine, root, 560, 200)
-					Verify.expect(layout.FillDirection):toBe(E.FillDirection.Vertical)
-					stop()
-				end,
-			})
+			verifyHarness:case(
+				"shares width-fill panes horizontally on wide screens and stacks vertically when narrow",
+				{
+					id = "native_adaptive_layout::AdaptiveStack that fits::shares width-fill panes horizontally on wide screens and stacks vertically when narrow",
+					run = function()
+						local root, engine, stop = build(function(UI)
+							return UI.AdaptiveStack {
+								width = "fill",
+								gap = 12,
+								UI.VStack "Preview" { width = "fill", height = 180 },
+								UI.VStack "Details" { width = "fill", UI.Text { text = "Balanced racer", wrap = true } },
+							}
+						end)
+						local E = engine.types.Enum
+						local layout = list(root)
+						local preview = root:FindFirstChild("Preview")
+						sized(engine, root, 760, 200)
+						Verify.expect(layout.FillDirection):toBe(E.FillDirection.Horizontal)
+						local flex = preview and preview:FindFirstChild("FacetAdaptiveFill")
+						Verify.expect(flex ~= nil and flex.FlexMode == E.UIFlexMode.Fill):toBe(true)
+						sized(engine, root, 460, 200)
+						Verify.expect(layout.FillDirection):toBe(E.FillDirection.Vertical)
+						Verify.expect(flex ~= nil and flex.FlexMode == E.UIFlexMode.None):toBe(true)
+						stop()
+					end,
+				}
+			)
 
 			verifyHarness:case("authored Size on VStack clears AutomaticSize on fixed axes", {
 				id = "native_adaptive_layout::AdaptiveStack that fits::authored Size on VStack clears AutomaticSize on fixed axes",

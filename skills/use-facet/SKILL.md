@@ -63,17 +63,55 @@ script.Destroying:Connect(app.dispose)
 | `UI.Composition` / `UI.Region` | One `Composition` per HUD. `UI.Region "Name" { zone = "topbar"\|"topLeft"\|"top"\|"topRight"\|"bottomLeft"\|"bottom"\|"action", rank = 1..5, leading?, trailing?, mayDrop?, label?, icon?, Visible?, fullChild, shortChild? }`. Check `FacetUnfit` / `FacetUnfitDetails`. |
 | `UI.VStack` / `UI.HStack` / `UI.ZStack` | `width`/`height` (`"fill"\|"hug"\|number`), `maxWidth`, `gap`/`padding` (`"xs"\|"s"\|"m"\|"l"\|"xl"\|number`), `align`, `distribute`, `surface = "surface"\|"panel"\|"card"`, `wrap = true` (requires `width = "fill"` on `HStack`). Use `UI.Spacer {}` or `UI.fill()` inside bounded stacks. |
 | `UI.AdaptiveStack` / `UI.Grid` | `AdaptiveStack { width = "fill", gap, childA, childB }` switches horizontal↔vertical automatically (use for wide two-pane desktop layouts that stack on phones). `Grid { width = "fill", minCellWidth, gap, ... }` adapts column count to width. |
-| `UI.Sheet` | `{ title, isPresented, onPresentedChange, placement = "center"\|"bottom"\|"trailing", width = "wide"\|"regular", detents?, actions?, closeButton?, content = function() ... end }`. Centered sheets default to `"large"` height; use `width = "wide"` (`800` px max) for shops, garages, catalogs or two-pane editors, and `detents = { "hug" }` for short popups. Sheet owns scrolling, Back and Close — never add a second Close button. |
+| `UI.Sheet` | `{ title, isPresented, onPresentedChange, placement = "center"\|"bottom"\|"trailing", width = "wide"\|"automatic"\|"narrow", detents?, actions?, closeButton?, content = function() ... end }`. Centered sheets default to `"large"` height; use `width = "wide"` (`800` px max) for shops, garages, catalogs or two-pane editors, and `detents = { "hug" }` for short popups. Sheet owns scrolling, Back and Close — never add a second Close button. |
 | `UI.Dialog` | `{ title, isPresented, onPresentedChange, content = function() ... end, actions: { Facet.DialogAction } }` (`{ id, label, role = "default"\|"cancel"\|"destructive", onActivate }`). |
 | `UI.Popover` | `{ isPresented, onPresentedChange, source = { rect = { x, y, w, h } } \| anchor, closeButton = true, content = function() ... end }`. |
 | `UI.NavigationStack` | `{ path = C.cell({}), root = { title, content }, destinations = { [id] = { title, content } }, backLabel? }`. Clone `path:peek()` before pushing/popping. |
 | `UI.Card` | `{ title, caption?, image?\|artwork?\|glyph?, badges? = { leading? = { label, status? }, trailing? = { label, status? } }, onActivate?, primaryAction? = { label, icon?, onActivate, enabled? }, reveal? = "automatic"\|"always" }`. **Trap:** `badges` must be a static table `{ leading?, trailing? }` (put reactive functions inside `label`/`status`, not on `badges` itself). |
-| `UI.Stage` | `{ Size = UDim2.new(1, 0, 0, 175), model = ..., ... }` (give fixed height in `VStack` so it stays framed; keep `Ambient` and `LightColor` near white where players judge colors). |
+| `UI.Stage` | `{ Size = function(use) return UDim2.new(1, 0, 0, if use(env.isShort) then 115 else 185) end, model = ..., ... }` (give fixed/responsive height in `VStack` so controls stay visible on 389 px landscape phones too; keep `Ambient` and `LightColor` near white where players judge colors). |
 | `UI.RadialMenu` | `{ label, items: { Facet.RadialItem<T> }, isPresented, holdAction?, launcher? = false }`. **Trap:** `RadialMenu` has **no** `onPresentedChange` option — bind `isPresented` directly. |
 | `UI.Button` | `{ label?\|icon?, name?, appearance = "default"\|"emphasis"\|"utility"\|"bare", enabled?, selected?, shortcutHint?, onActivate }`. Always set `name` on icon-only buttons. |
 | `UI.Text` / `UI.Label` | `UI.Text { text, textRole = "title"\|"heading"\|"numeral"\|"strong"\|"label"\|"body"\|"caption", wrap? }`. `UI.Label { icon, iconRole?, title }` — **Trap:** `title` is required and must never be empty (use `UI.Text` if text can be empty). |
 | `UI.Badge` / `UI.badged` | `UI.Badge { label, status = "neutral"\|"info"\|"success"\|"warning"\|"error"\|"accent" }`; `UI.badged(host, countOrNil)` for corner dots. |
 | `UI.Chip` / `UI.ProgressView` / `UI.Avatar` / `UI.TextInput` | `Chip { label, selected, onToggle }`; `ProgressView { value }`; `Avatar { name, userId?, icon? }` (use for player headshots + distinct bot icons); `TextInput { value, placeholder?, presentation? = "search" }`; `Divider {}`. |
+
+### Minimal `Facet.themes.define` skeleton & verified fonts
+
+Verified `rbxasset://fonts/families/<Name>.json` families: `Sarpanch`, `TitilliumWeb`, `Michroma`, `Orbitron`, `FredokaOne`, `GothamSSm`, `SourceSansPro`, `Montserrat`, `Oswald`, `RobotoMono`, `PressStart2P`, `Bangers`.
+
+```luau
+local theme, report = Facet.themes.define({
+	id = "my-theme",
+	style = {
+		defaultTheme = "dark",
+		themes = { { id = "dark", colors = {
+			surface = Color3.fromRGB(10, 14, 28), panel = Color3.fromRGB(18, 24, 46),
+			control = Color3.fromRGB(28, 36, 66), controlSelected = Color3.fromRGB(0, 212, 255),
+			accent = Color3.fromRGB(0, 212, 255), onAccent = Color3.fromRGB(8, 12, 24),
+			onSelected = Color3.fromRGB(8, 12, 24), text = Color3.fromRGB(240, 246, 255),
+			secondary = Color3.fromRGB(168, 184, 214), hairline = Color3.fromRGB(54, 72, 114),
+			success = Color3.fromRGB(34, 211, 138), warning = Color3.fromRGB(250, 189, 47),
+			error = Color3.fromRGB(248, 81, 110),
+		} } },
+	},
+	metrics = {
+		radii = { panel = 12, control = 8, pill = 999 },
+		typography = {
+			title = { font = "rbxasset://fonts/families/Sarpanch.json", size = 28 },
+			heading = { font = "rbxasset://fonts/families/Sarpanch.json", size = 20 },
+			numeral = { font = "rbxasset://fonts/families/Sarpanch.json", size = 26 },
+			strong = { font = "rbxasset://fonts/families/TitilliumWeb.json", size = 16 },
+			label = { font = "rbxasset://fonts/families/TitilliumWeb.json", size = 15 },
+			body = { font = "rbxasset://fonts/families/TitilliumWeb.json", size = 15 },
+			caption = { font = "rbxasset://fonts/families/TitilliumWeb.json", size = 13 },
+		},
+	},
+	finish = {
+		edge = { width = 2, role = "accent", controls = { width = 1, role = "hairline" } },
+		depth = { glow = 12, sheen = 0.16, role = "accent", controls = { lift = 0, glow = 0 } },
+	},
+})
+```
 
 ### Valid `Icons.names` (all 48 built-in names)
 
@@ -134,12 +172,15 @@ and prefer `AdaptiveStack`, `Grid`, `TabView`, and `Composition` regions before
 writing manual branches.
 
 - **One `Composition` per HUD:** Put every HUD region in one `Composition`
-  (bind mode-specific regions via `Visible`). Put compact status in
-  `zone = "topbar"` (`leading`/`trailing`) and frequent play controls in
-  `zone = "action"`. Give every non-essential region a shorter second child,
-  `mayDrop = true`, or a higher `rank`. Keep commands in a compact menu fallback
-  on portrait phones so nothing drops permanently. Never draw duplicate virtual
-  thumbstick/jump buttons on touch.
+  (bind mode-specific regions via `Visible`, hiding hub-only status/currency
+  badges during active gameplay so play stays clean). Put compact status in
+  `zone = "topbar"` (`leading = true`), put hub navigation commands in
+  `zone = "topbar"` (`trailing = true`, 3–4 compact buttons + `menu` overflow —
+  avoid wide multi-button docks in `zone = "bottom"`, which collide with
+  centered Sheets and fail `composition-unfit` on phones), and put frequent
+  play actions / primary CTA in `zone = "action"`. Give every non-essential
+  region a shorter second child, `mayDrop = true`, or a higher `rank`. Never
+  draw duplicate virtual thumbstick/jump buttons on touch.
 - **Keep controls in place:** Give transient toasts/tips their own zone or
   overlay so buttons never shift when they appear.
 - **Device previews in Studio:** Switch preview in Play/Edit via
