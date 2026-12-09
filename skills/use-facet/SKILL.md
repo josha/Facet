@@ -60,8 +60,8 @@ script.Destroying:Connect(app.dispose)
 
 | Control | Exact key options & traps to avoid |
 | --- | --- |
-| `UI.Composition` / `UI.Region` | One `Composition` per HUD. `UI.Region "Name" { zone = "topbar"\|"topLeft"\|"top"\|"topRight"\|"bottomLeft"\|"bottom"\|"action", rank = 1..5, leading?, trailing?, mayDrop?, label?, icon?, Visible?, fullChild, shortChild? }`. Check `FacetUnfit` / `FacetUnfitDetails`. |
-| `UI.VStack` / `UI.HStack` / `UI.ZStack` | `width`/`height` (`"fill"\|"hug"\|number`), `maxWidth`, `gap`/`padding` (`"xs"\|"s"\|"m"\|"l"\|"xl"\|number`), `align`, `distribute`, `surface = "surface"\|"panel"\|"card"`, `wrap = true` (requires `width = "fill"` on `HStack`). Use `UI.Spacer {}` or `UI.fill()` inside bounded stacks. |
+| `UI.Composition` / `UI.Region` | One `Composition` per HUD. `UI.Region "Name" { zone = "topbar"\|"topLeft"\|"top"\|"topRight"\|"bottomLeft"\|"bottom"\|"action", rank = 1..5, leading?, trailing?, mayDrop?, label?, icon?, Visible?, fullChild, shortChild? }`. Keep `topbar` `leading`/`trailing` `shortChild` ultra-compact (≤ 2 short items) so 358 px portrait phones never hit `FacetUnfit`. |
+| `UI.VStack` / `UI.HStack` / `UI.ZStack` | `width`/`height` (`"fill"\|"hug"\|number`), `maxWidth`, `gap`/`padding` (`"xs"\|"s"\|"m"\|"l"\|"xl"\|number`), `align`, `distribute`, `surface = "surface"\|"panel"\|"card"`, `wrap = true` (requires `width = "fill"` on `HStack`). **Trap:** `width`/`height` are container-only (`VStack`/`HStack`/`ZStack`/`AdaptiveStack`/`Grid`/`Screen`) — leaf controls (`Button`, `Text`, `ProgressView`, `Slider`, `TextInput`) take native `Size`. Use `UI.Spacer {}` or `UI.fill()` inside bounded stacks. |
 | `UI.AdaptiveStack` / `UI.Grid` | `AdaptiveStack { width = "fill", gap, childA, childB }` switches horizontal↔vertical automatically (use for wide two-pane desktop layouts that stack on phones). `Grid { width = "fill", minCellWidth, gap, ... }` adapts column count to width. |
 | `UI.Sheet` | `{ title, isPresented, onPresentedChange, placement = "center"\|"bottom"\|"trailing", width = "wide"\|"automatic"\|"narrow", detents?, actions?, closeButton?, content = function() ... end }`. Centered sheets default to `"large"` height; use `width = "wide"` (`800` px max) for shops, garages, catalogs or two-pane editors, and `detents = { "hug" }` for short popups. Sheet owns scrolling, Back and Close — never add a second Close button. |
 | `UI.Dialog` | `{ title, isPresented, onPresentedChange, content = function() ... end, actions: { Facet.DialogAction } }` (`{ id, label, role = "default"\|"cancel"\|"destructive", onActivate }`). |
@@ -80,35 +80,47 @@ script.Destroying:Connect(app.dispose)
 Verified `rbxasset://fonts/families/<Name>.json` families: `Sarpanch`, `TitilliumWeb`, `Michroma`, `Orbitron`, `FredokaOne`, `GothamSSm`, `SourceSansPro`, `Montserrat`, `Oswald`, `RobotoMono`, `PressStart2P`, `Bangers`.
 
 ```luau
+local function rgb(r: number, g: number, b: number)
+	return { r = r / 255, g = g / 255, b = b / 255 }
+end
+local display = "rbxasset://fonts/families/Sarpanch.json"
+local reading = "rbxasset://fonts/families/TitilliumWeb.json"
 local theme, report = Facet.themes.define({
-	id = "my-theme",
+	base = Facet.themes.neutralPackage(),
+	identity = { id = "my-theme", displayName = "My Theme" },
 	style = {
-		defaultTheme = "dark",
-		themes = { { id = "dark", colors = {
-			surface = Color3.fromRGB(10, 14, 28), panel = Color3.fromRGB(18, 24, 46),
-			control = Color3.fromRGB(28, 36, 66), controlSelected = Color3.fromRGB(0, 212, 255),
-			accent = Color3.fromRGB(0, 212, 255), onAccent = Color3.fromRGB(8, 12, 24),
-			onSelected = Color3.fromRGB(8, 12, 24), text = Color3.fromRGB(240, 246, 255),
-			secondary = Color3.fromRGB(168, 184, 214), hairline = Color3.fromRGB(54, 72, 114),
-			success = Color3.fromRGB(34, 211, 138), warning = Color3.fromRGB(250, 189, 47),
-			error = Color3.fromRGB(248, 81, 110),
-		} } },
+		defaultTheme = "Dark",
+		themes = { {
+			name = "Dark",
+			colors = {
+				surface = rgb(14, 18, 34), surfaceStrong = rgb(24, 30, 54), content = rgb(242, 246, 255),
+				accent = rgb(0, 212, 255), onAccent = rgb(8, 12, 24),
+				success = rgb(34, 211, 138), onSuccess = rgb(8, 22, 16),
+				warning = rgb(250, 189, 47), onWarning = rgb(26, 18, 6),
+				danger = rgb(248, 81, 110), onDanger = rgb(18, 10, 14),
+			},
+			extra = {
+				control = rgb(30, 38, 68), controlHover = rgb(40, 50, 88), controlPressed = rgb(22, 28, 52),
+				controlSelected = rgb(0, 212, 255), onSelected = rgb(8, 12, 24),
+				contentSecondary = rgb(168, 184, 214), hairline = rgb(62, 80, 126),
+			},
+		} },
 	},
 	metrics = {
 		radii = { panel = 12, control = 8, pill = 999 },
 		typography = {
-			title = { font = "rbxasset://fonts/families/Sarpanch.json", size = 28 },
-			heading = { font = "rbxasset://fonts/families/Sarpanch.json", size = 20 },
-			numeral = { font = "rbxasset://fonts/families/Sarpanch.json", size = 26 },
-			strong = { font = "rbxasset://fonts/families/TitilliumWeb.json", size = 16 },
-			label = { font = "rbxasset://fonts/families/TitilliumWeb.json", size = 15 },
-			body = { font = "rbxasset://fonts/families/TitilliumWeb.json", size = 15 },
-			caption = { font = "rbxasset://fonts/families/TitilliumWeb.json", size = 13 },
+			title = { size = 32, font = { family = display, weight = "Bold" } },
+			heading = { size = 22, font = { family = display, weight = "Bold" } },
+			numeral = { size = 30, font = { family = display, weight = "Bold" } },
+			strong = { size = 16, font = { family = reading, weight = "Bold" } },
+			label = { size = 15, font = { family = reading, weight = "Bold" } },
+			body = { size = 16, font = { family = reading, weight = "Regular" } },
+			caption = { size = 13, font = { family = reading, weight = "Regular" } },
 		},
 	},
 	finish = {
 		edge = { width = 2, role = "accent", controls = { width = 1, role = "hairline" } },
-		depth = { glow = 12, sheen = 0.16, role = "accent", controls = { lift = 0, glow = 0 } },
+		depth = { lift = 0, glow = 14, sheen = 0.16, role = "accent", controls = { lift = 0, glow = 0 } },
 	},
 })
 ```
