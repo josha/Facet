@@ -421,7 +421,7 @@ local function open(options: HostOptions): Host
 		end
 		local navigation = if settled ~= nil and settled.timedOut == false then Actions.captureRoot(qa) else nil
 		if options.performance ~= false then
-			record.idle = probe(qa, { action = "idle", seconds = 2 }, true)
+			record.idle = probe(qa, { action = "idle", seconds = 2.5 }, true)
 		end
 		timings.ready = (timings.ready or 0) + os.clock() - playStarted
 		perf[device.id] = record
