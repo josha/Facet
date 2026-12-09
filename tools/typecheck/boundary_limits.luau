@@ -284,6 +284,7 @@ local limits: { [string]: number } = {
 	["tests/native_callout_help.verify.luau"] = 35,
 	["tests/native_card.verify.luau"] = 44,
 	["tests/native_chip_edit.verify.luau"] = 11,
+	["tests/host_selection.verify.luau"] = 4,
 	["tests/native_collection_focus.verify.luau"] = 8,
 	["tests/native_collections.verify.luau"] = 741,
 	["tests/native_color_picker.verify.luau"] = 51,

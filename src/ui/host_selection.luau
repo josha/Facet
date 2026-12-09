@@ -55,9 +55,24 @@ return function(
 		return held or service.SelectedObject
 	end
 
+	local function shown(target: GuiObject): boolean
+		local node: GuiObject? = target
+		while node ~= nil do
+			if not node.Visible then
+				return false
+			end
+			node = node:FindFirstAncestorWhichIsA("GuiObject")
+		end
+		local layer = target:FindFirstAncestorWhichIsA("LayerCollector")
+		return layer ~= nil and layer.Enabled
+	end
+
 	local function set(target: GuiObject?)
 		local service = gui
 		if service == nil then
+			return
+		end
+		if target ~= nil and not shown(target) then
 			return
 		end
 		local host = core()
