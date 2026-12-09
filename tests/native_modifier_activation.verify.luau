@@ -22,7 +22,9 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				},
 			})
-			check:defer(bridge.close)
+			check:defer(function()
+				bridge.close()
+			end)
 			local data: DataModel = engine.new("DataModel")
 			local player: PlayerGui = engine.new("PlayerGui")
 			local input: UserInputService = engine.new("UserInputService")
