@@ -44,7 +44,7 @@ local function checkKeys(object: Json.Object, label: string, allowed: { string }
 	end
 	for key in object do
 		if not permitted[key] then
-			error(("%s has unknown field %q"):format(label, key), 0)
+			error(("%s has unknown field %q (allowed: %s)"):format(label, key, table.concat(allowed, ", ")), 0)
 		end
 	end
 end
@@ -161,12 +161,21 @@ local function create(studio: StudioIdentity, backend: Backend, encode: (unknown
 					inputSchema = schema,
 				})
 			end
-			add("list_roblox_studios", "List the available owned Studio.", {})
-			add("start_stop_play", "Start Play with is_start=true or stop it with false.", { "is_start" })
-			add("screen_capture", "Capture the current Studio viewport.", {}, { "capture_id" })
+			add("list_roblox_studios", "List the available owned Studio. Parameters: none (or studio_id).", {})
+			add(
+				"start_stop_play",
+				"Start Play with is_start=true or stop it with is_start=false. Parameters: is_start (boolean), optional studio_id.",
+				{ "is_start" }
+			)
+			add(
+				"screen_capture",
+				"Capture the current Studio viewport. Parameters: optional capture_id (string), optional studio_id.",
+				{},
+				{ "capture_id" }
+			)
 			add(
 				"execute_luau",
-				"Execute Luau in Edit, Client, or Server. Return the result. Edit changes persist; Play changes are temporary. "
+				"Execute Luau in Edit, Client, or Server. Parameters: code (string), datamodel_type ('Edit' | 'Client' | 'Server'), optional studio_id. Return the result. Edit changes persist; Play changes are temporary. "
 					.. "Assistant code lacks Network. Before requiring an owned module that needs no Network, "
 					.. "give it the calling thread's capabilities and enable its sandbox:\n```luau\n"
 					.. "local module = game:GetService('ReplicatedStorage').Payload\n"
@@ -174,10 +183,10 @@ local function create(studio: StudioIdentity, backend: Backend, encode: (unknown
 					.. "module.Sandboxed = true\nreturn require(module)\n```",
 				{ "code", "datamodel_type" }
 			)
-			add("get_console_output", "Read this Studio's console output.", {})
+			add("get_console_output", "Read this Studio's console output. Parameters: none (or studio_id).", {})
 			add(
 				"input",
-				"Execute Luau on Client for native virtual input during Play. "
+				"Execute Luau on Client for native virtual input during Play. Parameters: code (string), optional studio_id. "
 					.. "local input = game:GetService('UserInputService'):CreateVirtualInput(); "
 					.. "input:SendKey(true, Enum.KeyCode.W, false) presses W; false releases it. "
 					.. "input:SendMouseButton(Vector2.new(x, y), Enum.UserInputType.MouseButton1, true) presses; false releases. "
@@ -203,19 +212,28 @@ local function create(studio: StudioIdentity, backend: Backend, encode: (unknown
 		forwarded.studio_id = target.id
 		if name == "input" then
 			checkKeys(args, "input arguments", { "studio_id", "code" })
-			assert(Json.stringField(args, "code") ~= nil, "input arguments.code must be text")
+			if Json.stringField(args, "code") == nil then
+				error("input arguments.code must be text", 0)
+			end
 			forwarded.datamodel_type = "Client"
 			return forward("execute_luau", forwarded)
 		elseif name == "execute_luau" then
 			checkKeys(args, "execute arguments", { "studio_id", "code", "datamodel_type" })
-			assert(Json.stringField(args, "code") ~= nil, "execute arguments.code must be text")
-			assert(
-				args.datamodel_type == "Edit" or args.datamodel_type == "Client" or args.datamodel_type == "Server",
-				"invalid datamodel"
-			)
+			if Json.stringField(args, "code") == nil then
+				error("execute arguments.code must be text", 0)
+			end
+			if
+				args.datamodel_type ~= "Edit"
+				and args.datamodel_type ~= "Client"
+				and args.datamodel_type ~= "Server"
+			then
+				error("invalid datamodel_type (expected 'Edit', 'Client', or 'Server')", 0)
+			end
 		elseif name == "start_stop_play" then
 			checkKeys(args, "play arguments", { "studio_id", "is_start" })
-			assert(type(args.is_start) == "boolean", "play requires is_start")
+			if type(args.is_start) ~= "boolean" then
+				error("play requires boolean is_start", 0)
+			end
 		elseif name == "screen_capture" then
 			checkKeys(args, "capture arguments", { "studio_id", "capture_id" })
 			forwarded.capture_id = Json.stringField(args, "capture_id") or "facetbench-agent"

@@ -331,6 +331,9 @@ local function runPair(options: RunOptions): number
 			for _, overlayPath in spec.arm.setup.overlay do
 				copyTree(overlayPath, buildDir)
 			end
+			if Files.isFile("rokit.toml") then
+				fs.copy("rokit.toml", Files.join(buildDir, "rokit.toml"))
+			end
 			local catalog = Files.join(buildDir, ".codex-model-catalog.json")
 			if spec.agent.adapter == "codex" and Files.isFile(catalog) then
 				fs.copy(catalog, Files.join(workspace, ".codex-model-catalog.json"))
@@ -515,9 +518,20 @@ local function runPair(options: RunOptions): number
 			task.wait(1)
 		end
 
-		local sealReport = Submission.seal(item.runDir, spec.id)
-		local sealPassed = sealReport.passed == sealReport.total
-		Lute.gate.writeReport(Files.join(item.runDir, "seal.verify.json"), spec.id, sealReport)
+		local sealOk, sealResult = pcall(Submission.seal, item.runDir, spec.id)
+		local sealPassed = false
+		if sealOk then
+			sealPassed = sealResult.passed == sealResult.total
+			Lute.gate.writeReport(Files.join(item.runDir, "seal.verify.json"), spec.id, sealResult)
+		else
+			print(("facetbench run: seal warning for %s: %s"):format(spec.arm.id, tostring(sealResult)))
+			local snapOk, snapResult =
+				pcall(Submission.capture, item.launched.place, Files.join(item.runDir, "submission"), spec.id)
+			if snapOk then
+				sealPassed = snapResult.passed == snapResult.total
+				Lute.gate.writeReport(Files.join(item.runDir, "seal.verify.json"), spec.id, snapResult)
+			end
+		end
 
 		if not options.keepStudios then
 			pcall(item.launched.close)

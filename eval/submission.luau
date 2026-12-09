@@ -12,12 +12,17 @@ local system = require("@std/system")
 
 local SAVE = [[
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public static class SealWindow {
 	[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+	[DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr window);
 	[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+	[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+	[DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+	[DllImport("user32.dll")] public static extern bool AttachThreadInput(uint attach, uint attachTo, bool flag);
 	[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
 	[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
 	[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
@@ -29,6 +34,27 @@ $window = $studio.MainWindowHandle
 if ($window -eq [IntPtr]::Zero) { throw 'the kept Studio has no main window' }
 $before = (Get-Item -LiteralPath $place).LastWriteTimeUtc
 if ([SealWindow]::IsIconic($window)) { [void][SealWindow]::ShowWindow($window, 3) }
+function Focus-Studio([IntPtr]$target) {
+	$fg = [SealWindow]::GetForegroundWindow()
+	$dummy = [uint32]0
+	$fgThread = if ($fg -ne [IntPtr]::Zero) { [SealWindow]::GetWindowThreadProcessId($fg, [ref]$dummy) } else { [uint32]0 }
+	$curThread = [SealWindow]::GetCurrentThreadId()
+	$targetThread = [SealWindow]::GetWindowThreadProcessId($target, [ref]$dummy)
+	$attachedFg = $false
+	$attachedTarget = $false
+	try {
+		if ($fgThread -ne 0 -and $fgThread -ne $curThread) { $attachedFg = [SealWindow]::AttachThreadInput($curThread, $fgThread, $true) }
+		if ($targetThread -ne 0 -and $targetThread -ne $curThread) { $attachedTarget = [SealWindow]::AttachThreadInput($curThread, $targetThread, $true) }
+		[void][SealWindow]::ShowWindow($target, 3)
+		[void][SealWindow]::BringWindowToTop($target)
+		[SealWindow]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+		[SealWindow]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+		[void][SealWindow]::SetForegroundWindow($target)
+	} finally {
+		if ($attachedTarget) { [void][SealWindow]::AttachThreadInput($curThread, $targetThread, $false) }
+		if ($attachedFg) { [void][SealWindow]::AttachThreadInput($curThread, $fgThread, $false) }
+	}
+}
 $attempt = 0
 while ((Get-Item -LiteralPath $place).LastWriteTimeUtc -le $before) {
 	$attempt += 1
@@ -36,9 +62,7 @@ while ((Get-Item -LiteralPath $place).LastWriteTimeUtc -le $before) {
 	$deadline = (Get-Date).AddSeconds(10)
 	while ([SealWindow]::GetForegroundWindow() -ne $window) {
 		if ((Get-Date) -gt $deadline) { throw 'the kept Studio did not take focus' }
-		[SealWindow]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
-		[SealWindow]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
-		[void][SealWindow]::SetForegroundWindow($window)
+		Focus-Studio $window
 		Start-Sleep -Milliseconds 200
 	}
 	[SealWindow]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
