@@ -61,7 +61,7 @@
     {
       "id": "codex-sol",
       "adapter": "codex",
-      "model": "gpt-6.1-sol",
+      "model": "gpt-6.2-sol",
       "options": {
         "effort": "medium",
         "persistSession": true,
@@ -106,7 +106,7 @@
     {
       "id": "codex-sol-images",
       "adapter": "codex",
-      "model": "gpt-6.1-sol",
+      "model": "gpt-6.2-sol",
       "options": {
         "effort": "medium",
         "persistSession": true,
@@ -161,6 +161,18 @@
         "arguments": [
           "--tools="
         ]
+      }
+    },
+    {
+      "id": "agy-neon",
+      "adapter": "agy",
+      "model": "gemini-4-neon-medium",
+      "options": {
+        "effort": "medium",
+        "agent": "facetbench-author",
+        "tools": [],
+        "disableSlashCommands": true,
+        "persistSession": true
       }
     }
   ],
@@ -223,7 +235,7 @@
   "judge": {
     "provider": "openai",
     "transport": "cli",
-    "model": "gpt-6.1-sol",
+    "model": "gpt-6.2-sol",
     "seed": 20261014,
     "rubric": {
       "instructions": "Judge both interfaces against these game UI design principles. More content on a screen is not better by itself: prefer the interface that shows what changes the next decision, keeps play clear, and expresses this game. Judge only what the screenshots show.",

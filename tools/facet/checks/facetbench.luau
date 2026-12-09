@@ -65,7 +65,17 @@ local function check(context: Rule.Context): { string }
 			need(table.find(arguments, "--tools=") ~= nil, "Studio-only author must disable every built-in tool")
 			continue
 		end
-		need(agent.adapter == "codex" and agent.model == "gpt-6.1-sol", "use the Sol 6.1 Codex author")
+		if agent.adapter == "agy" then
+			need(agent.model == "gemini-4-neon-medium", "use the Neon 4 Antigravity author")
+			need(
+				agent.options.disableSlashCommands == true,
+				"the author must disable slash command and skill expansion"
+			)
+			local tools = Json.asArray(agent.options.tools)
+			need(tools ~= nil and #tools == 0, "Studio-only author must disable every built-in tool")
+			continue
+		end
+		need(agent.adapter == "codex" and agent.model == "gpt-6.2-sol", "use the Sol 6.2 Codex author")
 		need(agent.options.sandbox == "read-only", "the author filesystem must be read-only")
 		local disabled: { [string]: boolean } = {}
 		local isolated = false
@@ -232,6 +242,16 @@ local function register(harness: Verify.Harness, prefix: string): ()
 						)
 					):toBeTrueWith("inherited instructions were accepted after removing " .. setting)
 				end
+				Files.write(suitePath, suiteSource)
+				Files.write(
+					suitePath,
+					(string.gsub(suiteSource, '"disableSlashCommands": true', '"disableSlashCommands": false'))
+				)
+				Verify.expect(Rule.contains(check(context), "disable slash command and skill expansion"))
+					:toBeTrueWith("agy slash command expansion was accepted")
+				Files.write(suitePath, (string.gsub(suiteSource, '"tools": %[%]', '"tools": ["read_file"]')))
+				Verify.expect(Rule.contains(check(context), "must disable every built-in tool"))
+					:toBeTrueWith("agy built-in tools were accepted")
 				Files.write(suitePath, suiteSource)
 				Files.write(context.path("eval/tasks/run/starter/solution.rbxlx"), "asset")
 				if not Rule.contains(check(context), "contains an author asset") then

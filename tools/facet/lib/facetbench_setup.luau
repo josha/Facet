@@ -4,22 +4,28 @@ local Json = require("./json")
 
 local Setup = {}
 
-function Setup.authorModels(suite: unknown): { string }
+function Setup.authorModels(suite: unknown, selectedAgent: string?): { string }
 	local agents = assert(Json.arrayField(suite, "agents"), "suite must declare its author models")
 	assert(#agents > 0, "suite must declare at least one author model")
 	local names: { string } = {}
+	local matchedSelected = selectedAgent == nil
 	for _, agent in agents do
+		local id = Json.stringField(agent, "id")
 		local adapter = Json.stringField(agent, "adapter")
 		assert(
-			adapter == "codex" or adapter == "claude-code",
-			"Studio-only preparation requires the Codex or Claude Code adapter"
+			adapter == "codex" or adapter == "claude-code" or adapter == "agy",
+			"Studio-only preparation requires the Codex, Claude Code or Antigravity CLI adapter"
 		)
 		local name = assert(Json.stringField(agent, "model"), "each author must declare its model")
 		assert(name ~= "", "author model must not be empty")
-		if adapter == "codex" and table.find(names, name) == nil then
-			table.insert(names, name)
+		if selectedAgent == nil or id == selectedAgent then
+			matchedSelected = true
+			if adapter == "codex" and table.find(names, name) == nil then
+				table.insert(names, name)
+			end
 		end
 	end
+	assert(matchedSelected, "the suite has no author " .. tostring(selectedAgent))
 	table.sort(names)
 	return names
 end

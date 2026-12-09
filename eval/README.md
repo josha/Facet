@@ -20,9 +20,10 @@ Compare Plain Roblox with Facet using the same brief, model, tools, deadline,
 and device requirements. There are no smaller modes or follow-up author turns.
 
 The [brief](tasks/run/brief.md) contains the complete game requirements.
-The [suite](run.json) contains one task, two arms and three author agents:
-`codex-sol` (Sol 6.1 Medium), `codex-sol-images` (the same author with its
-image generator left on) and `claude-opus` (Opus 5.5 Medium). Select one
+The [suite](run.json) contains one task, two arms and four author entries:
+`codex-sol` (Sol 6.2 Medium), `codex-sol-images` (the same author with its
+image generator left on), `claude-opus` (Opus 5.5 Medium) and `agy-neon`
+(Neon 4 Medium). Select one
 author with `--agent ID`, so both arms of a pair use the same model and the
 same tools. Compare a `codex-sol` pair with a `codex-sol-images` pair to see
 what images add; do not pair an arm with images against one without. Before
@@ -272,17 +273,22 @@ judge bundle. Keep the original image and triage record unchanged. Missing,
 unusable, world-only or unreviewed suspicious captures cannot establish a visual
 win. `capturesKept` counts heuristic candidates, not validated screenshots.
 
-The canonical suite uses the Sol 6.1 Medium judge. The suite's `judge.rubric`
+The [judge policy](judge.luau) supports Sol 6.2 Medium (`gpt-6.2-sol`),
+Opus 5.5 Medium (`claude-opus-5-5`), and Neon 4 Medium (`gemini-4-neon-medium`)
+through Verify's `codexCli`, `claudeCli`, and `agyCli` transports; public
+`AgentEval.judge.compare` and `AgentEval.judge.run` own both presentation
+orders, parallel execution, and the verdict. Run blind judging with
+`lute run tools/facet facetbench judge --suite eval/run.json --agent ID --judge-model MODEL`.
+The suite's `judge.rubric`
 scores both games against the principles of the
 [game UI design guide](../skills/use-facet/references/GAME_UI_DESIGN_GUIDE.md):
 player intent, attention, game identity, facts at a glance, protected play,
 adaptation, continuity and truthful outcomes. More content on a screen is not
 better by itself. A beautiful screenshot does not override a broken interaction.
 
-The canonical suite uses Sol. For an Astra evaluation, record
-`gpt-6-astra` and `medium` explicitly. The [judge policy](judge.luau) passes
-these values to public `AgentEval.judge.codexCli`; public
-`AgentEval.judge.compare` still owns both presentation orders and the verdict.
+The canonical suite defaults to Sol 6.2 Medium. For Neon 4 Medium, Opus 5.5
+Medium, or another explicit model, pass `--judge-model` (and `--judge-adapter`
+when needed) to `facetbench judge` and `--judge-model` to `facetbench compare`.
 Create each neutral parent directory before parallel comparison groups start.
 Keep each group's directory unique and outside the source tree. Keep the
 command arguments with the evidence. The judgment records the model; it does

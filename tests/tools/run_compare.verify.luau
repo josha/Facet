@@ -2,6 +2,7 @@
 
 local Core = require("@verify/src/core")
 local Eval = require("@verify/src/agent-eval")
+local Lute = require("@verify/src/lute")
 local Compare = require("../../eval/compare")
 local Judge = require("../../eval/judge")
 local Play = require("../../tools/play/host/play")
@@ -20,7 +21,7 @@ local function result(arm: string): Eval.RunResult
 		arm = arm,
 		agent = "codex-sol",
 		adapter = "codex",
-		model = "gpt-6.1-sol",
+		model = "gpt-6.2-sol",
 		seed = 1,
 		order = 1,
 		status = "completed",
@@ -87,7 +88,7 @@ return function(harness: Core.Harness)
 		end
 		t:expect(status({ plain, facet }, "pair/identity", nil, identity)):toBe("passed")
 		t:expect(status({ plain, facet }, "pair/identity")):toBe("failed")
-		plain.model = "gpt-6.1-sol"
+		plain.model = "gpt-6.2-sol"
 		t:expect(status({ plain, facet }, "pair/identity", nil, identity)):toBe("failed")
 	end)
 	for _, configured in { false, true } do
@@ -103,7 +104,7 @@ return function(harness: Core.Harness)
 				files.write(directory .. "/left.png", "left image fixture")
 				files.write(directory .. "/right.png", "right image fixture")
 				local neutral = directory .. "/neutral"
-				local model = if configured then "gpt-6-astra" else "gpt-6.1-sol"
+				local model = if configured then "gpt-6-astra" else "gpt-6.2-sol"
 				local observed: { string } = {}
 				local transport = Judge.transport({
 					files = files,
@@ -202,6 +203,112 @@ return function(harness: Core.Harness)
 			end
 		)
 	end
+	harness:case("Neon and Opus judge configurations dispatch to agyCli and claudeCli with medium effort", function(t)
+		t:expect(Judge.inferAdapter("gemini-4-neon-medium")):toBe("agy")
+		t:expect(Judge.inferAdapter("claude-opus-5-5")):toBe("claude-code")
+		t:expect(Judge.inferAdapter("gpt-6.2-sol")):toBe("codex")
+		local directory = Files.temporaryDirectory("paired-review-multi-")
+		t:defer(function()
+			Files.remove(directory)
+		end)
+		local files = Eval.lute.files
+		files.write(directory .. "/left.png", "left image fixture")
+		files.write(directory .. "/right.png", "right image fixture")
+		local agyTransport = Judge.transport({
+			files = files,
+			directory = directory .. "/neutral-agy",
+			deadlineSeconds = 120,
+			execute = function(command: Eval.Command): Eval.Execution
+				t:expect(command.argv[assert(table.find(command.argv, "--model")) + 1]):toBe("gemini-4-neon-medium")
+				t:expect(command.argv[assert(table.find(command.argv, "--effort")) + 1]):toBe("medium")
+				return {
+					started = true,
+					exitcode = 0,
+					timedOut = false,
+					stdout = Lute.encode({
+						event = "result",
+						result = {
+							status = "SUCCESS",
+							structured_output = {
+								criteria = { clarity = "tie" },
+								overall = "tie",
+								confidence = 0.8,
+								reasons = { "Fixture response" },
+							},
+						},
+					}) .. "\n",
+					stderr = "",
+					seconds = 0,
+					lines = {},
+				}
+			end,
+		}, { model = "gemini-4-neon-medium", effort = "medium" })
+		local agyJudgment = Eval.judge.compare({
+			id = "fixture-agy",
+			task = "run",
+			agent = "agy-neon",
+			seed = 1,
+			device = "desktop",
+			deviceText = "Desktop pointer",
+			brief = "Compare the two interfaces.",
+			a = { arm = "facet", run = "left", images = { { label = "hub", path = directory .. "/left.png" } } },
+			b = { arm = "plain", run = "right", images = { { label = "hub", path = directory .. "/right.png" } } },
+		}, {
+			transport = agyTransport,
+			decode = Eval.lute.decode,
+			seed = 1,
+			attempts = 1,
+			rubric = { criteria = { { id = "clarity", description = "Readable text" } } },
+		})
+		t:expect(agyJudgment.status):toBe("judged")
+		t:expect(agyJudgment.presentations[1].model):toBe("gemini-4-neon-medium")
+		local claudeTransport = Judge.transport({
+			files = files,
+			directory = directory .. "/neutral-claude",
+			deadlineSeconds = 120,
+			execute = function(command: Eval.Command): Eval.Execution
+				t:expect(command.argv[assert(table.find(command.argv, "--model")) + 1]):toBe("claude-opus-5-5")
+				t:expect(command.argv[assert(table.find(command.argv, "--effort")) + 1]):toBe("medium")
+				return {
+					started = true,
+					exitcode = 0,
+					timedOut = false,
+					stdout = Eval.lute.encode({
+						type = "result",
+						is_error = false,
+						result = Eval.lute.encode({
+							criteria = { clarity = "tie" },
+							overall = "tie",
+							confidence = 0.8,
+							reasons = { "Fixture response" },
+						}),
+					}),
+					stderr = "",
+					seconds = 0,
+					lines = {},
+				}
+			end,
+		}, { model = "claude-opus-5-5", effort = "medium" })
+		local claudeJudgment = Eval.judge.compare({
+			id = "fixture-claude",
+			task = "run",
+			agent = "claude-opus",
+			seed = 1,
+			device = "desktop",
+			deviceText = "Desktop pointer",
+			brief = "Compare the two interfaces.",
+			a = { arm = "facet", run = "left", images = { { label = "hub", path = directory .. "/left.png" } } },
+			b = { arm = "plain", run = "right", images = { { label = "hub", path = directory .. "/right.png" } } },
+		}, {
+			transport = claudeTransport,
+			decode = Eval.lute.decode,
+			seed = 1,
+			attempts = 1,
+			rubric = { criteria = { { id = "clarity", description = "Readable text" } } },
+		})
+		t:expect(claudeJudgment.status):toBe("judged")
+		t:expect(claudeJudgment.presentations[1].model):toBe("claude-opus-5-5")
+	end)
 	harness:case("completion accepts the thirty-minute boundary but rejects overruns", function(t)
 		local facet = result("facet")
 		for _, id in { "submission", "submission-unchanged" } do
@@ -312,8 +419,8 @@ return function(harness: Core.Harness)
 				scoreA = scores[index],
 				criteria = {},
 				presentations = {
-					{ first = "a", attempts = 1, model = "gpt-6.1-sol", verdict = first },
-					{ first = "b", attempts = 1, model = "gpt-6.1-sol", verdict = second },
+					{ first = "a", attempts = 1, model = "gpt-6.2-sol", verdict = first },
+					{ first = "b", attempts = 1, model = "gpt-6.2-sol", verdict = second },
 				},
 			}
 		end
@@ -335,12 +442,12 @@ return function(harness: Core.Harness)
 		end
 		t:expect(status({}, "visual/preference", judgments, astra)):toBe("passed")
 		t:expect(status({}, "visual/preference", judgments)):toBe("failed")
-		judgments[1].presentations[2].model = "gpt-6.1-sol"
+		judgments[1].presentations[2].model = "gpt-6.2-sol"
 		t:expect(status({}, "visual/preference", judgments, astra)):toBe("failed")
 		for _, judgment in judgments do
 			judgment.agent = "codex-sol"
 			for _, presentation in judgment.presentations do
-				presentation.model = "gpt-6.1-sol"
+				presentation.model = "gpt-6.2-sol"
 			end
 		end
 		judgments[4].scoreA = 0
