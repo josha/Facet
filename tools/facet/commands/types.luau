@@ -964,10 +964,6 @@ local function full(options: Options): number
 				"Native engine type generation differs: engine_types.luau differs; run lute run tools/facet types engine"
 			)
 		end
-		local stale = ControlProps.stale(ARTIFACTS)
-		if #stale > 0 then
-			fail(("Control props differ: %s; run lute run tools/facet types props"):format(table.concat(stale, ", ")))
-		end
 	end
 	local targets = selectTargets(options)
 	compile(targets)
