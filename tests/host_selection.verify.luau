@@ -17,12 +17,12 @@ return function(verifyHarness: Verify.Harness)
 				local function make<T>(className: string): T
 					return (engine.new(className) :: unknown) :: T
 				end
-				local gui: GuiService = make("GuiService")
-				local screen: ScreenGui = make("ScreenGui")
+				local gui: GuiService = make<<GuiService>>("GuiService")
+				local screen: ScreenGui = make<<ScreenGui>>("ScreenGui")
 				screen.Enabled = true
-				local panel: Frame = make("Frame")
+				local panel: Frame = make<<Frame>>("Frame")
 				panel.Parent = screen
-				local field: TextButton = make("TextButton")
+				local field: TextButton = make<<TextButton>>("TextButton")
 				field.Parent = panel
 				local ctx = ({ config = { guiService = gui } } :: unknown) :: Shared.Context
 				local seam = hostSelection(ctx, function()
