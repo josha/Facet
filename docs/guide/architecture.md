@@ -105,3 +105,78 @@ use of either property in `src`.
 as numbers. Its sources are `GuiService:GetInsetArea`, and for a core script
 the bar sizes and the safe zone offsets. Layout uses the native
 `ScreenGui.ScreenInsets` instead.
+
+## Input routes
+
+Facet takes keys, buttons, sticks, pointer and touch through the Input Action
+System (IAS) or through the events of its own GuiObjects. A control does not
+connect `UserInputService` input events or poll its input state.
+
+Under Server Authority, an InputContext inside a Player is that player's
+simulation input. The engine sends its state to the server, and the server
+logs an error for each context that the client made. Facet's input is local UI
+input. Thus every context that Facet makes goes in one client-made Folder,
+`ReplicatedStorage.FacetInput`, outside the Player. There, a context fires,
+sinks lower priorities and sends nothing to the server. Code that looks for a
+Facet context looks in `FacetInput`, not in the PlayerGui.
+
+A control uses these shared modules instead of `UserInputService`:
+
+- `ctx.action` (`context_actions.luau`) makes the control's InputActions in
+  `FacetInput`, available while the control's node is visible and
+  interactable.
+- `pointer_service.luau` shares one `FacetPointer` context for each control
+  context. It gives mouse and touch positions and the mouse presses that
+  begin on the world.
+- `pointer_follow.luau` follows a press that began on a control: a mouse press
+  through its InputObject and `FacetPointer`, a touch through its InputObject
+  and `multi_touch` contacts.
+- `activation.luau` keeps one press from activating two controls: a control
+  that consumes a press marks it, and the mark clears at the next press.
+- `outside_press.luau`, `multi_touch.luau`, `reserved_keys.luau` and
+  `selection_keys.luau` are the measured fallbacks below. Each one keeps one
+  set of connections per `UserInputService` and shares it among its
+  listeners.
+- `listener_calls.luau` calls every listener of a shared dispatch, also when
+  one fails, and reports the failures after the last call.
+
+The measured fallbacks are the only `UserInputService` input routes. Each one
+exists because a Studio measurement showed that IAS does not deliver that
+input:
+
+- `reserved_keys.luau`: Escape never reaches an InputAction, because the Roblox
+  menu takes it. Tab reaches one only while the PlayerList CoreGui is off.
+- `selection_keys.luau`: while a GuiObject is selected, native navigation
+  takes arrows, Return, W/A/S/D, the D-pad, the stick, ButtonA and ButtonR2
+  before IAS, and no sink stops it. The module also reads live key and stick
+  state, which is correct when `SelectedObject` changes.
+- `outside_press.luau`: a press or touch that begins on an Active GuiObject,
+  a button or a TextBox never reaches IAS. IAS gives the mouse wheel only as
+  a rate, the delta divided by the frame time, so the amount of a notch or a
+  trackpad scroll is lost. The module gives the wheel's `Position.Z`.
+  `FacetPointer` does not run in a plugin host, so there a followed mouse
+  press takes its movement from this module.
+- `multi_touch.luau`: a touch that begins in a ScrollingFrame or on an Active
+  GuiObject never reaches IAS. A second finger sets every Touch position and
+  Bool action to (-1, -1) and false. IAS gives a pinch only as a rate, without
+  its centre or ratio. `GuiObject.TouchLongPress` fires only on Active
+  objects, so a help anchor that is not a button uses the engine-wide
+  `TouchLongPress`.
+
+`preferred_input.luau` also reads `UserInputService` input. It is not a
+control's route: it holds back a `PreferredInput` change to keyboard while
+only modifier keys are down. IAS cannot see a mouse button that is held over
+a control.
+
+Other `UserInputService` members are not input routes, and any module can use
+them. Examples are `GetFocusedTextBox`, `GetLastInputType`, `PreferredInput`,
+`TouchEnabled`, the TextBox and window focus events, the gamepad connection
+events, the on-screen keyboard properties and `GetStringForKeyCode`.
+
+A new `UserInputService` input route needs three things: a Studio measurement
+that shows IAS does not deliver the input, a function in a fallback module,
+and a row in `FALLBACKS` in `tools/facet/checks/input_routes.luau` with the
+exact count and the measured reason. The `input-routes` check enforces this
+in `src`. It fails on a route outside the list, on a use over a row's count
+and on a row whose count is higher than the uses. It also fails on a
+`ContextActionService` binding anywhere in `src`.
