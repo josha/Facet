@@ -290,7 +290,8 @@ return function(ctx: Types.Context): Drag.Service
 	end
 	local function raiseStatus(ghost: GuiObject)
 		local label = (current :: Drag.Session).status
-		if not label then
+		local panel = label and label.Parent
+		if not label or not panel or not panel:IsA("GuiObject") then
 			return
 		end
 		local top = ghost.ZIndex
@@ -299,16 +300,16 @@ return function(ctx: Types.Context): Drag.Service
 				top = math.max(top, node.ZIndex)
 			end
 		end
-		(label.Parent :: GuiObject).ZIndex = top + 1
+		panel.ZIndex = top + 1
 		label.ZIndex = top + 2
 	end
 
 	local function placeStatus(session: Drag.Session)
 		local label = session.status
-		if not label or current ~= session then
+		local panel = label and label.Parent
+		if not label or not panel or not panel:IsA("GuiObject") or current ~= session then
 			return
 		end
-		local panel = label.Parent :: GuiObject
 		if not panel.Visible and session.mode ~= "armed" then
 			return
 		end
@@ -416,7 +417,8 @@ return function(ctx: Types.Context): Drag.Service
 
 	local function updateStatus(session: Drag.Session)
 		local label = session.status
-		if not label then
+		local panel = label and label.Parent
+		if not label or not panel or not panel:IsA("GuiObject") then
 			return
 		end
 		local text: string = if session.spec.statusLabels == false
@@ -449,7 +451,6 @@ return function(ctx: Types.Context): Drag.Service
 		if label.Text ~= text then
 			label.Text = text
 		end
-		local panel = label.Parent :: GuiObject
 		panel.Visible = text ~= ""
 			and (session.pending or session.mode == "armed" or not session.accepted or session.operation ~= "move")
 		if not panel.Visible and session.mode ~= "armed" then
