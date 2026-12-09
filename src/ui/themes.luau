@@ -1446,7 +1446,7 @@ local function paletteOnlyTokens(
 	previousSelected: string?,
 	previousTokens: { [string]: Color3? }
 ): { [string]: Color3? }?
-	if not support.deeplySame(previousPackage, package, PALETTE_IGNORED) then
+	if not support.sameBesidesPalettes(previousPackage, package) then
 		return nil
 	end
 	if package.rules ~= nil and #package.rules > 0 then

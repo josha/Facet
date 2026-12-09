@@ -33,14 +33,7 @@ local FIXED_STEP = 1 / 120
 local MAX_DELTA = 0.25
 
 type ScalarState = {
-	position: number,
-	velocity: number,
-	target: number,
-	reference: number,
-	a: number,
-	b: number,
-	c: number,
-	slot: number,
+	[number]: number,
 	ease: Easing.Easing?,
 	duration: (() -> number)?,
 	output: Types.Value<number>,
@@ -58,8 +51,9 @@ local function running<V>(value: Types.ReadOnlyValue<V>): Types.ReadOnlyValue<bo
 	end
 	local signal = activity.value
 	if signal == nil then
-		signal = cellModule.cell(activity.active)
-		activity.value = signal
+		local created = cellModule.cell(activity.active)
+		activity.value = created
+		return created
 	end
 	return signal
 end
@@ -440,7 +434,7 @@ local function createScalarMotion(host: Host.Host, ownerOf: (primitive: string) 
 			if state then
 				write += 1
 				active[write] = state
-				state.slot = write
+				state[8] = write
 			end
 		end
 		for index = count, write + 1, -1 do
@@ -450,7 +444,7 @@ local function createScalarMotion(host: Host.Host, ownerOf: (primitive: string) 
 	end
 
 	local function stop(subject: unknown)
-		local slot = Dynamic.raw(subject, "slot")
+		local slot = Dynamic.raw(subject, 8)
 		if type(slot) ~= "number" or slot == 0 then
 			return
 		end
@@ -459,7 +453,7 @@ local function createScalarMotion(host: Host.Host, ownerOf: (primitive: string) 
 			return
 		end
 		active[slot] = nil
-		state.slot = 0
+		state[8] = 0
 		live -= 1
 		if live == 0 then
 			if unsubscribe then
@@ -489,11 +483,11 @@ local function createScalarMotion(host: Host.Host, ownerOf: (primitive: string) 
 			end
 			local ease = state.ease
 			if ease == nil then
-				local pos = state.position
-				local vel = state.velocity
-				local tgt = state.target
-				local stiffness = state.a
-				local drag = state.b
+				local pos = state[1]
+				local vel = state[2]
+				local tgt = state[3]
+				local stiffness = state[5]
+				local drag = state[6]
 				local remaining = simulated
 				while remaining > 0 do
 					local h = if remaining > FIXED_STEP then FIXED_STEP else remaining
@@ -501,31 +495,31 @@ local function createScalarMotion(host: Host.Host, ownerOf: (primitive: string) 
 					vel += (-stiffness * (pos - tgt) - drag * vel) * h
 					pos += vel * h
 				end
-				local tol = state.c
-				local travelled = math.abs(state.reference - tgt)
-				local epsilon = if travelled * tol > tol then travelled * tol else tol
+				local epsilon = state[4]
 				if math.abs(pos - tgt) <= epsilon and math.abs(vel) * FIXED_STEP <= epsilon then
-					state.position = tgt
-					state.velocity = 0
+					state[1] = tgt
+					state[2] = 0
 					state.output:set(tgt)
 					stop(state)
 				else
-					state.position = pos
-					state.velocity = vel
+					state[1] = pos
+					state[2] = vel
 					state.output:set(pos)
 				end
 			else
-				local elapsed = math.min(state.a + delta, state.b)
-				state.a = elapsed
-				local arrived = elapsed >= state.b
+				local duration = state[6]
+				local elapsed = math.min(state[5] + delta, duration)
+				state[5] = elapsed
+				local arrived = elapsed >= duration
 				local value: number
 				if arrived then
-					value = state.target
+					value = state[3]
 				else
-					local t = ease(elapsed / state.b)
-					value = state.reference + (state.target - state.reference) * t
+					local t = ease(elapsed / duration)
+					local ref = state[4]
+					value = ref + (state[3] - ref) * t
 				end
-				state.position = value
+				state[1] = value
 				state.output:set(value)
 				if arrived then
 					stop(state)
@@ -587,14 +581,14 @@ local function createScalarMotion(host: Host.Host, ownerOf: (primitive: string) 
 				local initial = requireNumber(wanted)
 				local output = cellModule.cell(initial)
 				local created: ScalarState = {
-					position = initial,
-					velocity = 0,
-					target = initial,
-					reference = initial,
-					a = a,
-					b = b,
-					c = c,
-					slot = 0,
+					initial,
+					0,
+					initial,
+					if ease == nil then c else initial,
+					a,
+					b,
+					c,
+					0,
 					ease = ease,
 					duration = duration,
 					output = output,
@@ -619,13 +613,19 @@ local function createScalarMotion(host: Host.Host, ownerOf: (primitive: string) 
 				)
 			end
 			local goal = requireNumber(wanted)
-			currentState.reference = currentState.position
-			currentState.target = goal
+			if currentState.ease == nil then
+				local tol = currentState[7]
+				local travelled = math.abs(currentState[1] - goal)
+				currentState[4] = if travelled * tol > tol then travelled * tol else tol
+			else
+				currentState[4] = currentState[1]
+			end
+			currentState[3] = goal
 			if reduced then
 				stop(currentState)
-				currentState.position = goal
-				currentState.velocity = 0
-				currentState.reference = goal
+				currentState[1] = goal
+				currentState[2] = 0
+				currentState[4] = if currentState.ease == nil then currentState[7] else goal
 				currentState.output:set(goal)
 				return
 			end
@@ -643,16 +643,16 @@ local function createScalarMotion(host: Host.Host, ownerOf: (primitive: string) 
 						}
 					)
 				end
-				currentState.b = seconds
+				currentState[6] = seconds
 			end
 			if currentState.ease then
-				currentState.a = 0
+				currentState[5] = 0
 			end
-			if currentState.slot == 0 and not Owner.isDisposed(owner) then
+			if currentState[8] == 0 and not Owner.isDisposed(owner) then
 				compact()
 				count += 1
 				live += 1
-				currentState.slot = count
+				currentState[8] = count
 				active[count] = currentState
 				if unsubscribe == nil then
 					unsubscribe = frames.onFrame(onFrame)

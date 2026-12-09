@@ -232,7 +232,7 @@ local function begin(reactor: Reactor, body: Body, class: {}, label: string?, sc
 		end
 		error(err, 0)
 	end
-	if node.dep1 == nil and (node.depCount or 0) == 0 and not node.queued then
+	if node[1] == nil and (node.depCount or 0) == 0 and not node.queued then
 		node.effect = nil
 	end
 	return node
@@ -361,7 +361,7 @@ local function propEffectNode(
 		Graph.release(node)
 		error(err, 0)
 	end
-	if node.dep1 == nil and (node.depCount or 0) == 0 and not node.queued then
+	if node[1] == nil and (node.depCount or 0) == 0 and not node.queued then
 		return nil
 	end
 	return node

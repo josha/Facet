@@ -186,17 +186,18 @@ local function deeplySame(left: unknown, right: unknown, ignored: { [unknown]: u
 		local skip = if ignored then ignored[key] else nil
 		if skip ~= true then
 			local other = rightRecord[key]
-			if not rawequal(value, other) then
-				if type(value) ~= "table" or type(other) ~= "table" then
-					if value ~= other then
-						return false
-					end
-				else
+			if type(value) == "table" then
+				if type(other) ~= "table" then
+					return false
+				end
+				if not rawequal(value, other) then
 					local nested = if type(skip) == "table" then skip :: { [unknown]: unknown } else nil
 					if not deeplySame(value, other, nested) then
 						return false
 					end
 				end
+			elseif value ~= other then
+				return false
 			end
 		end
 	end
@@ -238,8 +239,8 @@ local function deeplyFrozen(value: unknown, visited: { [unknown]: boolean }): bo
 end
 
 local frozenPackages: { [ThemeTypes.ReadOnlyThemePackage]: boolean } = setmetatable({}, { __mode = "k" })
-local fingerprints: { [ThemeTypes.ReadOnlyThemePackage]: string } = {}
-weakKeys(fingerprints)
+local sameBesidesCache: { [ThemeTypes.ReadOnlyThemePackage]: { [ThemeTypes.ReadOnlyThemePackage]: boolean } } = {}
+weakKeys(sameBesidesCache)
 
 local function keyOrder(left: unknown, right: unknown): boolean
 	local leftType, rightType = type(left), type(right)
@@ -284,17 +285,6 @@ local function sealed(package: ThemeTypes.ReadOnlyThemePackage): boolean
 	return known
 end
 
-local function fingerprintOf(package: ThemeTypes.ReadOnlyThemePackage): string
-	local cached = fingerprints[package]
-	if cached == nil then
-		local parts: { string } = {}
-		describe(package, PALETTES, parts)
-		cached = table.concat(parts)
-		fingerprints[package] = cached
-	end
-	return cached
-end
-
 local function contentKey(package: ThemeTypes.ReadOnlyThemePackage): string
 	local parts: { string } = {}
 	describe(package, nil, parts)
@@ -314,7 +304,27 @@ local function sameBesidesPalettes(
 	if not sealed(left) or not sealed(right) then
 		return deeplySame(left, right, PALETTES)
 	end
-	return fingerprintOf(left) == fingerprintOf(right)
+	local byLeft = sameBesidesCache[left]
+	if byLeft ~= nil then
+		local cached = byLeft[right]
+		if cached ~= nil then
+			return cached
+		end
+	else
+		byLeft = {}
+		weakKeys(byLeft)
+		sameBesidesCache[left] = byLeft
+	end
+	local same = deeplySame(left, right, PALETTES)
+	byLeft[right] = same
+	local byRight = sameBesidesCache[right]
+	if byRight == nil then
+		byRight = {}
+		weakKeys(byRight)
+		sameBesidesCache[right] = byRight
+	end
+	byRight[left] = same
+	return same
 end
 
 local function neutralBase(

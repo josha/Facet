@@ -242,8 +242,13 @@ local function leaveFrame(current: Evaluation, previousConsumer: Node?, previous
 	current.consumer = previousConsumer
 	current.order = previousOrder
 	current.reads = previousReads
+	local restored = if previousOrder > 0 then previousConsumer else nil
 	if cache.frame == current then
-		cache.consumer = if previousOrder > 0 then previousConsumer else nil
+		cache.consumer = restored
+	else
+		cache.thread = runningThread()
+		cache.frame = current
+		cache.consumer = restored
 	end
 	if previousOrder == 0 then
 		cache.active -= 1

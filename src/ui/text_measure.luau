@@ -43,20 +43,29 @@ local recent: { [string]: { [string]: Vector2 } } = {}
 local older: { [string]: { [string]: Vector2 } } = {}
 local recentCount = 0
 
-type Requests = { [string]: GetTextBoundsParams }
+type Requests = { [string]: { GetTextBoundsParams } }
 type RequestPool = { available: Requests, owner: ComposeTypes.Owner, alive: boolean }
 local requests: { [ComposeTypes.Owner]: ComposeTypes.AcquireSharedResource<RequestPool> } = setmetatable(
 	{},
 	{ __mode = "k" }
 )
+local POOL_CAP = 4
 
 local function prepare(ctx: Types.Context): (string, boolean, Font, number, number) -> (GetTextBoundsParams, () -> ())
 	local acquire = requests[ctx.lifetime]
 	if acquire == nil then
 		acquire = ctx.Compose.createSharedResource(function(): (RequestPool, (() -> ())?)
-			local pool: RequestPool = { available = {}, owner = assert(ctx.Compose.currentOwner()), alive = true }
+			local poolOwner = ctx.Compose.createOwner()
+			local pool: RequestPool = { available = {}, owner = poolOwner, alive = true }
 			ctx.Compose.cleanup(function()
 				pool.alive = false
+				for _, list in pool.available do
+					for _, item in list do
+						item:Destroy()
+					end
+				end
+				table.clear(pool.available)
+				ctx.Compose.owner.dispose(poolOwner)
 				requests[ctx.lifetime] = nil
 			end)
 			return pool, nil
@@ -73,8 +82,15 @@ local function prepare(ctx: Types.Context): (string, boolean, Font, number, numb
 		width: number
 	): (GetTextBoundsParams, () -> ())
 		local shape = `{face.Family}|{face.Weight.Name}|{face.Style.Name}|{size}|{markup}`
-		local request = available[shape]
-		available[shape] = nil
+		local list = available[shape]
+		local request: GetTextBoundsParams? = nil
+		if list ~= nil then
+			local count = #list
+			if count > 0 then
+				request = list[count]
+				list[count] = nil
+			end
+		end
 		if request == nil then
 			request = ctx.Compose.withOwner(pool.owner, function(): GetTextBoundsParams
 				return ctx.Host.GetTextBoundsParams {
@@ -93,7 +109,7 @@ local function prepare(ctx: Types.Context): (string, boolean, Font, number, numb
 				request.Width = width
 			end
 		end
-		local held = request
+		local held = assert(request)
 		local released = false
 		return held,
 			function()
@@ -101,11 +117,17 @@ local function prepare(ctx: Types.Context): (string, boolean, Font, number, numb
 					return
 				end
 				released = true
-				if available[shape] == nil and pool.alive then
-					available[shape] = held
-				else
-					held:Destroy()
+				if pool.alive then
+					local bucket = available[shape]
+					if bucket == nil then
+						available[shape] = { held }
+						return
+					elseif #bucket < POOL_CAP then
+						table.insert(bucket, held)
+						return
+					end
 				end
+				held:Destroy()
 			end
 	end
 end
@@ -211,11 +233,17 @@ local function inline(
 		lastWords, lastGeometry = words, geometry
 		serial += 1
 		local ticket = serial
-		cancel()
+		if release ~= nil or thread ~= nil then
+			cancel()
+		end
 		local known = recall(measurement, words)
 		if known then
-			publish(words, known)
-			return current
+			if stable then
+				publish(words, known)
+				return current
+			end
+			current = known
+			return known
 		end
 		if task and task.spawn then
 			local completed = hold(label)

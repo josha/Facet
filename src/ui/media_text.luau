@@ -27,15 +27,25 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 	local lists = layoutKit.of(ctx)
 	local types, read = ctx.types, ctx.read
 	local E, D2, D = types.Enum, types.UDim2, types.UDim
+	local ZERO_SIZE, FILL_WIDTH = D2.fromOffset(0, 0), D2.fromScale(1, 0)
 	local metric = ctx.metric
 	local bind = shared.bind
 	local ELLIPSIS = "\u{2026}"
-	local function evaluateFit(label: TextLabel, owner: ComposeTypes.Owner?, refit: () -> (), settled: { key: string? })
+	local function evaluateFit(
+		label: TextLabel,
+		owner: ComposeTypes.Owner?,
+		refit: () -> (),
+		settled: { key: string? },
+		scaled: boolean?
+	)
 		if label.Parent == nil then
 			return
 		end
-		local own = textFit.current(label)
 		local fits = label.TextFits
+		if fits and not scaled then
+			return
+		end
+		local own = if scaled then textFit.current(label) else 1
 		if (fits and own >= 1) or textFit.eligible(ctx, label) == nil then
 			return
 		end
@@ -334,11 +344,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			local bend: UIFlexItem? = nil
 			local natural: ComposeTypes.ReadOnlyValue<Vector2>? = nil
 			local hugActive = true
+			local scaled = false
 			local schedule: (() -> ())? = nil
 			local settled: { key: string? }? = nil
 			local function refit()
+				local scale = textFit.current(label)
+				scaled = scale < 1
 				if filling and label.Size == appliedSize then
-					appliedSize = D2.fromScale(1 / textFit.current(label), 0)
+					appliedSize = if scale == 1 then FILL_WIDTH else D2.fromScale(1 / scale, 0)
 					label.Size = appliedSize
 				end
 			end
@@ -410,7 +423,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 					appliedSize = D2.fromOffset(math.min(math.ceil(line) + 1, LOOSE_MEASURE), 0)
 					appliedMode = E.AutomaticSize.Y
 				else
-					appliedSize = if row then D2.fromOffset(0, 0) else D2.fromScale(1 / textFit.current(label), 0)
+					appliedSize = if row
+						then ZERO_SIZE
+						elseif scaled then D2.fromScale(1 / textFit.current(label), 0)
+						else FILL_WIDTH
 					appliedMode = if row then E.AutomaticSize.XY else E.AutomaticSize.Y
 				end
 				filling = not row and line == math.huge
@@ -456,7 +472,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 						local held = assert(state)
 						local function evaluate()
 							if filling then
-								evaluateFit(label, owner, refit, held)
+								evaluateFit(label, owner, refit, held, scaled)
 							end
 						end
 						local created: () -> () = if owner ~= nil

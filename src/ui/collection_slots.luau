@@ -37,6 +37,16 @@ return function<V, K>(ctx: Types.Context, view: State.View<V, K>): Slots<V, K>
 		end
 		return items
 	end)
+	local itemCells: { [K]: ComposeTypes.Value<V?> } = {}
+	Compose.watch(function(use: ComposeTypes.Use)
+		local items = use(itemsByKey)
+		for key, cell in itemCells do
+			local incoming = items[key]
+			if not rawequal(cell:peek(), incoming) then
+				cell:set(incoming)
+			end
+		end
+	end)
 	local previous: { Slot<V, K> } = {}
 	local slotSource = Compose.formula(function(use: ComposeTypes.Use): { Slot<V, K> }
 		local result: { Slot<V, K> } = {}
@@ -88,8 +98,12 @@ return function<V, K>(ctx: Types.Context, view: State.View<V, K>): Slots<V, K>
 			placement: ComposeTypes.ReadOnlyValue<ComposeTypes.Placement>,
 			key: K
 		)
-			local itemForKey = Compose.formula(function(use: ComposeTypes.Use): V?
-				return use(itemsByKey)[key]
+			local itemForKey = Compose.cell<<V?>>(itemsByKey:peek()[key])
+			itemCells[key] = itemForKey
+			Compose.cleanup(function()
+				if itemCells[key] == itemForKey then
+					itemCells[key] = nil
+				end
 			end)
 			local last = record:peek().item
 			local current = Compose.formula(function(use: ComposeTypes.Use): V

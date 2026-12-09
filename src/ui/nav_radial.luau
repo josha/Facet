@@ -14,6 +14,41 @@ local buildCenter = require("./nav_radial_center")
 local attachGestures = require("./nav_radial_gestures")
 local createPresence = require("./nav_overlay_presence")
 
+local RADIAL_KEYS = table.freeze({
+	"items",
+	"label",
+	"launcher",
+	"icon",
+	"preset",
+	"appearance",
+	"buttonSurface",
+	"captions",
+	"captionPlacement",
+	"distribution",
+	"navigation",
+	"expansion",
+	"center",
+	"centerLabel",
+	"centerContent",
+	"centerPassThrough",
+	"completion",
+	"anchor",
+	"follow",
+	"clearance",
+	"ringWidth",
+	"iconSize",
+	"contentFit",
+	"gestureSelection",
+	"enabled",
+	"holdAction",
+	"skin",
+	"onOpen",
+	"onClose",
+	"isPresented",
+	"transition",
+	"scrim",
+})
+
 return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Navigation.Surfaces)
 	local Host, Compose, runtime = ctx.Host, ctx.Compose, ctx.runtime
 	local readAnchor = ctx.read<<RadialTypes.Anchor?>>
@@ -31,40 +66,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Navigat
 		local isPointer = menu.isPointer
 		local anchored = readAnchor(spec.anchor)
 		local anchorGui = if typeof(anchored) == "Instance" and anchored:IsA("GuiObject") then anchored else nil
-		local root = Host.Frame(ctx.props(spec, {
-			"items",
-			"label",
-			"launcher",
-			"icon",
-			"preset",
-			"appearance",
-			"buttonSurface",
-			"captions",
-			"captionPlacement",
-			"distribution",
-			"navigation",
-			"expansion",
-			"center",
-			"centerLabel",
-			"centerContent",
-			"centerPassThrough",
-			"completion",
-			"anchor",
-			"follow",
-			"clearance",
-			"ringWidth",
-			"iconSize",
-			"contentFit",
-			"gestureSelection",
-			"enabled",
-			"holdAction",
-			"skin",
-			"onOpen",
-			"onClose",
-			"isPresented",
-			"transition",
-			"scrim",
-		}, {
+		local root = Host.Frame(ctx.props(spec, RADIAL_KEYS, {
 			Name = "RadialMenu",
 			BackgroundTransparency = 1,
 			Size = D2.fromOffset(0, 0),

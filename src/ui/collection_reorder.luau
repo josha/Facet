@@ -281,7 +281,9 @@ return function<V, K>(
 	end
 	local function update(entry: Positioned, base: ComposeTypes.Placement)
 		local proposed = placement(entry.key, base, peek)
-		local shift = V2.new(proposed.crossOffset - base.crossOffset, proposed.offset - base.offset)
+		local shift = if proposed == base
+			then V2.zero
+			else V2.new(proposed.crossOffset - base.crossOffset, proposed.offset - base.offset)
 		local relaid = base.index == entry.base.index and (shift - entry.shift).Magnitude <= 0.5
 		local snap = relaid and base ~= entry.base
 		entry.base, entry.shift = base, shift

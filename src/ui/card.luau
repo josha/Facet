@@ -48,6 +48,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 	local inactive = Compose.cell(false)
 	local active = Compose.cell(true)
 	local full = Compose.cell(1)
+	local zero = Compose.cell(0)
 	local unselected = Compose.cell<<GuiObject?>>(nil)
 	local noActions: ComposeTypes.Value<{ ComposeTypes.ReadOnlyValue<boolean> }> = Compose.cell({})
 	local function nonempty(value: unknown): boolean
@@ -170,25 +171,31 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			checkBadge("leading", badges.leading)
 			checkBadge("trailing", badges.trailing)
 		end
-		local checks = values(ctx, "Card")
+		local needChecks = spec.controls ~= nil
+			or type(spec.title) ~= "string"
+			or (spec.image ~= nil and type(spec.image) ~= "string")
+			or (spec.caption ~= nil and type(spec.caption) ~= "string")
+		local checks = if needChecks then values(ctx, "Card") else nil
 		local title = if type(spec.title) == "string"
 			then spec.title
-			else checks.legal<<string>>("title", spec.title, nonempty, "must be a nonempty string")
+			else assert(checks).legal<<string>>("title", spec.title, nonempty, "must be a nonempty string")
 		local image = if spec.image == nil
 			then ""
 			elseif type(spec.image) == "string" then spec.image
-			else checks.legal<<string>>("image", spec.image, nonempty, "must be a nonempty image string")
+			else assert(checks).legal<<string>>("image", spec.image, nonempty, "must be a nonempty image string")
 		local caption = if spec.caption == nil
 			then ""
 			elseif type(spec.caption) == "string" then spec.caption
-			else checks.legal<<string>>("caption", spec.caption, text, "must be a string")
+			else assert(checks).legal<<string>>("caption", spec.caption, text, "must be a string")
 		local enabled = function(use: ComposeTypes.Use?): boolean
 			return read(spec.enabled, use) ~= false
 		end
 		local gui = ctx.config.services.GuiService
 		local input = ctx.config.services.UserInputService
+		local hasStop = spec.onActivate ~= nil or spec.browseTarget ~= nil
 		local selected: ComposeTypes.ReadOnlyValue<GuiObject?> = if gui then ctx.selection.observe() else unselected
-		local touchEnabled = if input then ctx.observe.TouchEnabled(input) else inactive
+		local needsTouch = revealing or (reveal ~= "always" and hasStop)
+		local touchEnabled = if input and needsTouch then ctx.observe.TouchEnabled(input) else inactive
 		local preferred = if input then ctx.observe.PreferredInput(input) else nil
 		local function prefersTouch(use: ComposeTypes.Use): boolean
 			return preferred ~= nil and use(preferred) == E.PreferredInput.Touch
@@ -223,7 +230,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 				return use(down) or use(state) == E.GuiState.Press
 			end)
 		end
-		local hasStop = spec.onActivate ~= nil or spec.browseTarget ~= nil
 		local focusWithin = if not gui
 			then inactive
 			else Compose.formula(function(use: ComposeTypes.Use): boolean
@@ -259,7 +265,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		local inFlow = function(use: ComposeTypes.Use): boolean
 			return reveal == "always" or touch(use)
 		end
-		local zero = Compose.cell(0)
 		local trailing, span, natural =
 			if row then Compose.cell(0) else zero,
 			if row then Compose.cell(0) else zero,
@@ -369,7 +374,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			spec.controls.revealed = revealed
 			spec.controls.scale = scale
 			spec.controls.lifting = lifting
-			spec.controls.diagnostics = checks.list
+			spec.controls.diagnostics = assert(checks).list
 		end
 		local badgeLayer: Frame? = nil
 		local moved = function(_: ComposeTypes.Use): { string }
@@ -979,14 +984,38 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			end)
 		end
 		if spec.Position == nil then
-			runtime.decorate(card, {
-				AnchorPoint = function(use: ComposeTypes.Use): Vector2
+			local baseAnchor: Vector2? = if type(spec.AnchorPoint) ~= "function"
+					and not Compose.isValue(spec.AnchorPoint)
+				then (read<<Vector2?>>(spec.AnchorPoint) or ctx.types.Vector2.new(0, 0))
+				else nil
+			if baseAnchor ~= nil then
+				local defaultAnchor = baseAnchor
+				Compose.watch(function(use: ComposeTypes.Use)
 					local factor = math.max(use(scale), 0.001)
-					local anchor = read<<Vector2?>>(spec.AnchorPoint, use) or ctx.types.Vector2.new(0, 0)
+					if factor == 1 then
+						if card.AnchorPoint ~= defaultAnchor then
+							card.AnchorPoint = defaultAnchor
+						end
+						return
+					end
 					local growth = (1 - 1 / factor) / 2
-					return if inLayout() then anchor else anchor + ctx.types.Vector2.new(growth, growth)
-				end,
-			})
+					local wanted = if inLayout()
+						then defaultAnchor
+						else defaultAnchor + ctx.types.Vector2.new(growth, growth)
+					if card.AnchorPoint ~= wanted then
+						card.AnchorPoint = wanted
+					end
+				end)
+			else
+				runtime.decorate(card, {
+					AnchorPoint = function(use: ComposeTypes.Use): Vector2
+						local factor = math.max(use(scale), 0.001)
+						local anchor = read<<Vector2?>>(spec.AnchorPoint, use) or ctx.types.Vector2.new(0, 0)
+						local growth = (1 - 1 / factor) / 2
+						return if inLayout() then anchor else anchor + ctx.types.Vector2.new(growth, growth)
+					end,
+				})
+			end
 		end
 		if spec.controls then
 			local measured = assert(extent)

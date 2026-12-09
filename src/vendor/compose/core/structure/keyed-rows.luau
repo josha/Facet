@@ -14,7 +14,7 @@ local cellModule = require "../reactive/cell"
 
 export type Render<V, K, S> = (value: Types.ReadOnlyValue<V>, second: Types.ReadOnlyValue<S>, key: K) -> Host.Node
 
-export type Collect<V, K, S> = (list: { V }, wanted: number, keys: { K }, seconds: { S }) -> { S }
+export type Collect<V, K, S> = (list: { V }, wanted: number, keys: { K }, seconds: { S }) -> ({ S }, { K }?)
 
 type Entry<V, K, S> = {
 	owner: Owners.Owner,
@@ -34,10 +34,13 @@ local function keyedRows<V, K, S>(
 	render: Render<V, K, S>,
 	collect: Collect<V, K, S>,
 	shared: Types.Value<S>?,
-	equals: Types.Equals<S>?
+	equals: Types.Equals<S>?,
+	keyOf: ((V, number) -> K)?,
+	indexSecond: boolean?
 ): Children.Directive
 	local source: Types.Body<{ V }> = Support.sourceOf(from, "keyed", "from")
 	local tracks = shared == nil
+	local tracksIndex = indexSecond == true
 
 	return function(mountPoint: Children.MountPoint)
 		local owner = Support.ownerFor "keyed"
@@ -51,9 +54,12 @@ local function keyedRows<V, K, S>(
 		local scratch: { S } = {}
 		local seconds: { S } = scratch
 		local stale: { number } = {}
+		local diffIndices: { number } = {}
+		local diffKeys: { K } = {}
 		local retainedPositions: { number } = {}
 		local retainedTargets: { number } = {}
 		local base, count, epoch, depth, passes = 0, 0, 0, 0, 0
+		local hadFailure = false
 
 		Owners.own(owner, function()
 			for _, entry in entries do
@@ -86,10 +92,20 @@ local function keyedRows<V, K, S>(
 			end
 		end
 
+		local function secondValue(index: number): S
+			if tracksIndex then
+				local value: unknown = index
+				local typed: { [number]: S } = seconds
+				typed[1] = value
+				return typed[1]
+			end
+			return seconds[index]
+		end
+
 		local function setSecond(entry: Entry<V, K, S>, index: number)
 			local cell = entry.second
 			local cached = cell.cache
-			local wanted = seconds[index]
+			local wanted: S = if tracksIndex then secondValue(index) else seconds[index]
 			if cached == nil or (cached.value ~= wanted and not (equals ~= nil and equals(cached.value, wanted))) then
 				cell:set(wanted)
 			end
@@ -98,7 +114,9 @@ local function keyedRows<V, K, S>(
 		local function mountRow(index: number, itemKey: K, at: number, item: V): Entry<V, K, S>?
 			local pass = passes
 			local value = cellModule.cell(item)
-			local position = if shared ~= nil then shared else cellModule.cell(seconds[index])
+			local position = if shared ~= nil
+				then shared
+				else cellModule.cell(if tracksIndex then secondValue(index) else seconds[index])
 			local node, rowOwner = Block.mountRow(mountPoint, owner, render, value, position, itemKey, "keyed row", at)
 			if passes ~= pass then
 				Block.releaseNode(mountPoint, node)
@@ -130,6 +148,7 @@ local function keyedRows<V, K, S>(
 
 		local function raiseFailures(failures: { string }?)
 			if failures ~= nil then
+				hadFailure = true
 				if #failures == 1 then
 					error(failures[1], 0)
 				end
@@ -138,6 +157,7 @@ local function keyedRows<V, K, S>(
 					0
 				)
 			end
+			hadFailure = false
 		end
 
 		local function release(entry: Entry<V, K, S>)
@@ -147,11 +167,11 @@ local function keyedRows<V, K, S>(
 			entry.position = 0
 		end
 
-		local function trimHead(list: { V }, wanted: number, found: number): boolean
+		local function trimHead(list: { V }, wanted: number, found: number, wantedKeys: { K }): boolean
 			if count == 0 or wanted == 0 then
 				return false
 			end
-			local head = entries[keys[1]]
+			local head = entries[wantedKeys[1]]
 			if head == nil then
 				return false
 			end
@@ -162,7 +182,7 @@ local function keyedRows<V, K, S>(
 				return false
 			end
 			for index = 2, kept do
-				if order[first + index - 1].key ~= keys[index] then
+				if order[first + index - 1].key ~= wantedKeys[index] then
 					return false
 				end
 			end
@@ -186,7 +206,7 @@ local function keyedRows<V, K, S>(
 			local pass = passes
 			local failures: { string }? = nil
 			for index = kept + 1, wanted do
-				local itemKey = keys[index]
+				local itemKey = wantedKeys[index]
 				local ok, made = pcall(mountRow, index, itemKey, count + 1, list[index])
 				if passes ~= pass then
 					return true
@@ -214,20 +234,351 @@ local function keyedRows<V, K, S>(
 			local pass = passes
 			local list = source(use)
 			local wanted = #list
-			seconds = collect(list, wanted, keys, scratch)
-			for index = #keys, wanted + 1, -1 do
-				keys[index] = nil
+			local previousCount = count
+			if wanted == 0 then
+				if previousCount > 0 then
+					for at = base + 1, base + previousCount do
+						local existing = order[at]
+						Block.releaseNode(mountPoint, existing.node)
+						Owners.dispose(existing.owner)
+						order[at] = nil
+					end
+					table.clear(entries)
+					base, count = 0, 0
+				end
+				hadFailure = false
+				return
 			end
-			for index = #scratch, wanted + 1, -1 do
-				scratch[index] = nil
+			if not ordersChildren and not hadFailure and wanted == previousCount and tracksIndex then
+				local rows, offset, byKey = order, base, entries
+				local staleCount, diffCount = 0, 0
+				if keyOf ~= nil then
+					if offset == 0 then
+						for index = 1, wanted do
+							local entry = rows[index]
+							local item = list[index]
+							local itemKey = keyOf(item, index)
+							local existingKey = entry.key
+							if
+								existingKey == itemKey
+								and (type(existingKey) ~= "table" or rawequal(existingKey, itemKey))
+							then
+								if entry.item ~= item then
+									staleCount += 1
+									stale[staleCount] = index
+								end
+							else
+								diffCount += 1
+								diffIndices[diffCount] = index
+								diffKeys[diffCount] = itemKey
+							end
+						end
+					else
+						for index = 1, wanted do
+							local entry = rows[offset + index]
+							local item = list[index]
+							local itemKey = keyOf(item, index)
+							local existingKey = entry.key
+							if
+								existingKey == itemKey
+								and (type(existingKey) ~= "table" or rawequal(existingKey, itemKey))
+							then
+								if entry.item ~= item then
+									staleCount += 1
+									stale[staleCount] = index
+								end
+							else
+								diffCount += 1
+								diffIndices[diffCount] = index
+								diffKeys[diffCount] = itemKey
+							end
+						end
+					end
+				else
+					local _, returnedKeys = collect(list, wanted, keys, scratch)
+					local wantedKeys = returnedKeys or keys
+					for index = 1, wanted do
+						local entry = rows[offset + index]
+						local item = list[index]
+						local itemKey = wantedKeys[index]
+						local existingKey = entry.key
+						if
+							existingKey == itemKey
+							and (type(existingKey) ~= "table" or rawequal(existingKey, itemKey))
+						then
+							if entry.item ~= item then
+								staleCount += 1
+								stale[staleCount] = index
+							end
+						else
+							diffCount += 1
+							diffIndices[diffCount] = index
+							diffKeys[diffCount] = itemKey
+						end
+					end
+				end
+				if diffCount == 0 then
+					for at = 1, staleCount do
+						local index = stale[at]
+						local entry = rows[offset + index]
+						local item = list[index]
+						entry.item = item
+						entry.value:set(item)
+					end
+					return
+				end
+				if diffCount == 2 then
+					local i1, i2 = diffIndices[1], diffIndices[2]
+					local e1, e2 = rows[offset + i1], rows[offset + i2]
+					if rawequal(e1.key, diffKeys[2]) and rawequal(e2.key, diffKeys[1]) then
+						for at = 1, staleCount do
+							local index = stale[at]
+							local entry = rows[offset + index]
+							local item = list[index]
+							entry.item = item
+							entry.value:set(item)
+						end
+						rows[offset + i1] = e2
+						rows[offset + i2] = e1
+						e2.position = offset + i1
+						e1.position = offset + i2
+						local item1, item2 = list[i1], list[i2]
+						if e2.item ~= item1 then
+							e2.item = item1
+							e2.value:set(item1)
+						end
+						if e1.item ~= item2 then
+							e1.item = item2
+							e1.value:set(item2)
+						end
+						if tracks then
+							setSecond(e2, i1)
+							setSecond(e1, i2)
+						end
+						return
+					end
+				end
+				local mark = epoch + 1
+				epoch = mark + diffCount + 1
+				for d = 1, diffCount do
+					rows[offset + diffIndices[d]].mark = mark
+				end
+				local allMoved = true
+				for d = 1, diffCount do
+					local target = byKey[diffKeys[d]]
+					if target ~= nil and target.mark == mark then
+						target.mark = mark + 1
+						matched[d] = target
+					else
+						allMoved = false
+						break
+					end
+				end
+				if allMoved then
+					for at = 1, staleCount do
+						local index = stale[at]
+						local entry = rows[offset + index]
+						local item = list[index]
+						entry.item = item
+						entry.value:set(item)
+					end
+					for d = 1, diffCount do
+						local index = diffIndices[d]
+						local entry = assert(matched[d])
+						rows[offset + index] = entry
+						entry.position = offset + index
+						local item = list[index]
+						if entry.item ~= item then
+							entry.item = item
+							entry.value:set(item)
+						end
+						if tracks then
+							setSecond(entry, index)
+						end
+					end
+					return
+				end
+			elseif not ordersChildren and not hadFailure and wanted == previousCount - 1 and tracksIndex then
+				local rows, offset = order, base
+				local staleCount = 0
+				local removedIndex = previousCount
+				local singleRemoval = true
+				if keyOf ~= nil then
+					local index = 1
+					while index <= wanted do
+						local entry = rows[offset + index]
+						local item = list[index]
+						local itemKey = keyOf(item, index)
+						local existingKey = entry.key
+						if
+							existingKey == itemKey
+							and (type(existingKey) ~= "table" or rawequal(existingKey, itemKey))
+						then
+							if entry.item ~= item then
+								staleCount += 1
+								stale[staleCount] = index
+							end
+							index += 1
+						else
+							removedIndex = index
+							local shifted = rows[offset + index + 1]
+							local shiftedKey = shifted.key
+							if
+								shiftedKey == itemKey
+								and (type(shiftedKey) ~= "table" or rawequal(shiftedKey, itemKey))
+							then
+								index += 1
+								while index <= wanted do
+									local nextEntry = rows[offset + index + 1]
+									local nextItem = list[index]
+									local nextKey = keyOf(nextItem, index)
+									local nextExisting = nextEntry.key
+									if
+										nextExisting == nextKey
+										and (type(nextExisting) ~= "table" or rawequal(nextExisting, nextKey))
+									then
+										index += 1
+									else
+										singleRemoval = false
+										break
+									end
+								end
+							else
+								singleRemoval = false
+							end
+							break
+						end
+					end
+				else
+					local _, returnedKeys = collect(list, wanted, keys, scratch)
+					local wantedKeys = returnedKeys or keys
+					local index = 1
+					while index <= wanted do
+						local entry = rows[offset + index]
+						local item = list[index]
+						local itemKey = wantedKeys[index]
+						local existingKey = entry.key
+						if
+							existingKey == itemKey
+							and (type(existingKey) ~= "table" or rawequal(existingKey, itemKey))
+						then
+							if entry.item ~= item then
+								staleCount += 1
+								stale[staleCount] = index
+							end
+							index += 1
+						else
+							removedIndex = index
+							local shifted = rows[offset + index + 1]
+							local shiftedKey = shifted.key
+							if
+								shiftedKey == itemKey
+								and (type(shiftedKey) ~= "table" or rawequal(shiftedKey, itemKey))
+							then
+								index += 1
+								while index <= wanted do
+									local nextEntry = rows[offset + index + 1]
+									local nextKey = wantedKeys[index]
+									local nextExisting = nextEntry.key
+									if
+										nextExisting == nextKey
+										and (type(nextExisting) ~= "table" or rawequal(nextExisting, nextKey))
+									then
+										index += 1
+									else
+										singleRemoval = false
+										break
+									end
+								end
+							else
+								singleRemoval = false
+							end
+							break
+						end
+					end
+				end
+				if singleRemoval then
+					for at = 1, staleCount do
+						local index = stale[at]
+						local entry = rows[offset + index]
+						local item = list[index]
+						entry.item = item
+						entry.value:set(item)
+					end
+					release(rows[offset + removedIndex])
+					if removedIndex <= wanted then
+						table.move(rows, offset + removedIndex + 1, offset + previousCount, offset + removedIndex)
+						for index = removedIndex, wanted do
+							local entry = rows[offset + index]
+							entry.position = offset + index
+							local item = list[index]
+							if entry.item ~= item then
+								entry.item = item
+								entry.value:set(item)
+							end
+							if tracks then
+								setSecond(entry, index)
+							end
+						end
+					end
+					rows[offset + previousCount] = nil
+					count = wanted
+					return
+				end
+			end
+
+			local returnedSeconds, returnedKeys = collect(list, wanted, keys, scratch)
+			seconds = returnedSeconds
+			local wantedKeys: { K } = if returnedKeys ~= nil then returnedKeys else keys
+			if wantedKeys == keys then
+				for index = #keys, wanted + 1, -1 do
+					keys[index] = nil
+				end
+			end
+			if not tracksIndex then
+				for index = #scratch, wanted + 1, -1 do
+					scratch[index] = nil
+				end
+			end
+
+			if previousCount == 0 and not ordersChildren then
+				local seen: { [K]: number } = {}
+				for index = 1, wanted do
+					local itemKey = wantedKeys[index]
+					local earlier = seen[itemKey]
+					if earlier ~= nil then
+						duplicate(index, earlier)
+					end
+					seen[itemKey] = index
+				end
+				local failures: { string }? = nil
+				local live = 0
+				for index = 1, wanted do
+					local ok, made = pcall(mountRow, index, wantedKeys[index], live + 1, list[index])
+					if passes ~= pass then
+						return
+					end
+					if not ok then
+						local collected: { string } = failures or {}
+						failures = collected
+						table.insert(collected, tostring(made))
+						continue
+					end
+					live += 1
+					local mounted = assert(made)
+					order[live] = mounted
+					mounted.position = live
+				end
+				count = live
+				raiseFailures(failures)
+				return
 			end
 
 			local mark = epoch + 1
 			epoch = mark + wanted
 			table.clear(matched)
 			local changed = 0
-			local previousCount = count
-			local rows, wantedKeys, wantedSeconds, offset = order, keys, seconds, base
+			local rows, wantedSeconds, offset = order, seconds, base
 			local prefix, staleCount = 0, 0
 			local shared = math.min(previousCount, wanted)
 			while prefix < shared do
@@ -237,10 +588,17 @@ local function keyedRows<V, K, S>(
 				end
 				prefix += 1
 				entry.mark = mark + prefix
-				local cached = if tracks then entry.second.cache else nil
 				if
 					entry.item ~= list[prefix]
-					or (tracks and (cached == nil or cached.value ~= wantedSeconds[prefix]))
+					or (
+						tracks
+						and (not tracksIndex or hadFailure)
+						and (
+							entry.second.cache == nil
+							or entry.second.cache.value
+								~= (if tracksIndex then secondValue(prefix) else wantedSeconds[prefix])
+						)
+					)
 				then
 					staleCount += 1
 					stale[staleCount] = prefix
@@ -273,7 +631,15 @@ local function keyedRows<V, K, S>(
 						picked[index] = same
 					elseif
 						same.item ~= item
-						or (tracks and (same.second.cache == nil or same.second.cache.value ~= wantedSeconds[index]))
+						or (
+							tracks
+							and (not tracksIndex or hadFailure)
+							and (
+								same.second.cache == nil
+								or same.second.cache.value
+									~= (if tracksIndex then secondValue(index) else wantedSeconds[index])
+							)
+						)
 					then
 						changed += 1
 						picked[changed] = same
@@ -298,7 +664,15 @@ local function keyedRows<V, K, S>(
 					elseif
 						at ~= index
 						or entry.item ~= item
-						or (tracks and (entry.second.cache == nil or entry.second.cache.value ~= wantedSeconds[index]))
+						or (
+							tracks
+							and (not tracksIndex or hadFailure)
+							and (
+								entry.second.cache == nil
+								or entry.second.cache.value
+									~= (if tracksIndex then secondValue(index) else wantedSeconds[index])
+							)
+						)
 					then
 						changed += 1
 						picked[changed] = entry
@@ -351,9 +725,10 @@ local function keyedRows<V, K, S>(
 					order[base + index] = entry
 					entry.position = base + index
 				end
+				hadFailure = false
 				return
 			end
-			if trimHead(list, wanted, found) then
+			if trimHead(list, wanted, found, wantedKeys) then
 				return
 			end
 			normalize()
@@ -405,9 +780,10 @@ local function keyedRows<V, K, S>(
 					table.move(order, oldEnd + 1, previousCount, newEnd + 1)
 				end
 				for index = prefix + 1, newEnd do
-					local entry = entries[keys[index]]
+					local itemKey = wantedKeys[index]
+					local entry = entries[itemKey]
 					if entry == nil then
-						local ok, made = pcall(mountRow, index, keys[index], live + 1, list[index])
+						local ok, made = pcall(mountRow, index, itemKey, live + 1, list[index])
 						if passes ~= pass then
 							return
 						end
@@ -530,7 +906,7 @@ local function keyedRows<V, K, S>(
 					live += 1
 
 					if entry == nil then
-						local ok, made = pcall(mountRow, index, keys[index], live, list[index])
+						local ok, made = pcall(mountRow, index, wantedKeys[index], live, list[index])
 						if passes ~= pass then
 							return
 						end
@@ -566,7 +942,7 @@ local function keyedRows<V, K, S>(
 					local anchorLive = if anchor ~= nil then anchor.position else #order + 1
 
 					if entry == nil then
-						local ok, made = pcall(mountRow, index, keys[index], anchorLive, list[index])
+						local ok, made = pcall(mountRow, index, wantedKeys[index], anchorLive, list[index])
 						if passes ~= pass then
 							return
 						end

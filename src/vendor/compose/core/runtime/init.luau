@@ -1,7 +1,6 @@
 --!strict
 --!native
 
-local Codec = require "./animation/codec"
 local Active = require "./ownership/active"
 local Children = require "@self/children"
 local Block = Children.block
@@ -41,9 +40,9 @@ local tracked = Nodes.tracked
 
 export type Child = Host.Child
 
-export type Directive = Children.Directive
-export type MountPoint = Children.MountPoint
-export type Props = Props.Props
+export type Directive = Host.Directive
+export type MountPoint = Host.MountPoint
+export type Props = { [unknown]: unknown }
 export type SpringOptions = CoreTypes.SpringOptions
 export type TimelineOptions = CoreTypes.TimelineOptions
 export type Timeline = CoreTypes.Timeline
@@ -87,7 +86,7 @@ export type Runtime = {
 	adopt: <T>(node: T & Node) -> T,
 	borrow: (node: Node) -> Node,
 
-	motion: <T>(codec: Codec.Codec<T>) -> CoreTypes.Motion<T>,
+	motion: <T>(codec: CoreTypes.Codec<T>) -> CoreTypes.Motion<T>,
 	spring: (source: Types.Body<number>, options: SpringOptions?) -> Types.ReadOnlyValue<number>,
 
 	tween: (source: Types.Body<number>, options: TweenOptions?) -> Types.ReadOnlyValue<number>,
@@ -216,7 +215,9 @@ local function createRuntime(host: Host.Host): Runtime
 					applying.key = nil
 				end
 			end
-			Props.apply(supplied, node, props, owner, true)
+			if next(props) ~= nil then
+				Props.apply(supplied, node, props, owner, true)
+			end
 
 			local childCount = #entries
 			if childCount == 0 then
@@ -229,18 +230,19 @@ local function createRuntime(host: Host.Host): Runtime
 			local staticChildren: { Node }? = nil
 			local surveyed = false
 			local foreign: { [unknown]: true }? = nil
+			local ownerToken = owner.nodeToken
 			for index = 1, childCount do
 				local child = entries[index]
 				if type(child) == "table" or type(child) == "userdata" then
-					local mine = Nodes.membership(child, owner)
-					if mine == nil then
+					local ownedDestructible = Nodes.isOwnedDestructible(child, ownerToken)
+					if ownedDestructible == nil then
 						if not surveyed then
 							surveyed = true
 							foreign = Nodes.foreignLeaves(entries, index, owner)
 						end
-						mine = foreign == nil or foreign[child] == nil
+						ownedDestructible = foreign == nil or foreign[child] == nil
 					end
-					if not mine or not Nodes.isDestructible(child) then
+					if not ownedDestructible then
 						local attached = staticChildren
 						if attached == nil then
 							local children: { Node } = {}
@@ -468,14 +470,42 @@ local function createRuntime(host: Host.Host): Runtime
 	local function mount(component: Component, target: Node): (Dispose, Node)
 		local parent = Active.current()
 		if
-			parent ~= nil
-			and not runtimeDisposed
+			not runtimeDisposed
 			and not inspecting.active
+			and type(component) == "function"
 			and (type(target) == "table" or type(target) == "userdata")
 		then
 			claimTarget(target)
-			local owner, node = Block.mountSingle(host, target, parent, component)
-			return Owner.disposer(owner), node
+			local owner = if parent ~= nil then Owner.createChild(parent) else Owner.createOwner(reactor)
+			local running = Active.push(owner)
+			local body: () -> ...unknown = component
+			local ok, node, extra = pcall(body)
+			Active.pop(owner, running)
+			if ok and extra == nil and (type(node) == "table" or type(node) == "userdata") then
+				local inserted, failure = pcall(render.insertChild, target, node, 1)
+				if not inserted then
+					Owner.dispose(owner)
+					error(failure, 0)
+				end
+				Owner.adopt(owner, function()
+					render.removeChild(target, node)
+				end)
+				if parent ~= nil then
+					return Owner.disposer(owner), node
+				end
+				local detach = Owner.holdRoot(Owner.disposer(owner))
+				return orderAgainstTarget(target, detach), node
+			end
+			if not ok then
+				Owner.dispose(owner)
+				error(node, 0)
+			end
+			local finished = Block.finishSingle(host, target, owner, component, ok, node, extra)
+			if parent ~= nil then
+				return Owner.disposer(owner), finished
+			end
+			local detach = Owner.holdRoot(Owner.disposer(owner))
+			return orderAgainstTarget(target, detach), finished
 		end
 		local label = Block.nameOf(component)
 		local dispose, nodes = mountInto(function(): { Node }
@@ -532,7 +562,7 @@ local function createRuntime(host: Host.Host): Runtime
 	end
 
 	local motion: CoreTypes.Motion<number>? = nil
-	local function typedMotion<T>(codec: Codec.Codec<T>): CoreTypes.Motion<T>
+	local function typedMotion<T>(codec: CoreTypes.Codec<T>): CoreTypes.Motion<T>
 		local loaded = motionModule or require "./animation/motion"
 		motionModule = loaded
 		return loaded.createMotion(host, requireOwner, codec)

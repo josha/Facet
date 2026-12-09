@@ -1751,6 +1751,9 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		end
 	end
 
+	local DIVIDER_KEYS = table.freeze({ "axis", "thickness", "appearance" })
+	local SPACER_KEYS = table.freeze({ "minLength" })
+
 	UI.Divider = ctx.construct("Divider", function(spec: LayoutProps.DividerProps): Frame
 		local thickness = spec.thickness
 		assert(
@@ -1768,7 +1771,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			Name = "Divider",
 			BorderSizePixel = 0,
 		}
-		local node = ctx.styled(Host.Frame(ctx.props(spec, { "axis", "thickness", "appearance" }, native)), "divider")
+		local node = ctx.styled(Host.Frame(ctx.props(spec, DIVIDER_KEYS, native)), "divider")
 		local along = stackAxis(node, spec.axis)
 		if spec.Size == nil then
 			runtime.decorate(node, {
@@ -1799,7 +1802,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			BorderSizePixel = 0,
 			Host.UIFlexItem { FlexMode = E.UIFlexMode.Fill },
 		}
-		local node = kit.plain(Host.Frame(ctx.props(spec, { "minLength" }, native)), spec)
+		local node = kit.plain(Host.Frame(ctx.props(spec, SPACER_KEYS, native)), spec)
 		local along = stackAxis(node, nil)
 		if spec.Size == nil then
 			runtime.decorate(node, {

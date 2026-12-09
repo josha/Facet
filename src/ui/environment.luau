@@ -921,6 +921,28 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			end
 		end
 	end
+	local HIDDEN_POINT: Env.WorldAnchorPoint = { visible = false }
+	local OCCLUDED_POINT: Env.WorldAnchorPoint = { visible = false, occluded = true }
+	local anchorPollers: { [() -> ()]: true } = {}
+	local anchorHook: RBXScriptConnection? = nil
+	local function stopAnchorHook()
+		if anchorHook ~= nil and next(anchorPollers) == nil then
+			anchorHook:Disconnect()
+			anchorHook = nil
+		end
+	end
+	local function addAnchorPoller(frames: RunService, poller: () -> ())
+		anchorPollers[poller] = true
+		if anchorHook == nil then
+			anchorHook = frames.Heartbeat:Connect(function()
+				ctx.runtime:batch(function()
+					for step in anchorPollers do
+						step()
+					end
+				end)
+			end)
+		end
+	end
 	UI.worldAnchor = function(options: Env.WorldAnchorOptions): Env.WorldAnchor
 		assert(type(options) == "table", "Facet UI.worldAnchor expects an options table")
 		local fields: unknown = options
@@ -946,97 +968,168 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			"Facet UI.worldAnchor: occlusion must be a boolean"
 		)
 		local world = scene()
+		local targetOption = options.target
+		local cameraOption = options.camera
+		local dynamicTarget = Compose.isValue(targetOption) or type(targetOption) == "function"
+		local dynamicCamera = Compose.isValue(cameraOption) or type(cameraOption) == "function"
+		local staticTarget: (BasePart | Model | Player)? = if dynamicTarget
+			then nil
+			else ctx.read<<BasePart | Model | Player?>>(targetOption)
+		local staticCamera: Camera? = if dynamicCamera then nil else ctx.read<<Camera?>>(cameraOption)
+		local retainOffscreen = options.offscreen == "retain"
+		local checkOcclusion = options.occlusion == true
+		local cachedFound: (BasePart | Model | Player)? = nil
+		local cachedPart: BasePart? = nil
+		local cachedModel: Model? = nil
+		local cachedPlayer: Player? = nil
+		local cornerX: { number }? = nil
+		local cornerY: { number }? = nil
 		local function sample(): Env.WorldAnchorPoint
 			local place = world
-			local found = ctx.read<<BasePart | Model | Player?>>(options.target)
-			local chosen = ctx.read<<Camera?>>(options.camera)
+			local found: (BasePart | Model | Player)? = if dynamicTarget
+				then ctx.read<<BasePart | Model | Player?>>(targetOption)
+				else staticTarget
+			local chosen: Camera? = if dynamicCamera then ctx.read<<Camera?>>(cameraOption) else staticCamera
 			local camera = chosen or (if place then place.CurrentCamera else nil)
 			if found == nil or camera == nil or place == nil then
-				return { visible = false }
+				return HIDDEN_POINT
 			end
-			assert(
-				found:IsA("BasePart") or found:IsA("Model") or found:IsA("Player"),
-				"Facet UI.worldAnchor: target must be a BasePart, Model or Player"
-			)
-			local target: Instance? = if found:IsA("Player") then found.Character else found
-			if target == nil or not target:IsDescendantOf(place) then
-				return { visible = false }
-			end
-			local frame: CFrame, size: Vector3
-			if target:IsA("Model") then
-				if not target:FindFirstChildWhichIsA("BasePart", true) then
-					return { visible = false }
+			if found ~= cachedFound then
+				cachedFound = found
+				cachedPart, cachedModel, cachedPlayer = nil, nil, nil
+				if found:IsA("BasePart") then
+					cachedPart = found
+				elseif found:IsA("Model") then
+					cachedModel = found
+				elseif found:IsA("Player") then
+					cachedPlayer = found
+				else
+					error("Facet UI.worldAnchor: target must be a BasePart, Model or Player", 0)
 				end
-				frame, size = target:GetBoundingBox()
-			else
-				assert(target:IsA("BasePart"))
-				frame, size = target.CFrame, target.Size
 			end
-			if options.occlusion then
+			local target: Instance?
+			local frame: CFrame, size: Vector3
+			if cachedPart ~= nil then
+				if not cachedPart:IsDescendantOf(place) then
+					return HIDDEN_POINT
+				end
+				target = cachedPart
+				frame, size = cachedPart.CFrame, cachedPart.Size
+			elseif cachedModel ~= nil then
+				if
+					not cachedModel:IsDescendantOf(place) or not cachedModel:FindFirstChildWhichIsA("BasePart", true)
+				then
+					return HIDDEN_POINT
+				end
+				target = cachedModel
+				frame, size = cachedModel:GetBoundingBox()
+			elseif cachedPlayer ~= nil then
+				local character = cachedPlayer.Character
+				if character == nil or not character:IsDescendantOf(place) then
+					return HIDDEN_POINT
+				end
+				target = character
+				if character:IsA("Model") then
+					if not character:FindFirstChildWhichIsA("BasePart", true) then
+						return HIDDEN_POINT
+					end
+					frame, size = character:GetBoundingBox()
+				elseif character:IsA("BasePart") then
+					frame, size = character.CFrame, character.Size
+				else
+					return HIDDEN_POINT
+				end
+			else
+				return HIDDEN_POINT
+			end
+			if checkOcclusion and target ~= nil then
 				local origin = camera.CFrame.Position
 				local hit = place:Raycast(origin, frame.Position - origin)
-				if hit and hit.Instance ~= target and not hit.Instance:IsDescendantOf(target) then
-					return { visible = false, occluded = true }
+				if hit then
+					local hitInstance: Instance = hit.Instance
+					local targetInstance: Instance = target
+					if hitInstance ~= targetInstance and not hitInstance:IsDescendantOf(targetInstance) then
+						return OCCLUDED_POINT
+					end
 				end
 			end
 			local near = math.abs(camera.NearPlaneZ)
 			local view = camera.ViewportSize
-			if options.offscreen == "retain" then
+			if retainOffscreen then
 				local point = camera:WorldToViewportPoint(frame.Position)
 				if not finite(point.X) or not finite(point.Y) or not finite(point.Z) then
-					return { visible = false }
+					return HIDDEN_POINT
 				end
 				local x, y = point.X, point.Y
 				local onscreen = point.Z > near and x >= 0 and y >= 0 and x <= view.X and y <= view.Y
 				if point.Z <= 0 then
-					local dx, dy = view.X / 2 - x, view.Y / 2 - y
+					local dx, dy = view.X * 0.5 - x, view.Y * 0.5 - y
 					local length = math.sqrt(dx * dx + dy * dy)
 					if length < 0.001 then
 						dx, dy, length = 0, 1, 1
 					end
 					local reach = math.max(view.X, view.Y) * 2
-					x, y = view.X / 2 + dx / length * reach, view.Y / 2 + dy / length * reach
+					x, y = view.X * 0.5 + dx / length * reach, view.Y * 0.5 + dy / length * reach
 				end
 				return { x = x, y = y, visible = true, onscreen = onscreen, clearance = 0 }
 			end
-			local points: { Vector3 } = {}
+			local xs: { number } = cornerX or table.create(8, 0)
+			local ys: { number } = cornerY or table.create(8, 0)
+			cornerX, cornerY = xs, ys
+			local pos = frame.Position
+			local rx = frame.RightVector * (size.X * 0.5)
+			local uy = frame.UpVector * (size.Y * 0.5)
+			local lz = frame.LookVector * (size.Z * 0.5)
 			local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
-			for _, sx in { -1, 1 } do
-				for _, sy in { -1, 1 } do
-					for _, sz in { -1, 1 } do
-						local corner = frame.Position
-							+ frame.RightVector * (size.X * sx / 2)
-							+ frame.UpVector * (size.Y * sy / 2)
-							+ frame.LookVector * (size.Z * sz / 2)
-						local p = camera:WorldToViewportPoint(corner)
+			local count = 0
+			for sx = -1, 1, 2 do
+				local cx = pos + rx * sx
+				for sy = -1, 1, 2 do
+					local cxy = cx + uy * sy
+					for sz = -1, 1, 2 do
+						local p = camera:WorldToViewportPoint(cxy + lz * sz)
 						if not finite(p.X) or not finite(p.Y) or not finite(p.Z) or p.Z <= near then
-							return { visible = false }
+							return HIDDEN_POINT
 						end
-						minX = math.min(minX, p.X)
-						minY = math.min(minY, p.Y)
-						maxX = math.max(maxX, p.X)
-						maxY = math.max(maxY, p.Y)
-						table.insert(points, p)
+						if p.X < minX then
+							minX = p.X
+						end
+						if p.Y < minY then
+							minY = p.Y
+						end
+						if p.X > maxX then
+							maxX = p.X
+						end
+						if p.Y > maxY then
+							maxY = p.Y
+						end
+						count += 1
+						xs[count] = p.X
+						ys[count] = p.Y
 					end
 				end
 			end
-			local x, y = (minX + maxX) / 2, (minY + maxY) / 2
+			local x, y = (minX + maxX) * 0.5, (minY + maxY) * 0.5
 			if x < 0 or y < 0 or x > view.X or y > view.Y then
-				return { visible = false }
+				return HIDDEN_POINT
 			end
-			local radius = 0
-			for _, p in points do
-				radius = math.max(radius, math.sqrt((p.X - x) ^ 2 + (p.Y - y) ^ 2))
+			local maxDistSq = 0
+			for i = 1, 8 do
+				local dx, dy = xs[i] - x, ys[i] - y
+				local distSq = dx * dx + dy * dy
+				if distSq > maxDistSq then
+					maxDistSq = distSq
+				end
 			end
-			return { x = x, y = y, clearance = radius * (1 + padding), visible = true }
+			return { x = x, y = y, clearance = math.sqrt(maxDistSq) * (1 + padding), visible = true }
 		end
 		local anchor = Compose.cell(sample())
 		local frames = config.services.RunService
-		local hook: RBXScriptConnection? = nil
+		local poller: (() -> ())? = nil
 		if frames then
-			hook = frames.Heartbeat:Connect(function()
+			local function step()
 				local ok, fresh = pcall(sample)
-				local nextValue: Env.WorldAnchorPoint = if ok then fresh else { visible = false }
+				local nextValue: Env.WorldAnchorPoint = if ok then fresh else HIDDEN_POINT
 				local old = anchor:peek()
 				if
 					old.visible ~= nextValue.visible
@@ -1048,7 +1141,9 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				then
 					anchor:set(nextValue)
 				end
-			end)
+			end
+			poller = step
+			addAnchorPoller(frames, step)
 		end
 		local disposed = false
 		local function dispose()
@@ -1056,11 +1151,12 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				return
 			end
 			disposed = true
-			if hook then
-				hook:Disconnect()
-				hook = nil
+			if poller ~= nil then
+				anchorPollers[poller] = nil
+				poller = nil
+				stopAnchorHook()
 			end
-			anchor:set({ visible = false })
+			anchor:set(HIDDEN_POINT)
 		end
 		if Compose.currentOwner() then
 			Compose.cleanup(dispose)

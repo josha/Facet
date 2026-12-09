@@ -253,7 +253,7 @@ EQUAL.dispose = CELL.dispose
 
 local LAZY = {}
 LAZY.__index = LAZY
-LAZY.version = 0
+LAZY.version = -1
 LAZY.update = CELL.update
 LAZY.dispose = CELL.dispose
 

@@ -12,33 +12,776 @@ local support = require("./theme_support")
 local NATIVE_KEYS = table.freeze({ "ref" })
 local STYLED: ComposeTypes.ObserveOptions = { styled = true }
 
-type Geometry = { apply: () -> (), frame: number }
 type Glyph = { read text: string?, read codepoint: number?, read font: (Font | Theme.FontSpec)? }
 type Drawn = string | Glyph
+type Parts = { free: boolean?, height: ComposeTypes.ReadOnlyValue<number>? }
 
-local geometryQueue: { [() -> ()]: Geometry } = {}
+type MeasuredLayout = {
+	ctx: Shared.Context,
+	label: TextLabel | TextButton,
+	stable: boolean?,
+	warm: boolean?,
+	snapMode: Enum.AutomaticSize,
+	snapSize: UDim2,
+	wrapped: boolean?,
+	styling: textMeasure.Style?,
+	previousFace: Font?,
+	previousSize: number?,
+	pending: RBXScriptConnection?,
+	floor: UISizeConstraint?,
+	alive: boolean,
+	refreshing: boolean?,
+	textChanged: boolean?,
+	framed: boolean?,
+	revision: ComposeTypes.Value<number>?,
+	revisionNumber: number?,
+	box: Vector2,
+	lastBounds: Vector2,
+	bounds: ComposeTypes.Value<Vector2>?,
+	sizeMoved: boolean?,
+	boundsMoved: boolean?,
+	sampledBounds: Vector2?,
+	currentText: string,
+	priorText: string?,
+	cachedPadding: UIPadding?,
+	staleAttempt: string?,
+	floorApply: ((ComposeTypes.Use?) -> ())?,
+	overridden: boolean?,
+	hasFloorHost: boolean?,
+	kind: string?,
+	scope: { dispose: () -> () }?,
+	inner: { dispose: () -> () }?,
+	parts: ComposeTypes.Value<Parts>?,
+	unit: (() -> ComposeTypes.ReadOnlyValue<number>)?,
+	floorOwner: ComposeTypes.Owner?,
+}
+
+local geometryQueue: { [MeasuredLayout]: number } = {}
 local geometryStop: (() -> ())? = nil
 local geometryFrame = 0
 
-local function flushGeometry()
-	geometryFrame += 1
-	local settled: { [() -> ()]: Geometry } = {}
-	for sample, entry in geometryQueue do
-		if entry.frame < geometryFrame - 1 then
-			settled[sample] = entry
+local refloor: (MeasuredLayout) -> ()
+local checkStale: (MeasuredLayout) -> ()
+
+local function isWrapped(self: MeasuredLayout): boolean
+	if self.wrapped == nil then
+		self.wrapped = self.label:GetStyled("TextWrapped") == true
+	end
+	return self.wrapped == true
+end
+
+local function textStyle(self: MeasuredLayout): textMeasure.Style
+	local style = self.styling
+	if style then
+		return style
+	end
+	local label = self.label
+	local face = assert(self.previousFace)
+	local size = assert(self.previousSize)
+	local wrapped = isWrapped(self)
+	local truncate: Enum.TextTruncate = label:GetStyled("TextTruncate")
+	local lineHeight: number = label:GetStyled("LineHeight")
+	local rich = label.RichText
+	local measured: textMeasure.Style = {
+		face = face,
+		size = size,
+		rich = rich,
+		wrapped = wrapped,
+		truncate = truncate,
+		lineHeight = lineHeight,
+		key = `{face.Family}|{face.Weight.Name}|{face.Style.Name}|{size}|{rich}|{self.snapMode.Name}|{wrapped}|{truncate}|{lineHeight}`,
+	}
+	self.styling = measured
+	return measured
+end
+
+local function measuredFloor(self: MeasuredLayout): boolean
+	return self.ctx.config.services.TextService ~= nil and self.floor ~= nil
+end
+
+local function reflow(self: MeasuredLayout, metrics: boolean?)
+	local automatic = self.snapMode
+	local E = self.ctx.types.Enum
+	if automatic ~= E.AutomaticSize.None then
+		local label = self.label
+		self.refreshing = true
+		local style = textStyle(self)
+		local face, points = style.face, style.size
+		local resetFace, resetSize =
+			metrics == true and label.FontFace ~= face, metrics == true and label.TextSize ~= points
+		if resetFace then
+			label.FontFace = face
+		end
+		if resetSize then
+			label.TextSize = points
+		end
+		label.AutomaticSize = E.AutomaticSize.None
+		label.AutomaticSize = automatic
+		if resetFace then
+			label:ResetPropertyToDefault("FontFace")
+		end
+		if resetSize then
+			label:ResetPropertyToDefault("TextSize")
+		end
+		self.refreshing = false
+	end
+end
+
+local function deferReflow(self: MeasuredLayout)
+	local frames = self.ctx.config.services.RunService
+	if
+		self.pending == nil
+		and frames
+		and self.alive
+		and not self.refreshing
+		and self.snapMode ~= self.ctx.types.Enum.AutomaticSize.None
+	then
+		local function nextFrame()
+			local connection = self.pending
+			if connection then
+				connection:Disconnect()
+				self.pending = nil
+			end
+			reflow(self, true)
+		end
+		self.pending = if frames.PreRender
+			then frames.PreRender:Connect(nextFrame)
+			else frames.Heartbeat:Connect(nextFrame)
+	end
+end
+
+local function refreshMetrics(self: MeasuredLayout, knownFace: Font?, knownPoints: number?)
+	local label = self.label
+	local face: Font = knownFace or label:GetStyled("FontFace")
+	local points: number = knownPoints or label:GetStyled("TextSize")
+	local changed = self.previousFace ~= nil or self.previousSize ~= nil
+	local moved = face ~= self.previousFace or points ~= self.previousSize
+	self.previousFace, self.previousSize = face, points
+	if self.alive and not self.textChanged and (face ~= label.FontFace or points ~= label.TextSize) then
+		self.textChanged = true
+		if self.hasFloorHost then
+			refloor(self)
 		end
 	end
-	for sample in settled do
-		geometryQueue[sample] = nil
-		sample()
+	if self.alive and changed and moved then
+		reflow(self)
+		deferReflow(self)
+	end
+end
+
+local function ensureRevision(self: MeasuredLayout): ComposeTypes.Value<number>
+	local cell = self.revision
+	if cell ~= nil then
+		return cell
+	end
+	local created = self.ctx.Compose.cell(self.revisionNumber or 0)
+	self.revision = created
+	return created
+end
+
+local function ensureBounds(self: MeasuredLayout): ComposeTypes.Value<Vector2>
+	local cell = self.bounds
+	if cell ~= nil then
+		return cell
+	end
+	local created = self.ctx.Compose.cell(self.lastBounds)
+	self.bounds = created
+	return created
+end
+
+local function sampleGeometry(self: MeasuredLayout)
+	if self.alive then
+		local label = self.label
+		if self.sizeMoved then
+			self.box = label.AbsoluteSize
+		end
+		if self.boundsMoved then
+			self.sampledBounds = label.TextBounds
+		end
+		self.sizeMoved, self.boundsMoved = false, false
+	end
+end
+
+local function applyGeometry(self: MeasuredLayout)
+	if self.alive then
+		local glyph = self.sampledBounds
+		self.sampledBounds = nil
+		if glyph then
+			self.lastBounds = glyph
+			local boundsCell = self.bounds
+			if boundsCell ~= nil then
+				boundsCell:set(glyph)
+			end
+		end
+		if self.warm and not self.textChanged then
+			self.textChanged = true
+			if self.hasFloorHost then
+				refloor(self)
+			end
+		end
+		checkStale(self)
+	end
+end
+
+local function flushGeometry()
+	geometryFrame += 1
+	local settled: { MeasuredLayout } = {}
+	for entry, frame in geometryQueue do
+		if frame < geometryFrame - 1 then
+			table.insert(settled, entry)
+		end
 	end
 	for _, entry in settled do
-		entry.apply()
+		geometryQueue[entry] = nil
+		sampleGeometry(entry)
+	end
+	for _, entry in settled do
+		applyGeometry(entry)
 	end
 	if next(geometryQueue) == nil and geometryStop then
 		local stop = geometryStop
 		geometryStop = nil
 		stop()
+	end
+end
+
+local function geometryChanged(self: MeasuredLayout, property: string)
+	local frames = self.ctx.runtime.host.frames
+	if not self.framed or frames == nil then
+		if property == "AbsoluteSize" then
+			self.box = self.label.AbsoluteSize
+		else
+			local glyph = self.label.TextBounds
+			self.lastBounds = glyph
+			local boundsCell = self.bounds
+			if boundsCell ~= nil then
+				boundsCell:set(glyph)
+			end
+		end
+		if self.warm and not self.textChanged then
+			self.textChanged = true
+			if self.hasFloorHost then
+				refloor(self)
+			end
+		end
+		checkStale(self)
+		return
+	end
+	if property == "AbsoluteSize" then
+		self.sizeMoved = true
+	else
+		self.boundsMoved = true
+	end
+	geometryQueue[self] = geometryFrame
+	if geometryStop == nil then
+		geometryStop = frames.onFrame(flushGeometry)
+	end
+end
+
+local function invalidate(self: MeasuredLayout, metrics: boolean?, knownFace: Font?, knownPoints: number?)
+	if not self.refreshing then
+		self.styling, self.wrapped = nil, nil
+		if metrics == true then
+			refreshMetrics(self, knownFace, knownPoints)
+		end
+		local nextRevision = (self.revisionNumber or 0) + 1
+		self.revisionNumber = nextRevision
+		local revision = self.revision
+		if revision ~= nil then
+			revision:set(nextRevision)
+		end
+		if self.hasFloorHost then
+			refloor(self)
+		end
+		local applyFloor = self.floorApply
+		if applyFloor ~= nil then
+			applyFloor()
+		end
+		checkStale(self)
+	end
+end
+
+local function styleChanged(self: MeasuredLayout)
+	if self.refreshing then
+		return
+	end
+	local label = self.label
+	local face: Font = label:GetStyled("FontFace")
+	local points: number = label:GetStyled("TextSize")
+	local prior = self.styling
+	if
+		prior ~= nil
+		and face == self.previousFace
+		and points == self.previousSize
+		and self.wrapped == nil
+		and label:GetStyled("TextWrapped") == prior.wrapped
+		and label:GetStyled("TextTruncate") == prior.truncate
+		and label:GetStyled("LineHeight") == prior.lineHeight
+		and label:GetStyled("RichText") == prior.rich
+	then
+		return
+	end
+	invalidate(self, true, face, points)
+end
+
+local function handleChanged(self: MeasuredLayout, property: string)
+	if property == "Text" then
+		local label = self.label
+		self.priorText, self.currentText = self.currentText, label.Text
+		if not self.textChanged then
+			self.textChanged = true
+			if self.hasFloorHost then
+				refloor(self)
+			end
+		end
+		local applyFloor = self.floorApply
+		if applyFloor ~= nil then
+			applyFloor()
+		end
+		if not measuredFloor(self) and self.previousSize ~= nil and label.TextSize ~= self.previousSize then
+			deferReflow(self)
+		end
+	elseif property == "AbsoluteSize" or property == "TextBounds" then
+		geometryChanged(self, property)
+	elseif property == "FontFace" or property == "TextSize" then
+		styleChanged(self)
+	elseif property == "AutomaticSize" then
+		if not self.refreshing then
+			self.snapMode = self.label.AutomaticSize
+			invalidate(self)
+		end
+	elseif property == "Size" then
+		self.snapSize = self.label.Size
+		invalidate(self)
+	elseif
+		property == "TextWrapped"
+		or property == "TextTruncate"
+		or property == "LineHeight"
+		or property == "RichText"
+	then
+		invalidate(self)
+	end
+end
+
+checkStale = function(self: MeasuredLayout)
+	local glyph, mode, box = self.lastBounds, self.snapMode, self.box
+	local E = self.ctx.types.Enum
+	local freeX = mode == E.AutomaticSize.X or mode == E.AutomaticSize.XY
+	local freeY = mode == E.AutomaticSize.Y or mode == E.AutomaticSize.XY
+	local measured = measuredFloor(self)
+	local label = self.label
+	local stale = (measured or self.ctx.config.services.TextService ~= nil)
+		and freeX
+		and glyph.X > 0
+		and glyph.Y > 0
+		and glyph.X <= box.X
+		and glyph.Y <= box.Y
+		and not label.TextFits
+	if
+		box.X > 0
+		and box.Y > 0
+		and (stale or (not measured and ((freeX and glyph.X > box.X) or (freeY and glyph.Y > box.Y))))
+	then
+		local attempt = `{box.X},{box.Y},{glyph.X},{glyph.Y},{mode.Value},{label.Text}`
+		if attempt == self.staleAttempt then
+			return
+		end
+		self.staleAttempt = attempt
+		if not measured and not self.textChanged and self.ctx.config.services.TextService ~= nil then
+			self.textChanged = true
+			if self.hasFloorHost then
+				refloor(self)
+			end
+		end
+		deferReflow(self)
+	end
+end
+
+local function buildWrapped(
+	self: MeasuredLayout,
+	wrappedHeight: ComposeTypes.Value<number>,
+	unit: () -> ComposeTypes.ReadOnlyValue<number>
+)
+	local ctx, label = self.ctx, self.label
+	local Compose, runtime, E = ctx.Compose, ctx.runtime, ctx.types.Enum
+	local services = ctx.config.services
+	local serial, last = 0, ""
+	local active = true
+	local release: (() -> ())? = nil
+	local prepare = textMeasure.prepare(ctx)
+	local function finish()
+		if release then
+			release()
+			release = nil
+		end
+	end
+	local words = runtime.observe(label, "Text", if self.framed then { frame = true } else nil)
+	local wrappedSize = runtime.observe(label, "AbsoluteSize", if self.framed then { frame = true } else nil)
+	Compose.cleanup(function()
+		active = false
+		finish()
+	end)
+	Compose.watch(function(use: ComposeTypes.Use)
+		use(ensureRevision(self))
+		local mode = self.snapMode
+		if not isWrapped(self) or not (mode == E.AutomaticSize.Y or mode == E.AutomaticSize.XY) then
+			serial += 1
+			last = ""
+			wrappedHeight:set(0)
+			local applyFloor = self.floorApply
+			if applyFloor ~= nil then
+				applyFloor()
+			end
+			finish()
+			return
+		end
+		local size = use(wrappedSize)
+		assert(typeof(size) == "Vector2")
+		local wide = size.X / use(unit())
+		local padding = label:FindFirstChildWhichIsA("UIPadding")
+		if padding then
+			local left: UDim = padding:GetStyled("PaddingLeft")
+			local right: UDim = padding:GetStyled("PaddingRight")
+			wide -= left.Offset + right.Offset + wide * (left.Scale + right.Scale)
+		end
+		local text = use(words)
+		assert(type(text) == "string")
+		local style = textStyle(self)
+		local font, points, spacing = style.face, style.size, style.lineHeight
+		if wide <= 0 or text == "" then
+			serial += 1
+			last = ""
+			wrappedHeight:set(0)
+			local applyFloor = self.floorApply
+			if applyFloor ~= nil then
+				applyFloor()
+			end
+			finish()
+			return
+		end
+		local key = `{wide}|{text}|{points}|{spacing}|{font.Family}|{font.Weight.Name}|{font.Style.Name}`
+		if key == last then
+			return
+		end
+		last = key
+		serial += 1
+		local ticket = serial
+		finish()
+		release = textMeasure.hold(label)
+		local request, recycle = prepare(text, style.rich, font, points, wide)
+		local service = assert(services.TextService)
+		local function measure()
+			local ok, measured = pcall(function()
+				return service:GetTextBoundsAsync(request)
+			end)
+			recycle()
+			if ok and active and self.alive and ticket == serial and measured.Y > 0 then
+				local lineCount = math.max(1, math.round(measured.Y / points))
+				local inset = label:FindFirstChildWhichIsA("UIPadding")
+				local vertical = 0
+				if inset then
+					local top: UDim = inset:GetStyled("PaddingTop")
+					local bottom: UDim = inset:GetStyled("PaddingBottom")
+					vertical = top.Offset + bottom.Offset
+				end
+				local height = measured.Y + math.ceil((lineCount - 1) * points * (math.max(spacing, 1) - 1)) + vertical
+				local shrinking = height < wrappedHeight:peek()
+				wrappedHeight:set(height)
+				local applyFloor = self.floorApply
+				if applyFloor ~= nil then
+					applyFloor()
+				end
+				if shrinking then
+					deferReflow(self)
+				end
+			end
+			if ticket == serial then
+				finish()
+			end
+		end
+		if task and task.spawn then
+			task.spawn(measure)
+		else
+			measure()
+		end
+	end)
+end
+
+local function buildFloor(
+	self: MeasuredLayout,
+	parts: ComposeTypes.ReadOnlyValue<Parts>,
+	unitOf: (() -> ComposeTypes.ReadOnlyValue<number>) -> ()
+)
+	local ctx, label = self.ctx, self.label
+	local Compose, types, Host = ctx.Compose, ctx.types, ctx.Host
+	local E, services = types.Enum, ctx.config.services
+	local unitProbe: ComposeTypes.ReadOnlyValue<number>? = nil
+	local makeProbe = Compose.bindOwner(function()
+		unitProbe = ctx.layoutUnit(label, "TextBoundsUnit")
+	end)
+	local function unit(): ComposeTypes.ReadOnlyValue<number>
+		if unitProbe == nil then
+			makeProbe()
+		end
+		return assert(unitProbe)
+	end
+	unitOf(unit)
+	local read = if services.TextService
+		then textMeasure.inline(ctx, label, self.stable, function()
+			return textStyle(self)
+		end, function()
+			local applyFloor = self.floorApply
+			if applyFloor ~= nil then
+				applyFloor()
+			end
+		end)
+		else nil
+	if read and self.stable and self.priorText ~= nil and self.priorText ~= self.currentText then
+		read(self.priorText)
+	end
+	local constraint = Host.UISizeConstraint "TextBoundsFloor" {}
+	local appliedMinimum, appliedMaximum = constraint.MinSize, constraint.MaxSize
+	local appliedBounds: Vector2?, appliedRevision = nil, -1
+	local widest, tallest, metrics = 0, 0, ""
+	local previousText, updated = self.currentText, false
+	local previousLength = utf8.len(previousText) or #previousText
+	local lastX, lastY = 0, 0
+	local insetX, insetY, shareX, shareY = 0, 0, 1, 1
+	local function readInsets()
+		insetX, insetY, shareX, shareY = 0, 0, 1, 1
+		local padding = self.cachedPadding
+		local host: Instance = label
+		if padding ~= nil and padding.Parent ~= host then
+			padding = label:FindFirstChildWhichIsA("UIPadding")
+			self.cachedPadding = padding
+		end
+		if padding then
+			local left: UDim = padding:GetStyled("PaddingLeft")
+			local right: UDim = padding:GetStyled("PaddingRight")
+			local top: UDim = padding:GetStyled("PaddingTop")
+			local bottom: UDim = padding:GetStyled("PaddingBottom")
+			insetX, insetY = left.Offset + right.Offset, top.Offset + bottom.Offset
+			shareX = math.max(1 - left.Scale - right.Scale, 0.000001)
+			shareY = math.max(1 - top.Scale - bottom.Scale, 0.000001)
+		end
+	end
+	local function apply(use: ComposeTypes.Use?)
+		if use then
+			use(ensureRevision(self))
+		end
+		local freePart: boolean?
+		local wrappedHeight: ComposeTypes.ReadOnlyValue<number>?
+		if use == nil and self.kind == "free" then
+			freePart = true
+		else
+			local current = (if use then use(parts) else parts:peek())
+			freePart, wrappedHeight = current.free, current.height
+		end
+		if freePart == nil and wrappedHeight == nil then
+			return
+		end
+		local currentText = self.currentText
+		local nativeBounds = if read and freePart then read(currentText) else nil
+		local mode, authoredSize = self.snapMode, self.snapSize
+		local measured = nativeBounds or (if use then use(ensureBounds(self)) else self.lastBounds)
+		local rev = self.revisionNumber or 0
+		if nativeBounds and measured == appliedBounds and rev == appliedRevision then
+			return
+		end
+		if self.cachedPadding ~= nil or appliedRevision ~= rev then
+			readInsets()
+		end
+		appliedBounds, appliedRevision = nativeBounds, rev
+		local scale = if nativeBounds then 1 else (if use then use(unit()) else unit():peek())
+		local glyphX, glyphY = measured.X / scale, measured.Y / scale
+		local style = self.styling or textStyle(self)
+		local free = not style.wrapped and style.truncate == E.TextTruncate.None
+		local freeX = mode == E.AutomaticSize.X or mode == E.AutomaticSize.XY
+		local freeY = mode == E.AutomaticSize.Y or mode == E.AutomaticSize.XY
+		freeX, freeY = freeX and free, freeY and free
+		freeY = freeY and (nativeBounds == nil or style.lineHeight == 1)
+		local known = glyphX < math.huge
+		freeX, freeY = freeX and known, freeY and known
+		local x, y =
+			if nativeBounds then glyphX else math.ceil(glyphX), if nativeBounds then glyphY else math.ceil(glyphY)
+		if self.stable and nativeBounds == nil then
+			local key = style.key
+			if key ~= metrics then
+				widest, tallest, metrics = 0, 0, key
+				lastX, lastY = 0, 0
+				updated = false
+			end
+			if previousText ~= currentText then
+				local length = utf8.len(currentText) or #currentText
+				if length == previousLength then
+					widest, tallest = math.max(widest, lastX), math.max(tallest, lastY)
+				else
+					widest, tallest = 0, 0
+				end
+				previousText, previousLength, updated = currentText, length, true
+			end
+			if not updated then
+				widest, tallest = 0, 0
+			end
+			lastX, lastY = x, y
+			if freeX then
+				x = math.max(widest, x)
+			end
+			if freeY then
+				y = math.max(tallest, y)
+			end
+		end
+		x, y = (x + insetX) / shareX, (y + insetY) / shareY
+		local maximumX = if freeX
+				and glyphX > 0
+				and authoredSize.X.Scale == 0
+			then math.max(x, authoredSize.X.Offset)
+			else math.huge
+		local maximumY = if freeY
+				and glyphY > 0
+				and authoredSize.Y.Scale == 0
+			then math.max(y, authoredSize.Y.Offset)
+			else math.huge
+		local minimumX = if freeX then x else 0
+		local minimumY = if freeY
+			then y
+			elseif wrappedHeight then (if use then use(wrappedHeight) else wrappedHeight:peek())
+			else 0
+		local maximum = if appliedMaximum.X == maximumX and appliedMaximum.Y == maximumY
+			then appliedMaximum
+			elseif maximumX == measured.X and maximumY == measured.Y then measured
+			else types.Vector2.new(maximumX, maximumY)
+		local minimum = if appliedMinimum.X == minimumX and appliedMinimum.Y == minimumY
+			then appliedMinimum
+			elseif maximumX == minimumX and maximumY == minimumY then maximum
+			elseif minimumX == measured.X and minimumY == measured.Y then measured
+			else types.Vector2.new(minimumX, minimumY)
+		local lower = appliedMinimum
+		if maximum.X >= lower.X and maximum.Y >= lower.Y then
+			if appliedMaximum ~= maximum then
+				constraint.MaxSize = maximum
+			end
+			if lower ~= minimum then
+				constraint.MinSize = minimum
+			end
+		else
+			constraint.MinSize = minimum
+			if appliedMaximum ~= maximum then
+				constraint.MaxSize = maximum
+			end
+		end
+		appliedMinimum, appliedMaximum = minimum, maximum
+	end
+	if services.TextService then
+		self.floorApply = apply
+		Compose.cleanup(function()
+			self.floorApply = nil
+		end)
+		apply(nil)
+	else
+		Compose.watch(apply)
+	end
+	self.floor = constraint
+	constraint.Parent = label
+	Compose.cleanup(function()
+		if self.floor == constraint then
+			self.floor = nil
+		end
+		constraint:Destroy()
+	end)
+end
+
+local function ownFloor(self: MeasuredLayout, body: (ComposeTypes.Owner) -> ()): ComposeTypes.RootScope
+	local Compose, runtime = self.ctx.Compose, self.ctx.runtime
+	local owner = self.floorOwner
+	if owner ~= nil then
+		return Compose.withOwner(owner, function(): ComposeTypes.RootScope
+			return Compose.createRootOwner(body, runtime.reactor)
+		end)
+	end
+	return Compose.createRootOwner(body, runtime.reactor)
+end
+
+local function releaseFloor(self: MeasuredLayout)
+	local measuring, current = self.inner, self.scope
+	self.inner, self.scope = nil, nil
+	if measuring then
+		measuring.dispose()
+	end
+	if current then
+		current.dispose()
+	end
+end
+
+refloor = function(self: MeasuredLayout)
+	local next: string? = nil
+	if not self.overridden and self.alive then
+		local E = self.ctx.types.Enum
+		local measuring = self.ctx.config.services.TextService ~= nil
+		local mode = self.snapMode
+		local freeX = mode == E.AutomaticSize.X or mode == E.AutomaticSize.XY
+		local freeY = mode == E.AutomaticSize.Y or mode == E.AutomaticSize.XY
+		local retained = self.floor ~= nil and mode == E.AutomaticSize.None
+		if measuring and isWrapped(self) and (freeY or retained) then
+			next = "wrapped"
+		elseif
+			(self.textChanged or not measuring)
+			and (freeX or (freeY and self.snapSize.X.Scale == 0) or retained)
+			and not isWrapped(self)
+			and textStyle(self).truncate == E.TextTruncate.None
+		then
+			next = "free"
+		end
+	end
+	if next == self.kind then
+		return
+	end
+	self.kind = next
+	if next == nil then
+		releaseFloor(self)
+		local parts = self.parts
+		if parts ~= nil then
+			parts:set({})
+		end
+		return
+	end
+	if self.inner then
+		local measuring = self.inner
+		self.inner = nil
+		measuring.dispose()
+	end
+	local Compose = self.ctx.Compose
+	local partsCell = self.parts
+	if partsCell == nil then
+		local initial: Parts = if next == "free" then { free = true } else {}
+		partsCell = Compose.cell(initial)
+		self.parts = partsCell
+	end
+	local heldParts: ComposeTypes.Value<Parts> = assert(partsCell)
+	if self.scope == nil then
+		heldParts:set(if next == "free" then { free = true } else {})
+		self.scope = ownFloor(self, function()
+			buildFloor(self, heldParts, function(probe: () -> ComposeTypes.ReadOnlyValue<number>)
+				self.unit = probe
+			end)
+		end)
+	end
+	if next == "wrapped" then
+		self.inner = ownFloor(self, function()
+			local height = Compose.cell(0)
+			buildWrapped(self, height, assert(self.unit))
+			heldParts:set({ height = height })
+			local applyFloor = self.floorApply
+			if applyFloor ~= nil then
+				applyFloor()
+			end
+		end)
+	elseif not heldParts:peek().free then
+		heldParts:set({ free = true })
+		local applyFloor = self.floorApply
+		if applyFloor ~= nil then
+			applyFloor()
+		end
 	end
 end
 
@@ -53,245 +796,66 @@ local function attachMeasuredLayout(
 	previousFace: Font?,
 	previousSize: number?
 )
-	local Compose, runtime, types, Host = ctx.Compose, ctx.runtime, ctx.types, ctx.Host
-	local Enum, services = types.Enum, ctx.config.services
-	local snapMode, snapSize = label.AutomaticSize, label.Size
-	local wrapped: boolean? = nil
-	local function isWrapped(): boolean
-		if wrapped == nil then
-			wrapped = label:GetStyled("TextWrapped") == true
-		end
-		return wrapped == true
-	end
-	local styling: textMeasure.Style? = nil
-	local function textStyle(): textMeasure.Style
-		local style = styling
-		if style then
-			return style
-		end
-		local face = assert(previousFace)
-		local size = assert(previousSize)
-		local wrapped = isWrapped()
-		local truncate: Enum.TextTruncate = label:GetStyled("TextTruncate")
-		local lineHeight: number = label:GetStyled("LineHeight")
-		local rich = label.RichText
-		local measured: textMeasure.Style = {
-			face = face,
-			size = size,
-			rich = rich,
-			wrapped = wrapped,
-			truncate = truncate,
-			lineHeight = lineHeight,
-			key = `{face.Family}|{face.Weight.Name}|{face.Style.Name}|{size}|{rich}|{snapMode.Name}|{wrapped}|{truncate}|{lineHeight}`,
-		}
-		styling = measured
-		return measured
-	end
-	local frames = services.RunService
-	local pending: RBXScriptConnection? = nil
-	local floor: UISizeConstraint? = nil
-	local alive = true
-	local refreshing = false
-	local textChanged = not lazy
-	local refloor: () -> () = function() end
-	local function measuredFloor(): boolean
-		return services.TextService ~= nil and floor ~= nil
-	end
-	local function reflow(metrics: boolean?)
-		local automatic = snapMode
-		if automatic ~= Enum.AutomaticSize.None then
-			refreshing = true
-			local style = textStyle()
-			local face, points = style.face, style.size
-			local resetFace, resetSize =
-				metrics == true and label.FontFace ~= face, metrics == true and label.TextSize ~= points
-			if resetFace then
-				label.FontFace = face
-			end
-			if resetSize then
-				label.TextSize = points
-			end
-			label.AutomaticSize = Enum.AutomaticSize.None
-			label.AutomaticSize = automatic
-			if resetFace then
-				label:ResetPropertyToDefault("FontFace")
-			end
-			if resetSize then
-				label:ResetPropertyToDefault("TextSize")
-			end
-			refreshing = false
-		end
-	end
-	local function deferReflow()
-		if pending == nil and frames and alive and not refreshing and snapMode ~= Enum.AutomaticSize.None then
-			local function nextFrame()
-				if pending then
-					pending:Disconnect()
-					pending = nil
-				end
-				reflow(true)
-			end
-			pending = if frames.PreRender
-				then frames.PreRender:Connect(nextFrame)
-				else frames.Heartbeat:Connect(nextFrame)
-		end
-	end
-	local function refreshMetrics()
-		local face: Font = label:GetStyled("FontFace")
-		local points: number = label:GetStyled("TextSize")
-		local changed = previousFace ~= nil or previousSize ~= nil
-		local moved = face ~= previousFace or points ~= previousSize
-		previousFace, previousSize = face, points
-		if alive and not textChanged and (face ~= label.FontFace or points ~= label.TextSize) then
-			textChanged = true
-			refloor()
-		end
-		if alive and changed and moved then
-			reflow()
-			deferReflow()
-		end
-	end
-	local revision: ComposeTypes.Value<number>? = nil
-	local revisionNumber = 0
-	local function ensureRevision(): ComposeTypes.Value<number>
-		local cell = revision
-		if cell ~= nil then
-			return cell
-		end
-		local created = Compose.cell(revisionNumber)
-		revision = created
-		return created
-	end
-	local framed = services.RunService ~= nil and dataModel() ~= nil
-	local box = label.AbsoluteSize
-	local lastBounds = label.TextBounds
-	local bounds: ComposeTypes.Value<Vector2>? = nil
-	local function ensureBounds(): ComposeTypes.Value<Vector2>
-		local cell = bounds
-		if cell ~= nil then
-			return cell
-		end
-		local created = Compose.cell(lastBounds)
-		bounds = created
-		return created
-	end
-	local frameSource = runtime.host.frames
-	local checkStale: () -> () = function() end
-	local sizeMoved, boundsMoved = false, false
-	textChanged = textChanged or (warm == true and not framed)
-	local sampledBounds: Vector2? = nil
-	local function sampleGeometry()
-		if alive then
-			if sizeMoved then
-				box = label.AbsoluteSize
-			end
-			if boundsMoved then
-				sampledBounds = label.TextBounds
-			end
-			sizeMoved, boundsMoved = false, false
-		end
-	end
-	local function applyGeometry()
-		if alive then
-			local glyph = sampledBounds
-			sampledBounds = nil
-			if glyph then
-				lastBounds = glyph
-				if bounds ~= nil then
-					bounds:set(glyph)
-				end
-			end
-			if warm and not textChanged then
-				textChanged = true
-				refloor()
-			end
-			checkStale()
-		end
-	end
-	local function geometryChanged(property: string)
-		local frames = frameSource
-		if property == "AbsoluteSize" then
-			sizeMoved = true
-		else
-			boundsMoved = true
-		end
-		if not framed or frames == nil then
-			sampleGeometry()
-			applyGeometry()
-			return
-		end
-		local entry = geometryQueue[sampleGeometry]
-		if entry then
-			entry.frame = geometryFrame
-		else
-			geometryQueue[sampleGeometry] = { apply = applyGeometry, frame = geometryFrame }
-		end
-		if geometryStop == nil then
-			geometryStop = frames.onFrame(flushGeometry)
-		end
-	end
+	local Compose, runtime = ctx.Compose, ctx.runtime
+	local framed = ctx.config.services.RunService ~= nil and dataModel() ~= nil
 	local currentText = label.Text
-	local priorText = priorText or currentText
-	local floorApply: () -> () = function() end
-	local cachedPadding: UIPadding? = label:FindFirstChildWhichIsA("UIPadding")
-	local function invalidate(metrics: boolean?)
-		if not refreshing then
-			styling, wrapped = nil, nil
-			if metrics == true then
-				refreshMetrics()
-			end
-			revisionNumber += 1
-			if revision ~= nil then
-				revision:set(revisionNumber)
-			end
-			refloor()
-			floorApply()
-			checkStale()
-		end
+	local hasFloorHost = label:FindFirstChildWhichIsA("UISizeConstraint") == nil
+	local self: MeasuredLayout = {
+		ctx = ctx,
+		label = label,
+		snapMode = label.AutomaticSize,
+		snapSize = label.Size,
+		alive = true,
+		box = label.AbsoluteSize,
+		lastBounds = label.TextBounds,
+		currentText = currentText,
+	}
+	if stable then
+		self.stable = true
 	end
-	local function styleChanged()
-		invalidate(true)
+	if warm then
+		self.warm = true
 	end
-	local styled = label.StyledPropertiesChanged:Connect(styleChanged)
-	local changed = textChanges(ctx, label, function(property: string)
-		if property == "FontFace" or property == "TextSize" then
-			styleChanged()
-		elseif property == "AbsoluteSize" or property == "TextBounds" then
-			geometryChanged(property)
-		elseif property == "Text" then
-			priorText, currentText = currentText, label.Text
-			if not textChanged then
-				textChanged = true
-				refloor()
-			end
-			floorApply()
-			if not measuredFloor() and previousSize ~= nil and label.TextSize ~= previousSize then
-				deferReflow()
-			end
-		elseif property == "AutomaticSize" then
-			if not refreshing then
-				snapMode = label.AutomaticSize
-				invalidate()
-			end
-		elseif property == "Size" then
-			snapSize = label.Size
-			invalidate()
-		elseif
-			property == "TextWrapped"
-			or property == "TextTruncate"
-			or property == "LineHeight"
-			or property == "RichText"
-		then
-			invalidate()
-		end
+	if previousFace ~= nil then
+		self.previousFace = previousFace
+	end
+	if previousSize ~= nil then
+		self.previousSize = previousSize
+	end
+	if (not lazy) or (warm == true and not framed) then
+		self.textChanged = true
+	end
+	if framed then
+		self.framed = true
+	end
+	if priorText ~= nil and priorText ~= currentText then
+		self.priorText = priorText
+	end
+	local initialPadding = label:FindFirstChildWhichIsA("UIPadding")
+	if initialPadding ~= nil then
+		self.cachedPadding = initialPadding
+	end
+	if hasFloorHost then
+		self.hasFloorHost = true
+		self.floorOwner = Compose.currentOwner()
+	end
+	local styled = label.StyledPropertiesChanged:Connect(function()
+		styleChanged(self)
 	end)
-	refreshMetrics()
+	local changed = textChanges(ctx, label, function(property: string)
+		handleChanged(self, property)
+	end)
+	refreshMetrics(self)
 	if watchPadding then
+		local function invalidatePadding()
+			invalidate(self)
+		end
 		local function observePadding(child: Instance)
 			if child:IsA("UIPadding") then
-				runtime.connect(child, "StyledPropertiesChanged", invalidate)
-				runtime.connect(child, "Changed", invalidate)
-				invalidate()
+				self.cachedPadding = child
+				runtime.connect(child, "StyledPropertiesChanged", invalidatePadding)
+				runtime.connect(child, "Changed", invalidatePadding)
+				invalidate(self)
 			end
 		end
 		for _, child in label:GetChildren() do
@@ -300,404 +864,50 @@ local function attachMeasuredLayout(
 		runtime.connect(label, "ChildAdded", observePadding)
 		runtime.connect(label, "ChildRemoved", function(child: Instance)
 			if child:IsA("UIPadding") then
-				invalidate()
+				if self.cachedPadding == child then
+					self.cachedPadding = nil
+				end
+				invalidate(self)
 			end
 		end)
 	end
-	local staleAttempt: string? = nil
-	checkStale = function()
-		local glyph, mode = lastBounds, snapMode
-		local freeX = mode == Enum.AutomaticSize.X or mode == Enum.AutomaticSize.XY
-		local freeY = mode == Enum.AutomaticSize.Y or mode == Enum.AutomaticSize.XY
-		local measured = measuredFloor()
-		local stale = (measured or services.TextService ~= nil)
-			and freeX
-			and glyph.X > 0
-			and glyph.Y > 0
-			and glyph.X <= box.X
-			and glyph.Y <= box.Y
-			and not label.TextFits
-		if
-			box.X > 0
-			and box.Y > 0
-			and (stale or (not measured and ((freeX and glyph.X > box.X) or (freeY and glyph.Y > box.Y))))
-		then
-			local attempt = `{box.X},{box.Y},{glyph.X},{glyph.Y},{mode.Value},{label.Text}`
-			if attempt == staleAttempt then
-				return
-			end
-			staleAttempt = attempt
-			if not measured and not textChanged and services.TextService ~= nil then
-				textChanged = true
-				refloor()
-			end
-			deferReflow()
-		end
-	end
-	checkStale()
-	local function buildWrapped(
-		wrappedHeight: ComposeTypes.Value<number>,
-		unit: () -> ComposeTypes.ReadOnlyValue<number>
-	)
-		local serial, last = 0, ""
-		local active = true
-		local release: (() -> ())? = nil
-		local prepare = textMeasure.prepare(ctx)
-		local function finish()
-			if release then
-				release()
-				release = nil
-			end
-		end
-		local words = runtime.observe(label, "Text", if framed then { frame = true } else nil)
-		local wrappedSize = runtime.observe(label, "AbsoluteSize", if framed then { frame = true } else nil)
-		Compose.cleanup(function()
-			active = false
-			finish()
-		end)
-		Compose.watch(function(use: ComposeTypes.Use)
-			use(ensureRevision())
-			local mode = snapMode
-			if not isWrapped() or not (mode == Enum.AutomaticSize.Y or mode == Enum.AutomaticSize.XY) then
-				serial += 1
-				last = ""
-				wrappedHeight:set(0)
-				floorApply()
-				finish()
-				return
-			end
-			local size = use(wrappedSize)
-			assert(typeof(size) == "Vector2")
-			local wide = size.X / use(unit())
-			local padding = label:FindFirstChildWhichIsA("UIPadding")
-			if padding then
-				local left: UDim = padding:GetStyled("PaddingLeft")
-				local right: UDim = padding:GetStyled("PaddingRight")
-				wide -= left.Offset + right.Offset + wide * (left.Scale + right.Scale)
-			end
-			local text = use(words)
-			assert(type(text) == "string")
-			local style = textStyle()
-			local font, points, spacing = style.face, style.size, style.lineHeight
-			if wide <= 0 or text == "" then
-				serial += 1
-				last = ""
-				wrappedHeight:set(0)
-				floorApply()
-				finish()
-				return
-			end
-			local key = `{wide}|{text}|{points}|{spacing}|{font.Family}|{font.Weight.Name}|{font.Style.Name}`
-			if key == last then
-				return
-			end
-			last = key
-			serial += 1
-			local ticket = serial
-			finish()
-			release = textMeasure.hold(label)
-			local request, recycle = prepare(text, style.rich, font, points, wide)
-			local service = assert(services.TextService)
-			local function measure()
-				local ok, measured = pcall(function()
-					return service:GetTextBoundsAsync(request)
-				end)
-				recycle()
-				if ok and active and alive and ticket == serial and measured.Y > 0 then
-					local lineCount = math.max(1, math.round(measured.Y / points))
-					local inset = label:FindFirstChildWhichIsA("UIPadding")
-					local vertical = 0
-					if inset then
-						local top: UDim = inset:GetStyled("PaddingTop")
-						local bottom: UDim = inset:GetStyled("PaddingBottom")
-						vertical = top.Offset + bottom.Offset
-					end
-					local height = measured.Y
-						+ math.ceil((lineCount - 1) * points * (math.max(spacing, 1) - 1))
-						+ vertical
-					local shrinking = height < wrappedHeight:peek()
-					wrappedHeight:set(height)
-					floorApply()
-					if shrinking then
-						deferReflow()
-					end
-				end
-				if ticket == serial then
-					finish()
-				end
-			end
-			if task and task.spawn then
-				task.spawn(measure)
-			else
-				measure()
-			end
-		end)
-	end
-	type Parts = { free: boolean?, height: ComposeTypes.ReadOnlyValue<number>? }
-	local function buildFloor(
-		parts: ComposeTypes.ReadOnlyValue<Parts>,
-		unitOf: (() -> ComposeTypes.ReadOnlyValue<number>) -> ()
-	)
-		local unitProbe: ComposeTypes.ReadOnlyValue<number>? = nil
-		local makeProbe = Compose.bindOwner(function()
-			unitProbe = ctx.layoutUnit(label, "TextBoundsUnit")
-		end)
-		local function unit(): ComposeTypes.ReadOnlyValue<number>
-			if unitProbe == nil then
-				makeProbe()
-			end
-			return assert(unitProbe)
-		end
-		unitOf(unit)
-		local read = if services.TextService
-			then textMeasure.inline(ctx, label, stable, textStyle, function()
-				floorApply()
-			end)
-			else nil
-		if read and stable and priorText ~= currentText then
-			read(priorText)
-		end
-		local constraint = Host.UISizeConstraint "TextBoundsFloor" {}
-		local appliedMinimum, appliedMaximum = constraint.MinSize, constraint.MaxSize
-		local appliedBounds: Vector2?, appliedRevision = nil, -1
-		local widest, tallest, metrics = 0, 0, ""
-		local previousText, updated = currentText, false
-		local previousLength = utf8.len(previousText) or #previousText
-		local lastX, lastY = 0, 0
-		local insetX, insetY, shareX, shareY = 0, 0, 1, 1
-		local function readInsets()
-			insetX, insetY, shareX, shareY = 0, 0, 1, 1
-			local padding = cachedPadding
-			local host: Instance = label
-			if padding ~= nil and padding.Parent ~= host then
-				padding = label:FindFirstChildWhichIsA("UIPadding")
-				cachedPadding = padding
-			end
-			if padding then
-				local left: UDim = padding:GetStyled("PaddingLeft")
-				local right: UDim = padding:GetStyled("PaddingRight")
-				local top: UDim = padding:GetStyled("PaddingTop")
-				local bottom: UDim = padding:GetStyled("PaddingBottom")
-				insetX, insetY = left.Offset + right.Offset, top.Offset + bottom.Offset
-				shareX = math.max(1 - left.Scale - right.Scale, 0.000001)
-				shareY = math.max(1 - top.Scale - bottom.Scale, 0.000001)
-			end
-		end
-		local function apply(use: ComposeTypes.Use?)
-			if use then
-				use(ensureRevision())
-			end
-			local current = (if use then use(parts) else parts:peek())
-			local wrappedHeight = current.height
-			if current.free == nil and wrappedHeight == nil then
-				return
-			end
-			local nativeBounds = if read and current.free then read(currentText) else nil
-			local mode, authoredSize = snapMode, snapSize
-			local measured = nativeBounds or (if use then use(ensureBounds()) else lastBounds)
-			if nativeBounds and measured == appliedBounds and revisionNumber == appliedRevision then
-				return
-			end
-			if cachedPadding ~= nil or appliedRevision ~= revisionNumber then
-				readInsets()
-			end
-			appliedBounds, appliedRevision = nativeBounds, revisionNumber
-			local scale = if nativeBounds then 1 else (if use then use(unit()) else unit():peek())
-			local glyphX, glyphY = measured.X / scale, measured.Y / scale
-			local style = textStyle()
-			local free = not style.wrapped and style.truncate == Enum.TextTruncate.None
-			local freeX = mode == Enum.AutomaticSize.X or mode == Enum.AutomaticSize.XY
-			local freeY = mode == Enum.AutomaticSize.Y or mode == Enum.AutomaticSize.XY
-			freeX, freeY = freeX and free, freeY and free
-			freeY = freeY and (nativeBounds == nil or style.lineHeight == 1)
-			local known = glyphX < math.huge
-			freeX, freeY = freeX and known, freeY and known
-			local x, y =
-				if nativeBounds then glyphX else math.ceil(glyphX), if nativeBounds then glyphY else math.ceil(glyphY)
-			if stable and nativeBounds == nil then
-				local key = style.key
-				if key ~= metrics then
-					widest, tallest, metrics = 0, 0, key
-					lastX, lastY = 0, 0
-					updated = false
-				end
-				if previousText ~= currentText then
-					local length = utf8.len(currentText) or #currentText
-					if length == previousLength then
-						widest, tallest = math.max(widest, lastX), math.max(tallest, lastY)
-					else
-						widest, tallest = 0, 0
-					end
-					previousText, previousLength, updated = currentText, length, true
-				end
-				if not updated then
-					widest, tallest = 0, 0
-				end
-				lastX, lastY = x, y
-				if freeX then
-					x = math.max(widest, x)
-				end
-				if freeY then
-					y = math.max(tallest, y)
-				end
-			end
-			x, y = (x + insetX) / shareX, (y + insetY) / shareY
-			local maximumX = if freeX
-					and glyphX > 0
-					and authoredSize.X.Scale == 0
-				then math.max(x, authoredSize.X.Offset)
-				else math.huge
-			local maximumY = if freeY
-					and glyphY > 0
-					and authoredSize.Y.Scale == 0
-				then math.max(y, authoredSize.Y.Offset)
-				else math.huge
-			local minimumX = if freeX then x else 0
-			local minimumY = if freeY
-				then y
-				elseif wrappedHeight then (if use then use(wrappedHeight) else wrappedHeight:peek())
-				else 0
-			local maximum = if appliedMaximum.X == maximumX and appliedMaximum.Y == maximumY
-				then appliedMaximum
-				else types.Vector2.new(maximumX, maximumY)
-			local minimum = if appliedMinimum.X == minimumX and appliedMinimum.Y == minimumY
-				then appliedMinimum
-				elseif maximumX == minimumX and maximumY == minimumY then maximum
-				else types.Vector2.new(minimumX, minimumY)
-			local lower = appliedMinimum
-			if maximum.X >= lower.X and maximum.Y >= lower.Y then
-				if appliedMaximum ~= maximum then
-					constraint.MaxSize = maximum
-				end
-				if lower ~= minimum then
-					constraint.MinSize = minimum
-				end
-			else
-				constraint.MinSize = minimum
-				if appliedMaximum ~= maximum then
-					constraint.MaxSize = maximum
-				end
-			end
-			appliedMinimum, appliedMaximum = minimum, maximum
-		end
-		if services.TextService then
-			floorApply = function()
-				apply(nil)
-			end
-			Compose.cleanup(function()
-				floorApply = function() end
-			end)
-			apply(nil)
-		else
-			Compose.watch(apply)
-		end
-		floor = constraint
-		constraint.Parent = label
-		Compose.cleanup(function()
-			if floor == constraint then
-				floor = nil
-			end
-			constraint:Destroy()
-		end)
-	end
-	if label:FindFirstChildWhichIsA("UISizeConstraint") == nil then
-		local overridden = false
-		local kind = "none"
-		local scope: { dispose: () -> () }? = nil
-		local inner: { dispose: () -> () }? = nil
-		local initial: Parts = {}
-		local parts = Compose.cell(initial)
-		local unit: (() -> ComposeTypes.ReadOnlyValue<number>)? = nil
-		local ownFloor = Compose.bindOwner(function(body: (ComposeTypes.Owner) -> ()): ComposeTypes.RootScope
-			return Compose.createRootOwner(body, runtime.reactor)
-		end)
-		local function release()
-			local measuring, current = inner, scope
-			inner, scope = nil, nil
-			if measuring then
-				measuring.dispose()
-			end
-			if current then
-				current.dispose()
-			end
-		end
-		refloor = function()
-			local next = "none"
-			if not overridden and alive then
-				local measuring = services.TextService ~= nil
-				local mode = snapMode
-				local freeX = mode == Enum.AutomaticSize.X or mode == Enum.AutomaticSize.XY
-				local freeY = mode == Enum.AutomaticSize.Y or mode == Enum.AutomaticSize.XY
-				local retained = floor ~= nil and mode == Enum.AutomaticSize.None
-				if measuring and isWrapped() and (freeY or retained) then
-					next = "wrapped"
-				elseif
-					(textChanged or not measuring)
-					and (freeX or (freeY and snapSize.X.Scale == 0) or retained)
-					and not isWrapped()
-					and textStyle().truncate == Enum.TextTruncate.None
-				then
-					next = "free"
-				end
-			end
-			if next == kind then
-				return
-			end
-			kind = next
-			if next == "none" then
-				release()
-				parts:set({})
-				return
-			end
-			if inner then
-				local measuring = inner
-				inner = nil
-				measuring.dispose()
-			end
-			if scope == nil then
-				parts:set(if next == "free" then { free = true } else {})
-				scope = ownFloor(function()
-					buildFloor(parts, function(probe: () -> ComposeTypes.ReadOnlyValue<number>)
-						unit = probe
-					end)
-				end)
-			end
-			if next == "wrapped" then
-				inner = ownFloor(function()
-					local height = Compose.cell(0)
-					buildWrapped(height, assert(unit))
-					parts:set({ height = height })
-					floorApply()
-				end)
-			elseif not parts:peek().free then
-				parts:set({ free = true })
-				floorApply()
-			end
-		end
-		local added = label.ChildAdded:Connect(function(child: Instance)
+	checkStale(self)
+	local added: RBXScriptConnection? = nil
+	if hasFloorHost then
+		added = label.ChildAdded:Connect(function(child: Instance)
 			if child:IsA("UIPadding") then
-				cachedPadding = child
-			elseif child ~= floor and child:IsA("UISizeConstraint") and not overridden then
-				overridden = true
-				refloor()
+				self.cachedPadding = child
+			elseif child ~= self.floor and child:IsA("UISizeConstraint") and not self.overridden then
+				self.overridden = true
+				refloor(self)
 			end
 		end)
-		Compose.cleanup(function()
-			added:Disconnect()
-			release()
-		end)
-		refloor()
+		refloor(self)
 	end
 	Compose.cleanup(function()
-		alive = false
+		self.alive = false
+		geometryQueue[self] = nil
 		styled:Disconnect()
 		changed()
-
+		if added then
+			added:Disconnect()
+			releaseFloor(self)
+		end
+		local pending = self.pending
 		if pending then
 			pending:Disconnect()
-			pending = nil
+			self.pending = nil
 		end
 	end)
+end
+
+local function needsMeasurement(ctx: Shared.Context, label: TextLabel | TextButton): boolean
+	local mode, size = label.AutomaticSize, label.Size
+	local E = ctx.types.Enum
+	if mode == E.AutomaticSize.None then
+		return false
+	end
+	return mode ~= E.AutomaticSize.Y or size.X.Scale == 0 or label:GetStyled("TextWrapped") == true
 end
 
 local function isLazyOverflow(label: TextLabel | TextButton, E: typeof(Enum)): boolean
@@ -716,15 +926,38 @@ local function attachLayout(
 	lazy: boolean?,
 	warm: boolean?
 )
-	local function needsMeasurement(): boolean
-		local mode, size = label.AutomaticSize, label.Size
-		if mode == ctx.types.Enum.AutomaticSize.None then
-			return false
-		end
-		return mode ~= ctx.types.Enum.AutomaticSize.Y or size.X.Scale == 0 or label:GetStyled("TextWrapped") == true
-	end
-	if not needsMeasurement() then
+	if not needsMeasurement(ctx, label) then
 		local E = ctx.types.Enum
+		local owner = ctx.Compose.currentOwner()
+		if label.AutomaticSize == E.AutomaticSize.None then
+			local connection: RBXScriptConnection? = nil
+			local held: { detach: (() -> ())? } = { detach = nil }
+			local function releaseNone()
+				if connection ~= nil then
+					connection:Disconnect()
+					connection = nil
+				end
+			end
+			connection = label:GetPropertyChangedSignal("AutomaticSize"):Connect(function()
+				if label.AutomaticSize ~= E.AutomaticSize.None then
+					releaseNone()
+					local stop = held.detach
+					if stop ~= nil then
+						held.detach = nil
+						stop()
+					end
+					if owner ~= nil then
+						ctx.Compose.withOwner(owner, function()
+							attachLayout(ctx, label, stable, watchPadding, lazy, warm)
+						end)
+					else
+						attachLayout(ctx, label, stable, watchPadding, lazy, warm)
+					end
+				end
+			end)
+			held.detach = ctx.Compose.cleanup(releaseNone)
+			return
+		end
 		local face: Font = label:GetStyled("FontFace")
 		local points: number = label:GetStyled("TextSize")
 		local pending: RBXScriptConnection? = nil
@@ -777,7 +1010,6 @@ local function attachLayout(
 				pending = if frames.PreRender then frames.PreRender:Connect(apply) else frames.Heartbeat:Connect(apply)
 			end
 		end
-		local owner = ctx.Compose.currentOwner()
 		local stop: (() -> ())? = nil
 		stop = textChanges(ctx, label, function(property: string)
 			if refreshing then
@@ -788,7 +1020,7 @@ local function attachLayout(
 			end
 			if
 				(property == "AutomaticSize" or property == "Size" or property == "TextWrapped")
-				and needsMeasurement()
+				and needsMeasurement(ctx, label)
 			then
 				clearPending()
 				local detach = stop
@@ -834,9 +1066,16 @@ local function attachLayout(
 				if checking then
 					return
 				end
-				if
-					property == nil
-					or property == "AbsoluteSize"
+				if property == nil then
+					if
+						label:GetStyled("TextWrapped") ~= true
+						and label:GetStyled("FontFace") == face
+						and label:GetStyled("TextSize") == size
+					then
+						return
+					end
+				elseif
+					property == "AbsoluteSize"
 					or property == "TextBounds"
 					or property == "AutomaticSize"
 					or property == "Size"
@@ -844,18 +1083,7 @@ local function attachLayout(
 					checking = true
 					local overflow = isLazyOverflow(label, E)
 					checking = false
-					if
-						not overflow
-						and (
-							(property ~= nil and label:GetStyled("TextWrapped") ~= true)
-							or (
-								property == nil
-								and label:GetStyled("TextWrapped") ~= true
-								and label:GetStyled("FontFace") == face
-								and label:GetStyled("TextSize") == size
-							)
-						)
-					then
+					if not overflow and label:GetStyled("TextWrapped") ~= true then
 						return
 					end
 				elseif
@@ -926,10 +1154,14 @@ return function(
 	local textDefaults = textDefaultsFor(types.UDim2.fromScale(1, 0))
 	local huggingDefaults = textDefaultsFor(types.UDim2.fromOffset(0, 0))
 	local ROLE_PREFIX = "facet-type-"
+	local roleTags: { [string]: string } = {}
+	for _, roleName in themes.TYPE_ROLES do
+		roleTags[roleName] = ROLE_PREFIX .. roleName
+	end
 	local function applyRole(node: Instance, value: Shared.TextRole?)
 		local name = value or "body"
-		assert(table.find(themes.TYPE_ROLES, name) ~= nil, `Facet text: unknown type role {name}`)
-		local wanted = ROLE_PREFIX .. name
+		local wanted = roleTags[name]
+		assert(wanted ~= nil, `Facet text: unknown type role {name}`)
 		for _, tag in node:GetTags() do
 			if tag ~= wanted and string.sub(tag, 1, #ROLE_PREFIX) == ROLE_PREFIX then
 				node:RemoveTag(tag)
@@ -1054,8 +1286,9 @@ return function(
 				ctx.textRole(label, role)
 			else
 				local name = if type(role) == "string" then role else "body"
-				assert(table.find(themes.TYPE_ROLES, name) ~= nil, `Facet text: unknown type role {name}`)
-				label:AddTag(ROLE_PREFIX .. name)
+				local wanted = roleTags[name]
+				assert(wanted ~= nil, `Facet text: unknown type role {name}`)
+				label:AddTag(wanted)
 			end
 		end
 

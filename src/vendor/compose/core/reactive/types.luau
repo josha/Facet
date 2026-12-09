@@ -159,6 +159,7 @@ export type NodeData<T> = {
 	fastNext: Node?,
 	write: (({}, string, unknown) -> ())?,
 	invalidate: ((Node) -> ())?,
+	onStale: (() -> ())?,
 	cutoff: ((Node) -> ())?,
 	owner: Owner?,
 	dep1: Node?,

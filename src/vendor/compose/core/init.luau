@@ -31,7 +31,6 @@ local inspectModule: typeof(require "@self/ownership/inspect")? = nil
 local profileModule: typeof(require "@self/reactive/profile")? = nil
 
 local Active = require "@self/ownership/active"
-local AnimationCodec = require "@self/animation/codec"
 local AnimationEasing = require "@self/animation/easing"
 local Diagnostics = require "@self/diagnostics"
 local Dynamic = require "@self/dynamic"
@@ -84,6 +83,7 @@ export type Child = RuntimeModule.Child
 export type Props = RuntimeModule.Props
 export type Directive = RuntimeModule.Directive
 export type PresenceOptions = CoreTypes.PresenceOptions
+export type PresencePhase = CoreTypes.PresencePhase
 export type Exiting = CoreTypes.Exiting
 export type MountPoint = RuntimeModule.MountPoint
 
@@ -99,8 +99,8 @@ export type PoolOptions<T> = CoreTypes.PoolOptions<T>
 export type KeyedCache<K, T> = CoreTypes.KeyedCache<K, T>
 export type KeyedCacheOptions<K, T> = CoreTypes.KeyedCacheOptions<K, T>
 
-export type Easing = AnimationEasing.Easing
-export type Codec<T> = AnimationCodec.Codec<T>
+export type Easing = CoreTypes.Easing
+export type Codec<T> = CoreTypes.Codec<T>
 export type Motion<T> = CoreTypes.Motion<T>
 export type SpringState = CoreTypes.SpringState
 export type SpringOptions = RuntimeModule.SpringOptions
@@ -612,6 +612,22 @@ local profile = {
 	end,
 }
 
+local numberCodec: CoreTypes.Codec<number> = {
+	arity = 1,
+	encode = function(value: number, out: { number })
+		if type(value) ~= "number" then
+			return Diagnostics.raise("animation/no-codec", "numeric motion requires a number", {
+				actual = Diagnostics.describe(value),
+				fix = "select runtime.motion(codec) for another value type",
+			})
+		end
+		out[1] = value
+	end,
+	decode = function(components: { number }): number
+		return components[1]
+	end,
+}
+
 return {
 	cell = cellModule.cell,
 	lazyCell = cellModule.lazyCell,
@@ -669,7 +685,7 @@ return {
 
 	easing = AnimationEasing,
 	cubicBezier = cubicBezier,
-	numberCodec = AnimationCodec.number,
+	numberCodec = numberCodec,
 	createSpringState = createSpringState,
 	stepSpring = stepSpring,
 	springAtRest = springAtRest,
