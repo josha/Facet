@@ -448,12 +448,6 @@ local function noEvaluation()
 	})
 end
 
-local fastThread: thread? = nil
-local fastFrame: Evaluation.Evaluation? = nil
-local fastConsumer: Node? = nil
-local fastReads: number? = nil
-local fastDeps: { Node? }? = nil
-local fastVers: { number? }? = nil
 local dirtyRouters = 0
 
 local function markRouterDirty()
@@ -464,43 +458,21 @@ local function markRouterClean()
 	dirtyRouters -= 1
 end
 
-Evaluation.installFastSync(function(thread: thread?, consumer: Node?, frame: Evaluation.Evaluation?)
-	if fastFrame ~= nil and fastFrame ~= frame then
-		fastFrame.reads = fastReads
-		fastFrame.consumer = fastConsumer
-	end
-	fastThread = thread
-	fastFrame = frame
-	fastConsumer = consumer
-	fastReads = if frame ~= nil then frame.reads else nil
-	fastDeps = if consumer ~= nil then consumer.deps else nil
-	fastVers = if consumer ~= nil then consumer.vers else nil
-end, function(consumer: Node)
-	if fastConsumer == consumer then
-		fastReads = nil
-	end
-end, function(_frame: Evaluation.Evaluation)
-	if fastFrame ~= nil then
-		fastFrame.reads = fastReads
-		fastFrame.consumer = fastConsumer
-	end
-end)
-
 local function use<T>(value: Types.ReadOnlyValue<T>): T
-	local consumer = fastConsumer
-	local running = runningThread()
-	if consumer ~= nil and fastThread == running then
-		local at = fastReads
+	local consumer = evaluationCache.consumer
+	local frame = evaluationCache.frame
+	if consumer ~= nil and frame ~= nil and evaluationCache.thread == runningThread() then
+		local at = frame.reads
 		if at ~= nil then
 			local following = at + 1
-			local deps = fastDeps
+			local deps = consumer.deps
 			if deps ~= nil then
 				if deps[following] == value then
 					local node: Node = value
 					local ver = node.version
 					if ver ~= nil and ver >= 0 and dirtyRouters == 0 then
-						fastReads = following
-						local vers = fastVers
+						frame.reads = following
+						local vers = consumer.vers
 						if vers ~= nil then
 							vers[following] = ver
 						end
@@ -515,7 +487,7 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 				local node: Node = value
 				local ver = node.version
 				if ver ~= nil and ver >= 0 and dirtyRouters == 0 then
-					fastReads = 1
+					frame.reads = 1
 					consumer.ver1 = ver
 					local cached = value.cache
 					if cached ~= nil then
@@ -525,13 +497,7 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 				end
 			end
 		end
-	end
-	local frame = fastFrame
-	if frame ~= nil then
-		frame.reads = fastReads
-		frame.consumer = fastConsumer
-	end
-	if consumer == nil or frame == nil or fastThread ~= running then
+	else
 		frame = Evaluation.activeFrame()
 		consumer = if frame ~= nil then frame.consumer else nil
 	end
@@ -552,7 +518,6 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 	local active: Evaluation.Evaluation = frame
 	local currentConsumer: Node = consumer
 	local node: Node = value
-	local isFast = currentConsumer == fastConsumer and active == fastFrame
 	local at = active.reads
 	if at == nil then
 		if type(value) ~= "table" or node.version == nil then
@@ -573,9 +538,6 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 	if deps ~= nil then
 		if deps[following] == value then
 			active.reads = following
-			if isFast then
-				fastReads = following
-			end
 			slot = following
 		elseif at > 0 and deps[at] == value then
 			slot = at
@@ -584,9 +546,6 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 				return notANode("use", value)
 			end
 			active.reads = following
-			if isFast then
-				fastReads = following
-			end
 			trim(currentConsumer, following)
 			deps[following] = node
 			currentConsumer.depCount = following
@@ -604,9 +563,6 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 		end
 	elseif following == 1 and currentConsumer[1] == value then
 		active.reads = 1
-		if isFast then
-			fastReads = 1
-		end
 		slot = 1
 	elseif at == 1 and currentConsumer[1] == value then
 		slot = 1
@@ -615,9 +571,6 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 			return notANode("use", value)
 		end
 		active.reads = following
-		if isFast then
-			fastReads = following
-		end
 		trim(currentConsumer, following)
 		if following == 1 then
 			currentConsumer[1] = node
@@ -637,10 +590,6 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 			currentConsumer.deps = freshDeps
 			currentConsumer.vers = freshVers
 			deps = freshDeps
-			if isFast then
-				fastDeps = freshDeps
-				fastVers = freshVers
-			end
 			currentConsumer.depCount = 2
 			local edge = subscribe(node, currentConsumer)
 			if edge ~= nil then
@@ -783,60 +732,36 @@ local function makeFormulaRefresh(
 		self.state = if self.state == RELEASED then RELEASED else CLEAN
 		local body = self.body or none
 		local running = runningThread()
-		local current = fastFrame
+		local cached = if running == evaluationCache.thread then evaluationCache.frame else nil
+		local current: Evaluation.Evaluation = if cached ~= nil then cached else Evaluation.frame()
+		local prevConsumer, prevOrder, prevReads = current.consumer, current.order, current.reads
+		if prevOrder == 0 then
+			evaluationCache.active += 1
+		end
+		local order = evaluationCache.order + 1
+		evaluationCache.order = order
+		current.consumer = self
+		current.order = order
+		current.reads = 0
+		evaluationCache.consumer = self
 		local ok: boolean
 		local incoming: unknown
-		local reads: number
-		if current ~= nil and fastThread == running and (fastConsumer == nil or fastConsumer.inherited == nil) then
-			local prevOrder = current.order
-			local prevConsumer, prevReads, prevDeps, prevVers = fastConsumer, fastReads, fastDeps, fastVers
-			if prevOrder == 0 then
-				evaluationCache.active += 1
-				local order = evaluationCache.order + 1
-				evaluationCache.order = order
-				current.order = order
-			end
-			fastConsumer = self
-			fastReads = 0
-			local selfDeps = self.deps
-			fastDeps = selfDeps
-			fastVers = if selfDeps ~= nil then self.vers else nil
-			if validationState.validating then
-				ok, incoming = pcall(Evaluation.call, body, use)
-			else
-				ok, incoming = pcall(body, use)
-			end
-			if fastFrame == current then
-				reads = fastReads or 0
-			else
-				reads = current.reads or 0
-				current.consumer = prevConsumer
-				current.reads = prevReads
-			end
-			if prevOrder == 0 then
-				current.order = 0
-				evaluationCache.active -= 1
-			end
-			fastThread = running
-			fastFrame = current
-			fastConsumer = prevConsumer
-			fastReads = prevReads
-			fastDeps = prevDeps
-			fastVers = prevVers
+		if validationState.validating then
+			ok, incoming = pcall(Evaluation.call, body, use)
 		else
-			if current ~= nil then
-				current.reads = fastReads
-				current.consumer = fastConsumer
-			end
-			local active, previousConsumer, previousOrder, previousReads = Evaluation.enterFrame(self, 0)
-			if validationState.validating then
-				ok, incoming = pcall(Evaluation.call, body, use)
-			else
-				ok, incoming = pcall(body, use)
-			end
-			reads = (if fastFrame == active then fastReads else active.reads) or 0
-			Evaluation.leaveFrame(active, previousConsumer, previousOrder, previousReads)
+			ok, incoming = pcall(body, use)
 		end
+		local reads = current.reads or 0
+		current.consumer = prevConsumer
+		current.order = prevOrder
+		current.reads = prevReads
+		if prevOrder == 0 then
+			evaluationCache.active -= 1
+		end
+		local restored = if prevOrder > 0 then prevConsumer else nil
+		evaluationCache.thread = running
+		evaluationCache.frame = current
+		evaluationCache.consumer = restored
 		if not ok then
 			self.state = if self.released then RELEASED else RETRY
 			error(incoming, 0)
@@ -885,10 +810,6 @@ local function makeFormulaRefresh(
 end
 
 local function evaluate<A, T>(consumer: Node, body: (A) -> T, argument: A): T
-	if fastFrame ~= nil then
-		fastFrame.reads = fastReads
-		fastFrame.consumer = fastConsumer
-	end
 	local current, previousConsumer, previousOrder, previousReads = Evaluation.enterFrame(consumer, 0)
 	local ok, result
 	if validationState.validating then
@@ -896,7 +817,7 @@ local function evaluate<A, T>(consumer: Node, body: (A) -> T, argument: A): T
 	else
 		ok, result = pcall(body, argument)
 	end
-	local reads = (if fastFrame == current then fastReads else current.reads) or 0
+	local reads = current.reads or 0
 	Evaluation.leaveFrame(current, previousConsumer, previousOrder, previousReads)
 	if not ok then
 		if consumer.run == nil then
@@ -915,10 +836,6 @@ local function runEffect(consumer: Node)
 	if type(producer) == "table" then
 		resumeSet(producer)
 	end
-	if fastFrame ~= nil then
-		fastFrame.reads = fastReads
-		fastFrame.consumer = fastConsumer
-	end
 	local frame, previousConsumer, previousOrder, previousReads = Evaluation.enterFrame(consumer, 0)
 	local effect = consumer.effect
 	if effect then
@@ -928,7 +845,7 @@ local function runEffect(consumer: Node)
 			effect(use, consumer)
 		end
 	end
-	local reads = (if fastFrame == frame then fastReads else frame.reads) or 0
+	local reads = frame.reads or 0
 	Evaluation.leaveFrame(frame, previousConsumer, previousOrder, previousReads)
 	if (if consumer.deps ~= nil then (consumer.depCount or 0) elseif consumer[1] ~= nil then 1 else 0) > reads then
 		trim(consumer, reads + 1)
@@ -940,27 +857,13 @@ local function runEffectIn(frame: Evaluation.Evaluation, consumer: Node)
 	if type(producer) == "table" then
 		resumeSet(producer)
 	end
-	local prevThread, prevFrame, prevConsumer, prevReads, prevDeps, prevVers =
-		fastThread, fastFrame, fastConsumer, fastReads, fastDeps, fastVers
-	local scoped = consumer.inherited ~= nil
-	if scoped then
-		frame.consumer = consumer
-		frame.reads = 0
-		if evaluationCache.frame == frame then
-			evaluationCache.consumer = consumer
-		end
+	local previousConsumer = frame.consumer
+	local previousReads = frame.reads
+	frame.consumer = consumer
+	frame.reads = 0
+	if evaluationCache.frame == frame then
+		evaluationCache.consumer = consumer
 	end
-	if fastFrame ~= nil and fastFrame ~= frame then
-		fastFrame.reads = fastReads
-		fastFrame.consumer = fastConsumer
-	end
-	fastThread = runningThread()
-	fastFrame = frame
-	fastConsumer = consumer
-	fastReads = 0
-	local cDeps = consumer.deps
-	fastDeps = cDeps
-	fastVers = if cDeps ~= nil then consumer.vers else nil
 	local effect = consumer.effect
 	if effect then
 		if validationState.validating then
@@ -969,27 +872,16 @@ local function runEffectIn(frame: Evaluation.Evaluation, consumer: Node)
 			effect(use, consumer)
 		end
 	end
-	local reads: number
-	if fastFrame == frame then
-		reads = fastReads or 0
+	local reads = frame.reads or 0
+	frame.consumer = previousConsumer
+	frame.reads = previousReads
+	if evaluationCache.frame == frame then
+		evaluationCache.consumer = previousConsumer
 	else
-		reads = frame.reads or 0
-		frame.consumer = prevConsumer
-		frame.reads = prevReads
+		evaluationCache.thread = runningThread()
+		evaluationCache.frame = frame
+		evaluationCache.consumer = previousConsumer
 	end
-	if scoped then
-		frame.consumer = prevConsumer
-		frame.reads = prevReads
-		if evaluationCache.frame == frame then
-			evaluationCache.consumer = prevConsumer
-		end
-	end
-	fastThread = prevThread
-	fastFrame = prevFrame
-	fastConsumer = prevConsumer
-	fastReads = prevReads
-	fastDeps = prevDeps
-	fastVers = prevVers
 	if (if consumer.deps ~= nil then (consumer.depCount or 0) elseif consumer[1] ~= nil then 1 else 0) > reads then
 		trim(consumer, reads + 1)
 	end
@@ -1025,10 +917,6 @@ local function subscriberCount(producer: Node): number
 end
 
 local function untracked<T>(body: () -> T): T
-	if fastFrame ~= nil then
-		fastFrame.reads = fastReads
-		fastFrame.consumer = fastConsumer
-	end
 	local frame, previousConsumer, previousOrder, previousReads = Evaluation.enterFrame(nil)
 	local ok, result = pcall(body)
 	Evaluation.leaveFrame(frame, previousConsumer, previousOrder, previousReads)

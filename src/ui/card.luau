@@ -986,7 +986,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		if spec.Position == nil then
 			local baseAnchor: Vector2? = if type(spec.AnchorPoint) ~= "function"
 					and not Compose.isValue(spec.AnchorPoint)
-				then ((spec.AnchorPoint :: Vector2?) or ctx.types.Vector2.new(0, 0))
+				then (read<<Vector2?>>(spec.AnchorPoint) or ctx.types.Vector2.new(0, 0))
 				else nil
 			if baseAnchor ~= nil then
 				local defaultAnchor = baseAnchor
