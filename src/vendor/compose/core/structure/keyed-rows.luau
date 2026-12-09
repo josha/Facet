@@ -237,17 +237,50 @@ local function keyedRows<V, K, S>(
 					stale[staleCount] = prefix
 				end
 			end
-			local found = prefix
+			local oldEnd, newEnd = previousCount, wanted
+			while oldEnd > prefix and newEnd > prefix and rawequal(rows[offset + oldEnd].key, wantedKeys[newEnd]) do
+				local entry = rows[offset + oldEnd]
+				entry.mark = mark + newEnd
+				oldEnd -= 1
+				newEnd -= 1
+			end
+			local suffixCount = wanted - newEnd
+			local found = prefix + suffixCount
 			local fresh: { [K]: number }? = nil
 			local byKey, picked = entries, matched
-			for index = prefix + 1, wanted do
+			if ordersChildren then
+				for index = newEnd + 1, wanted do
+					picked[index] = rows[offset + index - (newEnd - oldEnd)]
+				end
+			end
+			for index = prefix + 1, newEnd do
 				local item = list[index]
 				local itemKey = wantedKeys[index]
+				local same = if index <= oldEnd then rows[offset + index] else nil
+				if same ~= nil and rawequal(same.key, itemKey) then
+					same.mark = mark + index
+					found += 1
+					if ordersChildren then
+						picked[index] = same
+					elseif
+						same.item ~= item
+						or (tracks and (same.second.cache == nil or same.second.cache.value ~= wantedSeconds[index]))
+					then
+						changed += 1
+						picked[changed] = same
+					end
+					continue
+				end
 				local entry = byKey[itemKey]
 				if entry ~= nil then
 					local at = entry.position - offset
 					if entry.mark >= mark then
-						duplicate(index, entry.mark - mark)
+						local other = entry.mark - mark
+						if index > other then
+							duplicate(index, other)
+						else
+							duplicate(other, index)
+						end
 					end
 					entry.mark = mark + index
 					found += 1
@@ -284,6 +317,17 @@ local function keyedRows<V, K, S>(
 				end
 			end
 			if not ordersChildren and fresh == nil and wanted == previousCount then
+				for index = newEnd + 1, wanted do
+					local entry = order[base + index]
+					local item = list[index]
+					if entry.item ~= item then
+						entry.item = item
+						entry.value:set(item)
+					end
+					if tracks then
+						setSecond(entry, index)
+					end
+				end
 				for at = 1, changed do
 					local entry = assert(matched[at])
 					local index = entry.mark - mark
@@ -305,11 +349,6 @@ local function keyedRows<V, K, S>(
 			end
 			normalize()
 
-			local oldEnd, newEnd = previousCount, wanted
-			while oldEnd > prefix and newEnd > prefix and rawequal(rows[oldEnd].key, wantedKeys[newEnd]) do
-				oldEnd -= 1
-				newEnd -= 1
-			end
 			local shift = newEnd - oldEnd
 
 			for index = newEnd + 1, wanted do
@@ -340,7 +379,23 @@ local function keyedRows<V, K, S>(
 			if not ordersChildren then
 				local live = prefix
 				local failures: { string }? = nil
-				for index = prefix + 1, wanted do
+				if fresh == nil and newEnd == prefix then
+					for index = newEnd + 1, wanted do
+						local entry = order[index - shift]
+						live += 1
+						order[live] = entry
+						entry.position = live
+					end
+					for index = #order, live + 1, -1 do
+						order[index] = nil
+					end
+					count = live
+					return
+				end
+				if shift > 0 and suffixCount > 0 then
+					table.move(order, oldEnd + 1, previousCount, newEnd + 1)
+				end
+				for index = prefix + 1, newEnd do
 					local entry = entries[keys[index]]
 					if entry == nil then
 						local ok, made = pcall(mountRow, index, keys[index], live + 1, list[index])
@@ -354,7 +409,7 @@ local function keyedRows<V, K, S>(
 							continue
 						end
 						entry = made
-					elseif index <= newEnd then
+					else
 						local item = list[index]
 						if entry.item ~= item then
 							entry.item = item
@@ -370,6 +425,17 @@ local function keyedRows<V, K, S>(
 						order[live] = mounted
 						mounted.position = live
 					end
+				end
+				if suffixCount > 0 then
+					local suffixStart = if shift > 0 then newEnd + 1 else oldEnd + 1
+					if live + 1 ~= suffixStart then
+						table.move(order, suffixStart, suffixStart + suffixCount - 1, live + 1)
+					end
+					for offsetIndex = 1, suffixCount do
+						local at = live + offsetIndex
+						order[at].position = at
+					end
+					live += suffixCount
 				end
 				for index = #order, live + 1, -1 do
 					order[index] = nil

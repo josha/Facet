@@ -12,6 +12,7 @@ local Reactor = require "./reactor"
 local Types = require "./types"
 local statsOn = stats.state
 local validationState = Evaluation.validation
+local runningThread = coroutine.running
 
 type Node = Types.Node
 type Dispose = Types.Dispose
@@ -58,15 +59,19 @@ Weak.keys(coalesced)
 
 local function resumeSet(producer: Node)
 	if producer.coalescing then
-		local edge = producer.first
-		if edge ~= nil then
-			local consumer = edge[2]
-			if consumer ~= nil then
-				consumer.coalesced = false
+		local first = producer.first
+		if first ~= nil then
+			if first.kind ~= nil then
+				first.coalesced = nil
 			else
-				local version = edge.version
-				if version ~= nil and version < 0 then
-					edge.version = -version - 1
+				local consumer = first[2]
+				if consumer ~= nil then
+					consumer.coalesced = nil
+				else
+					local version = first.version
+					if version ~= nil and version < 0 then
+						first.version = -version - 1
+					end
 				end
 			end
 		end
@@ -99,6 +104,13 @@ local function kindOf(producer: Node): string
 	return if producer.state ~= nil and producer.refresh ~= nil then "formula" else "cell"
 end
 
+local function promoteFirst(producer: Node, direct: Node): Node
+	local promoted: Node = { producer, direct, nil, nil }
+	promoted[3] = promoted
+	producer.first = promoted
+	return promoted
+end
+
 local function append(producer: Node, edge: Node)
 	local first = producer.first
 	if first == nil then
@@ -112,11 +124,13 @@ local function append(producer: Node, edge: Node)
 		end
 		return
 	end
-	if first.listenerGroup and (edge[2] ~= nil or edge.reactor ~= first.reactor) then
-		first.listenerGroup = false
-	end
 	if producer.coalescing ~= nil then
 		resumeSet(producer)
+	end
+	if first.kind ~= nil then
+		first = promoteFirst(producer, first)
+	elseif first.listenerGroup and (edge[2] ~= nil or edge.reactor ~= first.reactor) then
+		first.listenerGroup = false
 	end
 	local last = first[3]
 	if last ~= nil then
@@ -126,9 +140,45 @@ local function append(producer: Node, edge: Node)
 	first[3] = edge
 end
 
-local function attach(producer: Node, consumer: Node): Node
-	local edge: Node = { producer, consumer, nil, nil, version = producer.version }
-	append(producer, edge)
+local function subscribe(producer: Node, consumer: Node): Node?
+	local first = producer.first
+	if first == nil and consumer.kind ~= nil then
+		producer.first = consumer
+		if observing > 0 then
+			local observed = observations[producer]
+			if observed then
+				observed(true)
+			end
+		end
+		return nil
+	end
+	if first == nil then
+		local edge: Node = { producer, consumer, nil, nil }
+		edge[3] = edge
+		producer.first = edge
+		if observing > 0 then
+			local observed = observations[producer]
+			if observed then
+				observed(true)
+			end
+		end
+		return edge
+	end
+	if producer.coalescing ~= nil then
+		resumeSet(producer)
+	end
+	if first.kind ~= nil then
+		first = promoteFirst(producer, first)
+	elseif first.listenerGroup then
+		first.listenerGroup = false
+	end
+	local edge: Node = { producer, consumer, nil, nil }
+	local last = first[3]
+	if last ~= nil then
+		last[4] = edge
+	end
+	edge[3] = last
+	first[3] = edge
 	return edge
 end
 
@@ -169,13 +219,69 @@ local function detach(edge: Node)
 	end
 end
 
-local function trim(consumer: Node, from: number)
-	for index = #consumer, from, -1 do
-		local edge = consumer[index]
-		if edge ~= nil then
-			detach(edge)
+local function unsubscribe(producer: Node, consumer: Node, edge: Node?)
+	if producer.first == consumer then
+		resumeSet(producer)
+		producer.first = nil
+		if observing > 0 then
+			local observed = observations[producer]
+			if observed then
+				observed(false)
+			end
 		end
-		consumer[index] = nil
+		return
+	end
+	if edge ~= nil then
+		detach(edge)
+		return
+	end
+	local current = producer.first
+	while current ~= nil do
+		if current[2] == consumer then
+			detach(current)
+			return
+		end
+		current = current[4]
+	end
+end
+
+local function trim(consumer: Node, from: number)
+	local deps = consumer.deps
+	local edges = consumer.edges
+	if deps ~= nil then
+		local count = consumer.depCount or 0
+		if count < from then
+			return
+		end
+		local vers = consumer.vers
+		for index = count, from, -1 do
+			local producer = deps[index]
+			if producer ~= nil then
+				unsubscribe(producer, consumer, if edges ~= nil then edges[index] else nil)
+				deps[index] = nil
+			end
+			if vers ~= nil then
+				vers[index] = nil
+			end
+			if edges ~= nil then
+				edges[index] = nil
+			end
+		end
+		if from == 1 then
+			consumer.dep1 = nil
+			consumer.ver1 = nil
+		end
+		consumer.depCount = from - 1
+	elseif from <= 1 then
+		local producer = consumer.dep1
+		if producer ~= nil then
+			unsubscribe(producer, consumer, if edges ~= nil then edges[1] else nil)
+			consumer.dep1 = nil
+			consumer.ver1 = nil
+			if edges ~= nil then
+				edges[1] = nil
+			end
+		end
 	end
 end
 
@@ -184,16 +290,44 @@ local function markStale(producer: Node, state: number)
 	while source ~= nil do
 		local from = source
 		source = nil
+		local edge = from.first
+		if edge == nil then
+			break
+		end
+		if edge.kind ~= nil then
+			if statsOn.enabled then
+				statsOn.recorder.edge(from, kindOf(from), edge)
+			end
+			local current = edge.state or CLEAN
+			local kind = edge.kind
+			local retry = current == RETRY
+			if current < state or retry then
+				edge.state = state
+				if current == CLEAN or retry then
+					if kind == 1 then
+						source = edge
+					elseif kind == 2 then
+						local cutoff = edge.cutoff
+						if cutoff ~= nil then
+							cutoff(edge)
+						end
+					else
+						Reactor.enqueue(edge)
+					end
+				end
+			end
+			state = CHECK
+			continue
+		end
 		if statsOn.enabled then
 			local kind = kindOf(from)
-			local recorded = from.first
+			local recorded: Node? = edge
 			while recorded ~= nil do
 				statsOn.recorder.edge(from, kind, recorded[2] or recorded)
 				recorded = recorded[4]
 			end
 		end
 
-		local edge = from.first
 		local scheduled: Types.Reactor? = nil
 		local grouped: Types.Reactor? = nil
 		while edge ~= nil do
@@ -208,11 +342,8 @@ local function markStale(producer: Node, state: number)
 			else
 				local current = consumer.state or CLEAN
 				local kind = consumer.kind
-				local retry = if kind == 1 or kind == 2 then current == RETRY else consumer.retry
+				local retry = current == RETRY
 				if current < state or retry then
-					if retry and kind ~= 1 and kind ~= 2 then
-						consumer.retry = false
-					end
 					consumer.state = state
 					if current == CLEAN or retry then
 						if kind == 1 then
@@ -230,7 +361,7 @@ local function markStale(producer: Node, state: number)
 							table.insert(invalidated, consumer)
 						elseif state == DIRTY and kind == 4 then
 							local reactor = consumer.reactor
-							if consumer[2] ~= nil then
+							if consumer.deps ~= nil and (consumer.depCount or 0) > 1 then
 								Reactor.enqueue(consumer)
 							elseif reactor ~= grouped then
 								grouped = reactor
@@ -303,8 +434,17 @@ end
 
 local function use<T>(value: Types.ReadOnlyValue<T>): T
 	local consumer = evaluationCache.consumer
-	if consumer == nil or evaluationCache.thread ~= coroutine.running() then
-		consumer = Evaluation.context()
+	local frame = evaluationCache.frame
+	if consumer == nil or frame == nil or evaluationCache.thread ~= runningThread() then
+		frame = Evaluation.activeFrame()
+		consumer = if frame ~= nil then frame.consumer else nil
+	end
+	if frame == nil then
+		if type(value) ~= "table" or nodeOf(value).version == nil then
+			return notANode("use", value)
+		end
+		noEvaluation()
+		return Nodes.readCached(value)
 	end
 	if consumer == nil then
 		if type(value) ~= "table" or nodeOf(value).version == nil then
@@ -313,8 +453,10 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 		noEvaluation()
 		return Nodes.readCached(value)
 	end
+	local active: Evaluation.Evaluation = frame
+	local currentConsumer: Node = consumer
 	local node: Node = value
-	local at = consumer.reads
+	local at = active.reads
 	if at == nil then
 		if type(value) ~= "table" or node.version == nil then
 			return notANode("use", value)
@@ -326,37 +468,108 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 		return Nodes.readCached(value)
 	end
 	local following = at + 1
-	local edge = consumer[following]
-	if edge ~= nil and rawequal(edge[1], value) then
-		consumer.reads = following
+	local deps = currentConsumer.deps
+	local slot: number
+	if deps ~= nil then
+		if deps[following] == value then
+			active.reads = following
+			if node.state == CLEAN then
+				local vers = currentConsumer.vers
+				if vers ~= nil then
+					vers[following] = node.version
+				end
+				local cached = value.cache
+				if cached ~= nil then
+					return cached.value
+				end
+				return Nodes.readCached(value)
+			end
+			slot = following
+		elseif at > 0 and deps[at] == value then
+			slot = at
+		else
+			if type(value) ~= "table" or node.version == nil then
+				return notANode("use", value)
+			end
+			active.reads = following
+			trim(currentConsumer, following)
+			deps[following] = node
+			currentConsumer.depCount = following
+			local edge = subscribe(node, currentConsumer)
+			if edge ~= nil then
+				local edges = currentConsumer.edges
+				if edges == nil then
+					local fresh: { [number]: Node? } = {}
+					edges = fresh
+					currentConsumer.edges = fresh
+				end
+				edges[following] = edge
+			end
+			slot = following
+		end
+	elseif following == 1 and currentConsumer.dep1 == value then
+		active.reads = 1
 		if node.state == CLEAN then
-			edge.version = node.version
+			currentConsumer.ver1 = node.version
 			local cached = value.cache
 			if cached ~= nil then
 				return cached.value
 			end
 			return Nodes.readCached(value)
 		end
+		slot = 1
+	elseif at == 1 and currentConsumer.dep1 == value then
+		slot = 1
 	else
-		local previous = consumer[at]
-		if previous ~= nil and rawequal(previous[1], value) then
-			edge = previous
-		else
-			if type(value) ~= "table" or node.version == nil then
-				return notANode("use", value)
-			end
-			consumer.reads = following
-			trim(consumer, following)
-			local attached = attach(node, consumer)
-			consumer[following] = attached
-			edge = attached
+		if type(value) ~= "table" or node.version == nil then
+			return notANode("use", value)
 		end
+		active.reads = following
+		trim(currentConsumer, following)
+		if following == 1 then
+			currentConsumer.dep1 = node
+			local edge = subscribe(node, currentConsumer)
+			if edge ~= nil then
+				local edges = currentConsumer.edges
+				if edges == nil then
+					local fresh: { [number]: Node? } = {}
+					edges = fresh
+					currentConsumer.edges = fresh
+				end
+				edges[1] = edge
+			end
+		else
+			local freshDeps: { Node? } = { currentConsumer.dep1, node }
+			local freshVers: { number? } = { currentConsumer.ver1, nil }
+			currentConsumer.deps = freshDeps
+			currentConsumer.vers = freshVers
+			deps = freshDeps
+			currentConsumer.depCount = 2
+			local edge = subscribe(node, currentConsumer)
+			if edge ~= nil then
+				local edges = currentConsumer.edges
+				if edges == nil then
+					local fresh: { [number]: Node? } = {}
+					edges = fresh
+					currentConsumer.edges = fresh
+				end
+				edges[2] = edge
+			end
+		end
+		slot = following
 	end
 	local update = if node.state ~= CLEAN then node.refresh else nil
 	if update ~= nil then
 		update(node)
 	end
-	edge.version = node.version
+	if deps ~= nil then
+		local vers = currentConsumer.vers
+		if vers ~= nil then
+			vers[slot] = node.version
+		end
+	else
+		currentConsumer.ver1 = node.version
+	end
 	local cached = value.cache
 	if cached == nil then
 		return Nodes.readCached(value)
@@ -365,18 +578,31 @@ local function use<T>(value: Types.ReadOnlyValue<T>): T
 end
 
 local function dependenciesMoved(consumer: Node): boolean
-	for index = 1, #consumer do
-		local edge = consumer[index]
-		if edge ~= nil then
-			local producer = edge[1]
-			if producer ~= nil then
-				local update = if producer.state ~= CLEAN then producer.refresh else nil
-				if update ~= nil then
-					update(producer)
-				end
-				if producer.version ~= edge.version then
-					return true
-				end
+	local deps = consumer.deps
+	if deps == nil then
+		local producer = consumer.dep1
+		if producer ~= nil then
+			local update = if producer.state ~= CLEAN then producer.refresh else nil
+			if update ~= nil then
+				update(producer)
+			end
+			if producer.version ~= consumer.ver1 then
+				return true
+			end
+		end
+		return false
+	end
+	local count = consumer.depCount or 0
+	local vers = consumer.vers
+	for index = 1, count do
+		local producer = deps[index]
+		if producer ~= nil then
+			local update = if producer.state ~= CLEAN then producer.refresh else nil
+			if update ~= nil then
+				update(producer)
+			end
+			if producer.version ~= (if vers ~= nil then vers[index] else nil) then
+				return true
 			end
 		end
 	end
@@ -384,10 +610,10 @@ local function dependenciesMoved(consumer: Node): boolean
 end
 
 local function evaluate<A, T>(consumer: Node, body: (A) -> T, argument: A): T
-	local running = coroutine.running()
+	local running = runningThread()
 	local cached = if running == evaluationCache.thread then evaluationCache.frame else nil
 	local current: Evaluation.Evaluation = if cached ~= nil then cached else Evaluation.frame()
-	local previousConsumer, previousOrder = current.consumer, current.order
+	local previousConsumer, previousOrder, previousReads = current.consumer, current.order, current.reads
 	if previousOrder == 0 then
 		evaluationCache.active += 1
 	end
@@ -395,8 +621,8 @@ local function evaluate<A, T>(consumer: Node, body: (A) -> T, argument: A): T
 	evaluationCache.order = order
 	current.consumer = consumer
 	current.order = order
+	current.reads = 0
 	evaluationCache.consumer = consumer
-	consumer.reads = 0
 
 	local ok, result
 	if validationState.validating then
@@ -405,8 +631,10 @@ local function evaluate<A, T>(consumer: Node, body: (A) -> T, argument: A): T
 		ok, result = pcall(body, argument)
 	end
 
+	local reads = current.reads or 0
 	current.consumer = previousConsumer
 	current.order = previousOrder
+	current.reads = previousReads
 	if previousOrder == 0 then
 		evaluationCache.active -= 1
 	end
@@ -415,14 +643,12 @@ local function evaluate<A, T>(consumer: Node, body: (A) -> T, argument: A): T
 	evaluationCache.consumer = if previousOrder > 0 then previousConsumer else nil
 	if not ok then
 		if consumer.run == nil then
-			consumer.state = DIRTY
-			consumer.retry = true
+			consumer.state = RETRY
 		end
 		error(result, 0)
 	end
 
-	local reads = consumer.reads or 0
-	if #consumer > reads then
+	if (if consumer.deps ~= nil then (consumer.depCount or 0) elseif consumer.dep1 ~= nil then 1 else 0) > reads then
 		trim(consumer, reads + 1)
 	end
 	return result
@@ -433,19 +659,18 @@ local function runEffect(consumer: Node)
 	if type(producer) == "table" then
 		resumeSet(producer)
 	end
-	local frame, previousConsumer, previousOrder = Evaluation.enterFrame(consumer)
-	consumer.reads = 0
+	local frame, previousConsumer, previousOrder, previousReads = Evaluation.enterFrame(consumer, 0)
 	local effect = consumer.effect
 	if effect then
 		if validationState.validating then
-			Evaluation.call(effect, use)
+			Evaluation.call(effect, use, consumer)
 		else
-			effect(use)
+			effect(use, consumer)
 		end
 	end
-	Evaluation.leaveFrame(frame, previousConsumer, previousOrder)
-	local reads = consumer.reads or 0
-	if #consumer > reads then
+	local reads = frame.reads or 0
+	Evaluation.leaveFrame(frame, previousConsumer, previousOrder, previousReads)
+	if (if consumer.deps ~= nil then (consumer.depCount or 0) elseif consumer.dep1 ~= nil then 1 else 0) > reads then
 		trim(consumer, reads + 1)
 	end
 end
@@ -456,20 +681,22 @@ local function runEffectIn(frame: Evaluation.Evaluation, consumer: Node)
 		resumeSet(producer)
 	end
 	frame.consumer = consumer
+	local previousReads = frame.reads
+	frame.reads = 0
 	if evaluationCache.frame == frame then
 		evaluationCache.consumer = consumer
 	end
-	consumer.reads = 0
 	local effect = consumer.effect
 	if effect then
 		if validationState.validating then
-			Evaluation.call(effect, use)
+			Evaluation.call(effect, use, consumer)
 		else
-			effect(use)
+			effect(use, consumer)
 		end
 	end
-	local reads = consumer.reads or 0
-	if #consumer > reads then
+	local reads = frame.reads or 0
+	frame.reads = previousReads
+	if (if consumer.deps ~= nil then (consumer.depCount or 0) elseif consumer.dep1 ~= nil then 1 else 0) > reads then
 		trim(consumer, reads + 1)
 	end
 end
@@ -479,14 +706,23 @@ local function release(consumer: Node)
 		return
 	end
 	consumer.released = true
-	consumer.reads = nil
+	if evaluationCache.active > 0 then
+		Evaluation.clearReads(consumer)
+	end
 	trim(consumer, 1)
 	consumer.state = DIRTY
 end
 
 local function subscriberCount(producer: Node): number
+	local first = producer.first
+	if first == nil then
+		return 0
+	end
+	if first.kind ~= nil then
+		return 1
+	end
 	local total = 0
-	local edge = producer.first
+	local edge: Node? = first
 	while edge ~= nil do
 		total += 1
 		edge = edge[4]
@@ -495,9 +731,9 @@ local function subscriberCount(producer: Node): number
 end
 
 local function untracked<T>(body: () -> T): T
-	local frame, previousConsumer, previousOrder = Evaluation.enterFrame(nil)
+	local frame, previousConsumer, previousOrder, previousReads = Evaluation.enterFrame(nil)
 	local ok, result = pcall(body)
-	Evaluation.leaveFrame(frame, previousConsumer, previousOrder)
+	Evaluation.leaveFrame(frame, previousConsumer, previousOrder, previousReads)
 	if not ok then
 		error(result, 0)
 	end
@@ -524,7 +760,7 @@ local function sweep(producer: Node, reactor: Types.Reactor?, version: number?, 
 	while edge ~= nil do
 		local following = edge[4]
 		resume = following
-		if rawget(edge, 2) == nil and edge.reactor == reactor then
+		if edge[1] ~= nil and edge[2] == nil and edge.reactor == reactor then
 			local listener = edge.listener
 			if listener ~= nil and edge.version ~= version then
 				edge.version = version
@@ -546,7 +782,7 @@ end
 local function runListeners(leader: Node, producer: Node)
 	local version = producer.version
 	local from = producer.first
-	if from == leader and rawget(leader, 4) == nil then
+	if from == leader and leader[4] == nil then
 		local listener = leader.listener
 		if listener ~= nil and leader.version ~= version then
 			leader.version = version
@@ -645,6 +881,225 @@ function CELL_LISTENER.run(leader: Node)
 	runListeners(leader, producer)
 end
 
+type WriteFn = (subject: {}, key: string, value: unknown) -> ()
+type ReadFn = (subject: {}, key: string) -> unknown
+type ClassPair = { cell: {}, formula: {} }
+
+local propClasses: { [Types.Reactor]: { [WriteFn]: ClassPair } } = {}
+Weak.keys(propClasses)
+
+local function makePropClasses(reactor: Types.Reactor, write: WriteFn): ClassPair
+	local function listener(value: unknown, edge: Node?)
+		if edge == nil then
+			return
+		end
+		local subject, key = edge.subject, edge.fastKey
+		if subject ~= nil and key ~= nil then
+			write(subject, key, value)
+		end
+	end
+
+	local cellClass = {}
+	cellClass.__index = cellClass
+	cellClass.listenerGroup = true
+	cellClass.reactor = reactor
+	cellClass.listener = listener
+	cellClass.write = write
+	Nodes.adopt(cellClass)
+
+	function cellClass.run(leader: Node)
+		local producer = leader[1]
+		if producer == nil then
+			return
+		end
+		if (leader.version or 0) < 0 then
+			resumeSet(producer)
+		end
+		if producer.first == leader and rawget(leader, 4) == nil and not statsOn.enabled then
+			local version = producer.version
+			if leader.version ~= version then
+				leader.version = version
+				local subject, key = leader.subject, leader.fastKey
+				if subject ~= nil and key ~= nil then
+					write(subject, key, producer.value)
+				end
+			end
+			return
+		end
+		runListeners(leader, producer)
+	end
+
+	local formulaClass = {}
+	formulaClass.__index = formulaClass
+	formulaClass.listenerGroup = true
+	formulaClass.reactor = reactor
+	formulaClass.listener = listener
+	formulaClass.write = write
+	Nodes.adopt(formulaClass)
+
+	function formulaClass.run(leader: Node)
+		local producer = leader[1]
+		if producer == nil or producer.released then
+			return
+		end
+		if (leader.version or 0) < 0 then
+			resumeSet(producer)
+		end
+		local update = producer.refresh
+		if update then
+			update(producer)
+		end
+		if producer.first == leader and rawget(leader, 4) == nil and not statsOn.enabled then
+			local version = producer.version
+			if leader.version ~= version then
+				leader.version = version
+				local subject, key = leader.subject, leader.fastKey
+				if subject ~= nil and key ~= nil then
+					write(subject, key, producer.value)
+				end
+			end
+			return
+		end
+		runListeners(leader, producer)
+	end
+
+	return { cell = cellClass, formula = formulaClass }
+end
+
+local function propClassFor(reactor: Types.Reactor, write: WriteFn, isFormula: boolean): {}
+	local byWrite = propClasses[reactor]
+	if byWrite == nil then
+		local fresh: { [WriteFn]: ClassPair } = {}
+		Weak.keys(fresh)
+		byWrite = fresh
+		propClasses[reactor] = fresh
+	end
+	local pair = byWrite[write]
+	if pair == nil then
+		pair = makePropClasses(reactor, write)
+		byWrite[write] = pair
+	end
+	return if isFormula then pair.formula else pair.cell
+end
+
+type MappedCache = { [WriteFn]: { pair: ClassPair, liveRead: ReadFn?, unwritten: unknown } }
+local mappedClasses: { [Types.Reactor]: MappedCache } = {}
+Weak.keys(mappedClasses)
+
+local function makeMappedClasses(
+	reactor: Types.Reactor,
+	write: WriteFn,
+	liveRead: ReadFn?,
+	unwritten: unknown
+): ClassPair
+	local function applyMapped(raw: unknown, edge: Node)
+		local node, name, transform = edge.subject, edge.fastKey, edge.transform
+		if node == nil or name == nil or transform == nil then
+			return
+		end
+		local current = transform(raw)
+		local written = edge.written
+		if written ~= unwritten and current == written and liveRead ~= nil then
+			local read, live = pcall(liveRead, node, name)
+			if read and live == current then
+				return
+			end
+		end
+		edge.written = current
+		write(node, name, current)
+	end
+
+	local function listener(raw: unknown, edge: Node?)
+		if edge ~= nil then
+			applyMapped(raw, edge)
+		end
+	end
+
+	local cellClass = {}
+	cellClass.__index = cellClass
+	cellClass.listenerGroup = true
+	cellClass.reactor = reactor
+	cellClass.listener = listener
+	Nodes.adopt(cellClass)
+
+	function cellClass.run(leader: Node)
+		local producer = leader[1]
+		if producer == nil then
+			return
+		end
+		if (leader.version or 0) < 0 then
+			resumeSet(producer)
+		end
+		if producer.first == leader and rawget(leader, 4) == nil and not statsOn.enabled then
+			local version = producer.version
+			if leader.version ~= version then
+				leader.version = version
+				applyMapped(producer.value, leader)
+			end
+			return
+		end
+		runListeners(leader, producer)
+	end
+
+	local formulaClass = {}
+	formulaClass.__index = formulaClass
+	formulaClass.listenerGroup = true
+	formulaClass.reactor = reactor
+	formulaClass.listener = listener
+	Nodes.adopt(formulaClass)
+
+	function formulaClass.run(leader: Node)
+		local producer = leader[1]
+		if producer == nil or producer.released then
+			return
+		end
+		if (leader.version or 0) < 0 then
+			resumeSet(producer)
+		end
+		local update = producer.refresh
+		if update then
+			update(producer)
+		end
+		if producer.first == leader and rawget(leader, 4) == nil and not statsOn.enabled then
+			local version = producer.version
+			if leader.version ~= version then
+				leader.version = version
+				applyMapped(producer.value, leader)
+			end
+			return
+		end
+		runListeners(leader, producer)
+	end
+
+	return { cell = cellClass, formula = formulaClass }
+end
+
+local function mappedClassFor(
+	reactor: Types.Reactor,
+	write: WriteFn,
+	liveRead: ReadFn?,
+	unwritten: unknown,
+	isFormula: boolean
+): {}
+	local byWrite = mappedClasses[reactor]
+	if byWrite == nil then
+		local fresh: MappedCache = {}
+		Weak.keys(fresh)
+		byWrite = fresh
+		mappedClasses[reactor] = fresh
+	end
+	local entry = byWrite[write]
+	if entry == nil or entry.liveRead ~= liveRead or entry.unwritten ~= unwritten then
+		entry = {
+			pair = makeMappedClasses(reactor, write, liveRead, unwritten),
+			liveRead = liveRead,
+			unwritten = unwritten,
+		}
+		byWrite[write] = entry
+	end
+	return if isFormula then entry.pair.formula else entry.pair.cell
+end
+
 local function makeListener(reactor: Types.Reactor, producer: Node): Node
 	local update = producer.refresh
 	if update then
@@ -674,6 +1129,52 @@ local function startListener(edge: Node)
 	append(producer, edge)
 end
 
+local function listenProp(reactor: Types.Reactor, producer: Node, write: WriteFn, subject: {}, key: string): Node
+	local update = producer.refresh
+	if update then
+		update(producer)
+	end
+	local isFormula = update ~= nil and producer.refresh ~= nil
+	local edge: Node = { producer, version = producer.version, subject = subject, fastKey = key }
+	Nodes.classify(edge, propClassFor(reactor, write, isFormula))
+	if statsOn.enabled then
+		statsOn.recorder.born(edge)
+		stats.bump "watchRuns"
+		statsOn.recorder.enterRun(edge)
+	end
+	write(subject, key, producer.value)
+	append(producer, edge)
+	return edge
+end
+
+local function listenMapped(
+	reactor: Types.Reactor,
+	producer: Node,
+	write: WriteFn,
+	liveRead: ReadFn?,
+	subject: {},
+	key: string,
+	transform: (unknown) -> unknown,
+	unwritten: unknown
+): Node
+	local update = producer.refresh
+	if update then
+		update(producer)
+	end
+	local isFormula = update ~= nil and producer.refresh ~= nil
+	local edge: Node = {
+		producer,
+		version = producer.version,
+		subject = subject,
+		fastKey = key,
+		transform = transform,
+		written = unwritten,
+	}
+	Nodes.classify(edge, mappedClassFor(reactor, write, liveRead, unwritten, isFormula))
+	startListener(edge)
+	return edge
+end
+
 local function listenEdge(
 	reactor: Types.Reactor,
 	producer: Node,
@@ -696,9 +1197,9 @@ local function listenEdge(
 end
 
 local function unlisten(edge: Node)
-	if edge.listener ~= nil then
-		edge.listener = nil
+	if edge[1] ~= nil then
 		detach(edge)
+		edge[1] = nil
 	end
 end
 
@@ -737,5 +1238,7 @@ return {
 	countNotification = countNotification,
 	listen = listen,
 	listenEdge = listenEdge,
+	listenProp = listenProp,
+	listenMapped = listenMapped,
 	unlisten = unlisten,
 }

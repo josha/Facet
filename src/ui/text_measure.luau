@@ -181,9 +181,11 @@ local function inline(
 				metrics, widest, tallest, heldLength = geometry, 0, 0, length
 			end
 			widest, tallest = math.max(widest, value.X), math.max(tallest, value.Y)
-			value = if current.X == widest and current.Y == tallest
-				then current
-				else ctx.types.Vector2.new(widest, tallest)
+			if value.X ~= widest or value.Y ~= tallest then
+				value = if current.X == widest and current.Y == tallest
+					then current
+					else ctx.types.Vector2.new(widest, tallest)
+			end
 		end
 		current = value
 	end
@@ -215,36 +217,44 @@ local function inline(
 			publish(words, known)
 			return current
 		end
-		local completed = hold(label)
-		release = completed
-		local request, recycle = prepare(words, style.rich, style.face, style.size, 0)
-		releaseRequest = recycle
-		local shape = measurement
-		local settled = false
-		local function measure()
+		if task and task.spawn then
+			local completed = hold(label)
+			release = completed
+			local request, recycle = prepare(words, style.rich, style.face, style.size, 0)
+			releaseRequest = recycle
+			local shape = measurement
+			local settled = false
+			local function measure()
+				local ok, value = pcall(service.GetTextBoundsAsync, service, request)
+				recycle()
+				if ok then
+					remember(shape, words, value)
+				end
+				if alive and ticket == serial then
+					releaseRequest = nil
+					if ok then
+						publish(words, value)
+					end
+					completed()
+					release = nil
+					if settled then
+						wake()
+					end
+				end
+			end
+			thread = task.spawn(measure)
+			settled = true
+		else
+			local request, recycle = prepare(words, style.rich, style.face, style.size, 0)
 			local ok, value = pcall(service.GetTextBoundsAsync, service, request)
 			recycle()
 			if ok then
-				remember(shape, words, value)
-			end
-			if alive and ticket == serial then
-				releaseRequest = nil
-				if ok then
+				remember(measurement, words, value)
+				if alive and ticket == serial then
 					publish(words, value)
 				end
-				completed()
-				release = nil
-				if settled then
-					wake()
-				end
 			end
 		end
-		if task and task.spawn then
-			thread = task.spawn(measure)
-		else
-			measure()
-		end
-		settled = true
 		return current
 	end
 end

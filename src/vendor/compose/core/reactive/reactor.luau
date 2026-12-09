@@ -6,6 +6,7 @@ local stats = Evaluation.stats
 local evaluationCache = Evaluation.cache
 local Types = require "./types"
 local statsOn = stats.state
+local runningThread = coroutine.running
 
 type Node = Types.Node
 export type Reactor = Types.Reactor
@@ -70,15 +71,8 @@ local function enqueue(node: Node)
 end
 
 local function rearm(node: Node)
-	local kind = node.kind
-	local formula = kind == 1 or kind == 2
-	if node.released or (if formula then node.state == 3 else node.retry) then
+	if node.released or node.state == 3 then
 		return
-	end
-	if formula then
-		node.state = 3
-	else
-		node.retry = true
 	end
 	if node.state == nil then
 		local producer = node[1]
@@ -87,9 +81,18 @@ local function rearm(node: Node)
 		end
 		return
 	end
-	for index = 1, #node do
-		local edge = node[index]
-		local producer = if edge ~= nil then edge[1] else nil
+	node.state = 3
+	local deps = node.deps
+	if deps == nil then
+		local producer = node.dep1
+		if producer ~= nil and producer.refresh ~= nil then
+			rearm(producer)
+		end
+		return
+	end
+	local count = node.depCount or 0
+	for index = 1, count do
+		local producer = deps[index]
 		if producer ~= nil and producer.refresh ~= nil then
 			rearm(producer)
 		end
@@ -134,7 +137,7 @@ end
 
 local function runInRest(reactor: Reactor): unknown
 	local queue = reactor.queue
-	local frame, previousConsumer, previousOrder = Evaluation.enterFrame(nil)
+	local frame, previousConsumer, previousOrder, previousReads = Evaluation.enterFrame(nil)
 	while reactor.cursor < reactor.count do
 		local limit = math.min(reactor.count, MAX_RUNS_PER_DRAIN)
 		while reactor.cursor < limit do
@@ -143,13 +146,13 @@ local function runInRest(reactor: Reactor): unknown
 			local node = queue[cursor]
 			node.queued = false
 			local runIn = node.runIn
-			frame.consumer = previousConsumer
-			if evaluationCache.frame == frame then
-				evaluationCache.consumer = previousConsumer
-			end
 			if runIn ~= nil then
 				runIn(node, frame)
 			else
+				frame.consumer = previousConsumer
+				if evaluationCache.frame == frame then
+					evaluationCache.consumer = previousConsumer
+				end
 				local run = node.run
 				if run then
 					run(node)
@@ -166,11 +169,11 @@ local function runInRest(reactor: Reactor): unknown
 				):format(MAX_RUNS_PER_DRAIN)
 			)
 			reactor.abandoned = true
-			Evaluation.leaveFrame(frame, previousConsumer, previousOrder)
+			Evaluation.leaveFrame(frame, previousConsumer, previousOrder, previousReads)
 			return nil
 		end
 	end
-	Evaluation.leaveFrame(frame, previousConsumer, previousOrder)
+	Evaluation.leaveFrame(frame, previousConsumer, previousOrder, previousReads)
 	return nil
 end
 
@@ -183,12 +186,12 @@ local function drain(reactor: Reactor): { string }?
 	end
 	local openedAt = if statsOn.enabled then statsOn.recorder.nowOrNil() else nil
 
-	local consumer: Types.Node?, at: number
+	local consumer: Types.Node?, at: number, reads: number?
 	local cached = evaluationCache.frame
-	if cached ~= nil and evaluationCache.thread == coroutine.running() then
-		consumer, at = cached.consumer, cached.order
+	if cached ~= nil and evaluationCache.thread == runningThread() then
+		consumer, at, reads = cached.consumer, cached.order, cached.reads
 	else
-		consumer, at = Evaluation.snapshot()
+		consumer, at, reads = Evaluation.snapshot()
 	end
 	local only = if reactor.count == 1 and reactor.cursor == 0 then reactor.queue[1] else nil
 	local producer = if only ~= nil then only[1] else nil
@@ -209,13 +212,16 @@ local function drain(reactor: Reactor): { string }?
 			only.version = producer.version
 			local ok: boolean
 			local failure: unknown
-			if only.subject ~= nil then
+			local write = only.write
+			if write ~= nil and only.subject ~= nil and only.fastKey ~= nil then
+				ok, failure = xpcall(write, traceback, only.subject, only.fastKey, producer.value)
+			elseif only.subject ~= nil then
 				ok, failure = xpcall(listener, traceback, producer.value, only)
 			else
 				ok, failure = xpcall(listener, traceback, producer.value)
 			end
 			if not ok then
-				Evaluation.leave(consumer, at)
+				Evaluation.leave(consumer, at, reads)
 				fail(reactor, tostring(failure))
 			end
 		end
@@ -225,7 +231,7 @@ local function drain(reactor: Reactor): { string }?
 		local run = if first ~= nil and first.runIn ~= nil then runInRest else runRest
 		local ok, failure = xpcall(run, traceback, reactor)
 		if not ok then
-			Evaluation.leave(consumer, at)
+			Evaluation.leave(consumer, at, reads)
 			fail(reactor, tostring(failure))
 		end
 	end
@@ -382,22 +388,26 @@ local function runNow(node: Node)
 		and not statsOn.enabled
 	local consumer: Node? = nil
 	local at = 0
+	local reads: number? = nil
 	local ok: boolean
 	local failure: unknown
 	if direct and listener ~= nil and producer ~= nil then
 		node.version = producer.version
 		local value = producer.value
-		if node.subject ~= nil then
+		local write = node.write
+		if write ~= nil and node.subject ~= nil and node.fastKey ~= nil then
+			ok, failure = xpcall(write, traceback, node.subject, node.fastKey, value)
+		elseif node.subject ~= nil then
 			ok, failure = xpcall(listener, traceback, value, node)
 		else
 			ok, failure = xpcall(listener, traceback, value)
 		end
 	else
-		consumer, at = Evaluation.snapshot()
+		consumer, at, reads = Evaluation.snapshot()
 		ok, failure = xpcall(run, traceback, node)
 	end
 	if not ok and not direct then
-		Evaluation.leave(consumer, at)
+		Evaluation.leave(consumer, at, reads)
 	end
 	local errors: { string }? = nil
 	if reactor.count > 0 then

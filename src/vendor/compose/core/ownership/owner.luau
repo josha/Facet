@@ -74,7 +74,6 @@ local function isOwner(candidate: unknown): boolean
 		return false
 	end
 	return Dynamic.read(candidate, "release") == nil
-		and Dynamic.read(candidate, 1) == nil
 		and (
 			Dynamic.read(candidate, "reactor") ~= nil
 			or Dynamic.read(candidate, "parent") ~= nil
@@ -146,7 +145,7 @@ end
 local function releaseEntry(entry: Entry, failures: { unknown })
 	local release = entry.release
 	if release == nil then
-		if entry[1] ~= nil then
+		if entry.parent == nil and entry.reactor == nil and entry[1] ~= nil then
 			releaseBatch(entry, 0, failures)
 			return
 		end
@@ -251,48 +250,127 @@ local function own(owner: Owner, dispose: Dispose, after: Dispose?): Dispose
 	end
 end
 
+local function holdIn(batch: Entry, releaseSubject: OwnerTypes.Release, subject: OwnerTypes.Subject)
+	local release = batch.batchRelease
+	if release == releaseSubject then
+		batch[#batch + 1] = subject
+		return
+	elseif release ~= nil then
+		for index = #batch, 1, -1 do
+			batch[index * 2] = batch[index]
+			batch[index * 2 - 1] = release
+		end
+		batch.batchRelease = nil
+	end
+	local size = #batch
+	batch[size + 1] = releaseSubject
+	batch[size + 2] = subject
+end
+
 local function holdSubject(owner: Owner, releaseSubject: OwnerTypes.Release, subject: OwnerTypes.Subject)
 	if owner.disposed then
 		releaseSubject(subject)
 		return
 	end
 	local head = owner.head
-	if head == nil or head[1] == nil then
+	if head == nil then
+		if owner[1] == nil then
+			owner[1] = subject
+			owner.batchRelease = releaseSubject
+			return
+		end
+		holdIn(owner, releaseSubject, subject)
+		return
+	end
+	if head.parent ~= nil or head.reactor ~= nil or head.release ~= nil or head[1] == nil then
 		attach(owner, { subject, batchRelease = releaseSubject })
 		return
 	end
-	local release = head.batchRelease
-	if release == releaseSubject then
-		head[#head + 1] = subject
-		return
-	elseif release ~= nil then
-		for index = #head, 1, -1 do
-			head[index * 2] = head[index]
-			head[index * 2 - 1] = release
-		end
-		head.batchRelease = nil
+	holdIn(head, releaseSubject, subject)
+end
+
+local function removeFromBatch(batch: Entry, subject: OwnerTypes.Subject): boolean
+	local count = #batch
+	if count == 0 then
+		return false
 	end
-	local size = #head
-	head[size + 1] = releaseSubject
-	head[size + 2] = subject
+	if batch.batchRelease ~= nil then
+		for index = count, 1, -1 do
+			if batch[index] == subject then
+				table.remove(batch, index)
+				if #batch == 0 then
+					batch.batchRelease = nil
+				end
+				return true
+			end
+		end
+		return false
+	end
+	for index = count, 2, -2 do
+		if batch[index] == subject then
+			table.move(batch, index + 1, count, index - 1)
+			batch[count] = nil
+			batch[count - 1] = nil
+			return true
+		end
+	end
+	return false
+end
+
+local function unholdSubject(owner: Owner, subject: OwnerTypes.Subject)
+	if owner.disposed then
+		return
+	end
+	local entry = owner.head
+	while entry ~= nil do
+		if entry.parent == nil and entry.reactor == nil and entry.release == nil then
+			if removeFromBatch(entry, subject) then
+				if entry[1] == nil then
+					unlink(owner, entry)
+				end
+				return
+			end
+		end
+		entry = entry.following
+	end
+	if owner[1] ~= nil then
+		removeFromBatch(owner, subject)
+	end
 end
 
 local function heldCount(owner: Owner): number
 	local head = owner.head
-	return if head == nil then 0 else heldSize(head)
+	if head == nil then
+		return if owner[1] ~= nil then heldSize(owner) else 0
+	end
+	if head.parent ~= nil or head.reactor ~= nil or head.release ~= nil then
+		return 0
+	end
+	return heldSize(head)
 end
 
 local function rollbackHeld(owner: Owner, keep: number)
 	local head = owner.head
+	local target: Entry? = nil
 	if head == nil then
+		if owner[1] ~= nil then
+			target = owner
+		end
+	elseif head.parent == nil and head.reactor == nil and head.release == nil and head[1] ~= nil then
+		target = head
+	end
+	if target == nil then
 		return
 	end
-	local held = heldSize(head)
+	local held = heldSize(target)
 	if held <= keep then
 		return
 	end
 	local failures: { unknown } = {}
-	releaseBatch(head, keep, failures)
+	releaseBatch(target, keep, failures)
+	if target ~= owner and target[1] == nil then
+		unlink(owner, target)
+	end
 	raiseAll(failures)
 end
 
@@ -346,7 +424,7 @@ local function takeOwner(owner: Owner): Entry?
 	return pending
 end
 
-local function releaseTree(following: { Entry? }, marks: { number }, failures: { unknown })
+local function releaseTree(following: { Entry? }, marks: { number }, inline: { Entry? }, failures: { unknown })
 	while #marks > 0 do
 		local depth = #marks
 		local entry = following[depth]
@@ -354,15 +432,31 @@ local function releaseTree(following: { Entry? }, marks: { number }, failures: {
 			following[depth] = entry.following
 			entry.previous = nil
 			entry.following = nil
-			if entry.release == nil and entry[1] == nil then
+			if entry.parent ~= nil or entry.reactor ~= nil then
 				if not entry.disposed then
-					marks[depth + 1] = #failures
-					following[depth + 1] = takeOwner(entry)
+					local childInline = if entry[1] ~= nil then entry else nil
+					local childHead = takeOwner(entry)
+					if childHead == nil then
+						if childInline ~= nil then
+							releaseBatch(childInline, 0, failures)
+						end
+					else
+						marks[depth + 1] = #failures
+						following[depth + 1] = childHead
+						inline[depth + 1] = childInline
+					end
 				end
 			else
 				releaseEntry(entry, failures)
 			end
 		else
+			local held = inline[depth]
+			if held ~= nil then
+				inline[depth] = nil
+				if held[1] ~= nil then
+					releaseBatch(held, 0, failures)
+				end
+			end
 			local mark = marks[depth]
 			if depth > 1 and #failures - mark > 1 then
 				local nested: { unknown } = {}
@@ -385,18 +479,33 @@ disposeOwner = function(owner: Owner)
 	if owner.disposed then
 		return
 	end
+	local hasInline = owner[1] ~= nil
 	local pending = takeOwner(owner)
 	if pending == nil then
+		if not hasInline then
+			return
+		end
+		local failures: { unknown } = {}
+		releaseBatch(owner, 0, failures)
+		raiseAll(failures)
 		return
 	end
 	local failures: { unknown } = {}
-	if pending.following == nil and pending[1] ~= nil then
+	if
+		not hasInline
+		and pending.following == nil
+		and pending.parent == nil
+		and pending.reactor == nil
+		and pending.release == nil
+		and pending[1] ~= nil
+	then
 		releaseBatch(pending, 0, failures)
 	else
 		local following: { Entry? } = { pending }
 		local marks: { number } = { 0 }
+		local inline: { Entry? } = { if hasInline then owner else nil }
 		repeat
-			local ok, failure: unknown = pcall(releaseTree, following, marks, failures)
+			local ok, failure: unknown = pcall(releaseTree, following, marks, inline, failures)
 			if not ok then
 				table.insert(failures, failure)
 			end
@@ -410,11 +519,14 @@ local function isDisposed(owner: Owner): boolean
 end
 
 local function size(owner: Owner): number
-	local total = 0
+	local total = if owner[1] ~= nil then heldSize(owner) else 0
 	local entry = owner.head
 	while entry ~= nil do
-		local held = heldSize(entry)
-		total += if held > 0 then held else 1
+		if entry.parent == nil and entry.reactor == nil and entry.release == nil then
+			total += heldSize(entry)
+		else
+			total += 1
+		end
 		entry = entry.following
 	end
 	return total
@@ -495,6 +607,39 @@ local function watchStatic<T>(
 	)
 end
 
+local function listenPropHeld(
+	owner: Owner,
+	producer: Types.Node,
+	write: (subject: {}, key: string, value: unknown) -> (),
+	subject: {},
+	key: string
+): Types.Node
+	if inspecting.active then
+		inspector().watch(owner)
+	end
+	local edge = Graph.listenProp(reactorOf(owner), producer, write, subject, key)
+	holdSubject(owner, releaseHeld, edge)
+	return edge
+end
+
+local function listenMappedHeld(
+	owner: Owner,
+	producer: Types.Node,
+	write: (subject: {}, key: string, value: unknown) -> (),
+	liveRead: ((subject: {}, key: string) -> unknown)?,
+	subject: {},
+	key: string,
+	transform: (unknown) -> unknown,
+	unwritten: unknown
+): Types.Node
+	if inspecting.active then
+		inspector().watch(owner)
+	end
+	local edge = Graph.listenMapped(reactorOf(owner), producer, write, liveRead, subject, key, transform, unwritten)
+	holdSubject(owner, releaseHeld, edge)
+	return edge
+end
+
 local function listenHeld(
 	owner: Owner,
 	producer: Types.Node,
@@ -510,6 +655,26 @@ local function listenHeld(
 	local edge = Graph.listenEdge(reactorOf(owner), producer, body, subject, key, transform, written)
 	holdSubject(owner, releaseHeld, edge)
 	return edge
+end
+
+local function propEffectHeld(
+	owner: Owner,
+	source: (use: Types.Use) -> ...unknown,
+	write: (subject: {}, key: string, value: unknown) -> (),
+	liveRead: ((subject: {}, key: string) -> unknown)?,
+	subject: {},
+	key: string,
+	unwritten: unknown
+): Types.Node?
+	if inspecting.active then
+		inspector().watch(owner)
+	end
+	local node = watchModule.propEffectNode(reactorOf(owner), source, write, liveRead, subject, key, unwritten)
+	if node == nil then
+		return nil
+	end
+	holdSubject(owner, releaseHeld, node)
+	return node
 end
 
 local function effectHeld(owner: Owner, body: (use: Types.Use) -> ()): Types.Node?
@@ -620,7 +785,11 @@ return {
 	own = own,
 	adopt = adopt,
 	holdSubject = holdSubject,
+	unholdSubject = unholdSubject,
 	listenHeld = listenHeld,
+	listenPropHeld = listenPropHeld,
+	listenMappedHeld = listenMappedHeld,
+	propEffectHeld = propEffectHeld,
 	effectHeld = effectHeld,
 	heldCount = heldCount,
 	rollbackHeld = rollbackHeld,

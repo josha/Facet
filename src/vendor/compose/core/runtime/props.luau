@@ -210,73 +210,9 @@ local function map<T, R>(source: Types.ReadOnlyValue<T>, transform: (T) -> R): T
 	end
 	mapped[body] = {
 		source = source,
-		transform = function(_value: unknown): unknown
-			local cached = source.cache
-			return transform(if cached ~= nil then cached.value else source:peek())
-		end,
+		transform = Dynamic.mapper(transform),
 	}
 	return body
-end
-
-type Listener = (value: unknown, edge: Types.Node?) -> ()
-
-local propertyListeners: { [(Node, string, unknown) -> ()]: Listener } = {}
-
-Weak.entries(propertyListeners)
-
-local function propertyListener(write: (Node, string, unknown) -> ()): Listener
-	local cached = propertyListeners[write]
-	if cached ~= nil then
-		return cached
-	end
-	local function listener(value: unknown, edge: Types.Node?)
-		if edge == nil then
-			return
-		end
-		local subject, key = edge.subject, edge.fastKey
-		if subject ~= nil and key ~= nil then
-			write(subject, key, value)
-		end
-	end
-	propertyListeners[write] = listener
-	return listener
-end
-
-local mappedListeners: { [(Node, string, unknown) -> ()]: Listener } = {}
-
-Weak.entries(mappedListeners)
-
-local mappedReads: { [Listener]: ((Node, string) -> unknown)? } = {}
-
-Weak.keys(mappedReads)
-
-local function mappedListener(write: (Node, string, unknown) -> (), liveRead: ((Node, string) -> unknown)?): Listener
-	local cached = mappedListeners[write]
-	if cached ~= nil and mappedReads[cached] == liveRead then
-		return cached
-	end
-	local function listener(raw: unknown, edge: Types.Node?)
-		if edge == nil then
-			return
-		end
-		local node, name, transform = edge.subject, edge.fastKey, edge.transform
-		if node == nil or name == nil or transform == nil then
-			return
-		end
-		local current = transform(raw)
-		local written = edge.written
-		if written ~= UNWRITTEN and current == written and liveRead ~= nil then
-			local read, live = pcall(liveRead, node, name)
-			if read and live == current then
-				return
-			end
-		end
-		edge.written = current
-		write(node, name, current)
-	end
-	mappedListeners[write] = listener
-	mappedReads[listener] = liveRead
-	return listener
 end
 
 local function forgetFast(node: Node)
@@ -347,16 +283,16 @@ local function bindFunction(
 	local liveRead = if observation then observation.readProperty else nil
 	local mapping = mapped[value]
 	if mapping ~= nil and owner.boundary == nil then
-		local edge = Owner.listenHeld(
-			owner,
-			mapping.source,
-			mappedListener(write, liveRead),
-			node,
-			name,
-			mapping.transform,
-			UNWRITTEN
-		)
+		local edge =
+			Owner.listenMappedHeld(owner, mapping.source, write, liveRead, node, name, mapping.transform, UNWRITTEN)
 		appendFast(node, edge)
+		return
+	end
+	if owner.boundary == nil and type(value) == "function" then
+		local watcher = Owner.propEffectHeld(owner, value, write, liveRead, node, name, UNWRITTEN)
+		if watcher ~= nil then
+			appendFast(node, watcher)
+		end
 		return
 	end
 	local readable = if type(value) == "table" then cellModule.asValue(value) else nil
@@ -484,7 +420,7 @@ local function apply(host: Host.Host, node: Node, source: unknown, owner: Owner.
 				if fresh and owner.boundary ~= nil then
 					bindFunction(host, node, owner, name, value, write)
 				elseif fresh then
-					local edge = Owner.listenHeld(owner, producer, propertyListener(write), node, name)
+					local edge = Owner.listenPropHeld(owner, producer, write, node, name)
 					appendFast(node, edge)
 				else
 					local loaded = bindingsModule or require "./bindings"

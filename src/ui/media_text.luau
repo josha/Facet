@@ -30,56 +30,39 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 	local metric = ctx.metric
 	local bind = shared.bind
 	local ELLIPSIS = "\u{2026}"
-	local function fitToRoom(label: TextLabel, fills: () -> boolean, refit: () -> ())
-		label:AddTag("facet-text-fits")
-		local makeScale = Compose.bindOwner(function(): UIScale
+	local function evaluateFit(label: TextLabel, owner: ComposeTypes.Owner?, refit: () -> (), settled: { key: string? })
+		if label.Parent == nil then
+			return
+		end
+		local own = textFit.current(label)
+		local fits = label.TextFits
+		if (fits and own >= 1) or textFit.eligible(ctx, label) == nil then
+			return
+		end
+		local chain = textFit.chainScale(label.Parent)
+		local room = label.AbsoluteSize.X / chain
+		local key = `{math.round(room)}|{label.Text}|{label.FontFace.Family}|{label.TextSize}`
+		if fits and key == settled.key then
+			return
+		end
+		settled.key = key
+		local width = label.TextBounds.X / (chain * math.max(own, 1e-3))
+		if width <= 0 then
+			return
+		end
+		local inset = label:FindFirstChildWhichIsA("UIPadding")
+		if inset then
+			width += inset.PaddingLeft.Offset + inset.PaddingRight.Offset
+		end
+		textFit.apply(label, textFit.target(ctx, label, room, width), function(): UIScale
+			if owner ~= nil then
+				return Compose.withOwner(owner, function(): UIScale
+					return Host.UIScale { Name = "TextFit" }
+				end)
+			end
 			return Host.UIScale { Name = "TextFit" }
 		end)
-		local settled: string? = nil
-		local function evaluate()
-			if not fills() or label.Parent == nil then
-				return
-			end
-			local own = textFit.current(label)
-			local fits = label.TextFits
-			if (fits and own >= 1) or textFit.eligible(ctx, label) == nil then
-				return
-			end
-			local chain = textFit.chainScale(label.Parent)
-			local room = label.AbsoluteSize.X / chain
-			local key = `{math.round(room)}|{label.Text}|{label.FontFace.Family}|{label.TextSize}`
-			if fits and key == settled then
-				return
-			end
-			settled = key
-			local width = label.TextBounds.X / (chain * math.max(own, 1e-3))
-			if width <= 0 then
-				return
-			end
-			local inset = label:FindFirstChildWhichIsA("UIPadding")
-			if inset then
-				width += inset.PaddingLeft.Offset + inset.PaddingRight.Offset
-			end
-			textFit.apply(label, textFit.target(ctx, label, room, width), makeScale)
-			refit()
-		end
-		local makeSchedule = Compose.bindOwner(function(): () -> ()
-			return ctx.afterLayout(evaluate)
-		end)
-		local schedule: (() -> ())? = nil
-		textChanges(ctx, label, function(property: string)
-			if
-				property == "TextFits"
-				or property == "TextBounds"
-				or property == "AbsoluteSize"
-				or property == "AutomaticSize"
-				or property == "Parent"
-			then
-				local run = schedule or makeSchedule()
-				schedule = run
-				run()
-			end
-		end)
+		refit()
 	end
 	local function middle(label: TextLabel, text: string, width: number): string
 		local function fits(candidate: string): boolean
@@ -326,8 +309,23 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			label:AddTag("facet-text-aligned")
 		end
 		local filling = false
-		local refit: () -> () = function() end
+		local canFit = not lines
+			and not cut
+			and not fit
+			and truncate == nil
+			and not spec.reveal
+			and not spec.disclose
+			and spec.wrap ~= true
+			and spec.TextWrapped ~= true
+			and spec.TextScaled == nil
+			and spec.TextTruncate == nil
+			and spec.AutomaticSize == nil
+			and spec.Size == nil
+		if canFit then
+			label:AddTag("facet-text-fits")
+		end
 		if not lines and not cut and not fit and spec.Size == nil and spec.AutomaticSize == nil then
+			local owner = Compose.currentOwner()
 			local wrapped = spec.TextWrapped == true or (spec.TextWrapped == nil and spec.wrap == true)
 			local placed = spec.Position ~= nil or spec.AnchorPoint ~= nil
 			local aligned = spec.textAlign ~= nil
@@ -335,15 +333,22 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			local connection: (() -> ())? = nil
 			local bend: UIFlexItem? = nil
 			local natural: ComposeTypes.ReadOnlyValue<Vector2>? = nil
-			local measure: () -> () = function() end
-			local makeBend: (() -> UIFlexItem)? = if wrapped
-				then Compose.bindOwner(function(): UIFlexItem
-					return Host.UIFlexItem { Name = "Bend", FlexMode = E.UIFlexMode.Shrink }
-				end)
-				else nil
+			local hugActive = true
+			local schedule: (() -> ())? = nil
+			local settled: { key: string? }? = nil
+			local function refit()
+				if filling and label.Size == appliedSize then
+					appliedSize = D2.fromScale(1 / textFit.current(label), 0)
+					label.Size = appliedSize
+				end
+			end
 			local function hug()
+				if not hugActive then
+					return
+				end
 				if label.Size ~= appliedSize or label.AutomaticSize ~= appliedMode then
-					if connection then
+					hugActive = false
+					if not canFit and connection then
 						connection()
 						connection = nil
 					end
@@ -370,16 +375,35 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 					and not row
 					and (own or label:FindFirstChildWhichIsA("UIFlexItem") == nil)
 				if bends and not own then
-					local item = bend or (assert(makeBend))()
-					bend = item
-					item.Parent = label
+					local item = bend
+					if item == nil then
+						local created: UIFlexItem = if owner ~= nil
+							then Compose.withOwner(owner, function(): UIFlexItem
+								return Host.UIFlexItem { Name = "Bend", FlexMode = E.UIFlexMode.Shrink }
+							end)
+							else Host.UIFlexItem { Name = "Bend", FlexMode = E.UIFlexMode.Shrink }
+						bend = created
+						item = created
+					end
+					assert(item).Parent = label
 				elseif bend and not bends and parent ~= nil then
 					bend.Parent = nil
 				end
 				row = row or bends
 				local loose = wrapped and frame and (automatic == E.AutomaticSize.X or automatic == E.AutomaticSize.XY)
-				if loose and natural == nil then
-					measure()
+				if loose and natural == nil and owner ~= nil then
+					Compose.withOwner(owner, function()
+						local bounds = textMeasure.natural(ctx, label)
+						local primed = false
+						natural = bounds
+						Compose.watch(function(use: ComposeTypes.Use)
+							use(bounds)
+							if primed then
+								hug()
+							end
+							primed = true
+						end)
+					end)
 				end
 				local line = if loose and natural then natural:peek().X else math.huge
 				if line < math.huge then
@@ -390,59 +414,63 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 					appliedMode = if row then E.AutomaticSize.XY else E.AutomaticSize.Y
 				end
 				filling = not row and line == math.huge
-				label.Size = appliedSize
-				label.AutomaticSize = appliedMode
+				if label.Size ~= appliedSize then
+					label.Size = appliedSize
+				end
+				if label.AutomaticSize ~= appliedMode then
+					label.AutomaticSize = appliedMode
+				end
 				if not wrapped and not aligned and list ~= nil and not across then
-					label.TextXAlignment = if list.HorizontalAlignment == E.HorizontalAlignment.Center
+					local targetAlign = if list.HorizontalAlignment == E.HorizontalAlignment.Center
 						then E.TextXAlignment.Center
 						elseif list.HorizontalAlignment == E.HorizontalAlignment.Right then E.TextXAlignment.Right
 						else E.TextXAlignment.Left
-				end
-			end
-			refit = function()
-				if filling and label.Size == appliedSize then
-					appliedSize = D2.fromScale(1 / textFit.current(label), 0)
-					label.Size = appliedSize
-				end
-			end
-			measure = Compose.bindOwner(function()
-				local bounds = textMeasure.natural(ctx, label)
-				local primed = false
-				natural = bounds
-				Compose.watch(function(use: ComposeTypes.Use)
-					use(bounds)
-					if primed then
-						hug()
+					if label.TextXAlignment ~= targetAlign then
+						label.TextXAlignment = targetAlign
 					end
-					primed = true
-				end)
-			end)
+				end
+			end
 			connection = textChanges(ctx, label, function(property: string)
 				if property == "Parent" then
 					hug()
 				end
+				if
+					canFit
+					and filling
+					and (
+						property == "TextFits"
+						or property == "TextBounds"
+						or property == "AbsoluteSize"
+						or property == "AutomaticSize"
+						or property == "Parent"
+					)
+				then
+					local run = schedule
+					if run == nil then
+						local state = settled
+						if state == nil then
+							local fresh: { key: string? } = {}
+							settled = fresh
+							state = fresh
+						end
+						local held = assert(state)
+						local function evaluate()
+							if filling then
+								evaluateFit(label, owner, refit, held)
+							end
+						end
+						local created: () -> () = if owner ~= nil
+							then Compose.withOwner(owner, function(): () -> ()
+								return ctx.afterLayout(evaluate)
+							end)
+							else ctx.afterLayout(evaluate)
+						schedule = created
+						run = created
+					end
+					assert(run)()
+				end
 			end)
 			hug()
-		end
-		if
-			not lines
-			and not cut
-			and not fit
-			and truncate == nil
-			and not spec.reveal
-			and not spec.disclose
-			and spec.wrap ~= true
-			and spec.TextWrapped ~= true
-			and spec.TextScaled == nil
-			and spec.TextTruncate == nil
-			and spec.AutomaticSize == nil
-			and spec.Size == nil
-		then
-			fitToRoom(label, function(): boolean
-				return filling
-			end, function()
-				refit()
-			end)
 		end
 		if lines then
 			ctx.clampLines(label, lines)
@@ -533,6 +561,16 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 	end)
 
 	local PRESENTATIONS = { titleAndIcon = true, titleOnly = true, iconOnly = true }
+	local LABEL_KEYS = table.freeze({
+		"title",
+		"icon",
+		"presentation",
+		"iconSize",
+		"textSize",
+		"gap",
+		"iconPosition",
+		"iconRole",
+	})
 	UI.Label = ctx.construct("Label", function(spec: MediaProps.LabelProps): Frame
 		local initial = read<<string>>(spec.title)
 		assert(
@@ -597,8 +635,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			end
 			children = reversed
 		end
-		local keys = { "title", "icon", "presentation", "iconSize", "textSize", "gap", "iconPosition", "iconRole" }
-		local root = ctx.row(children, ctx.props(spec, keys, { Name = "Label" }))
+		local root = ctx.row(children, ctx.props(spec, LABEL_KEYS, { Name = "Label" }))
 		local layout = assert(root:FindFirstChildWhichIsA("UIListLayout"))
 		layout.VerticalAlignment = E.VerticalAlignment.Center
 		local gap = spec.gap

@@ -19,6 +19,26 @@ local ACTION_KEYS: { [string]: boolean } = { label = true, icon = true, onActiva
 local MENU_KEYS: { [string]: boolean } = { items = true, label = true }
 local BADGE_KEYS: { [string]: boolean } = { label = true, status = true, icon = true, name = true }
 local CORNER_KEYS: { [string]: boolean } = { leading = true, trailing = true }
+local CARD_KEYS = table.freeze({
+	"image",
+	"artwork",
+	"glyph",
+	"layout",
+	"title",
+	"caption",
+	"imageAspectRatio",
+	"imageFraming",
+	"onActivate",
+	"primaryAction",
+	"menu",
+	"reveal",
+	"browseTarget",
+	"enabled",
+	"controls",
+	"ringTarget",
+	"badges",
+	"plate",
+})
 local CARD_TEXT_LINES = 2
 local TITLE_ROOM = 120
 
@@ -239,7 +259,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		local inFlow = function(use: ComposeTypes.Use): boolean
 			return reveal == "always" or touch(use)
 		end
-		local trailing, span, natural = Compose.cell(0), Compose.cell(0), Compose.cell(0)
+		local zero = Compose.cell(0)
+		local trailing, span, natural =
+			if row then Compose.cell(0) else zero,
+			if row then Compose.cell(0) else zero,
+			if row then Compose.cell(0) else zero
 		local inline = function(use: ComposeTypes.Use): boolean
 			if not (row and reveal == "always") then
 				return false
@@ -258,12 +282,43 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			end
 			return use(engaged)
 		end)
-		local liftSpring = ctx.motionSpring("snappy")
-		local spring = runtime.spring(function(use: ComposeTypes.Use)
-			return if use(lifting) then ctx.metric("motion.materialize.lift", use) else 1
-		end, { period = liftSpring.period, damping = liftSpring.damping })
+		local springSource: ComposeTypes.ReadOnlyValue<number>? = nil
+		local springOwner = Compose.currentOwner()
+		local function ensureSpring(): ComposeTypes.ReadOnlyValue<number>
+			local current = springSource
+			if current ~= nil then
+				return current
+			end
+			local liftSpring = ctx.motionSpring("snappy")
+			local function create(): ComposeTypes.ReadOnlyValue<number>
+				local target = Compose.cell(1)
+				local spring = runtime.spring(function(use: ComposeTypes.Use): number
+					return use(target)
+				end, { period = liftSpring.period, damping = liftSpring.damping })
+				Compose.watch(function(use: ComposeTypes.Use)
+					target:set(if use(lifting) then ctx.metric("motion.materialize.lift", use) else 1)
+				end)
+				return spring
+			end
+			local made = if springOwner ~= nil then Compose.withOwner(springOwner, create) else create()
+			springSource = made
+			return made
+		end
+		if spec.controls ~= nil then
+			ensureSpring()
+		end
 		local scale = Compose.formula(function(use: ComposeTypes.Use): number
-			return if reduced(use) then 1 else use(spring)
+			if reduced(use) then
+				return 1
+			end
+			local current = springSource
+			if current ~= nil then
+				return use(current)
+			end
+			if not use(lifting) then
+				return 1
+			end
+			return use(ensureSpring())
 		end)
 		local fade = if reveal == "always" or not hasStop
 			then full
@@ -441,6 +496,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			Host.UIAspectRatioConstraint {
 				AspectRatio = if row
 					then 1
+					elseif not media then ratio
 					else function(use: ComposeTypes.Use): number
 						local env = if UI.environment then UI.environment() else nil
 						return if env and use(env.isShort) and use(env.isLandscape) then math.max(ratio, 4) else ratio
@@ -503,6 +559,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 				end
 				return table.concat(parts, " · ")
 			end
+		local liveTheme = Compose.isValue(ctx.config.theme) or type(ctx.config.theme) == "function"
+		local staticSide = if not liveTheme then D.new(0, ctx.metric("space.s")) else nil
+		local staticZero = D.new(0, 0)
 		local function closing(use: ComposeTypes.Use): UDim
 			return D.new(
 				0,
@@ -513,10 +572,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 					else 0
 			)
 		end
+		local staticClosing: Types.Input<UDim> = if not above then staticZero else closing
 		local function inset(bottom: boolean): UIPadding
-			local function side(use: ComposeTypes.Use): UDim
-				return D.new(0, ctx.metric("space.s", use))
-			end
+			local side: Types.Input<UDim> = if staticSide ~= nil
+				then staticSide
+				else function(use: ComposeTypes.Use): UDim
+					return D.new(0, ctx.metric("space.s", use))
+				end
 			return Host.UIPadding {
 				PaddingLeft = if row
 					then function(use: ComposeTypes.Use): UDim
@@ -529,7 +591,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 					end
 					else side,
 				PaddingTop = if above or bottom then nil else side,
-				PaddingBottom = if bottom then side else closing,
+				PaddingBottom = if bottom then side else staticClosing,
 			}
 		end
 		local titleLabel = ctx.text({
@@ -574,9 +636,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			Host.UIListLayout {
 				FillDirection = E.FillDirection.Vertical,
 				SortOrder = E.SortOrder.LayoutOrder,
-				Padding = function(use: ComposeTypes.Use)
-					return D.new(0, ctx.metric("space.xs", use))
-				end,
+				Padding = if not liveTheme
+					then D.new(0, ctx.metric("space.xs"))
+					else function(use: ComposeTypes.Use)
+						return D.new(0, ctx.metric("space.xs", use))
+					end,
 			},
 			if row then Host.Folder "Leading" { artwork } else artwork,
 			titleLabel,
@@ -823,9 +887,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		local layout = Host.UIListLayout {
 			FillDirection = E.FillDirection.Vertical,
 			SortOrder = E.SortOrder.LayoutOrder,
-			Padding = function(use: ComposeTypes.Use)
-				return D.new(0, if reveal == "always" then ctx.metric("space.s", use) else -tuck(use))
-			end,
+			Padding = if not liveTheme
+				then D.new(0, if reveal == "always" then ctx.metric("space.s") else -2 * ctx.metric("radii.panel"))
+				else function(use: ComposeTypes.Use)
+					return D.new(0, if reveal == "always" then ctx.metric("space.s", use) else -tuck(use))
+				end,
 		}
 		local actions = if revealing
 			then Compose.switch(function(use: ComposeTypes.Use): string
@@ -842,26 +908,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 				end,
 			})
 			else nil
-		local card = Host.Frame(ctx.props(spec, {
-			"image",
-			"artwork",
-			"glyph",
-			"layout",
-			"title",
-			"caption",
-			"imageAspectRatio",
-			"imageFraming",
-			"onActivate",
-			"primaryAction",
-			"menu",
-			"reveal",
-			"browseTarget",
-			"enabled",
-			"controls",
-			"ringTarget",
-			"badges",
-			"plate",
-		}, {
+		local card = Host.Frame(ctx.props(spec, CARD_KEYS, {
 			Name = "Card",
 			BackgroundTransparency = if media then 1 else nil,
 			Size = D2.fromScale(1, 0),

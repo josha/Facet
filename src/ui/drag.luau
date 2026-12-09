@@ -418,15 +418,6 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			end)
 		end
 		local selected = if gui then ctx.selection.observe() else nil
-		if selected then
-			Compose.watch(function(use)
-				local target = use(selected)
-				local current = service.state:peek()
-				if current and current.source == source and current.mode == "armed" then
-					service.hover(service.targetOf(target), nil)
-				end
-			end)
-		end
 		local function pickUp(): boolean
 			if service.state:peek() ~= nil or not enabled(nil) then
 				return false
@@ -451,12 +442,6 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				pickUp()
 			end, { priority = 250 })
 		end
-		ctx.action(source, "DragCancel", { E.KeyCode.Escape, E.KeyCode.ButtonB }, function(use)
-			local current = use(service.state)
-			return current ~= nil and current.source == source
-		end, function()
-			service.finish(false, "Cancelled")
-		end, { priority = 250 })
 		Compose.cleanup(function()
 			arbiter.cancelOwner(source)
 			if held() then

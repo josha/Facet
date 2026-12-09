@@ -151,10 +151,30 @@ local function attachMeasuredLayout(
 			deferReflow()
 		end
 	end
-	local revision = Compose.cell(0)
+	local revision: ComposeTypes.Value<number>? = nil
+	local revisionNumber = 0
+	local function ensureRevision(): ComposeTypes.Value<number>
+		local cell = revision
+		if cell ~= nil then
+			return cell
+		end
+		local created = Compose.cell(revisionNumber)
+		revision = created
+		return created
+	end
 	local framed = services.RunService ~= nil and dataModel() ~= nil
 	local box = label.AbsoluteSize
-	local bounds = Compose.cell(label.TextBounds)
+	local lastBounds = label.TextBounds
+	local bounds: ComposeTypes.Value<Vector2>? = nil
+	local function ensureBounds(): ComposeTypes.Value<Vector2>
+		local cell = bounds
+		if cell ~= nil then
+			return cell
+		end
+		local created = Compose.cell(lastBounds)
+		bounds = created
+		return created
+	end
 	local frameSource = runtime.host.frames
 	local checkStale: () -> () = function() end
 	local sizeMoved, boundsMoved = false, false
@@ -176,7 +196,10 @@ local function attachMeasuredLayout(
 			local glyph = sampledBounds
 			sampledBounds = nil
 			if glyph then
-				bounds:set(glyph)
+				lastBounds = glyph
+				if bounds ~= nil then
+					bounds:set(glyph)
+				end
 			end
 			if warm and not textChanged then
 				textChanged = true
@@ -210,13 +233,17 @@ local function attachMeasuredLayout(
 	local currentText = label.Text
 	local priorText = priorText or currentText
 	local floorApply: () -> () = function() end
+	local cachedPadding: UIPadding? = label:FindFirstChildWhichIsA("UIPadding")
 	local function invalidate(metrics: boolean?)
 		if not refreshing then
 			styling, wrapped = nil, nil
 			if metrics == true then
 				refreshMetrics()
 			end
-			revision:set(revision:peek() + 1)
+			revisionNumber += 1
+			if revision ~= nil then
+				revision:set(revisionNumber)
+			end
 			refloor()
 			floorApply()
 			checkStale()
@@ -279,7 +306,7 @@ local function attachMeasuredLayout(
 	end
 	local staleAttempt: string? = nil
 	checkStale = function()
-		local glyph, mode = bounds:peek(), snapMode
+		local glyph, mode = lastBounds, snapMode
 		local freeX = mode == Enum.AutomaticSize.X or mode == Enum.AutomaticSize.XY
 		local freeY = mode == Enum.AutomaticSize.Y or mode == Enum.AutomaticSize.XY
 		local measured = measuredFloor()
@@ -329,7 +356,7 @@ local function attachMeasuredLayout(
 			finish()
 		end)
 		Compose.watch(function(use: ComposeTypes.Use)
-			use(revision)
+			use(ensureRevision())
 			local mode = snapMode
 			if not isWrapped() or not (mode == Enum.AutomaticSize.Y or mode == Enum.AutomaticSize.XY) then
 				serial += 1
@@ -440,7 +467,12 @@ local function attachMeasuredLayout(
 		local insetX, insetY, shareX, shareY = 0, 0, 1, 1
 		local function readInsets()
 			insetX, insetY, shareX, shareY = 0, 0, 1, 1
-			local padding = label:FindFirstChildWhichIsA("UIPadding")
+			local padding = cachedPadding
+			local host: Instance = label
+			if padding ~= nil and padding.Parent ~= host then
+				padding = label:FindFirstChildWhichIsA("UIPadding")
+				cachedPadding = padding
+			end
 			if padding then
 				local left: UDim = padding:GetStyled("PaddingLeft")
 				local right: UDim = padding:GetStyled("PaddingRight")
@@ -453,7 +485,7 @@ local function attachMeasuredLayout(
 		end
 		local function apply(use: ComposeTypes.Use?)
 			if use then
-				use(revision)
+				use(ensureRevision())
 			end
 			local current = (if use then use(parts) else parts:peek())
 			local wrappedHeight = current.height
@@ -462,14 +494,14 @@ local function attachMeasuredLayout(
 			end
 			local nativeBounds = if read and current.free then read(currentText) else nil
 			local mode, authoredSize = snapMode, snapSize
-			local measured = nativeBounds or (if use then use(bounds) else bounds:peek())
-			if nativeBounds and measured == appliedBounds and revision:peek() == appliedRevision then
+			local measured = nativeBounds or (if use then use(ensureBounds()) else lastBounds)
+			if nativeBounds and measured == appliedBounds and revisionNumber == appliedRevision then
 				return
 			end
-			if not watchPadding or appliedRevision ~= revision:peek() then
+			if cachedPadding ~= nil or appliedRevision ~= revisionNumber then
 				readInsets()
 			end
-			appliedBounds, appliedRevision = nativeBounds, revision:peek()
+			appliedBounds, appliedRevision = nativeBounds, revisionNumber
 			local scale = if nativeBounds then 1 else (if use then use(unit()) else unit():peek())
 			local glyphX, glyphY = measured.X / scale, measured.Y / scale
 			local style = textStyle()
@@ -530,6 +562,7 @@ local function attachMeasuredLayout(
 				else types.Vector2.new(maximumX, maximumY)
 			local minimum = if appliedMinimum.X == minimumX and appliedMinimum.Y == minimumY
 				then appliedMinimum
+				elseif maximumX == minimumX and maximumY == minimumY then maximum
 				else types.Vector2.new(minimumX, minimumY)
 			local lower = appliedMinimum
 			if maximum.X >= lower.X and maximum.Y >= lower.Y then
@@ -642,7 +675,9 @@ local function attachMeasuredLayout(
 			end
 		end
 		local added = label.ChildAdded:Connect(function(child: Instance)
-			if child ~= floor and child:IsA("UISizeConstraint") and not overridden then
+			if child:IsA("UIPadding") then
+				cachedPadding = child
+			elseif child ~= floor and child:IsA("UISizeConstraint") and not overridden then
 				overridden = true
 				refloor()
 			end
@@ -663,6 +698,14 @@ local function attachMeasuredLayout(
 			pending = nil
 		end
 	end)
+end
+
+local function isLazyOverflow(label: TextLabel | TextButton, E: typeof(Enum)): boolean
+	local mode, glyph, box = label.AutomaticSize, label.TextBounds, label.AbsoluteSize
+	local freeX = mode == E.AutomaticSize.X or mode == E.AutomaticSize.XY
+	local freeY = mode == E.AutomaticSize.Y or mode == E.AutomaticSize.XY
+	local stale = freeX and glyph.X > 0 and glyph.Y > 0 and glyph.X <= box.X and glyph.Y <= box.Y and not label.TextFits
+	return box.X > 0 and box.Y > 0 and (stale or (freeX and glyph.X > box.X) or (freeY and glyph.Y > box.Y))
 end
 
 local function attachLayout(
@@ -734,9 +777,7 @@ local function attachLayout(
 				pending = if frames.PreRender then frames.PreRender:Connect(apply) else frames.Heartbeat:Connect(apply)
 			end
 		end
-		local attach = ctx.Compose.bindOwner(function()
-			attachLayout(ctx, label, stable, watchPadding, lazy, warm)
-		end)
+		local owner = ctx.Compose.currentOwner()
 		local stop: (() -> ())? = nil
 		stop = textChanges(ctx, label, function(property: string)
 			if refreshing then
@@ -755,7 +796,13 @@ local function attachLayout(
 				if detach then
 					detach()
 				end
-				attach()
+				if owner ~= nil then
+					ctx.Compose.withOwner(owner, function()
+						attachLayout(ctx, label, stable, watchPadding, lazy, warm)
+					end)
+				else
+					attachLayout(ctx, label, stable, watchPadding, lazy, warm)
+				end
 			end
 		end, function()
 			alive = false
@@ -787,27 +834,23 @@ local function attachLayout(
 				if checking then
 					return
 				end
-				if property == nil or property == "AbsoluteSize" or property == "TextBounds" then
+				if
+					property == nil
+					or property == "AbsoluteSize"
+					or property == "TextBounds"
+					or property == "AutomaticSize"
+					or property == "Size"
+				then
 					checking = true
-					local mode, glyph, box = label.AutomaticSize, label.TextBounds, label.AbsoluteSize
-					local freeX = mode == E.AutomaticSize.X or mode == E.AutomaticSize.XY
-					local freeY = mode == E.AutomaticSize.Y or mode == E.AutomaticSize.XY
-					local stale = freeX
-						and glyph.X > 0
-						and glyph.Y > 0
-						and glyph.X <= box.X
-						and glyph.Y <= box.Y
-						and not label.TextFits
-					local overflow = box.X > 0
-						and box.Y > 0
-						and (stale or (freeX and glyph.X > box.X) or (freeY and glyph.Y > box.Y))
+					local overflow = isLazyOverflow(label, E)
 					checking = false
 					if
 						not overflow
 						and (
-							property ~= nil
+							(property ~= nil and label:GetStyled("TextWrapped") ~= true)
 							or (
-								label:GetStyled("TextWrapped") ~= true
+								property == nil
+								and label:GetStyled("TextWrapped") ~= true
 								and label:GetStyled("FontFace") == face
 								and label:GetStyled("TextSize") == size
 							)
@@ -819,8 +862,6 @@ local function attachLayout(
 					property ~= "Text"
 					and property ~= "FontFace"
 					and property ~= "TextSize"
-					and property ~= "AutomaticSize"
-					and property ~= "Size"
 					and property ~= "TextWrapped"
 					and property ~= "TextTruncate"
 					and property ~= "LineHeight"
@@ -833,21 +874,30 @@ local function attachLayout(
 					attachMeasuredLayout(ctx, label, stable, watchPadding, property ~= "Text", warm, text, face, size)
 				end)
 			end
-			local laidOut = ctx.afterLayout(function()
-				if changed then
-					start("AbsoluteSize")
-				end
-			end)
+			local laidOut: (() -> ())? = nil
 			changed = textChanges(ctx, label, function(property: string)
 				if property == "AbsoluteSize" or property == "TextBounds" then
-					laidOut()
+					local schedule = laidOut
+					if schedule == nil then
+						schedule = Compose.withOwner(owner, function(): () -> ()
+							return ctx.afterLayout(function()
+								if changed then
+									start("AbsoluteSize")
+								end
+							end)
+						end)
+						laidOut = schedule
+					end
+					assert(schedule)()
 				else
 					start(property)
 				end
 			end)
 			styled = label.StyledPropertiesChanged:Connect(start)
 			Compose.cleanup(release)
-			start("AbsoluteSize")
+			if isLazyOverflow(label, E) then
+				start("AbsoluteSize")
+			end
 			return
 		end
 	end
@@ -1000,7 +1050,13 @@ return function(
 		local bound = Compose.isValue(native.Text) or type(native.Text) == "function"
 		local label = ctx.styled(Host.TextLabel(native), "Text")
 		if given.TextSize == nil then
-			ctx.textRole(label, role)
+			if Compose.isValue(role) or type(role) == "function" then
+				ctx.textRole(label, role)
+			else
+				local name = if type(role) == "string" then role else "body"
+				assert(table.find(themes.TYPE_ROLES, name) ~= nil, `Facet text: unknown type role {name}`)
+				label:AddTag(ROLE_PREFIX .. name)
+			end
 		end
 
 		attachLayout(ctx, label, stable, nil, true, bound)
@@ -1008,18 +1064,29 @@ return function(
 		return label
 	end
 	function ctx.clampLines(label: TextLabel, lines: number)
-		local styledSize = ctx.observeStyled.TextSize(label)
-		local styledLine = ctx.observeStyled.LineHeight(label)
-		runtime.mount(function()
-			return Host.UISizeConstraint {
-				Name = "LineClamp",
-				MaxSize = function(use: ComposeTypes.Use): Vector2
-					local inset = label:FindFirstChildWhichIsA("UIPadding")
-					local vertical = if inset then inset.PaddingTop.Offset + inset.PaddingBottom.Offset else 0
-					return types.Vector2.new(math.huge, math.ceil(lines * use(styledSize) * use(styledLine)) + vertical)
-				end,
-			}
-		end, label)
+		local constraint = Host.UISizeConstraint { Name = "LineClamp" }
+		local appliedHeight = -1
+		local function update()
+			local styledSize = label:GetStyled("TextSize")
+			local styledLine = label:GetStyled("LineHeight")
+			if type(styledSize) ~= "number" or type(styledLine) ~= "number" then
+				return
+			end
+			local inset = label:FindFirstChildWhichIsA("UIPadding")
+			local vertical = if inset then inset.PaddingTop.Offset + inset.PaddingBottom.Offset else 0
+			local height = math.ceil(lines * styledSize * styledLine) + vertical
+			if height ~= appliedHeight then
+				appliedHeight = height
+				constraint.MaxSize = types.Vector2.new(math.huge, height)
+			end
+		end
+		update()
+		constraint.Parent = label
+		local connection = label.StyledPropertiesChanged:Connect(update)
+		Compose.cleanup(function()
+			connection:Disconnect()
+			constraint:Destroy()
+		end)
 	end
 	function ctx.row(children: Shared.ChildList, properties: Shared.FrameNativeProps?): Frame
 		return layout.stack(children, properties, { gap = 8 }, false)

@@ -1,6 +1,7 @@
 --!strict
 
 local sharedModule: typeof(require "@self/async/shared")? = nil
+local contextModule: typeof(require "@self/context")? = nil
 local geometryModule: typeof(require "@self/geometry")? = nil
 local rootScopeModule: typeof(require "@self/ownership/root-scope")? = nil
 local cubicBezierModule: typeof(require "@self/animation/cubic-bezier")? = nil
@@ -32,7 +33,6 @@ local profileModule: typeof(require "@self/reactive/profile")? = nil
 local Active = require "@self/ownership/active"
 local AnimationCodec = require "@self/animation/codec"
 local AnimationEasing = require "@self/animation/easing"
-local ContextModule = require "@self/context"
 local Diagnostics = require "@self/diagnostics"
 local Dynamic = require "@self/dynamic"
 local Graph = require "@self/reactive/graph"
@@ -62,7 +62,7 @@ export type Reactor = reactorModule.Reactor
 export type AccumulatorOptions<T, E> = Types.AccumulatorOptions<T, E>
 
 export type Owner = OwnerModule.Owner
-export type Context<T> = ContextModule.Context<T>
+export type Context<T> = CoreTypes.Context<T>
 export type RootScope = CoreTypes.RootScope
 export type Custody = nodes.Custody
 
@@ -178,6 +178,12 @@ local function createSharedResource<T>(factory: SharedResourceFactory<T>): Acqui
 	local loaded = sharedModule or require "@self/async/shared"
 	sharedModule = loaded
 	return loaded(factory)
+end
+
+local function createContext<T>(default: T): CoreTypes.Context<T>
+	local loaded = contextModule or require "@self/context"
+	contextModule = loaded
+	return loaded(default)
 end
 
 local geometry = table.freeze {
@@ -439,14 +445,7 @@ end
 local function formula<T>(body: Types.Body<T>, equals: Types.Equals<T>?): Types.Value<T>
 	local loaded = formulaModule or require "@self/reactive/formula"
 	formulaModule = loaded
-	local value = loaded(body, equals)
-	local owner = Active.current()
-	if owner ~= nil then
-		Graph.detachers[Graph.nodeOf(value)] = OwnerModule.own(owner, function()
-			value:dispose()
-		end)
-	end
-	return value
+	return loaded(body, equals, Active.current())
 end
 
 local function watch(body: (use: Types.Use) -> (), label: string?): Types.Dispose
@@ -677,7 +676,7 @@ return {
 	springCoefficients = springCoefficients,
 
 	createSharedResource = createSharedResource,
-	createContext = ContextModule,
+	createContext = createContext,
 	boundary = boundary,
 
 	formatDiagnostic = Diagnostics.format,

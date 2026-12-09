@@ -844,11 +844,11 @@ local function rulesFor(
 		assert(resolved("onSelection")), assert(resolved("control")), assert(resolved("content"))
 	local offKnob = if contrast(knob, offTrack) >= 3
 			or contrast(knob, offTrack) >= contrast(loudKnob, offTrack)
-		then knob
-		else loudKnob
+		then c("onSelection")
+		else c("content")
 	rule(".facet-toggle-switch >> .facet-toggle-mark", { BackgroundColor3 = offKnob })
-	rule(".facet-toggle-checkbox >> .facet-toggle-mark", { BackgroundColor3 = knob })
-	rule(".facet-toggle-on >> .facet-toggle-mark", { BackgroundColor3 = knob })
+	rule(".facet-toggle-checkbox >> .facet-toggle-mark", { BackgroundColor3 = c("onSelection") })
+	rule(".facet-toggle-on >> .facet-toggle-mark", { BackgroundColor3 = c("onSelection") })
 	rule(".facet-toggle-check", { ImageColor3 = c("onSelection") })
 	rule(".facet-toggle-checkbox::UIStroke", { Color = c("contentSecondary"), Thickness = 1.5, Transparency = 0.2 })
 	local trackOutline = if contrast(offTrack, assert(resolved("surface"))) < 1.5
@@ -1029,8 +1029,8 @@ local function rulesFor(
 			{ BackgroundColor3 = tailWash.fill }
 		)
 	end
-	local outlineInk = color(types, source("hairline")) :: Color3
-	local outlineFill = color(types, source("surfaceStrong")) :: Color3
+	local outlineInk = assert(color(types, source("hairline")))
+	local outlineFill = assert(color(types, source("surfaceStrong")))
 	rule(".facet-outlined::UIStroke", { Transparency = 1 })
 	rule(".facet-outline", { Color3 = outlineInk:Lerp(outlineFill, 0.3), Thickness = 1 })
 	rule(".facet-outline-tooltip", { Color3 = outlineInk:Lerp(outlineFill, 0.4) })
@@ -1093,10 +1093,10 @@ local function rulesFor(
 	rule(".facet-quiet-destructive >> .facet-icon", { ImageColor3 = c("danger") })
 
 	local track, quiet, loud =
-		resolved("control") :: Color3, resolved("contentSecondary") :: Color3, resolved("content") :: Color3
+		assert(resolved("control")), assert(resolved("contentSecondary")), assert(resolved("content"))
 	local segmentInk = if contrast(quiet, track) >= 4.5 or contrast(quiet, track) >= contrast(loud, track)
-		then quiet
-		else loud
+		then c("contentSecondary")
+		else c("content")
 	rule(".facet-tab-item.facet-button-tight::UIPadding", {
 		PaddingLeft = types.UDim.new(0, rowGap + (buttonInsets.left or 0)),
 		PaddingRight = types.UDim.new(0, rowGap + (buttonInsets.right or 0)),
@@ -1427,6 +1427,274 @@ local function rulesFor(
 	return kit.finish()
 end
 
+local PALETTE_IGNORED: { [unknown]: unknown } = { style = { themes = true } }
+local TOKEN_FALLBACKS: { [string]: string } = {
+	selection = "accent",
+	onSelection = "onAccent",
+	inverseSurface = "contentStrong",
+	onInverse = "surface",
+	tableHeader = "control",
+	tableRow = "control",
+	tableRowAlternate = "controlHover",
+}
+
+local function paletteOnlyTokens(
+	package: ThemeTypes.ReadOnlyThemePackage,
+	selected: string?,
+	types: Engine.RobloxTypes,
+	previousPackage: ThemeTypes.ReadOnlyThemePackage,
+	previousSelected: string?,
+	previousTokens: { [string]: Color3? }
+): { [string]: Color3? }?
+	if not support.deeplySame(previousPackage, package, PALETTE_IGNORED) then
+		return nil
+	end
+	if package.rules ~= nil and #package.rules > 0 then
+		return nil
+	end
+	local previousPalette = support.paletteFor(previousPackage, previousSelected)
+	local nextPalette = support.paletteFor(package, selected)
+	local previousBase = support.neutralBase(neutral, previousPalette.colors)
+	local nextBase = support.neutralBase(neutral, nextPalette.colors)
+	if previousBase ~= nextBase then
+		return nil
+	end
+	if not support.deeplySame(previousPalette.extra, nextPalette.extra) then
+		return nil
+	end
+	local previousExtra = previousPalette.extra or previousBase.extra
+	if previousExtra and (previousExtra.chromeGradient ~= nil or previousExtra.dimDisabledPlates == true) then
+		return nil
+	end
+	local function hasSelectionExtra(pkg: ThemeTypes.ReadOnlyThemePackage): boolean
+		for _, entry in pkg.style.themes do
+			if type(entry.extra) == "table" and entry.extra.selection ~= nil then
+				return true
+			end
+		end
+		return false
+	end
+	if hasSelectionExtra(previousPackage) ~= hasSelectionExtra(package) then
+		return nil
+	end
+	local function rawRole(
+		palette: ThemeTypes.Palette,
+		base: ThemeTypes.Palette,
+		role: string
+	): ThemeTypes.RGB | Color3?
+		local paletteColors = palette.colors
+		local paletteExtra = palette.extra
+		local baseColors = base.colors
+		local baseExtra = base.extra
+		local value: (ThemeTypes.RGB | Color3)? = (
+			(if paletteColors then paletteColors[role] else nil)
+			or (if baseColors then baseColors[role] else nil)
+			or (if paletteExtra then paletteExtra[role] else nil)
+			or (if baseExtra then baseExtra[role] else nil)
+		) :: (ThemeTypes.RGB | Color3)?
+		local fallback = TOKEN_FALLBACKS[role]
+		if value == nil and fallback then
+			value = (
+				(if paletteColors then paletteColors[fallback] else nil)
+				or (if baseColors then baseColors[fallback] else nil)
+				or (if paletteExtra then paletteExtra[fallback] else nil)
+				or (if baseExtra then baseExtra[fallback] else nil)
+			) :: (ThemeTypes.RGB | Color3)?
+		end
+		return value
+	end
+	local function sameRawColor(left: (ThemeTypes.RGB | Color3)?, right: (ThemeTypes.RGB | Color3)?): boolean
+		if rawequal(left, right) then
+			return true
+		end
+		if type(left) == "table" and type(right) == "table" then
+			return left.r == right.r and left.g == right.g and left.b == right.b
+		end
+		return left == right
+	end
+	local function resolveRole(palette: ThemeTypes.Palette, base: ThemeTypes.Palette, role: string): Color3?
+		local resolved = color(types, rawRole(palette, base, role))
+		if resolved == nil and role == "voice" then
+			local warning = resolveRole(palette, base, "warning")
+			local danger = resolveRole(palette, base, "danger")
+			if warning and danger then
+				return warning:Lerp(danger, 0.5)
+			end
+		end
+		return resolved
+	end
+	local changedRoles: { [string]: Color3? } = {}
+	local anyChanged = false
+	for token, oldValue in previousTokens do
+		if string.sub(token, 1, 11) == "FacetColor_" then
+			local role = string.sub(token, 12)
+			local prevRaw = rawRole(previousPalette, previousBase, role)
+			local nextRaw = rawRole(nextPalette, nextBase, role)
+			if
+				not sameRawColor(prevRaw, nextRaw)
+				or (
+					role == "voice"
+					and nextRaw == nil
+					and (
+						not sameRawColor(
+							rawRole(previousPalette, previousBase, "warning"),
+							rawRole(nextPalette, nextBase, "warning")
+						)
+						or not sameRawColor(
+							rawRole(previousPalette, previousBase, "danger"),
+							rawRole(nextPalette, nextBase, "danger")
+						)
+					)
+				)
+			then
+				local newValue = resolveRole(nextPalette, nextBase, role)
+				if newValue ~= oldValue then
+					if newValue == nil then
+						return nil
+					end
+					changedRoles[role] = newValue
+					anyChanged = true
+				end
+			end
+		else
+			return nil
+		end
+	end
+	if not anyChanged then
+		return previousTokens
+	end
+	local function prevColor(role: string): Color3
+		local cached = previousTokens["FacetColor_" .. role]
+		if cached ~= nil then
+			return cached
+		end
+		return assert(resolveRole(previousPalette, previousBase, role))
+	end
+	local function nextColor(role: string): Color3
+		local changed = changedRoles[role]
+		if changed ~= nil then
+			return changed
+		end
+		return prevColor(role)
+	end
+	if changedRoles.onSelection or changedRoles.control or changedRoles.content then
+		local prevOnSel, prevCtrl, prevCont = prevColor("onSelection"), prevColor("control"), prevColor("content")
+		local nextOnSel, nextCtrl, nextCont = nextColor("onSelection"), nextColor("control"), nextColor("content")
+		local prevOff = contrast(prevOnSel, prevCtrl) >= 3
+			or contrast(prevOnSel, prevCtrl) >= contrast(prevCont, prevCtrl)
+		local nextOff = contrast(nextOnSel, nextCtrl) >= 3
+			or contrast(nextOnSel, nextCtrl) >= contrast(nextCont, nextCtrl)
+		if prevOff ~= nextOff then
+			return nil
+		end
+	end
+	if changedRoles.control or changedRoles.surface then
+		if
+			(contrast(prevColor("control"), prevColor("surface")) < 1.5)
+			~= (contrast(nextColor("control"), nextColor("surface")) < 1.5)
+		then
+			return nil
+		end
+	end
+	if changedRoles.accent or changedRoles.surface then
+		local prevAcc, prevSurf = prevColor("accent"), prevColor("surface")
+		local nextAcc, nextSurf = nextColor("accent"), nextColor("surface")
+		local prevSoft = contrast(
+			prevAcc,
+			types.Color3.new(
+				prevSurf.R + (prevAcc.R - prevSurf.R) * 0.2,
+				prevSurf.G + (prevAcc.G - prevSurf.G) * 0.2,
+				prevSurf.B + (prevAcc.B - prevSurf.B) * 0.2
+			)
+		) < 4.5
+		local nextSoft = contrast(
+			nextAcc,
+			types.Color3.new(
+				nextSurf.R + (nextAcc.R - nextSurf.R) * 0.2,
+				nextSurf.G + (nextAcc.G - nextSurf.G) * 0.2,
+				nextSurf.B + (nextAcc.B - nextSurf.B) * 0.2
+			)
+		) < 4.5
+		if prevSoft ~= nextSoft or (contrast(prevAcc, prevSurf) >= 4.5) ~= (contrast(nextAcc, nextSurf) >= 4.5) then
+			return nil
+		end
+	end
+	if changedRoles.accent or changedRoles.surfaceStrong then
+		local prevAcc, prevStrong = prevColor("accent"), prevColor("surfaceStrong")
+		local nextAcc, nextStrong = nextColor("accent"), nextColor("surfaceStrong")
+		local prevSoft = contrast(
+			prevAcc,
+			types.Color3.new(
+				prevStrong.R + (prevAcc.R - prevStrong.R) * 0.2,
+				prevStrong.G + (prevAcc.G - prevStrong.G) * 0.2,
+				prevStrong.B + (prevAcc.B - prevStrong.B) * 0.2
+			)
+		) < 4.5
+		local nextSoft = contrast(
+			nextAcc,
+			types.Color3.new(
+				nextStrong.R + (nextAcc.R - nextStrong.R) * 0.2,
+				nextStrong.G + (nextAcc.G - nextStrong.G) * 0.2,
+				nextStrong.B + (nextAcc.B - nextStrong.B) * 0.2
+			)
+		) < 4.5
+		if prevSoft ~= nextSoft then
+			return nil
+		end
+	end
+	if changedRoles.contentSecondary or changedRoles.control or changedRoles.content then
+		local prevSec, prevCtrl, prevCont = prevColor("contentSecondary"), prevColor("control"), prevColor("content")
+		local nextSec, nextCtrl, nextCont = nextColor("contentSecondary"), nextColor("control"), nextColor("content")
+		local prevSeg = contrast(prevSec, prevCtrl) >= 4.5
+			or contrast(prevSec, prevCtrl) >= contrast(prevCont, prevCtrl)
+		local nextSeg = contrast(nextSec, nextCtrl) >= 4.5
+			or contrast(nextSec, nextCtrl) >= contrast(nextCont, nextCtrl)
+		if prevSeg ~= nextSeg then
+			return nil
+		end
+	end
+	local dim = (if previousExtra then previousExtra.disabledContentOpacity else nil) or 0.4
+	if changedRoles.onDanger or changedRoles.danger then
+		local black = types.Color3.new(0, 0, 0)
+		local prevOn, prevBg = prevColor("onDanger"), prevColor("danger")
+		local nextOn, nextBg = nextColor("onDanger"), nextColor("danger")
+		if
+			(contrast(prevOn, black) > contrast(prevBg, black))
+				~= (contrast(nextOn, black) > contrast(nextBg, black))
+			or support.readableTransparency(prevOn, prevBg, dim)
+				~= support.readableTransparency(nextOn, nextBg, dim)
+		then
+			return nil
+		end
+	end
+	if changedRoles.onAccent or changedRoles.accent then
+		local black = types.Color3.new(0, 0, 0)
+		local prevOn, prevBg = prevColor("onAccent"), prevColor("accent")
+		local nextOn, nextBg = nextColor("onAccent"), nextColor("accent")
+		if
+			(contrast(prevOn, black) > contrast(prevBg, black))
+				~= (contrast(nextOn, black) > contrast(nextBg, black))
+			or support.readableTransparency(prevOn, prevBg, dim)
+				~= support.readableTransparency(nextOn, nextBg, dim)
+		then
+			return nil
+		end
+	end
+	if changedRoles.onInverse or changedRoles.inverseSurface then
+		if
+			support.readableTransparency(prevColor("onInverse"), prevColor("inverseSurface"), dim)
+			~= support.readableTransparency(nextColor("onInverse"), nextColor("inverseSurface"), dim)
+		then
+			return nil
+		end
+	end
+	local updated = table.clone(previousTokens)
+	for role, value in changedRoles do
+		updated["FacetColor_" .. role] = value
+	end
+	return updated
+end
+
 local bound: { [typeof(ComposeTypes)]: ThemeTypes.Themes } = {}
 setmetatable(bound, { __mode = "k" })
 
@@ -1450,7 +1718,16 @@ return function(Compose: typeof(ComposeTypes)): ThemeTypes.Themes
 			packageOrReadable: Engine.Input<ThemeTypes.ReadOnlyThemePackage>?,
 			options: ThemeTypes.ThemeOptions?
 		): StyleSheet
-			return createStyleSheet(neutral, rulesFor, themes.forDistance, Compose, runtime, packageOrReadable, options)
+			return createStyleSheet(
+				neutral,
+				rulesFor,
+				themes.forDistance,
+				Compose,
+				runtime,
+				packageOrReadable,
+				options,
+				paletteOnlyTokens
+			)
 		end,
 		skin = function(
 			runtime: ComposeTypes.Runtime,
