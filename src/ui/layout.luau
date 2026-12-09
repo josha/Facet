@@ -406,13 +406,19 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			flow.padding = artGround.padding(ctx, kit.spacing, authored, carve)
 		end
 		local room: ComposeTypes.Value<FillAxis>? = nil
-		if properties.AutomaticSize == nil and fills(children) then
-			local bounded = Compose.cell("none" :: FillAxis)
-			local _, automatic = kit.extent(flow, "hug", "hug")
-			properties.AutomaticSize = function(use: ComposeTypes.Use): Enum.AutomaticSize
-				return withoutAxis(read<<Enum.AutomaticSize>>(automatic, use), use(bounded))
+		if properties.AutomaticSize == nil then
+			if fills(children) then
+				local bounded = Compose.cell("none" :: FillAxis)
+				local _, automatic = kit.extent(flow, "hug", "hug")
+				automatic = kit.trimAutomatic(automatic, properties.Size, flow)
+				properties.AutomaticSize = function(use: ComposeTypes.Use): Enum.AutomaticSize
+					return withoutAxis(read<<Enum.AutomaticSize>>(automatic, use), use(bounded))
+				end
+				room = bounded
+			elseif properties.Size ~= nil then
+				local _, automatic = kit.extent(flow, "hug", "hug")
+				properties.AutomaticSize = kit.trimAutomatic(automatic, properties.Size, flow)
 			end
-			room = bounded
 		end
 		local frame = kit.stack(children, properties :: Engine.FrameNativeProps, flow, vertical)
 		if room then
@@ -1542,6 +1548,10 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			local vertical: Types.Input<boolean> = if Compose.isValue(axis) or type(axis) == "function"
 				then column
 				else column(nil)
+			if properties.AutomaticSize == nil and properties.Size ~= nil then
+				local _, automatic = kit.extent(flow, "hug", "hug")
+				properties.AutomaticSize = kit.trimAutomatic(automatic, properties.Size, flow)
+			end
 			return kit.stack(children, properties :: Engine.FrameNativeProps, flow, vertical)
 		end
 		local vertical = Compose.cell(false)
@@ -1550,6 +1560,9 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		local shown: { [GuiObject]: ComposeTypes.ReadOnlyValue<boolean> } = setmetatable({}, { __mode = "k" })
 		local members = Compose.cell(0)
 		local size, automatic = kit.extent(flow, "fill", "hug")
+		if properties.AutomaticSize == nil and properties.Size ~= nil then
+			automatic = kit.trimAutomatic(automatic, properties.Size, flow)
+		end
 		local layout = kit.list(flow, vertical)
 		local native: Engine.FrameNativeProps = {
 			BorderSizePixel = 0,
@@ -1591,8 +1604,13 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			for child, extent in sizes do
 				if use(parents[child]) == node and use(shown[child]) then
 					count += 1
-					if child.Size.X.Scale == 0 and child:FindFirstChildWhichIsA("UIFlexItem") == nil then
-						total += use(extent).X
+					if child:FindFirstChildWhichIsA("UIFlexItem") == nil then
+						local sx = child.Size.X.Scale
+						if sx == 0 then
+							total += use(extent).X
+						elseif offered > 0 and not child:HasTag("facet-divider") then
+							total += math.max(0, offered * sx + child.Size.X.Offset)
+						end
 					end
 				end
 			end

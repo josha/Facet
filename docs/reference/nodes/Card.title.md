@@ -27,8 +27,9 @@ With `reveal = "automatic"`, the action row overlays the bottom of the card
 on a pointer device. It uses a plate above the content and adds no layout
 height, even while visible. Hover, focus, press, an open menu or gamepad entry
 reveals the row. Hidden actions are not interactable. Reduced motion switches
-the row without a fade. With `reveal = "always"`, or when touch is available,
-the row stays visible in the layout and reserves its height.
+the row without a fade. With `reveal = "always"`, when the card has no
+`onActivate` or `browseTarget`, or when touch is available, the row stays
+visible in the layout below the body and reserves its height.
 
 With `onActivate`, the selection ring of the body surrounds the whole card: the
 artwork, the text and the action row. `ringTarget = "media"` rings only the

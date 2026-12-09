@@ -1748,4 +1748,72 @@ return function(harness: Verify.Harness)
 		t:expect(byName.Art.parent):toBe(byName.Panel.index)
 		t:expect(byName.Loose.parent):toBe(byName.Holder.index)
 	end)
+
+	harness:case("flags wrapped multi-word text crushed into a narrow vertical sliver as high", function(t)
+		local clippedScroll: Rules.ReviewElement = {
+			index = 1,
+			parent = nil,
+			class = "ScrollingFrame",
+			path = "Sheet.Scroll",
+			rect = { x = 100, y = 80, width = 500, height = 600 },
+			visible = true,
+			interactive = false,
+			clips = true,
+			fill = { r = 0.08, g = 0.1, b = 0.16 },
+			fillTransparency = 0,
+			image = false,
+		}
+		local crushedText: Rules.ReviewElement = {
+			index = 2,
+			parent = 1,
+			class = "TextLabel",
+			path = "Sheet.Scroll.Details.Description",
+			rect = { x = 560, y = 120, width = 26, height = 210 },
+			visible = true,
+			interactive = false,
+			fill = { r = 0, g = 0, b = 0 },
+			fillTransparency = 1,
+			image = false,
+			text = {
+				content = "Balanced neon street racer tuned for responsive cornering.",
+				size = 14,
+				bold = false,
+				color = { r = 0.9, g = 0.95, b = 1 },
+				transparency = 0,
+			},
+		}
+		local normalText: Rules.ReviewElement = {
+			index = 3,
+			parent = 1,
+			class = "TextLabel",
+			path = "Sheet.Scroll.Details.Normal",
+			rect = { x = 120, y = 120, width = 240, height = 60 },
+			visible = true,
+			interactive = false,
+			fill = { r = 0, g = 0, b = 0 },
+			fillTransparency = 1,
+			image = false,
+			text = {
+				content = "Balanced neon street racer tuned for responsive cornering.",
+				size = 14,
+				bold = false,
+				color = { r = 0.9, g = 0.95, b = 1 },
+				transparency = 0,
+			},
+		}
+		local report = Rules.analyze({
+			width = 1920,
+			height = 1080,
+			elements = { clippedScroll, crushedText, normalText },
+		})
+		local found = false
+		for _, finding in report.findings do
+			if finding.rule == "crushed-text" then
+				t:expect(finding.severity):toBe("high")
+				t:expect(finding.path):toBe("Sheet.Scroll.Details.Description")
+				found = true
+			end
+		end
+		t:expect(found):toBe(true)
+	end)
 end

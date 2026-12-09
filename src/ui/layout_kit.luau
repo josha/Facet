@@ -26,6 +26,7 @@ export type Kit = {
 	insets: (Shared.Input<Shared.Padding>?, ComposeTypes.ReadOnlyValue<Room>?, boolean?) -> UIPadding?,
 	shadowRoom: (GuiObject, ComposeTypes.Value<Room>, boolean?) -> (),
 	extent: (Shared.Box, Shared.Extent, Shared.Extent) -> (Shared.Input<UDim2>, Shared.Input<Enum.AutomaticSize>),
+	trimAutomatic: (Shared.Input<Enum.AutomaticSize>, unknown, Shared.Box) -> Shared.Input<Enum.AutomaticSize>,
 	lengthScale: (ComposeTypes.Use?) -> number,
 	literal: (unknown) -> boolean,
 	list: (Shared.Flow, Shared.Input<boolean>, boolean?, Shared.Input<UDim>?) -> UIListLayout,
@@ -311,6 +312,32 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 					elseif tall then Enum.AutomaticSize.Y
 					else Enum.AutomaticSize.None
 			end, box.width, box.height)
+	end
+	function kit.trimAutomatic(
+		automatic: Shared.Input<Enum.AutomaticSize>,
+		authored: unknown,
+		box: Shared.Box
+	): Shared.Input<Enum.AutomaticSize>
+		if authored == nil then
+			return automatic
+		end
+		local function resolve(use: ComposeTypes.Use?): Enum.AutomaticSize
+			local base = read<<Enum.AutomaticSize>>(automatic, use)
+			local size = read<<unknown>>(authored, use)
+			if typeof(size) ~= "UDim2" then
+				return base
+			end
+			local keepX = (base == Enum.AutomaticSize.X or base == Enum.AutomaticSize.XY)
+				and (box.width ~= nil or (size.X.Scale == 0 and size.X.Offset == 0))
+			local keepY = (base == Enum.AutomaticSize.Y or base == Enum.AutomaticSize.XY)
+				and (box.height ~= nil or (size.Y.Scale == 0 and size.Y.Offset == 0))
+			return if keepX and keepY
+				then Enum.AutomaticSize.XY
+				elseif keepX then Enum.AutomaticSize.X
+				elseif keepY then Enum.AutomaticSize.Y
+				else Enum.AutomaticSize.None
+		end
+		return if live(automatic) or live(authored) then resolve else resolve(nil)
 	end
 	local function edge<T>(value: Shared.Align | Shared.Distribute, start: T, center: T, finish: T): T
 		return if value == "center" then center elseif value == "end" then finish else start

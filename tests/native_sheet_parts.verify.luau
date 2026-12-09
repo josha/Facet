@@ -2625,5 +2625,27 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end,
 		})
+
+		verifyHarness:case("a centered sheet opens at large height when detents are omitted", {
+			id = "native_sheet_parts::native panels: the theme title plaque carries the surface title::a centered sheet opens at large height when detents are omitted",
+			run = function()
+				local w = overlay.new(function(UI, Host)
+					return UI.Sheet "CenteredDefault" {
+						isPresented = Compose.cell(true),
+						placement = "center",
+						title = "Shop",
+						content = function()
+							return Host.TextLabel "Copy" { Text = LONG, TextWrapped = true }
+						end,
+					}
+				end, { motionLevel = "none" })
+				local modal = w.find("Modal")
+				w.engine.environment.poke(modal, "AbsoluteSize", Vector2.new(1200, 800))
+				w.advance(1 / 300, 2)
+				local panel = w.find("SheetPanel")
+				Verify.expect(panel.Size.Y.Offset > 650):toBe(true)
+				w.stop()
+			end,
+		})
 	end)
 end
