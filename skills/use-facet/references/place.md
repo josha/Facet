@@ -101,7 +101,7 @@ the card to the theme field or control that realizes it.
 Make the UI art that the card needs. Reuse supplied scene and subject art.
 Native gradients, strokes, paths and type
 can carry a graphic direction. Choose native drawing or image files by the
-[visible result and task](../SKILL.md#choose-native-drawing-or-image-assets).
+[visible result and task](concept-and-art.md#choose-native-drawing-or-image-assets).
 When a UI material or shaped control needs authored image detail,
 [make the art](art.md), then [upload it](asset-upload.md) and verify that it
 loads. Do not use EditableImage or packed pixels for
