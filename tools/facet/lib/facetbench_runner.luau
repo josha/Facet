@@ -37,24 +37,40 @@ export type JudgeRunOptions = {
 
 local MAXIMIZE_PS = [[
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 Add-Type @'
 using System;
+using System.Text;
 using System.Runtime.InteropServices;
 public static class FacetBenchWin {
+	public delegate bool EnumProc(IntPtr h, IntPtr l);
+	[DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
+	[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+	[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr window, StringBuilder sb, int max);
+	[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
 	[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
-	[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);
 }
 '@
-$p = Get-Process -Id %d
+$targetPid = [uint32]%d
 $deadline = (Get-Date).AddSeconds(30)
-while ($p.MainWindowHandle -eq [IntPtr]::Zero -and (Get-Date) -lt $deadline) {
-	Start-Sleep -Milliseconds 200
-	$p.Refresh()
+$script:win = [IntPtr]::Zero
+while ($script:win -eq [IntPtr]::Zero -and (Get-Date) -lt $deadline) {
+	[void][FacetBenchWin]::EnumWindows({
+		param($h, $l)
+		$p = [uint32]0
+		[void][FacetBenchWin]::GetWindowThreadProcessId($h, [ref]$p)
+		if ($p -eq $targetPid -and [FacetBenchWin]::IsWindowVisible($h)) {
+			$sb = New-Object System.Text.StringBuilder 512
+			[void][FacetBenchWin]::GetWindowText($h, $sb, 512)
+			if ($sb.ToString() -like '*Roblox Studio*') { $script:win = $h; return $false }
+		}
+		return $true
+	}, [IntPtr]::Zero)
+	if ($script:win -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 200 }
 }
-if ($p.MainWindowHandle -ne [IntPtr]::Zero) {
-	[void][FacetBenchWin]::ShowWindow($p.MainWindowHandle, 3)
+if ($script:win -ne [IntPtr]::Zero) {
+	[void][FacetBenchWin]::ShowWindow($script:win, 3)
 }
-[void][FacetBenchWin]::SetThreadExecutionState(0x80000003)
 ]]
 
 local AWAKE_PS = [[
@@ -519,19 +535,18 @@ local function runPair(options: RunOptions): number
 		end
 
 		local sealOk, sealResult = pcall(Submission.seal, item.runDir, spec.id)
-		local sealPassed = false
-		if sealOk then
-			sealPassed = sealResult.passed == sealResult.total
-			Lute.gate.writeReport(Files.join(item.runDir, "seal.verify.json"), spec.id, sealResult)
-		else
-			print(("facetbench run: seal warning for %s: %s"):format(spec.arm.id, tostring(sealResult)))
-			local snapOk, snapResult =
-				pcall(Submission.capture, item.launched.place, Files.join(item.runDir, "submission"), spec.id)
-			if snapOk then
-				sealPassed = snapResult.passed == snapResult.total
-				Lute.gate.writeReport(Files.join(item.runDir, "seal.verify.json"), spec.id, snapResult)
-			end
+		if not sealOk then
+			error(
+				("facetbench run: could not save and seal %s (Studio PID %d kept open so no work is lost): %s"):format(
+					spec.arm.id,
+					item.launched.pid,
+					tostring(sealResult)
+				),
+				0
+			)
 		end
+		local sealPassed = sealResult.passed == sealResult.total
+		Lute.gate.writeReport(Files.join(item.runDir, "seal.verify.json"), spec.id, sealResult)
 
 		if not options.keepStudios then
 			pcall(item.launched.close)
