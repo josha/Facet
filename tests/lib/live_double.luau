@@ -145,25 +145,6 @@ local function open(check: Verify.Context, suites: { string }, sources: { [strin
 		read = assert(bridge.ui).styled,
 	})
 	check:defer(input.close)
-	local keyboard = engine.service("UserInputService")
-	local sides: { [string]: { string } } = {
-		Shift = { "LeftShift", "RightShift" },
-		Ctrl = { "LeftControl", "RightControl" },
-		Alt = { "LeftAlt", "RightAlt" },
-		Meta = { "LeftMeta", "RightMeta" },
-	}
-	bridge.environment.fake(
-		"InputObject.IsModifierKeyDown",
-		function(_object: unknown, modifier: Enum.ModifierKey): boolean
-			local isKeyDown = bridge.environment.method(keyboard, "IsKeyDown")
-			for _, name in sides[modifier.Name] or {} do
-				if isKeyDown(keyboard, library.Enum.KeyCode[name]) == true then
-					return true
-				end
-			end
-			return false
-		end
-	)
 	runtime.globals.version = function(): string
 		return "verify-engine-double"
 	end
