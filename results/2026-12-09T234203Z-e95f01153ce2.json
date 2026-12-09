@@ -1,0 +1,369 @@
+{
+  "commit": "e95f01153ce2a50af33a1abbe0143fccc425261d",
+  "date": "2026-12-09T234203Z",
+  "rows": [
+    {
+      "name": "adaptive-navigation-images",
+      "kind": "scene",
+      "p50": 0.779738999995061,
+      "p95": 0.8476490000077774,
+      "retainedKb": 3840.0,
+      "baseP50": 0.777755999990859
+    },
+    {
+      "name": "alert-present-dismiss",
+      "kind": "scene",
+      "p50": 3.4631629999921643,
+      "p95": 5.263987999967412,
+      "retainedKb": 601.0,
+      "baseP50": 3.4756430000015825
+    },
+    {
+      "name": "animation-interruption",
+      "kind": "scene",
+      "p50": 0.020711999994205144,
+      "p95": 0.02170300001580472,
+      "retainedKb": 401.0,
+      "baseP50": 0.02088100001174098
+    },
+    {
+      "name": "async-image-burst",
+      "kind": "scene",
+      "p50": 0.037926999993942445,
+      "p95": 0.04300500000908869,
+      "retainedKb": 490.0,
+      "baseP50": 0.03818800000487954
+    },
+    {
+      "name": "async-image-grid",
+      "kind": "scene",
+      "p50": 1.8552800000009029,
+      "p95": 3.1803660000093714,
+      "retainedKb": 706.0,
+      "baseP50": 1.8196569999986423
+    },
+    {
+      "name": "collection-mutation",
+      "kind": "scene",
+      "p50": 0.25901000000772,
+      "p95": 0.30712299999891,
+      "retainedKb": 2824.0,
+      "baseP50": 0.25929100000610106
+    },
+    {
+      "name": "control-motion",
+      "kind": "scene",
+      "p50": 0.19765000000404598,
+      "p95": 0.633434999997462,
+      "retainedKb": 1766.0,
+      "baseP50": 0.19733900001028815
+    },
+    {
+      "name": "dense-hud",
+      "kind": "scene",
+      "p50": 0.12366199999291894,
+      "p95": 0.13289600001087365,
+      "retainedKb": 736.0,
+      "baseP50": 0.12334199999486373
+    },
+    {
+      "name": "dense-motion",
+      "kind": "scene",
+      "p50": 0.5593639999972311,
+      "p95": 0.8712090000102535,
+      "retainedKb": 1572.0,
+      "baseP50": 0.5575319999877593
+    },
+    {
+      "name": "hud-binding-storm",
+      "kind": "scene",
+      "p50": 0.26588599996557605,
+      "p95": 0.2801030000227911,
+      "retainedKb": 478.0,
+      "baseP50": 0.2615779999928236
+    },
+    {
+      "name": "lab-collection-churn",
+      "kind": "scene",
+      "p50": 0.3261879999740813,
+      "p95": 0.4863959999852341,
+      "retainedKb": 4729.0,
+      "baseP50": 0.3255880000097022
+    },
+    {
+      "name": "lab-dense-scroll",
+      "kind": "scene",
+      "p50": 0.12499000000332217,
+      "p95": 0.18078400000831607,
+      "retainedKb": 5808.0,
+      "baseP50": 0.13178000000380052
+    },
+    {
+      "name": "locale-textsize-change",
+      "kind": "scene",
+      "p50": 0.023771999991595294,
+      "p95": 0.027509000005920825,
+      "retainedKb": 543.0,
+      "baseP50": 0.02378700000349454
+    },
+    {
+      "name": "native-scroll-drag",
+      "kind": "scene",
+      "p50": 0.03176999999254804,
+      "p95": 0.03933600001460036,
+      "retainedKb": 1924.0,
+      "baseP50": 0.031520000021600936
+    },
+    {
+      "name": "navigation-customization",
+      "kind": "scene",
+      "p50": 0.03827800000522075,
+      "p95": 0.043915999995647326,
+      "retainedKb": 3734.0,
+      "baseP50": 0.03798699999890687
+    },
+    {
+      "name": "picker-menu-open-close",
+      "kind": "scene",
+      "p50": 4.735213999992993,
+      "p95": 7.337513999999601,
+      "retainedKb": 785.0,
+      "baseP50": 4.744934000001422
+    },
+    {
+      "name": "picker-segmented-textsize",
+      "kind": "scene",
+      "p50": 0.05090100000870734,
+      "p95": 0.059075999999436135,
+      "retainedKb": 913.0,
+      "baseP50": 0.05128899999817804
+    },
+    {
+      "name": "radial-menu-open-close",
+      "kind": "scene",
+      "p50": 2.867709000000218,
+      "p95": 4.116374000005862,
+      "retainedKb": 2219.0,
+      "baseP50": 2.88303199999973
+    },
+    {
+      "name": "screen-lifecycle-churn",
+      "kind": "scene",
+      "p50": 15.812621999884868,
+      "p95": 23.07455699997263,
+      "retainedKb": 717.0,
+      "baseP50": 15.583758999810016
+    },
+    {
+      "name": "scroll-focus-traversal",
+      "kind": "scene",
+      "p50": 0.39695100002745676,
+      "p95": 0.6898370000101295,
+      "retainedKb": 1302.0,
+      "baseP50": 0.39962600001786086
+    },
+    {
+      "name": "settings-churn",
+      "kind": "scene",
+      "p50": 3.0283819999965544,
+      "p95": 4.746333999989361,
+      "retainedKb": 506.0,
+      "baseP50": 3.048281000019415
+    },
+    {
+      "name": "shadow-storm",
+      "kind": "scene",
+      "p50": 0.0006909999967774638,
+      "p95": 0.0007410000080199097,
+      "retainedKb": 1975.0,
+      "baseP50": 0.0006919999862020632
+    },
+    {
+      "name": "stylesheet-state-churn",
+      "kind": "scene",
+      "p50": 0.33235600000125487,
+      "p95": 0.41235099999425984,
+      "retainedKb": 2555.0,
+      "baseP50": 0.33109400000341793
+    },
+    {
+      "name": "theme-swap-assets",
+      "kind": "scene",
+      "p50": 2.8046249999960082,
+      "p95": 3.516359000002467,
+      "retainedKb": 5564.0,
+      "baseP50": 2.7810229999829517
+    },
+    {
+      "name": "theme-swap-flat",
+      "kind": "scene",
+      "p50": 1.6417609999876959,
+      "p95": 2.029436000015039,
+      "retainedKb": 3676.0,
+      "baseP50": 1.6305800000111503
+    },
+    {
+      "name": "theme-swap-metrics",
+      "kind": "scene",
+      "p50": 2.776500999999598,
+      "p95": 3.4529450000206907,
+      "retainedKb": 5435.0,
+      "baseP50": 2.8275690000043596
+    },
+    {
+      "name": "virtual-list-scroll",
+      "kind": "scene",
+      "p50": 0.13150000000905493,
+      "p95": 0.19006200000148965,
+      "retainedKb": 3936.0,
+      "baseP50": 0.13136300000837764
+    },
+    {
+      "name": "billboard-nameplate-storm",
+      "kind": "microbenchmark",
+      "p50": 0.18932300008600578,
+      "p95": 0.2055140000720712,
+      "baseP50": 0.1881020000382705
+    },
+    {
+      "name": "collection-mutation",
+      "kind": "microbenchmark",
+      "p50": 0.006479999996145125,
+      "p95": 0.008363000006283983,
+      "baseP50": 0.0064700000024231485
+    },
+    {
+      "name": "collection-selection-update",
+      "kind": "microbenchmark",
+      "p50": 0.002243000011503682,
+      "p95": 0.0025340000036067067,
+      "baseP50": 0.0022029999797723576
+    },
+    {
+      "name": "hud-binding-storm",
+      "kind": "microbenchmark",
+      "p50": 0.26876399999764544,
+      "p95": 0.28064700001095844,
+      "baseP50": 0.2716249999963338
+    },
+    {
+      "name": "motion-declarative",
+      "kind": "microbenchmark",
+      "p50": 0.7652520000078766,
+      "p95": 1.056699999992361,
+      "baseP50": 0.7679160000009233
+    },
+    {
+      "name": "motion-explicit",
+      "kind": "microbenchmark",
+      "p50": 0.8918070000163425,
+      "p95": 1.204452000024503,
+      "baseP50": 0.8980899999926351
+    },
+    {
+      "name": "mount-ramp",
+      "kind": "microbenchmark",
+      "p50": 255.4390849999777,
+      "p95": 271.65148699998554,
+      "baseP50": 251.85898699999143
+    },
+    {
+      "name": "mount-ramp-inherited",
+      "kind": "microbenchmark",
+      "p50": 244.4985569999858,
+      "p95": 275.61940600003254,
+      "baseP50": 259.9439450000318
+    },
+    {
+      "name": "mounted-slice-update-storm",
+      "kind": "microbenchmark",
+      "p50": 0.2521309997973731,
+      "p95": 0.28781800006072444,
+      "baseP50": 0.2553070000885782
+    },
+    {
+      "name": "outline-measured-update",
+      "kind": "microbenchmark",
+      "p50": 0.9048200000165707,
+      "p95": 1.2458110000039824,
+      "baseP50": 0.9138630000080639
+    },
+    {
+      "name": "reserved-slot-record-update",
+      "kind": "microbenchmark",
+      "p50": 0.27801999999610416,
+      "p95": 0.30420800001706993,
+      "baseP50": 0.2801830000009886
+    },
+    {
+      "name": "settings-churn",
+      "kind": "microbenchmark",
+      "p50": 0.012246000011373326,
+      "p95": 0.01495900001202699,
+      "baseP50": 0.012271999992208293
+    },
+    {
+      "name": "sparse-update-under-load",
+      "kind": "microbenchmark",
+      "p50": 0.002362999993010817,
+      "p95": 0.0025139999877410446,
+      "baseP50": 0.0023640000108571257
+    },
+    {
+      "name": "table-mutation",
+      "kind": "microbenchmark",
+      "p50": 0.3245670000069367,
+      "p95": 0.3992450000112058,
+      "baseP50": 0.32512800000006337
+    },
+    {
+      "name": "table-resize-drag",
+      "kind": "microbenchmark",
+      "p50": 1.1893170000121245,
+      "p95": 1.537783000003401,
+      "baseP50": 1.1959939999997005
+    },
+    {
+      "name": "table-sort-values",
+      "kind": "microbenchmark",
+      "p50": 1.1895799999877,
+      "p95": 1.4712249999888627,
+      "baseP50": 1.2009609999950044
+    },
+    {
+      "name": "table-source-refresh",
+      "kind": "microbenchmark",
+      "p50": 0.25606899998820154,
+      "p95": 0.32296399990627833,
+      "baseP50": 0.25646899985076743
+    },
+    {
+      "name": "textinput-typing-storm",
+      "kind": "microbenchmark",
+      "p50": 0.1704069999988178,
+      "p95": 0.2975900000024012,
+      "baseP50": 0.16808400002332746
+    },
+    {
+      "name": "timer-readout-storm",
+      "kind": "microbenchmark",
+      "p50": 0.12054799998395538,
+      "p95": 0.6516100000055758,
+      "baseP50": 0.12022699999647557
+    },
+    {
+      "name": "zz-yardstick-cpu-after",
+      "kind": "microbenchmark",
+      "p50": 2.017909499999604,
+      "p95": 2.100586600000298,
+      "baseP50": 1.9832000999993937
+    },
+    {
+      "name": "zz-yardstick-cpu-before",
+      "kind": "microbenchmark",
+      "p50": 1.9794397999994828,
+      "p95": 2.149967849997836,
+      "baseP50": 1.9703307499995049
+    }
+  ]
+}
