@@ -1715,6 +1715,27 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("clamps a corner badge inward when it would clip past the viewport edge", {
+			id = "native_card::native Card::clamps a corner badge inward when it would clip past the viewport edge",
+			run = function()
+				local world = worlds.new(function(UI: FacetControls)
+					return UI.badged(UI.Button { Name = "Rewards", label = "Rewards" }, 1)
+				end)
+				local wrapper = world.find("Rewards+badge")
+				local corner = world.find("Corner", wrapper)
+				local badge = world.find("CornerBadge", wrapper)
+				local env = world.engine.environment
+				env.poke(world.screen, "AbsolutePosition", world.V2(0, 0))
+				env.poke(world.screen, "AbsoluteSize", world.V2(1920, 1080))
+				env.poke(corner, "AbsolutePosition", world.V2(1912, 12))
+				env.poke(badge, "AbsoluteSize", world.V2(22, 24))
+				env.step(1 / 60)
+				expect(badge.Position.X.Offset):toBe(-5)
+				expect(badge.Position.Y.Offset):toBe(2)
+				world.stop()
+			end,
+		})
+
 		it("puts an icon tab count on the icon corner and a text tab count in a trailing pill", {
 			id = "native_card::native Card::puts an icon tab count on the icon corner and a text tab count in a trailing pill",
 			run = function()

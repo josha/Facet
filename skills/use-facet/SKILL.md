@@ -69,7 +69,7 @@ script.Destroying:Connect(app.dispose)
 | Control | Exact options & traps to avoid |
 | --- | --- |
 | `UI.Composition` / `UI.Region` | One `Composition` per HUD. `UI.Region "Name" { zone = "topbar"\|"topLeft"\|"top"\|"topRight"\|"bottomLeft"\|"bottom"\|"action", rank = 1..5, leading?, trailing?, mayDrop?, label?, icon?, Visible?, primaryChild, compactChild? }`. **Trap:** `primaryChild` and optional `compactChild` are **positional array children**, NOT named keys (`fullChild`/`shortChild` throw). Keep `topbar` `leading`/`trailing` compact children short (≤ 2 compact items) so narrow portrait phones never hit `FacetUnfit`. |
-| `UI.VStack` / `UI.HStack` | `width`/`height` (`"fill"\|"hug"\|number`), `maxWidth`, `gap`/`padding` (`"xs"\|"s"\|"m"\|"l"\|"xl"\|number`), `align` (`"start"\|"center"\|"end"\|"stretch"`), `distribute` (`"start"\|"center"\|"end"\|"spaceBetween"\|"spaceAround"\|"spaceEvenly"` — **NOT** `"between"`), `surface = "surface"\|"panel"\|"pane"`, `wrap = true` (requires `width = "fill"` on `HStack`). **Trap:** `surface` is `"surface"`, `"panel"`, or `"pane"` (NOT `"card"`; use `"pane"` for quiet nested cards inside a `Sheet` so the outer frame leads). `width`/`height` are container-only (`VStack`/`HStack`/`ZStack`/`AdaptiveStack`/`Grid`/`Screen`); leaf controls (`Button`, `Text`, `ProgressView`, `Slider`, `TextInput`) take native `Size`. |
+| `UI.VStack` / `UI.HStack` | `width`/`height` (`"fill"\|"hug"\|number`), `grow` (`number`), `maxWidth`, `gap`/`padding` (`"xs"\|"s"\|"m"\|"l"\|"xl"\|number`), `align` (`"start"\|"center"\|"end"\|"stretch"`), `distribute` (`"start"\|"center"\|"end"\|"spaceBetween"\|"spaceAround"\|"spaceEvenly"` — **NOT** `"between"`), `surface = "surface"\|"panel"\|"pane"`, `wrap = true` (requires `width = "fill"` on `HStack`). **Trap:** `surface` is `"surface"`, `"panel"`, or `"pane"` (NOT `"card"`; use `"pane"` for quiet nested cards inside a `Sheet` so the outer frame leads). `width`/`height` are container-only (`VStack`/`HStack`/`ZStack`/`AdaptiveStack`/`Grid`/`Screen`); leaf controls (`Button`, `Text`, `ProgressView`, `Slider`, `TextInput`) take native `Size`. |
 | `UI.ZStack` | `width`/`height`, `padding`, `alignH` / `alignV` (`"start"\|"center"\|"end"\|"stretch"` — **Trap:** `ZStack` uses `alignH`/`alignV`, NOT `align`). Use `UI.Spacer {}` or `UI.fill()` inside bounded stacks. |
 | `UI.AdaptiveStack` / `UI.Grid` | `AdaptiveStack { width = "fill", gap, childA, childB }` switches horizontal↔vertical automatically (two `width = "fill"` panes share width 50/50 on wide screens and stack vertically on compact screens). `Grid { width = "fill", minCellWidth, gap, ... }` adapts column count to width. |
 | `UI.Sheet` | `{ title, isPresented, onPresentedChange, placement = "automatic"\|"adaptive"\|"bottom"\|"side"\|"center", width = "wide"\|"automatic"\|"narrow", detents?, actions?, closeButton?, content = function() ... end }`. **Trap:** side placement is `"side"`, NOT `"trailing"`. Centered sheets default to landscape proportions on wide desktops (`width = "wide"` expands up to `1080` px wide, clamped on tablets/phones) and `"large"` height; use `detents = { "hug" }` on short summary/results popups so they hug their content instead of leaving empty space below. Sheet owns scrolling, Back and Close — never add a second Close button. |
@@ -178,7 +178,11 @@ groups, visual swatches/previews):
   `BackgroundColor3`) for color pickers rather than uniform text-only pills;
   use `UI.Avatar` (`userId` for players, distinct `icon` for non-player rows)
   in rosters/standings; use `numeral` role with a caption for watched values
-  instead of joining facts into one body sentence.
+  instead of joining facts into one body sentence; clearly separate primary
+  available (`appearance = "emphasis"`), owned/active (`appearance = "utility"`
+  or badge), and unavailable (`enabled = false` + clear deficit/requirement)
+  states; keep 3D world lighting bright enough that the scene and character
+  behind the HUD read clearly rather than pitch black.
 - **Text:** Reserve `wrap = true` for sentences; keep names, values, labels
   and headings on one line with explicit `textRole`.
 
@@ -192,18 +196,26 @@ Adapt from room, not device names: call `local env = UI.environment()` once
 and prefer `AdaptiveStack`, `Grid`, `NavigationSplitView`, `TabView` and
 `Composition` regions before writing manual branches.
 
-- **One `Composition` per HUD:** Put every HUD region in one `Composition`
-  (bind mode-specific regions via `Visible`, hiding non-active mode badges so
-  gameplay stays clear). Put compact status in `zone = "topbar"`
-  (`leading = true`), put navigation commands in `zone = "topbar"`
-  (`trailing = true`, compact icon buttons + `menu` overflow — avoid wide
-  multi-button docks in `zone = "bottom"` that collide with centered overlays
-  or fail `FacetUnfit` on phones), and put frequent play actions in
-  `zone = "action"`. Give every non-essential region a compact second
-  positional child, `mayDrop = true`, or a higher `rank`. Never draw duplicate
-  touch thumbstick/jump buttons.
+- **One `Composition` per HUD:** Put every HUD control inside one `Composition`
+  (never float stray buttons outside `Composition` that can overlap active HUD
+  corners; bind mode-specific regions via `Visible`, hiding non-active mode
+  chrome so gameplay stays clear). Put primary status (currencies, level and
+  progression) in `zone = "topbar"` (`leading = true`) with a compact second
+  form for narrow phones. Put primary destinations in `zone = "topbar"`
+  (`trailing = true`) as **labeled buttons in the primary form** (for desktop,
+  tablet and console) and **compact icon buttons + overflow `menu` in the
+  second positional form** (for narrow phones — never hide primary navigation
+  behind unlabeled icons or a floating hamburger button on wide screens, and
+  avoid wide multi-button docks in `zone = "bottom"` that collide with centered
+  overlays or fail `FacetUnfit` on phones). Put frequent play actions in
+  `zone = "action"`, showing keyboard `shortcutHint`s when `not env.touch` and
+  touch action controls on touch devices. Give every non-essential region a
+  compact second positional child, `mayDrop = true`, or a higher `rank`. Never
+  draw duplicate touch thumbstick/jump buttons.
 - **Keep controls in place:** Give transient toasts/tips their own zone or
-  overlay so buttons never shift when they appear.
+  overlay so buttons never shift when they appear. Pass body content (such as
+  `UI.Text`) to `app.presentToast(function(UI) return UI.Text { ... } end)`,
+  never a nested `UI.Toast`.
 - **Device previews & controller check:** Switch preview via
   `StudioDeviceSimulatorService:SetDeviceAsync("iphone_14" | "hd_1080" | "xbox" | "ipad_a16")`
   and `SetOrientationAsync(Enum.ScreenOrientation.Portrait | LandscapeLeft)`.

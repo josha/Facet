@@ -428,6 +428,30 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			artGround.mount(ctx, frame, art, carve)
 		end
 		local bounded = spec.width ~= nil and spec.width ~= "hug" or properties.Size ~= nil
+		if not vertical and spec.wrap ~= true and bounded then
+			local guiCount = 0
+			for _, child in frame:GetChildren() do
+				if child:IsA("GuiObject") then
+					guiCount += 1
+				end
+			end
+			if guiCount > 1 then
+				for _, child in frame:GetChildren() do
+					if
+						child:IsA("GuiObject")
+						and child.Size.X.Scale >= 1
+						and child.Size.X.Offset == 0
+						and child:FindFirstChildWhichIsA("UIFlexItem") == nil
+					then
+						Host.UIFlexItem({
+							Name = "RowFill",
+							FlexMode = E.UIFlexMode.Fill,
+						}).Parent =
+							child
+					end
+				end
+			end
+		end
 		local spillable = not vertical and spec.wrap == nil and bounded
 		local list = if spillable then frame:FindFirstChildWhichIsA("UIListLayout") else nil
 		if type(spec.width) == "number" then
