@@ -59,7 +59,7 @@ end)
 script.Destroying:Connect(app.dispose)
 ```
 
-- `C.cell(v)` (`use(c)` in property functions, `c:peek()` in callbacks, `c:set(v)` / `c:update(fn)`), `C.formula(function(use: Facet.Use) ... end)`, `C.show(cond, build, fallback?)`, `C.switch(src, branches, fallback?)`, `C.fragment(function() return rows end)`, `C.watch(fn)`, `C.cleanup(fn)`, `C.static(obj)`. **Trap:** `use(...)` only accepts a `C.cell` or `C.formula` — never pass a plain function to `use(fn)` (call `fn(use)` or wrap in `C.formula`).
+- `C.cell(v)` (`use(c)` in property functions, `c:peek()` in callbacks, `c:set(v)` / `c:update(fn)`), `C.formula(function(use: Facet.Use) ... end)`, `C.show(cond, build, fallback?)`, `C.switch(src, branches, fallback?)`, `C.fragment(function() return rows end)`, `C.watch(fn)`, `C.cleanup(fn)`, `C.static(obj)`.
 - `C.keyed({ from = list, key = function(item, i) return item.id end, render = function(itemCell, indexCell, keyCell) ... end })` (`key` is always a function on `C.keyed`; `VirtualList`/`VirtualGrid` also accept a field name string).
 - Always use `app.UI` inside `app.mount(...)`. Put `table.unpack(rows)` last in a constructor or use `C.fragment`. Keep durable state outside disposable pages. Type option lists explicitly (`local actions: { Facet.DialogAction } = { ... }`) so Luau does not widen string literals.
 - `Facet.themes.define(spec)` validates synchronously in Edit mode and returns `theme, report` (`report.ok`, `report.errors`, `report.advice`). Theme metrics in `strokes`, `radii`, `iconSizes`, `targetSizes` and `metrics.controls` must be numbers only.
@@ -69,12 +69,12 @@ script.Destroying:Connect(app.dispose)
 | Control | Exact options & traps to avoid |
 | --- | --- |
 | `UI.Composition` / `UI.Region` | One `Composition` per HUD. `UI.Region "Name" { zone = "topbar"\|"topLeft"\|"top"\|"topRight"\|"bottomLeft"\|"bottom"\|"action", rank = 1..5, leading?, trailing?, mayDrop?, label?, icon?, Visible?, primaryChild, compactChild? }`. **Trap:** `primaryChild` and optional `compactChild` are **positional array children**, NOT named keys (`fullChild`/`shortChild` throw). Keep `topbar` `leading`/`trailing` compact children short (≤ 2 compact items) so narrow portrait phones never hit `FacetUnfit`. |
-| `UI.VStack` / `UI.HStack` | `width`/`height` (`"fill"\|"hug"\|number`), `grow` (`number`), `maxWidth`, `gap`/`padding` (`"xs"\|"s"\|"m"\|"l"\|"xl"\|number`), `align` (`"start"\|"center"\|"end"\|"stretch"`), `distribute` (`"start"\|"center"\|"end"\|"spaceBetween"\|"spaceAround"\|"spaceEvenly"` — **NOT** `"between"`), `surface = "surface"\|"panel"\|"pane"`, `wrap = true` (requires `width = "fill"` on `HStack`). **Trap:** `surface` is `"surface"`, `"panel"`, or `"pane"` (NOT `"card"`; use `"pane"` for quiet nested cards inside a `Sheet` so the outer frame leads). `width`/`height` are container-only (`VStack`/`HStack`/`ZStack`/`AdaptiveStack`/`Grid`/`Screen`); leaf controls (`Button`, `Text`, `ProgressView`, `Slider`, `TextInput`) take native `Size`. |
+| `UI.VStack` / `UI.HStack` | `width`/`height` (`"fill"\|"hug"\|number`), `maxWidth`, `gap`/`padding` (`"xs"\|"s"\|"m"\|"l"\|"xl"\|number`), `align` (`"start"\|"center"\|"end"\|"stretch"`), `distribute` (`"start"\|"center"\|"end"\|"spaceBetween"\|"spaceAround"\|"spaceEvenly"` — **NOT** `"between"`), `surface = "surface"\|"panel"\|"pane"`, `wrap = true` (requires `width = "fill"` on `HStack`). **Trap:** `width`/`height` are container-only (`VStack`/`HStack`/`ZStack`/`AdaptiveStack`/`Grid`/`Screen`); leaf controls (`Button`, `Text`, `ProgressView`, `Slider`, `TextInput`) take native `Size`. |
 | `UI.ZStack` | `width`/`height`, `padding`, `alignH` / `alignV` (`"start"\|"center"\|"end"\|"stretch"` — **Trap:** `ZStack` uses `alignH`/`alignV`, NOT `align`). Use `UI.Spacer {}` or `UI.fill()` inside bounded stacks. |
 | `UI.AdaptiveStack` / `UI.Grid` | `AdaptiveStack { width = "fill", gap, childA, childB }` switches horizontal↔vertical automatically (two `width = "fill"` panes share width 50/50 on wide screens and stack vertically on compact screens). `Grid { width = "fill", minCellWidth, gap, ... }` adapts column count to width. |
-| `UI.Sheet` | `{ title, isPresented, onPresentedChange, placement = "automatic"\|"adaptive"\|"bottom"\|"side"\|"center", width = "wide"\|"automatic"\|"narrow", detents?, actions?, closeButton?, content = function() ... end }`. **Trap:** side placement is `"side"`, NOT `"trailing"`. Centered sheets default to landscape proportions on wide desktops (`width = "wide"` expands up to `1080` px wide, clamped on tablets/phones) and `"large"` height; use `detents = { "hug" }` on short summary/results popups so they hug their content instead of leaving empty space below. Sheet owns scrolling, Back and Close — never add a second Close button. |
+| `UI.Sheet` | `{ title, isPresented, onPresentedChange, placement = "automatic"\|"adaptive"\|"bottom"\|"side"\|"center", width = "wide"\|"automatic"\|"narrow", detents?, actions?, closeButton?, content = function() ... end }`. **Trap:** side placement is `"side"`, NOT `"trailing"`. Centered sheets default to landscape proportions on wide desktops (`width = "wide"` up to `1080` px); use `detents = { "hug" }` for short popups. Sheet owns scrolling, Back and Close — never add a second Close button. |
 | `UI.Dialog` | `{ title, isPresented, onPresentedChange, content = function() ... end, actions: { Facet.DialogAction } }` (`{ id, label, role = "default"\|"cancel"\|"destructive", onActivate }`). |
-| `UI.Popover` | `{ isPresented, onPresentedChange, trigger = button \| source = { node = mountedButton \| rect = { x, y, w, h } }, closeButton = true, content = function() ... end }`. **Trap:** supply **exactly one** of `trigger` or `source`; pass `source = { node = btn }` when `btn` is already mounted inside a parent (like a `UI.Region` compact form). |
+| `UI.Popover` | `{ isPresented, onPresentedChange, trigger = button \| source = { rect = { x, y, w, h } }, closeButton = true, content = function() ... end }`. **Trap:** supply **exactly one** of `trigger` or `source`. |
 | `UI.NavigationStack` | `{ path = C.cell({}), root = { title, content }, destinations = { [id] = { title, content } }, backLabel? }`. Clone `path:peek()` before pushing/popping. |
 | `UI.Card` | `{ title, caption?, image?\|artwork?\|glyph?, badges? = { leading? = { label, status? }, trailing? = { label, status? } }, onActivate?, primaryAction? = { label, icon?, onActivate, enabled? }, reveal? = "automatic"\|"always" }`. **Trap:** `badges` must be a static table `{ leading?, trailing? }` (put reactive functions inside `label`/`status`, not on `badges` itself). |
 | `UI.Stage` | `{ Size = function(use) return UDim2.new(1, 0, 0, if use(env.isShort) then 115 else 185) end, model = ..., ... }` (use a responsive height in `VStack` so controls remain visible on short landscape phones; keep `Ambient` and `LightColor` near white where players judge colors). |
@@ -178,11 +178,7 @@ groups, visual swatches/previews):
   `BackgroundColor3`) for color pickers rather than uniform text-only pills;
   use `UI.Avatar` (`userId` for players, distinct `icon` for non-player rows)
   in rosters/standings; use `numeral` role with a caption for watched values
-  instead of joining facts into one body sentence; clearly separate primary
-  available (`appearance = "emphasis"`), owned/active (`appearance = "utility"`
-  or badge), and unavailable (`enabled = false` + clear deficit/requirement)
-  states; keep 3D world lighting bright enough that the scene and character
-  behind the HUD read clearly rather than pitch black.
+  instead of joining facts into one body sentence.
 - **Text:** Reserve `wrap = true` for sentences; keep names, values, labels
   and headings on one line with explicit `textRole`.
 
@@ -196,26 +192,18 @@ Adapt from room, not device names: call `local env = UI.environment()` once
 and prefer `AdaptiveStack`, `Grid`, `NavigationSplitView`, `TabView` and
 `Composition` regions before writing manual branches.
 
-- **One `Composition` per HUD:** Put every HUD control inside one `Composition`
-  (never float stray buttons outside `Composition` that can overlap active HUD
-  corners; bind mode-specific regions via `Visible`, hiding non-active mode
-  chrome so gameplay stays clear). Put primary status (currencies, level and
-  progression) in `zone = "topbar"` (`leading = true`) with a compact second
-  form for narrow phones. Put primary destinations in `zone = "topbar"`
-  (`trailing = true`) as **labeled buttons in the primary form** (for desktop,
-  tablet and console) and **compact icon buttons + overflow `menu` in the
-  second positional form** (for narrow phones — never hide primary navigation
-  behind unlabeled icons or a floating hamburger button on wide screens, and
-  avoid wide multi-button docks in `zone = "bottom"` that collide with centered
-  overlays or fail `FacetUnfit` on phones). Put frequent play actions in
-  `zone = "action"`, showing keyboard `shortcutHint`s when `not env.touch` and
-  touch action controls on touch devices. Give every non-essential region a
-  compact second positional child, `mayDrop = true`, or a higher `rank`. Never
-  draw duplicate touch thumbstick/jump buttons.
+- **One `Composition` per HUD:** Put every HUD region in one `Composition`
+  (bind mode-specific regions via `Visible`, hiding non-active mode badges so
+  gameplay stays clear). Put compact status in `zone = "topbar"`
+  (`leading = true`), put navigation commands in `zone = "topbar"`
+  (`trailing = true`, compact icon buttons + `menu` overflow — avoid wide
+  multi-button docks in `zone = "bottom"` that collide with centered overlays
+  or fail `FacetUnfit` on phones), and put frequent play actions in
+  `zone = "action"`. Give every non-essential region a compact second
+  positional child, `mayDrop = true`, or a higher `rank`. Never draw duplicate
+  touch thumbstick/jump buttons.
 - **Keep controls in place:** Give transient toasts/tips their own zone or
-  overlay so buttons never shift when they appear. Pass body content (such as
-  `UI.Text`) to `app.presentToast(function(UI) return UI.Text { ... } end)`,
-  never a nested `UI.Toast`.
+  overlay so buttons never shift when they appear.
 - **Device previews & controller check:** Switch preview via
   `StudioDeviceSimulatorService:SetDeviceAsync("iphone_14" | "hd_1080" | "xbox" | "ipad_a16")`
   and `SetOrientationAsync(Enum.ScreenOrientation.Portrait | LandscapeLeft)`.
@@ -289,17 +277,14 @@ use `search.read(path)` for a complete contract.
 ## Work in Studio
 
 - Edit persistent source in Edit mode (Play-only edits are not delivered);
-  batch related script writes into 4–6 cohesive multi-module calls instead of
-  many tiny one-file edits or exploratory probes.
+  batch related script writes into cohesive calls instead of tiny one-file edits.
 - Keep tool output short — everything returned stays in context for every
   subsequent turn.
-- **Batch Play verification into 2–3 Play sessions** (not dozens of small
-  single-check turns): inside one Play session, run a single verification script
-  that opens every sheet and tab (catching runtime errors inside conditional
-  tabs/views), checks `FacetUnfit`, `Facet.review.screens()`, multi-device
-  previews (`hd_1080`, `iphone_14` Portrait & Landscape, `xbox` focus), and
-  end-to-end functional routes, returning only a compact summary of
-  failures/findings.
+- **Batch Play verification into 2–3 Play sessions** instead of one check per
+  Play start/stop: inside one Play session, run a single verification script
+  that checks `FacetUnfit`, `Facet.review.screens()`, multi-device previews
+  (`hd_1080`, `iphone_14` Portrait & Landscape, `xbox` focus), and end-to-end
+  functional routes, returning only a compact summary of failures/findings.
 - Collect all build/option errors from one Play pass and patch them together
   before restarting Play; run main routes end-to-end in a fresh Play session
   and report what was tested and at which sizes. Full Studio guidance lives in
