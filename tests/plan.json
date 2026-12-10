@@ -487,6 +487,13 @@
       ]
     },
     {
+      "id": "native_modifier_activation",
+      "locator": "tests/native_modifier_activation.verify.luau",
+      "requires": [
+        "local-luau"
+      ]
+    },
+    {
       "id": "native_monitor_geometry",
       "locator": "tests/native_monitor_geometry.verify.luau",
       "requires": [
