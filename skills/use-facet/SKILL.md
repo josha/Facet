@@ -76,7 +76,7 @@ script.Destroying:Connect(app.dispose)
 | `UI.Dialog` | `{ title, isPresented, onPresentedChange, content = function() ... end, actions: { Facet.DialogAction } }` (`{ id, label, role = "default"\|"cancel"\|"destructive", onActivate }`). |
 | `UI.Popover` | `{ isPresented, onPresentedChange, trigger = button \| source = guiObject \| { node = guiObject } \| { rect = { x, y, w, h } }, closeButton = true, content = function() ... end }`. **Trap:** supply **exactly one** of `trigger` or `source`. |
 | `UI.NavigationStack` | `{ path = C.cell({}), root = { title, content }, destinations = { [id] = { title, content } }, backLabel? }`. Clone `path:peek()` before pushing/popping. |
-| `UI.Card` | `{ title, caption?, image?\|artwork?\|glyph?, badges? = { leading? = { label, status? }, trailing? = { label, status? } }, onActivate?, primaryAction? = { label, icon?, onActivate, enabled? }, reveal? = "automatic"\|"always" }`. **Trap:** `badges` must be a static table `{ leading?, trailing? }` (put reactive functions inside `label`/`status`, not on `badges` itself). |
+| `UI.Card` | `{ title, caption?, image?\|artwork?\|glyph?, badges? = { leading? = { label, status? }, trailing? = { label, status? } }, onActivate?, primaryAction? = { label, icon?, onActivate, enabled? }, reveal? = "automatic"\|"always" }`. **Trap:** `badges` requires `image`, `artwork`, or `glyph` (e.g. `glyph = { icon = "bolt" }`) and must be a static table `{ leading?, trailing? }` (put reactive functions inside `label`/`status`, not on `badges` itself). |
 | `UI.Stage` | `{ Size = function(use) return UDim2.new(1, 0, 0, if use(env.isShort) then 115 else 185) end, model = ..., ... }` (use a responsive height in `VStack` so controls remain visible on short landscape phones; keep `Ambient` and `LightColor` near white where players judge colors). |
 | `UI.RadialMenu` | `{ label, items: { Facet.RadialItem<T> }, isPresented, holdAction?, launcher? = false }`. **Trap:** `RadialMenu` has **no** `onPresentedChange` option — bind `isPresented` directly. |
 | `UI.Button` | `{ label?\|icon?, name?, appearance = "default"\|"emphasis"\|"utility"\|"bare", enabled?, selected?, shortcutHint? (InputAction, not string), onActivate }`. Always set `name` on icon-only buttons. |
@@ -282,9 +282,10 @@ use `search.read(path)` for a complete contract.
   subsequent turn.
 - **Batch Play verification into 2–3 Play sessions** instead of one check per
   Play start/stop: inside one Play session, run a single verification script
-  that checks `FacetUnfit`, `Facet.review.screens()`, multi-device previews
-  (`hd_1080`, `iphone_14` Portrait & Landscape, `xbox` focus), and end-to-end
-  functional routes, returning only a compact summary of failures/findings.
+  that opens each modal/route and checks `FacetFailed` placeholders,
+  `FacetUnfit`, `Facet.review.screens()`, multi-device previews (`hd_1080`,
+  `iphone_14` Portrait & Landscape, `xbox` focus), and end-to-end functional
+  routes, returning only a compact summary of failures/findings.
 - Collect all build/option errors from one Play pass and patch them together
   before restarting Play; run main routes end-to-end in a fresh Play session
   and report what was tested and at which sizes. Full Studio guidance lives in
