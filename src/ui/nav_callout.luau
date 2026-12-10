@@ -480,9 +480,11 @@ return function(
 						local box = held(use)
 						local at, bounds, offset, offer = use(position), use(size), use(origin), use(extent)
 						local gutter = ctx.metric("space.s", use)
+						local scale = use(metricScale)
+						local targetWidth = math.round((if scale > 1 then 340 else 280) * scale)
 						local width = anchoredPlacement.width(
 							{ x = at.X - offset.X, y = at.Y - offset.Y, w = bounds.X, h = bounds.Y },
-							{ w = math.round(280 * use(metricScale)), h = use(measured).Y },
+							{ w = targetWidth, h = use(measured).Y },
 							{
 								x = gutter,
 								y = gutter,
