@@ -59,7 +59,7 @@ end)
 script.Destroying:Connect(app.dispose)
 ```
 
-- `C.cell(v)` (`use(c)` in property functions, `c:peek()` in callbacks, `c:set(v)` / `c:update(fn)`), `C.formula(function(use: Facet.Use) ... end)`, `C.show(cond, build, fallback?)`, `C.switch(src, branches, fallback?)`, `C.fragment(function() return rows end)`, `C.watch(fn)`, `C.cleanup(fn)`, `C.static(obj)`.
+- `C.cell(v)` (`use(c)` in property functions, `c:peek()` in callbacks, `c:set(v)` / `c:update(fn)`), `C.formula(function(use: Facet.Use) ... end)`, `C.show(cond, build, fallback?)`, `C.switch(src, branches, fallback?)`, `C.fragment(function() return rows end)`, `C.watch(fn)`, `C.cleanup(fn)`, `C.static(obj)`. **Trap:** `use(...)` only accepts a `C.cell` or `C.formula` — never pass a plain function to `use(fn)` (call `fn(use)` or wrap in `C.formula`).
 - `C.keyed({ from = list, key = function(item, i) return item.id end, render = function(itemCell, indexCell, keyCell) ... end })` (`key` is always a function on `C.keyed`; `VirtualList`/`VirtualGrid` also accept a field name string).
 - Always use `app.UI` inside `app.mount(...)`. Put `table.unpack(rows)` last in a constructor or use `C.fragment`. Keep durable state outside disposable pages. Type option lists explicitly (`local actions: { Facet.DialogAction } = { ... }`) so Luau does not widen string literals.
 - `Facet.themes.define(spec)` validates synchronously in Edit mode and returns `theme, report` (`report.ok`, `report.errors`, `report.advice`). Theme metrics in `strokes`, `radii`, `iconSizes`, `targetSizes` and `metrics.controls` must be numbers only.
@@ -289,14 +289,17 @@ use `search.read(path)` for a complete contract.
 ## Work in Studio
 
 - Edit persistent source in Edit mode (Play-only edits are not delivered);
-  batch related script writes into cohesive calls instead of tiny one-file edits.
+  batch related script writes into 4–6 cohesive multi-module calls instead of
+  many tiny one-file edits or exploratory probes.
 - Keep tool output short — everything returned stays in context for every
   subsequent turn.
-- **Batch Play verification into 2–3 Play sessions** instead of one check per
-  Play start/stop: inside one Play session, run a single verification script
-  that checks `FacetUnfit`, `Facet.review.screens()`, multi-device previews
-  (`hd_1080`, `iphone_14` Portrait & Landscape, `xbox` focus), and end-to-end
-  functional routes, returning only a compact summary of failures/findings.
+- **Batch Play verification into 2–3 Play sessions** (not dozens of small
+  single-check turns): inside one Play session, run a single verification script
+  that opens every sheet and tab (catching runtime errors inside conditional
+  tabs/views), checks `FacetUnfit`, `Facet.review.screens()`, multi-device
+  previews (`hd_1080`, `iphone_14` Portrait & Landscape, `xbox` focus), and
+  end-to-end functional routes, returning only a compact summary of
+  failures/findings.
 - Collect all build/option errors from one Play pass and patch them together
   before restarting Play; run main routes end-to-end in a fresh Play session
   and report what was tested and at which sizes. Full Studio guidance lives in
