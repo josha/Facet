@@ -153,22 +153,24 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			})
 		end, root)
 		if spec.icon ~= nil then
-			runtime.mount(function()
-				return Compose.show(function(use: ComposeTypes.Use): boolean
-					return read<<string?>>(spec.icon, use) ~= nil
-				end, function()
-					return ctx.icon(function(use: ComposeTypes.Use)
-						return read<<string?>>(spec.icon, use) or ""
-					end, {
-						Name = "Face",
-						Visible = function(use: ComposeTypes.Use): boolean
-							return not use(pictured)
-						end,
-						AnchorPoint = V2.new(0.5, 0.5),
-						Position = D2.fromScale(0.5, 0.5),
-						Size = D2.fromScale(0.6, 0.6),
-					})
-				end)
+			runtime.mountFragment(function()
+				return {
+					Compose.show(function(use: ComposeTypes.Use): boolean
+						return read<<string?>>(spec.icon, use) ~= nil
+					end, function()
+						return ctx.icon(function(use: ComposeTypes.Use)
+							return read<<string?>>(spec.icon, use) or ""
+						end, {
+							Name = "Face",
+							Visible = function(use: ComposeTypes.Use): boolean
+								return not use(pictured)
+							end,
+							AnchorPoint = V2.new(0.5, 0.5),
+							Position = D2.fromScale(0.5, 0.5),
+							Size = D2.fromScale(0.6, 0.6),
+						})
+					end),
+				}
 			end, root)
 		end
 		if spec.presence then

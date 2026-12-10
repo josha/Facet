@@ -4517,6 +4517,7 @@ return function(verifyHarness: Verify.Harness)
 					end)
 					expect(avatar ~= nil):toBe(true)
 					if avatar then
+						expect(avatar:GetAttribute("FacetFailed")):toBe(nil)
 						expect(avatar:FindFirstChild("Face", true) ~= nil):toBe(true)
 						userId:set(42)
 						icon:set(nil)
