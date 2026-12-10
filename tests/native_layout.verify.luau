@@ -270,6 +270,26 @@ return function(verifyHarness: Verify.Harness)
 				expect(mentions(zero, "Facet grow must be a positive finite number")):toBe(true)
 			end,
 		})
+		it("lets width-fill children inside a multi-item HStack flex instead of shoving siblings out", {
+			id = "native_layout::native composition rest measurements::lets width-fill children inside a multi-item HStack flex instead of shoving siblings out",
+			run = function()
+				local root, _, stop = build(nil, function(UI)
+					return UI.HStack "Row" {
+						width = "fill",
+						UI.VStack "Body" { width = "fill" },
+						UI.Button "Inspect" { label = "Inspect" },
+					}
+				end)
+				local body = assert(root:FindFirstChild("Body"))
+				local flex = body:FindFirstChildWhichIsA("UIFlexItem")
+				expect(flex ~= nil):toBe(true)
+				if flex then
+					expect(flex.Name):toBe("RowFill")
+					expect(flex.FlexMode.Name):toBe("Fill")
+				end
+				stop()
+			end,
+		})
 		it("spills a row when the fixed content of its fill child does not fit beside the next part", {
 			id = "native_layout::native composition rest measurements::spills a row when the fixed content of its fill child does not fit beside the next part",
 			run = function()

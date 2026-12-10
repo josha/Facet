@@ -774,6 +774,33 @@ return function(verifyHarness: Verify.Harness)
 				local lit = glowing.style.shadows.finish
 				expect(lit.blurRadius.offset):toBe(12)
 				expect(lit.transparency):toBeCloseTo(0.15, 5)
+				local quietControls: Facet.ThemeDefinition = {
+					identity = { id = "quiet-glow" },
+					finish = {
+						edge = { width = 2, role = "accent", controls = { width = 1, role = "hairline" } },
+						depth = {
+							lift = 0,
+							glow = 14,
+							sheen = 0.16,
+							role = "accent",
+							controls = { lift = 0, glow = 0 },
+						},
+					},
+				}
+				local quietLit = assert((themes.define(quietControls)))
+				local quietChrome = assert(quietLit.chrome)
+				expect(assert(quietChrome.panel).shadow):toBe("finish")
+				expect(quietChrome.control == nil or quietChrome.control.shadow == nil):toBe(true)
+				local hasNestedStroke, hasNestedShadow = false, false
+				for _, rule in quietLit.rules or {} do
+					if rule.selector == ".facet-sheet >> .facet-panel::UIStroke" then
+						hasNestedStroke = rule.properties.Thickness == 1 and rule.properties.Transparency == 0.25
+					elseif rule.selector == ".facet-sheet >> .facet-panel::UIShadow" then
+						hasNestedShadow = rule.properties.Enabled == false
+					end
+				end
+				expect(hasNestedStroke):toBe(true)
+				expect(hasNestedShadow):toBe(true)
 				local flat: Facet.ThemeDefinition = { identity = { id = "flat" }, finish = { look = "flat" } }
 				local quiet: any, quietReport = themes.define(flat)
 				expect(quiet.style.shadows == nil or quiet.style.shadows.finish == nil):toBe(true)
@@ -4470,6 +4497,37 @@ return function(verifyHarness: Verify.Harness)
 						expect(lighter.g > plate.g and lighter.b > plate.b):toBe(true)
 						expect(darker.r < 1 and darker.r > darker.g):toBe(true)
 					end
+				end,
+			})
+			it("allows reactive userId and icon together on Avatar for mixed player and AI rows", {
+				id = "native_themes_media::native parity paint::allows reactive userId and icon together on Avatar for mixed player and AI rows",
+				run = function()
+					local engine, runtime = setup()
+					local UI = Facet.controls(runtime, { types = engine.types })
+					local root = engine.new("Frame")
+					local initialUserId: number? = nil
+					local initialIcon: string? = "bolt"
+					local userId = Compose.cell(initialUserId)
+					local icon = Compose.cell(initialIcon)
+					local avatar = nil
+					local stop = runtime.mount(function()
+						avatar = UI.Avatar {
+							name = "Rival",
+							userId = userId,
+							icon = icon,
+						}
+						return avatar
+					end, root)
+					expect(avatar ~= nil):toBe(true)
+					if avatar then
+						expect(avatar:GetAttribute("FacetFailed")):toBe(nil)
+						expect(avatar:FindFirstChild("Face", true) ~= nil):toBe(true)
+						userId:set(42)
+						icon:set(nil)
+						expect(avatar:FindFirstChild("Face", true)):toBe(nil)
+					end
+					stop()
+					runtime:dispose()
 				end,
 			})
 		end)

@@ -3049,6 +3049,39 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("opens wide centered sheets in landscape proportions on wide desktop screens", {
+			id = "native_navigation::native navigation controls::opens wide centered sheets in landscape proportions on wide desktop screens",
+			run = function()
+				local opened = Compose.cell(true)
+				local world = setup(function(UI: FacetControls, Host: RobloxHost)
+					return UI.Sheet {
+						isPresented = opened,
+						placement = "center",
+						width = "wide",
+						title = "Wide Desktop",
+						content = function(): Instance
+							return Host.Frame "Body" {}
+						end,
+					}
+				end)
+				local modal = find(world.screen, "Modal")
+				local panel = find(world.screen, "SheetPanel")
+				world.engine.environment.poke(modal, "AbsoluteSize", world.engine.types.Vector2.new(1920, 1080))
+				for _ = 1, 90 do
+					world.engine.environment.step(1 / 60)
+				end
+				expect(panel.Size.X.Offset):toBe(1075)
+				expect(panel.Size.Y.Offset):toBe(780)
+				world.engine.environment.poke(modal, "AbsoluteSize", world.engine.types.Vector2.new(843, 389))
+				for _ = 1, 90 do
+					world.engine.environment.step(1 / 60)
+				end
+				expect(panel.Size.X.Offset <= 843):toBe(true)
+				expect(panel.Size.Y.Offset < 389):toBe(true)
+				world.stop()
+			end,
+		})
+
 		it("navigates radial branches and applies action completion", {
 			id = "native_navigation::native navigation controls::navigates radial branches and applies action completion",
 			run = function()
@@ -8077,6 +8110,69 @@ return function(verifyHarness: Verify.Harness)
 					expect(page.ScrollingEnabled):toBe(true)
 					touch.UserInputState = types.Enum.UserInputState.End
 					expect(strip.ScrollingEnabled):toBe(true)
+					world.stop()
+				end,
+			})
+		end)
+
+		describe("Sheet and Popover ergonomics", function()
+			it("wraps a Compose.show dynamic child returned from Sheet content without error", {
+				id = "native_navigation::Sheet and Popover ergonomics::wraps a Compose.show dynamic child returned from Sheet content without error",
+				run = function()
+					local mode = Compose.cell("browse")
+					local open = Compose.cell(true)
+					local world = setup(function(UI: FacetControls)
+						return UI.Sheet "ShopSheet" {
+							title = "Shop",
+							placement = "center",
+							isPresented = open,
+							content = function()
+								return Compose.show(function(use)
+									return use(mode) == "codes"
+								end, function()
+									return UI.Text "CodesLabel" { text = "Redeem" }
+								end, function()
+									return UI.Text "BrowseLabel" { text = "Parts" }
+								end)
+							end,
+						}
+					end)
+					expect(find(world.root, "BrowseLabel") ~= nil):toBe(true)
+					mode:set("codes")
+					expect(find(world.root, "CodesLabel") ~= nil):toBe(true)
+					world.stop()
+				end,
+			})
+
+			it("keeps an already-mounted Popover trigger inside its original parent", {
+				id = "native_navigation::Sheet and Popover ergonomics::keeps an already-mounted Popover trigger inside its original parent",
+				run = function()
+					local open = Compose.cell(false)
+					local world = setup(function(UI: FacetControls)
+						local trigger = UI.Button "MoreMenuBtn" { name = "Menu", icon = "menu" }
+						local holder = UI.HStack "CompactBar" {
+							Visible = false,
+							trigger,
+						}
+						local pop = UI.Popover "MoreMenu" {
+							isPresented = open,
+							onPresentedChange = function(v)
+								open:set(v)
+							end,
+							trigger = trigger,
+							content = function()
+								return UI.Text "MenuItem" { text = "Shop" }
+							end,
+						}
+						return UI.ZStack "AppRoot" {
+							holder,
+							pop,
+						}
+					end)
+					local compactBar = find(world.root, "CompactBar")
+					local trigger = find(world.root, "MoreMenuBtn")
+					expect(trigger ~= nil):toBe(true)
+					expect(trigger.Parent):toBe(compactBar)
 					world.stop()
 				end,
 			})

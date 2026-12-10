@@ -125,7 +125,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local owner = assert(Compose.currentOwner())
 		local props = ctx.props(spec, KEYS, {})
 		local root: GuiObject
-		if spec.trigger then
+		if spec.trigger and spec.trigger.Parent == nil then
 			root = spec.trigger
 			local native = table.clone(props :: { [unknown]: unknown })
 			native.Name = nil
@@ -283,7 +283,16 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			end
 			local content: Instance
 			local contentScope = Compose.createRootOwner(function()
-				content = spec.content()
+				local raw: ComposeTypes.Child = spec.content()
+				content = if typeof(raw) == "Instance"
+					then raw
+					else Host.Frame "PopoverContentHost" {
+						BackgroundTransparency = 1,
+						Size = D2.new(1, 0, 0, 0),
+						AutomaticSize = E.AutomaticSize.Y,
+						Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder },
+						raw,
+					}
 			end, runtime.reactor)
 			Compose.cleanup(contentScope.dispose)
 			local function cap(use: ComposeTypes.Use): Vector2

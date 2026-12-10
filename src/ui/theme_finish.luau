@@ -174,6 +174,7 @@ local function apply(
 		issue(".depth.controls", "controls is true, false or a table with lift, side and shade")
 	end
 	local controlLift = if low == nil or low.lift == nil then lift else measure(".depth.controls.lift", low.lift, true)
+	local controlGlow = if low == nil or low.glow == nil then glow else measure(".depth.controls.glow", low.glow, true)
 	local shade: number? = if low and low.shade ~= nil then share(".depth.controls.shade", low.shade, 0) else nil
 	local controlSide: number? = if low and low.side ~= nil
 		then measure(".depth.controls.side", low.side, true)
@@ -335,6 +336,23 @@ local function apply(
 			properties = { Color3 = { role = line }, Thickness = width, Transparency = faint },
 		})
 		table.insert(rules, { selector = ".facet-outlined::UIStroke", properties = { Transparency = 1 } })
+		if width >= 2 and line ~= "hairline" then
+			table.insert(rules, {
+				selector = ".facet-sheet >> .facet-panel::UIStroke",
+				properties = {
+					Color = { role = "hairline" },
+					Thickness = package.metrics.strokes.hairline,
+					Transparency = math.max(faint, 0.25),
+					BorderStrokePosition = "Inner",
+				},
+			})
+		end
+	end
+	if glow > 0 then
+		table.insert(rules, {
+			selector = ".facet-sheet >> .facet-panel::UIShadow",
+			properties = { Enabled = false },
+		})
 	end
 	if (onControls == true or own ~= nil) and controlWidth > 0 then
 		table.insert(rules, {
@@ -401,7 +419,9 @@ local function apply(
 	end
 	local shadow = if tint then cast(".depth", depth, lift, glow, tint) else nil
 	local near: ThemeTypes.Shadow? = nil
-	if glow <= 0 and low ~= nil and controlLift > 0 and tint then
+	if glow > 0 and low ~= nil and controlGlow > 0 and controlGlow ~= glow and tint then
+		near = cast(".depth", depth, 0, controlGlow, tint)
+	elseif glow <= 0 and low ~= nil and controlLift > 0 and tint then
 		if controlLift ~= lift or shade ~= nil or controlSide ~= nil or shadow == nil then
 			local ratio = if lift > 0 then controlLift / lift else 1
 			local base: Table = table.clone(depth)
@@ -422,9 +442,11 @@ local function apply(
 		end
 		style.shadows = shadows
 		local slots: { [string]: string? } = { panel = if shadow then SHADOW else nil }
-		if held == true or (low ~= nil and glow > 0) then
+		if held == true then
 			slots.control = if shadow then SHADOW else nil
-		elseif low ~= nil and controlLift > 0 then
+		elseif low ~= nil and glow > 0 and controlGlow > 0 then
+			slots.control = if near then CONTROL_SHADOW elseif shadow then SHADOW else nil
+		elseif low ~= nil and glow <= 0 and controlLift > 0 then
 			slots.control = if near then CONTROL_SHADOW elseif shadow then SHADOW else nil
 		end
 		for slot, name in slots do

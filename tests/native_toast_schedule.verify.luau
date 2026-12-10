@@ -938,6 +938,22 @@ return function(verifyHarness: Verify.Harness)
 				local present: any = app.presentToast
 				expect((pcall(present, "no", {}))):toBe(false)
 				app.dispose()
+				local nestedApp: Facet.App = Facet.app({
+					runtime = runtime,
+					types = engine.types,
+					parent = target,
+					services = { GuiService = gui, UserInputService = input },
+					motionLevel = "none",
+				})
+				local nestedOk, nestedErr = pcall(function()
+					nestedApp.presentToast(function(UI: FacetControls)
+						return UI.Toast { message = "Nested" }
+					end)
+				end)
+				expect(nestedOk):toBe(false)
+				expect(string.find(tostring(nestedErr), "return toast content", 1, true) ~= nil):toBe(true)
+				nestedApp.dispose()
+				runtime:dispose()
 			end,
 		})
 	end)

@@ -8,10 +8,95 @@ local ComposeTypes = require("../vendor/compose/core")
 local SEAL_STATUS: Media.Status = "error"
 
 return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
-	local Host, Compose, read = ctx.Host, ctx.Compose, ctx.read
+	local Host, Compose, runtime, read = ctx.Host, ctx.Compose, ctx.runtime, ctx.read
 	local readValue = read<<Content.BadgeValue?>>
 	local readStatus = read<<Media.Status?>>
 	local E, D2, V2 = ctx.types.Enum, ctx.types.UDim2, ctx.types.Vector2
+	local function clampToLayer(badge: GuiObject)
+		local hostCell = Compose.cell<<GuiObject?>>(nil)
+		local layerCell = Compose.cell<<LayerCollector?>>(nil)
+		local function locate()
+			local parent = badge.Parent
+			local cornerHost: GuiObject? = if parent and parent:IsA("GuiObject") then parent else nil
+			local found = badge:FindFirstAncestorWhichIsA("LayerCollector")
+			if hostCell:peek() ~= cornerHost then
+				hostCell:set(cornerHost)
+			end
+			if layerCell:peek() ~= found then
+				layerCell:set(found)
+			end
+		end
+		runtime.connect(badge, "AncestryChanged", locate)
+		locate()
+		local badgeSize = ctx.observe.AbsoluteSize(badge)
+		local unit = ctx.layoutUnit(badge)
+		local owner = assert(Compose.currentOwner())
+		local scope: ComposeTypes.Owner? = nil
+		local cornerPos = Compose.cell(V2.zero)
+		local layerPos = Compose.cell(V2.zero)
+		local layerSize = Compose.cell(V2.zero)
+		Compose.watch(function(use: ComposeTypes.Use)
+			local cornerHost = use(hostCell)
+			local layer = use(layerCell)
+			if scope then
+				ComposeTypes.owner.dispose(scope)
+				scope = nil
+			end
+			if cornerHost == nil or layer == nil or not layer:IsA("GuiBase2d") then
+				cornerPos:set(V2.zero)
+				layerPos:set(V2.zero)
+				layerSize:set(V2.zero)
+				return
+			end
+			local child = ComposeTypes.owner.createChild(owner)
+			scope = child
+			Compose.withOwner(child, function()
+				local cp = ctx.observe.AbsolutePosition(cornerHost)
+				local lp = ctx.observe.AbsolutePosition(layer)
+				local ls = ctx.observe.AbsoluteSize(layer)
+				Compose.watch(function(innerUse: ComposeTypes.Use)
+					cornerPos:set(innerUse(cp))
+					layerPos:set(innerUse(lp))
+					layerSize:set(innerUse(ls))
+				end)
+			end)
+		end)
+		Compose.cleanup(function()
+			if scope then
+				ComposeTypes.owner.dispose(scope)
+				scope = nil
+			end
+		end)
+		runtime.decorate(badge, {
+			Position = function(use: ComposeTypes.Use): UDim2
+				local bounds = use(layerSize)
+				local size = use(badgeSize)
+				if bounds.X <= 0 or bounds.Y <= 0 or size.X <= 0 or size.Y <= 0 then
+					return D2.fromScale(0, 0)
+				end
+				local origin = use(layerPos)
+				local at = use(cornerPos)
+				local scale = math.max(use(unit), 0.001)
+				local margin = 2 * scale
+				local halfX, halfY = size.X * 0.5, size.Y * 0.5
+				local dx, dy = 0, 0
+				if at.X + halfX > origin.X + bounds.X - margin then
+					dx = (origin.X + bounds.X - margin) - (at.X + halfX)
+				elseif at.X - halfX < origin.X + margin then
+					dx = (origin.X + margin) - (at.X - halfX)
+				end
+				if at.Y - halfY < origin.Y + margin then
+					dy = (origin.Y + margin) - (at.Y - halfY)
+				elseif at.Y + halfY > origin.Y + bounds.Y - margin then
+					dy = (origin.Y + bounds.Y - margin) - (at.Y + halfY)
+				end
+				if dx == 0 and dy == 0 then
+					return D2.fromScale(0, 0)
+				end
+				return D2.fromOffset(math.round(dx / scale), math.round(dy / scale))
+			end,
+		})
+	end
 	local function words(value: Content.BadgeValue?): string
 		if value == true then
 			return "•"
@@ -59,6 +144,42 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			FillDirection = E.FillDirection.Vertical,
 			SortOrder = E.SortOrder.LayoutOrder,
 		}
+		local corner: Frame
+		corner = Host.Frame "Corner" {
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Size = D2.fromOffset(0, 0),
+			Position = D2.fromScale(if direction == "rtl" then 0 else 1, 0),
+			ZIndex = host.ZIndex + 2,
+			Compose.show(function(use: ComposeTypes.Use): boolean
+				return readValue(value, use) == true
+			end, function()
+				local dot = UI.StatusIndicator {
+					Name = "CornerDot",
+					form = "dot",
+					status = tone,
+					AnchorPoint = V2.new(0.5, 0.5),
+					Position = D2.fromScale(0, 0),
+					ZIndex = host.ZIndex + 2,
+				}
+				clampToLayer(dot)
+				return dot
+			end),
+			Compose.show(function(use: ComposeTypes.Use): boolean
+				return readValue(value, use) ~= true and text(use) ~= ""
+			end, function()
+				local badge = UI.Badge {
+					Name = "CornerBadge",
+					label = text,
+					status = tone,
+					AnchorPoint = V2.new(0.5, 0.5),
+					Position = D2.fromScale(0, 0),
+					ZIndex = host.ZIndex + 2,
+				}
+				clampToLayer(badge)
+				return badge
+			end),
+		}
 		local wrapper = Host.Frame(host.Name .. "+badge")({
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
@@ -68,37 +189,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			list,
 			host,
 			Host.Folder "Seal" {
-				Host.Frame "Corner" {
-					BackgroundTransparency = 1,
-					BorderSizePixel = 0,
-					Size = D2.fromOffset(0, 0),
-					Position = D2.fromScale(if direction == "rtl" then 0 else 1, 0),
-					ZIndex = host.ZIndex + 2,
-					Compose.show(function(use: ComposeTypes.Use): boolean
-						return readValue(value, use) == true
-					end, function()
-						return UI.StatusIndicator {
-							Name = "CornerDot",
-							form = "dot",
-							status = tone,
-							AnchorPoint = V2.new(0.5, 0.5),
-							Position = D2.fromScale(0, 0),
-							ZIndex = host.ZIndex + 2,
-						}
-					end),
-					Compose.show(function(use: ComposeTypes.Use): boolean
-						return readValue(value, use) ~= true and text(use) ~= ""
-					end, function()
-						return UI.Badge {
-							Name = "CornerBadge",
-							label = text,
-							status = tone,
-							AnchorPoint = V2.new(0.5, 0.5),
-							Position = D2.fromScale(0, 0),
-							ZIndex = host.ZIndex + 2,
-						}
-					end),
-				},
+				corner,
 			},
 		})
 		return wrapper

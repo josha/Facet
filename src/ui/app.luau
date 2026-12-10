@@ -368,7 +368,12 @@ return function(
 			finish()
 		end
 		spec.content = function(): Instance
-			return component(UI)
+			local body = component(UI)
+			assert(
+				not (typeof(body) == "Instance" and body:GetAttribute("FacetOverlayPlaceholder") == true),
+				"Facet app.presentToast: return toast content (such as UI.Text), not UI.Toast; app.presentToast already wraps the returned node in UI.Toast"
+			)
+			return body
 		end
 		toasts += 1
 		local id = toasts

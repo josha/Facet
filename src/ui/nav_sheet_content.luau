@@ -199,7 +199,14 @@ return function(
 		local hugged = Compose.cell(0)
 		local panelWidth = Compose.formula(function(use: ComposeTypes.Use): number
 			local band = gesture.outset("left", use) + gesture.outset("right", use)
-			local limit = math.max(0, math.min(parts.width(ctx, spec.width, use), gesture.across(use)))
+			local target = parts.width(ctx, spec.width, use)
+			if spec.width == "wide" and use(gesture.placed) == "center" then
+				local viewWidth = use(gesture.extent).X
+				if viewWidth >= 1200 then
+					target = math.max(target, math.min(1080, math.floor(viewWidth * 0.56)))
+				end
+			end
+			local limit = math.max(0, math.min(target, gesture.across(use)))
 			local natural = use(hugged)
 			if natural > 0 and use(gesture.placed) == "center" then
 				local floor = math.min(limit, parts.width(ctx, "narrow", use))
@@ -223,7 +230,16 @@ return function(
 		local bodyLayout = Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder }
 		local bodyPadding = contentPadding()
 		local bodyChildren: { Types.Child } = { bodyLayout }
-		local content: Instance = if type(spec.content) == "function" then spec.content() else spec.content
+		local rawContent: ComposeTypes.Child = if type(spec.content) == "function" then spec.content() else spec.content
+		local content: Instance = if typeof(rawContent) == "Instance"
+			then rawContent
+			else Host.Frame "SheetContentHost" {
+				BackgroundTransparency = 1,
+				Size = D2.new(1, 0, 0, 0),
+				AutomaticSize = E.AutomaticSize.Y,
+				Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder },
+				rawContent,
+			}
 		local scrollViewport: Frame? = nil
 		local bodyContent = content
 		if content:IsA("GuiObject") then

@@ -73,10 +73,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			"warning",
 			"danger",
 		}, spec.background) ~= nil, "Facet Avatar background must be a palette role such as accent or success")
-		assert(
-			spec.icon == nil or not (spec.image or spec.userId or spec.resource),
-			"Facet Avatar takes one face: image, userId, resource or icon"
-		)
+		local function reactive(value: unknown): boolean
+			return type(value) == "function" or Compose.isValue(value)
+		end
+		local staticIcon = spec.icon ~= nil and not reactive(spec.icon)
+		local staticImage = (spec.image ~= nil and not reactive(spec.image))
+			or (spec.userId ~= nil and not reactive(spec.userId))
+			or (spec.resource ~= nil and not reactive(spec.resource))
+		assert(not (staticIcon and staticImage), "Facet Avatar takes one face: image, userId, resource or icon")
 		local root = ctx.styled(Host.TextButton(native), "avatar")
 		local function ringWidth(use: ComposeTypes.Use): number
 			return 2 * metric("strokes.hairline", use)
@@ -149,15 +153,24 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			})
 		end, root)
 		if spec.icon ~= nil then
-			runtime.mount(function()
-				return ctx.icon(function(use: ComposeTypes.Use)
-					return read<<string?>>(spec.icon, use) or ""
-				end, {
-					Name = "Face",
-					AnchorPoint = V2.new(0.5, 0.5),
-					Position = D2.fromScale(0.5, 0.5),
-					Size = D2.fromScale(0.6, 0.6),
-				})
+			runtime.mountFragment(function()
+				return {
+					Compose.show(function(use: ComposeTypes.Use): boolean
+						return read<<string?>>(spec.icon, use) ~= nil
+					end, function()
+						return ctx.icon(function(use: ComposeTypes.Use)
+							return read<<string?>>(spec.icon, use) or ""
+						end, {
+							Name = "Face",
+							Visible = function(use: ComposeTypes.Use): boolean
+								return not use(pictured)
+							end,
+							AnchorPoint = V2.new(0.5, 0.5),
+							Position = D2.fromScale(0.5, 0.5),
+							Size = D2.fromScale(0.6, 0.6),
+						})
+					end),
+				}
 			end, root)
 		end
 		if spec.presence then
@@ -214,12 +227,15 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					end,
 					resource = spec.resource,
 					Size = D2.fromScale(1, 1),
-					image = function(use: ComposeTypes.Use)
-						return if image
-							then read<<string?>>(image, use)
-							else "rbxthumb://type=AvatarHeadShot&id="
-								.. tostring(read<<number?>>(userId, use))
-								.. "&w=150&h=150"
+					image = function(use: ComposeTypes.Use): string?
+						if image ~= nil then
+							return read<<string?>>(image, use)
+						end
+						local id = read<<number?>>(userId, use)
+						if id == nil then
+							return nil
+						end
+						return "rbxthumb://type=AvatarHeadShot&id=" .. tostring(id) .. "&w=150&h=150"
 					end,
 					placeholder = function(_state: ComposeTypes.ReadOnlyValue<Media.ImageState>): Instance
 						return Host.Frame { BackgroundTransparency = 1, Size = D2.fromScale(1, 1) }
