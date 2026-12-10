@@ -50,16 +50,16 @@ reference sections only when needed for the step in hand, and batch
 ```luau
 local Facet = require(game.ReplicatedStorage.Packages.Facet)
 local C = Facet.Compose
-local Host = Facet.host(C) -- native Roblox primitives only: Host.Frame, Host.UIPadding, Host.UIStroke, etc.
 local app = Facet.app({ name = "MyGame", theme = theme, suspendGameplay = true })
 local UI = app.UI
+local Host = Facet.host(app.runtime) -- native Roblox primitives only: Host.Frame, Host.UIPadding, Host.UIStroke, etc.
 app.mount(function()
 	return UI.ZStack "Root" { width = "fill", height = "fill", hud, sheets }
 end)
 script.Destroying:Connect(app.dispose)
 ```
 
-- `C.cell(v)` (`use(c)` in property functions, `c:peek()` in callbacks, `c:set(v)` / `c:update(fn)`), `C.formula(function(use: Facet.Use) ... end)`, `C.show(cond, build, fallback?)`, `C.switch(src, branches, fallback?)`, `C.fragment(function() return rows end)`, `C.watch(fn)`, `C.cleanup(fn)`, `C.static(obj)`.
+- `C.cell(v)` (`use(c)` in property functions, `c:peek()` in callbacks, `c:set(v)` / `c:update(fn)`), `C.formula(function(use: Facet.Use) ... end)`, `C.show(cond, build, fallback?)`, `C.switch(src, branches, fallback?)`, `C.fragment(function() return rows end)` (static builder, no `use`), `C.watch(fn)` (call inside `app.mount`), `C.cleanup(fn)`, `C.static(obj)`.
 - `C.keyed({ from = list, key = function(item, i) return item.id end, render = function(itemCell, indexCell, keyCell) ... end })` (`key` is always a function on `C.keyed`; `VirtualList`/`VirtualGrid` also accept a field name string).
 - Always use `app.UI` inside `app.mount(...)`. Put `table.unpack(rows)` last in a constructor or use `C.fragment`. Keep durable state outside disposable pages. Type option lists explicitly (`local actions: { Facet.DialogAction } = { ... }`) so Luau does not widen string literals.
 - `Facet.themes.define(spec)` validates synchronously in Edit mode and returns `theme, report` (`report.ok`, `report.errors`, `report.advice`). Theme metrics in `strokes`, `radii`, `iconSizes`, `targetSizes` and `metrics.controls` must be numbers only.
@@ -74,12 +74,12 @@ script.Destroying:Connect(app.dispose)
 | `UI.AdaptiveStack` / `UI.Grid` | `AdaptiveStack { width = "fill", gap, childA, childB }` switches horizontal↔vertical automatically (two `width = "fill"` panes share width 50/50 on wide screens and stack vertically on compact screens). `Grid { width = "fill", minCellWidth, gap, ... }` adapts column count to width. |
 | `UI.Sheet` | `{ title, isPresented, onPresentedChange, placement = "automatic"\|"adaptive"\|"bottom"\|"side"\|"center", width = "wide"\|"automatic"\|"narrow", detents?, actions?, closeButton?, content = function() ... end }`. **Trap:** side placement is `"side"`, NOT `"trailing"`. Centered sheets default to landscape proportions on wide desktops (`width = "wide"` up to `1080` px); use `detents = { "hug" }` for short popups. Sheet owns scrolling, Back and Close — never add a second Close button. |
 | `UI.Dialog` | `{ title, isPresented, onPresentedChange, content = function() ... end, actions: { Facet.DialogAction } }` (`{ id, label, role = "default"\|"cancel"\|"destructive", onActivate }`). |
-| `UI.Popover` | `{ isPresented, onPresentedChange, trigger = button \| source = { rect = { x, y, w, h } }, closeButton = true, content = function() ... end }`. **Trap:** supply **exactly one** of `trigger` or `source`. |
+| `UI.Popover` | `{ isPresented, onPresentedChange, trigger = button \| source = guiObject \| { node = guiObject } \| { rect = { x, y, w, h } }, closeButton = true, content = function() ... end }`. **Trap:** supply **exactly one** of `trigger` or `source`. |
 | `UI.NavigationStack` | `{ path = C.cell({}), root = { title, content }, destinations = { [id] = { title, content } }, backLabel? }`. Clone `path:peek()` before pushing/popping. |
 | `UI.Card` | `{ title, caption?, image?\|artwork?\|glyph?, badges? = { leading? = { label, status? }, trailing? = { label, status? } }, onActivate?, primaryAction? = { label, icon?, onActivate, enabled? }, reveal? = "automatic"\|"always" }`. **Trap:** `badges` must be a static table `{ leading?, trailing? }` (put reactive functions inside `label`/`status`, not on `badges` itself). |
 | `UI.Stage` | `{ Size = function(use) return UDim2.new(1, 0, 0, if use(env.isShort) then 115 else 185) end, model = ..., ... }` (use a responsive height in `VStack` so controls remain visible on short landscape phones; keep `Ambient` and `LightColor` near white where players judge colors). |
 | `UI.RadialMenu` | `{ label, items: { Facet.RadialItem<T> }, isPresented, holdAction?, launcher? = false }`. **Trap:** `RadialMenu` has **no** `onPresentedChange` option — bind `isPresented` directly. |
-| `UI.Button` | `{ label?\|icon?, name?, appearance = "default"\|"emphasis"\|"utility"\|"bare", enabled?, selected?, shortcutHint?, onActivate }`. Always set `name` on icon-only buttons. |
+| `UI.Button` | `{ label?\|icon?, name?, appearance = "default"\|"emphasis"\|"utility"\|"bare", enabled?, selected?, shortcutHint? (InputAction, not string), onActivate }`. Always set `name` on icon-only buttons. |
 | `UI.Text` / `UI.Label` | `UI.Text { text, textRole = "title"\|"heading"\|"numeral"\|"strong"\|"label"\|"body"\|"caption", wrap? }`. `UI.Label { icon, iconRole?, title }` — **Trap:** `title` is required and must never be empty (use `UI.Text` if text can be empty). |
 | `UI.Badge` / `UI.badged` | `UI.Badge { label, status = "neutral"\|"info"\|"success"\|"warning"\|"error"\|"accent" }`; `UI.badged(host, countOrNil)` for corner dots. |
 | `UI.Chip` / `UI.ProgressView` / `UI.Avatar` / `UI.TextInput` | `Chip { label, selected, onToggle }`; `ProgressView { value }`; `Avatar { name, userId?, icon? }`; `TextInput { value, placeholder?, presentation? = "search" }`; `Divider {}`. |
@@ -244,7 +244,7 @@ all main routes end-to-end in a fresh Play session. See
 
 Build layout, text, images, badges, avatars, progress, timers, chips, state
 and motion with Facet (`references/runtime.md#from-a-native-habit-to-facet`).
-Use `local Host = Facet.host(C)` only for Roblox primitives Facet does not wrap
+Use `local Host = Facet.host(app.runtime)` only for Roblox primitives Facet does not wrap
 (`UIPadding`, `UISizeConstraint`, `UIGradient`, `UIStroke`, `InputAction`, 3D
 world parts). When Facet lacks a control, write a project component from Facet
 following [Components](../../docs/guide/components.md) and report the library

@@ -8176,6 +8176,36 @@ return function(verifyHarness: Verify.Harness)
 					world.stop()
 				end,
 			})
+
+			it("accepts a GuiObject directly as Popover source and accepts a Facet app in Facet.host", {
+				id = "native_navigation::Sheet and Popover ergonomics::accepts a GuiObject directly as Popover source and accepts a Facet app in Facet.host",
+				run = function()
+					local open = Compose.cell(true)
+					local world = setup(function(UI: FacetControls)
+						local anchor = UI.Button "AnchorBtn" { name = "Anchor", icon = "car" }
+						local pop = UI.Popover "DirectSourcePop" {
+							isPresented = open,
+							source = anchor,
+							content = function()
+								return UI.Text "DirectTip" { text = "Step 1" }
+							end,
+						}
+						return UI.ZStack "AppRoot" {
+							anchor,
+							pop,
+						}
+					end)
+					expect(find(world.root, "DirectTip") ~= nil):toBe(true)
+					world.stop()
+
+					local engine = engineLib.new()
+					local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
+					local app = Facet.app({ runtime = runtime, types = engine.types, motionLevel = "none" })
+					expect(Facet.host(app)):toBe(Facet.host(app.runtime))
+					app.dispose()
+					runtime:dispose()
+				end,
+			})
 		end)
 	end)(verifyHarness)
 end
