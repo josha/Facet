@@ -10,6 +10,7 @@ local sheetGesture = require("./nav_sheet_gesture")
 local sheetContent = require("./nav_sheet_content")
 local transitions = require("./transition")
 local arrival = require("./overlay_arrival")
+local parts = require("./overlay_parts")
 local glass = require("./glass")
 local visualTarget = require("./visual_target")
 
@@ -50,20 +51,31 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 	local gestureFor = sheetGesture(ctx, UI, surfaces, detents.word)
 	local contentFor = sheetContent(ctx, UI, surfaces)
 
+	local function writableCell(value: Types.ValueBoolean): ComposeTypes.Value<boolean>?
+		if type(value) == "table" then
+			local cell = value :: ComposeTypes.Value<boolean>
+			if type(cell.set) == "function" then
+				return cell
+			end
+		end
+		return nil
+	end
+
 	local function modalFor(
 		spec: NavigationProps.SheetSpec,
 		detent: ComposeTypes.Value<string>,
 		prepared: Prepared,
 		request: Nav.SheetRequest?,
 		phase: Nav.PresencePhase?,
-		anchor: GuiObject?
+		anchor: GuiObject?,
+		dismiss: (() -> ())?
 	): Frame
 		transitions.check(spec.transition)
 		assert(
 			spec.initialFocus == nil or type(spec.initialFocus) == "string" or type(spec.initialFocus) == "function",
 			"Facet.Sheet: initialFocus must be a name or a function that returns one"
 		)
-		local gesture = gestureFor(spec, detent, prepared, request, phase, anchor)
+		local gesture = gestureFor(spec, detent, prepared, request, phase, anchor, dismiss)
 		local placed, edge, ready, toward = gesture.placed, gesture.edge, gesture.ready, gesture.toward
 		local pulled, painted, keyboard, standing = gesture.pulled, gesture.painted, gesture.keyboard, gesture.standing
 		local level, handle, detector, pad = gesture.level, gesture.handle, gesture.detector, gesture.pad
@@ -161,7 +173,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					else 0
 			end,
 		}
-		for _, child in { handle, room.frame, ctx.corner(), detector("PanelDrag", "panel") } :: { Instance } do
+		local panelChildren: { Instance } = { handle, room.frame, ctx.corner(), detector("PanelDrag", "panel") }
+		for _, child in panelChildren do
 			panelProps[#panelProps + 1] = child
 		end
 		if sheetBody.guide then
@@ -321,10 +334,23 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		)
 		local prepared = prepare(spec)
 		local detent = writableDetent(spec, prepared)
+		local cell = writableCell(spec.isPresented)
 		assert(
-			type(spec.isPresented) == "table" and spec.isPresented.set,
-			"Sheet.isPresented requires a writable Compose cell"
+			cell ~= nil or (parts.bound(ctx, spec.isPresented, "boolean") and spec.onPresentedChange ~= nil),
+			"Sheet.isPresented requires a writable Compose cell, or a boolean source with onPresentedChange"
 		)
+		local function setPresented(wanted: boolean)
+			if cell then
+				cell:set(wanted)
+			elseif spec.onPresentedChange then
+				spec.onPresentedChange(wanted)
+			end
+		end
+		local dismiss = if cell
+			then function()
+				cell:set(false)
+			end
+			else nil
 		local root = Host.Frame(
 			ctx.props(spec, KEYS, { Name = "Sheet", BackgroundTransparency = 1, Size = D2.fromOffset(0, 0) })
 		)
@@ -334,17 +360,17 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		runtime.connect(root, "AttributeChanged", function(name: string)
 			local wanted = root:GetAttribute("FacetPresent")
 			if name == "FacetPresent" and type(wanted) == "boolean" then
-				spec.isPresented:set(wanted)
+				setPresented(wanted)
 			end
 		end)
 		surfaces.attach(root, {
 			surfaces.overlay(root, spec.isPresented, function(phase)
-				return modalFor(spec, detent, prepared, nil, phase, root)
+				return modalFor(spec, detent, prepared, nil, phase, root, dismiss)
 			end, {
 				motion = ctx.motionTiming("sheet"),
 				failure = function(failure)
 					root:SetAttribute("FacetError", tostring(failure))
-					spec.isPresented:set(false)
+					setPresented(false)
 					if ctx.config.onError then
 						ctx.config.onError(failure)
 					elseif task and task.spawn then
@@ -367,6 +393,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		phase: Nav.PresencePhase?
 	): Frame
 		local prepared = prepare(spec)
-		return modalFor(spec, writableDetent(spec, prepared), prepared, request, phase, nil)
+		return modalFor(spec, writableDetent(spec, prepared), prepared, request, phase, nil, nil)
 	end
 end

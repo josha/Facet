@@ -61,7 +61,68 @@ return function(
 		local preferred = if input and input.GetPropertyChangedSignal then ctx.observe.PreferredInput(input) else nil
 		local calloutOwner = assert(Compose.currentOwner())
 		local retired = Compose.cell(false)
-		local anchorAvailable = surfaces.available(spec.anchor)
+		local function compactFallback(node: GuiObject): GuiObject?
+			local cursor: Instance? = node.Parent
+			while cursor ~= nil do
+				if cursor.Name == "Form1" then
+					local region = cursor.Parent
+					if region ~= nil then
+						local form2 = region:FindFirstChild("Form2")
+						if form2 ~= nil and form2:IsA("GuiObject") then
+							return form2
+						end
+					end
+					return nil
+				end
+				cursor = cursor.Parent
+			end
+			return nil
+		end
+		local primaryAvailable = surfaces.available(spec.anchor)
+		local fallbackNode = Compose.cell<<GuiObject?>>(compactFallback(spec.anchor))
+		local fallbackReady = Compose.cell(false)
+		local fallbackScope: ComposeTypes.Owner? = nil
+		local function trackFallback()
+			if ComposeTypes.owner.isDisposed(calloutOwner) then
+				return
+			end
+			local nextFallback = compactFallback(spec.anchor)
+			if nextFallback == fallbackNode:peek() and (nextFallback == nil or fallbackScope ~= nil) then
+				return
+			end
+			if fallbackScope ~= nil then
+				ComposeTypes.owner.dispose(fallbackScope)
+				fallbackScope = nil
+			end
+			fallbackNode:set(nextFallback)
+			if nextFallback == nil then
+				fallbackReady:set(false)
+				return
+			end
+			local scope = ComposeTypes.owner.createChild(calloutOwner)
+			fallbackScope = scope
+			Compose.withOwner(scope, function()
+				local avail = surfaces.available(nextFallback)
+				Compose.watch(function(use: ComposeTypes.Use)
+					fallbackReady:set(use(avail))
+				end)
+			end)
+		end
+		runtime.connect(spec.anchor, "AncestryChanged", trackFallback)
+		trackFallback()
+		local activeAnchor = Compose.formula(function(use: ComposeTypes.Use): GuiObject
+			if use(primaryAvailable) then
+				return spec.anchor
+			end
+			local fallback = use(fallbackNode)
+			if fallback ~= nil and use(fallbackReady) then
+				return fallback
+			end
+			return spec.anchor
+		end)
+		local anchorAvailable = Compose.formula(function(use: ComposeTypes.Use): boolean
+			return use(primaryAvailable) or (use(fallbackNode) ~= nil and use(fallbackReady))
+		end)
 		local eligible = Compose.formula(function(use: ComposeTypes.Use)
 			return use(anchorAvailable)
 				and not use(retired)
@@ -145,8 +206,15 @@ return function(
 		end)
 		local short = ctx.metric("motion.fast")
 		local timing: Nav.MotionTiming = { enter = short, exit = short }
+		local initialFallback = fallbackNode:peek()
+		local overlayAnchor: GuiObject = if initialFallback ~= nil
+				and initialFallback.Parent ~= nil
+				and initialFallback.Parent:IsA("GuiObject")
+			then initialFallback.Parent
+			elseif initialFallback ~= nil then root
+			else spec.anchor
 		surfaces.attach(root, {
-			surfaces.overlay(spec.anchor, visible, function(phase: Nav.PresencePhase?)
+			surfaces.overlay(overlayAnchor, visible, function(phase: Nav.PresencePhase?)
 				local settled = Compose.cell(false)
 				local presence = surfaces.appearance(phase, timing, settled)
 				if spec.onShow then
@@ -164,8 +232,24 @@ return function(
 						spec.onHide(if retired:peek() then "retired" else "hidden")
 					end
 				end)
-				local position, size = ctx.observe.AbsolutePosition(spec.anchor), ctx.observe.AbsoluteSize(spec.anchor)
-				local beside = neighbors.of(ctx, spec.anchor)
+				local primaryPos, primarySize =
+					ctx.observe.AbsolutePosition(spec.anchor), ctx.observe.AbsoluteSize(spec.anchor)
+				local fb = fallbackNode:peek()
+				local fbPos = if fb ~= nil then ctx.observe.AbsolutePosition(fb) else nil
+				local fbSize = if fb ~= nil then ctx.observe.AbsoluteSize(fb) else nil
+				local position = Compose.formula(function(use: ComposeTypes.Use): Vector2
+					if not use(primaryAvailable) and fbPos ~= nil and use(fallbackReady) then
+						return use(fbPos)
+					end
+					return use(primaryPos)
+				end)
+				local size = Compose.formula(function(use: ComposeTypes.Use): Vector2
+					if not use(primaryAvailable) and fbSize ~= nil and use(fallbackReady) then
+						return use(fbSize)
+					end
+					return use(primarySize)
+				end)
+				local beside = neighbors.of(ctx, activeAnchor:peek())
 				local rows: { Types.Child } = {}
 				if spec.title ~= nil or spec.closeButton == true then
 					local header: { Types.Child } = {}
@@ -314,6 +398,7 @@ return function(
 				ctx.styled(panel, "floating")
 				surfaces.skin(panel)
 				local layer = assert(surfaces.parent(spec.anchor))
+				local metricScale = UI.environment(layer).metricScale
 				local extent = ctx.observe.AbsoluteSize(layer)
 				local origin = ctx.observe.AbsolutePosition(layer)
 				local sizes, rested = surfaces.atRest(presence.travel, settled, { panel, content })
@@ -395,9 +480,11 @@ return function(
 						local box = held(use)
 						local at, bounds, offset, offer = use(position), use(size), use(origin), use(extent)
 						local gutter = ctx.metric("space.s", use)
+						local scale = use(metricScale)
+						local targetWidth = math.round((if scale > 1 then 340 else 280) * scale)
 						local width = anchoredPlacement.width(
 							{ x = at.X - offset.X, y = at.Y - offset.Y, w = bounds.X, h = bounds.Y },
-							{ w = 280, h = use(measured).Y },
+							{ w = targetWidth, h = use(measured).Y },
 							{
 								x = gutter,
 								y = gutter,
@@ -488,7 +575,7 @@ return function(
 										and point.Y >= at.Y
 										and point.Y <= at.Y + bounds.Y
 								end
-								if not hit(panel) and not hit(spec.anchor) then
+								if not hit(panel) and not hit(activeAnchor:peek()) then
 									retire("tapAway")
 								end
 							end

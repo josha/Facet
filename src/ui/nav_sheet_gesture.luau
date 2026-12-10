@@ -72,7 +72,8 @@ return function(
 	Prepared,
 	Nav.SheetRequest?,
 	Nav.PresencePhase?,
-	GuiObject?
+	GuiObject?,
+	(() -> ())?
 ) -> Gesture
 	local Compose, Host, runtime, read = ctx.Compose, ctx.Host, ctx.runtime, ctx.read
 	local readSource = ctx.readSource
@@ -88,7 +89,8 @@ return function(
 		prepared: Prepared,
 		request: Nav.SheetRequest?,
 		phase: Nav.PresencePhase?,
-		anchor: GuiObject?
+		anchor: GuiObject?,
+		dismiss: (() -> ())?
 	): Gesture
 		local detents, byId = prepared.detents, prepared.byId
 		local declared = spec.placement or "automatic"
@@ -301,10 +303,10 @@ return function(
 				return request(reason)
 			elseif spec.onPresentedChange then
 				spec.onPresentedChange(false)
-			else
-				spec.isPresented:set(false)
+			elseif dismiss then
+				dismiss()
 			end
-			return not spec.isPresented:peek()
+			return not (read(spec.isPresented) == true)
 		end
 		local function interactive(reason: string)
 			if canDismiss() then

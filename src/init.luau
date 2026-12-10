@@ -412,7 +412,7 @@ export type Facet = {
 	composeDesign: (DesignStudioOptions?) -> DesignStudioEditorKit,
 	tag: <T>(instance: T, tags: StyleTags) -> T,
 	controls: (Runtime, ControlOptions?) -> Controls,
-	host: (Runtime) -> Host,
+	host: (Runtime | { read runtime: Runtime }) -> Host,
 	app: (AppOptions?) -> App,
 	themes: ThemeTypes.Themes,
 	civilDate: CivilTypes.Module,
@@ -608,11 +608,15 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule): Facet
 		composeDesign = composeDesign,
 		tag = tag,
 		controls = controls,
-		host = function(runtime: Runtime): Host
-			if type(runtime) ~= "table" or type(runtime.constructors) ~= "table" then
-				error("Facet.host: pass a Compose runtime", 2)
+		host = function(runtimeOrApp: Runtime | { read runtime: Runtime }): Host
+			if type(runtimeOrApp) == "table" then
+				local bag = (runtimeOrApp :: unknown) :: { runtime: { constructors: Host? }?, constructors: Host? }
+				local resolved = if type(bag.runtime) == "table" then bag.runtime else bag
+				if resolved ~= nil and type(resolved.constructors) == "table" then
+					return resolved.constructors
+				end
 			end
-			return (runtime.constructors :: unknown) :: Host
+			error("Facet.host: pass a Compose runtime or Facet app (for example, Facet.host(app.runtime))", 2)
 		end,
 		app = function(options: AppOptions?): App
 			return createApp(core, roblox, createControls, themes, options)

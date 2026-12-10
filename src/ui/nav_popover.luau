@@ -61,31 +61,35 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local node: GuiObject? = nil
 		local rect: Overlay.Rect? = nil
 		if spec.source ~= nil then
-			local source = (spec.source :: unknown) :: { [string]: unknown }
-			if type(source) ~= "table" then
-				error(`Facet {where}: source is \{ node = GuiObject } or \{ rect = \{ x, y, w, h } }`, 0)
-			end
-			for key in source do
-				if key ~= "node" and key ~= "rect" then
-					error(`Facet {where}: unknown source option '{tostring(key)}'`, 0)
-				end
-			end
-			if (source.node == nil) == (source.rect == nil) then
-				error(`Facet {where}: source names exactly one of node or rect`, 0)
-			end
-			if source.rect ~= nil then
-				local box = source.rect :: { [string]: unknown }
-				for _, key in { "x", "y", "w", "h" } do
-					if not finite(box[key]) then
-						error(`Facet {where}: source.rect.{key} must be a finite number`, 0)
+			local rawSource: unknown = spec.source
+			if parts.instance(rawSource) then
+				node = rawSource :: GuiObject
+			elseif type(rawSource) ~= "table" then
+				error(`Facet {where}: source is a GuiObject, \{ node = GuiObject } or \{ rect = \{ x, y, w, h } }`, 0)
+			else
+				local source = rawSource :: { [string]: unknown }
+				for key in source do
+					if key ~= "node" and key ~= "rect" then
+						error(`Facet {where}: unknown source option '{tostring(key)}'`, 0)
 					end
 				end
-				rect = { x = box.x :: number, y = box.y :: number, w = box.w :: number, h = box.h :: number }
-			else
-				if not parts.instance(source.node) then
-					error(`Facet {where}: source.node must be a GuiObject`, 0)
+				if (source.node == nil) == (source.rect == nil) then
+					error(`Facet {where}: source names exactly one of node or rect`, 0)
 				end
-				node = source.node :: GuiObject
+				if source.rect ~= nil then
+					local box = source.rect :: { [string]: unknown }
+					for _, key in { "x", "y", "w", "h" } do
+						if not finite(box[key]) then
+							error(`Facet {where}: source.rect.{key} must be a finite number`, 0)
+						end
+					end
+					rect = { x = box.x :: number, y = box.y :: number, w = box.w :: number, h = box.h :: number }
+				else
+					if not parts.instance(source.node) then
+						error(`Facet {where}: source.node must be a GuiObject`, 0)
+					end
+					node = source.node :: GuiObject
+				end
 			end
 		end
 		placement.assertEdge(spec.edge, where)

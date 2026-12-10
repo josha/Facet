@@ -65,7 +65,7 @@ export type DialogOptions = {
 }
 
 export type PopoverDismissReason = "cancel" | "outside" | "trigger" | "anchorLost"
-export type PopoverSource = { node: GuiObject } | { rect: Rect }
+export type PopoverSource = GuiObject | { node: GuiObject } | { rect: Rect }
 export type PopoverOptions = {
 	closeButton: boolean?,
 	isPresented: Types.ValueBoolean,

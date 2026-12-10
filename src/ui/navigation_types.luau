@@ -301,7 +301,7 @@ export type SheetDetent =
 	| { read id: string, read fraction: nil, read height: number }
 export type SheetOptions = {
 	transition: Transition | false?,
-	isPresented: ComposeTypes.Value<boolean>,
+	isPresented: Types.ValueBoolean,
 	onPresentedChange: ((boolean) -> ())?,
 	detent: (ComposeTypes.Value<string> | string)?,
 	detents: { SheetDetent }?,

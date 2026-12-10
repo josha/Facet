@@ -8176,6 +8176,70 @@ return function(verifyHarness: Verify.Harness)
 					world.stop()
 				end,
 			})
+
+			it("accepts a GuiObject directly as Popover source and accepts a Facet app in Facet.host", {
+				id = "native_navigation::Sheet and Popover ergonomics::accepts a GuiObject directly as Popover source and accepts a Facet app in Facet.host",
+				run = function()
+					local open = Compose.cell(true)
+					local world = setup(function(UI: FacetControls)
+						local anchor = UI.Button "AnchorBtn" { name = "Anchor", icon = "car" }
+						local pop = UI.Popover "DirectSourcePop" {
+							isPresented = open,
+							source = anchor,
+							content = function()
+								return UI.Text "DirectTip" { text = "Step 1" }
+							end,
+						}
+						return UI.ZStack "AppRoot" {
+							anchor,
+							pop,
+						}
+					end)
+					expect(find(world.root, "DirectTip") ~= nil):toBe(true)
+					world.stop()
+
+					local engine = engineLib.new()
+					local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
+					local app = Facet.app({ runtime = runtime, types = engine.types, motionLevel = "none" })
+					expect(Facet.host(app)):toBe(Facet.host(app.runtime))
+					app.dispose()
+					runtime:dispose()
+				end,
+			})
+
+			it("accepts a read-only boolean source on Sheet when onPresentedChange is provided", {
+				id = "native_navigation::Sheet and Popover ergonomics::accepts a read-only boolean source on Sheet when onPresentedChange is provided",
+				run = function()
+					local activeModal = Compose.cell("none")
+					local isShopOpen = Compose.formula(function(use: Compose.Use)
+						return use(activeModal) == "shop"
+					end)
+					local world = setup(function(UI: FacetControls)
+						return UI.Sheet "ShopSheet" {
+							title = "Shop",
+							placement = "center",
+							isPresented = isShopOpen,
+							onPresentedChange = function(open: boolean)
+								if not open and activeModal:peek() == "shop" then
+									activeModal:set("none")
+								end
+							end,
+							content = function()
+								return UI.Text "ShopBody" { text = "Parts" }
+							end,
+						}
+					end, { motionLevel = "none" })
+					expect(find(world.root, "ShopBody")):toBeNil()
+					activeModal:set("shop")
+					expect(find(world.root, "ShopBody") ~= nil):toBe(true)
+					local closeButton = find(world.root, "Close")
+					expect(closeButton ~= nil):toBe(true)
+					closeButton.Activated:Fire(nil, 1)
+					expect(activeModal:peek()):toBe("none")
+					expect(find(world.root, "ShopBody")):toBeNil()
+					world.stop()
+				end,
+			})
 		end)
 	end)(verifyHarness)
 end
