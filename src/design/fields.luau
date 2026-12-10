@@ -2279,7 +2279,7 @@ local derived: Types.Derived = {
 				headerVisible = { type = "boolean" },
 				hero = { type = "value" },
 				interactiveDismissDisabled = { type = "boolean" },
-				isPresented = { type = "value" },
+				isPresented = { type = "boolean" },
 				onPresentedChange = { type = "event" },
 				placement = { type = "choice", options = { "automatic", "adaptive", "bottom", "side", "center" } },
 				scrollPolicy = { type = "choice", options = { "always", "atLargestDetent" } },

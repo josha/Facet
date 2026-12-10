@@ -206,8 +206,15 @@ return function(
 		end)
 		local short = ctx.metric("motion.fast")
 		local timing: Nav.MotionTiming = { enter = short, exit = short }
+		local initialFallback = fallbackNode:peek()
+		local overlayAnchor: GuiObject = if initialFallback ~= nil
+				and initialFallback.Parent ~= nil
+				and initialFallback.Parent:IsA("GuiObject")
+			then initialFallback.Parent
+			elseif initialFallback ~= nil then root
+			else spec.anchor
 		surfaces.attach(root, {
-			surfaces.overlay(root, visible, function(phase: Nav.PresencePhase?)
+			surfaces.overlay(overlayAnchor, visible, function(phase: Nav.PresencePhase?)
 				local settled = Compose.cell(false)
 				local presence = surfaces.appearance(phase, timing, settled)
 				if spec.onShow then

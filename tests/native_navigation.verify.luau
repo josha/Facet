@@ -8206,6 +8206,40 @@ return function(verifyHarness: Verify.Harness)
 					runtime:dispose()
 				end,
 			})
+
+			it("accepts a read-only boolean source on Sheet when onPresentedChange is provided", {
+				id = "native_navigation::Sheet and Popover ergonomics::accepts a read-only boolean source on Sheet when onPresentedChange is provided",
+				run = function()
+					local activeModal = Compose.cell("none")
+					local isShopOpen = Compose.formula(function(use: Compose.Use)
+						return use(activeModal) == "shop"
+					end)
+					local world = setup(function(UI: FacetControls)
+						return UI.Sheet "ShopSheet" {
+							title = "Shop",
+							placement = "center",
+							isPresented = isShopOpen,
+							onPresentedChange = function(open: boolean)
+								if not open and activeModal:peek() == "shop" then
+									activeModal:set("none")
+								end
+							end,
+							content = function()
+								return UI.Text "ShopBody" { text = "Parts" }
+							end,
+						}
+					end, { motionLevel = "none" })
+					expect(find(world.root, "ShopBody")):toBeNil()
+					activeModal:set("shop")
+					expect(find(world.root, "ShopBody") ~= nil):toBe(true)
+					local closeButton = find(world.root, "Close")
+					expect(closeButton ~= nil):toBe(true)
+					closeButton.Activated:Fire(nil, 1)
+					expect(activeModal:peek()):toBe("none")
+					expect(find(world.root, "ShopBody")):toBeNil()
+					world.stop()
+				end,
+			})
 		end)
 	end)(verifyHarness)
 end
