@@ -74,7 +74,7 @@ script.Destroying:Connect(app.dispose)
 | `UI.AdaptiveStack` / `UI.Grid` | `AdaptiveStack { width = "fill", gap, childA, childB }` switches horizontal↔vertical automatically (two `width = "fill"` panes share width 50/50 on wide screens and stack vertically on compact screens). `Grid { width = "fill", minCellWidth, gap, ... }` adapts column count to width. |
 | `UI.Sheet` | `{ title, isPresented, onPresentedChange, placement = "automatic"\|"adaptive"\|"bottom"\|"side"\|"center", width = "wide"\|"automatic"\|"narrow", detents?, actions?, closeButton?, content = function() ... end }`. **Trap:** side placement is `"side"`, NOT `"trailing"`. Centered sheets default to landscape proportions on wide desktops (`width = "wide"` up to `1080` px); use `detents = { "hug" }` for short popups. Sheet owns scrolling, Back and Close — never add a second Close button. |
 | `UI.Dialog` | `{ title, isPresented, onPresentedChange, content = function() ... end, actions: { Facet.DialogAction } }` (`{ id, label, role = "default"\|"cancel"\|"destructive", onActivate }`). |
-| `UI.Popover` | `{ isPresented, onPresentedChange, trigger = button \| source = guiObject \| { node = guiObject } \| { rect = { x, y, w, h } }, closeButton = true, content = function() ... end }`. **Trap:** supply **exactly one** of `trigger` or `source`. |
+| `UI.Popover` / `UI.Callout` | `Popover { isPresented, onPresentedChange, trigger = button \| source = guiObject \| { node = guiObject } \| { rect = { x, y, w, h } }, closeButton = true, content = function() ... end }` (**Trap:** supply **exactly one** of `trigger` or `source`). `Callout { anchor, title?, content?, steps? = { index, count }, actions?, closeButton?, onRetire }` (re-anchors to sibling `Form2` if `Form1` hides). |
 | `UI.NavigationStack` | `{ path = C.cell({}), root = { title, content }, destinations = { [id] = { title, content } }, backLabel? }`. Clone `path:peek()` before pushing/popping. |
 | `UI.Card` | `{ title, caption?, image?\|artwork?\|glyph?, badges? = { leading? = { label, status? }, trailing? = { label, status? } }, onActivate?, primaryAction? = { label, icon?, onActivate, enabled? }, reveal? = "automatic"\|"always" }`. **Trap:** `badges` requires `image`, `artwork`, or `glyph` (e.g. `glyph = { icon = "bolt" }`) and must be a static table `{ leading?, trailing? }` (put reactive functions inside `label`/`status`, not on `badges` itself). |
 | `UI.Stage` | `{ Size = function(use) return UDim2.new(1, 0, 0, if use(env.isShort) then 115 else 185) end, model = ..., ... }` (use a responsive height in `VStack` so controls remain visible on short landscape phones; keep `Ambient` and `LightColor` near white where players judge colors). |
@@ -82,6 +82,7 @@ script.Destroying:Connect(app.dispose)
 | `UI.Button` | `{ label?\|icon?, name?, appearance = "default"\|"emphasis"\|"utility"\|"bare", enabled?, selected?, shortcutHint? (InputAction, not string), onActivate }`. Always set `name` on icon-only buttons. |
 | `UI.Text` / `UI.Label` | `UI.Text { text, textRole = "title"\|"heading"\|"numeral"\|"strong"\|"label"\|"body"\|"caption", wrap? }`. `UI.Label { icon, iconRole?, title }` — **Trap:** `title` is required and must never be empty (use `UI.Text` if text can be empty). |
 | `UI.Badge` / `UI.badged` | `UI.Badge { label, status = "neutral"\|"info"\|"success"\|"warning"\|"error"\|"accent" }`; `UI.badged(host, countOrNil)` for corner dots. |
+| `UI.Picker` / `UI.Slider` / `UI.Toggle` | `Picker { options = { { value, label, icon? } }, value, onChange, style = "segmented"\|"menu"\|"inline"\|"radioGroup"\|"cards" }` (use `style = "segmented"` for segmented tabs; there is no `UI.SegmentedControl`). `Slider { value, min?, max?, step?, onChange?, label? }`. `Toggle { value, onChange?, label?, presentation? = "switch"\|"checkbox"\|"button" }`. |
 | `UI.Chip` / `UI.ProgressView` / `UI.Avatar` / `UI.TextInput` | `Chip { label, selected, onToggle }`; `ProgressView { value }`; `Avatar { name, userId?, icon? }`; `TextInput { value, placeholder?, presentation? = "search" }`; `Divider {}`. |
 
 ### Minimal `Facet.themes.define` skeleton & verified fonts
@@ -206,7 +207,8 @@ and prefer `AdaptiveStack`, `Grid`, `NavigationSplitView`, `TabView` and
   overlay so buttons never shift when they appear.
 - **Device previews & controller check:** Switch preview via
   `StudioDeviceSimulatorService:SetDeviceAsync("iphone_14" | "hd_1080" | "xbox" | "ipad_a16")`
-  and `SetOrientationAsync(Enum.ScreenOrientation.Portrait | LandscapeLeft)`.
+  and `SetOrientationAsync(Enum.ScreenOrientation.Portrait | LandscapeLeft)`
+  (mobile devices only — never call `SetOrientationAsync` on `hd_1080`/`xbox`).
   Restore desktop when done. On `xbox`, verify controller entry, D-pad moves,
   activation and Back/Close return.
 
