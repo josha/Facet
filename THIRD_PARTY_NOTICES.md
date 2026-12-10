@@ -8,11 +8,11 @@ copy.
 
 ## Compose
 
-**Origin.** [voidmeld/compose](https://github.com/voidmeld/compose), commit
-`ef68ab70769314453b163cc8f36f0140809cc784`,
+**Origin.** [voidmeld/compose](https://github.com/voidmeld/compose), release
+`v0.3.0` (commit `56474edf36f8685ee06e550006abec576ecec69a`),
 `src/core`, `src/roblox`, `src/design` and `src/design-editor`.
 
-**Distribution.** `pkg.lock.luau` pins that commit as a development dependency.
+**Distribution.** `pkg.lock.luau` pins that release as a development dependency.
 `src/vendor/compose` is a generated, read-only copy of the package that
 `lute pkg install --vendor` installs, written by `lute run tools/facet sync compose`
 and checked byte for byte by `lute run tools/facet sync compose --check`. There

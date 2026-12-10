@@ -453,7 +453,7 @@ local function watch(body: (use: Types.Use) -> (), label: string?): Types.Dispos
 	if owner == nil then
 		return Diagnostics.raise("owner/no-active-owner", "watch ran with no owner to hold it", {
 			contract = "a watch lives exactly as long as the owner that created it",
-			fix = "call it inside a component, or use OwnerModule.watch(owner, ...) with an explicit owner",
+			fix = "call it inside a component, or use Compose.owner.watch(owner, ...) with an explicit owner",
 		})
 	end
 	return OwnerModule.watch(owner, body, label)
