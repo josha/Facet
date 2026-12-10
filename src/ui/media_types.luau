@@ -136,7 +136,7 @@ export type Presence = "online" | "away" | "busy" | "offline" | "inExperience"
 export type AvatarOptions = {
 	name: Types.ValueString,
 	image: Types.Input<string?>?,
-	userId: Types.ValueNumber?,
+	userId: Types.Input<number?>?,
 	resource: (() -> ImageResource)?,
 	loader: ImageLoader?,
 	onStatus: ImageStatusCallback?,

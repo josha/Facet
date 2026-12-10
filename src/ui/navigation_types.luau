@@ -306,7 +306,7 @@ export type SheetOptions = {
 	detent: (ComposeTypes.Value<string> | string)?,
 	detents: { SheetDetent }?,
 	title: Types.ValueString?,
-	content: Content,
+	content: Content | (() -> ComposeTypes.Child),
 	interactiveDismissDisabled: Types.ValueBoolean?,
 	dragIndicator: ("automatic" | "visible" | "hidden")?,
 	placement: ("automatic" | "adaptive" | "bottom" | "side" | "center")?,

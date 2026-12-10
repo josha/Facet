@@ -8126,15 +8126,14 @@ return function(verifyHarness: Verify.Harness)
 							title = "Shop",
 							placement = "center",
 							isPresented = open,
-							content = function(): Instance
-								local dynamic: any = Compose.show(function(use)
+							content = function()
+								return Compose.show(function(use)
 									return use(mode) == "codes"
 								end, function()
 									return UI.Text "CodesLabel" { text = "Redeem" }
 								end, function()
 									return UI.Text "BrowseLabel" { text = "Parts" }
 								end)
-								return dynamic
 							end,
 						}
 					end)

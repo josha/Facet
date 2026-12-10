@@ -341,7 +341,7 @@ local function apply(
 				selector = ".facet-sheet >> .facet-panel::UIStroke",
 				properties = {
 					Color = { role = "hairline" },
-					Thickness = 1,
+					Thickness = package.metrics.strokes.hairline,
 					Transparency = math.max(faint, 0.25),
 					BorderStrokePosition = "Inner",
 				},

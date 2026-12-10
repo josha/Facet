@@ -4505,8 +4505,10 @@ return function(verifyHarness: Verify.Harness)
 					local engine, runtime = setup()
 					local UI = Facet.controls(runtime, { types = engine.types })
 					local root = engine.new("Frame")
-					local userId: any = Compose.cell(nil)
-					local icon: any = Compose.cell("bolt")
+					local initialUserId: number? = nil
+					local initialIcon: string? = "bolt"
+					local userId = Compose.cell(initialUserId)
+					local icon = Compose.cell(initialIcon)
 					local avatar = nil
 					local stop = runtime.mount(function()
 						avatar = UI.Avatar {

@@ -73,7 +73,7 @@ export type PopoverOptions = {
 	onDismiss: ((PopoverDismissReason) -> ())?,
 	trigger: Types.GuiButtonInstance?,
 	source: PopoverSource?,
-	content: () -> Instance,
+	content: (() -> Instance) | (() -> Types.Child),
 	edge: Edge?,
 	align: Align?,
 	gap: number?,

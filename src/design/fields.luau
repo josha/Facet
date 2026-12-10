@@ -2268,7 +2268,6 @@ local derived: Types.Derived = {
 				actionLayout = { type = "choice", options = { "automatic", "row", "stacked" } },
 				actions = { type = "value" },
 				closeButton = { type = "string" },
-				content = { type = "value" },
 				contentInset = { type = "choice", options = { "standard", "none" } },
 				detent = { type = "string" },
 				detents = { type = "value" },
