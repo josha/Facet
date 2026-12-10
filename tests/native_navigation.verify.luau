@@ -8114,5 +8114,68 @@ return function(verifyHarness: Verify.Harness)
 				end,
 			})
 		end)
+
+		describe("Sheet and Popover ergonomics", function()
+			it("wraps a Compose.show dynamic child returned from Sheet content without error", {
+				id = "native_navigation::Sheet and Popover ergonomics::wraps a Compose.show dynamic child returned from Sheet content without error",
+				run = function()
+					local mode = Compose.cell("browse")
+					local open = Compose.cell(true)
+					local world = setup(function(UI: FacetControls)
+						return UI.Sheet "ShopSheet" {
+							title = "Shop",
+							placement = "center",
+							isPresented = open,
+							content = function()
+								return Compose.show(function(use)
+									return use(mode) == "codes"
+								end, function()
+									return UI.Text "CodesLabel" { text = "Redeem" }
+								end, function()
+									return UI.Text "BrowseLabel" { text = "Parts" }
+								end)
+							end,
+						}
+					end)
+					expect(find(world.screen, "BrowseLabel") ~= nil):toBe(true)
+					mode:set("codes")
+					expect(find(world.screen, "CodesLabel") ~= nil):toBe(true)
+					world.stop()
+				end,
+			})
+
+			it("keeps an already-mounted Popover trigger inside its original parent", {
+				id = "native_navigation::Sheet and Popover ergonomics::keeps an already-mounted Popover trigger inside its original parent",
+				run = function()
+					local open = Compose.cell(false)
+					local world = setup(function(UI: FacetControls)
+						local trigger = UI.Button "MoreMenuBtn" { name = "Menu", icon = "menu" }
+						local holder = UI.HStack "CompactBar" {
+							Visible = false,
+							trigger,
+						}
+						local pop = UI.Popover "MoreMenu" {
+							isPresented = open,
+							onPresentedChange = function(v)
+								open:set(v)
+							end,
+							trigger = trigger,
+							content = function()
+								return UI.Text "MenuItem" { text = "Shop" }
+							end,
+						}
+						return UI.ZStack "AppRoot" {
+							holder,
+							pop,
+						}
+					end)
+					local compactBar = find(world.root, "CompactBar")
+					local trigger = find(world.root, "MoreMenuBtn")
+					expect(trigger ~= nil):toBe(true)
+					expect(trigger.Parent):toBe(compactBar)
+					world.stop()
+				end,
+			})
+		end)
 	end)(verifyHarness)
 end

@@ -230,7 +230,16 @@ return function(
 		local bodyLayout = Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder }
 		local bodyPadding = contentPadding()
 		local bodyChildren: { Types.Child } = { bodyLayout }
-		local content: Instance = if type(spec.content) == "function" then spec.content() else spec.content
+		local rawContent: ComposeTypes.Child = if type(spec.content) == "function" then spec.content() else spec.content
+		local content: Instance = if typeof(rawContent) == "Instance"
+			then rawContent
+			else Host.Frame "SheetContentHost" {
+				BackgroundTransparency = 1,
+				Size = D2.new(1, 0, 0, 0),
+				AutomaticSize = E.AutomaticSize.Y,
+				Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder },
+				rawContent,
+			}
 		local scrollViewport: Frame? = nil
 		local bodyContent = content
 		if content:IsA("GuiObject") then
