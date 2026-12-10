@@ -8126,20 +8126,21 @@ return function(verifyHarness: Verify.Harness)
 							title = "Shop",
 							placement = "center",
 							isPresented = open,
-							content = function()
-								return Compose.show(function(use)
+							content = function(): Instance
+								local dynamic: any = Compose.show(function(use)
 									return use(mode) == "codes"
 								end, function()
 									return UI.Text "CodesLabel" { text = "Redeem" }
 								end, function()
 									return UI.Text "BrowseLabel" { text = "Parts" }
 								end)
+								return dynamic
 							end,
 						}
 					end)
-					expect(find(world.screen, "BrowseLabel") ~= nil):toBe(true)
+					expect(find(world.root, "BrowseLabel") ~= nil):toBe(true)
 					mode:set("codes")
-					expect(find(world.screen, "CodesLabel") ~= nil):toBe(true)
+					expect(find(world.root, "CodesLabel") ~= nil):toBe(true)
 					world.stop()
 				end,
 			})

@@ -4504,8 +4504,9 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local engine, runtime = setup()
 					local UI = Facet.controls(runtime, { types = engine.types })
-					local userId = Compose.cell(nil)
-					local icon = Compose.cell("bolt")
+					local root = engine.new("Frame")
+					local userId: any = Compose.cell(nil)
+					local icon: any = Compose.cell("bolt")
 					local avatar = nil
 					local stop = runtime.mount(function()
 						avatar = UI.Avatar {
@@ -4514,7 +4515,7 @@ return function(verifyHarness: Verify.Harness)
 							icon = icon,
 						}
 						return avatar
-					end)
+					end, root)
 					expect(avatar ~= nil):toBe(true)
 					if avatar then
 						expect(avatar:GetAttribute("FacetFailed")):toBe(nil)
@@ -4524,6 +4525,7 @@ return function(verifyHarness: Verify.Harness)
 						expect(avatar:FindFirstChild("Face", true)):toBe(nil)
 					end
 					stop()
+					runtime:dispose()
 				end,
 			})
 		end)
