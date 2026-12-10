@@ -28,11 +28,21 @@ local function checkDependencies(context: Rule.Context): { string }
 			table.insert(findings, problem or ("pkg.lock.luau does not pin %s"):format(name))
 			continue
 		end
-		local commit = locked.rev
-		if string.find(notices, commit, 1, true) == nil then
-			table.insert(findings, ("THIRD_PARTY_NOTICES.md: name the pinned %s commit %s"):format(name, commit))
+		local revision = locked.rev
+		if string.find(notices, revision, 1, true) == nil then
+			table.insert(findings, ("THIRD_PARTY_NOTICES.md: name the pinned %s revision %s"):format(name, revision))
 		end
 		if name == "compose" and Files.exists(context.path("src/init.luau")) then
+			local commit = revision
+			if string.match(revision, "^v%d+%.%d+%.%d+$") then
+				local tag = string.gsub(revision, "%.", "%%.")
+				local resolved = string.match(notices, "`" .. tag .. "` %(commit `([0-9a-f]+)`%)")
+				if resolved == nil or #resolved ~= 40 then
+					table.insert(findings, "THIRD_PARTY_NOTICES.md: record the full Compose commit for " .. revision)
+					continue
+				end
+				commit = resolved
+			end
 			if
 				string.find(Files.read(context.path("src/init.luau")), `COMPOSE_COMMIT = "{commit}"`, 1, true) == nil
 			then
@@ -108,7 +118,7 @@ end
 local COMPOSE = string.rep("c", 40)
 local VERIFY = string.rep("d", 40)
 
-local function lock(): string
+local function lock(compose: string): string
 	local function entry(name: string, commit: string): string
 		return ('["%s@%s"] = { name = "%s", rev = "%s", source = "https://github.com/voidmeld/%s", sourceKind = "github", installPath = "@pkg/fixture-%s/.", dependencies = {} }'):format(
 			name,
@@ -120,17 +130,18 @@ local function lock(): string
 		)
 	end
 	return ('return { version = 5, dependencies = {}, devDependencies = { compose = "compose@%s", verify = "verify@%s" }, packages = { %s, %s } }\n'):format(
-		COMPOSE,
+		compose,
 		VERIFY,
-		entry("compose", COMPOSE),
+		entry("compose", compose),
 		entry("verify", VERIFY)
 	)
 end
 
-local function tree(): { [string]: string }
-	local installed = ".lpm/compose@" .. COMPOSE .. "/"
+local function tree(composeRevision: string?): { [string]: string }
+	local revision = composeRevision or COMPOSE
+	local installed = ".lpm/compose@" .. revision .. "/"
 	local files: { [string]: string } = {
-		["pkg.lock.luau"] = lock(),
+		["pkg.lock.luau"] = lock(revision),
 		["THIRD_PARTY_NOTICES.md"] = ("Compose at commit `%s` and Verify at commit `%s`.\n"):format(COMPOSE, VERIFY),
 		["src/init.luau"] = ('local COMPOSE_COMMIT = "%s"\n'):format(COMPOSE),
 		["skills/compose/SKILL.md"] = "Compose\n",
@@ -180,7 +191,7 @@ local function register(harness: Verify.Harness, prefix: string): ()
 			Rule.within(test, files, function(context)
 				local findings = table.concat(checkDependencies(context), "\n")
 				for _, expected in
-					{ "name the pinned compose commit", "name the pinned verify commit", "COMPOSE_COMMIT must be" }
+					{ "name the pinned compose revision", "name the pinned verify revision", "COMPOSE_COMMIT must be" }
 				do
 					if string.find(findings, expected, 1, true) == nil then
 						error("missing finding: " .. expected, 0)
@@ -196,6 +207,25 @@ local function register(harness: Verify.Harness, prefix: string): ()
 			Rule.within(test, tree(), function(context)
 				local findings = checkDependencies(context)
 				Verify.expect(#findings == 0):toBeTrueWith(Rule.describe(findings))
+			end)
+		end,
+	})
+	harness:case(prefix .. "a release tag preserves the full Compose commit", {
+		id = prefix .. "a release tag preserves the full Compose commit",
+		run = function(test: Verify.Context)
+			local tag = "v0.3.0"
+			local files = tree(tag)
+			files["THIRD_PARTY_NOTICES.md"] = ("Compose release `%s` (commit `%s`) and Verify at commit `%s`.\n"):format(
+				tag,
+				COMPOSE,
+				VERIFY
+			)
+			Rule.within(test, files, function(context)
+				local findings = checkDependencies(context)
+				Verify.expect(#findings == 0):toBeTrueWith(Rule.describe(findings))
+				Files.write(context.path("src/init.luau"), ('local COMPOSE_COMMIT = "%s"\n'):format(tag))
+				Verify.expect(Rule.contains(checkDependencies(context), "COMPOSE_COMMIT must be the pinned commit"))
+					:toBeTrueWith("the release tag passed as a commit")
 			end)
 		end,
 	})

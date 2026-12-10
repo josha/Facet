@@ -1,3 +1,8 @@
+# 0.12.1
+
+The first tagged Facet release pins Compose `v0.3.0`. Compose errors include
+more structured details and point to the current API reference.
+
 # Current package
 
 Facet is a `lute pkg` package: `pkg.luau` names it, and consumers install it

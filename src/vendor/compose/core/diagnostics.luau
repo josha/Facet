@@ -12,6 +12,12 @@ export type Fields = {
 	read contract: string?,
 	read fix: string?,
 	read detail: string?,
+	read option: string?,
+	read field: string?,
+	read properties: string?,
+	read primitive: string?,
+	read label: string?,
+	read childKind: string?,
 }
 
 local function format(code: string, summary: string, fields: Fields?): string
@@ -32,11 +38,17 @@ local function format(code: string, summary: string, fields: Fields?): string
 		line("expected", fields.expected)
 		line("actual", fields.actual)
 		line("detail", fields.detail)
+		line("option", fields.option)
+		line("field", fields.field)
+		line("properties", fields.properties)
+		line("primitive", fields.primitive)
+		line("label", fields.label)
+		line("childKind", fields.childKind)
 		line("contract", fields.contract)
 		line("fix", fields.fix)
 	end
 
-	table.insert(lines, "  see: docs/index.md")
+	table.insert(lines, "  see: docs/api.md")
 	return table.concat(lines, "\n")
 end
 
