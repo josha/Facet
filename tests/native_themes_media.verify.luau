@@ -774,6 +774,33 @@ return function(verifyHarness: Verify.Harness)
 				local lit = glowing.style.shadows.finish
 				expect(lit.blurRadius.offset):toBe(12)
 				expect(lit.transparency):toBeCloseTo(0.15, 5)
+				local quietControls: Facet.ThemeDefinition = {
+					identity = { id = "quiet-glow" },
+					finish = {
+						edge = { width = 2, role = "accent", controls = { width = 1, role = "hairline" } },
+						depth = {
+							lift = 0,
+							glow = 14,
+							sheen = 0.16,
+							role = "accent",
+							controls = { lift = 0, glow = 0 },
+						},
+					},
+				}
+				local quietLit = assert((themes.define(quietControls)))
+				local quietChrome = assert(quietLit.chrome)
+				expect(assert(quietChrome.panel).shadow):toBe("finish")
+				expect(quietChrome.control == nil or quietChrome.control.shadow == nil):toBe(true)
+				local hasNestedStroke, hasNestedShadow = false, false
+				for _, rule in quietLit.rules or {} do
+					if rule.selector == ".facet-sheet >> .facet-panel::UIStroke" then
+						hasNestedStroke = rule.properties.Thickness == 1 and rule.properties.Transparency == 0.25
+					elseif rule.selector == ".facet-sheet >> .facet-panel::UIShadow" then
+						hasNestedShadow = rule.properties.Enabled == false
+					end
+				end
+				expect(hasNestedStroke):toBe(true)
+				expect(hasNestedShadow):toBe(true)
 				local flat: Facet.ThemeDefinition = { identity = { id = "flat" }, finish = { look = "flat" } }
 				local quiet: any, quietReport = themes.define(flat)
 				expect(quiet.style.shadows == nil or quiet.style.shadows.finish == nil):toBe(true)

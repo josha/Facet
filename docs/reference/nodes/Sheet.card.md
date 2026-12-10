@@ -11,9 +11,10 @@ UI.Sheet "Sheet" { title = "Details", isPresented = Facet.Compose.cell(true), co
 Key options: `detents`, `placement`, `width`, `actions`, `onPresentedChange`.
 
 For a centered task panel, use `placement = "center"` (Close, no grabber) and
-`width = "wide"` (`800` px max, clamped on phones) for shops, garages, catalogs,
-or two-column panels. Use `hug` for short content, or a bounded height for a
-collection. Dock at an edge when dragging heights helps.
+`width = "wide"` (`800` px standard, expanding up to `1080` px on wide desktop
+screens and clamped on phones) for shops, garages, catalogs, or two-column
+panels. Use `hug` for short content, or a bounded height for a collection. Dock
+at an edge when dragging heights helps.
 
 The content factory runs once on build; use Compose branches inside ([State](State.md)).
 Sheet owns scrolling and Back. Use `onPresentedChange` to guard unsaved drafts.

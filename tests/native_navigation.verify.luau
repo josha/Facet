@@ -3049,6 +3049,39 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("opens wide centered sheets in landscape proportions on wide desktop screens", {
+			id = "native_navigation::native navigation controls::opens wide centered sheets in landscape proportions on wide desktop screens",
+			run = function()
+				local opened = Compose.cell(true)
+				local world = setup(function(UI: FacetControls, Host: RobloxHost)
+					return UI.Sheet {
+						isPresented = opened,
+						placement = "center",
+						width = "wide",
+						title = "Wide Desktop",
+						content = function(): Instance
+							return Host.Frame "Body" {}
+						end,
+					}
+				end)
+				local modal = find(world.screen, "Modal")
+				local panel = find(world.screen, "SheetPanel")
+				world.engine.environment.poke(modal, "AbsoluteSize", world.engine.types.Vector2.new(1920, 1080))
+				for _ = 1, 90 do
+					world.engine.environment.step(1 / 60)
+				end
+				expect(panel.Size.X.Offset):toBe(1075)
+				expect(panel.Size.Y.Offset):toBe(780)
+				world.engine.environment.poke(modal, "AbsoluteSize", world.engine.types.Vector2.new(843, 389))
+				for _ = 1, 90 do
+					world.engine.environment.step(1 / 60)
+				end
+				expect(panel.Size.X.Offset <= 843):toBe(true)
+				expect(panel.Size.Y.Offset < 389):toBe(true)
+				world.stop()
+			end,
+		})
+
 		it("navigates radial branches and applies action completion", {
 			id = "native_navigation::native navigation controls::navigates radial branches and applies action completion",
 			run = function()

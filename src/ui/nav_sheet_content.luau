@@ -199,7 +199,14 @@ return function(
 		local hugged = Compose.cell(0)
 		local panelWidth = Compose.formula(function(use: ComposeTypes.Use): number
 			local band = gesture.outset("left", use) + gesture.outset("right", use)
-			local limit = math.max(0, math.min(parts.width(ctx, spec.width, use), gesture.across(use)))
+			local target = parts.width(ctx, spec.width, use)
+			if spec.width == "wide" and use(gesture.placed) == "center" then
+				local viewWidth = use(gesture.extent).X
+				if viewWidth >= 1200 then
+					target = math.max(target, math.min(1080, math.floor(viewWidth * 0.56)))
+				end
+			end
+			local limit = math.max(0, math.min(target, gesture.across(use)))
 			local natural = use(hugged)
 			if natural > 0 and use(gesture.placed) == "center" then
 				local floor = math.min(limit, parts.width(ctx, "narrow", use))

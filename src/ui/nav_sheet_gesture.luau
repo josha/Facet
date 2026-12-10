@@ -224,6 +224,12 @@ return function(
 				then readSource(hugHeight, use) or minimum(use)
 				elseif d.fraction then room * d.fraction
 				else assert(d.height)
+			if ctx.readSource(placed, use) == "center" and spec.detents == nil and d.id == "large" then
+				local viewHeight = ctx.readSource(extent, use).Y
+				if viewHeight >= 900 then
+					want = math.min(want, 780)
+				end
+			end
 			return math.min(room, math.max(minimum(use), want))
 		end
 		local function ordered(): { Detent }
