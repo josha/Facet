@@ -1104,5 +1104,73 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end,
 		})
+
+		it("falls back to sibling Form2 when its Form1 anchor hides and scales width for ten-foot", {
+			id = "native_callout_help::help while using the pointer::falls back to sibling Form2 when its Form1 anchor hides and scales width for ten-foot",
+			run = function()
+				local form1Visible = Compose.cell(false)
+				local form2Visible = Compose.cell(true)
+				local form2Node: Frame? = nil
+				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+					local anchor = UI.Button "GarageBtn" { label = "Garage" }
+					local form1 = Host.Frame "Form1" {
+						Visible = form1Visible,
+						Size = NativeEngine.types.UDim2.fromOffset(120, 44),
+						anchor,
+					}
+					local form2 = Host.Frame "Form2" {
+						Visible = form2Visible,
+						Position = NativeEngine.types.UDim2.fromOffset(300, 12),
+						Size = NativeEngine.types.UDim2.fromOffset(44, 44),
+						UI.Button "MenuBtn" { name = "Menu", icon = "menu" },
+					}
+					form2Node = form2
+					local region = Host.Frame "TopbarNav" {
+						Size = NativeEngine.types.UDim2.fromOffset(360, 56),
+						form1,
+						form2,
+					}
+					local tip = UI.Callout "RegionTip" {
+						anchor = anchor,
+						title = "Inspect Your Garage",
+						onRetire = function() end,
+					}
+					return Host.Frame { region, tip }
+				end, { motionLevel = "none" })
+				if form2Node then
+					w.engine.environment.poke(form2Node, "AbsoluteSize", NativeEngine.types.Vector2.new(44, 44))
+				end
+				expect(w.find("CalloutPanel") ~= nil):toBeTrueWith("Form2 fallback mounted CalloutPanel")
+				local desktopWidth = w.find("CalloutPanel").Size.X.Offset
+				expect(desktopWidth):toBe(280)
+				w.stop()
+
+				local tenFoot = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+					local anchor = UI.Button "ConsoleGarage" {
+						label = "Garage",
+						Position = NativeEngine.types.UDim2.fromOffset(800, 40),
+					}
+					local tip = UI.Callout "ConsoleTip" {
+						anchor = anchor,
+						title = "Inspect Your Garage",
+						onRetire = function() end,
+					}
+					return Host.Frame { anchor, tip }
+				end, {
+					motionLevel = "none",
+					screen = NativeEngine.types.Vector2.new(1920, 1080),
+				})
+				tenFoot.engine.environment.poke(
+					tenFoot.gui,
+					"ViewportDisplaySize",
+					NativeEngine.types.Enum.DisplaySize.Large
+				)
+				tenFoot.engine.environment.poke(tenFoot.input, "MouseEnabled", false)
+				local consolePanel = tenFoot.find("CalloutPanel")
+				expect(consolePanel ~= nil):toBeTrueWith("Console CalloutPanel mounted")
+				expect(consolePanel.Size.X.Offset > 280):toBeTrueWith("Console CalloutPanel wider than 280px")
+				tenFoot.stop()
+			end,
+		})
 	end)
 end
