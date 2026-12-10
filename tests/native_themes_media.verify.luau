@@ -4499,6 +4499,32 @@ return function(verifyHarness: Verify.Harness)
 					end
 				end,
 			})
+			it("allows reactive userId and icon together on Avatar for mixed player and AI rows", {
+				id = "native_themes_media::native parity paint::allows reactive userId and icon together on Avatar for mixed player and AI rows",
+				run = function()
+					local engine, runtime = setup()
+					local UI = Facet.controls(runtime, { types = engine.types })
+					local userId = Compose.cell(nil)
+					local icon = Compose.cell("bolt")
+					local avatar = nil
+					local stop = runtime.mount(function()
+						avatar = UI.Avatar {
+							name = "Rival",
+							userId = userId,
+							icon = icon,
+						}
+						return avatar
+					end)
+					expect(avatar ~= nil):toBe(true)
+					if avatar then
+						expect(avatar:FindFirstChild("Face", true) ~= nil):toBe(true)
+						userId:set(42)
+						icon:set(nil)
+						expect(avatar:FindFirstChild("Face", true)):toBe(nil)
+					end
+					stop()
+				end,
+			})
 		end)
 	end)(verifyHarness)
 end
