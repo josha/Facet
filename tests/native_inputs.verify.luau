@@ -578,6 +578,86 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		for _, themed in { false, true } do
+			verifyHarness:case(`busy dots keep a filled button's children in place (themed = {themed})`, {
+				id = `native_inputs::Button::busy dots keep a filled button's children in place, themed = {themed}`,
+				run = function(t)
+					local roots: { VerifyRoblox.Instance } = {}
+					local busy = Compose.cell(false)
+					local theme = if themed
+						then fixtureTheme({
+							identity = { id = "busy-button" },
+							chrome = { control = { kind = "native", contentInsets = { right = 13 } } },
+						})
+						else nil
+					local w = require("./lib/content_world").new(function(UI, Host, engine, runtime)
+						local T = engine.types
+						local sheet = if theme
+							then Facet.themes.createStyleSheet(runtime, theme, { types = T })
+							else nil
+						return Host.Frame {
+							Size = T.UDim2.fromScale(1, 1),
+							UI.Button "Row" {
+								name = "Choose",
+								Size = T.UDim2.new(1, 0, 0, 48),
+								busy = busy,
+								Host.UIListLayout {
+									FillDirection = T.Enum.FillDirection.Horizontal,
+									HorizontalAlignment = T.Enum.HorizontalAlignment.Center,
+									SortOrder = T.Enum.SortOrder.LayoutOrder,
+								},
+								Host.Frame "First" { Size = T.UDim2.fromOffset(64, 20), LayoutOrder = 1 },
+								Host.Frame "Second" { Size = T.UDim2.fromOffset(32, 20), LayoutOrder = 2 },
+							},
+							UI.Button "Label" {
+								label = "Save",
+								Size = T.UDim2.new(1, 0, 0, 48),
+								busy = busy,
+								Host.UICorner {},
+							},
+							sheet,
+							if sheet then Host.StyleLink { StyleSheet = Compose.static(sheet) } else nil,
+						}
+					end, { theme = theme }, {
+						layout = {
+							roots = function()
+								return roots
+							end,
+							viewport = function()
+								return { X = 320, Y = 160 }
+							end,
+						},
+					})
+					t:defer(w.stop)
+					table.insert(roots, w.screen)
+					local layout = assert(w.layout)
+					layout.step()
+					local row, first, second = w.find("Row"), w.find("First"), w.find("Second")
+					local label = w.find("Label")
+					local labelPadding = label:FindFirstChildWhichIsA("UIPadding")
+					local firstPosition, secondPosition = first.AbsolutePosition, second.AbsolutePosition
+					local labelInset = if themed then 45 else 32
+					t:expect(row.AbsoluteSize.X):toBe(320)
+					t:expect(secondPosition.X - firstPosition.X):toBe(64)
+					for _, active in { true, false } do
+						busy:set(active)
+						layout.step()
+						t:expect(first.AbsolutePosition):toBe(firstPosition)
+						t:expect(second.AbsolutePosition):toBe(secondPosition)
+						t:expect(labelPadding.PaddingRight.Offset):toBe(if active then labelInset else 0)
+						local dots = w.find("Busy", row)
+						if active then
+							t:expect(w.find("Busy", label).AbsolutePosition.X):toBe(320 - labelInset + 5)
+							local rightEdge = row.AbsolutePosition.X + row.AbsoluteSize.X
+							t:expect(dots.AbsolutePosition.X + dots.AbsoluteSize.X):toBe(rightEdge - 5)
+						else
+							t:expect(dots):toBeNil()
+						end
+					end
+				end,
+			})
+		end
+
 		it("empty button captions never tighten custom content padding", {
 			id = "native_inputs::native input controls::empty button captions never tighten custom content padding",
 			run = function()

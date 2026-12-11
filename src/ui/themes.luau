@@ -602,7 +602,10 @@ local function rulesFor(
 		})
 	end
 	rule(".facet-menu-dense::UIPadding", { PaddingTop = types.UDim.new(0, 0), PaddingBottom = types.UDim.new(0, 0) })
-	rule(".facet-busy::UIPadding", { PaddingRight = types.UDim.new(0, 32 + (buttonInsets.right or 0)) })
+	rule(
+		".facet-busy.facet-busy-inset::UIPadding",
+		{ PaddingRight = types.UDim.new(0, 32 + (buttonInsets.right or 0)) }
+	)
 	rule(".facet-shape-circle::UIPadding", {
 		PaddingLeft = types.UDim.new(0, 0),
 		PaddingRight = types.UDim.new(0, 0),

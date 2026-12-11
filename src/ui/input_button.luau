@@ -634,6 +634,19 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			defaults.Interactable = enabledProperty
 		end
 		local p = ctx.props(spec, buttonKeys, defaults)
+		local reserveBusyInset = spec.busy ~= nil
+		if reserveBusyInset then
+			for index = 1, #p do
+				local child = p[index]
+				if
+					type(child) == "function"
+					or (typeof(child) == "Instance" and (child:IsA("GuiObject") or child:IsA("Folder")))
+				then
+					reserveBusyInset = false
+					break
+				end
+			end
+		end
 		local thumb = spec.target == "thumb" and ctx.config.userInputService ~= nil
 		local targetFloor: ((ComposeTypes.Use?) -> number)? = if thumb
 			then ctx.thumbFloor(if UI.environment ~= nil
@@ -806,18 +819,21 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		elseif spec.corners then
 			p[#p + 1] = Host.UICorner { CornerRadius = if dynamic(spec.corners) then cornerRadius else cornerRadius() }
 		end
+		local busyOverlay: ComposeTypes.Directive?
 		if spec.busy ~= nil then
-			p[#p + 1] = Host.UIPadding {
-				PaddingRight = function(use: ComposeTypes.Use): UDim
-					if read(spec.busy, use) ~= true then
-						return D.new(0, 0)
-					end
-					local package = read<<ThemeTypes.ReadOnlyThemePackage?>>(ctx.config.theme, use)
-					local skin = package and package.chrome and package.chrome.control
-					return D.new(0, 32 + (if skin and skin.contentInsets then skin.contentInsets.right or 0 else 0))
-				end,
-			}
-			p[#p + 1] = Compose.show(function(use: ComposeTypes.Use)
+			if reserveBusyInset then
+				p[#p + 1] = Host.UIPadding {
+					PaddingRight = function(use: ComposeTypes.Use): UDim
+						if read(spec.busy, use) ~= true then
+							return D.new(0, 0)
+						end
+						local package = read<<ThemeTypes.ReadOnlyThemePackage?>>(ctx.config.theme, use)
+						local skin = package and package.chrome and package.chrome.control
+						return D.new(0, 32 + (if skin and skin.contentInsets then skin.contentInsets.right or 0 else 0))
+					end,
+				}
+			end
+			local indicator = Compose.show(function(use: ComposeTypes.Use)
 				return read(spec.busy, use) == true
 			end, function()
 				local phase =
@@ -826,8 +842,8 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				local dots: Shared.FrameProps = {
 					Name = "Busy",
 					Size = D2.fromOffset(18, 18),
-					AnchorPoint = V2.new(0, 0.5),
-					Position = D2.new(1, 5, 0.5, 0),
+					AnchorPoint = V2.new(if reserveBusyInset then 0 else 1, 0.5),
+					Position = D2.new(1, if reserveBusyInset then 5 else -5, 0.5, 0),
 					BackgroundTransparency = 1,
 					ZIndex = 2,
 				}
@@ -849,8 +865,13 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				end
 				local busy = Host.Frame(dots)
 				ctx.playWhileShown(phase, busy)
-				return busy
+				return if reserveBusyInset then busy else decoration(Compose, runtime, ctx.types, node, busy)
 			end)
+			if reserveBusyInset then
+				p[#p + 1] = indicator
+			else
+				busyOverlay = indicator
+			end
 		end
 		local inputHint: GuiObject? = nil
 		local corner = spec.shape == "circle"
@@ -896,6 +917,13 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			end
 		end
 		node = ctx.styled(Host.TextButton(p), "button")
+		if reserveBusyInset then
+			node:AddTag("facet-busy-inset")
+		elseif busyOverlay then
+			runtime.mount(function()
+				return Host.Folder "BusyOverlay" { busyOverlay }
+			end, node)
+		end
 		if fillsGlyph then
 			node:AddTag("facet-button-glyph")
 		end
