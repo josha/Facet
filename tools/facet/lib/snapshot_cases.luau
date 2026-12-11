@@ -1,5 +1,6 @@
 --!strict
 local Verify = require("@verify/src/core")
+local Luau = require("@std/luau")
 
 local Files = require("./files")
 local Run = require("./run")
@@ -56,7 +57,8 @@ local function copiesAndChecks(test: Verify.Context, nested: boolean): ()
 		test:expect(code):toBe(0)
 		test:expect(string.find(message, "copied", 1, true) ~= nil):toBe(true)
 		test:expect(Files.read(Files.join(root, "vendor/core/nested/leaf.luau"))):toBe("return 1\n")
-		test:expect(Files.read(Files.join(root, "vendor/license.luau"))):toBe("--!strict\nreturn [=[\nMIT\n\n]=]\n")
+		test:expect(Files.read(Files.join(root, "vendor/LICENSE"))):toBe("MIT\n")
+		test:expect(Luau.loadModule(Files.join(root, "vendor/license.luau"), {})):toBe("MIT\n")
 		test:expect(Files.read(Files.join(root, config.docsDestination, "SKILL.md"))):toBe("Use the public API.\n")
 		test:expect(Files.read(Files.join(root, "vendor/README.md"))):toBe("Owned by the consumer.\n")
 		test:expect(Files.exists(Files.join(root, "vendor/stale.luau"))):toBe(false)

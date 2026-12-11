@@ -92,7 +92,7 @@ local function check(context: Rule.Context): { string }
 		allowed[path] = true
 	end
 	local paths = string.split(string.gsub(listed.stdout, "\r\n", "\n"), "\n")
-	for _, required in { "init.luau", "LICENSE" } do
+	for _, required in { "init.luau", "LICENSE", "vendor/compose/LICENSE", "vendor/compose/license.luau" } do
 		if not table.find(paths, required) then
 			table.insert(findings, "Lute package root is missing " .. required)
 		end
@@ -146,7 +146,7 @@ local function tree(composeRevision: string?): { [string]: string }
 		["src/init.luau"] = ('local COMPOSE_COMMIT = "%s"\n'):format(COMPOSE),
 		["skills/compose/SKILL.md"] = "Compose\n",
 		["src/vendor/compose/LICENSE"] = "MIT\n",
-		["src/vendor/compose/license.luau"] = "--!strict\nreturn [=[\nMIT\n\n]=]\n",
+		["src/vendor/compose/license.luau"] = ("--!strict\nreturn %q\n"):format("MIT\n"),
 		["src/vendor/compose/README.md"] = "Generated.\n",
 		[installed .. "LICENSE"] = "MIT\n",
 		[installed .. ".agents/skills/compose/SKILL.md"] = "Compose\n",

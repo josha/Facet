@@ -132,10 +132,10 @@ function Snapshot.collect(config: Config, source: Source): (Entries?, Entries?, 
 		end
 	end
 	local license = files.LICENSE
-	if license == nil then
-		return nil, nil, config.name .. ": the installed package has no LICENSE"
+	if license == nil or not license:find("%S") then
+		return nil, nil, config.name .. ": the installed package needs a nonempty LICENSE"
 	end
-	files["license.luau"] = "--!strict\nreturn [=[\n" .. license .. "\n]=]\n"
+	files["license.luau"] = ("--!strict\nreturn %q\n"):format(license)
 	local docs: Entries = {}
 	local docsRoot = source.docs
 	if docsRoot == nil then
