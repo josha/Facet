@@ -14,6 +14,9 @@ A Button keeps the height of its `controlSize` when its `Size` has no height
 and its `AutomaticSize` grows on the Y axis. For example,
 `Size = UDim2.new(1, 0, 0, 0)` gives a full-width button of the control height.
 
+When a Button contains custom child content, its busy dots appear at the
+trailing edge. The children keep their positions when `busy` changes.
+
 `AutoButtonColor` defaults to `false`. The theme owns hover and press paint.
 Set it to `true` to use Roblox automatic button coloring.
 

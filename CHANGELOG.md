@@ -1,3 +1,7 @@
+# 0.13.3
+
+- Keep custom Button children in place when the busy dots appear or disappear.
+
 # 0.13.2
 
 - Keep end-aligned content in a hugging ZStack at a stable position across frames.
