@@ -415,11 +415,12 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, buildList: ListTy
 		body = buildList(bodySpec, tree, true, function(use: ComposeTypes.Use, viewport): number?
 			local rows = read<<{ V }>>(ordered, use)
 			local order = use(sort)
-			if order == previousSort then
+			local indexOfKey = queries.indexOfKey
+			if order == previousSort or indexOfKey == nil then
 				return nil
 			end
 			for index, item in rows do
-				if assert(queries.indexOfKey)(keyOf(item, index)) ~= index then
+				if indexOfKey(keyOf(item, index)) ~= index then
 					return nil
 				end
 			end
