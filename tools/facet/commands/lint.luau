@@ -155,7 +155,12 @@ local function run(invocation: Cli.Invocation): number
 		return 2
 	end
 	if Cli.switch(invocation, "repository") then
-		lintRepository()
+		lintRepository(function(argv)
+			if argv[1] == "lute" and argv[2] == "lint" then
+				table.insert(argv, 3, "--sequential")
+			end
+			return Run.capture(argv)
+		end)
 		return 0
 	end
 	if Cli.switch(invocation, "rules") then
