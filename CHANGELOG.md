@@ -1,3 +1,7 @@
+# 0.13.2
+
+- Keep end-aligned content in a hugging ZStack at a stable position across frames.
+
 # 0.13.1
 
 - Ship the exact Compose license as both a text file and a ModuleScript in the vendored source.

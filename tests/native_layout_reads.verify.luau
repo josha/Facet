@@ -22,8 +22,8 @@ return function(harness: Verify.Harness)
 	local test = Bdd.create(harness)
 	local describe, it, expect = test.describe, test.it, test.expect
 
-	local function live(): World
-		local engine = engines.new({ guardLayoutReads = true })
+	local function live(layout: VerifyRoblox.UiLayoutOptions?): World
+		local engine, bridge = engines.new({ guardLayoutReads = layout == nil, layout = layout })
 		local globals = (table.clone(engine.types) :: unknown) :: { [string]: unknown }
 		local services: { [string]: unknown } = {}
 		local function service(name: string): unknown
@@ -84,6 +84,10 @@ return function(harness: Verify.Harness)
 			end,
 			step = function(count: number)
 				for _ = 1, count do
+					local geometry = bridge.layout
+					if geometry then
+						geometry.step()
+					end
 					engine.heartbeat:Fire(1 / 60)
 				end
 			end,
@@ -92,6 +96,7 @@ return function(harness: Verify.Harness)
 					stop()
 				end
 				runtime:dispose()
+				bridge.close()
 			end,
 		}
 	end
@@ -129,6 +134,85 @@ return function(harness: Verify.Harness)
 			end
 		end
 		world.step(8)
+	end
+
+	for _, flash in { false, true } do
+		harness:case(`end-aligned hug content in a fixed slot stays still (Flash = {flash})`, {
+			id = `native_layout_reads::ZStack::end-aligned hug in a fixed slot, Flash = {flash}`,
+			run = function(t)
+				local roots: { VerifyRoblox.Instance } = {}
+				local world = live({
+					roots = function()
+						return roots
+					end,
+					viewport = function()
+						return { X = 400, Y = 100 }
+					end,
+				})
+				t:defer(world.stop)
+				local UI, Host = world.UI, world.Host
+				local visible = world.Compose.cell(true)
+				local size = world.engine.types.UDim2.fromOffset
+				local dotSize = world.Compose.cell(size(25, 12))
+				local zoom = world.Compose.cell(1)
+				local screen = world.mount(function()
+					local mark = UI.ZStack "Mark" {
+						width = "hug",
+						height = "hug",
+						alignH = "end",
+						Visible = visible,
+						UI.Badge "Badge" { label = "A", Size = size(42, 20) },
+						Host.Frame "Dot" {
+							Size = dotSize,
+							Host.UIScale { Scale = 0.5 },
+						},
+						Host.UIScale { Scale = zoom },
+					}
+					return Host.ScreenGui {
+						UI.HStack {
+							width = "fill",
+							height = 48,
+							distribute = "end",
+							UI.ZStack "Slot" {
+								width = 160,
+								height = 48,
+								alignH = "end",
+								mark,
+								if flash then UI.Flash { target = mark, progress = 0 } else nil,
+							},
+						},
+					}
+				end)
+				table.insert(roots, VerifyRoblox.assertInstance(screen))
+				local mark = assert(screen:FindFirstChild("Mark", true))
+				local badge = assert(mark:FindFirstChild("Badge"))
+				local dot = assert(mark:FindFirstChild("Dot"))
+				assert(mark:IsA("Frame") and badge:IsA("TextLabel") and dot:IsA("Frame"))
+				for _, scale in { 1, 3 } do
+					zoom:set(scale)
+					for _, width in { 25, 97 } do
+						dotSize:set(size(width, 12))
+						world.step(1)
+						local markX, badgeX, dotX =
+							mark.AbsolutePosition.X, badge.AbsolutePosition.X, dot.AbsolutePosition.X
+						t:expect(markX + mark.AbsoluteSize.X):toBe(400)
+						t:expect(badge.AbsoluteSize.X):toBe(42 * scale)
+						t:expect(dot.AbsoluteSize.X):toBe(width * scale / 2)
+						t:expect(math.abs(badgeX + badge.AbsoluteSize.X - 400) <= scale / 2):toBe(true)
+						t:expect(math.abs(dotX + dot.AbsoluteSize.X - 400) <= scale / 2):toBe(true)
+						for _, shown in { true, false, true } do
+							visible:set(shown)
+							for _ = 1, 6 do
+								world.step(1)
+								t:expect(mark.AbsolutePosition.X):toBe(markX)
+								t:expect(badge.AbsolutePosition.X):toBe(badgeX)
+								t:expect(dot.AbsolutePosition.X):toBe(dotX)
+							end
+						end
+					end
+				end
+			end,
+		})
 	end
 
 	describe("layout change signals", function()
