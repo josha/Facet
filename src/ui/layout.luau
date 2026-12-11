@@ -822,8 +822,28 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		end
 		local placed: { [GuiObject]: ComposeTypes.ReadOnlyValue<Vector2> } = setmetatable({}, { __mode = "k" })
 		local members = Compose.cell(0)
-		local function hugs(value: Layout.Extent?): boolean
-			return value == nil or value == "hug"
+		local function hugsContent(
+			value: Layout.Extent?,
+			room: number,
+			largest: number,
+			extents: { [GuiObject]: Vector2 },
+			horizontal: boolean,
+			scale: number
+		): boolean
+			if value ~= nil and value ~= "hug" then
+				return false
+			end
+			if room <= largest + 1 then
+				return true
+			end
+			for node, extent in extents do
+				local position = if horizontal then node.Position.X else node.Position.Y
+				local length = if horizontal then extent.X else extent.Y
+				if node.Visible and position.Scale == 0 and room <= position.Offset * scale + length + 1 then
+					return true
+				end
+			end
+			return false
 		end
 		local native: Engine.FrameNativeProps = {
 			BorderSizePixel = 0,
@@ -900,8 +920,8 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 				local wide, tall, scale = false, false, unitScale()
 				local box: Vector2? = if outer then contentBox(use, scale) else nil
 				if box then
-					wide = hugs(read<<Types.Extent?>>(spec.width, use)) and box.X <= widest + 1
-					tall = hugs(read<<Types.Extent?>>(spec.height, use)) and box.Y <= tallest + 1
+					wide = hugsContent(read<<Types.Extent?>>(spec.width, use), box.X, widest, extents, true, scale)
+					tall = hugsContent(read<<Types.Extent?>>(spec.height, use), box.Y, tallest, extents, false, scale)
 				end
 				for _, node in nodes do
 					local label = textFit.eligible(ctx, node)
