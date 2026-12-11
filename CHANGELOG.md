@@ -1,3 +1,7 @@
+# 0.13.1
+
+- Ship the exact Compose license as both a text file and a ModuleScript in the vendored source.
+
 # 0.13.0
 
 - Pass an app directly to `Facet.host(app)` or a `GuiObject` directly to
