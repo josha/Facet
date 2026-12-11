@@ -1,5 +1,6 @@
 --!strict
 --!native
+local PropClass = require "../reactive/prop-class"
 local Weak = require "../weak"
 
 local Diagnostics = require "../diagnostics"
@@ -309,11 +310,8 @@ local function bindFunction(
 	local written: unknown = UNWRITTEN
 	local watcher = Owner.effectHeld(owner, function(use: Types.Use)
 		local current = source(use)
-		if written ~= UNWRITTEN and current == written and liveRead ~= nil then
-			local read, live = pcall(liveRead, node, name)
-			if read and live == current then
-				return
-			end
+		if PropClass.unchanged(written, current, UNWRITTEN, liveRead, node, name) then
+			return
 		end
 		written = current
 		write(node, name, current)
@@ -325,7 +323,16 @@ local function bindFunction(
 	appendFast(node, watcher)
 end
 
-local function apply(host: Host.Host, node: Node, source: unknown, owner: Owner.Owner, created: boolean?)
+export type Targets = typeof(require("./bindings").newTargets())
+
+local function apply(
+	host: Host.Host,
+	targets: Targets,
+	node: Node,
+	source: unknown,
+	owner: Owner.Owner,
+	created: boolean?
+)
 	assert(type(source) == "table")
 	local props = Dynamic.props(source)
 	local fresh = created == true and not statsOn.enabled and not owner.disposed
@@ -372,12 +379,12 @@ local function apply(host: Host.Host, node: Node, source: unknown, owner: Owner.
 				elseif type(value) == "function" or cellModule.isValue(value) then
 					local loaded = bindingsModule or require "./bindings"
 					bindingsModule = loaded
-					loaded.bind(loaded.propertyTarget(host), node, owner, markerName, value)
+					loaded.bind(host, loaded.propertyTarget(host, targets), node, owner, markerName, value)
 				else
 					refuseNodeValue(host, node, markerName, value)
 					local loaded = bindingsModule or require "./bindings"
 					bindingsModule = loaded
-					loaded.writeOnce(loaded.propertyTarget(host), node, owner, markerName, value)
+					loaded.writeOnce(loaded.propertyTarget(host, targets), node, owner, markerName, value)
 				end
 				continue
 			end
@@ -397,7 +404,7 @@ local function apply(host: Host.Host, node: Node, source: unknown, owner: Owner.
 			applying.key = ATTRIBUTES
 			local loaded = bindingsModule or require "./bindings"
 			bindingsModule = loaded
-			loaded.applyAttributes(host, node, owner, value)
+			loaded.applyAttributes(host, targets, node, owner, value)
 			continue
 		end
 
@@ -411,7 +418,7 @@ local function apply(host: Host.Host, node: Node, source: unknown, owner: Owner.
 				else
 					local loaded = bindingsModule or require "./bindings"
 					bindingsModule = loaded
-					loaded.writeOnce(loaded.propertyTarget(host), node, owner, name, literal)
+					loaded.writeOnce(loaded.propertyTarget(host, targets), node, owner, name, literal)
 				end
 				continue
 			end
@@ -425,7 +432,7 @@ local function apply(host: Host.Host, node: Node, source: unknown, owner: Owner.
 				else
 					local loaded = bindingsModule or require "./bindings"
 					bindingsModule = loaded
-					loaded.bind(loaded.propertyTarget(host), node, owner, name, value)
+					loaded.bind(host, loaded.propertyTarget(host, targets), node, owner, name, value)
 				end
 				continue
 			end
@@ -438,7 +445,7 @@ local function apply(host: Host.Host, node: Node, source: unknown, owner: Owner.
 			else
 				local loaded = bindingsModule or require "./bindings"
 				bindingsModule = loaded
-				loaded.bind(loaded.propertyTarget(host), node, owner, name, value)
+				loaded.bind(host, loaded.propertyTarget(host, targets), node, owner, name, value)
 			end
 			continue
 		elseif type(value) == "userdata" then
@@ -450,7 +457,7 @@ local function apply(host: Host.Host, node: Node, source: unknown, owner: Owner.
 		else
 			local loaded = bindingsModule or require "./bindings"
 			bindingsModule = loaded
-			loaded.writeOnce(loaded.propertyTarget(host), node, owner, name, value)
+			loaded.writeOnce(loaded.propertyTarget(host, targets), node, owner, name, value)
 		end
 	end
 end

@@ -559,11 +559,16 @@ return function(verifyHarness: Verify.Harness)
 				local node = (mounted :: unknown) :: Frame
 				local body = assert(node:FindFirstChild("Body")) :: ScrollingFrame
 				local geometry = (body :: unknown) :: { AbsoluteWindowSize: Vector2 }
+				selection:set({ [20] = true })
+				sort:set({ column = "id", direction = "ascending" })
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(geometry),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(200, 95)
 				)
+				local last = assert(controls.placementOf)(20)
+				expect(body.CanvasPosition.Y):toBe(last.offset + last.size - 95)
+				selection:set({})
 				local function expectTop(key: number)
 					for _, height in { 96, 95 } do
 						engine.environment.poke(

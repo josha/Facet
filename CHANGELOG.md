@@ -1,3 +1,16 @@
+# 0.13.0
+
+- Pass an app directly to `Facet.host(app)` or a `GuiObject` directly to
+  `UI.Popover.source`. Existing runtime and source forms still work.
+- Drive `UI.Sheet.isPresented` with a read-only formula or getter and
+  handle dismissal in `onPresentedChange`. Writable cells still work.
+- Callouts scale their width on ten-foot displays. When a Region switches
+  to its compact form, a callout anchored in Form1 can follow Form2.
+- The use-facet quick reference corrects the host example and clarifies
+  control options, card badges and compact Region behavior.
+- The package bundles Compose `v0.3.2` and uses Verify `v0.11.0` for tests.
+  Contributors can reproduce both dependencies from release tags.
+
 # 0.12.1
 
 The first tagged Facet release pins Compose `v0.3.0`. Compose errors include

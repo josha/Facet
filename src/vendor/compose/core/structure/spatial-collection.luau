@@ -307,6 +307,10 @@ local function spatialCollection<V, K>(options: Options<V, K>): Children.Directi
 			local admitted, pending = admission.admitted, admission.pending
 			if admission.order ~= nil then
 				local order = admission.order
+				for index = #order, admitted + 1, -1 do
+					order[index] = nil
+				end
+				table.sort(order)
 				local chosenIndices: { number } = createChosenIndices(admitted)
 				local chosenTiers: { number } = createChosenIndices(admitted)
 				local chosenDistance: { number } = createChosenIndices(admitted)

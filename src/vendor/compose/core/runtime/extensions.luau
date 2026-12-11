@@ -15,7 +15,13 @@ type Node = Host.Node
 type Dispose = Types.Dispose
 type Fragment = () -> { read [number]: Host.Child? }
 
-local function decorate(supplied: Host.Host, requireOwner: (string) -> Owner.Owner, node: Node, props: unknown): Node
+local function decorate(
+	supplied: Host.Host,
+	targets: Props.Targets,
+	requireOwner: (string) -> Owner.Owner,
+	node: Node,
+	props: unknown
+): Node
 	if type(node) ~= "table" and type(node) ~= "userdata" then
 		return Diagnostics.raise("mount/not-a-node", "decorate expects an existing host node", {
 			actual = Diagnostics.describe(node),
@@ -36,7 +42,7 @@ local function decorate(supplied: Host.Host, requireOwner: (string) -> Owner.Own
 	applying.key = nil
 	local ok, err: unknown = pcall(function()
 		Active.withOwner(owner, function()
-			Props.apply(supplied, node, props, owner)
+			Props.apply(supplied, targets, node, props, owner)
 
 			if #props > 0 then
 				return Diagnostics.raise("props/decorate-has-children", "decorate cannot add children", {

@@ -155,7 +155,6 @@ type Target = {
 	registry: Registry,
 	write: (Node, string, unknown) -> (),
 	clear: Clear,
-	host: Host.Host,
 	prefix: string,
 	deduplicate: boolean,
 	attributeWrite: ((Node, string, unknown) -> (boolean, string?))?,
@@ -180,7 +179,14 @@ local function writeOnce(target: Target, node: Node, owner: Owner.Owner, key: st
 	binding.dispose = Owner.own(owner, cleanup)
 end
 
-local function bind(target: Target, node: Node, owner: Owner.Owner, key: string, source: Host.PropValue)
+local function bind(
+	host: Host.Host,
+	target: Target,
+	node: Node,
+	owner: Owner.Owner,
+	key: string,
+	source: Host.PropValue
+)
 	local readable = if type(source) == "table" then cellModule.asValue(source) else nil
 	local registry, write, clear = target.registry, target.write, target.clear
 	local deduplicate = target.deduplicate
@@ -213,7 +219,7 @@ local function bind(target: Target, node: Node, owner: Owner.Owner, key: string,
 	end
 	local cleanup = singleCleanup(registry, node, bindings, key, binding, clear)
 	if statsOn.enabled then
-		statsOn.recorder.naming(("%s.%s%s"):format(Host.describeNode(target.host, node), target.prefix, key))
+		statsOn.recorder.naming(("%s.%s%s"):format(Host.describeNode(host, node), target.prefix, key))
 	end
 	local dispose: () -> ()
 	local mapping = mapped[source]
@@ -392,13 +398,11 @@ local function writeAttribute(host: Host.Host, node: Node, write: SetAttribute, 
 	})
 end
 
-local attributeTargets: { [Host.Host]: Target } = {}
+export type Targets = { attribute: Target?, property: Target? }
 
-Weak.entries(attributeTargets)
-
-local function attributeTarget(host: Host.Host, node: Node): Target
+local function attributeTarget(host: Host.Host, targets: Targets, node: Node): Target
 	local method = attributeWriter(host, node)
-	local cached = attributeTargets[host]
+	local cached = targets.attribute
 	if cached ~= nil and cached.attributeWrite == method then
 		return cached
 	end
@@ -411,12 +415,11 @@ local function attributeTarget(host: Host.Host, node: Node): Target
 		clear = function(target: Node, name: string)
 			method(target, name, nil)
 		end,
-		host = host,
 		prefix = "Attributes.",
 		deduplicate = true,
 		attributeWrite = method,
 	}
-	attributeTargets[host] = target
+	targets.attribute = target
 	return target
 end
 
@@ -437,7 +440,7 @@ local function refuseNodeAttribute(host: Host.Host, node: Node, name: string, va
 	})
 end
 
-local function applyAttributes(host: Host.Host, node: Node, owner: Owner.Owner, source: unknown)
+local function applyAttributes(host: Host.Host, targets: Targets, node: Node, owner: Owner.Owner, source: unknown)
 	if type(source) ~= "table" then
 		return Diagnostics.raise(
 			"props/attributes-not-a-table",
@@ -472,7 +475,7 @@ local function applyAttributes(host: Host.Host, node: Node, owner: Owner.Owner, 
 
 	table.sort(names)
 
-	local target = attributeTarget(host, node)
+	local target = attributeTarget(host, targets, node)
 	for _, name in names do
 		applying.key = ("%s.%s"):format(ATTRIBUTES, name)
 		local value = table_[name]
@@ -484,7 +487,7 @@ local function applyAttributes(host: Host.Host, node: Node, owner: Owner.Owner, 
 		end
 
 		if cellModule.isValue(value) or type(value) == "function" then
-			bind(target, node, owner, name, value)
+			bind(host, target, node, owner, name, value)
 			continue
 		end
 
@@ -493,13 +496,9 @@ local function applyAttributes(host: Host.Host, node: Node, owner: Owner.Owner, 
 	end
 end
 
-local propertyTargets: { [Host.Host]: Target } = {}
-
-Weak.entries(propertyTargets)
-
-local function propertyTarget(host: Host.Host): Target
+local function propertyTarget(host: Host.Host, targets: Targets): Target
 	local render = host.render
-	local cached = propertyTargets[host]
+	local cached = targets.property
 	if cached ~= nil and cached.write == render.setProperty and cached.clear == render.clearProperty then
 		return cached
 	end
@@ -507,15 +506,17 @@ local function propertyTarget(host: Host.Host): Target
 		registry = propertyBindings,
 		write = render.setProperty,
 		clear = render.clearProperty,
-		host = host,
 		prefix = "",
 		deduplicate = false,
 	}
-	propertyTargets[host] = target
+	targets.property = target
 	return target
 end
 
 return {
+	newTargets = function(): Targets
+		return {}
+	end,
 	bind = bind,
 	writeOnce = writeOnce,
 	bindGroup = bindGroup,
