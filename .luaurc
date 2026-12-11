@@ -1,7 +1,7 @@
 {
   "aliases": {
     "repo": ".",
-    "verify": "./.lpm/verify@9580268aca00c4369a494846d15a91e5be97740f",
+    "verify": "./.lpm/verify@v0.11.0",
     "lute": "~/.lute/typedefs/1.0.1/lute",
     "std": "~/.lute/typedefs/1.0.1/std"
   },

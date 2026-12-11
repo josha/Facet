@@ -3,6 +3,7 @@
 
 local Diagnostics = require "../diagnostics"
 local Nodes = require "./node"
+local PropClass = require "./prop-class"
 local Weak = require "../weak"
 local Dynamic = require "../dynamic"
 local Evaluation = require "./evaluation"
@@ -1072,238 +1073,51 @@ function CELL_LISTENER.run(leader: Node)
 	runListeners(leader, producer)
 end
 
-type WriteFn = (subject: {}, key: string, value: unknown) -> ()
-type ReadFn = (subject: {}, key: string) -> unknown
-type ClassPair = { cell: {}, formula: {} }
+type WriteFn = PropClass.Write
+type ReadFn = PropClass.Read
 
-local propClasses: { [Types.Reactor]: { [WriteFn]: ClassPair } } = {}
-Weak.keys(propClasses)
-
-local function makePropClasses(reactor: Types.Reactor, write: WriteFn): ClassPair
-	local function listener(value: unknown, edge: Node?)
-		if edge == nil then
-			return
-		end
-		local subject, key = edge.subject, edge.fastKey
-		if subject ~= nil and key ~= nil then
-			write(subject, key, value)
-		end
-	end
-
-	local cellClass = {}
-	cellClass.__index = cellClass
-	cellClass.listenerGroup = true
-	cellClass.reactor = reactor
-	cellClass.listener = listener
-	cellClass.write = write
-	Nodes.adopt(cellClass)
-
-	function cellClass.run(leader: Node)
-		local producer = leader[1]
-		if producer == nil then
-			return
-		end
-		local leaderVer = leader.version
-		if leaderVer ~= nil and leaderVer < 0 then
-			resumeSet(producer)
-			leaderVer = leader.version
-		end
-		if producer.first == leader and leader[4] == nil and not statsOn.enabled then
-			local version = producer.version
-			if leaderVer ~= version then
-				leader.version = version
-				local subject, key = leader.subject, leader.fastKey
-				if subject ~= nil and key ~= nil then
-					write(subject, key, producer.value)
-				end
-			end
-			return
-		end
-		runListeners(leader, producer)
-	end
-
-	local formulaClass = {}
-	formulaClass.__index = formulaClass
-	formulaClass.listenerGroup = true
-	formulaClass.reactor = reactor
-	formulaClass.listener = listener
-	formulaClass.write = write
-	Nodes.adopt(formulaClass)
-
-	function formulaClass.run(leader: Node)
-		local producer = leader[1]
-		if producer == nil or producer.released then
-			return
-		end
-		local leaderVer = leader.version
-		if leaderVer ~= nil and leaderVer < 0 then
-			resumeSet(producer)
-			leaderVer = leader.version
-		end
-		local prodVer = producer.version
-		if (prodVer ~= nil and prodVer < 0) or (dirtyRouters > 0 and producer.refresh ~= nil) then
-			local update = producer.refresh
-			if update then
-				update(producer)
-			end
-		end
-		if producer.first == leader and leader[4] == nil and not statsOn.enabled then
-			local version = producer.version
-			if leaderVer ~= version then
-				leader.version = version
-				local subject, key = leader.subject, leader.fastKey
-				if subject ~= nil and key ~= nil then
-					write(subject, key, producer.value)
-				end
-			end
-			return
-		end
-		runListeners(leader, producer)
-	end
-
-	return { cell = cellClass, formula = formulaClass }
-end
-
-local function propClassFor(reactor: Types.Reactor, write: WriteFn, isFormula: boolean): {}
-	local byWrite = propClasses[reactor]
-	if byWrite == nil then
-		local fresh: { [WriteFn]: ClassPair } = {}
-		Weak.keys(fresh)
-		byWrite = fresh
-		propClasses[reactor] = fresh
-	end
-	local pair = byWrite[write]
-	if pair == nil then
-		pair = makePropClasses(reactor, write)
-		byWrite[write] = pair
-	end
-	return if isFormula then pair.formula else pair.cell
-end
-
-type MappedCache = { [WriteFn]: { pair: ClassPair, liveRead: ReadFn?, unwritten: unknown } }
-local mappedClasses: { [Types.Reactor]: MappedCache } = {}
-Weak.keys(mappedClasses)
-
-local function makeMappedClasses(
-	reactor: Types.Reactor,
-	write: WriteFn,
-	liveRead: ReadFn?,
-	unwritten: unknown
-): ClassPair
-	local function applyMapped(raw: unknown, edge: Node)
-		local node, name, transform = edge.subject, edge.fastKey, edge.transform
-		if node == nil or name == nil or transform == nil then
-			return
-		end
-		local current = transform(raw)
-		local written = edge.written
-		if written ~= unwritten and current == written and liveRead ~= nil then
-			local read, live = pcall(liveRead, node, name)
-			if read and live == current then
+local function propFactory(run: (Node) -> (), mapped: boolean)
+	return PropClass.cached(function(reactor, write, liveRead, unwritten)
+		local function listener(value: unknown, edge: Node?)
+			if edge == nil then
 				return
 			end
-		end
-		edge.written = current
-		write(node, name, current)
-	end
-
-	local function listener(raw: unknown, edge: Node?)
-		if edge ~= nil then
-			applyMapped(raw, edge)
-		end
-	end
-
-	local cellClass = {}
-	cellClass.__index = cellClass
-	cellClass.listenerGroup = true
-	cellClass.reactor = reactor
-	cellClass.listener = listener
-	Nodes.adopt(cellClass)
-
-	function cellClass.run(leader: Node)
-		local producer = leader[1]
-		if producer == nil then
-			return
-		end
-		local leaderVer = leader.version
-		if leaderVer ~= nil and leaderVer < 0 then
-			resumeSet(producer)
-			leaderVer = leader.version
-		end
-		if producer.first == leader and leader[4] == nil and not statsOn.enabled then
-			local version = producer.version
-			if leaderVer ~= version then
-				leader.version = version
-				applyMapped(producer.value, leader)
+			local subject, key = edge.subject, edge.fastKey
+			if subject == nil or key == nil then
+				return
 			end
-			return
-		end
-		runListeners(leader, producer)
-	end
-
-	local formulaClass = {}
-	formulaClass.__index = formulaClass
-	formulaClass.listenerGroup = true
-	formulaClass.reactor = reactor
-	formulaClass.listener = listener
-	Nodes.adopt(formulaClass)
-
-	function formulaClass.run(leader: Node)
-		local producer = leader[1]
-		if producer == nil or producer.released then
-			return
-		end
-		local leaderVer = leader.version
-		if leaderVer ~= nil and leaderVer < 0 then
-			resumeSet(producer)
-			leaderVer = leader.version
-		end
-		local prodVer = producer.version
-		if (prodVer ~= nil and prodVer < 0) or (dirtyRouters > 0 and producer.refresh ~= nil) then
-			local update = producer.refresh
-			if update then
-				update(producer)
+			if mapped then
+				local transform = edge.transform
+				if transform == nil then
+					return
+				end
+				value = transform(value)
+				if PropClass.unchanged(edge.written, value, unwritten, liveRead, subject, key) then
+					return
+				end
+				edge.written = value
 			end
+			write(subject, key, value)
 		end
-		if producer.first == leader and leader[4] == nil and not statsOn.enabled then
-			local version = producer.version
-			if leaderVer ~= version then
-				leader.version = version
-				applyMapped(producer.value, leader)
-			end
-			return
-		end
-		runListeners(leader, producer)
-	end
-
-	return { cell = cellClass, formula = formulaClass }
-end
-
-local function mappedClassFor(
-	reactor: Types.Reactor,
-	write: WriteFn,
-	liveRead: ReadFn?,
-	unwritten: unknown,
-	isFormula: boolean
-): {}
-	local byWrite = mappedClasses[reactor]
-	if byWrite == nil then
-		local fresh: MappedCache = {}
-		Weak.keys(fresh)
-		byWrite = fresh
-		mappedClasses[reactor] = fresh
-	end
-	local entry = byWrite[write]
-	if entry == nil or entry.liveRead ~= liveRead or entry.unwritten ~= unwritten then
-		entry = {
-			pair = makeMappedClasses(reactor, write, liveRead, unwritten),
+		local class = {
+			reactor = reactor,
+			listenerGroup = true,
+			listener = listener,
+			run = run,
+			write = if mapped then nil else write,
 			liveRead = liveRead,
 			unwritten = unwritten,
 		}
-		byWrite[write] = entry
-	end
-	return if isFormula then entry.pair.formula else entry.pair.cell
+		class.__index = class
+		Nodes.adopt(class)
+		return class
+	end)
 end
+
+local cellProp = propFactory(CELL_LISTENER.run, false)
+local formulaProp = propFactory(LISTENER.run, false)
+local cellMapped = propFactory(CELL_LISTENER.run, true)
+local formulaMapped = propFactory(LISTENER.run, true)
 
 local function makeListener(reactor: Types.Reactor, producer: Node): Node
 	local update = producer.refresh
@@ -1341,7 +1155,7 @@ local function listenProp(reactor: Types.Reactor, producer: Node, write: WriteFn
 	end
 	local isFormula = update ~= nil and producer.refresh ~= nil
 	local edge: Node = { producer, version = producer.version, subject = subject, fastKey = key }
-	Nodes.classify(edge, propClassFor(reactor, write, isFormula))
+	Nodes.classify(edge, (if isFormula then formulaProp else cellProp)(reactor, write, nil, nil))
 	if statsOn.enabled then
 		statsOn.recorder.born(edge)
 		stats.bump "watchRuns"
@@ -1375,7 +1189,7 @@ local function listenMapped(
 		transform = transform,
 		written = unwritten,
 	}
-	Nodes.classify(edge, mappedClassFor(reactor, write, liveRead, unwritten, isFormula))
+	Nodes.classify(edge, (if isFormula then formulaMapped else cellMapped)(reactor, write, liveRead, unwritten))
 	startListener(edge)
 	return edge
 end

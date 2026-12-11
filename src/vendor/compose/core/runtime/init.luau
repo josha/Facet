@@ -129,6 +129,7 @@ local function createRuntime(host: Host.Host): Runtime
 	local rootOwner = Owner.createOwner(reactor)
 	local runtimeDisposed = false
 	Host.validate(host)
+	local targets: Props.Targets = {}
 	local supplied = host
 	local frameSource: Host.Frames? = nil
 	local shared: Host.Frames? = nil
@@ -216,7 +217,7 @@ local function createRuntime(host: Host.Host): Runtime
 				end
 			end
 			if next(props) ~= nil then
-				Props.apply(supplied, node, props, owner, true)
+				Props.apply(supplied, targets, node, props, owner, true)
 			end
 
 			local childCount = #entries
@@ -540,7 +541,7 @@ local function createRuntime(host: Host.Host): Runtime
 	local function decorate(node: Node, props: unknown): Node
 		local loaded = extensionsModule or require "@self/extensions"
 		extensionsModule = loaded
-		return loaded.decorate(supplied, requireOwner, node, props)
+		return loaded.decorate(supplied, targets, requireOwner, node, props)
 	end
 
 	local function connect<Args...>(node: Node, event: string, handler: (Args...) -> ()): () -> ()

@@ -1,7 +1,7 @@
 --!strict
 --!native
 
-local Weak = require "../weak"
+local PropClass = require "./prop-class"
 local Evaluation = require "./evaluation"
 local stats = Evaluation.stats
 local Dynamic = require "../dynamic"
@@ -280,25 +280,10 @@ local function watchTerminal(reactor: Reactor, body: Body): Dispose
 	return start(reactor, body, TERMINAL, nil)
 end
 
-type WriteFn = (subject: {}, key: string, value: unknown) -> ()
-type ReadFn = (subject: {}, key: string) -> unknown
-type PropEffectEntry = { class: {}, liveRead: ReadFn?, unwritten: unknown }
+type WriteFn = PropClass.Write
+type ReadFn = PropClass.Read
 
-local propEffectClasses: { [Reactor]: { [WriteFn]: PropEffectEntry } } = {}
-Weak.keys(propEffectClasses)
-
-local function propEffectClassFor(reactor: Reactor, write: WriteFn, liveRead: ReadFn?, unwritten: unknown): {}
-	local byWrite = propEffectClasses[reactor]
-	if byWrite == nil then
-		local fresh: { [WriteFn]: PropEffectEntry } = {}
-		Weak.keys(fresh)
-		propEffectClasses[reactor] = fresh
-		byWrite = fresh
-	end
-	local cached = byWrite[write]
-	if cached ~= nil and cached.liveRead == liveRead and cached.unwritten == unwritten then
-		return cached.class
-	end
+local propEffectClassFor = PropClass.cached(function(reactor, write, liveRead, unwritten)
 	local class = {}
 	class.__index = class
 	Nodes.adopt(class)
@@ -321,19 +306,16 @@ local function propEffectClassFor(reactor: Reactor, write: WriteFn, liveRead: Re
 			return
 		end
 		local current = body(use)
-		local written = node.written
-		if written ~= unwritten and current == written and liveRead ~= nil then
-			local read, live = pcall(liveRead, subject, key)
-			if read and live == current then
-				return
-			end
+		if PropClass.unchanged(node.written, current, unwritten, liveRead, subject, key) then
+			return
 		end
 		node.written = current
 		write(subject, key, current)
 	end
-	byWrite[write] = { class = class, liveRead = liveRead, unwritten = unwritten }
+	class.liveRead = liveRead
+	class.unwritten = unwritten
 	return class
-end
+end)
 
 local function propEffectNode(
 	reactor: Reactor,
