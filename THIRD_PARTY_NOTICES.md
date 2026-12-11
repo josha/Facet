@@ -17,8 +17,10 @@ copy.
 `lute pkg install --vendor` installs, written by `lute run tools/facet sync compose`
 and checked byte for byte by `lute run tools/facet sync compose --check`. There
 are no local patches. `skills/compose` holds the upstream agent skill and API
-reference from the same commit. The complete MIT notice is preserved below and as
-a ModuleScript inside the Roblox model. Compose provides reactive state,
+reference from the same commit. The snapshot keeps the upstream notice in
+[`src/vendor/compose/LICENSE`](src/vendor/compose/LICENSE) and embeds the same text
+in [`license.luau`](src/vendor/compose/license.luau) for Roblox model builds.
+Compose provides reactive state,
 ownership, scheduling, collections and animation. Facet provides the UI domain on
 top. The checked-in snapshot supports offline builds.
 
