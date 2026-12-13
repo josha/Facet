@@ -48,7 +48,7 @@ export type Kit = {
 	rigid: (GuiObject, number) -> number,
 	natural: (GuiObject, number, (TextLabel | TextButton | TextBox) -> number) -> number,
 	hold: (GuiObject) -> (number, boolean) -> boolean,
-	lifter: (GuiObject, "x" | "y") -> (number) -> boolean,
+	lifter: (GuiObject, "x" | "y", "self"?) -> (number) -> boolean,
 	follow: (GuiObject, "x" | "y", (ComposeTypes.Use?) -> number) -> () -> boolean,
 	match: (Frame, boolean, (ComposeTypes.Use?) -> boolean) -> (),
 	frameless: () -> boolean,
@@ -56,6 +56,21 @@ export type Kit = {
 }
 
 local STICK_REACH = 1.5
+
+local function wrapScale(stack: Frame): number
+	local scale = 1
+	local at: Instance? = stack
+	while at and not at:IsA("LayerCollector") do
+		if at:IsA("GuiObject") then
+			local transform = at:FindFirstChildWhichIsA("UIScale")
+			if transform then
+				scale *= transform.Scale
+			end
+		end
+		at = at.Parent
+	end
+	return if scale > 0 then scale else 1
+end
 
 local layoutKit = {}
 
@@ -692,10 +707,9 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		end
 		if flow.wrap ~= nil and flow.wrap ~= false then
 			local content = ctx.observe.AbsoluteContentSize(list)
-			local unit = ctx.layoutUnit(built, "WrapUnit")
-			local liftX, liftY = kit.lifter(built, "x"), kit.lifter(built, "y")
+			local liftX, liftY = kit.lifter(built, "x", "self"), kit.lifter(built, "y", "self")
 			Compose.watch(function(use: ComposeTypes.Use)
-				local size, scale = use(content), use(unit)
+				local size, scale = use(content), wrapScale(built)
 				local inset = if room then use(room) else { top = 0, right = 0, bottom = 0, left = 0 }
 				local wraps, vertical = read(flow.wrap, use) == true, read(vertical, use)
 				liftX(if wraps and vertical then size.X / scale + inset.left + inset.right else 0)
@@ -888,7 +902,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 			return true
 		end
 	end
-	function kit.lifter(source: GuiObject, axis: "x" | "y"): (number) -> boolean
+	function kit.lifter(source: GuiObject, axis: "x" | "y", placement: "self"?): (number) -> boolean
 		local owner = assert(Compose.currentOwner(), "Facet lift needs an owner")
 		local target: GuiObject? = nil
 		local function apply(node: GuiObject, floor: sizeFloor.Floor, value: number)
@@ -905,7 +919,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 			if value <= 0 or ComposeTypes.owner.isDisposed(owner) then
 				return nil
 			end
-			local aim = kit.liftTarget(source)
+			local aim = if placement == "self" then source else kit.liftTarget(source)
 			local automatic = aim.AutomaticSize
 			if
 				automatic ~= Enum.AutomaticSize.XY
