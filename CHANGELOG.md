@@ -1,3 +1,7 @@
+# 0.13.4
+
+- Keep a wrapping stack at a stable size under a UIScale, including when only one child is visible.
+
 # 0.13.3
 
 - Keep custom Button children in place when the busy dots appear or disappear.
