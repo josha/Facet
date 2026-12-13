@@ -57,6 +57,21 @@ export type Kit = {
 
 local STICK_REACH = 1.5
 
+local function wrapScale(stack: Frame): number
+	local scale = 1
+	local at: Instance? = stack
+	while at and not at:IsA("LayerCollector") do
+		if at:IsA("GuiObject") then
+			local transform = at:FindFirstChildWhichIsA("UIScale")
+			if transform then
+				scale *= transform.Scale
+			end
+		end
+		at = at.Parent
+	end
+	return if scale > 0 then scale else 1
+end
+
 local layoutKit = {}
 
 function layoutKit.of(ctx: Shared.Context): Kit
@@ -692,10 +707,9 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		end
 		if flow.wrap ~= nil and flow.wrap ~= false then
 			local content = ctx.observe.AbsoluteContentSize(list)
-			local unit = ctx.layoutUnit(built, "WrapUnit")
 			local liftX, liftY = kit.lifter(built, "x", "self"), kit.lifter(built, "y", "self")
 			Compose.watch(function(use: ComposeTypes.Use)
-				local size, scale = use(content), use(unit)
+				local size, scale = use(content), wrapScale(built)
 				local inset = if room then use(room) else { top = 0, right = 0, bottom = 0, left = 0 }
 				local wraps, vertical = read(flow.wrap, use) == true, read(vertical, use)
 				liftX(if wraps and vertical then size.X / scale + inset.left + inset.right else 0)

@@ -25,7 +25,7 @@ return function(verifyHarness: Verify.Harness)
 				local size = engine.types.UDim2.fromOffset(80, 48)
 				return Host.Frame "Container" {
 					Size = engine.types.UDim2.fromOffset(320, 160),
-					Host.UIScale { Scale = 1.25 },
+					Host.UIScale "Zoom" { Scale = 1.25 },
 					UI.HStack "Row" {
 						width = "fill",
 						wrap = true,
@@ -54,6 +54,15 @@ return function(verifyHarness: Verify.Harness)
 		if excluded and not excluded.Visible then
 			excluded.Size = offset(0, 0)
 		end
+		local peak = 0
+		local writes = world.engine.onWrite(function(node, property, value)
+			if property == "MinSize" and node:IsA("UISizeConstraint") then
+				peak = math.max(peak, value.Y)
+			end
+		end)
+		test:defer(function()
+			writes:Disconnect()
+		end)
 		table.insert(roots, world.screen)
 		local layout = assert(world.layout)
 		for pass = 1, 12 do
@@ -64,12 +73,22 @@ return function(verifyHarness: Verify.Harness)
 			test:expect(first:FindFirstChild("Lift")):toBeNil()
 			test:expect(row.Lift.MinSize.Y):toBe(48)
 		end
+		test:expect(peak):toBe(48)
 		if secondVisible then
 			container.Size = offset(120, 160)
 			layout.step()
 			test:expect(row.AbsoluteSize.Y):toBe(120)
 			test:expect(row.Lift.MinSize.Y):toBe(96)
+			world.find("Second").Visible = false
+			layout.step()
+			test:expect(row.AbsoluteSize.Y):toBe(60)
+			test:expect(row.Lift.MinSize.Y):toBe(48)
 		end
+		world.find("Zoom").Scale = 0.75
+		layout.step()
+		test:expect(row.AbsoluteSize.Y):toBe(36)
+		test:expect(row.Lift.MinSize.Y):toBe(48)
+		test:expect(first:FindFirstChild("Lift")):toBeNil()
 	end
 
 	verifyHarness:case("one visible child stays stable under UIScale", {
