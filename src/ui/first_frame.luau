@@ -10,16 +10,20 @@ local TAG = "facet-first-frame"
 local STYLED = 0.5
 local LIMIT = 6
 
-local function weak<K, V>(made: { [K]: V }): { [K]: V }
+local function weak<K, V>(made: { [K]: V })
 	setmetatable(made, { __mode = "k" })
-	return made
 end
 
-local holds: { [Instance]: Hold } = weak({})
-local opening: { [Instance]: boolean } = weak({})
-local leaving: { [Instance]: boolean } = weak({})
-local screens: { [Instance]: Screen } = weak({})
-local arrivals: { [Instance]: () -> boolean } = weak({})
+local holds: { [Instance]: Hold } = {}
+local opening: { [Instance]: boolean } = {}
+local leaving: { [Instance]: boolean } = {}
+local screens: { [Instance]: Screen } = {}
+local arrivals: { [Instance]: () -> boolean } = {}
+weak(holds)
+weak(opening)
+weak(leaving)
+weak(screens)
+weak(arrivals)
 
 local function held(node: Instance?): boolean
 	local at = node
@@ -97,7 +101,9 @@ local function batchOf(screen: Screen): Batch
 		return last
 	end
 	local host = screen.runtime.host
-	local probe = host.render.createNode("Frame") :: Frame
+	local made = host.render.createNode("Frame")
+	assert(typeof(made) == "Instance" and made:IsA("Frame"), "Facet first frame needs a Frame")
+	local probe = made
 	probe.Name = "FacetFirstFrame"
 	probe.Visible = false
 	probe:AddTag(TAG)
@@ -145,10 +151,13 @@ end
 local function admit(screen: Screen, node: Instance)
 	local moved = leaving[node] == true
 	leaving[node] = nil
-	if moved or not node:IsA("GuiObject") then
+	if moved then
 		return
 	end
-	local gui = node :: GuiObject
+	if not node:IsA("GuiObject") then
+		return
+	end
+	local gui = node
 	if not gui.Visible or gui:HasTag(TAG) or gui:GetAttribute("FacetCollectionRow") ~= nil then
 		return
 	end
@@ -206,8 +215,8 @@ end
 local function mounted(runtime: Runtime, root: Instance)
 	local screen = screenFor(runtime, root)
 	for _, child in root:GetChildren() do
-		if child:IsA("GuiObject") and (child :: GuiObject).Visible and not held(child) then
-			hold(screen, child :: GuiObject)
+		if child:IsA("GuiObject") and child.Visible and not held(child) then
+			hold(screen, child)
 		end
 	end
 end
@@ -220,8 +229,8 @@ local function open(runtime: Runtime, node: GuiObject, done: () -> ()): boolean
 	end
 	opening[node] = true
 	for inner in holds do
-		if inner:IsDescendantOf(node) then
-			reveal(inner :: GuiObject)
+		if inner:IsA("GuiObject") and inner:IsDescendantOf(node) then
+			reveal(inner)
 		end
 	end
 	local batch = batchOf(screen)
