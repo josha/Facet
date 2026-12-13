@@ -214,7 +214,8 @@ end
 
 local function open(runtime: Runtime, node: GuiObject, done: () -> ()): boolean
 	local root = node:FindFirstAncestorWhichIsA("LayerCollector")
-	if root == nil or runtime.host.frames == nil or opening[node] == true or held(node.Parent) then
+	local screen = if root ~= nil then screens[root] else nil
+	if screen == nil or runtime.host.frames == nil or opening[node] == true or held(node.Parent) then
 		return false
 	end
 	opening[node] = true
@@ -223,7 +224,7 @@ local function open(runtime: Runtime, node: GuiObject, done: () -> ()): boolean
 			reveal(inner :: GuiObject)
 		end
 	end
-	local batch = batchOf(screenFor(runtime, root))
+	local batch = batchOf(screen)
 	table.insert(batch.opens, function()
 		opening[node] = nil
 		done()

@@ -88,8 +88,8 @@ reactive content on its frame signal, which is after that pass. Explicit
 property writes take priority over StyleSheet rules, so Facet does not copy
 theme values onto instances.
 
-`src/ui/first_frame.luau` holds each subtree that a screen of `Facet.app`
-receives after it is live. It sets the root of the subtree to invisible and
+On a live client, `src/ui/first_frame.luau` holds each subtree that a screen
+of `Facet.app` receives after it is live. It sets the root of the subtree to invisible and
 adds a probe. The probe is an invisible Frame that has a rule in the theme
 StyleSheet. The engine styles and measures hidden instances. When the probe
 reads styled through `GetStyled`, the subtree is styled too, and Facet shows
