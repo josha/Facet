@@ -1,4 +1,5 @@
 --!strict
+local firstFrame = require("./first_frame")
 local dataModel = require("./ambient")
 local ComposeTypes = require("../vendor/compose/core")
 local Types = require("./types")
@@ -210,9 +211,11 @@ return function(
 				end
 				local root = Host.ScreenGui(props :: Engine.ScreenGuiNativeProps)
 				screen = root
+				Compose.cleanup(firstFrame.watch(runtime, root))
 				return root
 			end)
 		end, target)
+		firstFrame.mounted(runtime, assert(screen))
 		local stopped = false
 		local function release()
 			if not stopped then

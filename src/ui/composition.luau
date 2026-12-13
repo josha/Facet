@@ -1,4 +1,5 @@
 --!strict
+local firstFrame = require("./first_frame")
 local ComposeTypes = require("../vendor/compose/core")
 local Types = require("./types")
 local Layout = require("./layout_types")
@@ -420,9 +421,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			}
 		)
 		local authored = spec.Visible
+		local opening = Compose.cell(false)
 		properties.Visible = function(use: ComposeTypes.Use): boolean
-			return not use(absent) and not use(yielding) and read(authored, use) ~= false
+			return not use(absent) and not use(yielding) and not use(opening) and read(authored, use) ~= false
 		end
+		local units: { ComposeTypes.ReadOnlyValue<number> } = {}
 		local open, hosted = Compose.cell(false), Compose.cell(false)
 		local richest: GuiObject? = nil
 		local unnamed: Frame? = nil
@@ -498,6 +501,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local unit = ctx.layoutUnit(child)
 			local observed, settled = layoutSize(child, unit), Compose.cell(V2.zero)
 			sizes[index] = settled
+			units[index] = unit
 			local hang = Compose.cell(0)
 			local reach = if below then overhang(child, unit) else nil
 			local function settle(use: ComposeTypes.Use?)
@@ -611,8 +615,43 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		if unnamed then
 			unnamed:SetAttribute("FacetReveal", node.Name)
 		end
-		regionPresence[node] = Compose.formula(function(use: ComposeTypes.Use): boolean
+		local present = Compose.formula(function(use: ComposeTypes.Use): boolean
 			return not use(absent) and read(authored, use) ~= false
+		end)
+		regionPresence[node] = present
+		local function measured()
+			for index, content in contents do
+				local away = index == 1 and hosted:peek()
+				if not popping and not away then
+					sizes[index]:set(content.AbsoluteSize / units[index]:peek())
+				end
+			end
+			opening:set(false)
+		end
+		local function arrive(): boolean
+			local began = firstFrame.open(runtime, node, measured)
+			if began then
+				opening:set(true)
+			end
+			return began
+		end
+		firstFrame.arrival(node, function(): boolean
+			if opening:peek() or not present:peek() then
+				return false
+			end
+			local shown = sizes[form:peek()]
+			local size = if shown then shown:peek() else V2.zero
+			return (size.X < 2 or size.Y < 2) and arrive()
+		end)
+		local wasPresent = false
+		Compose.watch(function(use: ComposeTypes.Use)
+			local now = use(present)
+			if now and not wasPresent then
+				arrive()
+			elseif not now then
+				opening:set(false)
+			end
+			wasPresent = now
 		end)
 		local shown: number? = nil
 		Compose.watch(function(use: ComposeTypes.Use)
