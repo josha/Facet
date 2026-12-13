@@ -5,17 +5,7 @@ local Facet = require("../src")
 local firstFrame = require("../src/ui/first_frame")
 local engineLib = require("./lib/native_engine")
 
-type World = {
-	screen: any,
-	on: any,
-	built: { card: any?, label: any? },
-	styled: { value: boolean },
-	frame: () -> (),
-	probes: () -> number,
-	stop: () -> (),
-}
-
-local function world(): World
+local function world()
 	local styled = { value = false }
 	local engine = engineLib.new({
 		lenientProperties = true,
