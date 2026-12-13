@@ -10,11 +10,16 @@ local TAG = "facet-first-frame"
 local STYLED = 0.5
 local LIMIT = 6
 
-local holds: { [Instance]: Hold } = setmetatable({}, { __mode = "k" }) :: any
-local opening: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
-local leaving: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
-local screens: { [Instance]: Screen } = setmetatable({}, { __mode = "k" }) :: any
-local arrivals: { [Instance]: () -> boolean } = setmetatable({}, { __mode = "k" }) :: any
+local function weak<K, V>(made: { [K]: V }): { [K]: V }
+	setmetatable(made, { __mode = "k" })
+	return made
+end
+
+local holds: { [Instance]: Hold } = weak({})
+local opening: { [Instance]: boolean } = weak({})
+local leaving: { [Instance]: boolean } = weak({})
+local screens: { [Instance]: Screen } = weak({})
+local arrivals: { [Instance]: () -> boolean } = weak({})
 
 local function held(node: Instance?): boolean
 	local at = node
