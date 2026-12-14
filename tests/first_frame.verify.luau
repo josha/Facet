@@ -9,7 +9,7 @@ local function world()
 	local styled = { value = false }
 	local engine = engineLib.new({
 		lenientProperties = true,
-		getStyled = function(object: any, property: string): unknown
+		getStyled = function(object, property)
 			if property == "BackgroundTransparency" and styled.value and object.Name == "FacetFirstFrame" then
 				return firstFrame.STYLED
 			end
@@ -21,10 +21,10 @@ local function world()
 	local C = Facet.Compose
 	local screen = engine.new("ScreenGui")
 	local on = C.cell(false)
-	local built: { card: any?, label: any? } = {}
-	local stopMount = runtime.mount(function(): any
+	local built: { card: Frame?, label: TextLabel? } = {}
+	local stopMount = runtime.mount(function()
 		return Host.Frame("Live")({
-			C.show(on, function(): any
+			C.show(on, function()
 				local label = Host.TextLabel({ Text = "Karts coming" })
 				local card = Host.Frame("Card")({ label })
 				built.card, built.label = card, label
