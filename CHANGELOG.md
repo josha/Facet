@@ -1,3 +1,9 @@
+# 0.15.0
+
+- Facet bundles Compose `v0.5.0`. Its `Design.assets` lets a design name content by `asset:<semantic-id>`, list
+  what a design needs for a generator, and resolve the IDs from a delivery manifest when the design renders. The
+  Compose Design plugin opens a game kit marked with the `ComposeDesignKit` attribute before a package kit.
+
 # 0.14.1
 
 - `Facet.composeDesign` opens a game's own Design kinds and tokens. Pass `extension` and `tokens` to build the

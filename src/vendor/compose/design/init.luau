@@ -1,5 +1,6 @@
 --!strict
 
+local Assets = require "@self/assets"
 local Document = require "@self/document"
 local History = require "@self/history"
 local Library = require "@self/library"
@@ -35,6 +36,8 @@ export type Resolved = Types.Resolved
 export type Row = Types.Row
 export type Node = Types.Node
 export type Document = Types.Document
+export type AssetNeed = Assets.Need
+export type AssetResolve = Assets.Resolve
 export type RootVariant = Types.RootVariant
 export type RowVariant = Types.RowVariant
 export type VariantCase = Types.VariantCase
@@ -49,6 +52,7 @@ export type LinkStore = Link.Store
 export type LinkStatus = Link.Status
 
 return {
+	assets = Assets,
 	document = Document,
 	datatype = Datatype,
 	history = History,
