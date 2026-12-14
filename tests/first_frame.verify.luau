@@ -205,7 +205,7 @@ local function zones()
 	return {
 		region = region,
 		zone = function(name: string): Frame
-			local found = hudRoot:FindFirstChild("Zones"):FindFirstChild(name)
+			local found = assert(hudRoot:FindFirstChild("Zones")):FindFirstChild(name)
 			assert(found ~= nil and found:IsA("Frame"))
 			return found
 		end,
