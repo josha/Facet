@@ -617,7 +617,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		if unnamed then
 			unnamed:SetAttribute("FacetReveal", node.Name)
 		end
-		-- (while it enters, the solver leaves the region out, so a form 0 it gets meanwhile is not an exit)
 		local present = Compose.formula(function(use: ComposeTypes.Use): boolean
 			return (use(entering) or not use(absent)) and read(authored, use) ~= false
 		end)
