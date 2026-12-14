@@ -14,6 +14,7 @@ A component is a function that returns a native Instance.
   the same theme, translator, motion level, text preference, viewport and
   overlay host configuration.
 - Put a semantic name directly after the constructor: `UI.HStack "Toolbar" { ... }` or `UI.Button "Save" { ... }`. Do not write `Name = "..."` for a fixed name. Use `Name` only when the name is computed.
+  Leave out the parentheses only for a string literal: write `UI.VStack(row.id) { ... }` for a computed name, because `UI.VStack row.id { ... }` does not compile.
 - Use numeric children and native property names.
 
 When you mount with Compose directly, provide controls inside the mount:

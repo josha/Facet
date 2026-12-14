@@ -25,6 +25,36 @@ local function unchecked(value: unknown): any
 end
 
 return function(harness: Verify.Harness)
+	harness:case("an extra table inside colors names its place beside colors", {
+		id = "theme-define-extra-inside-colors",
+		run = function()
+			local written: unknown = {
+				identity = { id = "extra-placement-test", displayName = "Extra Placement Test" },
+				style = {
+					defaultTheme = "Dark",
+					themes = {
+						{
+							name = "Dark",
+							colors = {
+								accent = { r = 0, g = 0.8, b = 1 },
+								extra = { control = { r = 0.1, g = 0.1, b = 0.2 } },
+							},
+						},
+					},
+				},
+			}
+			local definition: Facet.ThemeDefinition = unchecked(written)
+			local package, report = Facet.themes.define(definition)
+			Verify.expect(package == nil):toBe(true)
+			local message: string? = nil
+			for _, entry in report.errors do
+				if entry.field == "colors.extra" then
+					message = entry.message
+				end
+			end
+			Verify.expect(message):toBe("'extra' belongs beside 'colors' in the palette, not inside 'colors'")
+		end,
+	})
 	harness:case("resolution scale follows the short display edge without shrinking compact UI", {
 		id = "resolution-scale-display-room",
 		run = function()
