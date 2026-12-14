@@ -745,10 +745,12 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 			for role, value in colors do
 				if not isColor(value) then
 					valid = false
-					table.insert(
-						errors,
-						{ field = "colors." .. role, message = "Colors require RGB components between zero and one" }
-					)
+					table.insert(errors, {
+						field = "colors." .. role,
+						message = if role == "extra"
+							then "'extra' belongs beside 'colors' in the palette, not inside 'colors'"
+							else "Colors require RGB components between zero and one",
+					})
 				end
 			end
 			if valid then
