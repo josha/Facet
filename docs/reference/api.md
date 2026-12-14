@@ -5,9 +5,9 @@ recipe or control node. With a shell, run `lute run tools/facet docs` to read th
 map, or `lute run tools/facet docs --search TEXT` to find a name. This page
 summarizes entry points and types that several nodes share.
 
-In Facet `v0.13.4`, `Facet.VERSION` reports `0.13.4` and
+In Facet `v0.14.0`, `Facet.VERSION` reports `0.14.0` and
 `Facet.COMPOSE_COMMIT` reports the full commit for the bundled Compose
-`v0.3.2` release.
+`v0.4.0` release.
 
 `ScrollView`, `VStack`, `HStack`, `ZStack` and `AdaptiveStack` accept bound
 `maxWidth` and `maxHeight` values in pixels. Each must be finite and at least

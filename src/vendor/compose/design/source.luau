@@ -349,6 +349,35 @@ local function fieldType(library: Library, input: Types.Input): string
 	return if input.type == "slot" and not input.required then `({shape})` else shape
 end
 
+type Import = { name: string, line: string, position: number }
+
+local function orderImports(lines: { string })
+	local at = 1
+	while at <= #lines do
+		local first = Read.importGroup(lines[at])
+		if first == nil then
+			at += 1
+			continue
+		end
+		local run: { Import } = { { name = first.name, line = lines[at], position = at } }
+		local following = if lines[at + #run] then Read.importGroup(lines[at + #run]) else nil
+		while following and following.kind == first.kind do
+			table.insert(run, { name = following.name, line = lines[at + #run], position = at + #run })
+			following = if lines[at + #run] then Read.importGroup(lines[at + #run]) else nil
+		end
+		table.sort(run, function(a: Import, b: Import): boolean
+			if a.name ~= b.name then
+				return a.name < b.name
+			end
+			return a.position < b.position
+		end)
+		for offset, entry in run do
+			lines[at + offset - 1] = entry.line
+		end
+		at += #run
+	end
+end
+
 export type EmitOptions = Types.EmitOptions
 
 function source.emit(value: Types.Document, library: Library, options: EmitOptions?): string
@@ -376,7 +405,10 @@ function source.emit(value: Types.Document, library: Library, options: EmitOptio
 	if controls ~= nil and not localControls then
 		table.insert(lines, controls)
 	end
-	table.insert(lines, "")
+	orderImports(lines)
+	if #lines > 2 then
+		table.insert(lines, "")
+	end
 	if propsType == nil and #value.contract.inputs == 0 and #value.contract.outputs == 0 then
 		table.insert(lines, "export type Props = {}")
 		table.insert(lines, "")
@@ -1183,12 +1215,13 @@ function source.emit(value: Types.Document, library: Library, options: EmitOptio
 				timed("duration", step.duration)
 				timed("easing", step.easing)
 				local target, to = step.state, step.to
+				local sets = target ~= nil and to ~= nil and type(to) ~= "number"
 				if target ~= nil and to ~= nil then
 					table.insert(
 						parts,
 						if type(to) == "number"
 							then `sample = {sequencing.toward}(state.{target}, {literal(to)})`
-							else `onStart = function() state.{target}:set({literal(to)}) end`
+							else `onStart = function()\n{tabs(6)}state.{target}:set({literal(to)})\n{tabs(5)}end`
 					)
 					readsState = true
 				end
@@ -1196,7 +1229,16 @@ function source.emit(value: Types.Document, library: Library, options: EmitOptio
 				if output ~= nil then
 					table.insert(parts, `onEnd = props.{output}`)
 				end
-				table.insert(sequenceLines, "\t\t\t\t{ " .. table.concat(parts, ", ") .. " },")
+				local single = tabs(4) .. "{ " .. table.concat(parts, ", ") .. " },"
+				if sets or #single + 12 > WIDTH then
+					table.insert(sequenceLines, tabs(4) .. "{")
+					for _, part in parts do
+						table.insert(sequenceLines, tabs(5) .. part .. ",")
+					end
+					table.insert(sequenceLines, tabs(4) .. "},")
+				else
+					table.insert(sequenceLines, single)
+				end
 			end
 			table.insert(sequenceLines, "\t\t\t},")
 			table.insert(sequenceLines, "\t\t},")

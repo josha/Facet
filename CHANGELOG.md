@@ -1,3 +1,15 @@
+# 0.14.0
+
+- Generated Design modules stay unchanged under a formatter that sorts requires. The bundled Compose `v0.4.0`
+  writes adjacent `require` declarations in the module header sorted by name, and adjacent `game:GetService`
+  declarations the same way. A sequence step that sets a state value has one field on each line.
+- Regenerate each generated Design module once when `lute run tools/facet design check <module>` reports that
+  the emitted source differs. Then remove the generated modules from the formatter's exclusions. A module whose
+  header declarations are already in name order does not change.
+- Show new content in a live `Facet.app` screen styled, wrapped and measured on its first frame.
+- Keep a zone still while a Composition region enters, and show an arriving region at the settled place of its zone.
+- The package bundles Compose `v0.4.0` and uses Verify `v0.15.0` for tests.
+
 # 0.13.4
 
 - Keep a wrapping stack at a stable size under a UIScale, including when only one child is visible.
