@@ -76,6 +76,39 @@ choose a form, land a top-bar region or drop an optional region. This is HUD
 adaptation policy, not a replacement for native layout or text measurement.
 The model supplies the forms; it does not run a separate resize loop.
 
+## First frame
+
+Whatever Facet shows is at its styled, wrapped and measured size on its first
+visible frame. Showing it moves nothing that was already on screen, except
+where the layout gives it room.
+
+The engine applies StyleSheet rules to a newly parented instance one frame
+late when the instance arrives after the frame's style pass. Compose builds
+reactive content on its frame signal, which is after that pass. Explicit
+property writes take priority over StyleSheet rules, so Facet does not copy
+theme values onto instances.
+
+On a live client, `src/ui/first_frame.luau` holds each subtree that a screen
+of `Facet.app` receives after it is live. It sets the root of the subtree to invisible and
+adds a probe. The probe is an invisible Frame that has a rule in the theme
+StyleSheet. The engine styles and measures hidden instances. When the probe
+reads styled through `GetStyled`, the subtree is styled too, and Facet shows
+the root again. The hold is one rendered frame at most. If no Facet StyleSheet
+reaches the screen, the hold ends after `LIMIT` frames. The descendants of a
+held root are not held separately. A node that moves inside the screen is not
+held. A collection row is not held, because the collection controls its own
+reveal. A selection request for a held target waits for the reveal.
+
+A Composition region applies the same hold to itself when it becomes present,
+and when content arrives while its shown form measures empty. The region is
+hidden as one unit while its forms are styled and measured. When it shows, it
+sets each form's size from the live measurement. Then the form choice and the
+region size are correct on the first visible frame.
+
+The hold uses no work on each frame when nothing is held. One
+`DescendantAdded` and one `DescendantRemoving` connection exist for each
+screen. A frame connection exists only while a hold is active.
+
 ## Virtual collections
 
 The virtual controls give native viewport facts and measured content sizes to

@@ -113,6 +113,7 @@
     { "id": "hud_timer", "locator": "tests/hud_timer.verify.luau", "requires": ["local-luau"] },
     { "id": "hud_typewriter", "locator": "tests/hud_typewriter.verify.luau", "requires": ["local-luau"] },
     { "id": "host_selection", "locator": "tests/host_selection.verify.luau", "requires": ["local-luau"] },
+    { "id": "first_frame", "locator": "tests/first_frame.verify.luau", "requires": ["local-luau"] },
     {
       "id": "blocks",
       "locator": "tests/blocks.verify.luau",

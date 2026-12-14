@@ -1,4 +1,5 @@
 --!strict
+local firstFrame = require("./first_frame")
 local ComposeTypes = require("../vendor/compose/core")
 local Shared = require("./types")
 
@@ -144,11 +145,12 @@ return function(
 			return
 		end
 		release()
-		if target ~= nil and hidden(target) then
+		local holding = target ~= nil and firstFrame.holding(target)
+		if target ~= nil and hidden(target) and not holding then
 			return
 		end
 		local frames = ctx.runtime and ctx.runtime.host.frames
-		if target == nil or frames == nil or not inactive(target) then
+		if target == nil or frames == nil or not (holding or inactive(target)) then
 			write(service, target)
 			return
 		end

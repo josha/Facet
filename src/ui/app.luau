@@ -1,4 +1,5 @@
 --!strict
+local firstFrame = require("./first_frame")
 local dataModel = require("./ambient")
 local ComposeTypes = require("../vendor/compose/core")
 local Types = require("./types")
@@ -118,7 +119,8 @@ return function(
 	local settings: AppOptions = options or {}
 	local owned = settings.runtime == nil
 	local runtime = settings.runtime or roblox.createRuntime()
-	local buildMode = { strict = if settings.strictBuild ~= nil then settings.strictBuild else not liveClient() }
+	local live = liveClient()
+	local buildMode = { strict = if settings.strictBuild ~= nil then settings.strictBuild else not live }
 	local controlSettings = (table.clone(settings) :: unknown) :: Types.Config
 	controlSettings.buildMode = buildMode
 	local UI = controls(Compose, runtime, controlSettings)
@@ -210,9 +212,15 @@ return function(
 				end
 				local root = Host.ScreenGui(props :: Engine.ScreenGuiNativeProps)
 				screen = root
+				if live then
+					Compose.cleanup(firstFrame.watch(runtime, root))
+				end
 				return root
 			end)
 		end, target)
+		if live then
+			firstFrame.mounted(runtime, assert(screen))
+		end
 		local stopped = false
 		local function release()
 			if not stopped then

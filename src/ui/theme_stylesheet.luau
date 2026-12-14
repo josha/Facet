@@ -1,4 +1,5 @@
 --!strict
+local firstFrame = require("./first_frame")
 local dataModel = require("./ambient")
 local ComposeTypes = require("../vendor/compose/core")
 local ThemeTypes = require("./theme_types")
@@ -669,6 +670,13 @@ return function(
 	local warmed: { [ThemeTypes.ReadOnlyThemePackage]: boolean } = setmetatable({}, { __mode = "k" })
 	local sheet = Host.StyleSheet(settings.name or "FacetTheme")({})
 	local createNode = runtime.host.render.createNode
+	do
+		local probe = createNode("StyleRule") :: StyleRule
+		probe.Name = "FacetFirstFrame"
+		probe.Selector = "." .. firstFrame.TAG
+		probe:SetProperties({ BackgroundTransparency = firstFrame.STYLED })
+		probe.Parent = sheet
+	end
 	local function ensureSizeToken(token: string)
 		local base = currentSizes[token]
 		if base ~= nil then
