@@ -2698,7 +2698,7 @@ return function(verifyHarness: Verify.Harness)
 				local T = engine.types
 				expect(list.FillDirection):toBe(T.Enum.FillDirection.Horizontal)
 				expect(list.Wraps):toBe(true)
-				expect(top.Size):toBe(T.UDim2.fromOffset(478, 0))
+				expect(top.Size):toBe(T.UDim2.fromOffset(478, 60))
 				expect(top.AutomaticSize):toBe(T.Enum.AutomaticSize.Y)
 				local duel = top:FindFirstChild("Duel") :: Frame
 				expect(duel.Visible):toBe(false)
