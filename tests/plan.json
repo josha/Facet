@@ -6,6 +6,7 @@
     "batchCount": 1
   },
   "units": [
+    { "id": "tools/consumer_lint", "locator": "tests/tools/consumer_lint.verify.luau", "requires": ["local-luau", "lute"] },
     { "id": "capped_scroll", "locator": "tests/capped_scroll.verify.luau", "requires": ["local-luau"] },
     { "id": "dialog_bounds", "locator": "tests/dialog_bounds.verify.luau", "requires": ["local-luau"] },
     { "id": "native_text_roles", "locator": "tests/native_text_roles.verify.luau", "requires": ["local-luau"] },
