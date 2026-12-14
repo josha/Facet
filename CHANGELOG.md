@@ -1,3 +1,8 @@
+# 0.15.1
+
+- Facet bundles Compose `v0.5.1`. `Design.assets.library` now removes a property whose asset is not delivered yet,
+  so a 3D part keeps its placeholder instead of drawing an empty mesh.
+
 # 0.15.0
 
 - Facet bundles Compose `v0.5.0`. Its `Design.assets` lets a design name content by `asset:<semantic-id>`, list

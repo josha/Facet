@@ -81,9 +81,14 @@ local function library(base: Types.Library, resolve: Resolve): Types.Library
 					if resolved == props then
 						resolved = table.clone(props)
 					end
-					local copy = table.clone(property)
-					copy.literal = resolve(id, field)
-					resolved[field] = copy
+					local value = resolve(id, field)
+					if value == nil then
+						resolved[field] = nil
+					else
+						local copy = table.clone(property)
+						copy.literal = value
+						resolved[field] = copy
+					end
 				end
 			end
 			return build(resolved, children, label)
