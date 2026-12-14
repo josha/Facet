@@ -5,7 +5,7 @@ recipe or control node. With a shell, run `lute run tools/facet docs` to read th
 map, or `lute run tools/facet docs --search TEXT` to find a name. This page
 summarizes entry points and types that several nodes share.
 
-In Facet `v0.15.1`, `Facet.VERSION` reports `0.15.1` and
+In Facet `v0.16.0`, `Facet.VERSION` reports `0.16.0` and
 `Facet.COMPOSE_COMMIT` reports the full commit for the bundled Compose
 `v0.5.1` release.
 
