@@ -1,3 +1,8 @@
+# 0.17.0
+
+- Facet bundles Compose `v0.6.0`. A 3D design `MeshPart` loads its mesh in a running game through the design
+  environment, and Compose ships its own `compose_boundaries` lint rule.
+
 # 0.16.0
 
 - Add the optional Lute lint rule `checks/lint-rules/facet_boundaries.luau` under the package root. Add it to

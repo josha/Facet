@@ -143,6 +143,19 @@ local function ambient(): Engine
 	}
 end
 
+export type DesignValues = {
+	vector2: (x: number, y: number) -> unknown,
+	vector3: (x: number, y: number, z: number) -> unknown,
+	udim: (scale: number, offset: number) -> unknown,
+	udim2: (xs: number, xo: number, ys: number, yo: number) -> unknown,
+	color: (r: number, g: number, b: number) -> unknown,
+	font: (family: string, weight: string) -> unknown,
+	enum: (name: string, item: string) -> unknown,
+	cframe: (components: { number }) -> unknown,
+	raycastParams: (include: boolean, nodes: { unknown }) -> unknown,
+	mesh: ((uri: string) -> unknown)?,
+}
+
 local function designEnvironment(read: (unknown, string) -> unknown)
 	local model: DataModel? = game
 	local dataModel = assert(model, "Roblox is absent; inject a design environment")
@@ -155,6 +168,43 @@ local function designEnvironment(read: (unknown, string) -> unknown)
 	local font: Library<(string, unknown) -> unknown> = Font
 	local enums: { [string]: { [string]: unknown } } = Enum
 	local raycast: Library<() -> { FilterType: unknown, FilterDescendantsInstances: { unknown } }> = RaycastParams
+	local contents: { fromUri: (uri: string) -> unknown } = Content
+	local values: DesignValues = {
+		vector2 = function(x: number, y: number): unknown
+			return assert(vector2).new(x, y)
+		end,
+		vector3 = function(x: number, y: number, z: number): unknown
+			return assert(vector3).new(x, y, z)
+		end,
+		udim = function(scale: number, offset: number): unknown
+			return assert(udim).new(scale, offset)
+		end,
+		udim2 = function(xs: number, xo: number, ys: number, yo: number): unknown
+			return assert(udim2).new(xs, xo, ys, yo)
+		end,
+		color = function(r: number, g: number, b: number): unknown
+			return assert(color3).new(r, g, b)
+		end,
+		font = function(family: string, weight: string): unknown
+			return font.new(family, enums.FontWeight[weight])
+		end,
+		enum = function(name: string, item: string): unknown
+			return enums[name][item]
+		end,
+		cframe = function(components: { number }): unknown
+			return assert(cframe).new(table.unpack(components))
+		end,
+		raycastParams = function(include: boolean, nodes: { unknown }): unknown
+			local params = raycast.new()
+			params.FilterType = enums.RaycastFilterType[if include then "Include" else "Exclude"]
+			params.FilterDescendantsInstances = nodes
+			return params
+		end,
+		mesh = function(uri: string): unknown
+			local made = invoke(read, dataModel:GetService "AssetService", "CreateMeshPartAsync", contents.fromUri(uri))
+			return made
+		end,
+	}
 	return {
 		read = read,
 		descendants = descendants,
@@ -164,38 +214,7 @@ local function designEnvironment(read: (unknown, string) -> unknown)
 		service = function(name: string): unknown
 			return dataModel:GetService(name)
 		end,
-		values = {
-			vector2 = function(x: number, y: number): unknown
-				return assert(vector2).new(x, y)
-			end,
-			vector3 = function(x: number, y: number, z: number): unknown
-				return assert(vector3).new(x, y, z)
-			end,
-			udim = function(scale: number, offset: number): unknown
-				return assert(udim).new(scale, offset)
-			end,
-			udim2 = function(xs: number, xo: number, ys: number, yo: number): unknown
-				return assert(udim2).new(xs, xo, ys, yo)
-			end,
-			color = function(r: number, g: number, b: number): unknown
-				return assert(color3).new(r, g, b)
-			end,
-			font = function(family: string, weight: string): unknown
-				return font.new(family, enums.FontWeight[weight])
-			end,
-			enum = function(name: string, item: string): unknown
-				return enums[name][item]
-			end,
-			cframe = function(components: { number }): unknown
-				return assert(cframe).new(table.unpack(components))
-			end,
-			raycastParams = function(include: boolean, nodes: { unknown }): unknown
-				local params = raycast.new()
-				params.FilterType = enums.RaycastFilterType[if include then "Include" else "Exclude"]
-				params.FilterDescendantsInstances = nodes
-				return params
-			end,
-		},
+		values = values,
 	}
 end
 

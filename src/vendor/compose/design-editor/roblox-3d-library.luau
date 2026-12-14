@@ -992,8 +992,26 @@ local function create(
 		end,
 		MeshPart = function(props: Props, children: { unknown }): unknown
 			local part = ui.new "MeshPart"
+			local load = ui.values.mesh
 			apply(props.meshId, function(value: Design.Literal?)
-				pcall(ui.set, part, "MeshId", text(value) or "")
+				local uri = text(value) or ""
+				if load == nil or uri == "" then
+					pcall(ui.set, part, "MeshId", uri)
+					return
+				end
+				local owner = assert(Compose.currentOwner())
+				local loader: (string) -> unknown = load
+				ui.runtime.scheduler(owner).after(0, function()
+					local loaded, source = pcall(loader, uri)
+					if loaded and source ~= nil then
+						pcall(function()
+							ui.call(part, "ApplyMesh", source)
+						end)
+						pcall(function()
+							ui.call(source, "Destroy")
+						end)
+					end
+				end)
 			end)
 			apply(props.textureId, function(value: Design.Literal?)
 				pcall(ui.set, part, "TextureID", text(value) or "")

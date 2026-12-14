@@ -10,6 +10,7 @@ export type Values = {
 	enum: (name: string, item: string) -> unknown,
 	cframe: (components: { number }) -> unknown,
 	raycastParams: (include: boolean, instances: { unknown }) -> unknown,
+	mesh: ((uri: string) -> unknown)?,
 }
 
 export type Environment = {
