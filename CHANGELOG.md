@@ -1,3 +1,9 @@
+# 0.14.1
+
+- `Facet.composeDesign` opens a game's own Design kinds and tokens. Pass `extension` and `tokens` to build the
+  library with them, `resolveToken` to resolve linked tokens on the canvas, and `tokenPaths` to list them in the
+  inspector. `registry` and `samples` are optional: a workspace without a registry opens any named Design.
+
 # 0.14.0
 
 - Generated Design modules stay unchanged under a formatter that sorts requires. The bundled Compose `v0.4.0`
