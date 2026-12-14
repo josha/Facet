@@ -993,6 +993,7 @@ local function create(
 		MeshPart = function(props: Props, children: { unknown }): unknown
 			local part = ui.new "MeshPart"
 			local load = ui.values.mesh
+			local texture = ""
 			apply(props.meshId, function(value: Design.Literal?)
 				local uri = text(value) or ""
 				if load == nil or uri == "" then
@@ -1007,6 +1008,7 @@ local function create(
 						pcall(function()
 							ui.call(part, "ApplyMesh", source)
 						end)
+						pcall(ui.set, part, "TextureID", texture)
 						pcall(function()
 							ui.call(source, "Destroy")
 						end)
@@ -1014,7 +1016,8 @@ local function create(
 				end)
 			end)
 			apply(props.textureId, function(value: Design.Literal?)
-				pcall(ui.set, part, "TextureID", text(value) or "")
+				texture = text(value) or ""
+				pcall(ui.set, part, "TextureID", texture)
 			end)
 			bind(part, props, meshBindings)
 			body(part, props, children)

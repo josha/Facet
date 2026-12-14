@@ -9,7 +9,7 @@ copy.
 ## Compose
 
 **Origin.** [voidmeld/compose](https://github.com/voidmeld/compose), release
-`v0.6.0` (commit `475a5f6cdc283e7d7a8a8c0c48672b49ebf9bacd`),
+`v0.6.1` (commit `db0a6a55c0a6c1a446b6af94a61cc5c9138c0382`),
 `src/core`, `src/roblox`, `src/design` and `src/design-editor`.
 
 **Distribution.** `pkg.lock.luau` pins that release as a development dependency.

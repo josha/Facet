@@ -1,3 +1,7 @@
+# 0.17.1
+
+- Facet bundles Compose `v0.6.1`. A 3D design `MeshPart` keeps its texture after its mesh loads in a running game.
+
 # 0.17.0
 
 - Facet bundles Compose `v0.6.0`. A 3D design `MeshPart` loads its mesh in a running game through the design
