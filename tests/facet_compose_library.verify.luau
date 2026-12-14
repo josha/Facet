@@ -499,6 +499,35 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		verifyHarness:case("keeps an authored textSize role or size without the default textRole", {
+			id = "facet_compose_library::keeps an authored textSize role or size without the default textRole",
+			run = function(test: Verify.Context)
+				local built: { TextLabel } = {}
+				test:defer(mount(function(ctx: Context): unknown
+					local library = live(ctx)
+					local Host = ctx.runtime.constructors
+					local sizes: { Facet.DesignLiteral } = { "heading", 19 }
+					for _, size in sizes do
+						local value = Design.document.new("SizedText", library, "Text")
+						value = Design.document.change(value, library, "n1", "text", { literal = "turn" })
+						value = Design.document.change(value, library, "n1", "textRole", nil)
+						value = Design.document.change(value, library, "n1", "textSize", { literal = size })
+						for _ = 1, 2 do
+							local label = Design.render(value, library)
+							assert(typeof(label) == "Instance" and label:IsA("TextLabel"))
+							table.insert(built, label)
+						end
+					end
+					return Host.Frame {}
+				end).dispose)
+				Verify.expect(#built):toBe(4)
+				Verify.expect(built[1]:HasTag("facet-type-heading")):toBe(true)
+				Verify.expect(built[2]:HasTag("facet-type-body")):toBe(false)
+				Verify.expect(built[3].TextSize):toBe(19)
+				Verify.expect(built[4]:HasTag("facet-type-body")):toBe(false)
+			end,
+		})
+
 		verifyHarness:case("offers textAlign and direction and not the native fields that UI.Text refuses", {
 			id = "facet_compose_library::offers textAlign and direction and not the native fields that UI.Text refuses",
 			run = function(test: Verify.Context)

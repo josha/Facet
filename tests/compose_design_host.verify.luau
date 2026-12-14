@@ -636,6 +636,80 @@ return function(harness: Verify.Harness)
 			end,
 		})
 
+		harness:case("builds host kinds with the workspace theme motion in every editor render", {
+			id = "compose_design_host::host kinds inherit workspace theme motion",
+			run = function(test: Verify.Context)
+				local host = workspace(test)
+				local neutral = host.surface.themes.neutralPackage()
+				local definition = table.clone(neutral)
+				definition.identity = {
+					id = "host-motion",
+					displayName = "Host motion",
+					version = "1",
+					schemaVersion = neutral.schema,
+				}
+				definition.metrics = table.clone(neutral.metrics)
+				definition.metrics.motion = table.clone(neutral.metrics.motion)
+				local durations = table.clone(assert(neutral.metrics.motion.durations))
+				durations.hostSweep = 0.75
+				definition.metrics.motion.durations = durations
+				local theme, report = host.surface.themes.define(definition)
+				Verify.expect(report.ok):toBe(true)
+				local package = assert(theme)
+				local builds = 0
+				local failures: { string } = {}
+				local kind: Facet.DesignKind = {
+					fields = { label = { type = "string" } },
+					defaults = { label = "Sweep" },
+					children = "none",
+					category = "Game",
+					call = "Game.Sweep",
+					build = function(
+						_props: { [string]: Facet.DesignResolved },
+						_children: { unknown },
+						name: string
+					): unknown
+						builds += 1
+						local ok, result = pcall(function(): unknown
+							local UI = host.surface.controls(host.runtime)
+							UI.sequence({ steps = { { duration = "hostSweep" } } })
+							return UI.Text(name) { text = "Sweep" }
+						end)
+						if not ok then
+							table.insert(failures, tostring(result))
+							error(result, 0)
+						end
+						return result
+					end,
+				}
+				local editor = host.surface
+					.composeDesign({
+						extension = { kinds = { Sweep = kind } },
+						theme = package,
+						stages = Editor.devices.all,
+					})
+					.edit(host.parent, "Sweeping")
+				test:defer(editor.dispose)
+				local Design = host.surface.design().Design
+				local document = Design.document.new("Sweeping", editor.session.library, "VStack")
+				document = Design.document.insert(document, editor.session.library, "n1", "Sweep")
+				editor.session.document:set(document)
+				local function step(label: string, result: Facet.DesignStudioResult)
+					Verify.expect(`{label}: {if result.ok then "ok" else result.problem}`):toBe(`{label}: ok`)
+				end
+				for _, palette in package.style.themes do
+					step(palette.name, editor.execute({ action = "Preview", name = "Theme", choice = palette.name }))
+					for _, device in editor.execute({ action = "Read" }).devices do
+						step(device, editor.execute({ action = "Device", id = device }))
+					end
+				end
+				step("Rename", editor.execute({ action = "Rename", name = "Swept" }))
+				Verify.expect(table.concat(failures, "\n")):toBe("")
+				Verify.expect(editor.execute({ action = "Read" }).problem):toBe(nil)
+				Verify.expect(builds > 1):toBe(true)
+			end,
+		})
+
 		harness:case("retains the base Facet workspace and exposes its editor", {
 			id = "compose_design_host::base workspace editor",
 			run = function(test: Verify.Context)

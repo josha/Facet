@@ -535,7 +535,7 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule): Facet
 				local textSize = core.cell("Medium")
 				local UI = controls(runtime, { theme = theme, environment = { preferredTextSize = textSize } })
 				local kit = design()
-				local library = kit.library({
+				local authored = kit.library({
 					UI = UI,
 					designs = if options then options.registry else nil,
 					extension = if options then options.extension else nil,
@@ -561,6 +561,23 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule): Facet
 						return Host.Frame(themeProps)
 					end,
 				})
+				local inheriting: { [string]: DesignKind } = {}
+				for name, kind in authored.kinds do
+					local build = kind.build
+					local copy = table.clone(kind)
+					copy.build = function(
+						props: { [string]: DesignResolved },
+						children: { unknown },
+						node: string
+					): unknown
+						return UI.provide(function(): unknown
+							return build(props, children, node)
+						end)
+					end
+					inheriting[name] = copy
+				end
+				local library = table.clone(authored)
+				library.kinds = inheriting
 				return {
 					UI = UI,
 					runtime = runtime,

@@ -32,6 +32,11 @@ selection preserves authored source. Theme selection updates the mounted
 StyleSheet and control theme. It preserves instances, source and undo history.
 Explicit edit commands change the authored document.
 
+Every kind builds inside the workspace controls' `provide`. In a build,
+`Facet.controls(runtime)` for the workspace runtime returns those controls.
+They read the selected theme, so host metrics such as motion durations resolve
+in each stage.
+
 Call `kit.edit(parent, designName)` with the existing host container and a
 registered Design name. It opens that Design's first sample. The workspace
 creates one Compose runtime and mounts its editor under `parent`. It creates
