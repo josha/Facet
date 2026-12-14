@@ -4,6 +4,7 @@ local Bdd = require("@verify/src/bdd")
 local Facet = require("../src")
 local firstFrame = require("../src/ui/first_frame")
 local engineLib = require("./lib/native_engine")
+local Roblox = require("@verify/src/roblox")
 
 local function world()
 	local styled = { value = false }
@@ -106,7 +107,7 @@ local function hud()
 	end, layer)
 	local hudRoot = assert(root)
 	local function sized(node: Instance?, width: number, height: number)
-		engine.environment.poke(assert(node), "AbsoluteSize", T.Vector2.new(width, height))
+		engine.environment.poke(Roblox.assertInstance(assert(node)), "AbsoluteSize", T.Vector2.new(width, height))
 	end
 	sized(hudRoot:FindFirstChild("Race", true), 80, 44)
 	sized(hudRoot:FindFirstChild("Zones"), 1920, 1080)
