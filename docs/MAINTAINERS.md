@@ -194,9 +194,11 @@ Hosted CI splits the full tier into eight Linux shards with Verify's `--shard`.
 estimated wall time for each item. Each shard records raw seconds in its
 `ci-weights` artifact. To refresh the estimates, take the median for each
 item across three recent complete runs. Keep command times in seconds.
-Divide spec times by three to account for parallel work on four CPU threads
-and the time workers spend waiting for the longest spec. Round to 0.1 seconds. Set a
-minimum of 0.1 seconds per spec so that worker startup costs spread across
+The engine and tool specs run in separate groups. Keep the full time for
+engine specs that take at least 30 seconds. Each can keep its group running
+after the other workers finish. Divide the remaining spec times by three to
+estimate parallel work on four CPU threads. Round to 0.1 seconds. Set a
+minimum of 0.1 seconds per spec to spread worker startup costs across
 shards. A release runs the complete full tier on macOS and Windows before it
 publishes.
 
