@@ -1,5 +1,6 @@
 root AGENTS.md
 budget 4096
+cold CLAUDE.md
 doc CONTRIBUTING.md
 doc docs/MAINTAINERS.md
 doc docs/extending/guidance.md
