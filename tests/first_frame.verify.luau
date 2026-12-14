@@ -58,6 +58,75 @@ local function world()
 	}
 end
 
+local function hud()
+	local styled = { value = false }
+	local engine = engineLib.new({
+		lenientProperties = true,
+		getStyled = function(object, property)
+			if property == "BackgroundTransparency" and styled.value and object.Name == "FacetFirstFrame" then
+				return firstFrame.STYLED
+			end
+			return object[property]
+		end,
+	})
+	local runtime = Facet.Roblox.createRuntime(engine)
+	local T = engine.types
+	local gui = engine.new("GuiService")
+	engine.environment.fakeOn(gui, "GetGuiInset", function()
+		return T.Vector2.new(0, 58), T.Vector2.zero
+	end)
+	engine.environment.fakeOn(gui, "GetInsetArea", function()
+		return T.Rect.new(0, 0, 1280, 720)
+	end)
+	engine.environment.poke(gui, "TopbarInset", T.Rect.new(0, 0, 0, 0))
+	local UI = Facet.controls(runtime, { types = T, guiService = gui, services = { GuiService = gui } })
+	local C = Facet.Compose
+	local shown = C.cell(false)
+	local layer = engine.new("ScreenGui")
+	layer.Parent = engine.new("Folder")
+	local root: Frame? = nil
+	runtime.mount(function()
+		local function circle(name: string)
+			return UI.Button(name)({ name = name, icon = "view.grid", shape = "circle", controlSize = "regular" })
+		end
+		local made = UI.Composition("Hud")({
+			gap = 8,
+			padding = 0,
+			topbar = false,
+			UI.Region("Actions")({
+				zone = "bottomLeft",
+				rank = 2,
+				Visible = shown,
+				UI.HStack("Circles")({ gap = 12, circle("Shop"), circle("Garage"), circle("Pass") }),
+			}),
+			UI.Region("Go")({ zone = "bottomRight", rank = 1, UI.Button("Race")({ label = "Race" }) }),
+		})
+		root = made
+		return made
+	end, layer)
+	local hudRoot = assert(root)
+	local function sized(node: Instance?, width: number, height: number)
+		engine.environment.poke(assert(node), "AbsoluteSize", T.Vector2.new(width, height))
+	end
+	sized(hudRoot:FindFirstChild("Race", true), 80, 44)
+	sized(hudRoot:FindFirstChild("Zones"), 1920, 1080)
+	sized(hudRoot:FindFirstChild("Circles", true), 400, 44)
+	local stopWatch = firstFrame.watch(runtime, layer)
+	return {
+		root = hudRoot,
+		region = assert(hudRoot:FindFirstChild("Actions", true)),
+		shown = shown,
+		styled = styled,
+		frame = function()
+			engine.heartbeat:Fire(1 / 60)
+		end,
+		stop = function()
+			stopWatch()
+			runtime:dispose()
+		end,
+	}
+end
+
 return function(verifyHarness: Verify.Harness)
 	local test = Bdd.create(verifyHarness)
 	local describe, it, expect = test.describe, test.it, test.expect
@@ -130,6 +199,27 @@ return function(verifyHarness: Verify.Harness)
 				expect(assert(w.built.card).Visible):toBe(false)
 				w.frame()
 				expect(assert(w.built.card).Visible):toBe(true)
+				w.stop()
+			end,
+		})
+
+		it("leaves an entering region out of its zone's layout until it shows", {
+			id = "first_frame::first frame::leaves an entering region out of its zone's layout until it shows",
+			run = function()
+				local w = hud()
+				local region = w.region
+				assert(region:IsA("Frame"))
+				expect(w.root:GetAttribute("FacetUnfit")):toBeNil()
+				w.shown:set(true)
+				expect(region.Visible):toBe(false)
+				expect(w.root:GetAttribute("FacetUnfit")):toBeNil()
+				w.styled.value = true
+				w.frame()
+				expect(region.Visible):toBe(true)
+				expect(w.root:GetAttribute("FacetUnfit")):toBe(true)
+				w.shown:set(false)
+				expect(region.Visible):toBe(false)
+				expect(w.root:GetAttribute("FacetUnfit")):toBeNil()
 				w.stop()
 			end,
 		})

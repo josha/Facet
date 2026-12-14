@@ -26,6 +26,7 @@ type Declared = {
 	lift: ComposeTypes.Value<number>,
 	hangs: { ComposeTypes.Value<number> },
 	authored: Types.Input<boolean>?,
+	entering: ComposeTypes.Value<boolean>,
 	floors: { () -> boolean },
 	contents: { GuiObject },
 	leading: boolean,
@@ -422,6 +423,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		)
 		local authored = spec.Visible
 		local opening = Compose.cell(false)
+		local entering = Compose.cell(false)
 		properties.Visible = function(use: ComposeTypes.Use): boolean
 			return not use(absent) and not use(yielding) and not use(opening) and read(authored, use) ~= false
 		end
@@ -615,8 +617,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		if unnamed then
 			unnamed:SetAttribute("FacetReveal", node.Name)
 		end
+		-- (while it enters, the solver leaves the region out, so a form 0 it gets meanwhile is not an exit)
 		local present = Compose.formula(function(use: ComposeTypes.Use): boolean
-			return not use(absent) and read(authored, use) ~= false
+			return (use(entering) or not use(absent)) and read(authored, use) ~= false
 		end)
 		regionPresence[node] = present
 		local function measured()
@@ -627,11 +630,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				end
 			end
 			opening:set(false)
+			entering:set(false)
 		end
 		local function arrive(): boolean
 			local began = firstFrame.open(runtime, node, measured)
 			if began then
 				opening:set(true)
+				entering:set(true)
 			end
 			return began
 		end
@@ -650,6 +655,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				arrive()
 			elseif not now then
 				opening:set(false)
+				entering:set(false)
 			end
 			wasPresent = now
 		end)
@@ -678,6 +684,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			lift = lift,
 			hangs = hangs,
 			authored = authored,
+			entering = entering,
 			floors = floors,
 			contents = contents,
 			leading = spec.leading == true,
@@ -1636,7 +1643,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			for index, region in regions do
 				local entry = declared[region]
 				local measured, hangs, hanging = {}, {}, false
-				local present = read(entry.authored, use) ~= false
+				local present = read(entry.authored, use) ~= false and not use(entry.entering)
 				for form, observed in entry.sizes do
 					local value = if present then use(observed) else V2.zero
 					measured[form] = { x = value.X, y = value.Y }
@@ -1648,7 +1655,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					rank = entry.rank,
 					mayDrop = entry.mayDrop,
 					sizes = measured,
-					hangs = if hanging and read(entry.authored, use) ~= false then hangs else nil,
+					hangs = if hanging and present then hangs else nil,
 					leading = entry.leading,
 					trailing = entry.trailing,
 					collapses = entry.mayDrop and entry.reveals,
