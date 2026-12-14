@@ -562,6 +562,80 @@ return function(harness: Verify.Harness)
 			end,
 		})
 
+		harness:case("opens a host workspace with its own kinds and design tokens and no registry", {
+			id = "compose_design_host::host extension and tokens",
+			run = function(test: Verify.Context)
+				local host = workspace(test)
+				local kind: Facet.DesignKind = {
+					fields = { label = { type = "string" } },
+					defaults = { label = "Emblem" },
+					children = "none",
+					category = "Game",
+					call = "Game.Emblem",
+					build = function(
+						props: { [string]: Facet.DesignResolved },
+						_children: { unknown },
+						name: string
+					): unknown
+						local label = props.label.literal
+						assert(type(label) == "string")
+						return { name = name, label = label }
+					end,
+				}
+				local options: Facet.DesignStudioOptions = {
+					extension = { kinds = { Emblem = kind }, prelude = { 'local Game = require "../GameComponents"' } },
+					tokens = { path = "T.", require = 'local T = require "../DesignTokens"' },
+					resolveToken = function(name: string): Facet.DesignResolved
+						assert(name == "space.md", "Unknown token: " .. name)
+						return { literal = 17 }
+					end,
+					tokenPaths = { "space.md" },
+				}
+				local editor = host.surface.composeDesign(options).edit(host.parent, "Badge")
+				test:defer(editor.dispose)
+				Verify.expect(editor.execute({ action = "Read" }).design):toBe("Badge")
+				local library = editor.session.library
+				Verify.expect(library.kinds.Emblem ~= nil):toBe(true)
+				local Design = host.surface.design().Design
+				local emblem = Design.document.new("Badge", library, "Emblem")
+				local code = Design.emit(emblem, library)
+				for _, expected in { 'local Game = require "../GameComponents"', 'Game.Emblem "Emblem"' } do
+					Verify.expect(string.find(code, expected, 1, true) ~= nil):toBe(true)
+				end
+				Verify.expect(Design.emit(Design.parse(code, library), library)):toBe(code)
+				local stack = Design.document.new("Spaced", library, "VStack")
+				stack = Design.document.change(stack, library, "n1", "gap", { token = "space.md" })
+				local spaced = Design.emit(stack, library)
+				for _, expected in { 'local T = require "../DesignTokens"', "T.space.md" } do
+					Verify.expect(string.find(spaced, expected, 1, true) ~= nil):toBe(true)
+				end
+				Verify.expect(Design.emit(Design.parse(spaced, library), library)):toBe(spaced)
+				editor.dispose()
+				Verify.expect(#host.parent:GetChildren()):toBe(0)
+				local source = spaced
+				local fresh = workspace(test)
+				local linked = fresh.surface.composeDesign(options).edit(fresh.parent, "Spaced", {
+					read = function(): string
+						return source
+					end,
+					write = function(_expected: string, generated: string): boolean
+						source = generated
+						return true
+					end,
+					watch = function(): () -> ()
+						return function() end
+					end,
+				})
+				test:defer(linked.dispose)
+				local stage = VerifyRoblox.assertInstance(assert(linked.canvas.current().stage).nodes.n1)
+				local layout = assert(stage:FindFirstChildWhichIsA("UIListLayout"))
+				Verify.expect(layout.Padding):toBe(fresh.engine.types.UDim.new(0, 17))
+				Verify.expect(source):toBe(spaced)
+				linked.dispose()
+				Verify.expect(#fresh.parent:GetChildren()):toBe(0)
+			end,
+		})
+
 		harness:case("retains the base Facet workspace and exposes its editor", {
 			id = "compose_design_host::base workspace editor",
 			run = function(test: Verify.Context)

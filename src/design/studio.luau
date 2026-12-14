@@ -50,8 +50,9 @@ return function(
 	end
 	local samples: { [string]: Types.StudioSample } = {}
 	local choices: { string } = {}
-	for _, sample in if options then options.samples else {} do
-		assert(options and options.registry[sample.design], "Unknown sample Design: " .. sample.design)
+	local registry: { [string]: Types.RegisteredDesign } = if options and options.registry then options.registry else {}
+	for _, sample in if options and options.samples then options.samples else {} do
+		assert(registry[sample.design], "Unknown sample Design: " .. sample.design)
 		assert(sample.name ~= "", "Sample requires a name")
 		local choice = sample.design .. "/" .. sample.name
 		assert(not samples[choice], "Duplicate Design sample: " .. choice)
@@ -79,14 +80,17 @@ return function(
 				stages[stage.id] = true
 			end
 		end
-		for name in options.registry do
+		for name in registry do
 			local found = false
 			for _, sample in samples do
 				found = found or sample.design == name
 			end
 			assert(found, "Design requires a sample: " .. name)
 		end
-		assert(#choices > 0, "Design workspace requires a registry and samples")
+		assert(
+			#choices > 0 or (options.extension ~= nil or options.tokens ~= nil),
+			"Design workspace requires a registry and samples, an extension or tokens"
+		)
 	end
 	return {
 		name = "Facet",
@@ -100,7 +104,7 @@ return function(
 						break
 					end
 				end
-				assert(initialChoice, "Unknown workspace Design: " .. name)
+				assert(initialChoice or next(registry) == nil, "Unknown workspace Design: " .. name)
 			end
 			local workspace = open(workspaceThemes)
 			local disposeEditor: (() -> ())? = nil
@@ -126,7 +130,7 @@ return function(
 				local function document(choice: string): Design.Document
 					local sample = samples[choice]
 					local value = Design.document.new(sample.design, workspace.library, sample.design)
-					value.contract = assert(options).registry[sample.design].contract
+					value.contract = registry[sample.design].contract
 					for _, input in value.contract.inputs do
 						value.root.props[input.id] = { input = input.id }
 					end
@@ -198,6 +202,8 @@ return function(
 					environment = workspace.environment,
 					devices = workspace.devices or Editor.devices.all,
 					previews = previews,
+					resolveToken = workspace.resolveToken,
+					tokens = workspace.tokens,
 					capture = if options then options.capture else nil,
 					link = link,
 					onClose = release,

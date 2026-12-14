@@ -95,8 +95,12 @@ export type StudioSample = {
 }
 export type StudioTheme = { name: string, theme: ThemeTypes.ReadOnlyThemePackage }
 export type StudioOptions = {
-	registry: { [string]: RegisteredDesign },
-	samples: { StudioSample },
+	registry: { [string]: RegisteredDesign }?,
+	samples: { StudioSample }?,
+	extension: Library.Extension?,
+	tokens: Tokens?,
+	resolveToken: ((name: string) -> Design.Resolved)?,
+	tokenPaths: { string }?,
 	stages: { StudioStage }?,
 	resolution: { X: number, Y: number }?,
 	theme: ThemeTypes.ReadOnlyThemePackage?,

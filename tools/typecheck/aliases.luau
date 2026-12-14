@@ -28,6 +28,8 @@ local function exports(): {
 	SlotControls: Facet.SlotControls<string>,
 	FocusControls: Facet.FocusControls<string>,
 	CommandScope: Facet.CommandScope<number>,
+	DesignKind: Facet.DesignKind,
+	DesignResolved: Facet.DesignResolved,
 	Command: Facet.Command<number>,
 	AlertAction: Facet.AlertAction<any>,
 	BooleanCell: Facet.Value<boolean>,

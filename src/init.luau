@@ -538,6 +538,8 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule): Facet
 				local library = kit.library({
 					UI = UI,
 					designs = if options then options.registry else nil,
+					extension = if options then options.extension else nil,
+					tokens = if options then options.tokens else nil,
 					motion = kit.motion(UI),
 					host = function(className: string, name: string, props: { [unknown]: unknown }): unknown
 						return runtime.constructors[className](props, name)
@@ -565,6 +567,8 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule): Facet
 					environment = roblox.designEnvironment(),
 					library = library,
 					root = "Screen",
+					resolveToken = if options then options.resolveToken else nil,
+					tokens = if options then options.tokenPaths else nil,
 					devices = if options and options.resolution
 						then { DesignEditor.devices.custom("Canvas", options.resolution) }
 						elseif options then options.stages
