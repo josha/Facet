@@ -1,3 +1,16 @@
+# 0.16.0
+
+- Add the optional Lute lint rule `checks/lint-rules/facet_boundaries.luau` under the package root. Add it to
+  Lute's `rulepaths` to flag a fresh `Facet.bind`, `Facet.app`, `Facet.controls` with explicit options, and manual
+  `SelectedObject` or `NextSelection*` writes in consumer components. Findings carry the `facet-bind`, `facet-app`,
+  `facet-controls` or `focus` category.
+- `Facet.review` reports `floating-button` for a shown interactive element with no plate or backing behind it.
+  Screens that passed before can report it.
+- `Facet.themes.define` names the mistake when a palette's `extra` table sits inside `colors`.
+- In `Facet.composeDesign`, a Design `Text` node that sets only `textSize` no longer also gets the default `body`
+  role, and each kind builds inside the workspace controls, so `Facet.controls(runtime)` there reads the selected
+  theme.
+
 # 0.15.1
 
 - Facet bundles Compose `v0.5.1`. `Design.assets.library` now removes a property whose asset is not delivered yet,
