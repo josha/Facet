@@ -5,6 +5,7 @@ local Rule = require("../lib/rule")
 
 local SEAM = "src/ui/host_selection.luau"
 local OWNERS: { [string]: string } = {
+	["src/checks/lint-rules/facet_boundaries.luau"] = "the consumer lint rule identifies selection writes in parsed source",
 	[SEAM] = "the host seam reads and writes the native selection",
 	["src/ui/context_observe.luau"] = "the shared selection observation installs the seam",
 	["src/ui/engine_types.luau"] = "the generated engine types declare the observation",

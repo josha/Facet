@@ -265,3 +265,9 @@ runs 64 layers and checks teardown. This is a resource and lifecycle scene;
 it does not establish a device frame-time budget. Native BillboardGui and
 SurfaceGui cache unchanged content; frequent text updates invalidate that
 cache. Use bounded distance and update only when the displayed value changes.
+
+## Optional consumer lint
+
+Add `checks/lint-rules/facet_boundaries.luau` under the installed package root to Lute's `rulepaths` for components outside your host setup. The rule flags fresh `Facet.bind`, `Facet.app`, explicit controls options and manual focus or selection links. Reuse `app.UI`, or call `Facet.controls(runtime)` inside the provider. Use `UI.Dialog`, `UI.NavigationStack` or `UI.Composition` to manage navigation and Back.
+
+Findings carry `facet-bind`, `facet-app`, `facet-controls` or `focus` as their `category`. This checks syntax. Confirm focus return and controller navigation on the mounted interface.
