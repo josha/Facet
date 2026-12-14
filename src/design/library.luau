@@ -149,6 +149,7 @@ local FIELD_DEFAULTS: { [string]: { [string]: Literal } } = {
 }
 
 local ON_BY_DEFAULT: { [string]: true } = { Visible = true, Interactable = true, AutoLocalize = true, enabled = true }
+local SUPERSEDED_BY: { [string]: string } = { textRole = "textSize" }
 
 local TEXT_REFUSES: { [string]: boolean } = { TextXAlignment = true, TextDirection = true }
 local THEME_NAMES: { [string]: boolean } = { plate = true }
@@ -552,9 +553,12 @@ local function create(context: Context): Design.Library
 				local entry = derived.controls[name]
 				local typed = if entry then entry.fields else nil
 				for key, value in spec.defaults do
-					local declared = if typed then typed[key] else nil
-					local datatype = if declared and spec.fields[key] == nil then declared.datatype else nil
-					values[key] = if datatype ~= nil then convert(datatype, value) else copy(value)
+					local authored = SUPERSEDED_BY[key]
+					if authored == nil or props[authored] == nil then
+						local declared = if typed then typed[key] else nil
+						local datatype = if declared and spec.fields[key] == nil then declared.datatype else nil
+						values[key] = if datatype ~= nil then convert(datatype, value) else copy(value)
+					end
 				end
 				for key, resolved in props do
 					local field = kindFields[key]
