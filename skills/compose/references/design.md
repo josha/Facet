@@ -154,6 +154,10 @@ Multiple typed node references emit width-aware cell tables. Their declarations
 and the supported tree forms keep their bytes after formatting and parse/emit.
 Keep library preludes and supplied source snippets formatted as well.
 
+The editor sorts adjacent `require` declarations by name, and adjacent
+`game:GetService` declarations by name. A formatter that sorts requires keeps
+this order. A blank line or another statement ends a sorted run.
+
 Imported sources come from library-owned readables. Saving a canonical source
 updates every instance; saving the assembly updates its bindings and hierarchy.
 Keep the imported contract stable while linked. Select an instance and choose

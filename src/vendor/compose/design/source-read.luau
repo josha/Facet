@@ -61,6 +61,95 @@ local function unquote(text: string): string
 	)
 end
 
+export type ImportGroup = { kind: "require" | "service", name: string }
+
+function source.importGroup(line: string): ImportGroup?
+	if string.sub(line, 1, 6) ~= "local " or string.find(line, "\n", 1, true) ~= nil then
+		return nil
+	end
+	local tokens = tokenize(line)
+	local name = tokens[2]
+	if name == nil or name.kind ~= "name" then
+		return nil
+	end
+	local at = 3
+	local function peek(offset: number?): string
+		local token = tokens[at + (offset or 0)]
+		return if token then token.text else ""
+	end
+	local function named(offset: number): boolean
+		local token = tokens[at + offset]
+		return token ~= nil and token.kind == "name"
+	end
+	if peek() == ":" then
+		while tokens[at] and peek() ~= "=" do
+			at += 1
+		end
+	end
+	local prefix = tokens[at + 1]
+	if peek() ~= "=" or prefix == nil or prefix.kind ~= "name" then
+		return nil
+	end
+	at += 2
+	local function enclosed(open: string, close: string): boolean
+		local depth = 0
+		while tokens[at] do
+			local text = peek()
+			at += 1
+			if text == open then
+				depth += 1
+			elseif text == close then
+				depth -= 1
+				if depth == 0 then
+					return true
+				end
+			end
+		end
+		return false
+	end
+	local function arguments(): boolean
+		local token = tokens[at]
+		if token and token.kind == "string" then
+			at += 1
+			return true
+		end
+		return (peek() == "(" and enclosed("(", ")")) or (peek() == "{" and enclosed("{", "}"))
+	end
+	local service = peek() == ":" and peek(1) == "GetService"
+	local called = false
+	while tokens[at] do
+		if peek() == "." and named(1) then
+			at += 2
+			called = false
+		elseif peek() == "[" then
+			if not enclosed("[", "]") then
+				return nil
+			end
+			called = false
+		elseif peek() == ":" and named(1) then
+			at += 2
+			if not arguments() then
+				return nil
+			end
+			called = true
+		elseif arguments() then
+			called = true
+		else
+			break
+		end
+	end
+	local asserted = peek() == ":" and peek(1) == ":"
+	if tokens[at] and not asserted and not (peek() == ";" and tokens[at + 1] == nil) then
+		return nil
+	end
+	if called and prefix.text == "require" then
+		return { kind = "require", name = name.text }
+	elseif called and prefix.text == "game" and service then
+		return { kind = "service", name = name.text }
+	end
+	return nil
+end
+
 function source.typeImports(code: string, provided: string): { string }?
 	local known: { [string]: boolean } = {}
 	local supplied = tokenize(provided)
