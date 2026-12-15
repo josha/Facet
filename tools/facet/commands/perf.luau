@@ -579,21 +579,19 @@ function pairedRun(invocation: Cli.Invocation, capture: typeof(Run.capture)?): n
 				Files.write(target, Files.read(source))
 			end
 		end
-		if not ownTools then
-			for _, path in { "pkg.luau", "pkg.lock.luau", ".luaurc" } do
-				local source = Files.absolute(path)
-				local target = Files.join(entry.tree, path)
-				if not samePath(target, source) then
-					Files.write(target, Files.read(source))
-				end
+		for _, path in { "pkg.luau", "pkg.lock.luau", ".luaurc" } do
+			local source = Files.absolute(path)
+			local target = Files.join(entry.tree, path)
+			if not samePath(target, source) then
+				Files.write(target, Files.read(source))
 			end
-			local installed = Packages.verify(".")
-			local verify = Files.absolute(installed)
-			local measured = Files.join(entry.tree, installed)
-			if not samePath(measured, verify) then
-				Files.remove(measured)
-				Files.copyTree(verify, measured)
-			end
+		end
+		local installed = Packages.verify(".")
+		local verify = Files.absolute(installed)
+		local measured = Files.join(entry.tree, installed)
+		if not samePath(measured, verify) then
+			Files.remove(measured)
+			Files.copyTree(verify, measured)
 		end
 	end
 	for round = 1, rounds do
