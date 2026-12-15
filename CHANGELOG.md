@@ -1,3 +1,7 @@
+# 0.18.2
+
+- Facet bundles Compose `v0.7.2`. A frame whose listener yields, such as a mesh loading in a running game, no longer loses its place when a later frame runs, which raised errors while disposing owners.
+
 # 0.18.1
 
 - Facet bundles Compose `v0.7.1`. A 3D design part can be unanchored, so a rig's joints move its limbs.
