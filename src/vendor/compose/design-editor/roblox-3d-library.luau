@@ -392,6 +392,15 @@ local function kinds(): { [string]: Design.Kind }
 			textureMode = field("choice", "Appearance", 8, { "Stretch", "Wrap", "Static" }),
 			enabled = { type = "boolean", group = "Beam", order = 9, default = true },
 		}),
+		Motor6D = scalar("Structure", {
+			part0 = field("node", "Joint", 1),
+			part1 = field("node", "Joint", 2),
+			c0Position = field("vector3", "Joint", 3),
+			c0Rotation = field("vector3", "Joint", 4),
+			c1Position = field("vector3", "Joint", 5),
+			c1Rotation = field("vector3", "Joint", 6),
+		}),
+		AnimationController = scalar("Structure", {}),
 		Fire = scalar("Effect", {
 			color = field("color", "Fire", 1),
 			secondaryColor = field("color", "Fire", 2),
@@ -1052,6 +1061,52 @@ local function create(
 				end
 			end
 			return beam
+		end,
+		Motor6D = function(props: Props): unknown
+			local motor = ui.new "Motor6D"
+			for _, joint in { { "c0Position", "c0Rotation", "C0" }, { "c1Position", "c1Rotation", "C1" } } do
+				local position: UI.Vector = { X = 0, Y = 0, Z = 0 }
+				local rotation: UI.Vector = { X = 0, Y = 0, Z = 0 }
+				local function update()
+					ui.set(
+						motor,
+						joint[3],
+						ui.values.cframe(
+							Math.multiply(
+								Math.frame(position),
+								Math.rotation(math.rad(rotation.X), math.rad(rotation.Y), math.rad(rotation.Z))
+							)
+						)
+					)
+				end
+				apply(props[joint[1]], function(value: Design.Literal?)
+					position = vector(value, { X = 0, Y = 0, Z = 0 })
+					update()
+				end)
+				apply(props[joint[2]], function(value: Design.Literal?)
+					rotation = vector(value, { X = 0, Y = 0, Z = 0 })
+					update()
+				end)
+			end
+			for _, key in { "part0", "part1" } do
+				local resolved = props[key]
+				local reference = if resolved then resolved.node else nil
+				if reference then
+					local property = if key == "part0" then "Part0" else "Part1"
+					local owner = assert(Compose.currentOwner())
+					ui.runtime.scheduler(owner).after(0, function()
+						Compose.withOwner(owner, function()
+							ui.runtime.decorate(motor, { [property] = reference })
+						end)
+					end)
+				end
+			end
+			return motor
+		end,
+		AnimationController = function(): unknown
+			local controller = ui.new "AnimationController"
+			attach(controller, { ui.new "Animator" })
+			return controller
 		end,
 		Fire = plain("Fire", fireBindings),
 		Smoke = plain("Smoke", smokeBindings),

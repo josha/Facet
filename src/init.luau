@@ -427,9 +427,9 @@ export type Facet = {
 	bind: (ComposeModule, ComposeRobloxModule) -> Facet,
 }
 
-local VERSION = "0.17.1"
+local VERSION = "0.18.0"
 local INPUT_PRIORITY = table.freeze({ belowControls = 25, aboveFacet = 12000 })
-local COMPOSE_COMMIT = "db0a6a55c0a6c1a446b6af94a61cc5c9138c0382"
+local COMPOSE_COMMIT = "43b0aca8796435b3ee06ec438d419571c3ed4e96"
 local USED = {
 	"boundary",
 	"cell",
