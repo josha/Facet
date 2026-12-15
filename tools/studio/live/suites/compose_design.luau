@@ -7,6 +7,14 @@ type Live = {
 	check: (string, boolean, unknown?) -> (),
 }
 
+local function supplyEditor(Facet: typeof(require("@repo/src")))
+	Facet.designEditor(function()
+		local storage = game:GetService("ReplicatedStorage")
+		local compose = storage:WaitForChild("Facet"):WaitForChild("vendor"):WaitForChild("compose")
+		return require(compose:WaitForChild("design-editor"))
+	end)
+end
+
 return {
 	{
 		id = "compose-design-kit-opens-the-facet-editor",
@@ -17,6 +25,7 @@ return {
 			screen.Name = "ComposeDesignLive"
 			screen.ResetOnSpawn = false
 			screen.Parent = playerGui
+			supplyEditor(t.Facet)
 			local opened, result = pcall(function()
 				return t.Facet.composeDesign().edit(screen, "Screen")
 			end)
@@ -58,6 +67,7 @@ return {
 					return label
 				end,
 			}
+			supplyEditor(Facet)
 			local opened, editor = pcall(function()
 				return Facet.composeDesign({
 					extension = {

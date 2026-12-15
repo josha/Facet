@@ -200,6 +200,29 @@ return function(verifyHarness: Verify.Harness)
 			Verify.expect(invalid):toBe(false)
 		end)
 
+		verifyHarness:case("opens the Design editor that the authoring host supplies", function()
+			local world = watched()
+			local missing, problem = pcall(function()
+				world.Facet.composeDesign()
+			end)
+			Verify.expect(missing):toBe(false)
+			Verify.expect(string.find(tostring(problem), "Facet.designEditor(function()", 1, true) ~= nil):toBe(true)
+			world.Facet.designEditor(world.editor)
+			Verify.expect(world.Facet.composeDesign().name):toBe("Facet")
+			Verify.expect(#world.editorLoads):toBe(1)
+			local designOnly = world.Facet.bind(world.adopter.core, world.adopter.roblox, { design = world.design })
+			designOnly.designEditor(world.editor)
+			Verify.expect(designOnly.composeDesign().name):toBe("Facet")
+			Verify.expect(#world.editorLoads):toBe(2)
+			local bound = world.Facet.bind(
+				world.adopter.core,
+				world.adopter.roblox,
+				{ design = world.design, editor = world.editor }
+			)
+			Verify.expect(bound.composeDesign().name):toBe("Facet")
+			Verify.expect(#world.editorLoads):toBe(3)
+		end)
+
 		verifyHarness:case("builds the default instance on first use from the bundled Compose", function()
 			local world = watched()
 			Verify.expect(world.Facet.VERSION ~= ""):toBe(true)

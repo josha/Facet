@@ -1,19 +1,29 @@
 --!strict
 
 local Design = require("../vendor/compose/design")
-local Editor = require("../vendor/compose/design-editor")
 local Types = require("./types")
 local Compose = require("../vendor/compose/core")
 
 export type Modules = {
 	core: typeof(Compose),
 	design: typeof(Design),
-	editor: typeof(Editor),
+	editor: Types.EditorModule,
 }
 local ControlTypes = require("../ui/control_types")
 local ThemeTypes = require("../ui/theme_types")
 
-export type Workspace = Editor.Workspace & { UI: ControlTypes.Controls }
+export type Workspace = {
+	UI: ControlTypes.Controls,
+	runtime: Compose.Runtime,
+	environment: Types.StudioEnvironment,
+	library: Design.Library,
+	root: string,
+	devices: { Types.StudioStage }?,
+	previews: { Types.StudioPreview }?,
+	resolveToken: ((name: string) -> Design.Resolved)?,
+	tokens: { string }?,
+	dispose: (() -> ())?,
+}
 export type WorkspaceTheme = { name: string, theme: ThemeTypes.ReadOnlyThemePackage, palette: string }
 
 return function(
@@ -177,7 +187,7 @@ return function(
 					})
 				end
 				return EditorModule.create(workspace.library, initial, parent, {
-					frame = function(device: Editor.Device): Editor.FrameContext
+					frame = function(device: Types.StudioStage): Types.StudioFrameContext
 						return {
 							renderPreview = if initialChoice
 								then function(

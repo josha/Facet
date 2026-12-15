@@ -121,6 +121,7 @@ civilDate : table(frozen)
 composeDesign : function
 controls : function
 design : function
+designEditor : function
 format : table(frozen)
   format.compact : function
   format.duration : function

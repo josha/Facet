@@ -15,9 +15,11 @@ its Compose there, so Facet and the game share one Compose and one set of types.
 `Facet.bind(Compose, ComposeRoblox, designs?)`, which remains for games that
 already call it. `designs` is
 `{ design = ComposeDesign, editor = function() return ComposeDesignEditor end }`.
-`Facet.DesignModules` types it, and `Facet.DesignEditorModule` types the editor
-module. The bound table runs no function of the bundled copy. See
-[Your own Compose](nodes/Your-own-Compose.md).
+`Facet.DesignModules` types it. An authoring project that is not bound calls
+`Facet.designEditor(function() return ComposeDesignEditor end)` before
+`Facet.composeDesign`. `Facet.DesignEditorModule` is Facet's own type for the
+editor functions that it calls. The bound table runs no function of the bundled
+copy. See [Your own Compose](nodes/Your-own-Compose.md).
 
 `ScrollView`, `VStack`, `HStack`, `ZStack` and `AdaptiveStack` accept bound
 `maxWidth` and `maxHeight` values in pixels. Each must be finite and at least

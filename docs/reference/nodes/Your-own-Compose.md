@@ -30,9 +30,13 @@ local UI = Facet.controls(runtime)
 code can use them or require the same modules from the mount.
 
 That is the whole setup. Do not call `Facet.bind`: Facet already runs on the
-Compose that you mounted, and `Facet.design()` uses its Design module. Facet
-loads the Design editor only in `Facet.composeDesign`, so a shipped game never
-loads it.
+Compose that you mounted, and `Facet.design()` uses its Design module.
+
+Facet does not require the Compose Design editor. An authoring project that
+opens `Facet.composeDesign` supplies it once:
+`Facet.designEditor(function() return ComposeDesignEditor end)`. Without it,
+`composeDesign` stops with an error that says this. A shipped game never loads
+the editor.
 
 Facet's Roblox model release bundles the Compose release that Facet pins at
 `vendor/compose`, for a game that does not bring its own.
@@ -50,14 +54,12 @@ or opens `Facet.composeDesign`:
 
 - `design` is the Compose Design module. `Facet.design().Design` returns it, and
   the Design library makes its cells with your Compose.
-- `editor` is a function that returns the Compose Design editor module. Facet
-  calls it only in `Facet.composeDesign`, or when a Design library gets a `host`
-  and needs the 3D kinds. A game that does not author designs does not load the
-  editor.
+- `editor` is a function that returns the Compose Design editor module, the
+  same as `designEditor` on the bound table. Facet calls it only in
+  `Facet.composeDesign`.
 
-Without the third argument, `design()` and `composeDesign` use the Design
-modules of the Compose under `vendor/compose`. A shipped game gives `design`
-and no `editor`, so it never loads the Design editor.
+Without the third argument, `design()` uses the Design module of the Compose
+under `vendor/compose`.
 
 The default `Facet` table is made the first time that you read one of its
 fields other than `bind`, `VERSION` and `COMPOSE_COMMIT`. A game that calls

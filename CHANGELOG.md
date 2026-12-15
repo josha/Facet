@@ -1,5 +1,8 @@
 # Unreleased
 
+- Facet no longer requires the Compose Design editor. An authoring project supplies it with
+  `Facet.designEditor(function() return ComposeDesignEditor end)` or bind's `editor` option; `composeDesign` without
+  one stops with an error that says how. `Facet.DesignEditorModule` and the `DesignStudio*` types are Facet's own.
 - `grow` takes a number or a readable number. A weight of `0` or `nil` adds no `UIFlexItem`, so a readable `grow`
   turns growth on and off; before, `grow = 0` stopped with an error. AdaptiveStack, Pagination, VirtualList,
   VirtualGrid and Outline take `grow`. The Design library has the field on these kinds and binds it to inputs.

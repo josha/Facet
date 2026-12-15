@@ -364,7 +364,7 @@ export type Use = Compose.Use
 export type ComposeModule = typeof(Compose)
 export type ComposeRobloxModule = typeof(Roblox)
 export type DesignModule = typeof(require("@self/vendor/compose/design"))
-export type DesignEditorModule = typeof(require("@self/vendor/compose/design-editor"))
+export type DesignEditorModule = FacetDesign.EditorModule
 export type DesignModules = { design: DesignModule, editor: (() -> DesignEditorModule)? }
 export type DesignContext = FacetDesign.Context
 export type DesignControlSpec = FacetDesign.ControlSpec
@@ -413,6 +413,7 @@ export type Facet = {
 	Roblox: ComposeRobloxModule,
 	design: () -> DesignKit,
 	composeDesign: (DesignStudioOptions?) -> DesignStudioEditorKit,
+	designEditor: (load: () -> DesignEditorModule) -> (),
 	tag: <T>(instance: T, tags: StyleTags) -> T,
 	controls: (Runtime, ControlOptions?) -> Controls,
 	host: (Runtime | { read runtime: Runtime }) -> Host,
@@ -517,14 +518,19 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 		return if designModules ~= nil then designModules.design else require("@self/vendor/compose/design")
 	end
 	local loadedEditor: DesignEditorModule? = nil
-	local function loadEditor(): DesignEditorModule
-		if designModules == nil then
-			return require("@self/vendor/compose/design-editor")
+	local editorLoader: (() -> DesignEditorModule)? = if designModules ~= nil then designModules.editor else nil
+	local function designEditor(load: () -> DesignEditorModule)
+		if type(load) ~= "function" then
+			error("Facet.designEditor: pass a function that returns the Compose Design editor module", 2)
 		end
-		local load = designModules.editor
+		editorLoader = load
+		loadedEditor = nil
+	end
+	local function loadEditor(): DesignEditorModule
+		local load = editorLoader
 		if load == nil then
 			error(
-				"Facet: pass editor = function() return ComposeDesignEditor end in the third Facet.bind argument to use the Design editor",
+				"Facet: no Design editor. Call Facet.designEditor(function() return ComposeDesignEditor end) in the authoring host, or pass editor = function() return ComposeDesignEditor end in the third Facet.bind argument",
 				4
 			)
 		end
@@ -679,6 +685,7 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 		Roblox = roblox,
 		design = design,
 		composeDesign = composeDesign,
+		designEditor = designEditor,
 		tag = tag,
 		controls = controls,
 		host = function(runtimeOrApp: Runtime | { read runtime: Runtime }): Host
