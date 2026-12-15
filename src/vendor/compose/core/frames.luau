@@ -7,10 +7,10 @@ local Reactor = require "./reactive/reactor"
 local function share(frames: Host.Frames, reactor: Reactor.Reactor): Host.Frames
 	local listeners: { { live: boolean, body: (number) -> () } } = {}
 	local stop: Host.Unsubscribe? = nil
-	local dispatching = false
+	local active = 0
 	local stale = 0
 	local function compact()
-		if dispatching or stale == 0 then
+		if active > 0 or stale == 0 then
 			return
 		end
 		stale = 0
@@ -30,35 +30,25 @@ local function share(frames: Host.Frames, reactor: Reactor.Reactor): Host.Frames
 			release()
 		end
 	end
-	local frameDelta = 0
-	local position = 0
-	local limit = 0
-	local failures: { unknown }? = nil
-	local function sweep()
-		local delta = frameDelta
-		while position < limit do
-			position += 1
-			local current = listeners[position]
-			if current.live then
-				current.body(delta)
+	local function dispatch(delta: number, failures: { unknown })
+		local snapshot = table.clone(listeners)
+		local position = 0
+		local function sweep()
+			while position < #snapshot do
+				position += 1
+				local current = snapshot[position]
+				if current.live then
+					current.body(delta)
+				end
 			end
 		end
-	end
-	local function dispatch()
-		position = 0
-		limit = #listeners
 		while true do
 			local ran, problem: unknown = pcall(sweep)
 			if ran then
 				break
 			end
-			local collected = failures or {}
-			failures = collected
-			table.insert(collected, problem)
+			table.insert(failures, problem)
 		end
-	end
-	local function batched()
-		Reactor.batch(reactor, dispatch)
 	end
 	return {
 		now = frames.now,
@@ -67,20 +57,19 @@ local function share(frames: Host.Frames, reactor: Reactor.Reactor): Host.Frames
 			table.insert(listeners, entry)
 			if stop == nil then
 				stop = frames.onFrame(function(delta)
-					local outerDispatching = dispatching
-					local outerDelta, outerPosition, outerLimit, outerFailures = frameDelta, position, limit, failures
-					dispatching = true
-					failures = nil
-					frameDelta = delta
-					local ok, failure: unknown = pcall(batched)
-					dispatching = outerDispatching
+					local failures: { unknown } = {}
+					active += 1
+					local ok, failure: unknown = pcall(function()
+						Reactor.batch(reactor, function()
+							dispatch(delta, failures)
+						end)
+					end)
+					active -= 1
 					compact()
-					local collected = failures or {}
-					frameDelta, position, limit, failures = outerDelta, outerPosition, outerLimit, outerFailures
 					if not ok then
-						table.insert(collected, failure)
+						table.insert(failures, failure)
 					end
-					Owner.raiseAll(collected)
+					Owner.raiseAll(failures)
 				end)
 			end
 			return function()
