@@ -427,7 +427,7 @@ export type Facet = {
 	review: ReviewModule,
 	recipes: { arithmetic: { parse: (unknown) -> number? } },
 	inputPriority: { read belowControls: number, read aboveFacet: number },
-	bind: (ComposeModule, ComposeRobloxModule, DesignModules?) -> Facet,
+	bind: (core: unknown, roblox: unknown, designs: unknown?) -> Facet,
 }
 
 local VERSION = "0.20.0"
@@ -461,8 +461,8 @@ local USED = {
 local recipes: { arithmetic: { parse: (unknown) -> number? } } =
 	freeze({ arithmetic = freeze({ parse = arithmetic.parse }) })
 
-local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModules: DesignModules?): Facet
-	local fields = (core :: unknown) :: { [string]: unknown }
+local function bind(coreInput: unknown, robloxInput: unknown, designInput: unknown?): Facet
+	local fields = coreInput :: { [string]: unknown }
 	for _, name in USED do
 		if type(fields[name]) ~= "function" then
 			error(
@@ -472,24 +472,33 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 			)
 		end
 	end
-	if type(roblox) ~= "table" or type(roblox.createRuntime) ~= "function" then
+	local robloxFields = if type(robloxInput) == "table" then robloxInput :: { [string]: unknown } else nil
+	if robloxFields == nil or type(robloxFields.createRuntime) ~= "function" then
 		error("Facet.bind: pass the Compose Roblox module from the same Compose copy as the second argument", 2)
 	end
-	if designModules ~= nil then
-		local Design = if type(designModules) == "table" then designModules.design else nil
-		if type(Design) ~= "table" or type(Design.extend) ~= "function" or type(Design.document) ~= "table" then
+	if designInput ~= nil then
+		local empty: { [string]: unknown } = {}
+		local designFields: { [string]: unknown } = if type(designInput) == "table"
+			then designInput :: { [string]: unknown }
+			else empty
+		local Design = designFields.design
+		local designTable = if type(Design) == "table" then Design :: { [string]: unknown } else nil
+		if designTable == nil or type(designTable.extend) ~= "function" or type(designTable.document) ~= "table" then
 			error(
 				"Facet.bind: the third argument is { design = ComposeDesign, editor = function() return ComposeDesignEditor end? } from the same Compose copy",
 				2
 			)
 		end
-		if designModules.editor ~= nil and type(designModules.editor) ~= "function" then
+		if designFields.editor ~= nil and type(designFields.editor) ~= "function" then
 			error(
 				"Facet.bind: editor is a function that returns the Compose Design editor module, so only Studio loads it",
 				2
 			)
 		end
 	end
+	local core = coreInput :: ComposeModule
+	local roblox = robloxInput :: ComposeRobloxModule
+	local designModules = designInput :: DesignModules?
 	boundRoblox.set(core, roblox)
 	local themes = bindThemes(core)
 	local readTags = require("@self/ui/input_read")(core.isValue)
