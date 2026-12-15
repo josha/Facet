@@ -87,6 +87,7 @@ local physics: { [string]: Design.Field } = {
 	canQuery = { type = "boolean", group = "Physics", order = 2, default = true },
 	canTouch = { type = "boolean", group = "Physics", order = 3, default = true },
 	castShadow = { type = "boolean", group = "Physics", order = 4, default = true },
+	anchored = { type = "boolean", group = "Physics", order = 5, default = true },
 }
 
 local attributes: { [string]: Design.Field } = {
@@ -98,6 +99,7 @@ local physicsBindings: Bindings = {
 	canQuery = { property = "CanQuery", convert = "boolean" },
 	canTouch = { property = "CanTouch", convert = "boolean" },
 	castShadow = { property = "CastShadow", convert = "boolean" },
+	anchored = { property = "Anchored", convert = "boolean" },
 }
 
 local surface: { [string]: Design.Field } = {
