@@ -1,3 +1,9 @@
+# 0.22.1
+
+- Each composition zone now tracks its own settled size. Resizing one zone leaves the
+  others alone, and arriving regions still use their settled position on the first frame.
+- Pins Compose `v0.8.2` for property binding updates.
+
 # 0.22.0
 
 - Facet no longer requires the Compose Design editor. An authoring project supplies it with
