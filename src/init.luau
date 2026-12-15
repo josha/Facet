@@ -617,9 +617,7 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 							link,
 							design,
 						}
-						local frame = Host.Frame(themeProps)
-						frame:AddTag("facet-surface")
-						return frame
+						return tag(Host.Frame(themeProps), "facet-surface")
 					end,
 				})
 				local inheriting: { [string]: DesignKind } = {}

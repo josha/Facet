@@ -42,6 +42,11 @@ registered Design name. It opens that Design's first sample. The workspace
 creates one Compose runtime and mounts its editor under `parent`. It creates
 no host ScreenGui. The host keeps ownership of `parent`.
 
+The preview uses the selected palette's surface behind transparent content.
+The Design library includes icon names from `options.theme`. If you omit it,
+the library uses the first preview theme. Switching previews changes the
+paint and keeps the same set of icon choices.
+
 The returned `Facet.DesignStudioEditor` is Compose's editor handle. See
 [workspace commands](Design-workspace.commands.md) for its `execute` and
 `canvas` APIs.
