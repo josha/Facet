@@ -7,13 +7,9 @@ type Live = {
 	check: (string, boolean, unknown?) -> (),
 }
 
-type EditorModule = typeof(require("@repo/tools/typecheck/aliases").DesignEditorModule)
-
 local function supplyEditor(Facet: typeof(require("@repo/src")))
-	local loadEditor: (Instance) -> EditorModule = require
 	Facet.designEditor(function()
-		local storage = game:GetService("ReplicatedStorage")
-		return loadEditor(storage:WaitForChild("ComposeAuthoring"):WaitForChild("design-editor"))
+		return require(game:GetService("ReplicatedStorage").Facet.vendor.compose["design-editor"])
 	end)
 end
 

@@ -2,7 +2,7 @@
 local Shared = require("./types")
 local Inputs = require("./input_types")
 local ControlTypes = require("./control_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local reduced = require("./motion").reduced
 local decoration = require("./native_decoration")
 

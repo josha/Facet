@@ -3,7 +3,7 @@
 type ExampleContext = typeof(require("@repo/examples/types").Context)
 
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
-type Value<T> = typeof(require("@repo/src/vendor/compose/core").cell<<T>>(nil :: never))
+type Value<T> = typeof(require("@repo/src/vendor/compose/src/core").cell<<T>>(nil :: never))
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
 type Child = typeof(require("@repo/tools/typecheck/aliases").Child)
 type Segment = {

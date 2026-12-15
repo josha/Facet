@@ -5,7 +5,7 @@ return {
 		lint = {
 			ruleconfigs = {
 				unused_variable = { off = true },
-				global_function_in_scope = { ignores = { "src/vendor/compose/core/runtime/props.luau" } },
+				global_function_in_scope = { ignores = { "src/vendor/compose/src/core/runtime/props.luau" } },
 				bad_string_escape = {
 					ignores = {
 						"examples/facet-lab/src/browser.luau",

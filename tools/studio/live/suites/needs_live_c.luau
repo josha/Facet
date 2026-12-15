@@ -11,7 +11,7 @@ type SheetDetent = typeof(require("@repo/tools/typecheck/aliases").SheetDetent)
 type Tab = typeof(require("@repo/tools/typecheck/aliases").Tab)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type StringCell = typeof(require("@repo/tools/typecheck/aliases").StringCell)
-type IdRowsCell = typeof(require("@repo/src/vendor/compose/core").cell({ { id = "" } }))
+type IdRowsCell = typeof(require("@repo/src/vendor/compose/src/core").cell({ { id = "" } }))
 type IdReadOnlyValue = typeof(require("@repo/tools/typecheck/aliases").IdReadOnlyValue)
 type Rect = { x: number, y: number, w: number, h: number, r: number, b: number }
 type Built = (() -> unknown) | { screen: () -> unknown }

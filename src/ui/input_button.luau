@@ -15,7 +15,7 @@ local ThemeTypes = require("./theme_types")
 local EngineTypes = require("./engine_types")
 local ControlTypes = require("./control_types")
 local InputProps = require("./input_props")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Kit): ()
 	local runtime, Host, Compose = ctx.runtime, ctx.Host, ctx.Compose

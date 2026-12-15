@@ -1,7 +1,7 @@
 --!strict
 local Types = require("./types")
 local Nav = require("./navigation_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local segmentMetrics = require("./segment_metrics")
 local NavigationProps = require("./navigation_props")
 local tabMetrics = require("./nav_tab_metrics")

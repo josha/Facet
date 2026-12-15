@@ -4,7 +4,7 @@ local InputTypes = require("./input_types")
 local Shared = require("./types")
 local ThemeTypes = require("./theme_types")
 local InputProps = require("./input_props")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 return function(
 	ctx: Shared.Context,

@@ -1,7 +1,7 @@
 --!strict
 local reducedMotion = require("./motion").reduced
 local settling = require("./settle")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local contacts = require("./input_contacts")
 type SnapOptions = { direction: ComposeTypes.OrderedCollectionDirection?, reducedMotion: Types.Input<boolean>? }

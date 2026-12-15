@@ -1,5 +1,5 @@
 --!strict
-local Compose = require("../vendor/compose/core")
+local Compose = require("../vendor/compose/src/core")
 local Engine = require("./engine_types")
 local Media = require("./media_types")
 

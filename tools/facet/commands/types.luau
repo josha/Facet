@@ -1100,7 +1100,7 @@ export type IndirectProps<T> = { value: T, enabled: boolean }
 export type PlainProps = { count: number }
 return {}
 ]],
-				["src/vendor/compose/core/init.luau"] = "--!strict\nreturn {}\n",
+				["src/vendor/compose/src/core/init.luau"] = "--!strict\nreturn {}\n",
 			})
 			local generated = DesignFields.generate(fixture.root)
 			for _, kind in { "Direct", "Indirect", "Plain" } do

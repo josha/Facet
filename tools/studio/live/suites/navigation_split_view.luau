@@ -4,12 +4,12 @@ type StringCell = typeof(require("@repo/tools/typecheck/aliases").StringCell)
 type NumberCell = typeof(require("@repo/tools/typecheck/aliases").NumberCell)
 type VectorCell = typeof(require("@repo/tools/typecheck/aliases").VectorCell)
 type NavigationEntry = typeof(require("@repo/tools/typecheck/aliases").NavigationEntry)
-type PathCell = typeof(require("@repo/src/vendor/compose/core").cell<<{ NavigationEntry }>>({}))
-type VectorSource = typeof(require("@repo/src/vendor/compose/core").formula(function(): Vector2
+type PathCell = typeof(require("@repo/src/vendor/compose/src/core").cell<<{ NavigationEntry }>>({}))
+type VectorSource = typeof(require("@repo/src/vendor/compose/src/core").formula(function(): Vector2
 	return Vector2.zero
 end))
-type CompactColumnCell = typeof(require("@repo/src/vendor/compose/core").cell<<"sidebar" | "detail">>("sidebar"))
-type WorkbenchPath = typeof(require("@repo/src/vendor/compose/core").cell<<{ { id: string, value: string? } }>>({}))
+type CompactColumnCell = typeof(require("@repo/src/vendor/compose/src/core").cell<<"sidebar" | "detail">>("sidebar"))
+type WorkbenchPath = typeof(require("@repo/src/vendor/compose/src/core").cell<<{ { id: string, value: string? } }>>({}))
 type Workbench = {
 	read screen: () -> Instance,
 	read model: {

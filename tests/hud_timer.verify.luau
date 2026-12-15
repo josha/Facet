@@ -1,7 +1,7 @@
 --!strict
 local Verify = require("@verify/src/core")
 local Facet = require("../src")
-local Roblox = require("../src/vendor/compose/roblox")
+local Roblox = require("../src/vendor/compose/src/roblox")
 local Hud = require("../src/ui/hud_types")
 local engineLib = require("./lib/native_engine")
 

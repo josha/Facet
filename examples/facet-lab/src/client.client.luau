@@ -6,7 +6,7 @@ type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 type FrameConstructor = typeof(require("@repo/tools/typecheck/aliases").FrameConstructor)
 type FacetModule = typeof(require("@repo/tools/typecheck/aliases").FacetModule)
 type ExampleContext = typeof(require("@repo/examples/types").Context)
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type ThemeModule = typeof(require("@repo/examples/types").ThemeModule)
 local loadTheme: (ModuleScript) -> ThemeModule = require
 

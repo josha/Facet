@@ -1,9 +1,9 @@
 --!strict
 
-local Core = require("../vendor/compose/core")
-local Design = require("../vendor/compose/design/types")
-local Library = require("../vendor/compose/design/library")
-local DesignEnvironment = require("../vendor/compose/design/environment")
+local Core = require("../vendor/compose/src/core")
+local Design = require("../vendor/compose/src/design/types")
+local Library = require("../vendor/compose/src/design/library")
+local DesignEnvironment = require("../vendor/compose/src/design/environment")
 local Engine = require("../ui/engine_types")
 local ControlTypes = require("../ui/control_types")
 local ThemeTypes = require("../ui/theme_types")
@@ -80,7 +80,7 @@ export type Tokens = {
 }
 
 export type StudioEnvironment = DesignEnvironment.Environment
-export type StudioSession = typeof(require("../vendor/compose/design/session")(nil :: never, nil :: never))
+export type StudioSession = typeof(require("../vendor/compose/src/design/session")(nil :: never, nil :: never))
 export type StudioPoint = { read X: number, read Y: number }
 export type StudioInsets = { read left: number, read top: number, read right: number, read bottom: number }
 export type StudioRect = { read x: number, read y: number, read width: number, read height: number }

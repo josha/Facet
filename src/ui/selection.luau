@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Shared = require("./types")
 local Env = require("./environment_types")
 local activation = require("./activation")

@@ -310,7 +310,7 @@ function Model.build(options: Options?): (boolean, string, Manifest?)
 	local stage = Files.join(root, stageRelative)
 	local project = {
 		name = "Facet",
-		globIgnorePaths = { "**/*.verify.luau" },
+		globIgnorePaths = { "**/*.verify.luau", "src/vendor/compose/design-editor", "src/vendor/compose/design-editor/**" },
 		tree = { ["$path"] = "src", Distribution = { ["$path"] = stageRelative .. "/Distribution" } },
 	}
 	local scratch = Files.join(root, (".model_build.%s.project.json"):format(token))

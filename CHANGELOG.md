@@ -8,7 +8,9 @@
   and `accessibleLabel` on VStack, HStack and ZStack.
 - `compose_mount.luau` maps `vendor/compose` to the installed Compose for a headless Lute loader. See
   [Headless Lute loading](docs/reference/api.md#headless-lute-loading).
-- Pins Compose `v0.8.0` and Verify `v0.18.0`. Compose ships its design editor outside `src`; mount it beside Compose's `src` in an authoring project.
+- Pins Compose `v0.8.0` and Verify `v0.18.0`.
+- The `vendor/compose` slot is now the Compose package root: mount Compose's `src` at `vendor/compose/src`. An
+  authoring project also mounts `design-editor` there, so the editor uses the same Compose.
 - Keep the title and description of a switch or checkbox row in their own
   colours when the row is on. Only the mark shows the state.
 - Draw a Button label at its default size when a readable `textSize` is

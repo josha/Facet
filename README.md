@@ -129,8 +129,8 @@ return {
 ```
 
 Use `require("@facet")` and map `.lpm/facet@<commit>` in your Rojo project.
-`lute pkg install` installs Compose beside Facet. Mount it at `vendor/compose`
-under Facet and use `require(Packages.Facet)`; see
+`lute pkg install` installs Compose beside Facet. Mount its `src` at
+`vendor/compose/src` under Facet and use `require(Packages.Facet)`; see
 [Your own Compose](docs/reference/nodes/Your-own-Compose.md).
 To run the installed package headless in Lute, map `vendor/compose` with
 `compose_mount.luau`; see
@@ -140,8 +140,8 @@ To run the installed package headless in Lute, map `vendor/compose` with
 
 Clone the repository and map `src/` into your place with
 [Rojo](https://rojo.space/) 7.7.0 or newer. Facet requires Compose from
-`vendor/compose` under its own module, and git does not track that folder. Mount
-your Compose there, or run `lute run tools/facet sync compose` to write the
+`vendor/compose/src` under its own module, and git does not track that folder.
+Mount your Compose's `src` there, or run `lute run tools/facet sync compose` to write the
 Compose release locked in `pkg.lock.luau`. A project file needs two things:
 
 ```json
@@ -149,7 +149,8 @@ Compose release locked in `pkg.lock.luau`. A project file needs two things:
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": { "Facet": { "$path": "path/to/Facet/src",
-      "vendor": { "$className": "Folder", "compose": { "$path": "path/to/compose/src" } } } },
+      "vendor": { "$className": "Folder", "compose": { "$className": "Folder",
+        "src": { "$path": "path/to/compose/src" } } } } },
     "Workspace": { "$properties": { "PlayerScriptsUseInputActionSystem": "Enabled" } }
   }
 }
@@ -235,7 +236,7 @@ credential that is never stored in this repository.
 
 Facet's state, animation and lifetimes come from
 [Compose](https://github.com/voidmeld/compose), which Facet includes as
-`Facet.Compose`. A game mounts its Compose at `vendor/compose` under Facet
+`Facet.Compose`. A game mounts its Compose's `src` at `vendor/compose/src` under Facet
 ([Your own Compose](docs/reference/nodes/Your-own-Compose.md#your-own-compose)), so its state and Facet
 share one reactive graph and one set of types.
 

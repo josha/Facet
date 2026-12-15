@@ -2,7 +2,6 @@
   "aliases": {
     "repo": ".",
     "verify": "./.lpm/verify@v0.18.0",
-    "compose": "./.lpm/compose@v0.8.0",
     "lute": "~/.lute/typedefs/1.0.1/lute",
     "std": "~/.lute/typedefs/1.0.1/std"
   },

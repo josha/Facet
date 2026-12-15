@@ -1,8 +1,8 @@
 --!strict
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
-local Compose = require("../src/vendor/compose/core")
-local Roblox = require("../src/vendor/compose/roblox")
+local Compose = require("../src/vendor/compose/src/core")
+local Roblox = require("../src/vendor/compose/src/roblox")
 local Facet = require("../src")
 local engineModule = require("./lib/native_engine")
 local modelModule = require("../examples/virtual_monitors/model")

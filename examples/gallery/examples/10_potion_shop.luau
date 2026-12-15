@@ -1,7 +1,7 @@
 --!strict
 
 type ExampleContext = typeof(require("@repo/examples/types").Context)
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
 local makeView = require("./showcase_view")
 type Sale = { id: number, name: string, recipe: string, quantity: number, earned: number }

@@ -5,7 +5,7 @@ local InputProps = require("./input_props")
 local ControlTypes = require("./control_types")
 local inputKit = require("./input_kit")
 local keyGlyph = require("./input_key_glyph")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 type Entry = InputTypes.ButtonGuideEntry
 type Fields = { action: unknown, keys: unknown, keyCode: unknown, label: unknown }

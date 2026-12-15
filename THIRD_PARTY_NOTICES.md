@@ -10,12 +10,12 @@ copy.
 
 **Origin.** [voidmeld/compose](https://github.com/voidmeld/compose), release
 `v0.8.0` (commit `722570ee7896e5f1cfd1f269c58274060cf4c725`),
-`src/core`, `src/roblox` and `src/design`. Tests also load its `design-editor`
-from the installed package; the Facet model does not include it.
+`src/core`, `src/roblox`, `src/design` and `design-editor`. The Facet model
+includes only `src`.
 
 **Distribution.** `pkg.lock.luau` pins that release as a dependency, so
 `lute pkg install` installs it beside Facet. Facet requires Compose from
-`vendor/compose` under its own module. A game mounts its Compose there, so Facet
+`vendor/compose/src` under its own module. A game mounts its Compose there, so Facet
 and the game share one copy and one set of types. In this repository
 `lute run tools/facet sync compose` writes an untracked copy there for tests and
 Roblox model builds, which bundle the same unmodified package with its notice in

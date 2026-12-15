@@ -13,7 +13,7 @@ return function(verifyHarness: Verify.Harness)
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 
 	local materialize = require("./lib/materialize")
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 	local overlay = require("./lib/overlay_world")
 	local placement = require("../src/ui/overlay_placement")
 	local Vector2 = require("./lib/native_engine").types.Vector2

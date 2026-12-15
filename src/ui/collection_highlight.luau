@@ -1,6 +1,6 @@
 --!strict
 
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local CollectionTypes = require("./collection_types")
 
 export type State = "none" | "selected" | "only"

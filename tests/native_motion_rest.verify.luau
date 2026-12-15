@@ -9,7 +9,7 @@ return function(verifyHarness: Verify.Harness)
 
 	local materialize = require("./lib/materialize")
 	local fadeKit = require("./lib/fade")
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 	local overlay = require("./lib/overlay_world")
 	local Vector2 = require("./lib/native_engine").types.Vector2
 

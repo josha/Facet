@@ -7,7 +7,7 @@ type RobloxTypes = typeof(require("@repo/tools/typecheck/aliases").RobloxTypes)
 type ThemePackage = typeof(require("@repo/tools/typecheck/aliases").ThemePackage)
 type NumberCell = typeof(require("@repo/tools/typecheck/aliases").NumberCell)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 
 export type Row = {
 	id: string,

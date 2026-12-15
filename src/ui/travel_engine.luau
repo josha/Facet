@@ -1,5 +1,5 @@
 --!strict
-local Compose = require("../vendor/compose/core")
+local Compose = require("../vendor/compose/src/core")
 local Shared = require("./types")
 
 export type Options = {

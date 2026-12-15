@@ -21,8 +21,8 @@ Place.MINIMUM_BYTES = 200000
 Place.REQUIRED = {
 	{ path = "ReplicatedStorage/Facet", class = "ModuleScript" },
 	{ path = "ReplicatedStorage/Facet/ui", class = "ModuleScript" },
-	{ path = "ReplicatedStorage/Facet/vendor/compose/core", class = "ModuleScript" },
-	{ path = "ReplicatedStorage/Facet/vendor/compose/roblox", class = "ModuleScript" },
+	{ path = "ReplicatedStorage/Facet/vendor/compose/src/core", class = "ModuleScript" },
+	{ path = "ReplicatedStorage/Facet/vendor/compose/src/roblox", class = "ModuleScript" },
 	{ path = "ReplicatedStorage/FacetScenarios", class = "ModuleScript" },
 	{ path = "ReplicatedStorage/FacetScenarios/perf_lab", class = "ModuleScript" },
 	{ path = "ReplicatedStorage/FacetScenarios/workloads", class = "ModuleScript" },

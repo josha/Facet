@@ -8,17 +8,16 @@ local ROOTS: { [string]: boolean } = { src = true, examples = true, tests = true
 local sources: { [string]: string }? = nil
 local ComposeMount = require("../../src/compose_mount")
 local VERIFY = assert(Packages.fromLock(require("../../pkg.lock"), "verify")).directory
-local COMPOSE_PACKAGE = assert(Packages.fromLock(require("../../pkg.lock"), "compose")).directory
-local COMPOSE = COMPOSE_PACKAGE .. "/src"
+local COMPOSE = assert(Packages.fromLock(require("../../pkg.lock"), "compose")).directory
 local MOUNTED = "src/" .. ComposeMount.path .. "/"
-local INSTALLED = fs.exists(COMPOSE)
+local INSTALLED = fs.exists(COMPOSE .. "/src")
 
 local function sourceFiles(): { [string]: string }
 	if sources then
 		return sources
 	end
 	local loaded: { [string]: string } = {}
-	local roots = { COMPOSE, COMPOSE_PACKAGE .. "/design-editor", COMPOSE_PACKAGE .. "/test-scene" }
+	local roots = { COMPOSE .. "/src", COMPOSE .. "/design-editor" }
 	for root in ROOTS do
 		table.insert(roots, root)
 	end
@@ -72,7 +71,7 @@ local function new(preload: string?, observe: ((path: string) -> ())?): Lute.Loa
 	}
 	return Lute.loader.new({
 		files = if INSTALLED then ComposeMount.files("src", COMPOSE, base) else base,
-		aliases = { repo = "", verify = VERIFY, compose = COMPOSE_PACKAGE },
+		aliases = { repo = "", verify = VERIFY },
 		hostPaths = { VERIFY .. "/", "tools/facet/" },
 		requireHost = function(module: string): unknown
 			return requireHost("../../" .. module)
@@ -93,4 +92,4 @@ local function mounted(): ComposeMount.Files
 	return if INSTALLED then ComposeMount.files("src", COMPOSE, base) else base
 end
 
-return { new = new, mounted = mounted, composePackage = COMPOSE_PACKAGE }
+return { new = new, mounted = mounted }

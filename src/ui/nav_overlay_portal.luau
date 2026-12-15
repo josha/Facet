@@ -1,7 +1,7 @@
 --!strict
 local Types = require("./types")
 local Nav = require("./navigation_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local overlayPresence = require("./nav_overlay_presence")
 local regionPresence = require("./region_presence")
 local fontReadiness = require("./font_readiness")

@@ -5,8 +5,8 @@ return function(verifyHarness: Verify.Harness)
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 
 	local Facet = require("../src")
-	local Compose = require("../src/vendor/compose/core")
-	local Roblox = require("../src/vendor/compose/roblox")
+	local Compose = require("../src/vendor/compose/src/core")
+	local Roblox = require("../src/vendor/compose/src/roblox")
 	local engineLib = require("./lib/native_engine")
 	local expect = Verify.expect
 

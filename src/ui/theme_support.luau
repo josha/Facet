@@ -1,6 +1,6 @@
 --!strict
 local robloxTypes = require("./roblox_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local ThemeTypes = require("./theme_types")
 local Engine = require("./engine_types")
 

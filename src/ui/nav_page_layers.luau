@@ -1,7 +1,7 @@
 --!strict
 local Types = require("./types")
 local Nav = require("./navigation_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local transitions = require("./transition")
 local presentationReadiness = require("./presentation_readiness")
 local preparation = require("./preparation")

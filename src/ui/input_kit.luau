@@ -3,7 +3,7 @@ local layoutKit = require("./layout_kit")
 local valueModel = require("./input_value")
 local inputAdjustment = require("./input_adjustment")
 local Shared = require("./types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 export type NumberSpec = {
 	read value: Shared.Input<number>,

@@ -1,8 +1,8 @@
 --!strict
 
-local Design = require("../vendor/compose/design")
+local Design = require("../vendor/compose/src/design")
 local Types = require("./types")
-local Compose = require("../vendor/compose/core")
+local Compose = require("../vendor/compose/src/core")
 
 export type Modules = {
 	core: typeof(Compose),

@@ -11,12 +11,12 @@ local Facet = require("../src")
 return function(verifyHarness: Verify.Harness)
 	local test = Bdd.create(verifyHarness)
 	local describe, it, expect = test.describe, test.it, test.expect
-	type ComposeModule = typeof(require("../src/vendor/compose/core"))
+	type ComposeModule = typeof(require("../src/vendor/compose/src/core"))
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 	type FacetControls = Facet.Controls
 	type RobloxHost = Facet.Host
 	type FrameConstructor = typeof(require("@repo/tools/typecheck/aliases").FrameConstructor)
-	local ComposeTypes = require("../src/vendor/compose/core")
+	local ComposeTypes = require("../src/vendor/compose/src/core")
 	type Use = ComposeTypes.Use
 	type GlassBands = { width: number, height: number, top: number, left: number, bottom: number, right: number }
 

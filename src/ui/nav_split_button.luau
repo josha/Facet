@@ -1,7 +1,7 @@
 --!strict
 local Types = require("./types")
 local Nav = require("./navigation_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local ControlTypes = require("./control_types")
 local NavigationProps = require("./navigation_props")
 local MenuItems = require("./nav_menu_items")

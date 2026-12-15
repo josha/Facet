@@ -9,7 +9,7 @@ type NumberCell = typeof(require("@repo/tools/typecheck/aliases").NumberCell)
 type StringCell = typeof(require("@repo/tools/typecheck/aliases").StringCell)
 type Rect = { x: number, y: number, w: number, h: number, r: number, b: number }
 type Built = (() -> unknown) | { screen: () -> unknown }
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = <T>(ReadOnlyValue<T>) -> T
 local Players = game:GetService("Players")
 

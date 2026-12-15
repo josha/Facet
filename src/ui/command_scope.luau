@@ -1,7 +1,7 @@
 --!strict
 local Shared = require("./types")
 local Commands = require("./command_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local gestureOf = require("./gesture_service")
 type Record = { node: GuiObject, active: (ComposeTypes.Use) -> boolean }
 local registries: { [Shared.Context]: Shared.Value<{ Record }> } = setmetatable({}, { __mode = "k" })

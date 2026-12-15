@@ -2,7 +2,7 @@
 local ThemeTypes = require("./theme_types")
 local Types = require("./types")
 local Nav = require("./navigation_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 export type Choice<V> = {
 	isSelected: (value: V, use: ComposeTypes.Use?) -> boolean,

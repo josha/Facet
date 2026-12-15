@@ -1,7 +1,7 @@
 --!strict
 local Types = require("./types")
 local Theme = require("./theme_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local bindThemes = require("./themes")
 
 export type Shared = {

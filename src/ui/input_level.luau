@@ -5,7 +5,7 @@ local InputTypes = require("./input_types")
 local Shared = require("./types")
 local ControlTypes = require("./control_types")
 local InputProps = require("./input_props")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 type LevelSpec = Shared.TextButtonProps & inputKit.NumberSpec & {
 	read count: number?,

@@ -3,7 +3,7 @@ local ControlTypes = require("./control_types")
 local Types = require("./types")
 local Content = require("./content_types")
 local Media = require("./media_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 local SEAL_STATUS: Media.Status = "error"
 

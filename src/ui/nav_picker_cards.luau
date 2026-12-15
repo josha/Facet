@@ -2,7 +2,7 @@
 local ControlTypes = require("./control_types")
 local Types = require("./types")
 local Nav = require("./navigation_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local NavigationProps = require("./navigation_props")
 local PickerParts = require("./nav_picker_parts")
 

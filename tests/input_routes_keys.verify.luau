@@ -13,7 +13,7 @@ return function(verifyHarness: Verify.Harness)
 	local context = require("../src/ui/context")
 	local engineLib = require("./lib/native_engine")
 	local Compose = Facet.Compose
-	local ComposeTypes = require("../src/vendor/compose/core")
+	local ComposeTypes = require("../src/vendor/compose/src/core")
 
 	type Settings = { capture: boolean?, group: string?, priority: number? }
 	type World = {

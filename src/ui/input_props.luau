@@ -1,5 +1,5 @@
 --!strict
-local Compose = require("../vendor/compose/core")
+local Compose = require("../vendor/compose/src/core")
 local Engine = require("./engine_types")
 local Colors = require("./color_picker_types")
 local Dates = require("./date_time_picker_types")

@@ -1,6 +1,6 @@
 --!strict
 
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 local targets: { [Instance]: ComposeTypes.Value<GuiObject?> } = setmetatable({}, { __mode = "k" })
 

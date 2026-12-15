@@ -1,6 +1,6 @@
 --!strict
 local Facet = require("../../src")
-local Editor = require("@compose/design-editor")
+local Editor = require("../../src/vendor/compose/design-editor")
 
 return function(open: () -> Editor.Workspace, parent: Instance): { Facet.DesignStudioKit }
 	local built: Facet.DesignStudioKit = Editor.kit("Host", open)

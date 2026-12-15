@@ -1,7 +1,7 @@
 --!strict
 local Facet = require("../../src")
-local core = require("../../src/vendor/compose/core")
-local design = require("../../src/vendor/compose/design")
+local core = require("../../src/vendor/compose/src/core")
+local design = require("../../src/vendor/compose/src/design")
 
 return table.concat({
 	`version={Facet.VERSION}`,

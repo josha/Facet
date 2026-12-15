@@ -8,7 +8,7 @@ return function(verifyHarness: Verify.Harness)
 	local describe, it, expect = test.describe, test.it, test.expect
 	type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 	local FixtureCollectionProps = require("../src/ui/collection_props")
-	local FixtureComposeTypes = require("../src/vendor/compose/core")
+	local FixtureComposeTypes = require("../src/vendor/compose/src/core")
 	local Facet = require("../src")
 	local textDirection = require("../src/ui/text_direction")
 	local engines = require("./lib/native_engine")

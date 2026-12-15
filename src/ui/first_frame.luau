@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 type Runtime = ComposeTypes.Runtime
 type Hold = { want: boolean, own: number, stop: () -> () }

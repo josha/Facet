@@ -2,11 +2,10 @@
 local Verify = require("@verify/src/core")
 
 type FacetModule = typeof(require("../src"))
-type CoreModule = typeof(require("../src/vendor/compose/core"))
-type RobloxModule = typeof(require("../src/vendor/compose/roblox"))
-type DesignModule = typeof(require("../src/vendor/compose/design"))
-local FacetPublic = require("../src")
-type EditorModule = FacetPublic.DesignEditorModule
+type CoreModule = typeof(require("../src/vendor/compose/src/core"))
+type RobloxModule = typeof(require("../src/vendor/compose/src/roblox"))
+type DesignModule = typeof(require("../src/vendor/compose/src/design"))
+type EditorModule = typeof(require("../src/vendor/compose/design-editor"))
 type Callable = (...unknown) -> ...unknown
 
 type Copy = {
@@ -59,8 +58,8 @@ return function(verifyHarness: Verify.Harness)
 			table.insert(gameReads, path)
 		end)
 		local Facet = facetLoader.require("src") :: FacetModule
-		local bundled = facetLoader.require("src/vendor/compose/core") :: CoreModule
-		local bundledRoblox = facetLoader.require("src/vendor/compose/roblox") :: RobloxModule
+		local bundled = facetLoader.require("src/vendor/compose/src/core") :: CoreModule
+		local bundledRoblox = facetLoader.require("src/vendor/compose/src/roblox") :: RobloxModule
 		local counters, mounts = bundled.readWorkCounters, bundled.outstandingMounts
 		bundled.setWorkCounters(true)
 		bundled.resetWorkCounters()
@@ -74,13 +73,13 @@ return function(verifyHarness: Verify.Harness)
 			bundled = bundled,
 			adopter = {
 				reads = gameReads,
-				core = gameLoader.require("src/vendor/compose/core") :: CoreModule,
-				roblox = gameLoader.require("src/vendor/compose/roblox") :: RobloxModule,
+				core = gameLoader.require("src/vendor/compose/src/core") :: CoreModule,
+				roblox = gameLoader.require("src/vendor/compose/src/roblox") :: RobloxModule,
 			},
-			design = gameLoader.require("src/vendor/compose/design") :: DesignModule,
+			design = gameLoader.require("src/vendor/compose/src/design") :: DesignModule,
 			editor = function(): EditorModule
 				table.insert(editorLoads, 1)
-				return gameLoader.require(Loader.composePackage .. "/design-editor") :: EditorModule
+				return gameLoader.require("src/vendor/compose/design-editor") :: EditorModule
 			end,
 			editorLoads = editorLoads,
 			facetReads = facetReads,

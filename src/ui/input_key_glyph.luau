@@ -1,6 +1,6 @@
 --!strict
 local Shared = require("./types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 export type Parts = {
 	key: Shared.Input<Enum.KeyCode?>,

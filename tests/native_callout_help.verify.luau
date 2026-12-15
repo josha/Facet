@@ -15,7 +15,7 @@ return function(verifyHarness: Verify.Harness)
 
 	local materialize = require("./lib/materialize")
 	local fadeKit = require("./lib/fade")
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 	local themes = require("../src/ui/themes")(Compose)
 	local overlay = require("./lib/overlay_world")
 	local pointerInput = require("./lib/pointer_input")

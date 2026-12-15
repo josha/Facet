@@ -1,7 +1,7 @@
 --!strict
-local Compose = require("@self/vendor/compose/core")
-local Roblox = require("@self/vendor/compose/roblox")
-local ComposeDesign = require("@self/vendor/compose/design/types")
+local Compose = require("@self/vendor/compose/src/core")
+local Roblox = require("@self/vendor/compose/src/roblox")
+local ComposeDesign = require("@self/vendor/compose/src/design/types")
 local FacetDesign = require("@self/design/types")
 local ControlTypes = require("@self/ui/control_types")
 local DiegeticTypes = require("@self/ui/diegetic_types")
@@ -363,7 +363,7 @@ export type Owner = Compose.Owner
 export type Use = Compose.Use
 export type ComposeModule = typeof(Compose)
 export type ComposeRobloxModule = typeof(Roblox)
-export type DesignModule = typeof(require("@self/vendor/compose/design"))
+export type DesignModule = typeof(require("@self/vendor/compose/src/design"))
 export type DesignEditorModule = FacetDesign.EditorModule
 export type DesignModules = { design: DesignModule, editor: (() -> DesignEditorModule)? }
 export type DesignContext = FacetDesign.Context
@@ -515,7 +515,7 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 		return createControls(core, runtime, options)
 	end
 	local function designModule(): DesignModule
-		return if designModules ~= nil then designModules.design else require("@self/vendor/compose/design")
+		return if designModules ~= nil then designModules.design else require("@self/vendor/compose/src/design")
 	end
 	local loadedEditor: DesignEditorModule? = nil
 	local editorLoader: (() -> DesignEditorModule)? = if designModules ~= nil then designModules.editor else nil
@@ -546,7 +546,7 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 		return editor
 	end
 	local function roblox3DSchema(): ComposeDesign.Library
-		return require("@self/vendor/compose/design/roblox-3d-library").schema()
+		return require("@self/vendor/compose/src/design/roblox-3d-library").schema()
 	end
 	local designKit: DesignKit? = nil
 	local function design(): DesignKit

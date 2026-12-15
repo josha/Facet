@@ -1,5 +1,5 @@
 --!strict
-local Roblox = require("../vendor/compose/roblox")
+local Roblox = require("../vendor/compose/src/roblox")
 
 export type RobloxModule = typeof(Roblox)
 

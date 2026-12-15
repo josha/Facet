@@ -1,7 +1,7 @@
 --!strict
 local Types = require("./types")
 local ControlTypes = require("./control_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local HudProps = require("./hud_props")
 local Env = require("./environment_types")
 local layoutKit = require("./layout_kit")

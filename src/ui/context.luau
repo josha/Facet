@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local bindThemes = require("./themes")
 local Shared = require("./types")
 local selection = require("./selection")

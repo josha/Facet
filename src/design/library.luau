@@ -1,7 +1,7 @@
 --!strict
 
-local Compose = require("../vendor/compose/core")
-local Design = require("../vendor/compose/design")
+local Compose = require("../vendor/compose/src/core")
+local Design = require("../vendor/compose/src/design")
 local Types = require("./types")
 local controls = require("./controls")
 local derived = require("./fields")
@@ -25,7 +25,7 @@ export type Dependencies = {
 }
 
 local function bundledRoblox3DSchema(): Design.Library
-	return require("../vendor/compose/design/roblox-3d-library").schema()
+	return require("../vendor/compose/src/design/roblox-3d-library").schema()
 end
 
 local BUNDLED: Dependencies = { core = Compose, design = Design, roblox3DSchema = bundledRoblox3DSchema }

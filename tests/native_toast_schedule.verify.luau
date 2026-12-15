@@ -12,7 +12,7 @@ return function(verifyHarness: Verify.Harness)
 	type Use = Facet.Use
 	local Facet = require("../src")
 	local toast_schedule = require("../src/ui/toast_schedule")
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 	local overlay = require("./lib/overlay_world")
 	local reservations = require("../src/ui/reservations")
 	local Vector2 = require("./lib/native_engine").types.Vector2

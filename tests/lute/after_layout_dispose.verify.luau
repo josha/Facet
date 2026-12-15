@@ -10,7 +10,7 @@ type Install = ({ [string]: unknown }, { [string]: unknown }, { [string]: unknow
 return function(harness: Verify.Harness)
 	harness:case("disposing queued layout work stops its frame subscription", function()
 		local loader = Lute.loader.new({ globals = { game = { Name = "Game" } } })
-		local Compose = loader.require("src/vendor/compose/core") :: Compose
+		local Compose = loader.require("src/vendor/compose/src/core") :: Compose
 		local install = loader.require("src/ui/context_observe.luau") :: Install
 		local subscribed = 0
 		local ran = 0

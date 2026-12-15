@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 local function peek<T>(source: ComposeTypes.ReadOnlyValue<T>): T
 	return source:peek()

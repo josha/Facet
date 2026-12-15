@@ -5,7 +5,7 @@ local Packages = require("../../tools/facet/lib/packages")
 local ComposeMount = require("../../src/compose_mount")
 local fs = require("@std/fs")
 
-local COMPOSE = assert(Packages.fromLock(require("../../pkg.lock"), "compose")).directory .. "/src"
+local COMPOSE = assert(Packages.fromLock(require("../../pkg.lock"), "compose")).directory
 local MOUNTED = "src/" .. ComposeMount.path .. "/"
 
 local installed: ComposeMount.Files = {
@@ -23,7 +23,8 @@ return function(harness: Verify.Harness)
 		local loader = Lute.loader.new({ files = installed })
 		local ok, failure = pcall(loader.require, "src")
 		Verify.expect(ok):toBe(false)
-		Verify.expect(string.find(tostring(failure), "no module at src/vendor/compose/core", 1, true) ~= nil):toBe(true)
+		Verify.expect(string.find(tostring(failure), "no module at src/vendor/compose/src/core", 1, true) ~= nil)
+			:toBe(true)
 	end)
 
 	harness:case("the compose mount loads the installed package with the Compose beside it", function()
@@ -50,11 +51,13 @@ return function(harness: Verify.Harness)
 	end)
 
 	harness:case("the compose mount maps only paths under vendor/compose", function()
-		local resolve = ComposeMount.resolve("./.lpm/facet@v1/", ".lpm/compose@v1/src/")
-		Verify.expect(resolve(".lpm/facet@v1/vendor/compose/core/init.luau")):toBe(".lpm/compose@v1/src/core/init.luau")
-		Verify.expect(resolve(".lpm/facet@v1/vendor/compose")):toBe(".lpm/compose@v1/src")
+		local resolve = ComposeMount.resolve("./.lpm/facet@v1/", ".lpm/compose@v1/")
+		Verify.expect(resolve(".lpm/facet@v1/vendor/compose/src/core/init.luau"))
+			:toBe(".lpm/compose@v1/src/core/init.luau")
+		Verify.expect(resolve(".lpm/facet@v1/vendor/compose/design-editor")):toBe(".lpm/compose@v1/design-editor")
+		Verify.expect(resolve(".lpm/facet@v1/vendor/compose")):toBe(".lpm/compose@v1")
 		Verify.expect(resolve(".lpm/facet@v1/vendor/composer.luau")):toBe(".lpm/facet@v1/vendor/composer.luau")
 		Verify.expect(resolve(".lpm/facet@v1/init.luau")):toBe(".lpm/facet@v1/init.luau")
-		Verify.expect(ComposeMount.resolve("", "compose")("vendor/compose/core.luau")):toBe("compose/core.luau")
+		Verify.expect(ComposeMount.resolve("", "compose")("vendor/compose/src/core.luau")):toBe("compose/src/core.luau")
 	end)
 end

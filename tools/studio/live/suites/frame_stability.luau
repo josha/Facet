@@ -18,7 +18,7 @@ local storage = game:GetService("ReplicatedStorage")
 local stability = (require :: (Instance) -> typeof(require("../frame_stability")))(storage.FacetLive.frame_stability)
 local clipping = (require :: (Instance) -> typeof(require("../text_clipping")))(storage.FacetLive.text_clipping)
 type Sample = { path: string, rect: { number }, text: { number }?, painted: boolean }
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Context = {
 	dispatch: (string, unknown) -> unknown,
 	active: ReadOnlyValue<string?>,

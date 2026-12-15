@@ -9,16 +9,16 @@ In Facet `v0.21.0`, `Facet.VERSION` reports `0.21.0` and
 `Facet.COMPOSE_COMMIT` reports the full commit of the pinned Compose `v0.8.0`
 release.
 
-Facet requires Compose from `vendor/compose` under its own module. A game mounts
-its Compose there, so Facet and the game share one Compose and one set of types.
+Facet requires Compose from `vendor/compose/src` under its own module. A game
+mounts its Compose's `src` there, so Facet and the game share one Compose and one set of types.
 `require(Facet)` is the whole setup; a game does not need
 `Facet.bind(Compose, ComposeRoblox, designs?)`, which remains for games that
 already call it. `designs` is
 `{ design = ComposeDesign, editor = function() return ComposeDesignEditor end }`.
 `Facet.DesignModules` types it. An authoring project that is not bound calls
 `Facet.designEditor(function() return ComposeDesignEditor end)` before
-`Facet.composeDesign`. Compose keeps the editor in the top-level
-`design-editor` folder of its package; mount it beside Compose's `src`. `Facet.DesignEditorModule` is Facet's own type for the
+`Facet.composeDesign`, and mounts Compose's `design-editor` beside `src` in
+`vendor/compose`. `Facet.DesignEditorModule` is Facet's own type for the
 editor functions that it calls. The bound table runs no function of the bundled
 copy. See [Your own Compose](nodes/Your-own-Compose.md).
 
@@ -307,10 +307,10 @@ Findings carry `facet-bind`, `facet-app`, `facet-controls` or `focus` as their `
 
 ## Headless Lute loading
 
-Facet requires Compose from `vendor/compose` under its own module. The package
-that `lute pkg install --vendor` writes has no `vendor` folder: Lute installs
-Compose beside Facet, for example at `.lpm/compose@v0.8.0`. A headless Lute
-loader must map `<facet>/vendor/compose` to that Compose. `compose_mount.luau`
+Facet requires Compose from `vendor/compose/src` under its own module. The
+package that `lute pkg install --vendor` writes has no `vendor` folder: Lute
+installs Compose beside Facet, for example at `.lpm/compose@v0.8.0`. A headless
+Lute loader must map `<facet>/vendor/compose` to that package. `compose_mount.luau`
 under the installed package root gives this mapping. It requires no other
 module, so plain Lute can require it:
 
@@ -320,7 +320,7 @@ local Lute = require("@verify/src/lute")
 local ComposeMount = require("@facet/compose_mount")
 
 local FACET = ".lpm/facet@<commit>"
-local files = ComposeMount.files(FACET, ".lpm/compose@v0.8.0/src", {
+local files = ComposeMount.files(FACET, ".lpm/compose@v0.8.0", {
 	exists = fs.exists,
 	readFile = fs.readFileToString,
 })

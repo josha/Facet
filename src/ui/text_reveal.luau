@@ -1,6 +1,6 @@
 --!strict
 local Types = require("./types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local reducedMotion = require("./motion").reduced
 
 local PAUSE, GLYPHS_PER_SECOND, SLACK = 1.2, 3, 2

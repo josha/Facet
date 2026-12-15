@@ -3,7 +3,7 @@ local inputKit = require("./input_kit")
 local InputTypes = require("./input_types")
 local Shared = require("./types")
 local ControlTypes = require("./control_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Kit): ()
 	local runtime = ctx.runtime

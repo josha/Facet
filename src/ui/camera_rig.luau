@@ -8,7 +8,7 @@ local multiTouch = require("./multi_touch")
 local outsidePress = require("./outside_press")
 local pointerService = require("./pointer_service")
 local Motion = require("./motion")
-local Core = require("../vendor/compose/core")
+local Core = require("../vendor/compose/src/core")
 
 return function(ctx: Types.Context, UI: Controls.Controls)
 	local Compose, Host, runtime = ctx.Compose, ctx.Host, ctx.runtime

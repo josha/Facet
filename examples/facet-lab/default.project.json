@@ -110,11 +110,6 @@
       "Lab": {
         "$path": "src"
       },
-      "ComposeAuthoring": {
-        "$className": "Folder",
-        "src": { "$path": "../../.lpm/compose@v0.8.0/src" },
-        "design-editor": { "$path": "../../.lpm/compose@v0.8.0/design-editor" }
-      },
       "FacetLive": {
         "$path": "../../tools/studio/live"
       },

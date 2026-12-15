@@ -1,6 +1,6 @@
 --!strict
 
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = <T>(ReadOnlyValue<T>) -> T
 local storage, players = game:GetService("ReplicatedStorage"), game:GetService("Players")
 local Facet = require(storage:WaitForChild("Facet"))

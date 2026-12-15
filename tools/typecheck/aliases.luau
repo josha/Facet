@@ -13,9 +13,9 @@ local Shared = require("../../src/ui/types")
 local Engine = require("../../src/ui/engine_types")
 local Theme = require("../../src/ui/theme_types")
 local PathShapes = require("../../src/ui/nav_path_shapes")
-local Compose = require("../../src/vendor/compose/core")
+local Compose = require("../../src/vendor/compose/src/core")
 local Dataset = require("../../examples/performance/lab/dataset")
-local Runtime = require("../../src/vendor/compose/core/runtime")
+local Runtime = require("../../src/vendor/compose/src/core/runtime")
 type OutlineRecord = { id: string, children: { OutlineRecord }? }
 
 local function exports(): {

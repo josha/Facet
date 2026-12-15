@@ -3,7 +3,7 @@ local civil = require("./civil_date")
 local Shared = require("./types")
 local DTP = require("./date_time_picker_types")
 local ControlTypes = require("./control_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 type CivilDate = DTP.CivilDate
 type Range = DTP.Range
