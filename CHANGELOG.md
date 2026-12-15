@@ -1,3 +1,7 @@
+# 0.22.2
+
+- PageView reserves the measured height of its footer so taller buttons and indicator rows fit inside clipped containers.
+
 # 0.22.1
 
 - Each composition zone now tracks its own settled size. Resizing one zone leaves the
