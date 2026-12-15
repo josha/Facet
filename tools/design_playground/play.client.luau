@@ -53,6 +53,9 @@ schedule = function()
 	end
 end
 
+Facet.designEditor(function()
+	return require(storage.Facet.vendor.compose["design-editor"])
+end)
 local opened = Facet.composeDesign().edit(screen, "Screen", {
 	read = function(): string
 		return saved

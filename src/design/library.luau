@@ -1,11 +1,12 @@
 --!strict
 
-local Compose = require("../vendor/compose/core")
-local Design = require("../vendor/compose/design")
+local Compose = require("../vendor/compose/src/core")
+local Design = require("../vendor/compose/src/design")
 local Types = require("./types")
 local controls = require("./controls")
 local derived = require("./fields")
 local icons = require("../ui/icons")
+local ThemeTypes = require("../ui/theme_types")
 local Motion = require("./motion")
 local robloxTypes = require("../ui/roblox_types")
 local updateStyleTags = require("../ui/style_tags")
@@ -24,7 +25,7 @@ export type Dependencies = {
 }
 
 local function bundledRoblox3DSchema(): Design.Library
-	return require("../vendor/compose/design/roblox-3d-library").schema()
+	return require("../vendor/compose/src/design/roblox-3d-library").schema()
 end
 
 local BUNDLED: Dependencies = { core = Compose, design = Design, roblox3DSchema = bundledRoblox3DSchema }
@@ -123,6 +124,21 @@ table.sort(ICONS)
 
 local CHOICE: Design.FieldType = "choice"
 
+local function iconOptions(theme: ThemeTypes.ReadOnlyThemePackage?): { string }
+	local own = if theme ~= nil then theme.icons else nil
+	if own == nil then
+		return ICONS
+	end
+	local options = table.clone(ICONS)
+	for iconName in own do
+		if table.find(options, iconName) == nil then
+			table.insert(options, iconName)
+		end
+	end
+	table.sort(options)
+	return options
+end
+
 local function iconic(key: string, kind: Design.FieldType): boolean
 	return kind == "string" and string.match(key, "[iI]con$") ~= nil
 end
@@ -145,7 +161,10 @@ local REQUIRES: { [string]: { [string]: { Literal } } } = {
 }
 
 local KIND_REQUIRES: { [string]: { [string]: { [string]: { Literal } } } } = {
-	Picker = { maxHeight = { style = { "automatic", "menu", "navigationLink" } } },
+	Picker = {
+		maxHeight = { style = { "automatic", "menu", "navigationLink" } },
+		query = { style = { "automatic", "menu", "navigationLink" } },
+	},
 	ProgressView = { diameter = { presentation = { "circular", "gauge", "spinner" } } },
 	Toggle = { mixed = { presentation = { "checkbox" } } },
 }
@@ -615,6 +634,9 @@ local function create(context: Context, dependencies: Dependencies?): Design.Lib
 						end
 					end
 				end
+				if name == "Picker" and type(values.query) == "string" then
+					values.query = Core.cell(values.query)
+				end
 				local mixedState = states.value
 				if name == "Toggle" and values.mixed ~= nil and mixedState ~= nil then
 					values.onChange = function(value: unknown)
@@ -884,6 +906,17 @@ local function create(context: Context, dependencies: Dependencies?): Design.Lib
 	end
 
 	local tokens = context.tokens
+	local registered = iconOptions(context.theme)
+	for _, kind in kinds do
+		for _, field in kind.fields do
+			if field.options == ICONS then
+				field.options = registered
+				if tokens ~= nil then
+					field.tokens = true
+				end
+			end
+		end
+	end
 	if tokens ~= nil then
 		for _, kind in kinds do
 			for key, field in kind.fields do

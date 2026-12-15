@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Shared = require("./types")
 
 export type Input<T> = Shared.Input<T>
@@ -79,7 +79,7 @@ export type ButtonInputOptions = {
 	target: ("hit" | "thumb" | "inline")?,
 }
 export type ButtonOptions = {
-	grow: number?,
+	grow: Shared.Input<number?>?,
 	cooldown: Cooldown?,
 	charges: Shared.ValueNumber?,
 	caption: Shared.ValueString?,

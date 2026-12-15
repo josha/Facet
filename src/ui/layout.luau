@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local Engine = require("./engine_types")
 local Media = require("./media_types")
@@ -45,6 +45,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		"corners",
 		"ground",
 		"tail",
+		"accessibleLabel",
 	}
 	table.freeze(flowKeys)
 	local PLATES: { [string]: string } = { surface = "facet-surface", panel = "facet-panel", pane = "facet-pane" }
@@ -241,6 +242,26 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		local properties, constraint = containerProps(named, keys)
 		return properties, children, constraint
 	end
+	local function labelled(properties: { [unknown]: unknown }, label: Types.ValueString?)
+		if label == nil then
+			return
+		end
+		local attributes: { [string]: unknown } = {}
+		local given = properties.Attributes
+		if type(given) == "table" then
+			for key, value in given do
+				if type(key) == "string" then
+					attributes[key] = value
+				end
+			end
+		end
+		attributes.AccessibleLabel = if type(label) == "string"
+			then label
+			else function(use: ComposeTypes.Use): string
+				return read<<string>>(label, use)
+			end
+		properties.Attributes = attributes
+	end
 	local CORNERS: { [string]: string } = { surface = "radii.control", panel = "radii.panel" }
 	local SIDES: { "top" | "right" | "bottom" | "left" } = { "top", "right", "bottom", "left" }
 	local function clearCorners(
@@ -338,6 +359,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		assert(corners == nil or plate ~= nil, "Facet stack: corners need a surface")
 		assert(spec.tail == nil or surface == "panel", 'Facet stack: tail needs surface = "panel"')
 		local properties, children = split(spec, flowKeys)
+		labelled(properties, spec.accessibleLabel)
 		local metric = CORNERS[surface or ""]
 		local function shape(use: ComposeTypes.Use?): UDim
 			return cornerShape(corners, "stack", use)
@@ -769,7 +791,8 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 
 	UI.ZStack = ctx.construct("ZStack", function(spec: LayoutProps.ZStackProps): Frame
 		local properties, children =
-			split(spec, { "padding", "width", "height", "alignH", "alignV", "ground", "corners" })
+			split(spec, { "padding", "width", "height", "alignH", "alignV", "ground", "corners", "accessibleLabel" })
+		labelled(properties, spec.accessibleLabel)
 		if spec.corners ~= nil then
 			properties[#properties + 1] = cornerNode(spec.corners, "ZStack")
 		end

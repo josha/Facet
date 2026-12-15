@@ -16,7 +16,7 @@ return function(verifyHarness: Verify.Harness)
 	local cells = require("./lib/cells")
 	local Facet = require("../src")
 	local engineLib = require("./lib/native_engine")
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 
 	local function world()
 		local engine = engineLib.new()

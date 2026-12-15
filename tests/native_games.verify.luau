@@ -10,14 +10,14 @@ return function(verifyHarness: Verify.Harness)
 	type ExampleContext = typeof(require("@repo/examples/types").Context)
 	type RobloxTypes = typeof(require("@repo/tools/typecheck/aliases").RobloxTypes)
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
-	type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+	type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 	type Use = <T>(ReadOnlyValue<T>) -> T
 
 	local Facet = require("../src")
 	local engineLib = require("./lib/native_engine")
 	local gallery = require("../examples/gallery/client/screen")
 	local Compose: ComposeModule = Facet.Compose
-	local ComposeTypes = require("../src/vendor/compose/core/reactive/types")
+	local ComposeTypes = require("../src/vendor/compose/src/core/reactive/types")
 	local words = require("../examples/gallery/examples/words")
 	type World = {
 		Facet: typeof(Facet),

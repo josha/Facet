@@ -7,7 +7,7 @@ type LapTableColumn = typeof(require("@repo/tools/typecheck/aliases").LapTableCo
 type RowActionsShape = typeof(require("@repo/tools/typecheck/aliases").RowActionsShape)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type Lap = { id: string, name: string, laps: number }
-type LapsCell = typeof(require("@repo/src/vendor/compose/core").cell({ { id = "", name = "", laps = 0 } }))
+type LapsCell = typeof(require("@repo/src/vendor/compose/src/core").cell({ { id = "", name = "", laps = 0 } }))
 type ShapeOptions = { editing: boolean?, narrow: boolean?, scrolls: boolean?, reorderable: boolean?, actions: boolean? }
 type StepsBuild = {
 	screen: () -> unknown,

@@ -11,10 +11,10 @@ return function(verifyHarness: Verify.Harness)
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 	type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 	type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 	type Use = Compose.Use
 
-	local Roblox = require("../src/vendor/compose/roblox")
+	local Roblox = require("../src/vendor/compose/src/roblox")
 	local context = require("../src/ui/context")
 	local Facet = require("../src")
 	local themes = require("../src/ui/themes")

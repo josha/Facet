@@ -1,6 +1,6 @@
 --!strict
 local pointerDragOf = require("./pointer_drag")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Shared = require("./types")
 local Nav = require("./navigation_types")
 local InputProps = require("./input_props")

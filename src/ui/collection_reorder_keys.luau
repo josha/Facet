@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local State = require("./collection_reorder_state")
 local activation = require("./activation")
 return function<V, K>(shared: State.Reorder<V, K>, root: Frame, body: ScrollingFrame): ()

@@ -8,7 +8,7 @@ local Media = require("./media_types")
 local Content = require("./content_types")
 local reducedMotion = require("./motion").reduced
 local scrollLock = require("./scroll_lock")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local NavigationProps = require("./navigation_props")
 local PickerParts = require("./nav_picker_parts")
 

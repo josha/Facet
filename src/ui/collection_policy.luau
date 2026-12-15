@@ -1,7 +1,7 @@
 --!strict
 local Types = require("./types")
 local CollectionTypes = require("./collection_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local sessionOf = require("./drag_session")
 local DragTypes = require("./drag_types")
 local activation = require("./activation")

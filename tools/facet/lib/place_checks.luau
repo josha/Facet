@@ -85,7 +85,7 @@ function PlaceChecks.app(path: string, folder: string, root: string): string?
 	if facet == nil or not same(facet, "src/init.luau") then
 		return `{path}: ReplicatedStorage.Facet differs from src/init.luau`
 	end
-	local core = PlaceChecks.find(facet, "vendor", "compose", "core")
+	local core = PlaceChecks.find(facet, "vendor", "compose", "src", "core")
 	if
 		core == nil
 		or core.children["focus-neighbor"] == nil

@@ -1,6 +1,6 @@
 --!strict
 local activation = require("./activation")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local DragTypes = require("./drag_types")
 local pointerOf = require("./drag_pointer")
 local pointerFollow = require("./pointer_follow")

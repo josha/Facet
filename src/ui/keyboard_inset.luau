@@ -1,6 +1,6 @@
 --!strict
 local Shared = require("./types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 type Held = { box: TextBox, height: ComposeTypes.Value<number>, stop: () -> () }
 local held: { [ComposeTypes.Runtime]: Held } = {}

@@ -4,10 +4,13 @@ local Verify = require("@verify/src/core")
 local VerifyRoblox = require("@verify/src/roblox")
 local Lute = require("@verify/src/lute")
 
+type HostModules = typeof(require("./fixtures/design_host_modules"))
+
 return function(harness: Verify.Harness)
 	local Facet = require("../src")
 	local Editor = require("../src/vendor/compose/design-editor")
 	local engines = require("./lib/native_engine")
+	local Loader = require("./lib/loader")
 
 	local function workspace(test: Verify.Context)
 		local engine = engines.new()
@@ -27,8 +30,12 @@ return function(harness: Verify.Harness)
 				return service(name)
 			end,
 		}
-		local loader = Lute.loader.new({ globals = globals })
-		local loaded = loader.require("src") :: Facet.Facet
+		local loader = Lute.loader.new({
+			globals = globals,
+			files = Loader.mounted(),
+		})
+		local modules = loader.require("tests/fixtures/design_host_modules") :: HostModules
+		local loaded = modules.Facet
 		local runtime = loaded.Roblox.createRuntime(engine)
 		local dispose = runtime.dispose
 		local disposed = 0
@@ -71,6 +78,9 @@ return function(harness: Verify.Harness)
 			})
 		end
 		local surface = loaded.bind(loaded.Compose, roblox)
+		surface.designEditor(function(): Facet.DesignEditorModule
+			return modules.Editor
+		end)
 		local registry: { [string]: Facet.DesignRegistered } = {}
 		local samples: { Facet.DesignStudioSample } = {}
 		local environments: { Facet.Environment } = {}

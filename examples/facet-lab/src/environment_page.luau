@@ -1,7 +1,7 @@
 --!strict
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = <T>(ReadOnlyValue<T>) -> T
 
 local CatalogTypes = require("./catalog_types")

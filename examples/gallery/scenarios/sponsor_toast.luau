@@ -5,7 +5,7 @@ type ToastWidthPickerOption = typeof(require("@repo/tools/typecheck/aliases").To
 type EdgePickerOption = typeof(require("@repo/tools/typecheck/aliases").EdgePickerOption)
 
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
 type ExampleContext = typeof(require("@repo/examples/types").Context)
 type Row = {

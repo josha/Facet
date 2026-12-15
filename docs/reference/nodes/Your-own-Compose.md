@@ -5,17 +5,18 @@
 A game must use one Compose instance for its state and for Facet. Two
 instances make two reactive graphs that do not update each other.
 
-Facet requires Compose from `vendor/compose` under its own module, and it does
-not ship a copy there in source. `lute pkg install` installs the Compose release
-that Facet pins beside Facet. Mount that Compose once, at `vendor/compose` under
-Facet, and require it from there in your own code. Facet and the game then share
+Facet requires Compose from `vendor/compose/src` under its own module, and it
+does not ship a copy there in source. `lute pkg install` installs the Compose
+release that Facet pins beside Facet. Mount that Compose's `src` once, at
+`vendor/compose/src` under Facet, and require it from there in your own code. Facet and the game then share
 one Compose and one set of types, so `Facet.Runtime` and the other Compose types
 that Facet exports are the types of your Compose:
 
 ```json
 "Facet": {
 	"$path": "Packages/facet",
-	"vendor": { "$className": "Folder", "compose": { "$path": "Packages/compose/src" } }
+	"vendor": { "$className": "Folder", "compose": {
+		"$className": "Folder", "src": { "$path": "Packages/compose/src" } } }
 }
 ```
 
@@ -30,15 +31,20 @@ local UI = Facet.controls(runtime)
 code can use them or require the same modules from the mount.
 
 That is the whole setup. Do not call `Facet.bind`: Facet already runs on the
-Compose that you mounted, and `Facet.design()` uses its Design module. Facet
-loads the Design editor only in `Facet.composeDesign`, so a shipped game never
-loads it.
+Compose that you mounted, and `Facet.design()` uses its Design module.
 
-Facet's Roblox model release bundles the Compose release that Facet pins at
-`vendor/compose`, for a game that does not bring its own.
+Facet does not require the Compose Design editor. An authoring project that
+opens `Facet.composeDesign` supplies it once:
+`Facet.designEditor(function() return ComposeDesignEditor end)`, and mounts
+Compose's `design-editor` beside `src` in `vendor/compose`, so the editor uses
+the same Compose. Without it, `composeDesign` stops with an error that says this.
+A shipped game mounts only `src`.
+
+Facet's Roblox model release bundles the pinned Compose `src` at
+`vendor/compose/src`.
 
 `Facet.bind` remains for games that call it. They still mount Compose under
-Facet: Facet's Compose types come from `vendor/compose`.
+Facet for its types.
 
 `Facet.bind(Compose, Roblox, designs?)` returns a table with the same fields as
 `Facet`. Its `Compose` and `Roblox` fields are the modules that you give. Its
@@ -50,14 +56,11 @@ or opens `Facet.composeDesign`:
 
 - `design` is the Compose Design module. `Facet.design().Design` returns it, and
   the Design library makes its cells with your Compose.
-- `editor` is a function that returns the Compose Design editor module. Facet
-  calls it only in `Facet.composeDesign`, or when a Design library gets a `host`
-  and needs the 3D kinds. A game that does not author designs does not load the
-  editor.
+- `editor` is a function that returns the Compose Design editor module, the
+  same as `designEditor` on the bound table. Facet calls it only in
+  `Facet.composeDesign`.
 
-Without the third argument, `design()` and `composeDesign` use the Design
-modules of the Compose under `vendor/compose`. A shipped game gives `design`
-and no `editor`, so it never loads the Design editor.
+Without the third argument, `design()` uses the mounted Design module.
 
 The default `Facet` table is made the first time that you read one of its
 fields other than `bind`, `VERSION` and `COMPOSE_COMMIT`. A game that calls

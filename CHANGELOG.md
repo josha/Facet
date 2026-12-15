@@ -1,5 +1,16 @@
 # Unreleased
 
+- Facet no longer requires the Compose Design editor. An authoring project supplies it with
+  `Facet.designEditor(function() return ComposeDesignEditor end)` or bind's `editor` option.
+- `grow` takes a number or a readable; `0` or `nil` adds no flex item. AdaptiveStack, Pagination, VirtualList,
+  VirtualGrid and Outline take `grow`, also in Design documents.
+- Design documents can set Picker `query`, TextInput `onCommit`, theme-registered icons (`context.theme`), icon tokens
+  and `accessibleLabel` on VStack, HStack and ZStack.
+- `compose_mount.luau` maps `vendor/compose` to the installed Compose for a headless Lute loader. See
+  [Headless Lute loading](docs/reference/api.md#headless-lute-loading).
+- Pins Compose `v0.8.1` and Verify `v0.18.0`.
+- The `vendor/compose` slot is now the Compose package root: mount Compose's `src` at `vendor/compose/src`. An
+  authoring project also mounts `design-editor` there, so the editor uses the same Compose.
 - Keep the title and description of a switch or checkbox row in their own
   colours when the row is on. Only the mark shows the state.
 - Draw a Button label at its default size when a readable `textSize` is

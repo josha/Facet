@@ -9,12 +9,13 @@ copy.
 ## Compose
 
 **Origin.** [voidmeld/compose](https://github.com/voidmeld/compose), release
-`v0.7.4` (commit `31ca0d7e3926470b3754d83a015632107784f876`),
-`src/core`, `src/roblox`, `src/design` and `src/design-editor`.
+`v0.8.1` (commit `3747c897ca82b1a744e0b5f8e384fc8dce0f52ad`),
+`src/core`, `src/roblox`, `src/design` and `design-editor`. The Facet model
+includes only `src`.
 
 **Distribution.** `pkg.lock.luau` pins that release as a dependency, so
 `lute pkg install` installs it beside Facet. Facet requires Compose from
-`vendor/compose` under its own module. A game mounts its Compose there, so Facet
+`vendor/compose/src` under its own module. A game mounts its Compose there, so Facet
 and the game share one copy and one set of types. In this repository
 `lute run tools/facet sync compose` writes an untracked copy there for tests and
 Roblox model builds, which bundle the same unmodified package with its notice in
@@ -516,7 +517,7 @@ does not belong in the repository.
 
 The development tree includes Verify from
 [voidmeld/verify](https://github.com/voidmeld/verify), release
-`v0.15.0` (commit `24377436381173c57b4b4866330ed0cc19d6d50f`), under the MIT License. `pkg.lock.luau`
+`v0.18.0` (commit `17f7dceff8737125a166e092008ad7b6997fafe1`), under the MIT License. `pkg.lock.luau`
 pins it as a development dependency and `lute pkg install --vendor` installs it
 into `.lpm/`, which is not tracked; its license travels in that package.
 Verify is not included in the Facet model.

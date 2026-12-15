@@ -17,7 +17,7 @@ return function(verifyHarness: Verify.Harness)
 
 	local Facet = require("../src")
 	local engineLib = require("./lib/native_engine")
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 
 	local function setup(build: (FacetControls, RobloxHost) -> Compose.Node, options: { [string]: any }?): any
 		local engine: any = engineLib.new()

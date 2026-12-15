@@ -2,8 +2,8 @@
 local Verify = require("@verify/src/core")
 local VerifyRoblox = require("@verify/src/roblox")
 local Facet = require("../src")
-local Compose = require("../src/vendor/compose/core")
-local Roblox = require("../src/vendor/compose/roblox")
+local Compose = require("../src/vendor/compose/src/core")
+local Roblox = require("../src/vendor/compose/src/roblox")
 local engines = require("./lib/native_engine")
 local Navigation = require("../src/ui/navigation_props")
 

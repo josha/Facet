@@ -24,6 +24,7 @@ local controls: { [string]: Types.ControlSpec } = {
 		container = true,
 		defaults = { gap = "s" },
 		fields = nativeFields(6, {
+			grow = { type = "number", label = "Grow", order = 40 },
 			width = { type = "value", label = "Width", order = 1, format = "extent" },
 			height = { type = "value", label = "Height", order = 2, format = "extent" },
 			gap = {
@@ -608,6 +609,7 @@ local controls: { [string]: Types.ControlSpec } = {
 		defaults = { gap = "s" },
 		fields = nativeFields(6, {
 			grow = { type = "number", label = "Grow", order = 40 },
+			accessibleLabel = { type = "string", label = "Accessible label", order = 41 },
 			width = { type = "value", label = "Width", order = 1, format = "extent" },
 			height = { type = "value", label = "Height", order = 2, format = "extent" },
 			gap = {
@@ -889,6 +891,7 @@ local controls: { [string]: Types.ControlSpec } = {
 			Size = { 0, 320, 0, 220 },
 		},
 		fields = nativeFields(13, {
+			grow = { type = "number", label = "Grow", order = 40 },
 			from = { type = "value", label = "Rows", order = 1, format = "json" },
 			children = { type = "string", label = "Children field", order = 2 },
 			indent = { type = "number", label = "Indentation", order = 3 },
@@ -944,6 +947,7 @@ local controls: { [string]: Types.ControlSpec } = {
 		state = "page",
 		defaults = { form = "numbers", page = 1, pageCount = 8 },
 		fields = nativeFields(7, {
+			grow = { type = "number", label = "Grow", order = 40 },
 			page = { type = "number", label = "Initial page", order = 1 },
 			pageCount = { type = "number", label = "Page count", order = 2 },
 			form = {
@@ -998,6 +1002,7 @@ local controls: { [string]: Types.ControlSpec } = {
 		},
 		fields = nativeFields(8, {
 			onChange = { type = "event", label = "Changed", order = 25 },
+			query = { type = "string", label = "Search text", order = 26 },
 			selected = { type = "string", label = "Initial selection", order = 1 },
 			options = { type = "value", label = "Options", order = 2, format = "json" },
 			style = {
@@ -1604,6 +1609,7 @@ local controls: { [string]: Types.ControlSpec } = {
 		fields = nativeFields(7, {
 			onChange = { type = "event", label = "Text changed", order = 25 },
 			Focused = { type = "event", label = "Focused", order = 26 },
+			onCommit = { type = "event", label = "Committed", order = 27 },
 			value = { type = "string", label = "Initial text", order = 1 },
 			placeholder = { type = "string", label = "Placeholder", order = 2 },
 			label = { type = "string", label = "Field label", order = 3 },
@@ -1725,6 +1731,7 @@ local controls: { [string]: Types.ControlSpec } = {
 		defaults = { gap = "s", width = "fill" },
 		fields = nativeFields(6, {
 			grow = { type = "number", label = "Grow", order = 40 },
+			accessibleLabel = { type = "string", label = "Accessible label", order = 41 },
 			width = { type = "value", label = "Width", order = 1, format = "extent" },
 			height = { type = "value", label = "Height", order = 2, format = "extent" },
 			gap = {
@@ -1786,6 +1793,7 @@ local controls: { [string]: Types.ControlSpec } = {
 			Size = { 0, 320, 0, 220 },
 		},
 		fields = nativeFields(10, {
+			grow = { type = "number", label = "Grow", order = 40 },
 			from = { type = "value", label = "Items", order = 1, format = "json" },
 			key = { type = "string", label = "Identity field", order = 2 },
 			itemSize = { type = "number", label = "Cell height", order = 3 },
@@ -1833,6 +1841,7 @@ local controls: { [string]: Types.ControlSpec } = {
 			Size = { 0, 320, 0, 220 },
 		},
 		fields = nativeFields(11, {
+			grow = { type = "number", label = "Grow", order = 40 },
 			from = { type = "value", label = "Rows", order = 1, format = "json" },
 			key = { type = "string", label = "Identity field", order = 2 },
 			itemSize = { type = "number", label = "Row height", order = 3 },
@@ -1901,6 +1910,7 @@ local controls: { [string]: Types.ControlSpec } = {
 		defaults = { height = 160, width = "fill" },
 		fields = nativeFields(6, {
 			grow = { type = "number", label = "Grow", order = 40 },
+			accessibleLabel = { type = "string", label = "Accessible label", order = 41 },
 			width = { type = "value", label = "Width", order = 1, format = "extent" },
 			height = { type = "value", label = "Height", order = 2, format = "extent" },
 			padding = {

@@ -1,6 +1,6 @@
 --!strict
 local Types = require("./types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local motion = require("./motion")
 local feedbackPaint = require("./feedback_paint")
 export type Lift = {

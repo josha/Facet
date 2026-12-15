@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local textMeasure = require("./text_measure")
 local Shared = require("./types")
 local Inputs = require("./input_types")

@@ -1,6 +1,6 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
-local Roblox = require("../vendor/compose/roblox")
+local ComposeTypes = require("../vendor/compose/src/core")
+local Roblox = require("../vendor/compose/src/roblox")
 local boundRoblox = require("./bound_roblox")
 local Shared = require("./types")
 

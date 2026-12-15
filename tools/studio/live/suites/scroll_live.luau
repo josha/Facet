@@ -8,8 +8,8 @@ type ColorPickerMode = typeof(require("@repo/tools/typecheck/aliases").ColorPick
 type EntryColumn = typeof(require("@repo/tools/typecheck/aliases").IdNameTableColumn)
 type Entry = { id: string, name: string }
 local noSelection: { [string]: boolean } = {}
-type SelectionCell = typeof(require("@repo/src/vendor/compose/core").cell(noSelection))
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+type SelectionCell = typeof(require("@repo/src/vendor/compose/src/core").cell(noSelection))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = <T>(ReadOnlyValue<T>) -> T
 type Case = {
 	id: string,

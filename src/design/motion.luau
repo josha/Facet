@@ -1,7 +1,7 @@
 --!strict
 
-local Compose = require("../vendor/compose/core")
-local Design = require("../vendor/compose/design/types")
+local Compose = require("../vendor/compose/src/core")
+local Design = require("../vendor/compose/src/design/types")
 local ControlTypes = require("../ui/control_types")
 local EffectTypes = require("../ui/effect_types")
 local Types = require("./types")

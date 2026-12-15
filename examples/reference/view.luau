@@ -3,7 +3,7 @@
 type ExampleContext = typeof(require("@repo/examples/types").Context)
 type Child = typeof(require("@repo/tools/typecheck/aliases").Child)
 type StackProps = typeof(require("@repo/tools/typecheck/aliases").StackProps)
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = <T>(ReadOnlyValue<T>) -> T
 type Input<T> = T | ReadOnlyValue<T> | (Use) -> T
 return function(ctx: ExampleContext)

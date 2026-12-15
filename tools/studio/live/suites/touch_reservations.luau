@@ -5,7 +5,7 @@ type Host = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 type Compose = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 type Runtime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 type ThemeCell = typeof(require("@repo/tools/typecheck/aliases").ThemeCell)
-type VectorCell = typeof(require("@repo/src/vendor/compose/core").cell(Vector2.zero))
+type VectorCell = typeof(require("@repo/src/vendor/compose/src/core").cell(Vector2.zero))
 type Environment = { runtime: Runtime, theme: ThemeCell }
 type Live = {
 	Facet: Facet,

@@ -80,6 +80,10 @@ not overwrite the module. Keep every edit inside the shapes below.
   `assert(refs.nN:peek(), "Node reference is not captured")` directly. Capture
   that target before the receiving node; native fields reject `nodeFrom`.
   Direct-render builders still sample `Resolved.node` before passing it onward.
+- A node the caller supplies, such as a part of a rig loaded at runtime: declare
+  an input with `type = "node"` and `kind = "value"` or `"readable"`, and bind
+  the node field to it. The field emits `props.host`; `Design.render` takes the
+  binding as `{ node = readable }`.
 - A static root variant: a required string input declares enum `options`.
   `Design.document.setRootVariant` selects one alternative kind and its props
   for a matching option. An optional `children` list gives the alternative its

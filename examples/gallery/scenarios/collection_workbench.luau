@@ -16,8 +16,8 @@ type Child = typeof(require("@repo/tools/typecheck/aliases").Child)
 type Focus = typeof(require("@repo/tools/typecheck/aliases").FocusControls)
 type NavigationEntry = typeof(require("@repo/tools/typecheck/aliases").NavigationEntry)
 type Tab = typeof(require("@repo/tools/typecheck/aliases").Tab)
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
-type Value<T> = typeof(require("@repo/src/vendor/compose/core").cell<<T>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
+type Value<T> = typeof(require("@repo/src/vendor/compose/src/core").cell<<T>>(nil :: never))
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
 type File = {
 	id: string,

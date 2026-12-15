@@ -162,8 +162,8 @@ local function tree(composeRevision: string?): { [string]: string }
 		[installed .. ".agents/skills/compose/SKILL.md"] = "Compose\n",
 		[".lpm/verify@" .. VERIFY .. "/src/core/init.luau"] = "return {}\n",
 	}
-	for _, member in { "core", "roblox", "design", "design-editor" } do
-		files[installed .. "src/" .. member .. "/init.luau"] = "return {}\n"
+	for _, member in { "src/core", "src/roblox", "src/design", "design-editor" } do
+		files[installed .. member .. "/init.luau"] = "return {}\n"
 		files["src/vendor/compose/" .. member .. "/init.luau"] = "return {}\n"
 	end
 	return files
@@ -263,9 +263,9 @@ local function register(harness: Verify.Harness, prefix: string): ()
 		id = prefix .. "a modified vendored file fails",
 		run = function(test: Verify.Context)
 			Rule.within(test, tree(), function(context)
-				Files.write(context.path("src/vendor/compose/core/init.luau"), "return { changed = true }\n")
+				Files.write(context.path("src/vendor/compose/src/core/init.luau"), "return { changed = true }\n")
 				Verify.expect(
-					Rule.contains(checkDependencies(context), "Compose: src/vendor/compose/core/init.luau differs")
+					Rule.contains(checkDependencies(context), "Compose: src/vendor/compose/src/core/init.luau differs")
 				)
 					:toBeTrueWith("the change passed")
 			end)

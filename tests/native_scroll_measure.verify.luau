@@ -8,7 +8,7 @@ return function(verifyHarness: Verify.Harness)
 	local FixtureOverlayTypes = require("../src/ui/overlay_types")
 
 	local Facet = require("../src")
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 	local overlay = require("./lib/overlay_world")
 	local Roblox = require("./lib/native_engine").types
 	local UDim2, Vector2, Enum = Roblox.UDim2, Roblox.Vector2, Roblox.Enum

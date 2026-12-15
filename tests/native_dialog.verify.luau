@@ -11,7 +11,7 @@ return function(verifyHarness: Verify.Harness)
 	type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 	type ScreenGuiConstructor = typeof(require("@repo/tools/typecheck/aliases").ScreenGuiConstructor)
 
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 	local OverlayProps = require("../src/ui/overlay_props")
 	local Nav = require("../src/ui/navigation_types")
 	local NavProps = require("../src/ui/navigation_props")

@@ -9,11 +9,11 @@ return function(verifyHarness: Verify.Harness)
 
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 	type FrameConstructor = typeof(require("@repo/tools/typecheck/aliases").FrameConstructor)
-	type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+	type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 	type Use = <T>(ReadOnlyValue<T>) -> T
 
-	local Compose = require("../src/vendor/compose/core")
-	local Roblox = require("../src/vendor/compose/roblox")
+	local Compose = require("../src/vendor/compose/src/core")
+	local Roblox = require("../src/vendor/compose/src/roblox")
 	local modelModule = require("../examples/virtual_monitors/model")
 	local screens = require("../examples/virtual_monitors/screens")
 	local theme = require("../examples/virtual_monitors/theme")

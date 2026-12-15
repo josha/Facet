@@ -20,7 +20,7 @@ type Scene = {
 	passThrough: boolean,
 	scrim: Scrim,
 }
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Runtime = typeof(require("@repo/tools/typecheck/aliases").Runtime)
 type StringPickerOption = typeof(require("@repo/tools/typecheck/aliases").StringPickerOption)
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)

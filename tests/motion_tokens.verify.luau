@@ -6,8 +6,8 @@ return function(verifyHarness: Verify.Harness)
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 	type FolderConstructor = typeof(require("@repo/tools/typecheck/aliases").FolderConstructor)
 
-	local Compose = require("../src/vendor/compose/core")
-	local Roblox = require("../src/vendor/compose/roblox")
+	local Compose = require("../src/vendor/compose/src/core")
+	local Roblox = require("../src/vendor/compose/src/roblox")
 	local context = require("../src/ui/context")
 	local engineLib = require("./lib/native_engine")
 

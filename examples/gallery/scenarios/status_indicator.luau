@@ -6,8 +6,8 @@ type Status = "neutral" | "info" | "success" | "warning" | "error" | "accent" | 
 type Form = "dot" | "ring" | "square" | "dash"
 type StatusOption = { value: Status, label: string }
 type FormOption = { value: Form, label: string }
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
-type Value<T> = typeof(require("@repo/src/vendor/compose/core").cell<<T>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
+type Value<T> = typeof(require("@repo/src/vendor/compose/src/core").cell<<T>>(nil :: never))
 return {
 	title = "Status marks",
 	ledgerRows = {},

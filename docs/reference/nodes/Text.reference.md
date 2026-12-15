@@ -41,7 +41,7 @@ one-line Text in a vertical stack takes the stack's horizontal alignment
 unless `textAlign` is set. Set
 `AutomaticSize = Enum.AutomaticSize.XY` to hug in any parent.
 
-`grow`, a positive weight, adds a native `UIFlexItem` named `Grow`, like a
+`grow`, a weight or a readable weight, adds a native `UIFlexItem` named `Grow`, like a
 `UI.fill(weight)` child. It flexes only an axis that is not automatic, such as
 the width of a wrapped Text in a row. `minWidth` and `maxWidth` take bound
 finite numbers of pixels, zero or more. They set a native `UISizeConstraint`

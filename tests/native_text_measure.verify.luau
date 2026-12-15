@@ -6,7 +6,7 @@ local context = require("../src/ui/context")
 local measure = require("../src/ui/text_measure")
 local engineLib = require("./lib/native_engine")
 local Shared = require("../src/ui/types")
-local ComposeTypes = require("../src/vendor/compose/core")
+local ComposeTypes = require("../src/vendor/compose/src/core")
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 
 return function(harness: Verify.Harness)

@@ -2,9 +2,9 @@
 local Verify = require("@verify/src/core")
 
 type FacetModule = typeof(require("../src"))
-type CoreModule = typeof(require("../src/vendor/compose/core"))
-type RobloxModule = typeof(require("../src/vendor/compose/roblox"))
-type DesignModule = typeof(require("../src/vendor/compose/design"))
+type CoreModule = typeof(require("../src/vendor/compose/src/core"))
+type RobloxModule = typeof(require("../src/vendor/compose/src/roblox"))
+type DesignModule = typeof(require("../src/vendor/compose/src/design"))
 type EditorModule = typeof(require("../src/vendor/compose/design-editor"))
 type Callable = (...unknown) -> ...unknown
 
@@ -58,8 +58,8 @@ return function(verifyHarness: Verify.Harness)
 			table.insert(gameReads, path)
 		end)
 		local Facet = facetLoader.require("src") :: FacetModule
-		local bundled = facetLoader.require("src/vendor/compose/core") :: CoreModule
-		local bundledRoblox = facetLoader.require("src/vendor/compose/roblox") :: RobloxModule
+		local bundled = facetLoader.require("src/vendor/compose/src/core") :: CoreModule
+		local bundledRoblox = facetLoader.require("src/vendor/compose/src/roblox") :: RobloxModule
 		local counters, mounts = bundled.readWorkCounters, bundled.outstandingMounts
 		bundled.setWorkCounters(true)
 		bundled.resetWorkCounters()
@@ -73,10 +73,10 @@ return function(verifyHarness: Verify.Harness)
 			bundled = bundled,
 			adopter = {
 				reads = gameReads,
-				core = gameLoader.require("src/vendor/compose/core") :: CoreModule,
-				roblox = gameLoader.require("src/vendor/compose/roblox") :: RobloxModule,
+				core = gameLoader.require("src/vendor/compose/src/core") :: CoreModule,
+				roblox = gameLoader.require("src/vendor/compose/src/roblox") :: RobloxModule,
 			},
-			design = gameLoader.require("src/vendor/compose/design") :: DesignModule,
+			design = gameLoader.require("src/vendor/compose/src/design") :: DesignModule,
 			editor = function(): EditorModule
 				table.insert(editorLoads, 1)
 				return gameLoader.require("src/vendor/compose/design-editor") :: EditorModule
@@ -198,6 +198,29 @@ return function(verifyHarness: Verify.Harness)
 			Verify.expect(table.concat(editorReads(world.facetReads), ", ")):toBe("")
 			local invalid = pcall(world.Facet.bind, world.adopter.core, world.adopter.roblox, { design = {} } :: never)
 			Verify.expect(invalid):toBe(false)
+		end)
+
+		verifyHarness:case("opens the Design editor that the authoring host supplies", function()
+			local world = watched()
+			local missing, problem = pcall(function()
+				world.Facet.composeDesign()
+			end)
+			Verify.expect(missing):toBe(false)
+			Verify.expect(string.find(tostring(problem), "Facet.designEditor(function()", 1, true) ~= nil):toBe(true)
+			world.Facet.designEditor(world.editor)
+			Verify.expect(world.Facet.composeDesign().name):toBe("Facet")
+			Verify.expect(#world.editorLoads):toBe(1)
+			local designOnly = world.Facet.bind(world.adopter.core, world.adopter.roblox, { design = world.design })
+			designOnly.designEditor(world.editor)
+			Verify.expect(designOnly.composeDesign().name):toBe("Facet")
+			Verify.expect(#world.editorLoads):toBe(2)
+			local bound = world.Facet.bind(
+				world.adopter.core,
+				world.adopter.roblox,
+				{ design = world.design, editor = world.editor }
+			)
+			Verify.expect(bound.composeDesign().name):toBe("Facet")
+			Verify.expect(#world.editorLoads):toBe(3)
 		end)
 
 		verifyHarness:case("builds the default instance on first use from the bundled Compose", function()

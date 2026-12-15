@@ -6,7 +6,7 @@ local createRow = require("./collection_reorder_row")
 local registerDrop = require("./collection_reorder_drop")
 local createFeedback = require("./collection_reorder_feedback")
 local bindKeys = require("./collection_reorder_keys")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local CollectionTypes = require("./collection_types")
 

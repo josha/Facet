@@ -1,7 +1,7 @@
 --!strict
-local Compose = require("@self/vendor/compose/core")
-local Roblox = require("@self/vendor/compose/roblox")
-local ComposeDesign = require("@self/vendor/compose/design/types")
+local Compose = require("@self/vendor/compose/src/core")
+local Roblox = require("@self/vendor/compose/src/roblox")
+local ComposeDesign = require("@self/vendor/compose/src/design/types")
 local FacetDesign = require("@self/design/types")
 local ControlTypes = require("@self/ui/control_types")
 local DiegeticTypes = require("@self/ui/diegetic_types")
@@ -363,8 +363,8 @@ export type Owner = Compose.Owner
 export type Use = Compose.Use
 export type ComposeModule = typeof(Compose)
 export type ComposeRobloxModule = typeof(Roblox)
-export type DesignModule = typeof(require("@self/vendor/compose/design"))
-export type DesignEditorModule = typeof(require("@self/vendor/compose/design-editor"))
+export type DesignModule = typeof(require("@self/vendor/compose/src/design"))
+export type DesignEditorModule = FacetDesign.EditorModule
 export type DesignModules = { design: DesignModule, editor: (() -> DesignEditorModule)? }
 export type DesignContext = FacetDesign.Context
 export type DesignControlSpec = FacetDesign.ControlSpec
@@ -413,6 +413,7 @@ export type Facet = {
 	Roblox: ComposeRobloxModule,
 	design: () -> DesignKit,
 	composeDesign: (DesignStudioOptions?) -> DesignStudioEditorKit,
+	designEditor: (load: () -> DesignEditorModule) -> (),
 	tag: <T>(instance: T, tags: StyleTags) -> T,
 	controls: (Runtime, ControlOptions?) -> Controls,
 	host: (Runtime | { read runtime: Runtime }) -> Host,
@@ -432,7 +433,7 @@ export type Facet = {
 
 local VERSION = "0.21.0"
 local INPUT_PRIORITY = table.freeze({ belowControls = 25, aboveFacet = 12000 })
-local COMPOSE_COMMIT = "31ca0d7e3926470b3754d83a015632107784f876"
+local COMPOSE_COMMIT = "3747c897ca82b1a744e0b5f8e384fc8dce0f52ad"
 local USED = {
 	"boundary",
 	"cell",
@@ -514,17 +515,22 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 		return createControls(core, runtime, options)
 	end
 	local function designModule(): DesignModule
-		return if designModules ~= nil then designModules.design else require("@self/vendor/compose/design")
+		return if designModules ~= nil then designModules.design else require("@self/vendor/compose/src/design")
 	end
 	local loadedEditor: DesignEditorModule? = nil
-	local function loadEditor(): DesignEditorModule
-		if designModules == nil then
-			return require("@self/vendor/compose/design-editor")
+	local editorLoader: (() -> DesignEditorModule)? = if designModules ~= nil then designModules.editor else nil
+	local function designEditor(load: () -> DesignEditorModule)
+		if type(load) ~= "function" then
+			error("Facet.designEditor: pass a function that returns the Compose Design editor module", 2)
 		end
-		local load = designModules.editor
+		editorLoader = load
+		loadedEditor = nil
+	end
+	local function loadEditor(): DesignEditorModule
+		local load = editorLoader
 		if load == nil then
 			error(
-				"Facet: pass editor = function() return ComposeDesignEditor end in the third Facet.bind argument to use the Design editor",
+				"Facet: no Design editor. Call Facet.designEditor(function() return ComposeDesignEditor end) in the authoring host, or pass editor = function() return ComposeDesignEditor end in the third Facet.bind argument",
 				4
 			)
 		end
@@ -540,7 +546,7 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 		return editor
 	end
 	local function roblox3DSchema(): ComposeDesign.Library
-		return require("@self/vendor/compose/design/roblox-3d-library").schema()
+		return require("@self/vendor/compose/src/design/roblox-3d-library").schema()
 	end
 	local designKit: DesignKit? = nil
 	local function design(): DesignKit
@@ -679,6 +685,7 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 		Roblox = roblox,
 		design = design,
 		composeDesign = composeDesign,
+		designEditor = designEditor,
 		tag = tag,
 		controls = controls,
 		host = function(runtimeOrApp: Runtime | { read runtime: Runtime }): Host

@@ -1,6 +1,6 @@
 --!strict
 local Types = require("./types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local fontReadiness = require("./font_readiness")
 local textMeasure = require("./text_measure")
 local geometrySignature = require("./geometry_signature")

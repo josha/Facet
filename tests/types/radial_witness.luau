@@ -1,5 +1,5 @@
 --!strict
-local Compose = require("../../src/vendor/compose/core")
+local Compose = require("../../src/vendor/compose/src/core")
 local Radial = require("../../src/ui/radial_types")
 type ChoiceValue = string | boolean | nil
 local children: Compose.Value<{ Radial.RadialItem<ChoiceValue> }> = Compose.cell({})

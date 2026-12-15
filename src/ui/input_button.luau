@@ -15,7 +15,7 @@ local ThemeTypes = require("./theme_types")
 local EngineTypes = require("./engine_types")
 local ControlTypes = require("./control_types")
 local InputProps = require("./input_props")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Kit): ()
 	local runtime, Host, Compose = ctx.runtime, ctx.Host, ctx.Compose
@@ -651,9 +651,6 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			defaults.Interactable = enabledProperty
 		end
 		local p = ctx.props(spec, buttonKeys, defaults)
-		if spec.grow ~= nil then
-			p[#p + 1] = limits.grow(spec.grow)
-		end
 		local reserveBusyInset = spec.busy ~= nil
 		if reserveBusyInset then
 			for index = 1, #p do
@@ -666,6 +663,10 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					break
 				end
 			end
+		end
+		local flex = limits.grow(spec.grow)
+		if flex ~= nil then
+			p[#p + 1] = flex
 		end
 		local thumb = spec.target == "thumb" and ctx.config.userInputService ~= nil
 		local targetFloor: ((ComposeTypes.Use?) -> number)? = if thumb

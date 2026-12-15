@@ -1,7 +1,7 @@
 --!strict
 local storage = game:GetService("ReplicatedStorage")
 local Packages = storage:WaitForChild("Packages")
-local Mounted = Packages:WaitForChild("Facet"):WaitForChild("vendor"):WaitForChild("compose")
+local Mounted = Packages:WaitForChild("Facet"):WaitForChild("vendor"):WaitForChild("compose"):WaitForChild("src")
 local Compose = require(Mounted:WaitForChild("core"))
 local ComposeRoblox = require(Mounted:WaitForChild("roblox"))
 local ComposeDesign = require(Mounted:WaitForChild("design"))

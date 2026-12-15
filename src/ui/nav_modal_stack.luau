@@ -1,7 +1,7 @@
 --!strict
 local Types = require("./types")
 local Nav = require("./navigation_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local surfaceKit = require("./nav_surface_kit")
 local glass = require("./glass")
 local gameplayHold = require("./gameplay_hold")

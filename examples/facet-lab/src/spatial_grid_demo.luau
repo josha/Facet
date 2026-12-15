@@ -5,7 +5,7 @@ type Placement = typeof(require("@repo/tools/typecheck/aliases").SpatialPlacemen
 type DropInfo = typeof(require("@repo/tools/typecheck/aliases").DropInfo)
 type DraggableSpec = typeof(require("@repo/tools/typecheck/aliases").DraggableSpec)
 type DropTargetSpec = typeof(require("@repo/tools/typecheck/aliases").DropTargetSpec)
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
 type Item = { id: string, label: string, container: string, at: Placement }
 

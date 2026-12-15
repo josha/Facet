@@ -9,7 +9,7 @@ return function(verifyHarness: Verify.Harness)
 	type ButtonGuideEntry = typeof(require("@repo/tools/typecheck/aliases").ButtonGuideEntry)
 	type OverlayAction = typeof(require("@repo/tools/typecheck/aliases").OverlayAction)
 
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 	local overlay = require("./lib/overlay_world")
 	local engines = require("./lib/native_engine")
 	local VerifyRoblox = require("@verify/src/roblox")

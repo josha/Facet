@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 
 export type ControlSize = "xsmall" | "compact" | "regular" | "large"
@@ -25,7 +25,7 @@ export type TextOptions = {
 	lines: number?,
 	disclose: boolean?,
 	reveal: "auto"?,
-	grow: number?,
+	grow: Types.Input<number?>?,
 	minWidth: Types.ValueNumber?,
 	maxWidth: Types.ValueNumber?,
 }
@@ -40,7 +40,7 @@ export type LabelOptions = {
 	gap: Types.Input<Types.Space>?,
 	iconPosition: ("leading" | "trailing")?,
 	iconRole: LabelIconRole?,
-	grow: number?,
+	grow: Types.Input<number?>?,
 	minWidth: Types.ValueNumber?,
 	maxWidth: Types.ValueNumber?,
 }

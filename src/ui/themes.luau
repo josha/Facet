@@ -1,6 +1,6 @@
 --!strict
 local segmentMetrics = require("./segment_metrics")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local resolveIcon = require("./theme_icons")
 local ThemeTypes = require("./theme_types")
 local Engine = require("./engine_types")

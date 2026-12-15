@@ -1,7 +1,7 @@
 --!strict
 local Dates = require("../../src/ui/date_time_picker_types")
 local DatesControls = require("../../src/ui/control_types")
-local Compose = require("../../src/vendor/compose/core")
+local Compose = require("../../src/vendor/compose/src/core")
 
 return function(UI: DatesControls.Controls): ()
 	local noSession: Dates.CivilDate? = nil

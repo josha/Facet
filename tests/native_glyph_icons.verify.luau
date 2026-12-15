@@ -11,7 +11,7 @@ return function(verifyHarness: Verify.Harness)
 	local engineLib = require("./lib/native_engine")
 	local worlds = require("./lib/content_world")
 	local styleRules = require("./lib/style_rules")
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 	local themes = Facet.themes
 	local expect = Verify.expect
 

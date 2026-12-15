@@ -5,7 +5,7 @@ local VerifyRoblox = require("@verify/src/roblox")
 return function(verifyHarness: Verify.Harness)
 	local Facet = require("../src")
 	local FacetDesign = require("../src/design")
-	local ComposeDesign = require("../src/vendor/compose/design")
+	local ComposeDesign = require("../src/vendor/compose/src/design")
 	local Kit = Facet.design()
 	local Design = Kit.Design
 	local engines = require("./lib/native_engine")
@@ -915,6 +915,107 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		verifyHarness:case("binds grow on stacks, lists, pagination and leaves and removes it at zero", {
+			id = "facet_compose_library::binds grow on stacks, lists, pagination and leaves and removes it at zero",
+			run = function(test: Verify.Context)
+				test:defer(mount(function(ctx: Context): unknown
+					local library = live(ctx)
+					for _, kind in { "AdaptiveStack", "VirtualList", "VirtualGrid", "Outline", "Pagination" } do
+						Verify.expect(library.kinds[kind].fields.grow.type):toBe("number")
+					end
+					local rowFields: { Facet.DesignItemField } =
+						{ { id = "id", type = "string" }, { id = "label", type = "string" } }
+					local value =
+						Design.document.setContract(Design.document.new("Panel", library, "VStack"), library, {
+							inputs = {
+								{ id = "rows", kind = "readable", type = "list", fields = rowFields, required = true },
+								{ id = "weight", kind = "readable", type = "number", preview = 1 },
+							},
+							outputs = {},
+						})
+					local columns, messages, row, pages, body
+					value, columns = Design.document.insert(value, library, "n1", "AdaptiveStack")
+					value = Design.document.rename(value, library, columns, "Columns")
+					value, messages = Design.document.insert(value, library, "n1", "VirtualList")
+					value = Design.document.rename(value, library, messages, "Messages")
+					value = Design.document.bind(value, library, messages, { from = "rows", key = "id" })
+					value, row = Design.document.insert(value, library, messages, "Text")
+					value = Design.document.change(value, library, row, "text", { item = "label" })
+					value = Design.document.bind(value, library, messages, { from = "rows", key = "id", row = row })
+					value, pages = Design.document.insert(value, library, "n1", "Pagination")
+					value = Design.document.rename(value, library, pages, "Pages")
+					value, body = Design.document.insert(value, library, "n1", "Text")
+					value = Design.document.rename(value, library, body, "Body")
+					for _, id in { columns, messages, pages, body } do
+						value = Design.document.change(value, library, id, "grow", { input = "weight" })
+					end
+					local source = Design.emit(value, library, { name = value.name })
+					local _, bound = string.gsub(source, "grow = props.weight", "")
+					Verify.expect(bound):toBe(4)
+					Verify.expect(string.find(source, "UIFlexItem", 1, true)):toBe(nil)
+					local parsed = Design.parse(source, library)
+					Verify.expect(Design.emit(parsed, library, { name = parsed.name })):toBe(source)
+					local weight = Facet.Compose.cell<<Facet.DesignLiteral?>>(1)
+					local built = Design.render(parsed, library, {
+						inputs = { rows = { { id = "a", label = "A" } } },
+						bindings = { weight = { readable = weight } },
+					})
+					assert(typeof(built) == "Instance")
+					local parts = {}
+					for _, name in { "Columns", "Messages", "Pages", "Body" } do
+						table.insert(parts, (assert(built:FindFirstChild(name), name)))
+					end
+					local function check(expected: number?)
+						for _, part in parts do
+							local flex = part:FindFirstChild("Grow")
+							if expected == nil then
+								Verify.expect(flex):toBe(nil)
+							else
+								local item = assert(if flex and flex:IsA("UIFlexItem") then flex else nil, part.Name)
+								Verify.expect(item.FlexMode):toBe(ctx.types.Enum.UIFlexMode.Custom)
+								Verify.expect(item.GrowRatio):toBe(expected)
+								Verify.expect(item.ShrinkRatio):toBe(expected)
+							end
+						end
+					end
+					check(1)
+					weight:set(3)
+					check(3)
+					weight:set(0)
+					check(nil)
+					weight:set(nil)
+					check(nil)
+					weight:set(2)
+					check(2)
+					return built
+				end).dispose)
+			end,
+		})
+
+		verifyHarness:case("a static grow of zero adds no flex item and a negative grow stops", {
+			id = "facet_compose_library::a static grow of zero adds no flex item and a negative grow stops",
+			run = function(test: Verify.Context)
+				test:defer(mount(function(ctx: Context): unknown
+					local UI = ctx.UI
+					local built = UI.VStack "Root" {
+						UI.AdaptiveStack "Columns" { grow = 0 },
+						UI.Pagination "Pages" { page = 1, pageCount = 3, onChange = function() end, grow = 2 },
+						UI.Button "Go" { label = "Go", grow = 0 },
+					}
+					Verify.expect(assert(built:FindFirstChild("Columns")):FindFirstChild("Grow")):toBe(nil)
+					Verify.expect(assert(built:FindFirstChild("Go")):FindFirstChild("Grow")):toBe(nil)
+					local grow = assert(assert(built:FindFirstChild("Pages")):FindFirstChild("Grow"))
+					Verify.expect(grow:IsA("UIFlexItem")):toBe(true)
+					local ok, failure = pcall(function()
+						return UI.Text "Bad" { text = "x", grow = -1 }
+					end)
+					Verify.expect(ok):toBe(false)
+					Verify.expect(string.find(tostring(failure), "Facet grow must be", 1, true) ~= nil):toBe(true)
+					return built
+				end).dispose)
+			end,
+		})
+
 		verifyHarness:case("round trips Button hover and selection actions without activation", {
 			id = "facet_compose_library::round trips Button hover and selection actions without activation",
 			run = function(test: Verify.Context)
@@ -1105,6 +1206,296 @@ return function(verifyHarness: Verify.Harness)
 					return built
 				end).dispose)
 				assert(exercise)()
+			end,
+		})
+
+		verifyHarness:case("forwards TextInput commits through a Design event", {
+			id = "facet_compose_library::forwards TextInput commits through a Design event",
+			run = function(test: Verify.Context)
+				local exercise: (() -> ())? = nil
+				test:defer(mount(function(ctx: Context, engine: Engine): unknown
+					local library = live(ctx)
+					Verify.expect(library.kinds.TextInput.fields.onCommit.type):toBe("event")
+					local value =
+						Design.document.setContract(Design.document.new("Search", library, "TextInput"), library, {
+							inputs = {},
+							outputs = { { id = "onSubmit", args = { "string", "string" } } },
+						})
+					value = Design.document.change(value, library, "n1", "onCommit", { output = "onSubmit" })
+					local source = Design.emit(value, library)
+					Verify.expect(source):toContain("onCommit = function(")
+					local parsed = Design.parse(source, library)
+					Verify.expect(Design.emit(parsed, library)):toBe(source)
+					Verify.expect(parsed.root.props.onCommit.output):toBe("onSubmit")
+					local commits: { { Facet.DesignLiteral } } = {}
+					local built = Design.render(parsed, library, {
+						outputs = {
+							onSubmit = function(args: { Facet.DesignLiteral })
+								table.insert(commits, args)
+							end,
+						},
+					})
+					assert(typeof(built) == "Instance")
+					local input = if built:IsA("TextBox") then built else built:FindFirstChildWhichIsA("TextBox", true)
+					assert(input ~= nil)
+					exercise = function()
+						engine.environment.fire(VerifyRoblox.assertInstance(input), "Focused")
+						input.Text = "Lamp"
+						ctx.runtime:settle()
+						engine.environment.fire(VerifyRoblox.assertInstance(input), "FocusLost", true, nil)
+						ctx.runtime:settle()
+						Verify.expect(#commits):toBe(1)
+						Verify.expect(commits[1]):toEqual({ "Lamp", "submit" })
+					end
+					return built
+				end).dispose)
+				assert(exercise)()
+			end,
+		})
+
+		verifyHarness:case("parses a searchable Picker with a query cell input", {
+			id = "facet_compose_library::parses a searchable Picker with a query cell input",
+			run = function(test: Verify.Context)
+				test:defer(mount(function(ctx: Context): unknown
+					local library = live(ctx)
+					Verify.expect(library.kinds.Picker.fields.query.type):toBe("string")
+					local value =
+						Design.document.setContract(Design.document.new("Browser", library, "Picker"), library, {
+							inputs = {
+								{ id = "selected", kind = "cell", type = "string", required = true },
+								{
+									id = "options",
+									kind = "readable",
+									type = "list",
+									required = true,
+									fields = { { id = "label", type = "string" }, { id = "value", type = "string" } },
+								},
+								{ id = "query", kind = "cell", type = "string" },
+							},
+							outputs = {},
+						})
+					value = Design.document.change(value, library, "n1", "style", { literal = "menu" })
+					value = Design.document.change(value, library, "n1", "selected", { input = "selected" })
+					value = Design.document.change(value, library, "n1", "options", { input = "options" })
+					value = Design.document.change(value, library, "n1", "query", { input = "query" })
+					local source = Design.emit(value, library)
+					Verify.expect(source):toContain("query = props.query")
+					local parsed = Design.parse(source, library)
+					Verify.expect(Design.emit(parsed, library)):toBe(source)
+					Verify.expect(parsed.root.props.query.input):toBe("query")
+					local query = Facet.Compose.cell("sec")
+					local options: Facet.DesignLiteral = {
+						{ label = "First", value = "first" },
+						{ label = "Second", value = "second" },
+					}
+					local built = Design.render(parsed, library, {
+						bindings = {
+							selected = { readable = Facet.Compose.cell("first") },
+							options = { readable = Facet.Compose.cell(options) },
+							query = { readable = query },
+						},
+					})
+					assert(typeof(built) == "Instance")
+					query:set("fir")
+					local literal = Design.document.change(parsed, library, "n1", "query", { literal = "sec" })
+					local again = Design.render(literal, library, {
+						bindings = {
+							selected = { readable = Facet.Compose.cell("first") },
+							options = { readable = Facet.Compose.cell(options) },
+						},
+					})
+					assert(typeof(again) == "Instance")
+					again:Destroy()
+					return built
+				end).dispose)
+			end,
+		})
+
+		verifyHarness:case("accepts theme-registered icon names and icon tokens", {
+			id = "facet_compose_library::accepts theme-registered icon names and icon tokens",
+			run = function(test: Verify.Context)
+				test:defer(mount(function(ctx: Context): unknown
+					local plain = live(ctx)
+					local rejected = Design.document.new("Spark", plain, "Button")
+					local refused, failure = pcall(function()
+						return Design.document.change(rejected, plain, "n1", "icon", { literal = "studio.sparkle" })
+					end)
+					Verify.expect(refused):toBe(false)
+					Verify.expect(tostring(failure)):toContain("icon must be one of its options")
+					local definition: Facet.ThemeDefinition = {
+						identity = { id = "registered-icons" },
+						icons = { ["studio.sparkle"] = "rbxassetid://1" },
+					}
+					local theme = assert((Facet.themes.define(definition)))
+					local library = Kit.library({ UI = ctx.UI, types = ctx.types, theme = theme })
+					local icon = library.kinds.Button.fields.icon
+					Verify.expect(table.find(assert(icon.options), "studio.sparkle") ~= nil):toBe(true)
+					Verify.expect(table.find(assert(icon.options), "check") ~= nil):toBe(true)
+					local value = Design.document.new("Spark", library, "Button")
+					value = Design.document.change(value, library, "n1", "icon", { literal = "studio.sparkle" })
+					local source = Design.emit(value, library)
+					Verify.expect(source):toContain('icon = "studio.sparkle"')
+					Verify.expect(Design.emit(Design.parse(source, library), library)):toBe(source)
+					local tokened = Kit.library({
+						UI = ctx.UI,
+						types = ctx.types,
+						theme = theme,
+						tokens = { path = "T.", require = "local T = require(game.ReplicatedStorage.Tokens)" },
+					})
+					Verify.expect(tokened.kinds.Button.fields.icon.tokens):toBe(true)
+					local tokenDocument = Design.document.change(
+						Design.document.new("Spark", tokened, "Button"),
+						tokened,
+						"n1",
+						"icon",
+						{ token = "icons.sparkle" }
+					)
+					local tokenSource = Design.emit(tokenDocument, tokened)
+					Verify.expect(tokenSource):toContain("icon = T.icons.sparkle")
+					Verify.expect(Design.emit(Design.parse(tokenSource, tokened), tokened)):toBe(tokenSource)
+					return ctx.UI.VStack "Empty" {}
+				end).dispose)
+			end,
+		})
+
+		verifyHarness:case("binds an accessible label on a stack and keeps its other attributes", {
+			id = "facet_compose_library::binds an accessible label on a stack and keeps its other attributes",
+			run = function(test: Verify.Context)
+				test:defer(mount(function(ctx: Context): unknown
+					local library = live(ctx)
+					for _, kind in { "VStack", "HStack", "ZStack" } do
+						Verify.expect(library.kinds[kind].fields.accessibleLabel.type):toBe("string")
+					end
+					local value =
+						Design.document.setContract(Design.document.new("Entry", library, "VStack"), library, {
+							inputs = { { id = "spoken", kind = "readable", type = "string", preview = "Quest" } },
+							outputs = {},
+						})
+					local row
+					value, row = Design.document.insert(value, library, "n1", "HStack")
+					value = Design.document.rename(value, library, row, "Row")
+					value = Design.document.change(value, library, row, "accessibleLabel", { input = "spoken" })
+					local source = Design.emit(value, library, { name = value.name })
+					Verify.expect(source):toContain("accessibleLabel = props.spoken")
+					local parsed = Design.parse(source, library)
+					Verify.expect(Design.emit(parsed, library, { name = parsed.name })):toBe(source)
+					local spoken = Facet.Compose.cell<<Facet.DesignLiteral?>>("Find the lamp")
+					local built = Design.render(parsed, library, { bindings = { spoken = { readable = spoken } } })
+					assert(typeof(built) == "Instance")
+					local node = assert(built:FindFirstChild("Row"))
+					Verify.expect(node:GetAttribute("AccessibleLabel")):toBe("Find the lamp")
+					spoken:set("Light the lamp")
+					Verify.expect(node:GetAttribute("AccessibleLabel")):toBe("Light the lamp")
+					local plain = ctx.UI.ZStack "Plain" {
+						accessibleLabel = "Map",
+						Attributes = { FacetKeep = true },
+					}
+					Verify.expect(plain:GetAttribute("AccessibleLabel")):toBe("Map")
+					Verify.expect(plain:GetAttribute("FacetKeep")):toBe(true)
+					plain:Destroy()
+					return built
+				end).dispose)
+			end,
+		})
+
+		verifyHarness:case("types a row function whose variants build different Facet kinds", {
+			id = "facet_compose_library::types a row function whose variants build different Facet kinds",
+			run = function(test: Verify.Context)
+				test:defer(mount(function(ctx: Context): unknown
+					local library = live(ctx)
+					local fields: { Facet.DesignItemField } = {
+						{ id = "id", type = "string" },
+						{ id = "kind", type = "string", options = { "note", "action" } },
+						{ id = "text", type = "string" },
+					}
+					local value = Design.document.setContract(Design.document.new("Feed", library, "VStack"), library, {
+						inputs = { { id = "rows", kind = "readable", type = "list", fields = fields, required = true } },
+						outputs = {},
+					})
+					local list, row
+					value, list = Design.document.insert(value, library, "n1", "VirtualList")
+					value = Design.document.rename(value, library, list, "Entries")
+					value = Design.document.bind(value, library, list, { from = "rows", key = "id" })
+					value, row = Design.document.insert(value, library, list, "VStack")
+					value = Design.document.bind(value, library, list, { from = "rows", key = "id", row = row })
+					value = Design.document.setRowVariant(value, library, row, {
+						item = "kind",
+						cases = {
+							{ value = "action", kind = "Button", props = { label = { item = "text" } }, children = {} },
+						},
+					})
+					for _, rowFunctions in { true, false } do
+						local options: Facet.DesignEmitOptions = { rowFunctions = rowFunctions }
+						local source = Design.emit(value, library, options)
+						Verify.expect(string.find(source, "%b()%: GuiObject\n") ~= nil):toBe(true)
+						Verify.expect(Design.emit(Design.parse(source, library), library, options)):toBe(source)
+					end
+					local built = Design.render(value, library, {
+						inputs = {
+							rows = {
+								{ id = "a", kind = "note", text = "Note" },
+								{ id = "b", kind = "action", text = "Act" },
+							},
+						},
+					})
+					assert(typeof(built) == "Instance")
+					return built
+				end).dispose)
+			end,
+		})
+
+		verifyHarness:case("keeps a Sheet header template when root variants share their content", {
+			id = "facet_compose_library::keeps a Sheet header template when root variants share their content",
+			run = function(test: Verify.Context)
+				test:defer(mount(function(ctx: Context): unknown
+					local library = live(ctx)
+					local value =
+						Design.document.setContract(Design.document.new("Shared", library, "VStack"), library, {
+							inputs = {
+								{
+									id = "presentation",
+									kind = "value",
+									type = "string",
+									options = { "inline", "sheet" },
+									required = true,
+								},
+							},
+							outputs = {},
+						})
+					local content, body
+					value, content = Design.document.insert(value, library, "n1", "VStack")
+					value = Design.document.rename(value, library, content, "Content")
+					value, body = Design.document.insert(value, library, content, "Text")
+					value = Design.document.change(value, library, body, "text", { literal = "Body" })
+					local inline = value.root.props
+					value.root.props = {}
+					value.root.kind = "Sheet"
+					local heading
+					value, heading = Design.document.content(value, library, "n1", "header", "Text")
+					value = Design.document.rename(value, library, heading, "Heading")
+					value = Design.document.change(value, library, heading, "text", { literal = "Title" })
+					local props = value.root.props
+					value.root.props = inline
+					value.root.kind = "VStack"
+					value = Design.document.setRootVariant(value, library, {
+						input = "presentation",
+						value = "sheet",
+						kind = "Sheet",
+						props = props,
+					})
+					local source = Design.emit(value, library)
+					Verify.expect(source):toContain('header = UI.Text "Heading"')
+					Verify.expect(source):toContain("rootContent()")
+					local parsed = Design.parse(source, library)
+					Verify.expect(Design.emit(parsed, library)):toBe(source)
+					local built = Design.render(parsed, library, { inputs = { presentation = "inline" } })
+					assert(typeof(built) == "Instance")
+					Verify.expect(built:FindFirstChild("Content") ~= nil):toBe(true)
+					local sheet = Design.render(parsed, library, { inputs = { presentation = "sheet" } })
+					assert(typeof(sheet) == "Instance")
+					sheet:Destroy()
+					return built
+				end).dispose)
 			end,
 		})
 

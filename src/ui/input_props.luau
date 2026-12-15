@@ -1,5 +1,5 @@
 --!strict
-local Compose = require("../vendor/compose/core")
+local Compose = require("../vendor/compose/src/core")
 local Engine = require("./engine_types")
 local Colors = require("./color_picker_types")
 local Dates = require("./date_time_picker_types")
@@ -136,7 +136,7 @@ export type ButtonProps = {
 	onPointerUp: ((InputObject) -> ())?,
 	onPointerCancel: (() -> ())?,
 	target: ("hit" | "thumb" | "inline")?,
-	grow: number?,
+	grow: Shared.Input<number?>?,
 	cooldown: Inputs.Cooldown?,
 	charges: Shared.ValueNumber?,
 	caption: Shared.ValueString?,
@@ -277,7 +277,7 @@ export type ButtonPropsInput = {
 	read onPointerUp: ((InputObject) -> ())?,
 	read onPointerCancel: (() -> ())?,
 	read target: ("hit" | "thumb" | "inline")?,
-	read grow: number?,
+	read grow: Shared.Input<number?>?,
 	read cooldown: Inputs.Cooldown?,
 	read charges: Shared.ValueNumber?,
 	read caption: Shared.ValueString?,

@@ -1,6 +1,6 @@
 --!strict
 local firstFrame = require("./first_frame")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Shared = require("./types")
 
 type CoreSelection = { SelectedCoreObject: GuiObject? }
