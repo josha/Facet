@@ -314,7 +314,7 @@ loader must map `<facet>/vendor/compose` to that Compose. `compose_mount.luau`
 under the installed package root gives this mapping. It requires no other
 module, so plain Lute can require it:
 
-```luau
+```lua
 local fs = require("@std/fs")
 local Lute = require("@verify/src/lute")
 local ComposeMount = require("@facet/compose_mount")

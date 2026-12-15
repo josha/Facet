@@ -180,6 +180,7 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 					props = properties { surface = "panel", padding = "s", tail = "bottom" },
 					across = false,
 				},
+				{ name = "accessible label", props = properties { accessibleLabel = "Three actions" }, across = false },
 			},
 			demonstrates = { "grow" },
 		},
@@ -216,6 +217,7 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 					props = properties { maxHeight = 180 },
 					across = false,
 				},
+				{ name = "accessible label", props = properties { accessibleLabel = "Three items" }, across = false },
 				{
 					name = "ground behind the content",
 					props = function(c: Context): Properties
@@ -464,6 +466,7 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 				{ name = "align center", props = properties { align = "center" } },
 				{ name = "distribute spaceBetween", props = properties { distribute = "spaceBetween" } },
 				{ name = "height 160", props = properties { height = 160 } },
+				{ name = "grows with weight 1", props = properties { grow = 1 } },
 				{
 					name = "column, height 400 held to max height 240",
 					props = properties { axis = "y", height = 400, maxHeight = 240 },

@@ -84,6 +84,7 @@ return function(PAGE_DATA: { [string]: PageDefinition }, NONE: unknown, properti
 			{ name = "content clipped", props = properties { contentOverflow = "clip" } },
 			{ name = "content visible", props = properties { contentOverflow = "visible" } },
 			{ name = "at most 260 by 160 px", props = properties { maxWidth = 260, maxHeight = 160 } },
+			{ name = "grows with weight 1", props = properties { grow = 1 } },
 			{ name = "expanded", props = expandedState },
 			{ name = "large indentation", props = properties { indent = 48 } },
 			{ name = "reduced motion", props = properties { reducedMotion = true } },

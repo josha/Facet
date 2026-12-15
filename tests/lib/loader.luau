@@ -11,6 +11,7 @@ local VERIFY = assert(Packages.fromLock(require("../../pkg.lock"), "verify")).di
 local COMPOSE_PACKAGE = assert(Packages.fromLock(require("../../pkg.lock"), "compose")).directory
 local COMPOSE = COMPOSE_PACKAGE .. "/src"
 local MOUNTED = "src/" .. ComposeMount.path .. "/"
+local INSTALLED = fs.exists(COMPOSE)
 
 local function sourceFiles(): { [string]: string }
 	if sources then
@@ -30,7 +31,7 @@ local function sourceFiles(): { [string]: string }
 				})
 			do
 				local hosted = string.sub(path, 1, 12) == "tools/facet/"
-				if string.sub(path, 1, #MOUNTED) ~= MOUNTED then
+				if not INSTALLED or string.sub(path, 1, #MOUNTED) ~= MOUNTED then
 					loaded[path] = if hosted then "" else fs.readFileToString(path)
 				end
 			end
@@ -53,23 +54,24 @@ local function new(preload: string?, observe: ((path: string) -> ())?): Lute.Loa
 			files[path] = fs.readFileToString(path)
 		end
 	end
+	local base: ComposeMount.Files = {
+		exists = function(path: string): boolean
+			local root = string.gsub(string.match(path, "^[^/]+") or path, "%.luau$", "")
+			if files[path] ~= nil then
+				return true
+			end
+			local cached = preload ~= nil and string.sub(path, 1, #preload + 1) == preload .. "/"
+			return not ROOTS[root] and not cached and fs.exists(path)
+		end,
+		readFile = function(path: string): string
+			if observe ~= nil then
+				observe(path)
+			end
+			return files[path] or fs.readFileToString(path)
+		end,
+	}
 	return Lute.loader.new({
-		files = ComposeMount.files("src", COMPOSE, {
-			exists = function(path: string): boolean
-				local root = string.gsub(string.match(path, "^[^/]+") or path, "%.luau$", "")
-				if files[path] ~= nil then
-					return true
-				end
-				local cached = preload ~= nil and string.sub(path, 1, #preload + 1) == preload .. "/"
-				return not ROOTS[root] and not cached and fs.exists(path)
-			end,
-			readFile = function(path: string): string
-				if observe ~= nil then
-					observe(path)
-				end
-				return files[path] or fs.readFileToString(path)
-			end,
-		}),
+		files = if INSTALLED then ComposeMount.files("src", COMPOSE, base) else base,
 		aliases = { repo = "", verify = VERIFY, compose = COMPOSE_PACKAGE },
 		hostPaths = { VERIFY .. "/", "tools/facet/" },
 		requireHost = function(module: string): unknown
@@ -80,14 +82,15 @@ end
 
 local function mounted(): ComposeMount.Files
 	local files = sourceFiles()
-	return ComposeMount.files("src", COMPOSE, {
+	local base: ComposeMount.Files = {
 		exists = function(path: string): boolean
 			return files[path] ~= nil or fs.exists(path)
 		end,
 		readFile = function(path: string): string
 			return files[path] or fs.readFileToString(path)
 		end,
-	})
+	}
+	return if INSTALLED then ComposeMount.files("src", COMPOSE, base) else base
 end
 
 return { new = new, mounted = mounted, composePackage = COMPOSE_PACKAGE }
