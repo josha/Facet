@@ -309,12 +309,13 @@ jobs:
           if [ -z "$(git -C "$base" ls-files src/vendor/compose | head -n 1)" ]; then
             (cd "$base" && lute pkg install --vendor --locked && lute run tools/facet sync compose)
           fi
-          cp pkg.luau pkg.lock.luau .luaurc rokit.toml "$base/"
-          (cd "$base" && lute pkg install --vendor --locked)
-          measurement=(bench tests examples tools)
-          if ! diff -rq -x README.md -x UPSTREAM.lock src/vendor/compose "$base/src/vendor/compose" > /dev/null; then
+          if diff -rq -x README.md -x UPSTREAM.lock src/vendor/compose "$base/src/vendor/compose" > /dev/null; then
+            cp pkg.luau pkg.lock.luau .luaurc rokit.toml "$base/"
+            (cd "$base" && lute pkg install --vendor --locked)
+            measurement=(bench tests examples tools)
+          else
             measurement=(bench/paired_scene.luau bench/paired_workload.luau)
-            echo "The Compose copy differs from the base. Each arm runs its own scenarios, tests and tools against its own Compose." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "The Compose copy differs from the base. Each arm runs its own dependencies, scenarios, tests and tools against its own Compose." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           git archive HEAD "${measurement[@]}" > "$RUNNER_TEMP/measurement.tar"
           tar -xf - -C "$base" < "$RUNNER_TEMP/measurement.tar"

@@ -362,7 +362,7 @@ local function samePath(left: string, right: string): boolean
 end
 
 local function benchmarkCommand(shard: string?, cases: string?): { string }
-	local argv = { Run.lute(), "run", Files.absolute("tools/facet"), "bench" }
+	local argv = { Run.lute(), "run", "tools/facet", "bench" }
 	if shard ~= nil then
 		table.insert(argv, "--shard")
 		table.insert(argv, shard)
