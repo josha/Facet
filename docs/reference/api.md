@@ -288,3 +288,38 @@ cache. Use bounded distance and update only when the displayed value changes.
 Add `checks/lint-rules/facet_boundaries.luau` under the installed package root to Lute's `rulepaths` for components outside your host setup. The rule flags fresh `Facet.bind`, `Facet.app`, explicit controls options and manual focus or selection links. Reuse `app.UI`, or call `Facet.controls(runtime)` inside the provider. Use `UI.Dialog`, `UI.NavigationStack` or `UI.Composition` to manage navigation and Back.
 
 Findings carry `facet-bind`, `facet-app`, `facet-controls` or `focus` as their `category`. This checks syntax. Confirm focus return and controller navigation on the mounted interface.
+
+## Headless Lute loading
+
+Facet requires Compose from `vendor/compose` under its own module. The package
+that `lute pkg install --vendor` writes has no `vendor` folder: Lute installs
+Compose beside Facet, for example at `.lpm/compose@v0.7.4`. A headless Lute
+loader must map `<facet>/vendor/compose` to that Compose. `compose_mount.luau`
+under the installed package root gives this mapping. It requires no other
+module, so plain Lute can require it:
+
+```luau
+local fs = require("@std/fs")
+local Lute = require("@verify/src/lute")
+local ComposeMount = require("@facet/compose_mount")
+
+local FACET = ".lpm/facet@<commit>"
+local files = ComposeMount.files(FACET, ".lpm/compose@v0.7.4/src", {
+	exists = fs.exists,
+	readFile = fs.readFileToString,
+})
+local loader = Lute.loader.new({ files = files })
+local Facet = loader.require(FACET)
+```
+
+`ComposeMount.files(facet, compose, files)` wraps the `exists` and `readFile`
+functions of any path-based loader. `ComposeMount.resolve(facet, compose)`
+returns the path function alone. Module paths stay under `<facet>/vendor/compose`,
+as in a Roblox place. Require Compose from that path, or use `Facet.Compose` and
+`Facet.Roblox`, so that your code and Facet share one Compose. Facet's own tests
+load Facet through this mapping.
+
+Lute resolves `@self/` and `../` requires only on disk, so `require("@facet")`
+in a plain `lute run` cannot reach Compose without such a loader. This mapping
+is not necessary when Lute can install a dependency inside the package that
+requires it, at a path that the package declares.

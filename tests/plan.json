@@ -12,6 +12,7 @@
     { "id": "native_text_roles", "locator": "tests/native_text_roles.verify.luau", "requires": ["local-luau"] },
     { "id": "native_touch_reservations", "locator": "tests/native_touch_reservations.verify.luau", "requires": ["local-luau"] },
     { "id": "lute/ambient", "locator": "tests/lute/ambient.verify.luau", "requires": ["lute"] },
+    { "id": "lute/installed_package", "locator": "tests/lute/installed_package.verify.luau", "requires": ["lute"] },
     {
       "id": "lute/after_layout_dispose",
       "locator": "tests/lute/after_layout_dispose.verify.luau",

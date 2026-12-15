@@ -132,6 +132,9 @@ Use `require("@facet")` and map `.lpm/facet@<commit>` in your Rojo project.
 `lute pkg install` installs Compose beside Facet. Mount it at `vendor/compose`
 under Facet and use `require(Packages.Facet)`; see
 [Your own Compose](docs/reference/nodes/Your-own-Compose.md).
+To run the installed package headless in Lute, map `vendor/compose` with
+`compose_mount.luau`; see
+[Headless Lute loading](docs/reference/api.md#headless-lute-loading).
 
 ### Git and Rojo
 

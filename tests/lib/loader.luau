@@ -6,14 +6,21 @@ local fs = require("@std/fs")
 local requireHost = (require :: unknown) :: (string) -> unknown
 local ROOTS: { [string]: boolean } = { src = true, examples = true, tests = true, bench = true, tools = true }
 local sources: { [string]: string }? = nil
+local ComposeMount = require("../../src/compose_mount")
 local VERIFY = assert(Packages.fromLock(require("../../pkg.lock"), "verify")).directory
+local COMPOSE = assert(Packages.fromLock(require("../../pkg.lock"), "compose")).directory .. "/src"
+local MOUNTED = "src/" .. ComposeMount.path .. "/"
 
 local function sourceFiles(): { [string]: string }
 	if sources then
 		return sources
 	end
 	local loaded: { [string]: string } = {}
+	local roots = { COMPOSE }
 	for root in ROOTS do
+		table.insert(roots, root)
+	end
+	for _, root in roots do
 		if fs.exists(root) then
 			for _, path in
 				Lute.corpus.discover({
@@ -22,7 +29,9 @@ local function sourceFiles(): { [string]: string }
 				})
 			do
 				local hosted = string.sub(path, 1, 12) == "tools/facet/"
-				loaded[path] = if hosted then "" else fs.readFileToString(path)
+				if string.sub(path, 1, #MOUNTED) ~= MOUNTED then
+					loaded[path] = if hosted then "" else fs.readFileToString(path)
+				end
 			end
 		end
 	end
@@ -44,7 +53,7 @@ local function new(preload: string?, observe: ((path: string) -> ())?): Lute.Loa
 		end
 	end
 	return Lute.loader.new({
-		files = {
+		files = ComposeMount.files("src", COMPOSE, {
 			exists = function(path: string): boolean
 				local root = string.gsub(string.match(path, "^[^/]+") or path, "%.luau$", "")
 				if files[path] ~= nil then
@@ -59,7 +68,7 @@ local function new(preload: string?, observe: ((path: string) -> ())?): Lute.Loa
 				end
 				return files[path] or fs.readFileToString(path)
 			end,
-		},
+		}),
 		aliases = { repo = "", verify = VERIFY },
 		hostPaths = { VERIFY .. "/", "tools/facet/" },
 		requireHost = function(module: string): unknown

@@ -1,5 +1,9 @@
 # Unreleased
 
+- Load the installed package headless. `lute pkg install --vendor` installs Compose beside Facet, and Lute resolves
+  Facet's `vendor/compose` requires only on disk. `compose_mount.luau` in the package maps `<facet>/vendor/compose`
+  to the installed Compose for a path-based loader: `ComposeMount.files(facet, compose, files)`. Facet's own tests
+  load through it. See [Headless Lute loading](docs/reference/api.md#headless-lute-loading).
 - Keep the title and description of a switch or checkbox row in their own
   colours when the row is on. Only the mark shows the state.
 - Draw a Button label at its default size when a readable `textSize` is
