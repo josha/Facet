@@ -562,8 +562,8 @@ function pairedRun(invocation: Cli.Invocation, capture: typeof(Run.capture)?): n
 	local execute = capture or Run.capture
 	local environment = toolEnvironment(rokitDirectories(), false)
 	environment.FACET_PAIRED_ARM = "1"
-	local benchCommand =
-		benchmarkCommand(shard, Cli.flag(invocation, "bench-cases"), Cli.switch(invocation, "own-tools"))
+	local ownTools = Cli.switch(invocation, "own-tools")
+	local benchCommand = benchmarkCommand(shard, Cli.flag(invocation, "bench-cases"), ownTools)
 	local log = Files.join(out, "log.txt")
 	local rows = Files.join(out, "scenes.jsonl")
 	if Files.isDirectory(out) and #Files.list(out) > 0 then
@@ -579,19 +579,21 @@ function pairedRun(invocation: Cli.Invocation, capture: typeof(Run.capture)?): n
 				Files.write(target, Files.read(source))
 			end
 		end
-		for _, path in { "pkg.luau", "pkg.lock.luau", ".luaurc" } do
-			local source = Files.absolute(path)
-			local target = Files.join(entry.tree, path)
-			if not samePath(target, source) then
-				Files.write(target, Files.read(source))
+		if not ownTools then
+			for _, path in { "pkg.luau", "pkg.lock.luau", ".luaurc" } do
+				local source = Files.absolute(path)
+				local target = Files.join(entry.tree, path)
+				if not samePath(target, source) then
+					Files.write(target, Files.read(source))
+				end
 			end
-		end
-		local installed = Packages.verify(".")
-		local verify = Files.absolute(installed)
-		local measured = Files.join(entry.tree, installed)
-		if not samePath(measured, verify) then
-			Files.remove(measured)
-			Files.copyTree(verify, measured)
+			local installed = Packages.verify(".")
+			local verify = Files.absolute(installed)
+			local measured = Files.join(entry.tree, installed)
+			if not samePath(measured, verify) then
+				Files.remove(measured)
+				Files.copyTree(verify, measured)
+			end
 		end
 	end
 	for round = 1, rounds do
@@ -2312,6 +2314,7 @@ local KNOWN = {
 	"confirmation",
 	"bench-cases",
 	"skip-bench",
+	"own-tools",
 	"all",
 	"layout",
 	"workspace",
