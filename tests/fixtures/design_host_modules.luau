@@ -1,5 +1,8 @@
 --!strict
+local Facet = require("../../src")
+local loadEditor: (string) -> Facet.DesignEditorModule = require
+
 return {
-	Facet = require("../../src"),
-	Editor = require("../../src/vendor/compose/design-editor"),
+	Facet = Facet,
+	Editor = loadEditor("@compose/design-editor"),
 }

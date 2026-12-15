@@ -9,8 +9,9 @@ copy.
 ## Compose
 
 **Origin.** [voidmeld/compose](https://github.com/voidmeld/compose), release
-`v0.7.4` (commit `31ca0d7e3926470b3754d83a015632107784f876`),
-`src/core`, `src/roblox`, `src/design` and `src/design-editor`.
+`v0.8.0` (commit `722570ee7896e5f1cfd1f269c58274060cf4c725`),
+`src/core`, `src/roblox` and `src/design`. Tests also load its `design-editor`
+from the installed package; the Facet model does not include it.
 
 **Distribution.** `pkg.lock.luau` pins that release as a dependency, so
 `lute pkg install` installs it beside Facet. Facet requires Compose from

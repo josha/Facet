@@ -5,7 +5,8 @@ type FacetModule = typeof(require("../src"))
 type CoreModule = typeof(require("../src/vendor/compose/core"))
 type RobloxModule = typeof(require("../src/vendor/compose/roblox"))
 type DesignModule = typeof(require("../src/vendor/compose/design"))
-type EditorModule = typeof(require("../src/vendor/compose/design-editor"))
+local FacetPublic = require("../src")
+type EditorModule = FacetPublic.DesignEditorModule
 type Callable = (...unknown) -> ...unknown
 
 type Copy = {
@@ -79,7 +80,7 @@ return function(verifyHarness: Verify.Harness)
 			design = gameLoader.require("src/vendor/compose/design") :: DesignModule,
 			editor = function(): EditorModule
 				table.insert(editorLoads, 1)
-				return gameLoader.require("src/vendor/compose/design-editor") :: EditorModule
+				return gameLoader.require(Loader.composePackage .. "/design-editor") :: EditorModule
 			end,
 			editorLoads = editorLoads,
 			facetReads = facetReads,

@@ -53,8 +53,9 @@ schedule = function()
 	end
 end
 
+local loadEditor: (Instance) -> Facet.DesignEditorModule = require
 Facet.designEditor(function()
-	return require(storage.Facet.vendor.compose["design-editor"])
+	return loadEditor(storage:WaitForChild("ComposeAuthoring"):WaitForChild("design-editor"))
 end)
 local opened = Facet.composeDesign().edit(screen, "Screen", {
 	read = function(): string

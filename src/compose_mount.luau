@@ -28,6 +28,10 @@ local function resolver(facet: string, compose: string): (path: string) -> strin
 	end
 end
 
+local function parent(path: string): string
+	return string.match(path, "^(.*)/[^/]*$") or ""
+end
+
 local function files(facet: string, compose: string, base: Files): Files
 	local resolve = resolver(facet, compose)
 	return {
@@ -35,7 +39,16 @@ local function files(facet: string, compose: string, base: Files): Files
 			return base.exists(resolve(path))
 		end,
 		readFile = function(path: string): string
-			return base.readFile(resolve(path))
+			local resolved = resolve(path)
+			if resolved == path then
+				return base.readFile(path)
+			end
+			local module = string.gsub(path, "%.luau$", "")
+			local folder = string.match(module, "^(.*)/init$")
+			local from = if folder ~= nil then parent(folder) else parent(module)
+			local _, depth = string.gsub(from, "[^/]+", "")
+			local prefix = if depth == 0 then "./" else string.rep("../", depth)
+			return `return require("{prefix}{resolve(folder or module)}")\n`
 		end,
 	}
 end

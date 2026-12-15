@@ -30,6 +30,7 @@ local function exports(): {
 	CommandScope: Facet.CommandScope<number>,
 	DesignKind: Facet.DesignKind,
 	DesignResolved: Facet.DesignResolved,
+	DesignEditorModule: Facet.DesignEditorModule,
 	Command: Facet.Command<number>,
 	AlertAction: Facet.AlertAction<any>,
 	BooleanCell: Facet.Value<boolean>,

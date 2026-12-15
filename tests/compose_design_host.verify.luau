@@ -8,8 +8,9 @@ type HostModules = typeof(require("./fixtures/design_host_modules"))
 
 return function(harness: Verify.Harness)
 	local Facet = require("../src")
-	local Editor = require("../src/vendor/compose/design-editor")
+	local Editor = require("@compose/design-editor")
 	local engines = require("./lib/native_engine")
+	local Loader = require("./lib/loader")
 
 	local function workspace(test: Verify.Context)
 		local engine = engines.new()
@@ -29,7 +30,11 @@ return function(harness: Verify.Harness)
 				return service(name)
 			end,
 		}
-		local loader = Lute.loader.new({ globals = globals })
+		local loader = Lute.loader.new({
+			globals = globals,
+			files = Loader.mounted(),
+			aliases = { compose = Loader.composePackage },
+		})
 		local modules = loader.require("tests/fixtures/design_host_modules") :: HostModules
 		local loaded = modules.Facet
 		local runtime = loaded.Roblox.createRuntime(engine)

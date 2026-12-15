@@ -8,7 +8,8 @@ local ROOTS: { [string]: boolean } = { src = true, examples = true, tests = true
 local sources: { [string]: string }? = nil
 local ComposeMount = require("../../src/compose_mount")
 local VERIFY = assert(Packages.fromLock(require("../../pkg.lock"), "verify")).directory
-local COMPOSE = assert(Packages.fromLock(require("../../pkg.lock"), "compose")).directory .. "/src"
+local COMPOSE_PACKAGE = assert(Packages.fromLock(require("../../pkg.lock"), "compose")).directory
+local COMPOSE = COMPOSE_PACKAGE .. "/src"
 local MOUNTED = "src/" .. ComposeMount.path .. "/"
 
 local function sourceFiles(): { [string]: string }
@@ -16,7 +17,7 @@ local function sourceFiles(): { [string]: string }
 		return sources
 	end
 	local loaded: { [string]: string } = {}
-	local roots = { COMPOSE }
+	local roots = { COMPOSE, COMPOSE_PACKAGE .. "/design-editor", COMPOSE_PACKAGE .. "/test-scene" }
 	for root in ROOTS do
 		table.insert(roots, root)
 	end
@@ -69,7 +70,7 @@ local function new(preload: string?, observe: ((path: string) -> ())?): Lute.Loa
 				return files[path] or fs.readFileToString(path)
 			end,
 		}),
-		aliases = { repo = "", verify = VERIFY },
+		aliases = { repo = "", verify = VERIFY, compose = COMPOSE_PACKAGE },
 		hostPaths = { VERIFY .. "/", "tools/facet/" },
 		requireHost = function(module: string): unknown
 			return requireHost("../../" .. module)
@@ -77,4 +78,16 @@ local function new(preload: string?, observe: ((path: string) -> ())?): Lute.Loa
 	})
 end
 
-return { new = new }
+local function mounted(): ComposeMount.Files
+	local files = sourceFiles()
+	return ComposeMount.files("src", COMPOSE, {
+		exists = function(path: string): boolean
+			return files[path] ~= nil or fs.exists(path)
+		end,
+		readFile = function(path: string): string
+			return files[path] or fs.readFileToString(path)
+		end,
+	})
+end
+
+return { new = new, mounted = mounted, composePackage = COMPOSE_PACKAGE }

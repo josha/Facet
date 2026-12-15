@@ -187,8 +187,9 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:case("keeps the authored Callout anchor at every editor device stage", function(test: Verify.Context)
-		local DesignEditor = require("../src/vendor/compose/design-editor")
-		local editor: DesignEditor.Editor? = nil
+		local loadEditor: (string) -> Facet.DesignEditorModule = require
+		local DesignEditor = loadEditor("@compose/design-editor")
+		local editor: Facet.DesignStudioEditor? = nil
 		local runtime: Facet.Runtime? = nil
 		local anchors: { unknown } = {}
 		test:defer(mount(function(ctx: Context, engine: Engine): unknown
@@ -1969,8 +1970,9 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("edits a registered consumer leaf in the Design editor", {
 			id = "facet_compose_library::edits a registered consumer leaf in the Design editor",
 			run = function(test: Verify.Context)
-				local DesignEditor = require("../src/vendor/compose/design-editor")
-				local editor: DesignEditor.Editor? = nil
+				local loadEditor: (string) -> Facet.DesignEditorModule = require
+				local DesignEditor = loadEditor("@compose/design-editor")
+				local editor: Facet.DesignStudioEditor? = nil
 				local runtime: Facet.Runtime? = nil
 				test:defer(mount(function(ctx: Context, engine: Engine): unknown
 					runtime = ctx.runtime
@@ -2127,8 +2129,9 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("edits a Facet design in the Compose design editor", {
 			id = "facet_compose_library::edits a Facet design in the Compose design editor",
 			run = function()
-				local DesignEditor = require("../src/vendor/compose/design-editor")
-				local editor: DesignEditor.Editor? = nil
+				local loadEditor: (string) -> Facet.DesignEditorModule = require
+				local DesignEditor = loadEditor("@compose/design-editor")
+				local editor: Facet.DesignStudioEditor? = nil
 				local runtime: Facet.Runtime? = nil
 				local mounted = mount(function(ctx: Context, engine: Engine)
 					runtime = ctx.runtime
@@ -2185,8 +2188,9 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("edits every field of every Facet control in the Compose design editor", {
 			id = "facet_compose_library::edits every field of every Facet control in the Compose design editor",
 			run = function()
-				local DesignEditor = require("../src/vendor/compose/design-editor")
-				local editor: DesignEditor.Editor? = nil
+				local loadEditor: (string) -> Facet.DesignEditorModule = require
+				local DesignEditor = loadEditor("@compose/design-editor")
+				local editor: Facet.DesignStudioEditor? = nil
 				local runtime: Facet.Runtime? = nil
 				local mounted = mount(function(ctx: Context, engine: Engine)
 					local library = live(ctx)

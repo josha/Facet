@@ -162,7 +162,7 @@ local function tree(composeRevision: string?): { [string]: string }
 		[installed .. ".agents/skills/compose/SKILL.md"] = "Compose\n",
 		[".lpm/verify@" .. VERIFY .. "/src/core/init.luau"] = "return {}\n",
 	}
-	for _, member in { "core", "roblox", "design", "design-editor" } do
+	for _, member in { "core", "roblox", "design" } do
 		files[installed .. "src/" .. member .. "/init.luau"] = "return {}\n"
 		files["src/vendor/compose/" .. member .. "/init.luau"] = "return {}\n"
 	end
