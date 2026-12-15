@@ -164,7 +164,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		local pending: (() -> ())? = nil
 		local function measure()
 			pending = nil
-			if ComposeTypes.owner.isDisposed(owner) then
+			if Compose.owner.isDisposed(owner) then
 				return
 			end
 			local edge = content.AbsolutePosition.Y + content.AbsoluteSize.Y
@@ -193,18 +193,18 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			end
 		end
 		local function track()
-			if ComposeTypes.owner.isDisposed(owner) then
+			if Compose.owner.isDisposed(owner) then
 				return
 			end
 			if scope then
-				ComposeTypes.owner.dispose(scope)
+				Compose.owner.dispose(scope)
 				scope = nil
 			end
 			if next(outside) == nil then
 				reach:set(0)
 				return
 			end
-			local watching = ComposeTypes.owner.createChild(owner)
+			local watching = Compose.owner.createChild(owner)
 			scope = watching
 			Compose.withOwner(watching, function()
 				local places: { ComposeTypes.ReadOnlyValue<Vector2> } = {}
@@ -545,7 +545,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		local owner = assert(Compose.currentOwner())
 		local home: Instance = forms[1]
 		local function returnHome()
-			if ComposeTypes.owner.isDisposed(owner) then
+			if Compose.owner.isDisposed(owner) then
 				return
 			end
 			local content = assert(richest)
@@ -987,11 +987,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local owner = assert(Compose.currentOwner())
 			local measuring: ComposeTypes.Owner? = nil
 			local function measure()
-				if ComposeTypes.owner.isDisposed(owner) then
+				if Compose.owner.isDisposed(owner) then
 					return
 				end
 				if measuring then
-					ComposeTypes.owner.dispose(measuring)
+					Compose.owner.dispose(measuring)
 					measuring = nil
 				end
 				local layer = root:FindFirstAncestorWhichIsA("LayerCollector")
@@ -999,7 +999,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					nested:set(nil)
 					return
 				end
-				local scope = ComposeTypes.owner.createChild(owner)
+				local scope = Compose.owner.createChild(owner)
 				measuring = scope
 				Compose.withOwner(scope, function()
 					local position, size = ctx.observe.AbsolutePosition(root), ctx.observe.AbsoluteSize(root)
@@ -1063,7 +1063,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local owner = assert(Compose.currentOwner())
 			local chain: ComposeTypes.Owner? = nil
 			local function locate()
-				if ComposeTypes.owner.isDisposed(owner) then
+				if Compose.owner.isDisposed(owner) then
 					return
 				end
 				local host = root:FindFirstAncestorWhichIsA("ScreenGui")
@@ -1075,9 +1075,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					end
 				end
 				if chain then
-					ComposeTypes.owner.dispose(chain)
+					Compose.owner.dispose(chain)
 				end
-				local watching = ComposeTypes.owner.createChild(owner)
+				local watching = Compose.owner.createChild(owner)
 				chain = watching
 				Compose.withOwner(watching, function()
 					local sources: { ComposeTypes.ReadOnlyValue<boolean> } = {}

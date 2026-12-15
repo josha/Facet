@@ -7,7 +7,6 @@ local controls = require("./controls")
 local derived = require("./fields")
 local icons = require("../ui/icons")
 local Motion = require("./motion")
-local Roblox3D = require("../vendor/compose/design-editor/roblox-3d-library")
 local robloxTypes = require("../ui/roblox_types")
 local updateStyleTags = require("../ui/style_tags")
 local visualTarget = require("../ui/visual_target")
@@ -18,6 +17,17 @@ type Record = { [unknown]: unknown }
 type Construct = (props: Record, name: string?) -> unknown
 
 export type Context = Types.Context
+export type Dependencies = {
+	core: typeof(Compose),
+	design: typeof(Design),
+	roblox3DSchema: () -> Design.Library,
+}
+
+local function bundledRoblox3DSchema(): Design.Library
+	return require("../vendor/compose/design-editor/roblox-3d-library").schema()
+end
+
+local BUNDLED: Dependencies = { core = Compose, design = Design, roblox3DSchema = bundledRoblox3DSchema }
 
 local TEMPLATE_KINDS: { [string]: true } = { VirtualList = true, VirtualGrid = true, Outline = true }
 
@@ -320,8 +330,7 @@ local function enumItem(types: Types.RobloxTypes, enumName: string, item: string
 	return nil
 end
 
-local function native3dKinds(): { [string]: Types.DerivedKind }
-	local schema = Roblox3D.schema()
+local function native3dKinds(schema: Design.Library): { [string]: Types.DerivedKind }
 	local mappings: { [string]: { [string]: string } } = {
 		Model = {},
 		Part = {
@@ -394,7 +403,9 @@ local function native3dKinds(): { [string]: Types.DerivedKind }
 	return result
 end
 
-local function create(context: Context): Design.Library
+local function create(context: Context, dependencies: Dependencies?): Design.Library
+	local using = dependencies or BUNDLED
+	local Core, DesignModule = using.core, using.design
 	local UI = context.UI :: { [string]: Construct }
 	local types = context.types or robloxTypes()
 
@@ -585,7 +596,7 @@ local function create(context: Context): Design.Library
 							moment.minute = moment.minute or 0
 						end
 					end
-					local state = Compose.cell(initial)
+					local state = Core.cell(initial)
 					states[key] = state
 					values[key] = state
 				end
@@ -611,7 +622,7 @@ local function create(context: Context): Design.Library
 					end
 				end
 				if name == "NumberInput" then
-					values.value = Compose.cell(tostring(values.numericValue or 0))
+					values.value = Core.cell(tostring(values.numericValue or 0))
 				end
 				if name == "Image" or (spec.nativeSize and (values.width ~= nil or values.height ~= nil)) then
 					local width, height = values.width, values.height
@@ -789,7 +800,7 @@ local function create(context: Context): Design.Library
 					values.anchorLabel = nil
 					local resolved = props[anchorKey]
 					if resolved ~= nil and resolved.node ~= nil then
-						values[anchorKey] = Compose.sample(resolved.node :: Compose.ReadOnlyValue<unknown>)
+						values[anchorKey] = Core.sample(resolved.node :: Compose.ReadOnlyValue<unknown>)
 					end
 					if values[anchorKey] == nil then
 						local presented = states.isPresented
@@ -854,7 +865,7 @@ local function create(context: Context): Design.Library
 	local host = context.host
 	if host ~= nil then
 		local hostKinds = table.clone(derived.host)
-		for className, entry in native3dKinds() do
+		for className, entry in native3dKinds(using.roblox3DSchema()) do
 			hostKinds[className] = entry
 		end
 		for className, entry in hostKinds do
@@ -983,15 +994,15 @@ local function create(context: Context): Design.Library
 				for _, input in registered.contract.inputs do
 					local resolved = props[input.id]
 					if input.kind ~= "value" and resolved ~= nil and resolved.literal ~= nil then
-						values[input.id] = Compose.cell(values[input.id])
+						values[input.id] = Core.cell(values[input.id])
 					end
 				end
 				return registered.build(context.UI, values, nodeName)
 			end,
 		}
-		library = Design.extend(library, { kinds = { [name] = kind }, prelude = registered.prelude })
+		library = DesignModule.extend(library, { kinds = { [name] = kind }, prelude = registered.prelude })
 	end
-	return if context.extension ~= nil then Design.extend(library, context.extension) else library
+	return if context.extension ~= nil then DesignModule.extend(library, context.extension) else library
 end
 
 return {

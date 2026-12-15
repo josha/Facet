@@ -13,7 +13,8 @@ local DragTypes = require("./drag_types")
 local Env = require("./environment_types")
 local reducedMotion = require("./motion").reduced
 local DragLift = require("./drag_lift")
-local Dynamic = require("../vendor/compose/core/dynamic")
+
+local rawField = (rawget :: unknown) :: (unknown, unknown) -> unknown
 local cloneSource: (Env.DraggableSpec) -> DragTypes.SourceSpec = table.clone
 export type Move<V, K> = {
 	preview: GuiObject?,
@@ -350,8 +351,8 @@ return function<V, K>(
 		if reservedSlots == nil or type(payload) ~= "table" then
 			return nil
 		end
-		local keys = Dynamic.raw(payload, "keys")
-		local wanted = if type(keys) == "table" then Dynamic.raw(keys, 1) else nil
+		local keys = rawField(payload, "keys")
+		local wanted = if type(keys) == "table" then rawField(keys, 1) else nil
 		local key: K? = nil
 		for _, candidate in read<<{ K }>>(reservedSlots, use) do
 			if candidate == wanted then
@@ -370,7 +371,7 @@ return function<V, K>(
 		if reservedSlots == nil then
 			return nil, nil
 		end
-		local keys = if type(payload) == "table" then Dynamic.raw(payload, "keys") else nil
+		local keys = if type(payload) == "table" then rawField(payload, "keys") else nil
 		if type(keys) == "table" and #keys > 1 then
 			return nil, nil
 		end

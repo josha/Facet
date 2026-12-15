@@ -115,7 +115,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			end)
 		end
 		local function locate()
-			if ComposeTypes.owner.isDisposed(owner) then
+			if Compose.owner.isDisposed(owner) then
 				return
 			end
 			local found: ScrollingFrame? = nil
@@ -135,14 +135,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			end
 			current = found
 			if tracking then
-				ComposeTypes.owner.dispose(tracking)
+				Compose.owner.dispose(tracking)
 				tracking = nil
 			end
 			moving:set(false)
 			visible:set(true)
 			near:set(true)
 			if found then
-				local child = ComposeTypes.owner.createChild(owner)
+				local child = Compose.owner.createChild(owner)
 				tracking = child
 				Compose.withOwner(child, function()
 					track(found)
@@ -236,7 +236,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			local owner = assert(Compose.currentOwner())
 			local built = false
 			local function build()
-				if built or ComposeTypes.owner.isDisposed(owner) then
+				if built or Compose.owner.isDisposed(owner) then
 					return
 				end
 				built = true
@@ -255,7 +255,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 				local queued = false
 				local function attempt()
 					queued = false
-					if not ComposeTypes.owner.isDisposed(owner) and shown:peek() then
+					if not Compose.owner.isDisposed(owner) and shown:peek() then
 						build()
 					end
 				end

@@ -129,7 +129,9 @@ return {
 ```
 
 Use `require("@facet")` and map `.lpm/facet@<commit>` in your Rojo project.
-Compose ships in `vendor/compose` inside the package.
+Compose ships in `vendor/compose` inside the package as the default. A game with
+its own Compose calls `Facet.bind` once; see
+[Your own Compose](docs/reference/nodes/Your-own-Compose.md).
 
 ### Git and Rojo
 

@@ -12,7 +12,8 @@ local easings = (ComposeTypes.easing :: unknown) :: { read [string]: ((number) -
 
 export type Definitions = {
 	define: (
-		ThemeTypes.ThemeDefinition | ThemeTypes.ThemePackage
+		ThemeTypes.ThemeDefinition | ThemeTypes.ThemePackage,
+		{ read [string]: unknown }?
 	) -> (ThemeTypes.ThemePackage?, ThemeTypes.ThemeReport),
 	checkCoverage: (ThemeTypes.ThemePackage, { ThemeTypes.CoverageNeed }) -> ThemeTypes.CoverageReport,
 }
@@ -247,8 +248,10 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 		end
 	end
 	local function define(
-		inputDefinition: ThemeTypes.ThemeDefinition | ThemeTypes.ThemePackage
+		inputDefinition: ThemeTypes.ThemeDefinition | ThemeTypes.ThemePackage,
+		boundEasings: { read [string]: unknown }?
 	): (ThemeTypes.ThemePackage?, ThemeTypes.ThemeReport)
+		local easingNames: { read [string]: unknown } = boundEasings or easings
 		local definition = inputDefinition :: ThemeTypes.ThemeDefinition
 		local errors: { ThemeTypes.ThemeIssue } = {}
 		local seen: { [unknown]: boolean } = {}
@@ -583,7 +586,7 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 				number(path, value, 0, 100000, path ~= "fling.projection")
 			end)
 			each("easing", function(path: string, value: unknown)
-				if type(value) ~= "string" or easings[value] == nil then
+				if type(value) ~= "string" or easingNames[value] == nil then
 					issue(path, "must name a Compose.easing function")
 				end
 			end)

@@ -23,7 +23,7 @@ Public-entry-points option values and behavior.
 | `review` | Design checks on a live screen or a snapshot: joined facts, numbers without emphasis, flat hierarchy, items without a visual and more. See [Review](Review.md). |
 | `inputPriority` | `{ belowControls, aboveFacet }`: `InputContext.Priority` values just below and just above every input context Facet creates. A game shortcut at `belowControls` loses to any selected Facet control; one at `aboveFacet` wins over all of them. |
 | `recipes` | Opt-in helpers. `recipes.arithmetic.parse` is a bounded arithmetic parser for a number field. See [Recipes](Recipes.md). |
-| `bind(Compose, Roblox)` | Returns a Facet table whose `controls` and `themes` use the Compose core module and the Compose Roblox module that you give. See [Your own Compose](Your-own-Compose.md). |
+| `bind(Compose, Roblox, designs?)` | Returns a Facet table whose controls, themes, motion and Design library use the Compose modules that you give. `designs` is `{ design = ComposeDesign, editor = function() return ComposeDesignEditor end }`; `editor` is optional and loads only for Design authoring. See [Your own Compose](Your-own-Compose.md). |
 
 The pinned Compose includes `Compose.createSlot` for owned native instances and
 `Compose.geometry` for geometry calculations. It includes `Compose.focusNeighbor` for directional selection over

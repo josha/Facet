@@ -9,6 +9,13 @@ In Facet `v0.18.2`, `Facet.VERSION` reports `0.18.2` and
 `Facet.COMPOSE_COMMIT` reports the full commit for the bundled Compose
 `v0.7.2` release.
 
+The bundled Compose is only the default. A game with its own Compose calls
+`Facet.bind(Compose, ComposeRoblox, designs?)` one time at startup. `designs` is
+`{ design = ComposeDesign, editor = function() return ComposeDesignEditor end }`.
+`Facet.DesignModules` types it, and `Facet.DesignEditorModule` types the editor
+module. The bound table runs no function of the bundled copy. See
+[Your own Compose](nodes/Your-own-Compose.md).
+
 `ScrollView`, `VStack`, `HStack`, `ZStack` and `AdaptiveStack` accept bound
 `maxWidth` and `maxHeight` values in pixels. Each must be finite and at least
 zero. They use a native `UISizeConstraint`. For a window that grows with short

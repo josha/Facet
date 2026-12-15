@@ -9,7 +9,8 @@ local bindKeys = require("./collection_reorder_keys")
 local ComposeTypes = require("../vendor/compose/core")
 local Types = require("./types")
 local CollectionTypes = require("./collection_types")
-local Dynamic = require("../vendor/compose/core/dynamic")
+
+local rawField = (rawget :: unknown) :: (unknown, unknown) -> unknown
 export type Editor<V, K> = {
 	placement: (K, ComposeTypes.Placement, ComposeTypes.Use) -> ComposeTypes.Placement,
 	position: (
@@ -197,7 +198,7 @@ return function<V, K>(
 			return if index then assert(controls.placementOf)(index) else at
 		end
 		if proposal then
-			local keys = if type(session.payload) == "table" then Dynamic.raw(session.payload, "keys") else nil
+			local keys = if type(session.payload) == "table" then rawField(session.payload, "keys") else nil
 			if shared.recall(session.payload, use) ~= nil then
 				return at
 			end

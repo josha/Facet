@@ -12,6 +12,7 @@ export type CameraRigOptions = CameraRigTypes.CameraRigOptions
 export type CameraRig = CameraRigTypes.CameraRig
 local SharedTypes = require("@self/ui/types")
 local updateStyleTags = require("@self/ui/style_tags")
+local boundRoblox = require("@self/ui/bound_roblox")
 local CollectionProps = require("@self/ui/collection_props")
 local SpatialProps = require("@self/ui/spatial_grid_props")
 local ContentProps = require("@self/ui/content_props")
@@ -363,6 +364,8 @@ export type Use = Compose.Use
 export type ComposeModule = typeof(Compose)
 export type ComposeRobloxModule = typeof(Roblox)
 export type DesignModule = typeof(require("@self/vendor/compose/design"))
+export type DesignEditorModule = typeof(require("@self/vendor/compose/design-editor"))
+export type DesignModules = { design: DesignModule, editor: (() -> DesignEditorModule)? }
 export type DesignContext = FacetDesign.Context
 export type DesignControlSpec = FacetDesign.ControlSpec
 export type DesignSeed = FacetDesign.Seed
@@ -424,7 +427,7 @@ export type Facet = {
 	review: ReviewModule,
 	recipes: { arithmetic: { parse: (unknown) -> number? } },
 	inputPriority: { read belowControls: number, read aboveFacet: number },
-	bind: (ComposeModule, ComposeRobloxModule) -> Facet,
+	bind: (ComposeModule, ComposeRobloxModule, DesignModules?) -> Facet,
 }
 
 local VERSION = "0.18.2"
@@ -458,7 +461,7 @@ local USED = {
 local recipes: { arithmetic: { parse: (unknown) -> number? } } =
 	freeze({ arithmetic = freeze({ parse = arithmetic.parse }) })
 
-local function bind(core: ComposeModule, roblox: ComposeRobloxModule): Facet
+local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModules: DesignModules?): Facet
 	local fields = (core :: unknown) :: { [string]: unknown }
 	for _, name in USED do
 		if type(fields[name]) ~= "function" then
@@ -472,6 +475,22 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule): Facet
 	if type(roblox) ~= "table" or type(roblox.createRuntime) ~= "function" then
 		error("Facet.bind: pass the Compose Roblox module from the same Compose copy as the second argument", 2)
 	end
+	if designModules ~= nil then
+		local Design = if type(designModules) == "table" then designModules.design else nil
+		if type(Design) ~= "table" or type(Design.extend) ~= "function" or type(Design.document) ~= "table" then
+			error(
+				"Facet.bind: the third argument is { design = ComposeDesign, editor = function() return ComposeDesignEditor end? } from the same Compose copy",
+				2
+			)
+		end
+		if designModules.editor ~= nil and type(designModules.editor) ~= "function" then
+			error(
+				"Facet.bind: editor is a function that returns the Compose Design editor module, so only Studio loads it",
+				2
+			)
+		end
+	end
+	boundRoblox.set(core, roblox)
 	local themes = bindThemes(core)
 	local readTags = require("@self/ui/input_read")(core.isValue)
 	local function tag<T>(instance: T, tags: StyleTags): T
@@ -494,14 +513,50 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule): Facet
 	local function controls(runtime: Runtime, options: ControlOptions?): Controls
 		return createControls(core, runtime, options)
 	end
+	local function designModule(): DesignModule
+		return if designModules ~= nil then designModules.design else require("@self/vendor/compose/design")
+	end
+	local loadedEditor: DesignEditorModule? = nil
+	local function loadEditor(): DesignEditorModule
+		if designModules == nil then
+			return require("@self/vendor/compose/design-editor")
+		end
+		local load = designModules.editor
+		if load == nil then
+			error(
+				"Facet: pass editor = function() return ComposeDesignEditor end in the third Facet.bind argument to use the Design editor",
+				4
+			)
+		end
+		local loaded = load()
+		if type(loaded) ~= "table" or type(loaded.create) ~= "function" then
+			error("Facet: the editor function must return the Compose Design editor module", 4)
+		end
+		return loaded
+	end
+	local function editorModule(): DesignEditorModule
+		local editor = loadedEditor or loadEditor()
+		loadedEditor = editor
+		return editor
+	end
+	local function roblox3DSchema(): ComposeDesign.Library
+		if designModules ~= nil and designModules.editor ~= nil then
+			return editorModule().roblox3DSchema()
+		end
+		return require("@self/vendor/compose/design-editor/roblox-3d-library").schema()
+	end
 	local designKit: DesignKit? = nil
 	local function design(): DesignKit
 		local kit = designKit
 		if kit == nil then
 			local FacetDesignModule = require("@self/design")
+			local Design = designModule()
+			local dependencies = { core = core, design = Design, roblox3DSchema = roblox3DSchema }
 			local made: DesignKit = freeze({
-				Design = require("@self/vendor/compose/design"),
-				library = FacetDesignModule.library,
+				Design = Design,
+				library = function(context: DesignContext): ComposeDesign.Library
+					return FacetDesignModule.library(context, dependencies)
+				end,
 				controls = FacetDesignModule.controls,
 				seeds = FacetDesignModule.seeds,
 				motion = FacetDesignModule.motion,
@@ -513,7 +568,7 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule): Facet
 	end
 	local surface: Facet
 	local function composeDesign(options: DesignStudioOptions?): DesignStudioEditorKit
-		local DesignEditor = require("@self/vendor/compose/design-editor")
+		local DesignEditor = editorModule()
 		local studio = require("@self/design/studio")
 		return studio(function(workspaceThemes: { studio.WorkspaceTheme }): studio.Workspace
 			local runtime = roblox.createRuntime()
@@ -618,7 +673,7 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule): Facet
 				error(result, 0)
 			end
 			return result
-		end, options, themes.neutralPackage())
+		end, options, themes.neutralPackage(), { core = core, design = designModule(), editor = DesignEditor })
 	end
 	surface = freeze({
 		VERSION = VERSION,
@@ -657,4 +712,28 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule): Facet
 	return surface
 end
 
-return bind(Compose, Roblox)
+local defaultSurface: Facet? = nil
+local function defaultFields(): { [unknown]: unknown }
+	local made = defaultSurface or bind(Compose, Roblox)
+	defaultSurface = made
+	return (made :: unknown) :: { [unknown]: unknown }
+end
+
+local lazy: { [string]: unknown } = {}
+lazy.__index = function(_: unknown, key: unknown): unknown
+	if key == "bind" then
+		return bind
+	elseif key == "VERSION" then
+		return VERSION
+	elseif key == "COMPOSE_COMMIT" then
+		return COMPOSE_COMMIT
+	end
+	local fields = defaultFields()
+	lazy.__index = fields
+	return fields[key]
+end
+lazy.__iter = function()
+	return next, defaultFields()
+end
+
+return (table.freeze(setmetatable({}, lazy)) :: unknown) :: Facet

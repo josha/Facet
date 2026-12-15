@@ -83,7 +83,7 @@ return function(
 		local fallbackReady = Compose.cell(false)
 		local fallbackScope: ComposeTypes.Owner? = nil
 		local function trackFallback()
-			if ComposeTypes.owner.isDisposed(calloutOwner) then
+			if Compose.owner.isDisposed(calloutOwner) then
 				return
 			end
 			local nextFallback = compactFallback(spec.anchor)
@@ -91,7 +91,7 @@ return function(
 				return
 			end
 			if fallbackScope ~= nil then
-				ComposeTypes.owner.dispose(fallbackScope)
+				Compose.owner.dispose(fallbackScope)
 				fallbackScope = nil
 			end
 			fallbackNode:set(nextFallback)
@@ -99,7 +99,7 @@ return function(
 				fallbackReady:set(false)
 				return
 			end
-			local scope = ComposeTypes.owner.createChild(calloutOwner)
+			local scope = Compose.owner.createChild(calloutOwner)
 			fallbackScope = scope
 			Compose.withOwner(scope, function()
 				local avail = surfaces.available(nextFallback)
@@ -179,7 +179,7 @@ return function(
 		}, "Callout")
 		local plate: Instance? = nil
 		local function retire(reason: Nav.CalloutRetirement): ()
-			if retired:peek() or ComposeTypes.owner.isDisposed(calloutOwner) then
+			if retired:peek() or Compose.owner.isDisposed(calloutOwner) then
 				return
 			end
 			local gui = ctx.config.guiService

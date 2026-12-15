@@ -39,7 +39,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			local cornerHost = use(hostCell)
 			local layer = use(layerCell)
 			if scope then
-				ComposeTypes.owner.dispose(scope)
+				Compose.owner.dispose(scope)
 				scope = nil
 			end
 			if cornerHost == nil or layer == nil or not layer:IsA("GuiBase2d") then
@@ -48,7 +48,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 				layerSize:set(V2.zero)
 				return
 			end
-			local child = ComposeTypes.owner.createChild(owner)
+			local child = Compose.owner.createChild(owner)
 			scope = child
 			Compose.withOwner(child, function()
 				local cp = ctx.observe.AbsolutePosition(cornerHost)
@@ -63,7 +63,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		end)
 		Compose.cleanup(function()
 			if scope then
-				ComposeTypes.owner.dispose(scope)
+				Compose.owner.dispose(scope)
 				scope = nil
 			end
 		end)
