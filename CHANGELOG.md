@@ -1,4 +1,4 @@
-# Unreleased
+# 0.21.0
 
 - Fix a game that brings its own Compose getting a second copy of Compose's types. Facet's exported Compose
   types (`Facet.Runtime`, `Use`, `Owner`, `Node`, `Value` and the Design types) came from the copy inside Facet, so
