@@ -195,9 +195,16 @@ Hosted CI uses the engine double; native Studio coverage remains deferred.
 
 Hosted CI splits the full tier into eight Linux shards with Verify's `--shard`.
 [`tools/facet/ci-weights.json`](../tools/facet/ci-weights.json) holds the
-measured seconds that balance them. Each shard records fresh weights in its
-verification artifact. A release runs the complete full tier on macOS and
-Windows before it publishes.
+estimated wall time for each item. Each shard records raw seconds in its
+`ci-weights` artifact. To refresh the estimates, take the median for each
+item across three recent complete runs. Keep command times in seconds.
+The engine and tool specs run in separate groups. Keep the full time for
+engine specs that take at least 30 seconds. Each can keep its group running
+after the other workers finish. Divide the remaining spec times by three to
+estimate parallel work on four CPU threads. Round to 0.1 seconds. Set a
+minimum of 0.1 seconds per spec to spread worker startup costs across
+shards. A release runs the complete full tier on macOS and Windows before it
+publishes.
 
 Commands and test workers share a process budget equal to the host CPU count.
 Each command and each test worker uses one slot. Tests can use a command's slot
@@ -244,8 +251,12 @@ and after teardown. It uses Verify's bounded heap estimator in a separate pass,
 with eight collection witness cycles at each endpoint.
 The heap comparison requires growth above 5% and 64 KiB in every paired round
 and in the median. Run `lute run tools/facet perf prove-retained-memory` to check
-unchanged scenes and a retained allocation of 4 MiB. This proof covers every
-paired scene and keeps its raw measurements in the output directory.
+each scene for three rounds. Two unchanged runs must agree. An 8 MiB buffer
+held while mounted must register as mounted growth. An 8 MiB buffer kept
+after teardown must register as teardown growth. If the unchanged runs flag
+growth, the proof adds three more unchanged pairs and checks all six together.
+The planted controls always use their original three pairs. The proof keeps
+the raw measurements in the output directory.
 The `prove-retained-memory` producer belongs to the release tier. CI also runs
 the proof when the proof, the scene adapter or a file that they require changes.
 
