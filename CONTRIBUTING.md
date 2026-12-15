@@ -75,11 +75,12 @@ you remove uses. This command refuses to raise a limit.
   legally required notices.
 - Current examples, types, snippets and scaffolding must use the current API.
   There are no deprecated aliases and no compatibility runtime.
-- `src/vendor/compose` is a generated, read-only copy of the Compose package
-  that `lute pkg install --vendor` installs from `pkg.lock.luau`. Roblox
-  require-by-string resolves only relative paths, `@self` and `@game`, so the
-  shipped library keeps this relative copy. Do not edit it. Change Compose
-  upstream and move the pin instead.
+- Facet requires Compose from `vendor/compose` under its own module. Roblox
+  require-by-string resolves only relative paths, `@self` and `@game`, so a
+  game mounts its Compose there. Git does not track `src/vendor/compose`:
+  `lute run tools/facet sync compose` writes it from `pkg.lock.luau` for tests
+  and model builds. Do not edit it. Change Compose upstream and move the pin
+  instead.
   `lute run tools/facet sync compose --check` compares the copy byte for byte
   with the installed package.
 - `Facet.VERSION` is set only in `src/init.luau`. Package publication is a

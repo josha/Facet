@@ -1,3 +1,17 @@
+# Unreleased
+
+- Fix a game that brings its own Compose getting a second copy of Compose's types. Facet's exported Compose
+  types (`Facet.Runtime`, `Use`, `Owner`, `Node`, `Value` and the Design types) came from the copy inside Facet, so
+  a `Facet.Runtime` did not type-check against the game's Compose APIs, and a bound game also loaded the duplicate
+  core. Facet now requires Compose from `vendor/compose` under its own module and no longer tracks a copy there in
+  git. A game mounts the Compose that `lute pkg install` installs beside Facet at `vendor/compose`, and Facet and the
+  game share one Compose and one set of types. The Roblox model release still bundles the pinned Compose for a
+  game that does not bring its own. Mounting: add `"vendor": { "$className": "Folder", "compose": { "$path":
+  "<compose>/src" } }` under the Facet node, and require Compose from `Packages.Facet.vendor.compose`.
+- Fix `Facet.bind` failing strict type checking with "Code is too complex to typecheck" for a game's own Compose
+  modules. `bind` now checks the functions that Facet uses instead of the whole module type.
+- Compose is a package dependency at `v0.7.4`, which renders 3D Design documents from `design/roblox-3d-library`
+  without the Design editor.
 # 0.20.0
 
 - `UI.Text` and `UI.Label` take `grow`, `minWidth` and `maxWidth`. `UI.Button` takes `grow`. VirtualList,

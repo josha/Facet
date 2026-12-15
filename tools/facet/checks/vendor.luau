@@ -92,13 +92,22 @@ local function check(context: Rule.Context): { string }
 		allowed[path] = true
 	end
 	local paths = string.split(string.gsub(listed.stdout, "\r\n", "\n"), "\n")
-	for _, required in { "init.luau", "LICENSE", "vendor/compose/LICENSE", "vendor/compose/license.luau" } do
+	for _, required in { "init.luau", "LICENSE" } do
 		if not table.find(paths, required) then
 			table.insert(findings, "Lute package root is missing " .. required)
 		end
 	end
 	for _, path in paths do
 		if path == "" or path == "pkg.luau" or path == "PUBLISHED_README.md" then
+			continue
+		end
+		if string.sub(path, 1, 15) == "vendor/compose/" then
+			if allowed["src/" .. path] then
+				table.insert(
+					findings,
+					`src/{path}: the Compose copy is generated and stays untracked; a game mounts its own Compose there`
+				)
+			end
 			continue
 		end
 		if not allowed["src/" .. path] then

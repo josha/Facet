@@ -9,20 +9,19 @@ copy.
 ## Compose
 
 **Origin.** [voidmeld/compose](https://github.com/voidmeld/compose), release
-`v0.7.2` (commit `86bb2df2e7ef5b4ed553c3aee78663a760c4178f`),
+`v0.7.4` (commit `31ca0d7e3926470b3754d83a015632107784f876`),
 `src/core`, `src/roblox`, `src/design` and `src/design-editor`.
 
-**Distribution.** `pkg.lock.luau` pins that release as a development dependency.
-`src/vendor/compose` is a generated, read-only copy of the package that
-`lute pkg install --vendor` installs, written by `lute run tools/facet sync compose`
-and checked byte for byte by `lute run tools/facet sync compose --check`. There
-are no local patches. `skills/compose` holds the upstream agent skill and API
-reference from the same commit. The snapshot keeps the upstream notice in
-[`src/vendor/compose/LICENSE`](src/vendor/compose/LICENSE) and embeds the same text
-in [`license.luau`](src/vendor/compose/license.luau) for Roblox model builds.
-Compose provides reactive state,
-ownership, scheduling, collections and animation. Facet provides the UI domain on
-top. The checked-in snapshot supports offline builds.
+**Distribution.** `pkg.lock.luau` pins that release as a dependency, so
+`lute pkg install` installs it beside Facet. Facet requires Compose from
+`vendor/compose` under its own module. A game mounts its Compose there, so Facet
+and the game share one copy and one set of types. In this repository
+`lute run tools/facet sync compose` writes an untracked copy there for tests and
+Roblox model builds, which bundle the same unmodified package with its notice in
+`vendor/compose/LICENSE` and `vendor/compose/license.luau`. There are no local
+patches. `skills/compose` holds the upstream agent skill and API reference from
+the same commit. Compose provides reactive state, ownership, scheduling,
+collections and animation. Facet provides the UI domain on top.
 
 ```text
 MIT License

@@ -6,24 +6,39 @@ A game that already uses Compose must use one Compose instance for its state
 and for Facet. Two instances make two reactive graphs. A value from one graph
 does not reliably update a reader in the other graph.
 
-The Compose copy inside Facet is only the default for a game that does not
-bring its own Compose. A game with its own Compose calls `Facet.bind` one time
-at startup and uses the bound table everywhere:
+Facet requires Compose from `vendor/compose` under its own module, and it does
+not ship a copy there in source. `lute pkg install` installs the Compose release
+that Facet pins beside Facet. Mount that Compose once, at `vendor/compose` under
+Facet, and require it from there in your own code. Facet and the game then share
+one Compose and one set of types, so `Facet.Runtime` and the other Compose types
+that Facet exports are the types of your Compose:
+
+```json
+"Facet": {
+	"$path": "Packages/facet",
+	"vendor": { "$className": "Folder", "compose": { "$path": "Packages/compose/src" } }
+}
+```
 
 ```luau
 local Packages = game.ReplicatedStorage.Packages
-local Compose = require(Packages.Compose.core)
-local ComposeRoblox = require(Packages.Compose.roblox)
-local ComposeDesign = require(Packages.Compose.design)
+local Compose = require(Packages.Facet.vendor.compose.core)
+local ComposeRoblox = require(Packages.Facet.vendor.compose.roblox)
+local ComposeDesign = require(Packages.Facet.vendor.compose.design)
 local Facet = require(Packages.Facet).bind(Compose, ComposeRoblox, {
 	design = ComposeDesign,
-	editor = function()
-		return require(Packages.Compose["design-editor"])
-	end,
 })
-local runtime = ComposeRoblox.createRuntime()
+local runtime: Facet.Runtime = ComposeRoblox.createRuntime()
 local UI = Facet.controls(runtime)
 ```
+
+Facet's Roblox model release bundles the Compose release that Facet pins at
+`vendor/compose`, for a game that does not bring its own.
+
+A game that mounts Compose somewhere else calls `Facet.bind` one time at startup
+and uses the bound table everywhere. `bind` checks the functions that Facet uses,
+not the whole module type, so modules from any copy type-check. Facet's exported
+Compose types still come from the Compose under `vendor/compose`.
 
 `Facet.bind(Compose, Roblox, designs?)` returns a table with the same fields as
 `Facet`. Its `Compose` and `Roblox` fields are the modules that you give. Its
@@ -41,8 +56,8 @@ or opens `Facet.composeDesign`:
   editor.
 
 Without the third argument, `design()` and `composeDesign` use the Design
-modules of the default copy, and the Design library makes its cells with your
-Compose.
+modules of the Compose under `vendor/compose`. A shipped game gives `design`
+and no `editor`, so it never loads the Design editor.
 
 The default `Facet` table is made the first time that you read one of its
 fields other than `bind`, `VERSION` and `COMPOSE_COMMIT`. A game that calls
@@ -50,7 +65,7 @@ fields other than `bind`, `VERSION` and `COMPOSE_COMMIT`. A game that calls
 
 A Compose release does not need a Facet release. Pin Compose in your own
 `pkg.luau` and update it when you want. Facet makes a release with a newer
-default copy only when Facet itself needs a newer Compose.
+pinned Compose only when Facet itself needs a newer Compose.
 
 Give all modules from the same Compose copy. Make the runtime with that
 `Roblox` module.

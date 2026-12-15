@@ -6,10 +6,12 @@ map, or `lute run tools/facet docs --search TEXT` to find a name. This page
 summarizes entry points and types that several nodes share.
 
 In Facet `v0.20.0`, `Facet.VERSION` reports `0.20.0` and
-`Facet.COMPOSE_COMMIT` reports the full commit for the bundled Compose
-`v0.7.2` release.
+`Facet.COMPOSE_COMMIT` reports the full commit of the pinned Compose `v0.7.4`
+release.
 
-The bundled Compose is only the default. A game with its own Compose calls
+Facet requires Compose from `vendor/compose` under its own module. A game mounts
+its Compose there, so Facet and the game share one Compose and one set of types.
+A game that mounts Compose somewhere else calls
 `Facet.bind(Compose, ComposeRoblox, designs?)` one time at startup. `designs` is
 `{ design = ComposeDesign, editor = function() return ComposeDesignEditor end }`.
 `Facet.DesignModules` types it, and `Facet.DesignEditorModule` types the editor

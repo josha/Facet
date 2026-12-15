@@ -136,15 +136,17 @@ its own Compose calls `Facet.bind` once; see
 ### Git and Rojo
 
 Clone the repository and map `src/` into your place with
-[Rojo](https://rojo.space/) 7.7.0 or newer. The pinned Compose snapshot is part of
-`src/vendor/compose`; `lute run tools/facet sync compose --check` confirms that it
-matches the Compose package locked in `pkg.lock.luau`. A project file needs two things:
+[Rojo](https://rojo.space/) 7.7.0 or newer. Facet requires Compose from
+`vendor/compose` under its own module, and git does not track that folder. Mount
+your Compose there, or run `lute run tools/facet sync compose` to write the
+Compose release locked in `pkg.lock.luau`. A project file needs two things:
 
 ```json
 {
   "tree": {
     "$className": "DataModel",
-    "ReplicatedStorage": { "Facet": { "$path": "path/to/Facet/src" } },
+    "ReplicatedStorage": { "Facet": { "$path": "path/to/Facet/src",
+      "vendor": { "$className": "Folder", "compose": { "$path": "path/to/compose/src" } } } },
     "Workspace": { "$properties": { "PlayerScriptsUseInputActionSystem": "Enabled" } }
   }
 }
