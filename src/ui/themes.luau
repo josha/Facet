@@ -1713,7 +1713,11 @@ return function(Compose: typeof(ComposeTypes)): ThemeTypes.Themes
 		neutralPackage = themes.neutralPackage,
 		forDistance = themes.forDistance,
 		forResolution = themes.forResolution,
-		define = themes.define,
+		define = function(
+			definition: ThemeTypes.ThemeDefinition | ThemeTypes.ThemePackage
+		): (ThemeTypes.ThemePackage?, ThemeTypes.ThemeReport)
+			return definitions.define(definition, (Compose.easing :: unknown) :: { read [string]: unknown })
+		end,
 		checkCoverage = themes.checkCoverage,
 		resolveIcon = themes.resolveIcon,
 		createStyleSheet = function(

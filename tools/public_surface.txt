@@ -357,6 +357,7 @@ type DateTimePickerProps
 type DesignContext
 type DesignControlSpec
 type DesignDocument
+type DesignEditorModule
 type DesignEmitOptions
 type DesignExtension
 type DesignField
@@ -368,6 +369,7 @@ type DesignKit
 type DesignLibrary
 type DesignLiteral
 type DesignModule
+type DesignModules
 type DesignMotion
 type DesignNode
 type DesignOutput

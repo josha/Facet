@@ -181,12 +181,12 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				local cached = presentation
 				local layer = assert(surfaces.parent(root))
 				if cached and cached.layer ~= layer then
-					ComposeTypes.owner.dispose(cached.owner)
+					Compose.owner.dispose(cached.owner)
 					presentation = nil
 					cached = nil
 				end
 				if cached == nil then
-					local buildOwner = ComposeTypes.owner.createChild(owner)
+					local buildOwner = Compose.owner.createChild(owner)
 					cached = Compose.withOwner(buildOwner, function(): Presentation
 						local unit = ctx.layoutUnit(layer)
 						local extent = ctx.layoutSize(layer, unit)
@@ -520,7 +520,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				end
 				local initial = parts.initialAction(candidates)
 				Compose.cleanup(function()
-					if ComposeTypes.owner.isDisposed(owner) then
+					if Compose.owner.isDisposed(owner) then
 						closing = nil
 						report("cancel")
 						return

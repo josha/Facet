@@ -724,11 +724,11 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		local owner = assert(Compose.currentOwner())
 		local observing: ComposeTypes.Owner? = nil
 		local function locate()
-			if ComposeTypes.owner.isDisposed(owner) then
+			if Compose.owner.isDisposed(owner) then
 				return
 			end
 			if observing then
-				ComposeTypes.owner.dispose(observing)
+				Compose.owner.dispose(observing)
 				observing = nil
 			end
 			local layer = (ctx.config.overlayParent or frame:FindFirstAncestorWhichIsA("LayerCollector")) :: GuiBase2d?
@@ -736,7 +736,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 				clearance:set(nil)
 				return
 			end
-			local child = ComposeTypes.owner.createChild(owner)
+			local child = Compose.owner.createChild(owner)
 			observing = child
 			Compose.withOwner(child, function()
 				local position, size = ctx.observe.AbsolutePosition(frame), ctx.observe.AbsoluteSize(frame)

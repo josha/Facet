@@ -30,7 +30,7 @@ local function sourceFiles(): { [string]: string }
 	return loaded
 end
 
-local function new(preload: string?): Lute.Loader
+local function new(preload: string?, observe: ((path: string) -> ())?): Lute.Loader
 	local files = sourceFiles()
 	if preload ~= nil then
 		files = table.clone(files)
@@ -54,6 +54,9 @@ local function new(preload: string?): Lute.Loader
 				return not ROOTS[root] and not cached and fs.exists(path)
 			end,
 			readFile = function(path: string): string
+				if observe ~= nil then
+					observe(path)
+				end
 				return files[path] or fs.readFileToString(path)
 			end,
 		},

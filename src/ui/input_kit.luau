@@ -192,7 +192,7 @@ return function(ctx: Shared.Context): Kit
 		local current: InputAction? = nil
 		local function release()
 			if scope then
-				ComposeTypes.owner.dispose(scope)
+				Compose.owner.dispose(scope)
 				scope = nil
 			end
 		end
@@ -209,7 +209,7 @@ return function(ctx: Shared.Context): Kit
 				bindingNow:set(nil)
 				return
 			end
-			local child = ComposeTypes.owner.createChild(owner)
+			local child = Compose.owner.createChild(owner)
 			scope = child
 			Compose.withOwner(child, function()
 				local enabled, binding = ctx.observe.Enabled(action), ctx.observe.PreferredBinding(action)

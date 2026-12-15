@@ -251,6 +251,13 @@
       ]
     },
     {
+      "id": "native_bound_compose",
+      "locator": "tests/native_bound_compose.verify.luau",
+      "requires": [
+        "local-luau"
+      ]
+    },
+    {
       "id": "native_compose_contract",
       "locator": "tests/native_compose_contract.verify.luau",
       "requires": [

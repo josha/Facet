@@ -74,7 +74,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Navigat
 		}))
 		local layoutUnit = ctx.layoutUnit(root)
 		local owner = assert(Compose.currentOwner())
-		local arrangementOwner = ComposeTypes.owner.createChild(owner)
+		local arrangementOwner = Compose.owner.createChild(owner)
 		local retainedArrangement: ArrangementTypes.Arrangement<V>? = nil
 		local retainedPaint: paintSectors.Paint<V>? = nil
 		local retainedHub: buildCenter.Hub<V>? = nil
@@ -147,8 +147,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Navigat
 						or retainedPhase ~= phase
 					)
 				then
-					ComposeTypes.owner.dispose(arrangementOwner)
-					arrangementOwner = ComposeTypes.owner.createChild(owner)
+					Compose.owner.dispose(arrangementOwner)
+					arrangementOwner = Compose.owner.createChild(owner)
 					retainedArrangement = nil
 					retainedPaint, retainedHub = nil, nil
 				end

@@ -73,7 +73,7 @@ return function(ctx: Types.Context, surfaces: Nav.Surfaces): Parts
 		local boundFor, boundWidth = "", 0
 		local pending: thread? = nil
 		local function widestWord(): number
-			if ComposeTypes.owner.isDisposed(owner) then
+			if Compose.owner.isDisposed(owner) then
 				return 0
 			end
 			if probe == nil then

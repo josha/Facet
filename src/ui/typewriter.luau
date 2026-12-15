@@ -24,7 +24,7 @@ return function(ctx: Shared.Context, UI: Controls.Controls)
 		local painted = ctx.observe.Text(label)
 		local reduce = reducedMotion(ctx)
 		local function finish()
-			if Compose.owner.isDisposed(owner) or revealed:peek() then
+			if C.owner.isDisposed(owner) or revealed:peek() then
 				return
 			end
 			label.MaxVisibleGraphemes = -1

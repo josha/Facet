@@ -1047,7 +1047,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					selectedForKeyboard = source
 				end
 			end
-			if selectionWired or ComposeTypes.owner.isDisposed(owner) then
+			if selectionWired or Compose.owner.isDisposed(owner) then
 				return
 			end
 			selectionWired = true

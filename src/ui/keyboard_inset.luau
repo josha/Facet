@@ -37,7 +37,7 @@ function keyboard.capture(
 		return
 	end
 	local height = extent.Y
-	if height <= 0 or ComposeTypes.owner.isDisposed(owner) then
+	if height <= 0 or ctx.Compose.owner.isDisposed(owner) then
 		return
 	end
 	local prior = held[ctx.runtime]
@@ -46,7 +46,7 @@ function keyboard.capture(
 	end
 	local current: Held = { box = box, height = ctx.Compose.cell(height), stop = function() end }
 	held[ctx.runtime] = current
-	current.stop = ComposeTypes.owner.watch(owner, function(use: ComposeTypes.Use)
+	current.stop = ctx.Compose.owner.watch(owner, function(use: ComposeTypes.Use)
 		local state = use(ctx.runtime.observe(press, "UserInputState", { frame = true }))
 		if state == E.UserInputState.End or state == E.UserInputState.Cancel then
 			release(ctx.runtime, current)
