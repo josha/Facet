@@ -4,7 +4,7 @@ return {
     compose = "compose@v0.7.4",
   },
   devDependencies = {
-    verify = "verify@v0.15.0",
+    verify = "verify@v0.18.0",
   },
   packages = {
     ["compose@v0.7.4"] = {
@@ -15,10 +15,10 @@ return {
       sourceKind = "github",
       dependencies = {},
     },
-    ["verify@v0.15.0"] = {
-      installPath = "@pkg/verify--github-9b95307317cbb8ffea90a54d89adef426bcfff213e68a31456b46de292b7e2b6@4ea9ba558c8e2af88efb19a9629e3ce8de3cd7ec6d49607c00ff11bd6b2a3269/.",
+    ["verify@v0.18.0"] = {
+      installPath = "@pkg/verify--github-9b95307317cbb8ffea90a54d89adef426bcfff213e68a31456b46de292b7e2b6@77453cb7435a1abb6a62f207b81b94f72b7890f19131f7b8778c84a61ddb9e80/.",
       name = "verify",
-      rev = "v0.15.0",
+      rev = "v0.18.0",
       source = "https://github.com/voidmeld/verify",
       sourceKind = "github",
       dependencies = {},
