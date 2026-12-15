@@ -427,7 +427,7 @@ export type Facet = {
 	review: ReviewModule,
 	recipes: { arithmetic: { parse: (unknown) -> number? } },
 	inputPriority: { read belowControls: number, read aboveFacet: number },
-	bind: (core: unknown, roblox: unknown, designs: unknown?) -> Facet,
+	bind: (ComposeModule, ComposeRobloxModule, DesignModules?) -> Facet,
 }
 
 local VERSION = "0.20.0"
@@ -704,7 +704,7 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 		review = lazyReview,
 		recipes = recipes,
 		inputPriority = INPUT_PRIORITY,
-		bind = bind :: (core: unknown, roblox: unknown, designs: unknown?) -> Facet,
+		bind = bind,
 	})
 	return surface
 end
