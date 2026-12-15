@@ -25,6 +25,9 @@ export type TextOptions = {
 	lines: number?,
 	disclose: boolean?,
 	reveal: "auto"?,
+	grow: number?,
+	minWidth: Types.ValueNumber?,
+	maxWidth: Types.ValueNumber?,
 }
 export type LabelPresentation = "titleAndIcon" | "titleOnly" | "iconOnly"
 export type LabelOptions = {
@@ -37,6 +40,9 @@ export type LabelOptions = {
 	gap: Types.Input<Types.Space>?,
 	iconPosition: ("leading" | "trailing")?,
 	iconRole: LabelIconRole?,
+	grow: number?,
+	minWidth: Types.ValueNumber?,
+	maxWidth: Types.ValueNumber?,
 }
 export type LabelIconRole = "info" | "success" | "warning" | "error" | "accent" | "neutral" | "contrast"
 export type ScaleMode = "fit" | "fill" | "crop" | "stretch" | "tile" | "slice"

@@ -100,6 +100,8 @@ export type CollectionOptions<V, K> = {
 	onActivate: Activate<V, K>?,
 	onReachEnd: (() -> ())?,
 	contentOverflow: Types.Input<"visible" | "clip" | "grow">?,
+	maxWidth: Types.ValueNumber?,
+	maxHeight: Types.ValueNumber?,
 }
 export type Keyed<V, K> = { key: ((item: V, index: number) -> K) | string }
 export type Identity = { key: nil? }

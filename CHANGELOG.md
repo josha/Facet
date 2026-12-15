@@ -1,3 +1,11 @@
+# Unreleased
+
+- `UI.Text` and `UI.Label` take `grow`, `minWidth` and `maxWidth`. `UI.Button` takes `grow`. VirtualList,
+  VirtualGrid and Outline take `maxWidth` and `maxHeight`. `grow` adds a native `UIFlexItem` named `Grow`, as on
+  stacks; the limits add a native `UISizeConstraint` named `SizeLimits`. The Design library has these fields, so a
+  document expresses a growing child and width limits without hand-built `UIFlexItem` or `UISizeConstraint` kinds,
+  and its emitted source carries no `Host` constructor for them.
+
 # 0.19.0
 
 - Fix a game that brings its own Compose and calls `Facet.bind`: it no longer runs two Compose copies. Controls,

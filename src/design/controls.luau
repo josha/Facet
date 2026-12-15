@@ -199,6 +199,7 @@ local controls: { [string]: Types.ControlSpec } = {
 		seeds = {},
 		defaults = { appearance = "emphasis", label = "Continue" },
 		fields = nativeFields(6, {
+			grow = { type = "number", label = "Grow", order = 40 },
 			label = { type = "string", label = "Label", order = 1 },
 			appearance = {
 				type = "choice",
@@ -684,6 +685,9 @@ local controls: { [string]: Types.ControlSpec } = {
 				format = "spacing",
 			},
 			iconPosition = { type = "choice", label = "Icon position", order = 13, options = { "leading", "trailing" } },
+			grow = { type = "number", label = "Grow", order = 40 },
+			minWidth = { type = "number", label = "Minimum width", order = 14 },
+			maxWidth = { type = "number", label = "Maximum width", order = 15 },
 		}),
 	},
 	LevelPicker = {
@@ -1588,6 +1592,9 @@ local controls: { [string]: Types.ControlSpec } = {
 			rich = { type = "boolean", label = "Rich text", order = 15 },
 			direction = { type = "choice", label = "Text direction", order = 16, options = { "auto", "ltr", "rtl" } },
 			tint = { type = "color", label = "Text color", order = 17, format = "color" },
+			grow = { type = "number", label = "Grow", order = 40 },
+			minWidth = { type = "number", label = "Minimum width", order = 18 },
+			maxWidth = { type = "number", label = "Maximum width", order = 19 },
 		}),
 	},
 	TextInput = {
@@ -1806,6 +1813,8 @@ local controls: { [string]: Types.ControlSpec } = {
 			autoFocus = { type = "boolean", label = "Initial focus", order = 28 },
 			wrapFocus = { type = "boolean", label = "Wrap focus", order = 29 },
 			initialFocus = { type = "string", label = "Initial focus key", order = 30 },
+			maxWidth = { type = "number", label = "Maximum width", order = 31 },
+			maxHeight = { type = "number", label = "Maximum height", order = 32 },
 		}),
 	},
 	VirtualList = {

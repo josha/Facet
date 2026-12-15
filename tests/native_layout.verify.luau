@@ -270,6 +270,42 @@ return function(verifyHarness: Verify.Harness)
 				expect(mentions(zero, "Facet grow must be a positive finite number")):toBe(true)
 			end,
 		})
+		it("grows and limits leaf controls with grow, minWidth and maxWidth", {
+			id = "native_layout::native composition rest measurements::grows and limits leaf controls with grow, minWidth and maxWidth",
+			run = function()
+				local root, _, stop = build(nil, function(UI)
+					return UI.HStack "Row" {
+						width = "fill",
+						UI.Text "Body" { text = "Long words", wrap = true, grow = 3, minWidth = 40, maxWidth = 160 },
+						UI.Label "Caption" { title = "Mail", maxWidth = 90 },
+						UI.Button "Go" { label = "Go", grow = 1 },
+						UI.Text "Plain" { text = "Plain" },
+					}
+				end)
+				local function flexOf(name: string): UIFlexItem?
+					return assert(root:FindFirstChild(name)):FindFirstChildWhichIsA("UIFlexItem")
+				end
+				local function limitsOf(name: string): UISizeConstraint?
+					local found = assert(root:FindFirstChild(name)):FindFirstChild("SizeLimits")
+					return if found and found:IsA("UISizeConstraint") then found else nil
+				end
+				local grow = assert(flexOf("Body"))
+				expect(grow.Name):toBe("Grow")
+				expect(grow.GrowRatio):toBe(3)
+				local limit = assert(limitsOf("Body"))
+				expect(limit.MinSize.X):toBe(40)
+				expect(limit.MaxSize.X):toBe(160)
+				expect(assert(limitsOf("Caption")).MaxSize.X):toBe(90)
+				expect(flexOf("Caption")):toBe(nil)
+				expect(assert(flexOf("Go")).Name):toBe("Grow")
+				expect(limitsOf("Plain")):toBe(nil)
+				stop()
+				local zero = refusal(function(UI): Instance
+					return UI.Text "Zero" { text = "Zero", grow = 0 }
+				end)
+				expect(mentions(zero, "Facet grow must be a positive finite number")):toBe(true)
+			end,
+		})
 		it("lets width-fill children inside a multi-item HStack flex instead of shoving siblings out", {
 			id = "native_layout::native composition rest measurements::lets width-fill children inside a multi-item HStack flex instead of shoving siblings out",
 			run = function()

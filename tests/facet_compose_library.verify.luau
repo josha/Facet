@@ -794,6 +794,127 @@ return function(verifyHarness: Verify.Harness)
 			end
 		end)
 
+		verifyHarness:case("round trips leaf grow and width limits through public control options", {
+			id = "facet_compose_library::round trips leaf grow and width limits through public control options",
+			run = function(test: Verify.Context)
+				test:defer(mount(function(ctx: Context): unknown
+					local library = live(ctx)
+					for _, kind in { "Text", "Label", "Button" } do
+						Verify.expect(library.kinds[kind].fields.grow.type):toBe("number")
+					end
+					for _, kind in { "Text", "Label" } do
+						Verify.expect(library.kinds[kind].fields.minWidth.type):toBe("number")
+						Verify.expect(library.kinds[kind].fields.maxWidth.type):toBe("number")
+					end
+					local value = Design.document.setContract(Design.document.new("Bar", library, "HStack"), library, {
+						inputs = { { id = "limit", kind = "readable", type = "number", preview = 240 } },
+						outputs = {},
+					})
+					local text, label, button
+					value, text = Design.document.insert(value, library, "n1", "Text")
+					value, label = Design.document.insert(value, library, "n1", "Label")
+					value, button = Design.document.insert(value, library, "n1", "Button")
+					value = Design.document.rename(value, library, text, "Body")
+					value = Design.document.rename(value, library, label, "Caption")
+					value = Design.document.rename(value, library, button, "Go")
+					value = Design.document.change(value, library, text, "grow", { literal = 2 })
+					value = Design.document.change(value, library, text, "minWidth", { literal = 80 })
+					value = Design.document.change(value, library, text, "maxWidth", { input = "limit" })
+					value = Design.document.change(value, library, label, "grow", { literal = 1 })
+					value = Design.document.change(value, library, label, "maxWidth", { literal = 200 })
+					value = Design.document.change(value, library, button, "grow", { literal = 1 })
+					local source = Design.emit(value, library, { name = value.name })
+					Verify.expect(source):toContain("grow = 2")
+					Verify.expect(source):toContain("minWidth = 80")
+					Verify.expect(source):toContain("maxWidth = props.limit")
+					Verify.expect(source):toContain("maxWidth = 200")
+					Verify.expect(string.find(source, "Host.", 1, true)):toBe(nil)
+					Verify.expect(string.find(source, "UIFlexItem", 1, true)):toBe(nil)
+					Verify.expect(string.find(source, "UISizeConstraint", 1, true)):toBe(nil)
+					local parsed = Design.parse(source, library)
+					Verify.expect(Design.emit(parsed, library, { name = parsed.name })):toBe(source)
+					local limit = Facet.Compose.cell<<Facet.DesignLiteral?>>(240)
+					local built = Design.render(parsed, library, { bindings = { limit = { readable = limit } } })
+					assert(typeof(built) == "Instance")
+					local function part(name: string): Instance
+						return assert(built:FindFirstChild(name), name)
+					end
+					local function limitsOf(node: Instance): UISizeConstraint?
+						local found = node:FindFirstChild("SizeLimits")
+						return if found and found:IsA("UISizeConstraint") then found else nil
+					end
+					local function flexOf(node: Instance): UIFlexItem?
+						return node:FindFirstChildWhichIsA("UIFlexItem")
+					end
+					local body = part("Body")
+					local bodyGrow = assert(flexOf(body))
+					Verify.expect(bodyGrow.Name):toBe("Grow")
+					Verify.expect(bodyGrow.GrowRatio):toBe(2)
+					Verify.expect(bodyGrow.ShrinkRatio):toBe(2)
+					local bodyLimit = assert(limitsOf(body))
+					Verify.expect(bodyLimit.MinSize.X):toBe(80)
+					Verify.expect(bodyLimit.MaxSize.X):toBe(240)
+					limit:set(60)
+					Verify.expect(bodyLimit.MaxSize.X):toBe(80)
+					local caption = part("Caption")
+					Verify.expect(assert(flexOf(caption)).GrowRatio):toBe(1)
+					Verify.expect(assert(limitsOf(caption)).MaxSize.X):toBe(200)
+					local go = part("Go")
+					local flexes = 0
+					for _, child in go:GetChildren() do
+						if child:IsA("UIFlexItem") then
+							flexes += 1
+							Verify.expect(child.Name):toBe("Grow")
+						end
+					end
+					Verify.expect(flexes):toBe(1)
+					Verify.expect(assert(flexOf(go)).GrowRatio):toBe(1)
+					return built
+				end).dispose)
+				test:defer(mount(function(ctx: Context): unknown
+					local library = live(ctx)
+					local rowFields: { Facet.DesignItemField } =
+						{ { id = "id", type = "string" }, { id = "label", type = "string" } }
+					local value = Design.document.setContract(Design.document.new("Rack", library, "VStack"), library, {
+						inputs = {
+							{ id = "tiles", kind = "readable", type = "list", fields = rowFields, required = true },
+							{ id = "tall", kind = "readable", type = "number", preview = 180 },
+						},
+						outputs = {},
+					})
+					local grid, cell
+					value, grid = Design.document.insert(value, library, "n1", "VirtualGrid")
+					value = Design.document.rename(value, library, grid, "Tiles")
+					value = Design.document.bind(value, library, grid, { from = "tiles", key = "id" })
+					value, cell = Design.document.insert(value, library, grid, "Text")
+					value = Design.document.change(value, library, cell, "text", { item = "label" })
+					value = Design.document.bind(value, library, grid, { from = "tiles", key = "id", row = cell })
+					value = Design.document.change(value, library, grid, "maxWidth", { literal = 320 })
+					value = Design.document.change(value, library, grid, "maxHeight", { input = "tall" })
+					local source = Design.emit(value, library, { name = value.name })
+					Verify.expect(source):toContain("maxWidth = 320")
+					Verify.expect(source):toContain("maxHeight = props.tall")
+					Verify.expect(string.find(source, "Host.", 1, true)):toBe(nil)
+					local parsed = Design.parse(source, library)
+					Verify.expect(Design.emit(parsed, library, { name = parsed.name })):toBe(source)
+					local tall = Facet.Compose.cell<<Facet.DesignLiteral?>>(180)
+					local built = Design.render(parsed, library, {
+						inputs = { tiles = { { id = "a", label = "A" } } },
+						bindings = { tall = { readable = tall } },
+					})
+					assert(typeof(built) == "Instance")
+					local tiles = assert(built:FindFirstChild("Tiles"))
+					local found = tiles:FindFirstChild("SizeLimits")
+					local constraint = assert(if found and found:IsA("UISizeConstraint") then found else nil)
+					Verify.expect(constraint.MaxSize.X):toBe(320)
+					Verify.expect(constraint.MaxSize.Y):toBe(180)
+					tall:set(90)
+					Verify.expect(constraint.MaxSize.Y):toBe(90)
+					return built
+				end).dispose)
+			end,
+		})
+
 		verifyHarness:case("round trips Button hover and selection actions without activation", {
 			id = "facet_compose_library::round trips Button hover and selection actions without activation",
 			run = function(test: Verify.Context)
