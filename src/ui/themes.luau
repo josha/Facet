@@ -337,16 +337,21 @@ local function rulesFor(
 		}
 	)
 	rule(".facet-validation", { TextColor3 = c("danger"), TextSize = package.metrics.typography.caption.size })
-	rule(".facet-secondary", { TextColor3 = c("contentSecondary") })
-	rule(".facet-tone-accent", { TextColor3 = c("accent") })
-	rule(".facet-tone-positive", { TextColor3 = c("success") })
-	rule(".facet-tone-warning", { TextColor3 = c("warning") })
-	rule(".facet-tone-negative", { TextColor3 = c("danger") })
-	rule(".facet-tone-muted", { TextColor3 = c("contentSecondary") })
+	local textTones: { { string } } = {
+		{ ".facet-secondary", "contentSecondary" },
+		{ ".facet-tone-accent", "accent" },
+		{ ".facet-tone-positive", "success" },
+		{ ".facet-tone-warning", "warning" },
+		{ ".facet-tone-negative", "danger" },
+		{ ".facet-tone-muted", "contentSecondary" },
+		{ ".facet-accent-text", "accent" },
+		{ ".facet-strong", "contentStrong" },
+	}
+	for _, tone in textTones do
+		rule(tone[1], { TextColor3 = c(tone[2]) })
+	end
 	rule("TextBox.facet-text", { PlaceholderColor3 = c("contentSecondary") })
 	rule(".facet-flash", { BackgroundColor3 = c("accent") })
-	rule(".facet-accent-text", { TextColor3 = c("accent") })
-	rule(".facet-strong", { TextColor3 = c("contentStrong") })
 	local washes: { [string]: { top: Color3, fill: Color3, base: Color3 } } = {}
 	for role, gradient in (extra.chromeGradient or {}) :: { [string]: ThemeTypes.Gradient } do
 		local fill = if gradient.wash then color(types, source(gradient.wash)) else nil
@@ -839,6 +844,11 @@ local function rulesFor(
 	rule(".facet-toggle-row:Press", { BackgroundTransparency = 1 })
 	rule(".facet-toggle-row.facet-selected", { TextColor3 = c("content") })
 	rule(".facet-toggle-row.facet-selected >> .facet-text", { TextColor3 = c("content") })
+	rule(".facet-toggle-row.facet-selected >> .facet-type-caption", { TextColor3 = c("contentSecondary") })
+	rule(".facet-toggle-row.facet-selected >> .facet-validation", { TextColor3 = c("danger") })
+	for _, tone in textTones do
+		rule(".facet-toggle-row.facet-selected >> " .. tone[1], { TextColor3 = c(tone[2]) })
+	end
 	rule(".facet-toggle-row.facet-selected >> .facet-icon", { ImageColor3 = c("content") })
 	rule(".facet-toggle-plain", { BackgroundTransparency = 1 })
 	rule(".facet-toggle-indicator", { BackgroundColor3 = c("control"), BackgroundTransparency = 0 })

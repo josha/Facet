@@ -60,7 +60,7 @@ export type ButtonVisualOptions = {
 	help: Help?,
 	disclose: boolean?,
 	row: Row?,
-	textSize: Input<number | Shared.TextRole>?,
+	textSize: Input<(number | Shared.TextRole)?>?,
 }
 export type TextButtonOptions = {
 	compactLabel: Shared.ValueString?,

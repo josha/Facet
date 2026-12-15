@@ -51,4 +51,5 @@ Button.appearance option values and behavior.
   `control`, `strong` or `numeral`) or a number of pixels, or a readable of
   one. A role adds the `facet-type-<role>` tag to the label, and a number sets
   `TextSize`. It reaches the label of a plain text button and the `Title` label
-  next to an icon.
+  next to an icon. When a readable is empty, the label uses its default size,
+  the `control` role.

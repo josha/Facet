@@ -1,3 +1,11 @@
+# Unreleased
+
+- Keep the title and description of a switch or checkbox row in their own
+  colours when the row is on. Only the mark shows the state.
+- Draw a Button label at its default size when a readable `textSize` is
+  empty. A `textSize` that is not a type role or a positive number stops
+  with an error that names `textSize`, also when a readable changes to it.
+
 # 0.21.0
 
 - Fix a game that brings its own Compose getting a second copy of Compose's types. Facet's exported Compose
