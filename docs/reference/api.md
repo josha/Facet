@@ -26,12 +26,25 @@ content and then scrolls, use `ScrollView { height = "hug", maxHeight = limit }`
 The Design library preserves both limits, including input and token bindings.
 See [ScrollView](nodes/ScrollView.reference.md).
 
-`Text` and `Label` accept `grow`, `minWidth` and `maxWidth`; `Button` accepts
-`grow`; `VirtualList`, `VirtualGrid` and `Outline` accept `maxWidth` and
-`maxHeight`. `grow` is a positive weight for a native `UIFlexItem`, as on
-stacks. The limits are bound finite pixels in a native `UISizeConstraint` named
-`SizeLimits`. Design documents set them as fields and emit control options.
-See [Text](nodes/Text.reference.md) and [fill](nodes/fill.md).
+`Text` and `Label` accept `grow`, `minWidth` and `maxWidth`; `Button`,
+`AdaptiveStack` and `Pagination` accept `grow`; `VirtualList`, `VirtualGrid`
+and `Outline` accept `grow`, `maxWidth` and `maxHeight`. `grow` is the weight
+of a native `UIFlexItem` named `Grow`, as on stacks. It can be a number or a
+readable. A weight of `0` or `nil` removes the flex item, so a readable `grow`
+can turn growth on and off. A negative weight stops with an error. The limits
+are bound finite pixels in a native `UISizeConstraint` named `SizeLimits`.
+Design documents set them as fields, bind them to inputs and emit control
+options. See [Text](nodes/Text.reference.md) and [fill](nodes/fill.md).
+
+`VStack`, `HStack` and `ZStack` accept `accessibleLabel`, a string or a
+readable string. It sets the native `AccessibleLabel` attribute and keeps the
+other `Attributes`. Design documents can bind it to a text input.
+
+Give `Facet.design().library` the game's theme package as `context.theme` so
+that Design icon fields accept the icon names that the theme registers. With
+`context.tokens`, icon fields also take a token, such as
+`icon = T.icons.sparkle`. See
+[Design consumer kinds and theme tables](nodes/Design-library.extensions.md).
 
 A `VStack` or `HStack` with `surface = "panel"` takes `tail`, typed
 `Facet.StackTail`: a `Facet.StackTailSide` (`"top"`, `"bottom"`, `"left"` or

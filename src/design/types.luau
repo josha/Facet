@@ -61,6 +61,7 @@ export type Context = {
 	motion: Motion?,
 	extension: Library.Extension?,
 	designs: { [string]: RegisteredDesign }?,
+	theme: ThemeTypes.ReadOnlyThemePackage?,
 }
 
 export type Motion = {

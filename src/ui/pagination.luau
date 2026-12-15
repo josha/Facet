@@ -7,6 +7,7 @@ local ComposeTypes = require("../vendor/compose/core")
 local window = require("./pagination_window")
 local values = require("./content_values")
 local ContentProps = require("./content_props")
+local sizeLimits = require("./size_limits")
 
 type Entry = { kind: "page" | "gap" | "label" | "first" | "previous" | "next" | "last", key: string, page: number? }
 type State = { current: number?, count: number?, hasPrevious: boolean, hasNext: boolean }
@@ -20,6 +21,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 	local Host, Compose, read = ctx.Host, ctx.Compose, ctx.read
 	local readSource = ctx.readSource
 	local E, D2, V2 = ctx.types.Enum, ctx.types.UDim2, ctx.types.Vector2
+	local limits = sizeLimits(ctx)
 	local function isPage(value: unknown): boolean
 		return type(value) == "number" and value == value and value % 1 == 0 and math.abs(value) <= MAX_SAFE
 	end
@@ -508,7 +510,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			local current = use(state).current
 			row:SetAttribute("FacetEntry", if current then `Page-{current}` else nil)
 		end)
-		local root = Host.Frame(ctx.props(spec, {
+		local rootProps = ctx.props(spec, {
 			"page",
 			"onChange",
 			"pageCount",
@@ -523,6 +525,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			"controlSize",
 			"enabled",
 			"controls",
+			"grow",
 		}, {
 			Name = "Pagination",
 			BackgroundTransparency = 1,
@@ -548,7 +551,12 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			ellipsis,
 			widest,
 			row,
-		}))
+		})
+		local flex = limits.grow(spec.grow)
+		if flex ~= nil then
+			rootProps[#rootProps + 1] = flex
+		end
+		local root = Host.Frame(rootProps)
 		local rootSize = ctx.layoutSize(root, unit)
 		Compose.watch(function(use: ComposeTypes.Use)
 			local width = use(rootSize).X

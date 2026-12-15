@@ -42,10 +42,11 @@ They set a native `UISizeConstraint`; an omitted maximum leaves that axis
 unbounded. They cap the frame, but do not scroll its children. Use
 [ScrollView](ScrollView.reference.md) when overflow must stay reachable.
 
-`grow`, a positive weight, makes a VStack, HStack, ZStack, Group, ScrollView or
-Grid share its parent's main axis with a native `UIFlexItem`, like a
-`UI.fill(weight)` child. Design modules use it for growing containers.
-Text, Label and Button take `grow` too.
+`grow`, a weight or a readable weight, makes a VStack, HStack, ZStack, Group,
+ScrollView, Grid or AdaptiveStack share its parent's main axis with a native
+`UIFlexItem`, like a `UI.fill(weight)` child. A weight of `0` or `nil` removes
+the flex item. Design modules use it for growing containers. Text, Label,
+Button, Pagination, VirtualList, VirtualGrid and Outline take `grow` too.
 
 Bound a form or collection body with `width = "fill"`. A fill-width field
 needs a parent with a defined width; placing two such fields in a hugging

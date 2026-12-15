@@ -651,9 +651,6 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			defaults.Interactable = enabledProperty
 		end
 		local p = ctx.props(spec, buttonKeys, defaults)
-		if spec.grow ~= nil then
-			p[#p + 1] = limits.grow(spec.grow)
-		end
 		local reserveBusyInset = spec.busy ~= nil
 		if reserveBusyInset then
 			for index = 1, #p do
@@ -666,6 +663,10 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					break
 				end
 			end
+		end
+		local flex = limits.grow(spec.grow)
+		if flex ~= nil then
+			p[#p + 1] = flex
 		end
 		local thumb = spec.target == "thumb" and ctx.config.userInputService ~= nil
 		local targetFloor: ((ComposeTypes.Use?) -> number)? = if thumb

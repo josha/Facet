@@ -3,32 +3,52 @@ local ComposeTypes = require("../vendor/compose/core")
 local Types = require("./types")
 
 export type Limits = {
-	read grow: number?,
+	read grow: Types.Input<number?>?,
 	read minWidth: Types.ValueNumber?,
 	read maxWidth: Types.ValueNumber?,
 	read maxHeight: Types.ValueNumber?,
 }
 
 export type SizeLimits = {
-	grow: (weight: unknown) -> UIFlexItem,
+	grow: (weight: Types.Input<number?>?) -> ComposeTypes.Child?,
 	constraint: (limits: Limits) -> UISizeConstraint?,
-	children: (limits: Limits) -> ({ Instance }, UISizeConstraint?),
+	children: (limits: Limits) -> ({ ComposeTypes.Child }, UISizeConstraint?),
 }
 
 return function(ctx: Types.Context): SizeLimits
-	local Host, read = ctx.Host, ctx.read
+	local Compose, Host, read = ctx.Compose, ctx.Host, ctx.read
 	local E, V2 = ctx.types.Enum, ctx.types.Vector2
-	local function grow(weight: unknown): UIFlexItem
+	local function ratio(weight: unknown): number
+		if weight == nil then
+			return 0
+		end
 		assert(
-			type(weight) == "number" and weight > 0 and weight < math.huge,
-			"Facet grow must be a positive finite number"
+			type(weight) == "number" and weight >= 0 and weight < math.huge,
+			"Facet grow must be a finite number, 0 or more, or nil"
 		)
+		return weight
+	end
+	local function item(weight: number | (use: ComposeTypes.Use) -> number): UIFlexItem
 		return Host.UIFlexItem {
 			Name = "Grow",
 			FlexMode = E.UIFlexMode.Custom,
 			GrowRatio = weight,
 			ShrinkRatio = weight,
 		}
+	end
+	local function grow(weight: Types.Input<number?>?): ComposeTypes.Child?
+		if weight == nil or not (Compose.isValue(weight) or type(weight) == "function") then
+			local amount = ratio(read(weight))
+			return if amount > 0 then item(amount) else nil
+		end
+		local function amount(use: ComposeTypes.Use): number
+			return ratio(read(weight, use))
+		end
+		return Compose.show(function(use: ComposeTypes.Use): boolean
+			return amount(use) > 0
+		end, function()
+			return item(amount)
+		end)
 	end
 	local function pixels(value: Types.ValueNumber?, name: string, fallback: number, use: ComposeTypes.Use): number
 		if value == nil then
@@ -63,14 +83,15 @@ return function(ctx: Types.Context): SizeLimits
 			end,
 		}
 	end
-	local function children(limits: Limits): ({ Instance }, UISizeConstraint?)
+	local function children(limits: Limits): ({ ComposeTypes.Child }, UISizeConstraint?)
 		local made = constraint(limits)
-		local list: { Instance } = {}
+		local list: { ComposeTypes.Child } = {}
 		if made ~= nil then
 			table.insert(list, made)
 		end
-		if limits.grow ~= nil then
-			table.insert(list, grow(limits.grow))
+		local flex = grow(limits.grow)
+		if flex ~= nil then
+			table.insert(list, flex)
 		end
 		return list, made
 	end

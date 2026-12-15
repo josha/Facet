@@ -1,5 +1,13 @@
 # Unreleased
 
+- `grow` takes a number or a readable number. A weight of `0` or `nil` adds no `UIFlexItem`, so a readable `grow`
+  turns growth on and off; before, `grow = 0` stopped with an error. AdaptiveStack, Pagination, VirtualList,
+  VirtualGrid and Outline take `grow`. The Design library has the field on these kinds and binds it to inputs.
+- Design documents express more of the runtime controls: Picker `query` (bind a string cell input), TextInput
+  `onCommit` (an event with the text and the reason), icon names that the theme registers (give
+  `Facet.design().library` the theme as `context.theme`), icon tokens when the library has `context.tokens`, and
+  `accessibleLabel` on VStack, HStack and ZStack, a string or readable string that sets the native
+  `AccessibleLabel` attribute.
 - Load the installed package headless. `lute pkg install --vendor` installs Compose beside Facet, and Lute resolves
   Facet's `vendor/compose` requires only on disk. `compose_mount.luau` in the package maps `<facet>/vendor/compose`
   to the installed Compose for a path-based loader: `ComposeMount.files(facet, compose, files)`. Facet's own tests

@@ -25,7 +25,7 @@ export type TextOptions = {
 	lines: number?,
 	disclose: boolean?,
 	reveal: "auto"?,
-	grow: number?,
+	grow: Types.Input<number?>?,
 	minWidth: Types.ValueNumber?,
 	maxWidth: Types.ValueNumber?,
 }
@@ -40,7 +40,7 @@ export type LabelOptions = {
 	gap: Types.Input<Types.Space>?,
 	iconPosition: ("leading" | "trailing")?,
 	iconRole: LabelIconRole?,
-	grow: number?,
+	grow: Types.Input<number?>?,
 	minWidth: Types.ValueNumber?,
 	maxWidth: Types.ValueNumber?,
 }

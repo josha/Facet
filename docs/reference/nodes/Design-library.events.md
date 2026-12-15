@@ -24,9 +24,12 @@ Picker writes its writable `selected` cell before it calls the output. Use
 a cell input for `selected` and an output with the selection's type. Its
 `options` can be a readable list. Choosing the current single selection does
 not emit another change.
+A searchable Picker menu takes `query`. Bind it to a string cell input or to
+document state, because the Picker writes the search text into it.
 
-TextInput exposes `onChange` with the new text and the native `Focused` event
-with no arguments. Use `onChange` for a string output. The host action accepts
+TextInput exposes `onChange` with the new text, `onCommit` with the committed
+text and the reason (`"submit"` or `"focusLost"`), and the native `Focused`
+event with no arguments. Use `onChange` for a string output. The host action accepts
 the edit and updates the readable value. `Focused` can bind to a row output
 that selects the row key with `fields`.
 

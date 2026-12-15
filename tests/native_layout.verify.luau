@@ -264,10 +264,15 @@ return function(verifyHarness: Verify.Harness)
 				expect(flex("Mask") ~= nil):toBe(true)
 				expect(flex("Fixed")):toBe(nil)
 				stop()
-				local zero = refusal(function(UI): Instance
-					return UI.VStack "Zero" { grow = 0 }
+				local still, _, stopStill = build(nil, function(UI)
+					return UI.HStack "Row" { UI.VStack "Zero" { grow = 0 } }
 				end)
-				expect(mentions(zero, "Facet grow must be a positive finite number")):toBe(true)
+				expect(assert(still:FindFirstChild("Zero")):FindFirstChildWhichIsA("UIFlexItem")):toBe(nil)
+				stopStill()
+				local negative = refusal(function(UI): Instance
+					return UI.VStack "Negative" { grow = -1 }
+				end)
+				expect(mentions(negative, "Facet grow must be a finite number, 0 or more")):toBe(true)
 			end,
 		})
 		it("grows and limits leaf controls with grow, minWidth and maxWidth", {
@@ -300,10 +305,10 @@ return function(verifyHarness: Verify.Harness)
 				expect(assert(flexOf("Go")).Name):toBe("Grow")
 				expect(limitsOf("Plain")):toBe(nil)
 				stop()
-				local zero = refusal(function(UI): Instance
-					return UI.Text "Zero" { text = "Zero", grow = 0 }
+				local negative = refusal(function(UI): Instance
+					return UI.Text "Negative" { text = "Negative", grow = -1 }
 				end)
-				expect(mentions(zero, "Facet grow must be a positive finite number")):toBe(true)
+				expect(mentions(negative, "Facet grow must be a finite number, 0 or more")):toBe(true)
 			end,
 		})
 		it("lets width-fill children inside a multi-item HStack flex instead of shoving siblings out", {

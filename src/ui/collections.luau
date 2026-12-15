@@ -100,6 +100,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): BuildList
 		"onReachEnd",
 		"maxWidth",
 		"maxHeight",
+		"grow",
 	})
 	local function collection<V, K>(
 		spec: CollectionTypes.CollectionShape<V, K>,
@@ -229,7 +230,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): BuildList
 				return if horizontal then D2.fromOffset(extent, 0) else D2.fromOffset(0, extent)
 			end,
 		})
-		for _, child in limits.children({ maxWidth = spec.maxWidth, maxHeight = spec.maxHeight }) do
+		for _, child in limits.children({ grow = spec.grow, maxWidth = spec.maxWidth, maxHeight = spec.maxHeight }) do
 			native[#native + 1] = child
 		end
 		native[#native + 1] = Compose.show(function(use: ComposeTypes.Use)
