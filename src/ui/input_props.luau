@@ -1,5 +1,5 @@
 --!strict
-local Compose = require("../vendor/compose/core")
+local Compose = require("../vendor/compose/src/core")
 local Engine = require("./engine_types")
 local Colors = require("./color_picker_types")
 local Dates = require("./date_time_picker_types")
@@ -126,7 +126,7 @@ export type ButtonProps = {
 	help: Inputs.Help?,
 	disclose: boolean?,
 	row: Inputs.Row?,
-	textSize: Inputs.Input<number | Shared.TextRole>?,
+	textSize: Inputs.Input<(number | Shared.TextRole)?>?,
 	haptic: Inputs.Input<boolean | Shared.HapticKind>?,
 	repeatDelay: number?,
 	repeatInterval: number?,
@@ -136,6 +136,7 @@ export type ButtonProps = {
 	onPointerUp: ((InputObject) -> ())?,
 	onPointerCancel: (() -> ())?,
 	target: ("hit" | "thumb" | "inline")?,
+	grow: Shared.Input<number?>?,
 	cooldown: Inputs.Cooldown?,
 	charges: Shared.ValueNumber?,
 	caption: Shared.ValueString?,
@@ -266,7 +267,7 @@ export type ButtonPropsInput = {
 	read help: Inputs.Help?,
 	read disclose: boolean?,
 	read row: Inputs.Row?,
-	read textSize: Inputs.Input<number | Shared.TextRole>?,
+	read textSize: Inputs.Input<(number | Shared.TextRole)?>?,
 	read haptic: Inputs.Input<boolean | Shared.HapticKind>?,
 	read repeatDelay: number?,
 	read repeatInterval: number?,
@@ -276,6 +277,7 @@ export type ButtonPropsInput = {
 	read onPointerUp: ((InputObject) -> ())?,
 	read onPointerCancel: (() -> ())?,
 	read target: ("hit" | "thumb" | "inline")?,
+	read grow: Shared.Input<number?>?,
 	read cooldown: Inputs.Cooldown?,
 	read charges: Shared.ValueNumber?,
 	read caption: Shared.ValueString?,
@@ -406,7 +408,7 @@ type ToggleShape<ValueField, OnChangeField> = {
 	help: Inputs.Help?,
 	disclose: boolean?,
 	row: Inputs.Row?,
-	textSize: Inputs.Input<number | Shared.TextRole>?,
+	textSize: Inputs.Input<(number | Shared.TextRole)?>?,
 	haptic: Inputs.Input<boolean | Shared.HapticKind>?,
 	repeatDelay: number?,
 	repeatInterval: number?,
@@ -547,7 +549,7 @@ type ToggleShapeInput<ValueField, OnChangeField> = {
 	read help: Inputs.Help?,
 	read disclose: boolean?,
 	read row: Inputs.Row?,
-	read textSize: Inputs.Input<number | Shared.TextRole>?,
+	read textSize: Inputs.Input<(number | Shared.TextRole)?>?,
 	read haptic: Inputs.Input<boolean | Shared.HapticKind>?,
 	read repeatDelay: number?,
 	read repeatInterval: number?,
@@ -2118,7 +2120,7 @@ type ChipShape<SelectedField, OnToggleField, OnRemoveField> = {
 	help: Inputs.Help?,
 	disclose: boolean?,
 	row: Inputs.Row?,
-	textSize: Inputs.Input<number | Shared.TextRole>?,
+	textSize: Inputs.Input<(number | Shared.TextRole)?>?,
 	haptic: Inputs.Input<boolean | Shared.HapticKind>?,
 	repeatDelay: number?,
 	repeatInterval: number?,
@@ -2263,7 +2265,7 @@ type ChipShapeInput<SelectedField, OnToggleField, OnRemoveField> = {
 	read help: Inputs.Help?,
 	read disclose: boolean?,
 	read row: Inputs.Row?,
-	read textSize: Inputs.Input<number | Shared.TextRole>?,
+	read textSize: Inputs.Input<(number | Shared.TextRole)?>?,
 	read haptic: Inputs.Input<boolean | Shared.HapticKind>?,
 	read repeatDelay: number?,
 	read repeatInterval: number?,

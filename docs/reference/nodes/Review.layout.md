@@ -15,9 +15,9 @@ Review rules for parts that collide or that leave the Facet layout.
 | `native-text` | Three or more texts that are native labels and not `UI.Text`. They miss the type roles of the theme, the text size of the player and the ten-foot scale. |
 | `oversized-target` | Buttons taller or wider than the scroll view that holds them, so no scroll position shows one whole. One finding for each scroll view. |
 
-For `floating-text`, an image counts as a plate when its paint is under the
-text, or when it covers a quarter of the screen or more, such as a Screen
-`ground`.
+For `floating-text` and `floating-button`, an image counts as a plate when its
+paint is under the text or button, or when it covers a quarter of the screen or
+more, such as a Screen `ground`.
 
 For an image, the rules use its painted bounds. See
 [Review.paint](Review.paint.md).

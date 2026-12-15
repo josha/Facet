@@ -1,5 +1,6 @@
 --!strict
 local sizeFloor = require("./size_floor")
+local sizeLimits = require("./size_limits")
 local reducedMotion = require("./motion").reduced
 local decoration = require("./native_decoration")
 local feedbackPaint = require("./feedback_paint")
@@ -14,13 +15,14 @@ local ThemeTypes = require("./theme_types")
 local EngineTypes = require("./engine_types")
 local ControlTypes = require("./control_types")
 local InputProps = require("./input_props")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Kit): ()
 	local runtime, Host, Compose = ctx.runtime, ctx.Host, ctx.Compose
 	local read = ctx.read
 	local D, D2, V2, E = ctx.types.UDim, ctx.types.UDim2, ctx.types.Vector2, ctx.types.Enum
 	local dynamic, enabled = kit.dynamic, kit.enabled
+	local limits = sizeLimits(ctx)
 	local noKey, typeRoles = kit.noKey, kit.typeRoles
 	local function captioned(package: ThemeTypes.ReadOnlyThemePackage?): boolean
 		local recipe = package and package.chrome and package.chrome.control
@@ -43,6 +45,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 	end
 
 	local buttonKeys = table.freeze({
+		"grow",
 		"cooldown",
 		"charges",
 		"haptic",
@@ -397,18 +400,32 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		if textSize == nil then
 			return
 		end
+		local fallback: string? = nil
+		for role in typeRoles do
+			if label:HasTag("facet-type-" .. role) then
+				fallback = role
+			end
+		end
 		local function apply(value: (string | number)?)
-			for role in typeRoles do
-				if value ~= role and label:HasTag("facet-type-" .. role) then
-					label:RemoveTag("facet-type-" .. role)
+			assert(
+				value == nil
+					or (type(value) == "string" and typeRoles[value])
+					or (type(value) == "number" and value > 0 and value < math.huge),
+				"Facet.Button: textSize must be a type role or a positive number"
+			)
+			local role = if type(value) == "string" then value elseif value == nil then fallback else nil
+			for name in typeRoles do
+				local tagged = "facet-type-" .. name
+				if name == role and not label:HasTag(tagged) then
+					label:AddTag(tagged)
+				elseif name ~= role and label:HasTag(tagged) then
+					label:RemoveTag(tagged)
 				end
 			end
-			if type(value) == "string" then
-				assert(typeRoles[value], "Facet.Button: textSize must be a type role or a positive number")
-				label:AddTag("facet-type-" .. value)
-				label:ResetPropertyToDefault("TextSize")
-			elseif type(value) == "number" then
+			if type(value) == "number" then
 				label.TextSize = value
+			else
+				label:ResetPropertyToDefault("TextSize")
 			end
 		end
 		if dynamic(textSize) then
@@ -646,6 +663,10 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					break
 				end
 			end
+		end
+		local flex = limits.grow(spec.grow)
+		if flex ~= nil then
+			p[#p + 1] = flex
 		end
 		local thumb = spec.target == "thumb" and ctx.config.userInputService ~= nil
 		local targetFloor: ((ComposeTypes.Use?) -> number)? = if thumb
@@ -1047,7 +1068,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					selectedForKeyboard = source
 				end
 			end
-			if selectionWired or ComposeTypes.owner.isDisposed(owner) then
+			if selectionWired or Compose.owner.isDisposed(owner) then
 				return
 			end
 			selectionWired = true

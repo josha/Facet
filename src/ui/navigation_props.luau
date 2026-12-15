@@ -1,5 +1,5 @@
 --!strict
-local Compose = require("../vendor/compose/core")
+local Compose = require("../vendor/compose/src/core")
 local Engine = require("./engine_types")
 local Inputs = require("./input_types")
 local Nav = require("./navigation_types")
@@ -980,7 +980,7 @@ export type CollapsibleViewSpec = {
 	help: Inputs.Help?,
 	disclose: boolean?,
 	row: Inputs.Row?,
-	textSize: Inputs.Input<number | Types.TextRole>?,
+	textSize: Inputs.Input<(number | Types.TextRole)?>?,
 	haptic: Inputs.Input<boolean | Types.HapticKind>?,
 	repeatDelay: number?,
 	repeatInterval: number?,
@@ -1119,7 +1119,7 @@ export type CollapsibleViewSpecInput = {
 	read help: Inputs.Help?,
 	read disclose: boolean?,
 	read row: Inputs.Row?,
-	read textSize: Inputs.Input<number | Types.TextRole>?,
+	read textSize: Inputs.Input<(number | Types.TextRole)?>?,
 	read haptic: Inputs.Input<boolean | Types.HapticKind>?,
 	read repeatDelay: number?,
 	read repeatInterval: number?,

@@ -6,7 +6,7 @@ return function(verifyHarness: Verify.Harness)
 	type OverlayAction = typeof(require("@repo/tools/typecheck/aliases").OverlayAction)
 	type FrameNativeProps = typeof(require("@repo/tools/typecheck/aliases").FrameNativeProps)
 
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 	local Facet = require("../src")
 	local overlay = require("./lib/overlay_world")
 	local release = require("../src/ui/sheet_release")

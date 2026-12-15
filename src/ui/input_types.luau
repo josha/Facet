@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Shared = require("./types")
 
 export type Input<T> = Shared.Input<T>
@@ -60,7 +60,7 @@ export type ButtonVisualOptions = {
 	help: Help?,
 	disclose: boolean?,
 	row: Row?,
-	textSize: Input<number | Shared.TextRole>?,
+	textSize: Input<(number | Shared.TextRole)?>?,
 }
 export type TextButtonOptions = {
 	compactLabel: Shared.ValueString?,
@@ -79,6 +79,7 @@ export type ButtonInputOptions = {
 	target: ("hit" | "thumb" | "inline")?,
 }
 export type ButtonOptions = {
+	grow: Shared.Input<number?>?,
 	cooldown: Cooldown?,
 	charges: Shared.ValueNumber?,
 	caption: Shared.ValueString?,

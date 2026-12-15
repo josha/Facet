@@ -4,10 +4,13 @@ local Verify = require("@verify/src/core")
 local VerifyRoblox = require("@verify/src/roblox")
 local Lute = require("@verify/src/lute")
 
+type HostModules = typeof(require("./fixtures/design_host_modules"))
+
 return function(harness: Verify.Harness)
 	local Facet = require("../src")
 	local Editor = require("../src/vendor/compose/design-editor")
 	local engines = require("./lib/native_engine")
+	local Loader = require("./lib/loader")
 
 	local function workspace(test: Verify.Context)
 		local engine = engines.new()
@@ -27,8 +30,12 @@ return function(harness: Verify.Harness)
 				return service(name)
 			end,
 		}
-		local loader = Lute.loader.new({ globals = globals })
-		local loaded = loader.require("src") :: Facet.Facet
+		local loader = Lute.loader.new({
+			globals = globals,
+			files = Loader.mounted(),
+		})
+		local modules = loader.require("tests/fixtures/design_host_modules") :: HostModules
+		local loaded = modules.Facet
 		local runtime = loaded.Roblox.createRuntime(engine)
 		local dispose = runtime.dispose
 		local disposed = 0
@@ -71,6 +78,9 @@ return function(harness: Verify.Harness)
 			})
 		end
 		local surface = loaded.bind(loaded.Compose, roblox)
+		surface.designEditor(function(): Facet.DesignEditorModule
+			return modules.Editor
+		end)
 		local registry: { [string]: Facet.DesignRegistered } = {}
 		local samples: { Facet.DesignStudioSample } = {}
 		local environments: { Facet.Environment } = {}
@@ -559,6 +569,154 @@ return function(harness: Verify.Harness)
 				Verify.expect(editor.execute({ action = "Read" }).closed):toBe(true)
 				Verify.expect(#host.parent:GetChildren()):toBe(0)
 				Verify.expect(host.disposed()):toBe(1)
+			end,
+		})
+
+		harness:case("opens a host workspace with its own kinds and design tokens and no registry", {
+			id = "compose_design_host::host extension and tokens",
+			run = function(test: Verify.Context)
+				local host = workspace(test)
+				local kind: Facet.DesignKind = {
+					fields = { label = { type = "string" } },
+					defaults = { label = "Emblem" },
+					children = "none",
+					category = "Game",
+					call = "Game.Emblem",
+					build = function(
+						props: { [string]: Facet.DesignResolved },
+						_children: { unknown },
+						name: string
+					): unknown
+						local label = props.label.literal
+						assert(type(label) == "string")
+						return { name = name, label = label }
+					end,
+				}
+				local options: Facet.DesignStudioOptions = {
+					extension = { kinds = { Emblem = kind }, prelude = { 'local Game = require "../GameComponents"' } },
+					tokens = { path = "T.", require = 'local T = require "../DesignTokens"' },
+					resolveToken = function(name: string): Facet.DesignResolved
+						assert(name == "space.md", "Unknown token: " .. name)
+						return { literal = 17 }
+					end,
+					tokenPaths = { "space.md" },
+				}
+				local editor = host.surface.composeDesign(options).edit(host.parent, "Badge")
+				test:defer(editor.dispose)
+				Verify.expect(editor.execute({ action = "Read" }).design):toBe("Badge")
+				local library = editor.session.library
+				Verify.expect(library.kinds.Emblem ~= nil):toBe(true)
+				local Design = host.surface.design().Design
+				local emblem = Design.document.new("Badge", library, "Emblem")
+				local code = Design.emit(emblem, library)
+				for _, expected in { 'local Game = require "../GameComponents"', 'Game.Emblem "Emblem"' } do
+					Verify.expect(string.find(code, expected, 1, true) ~= nil):toBe(true)
+				end
+				Verify.expect(Design.emit(Design.parse(code, library), library)):toBe(code)
+				local stack = Design.document.new("Spaced", library, "VStack")
+				stack = Design.document.change(stack, library, "n1", "gap", { token = "space.md" })
+				local spaced = Design.emit(stack, library)
+				for _, expected in { 'local T = require "../DesignTokens"', "T.space.md" } do
+					Verify.expect(string.find(spaced, expected, 1, true) ~= nil):toBe(true)
+				end
+				Verify.expect(Design.emit(Design.parse(spaced, library), library)):toBe(spaced)
+				editor.dispose()
+				Verify.expect(#host.parent:GetChildren()):toBe(0)
+				local source = spaced
+				local fresh = workspace(test)
+				local linked = fresh.surface.composeDesign(options).edit(fresh.parent, "Spaced", {
+					read = function(): string
+						return source
+					end,
+					write = function(_expected: string, generated: string): boolean
+						source = generated
+						return true
+					end,
+					watch = function(): () -> ()
+						return function() end
+					end,
+				})
+				test:defer(linked.dispose)
+				local stage = VerifyRoblox.assertInstance(assert(linked.canvas.current().stage).nodes.n1)
+				local layout = assert(stage:FindFirstChildWhichIsA("UIListLayout"))
+				Verify.expect(layout.Padding):toBe(fresh.engine.types.UDim.new(0, 17))
+				Verify.expect(source):toBe(spaced)
+				linked.dispose()
+				Verify.expect(#fresh.parent:GetChildren()):toBe(0)
+			end,
+		})
+
+		harness:case("builds host kinds with the workspace theme motion in every editor render", {
+			id = "compose_design_host::host kinds inherit workspace theme motion",
+			run = function(test: Verify.Context)
+				local host = workspace(test)
+				local neutral = host.surface.themes.neutralPackage()
+				local definition = table.clone(neutral)
+				definition.identity = {
+					id = "host-motion",
+					displayName = "Host motion",
+					version = "1",
+					schemaVersion = neutral.schema,
+				}
+				definition.metrics = table.clone(neutral.metrics)
+				definition.metrics.motion = table.clone(neutral.metrics.motion)
+				local durations = table.clone(assert(neutral.metrics.motion.durations))
+				durations.hostSweep = 0.75
+				definition.metrics.motion.durations = durations
+				local theme, report = host.surface.themes.define(definition)
+				Verify.expect(report.ok):toBe(true)
+				local package = assert(theme)
+				local builds = 0
+				local failures: { string } = {}
+				local kind: Facet.DesignKind = {
+					fields = { label = { type = "string" } },
+					defaults = { label = "Sweep" },
+					children = "none",
+					category = "Game",
+					call = "Game.Sweep",
+					build = function(
+						_props: { [string]: Facet.DesignResolved },
+						_children: { unknown },
+						name: string
+					): unknown
+						builds += 1
+						local ok, result = pcall(function(): unknown
+							local UI = host.surface.controls(host.runtime)
+							UI.sequence({ steps = { { duration = "hostSweep" } } })
+							return UI.Text(name) { text = "Sweep" }
+						end)
+						if not ok then
+							table.insert(failures, tostring(result))
+							error(result, 0)
+						end
+						return result
+					end,
+				}
+				local editor = host.surface
+					.composeDesign({
+						extension = { kinds = { Sweep = kind } },
+						theme = package,
+						stages = Editor.devices.all,
+					})
+					.edit(host.parent, "Sweeping")
+				test:defer(editor.dispose)
+				local Design = host.surface.design().Design
+				local document = Design.document.new("Sweeping", editor.session.library, "VStack")
+				document = Design.document.insert(document, editor.session.library, "n1", "Sweep")
+				editor.session.document:set(document)
+				local function step(label: string, result: Facet.DesignStudioResult)
+					Verify.expect(`{label}: {if result.ok then "ok" else result.problem}`):toBe(`{label}: ok`)
+				end
+				for _, palette in package.style.themes do
+					step(palette.name, editor.execute({ action = "Preview", name = "Theme", choice = palette.name }))
+					for _, device in editor.execute({ action = "Read" }).devices do
+						step(device, editor.execute({ action = "Device", id = device }))
+					end
+				end
+				step("Rename", editor.execute({ action = "Rename", name = "Swept" }))
+				Verify.expect(table.concat(failures, "\n")):toBe("")
+				Verify.expect(editor.execute({ action = "Read" }).problem):toBe(nil)
+				Verify.expect(builds > 1):toBe(true)
 			end,
 		})
 

@@ -1,6 +1,6 @@
 --!strict
 local policy = require("./collection_policy")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local CollectionTypes = require("./collection_types")
 return function<V, K>(

@@ -129,20 +129,28 @@ return {
 ```
 
 Use `require("@facet")` and map `.lpm/facet@<commit>` in your Rojo project.
-Compose ships in `vendor/compose` inside the package.
+`lute pkg install` installs Compose beside Facet. Mount its `src` at
+`vendor/compose/src` under Facet and use `require(Packages.Facet)`; see
+[Your own Compose](docs/reference/nodes/Your-own-Compose.md).
+To run the installed package headless in Lute, map `vendor/compose` with
+`compose_mount.luau`; see
+[Headless Lute loading](docs/reference/api.md#headless-lute-loading).
 
 ### Git and Rojo
 
 Clone the repository and map `src/` into your place with
-[Rojo](https://rojo.space/) 7.7.0 or newer. The pinned Compose snapshot is part of
-`src/vendor/compose`; `lute run tools/facet sync compose --check` confirms that it
-matches the Compose package locked in `pkg.lock.luau`. A project file needs two things:
+[Rojo](https://rojo.space/) 7.7.0 or newer. Facet requires Compose from
+`vendor/compose/src` under its own module, and git does not track that folder.
+Mount your Compose's `src` there, or run `lute run tools/facet sync compose` to write the
+Compose release locked in `pkg.lock.luau`. A project file needs two things:
 
 ```json
 {
   "tree": {
     "$className": "DataModel",
-    "ReplicatedStorage": { "Facet": { "$path": "path/to/Facet/src" } },
+    "ReplicatedStorage": { "Facet": { "$path": "path/to/Facet/src",
+      "vendor": { "$className": "Folder", "compose": { "$className": "Folder",
+        "src": { "$path": "path/to/compose/src" } } } } },
     "Workspace": { "$properties": { "PlayerScriptsUseInputActionSystem": "Enabled" } }
   }
 }
@@ -228,9 +236,9 @@ credential that is never stored in this repository.
 
 Facet's state, animation and lifetimes come from
 [Compose](https://github.com/voidmeld/compose), which Facet includes as
-`Facet.Compose`. A game that already uses Compose can pass its own copy with
-[`Facet.bind`](docs/reference/nodes/Your-own-Compose.md#your-own-compose), so its state and Facet
-share one reactive graph.
+`Facet.Compose`. A game mounts its Compose's `src` at `vendor/compose/src` under Facet
+([Your own Compose](docs/reference/nodes/Your-own-Compose.md#your-own-compose)), so its state and Facet
+share one reactive graph and one set of types.
 
 ## Versioning
 

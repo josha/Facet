@@ -1,13 +1,13 @@
 --!strict
 
-local Compose = require("../vendor/compose/core")
-local Design = require("../vendor/compose/design")
+local Compose = require("../vendor/compose/src/core")
+local Design = require("../vendor/compose/src/design")
 local Types = require("./types")
 local controls = require("./controls")
 local derived = require("./fields")
 local icons = require("../ui/icons")
+local ThemeTypes = require("../ui/theme_types")
 local Motion = require("./motion")
-local Roblox3D = require("../vendor/compose/design-editor/roblox-3d-library")
 local robloxTypes = require("../ui/roblox_types")
 local updateStyleTags = require("../ui/style_tags")
 local visualTarget = require("../ui/visual_target")
@@ -18,6 +18,17 @@ type Record = { [unknown]: unknown }
 type Construct = (props: Record, name: string?) -> unknown
 
 export type Context = Types.Context
+export type Dependencies = {
+	core: typeof(Compose),
+	design: typeof(Design),
+	roblox3DSchema: () -> Design.Library,
+}
+
+local function bundledRoblox3DSchema(): Design.Library
+	return require("../vendor/compose/src/design/roblox-3d-library").schema()
+end
+
+local BUNDLED: Dependencies = { core = Compose, design = Design, roblox3DSchema = bundledRoblox3DSchema }
 
 local TEMPLATE_KINDS: { [string]: true } = { VirtualList = true, VirtualGrid = true, Outline = true }
 
@@ -113,6 +124,21 @@ table.sort(ICONS)
 
 local CHOICE: Design.FieldType = "choice"
 
+local function iconOptions(theme: ThemeTypes.ReadOnlyThemePackage?): { string }
+	local own = if theme ~= nil then theme.icons else nil
+	if own == nil then
+		return ICONS
+	end
+	local options = table.clone(ICONS)
+	for iconName in own do
+		if table.find(options, iconName) == nil then
+			table.insert(options, iconName)
+		end
+	end
+	table.sort(options)
+	return options
+end
+
 local function iconic(key: string, kind: Design.FieldType): boolean
 	return kind == "string" and string.match(key, "[iI]con$") ~= nil
 end
@@ -135,7 +161,10 @@ local REQUIRES: { [string]: { [string]: { Literal } } } = {
 }
 
 local KIND_REQUIRES: { [string]: { [string]: { [string]: { Literal } } } } = {
-	Picker = { maxHeight = { style = { "automatic", "menu", "navigationLink" } } },
+	Picker = {
+		maxHeight = { style = { "automatic", "menu", "navigationLink" } },
+		query = { style = { "automatic", "menu", "navigationLink" } },
+	},
 	ProgressView = { diameter = { presentation = { "circular", "gauge", "spinner" } } },
 	Toggle = { mixed = { presentation = { "checkbox" } } },
 }
@@ -149,6 +178,7 @@ local FIELD_DEFAULTS: { [string]: { [string]: Literal } } = {
 }
 
 local ON_BY_DEFAULT: { [string]: true } = { Visible = true, Interactable = true, AutoLocalize = true, enabled = true }
+local SUPERSEDED_BY: { [string]: string } = { textRole = "textSize" }
 
 local TEXT_REFUSES: { [string]: boolean } = { TextXAlignment = true, TextDirection = true }
 local THEME_NAMES: { [string]: boolean } = { plate = true }
@@ -319,8 +349,7 @@ local function enumItem(types: Types.RobloxTypes, enumName: string, item: string
 	return nil
 end
 
-local function native3dKinds(): { [string]: Types.DerivedKind }
-	local schema = Roblox3D.schema()
+local function native3dKinds(schema: Design.Library): { [string]: Types.DerivedKind }
 	local mappings: { [string]: { [string]: string } } = {
 		Model = {},
 		Part = {
@@ -393,7 +422,9 @@ local function native3dKinds(): { [string]: Types.DerivedKind }
 	return result
 end
 
-local function create(context: Context): Design.Library
+local function create(context: Context, dependencies: Dependencies?): Design.Library
+	local using = dependencies or BUNDLED
+	local Core, DesignModule = using.core, using.design
 	local UI = context.UI :: { [string]: Construct }
 	local types = context.types or robloxTypes()
 
@@ -552,9 +583,12 @@ local function create(context: Context): Design.Library
 				local entry = derived.controls[name]
 				local typed = if entry then entry.fields else nil
 				for key, value in spec.defaults do
-					local declared = if typed then typed[key] else nil
-					local datatype = if declared and spec.fields[key] == nil then declared.datatype else nil
-					values[key] = if datatype ~= nil then convert(datatype, value) else copy(value)
+					local authored = SUPERSEDED_BY[key]
+					if authored == nil or props[authored] == nil then
+						local declared = if typed then typed[key] else nil
+						local datatype = if declared and spec.fields[key] == nil then declared.datatype else nil
+						values[key] = if datatype ~= nil then convert(datatype, value) else copy(value)
+					end
 				end
 				for key, resolved in props do
 					local field = kindFields[key]
@@ -581,7 +615,7 @@ local function create(context: Context): Design.Library
 							moment.minute = moment.minute or 0
 						end
 					end
-					local state = Compose.cell(initial)
+					local state = Core.cell(initial)
 					states[key] = state
 					values[key] = state
 				end
@@ -600,6 +634,9 @@ local function create(context: Context): Design.Library
 						end
 					end
 				end
+				if name == "Picker" and type(values.query) == "string" then
+					values.query = Core.cell(values.query)
+				end
 				local mixedState = states.value
 				if name == "Toggle" and values.mixed ~= nil and mixedState ~= nil then
 					values.onChange = function(value: unknown)
@@ -607,7 +644,7 @@ local function create(context: Context): Design.Library
 					end
 				end
 				if name == "NumberInput" then
-					values.value = Compose.cell(tostring(values.numericValue or 0))
+					values.value = Core.cell(tostring(values.numericValue or 0))
 				end
 				if name == "Image" or (spec.nativeSize and (values.width ~= nil or values.height ~= nil)) then
 					local width, height = values.width, values.height
@@ -785,7 +822,7 @@ local function create(context: Context): Design.Library
 					values.anchorLabel = nil
 					local resolved = props[anchorKey]
 					if resolved ~= nil and resolved.node ~= nil then
-						values[anchorKey] = Compose.sample(resolved.node :: Compose.ReadOnlyValue<unknown>)
+						values[anchorKey] = Core.sample(resolved.node :: Compose.ReadOnlyValue<unknown>)
 					end
 					if values[anchorKey] == nil then
 						local presented = states.isPresented
@@ -850,7 +887,7 @@ local function create(context: Context): Design.Library
 	local host = context.host
 	if host ~= nil then
 		local hostKinds = table.clone(derived.host)
-		for className, entry in native3dKinds() do
+		for className, entry in native3dKinds(using.roblox3DSchema()) do
 			hostKinds[className] = entry
 		end
 		for className, entry in hostKinds do
@@ -869,6 +906,17 @@ local function create(context: Context): Design.Library
 	end
 
 	local tokens = context.tokens
+	local registered = iconOptions(context.theme)
+	for _, kind in kinds do
+		for _, field in kind.fields do
+			if field.options == ICONS then
+				field.options = registered
+				if tokens ~= nil then
+					field.tokens = true
+				end
+			end
+		end
+	end
 	if tokens ~= nil then
 		for _, kind in kinds do
 			for key, field in kind.fields do
@@ -979,15 +1027,15 @@ local function create(context: Context): Design.Library
 				for _, input in registered.contract.inputs do
 					local resolved = props[input.id]
 					if input.kind ~= "value" and resolved ~= nil and resolved.literal ~= nil then
-						values[input.id] = Compose.cell(values[input.id])
+						values[input.id] = Core.cell(values[input.id])
 					end
 				end
 				return registered.build(context.UI, values, nodeName)
 			end,
 		}
-		library = Design.extend(library, { kinds = { [name] = kind }, prelude = registered.prelude })
+		library = DesignModule.extend(library, { kinds = { [name] = kind }, prelude = registered.prelude })
 	end
-	return if context.extension ~= nil then Design.extend(library, context.extension) else library
+	return if context.extension ~= nil then DesignModule.extend(library, context.extension) else library
 end
 
 return {

@@ -18,8 +18,8 @@ type DropTargetSpec = typeof(require("@repo/tools/typecheck/aliases").DropTarget
 type Item = { id: string }
 local noSlots: { string } = {}
 local noItems: { Item } = {}
-type SlotCell = typeof(require("@repo/src/vendor/compose/core").cell(noSlots))
-type ItemCell = typeof(require("@repo/src/vendor/compose/core").cell(noItems))
+type SlotCell = typeof(require("@repo/src/vendor/compose/src/core").cell(noSlots))
+type ItemCell = typeof(require("@repo/src/vendor/compose/src/core").cell(noItems))
 type PreviewSample = { pointer: Vector2, contact: Vector2, rect: { number }, error: number }
 type State = {
 	stage: Instance,

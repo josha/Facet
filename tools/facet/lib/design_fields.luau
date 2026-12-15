@@ -308,9 +308,9 @@ local function exportedTables(root: string): { [string]: Declared }
 			scan(root, "src/ui/" .. entry.name, found, module)
 		end
 	end
-	for _, relative in Files.walk(Files.join(root, "src/vendor/compose/core")) do
+	for _, relative in Files.walk(Files.join(root, "src/vendor/compose/src/core")) do
 		if string.match(relative, "%.luau$") then
-			scan(root, "src/vendor/compose/core/" .. relative, found, nil)
+			scan(root, "src/vendor/compose/src/core/" .. relative, found, nil)
 		end
 	end
 	return found

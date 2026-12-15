@@ -15,12 +15,12 @@ return function(verifyHarness: Verify.Harness)
 	type MotionLevel = typeof(require("@repo/tools/typecheck/aliases").MotionLevel)
 	type TextButtonConstructor = typeof(require("@repo/tools/typecheck/aliases").TextButtonConstructor)
 	local FixtureEngineTypes = require("../src/ui/engine_types")
-	local ComposeTypes = require("../src/vendor/compose/core")
+	local ComposeTypes = require("../src/vendor/compose/src/core")
 	type Use = ComposeTypes.Use
 	local SharedTypes = require("../src/ui/control_types")
 
-	local Compose = require("../src/vendor/compose/core")
-	local Roblox = require("../src/vendor/compose/roblox")
+	local Compose = require("../src/vendor/compose/src/core")
+	local Roblox = require("../src/vendor/compose/src/roblox")
 	local context = require("../src/ui/context")
 	local register = require("./lib/control_families").inputs
 	local Facet = require("../src")

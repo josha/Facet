@@ -34,6 +34,7 @@ local fixes: { [string]: string } = {
 	["hollow-plate"] = "A plate is much larger than what it holds: the content uses a small corner and the rest is empty. Size the plate to its content, put repeated items in a Grid whose column count follows the width, or give the empty room to the subject.",
 	["lopsided-page"] = 'The page content sits on one side of a wide surface and leaves the other side empty. Center a bounded column (width = "fill" with maxWidth, align = "center" on the Screen), or use the room for a second pane such as the selected item\'s detail.',
 	["floating-text"] = "Several texts sit straight on the 3D world with no plate, so the scene shows through and they collide with signs and bright objects. Group HUD readouts on a panel surface, or give each a stroke.",
+	["floating-button"] = 'A HUD button draws no plate of its own and nothing plated sits behind it, so its icon or label sits straight on the 3D world. Buttons with appearance "utility", "bare" or "link" have no plate. Use appearance "standard" or "emphasis", or put the buttons in a plated group such as UI.HStack { surface = "panel", padding = "xs", gap = "xs" }.',
 	["touch-control-overlap"] = "A control covers the place where Roblox draws the Jump button on touch screens. On touch, raise the bottom of the Composition above the thumb controls with bottom padding, or move the control.",
 	["composition-unfit"] = "A HUD Composition does not fit this screen or a phone screen: the named regions overlap there even at their last form, or their fullest form is wider than that screen, so the Popover that shows it runs past the edge. Give each of them a compact second form, such as one Menu circle for the destinations, a fullest form that hugs its content in place of a pixel width, or mayDrop = true for an optional region.",
 	["worded-command"] = 'A HUD button shows a standard command or a destination that players know, such as Settings or Shop, as a word. The word takes room that the HUD needs, most of all on a phone in portrait. Make it an icon-only Button with a name, such as UI.Button { icon = "settings", name = "Settings" }, and put the commands in zone = "topbar".',
@@ -1616,6 +1617,58 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				#floating,
 				quote(clean(textOf(floating[1]).content))
 			)
+		)
+	end
+
+	local bare: { ReviewElement } = {}
+	for _, element in snapshot.elements do
+		if
+			not element.interactive
+			or element.sink
+			or isPlate(element)
+			or element.rect.width < 16
+			or element.rect.height < 16
+			or element.rect.width > 200
+			or element.rect.height > 200
+			or not shown(element, snapshot.width, snapshot.height)
+		then
+			continue
+		end
+		local backed = prepared.plateOf(element) ~= nil
+		if not backed then
+			for _, plate in prepared.plates do
+				if area(plate.rect) > area(element.rect) and within(plate.rect, element) then
+					backed = true
+					break
+				end
+			end
+		end
+		if not backed then
+			for _, art in backdrops do
+				if within(art.rect, element) then
+					backed = true
+					break
+				end
+			end
+		end
+		if not backed then
+			for _, art in pictures do
+				if art ~= element and backs(art, element.rect) and beneath(art, element) then
+					backed = true
+					break
+				end
+			end
+		end
+		if not backed then
+			table.insert(bare, element)
+		end
+	end
+	if #bare > 0 then
+		add(
+			"floating-button",
+			"medium",
+			bare[1],
+			("%d buttons on the world with no plate, such as %s"):format(#bare, leaf(bare[1]))
 		)
 	end
 

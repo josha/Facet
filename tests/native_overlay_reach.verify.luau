@@ -8,7 +8,7 @@ return function(verifyHarness: Verify.Harness)
 	type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 
 	local Facet = require("../src")
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 	local overlay = require("./lib/overlay_world")
 	local datatypes = require("./lib/native_engine").types
 	local UDim2, Vector2 = datatypes.UDim2, datatypes.Vector2

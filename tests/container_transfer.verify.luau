@@ -11,7 +11,7 @@ local sessionOf = require("../src/ui/drag_session")
 local gestureOf = require("../src/ui/gesture_service")
 local engineLib = require("./lib/native_engine")
 local pointerInput = require("./lib/pointer_input")
-local ComposeTypes = require("../src/vendor/compose/core")
+local ComposeTypes = require("../src/vendor/compose/src/core")
 
 local function inputObject(
 	engine: engineLib.Engine,

@@ -1,7 +1,7 @@
 --!strict
 local Types = require("./types")
 local Nav = require("./navigation_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local overlayPresence = require("./nav_overlay_presence")
 local regionPresence = require("./region_presence")
 local fontReadiness = require("./font_readiness")
@@ -36,11 +36,11 @@ return function(ctx: Types.Context, presence: overlayPresence.Presence): Portal
 		local value = Compose.cell(false)
 		local ancestryOwner: ComposeTypes.Owner?
 		local function locate()
-			if ComposeTypes.owner.isDisposed(owner) then
+			if Compose.owner.isDisposed(owner) then
 				return
 			end
 			if ancestryOwner then
-				ComposeTypes.owner.dispose(ancestryOwner)
+				Compose.owner.dispose(ancestryOwner)
 				ancestryOwner = nil
 			end
 			local root: Instance? = anchor
@@ -51,7 +51,7 @@ return function(ctx: Types.Context, presence: overlayPresence.Presence): Portal
 				value:set(false)
 				return
 			end
-			local nextOwner = ComposeTypes.owner.createChild(owner)
+			local nextOwner = Compose.owner.createChild(owner)
 			ancestryOwner = nextOwner
 			Compose.withOwner(nextOwner, function()
 				local sources: { ComposeTypes.ReadOnlyValue<boolean> } = {}
@@ -257,7 +257,7 @@ return function(ctx: Types.Context, presence: overlayPresence.Presence): Portal
 		local destination = Compose.cell<<Instance?>>(nil)
 		destination:set(if options and options.parent then options.parent() else ctx.config.overlayParent)
 		local function locate()
-			if ComposeTypes.owner.isDisposed(owner) then
+			if Compose.owner.isDisposed(owner) then
 				return
 			end
 			if options and options.parent then
@@ -273,7 +273,7 @@ return function(ctx: Types.Context, presence: overlayPresence.Presence): Portal
 		local tracking: ComposeTypes.Owner? = nil
 		local function untrack()
 			if tracking then
-				ComposeTypes.owner.dispose(tracking)
+				Compose.owner.dispose(tracking)
 				tracking = nil
 			end
 		end
@@ -286,7 +286,7 @@ return function(ctx: Types.Context, presence: overlayPresence.Presence): Portal
 			if tracking then
 				return
 			end
-			local scope = ComposeTypes.owner.createChild(owner)
+			local scope = Compose.owner.createChild(owner)
 			tracking = scope
 			Compose.withOwner(scope, function()
 				local source = available(anchor, locate)

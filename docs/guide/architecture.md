@@ -103,7 +103,13 @@ A Composition region applies the same hold to itself when it becomes present,
 and when content arrives while its shown form measures empty. The region is
 hidden as one unit while its forms are styled and measured. When it shows, it
 sets each form's size from the live measurement. Then the form choice and the
-region size are correct on the first visible frame.
+region size are correct on the first visible frame. While a region is held,
+the layout leaves it out: the other regions keep their forms and places until
+it shows, and then they move on the frame it appears, in one step.
+A zone is placed by its anchor from its own size. The engine settles an
+automatic size one layout pass after the content changes, so each zone frame
+also takes the size that its regions' chosen forms add up to. A region that
+appears is placed at its settled position on its first visible frame.
 
 The hold uses no work on each frame when nothing is held. One
 `DescendantAdded` and one `DescendantRemoving` connection exist for each

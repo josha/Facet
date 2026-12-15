@@ -16,3 +16,7 @@ examples/places/*.rbxl
 .lute/
 .worker-tmp/
 /.lpm/
+!/.claude/
+/.claude/*
+!/.claude/skills/
+/src/vendor/compose/

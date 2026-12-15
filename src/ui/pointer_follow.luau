@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local outsidePress = require("./outside_press")
 local pointerService = require("./pointer_service")
@@ -43,7 +43,7 @@ local function follow(ctx: Types.Context, input: InputObject, handlers: Handlers
 		local scope = owner
 		owner = nil
 		if scope then
-			ComposeTypes.owner.dispose(scope)
+			Compose.owner.dispose(scope)
 		end
 	end
 	local delivered: Vector2? = nil
@@ -54,7 +54,7 @@ local function follow(ctx: Types.Context, input: InputObject, handlers: Handlers
 		delivered = position
 		if caller == nil then
 			handlers.moved(position)
-		elseif ComposeTypes.owner.isDisposed(caller) then
+		elseif Compose.owner.isDisposed(caller) then
 			stop()
 		else
 			Compose.withOwner(caller, function()
@@ -65,7 +65,7 @@ local function follow(ctx: Types.Context, input: InputObject, handlers: Handlers
 	local function ended(cancelled: boolean, position: Vector2)
 		if caller == nil then
 			handlers.ended(cancelled, position)
-		elseif not ComposeTypes.owner.isDisposed(caller) then
+		elseif not Compose.owner.isDisposed(caller) then
 			Compose.withOwner(caller, function()
 				handlers.ended(cancelled, position)
 			end)

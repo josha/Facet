@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Shared = require("./types")
 local Env = require("./environment_types")
 local activation = require("./activation")
@@ -498,9 +498,9 @@ return function(ctx: Shared.Context): Selection
 		end
 		local function track(current: GuiObject): ()
 			if tracking then
-				ComposeTypes.owner.dispose(tracking)
+				Compose.owner.dispose(tracking)
 			end
-			local child = ComposeTypes.owner.createChild(owner)
+			local child = Compose.owner.createChild(owner)
 			tracking = child
 			Compose.withOwner(child, function()
 				local sources: { ComposeTypes.ReadOnlyValue<unknown> } = { ctx.observe.Parent(current) }

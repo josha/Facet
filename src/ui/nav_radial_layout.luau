@@ -4,7 +4,7 @@ local geometry = require("./nav_radial_geometry")
 local Types = require("./types")
 local Radial = require("./radial_types")
 local RadialProps = require("./radial_props")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local MenuTypes = require("./nav_radial_menu")
 local Motion = require("./motion")
 

@@ -70,11 +70,14 @@ function Model.readVersion(root: string?): string
 	error("package: src/init.luau declares no VERSION", 0)
 end
 
+local EDITOR = "vendor/compose/design-editor"
+
 function Model.sourceFiles(root: string?): { string }
 	local found: { string } = {}
 	for _, relative in Files.walk(Files.join(root or ".", "src")) do
 		local name = Files.name(relative)
-		if string.sub(name, -5) == ".luau" and string.sub(name, -12) ~= ".verify.luau" then
+		local authoring = string.sub(relative, 1, #EDITOR + 1) == EDITOR .. "/"
+		if string.sub(name, -5) == ".luau" and string.sub(name, -12) ~= ".verify.luau" and not authoring then
 			table.insert(found, "src/" .. relative)
 		end
 	end
@@ -310,7 +313,11 @@ function Model.build(options: Options?): (boolean, string, Manifest?)
 	local stage = Files.join(root, stageRelative)
 	local project = {
 		name = "Facet",
-		globIgnorePaths = { "**/*.verify.luau" },
+		globIgnorePaths = {
+			"**/*.verify.luau",
+			"src/" .. EDITOR,
+			"src/" .. EDITOR .. "/**",
+		},
 		tree = { ["$path"] = "src", Distribution = { ["$path"] = stageRelative .. "/Distribution" } },
 	}
 	local scratch = Files.join(root, (".model_build.%s.project.json"):format(token))

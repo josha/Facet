@@ -3,7 +3,7 @@
 local Lute = require("@verify/src/lute")
 local VerifyRoblox = require("@verify/src/roblox")
 local Shared = require("../../src/ui/types")
-local ComposeRoblox = require("../../src/vendor/compose/roblox")
+local ComposeRoblox = require("../../src/vendor/compose/src/roblox")
 export type Signal<A... = ...unknown> = ComposeRoblox.Signal<A...> & {
 	Fire: (self: any, A...) -> (),
 }

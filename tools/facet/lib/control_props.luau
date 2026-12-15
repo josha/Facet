@@ -616,11 +616,14 @@ end
 local function generate(family: Family): string
 	local readFields = tableFields()
 	local readDeclared = declaredFields()
-	local lines =
-		{ "--!strict", 'local Compose = require("../vendor/compose/core")', 'local Engine = require("./engine_types")' }
+	local lines = {
+		"--!strict",
+		'local Compose = require("../vendor/compose/src/core")',
+		'local Engine = require("./engine_types")',
+	}
 	local imports: Imports = {
-		aliasOf = { ["../vendor/compose/core"] = "Compose", ["./engine_types"] = "Engine" },
-		pathOf = { Compose = "../vendor/compose/core", Engine = "./engine_types" },
+		aliasOf = { ["../vendor/compose/src/core"] = "Compose", ["./engine_types"] = "Engine" },
+		pathOf = { Compose = "../vendor/compose/src/core", Engine = "./engine_types" },
 		lines = {},
 	}
 	for alias, path in family.modules do

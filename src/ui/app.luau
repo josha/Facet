@@ -1,7 +1,7 @@
 --!strict
 local firstFrame = require("./first_frame")
 local dataModel = require("./ambient")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local ControlTypes = require("./control_types")
 local ThemeTypes = require("./theme_types")
@@ -88,7 +88,7 @@ export type App = {
 	presentToast: (component: (ControlTypes.Controls) -> Instance, options: ToastOptions?) -> Toast,
 	dispose: () -> (),
 }
-type RobloxModule = { read createRuntime: typeof(require("../vendor/compose/roblox").createRuntime) }
+type RobloxModule = { read createRuntime: typeof(require("../vendor/compose/src/roblox").createRuntime) }
 type StyleLinkHost = { StyleLink: ({ StyleSheet: unknown }) -> Instance }
 
 local function liveClient(): boolean

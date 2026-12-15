@@ -1,3 +1,134 @@
+# 0.22.1
+
+- Each composition zone now tracks its own settled size. Resizing one zone leaves the
+  others alone, and arriving regions still use their settled position on the first frame.
+- Pins Compose `v0.8.2` for property binding updates.
+
+# 0.22.0
+
+- Facet no longer requires the Compose Design editor. An authoring project supplies it with
+  `Facet.designEditor(function() return ComposeDesignEditor end)` or bind's `editor` option.
+- `grow` takes a number or a readable; `0` or `nil` adds no flex item. AdaptiveStack, Pagination, VirtualList,
+  VirtualGrid and Outline take `grow`, also in Design documents.
+- Design documents can set Picker `query`, TextInput `onCommit`, theme-registered icons (`context.theme`), icon tokens
+  and `accessibleLabel` on VStack, HStack and ZStack.
+- `compose_mount.luau` maps `vendor/compose` to the installed Compose for a headless Lute loader. See
+  [Headless Lute loading](docs/reference/api.md#headless-lute-loading).
+- Pins Compose `v0.8.1` and Verify `v0.18.0`.
+- The `vendor/compose` slot is now the Compose package root: mount Compose's `src` at `vendor/compose/src`. An
+  authoring project also mounts `design-editor` there, so the editor uses the same Compose.
+- Keep the title and description of a switch or checkbox row in their own
+  colours when the row is on. Only the mark shows the state.
+- Draw a Button label at its default size when a readable `textSize` is
+  empty. A `textSize` that is not a type role or a positive number stops
+  with an error that names `textSize`, also when a readable changes to it.
+
+# 0.21.0
+
+- Fix a game that brings its own Compose getting a second copy of Compose's types. Facet's exported Compose
+  types (`Facet.Runtime`, `Use`, `Owner`, `Node`, `Value` and the Design types) came from the copy inside Facet, so
+  a `Facet.Runtime` did not type-check against the game's Compose APIs, and a bound game also loaded the duplicate
+  core. Facet now requires Compose from `vendor/compose` under its own module and no longer tracks a copy there in
+  git. A game mounts the Compose that `lute pkg install` installs beside Facet at `vendor/compose`, and Facet and the
+  game share one Compose and one set of types. The Roblox model release still bundles the pinned Compose for a
+  game that does not bring its own. Mounting: add `"vendor": { "$className": "Folder", "compose": { "$path":
+  "<compose>/src" } }` under the Facet node, and use `require(Packages.Facet)` directly; `Facet.Compose` and `Facet.Roblox`
+  are the mounted Compose. A game no longer needs `Facet.bind`; it remains for games that call it.
+- Facet and its Design library take the 3D Design schema from Compose's `design/roblox-3d-library`, so rendering
+  3D Design documents never loads the Design editor.
+- Fix `Facet.bind` failing strict type checking with "Code is too complex to typecheck" for a game's own Compose
+  modules. `bind` now checks the functions that Facet uses instead of the whole module type.
+- Compose is a package dependency at `v0.7.4`, which renders 3D Design documents from `design/roblox-3d-library`
+  without the Design editor.
+# 0.20.0
+
+- `UI.Text` and `UI.Label` take `grow`, `minWidth` and `maxWidth`. `UI.Button` takes `grow`. VirtualList,
+  VirtualGrid and Outline take `maxWidth` and `maxHeight`. `grow` adds a native `UIFlexItem` named `Grow`, as on
+  stacks; the limits add a native `UISizeConstraint` named `SizeLimits`. The Design library has these fields, so a
+  document expresses a growing child and width limits without hand-built `UIFlexItem` or `UISizeConstraint` kinds,
+  and its emitted source carries no `Host` constructor for them.
+
+# 0.19.0
+
+- Fix a game that brings its own Compose and calls `Facet.bind`: it no longer runs two Compose copies. Controls,
+  owner bookkeeping, motion codecs, `themes.define` easing checks and the Design library's cells now use only the
+  bound modules, and the default `Facet` instance is made only on first use, so a bound game runs no function of
+  the bundled copy. Before, a `Toggle` built from a Design document in a bound game failed with
+  `value must be boolean` because its cell came from the bundled copy.
+- `Facet.bind(Compose, ComposeRoblox, designs?)` takes an optional third argument
+  `{ design = ComposeDesign, editor = function() return ComposeDesignEditor end }`. `Facet.design().Design` and the
+  Design library then use the game's Design module. Facet calls `editor` only in `Facet.composeDesign` or for a
+  Design library with a `host`, so a shipped game does not load the editor. New types: `Facet.DesignModules` and
+  `Facet.DesignEditorModule`.
+- The bundled Compose is only the default for a game that does not bring its own. A game with its own Compose pins
+  it in its own `pkg.luau` and calls `Facet.bind` one time at startup. A Compose release no longer needs a Facet
+  release; Facet updates its bundled copy only when Facet itself needs a newer Compose.
+- The default `Facet` table is now a frozen read-only view. Field access and `for key, value in Facet` work as
+  before; `pairs(Facet)` and `rawget(Facet, key)` no longer see its fields.
+
+# 0.18.2
+
+- Facet bundles Compose `v0.7.2`. A frame whose listener yields, such as a mesh loading in a running game, no longer loses its place when a later frame runs, which raised errors while disposing owners.
+
+# 0.18.1
+
+- Facet bundles Compose `v0.7.1`. A 3D design part can be unanchored, so a rig's joints move its limbs.
+
+# 0.18.0
+
+- Facet bundles Compose `v0.7.0`. A 3D design can be an animated rig: `Motor6D` joins two parts at design frames, and `AnimationController` comes with its `Animator`.
+
+# 0.17.1
+
+- Facet bundles Compose `v0.6.1`. A 3D design `MeshPart` keeps its texture after its mesh loads in a running game.
+
+# 0.17.0
+
+- Facet bundles Compose `v0.6.0`. A 3D design `MeshPart` loads its mesh in a running game through the design
+  environment, and Compose ships its own `compose_boundaries` lint rule.
+
+# 0.16.0
+
+- Add the optional Lute lint rule `checks/lint-rules/facet_boundaries.luau` under the package root. Add it to
+  Lute's `rulepaths` to flag a fresh `Facet.bind`, `Facet.app`, `Facet.controls` with explicit options, and manual
+  `SelectedObject` or `NextSelection*` writes in consumer components. Findings carry the `facet-bind`, `facet-app`,
+  `facet-controls` or `focus` category.
+- `Facet.review` reports `floating-button` for a shown interactive element with no plate or backing behind it.
+  Screens that passed before can report it.
+- `Facet.themes.define` names the mistake when a palette's `extra` table sits inside `colors`.
+- In `Facet.composeDesign`, a Design `Text` node that sets only `textSize` no longer also gets the default `body`
+  role, and each kind builds inside the workspace controls, so `Facet.controls(runtime)` there reads the selected
+  theme.
+
+# 0.15.1
+
+- Facet bundles Compose `v0.5.1`. `Design.assets.library` now removes a property whose asset is not delivered yet,
+  so a 3D part keeps its placeholder instead of drawing an empty mesh.
+
+# 0.15.0
+
+- Facet bundles Compose `v0.5.0`. Its `Design.assets` lets a design name content by `asset:<semantic-id>`, list
+  what a design needs for a generator, and resolve the IDs from a delivery manifest when the design renders. The
+  Compose Design plugin opens a game kit marked with the `ComposeDesignKit` attribute before a package kit.
+
+# 0.14.1
+
+- `Facet.composeDesign` opens a game's own Design kinds and tokens. Pass `extension` and `tokens` to build the
+  library with them, `resolveToken` to resolve linked tokens on the canvas, and `tokenPaths` to list them in the
+  inspector. `registry` and `samples` are optional: a workspace without a registry opens any named Design.
+
+# 0.14.0
+
+- Generated Design modules stay unchanged under a formatter that sorts requires. The bundled Compose `v0.4.0`
+  writes adjacent `require` declarations in the module header sorted by name, and adjacent `game:GetService`
+  declarations the same way. A sequence step that sets a state value has one field on each line.
+- Regenerate each generated Design module once when `lute run tools/facet design check <module>` reports that
+  the emitted source differs. Then remove the generated modules from the formatter's exclusions. A module whose
+  header declarations are already in name order does not change.
+- Show new content in a live `Facet.app` screen styled, wrapped and measured on its first frame.
+- Keep a zone still while a Composition region enters, and show an arriving region at the settled place of its zone.
+- The package bundles Compose `v0.4.0` and uses Verify `v0.15.0` for tests.
+
 # 0.13.4
 
 - Keep a wrapping stack at a stable size under a UIScale, including when only one child is visible.

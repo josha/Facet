@@ -1,7 +1,7 @@
 --!strict
 local Shared = require("./types")
 local Commands = require("./command_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local gestureOf = require("./gesture_service")
 type Record = { node: GuiObject, active: (ComposeTypes.Use) -> boolean }
 local registries: { [Shared.Context]: Shared.Value<{ Record }> } = setmetatable({}, { __mode = "k" })
@@ -85,7 +85,7 @@ return function(ctx: Shared.Context, UI: Commands.Controls)
 		local record: Record = {
 			node = root,
 			active = function(use: Shared.Use): boolean
-				return not ComposeTypes.owner.isDisposed(owner)
+				return not C.owner.isDisposed(owner)
 					and use(current) ~= nil
 					and not use(typing)
 					and ctx.read(spec.enabled, use) ~= false
@@ -139,9 +139,9 @@ return function(ctx: Shared.Context, UI: Commands.Controls)
 		C.watch(function(use: Shared.Use)
 			local targets = ctx.read(spec.targets, use)
 			if targetsOwner then
-				ComposeTypes.owner.dispose(targetsOwner)
+				C.owner.dispose(targetsOwner)
 			end
-			local child = ComposeTypes.owner.createChild(owner)
+			local child = C.owner.createChild(owner)
 			targetsOwner = child
 			C.withOwner(child, function()
 				local keys: { [K]: boolean } = {}
@@ -185,7 +185,7 @@ return function(ctx: Shared.Context, UI: Commands.Controls)
 		end)
 		C.cleanup(function()
 			if targetsOwner then
-				ComposeTypes.owner.dispose(targetsOwner)
+				C.owner.dispose(targetsOwner)
 			end
 		end)
 		local supportedKeys: { [string]: boolean } = {}
@@ -217,7 +217,7 @@ return function(ctx: Shared.Context, UI: Commands.Controls)
 			current = current,
 			actions = actions,
 			focus = function(key: K): boolean
-				if ComposeTypes.owner.isDisposed(owner) or gui == nil or ctx.read(spec.enabled) == false then
+				if C.owner.isDisposed(owner) or gui == nil or ctx.read(spec.enabled) == false then
 					return false
 				end
 				for _, target in ctx.read(spec.targets) do
@@ -232,7 +232,7 @@ return function(ctx: Shared.Context, UI: Commands.Controls)
 				return false
 			end,
 			clear = function()
-				if not ComposeTypes.owner.isDisposed(owner) and gui and current:peek() ~= nil then
+				if not C.owner.isDisposed(owner) and gui and current:peek() ~= nil then
 					ctx.selection.set(nil)
 				end
 			end,

@@ -1,5 +1,5 @@
 --!strict
-local Compose = require("../vendor/compose/core")
+local Compose = require("../vendor/compose/src/core")
 
 export type Input<T> = Compose.Input<T>
 export type StaticValue = typeof(Compose.static(nil))

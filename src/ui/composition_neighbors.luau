@@ -1,6 +1,6 @@
 --!strict
 local Types = require("./types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Placement = require("./overlay_placement")
 
 export type Neighbor = {

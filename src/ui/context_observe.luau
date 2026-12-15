@@ -1,6 +1,6 @@
 --!strict
 local dataModel = require("./ambient")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Shared = require("./types")
 local preferredInput = require("./preferred_input")
 local hostSelection = require("./host_selection")

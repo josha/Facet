@@ -3,7 +3,7 @@ local ControlTypes = require("./control_types")
 local Types = require("./types")
 local Nav = require("./navigation_types")
 local Overlay = require("./overlay_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Theme = require("./theme_types")
 local parts = require("./overlay_parts")
 local reservations = require("./reservations")
@@ -318,7 +318,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			local function finish()
 				leaving:set(false)
 				report()
-				if not ComposeTypes.owner.isDisposed(noticeOwner) then
+				if not Compose.owner.isDisposed(noticeOwner) then
 					present:set(true)
 				end
 			end
@@ -463,17 +463,17 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			local layerOwner: ComposeTypes.Owner? = nil
 			local current: Instance? = nil
 			local function locate()
-				if ComposeTypes.owner.isDisposed(owner) then
+				if Compose.owner.isDisposed(owner) then
 					return
 				end
 				if layerOwner then
-					ComposeTypes.owner.dispose(layerOwner)
+					Compose.owner.dispose(layerOwner)
 				end
 				if current then
 					reservations.clear(current, token)
 					current = nil
 				end
-				local child = ComposeTypes.owner.createChild(owner)
+				local child = Compose.owner.createChild(owner)
 				layerOwner = child
 				Compose.withOwner(child, function()
 					local layer = root:FindFirstAncestorWhichIsA("LayerCollector")

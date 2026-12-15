@@ -51,7 +51,7 @@ you remove uses. This command refuses to raise a limit.
   1. The Roblox engine API reference in
      [creator-docs](https://github.com/Roblox/creator-docs/tree/main/content/en-us/reference/engine).
      Use the native API first and extend it when it falls short.
-  2. Compose (`src/vendor/compose` and the pinned Compose skill reference
+  2. Compose (`src/vendor/compose/src` and the pinned Compose skill reference
      `skills/compose/references/api.md`). Use what it already provides.
      When Compose is the right home for a missing general mechanism, add it
      upstream in [Compose](https://github.com/voidmeld/compose) with a pull
@@ -75,11 +75,13 @@ you remove uses. This command refuses to raise a limit.
   legally required notices.
 - Current examples, types, snippets and scaffolding must use the current API.
   There are no deprecated aliases and no compatibility runtime.
-- `src/vendor/compose` is a generated, read-only copy of the Compose package
-  that `lute pkg install --vendor` installs from `pkg.lock.luau`. Roblox
-  require-by-string resolves only relative paths, `@self` and `@game`, so the
-  shipped library keeps this relative copy. Do not edit it. Change Compose
-  upstream and move the pin instead.
+- Facet requires Compose from `vendor/compose/src` under its own module. Roblox
+  require-by-string resolves only relative paths, `@self` and `@game`, so a
+  game mounts its Compose's `src` there. Git does not track `src/vendor/compose`:
+  `lute run tools/facet sync compose` writes the package's `src` and
+  `design-editor` there from `pkg.lock.luau` for tests, the lab and model builds.
+  The model includes only `src`. Do not edit it. Change Compose upstream and move the pin
+  instead.
   `lute run tools/facet sync compose --check` compares the copy byte for byte
   with the installed package.
 - `Facet.VERSION` is set only in `src/init.luau`. Package publication is a
@@ -175,7 +177,7 @@ Verify is a development dependency pinned in `pkg.luau` and `pkg.lock.luau`.
 aliases it as `@verify`. It is not part of the Facet model. Change shared testing
 mechanisms in `voidmeld/verify`, then move the revision in `pkg.luau` and the
 alias. The consumer guide is
-[Verify's skill](https://github.com/voidmeld/verify/blob/v0.11.0/.agents/skills/verify/SKILL.md).
+[Verify's skill](https://github.com/voidmeld/verify/blob/v0.18.0/.agents/skills/verify/SKILL.md).
 [Verify integration](tools/verify-adoption.md) lists what Verify owns and what
 Facet keeps. [Verify UI fixtures](tools/verify-ui-adoption.md) describes the
 engine fixture boundary.

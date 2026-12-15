@@ -6,7 +6,7 @@ type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type ThemeCell = typeof(require("@repo/tools/typecheck/aliases").ThemeCell)
 type StringCell = typeof(require("@repo/tools/typecheck/aliases").StringCell)
-type ViewportCell = typeof(require("@repo/src/vendor/compose/core").formula(function()
+type ViewportCell = typeof(require("@repo/src/vendor/compose/src/core").formula(function()
 	return { width = 0, height = 0 }
 end))
 type MountEnvironment = {
@@ -16,7 +16,7 @@ type MountEnvironment = {
 	palette: StringCell,
 	types: { [string]: unknown },
 }
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = <T>(ReadOnlyValue<T>) -> T
 type Rect = { x: number, y: number, w: number, h: number, r: number, b: number }
 type LiveCase = { id: string, setup: ((unknown) -> unknown)?, contracts: { unknown }?, keepGallery: boolean? }

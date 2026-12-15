@@ -3,7 +3,7 @@ local InputProps = require("./input_props")
 local ControlTypes = require("./control_types")
 local Types = require("./types")
 local Content = require("./content_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local values = require("./content_values")
 local ContentProps = require("./content_props")
 

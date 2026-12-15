@@ -1,5 +1,5 @@
 --!strict
-local Compose = require("../vendor/compose/core")
+local Compose = require("../vendor/compose/src/core")
 local Shared = require("./types")
 local Controls = require("./control_types")
 local Props = require("./hud_props")
@@ -24,7 +24,7 @@ return function(ctx: Shared.Context, UI: Controls.Controls)
 		local painted = ctx.observe.Text(label)
 		local reduce = reducedMotion(ctx)
 		local function finish()
-			if Compose.owner.isDisposed(owner) or revealed:peek() then
+			if C.owner.isDisposed(owner) or revealed:peek() then
 				return
 			end
 			label.MaxVisibleGraphemes = -1

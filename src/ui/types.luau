@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Engine = require("./engine_types")
 local Theme = require("./theme_types")
 local tag = require("./tag")

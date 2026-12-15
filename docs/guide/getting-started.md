@@ -134,8 +134,9 @@ Inside this repository, put a spec under `tests/` and run it with
 
 ## Using Facet in a game that already uses Compose
 
-`Facet.Compose` is a pinned copy of Compose. If your game requires its own
-Compose, the game and Facet must use the same Compose instance. Two instances
+`Facet.Compose` is a pinned copy of Compose. It is only the default for a game
+that does not bring its own Compose. If your game requires its own Compose, the
+game and Facet must use the same Compose instance. Two instances
 make two reactive graphs, two schedulers and two owner trees. A control then
 does not reliably update when your cell changes, and its cleanup does not
 belong to your owner.
@@ -158,6 +159,10 @@ end)
 ```
 
 - Give the core module and the Roblox module from the same Compose copy.
+- If the game renders Design documents, give the third argument
+  `{ design = ComposeDesign, editor = function() return ComposeDesignEditor end }`.
+  Facet loads the editor only for Design authoring.
+- A Compose release does not need a Facet release. Pin Compose yourself.
 - `app` of the bound table makes its runtime with that Roblox module. If you
   make the runtime yourself, use that Roblox module and give the runtime to
   `Facet.app({ runtime = runtime })`.

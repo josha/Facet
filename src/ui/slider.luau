@@ -5,7 +5,7 @@ local valueModel = require("./input_value")
 local InputTypes = require("./input_types")
 local Shared = require("./types")
 local ControlTypes = require("./control_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 type Spec = InputTypes.SliderImplementationProps
 type Range = InputTypes.SliderRange

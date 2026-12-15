@@ -5,7 +5,7 @@ local preparePaint = require("./collection_paint")
 local reorder = require("./collection_reorder")
 local policy = require("./collection_policy")
 local travelEngine = require("./travel_engine")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local EngineTypes = require("./engine_types")
 local CollectionTypes = require("./collection_types")
@@ -225,13 +225,7 @@ return function<V, K>(
 		if node.Parent and parked == nil then
 			r.previousParent = node.Parent
 		end
-		if
-			parking
-			and parked
-			and restoring ~= r
-			and not ComposeTypes.owner.isDisposed(poolOwner)
-			and node.Parent == nil
-		then
+		if parking and parked and restoring ~= r and not Compose.owner.isDisposed(poolOwner) and node.Parent == nil then
 			local outer = restoring
 			restoring = r
 			local ok = pcall(function()
@@ -350,7 +344,7 @@ return function<V, K>(
 			and pendingReplacement
 			and paint ~= nil
 			and paint.painted
-			and not ComposeTypes.owner.isDisposed(poolOwner)
+			and not Compose.owner.isDisposed(poolOwner)
 			and #nextRows > 0
 		then
 			local parking: Parking = { parent = node.Parent or r.previousParent or view.rowParent, destroyed = nil }

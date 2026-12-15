@@ -2,7 +2,7 @@
 
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 type RobloxTypes = typeof(require("@repo/tools/typecheck/aliases").RobloxTypes)
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Bounded = { width: unknown?, label: unknown?, Size: unknown?, AutomaticSize: unknown? }
 
 return function<P>(

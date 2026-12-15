@@ -1,7 +1,7 @@
 --!strict
 type Context = typeof(require("@repo/examples/types").Context)
 type Point = typeof(require("@repo/tools/typecheck/aliases").PathPoint)
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
 type Paint = Color3 | ReadOnlyValue<Color3> | (Use) -> Color3
 local drawings: { [string]: { { number } } } = {

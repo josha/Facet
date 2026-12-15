@@ -8,7 +8,7 @@ type DraggableSpec = typeof(require("@repo/tools/typecheck/aliases").DraggableSp
 type Placement = typeof(require("@repo/tools/typecheck/aliases").SpatialPlacement)
 type DropInfo = typeof(require("@repo/tools/typecheck/aliases").DropInfo)
 type Phase = typeof(require("@repo/tools/typecheck/aliases").TransitionContext)
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = <T>(ReadOnlyValue<T>) -> T
 type Live = {
 	mount: (

@@ -2,7 +2,7 @@
 local Types = require("./types")
 local Nav = require("./navigation_types")
 local activation = require("./activation")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local ControlTypes = require("./control_types")
 local InputProps = require("./input_props")
 local NavigationProps = require("./navigation_props")
@@ -203,7 +203,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local guard: ComposeTypes.Owner? = nil
 		local function release()
 			if guard then
-				ComposeTypes.owner.dispose(guard)
+				Compose.owner.dispose(guard)
 				guard = nil
 			end
 		end
@@ -215,7 +215,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			if guard then
 				return
 			end
-			local scope = ComposeTypes.owner.createChild(menuOwner)
+			local scope = Compose.owner.createChild(menuOwner)
 			guard = scope
 			Compose.withOwner(scope, function()
 				local available = surfaces.available(root)

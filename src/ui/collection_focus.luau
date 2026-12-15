@@ -2,7 +2,7 @@
 local activation = require("./activation")
 local reorder = require("./collection_reorder")
 local policy = require("./collection_policy")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local State = require("./collection_state")
 return function<V, K>(

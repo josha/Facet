@@ -1,0 +1,20 @@
+{
+  "name": "Facet-Own-Compose",
+  "globIgnorePaths": ["../../../src/vendor/**", "**/*.verify.luau"],
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Packages": {
+        "$className": "Folder",
+        "Facet": {
+          "$path": "../../../src",
+          "vendor": { "$className": "Folder", "compose": { "$className": "Folder", "src": { "$path": "../../../.lpm/compose@v0.8.2/src" } } }
+        }
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": { "OwnCompose": { "$path": "src/main.client.luau" } }
+    },
+    "Workspace": { "$properties": { "UseNewLuauTypeSolver": "Enabled", "PlayerScriptsUseInputActionSystem": "Enabled" } }
+  }
+}

@@ -1,20 +1,38 @@
 --!strict
 
-local Design = require("../vendor/compose/design")
-local Editor = require("../vendor/compose/design-editor")
+local Design = require("../vendor/compose/src/design")
 local Types = require("./types")
-local Compose = require("../vendor/compose/core")
+local Compose = require("../vendor/compose/src/core")
+
+export type Modules = {
+	core: typeof(Compose),
+	design: typeof(Design),
+	editor: Types.EditorModule,
+}
 local ControlTypes = require("../ui/control_types")
 local ThemeTypes = require("../ui/theme_types")
 
-export type Workspace = Editor.Workspace & { UI: ControlTypes.Controls }
+export type Workspace = {
+	UI: ControlTypes.Controls,
+	runtime: Compose.Runtime,
+	environment: Types.StudioEnvironment,
+	library: Design.Library,
+	root: string,
+	devices: { Types.StudioStage }?,
+	previews: { Types.StudioPreview }?,
+	resolveToken: ((name: string) -> Design.Resolved)?,
+	tokens: { string }?,
+	dispose: (() -> ())?,
+}
 export type WorkspaceTheme = { name: string, theme: ThemeTypes.ReadOnlyThemePackage, palette: string }
 
 return function(
 	open: ({ WorkspaceTheme }) -> Workspace,
 	options: Types.StudioOptions?,
-	defaultTheme: ThemeTypes.ReadOnlyThemePackage
+	defaultTheme: ThemeTypes.ReadOnlyThemePackage,
+	modules: Modules
 ): Types.StudioEditorKit
+	local Core, DesignModule, EditorModule = modules.core, modules.design, modules.editor
 	local base = if options and options.theme then options.theme else defaultTheme
 	local palettes: { [string]: boolean } = {}
 	for _, palette in base.style.themes do
@@ -50,8 +68,9 @@ return function(
 	end
 	local samples: { [string]: Types.StudioSample } = {}
 	local choices: { string } = {}
-	for _, sample in if options then options.samples else {} do
-		assert(options and options.registry[sample.design], "Unknown sample Design: " .. sample.design)
+	local registry: { [string]: Types.RegisteredDesign } = if options and options.registry then options.registry else {}
+	for _, sample in if options and options.samples then options.samples else {} do
+		assert(registry[sample.design], "Unknown sample Design: " .. sample.design)
 		assert(sample.name ~= "", "Sample requires a name")
 		local choice = sample.design .. "/" .. sample.name
 		assert(not samples[choice], "Duplicate Design sample: " .. choice)
@@ -79,14 +98,17 @@ return function(
 				stages[stage.id] = true
 			end
 		end
-		for name in options.registry do
+		for name in registry do
 			local found = false
 			for _, sample in samples do
 				found = found or sample.design == name
 			end
 			assert(found, "Design requires a sample: " .. name)
 		end
-		assert(#choices > 0, "Design workspace requires a registry and samples")
+		assert(
+			#choices > 0 or (options.extension ~= nil or options.tokens ~= nil),
+			"Design workspace requires a registry and samples, an extension or tokens"
+		)
 	end
 	return {
 		name = "Facet",
@@ -100,7 +122,7 @@ return function(
 						break
 					end
 				end
-				assert(initialChoice, "Unknown workspace Design: " .. name)
+				assert(initialChoice or next(registry) == nil, "Unknown workspace Design: " .. name)
 			end
 			local workspace = open(workspaceThemes)
 			local disposeEditor: (() -> ())? = nil
@@ -125,12 +147,12 @@ return function(
 			local ok, result = pcall(function(): Types.StudioEditor
 				local function document(choice: string): Design.Document
 					local sample = samples[choice]
-					local value = Design.document.new(sample.design, workspace.library, sample.design)
-					value.contract = assert(options).registry[sample.design].contract
+					local value = DesignModule.document.new(sample.design, workspace.library, sample.design)
+					value.contract = registry[sample.design].contract
 					for _, input in value.contract.inputs do
 						value.root.props[input.id] = { input = input.id }
 					end
-					return Design.document.validate(value, workspace.library)
+					return DesignModule.document.validate(value, workspace.library)
 				end
 				local function validate(choice: string)
 					local sample = samples[choice]
@@ -138,22 +160,22 @@ return function(
 					for field, literal in sample.props do
 						value.root.props[field] = { literal = literal }
 					end
-					Design.document.validate(value, workspace.library)
+					DesignModule.document.validate(value, workspace.library)
 				end
 				local initial = if initialChoice
 					then document(initialChoice)
-					else Design.document.new(name, workspace.library, workspace.root)
+					else DesignModule.document.new(name, workspace.library, workspace.root)
 				for _, choice in choices do
 					validate(choice)
 				end
 				if link then
 					local source = link.read()
 					if string.match(source, "^%s*$") then
-						link.write(source, Design.emit(initial, workspace.library))
+						link.write(source, DesignModule.emit(initial, workspace.library))
 					end
 				end
 				local previews = table.clone(workspace.previews or {})
-				local selected = Compose.cell(initialChoice or "")
+				local selected = Core.cell(initialChoice or "")
 				if initialChoice then
 					table.insert(previews, {
 						name = "Sample",
@@ -164,8 +186,8 @@ return function(
 						end,
 					})
 				end
-				return Editor.create(workspace.library, initial, parent, {
-					frame = function(device: Editor.Device): Editor.FrameContext
+				return EditorModule.create(workspace.library, initial, parent, {
+					frame = function(device: Types.StudioStage): Types.StudioFrameContext
 						return {
 							renderPreview = if initialChoice
 								then function(
@@ -183,7 +205,7 @@ return function(
 									if sample.bindings then
 										for field, binding in sample.bindings(workspace.UI, device) do
 											assert(
-												Design.document.input(preview, field),
+												DesignModule.document.input(preview, field),
 												"Unknown sample binding: " .. field
 											)
 											bindings[field] = binding
@@ -196,8 +218,10 @@ return function(
 					end,
 					runtime = workspace.runtime,
 					environment = workspace.environment,
-					devices = workspace.devices or Editor.devices.all,
+					devices = workspace.devices or EditorModule.devices.all,
 					previews = previews,
+					resolveToken = workspace.resolveToken,
+					tokens = workspace.tokens,
 					capture = if options then options.capture else nil,
 					link = link,
 					onClose = release,

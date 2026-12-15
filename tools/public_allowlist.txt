@@ -11,6 +11,8 @@ CHANGELOG.md
 CONTRIBUTING.md
 SECURITY.md
 AGENTS.md
+CLAUDE.md
+# ^ Imports AGENTS.md for the agent harness that reads only CLAUDE.md.
 .gitignore
 .gitattributes
 # ^ marks src/vendor/compose/** and skills/compose/** as generated, so a diff

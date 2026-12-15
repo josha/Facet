@@ -7,7 +7,7 @@ local Radial = require("./radial_types")
 local Navigation = require("./navigation_types")
 local ControlTypes = require("./control_types")
 local RadialProps = require("./radial_props")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local pointerService = require("./pointer_service")
 
 local HOLD = 0.4

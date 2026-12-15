@@ -177,6 +177,11 @@ local ALLOW: { [string]: { [string]: string } } = {
 		direction = "the Timer page shows the readout at its own width; the Text page shows direction",
 		textAlign = "the Timer page shows the readout at its own width; the Text page shows textAlign",
 	},
+	Typewriter = {
+		grow = "Typewriter passes this option to Text; the Text page shows it",
+		maxWidth = "Typewriter passes this option to Text; the Text page shows it",
+		minWidth = "Typewriter passes this option to Text; the Text page shows it",
+	},
 	Flash = {
 		color = "the reward sequence page drives Flash through UI.sequence",
 		mode = "the reward sequence page drives Flash through UI.sequence",

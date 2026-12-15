@@ -5,8 +5,8 @@ type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumn)
 type RowAction = typeof(require("@repo/tools/typecheck/aliases").RowAction)
 type RowActionsOptions = typeof(require("@repo/tools/typecheck/aliases").RowActionsOptions)
 
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
-type Value<T> = typeof(require("@repo/src/vendor/compose/core").cell<<T>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
+type Value<T> = typeof(require("@repo/src/vendor/compose/src/core").cell<<T>>(nil :: never))
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
 type Sort = { column: string, direction: "ascending" | "descending" }
 type Track = { id: string, name: string, artist: string, length: number, rating: number }

@@ -41,6 +41,12 @@ one-line Text in a vertical stack takes the stack's horizontal alignment
 unless `textAlign` is set. Set
 `AutomaticSize = Enum.AutomaticSize.XY` to hug in any parent.
 
+`grow`, a weight or a readable weight, adds a native `UIFlexItem` named `Grow`, like a
+`UI.fill(weight)` child. It flexes only an axis that is not automatic, such as
+the width of a wrapped Text in a row. `minWidth` and `maxWidth` take bound
+finite numbers of pixels, zero or more. They set a native `UISizeConstraint`
+named `SizeLimits`; a wrapped Text wraps within `maxWidth`.
+
 Bound text, given as a readable or a function, sets `AutoLocalize` to false
 unless you set `AutoLocalize`. Bound text is usually data, such as a name or a
 count. The engine localizes each change again, and that costs about 15 µs for

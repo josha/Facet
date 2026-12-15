@@ -1,5 +1,5 @@
 --!strict
-local Compose = require("../vendor/compose/core")
+local Compose = require("../vendor/compose/src/core")
 local Types = require("./types")
 
 export type TextNode = TextLabel | TextButton | TextBox

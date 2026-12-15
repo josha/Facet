@@ -8,7 +8,7 @@ return function(verifyHarness: Verify.Harness)
 	local describe, it, expect = test.describe, test.it, test.expect
 	type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 	local FixtureCollectionProps = require("../src/ui/collection_props")
-	local FixtureComposeTypes = require("../src/vendor/compose/core")
+	local FixtureComposeTypes = require("../src/vendor/compose/src/core")
 	local Facet = require("../src")
 	local textDirection = require("../src/ui/text_direction")
 	local engines = require("./lib/native_engine")
@@ -465,6 +465,140 @@ return function(verifyHarness: Verify.Harness)
 				expect(string.find(tostring(flowProblem), "set the direction with direction", 1, true) ~= nil):toBe(
 					true
 				)
+			end,
+		})
+	end)
+
+	describe("button size and toggle rows", function()
+		local Compose = Facet.Compose
+		it("draws a Button with an absent or empty textSize at the theme's control size", {
+			id = "native_text_roles::button size and toggle rows::draws a Button with an absent or empty textSize at the theme's control size",
+			run = function()
+				local none: number? = nil
+				local twenty: number? = 20
+				local empty = Compose.cell(none)
+				local emptied = Compose.cell(twenty)
+				local iconEmpty = Compose.cell(none)
+				local iconEmptied = Compose.cell(twenty)
+				local w = world(function(UI: Facet.Controls): { Facet.Child }
+					return {
+						UI.Button "Absent" { label = "Go" },
+						UI.Button "Role" { label = "Go", textSize = "control" },
+						UI.Button "Empty" { label = "Go", textSize = empty },
+						UI.Button "Emptied" { label = "Go", textSize = emptied },
+						UI.Button "Pixels" { label = "Go", textSize = 20 },
+						UI.Button "IconRole" { label = "Go", icon = "close", textSize = "control" },
+						UI.Button "IconEmpty" { label = "Go", icon = "close", textSize = iconEmpty },
+						UI.Button "IconEmptied" { label = "Go", icon = "close", textSize = iconEmptied },
+					}
+				end)
+				local function sizes(): { [string]: unknown }
+					local found: { [string]: unknown } = {}
+					for _, name in { "Absent", "Role", "Empty", "Emptied", "Pixels" } do
+						found[name] = w.styled(w.find(name), "TextSize")
+					end
+					for _, name in { "IconRole", "IconEmpty", "IconEmptied" } do
+						local title = assert(w.find(name):FindFirstChild("Title", true), name)
+						found[name] = w.styled(title, "TextSize")
+					end
+					return found
+				end
+				local control = w.styled(w.find("Role"), "TextSize")
+				expect(control):toBe(w.styled(assert(w.find("IconRole"):FindFirstChild("Title", true)), "TextSize"))
+				expect(sizes()):toEqual({
+					Absent = control,
+					Role = control,
+					Empty = control,
+					Emptied = 20,
+					Pixels = 20,
+					IconRole = control,
+					IconEmpty = control,
+					IconEmptied = 20,
+				})
+				emptied:set(nil)
+				empty:set(24)
+				iconEmptied:set(nil)
+				iconEmpty:set(24)
+				expect(sizes()):toEqual({
+					Absent = control,
+					Role = control,
+					Empty = 24,
+					Emptied = control,
+					Pixels = 20,
+					IconRole = control,
+					IconEmpty = 24,
+					IconEmptied = control,
+				})
+				w.stop()
+			end,
+		})
+
+		it("refuses a Button textSize that is neither a size nor a type role and names the prop", {
+			id = "native_text_roles::button size and toggle rows::refuses a Button textSize that is neither a size nor a type role and names the prop",
+			run = function()
+				local ok, problem = pcall(world, function(UI: Facet.Controls): { Facet.Child }
+					return { UI.Button "Zero" { label = "Go", textSize = Compose.cell(0) } }
+				end)
+				expect(ok):toBe(false)
+				expect(string.find(tostring(problem), "Facet.Button: textSize", 1, true) ~= nil):toBe(true)
+				local live = Compose.cell(20)
+				local w = world(function(UI: Facet.Controls): { Facet.Child }
+					return { UI.Button "Live" { label = "Go", icon = "close", textSize = live } }
+				end)
+				local setOk, setProblem = pcall(function()
+					live:set(-4)
+				end)
+				expect(setOk):toBe(false)
+				expect(string.find(tostring(setProblem), "Facet.Button: textSize", 1, true) ~= nil):toBe(true)
+				w.stop()
+			end,
+		})
+
+		it("draws an on toggle row's title and description in the same colours as an off row's", {
+			id = "native_text_roles::button size and toggle rows::draws an on toggle row's title and description in the same colours as an off row's",
+			run = function()
+				local w = world(function(UI: Facet.Controls): { Facet.Child }
+					return {
+						UI.Toggle "On" {
+							value = Compose.cell(true),
+							row = { title = "Easy aim", description = "Helps the shot" },
+						},
+						UI.Toggle "Off" {
+							value = Compose.cell(false),
+							row = { title = "Easy aim", description = "Helps the shot" },
+						},
+					}
+				end)
+				local on, off = w.find("On"), w.find("Off")
+				local function part(root: Instance, name: string): Instance
+					return assert(root:FindFirstChild(name, true), name)
+				end
+				expect(on:HasTag("facet-selected")):toBe(true)
+				for _, name in { "Title", "Description" } do
+					expect(w.styled(part(on, name), "TextColor3")):toBe(w.styled(part(off, name), "TextColor3"))
+				end
+				expect(w.styled(part(off, "Description"), "TextColor3") == w.styled(part(off, "Title"), "TextColor3")):toBe(
+					false
+				)
+				w.stop()
+			end,
+		})
+
+		it("keeps the selected background and text on a selected button Toggle", {
+			id = "native_text_roles::button size and toggle rows::keeps the selected background and text on a selected button Toggle",
+			run = function()
+				local w = world(function(UI: Facet.Controls): { Facet.Child }
+					return {
+						UI.Toggle "Picked" { value = Compose.cell(true), presentation = "button", label = "Pick" },
+						UI.Toggle "Unpicked" { value = Compose.cell(false), presentation = "button", label = "Pick" },
+					}
+				end)
+				local picked, unpicked = w.find("Picked"), w.find("Unpicked")
+				expect(picked:HasTag("facet-selected")):toBe(true)
+				expect(picked:HasTag("facet-toggle-row")):toBe(false)
+				expect(w.styled(picked, "BackgroundColor3") == w.styled(unpicked, "BackgroundColor3")):toBe(false)
+				expect(w.styled(picked, "TextColor3")):toBe(w.styled(unpicked, "TextColor3"))
+				w.stop()
 			end,
 		})
 	end)

@@ -9,7 +9,7 @@ return function(verifyHarness: Verify.Harness)
 	type FolderConstructor = typeof(require("@repo/tools/typecheck/aliases").FolderConstructor)
 	local FixtureCollectionTypes = require("../src/ui/collection_types")
 
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 	local overlay = require("./lib/overlay_world")
 	local Vector2 = require("./lib/native_engine").types.Vector2
 
@@ -167,7 +167,7 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("settle: the primitive", function()
-		local Roblox = require("../src/vendor/compose/roblox")
+		local Roblox = require("../src/vendor/compose/src/roblox")
 		local context = require("../src/ui/context")
 		local settle = require("../src/ui/settle")
 		local engineLib = require("./lib/native_engine")

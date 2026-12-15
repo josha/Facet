@@ -1,5 +1,5 @@
 --!strict
-local Compose = require("../vendor/compose/core")
+local Compose = require("../vendor/compose/src/core")
 local Engine = require("./engine_types")
 local Content = require("./content_types")
 
@@ -86,6 +86,7 @@ export type PaginationSpec = {
 	controlSize: Content.Input<Types.ControlSize?>?,
 	enabled: Types.ValueBoolean?,
 	controls: Content.Diagnostics?,
+	grow: Content.Input<number?>?,
 	[number]: Compose.Child?,
 }
 export type PaginationSpecInput = {
@@ -169,6 +170,7 @@ export type PaginationSpecInput = {
 	read controlSize: Content.Input<Types.ControlSize?>?,
 	read enabled: Types.ValueBoolean?,
 	read controls: Content.Diagnostics?,
+	read grow: Content.Input<number?>?,
 	read [number]: Compose.Child?,
 }
 export type StepIndicatorSpec = {

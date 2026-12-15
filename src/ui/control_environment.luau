@@ -1,5 +1,5 @@
 --!strict
-local Compose = require("../vendor/compose/core")
+local Compose = require("../vendor/compose/src/core")
 local Types = require("./control_types")
 
 type Environment = { [Types.Runtime]: Types.Controls }

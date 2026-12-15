@@ -2,7 +2,7 @@
 local reducedMotion = require("./motion").reduced
 local Types = require("./types")
 local Engine = require("./engine_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local ControlTypes = require("./control_types")
 local MediaProps = require("./media_props")
 

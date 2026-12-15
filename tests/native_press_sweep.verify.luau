@@ -178,7 +178,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("presses every control on every monitor twice without an error or a failure screen", {
 			id = "native_press_sweep::native press sweep: Virtual Monitors::presses every control on every monitor twice without an error or a failure screen",
 			run = function()
-				local Roblox = require("../src/vendor/compose/roblox")
+				local Roblox = require("../src/vendor/compose/src/roblox")
 				local modelModule = require("../examples/virtual_monitors/model") :: any
 				local screens = require("../examples/virtual_monitors/screens") :: any
 				local engine = engineLib.new()

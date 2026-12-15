@@ -1,6 +1,7 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
-local Roblox = require("../vendor/compose/roblox")
+local ComposeTypes = require("../vendor/compose/src/core")
+local Roblox = require("../vendor/compose/src/roblox")
+local boundRoblox = require("./bound_roblox")
 local Shared = require("./types")
 
 export type Level = Shared.MotionLevel
@@ -56,7 +57,8 @@ local function codecs(ctx: Shared.Context): Shared.MotionCodecs
 				}
 		end,
 	}
-	local native = (Roblox.codecs((source :: unknown) :: Roblox.CodecSource) :: unknown) :: Shared.MotionCodecs
+	local codecsOf = boundRoblox.get(ctx.Compose).codecs
+	local native = (codecsOf((source :: unknown) :: Roblox.CodecSource) :: unknown) :: Shared.MotionCodecs
 	ctx.motionCodecs = native
 	return native
 end

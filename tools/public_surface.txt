@@ -1,4 +1,4 @@
-VERSION 0.13.4
+VERSION 0.22.1
 COMPOSE_COMMIT : string
 Compose : table
   Compose.LayerStack : function
@@ -121,6 +121,7 @@ civilDate : table(frozen)
 composeDesign : function
 controls : function
 design : function
+designEditor : function
 format : table(frozen)
   format.compact : function
   format.duration : function
@@ -273,6 +274,7 @@ design().controls.Grid.fields.maxWidth : number
 design().controls.Group.fields.maxWidth : number
 design().controls.HStack.fields.maxWidth : number
 design().controls.HStack.fields.maxHeight : number
+design().controls.Label.fields.maxWidth : number
 design().controls.Menu.fields.maxHeight : number
 design().controls.Picker.fields.maxHeight : number
 design().controls.Popover.fields.maxWidth : number
@@ -280,9 +282,12 @@ design().controls.Popover.fields.maxHeight : number
 design().controls.Screen.fields.maxWidth : number
 design().controls.ScrollView.fields.maxWidth : number
 design().controls.ScrollView.fields.maxHeight : number
+design().controls.Text.fields.maxWidth : number
 design().controls.VStack.fields.maxWidth : number
 design().controls.VStack.fields.maxHeight : number
 design().controls.ViewThatFits.fields.maxWidth : number
+design().controls.VirtualGrid.fields.maxWidth : number
+design().controls.VirtualGrid.fields.maxHeight : number
 design().controls.ZStack.fields.maxWidth : number
 design().controls.ZStack.fields.maxHeight : number
 type ActionRole
@@ -357,6 +362,7 @@ type DateTimePickerProps
 type DesignContext
 type DesignControlSpec
 type DesignDocument
+type DesignEditorModule
 type DesignEmitOptions
 type DesignExtension
 type DesignField
@@ -368,6 +374,7 @@ type DesignKit
 type DesignLibrary
 type DesignLiteral
 type DesignModule
+type DesignModules
 type DesignMotion
 type DesignNode
 type DesignOutput

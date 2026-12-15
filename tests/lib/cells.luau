@@ -1,5 +1,5 @@
 --!strict
-local Compose = require("../../src/vendor/compose/core")
+local Compose = require("../../src/vendor/compose/src/core")
 local Nav = require("../../src/ui/navigation_types")
 local cells = {}
 function cells.optionalString(value: string?): Compose.Value<string?>

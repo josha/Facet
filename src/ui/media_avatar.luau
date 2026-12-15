@@ -1,7 +1,7 @@
 --!strict
 local Types = require("./types")
 local Media = require("./media_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local ControlTypes = require("./control_types")
 local MediaProps = require("./media_props")
 

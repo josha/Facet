@@ -9,20 +9,20 @@ copy.
 ## Compose
 
 **Origin.** [voidmeld/compose](https://github.com/voidmeld/compose), release
-`v0.3.2` (commit `3d5d99c7dfa8f9d0664687c36689c2948cb935ea`),
-`src/core`, `src/roblox`, `src/design` and `src/design-editor`.
+`v0.8.2` (commit `ae4cc45f865d8026f4e0c4ccf0177c184b2bc13a`),
+`src/core`, `src/roblox`, `src/design` and `design-editor`. The Facet model
+includes only `src`.
 
-**Distribution.** `pkg.lock.luau` pins that release as a development dependency.
-`src/vendor/compose` is a generated, read-only copy of the package that
-`lute pkg install --vendor` installs, written by `lute run tools/facet sync compose`
-and checked byte for byte by `lute run tools/facet sync compose --check`. There
-are no local patches. `skills/compose` holds the upstream agent skill and API
-reference from the same commit. The snapshot keeps the upstream notice in
-[`src/vendor/compose/LICENSE`](src/vendor/compose/LICENSE) and embeds the same text
-in [`license.luau`](src/vendor/compose/license.luau) for Roblox model builds.
-Compose provides reactive state,
-ownership, scheduling, collections and animation. Facet provides the UI domain on
-top. The checked-in snapshot supports offline builds.
+**Distribution.** `pkg.lock.luau` pins that release as a dependency, so
+`lute pkg install` installs it beside Facet. Facet requires Compose from
+`vendor/compose/src` under its own module. A game mounts its Compose there, so Facet
+and the game share one copy and one set of types. In this repository
+`lute run tools/facet sync compose` writes an untracked copy there for tests and
+Roblox model builds, which bundle the same unmodified package with its notice in
+`vendor/compose/LICENSE` and `vendor/compose/license.luau`. There are no local
+patches. `skills/compose` holds the upstream agent skill and API reference from
+the same commit. Compose provides reactive state, ownership, scheduling,
+collections and animation. Facet provides the UI domain on top.
 
 ```text
 MIT License
@@ -517,7 +517,7 @@ does not belong in the repository.
 
 The development tree includes Verify from
 [voidmeld/verify](https://github.com/voidmeld/verify), release
-`v0.11.0` (commit `9b2e3ec36fa38e79ba8e545fb416edd0df935747`), under the MIT License. `pkg.lock.luau`
+`v0.18.0` (commit `17f7dceff8737125a166e092008ad7b6997fafe1`), under the MIT License. `pkg.lock.luau`
 pins it as a development dependency and `lute pkg install --vendor` installs it
 into `.lpm/`, which is not tracked; its license travels in that package.
 Verify is not included in the Facet model.

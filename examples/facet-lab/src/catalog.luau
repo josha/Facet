@@ -394,6 +394,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			},
 		},
 		states = {
+			{ name = "grows in its row", props = properties { grow = 1 } },
 			{ name = "native glyph", props = nativeGlyph },
 			{
 				name = "circle with caption",
@@ -2263,6 +2264,10 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		},
 		states = {
 			{ name = "large icon", props = properties { iconSize = 32 } },
+			{
+				name = "grows between 80 and 200 px",
+				props = properties { title = LONG, grow = 1, minWidth = 80, maxWidth = 200 },
+			},
 			{ name = "wide gap", props = properties { gap = "m" } },
 			{ name = "long text", props = properties { title = LONG } },
 			{ name = "strong", props = properties { textSize = "strong" } },
@@ -4015,6 +4020,8 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			{ name = "no focus restore", props = properties { restoreFocus = false } },
 			{ name = "content clipped", props = properties { contentOverflow = "clip" } },
 			{ name = "content visible", props = properties { contentOverflow = "visible" } },
+			{ name = "at most 260 by 160 px", props = properties { maxWidth = 260, maxHeight = 160 } },
+			{ name = "grows with weight 1", props = properties { grow = 1 } },
 			{ name = "copy rows by dragging into this collection", props = transferState },
 			{ name = "no reorder autoscroll", props = properties { reorderable = true, autoscroll = false } },
 			{ name = "focus stays on the index", props = properties { focusPolicy = "index" } },
@@ -4165,6 +4172,8 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			{ name = "rebuilt rows", props = properties { recycle = false } },
 			{ name = "content clipped", props = properties { contentOverflow = "clip" } },
 			{ name = "content visible", props = properties { contentOverflow = "visible" } },
+			{ name = "at most 260 by 160 px", props = properties { maxWidth = 260, maxHeight = 160 } },
+			{ name = "grows with weight 1", props = properties { grow = 1 } },
 			{ name = "copy rows by dragging into this collection", props = transferState },
 			{
 				name = "horizontal",
@@ -4805,6 +4814,10 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				props = properties { text = LONG, disclose = true, Size = UDim2.fromOffset(200, 24) },
 			},
 			{ name = "accent tint", props = properties { tint = Color3.fromRGB(60, 94, 246) } },
+			{
+				name = "grows between 120 and 240 px",
+				props = properties { text = LONG, wrap = true, grow = 1, minWidth = 120, maxWidth = 240 },
+			},
 			{
 				name = "centred",
 				props = properties {

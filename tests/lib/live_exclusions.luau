@@ -120,6 +120,7 @@ local EXCLUSIONS: { [string]: { string } } = {
 		"classb_keyboard/form-geometry-identical-under-reduced-motion",
 		"classb_keyboard/form-reflows-then-scrolls",
 		"classb_keyboard/mixed-script-lines-grow-monotonically",
+		"compose_design/compose-design-kit-opens-host-kinds-and-tokens",
 		"compose_design/compose-design-kit-opens-the-facet-editor",
 		"focus_walk/focus-walk/all-controls/inputs/leaves",
 		"focus_walk/focus-walk/all-controls/inputs/leaves/stick",

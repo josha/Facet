@@ -6,7 +6,7 @@ return function(verifyHarness: Verify.Harness)
 	type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 	type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 	local FixtureContentTypes = require("../src/ui/content_types")
-	local FixtureComposeTypes = require("../src/vendor/compose/core")
+	local FixtureComposeTypes = require("../src/vendor/compose/src/core")
 
 	local Facet = require("../src")
 	local worlds = require("./lib/content_world")

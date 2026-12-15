@@ -96,6 +96,8 @@ export type TextInputCellProps = typeof(require("@repo/tools/typecheck/aliases")
 export type ChipCellProps = typeof(require("@repo/tools/typecheck/aliases").ChipCellProps)
 export type StringSinglePickerSpec = typeof(require("@repo/tools/typecheck/aliases").StringSinglePickerSpec)
 
-export type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
-export type Value<T> = typeof(require("@repo/src/vendor/compose/core").cell<<T>>(nil :: never))
+export type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(
+	nil :: never
+))
+export type Value<T> = typeof(require("@repo/src/vendor/compose/src/core").cell<<T>>(nil :: never))
 return {}

@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local Nav = require("./navigation_types")
 local Media = require("./media_types")
@@ -23,6 +23,7 @@ export type PaginationOptions = {
 	controlSize: Input<Types.ControlSize?>?,
 	enabled: Types.ValueBoolean?,
 	controls: Diagnostics?,
+	grow: Input<number?>?,
 }
 export type StepState = "complete" | "current" | "upcoming" | "error"
 export type Step = {

@@ -1,5 +1,5 @@
 --!strict
-local Compose = require("../vendor/compose/core")
+local Compose = require("../vendor/compose/src/core")
 local Engine = require("./engine_types")
 local Media = require("./media_types")
 
@@ -102,6 +102,9 @@ export type TextProps = {
 	lines: number?,
 	disclose: boolean?,
 	reveal: "auto"?,
+	grow: Types.Input<number?>?,
+	minWidth: Types.ValueNumber?,
+	maxWidth: Types.ValueNumber?,
 	[number]: Compose.Child?,
 }
 export type TextPropsInput = {
@@ -201,6 +204,9 @@ export type TextPropsInput = {
 	read lines: number?,
 	read disclose: boolean?,
 	read reveal: "auto"?,
+	read grow: Types.Input<number?>?,
+	read minWidth: Types.ValueNumber?,
+	read maxWidth: Types.ValueNumber?,
 	read [number]: Compose.Child?,
 }
 export type LabelProps = {
@@ -278,6 +284,9 @@ export type LabelProps = {
 	gap: Types.Input<Types.Space>?,
 	iconPosition: ("leading" | "trailing")?,
 	iconRole: Media.LabelIconRole?,
+	grow: Types.Input<number?>?,
+	minWidth: Types.ValueNumber?,
+	maxWidth: Types.ValueNumber?,
 	[number]: Compose.Child?,
 }
 export type LabelPropsInput = {
@@ -355,6 +364,9 @@ export type LabelPropsInput = {
 	read gap: Types.Input<Types.Space>?,
 	read iconPosition: ("leading" | "trailing")?,
 	read iconRole: Media.LabelIconRole?,
+	read grow: Types.Input<number?>?,
+	read minWidth: Types.ValueNumber?,
+	read maxWidth: Types.ValueNumber?,
 	read [number]: Compose.Child?,
 }
 export type ImageProps = {

@@ -1,6 +1,6 @@
 --!strict
 local policy = require("./collection_policy")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local State = require("./collection_state")
 return function<V, K>(
@@ -176,7 +176,7 @@ return function<V, K>(
 	local owner = assert(Compose.currentOwner(), "collection navigation requires a Compose owner")
 	local function armPaging()
 		view.armPaging = nil
-		Compose.withOwner(ComposeTypes.owner.createChild(owner), function()
+		Compose.withOwner(Compose.owner.createChild(owner), function()
 			ctx.action(
 				root,
 				"CollectionPageDown",

@@ -1,8 +1,8 @@
 --!strict
 type NumberCell = typeof(require("@repo/tools/typecheck/aliases").NumberCell)
 type NavigationPathCell = typeof(require("@repo/tools/typecheck/aliases").NavigationPathCell)
-type RowsCell = typeof(require("@repo/src/vendor/compose/core").cell({ { id = "", name = "" } }))
-type SelectionCell = typeof(require("@repo/src/vendor/compose/core").cell({ neon = true }))
+type RowsCell = typeof(require("@repo/src/vendor/compose/src/core").cell({ { id = "", name = "" } }))
+type SelectionCell = typeof(require("@repo/src/vendor/compose/src/core").cell({ neon = true }))
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")

@@ -6,8 +6,8 @@ type Runtime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 type Compose = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 type Types = typeof(require("@repo/tools/typecheck/aliases").RobloxTypes)
 type Host = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
-type Value<T> = typeof(require("@repo/src/vendor/compose/core").cell<<T>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
+type Value<T> = typeof(require("@repo/src/vendor/compose/src/core").cell<<T>>(nil :: never))
 type Use = <T>(ReadOnlyValue<T>) -> T
 
 return function(UI: Controls, runtime: Runtime, C: Compose, types: Types, selected: Value<string>): Instance

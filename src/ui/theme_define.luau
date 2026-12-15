@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local ThemeTypes = require("./theme_types")
 local support = require("./theme_support")
 local themeFinish = require("./theme_finish")
@@ -12,7 +12,8 @@ local easings = (ComposeTypes.easing :: unknown) :: { read [string]: ((number) -
 
 export type Definitions = {
 	define: (
-		ThemeTypes.ThemeDefinition | ThemeTypes.ThemePackage
+		ThemeTypes.ThemeDefinition | ThemeTypes.ThemePackage,
+		{ read [string]: unknown }?
 	) -> (ThemeTypes.ThemePackage?, ThemeTypes.ThemeReport),
 	checkCoverage: (ThemeTypes.ThemePackage, { ThemeTypes.CoverageNeed }) -> ThemeTypes.CoverageReport,
 }
@@ -247,8 +248,10 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 		end
 	end
 	local function define(
-		inputDefinition: ThemeTypes.ThemeDefinition | ThemeTypes.ThemePackage
+		inputDefinition: ThemeTypes.ThemeDefinition | ThemeTypes.ThemePackage,
+		boundEasings: { read [string]: unknown }?
 	): (ThemeTypes.ThemePackage?, ThemeTypes.ThemeReport)
+		local easingNames: { read [string]: unknown } = boundEasings or easings
 		local definition = inputDefinition :: ThemeTypes.ThemeDefinition
 		local errors: { ThemeTypes.ThemeIssue } = {}
 		local seen: { [unknown]: boolean } = {}
@@ -583,7 +586,7 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 				number(path, value, 0, 100000, path ~= "fling.projection")
 			end)
 			each("easing", function(path: string, value: unknown)
-				if type(value) ~= "string" or easings[value] == nil then
+				if type(value) ~= "string" or easingNames[value] == nil then
 					issue(path, "must name a Compose.easing function")
 				end
 			end)
@@ -745,10 +748,12 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 			for role, value in colors do
 				if not isColor(value) then
 					valid = false
-					table.insert(
-						errors,
-						{ field = "colors." .. role, message = "Colors require RGB components between zero and one" }
-					)
+					table.insert(errors, {
+						field = "colors." .. role,
+						message = if role == "extra"
+							then "'extra' belongs beside 'colors' in the palette, not inside 'colors'"
+							else "Colors require RGB components between zero and one",
+					})
 				end
 			end
 			if valid then

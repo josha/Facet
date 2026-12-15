@@ -12,7 +12,7 @@ return function(verifyHarness: Verify.Harness)
 	local fadeKit = require("./lib/fade")
 	local Facet = require("../src")
 	local Types = require("../src/ui/types")
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 	local overlay = require("./lib/overlay_world")
 	local Vector2 = require("./lib/native_engine").types.Vector2
 	local UserInputType = require("./lib/native_engine").types.Enum.UserInputType
@@ -1119,7 +1119,7 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("ctx.fade group warm-up", function()
-		local Roblox = require("../src/vendor/compose/roblox")
+		local Roblox = require("../src/vendor/compose/src/roblox")
 		local context = require("../src/ui/context")
 		local engines = require("./lib/native_engine")
 		local function world(theme: any?)

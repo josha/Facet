@@ -1,6 +1,6 @@
 --!strict
 local dataModel = require("./ambient")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Engine = require("./engine_types")
 type Insets = { [string]: UDim }
 

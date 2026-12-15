@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local Env = require("./environment_types")
 local InputTypes = require("./input_types")
@@ -100,6 +100,9 @@ export type CollectionOptions<V, K> = {
 	onActivate: Activate<V, K>?,
 	onReachEnd: (() -> ())?,
 	contentOverflow: Types.Input<"visible" | "clip" | "grow">?,
+	maxWidth: Types.ValueNumber?,
+	maxHeight: Types.ValueNumber?,
+	grow: Types.Input<number?>?,
 }
 export type Keyed<V, K> = { key: ((item: V, index: number) -> K) | string }
 export type Identity = { key: nil? }

@@ -3,7 +3,7 @@ local ControlTypes = require("./control_types")
 local Types = require("./types")
 local Nav = require("./navigation_types")
 local Overlay = require("./overlay_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local parts = require("./overlay_parts")
 local placement = require("./overlay_placement")
 local activation = require("./activation")
@@ -215,13 +215,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local layerSize = Compose.cell(V2.zero)
 		local layerOwner: ComposeTypes.Owner? = nil
 		local function locateLayer()
-			if ComposeTypes.owner.isDisposed(owner) then
+			if Compose.owner.isDisposed(owner) then
 				return
 			end
 			if layerOwner then
-				ComposeTypes.owner.dispose(layerOwner)
+				Compose.owner.dispose(layerOwner)
 			end
-			local child = ComposeTypes.owner.createChild(owner)
+			local child = Compose.owner.createChild(owner)
 			layerOwner = child
 			Compose.withOwner(child, function()
 				local layer = surfaces.parent(root)
@@ -649,7 +649,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					if losing then
 						return
 					end
-					if disposed or ComposeTypes.owner.isDisposed(owner) then
+					if disposed or Compose.owner.isDisposed(owner) then
 						closing = nil
 						report("cancel")
 						return

@@ -1,6 +1,6 @@
 --!strict
 local Types = require("./types")
-local Core = require("../vendor/compose/core")
+local Core = require("../vendor/compose/src/core")
 local Controls = require("./control_types")
 local Props = require("./diegetic_types")
 local Geometry = require("./diegetic_geometry")

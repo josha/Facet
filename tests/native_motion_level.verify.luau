@@ -7,7 +7,7 @@ return function(verifyHarness: Verify.Harness)
 	local Facet = require("../src")
 
 	local fadeKit = require("./lib/fade")
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 	local overlay = require("./lib/overlay_world")
 
 	local function levelWorld(options: any?): (any, any)

@@ -6,7 +6,7 @@ local Shared = require("./types")
 local ThemeTypes = require("./theme_types")
 local ControlTypes = require("./control_types")
 local InputProps = require("./input_props")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 type ToggleButtonProps = InputProps.ButtonProps & {
 	value: Shared.Input<boolean>?,

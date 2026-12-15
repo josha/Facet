@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Engine = require("./engine_types")
 
 export type RGB = { r: number, g: number, b: number }

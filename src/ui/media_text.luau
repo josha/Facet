@@ -5,7 +5,7 @@ local Engine = require("./engine_types")
 local Media = require("./media_types")
 local Theme = require("./theme_types")
 local standardIcons = require("./icons")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local bindThemes = require("./themes")
 local help = require("./help")
 local textReveal = require("./text_reveal")
@@ -16,6 +16,7 @@ local textChanges = require("./text_changes")
 local textMeasure = require("./text_measure")
 local textFit = require("./text_fit")
 local textDirection = require("./text_direction")
+local sizeLimits = require("./size_limits")
 
 local LOOSE_MEASURE = 320
 local ICON_ROLES: { [string]: boolean } =
@@ -25,6 +26,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 	local Host, runtime, Compose = ctx.Host, ctx.runtime, ctx.Compose
 	local themes = bindThemes(Compose)
 	local lists = layoutKit.of(ctx)
+	local limits = sizeLimits(ctx)
 	local types, read = ctx.types, ctx.read
 	local E, D2, D = types.Enum, types.UDim2, types.UDim
 	local ZERO_SIZE, FILL_WIDTH = D2.fromOffset(0, 0), D2.fromScale(1, 0)
@@ -151,6 +153,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 		"lines",
 		"disclose",
 		"reveal",
+		"grow",
+		"minWidth",
+		"maxWidth",
 	})
 	local ALIGN: { [string]: boolean } = { start = true, center = true, ["end"] = true }
 	local DIRECTION: { [string]: Enum.TextDirection } = {
@@ -305,6 +310,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 					return scale(fit.floor or "caption", use)
 				end,
 			}
+		end
+		for _, child in limits.children(spec) do
+			defaults[#defaults + 1] = child
 		end
 		local nativeSize = spec.TextSize
 		local label = ctx.text(
@@ -586,6 +594,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 		"gap",
 		"iconPosition",
 		"iconRole",
+		"grow",
+		"minWidth",
+		"maxWidth",
 	})
 	UI.Label = ctx.construct("Label", function(spec: MediaProps.LabelProps): Frame
 		local initial = read<<string>>(spec.title)
@@ -651,7 +662,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			end
 			children = reversed
 		end
-		local root = ctx.row(children, ctx.props(spec, LABEL_KEYS, { Name = "Label" }))
+		local properties = ctx.props(spec, LABEL_KEYS, { Name = "Label" })
+		for _, child in limits.children(spec) do
+			properties[#properties + 1] = child
+		end
+		local root = ctx.row(children, properties)
 		local layout = assert(root:FindFirstChildWhichIsA("UIListLayout"))
 		layout.VerticalAlignment = E.VerticalAlignment.Center
 		local gap = spec.gap

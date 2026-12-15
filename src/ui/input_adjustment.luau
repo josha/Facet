@@ -2,7 +2,7 @@
 local InputTypes = require("./input_types")
 local Shared = require("./types")
 local selectionKeys = require("./selection_keys")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 export type Adjust = {
 	vertical: boolean?,

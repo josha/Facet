@@ -4,7 +4,7 @@ local layoutKit = require("./layout_kit")
 local Types = require("./types")
 local Radial = require("./radial_types")
 local Navigation = require("./navigation_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local MenuTypes = require("./nav_radial_menu")
 local ArrangementTypes = require("./nav_radial_layout")
 

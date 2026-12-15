@@ -1,6 +1,6 @@
 --!strict
 local Types = require("./types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local motion = require("./motion")
 local memo = require("./media_memo")
 
@@ -26,11 +26,11 @@ return function(ctx: Types.Context, node: ImageLabel | ViewportFrame, authored: 
 			end
 			parent = parent.Parent
 		end
-		if row == held or ComposeTypes.owner.isDisposed(owner) then
+		if row == held or Compose.owner.isDisposed(owner) then
 			return
 		end
 		if scope then
-			ComposeTypes.owner.dispose(scope)
+			Compose.owner.dispose(scope)
 			scope = nil
 		end
 		held = row
@@ -44,7 +44,7 @@ return function(ctx: Types.Context, node: ImageLabel | ViewportFrame, authored: 
 			node:SetAttribute("FacetMediaReady", nil)
 			return
 		end
-		local nextScope = ComposeTypes.owner.createChild(owner)
+		local nextScope = Compose.owner.createChild(owner)
 		scope = nextScope
 		Compose.withOwner(nextScope, function()
 			local size = ctx.observe.AbsoluteSize(node)
@@ -75,7 +75,7 @@ return function(ctx: Types.Context, node: ImageLabel | ViewportFrame, authored: 
 					local thread = task.defer(function()
 						pcall(function()
 							provider:PreloadAsync({ node }, function(_content: string, status: Enum.AssetFetchStatus)
-								if ComposeTypes.owner.isDisposed(asset) or node.Image ~= current then
+								if Compose.owner.isDisposed(asset) or node.Image ~= current then
 									return
 								end
 								memo.settle(ctx, current, status)

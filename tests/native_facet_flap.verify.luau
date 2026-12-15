@@ -2,7 +2,7 @@
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 	local flap = require("../examples/virtual_monitors/flap_model")
 
 	verifyHarness:suite("native facet flap", function()

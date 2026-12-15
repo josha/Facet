@@ -4,7 +4,7 @@ local ControlTypes = require("./control_types")
 local Types = require("./types")
 local Nav = require("./navigation_types")
 local Overlay = require("./overlay_types")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local parts = require("./overlay_parts")
 local toastSchedule = require("./toast_schedule")
 local motion = require("./motion")
@@ -169,8 +169,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		end
 		local owner = stack.owner
 		stack.owner = nil
-		if owner and not ComposeTypes.owner.isDisposed(owner) then
-			ComposeTypes.owner.dispose(owner)
+		if owner and not Compose.owner.isDisposed(owner) then
+			Compose.owner.dispose(owner)
 		end
 	end
 
@@ -232,9 +232,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		stack = created
 		if lane ~= "action" then
 			local lifetime = ctx.lifetime
-			local retained = not ComposeTypes.owner.isDisposed(lifetime)
+			local retained = not Compose.owner.isDisposed(lifetime)
 			local owner = if retained
-				then ComposeTypes.owner.createChild(lifetime)
+				then Compose.owner.createChild(lifetime)
 				else Compose.createRootOwner(function() end, runtime.reactor).owner
 			stack.owner = owner
 			stack.retained = retained

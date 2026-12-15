@@ -1,6 +1,6 @@
 --!strict
 local Facet = require("../../src")
-local Compose = require("../../src/vendor/compose/core")
+local Compose = require("../../src/vendor/compose/src/core")
 local Roblox = require("@verify/src/roblox")
 local Lute = require("@verify/src/lute")
 local engines = require("./native_engine")

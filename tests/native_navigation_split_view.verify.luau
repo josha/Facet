@@ -2,8 +2,8 @@
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
-	local Compose = require("../src/vendor/compose/core")
-	local Roblox = require("../src/vendor/compose/roblox")
+	local Compose = require("../src/vendor/compose/src/core")
+	local Roblox = require("../src/vendor/compose/src/roblox")
 	local controls = require("../src/ui")
 	local engines = require("./lib/native_engine")
 	type Runtime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)

@@ -41,7 +41,7 @@ subcommands:
                                 --retained selects the retained heap proof from the files its entry points require
   scenes [--themes]             check that each production (or theme-swap) scene did its work
   place [--no-build]            build examples/performance.project.json and check the place
-  paired run --out DIR [--rounds N] [--scenes a,b | --shard K/N] [--skip-bench] [--gate] [--summary FILE] LABEL=WORKTREE...
+  paired run --out DIR [--rounds N] [--scenes a,b | --shard K/N] [--skip-bench] [--own-tools] [--gate] [--summary FILE] LABEL=WORKTREE...
                                 run the paired scenes and the bench in each worktree, round by round
                                 --gate requires two arms and six full rounds; pass after three or continue all measurements through six; invalid evidence exits 2, invalid CPU calibration exits 75
   paired report DIR FIRST SECOND --rounds N [--scenes a,b] [--skip-bench] [--gate] [--summary FILE]
@@ -361,8 +361,8 @@ local function samePath(left: string, right: string): boolean
 	return a == b
 end
 
-local function benchmarkCommand(shard: string?, cases: string?): { string }
-	local argv = { Run.lute(), "run", Files.absolute("tools/facet"), "bench" }
+local function benchmarkCommand(shard: string?, cases: string?, ownTools: boolean?): { string }
+	local argv = { Run.lute(), "run", if ownTools then "tools/facet" else Files.absolute("tools/facet"), "bench" }
 	if shard ~= nil then
 		table.insert(argv, "--shard")
 		table.insert(argv, shard)
@@ -562,7 +562,8 @@ function pairedRun(invocation: Cli.Invocation, capture: typeof(Run.capture)?): n
 	local execute = capture or Run.capture
 	local environment = toolEnvironment(rokitDirectories(), false)
 	environment.FACET_PAIRED_ARM = "1"
-	local benchCommand = benchmarkCommand(shard, Cli.flag(invocation, "bench-cases"))
+	local ownTools = Cli.switch(invocation, "own-tools")
+	local benchCommand = benchmarkCommand(shard, Cli.flag(invocation, "bench-cases"), ownTools)
 	local log = Files.join(out, "log.txt")
 	local rows = Files.join(out, "scenes.jsonl")
 	if Files.isDirectory(out) and #Files.list(out) > 0 then
@@ -1719,6 +1720,13 @@ return {
 			end
 		end,
 	})
+	harness:case(prefix .. "paired: --own-tools runs each tree's own benchmark tool", {
+		id = idPrefix .. "paired: --own-tools runs each tree's own benchmark tool",
+		run = function(): ()
+			Verify.expect(benchmarkCommand(nil, nil, true)[3]):toBe("tools/facet")
+			Verify.expect(benchmarkCommand()[3]):toBe(Files.absolute("tools/facet"))
+		end,
+	})
 	harness:case(prefix .. "paired: CPU median drift rejects invalid calibration without hiding workload tails", {
 		id = idPrefix .. "paired: CPU median drift rejects invalid calibration without hiding workload tails",
 		run = function(test: Verify.Context): ()
@@ -2327,6 +2335,7 @@ local KNOWN = {
 	"confirmation",
 	"bench-cases",
 	"skip-bench",
+	"own-tools",
 	"all",
 	"layout",
 	"workspace",

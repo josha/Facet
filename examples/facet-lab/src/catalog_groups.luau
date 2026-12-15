@@ -52,6 +52,7 @@ return function(
 			},
 			shared.disabled,
 			{ name = "first/last", props = properties { showFirstLast = true } },
+			{ name = "grows with weight 1", props = properties { grow = 1 } },
 			{
 				name = "unknown total",
 				props = properties { pageCount = shared.none, hasNext = true, hasPrevious = true },
@@ -108,6 +109,7 @@ return function(
 		states = {
 			{ name = "padding s", props = properties { padding = "s" } },
 			{ name = "height 200 held to max height 120", props = properties { height = 200, maxHeight = 120 } },
+			{ name = "accessible label", props = properties { accessibleLabel = "New badge" } },
 			{
 				name = "ground behind the layers",
 				props = function(c: Context): Types.Properties

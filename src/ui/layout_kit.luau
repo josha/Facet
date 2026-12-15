@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Shared = require("./types")
 local extentMatch = require("./extent_match")
 local sizeFloor = require("./size_floor")
@@ -882,7 +882,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 			end
 		end)
 		return function(value: number, squeezed: boolean): boolean
-			if ComposeTypes.owner.isDisposed(owner) then
+			if Compose.owner.isDisposed(owner) then
 				return false
 			end
 			local floor = held
@@ -916,7 +916,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 			end
 		end
 		local function aimed(value: number): GuiObject?
-			if value <= 0 or ComposeTypes.owner.isDisposed(owner) then
+			if value <= 0 or Compose.owner.isDisposed(owner) then
 				return nil
 			end
 			local aim = if placement == "self" then source else kit.liftTarget(source)
@@ -959,7 +959,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		local pending = false
 		local function apply()
 			pending = false
-			if not ComposeTypes.owner.isDisposed(owner) then
+			if not Compose.owner.isDisposed(owner) then
 				applied = lift(value())
 			end
 		end
@@ -1027,7 +1027,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		local settling = 0
 		local seen: { [unknown]: number } = {}
 		local function check(): boolean
-			if ComposeTypes.owner.isDisposed(owner) then
+			if Compose.owner.isDisposed(owner) then
 				return true
 			end
 			local members: { unknown } = {}
@@ -1088,7 +1088,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		end
 		local pending = false
 		local function schedule()
-			if pending or ComposeTypes.owner.isDisposed(owner) then
+			if pending or Compose.owner.isDisposed(owner) then
 				return
 			end
 			if frames == nil then
@@ -1178,11 +1178,11 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		local owner = assert(Compose.currentOwner())
 		local watching: ComposeTypes.Owner? = nil
 		local function locate(excluded: Instance?)
-			if ComposeTypes.owner.isDisposed(owner) then
+			if Compose.owner.isDisposed(owner) then
 				return
 			end
 			if watching then
-				ComposeTypes.owner.dispose(watching)
+				Compose.owner.dispose(watching)
 				watching = nil
 			end
 			clearance:set(0)
@@ -1193,7 +1193,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 			if player == nil or frame:FindFirstAncestorWhichIsA("ScreenGui") == nil then
 				return
 			end
-			local scope = ComposeTypes.owner.createChild(owner)
+			local scope = Compose.owner.createChild(owner)
 			watching = scope
 			Compose.withOwner(scope, function()
 				runtime.connect(player, "DescendantAdded", function(node: Instance)

@@ -2456,7 +2456,7 @@ return function(verifyHarness: Verify.Harness)
 				local region: Frame
 				local shown = Facet.Compose.cell(true)
 				runtime.mount(function()
-					text = UI.Text { text = "Pot", maxWidth = 120 }
+					text = UI.Text { text = "Pot", maxHeight = 120 }
 					stack = UI.VStack "Seat" {
 						surface = function()
 							return "panel"
@@ -2485,9 +2485,9 @@ return function(verifyHarness: Verify.Harness)
 				strictLayer.Parent = engine.new("Folder")
 				expect(function()
 					strictRuntime.mount(function()
-						return strict.Text { text = "Pot", maxWidth = 120 }
+						return strict.Text { text = "Pot", maxHeight = 120 }
 					end, strictLayer)
-				end):toThrow("unknown option 'maxWidth'")
+				end):toThrow("unknown option 'maxHeight'")
 			end,
 		})
 
@@ -2698,7 +2698,7 @@ return function(verifyHarness: Verify.Harness)
 				local T = engine.types
 				expect(list.FillDirection):toBe(T.Enum.FillDirection.Horizontal)
 				expect(list.Wraps):toBe(true)
-				expect(top.Size):toBe(T.UDim2.fromOffset(478, 0))
+				expect(top.Size):toBe(T.UDim2.fromOffset(478, 60))
 				expect(top.AutomaticSize):toBe(T.Enum.AutomaticSize.Y)
 				local duel = top:FindFirstChild("Duel") :: Frame
 				expect(duel.Visible):toBe(false)

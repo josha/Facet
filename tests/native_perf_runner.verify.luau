@@ -2,14 +2,14 @@
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
-	type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/core").accumulator<<T, number>>(nil :: never))
+	type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 	type Use = <T>(ReadOnlyValue<T>) -> T
 
 	local expect = Verify.expect
 
 	local perf_runner = require("../bench/perf_runner")
 	local perf_profiles = require("../bench/perf_profiles")
-	local Compose = require("../src/vendor/compose/core")
+	local Compose = require("../src/vendor/compose/src/core")
 	local Memory = require("../tools/facet/checks/perf_memory")
 	local Engine = require("./lib/native_engine")
 	local Evidence = require("../tools/facet/lib/perf_evidence")

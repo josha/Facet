@@ -1,10 +1,10 @@
 --!strict
 local Bdd = require("@verify/src/bdd")
 local VerifyRoblox = require("@verify/src/roblox")
-local Compose = require("../../src/vendor/compose/core")
+local Compose = require("../../src/vendor/compose/src/core")
 local FixtureCollectionProps = require("../../src/ui/collection_props")
 local FixtureEnvironmentTypes = require("../../src/ui/environment_types")
-local FixtureComposeTypes = require("../../src/vendor/compose/core")
+local FixtureComposeTypes = require("../../src/vendor/compose/src/core")
 local SharedTypes = require("../../src/ui/control_types")
 local Types = require("../../src/ui/types")
 local engineLib = require("./native_engine")

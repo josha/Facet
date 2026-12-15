@@ -42,6 +42,7 @@ typical control and the strongest control.
 | `hollow-plate` | A plate 280 pixels or wider whose content uses less than 35% of it; one finding per group of same-size plates. |
 | `lopsided-page` | On a screen 900 or more wide, a full-width surface with 85% or more of its content in one half. |
 | `floating-text` | Three or more texts with no plate behind them, straight on the world. |
+| `floating-button` | A button with no plate and nothing plated behind it, straight on the world. |
 | `touch-control-overlap` | On a touch screen, a HUD control outside any scroll view and any large panel that covers a fifth or more of the place where Roblox draws Jump. |
 | `stranded-content` | Content that uses less than 40% of a large surface and sits to one side. |
 

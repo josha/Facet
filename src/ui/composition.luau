@@ -1,6 +1,6 @@
 --!strict
 local firstFrame = require("./first_frame")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local Layout = require("./layout_types")
 local Overlay = require("./overlay_types")
@@ -26,6 +26,7 @@ type Declared = {
 	lift: ComposeTypes.Value<number>,
 	hangs: { ComposeTypes.Value<number> },
 	authored: Types.Input<boolean>?,
+	entering: ComposeTypes.Value<boolean>,
 	floors: { () -> boolean },
 	contents: { GuiObject },
 	leading: boolean,
@@ -163,7 +164,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		local pending: (() -> ())? = nil
 		local function measure()
 			pending = nil
-			if ComposeTypes.owner.isDisposed(owner) then
+			if Compose.owner.isDisposed(owner) then
 				return
 			end
 			local edge = content.AbsolutePosition.Y + content.AbsoluteSize.Y
@@ -192,18 +193,18 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			end
 		end
 		local function track()
-			if ComposeTypes.owner.isDisposed(owner) then
+			if Compose.owner.isDisposed(owner) then
 				return
 			end
 			if scope then
-				ComposeTypes.owner.dispose(scope)
+				Compose.owner.dispose(scope)
 				scope = nil
 			end
 			if next(outside) == nil then
 				reach:set(0)
 				return
 			end
-			local watching = ComposeTypes.owner.createChild(owner)
+			local watching = Compose.owner.createChild(owner)
 			scope = watching
 			Compose.withOwner(watching, function()
 				local places: { ComposeTypes.ReadOnlyValue<Vector2> } = {}
@@ -422,6 +423,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		)
 		local authored = spec.Visible
 		local opening = Compose.cell(false)
+		local entering = Compose.cell(false)
 		properties.Visible = function(use: ComposeTypes.Use): boolean
 			return not use(absent) and not use(yielding) and not use(opening) and read(authored, use) ~= false
 		end
@@ -543,7 +545,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		local owner = assert(Compose.currentOwner())
 		local home: Instance = forms[1]
 		local function returnHome()
-			if ComposeTypes.owner.isDisposed(owner) then
+			if Compose.owner.isDisposed(owner) then
 				return
 			end
 			local content = assert(richest)
@@ -616,7 +618,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			unnamed:SetAttribute("FacetReveal", node.Name)
 		end
 		local present = Compose.formula(function(use: ComposeTypes.Use): boolean
-			return not use(absent) and read(authored, use) ~= false
+			return (use(entering) or not use(absent)) and read(authored, use) ~= false
 		end)
 		regionPresence[node] = present
 		local function measured()
@@ -627,11 +629,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				end
 			end
 			opening:set(false)
+			entering:set(false)
 		end
 		local function arrive(): boolean
 			local began = firstFrame.open(runtime, node, measured)
 			if began then
 				opening:set(true)
+				entering:set(true)
 			end
 			return began
 		end
@@ -650,6 +654,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				arrive()
 			elseif not now then
 				opening:set(false)
+				entering:set(false)
 			end
 			wasPresent = now
 		end)
@@ -678,6 +683,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			lift = lift,
 			hangs = hangs,
 			authored = authored,
+			entering = entering,
 			floors = floors,
 			contents = contents,
 			leading = spec.leading == true,
@@ -691,6 +697,15 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		return node
 	end)
 
+	local titles: { [string]: string } = {}
+	local function titled(zone: string): string
+		local title = titles[zone]
+		if title == nil then
+			title = string.upper(string.sub(zone, 1, 1)) .. string.sub(zone, 2)
+			titles[zone] = title
+		end
+		return title
+	end
 	local function zoneFrame(
 		name: string,
 		column: number,
@@ -698,7 +713,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		gap: Types.Input<Types.Space>,
 		children: { Frame },
 		shift: ComposeTypes.ReadOnlyValue<resolver.Shift>,
-		rows: ComposeTypes.ReadOnlyValue<resolver.Rows>
+		rows: ComposeTypes.ReadOnlyValue<resolver.Rows>,
+		settled: ComposeTypes.ReadOnlyValue<Vector2>
 	): Frame
 		local flowing = column == 2 and row ~= 2
 		local wrapping = flowing and (#children ~= 1 or row == 3)
@@ -713,7 +729,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			end,
 			Size = function(use: ComposeTypes.Use): UDim2
 				local packed = if wrapping then (if row == 1 then use(rows).top else use(rows).bottom) else 0
-				return if packed > 0 then D2.fromOffset(math.ceil(packed), 0) else D2.new()
+				local extent = use(settled)
+				return if packed > 0
+					then D2.fromOffset(math.ceil(packed), extent.Y)
+					else D2.fromOffset(extent.X, extent.Y)
 			end,
 			AutomaticSize = function(use: ComposeTypes.Use): Enum.AutomaticSize
 				local packed = if wrapping then (if row == 1 then use(rows).top else use(rows).bottom) else 0
@@ -886,10 +905,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		local resting: resolver.Shift = { top = 0, bottom = 0, hang = 0, leanTop = 0, leanBottom = 0, lift = {} }
 		local shift: ComposeTypes.Value<resolver.Shift> = Compose.cell(resting)
 		local rows: ComposeTypes.Value<resolver.Rows> = Compose.cell({ top = 0, bottom = 0 })
+		local extents: { [string]: ComposeTypes.Value<Vector2> } = {}
 		for zone, children in members do
 			local cell = resolver.CELLS[zone]
+			local title = titled(zone)
+			local settled: ComposeTypes.Value<Vector2> = Compose.cell(V2.zero)
+			extents[title] = settled
 			local frame = zoneFrame(
-				string.upper(string.sub(zone, 1, 1)) .. string.sub(zone, 2),
+				title,
 				cell[1],
 				cell[2],
 				gap,
@@ -905,7 +928,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					}
 					else children,
 				shift,
-				rows
+				rows,
+				settled
 			)
 			zones[zone] = frame
 			table.insert(placed, frame)
@@ -975,11 +999,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local owner = assert(Compose.currentOwner())
 			local measuring: ComposeTypes.Owner? = nil
 			local function measure()
-				if ComposeTypes.owner.isDisposed(owner) then
+				if Compose.owner.isDisposed(owner) then
 					return
 				end
 				if measuring then
-					ComposeTypes.owner.dispose(measuring)
+					Compose.owner.dispose(measuring)
 					measuring = nil
 				end
 				local layer = root:FindFirstAncestorWhichIsA("LayerCollector")
@@ -987,7 +1011,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					nested:set(nil)
 					return
 				end
-				local scope = ComposeTypes.owner.createChild(owner)
+				local scope = Compose.owner.createChild(owner)
 				measuring = scope
 				Compose.withOwner(scope, function()
 					local position, size = ctx.observe.AbsolutePosition(root), ctx.observe.AbsoluteSize(root)
@@ -1051,7 +1075,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local owner = assert(Compose.currentOwner())
 			local chain: ComposeTypes.Owner? = nil
 			local function locate()
-				if ComposeTypes.owner.isDisposed(owner) then
+				if Compose.owner.isDisposed(owner) then
 					return
 				end
 				local host = root:FindFirstAncestorWhichIsA("ScreenGui")
@@ -1063,9 +1087,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					end
 				end
 				if chain then
-					ComposeTypes.owner.dispose(chain)
+					Compose.owner.dispose(chain)
 				end
-				local watching = ComposeTypes.owner.createChild(owner)
+				local watching = Compose.owner.createChild(owner)
 				chain = watching
 				Compose.withOwner(watching, function()
 					local sources: { ComposeTypes.ReadOnlyValue<boolean> } = {}
@@ -1636,7 +1660,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			for index, region in regions do
 				local entry = declared[region]
 				local measured, hangs, hanging = {}, {}, false
-				local present = read(entry.authored, use) ~= false
+				local present = read(entry.authored, use) ~= false and not use(entry.entering)
 				for form, observed in entry.sizes do
 					local value = if present then use(observed) else V2.zero
 					measured[form] = { x = value.X, y = value.Y }
@@ -1648,7 +1672,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					rank = entry.rank,
 					mayDrop = entry.mayDrop,
 					sizes = measured,
-					hangs = if hanging and read(entry.authored, use) ~= false then hangs else nil,
+					hangs = if hanging and present then hangs else nil,
 					leading = entry.leading,
 					trailing = entry.trailing,
 					collapses = entry.mayDrop and entry.reveals,
@@ -1809,6 +1833,43 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				declared[region].animate = resized
 				declared[region].form:set(chosen[index])
 				declared[region].yielding:set(empty[index] == true and filled[placed(index)] == true)
+			end
+			local spaced = math.floor(kit.spacing(gap, use))
+			local sums: { [string]: { x: number, y: number } } = {}
+			local unknown: { [string]: boolean } = {}
+			for index, entry in list do
+				local size = if chosen[index] > 0 then entry.sizes[chosen[index]] else nil
+				if size and size.x > 0 and size.y > 0 then
+					local home = placed(index)
+					local name = titled(home)
+					local cell = resolver.CELLS[home]
+					local sum = sums[name] or { x = -spaced, y = -spaced }
+					sums[name] = sum
+					local w, h = math.floor(size.x), math.floor(size.y)
+					if entry.zone == "topbar" then
+						unknown[name] = true
+					elseif cell[1] == 2 and cell[2] ~= 2 then
+						sum.x += spaced + w
+						sum.y = math.max(sum.y, h)
+						local wraps = if cell[2] == 1 then packed.top else packed.bottom
+						unknown[name] = unknown[name] or (wraps > 0 and sum.x > math.ceil(wraps))
+					else
+						sum.x = math.max(sum.x, w)
+						sum.y += spaced + h
+					end
+				end
+			end
+			local settled: { [string]: Vector2 } = {}
+			for name, sum in sums do
+				if not unknown[name] and sum.x > 0 and sum.y > 0 then
+					settled[name] = V2.new(sum.x, sum.y)
+				end
+			end
+			for name, cell in extents do
+				local value = settled[name] or V2.zero
+				if cell:peek() ~= value then
+					cell:set(value)
+				end
 			end
 			local lifts: { [number]: number } = {}
 			if read(spec.rows, use) ~= "fit" then

@@ -1,5 +1,5 @@
 --!strict
-local Compose = require("../vendor/compose/core")
+local Compose = require("../vendor/compose/src/core")
 local Engine = require("./engine_types")
 local Hud = require("./hud_types")
 local Media = require("./media_types")
@@ -440,6 +440,9 @@ export type TypewriterProps = {
 	lines: number?,
 	disclose: boolean?,
 	reveal: "auto"?,
+	grow: Shared.Input<number?>?,
+	minWidth: Shared.ValueNumber?,
+	maxWidth: Shared.ValueNumber?,
 	onRevealed: (() -> ())?,
 	controls: Hud.TypewriterControls?,
 	[number]: Compose.Child?,
@@ -541,6 +544,9 @@ export type TypewriterPropsInput = {
 	read lines: number?,
 	read disclose: boolean?,
 	read reveal: "auto"?,
+	read grow: Shared.Input<number?>?,
+	read minWidth: Shared.ValueNumber?,
+	read maxWidth: Shared.ValueNumber?,
 	read onRevealed: (() -> ())?,
 	read controls: Hud.TypewriterControls?,
 	read [number]: Compose.Child?,

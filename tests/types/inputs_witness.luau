@@ -2,7 +2,7 @@
 local Inputs = require("../../src/ui/input_types")
 local InputProps = require("../../src/ui/input_props")
 local InputsControls = require("../../src/ui/control_types")
-local Compose = require("../../src/vendor/compose/core")
+local Compose = require("../../src/vendor/compose/src/core")
 
 return function(UI: InputsControls.Controls, action: InputAction): ()
 	local text, value, checked = Compose.cell(""), Compose.cell(0.5), Compose.cell(false)

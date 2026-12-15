@@ -1,5 +1,5 @@
 --!strict
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Shared = require("./types")
 local reservedKeys = require("./reserved_keys")
 local selectionKeys = require("./selection_keys")
@@ -270,11 +270,11 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			local available = Compose.cell(false)
 			local ancestryOwner: ComposeTypes.Owner?
 			local function locate()
-				if ComposeTypes.owner.isDisposed(owner) then
+				if Compose.owner.isDisposed(owner) then
 					return
 				end
 				if ancestryOwner then
-					ComposeTypes.owner.dispose(ancestryOwner)
+					Compose.owner.dispose(ancestryOwner)
 					ancestryOwner = nil
 				end
 				local collector: Instance? = node
@@ -287,7 +287,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 					available:set(false)
 					return
 				end
-				local childOwner = ComposeTypes.owner.createChild(owner)
+				local childOwner = Compose.owner.createChild(owner)
 				ancestryOwner = childOwner
 				Compose.withOwner(childOwner, function()
 					local sources: { ComposeTypes.ReadOnlyValue<boolean> } = {}
@@ -322,11 +322,11 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			locate()
 			runtime.connect(node, "AncestryChanged", locate)
 			runtime.connect(node, "Destroying", function()
-				if ComposeTypes.owner.isDisposed(owner) then
+				if Compose.owner.isDisposed(owner) then
 					return
 				end
 				if ancestryOwner then
-					ComposeTypes.owner.dispose(ancestryOwner)
+					Compose.owner.dispose(ancestryOwner)
 					ancestryOwner = nil
 				end
 				parent:set(nil)

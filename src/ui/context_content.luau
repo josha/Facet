@@ -1,6 +1,6 @@
 --!strict
 local dataModel = require("./ambient")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Shared = require("./types")
 local Theme = require("./theme_types")
 local standardIcons = require("./icons")

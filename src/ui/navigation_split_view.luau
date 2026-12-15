@@ -7,7 +7,7 @@ local dragSession = require("./drag_session")
 local InputProps = require("./input_props")
 local NavigationProps = require("./navigation_props")
 local pageLayers = require("./nav_page_layers")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 
 type Column = Nav.SplitColumn
 type Props = NavigationProps.NavigationSplitViewProps

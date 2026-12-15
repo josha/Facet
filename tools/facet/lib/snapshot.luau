@@ -45,8 +45,8 @@ function Snapshot.config(root: string, _name: Name): Config
 		destination = "src/vendor/compose",
 		docsSource = ".agents/skills/compose",
 		docsDestination = "skills/compose",
-		paths = { "src/core", "src/roblox", "src/design", "src/design-editor", "LICENSE" },
-		stripPrefix = "src/",
+		paths = { "src/core", "src/roblox", "src/design", "design-editor", "LICENSE" },
+		stripPrefix = "",
 		relocateDocs = true,
 	}
 end

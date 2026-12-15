@@ -45,6 +45,10 @@ toolbar. The `button` presentation refuses `plain`, because its plate shows the
 state. `textSize` is a type role or a number of pixels for the label, as on
 Button. The default is the `control` role.
 
+A switch or checkbox row that is on gets the `facet-selected` tag, but its
+title and description keep their own colours, as when it is off. Only the mark
+shows the state.
+
 `disclose = true` lets a player read the whole label of a Toggle whose label
 truncates, as on Button: the label shows in the `Disclosure` panel while the
 engine reports that the painted label does not fit (`TextFits` of the label

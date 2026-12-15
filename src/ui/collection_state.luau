@@ -5,7 +5,7 @@ local activation = require("./activation")
 local createSelection = require("./collection_selection")
 local reducedMotion = require("./motion").reduced
 local adaptive = require("./adaptive")
-local ComposeTypes = require("../vendor/compose/core")
+local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local CollectionTypes = require("./collection_types")
 local themeSupport = require("./theme_support")
@@ -188,7 +188,7 @@ local function create<V, K>(
 	end
 	local cellEdits: { [K]: { activation.EditAction } } = {}
 	local placed: { [K]: ComposeTypes.ReadOnlyValue<ComposeTypes.Placement> } = {}
-	local poolOwner = ComposeTypes.owner.createChild(assert(Compose.currentOwner()))
+	local poolOwner = Compose.owner.createChild(assert(Compose.currentOwner()))
 	local preparing: { [Frame]: Preparing } = {}
 	local retiring: { [Frame]: () -> () } = {}
 	local waiting = Compose.cell(0)
@@ -288,7 +288,7 @@ local function create<V, K>(
 			end
 		end,
 		destroy = function(record: PooledRow)
-			ComposeTypes.owner.dispose(record.owner)
+			Compose.owner.dispose(record.owner)
 			record.node:Destroy()
 		end,
 	})
