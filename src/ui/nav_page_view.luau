@@ -39,9 +39,7 @@ return function(
 		for index, page in spec.pages do
 			indexById[page.id] = index
 		end
-		local footerHeight = (if spec.summary ~= false then 24 else 0)
-			+ (if spec.indicators ~= false and not overlayIndicators then 48 else 0)
-			+ (if spec.controls ~= false then 48 else 0)
+		local footerHeight = Compose.cell(0)
 		local pageNodes: { [string]: Frame } = {}
 		local bodies: { [string]: Instance } = {}
 		local rooms: { [string]: Frame } = {}
@@ -100,7 +98,7 @@ return function(
 			ElasticBehavior = E.ElasticBehavior.Never,
 			BackgroundTransparency = 1,
 			Size = function(use: ComposeTypes.Use)
-				return if hugs then D2.new(1, 0, 0, use(tallest)) else D2.new(1, 0, 1, -footerHeight)
+				return if hugs then D2.new(1, 0, 0, use(tallest)) else D2.new(1, 0, 1, -use(footerHeight))
 			end,
 			ClipsDescendants = true,
 		}
@@ -407,7 +405,7 @@ return function(
 			if overlayIndicators then
 				rowProps.AnchorPoint = V2.new(0.5, 1)
 				rowProps.Position = function(use: ComposeTypes.Use): UDim2
-					return if hugs then D2.new(0.5, 0, 0, use(tallest)) else D2.new(0.5, 0, 1, -footerHeight)
+					return if hugs then D2.new(0.5, 0, 0, use(tallest)) else D2.new(0.5, 0, 1, -use(footerHeight))
 				end
 				rowProps.ZIndex = 2
 			end
@@ -453,12 +451,21 @@ return function(
 		local column = ctx.column(footer, {
 			Name = "Footer",
 			Position = function(use: ComposeTypes.Use)
-				return if hugs then D2.fromOffset(0, use(tallest)) else D2.new(0, 0, 1, -footerHeight)
+				return if hugs then D2.fromOffset(0, use(tallest)) else D2.new(0, 0, 1, -use(footerHeight))
 			end,
-			Size = D2.new(1, 0, 0, footerHeight),
+			Size = function(use: ComposeTypes.Use)
+				return D2.new(1, 0, 0, use(footerHeight))
+			end,
 			AutomaticSize = E.AutomaticSize.None,
 		})
-		assert(column:FindFirstChildWhichIsA("UIListLayout")).HorizontalAlignment = E.HorizontalAlignment.Center
+		local footerLayout = assert(column:FindFirstChildWhichIsA("UIListLayout"))
+		footerLayout.HorizontalAlignment = E.HorizontalAlignment.Center
+		if #footer > 0 then
+			local measured = ctx.observe.AbsoluteContentSize(footerLayout)
+			Compose.watch(function(use: ComposeTypes.Use)
+				footerHeight:set(math.ceil(use(measured).Y / math.max(use(unit), 0.001) - 1e-3))
+			end)
+		end
 		local defaults: Types.FrameProps = {
 			Name = "PageView",
 			BackgroundTransparency = 1,

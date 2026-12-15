@@ -2524,6 +2524,33 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("reserves the measured PageView footer as control heights change", function()
+			local world = setup(function(UI: FacetControls)
+				return UI.PageView {
+					selection = Compose.cell("one"),
+					summary = false,
+					pages = {
+						{ id = "one", content = UI.Text { text = "One" } },
+						{ id = "two", content = UI.Text { text = "Two" } },
+					},
+				}
+			end)
+			local pages, footer = find(world.screen, "Pages"), find(world.screen, "Footer")
+			local layout = assert(footer:FindFirstChildWhichIsA("UIListLayout"))
+			for _, height in { 112, 132, 96 } do
+				world.engine.environment.poke(
+					layout,
+					"AbsoluteContentSize",
+					world.engine.types.Vector2.new(180, height)
+				)
+				expect(footer.Size.Y.Offset):toBe(height)
+				expect(footer.Position.Y.Offset):toBe(-height)
+				expect(pages.Size.Y.Offset):toBe(-height)
+			end
+			world.stop()
+			expect(world.engine.census().connections):toBe(0)
+		end)
+
 		it("PageView measures pages while its ancestor blocks input for presentation", function()
 			local world = setup(function(UI: FacetControls, Host: RobloxHost)
 				return Host.Frame "PreparingPage" {
