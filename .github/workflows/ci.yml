@@ -313,8 +313,8 @@ jobs:
           (cd "$base" && lute pkg install --vendor --locked)
           measurement=(bench tests examples tools)
           if ! diff -rq -x README.md -x UPSTREAM.lock src/vendor/compose "$base/src/vendor/compose" > /dev/null; then
-            measurement=(bench/paired_scene.luau bench/paired_workload.luau tests examples tools)
-            echo "The Compose copy differs from the base. Each arm runs its own bench scenarios against its own Compose." | tee -a "$GITHUB_STEP_SUMMARY"
+            measurement=(bench/paired_scene.luau bench/paired_workload.luau)
+            echo "The Compose copy differs from the base. Each arm runs its own scenarios, tests and tools against its own Compose." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           git archive HEAD "${measurement[@]}" > "$RUNNER_TEMP/measurement.tar"
           tar -xf - -C "$base" < "$RUNNER_TEMP/measurement.tar"
