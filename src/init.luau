@@ -433,7 +433,7 @@ export type Facet = {
 
 local VERSION = "0.21.0"
 local INPUT_PRIORITY = table.freeze({ belowControls = 25, aboveFacet = 12000 })
-local COMPOSE_COMMIT = "722570ee7896e5f1cfd1f269c58274060cf4c725"
+local COMPOSE_COMMIT = "3747c897ca82b1a744e0b5f8e384fc8dce0f52ad"
 local USED = {
 	"boundary",
 	"cell",

@@ -1398,6 +1398,107 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		verifyHarness:case("types a row function whose variants build different Facet kinds", {
+			id = "facet_compose_library::types a row function whose variants build different Facet kinds",
+			run = function(test: Verify.Context)
+				test:defer(mount(function(ctx: Context): unknown
+					local library = live(ctx)
+					local fields: { Facet.DesignItemField } = {
+						{ id = "id", type = "string" },
+						{ id = "kind", type = "string", options = { "note", "action" } },
+						{ id = "text", type = "string" },
+					}
+					local value = Design.document.setContract(Design.document.new("Feed", library, "VStack"), library, {
+						inputs = { { id = "rows", kind = "readable", type = "list", fields = fields, required = true } },
+						outputs = {},
+					})
+					local list, row
+					value, list = Design.document.insert(value, library, "n1", "VirtualList")
+					value = Design.document.rename(value, library, list, "Entries")
+					value = Design.document.bind(value, library, list, { from = "rows", key = "id" })
+					value, row = Design.document.insert(value, library, list, "VStack")
+					value = Design.document.bind(value, library, list, { from = "rows", key = "id", row = row })
+					value = Design.document.setRowVariant(value, library, row, {
+						item = "kind",
+						cases = {
+							{ value = "action", kind = "Button", props = { label = { item = "text" } }, children = {} },
+						},
+					})
+					for _, rowFunctions in { true, false } do
+						local options: Facet.DesignEmitOptions = { rowFunctions = rowFunctions }
+						local source = Design.emit(value, library, options)
+						Verify.expect(string.find(source, "%b()%: GuiObject\n") ~= nil):toBe(true)
+						Verify.expect(Design.emit(Design.parse(source, library), library, options)):toBe(source)
+					end
+					local built = Design.render(value, library, {
+						inputs = {
+							rows = {
+								{ id = "a", kind = "note", text = "Note" },
+								{ id = "b", kind = "action", text = "Act" },
+							},
+						},
+					})
+					assert(typeof(built) == "Instance")
+					return built
+				end).dispose)
+			end,
+		})
+
+		verifyHarness:case("keeps a Sheet header template when root variants share their content", {
+			id = "facet_compose_library::keeps a Sheet header template when root variants share their content",
+			run = function(test: Verify.Context)
+				test:defer(mount(function(ctx: Context): unknown
+					local library = live(ctx)
+					local value =
+						Design.document.setContract(Design.document.new("Shared", library, "VStack"), library, {
+							inputs = {
+								{
+									id = "presentation",
+									kind = "value",
+									type = "string",
+									options = { "inline", "sheet" },
+									required = true,
+								},
+							},
+							outputs = {},
+						})
+					local content, body
+					value, content = Design.document.insert(value, library, "n1", "VStack")
+					value = Design.document.rename(value, library, content, "Content")
+					value, body = Design.document.insert(value, library, content, "Text")
+					value = Design.document.change(value, library, body, "text", { literal = "Body" })
+					local inline = value.root.props
+					value.root.props = {}
+					value.root.kind = "Sheet"
+					local heading
+					value, heading = Design.document.content(value, library, "n1", "header", "Text")
+					value = Design.document.rename(value, library, heading, "Heading")
+					value = Design.document.change(value, library, heading, "text", { literal = "Title" })
+					local props = value.root.props
+					value.root.props = inline
+					value.root.kind = "VStack"
+					value = Design.document.setRootVariant(value, library, {
+						input = "presentation",
+						value = "sheet",
+						kind = "Sheet",
+						props = props,
+					})
+					local source = Design.emit(value, library)
+					Verify.expect(source):toContain('header = UI.Text "Heading"')
+					Verify.expect(source):toContain("rootContent()")
+					local parsed = Design.parse(source, library)
+					Verify.expect(Design.emit(parsed, library)):toBe(source)
+					local built = Design.render(parsed, library, { inputs = { presentation = "inline" } })
+					assert(typeof(built) == "Instance")
+					Verify.expect(built:FindFirstChild("Content") ~= nil):toBe(true)
+					local sheet = Design.render(parsed, library, { inputs = { presentation = "sheet" } })
+					assert(typeof(sheet) == "Instance")
+					sheet:Destroy()
+					return built
+				end).dispose)
+			end,
+		})
+
 		verifyHarness:case("round trips Toggle requests from readable inputs to one named host action", {
 			id = "facet_compose_library::round trips Toggle requests from readable inputs to one named host action",
 			run = function(test: Verify.Context)

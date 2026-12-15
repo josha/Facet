@@ -1,16 +1,16 @@
 return {
   version = 5,
   dependencies = {
-    compose = "compose@v0.8.0",
+    compose = "compose@v0.8.1",
   },
   devDependencies = {
     verify = "verify@v0.18.0",
   },
   packages = {
-    ["compose@v0.8.0"] = {
-      installPath = "@pkg/compose--github-a04f32d297dd9cf9c6e1182bab94cee63dc6e2138951f625c4f86ec371008fee@cf7e01d12b432dc13b6ec03bbd566fb70f92d1a604902f5bb27ca2228415b13b/.",
+    ["compose@v0.8.1"] = {
+      installPath = "@pkg/compose--github-a04f32d297dd9cf9c6e1182bab94cee63dc6e2138951f625c4f86ec371008fee@c5cbaa9865c08f57239d1d170e3efde8c7aa9149ad95739c00d804592ff6821b/.",
       name = "compose",
-      rev = "v0.8.0",
+      rev = "v0.8.1",
       source = "https://github.com/voidmeld/compose",
       sourceKind = "github",
       dependencies = {},
