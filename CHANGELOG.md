@@ -1,20 +1,14 @@
 # Unreleased
 
 - Facet no longer requires the Compose Design editor. An authoring project supplies it with
-  `Facet.designEditor(function() return ComposeDesignEditor end)` or bind's `editor` option; `composeDesign` without
-  one stops with an error that says how. `Facet.DesignEditorModule` and the `DesignStudio*` types are Facet's own.
-- `grow` takes a number or a readable number. A weight of `0` or `nil` adds no `UIFlexItem`, so a readable `grow`
-  turns growth on and off; before, `grow = 0` stopped with an error. AdaptiveStack, Pagination, VirtualList,
-  VirtualGrid and Outline take `grow`. The Design library has the field on these kinds and binds it to inputs.
-- Design documents express more of the runtime controls: Picker `query` (bind a string cell input), TextInput
-  `onCommit` (an event with the text and the reason), icon names that the theme registers (give
-  `Facet.design().library` the theme as `context.theme`), icon tokens when the library has `context.tokens`, and
-  `accessibleLabel` on VStack, HStack and ZStack, a string or readable string that sets the native
-  `AccessibleLabel` attribute.
-- Load the installed package headless. `lute pkg install --vendor` installs Compose beside Facet, and Lute resolves
-  Facet's `vendor/compose` requires only on disk. `compose_mount.luau` in the package maps `<facet>/vendor/compose`
-  to the installed Compose for a path-based loader: `ComposeMount.files(facet, compose, files)`. Facet's own tests
-  load through it. See [Headless Lute loading](docs/reference/api.md#headless-lute-loading).
+  `Facet.designEditor(function() return ComposeDesignEditor end)` or bind's `editor` option.
+- `grow` takes a number or a readable; `0` or `nil` adds no flex item. AdaptiveStack, Pagination, VirtualList,
+  VirtualGrid and Outline take `grow`, also in Design documents.
+- Design documents can set Picker `query`, TextInput `onCommit`, theme-registered icons (`context.theme`), icon tokens
+  and `accessibleLabel` on VStack, HStack and ZStack.
+- `compose_mount.luau` maps `vendor/compose` to the installed Compose for a headless Lute loader. See
+  [Headless Lute loading](docs/reference/api.md#headless-lute-loading).
+- Verify development pin: `v0.18.0`.
 - Keep the title and description of a switch or checkbox row in their own
   colours when the row is on. Only the mark shows the state.
 - Draw a Button label at its default size when a readable `textSize` is
