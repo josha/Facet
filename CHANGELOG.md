@@ -1,4 +1,4 @@
-# Unreleased
+# 0.20.0
 
 - `UI.Text` and `UI.Label` take `grow`, `minWidth` and `maxWidth`. `UI.Button` takes `grow`. VirtualList,
   VirtualGrid and Outline take `maxWidth` and `maxHeight`. `grow` adds a native `UIFlexItem` named `Grow`, as on
