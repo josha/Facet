@@ -697,6 +697,15 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		return node
 	end)
 
+	local titles: { [string]: string } = {}
+	local function titled(zone: string): string
+		local title = titles[zone]
+		if title == nil then
+			title = string.upper(string.sub(zone, 1, 1)) .. string.sub(zone, 2)
+			titles[zone] = title
+		end
+		return title
+	end
 	local function zoneFrame(
 		name: string,
 		column: number,
@@ -705,7 +714,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		children: { Frame },
 		shift: ComposeTypes.ReadOnlyValue<resolver.Shift>,
 		rows: ComposeTypes.ReadOnlyValue<resolver.Rows>,
-		extents: ComposeTypes.ReadOnlyValue<{ [string]: Vector2 }>
+		settled: ComposeTypes.ReadOnlyValue<Vector2>
 	): Frame
 		local flowing = column == 2 and row ~= 2
 		local wrapping = flowing and (#children ~= 1 or row == 3)
@@ -720,7 +729,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			end,
 			Size = function(use: ComposeTypes.Use): UDim2
 				local packed = if wrapping then (if row == 1 then use(rows).top else use(rows).bottom) else 0
-				local extent = use(extents)[name] or V2.zero
+				local extent = use(settled)
 				return if packed > 0
 					then D2.fromOffset(math.ceil(packed), extent.Y)
 					else D2.fromOffset(extent.X, extent.Y)
@@ -896,11 +905,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		local resting: resolver.Shift = { top = 0, bottom = 0, hang = 0, leanTop = 0, leanBottom = 0, lift = {} }
 		local shift: ComposeTypes.Value<resolver.Shift> = Compose.cell(resting)
 		local rows: ComposeTypes.Value<resolver.Rows> = Compose.cell({ top = 0, bottom = 0 })
-		local extents: ComposeTypes.Value<{ [string]: Vector2 }> = Compose.cell({})
+		local extents: { [string]: ComposeTypes.Value<Vector2> } = {}
 		for zone, children in members do
 			local cell = resolver.CELLS[zone]
+			local title = titled(zone)
+			local settled: ComposeTypes.Value<Vector2> = Compose.cell(V2.zero)
+			extents[title] = settled
 			local frame = zoneFrame(
-				string.upper(string.sub(zone, 1, 1)) .. string.sub(zone, 2),
+				title,
 				cell[1],
 				cell[2],
 				gap,
@@ -917,7 +929,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					else children,
 				shift,
 				rows,
-				extents
+				settled
 			)
 			zones[zone] = frame
 			table.insert(placed, frame)
@@ -1829,7 +1841,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				local size = if chosen[index] > 0 then entry.sizes[chosen[index]] else nil
 				if size and size.x > 0 and size.y > 0 then
 					local home = placed(index)
-					local name = string.upper(string.sub(home, 1, 1)) .. string.sub(home, 2)
+					local name = titled(home)
 					local cell = resolver.CELLS[home]
 					local sum = sums[name] or { x = -spaced, y = -spaced }
 					sums[name] = sum
@@ -1853,16 +1865,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					settled[name] = V2.new(sum.x, sum.y)
 				end
 			end
-			local before = extents:peek()
-			local same = true
-			for name, value in settled do
-				same = same and before[name] == value
-			end
-			for name in before do
-				same = same and settled[name] ~= nil
-			end
-			if not same then
-				extents:set(settled)
+			for name, cell in extents do
+				local value = settled[name] or V2.zero
+				if cell:peek() ~= value then
+					cell:set(value)
+				end
 			end
 			local lifts: { [number]: number } = {}
 			if read(spec.rows, use) ~= "fit" then
