@@ -1,3 +1,21 @@
+# 0.19.0
+
+- Fix a game that brings its own Compose and calls `Facet.bind`: it no longer runs two Compose copies. Controls,
+  owner bookkeeping, motion codecs, `themes.define` easing checks and the Design library's cells now use only the
+  bound modules, and the default `Facet` instance is made only on first use, so a bound game runs no function of
+  the bundled copy. Before, a `Toggle` built from a Design document in a bound game failed with
+  `value must be boolean` because its cell came from the bundled copy.
+- `Facet.bind(Compose, ComposeRoblox, designs?)` takes an optional third argument
+  `{ design = ComposeDesign, editor = function() return ComposeDesignEditor end }`. `Facet.design().Design` and the
+  Design library then use the game's Design module. Facet calls `editor` only in `Facet.composeDesign` or for a
+  Design library with a `host`, so a shipped game does not load the editor. New types: `Facet.DesignModules` and
+  `Facet.DesignEditorModule`.
+- The bundled Compose is only the default for a game that does not bring its own. A game with its own Compose pins
+  it in its own `pkg.luau` and calls `Facet.bind` one time at startup. A Compose release no longer needs a Facet
+  release; Facet updates its bundled copy only when Facet itself needs a newer Compose.
+- The default `Facet` table is now a frozen read-only view. Field access and `for key, value in Facet` work as
+  before; `pairs(Facet)` and `rawget(Facet, key)` no longer see its fields.
+
 # 0.18.2
 
 - Facet bundles Compose `v0.7.2`. A frame whose listener yields, such as a mesh loading in a running game, no longer loses its place when a later frame runs, which raised errors while disposing owners.
