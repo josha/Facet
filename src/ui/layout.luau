@@ -208,12 +208,16 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		attach()
 	end
 	local function containerProps(spec: unknown, keys: { string }): ({ [unknown]: unknown }, UISizeConstraint?)
-		local omitted = table.clone(keys)
-		table.insert(omitted, "grow")
-		table.insert(omitted, "maxWidth")
-		table.insert(omitted, "maxHeight")
+		local bounds = spec :: sizeLimits.Limits
+		local omitted = keys
+		if bounds.grow ~= nil or bounds.maxWidth ~= nil or bounds.maxHeight ~= nil then
+			omitted = table.clone(keys)
+			table.insert(omitted, "grow")
+			table.insert(omitted, "maxWidth")
+			table.insert(omitted, "maxHeight")
+		end
 		local properties = ctx.props(spec, omitted) :: { [unknown]: unknown }
-		local children, constraint = limits.children(spec :: sizeLimits.Limits)
+		local children, constraint = limits.children(bounds)
 		for _, child in children do
 			properties[#properties + 1] = child
 		end
