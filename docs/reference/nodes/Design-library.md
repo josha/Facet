@@ -32,8 +32,7 @@ Closed surfaces have no target.
 Child modes:
 
 - Stacks, grids and other containers take a list of children.
-- Pagination takes a list of positional children. Use a native `UIFlexItem`
-  child when the control must fill its parent layout.
+- Pagination takes a list of positional children.
 - Dialog, Sheet, Popover, Callout, DisclosureGroup, CollapsibleView, Card and
   RowActions take one content node. The control builds it when it presents
   the content.
@@ -49,10 +48,12 @@ Fields:
 - See [event fields](Design-library.events.md) for Toggle and Picker bindings.
 - A Roblox enum or datatype prop is a datatype field. Its literal is an enum
   item name, such as `"Y"`, or a list of numbers, such as `{ 1, 0, 0, 48 }`.
-  The library converts it with the Roblox datatypes in `context.types`. The
-  default is the engine datatypes. In the engine double, pass `ctx.types`.
+  `context.types` converts it, by default with the engine datatypes. In the
+  engine double, pass `ctx.types`.
   Emitted source writes `Enum.AutomaticSize.Y` and `UDim2.new(1, 0, 0, 48)`.
 - `lute run tools/facet types props` generates the fields from the prop types.
+- Set the `grow`, `minWidth`, `maxWidth` and `maxHeight` fields. Do not add
+  `UIFlexItem` or `UISizeConstraint` kinds.
 
 Kinds:
 

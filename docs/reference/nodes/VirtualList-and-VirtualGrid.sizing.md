@@ -36,6 +36,10 @@ app.mount(function()
 end)
 ```
 
+`maxWidth` and `maxHeight` take bound finite numbers of pixels, zero or more.
+They cap the collection frame with a native `UISizeConstraint` named
+`SizeLimits`, as on a stack.
+
 `hug` requires `mode = "all"`; a windowed collection refuses it. For large or
 unbounded collections, keep `mode = "windowed"`, give the viewport a bounded
 height and let the collection scroll. Do not size it to all items.

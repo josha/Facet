@@ -1,5 +1,6 @@
 --!strict
 local sizeFloor = require("./size_floor")
+local sizeLimits = require("./size_limits")
 local reducedMotion = require("./motion").reduced
 local decoration = require("./native_decoration")
 local feedbackPaint = require("./feedback_paint")
@@ -21,6 +22,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 	local read = ctx.read
 	local D, D2, V2, E = ctx.types.UDim, ctx.types.UDim2, ctx.types.Vector2, ctx.types.Enum
 	local dynamic, enabled = kit.dynamic, kit.enabled
+	local limits = sizeLimits(ctx)
 	local noKey, typeRoles = kit.noKey, kit.typeRoles
 	local function captioned(package: ThemeTypes.ReadOnlyThemePackage?): boolean
 		local recipe = package and package.chrome and package.chrome.control
@@ -43,6 +45,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 	end
 
 	local buttonKeys = table.freeze({
+		"grow",
 		"cooldown",
 		"charges",
 		"haptic",
@@ -634,6 +637,9 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			defaults.Interactable = enabledProperty
 		end
 		local p = ctx.props(spec, buttonKeys, defaults)
+		if spec.grow ~= nil then
+			p[#p + 1] = limits.grow(spec.grow)
+		end
 		local reserveBusyInset = spec.busy ~= nil
 		if reserveBusyInset then
 			for index = 1, #p do

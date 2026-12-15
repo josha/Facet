@@ -22,6 +22,7 @@ attribute, which follows a bound title.
 - `iconRole` colors the icon with a status role: `info`, `success`, `warning`,
   `error`, `accent`, `neutral` or `contrast`. For example, `iconRole = "error"`
   draws a red heart beside a health value. Another value causes an error.
+- `grow`, `minWidth` and `maxWidth` work as on [Text](Text.reference.md).
 - `text` and `label` cause an error. Use `UI.Text` for plain text.
 
 The semantic names `speaker`, `volume` and `mute` resolve to bundled Roblox

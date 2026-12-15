@@ -15,6 +15,7 @@ local ComposeTypes = require("../vendor/compose/core")
 local Types = require("./types")
 local EngineTypes = require("./engine_types")
 local CollectionTypes = require("./collection_types")
+local sizeLimits = require("./size_limits")
 local CollectionProps = require("./collection_props")
 local ControlTypes = require("./control_types")
 
@@ -33,6 +34,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): BuildList
 	local read = ctx.read
 	local observe = ctx.observe
 	local D2, V2, E = ctx.types.UDim2, ctx.types.Vector2, ctx.types.Enum
+	local limits = sizeLimits(ctx)
 	local behavior = table.freeze({
 		"children",
 		"expanded",
@@ -96,6 +98,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): BuildList
 		"onSelectionChange",
 		"onActivate",
 		"onReachEnd",
+		"maxWidth",
+		"maxHeight",
 	})
 	local function collection<V, K>(
 		spec: CollectionTypes.CollectionShape<V, K>,
@@ -225,6 +229,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): BuildList
 				return if horizontal then D2.fromOffset(extent, 0) else D2.fromOffset(0, extent)
 			end,
 		})
+		for _, child in limits.children({ maxWidth = spec.maxWidth, maxHeight = spec.maxHeight }) do
+			native[#native + 1] = child
+		end
 		native[#native + 1] = Compose.show(function(use: ComposeTypes.Use)
 			return spec.mode == "all" or use(viewport).size > 0
 		end, function()

@@ -18,6 +18,7 @@ local themeSupport = require("./theme_support")
 local textMeasure = require("./text_measure")
 local stackTail = require("./stack_tail")
 local textFit = require("./text_fit")
+local sizeLimits = require("./size_limits")
 
 local ROW_RETURN_MARGIN = 8
 local hugWarned: { [string]: boolean } = {}
@@ -27,6 +28,7 @@ export type LayoutControls = ControlTypes.Controls
 return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTypes.Controls
 	local Host, read, Compose, runtime = ctx.Host, ctx.read, ctx.Compose, ctx.runtime
 	local kit = layoutKit.of(ctx)
+	local limits = sizeLimits(ctx)
 	local E, D, D2, V2 = ctx.types.Enum, ctx.types.UDim, ctx.types.UDim2, ctx.types.Vector2
 	local UI: ControlTypes.Controls = controls or ({} :: ControlTypes.Controls)
 	local flowKeys = {
@@ -205,51 +207,16 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		Compose.cleanup(release)
 		attach()
 	end
-	local function growth(weight: unknown): UIFlexItem
-		assert(
-			type(weight) == "number" and weight > 0 and weight < math.huge,
-			"Facet grow must be a positive finite number"
-		)
-		return Host.UIFlexItem {
-			Name = "Grow",
-			FlexMode = E.UIFlexMode.Custom,
-			GrowRatio = weight,
-			ShrinkRatio = weight,
-		}
-	end
 	local function containerProps(spec: unknown, keys: { string }): ({ [unknown]: unknown }, UISizeConstraint?)
-		local limits = spec :: { maxWidth: Types.ValueNumber?, maxHeight: Types.ValueNumber?, grow: number? }
-		if limits.grow ~= nil then
-			local trimmed = table.clone(spec :: { [unknown]: unknown })
-			trimmed.grow = nil
-			local properties, constraint = containerProps(trimmed, keys)
-			properties[#properties + 1] = growth(limits.grow)
-			return properties, constraint
-		end
-		if limits.maxWidth == nil and limits.maxHeight == nil then
-			return ctx.props(spec, keys) :: { [unknown]: unknown }, nil
-		end
 		local omitted = table.clone(keys)
+		table.insert(omitted, "grow")
 		table.insert(omitted, "maxWidth")
 		table.insert(omitted, "maxHeight")
 		local properties = ctx.props(spec, omitted) :: { [unknown]: unknown }
-		local function maximum(value: Types.ValueNumber?, name: string, use: ComposeTypes.Use): number
-			if value == nil then
-				return math.huge
-			end
-			local pixels = read(value, use)
-			assert(
-				type(pixels) == "number" and pixels >= 0 and pixels < math.huge,
-				`Facet {name} must be a finite number of pixels, 0 or more`
-			)
-			return pixels
+		local children, constraint = limits.children(spec :: sizeLimits.Limits)
+		for _, child in children do
+			properties[#properties + 1] = child
 		end
-		local constraint = Host.UISizeConstraint {
-			MaxSize = function(use: ComposeTypes.Use): Vector2
-				return V2.new(maximum(limits.maxWidth, "maxWidth", use), maximum(limits.maxHeight, "maxHeight", use))
-			end,
-		}
-		properties[#properties + 1] = constraint
 		return properties, constraint
 	end
 	local function split(

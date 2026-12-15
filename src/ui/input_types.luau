@@ -79,6 +79,7 @@ export type ButtonInputOptions = {
 	target: ("hit" | "thumb" | "inline")?,
 }
 export type ButtonOptions = {
+	grow: number?,
 	cooldown: Cooldown?,
 	charges: Shared.ValueNumber?,
 	caption: Shared.ValueString?,

@@ -23,6 +23,13 @@ content and then scrolls, use `ScrollView { height = "hug", maxHeight = limit }`
 The Design library preserves both limits, including input and token bindings.
 See [ScrollView](nodes/ScrollView.reference.md).
 
+`Text` and `Label` accept `grow`, `minWidth` and `maxWidth`; `Button` accepts
+`grow`; `VirtualList`, `VirtualGrid` and `Outline` accept `maxWidth` and
+`maxHeight`. `grow` is a positive weight for a native `UIFlexItem`, as on
+stacks. The limits are bound finite pixels in a native `UISizeConstraint` named
+`SizeLimits`. Design documents set them as fields and emit control options.
+See [Text](nodes/Text.reference.md) and [fill](nodes/fill.md).
+
 A `VStack` or `HStack` with `surface = "panel"` takes `tail`, typed
 `Facet.StackTail`: a `Facet.StackTailSide` (`"top"`, `"bottom"`, `"left"` or
 `"right"`) or `{ side, at }`. See
