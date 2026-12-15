@@ -11,8 +11,9 @@ release.
 
 Facet requires Compose from `vendor/compose` under its own module. A game mounts
 its Compose there, so Facet and the game share one Compose and one set of types.
-A game that mounts Compose somewhere else calls
-`Facet.bind(Compose, ComposeRoblox, designs?)` one time at startup. `designs` is
+`require(Facet)` is the whole setup; a game does not need
+`Facet.bind(Compose, ComposeRoblox, designs?)`, which remains for games that
+already call it. `designs` is
 `{ design = ComposeDesign, editor = function() return ComposeDesignEditor end }`.
 `Facet.DesignModules` types it, and `Facet.DesignEditorModule` types the editor
 module. The bound table runs no function of the bundled copy. See

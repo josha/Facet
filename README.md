@@ -129,8 +129,8 @@ return {
 ```
 
 Use `require("@facet")` and map `.lpm/facet@<commit>` in your Rojo project.
-Compose ships in `vendor/compose` inside the package as the default. A game with
-its own Compose calls `Facet.bind` once; see
+`lute pkg install` installs Compose beside Facet. Mount it at `vendor/compose`
+under Facet and use `require(Packages.Facet)`; see
 [Your own Compose](docs/reference/nodes/Your-own-Compose.md).
 
 ### Git and Rojo
@@ -232,9 +232,9 @@ credential that is never stored in this repository.
 
 Facet's state, animation and lifetimes come from
 [Compose](https://github.com/voidmeld/compose), which Facet includes as
-`Facet.Compose`. A game that already uses Compose can pass its own copy with
-[`Facet.bind`](docs/reference/nodes/Your-own-Compose.md#your-own-compose), so its state and Facet
-share one reactive graph.
+`Facet.Compose`. A game mounts its Compose at `vendor/compose` under Facet
+([Your own Compose](docs/reference/nodes/Your-own-Compose.md#your-own-compose)), so its state and Facet
+share one reactive graph and one set of types.
 
 ## Versioning
 

@@ -157,6 +157,7 @@ local function tree(composeRevision: string?): { [string]: string }
 		["src/vendor/compose/LICENSE"] = "MIT\n",
 		["src/vendor/compose/license.luau"] = ("--!strict\nreturn %q\n"):format("MIT\n"),
 		["src/vendor/compose/README.md"] = "Generated.\n",
+		[".gitignore"] = "/src/vendor/compose/\n",
 		[installed .. "LICENSE"] = "MIT\n",
 		[installed .. ".agents/skills/compose/SKILL.md"] = "Compose\n",
 		[".lpm/verify@" .. VERIFY .. "/src/core/init.luau"] = "return {}\n",
@@ -187,6 +188,26 @@ local function register(harness: Verify.Harness, prefix: string): ()
 				local findings = check(context)
 				Verify.expect(#findings == 1):toBeTrueWith(Rule.describe(findings))
 				Verify.expect(Rule.contains(findings, path .. " exceeds the 64-character"))
+					:toBeTrueWith(Rule.describe(findings))
+			end)
+		end,
+	})
+	harness:case(prefix .. "a tracked Compose copy fails", {
+		id = prefix .. "a tracked Compose copy fails",
+		run = function(test: Verify.Context)
+			local files = tree()
+			files[".gitignore"] = nil
+			files["pkg.luau"] =
+				'return { package = { name = "test/facet", version = "0.1.0", content_root = "src", files = { "**" } } }'
+			files["LICENSE"] = "MIT\n"
+			files["src/LICENSE"] = files["LICENSE"]
+			Rule.within(test, files, function(context)
+				for _, args in { { "init", "-q" }, { "add", "--chmod=-x", "src" } } do
+					local result = Run.git(args, context.root)
+					Verify.expect(result.ok):toBeTrueWith(result.stderr)
+				end
+				local findings = check(context)
+				Verify.expect(Rule.contains(findings, "src/vendor/compose/LICENSE: the Compose copy is generated"))
 					:toBeTrueWith(Rule.describe(findings))
 			end)
 		end,

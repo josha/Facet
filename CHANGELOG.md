@@ -7,7 +7,10 @@
   git. A game mounts the Compose that `lute pkg install` installs beside Facet at `vendor/compose`, and Facet and the
   game share one Compose and one set of types. The Roblox model release still bundles the pinned Compose for a
   game that does not bring its own. Mounting: add `"vendor": { "$className": "Folder", "compose": { "$path":
-  "<compose>/src" } }` under the Facet node, and require Compose from `Packages.Facet.vendor.compose`.
+  "<compose>/src" } }` under the Facet node, and use `require(Packages.Facet)` directly; `Facet.Compose` and `Facet.Roblox`
+  are the mounted Compose. A game no longer needs `Facet.bind`; it remains for games that call it.
+- Facet and its Design library take the 3D Design schema from Compose's `design/roblox-3d-library`, so rendering
+  3D Design documents never loads the Design editor.
 - Fix `Facet.bind` failing strict type checking with "Code is too complex to typecheck" for a game's own Compose
   modules. `bind` now checks the functions that Facet uses instead of the whole module type.
 - Compose is a package dependency at `v0.7.4`, which renders 3D Design documents from `design/roblox-3d-library`

@@ -2,9 +2,8 @@
 
 <!-- aliases: Your own Compose | your-own-compose -->
 
-A game that already uses Compose must use one Compose instance for its state
-and for Facet. Two instances make two reactive graphs. A value from one graph
-does not reliably update a reader in the other graph.
+A game must use one Compose instance for its state and for Facet. Two
+instances make two reactive graphs that do not update each other.
 
 Facet requires Compose from `vendor/compose` under its own module, and it does
 not ship a copy there in source. `lute pkg install` installs the Compose release
@@ -22,23 +21,24 @@ that Facet exports are the types of your Compose:
 
 ```luau
 local Packages = game.ReplicatedStorage.Packages
-local Compose = require(Packages.Facet.vendor.compose.core)
-local ComposeRoblox = require(Packages.Facet.vendor.compose.roblox)
-local ComposeDesign = require(Packages.Facet.vendor.compose.design)
-local Facet = require(Packages.Facet).bind(Compose, ComposeRoblox, {
-	design = ComposeDesign,
-})
-local runtime: Facet.Runtime = ComposeRoblox.createRuntime()
+local Facet = require(Packages.Facet)
+local runtime: Facet.Runtime = Facet.Roblox.createRuntime()
 local UI = Facet.controls(runtime)
 ```
+
+`Facet.Compose` and `Facet.Roblox` are the Compose that you mounted, so game
+code can use them or require the same modules from the mount.
+
+That is the whole setup. Do not call `Facet.bind`: Facet already runs on the
+Compose that you mounted, and `Facet.design()` uses its Design module. Facet
+loads the Design editor only in `Facet.composeDesign`, so a shipped game never
+loads it.
 
 Facet's Roblox model release bundles the Compose release that Facet pins at
 `vendor/compose`, for a game that does not bring its own.
 
-A game that mounts Compose somewhere else calls `Facet.bind` one time at startup
-and uses the bound table everywhere. `bind` checks the functions that Facet uses,
-not the whole module type, so modules from any copy type-check. Facet's exported
-Compose types still come from the Compose under `vendor/compose`.
+`Facet.bind` remains for games that call it. They still mount Compose under
+Facet: Facet's Compose types come from `vendor/compose`.
 
 `Facet.bind(Compose, Roblox, designs?)` returns a table with the same fields as
 `Facet`. Its `Compose` and `Roblox` fields are the modules that you give. Its

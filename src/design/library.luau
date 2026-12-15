@@ -24,7 +24,7 @@ export type Dependencies = {
 }
 
 local function bundledRoblox3DSchema(): Design.Library
-	return require("../vendor/compose/design-editor/roblox-3d-library").schema()
+	return require("../vendor/compose/design/roblox-3d-library").schema()
 end
 
 local BUNDLED: Dependencies = { core = Compose, design = Design, roblox3DSchema = bundledRoblox3DSchema }

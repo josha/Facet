@@ -461,8 +461,8 @@ local USED = {
 local recipes: { arithmetic: { parse: (unknown) -> number? } } =
 	freeze({ arithmetic = freeze({ parse = arithmetic.parse }) })
 
-local function bind(coreInput: unknown, robloxInput: unknown, designInput: unknown?): Facet
-	local fields = coreInput :: { [string]: unknown }
+local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModules: DesignModules?): Facet
+	local fields = (core :: unknown) :: { [string]: unknown }
 	for _, name in USED do
 		if type(fields[name]) ~= "function" then
 			error(
@@ -472,33 +472,24 @@ local function bind(coreInput: unknown, robloxInput: unknown, designInput: unkno
 			)
 		end
 	end
-	local robloxFields = if type(robloxInput) == "table" then robloxInput :: { [string]: unknown } else nil
-	if robloxFields == nil or type(robloxFields.createRuntime) ~= "function" then
+	if type(roblox) ~= "table" or type(roblox.createRuntime) ~= "function" then
 		error("Facet.bind: pass the Compose Roblox module from the same Compose copy as the second argument", 2)
 	end
-	if designInput ~= nil then
-		local empty: { [string]: unknown } = {}
-		local designFields: { [string]: unknown } = if type(designInput) == "table"
-			then designInput :: { [string]: unknown }
-			else empty
-		local Design = designFields.design
-		local designTable = if type(Design) == "table" then Design :: { [string]: unknown } else nil
-		if designTable == nil or type(designTable.extend) ~= "function" or type(designTable.document) ~= "table" then
+	if designModules ~= nil then
+		local Design = if type(designModules) == "table" then designModules.design else nil
+		if type(Design) ~= "table" or type(Design.extend) ~= "function" or type(Design.document) ~= "table" then
 			error(
 				"Facet.bind: the third argument is { design = ComposeDesign, editor = function() return ComposeDesignEditor end? } from the same Compose copy",
 				2
 			)
 		end
-		if designFields.editor ~= nil and type(designFields.editor) ~= "function" then
+		if designModules.editor ~= nil and type(designModules.editor) ~= "function" then
 			error(
 				"Facet.bind: editor is a function that returns the Compose Design editor module, so only Studio loads it",
 				2
 			)
 		end
 	end
-	local core = coreInput :: ComposeModule
-	local roblox = robloxInput :: ComposeRobloxModule
-	local designModules = designInput :: DesignModules?
 	boundRoblox.set(core, roblox)
 	local themes = bindThemes(core)
 	local readTags = require("@self/ui/input_read")(core.isValue)
@@ -549,10 +540,7 @@ local function bind(coreInput: unknown, robloxInput: unknown, designInput: unkno
 		return editor
 	end
 	local function roblox3DSchema(): ComposeDesign.Library
-		if designModules ~= nil and designModules.editor ~= nil then
-			return editorModule().roblox3DSchema()
-		end
-		return require("@self/vendor/compose/design-editor/roblox-3d-library").schema()
+		return require("@self/vendor/compose/design/roblox-3d-library").schema()
 	end
 	local designKit: DesignKit? = nil
 	local function design(): DesignKit
@@ -716,7 +704,7 @@ local function bind(coreInput: unknown, robloxInput: unknown, designInput: unkno
 		review = lazyReview,
 		recipes = recipes,
 		inputPriority = INPUT_PRIORITY,
-		bind = bind,
+		bind = bind :: (core: unknown, roblox: unknown, designs: unknown?) -> Facet,
 	})
 	return surface
 end
