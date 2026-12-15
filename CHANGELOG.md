@@ -1,3 +1,7 @@
+# 0.18.0
+
+- Facet bundles Compose `v0.7.0`. A 3D design can be an animated rig: `Motor6D` joins two parts at design frames, and `AnimationController` comes with its `Animator`.
+
 # 0.17.1
 
 - Facet bundles Compose `v0.6.1`. A 3D design `MeshPart` keeps its texture after its mesh loads in a running game.
