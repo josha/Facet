@@ -99,4 +99,13 @@ function Retained.compare(first: { Reading }, second: { Reading }): { Comparison
 	return result
 end
 
+function Retained.unchangedRounds(checkpoint: { Comparison }): number
+	for _, comparison in checkpoint do
+		if comparison.regressed then
+			return 6
+		end
+	end
+	return 3
+end
+
 return table.freeze(Retained)

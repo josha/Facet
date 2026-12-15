@@ -66,7 +66,11 @@ The retained heap comparison runs in the same job and report as latency.
 It uses a separate measurement pass for mounted and teardown heap estimates.
 When the proof, the scene adapter or any file that they require changes, outside
 the measured `src/` and `examples/`, the job first checks
-unchanged scenes and a retained allocation of 4 MiB across three paired rounds.
+unchanged scenes and both 8 MiB controls across three paired rounds. The
+controls must detect a buffer held while mounted and one kept after teardown.
+If the unchanged pairs show growth, the proof measures three more unchanged
+pairs and applies the same limits to all six. It keeps the first comparison
+and all raw readings. A command failure or invalid reading fails the proof.
 `lute run tools/facet perf affected --retained BASE` traces those requires and
 owns this selection.
 The proof records all measurements and uses Verify to judge the cases.

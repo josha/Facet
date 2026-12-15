@@ -2113,7 +2113,29 @@ REGISTRATIONS.footprint = function(harness: Verify.Harness, prefix: string): ()
 	})
 end
 REGISTRATIONS["prove-memory-gate"] = registerNone
-REGISTRATIONS["prove-retained-memory"] = registerNone
+REGISTRATIONS["prove-retained-memory"] = function(harness: Verify.Harness, prefix: string): ()
+	harness:case(prefix .. "prove-retained-memory::confirm only apparent growth in unchanged pairs", function(test)
+		local reference: { Retained.Reading } = {}
+		local unchanged: { Retained.Reading } = {}
+		local leaking: { Retained.Reading } = {}
+		local mounted = { 675, 781, 715 }
+		for round, baseline in { 587, 675, 611 } do
+			reference[round] = { mounted = baseline, teardown = 0 }
+			unchanged[round] = { mounted = mounted[round], teardown = 0 }
+			leaking[round] = { mounted = baseline, teardown = 100 }
+		end
+		test:expect(Retained.unchangedRounds(Retained.compare(reference, reference))):toBe(3)
+		test:expect(Retained.unchangedRounds(Retained.compare(reference, unchanged))):toBe(6)
+		test:expect(Retained.unchangedRounds(Retained.compare(reference, leaking))):toBe(6)
+		for round = 4, 6 do
+			reference[round] = { mounted = 700, teardown = 0 }
+			unchanged[round] = { mounted = 700, teardown = 0 }
+			leaking[round] = { mounted = 700, teardown = 100 }
+		end
+		test:expect(Retained.compare(reference, unchanged)[1].regressed):toBe(false)
+		test:expect(Retained.compare(reference, leaking)[2].regressed):toBe(true)
+	end)
+end
 REGISTRATIONS.affected = function(harness: Verify.Harness, prefix: string)
 	prefix ..= "affected::"
 	harness:case(prefix .. "paired performance input coverage", function(context)
@@ -2278,6 +2300,7 @@ local ORDER = {
 	"scenes",
 	"place",
 	"paired",
+	"prove-retained-memory",
 	"aggregate",
 	"spec-timings",
 	"footprint",
