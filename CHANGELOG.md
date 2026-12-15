@@ -1,4 +1,4 @@
-# Unreleased
+# 0.22.0
 
 - Facet no longer requires the Compose Design editor. An authoring project supplies it with
   `Facet.designEditor(function() return ComposeDesignEditor end)` or bind's `editor` option.
