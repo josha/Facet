@@ -1,3 +1,8 @@
+# 0.22.3
+
+- Compose Design now accepts icons from the host theme when opening linked source.
+  Transparent designs use the selected palette's surface in the preview.
+
 # 0.22.2
 
 - PageView reserves the measured height of its footer so taller buttons and indicator rows fit inside clipped containers.
