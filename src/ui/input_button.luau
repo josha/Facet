@@ -400,18 +400,32 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		if textSize == nil then
 			return
 		end
+		local fallback: string? = nil
+		for role in typeRoles do
+			if label:HasTag("facet-type-" .. role) then
+				fallback = role
+			end
+		end
 		local function apply(value: (string | number)?)
-			for role in typeRoles do
-				if value ~= role and label:HasTag("facet-type-" .. role) then
-					label:RemoveTag("facet-type-" .. role)
+			assert(
+				value == nil
+					or (type(value) == "string" and typeRoles[value])
+					or (type(value) == "number" and value > 0 and value < math.huge),
+				"Facet.Button: textSize must be a type role or a positive number"
+			)
+			local role = if type(value) == "string" then value elseif value == nil then fallback else nil
+			for name in typeRoles do
+				local tagged = "facet-type-" .. name
+				if name == role and not label:HasTag(tagged) then
+					label:AddTag(tagged)
+				elseif name ~= role and label:HasTag(tagged) then
+					label:RemoveTag(tagged)
 				end
 			end
-			if type(value) == "string" then
-				assert(typeRoles[value], "Facet.Button: textSize must be a type role or a positive number")
-				label:AddTag("facet-type-" .. value)
-				label:ResetPropertyToDefault("TextSize")
-			elseif type(value) == "number" then
+			if type(value) == "number" then
 				label.TextSize = value
+			else
+				label:ResetPropertyToDefault("TextSize")
 			end
 		end
 		if dynamic(textSize) then
