@@ -432,7 +432,7 @@ export type Facet = {
 
 local VERSION = "0.20.0"
 local INPUT_PRIORITY = table.freeze({ belowControls = 25, aboveFacet = 12000 })
-local COMPOSE_COMMIT = "86bb2df2e7ef5b4ed553c3aee78663a760c4178f"
+local COMPOSE_COMMIT = "31ca0d7e3926470b3754d83a015632107784f876"
 local USED = {
 	"boundary",
 	"cell",
@@ -540,10 +540,7 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 		return editor
 	end
 	local function roblox3DSchema(): ComposeDesign.Library
-		if designModules ~= nil and designModules.editor ~= nil then
-			return editorModule().roblox3DSchema()
-		end
-		return require("@self/vendor/compose/design-editor/roblox-3d-library").schema()
+		return require("@self/vendor/compose/design/roblox-3d-library").schema()
 	end
 	local designKit: DesignKit? = nil
 	local function design(): DesignKit

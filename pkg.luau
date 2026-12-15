@@ -11,13 +11,14 @@ return {
 			license = "MIT",
 			repository = "https://github.com/josha/Facet",
 		},
-		dependencies = {},
-		dev_dependencies = {
+		dependencies = {
 			compose = {
 				sourceKind = "github",
 				source = "https://github.com/voidmeld/compose",
-				rev = "v0.7.2",
+				rev = "v0.7.4",
 			},
+		},
+		dev_dependencies = {
 			verify = {
 				sourceKind = "github",
 				source = "https://github.com/voidmeld/verify",

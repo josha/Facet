@@ -19,3 +19,4 @@ examples/places/*.rbxl
 !/.claude/
 /.claude/*
 !/.claude/skills/
+/src/vendor/compose/

@@ -83,7 +83,7 @@ jobs:
       - name: Install the lute pkg dependencies
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: lute pkg install --vendor --locked
+        run: lute pkg install --vendor --locked && lute run tools/facet sync compose
 
       - name: Prepare all local gate dependencies
         run: lute run tools/facet types prepare
@@ -190,7 +190,7 @@ jobs:
       - name: Install the lute pkg dependencies
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: lute pkg install --vendor --locked
+        run: lute pkg install --vendor --locked && lute run tools/facet sync compose
 
       - name: Collect the paired measurements
         uses: actions/download-artifact@v4
@@ -305,7 +305,10 @@ jobs:
             cp "$base/pkg.lock.luau" "$evidence/base-pkg.lock"
           fi
           cp pkg.lock.luau "$evidence/shared-pkg.lock"
-          lute pkg install --vendor --locked
+          lute pkg install --vendor --locked && lute run tools/facet sync compose
+          if [ -z "$(git -C "$base" ls-files src/vendor/compose | head -n 1)" ]; then
+            (cd "$base" && lute pkg install --vendor --locked && lute run tools/facet sync compose)
+          fi
           cp pkg.luau pkg.lock.luau .luaurc rokit.toml "$base/"
           (cd "$base" && lute pkg install --vendor --locked)
           measurement=(bench tests examples tools)

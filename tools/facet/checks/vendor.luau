@@ -92,13 +92,22 @@ local function check(context: Rule.Context): { string }
 		allowed[path] = true
 	end
 	local paths = string.split(string.gsub(listed.stdout, "\r\n", "\n"), "\n")
-	for _, required in { "init.luau", "LICENSE", "vendor/compose/LICENSE", "vendor/compose/license.luau" } do
+	for _, required in { "init.luau", "LICENSE" } do
 		if not table.find(paths, required) then
 			table.insert(findings, "Lute package root is missing " .. required)
 		end
 	end
 	for _, path in paths do
 		if path == "" or path == "pkg.luau" or path == "PUBLISHED_README.md" then
+			continue
+		end
+		if string.sub(path, 1, 15) == "vendor/compose/" then
+			if allowed["src/" .. path] then
+				table.insert(
+					findings,
+					`src/{path}: the Compose copy is generated and stays untracked; a game mounts its own Compose there`
+				)
+			end
 			continue
 		end
 		if not allowed["src/" .. path] then
@@ -148,6 +157,7 @@ local function tree(composeRevision: string?): { [string]: string }
 		["src/vendor/compose/LICENSE"] = "MIT\n",
 		["src/vendor/compose/license.luau"] = ("--!strict\nreturn %q\n"):format("MIT\n"),
 		["src/vendor/compose/README.md"] = "Generated.\n",
+		[".gitignore"] = "/src/vendor/compose/\n",
 		[installed .. "LICENSE"] = "MIT\n",
 		[installed .. ".agents/skills/compose/SKILL.md"] = "Compose\n",
 		[".lpm/verify@" .. VERIFY .. "/src/core/init.luau"] = "return {}\n",
@@ -178,6 +188,26 @@ local function register(harness: Verify.Harness, prefix: string): ()
 				local findings = check(context)
 				Verify.expect(#findings == 1):toBeTrueWith(Rule.describe(findings))
 				Verify.expect(Rule.contains(findings, path .. " exceeds the 64-character"))
+					:toBeTrueWith(Rule.describe(findings))
+			end)
+		end,
+	})
+	harness:case(prefix .. "a tracked Compose copy fails", {
+		id = prefix .. "a tracked Compose copy fails",
+		run = function(test: Verify.Context)
+			local files = tree()
+			files[".gitignore"] = nil
+			files["pkg.luau"] =
+				'return { package = { name = "test/facet", version = "0.1.0", content_root = "src", files = { "**" } } }'
+			files["LICENSE"] = "MIT\n"
+			files["src/LICENSE"] = files["LICENSE"]
+			Rule.within(test, files, function(context)
+				for _, args in { { "init", "-q" }, { "add", "--chmod=-x", "src" } } do
+					local result = Run.git(args, context.root)
+					Verify.expect(result.ok):toBeTrueWith(result.stderr)
+				end
+				local findings = check(context)
+				Verify.expect(Rule.contains(findings, "src/vendor/compose/LICENSE: the Compose copy is generated"))
 					:toBeTrueWith(Rule.describe(findings))
 			end)
 		end,
