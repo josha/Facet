@@ -1,3 +1,7 @@
+# 0.22.13
+
+- Reserve the requested control height for horizontal tabs so large buttons fit inside the bar and clear the page content.
+
 # 0.22.12
 
 - Normalize `UI.Picker` options that supply `id` without `value`, allow a read-only `Compose.formula` on `UI.Sheet.isPresented` when `onPresentedChange` is provided, and allow static `userId` with a fallback `icon` on `UI.Avatar`.

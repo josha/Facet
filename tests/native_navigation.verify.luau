@@ -1502,6 +1502,37 @@ return function(verifyHarness: Verify.Harness)
 				world.stop()
 			end,
 		})
+		it("keeps large icon tabs inside the bottom band", {
+			id = "native_navigation::native navigation controls::keeps large icon tabs inside the bottom band",
+			run = function()
+				local world = setup(function(UI: FacetControls, Host: RobloxHost)
+					local spec: NavigationProps.TabViewSpec = {
+						selection = Compose.cell("games"),
+						placement = "bottomBar",
+						controlSize = "large",
+						iconOnly = true,
+						tabs = {
+							{
+								id = "games",
+								label = "Games",
+								icon = "star",
+								content = function()
+									return Host.Frame {}
+								end,
+							} :: Navigation.Tab,
+						},
+					}
+					return UI.TabView "LargeTabs"(spec)
+				end)
+				local root = find(world.screen, "LargeTabs")
+				local band = find(root, "TabBand")
+				expect(find(root, "games").Size.Y.Offset):toBe(56)
+				expect(band.Size.Y.Offset):toBe(56)
+				expect(band.Position.Y.Offset):toBe(-56)
+				expect((assert(root:FindFirstChild("Content")) :: Frame).Size.Y.Offset):toBe(-64)
+				world.stop()
+			end,
+		})
 		it("slides the tab bar out before the content grows and back in when placement returns", {
 			id = "native_navigation::native navigation controls::slides the tab bar out before the content grows and back in when placement returns",
 			run = function()
