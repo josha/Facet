@@ -1,3 +1,7 @@
+# 0.22.7
+
+- Pin Compose `v0.8.7` so projects can use the same scene reader as the Studio Design plugin.
+
 # 0.22.6
 
 - Compose Design keeps dialogs and sheets inside the preview device. Dialogs

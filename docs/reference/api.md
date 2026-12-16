@@ -5,8 +5,8 @@ recipe or control node. With a shell, run `lute run tools/facet docs` to read th
 map, or `lute run tools/facet docs --search TEXT` to find a name. This page
 summarizes entry points and types that several nodes share.
 
-In Facet `v0.22.6`, `Facet.VERSION` reports `0.22.6` and
-`Facet.COMPOSE_COMMIT` reports the full commit of the pinned Compose `v0.8.6`
+In Facet `v0.22.7`, `Facet.VERSION` reports `0.22.7` and
+`Facet.COMPOSE_COMMIT` reports the full commit of the pinned Compose `v0.8.7`
 release.
 
 Facet requires Compose from `vendor/compose/src` under its own module. A game
@@ -309,7 +309,7 @@ Findings carry `facet-bind`, `facet-app`, `facet-controls` or `focus` as their `
 
 Facet requires Compose from `vendor/compose/src` under its own module. The
 package that `lute pkg install --vendor` writes has no `vendor` folder: Lute
-installs Compose beside Facet, for example at `.lpm/compose@v0.8.6`. A headless
+installs Compose beside Facet, for example at `.lpm/compose@v0.8.7`. A headless
 Lute loader must map `<facet>/vendor/compose` to that package. `compose_mount.luau`
 under the installed package root gives this mapping. It requires no other
 module, so plain Lute can require it:
@@ -320,7 +320,7 @@ local Lute = require("@verify/src/lute")
 local ComposeMount = require("@facet/compose_mount")
 
 local FACET = ".lpm/facet@<commit>"
-local files = ComposeMount.files(FACET, ".lpm/compose@v0.8.6", {
+local files = ComposeMount.files(FACET, ".lpm/compose@v0.8.7", {
 	exists = fs.exists,
 	readFile = fs.readFileToString,
 })
