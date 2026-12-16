@@ -145,6 +145,34 @@ return function(harness: Verify.Harness)
 	end
 
 	harness:suite("host Compose Design workspace", function()
+		harness:case("keeps a presented dialog inside the device canvas", {
+			id = "compose_design_host::device overlay parent",
+			run = function(test: Verify.Context)
+				local host = workspace(test)
+				host.options.registry.Emblem.build = function(
+					controls: unknown,
+					_props: { [string]: unknown },
+					name: string
+				): unknown
+					local UI = controls :: Facet.Controls
+					return UI.ZStack(name) {
+						UI.Dialog "PreviewDialog" {
+							isPresented = host.surface.Compose.cell(true),
+							closeButton = false,
+							title = "Review changes",
+							actions = {},
+						},
+					}
+				end
+				local editor = host.surface.composeDesign(host.options).edit(host.parent, "Emblem")
+				test:defer(editor.dispose)
+				local canvas = assert(host.parent:FindFirstChild("FacetTheme", true), "missing canvas")
+				local overlay = assert(host.parent:FindFirstChild("OverlayArrival", true), "missing overlay")
+				Verify.expect(overlay:IsDescendantOf(canvas)):toBe(true)
+				Verify.expect(canvas.ClipsDescendants):toBe(true)
+			end,
+		})
+
 		harness:case("switches named theme packages in the retained preview graph", {
 			id = "compose_design_host::retained package switching",
 			run = function(test: Verify.Context)

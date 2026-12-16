@@ -237,6 +237,12 @@ return function(ctx: Types.Context, presence: overlayPresence.Presence): Portal
 		return group
 	end
 	local function parent(anchor: Instance): GuiBase2d?
+		if not ctx.config.overlayParent then
+			local preview = anchor:FindFirstAncestor("FacetTheme")
+			if preview and preview:IsA("Frame") and preview:HasTag("facet-design-preview") then
+				return preview
+			end
+		end
 		local layer = (ctx.config.overlayParent or anchor:FindFirstAncestorWhichIsA("LayerCollector")) :: GuiBase2d?
 		local host = if layer then ctx.overlayHosts[layer] else nil
 		if host and host:IsA("LayerCollector") then
