@@ -2,6 +2,7 @@
 local ThemeTypes = require("./theme_types")
 local ComposeTypes = require("../vendor/compose/src/core")
 local Shared = require("./types")
+local themeSupport = require("./theme_support")
 
 export type Mark = "required" | "optional"
 export type Appearance = "standard" | "contrast" | "utility"
@@ -107,6 +108,9 @@ return function(ctx: Shared.Context): Chrome
 	local function tagWhile(node: Instance, tag: string, on: boolean)
 		if on then
 			node:AddTag(tag)
+			if game == nil then
+				themeSupport.noteTag(ctx.runtime, tag)
+			end
 		elseif node:HasTag(tag) then
 			node:RemoveTag(tag)
 		end
@@ -120,6 +124,9 @@ return function(ctx: Shared.Context): Chrome
 					plate:RemoveTag(applied)
 				end
 				plate:AddTag(tag)
+				if game == nil then
+					themeSupport.noteTag(ctx.runtime, tag)
+				end
 				applied = tag
 			end
 		end

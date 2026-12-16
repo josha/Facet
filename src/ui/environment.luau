@@ -1010,7 +1010,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			local target: Instance?
 			local frame: CFrame, size: Vector3
 			if cachedPart ~= nil then
-				if not cachedPart:IsDescendantOf(place) then
+				if cachedPart.Parent ~= place and not cachedPart:IsDescendantOf(place) then
 					return HIDDEN_POINT
 				end
 				target = cachedPart

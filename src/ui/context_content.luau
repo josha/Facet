@@ -1170,6 +1170,9 @@ return function(
 		if not node:HasTag(wanted) then
 			node:AddTag(wanted)
 		end
+		if game == nil then
+			support.noteTag(runtime, wanted)
+		end
 	end
 	function ctx.textRole(node: Instance, role: Shared.Input<Shared.TextRole>?)
 		if Compose.isValue(role) or type(role) == "function" then
@@ -1289,6 +1292,9 @@ return function(
 				local wanted = roleTags[name]
 				assert(wanted ~= nil, `Facet text: unknown type role {name}`)
 				label:AddTag(wanted)
+				if game == nil then
+					support.noteTag(runtime, wanted)
+				end
 			end
 		end
 

@@ -1,5 +1,6 @@
 --!strict
 local Types = require("./types")
+local themeSupport = require("./theme_support")
 local Controls = require("./control_types")
 local Props = require("./spatial_grid_props")
 local Spatial = require("./spatial_grid_types")
@@ -200,7 +201,11 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 		C.watch(function(use: Types.Use)
 			outline:RemoveTag("facet-drop-accepted")
 			outline:RemoveTag("facet-drop-rejected")
-			outline:AddTag(if use(accepted) then "facet-drop-accepted" else "facet-drop-rejected")
+			local dropTag = if use(accepted) then "facet-drop-accepted" else "facet-drop-rejected"
+			outline:AddTag(dropTag)
+			if game == nil then
+				themeSupport.noteTag(runtime, dropTag)
+			end
 		end)
 		runtime.mountFragment(function()
 			return {

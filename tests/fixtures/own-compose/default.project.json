@@ -8,7 +8,7 @@
         "$className": "Folder",
         "Facet": {
           "$path": "../../../src",
-          "vendor": { "$className": "Folder", "compose": { "$className": "Folder", "src": { "$path": "../../../.lpm/compose@v0.8.7/src" } } }
+          "vendor": { "$className": "Folder", "compose": { "$className": "Folder", "src": { "$path": "../../../.lpm/compose@v0.8.8/src" } } }
         }
       }
     },

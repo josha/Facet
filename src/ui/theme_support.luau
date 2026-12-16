@@ -3,6 +3,7 @@ local robloxTypes = require("./roblox_types")
 local ComposeTypes = require("../vendor/compose/src/core")
 local ThemeTypes = require("./theme_types")
 local Engine = require("./engine_types")
+local tagTracker = require("./tag_tracker")
 
 export type Paint = {
 	color: (Engine.RobloxTypes, ThemeTypes.RGB | Color3?) -> Color3?,
@@ -172,6 +173,33 @@ end
 
 local PALETTES: { [unknown]: unknown } = { style = { themes = true } }
 
+local function asRecord(value: unknown): { [unknown]: unknown }
+	return value :: { [unknown]: unknown }
+end
+
+local function deeplySamePlain(leftRecord: { [unknown]: unknown }, rightRecord: { [unknown]: unknown }): boolean
+	local leftCount = 0
+	for key, value in leftRecord do
+		leftCount += 1
+		local other = rightRecord[key]
+		if type(value) == "table" then
+			if type(other) ~= "table" then
+				return false
+			end
+			if not rawequal(value, other) and not deeplySamePlain(asRecord(value), asRecord(other)) then
+				return false
+			end
+		elseif value ~= other then
+			return false
+		end
+	end
+	local rightCount = 0
+	for _ in rightRecord do
+		rightCount += 1
+	end
+	return leftCount == rightCount
+end
+
 local function deeplySame(left: unknown, right: unknown, ignored: { [unknown]: unknown }?): boolean
 	if rawequal(left, right) then
 		return true
@@ -179,11 +207,14 @@ local function deeplySame(left: unknown, right: unknown, ignored: { [unknown]: u
 	if type(left) ~= "table" or type(right) ~= "table" then
 		return left == right
 	end
-	local leftRecord, rightRecord = left :: { [unknown]: unknown }, right :: { [unknown]: unknown }
+	local leftRecord, rightRecord = asRecord(left), asRecord(right)
+	if ignored == nil then
+		return deeplySamePlain(leftRecord, rightRecord)
+	end
 	local leftCount = 0
 	for key, value in leftRecord do
 		leftCount += 1
-		local skip = if ignored then ignored[key] else nil
+		local skip = ignored[key]
 		if skip ~= true then
 			local other = rightRecord[key]
 			if type(value) == "table" then
@@ -191,8 +222,11 @@ local function deeplySame(left: unknown, right: unknown, ignored: { [unknown]: u
 					return false
 				end
 				if not rawequal(value, other) then
-					local nested = if type(skip) == "table" then skip :: { [unknown]: unknown } else nil
-					if not deeplySame(value, other, nested) then
+					if type(skip) == "table" then
+						if not deeplySame(value, other, asRecord(skip)) then
+							return false
+						end
+					elseif not deeplySamePlain(asRecord(value), asRecord(other)) then
 						return false
 					end
 				end
@@ -205,37 +239,133 @@ local function deeplySame(left: unknown, right: unknown, ignored: { [unknown]: u
 	for _ in rightRecord do
 		rightCount += 1
 	end
-	if leftCount ~= rightCount then
+	return leftCount == rightCount
+end
+
+local function deeplyFrozenNode(
+	record: { [unknown]: unknown },
+	depth: number,
+	visited: { [unknown]: boolean }?
+): boolean
+	if not table.isfrozen(record) or getmetatable(record) ~= nil then
 		return false
+	end
+	local seen: { [unknown]: boolean }? = visited
+	if depth >= 16 then
+		local active: { [unknown]: boolean } = seen or {}
+		seen = active
+		if active[record] then
+			return true
+		end
+		active[record] = true
+	end
+	local nextDepth = depth + 1
+	for key, child in record do
+		if type(key) == "table" and not deeplyFrozenNode(asRecord(key), nextDepth, seen) then
+			return false
+		end
+		if type(child) == "table" and not deeplyFrozenNode(asRecord(child), nextDepth, seen) then
+			return false
+		end
 	end
 	return true
 end
 
-local metatableOf = (getmetatable :: unknown) :: (unknown) -> unknown
 local function deeplyFrozen(value: unknown, visited: { [unknown]: boolean }): boolean
 	if type(value) ~= "table" then
 		return true
 	end
-	if metatableOf(value) ~= nil then
-		return false
-	end
-	local record = value :: { [unknown]: unknown }
-	if not table.isfrozen(record) then
-		return false
-	end
-	if visited[record] then
-		return true
-	end
-	visited[record] = true
-	for key, child in record do
-		if type(key) == "table" and not deeplyFrozen(key, visited) then
-			return false
+	return deeplyFrozenNode(asRecord(value), 0, if next(visited) ~= nil then visited else nil)
+end
+
+local function sameAndFrozenPlain(
+	leftRecord: { [unknown]: unknown },
+	rightRecord: { [unknown]: unknown },
+	depth: number
+): (boolean, boolean)
+	local frozen = depth < 16 and table.isfrozen(rightRecord) and getmetatable(rightRecord) == nil
+	local nextDepth = depth + 1
+	local leftCount = 0
+	for key, value in leftRecord do
+		leftCount += 1
+		if frozen and type(key) == "table" and not deeplyFrozenNode(asRecord(key), nextDepth, nil) then
+			frozen = false
 		end
-		if type(child) == "table" and not deeplyFrozen(child, visited) then
-			return false
+		local other = rightRecord[key]
+		if type(value) == "table" then
+			if type(other) ~= "table" then
+				return false, false
+			end
+			if not rawequal(value, other) then
+				local childSame, childFrozen = sameAndFrozenPlain(asRecord(value), asRecord(other), nextDepth)
+				if not childSame then
+					return false, false
+				end
+				if not childFrozen then
+					frozen = false
+				end
+			end
+		elseif value ~= other then
+			return false, false
 		end
 	end
-	return true
+	local rightCount = 0
+	for _ in rightRecord do
+		rightCount += 1
+	end
+	return leftCount == rightCount, frozen
+end
+
+local function sameAndFrozen(
+	leftRecord: { [unknown]: unknown },
+	rightRecord: { [unknown]: unknown },
+	ignored: { [unknown]: unknown },
+	depth: number
+): (boolean, boolean)
+	local frozen = depth < 16 and table.isfrozen(rightRecord) and getmetatable(rightRecord) == nil
+	local nextDepth = depth + 1
+	local leftCount = 0
+	for key, value in leftRecord do
+		leftCount += 1
+		if frozen and type(key) == "table" and not deeplyFrozenNode(asRecord(key), nextDepth, nil) then
+			frozen = false
+		end
+		local skip = ignored[key]
+		local other = rightRecord[key]
+		if skip == true then
+			if frozen and type(other) == "table" and not deeplyFrozenNode(asRecord(other), nextDepth, nil) then
+				frozen = false
+			end
+		else
+			if type(value) == "table" then
+				if type(other) ~= "table" then
+					return false, false
+				end
+				if not rawequal(value, other) then
+					local childSame, childFrozen
+					if type(skip) == "table" then
+						childSame, childFrozen =
+							sameAndFrozen(asRecord(value), asRecord(other), asRecord(skip), nextDepth)
+					else
+						childSame, childFrozen = sameAndFrozenPlain(asRecord(value), asRecord(other), nextDepth)
+					end
+					if not childSame then
+						return false, false
+					end
+					if not childFrozen then
+						frozen = false
+					end
+				end
+			elseif value ~= other then
+				return false, false
+			end
+		end
+	end
+	local rightCount = 0
+	for _ in rightRecord do
+		rightCount += 1
+	end
+	return leftCount == rightCount, frozen
 end
 
 local frozenPackages: { [ThemeTypes.ReadOnlyThemePackage]: boolean } = setmetatable({}, { __mode = "k" })
@@ -279,7 +409,7 @@ end
 local function sealed(package: ThemeTypes.ReadOnlyThemePackage): boolean
 	local known = frozenPackages[package]
 	if known == nil then
-		known = deeplyFrozen(package, {})
+		known = deeplyFrozenNode(package :: { [unknown]: unknown }, 0, nil)
 		frozenPackages[package] = known
 	end
 	return known
@@ -301,29 +431,54 @@ local function sameBesidesPalettes(
 	if left == nil or right == nil then
 		return false
 	end
-	if not sealed(left) or not sealed(right) then
+	if not sealed(left) then
 		return deeplySame(left, right, PALETTES)
 	end
 	local byLeft = sameBesidesCache[left]
-	if byLeft ~= nil then
-		local cached = byLeft[right]
-		if cached ~= nil then
-			return cached
+	local rightKnown = frozenPackages[right]
+	if rightKnown == true then
+		if byLeft ~= nil then
+			local cached = byLeft[right]
+			if cached ~= nil then
+				return cached
+			end
 		end
-	else
-		byLeft = {}
-		weakKeys(byLeft)
-		sameBesidesCache[left] = byLeft
+		local same = deeplySame(left, right, PALETTES)
+		if byLeft == nil then
+			byLeft = {}
+			weakKeys(byLeft)
+			sameBesidesCache[left] = byLeft
+		end
+		byLeft[right] = same
+		local byRight = sameBesidesCache[right]
+		if byRight == nil then
+			byRight = {}
+			weakKeys(byRight)
+			sameBesidesCache[right] = byRight
+		end
+		byRight[left] = same
+		return same
+	elseif rightKnown == false then
+		return deeplySame(left, right, PALETTES)
 	end
-	local same = deeplySame(left, right, PALETTES)
-	byLeft[right] = same
-	local byRight = sameBesidesCache[right]
-	if byRight == nil then
-		byRight = {}
-		weakKeys(byRight)
-		sameBesidesCache[right] = byRight
+	local same, rightFrozen =
+		sameAndFrozen(left :: { [unknown]: unknown }, right :: { [unknown]: unknown }, PALETTES, 0)
+	if same and rightFrozen then
+		frozenPackages[right] = true
+		if byLeft == nil then
+			byLeft = {}
+			weakKeys(byLeft)
+			sameBesidesCache[left] = byLeft
+		end
+		byLeft[right] = true
+		local byRight = sameBesidesCache[right]
+		if byRight == nil then
+			byRight = {}
+			weakKeys(byRight)
+			sameBesidesCache[right] = byRight
+		end
+		byRight[left] = true
 	end
-	byRight[left] = same
 	return same
 end
 
@@ -460,7 +615,15 @@ local function plateReach(package: ThemeTypes.ReadOnlyThemePackage?): number
 	return math.ceil(math.max(0, reach))
 end
 
+export type TagTracker = tagTracker.TagTracker
+
 return {
+	ensureTagTracker = tagTracker.ensureTagTracker,
+	tagTrackerOf = tagTracker.tagTrackerOf,
+	noteTag = tagTracker.noteTag,
+	noteActiveTag = tagTracker.noteActiveTag,
+	noteTagsOn = tagTracker.noteTagsOn,
+	noteSubtreeTags = tagTracker.noteSubtreeTags,
 	neutralBase = neutralBase,
 	controlSelectedArtwork = controlSelectedArtwork,
 	contrast = contrast,

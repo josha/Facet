@@ -9,6 +9,7 @@ local motionLevels = require("./motion")
 local preferredInput = require("./preferred_input")
 local support = require("./theme_support")
 local RuleKit = require("./theme_rule_kit")
+local controlEnvironment = require("./control_environment")
 
 local read, typesFor, sameProperties = support.read, support.typesFor, support.sameProperties
 
@@ -38,6 +39,25 @@ local function tokenChanges(before: Tokens, after: Tokens): { string }
 		cached = changed
 	end
 	return cached
+end
+
+local function recordTokenChanges(before: Tokens, after: Tokens, changed: { string })
+	local byBefore = tokenDiffs[before]
+	if byBefore == nil then
+		local fresh: { [Tokens]: { string } } = {}
+		support.weakKeys(fresh)
+		byBefore = fresh
+		tokenDiffs[before] = fresh
+	end
+	byBefore[after] = changed
+	local byAfter = tokenDiffs[after]
+	if byAfter == nil then
+		local fresh: { [Tokens]: { string } } = {}
+		support.weakKeys(fresh)
+		byAfter = fresh
+		tokenDiffs[after] = fresh
+	end
+	byAfter[before] = changed
 end
 
 type Changes = { [{ NativeRule }]: { number }? }
@@ -182,6 +202,30 @@ end
 type ByTiming = { [string]: { [string]: string } }
 local emptyTransitions: { [string]: string } = {}
 local EMPTY_TRANSITIONS: { [string]: string } = table.freeze(emptyTransitions)
+local emptyTokens: { string } = {}
+local EMPTY_TOKENS: { string } = table.freeze(emptyTokens)
+local colorTokensCache: { [ThemeTypes.RuleProperties]: { string } } = {}
+support.weakKeys(colorTokensCache)
+local function colorTokensIn(properties: ThemeTypes.RuleProperties): { string }
+	local cached = colorTokensCache[properties]
+	if cached ~= nil then
+		return cached
+	end
+	local found: { string }? = nil
+	for _, value in properties do
+		if type(value) == "string" and string.sub(value, 1, 12) == "$FacetColor_" then
+			local token = string.sub(value, 2)
+			if found == nil then
+				found = { token }
+			elseif table.find(found, token) == nil then
+				table.insert(found, token)
+			end
+		end
+	end
+	local final = found or EMPTY_TOKENS
+	colorTokensCache[properties] = final
+	return final
+end
 local transitionTables: { [ThemeTypes.RuleProperties]: ByTiming } = {}
 support.weakKeys(transitionTables)
 type Known = { [ThemeTypes.RuleProperties]: boolean }
@@ -212,7 +256,7 @@ type PaletteUpdater = (
 	ThemeTypes.ReadOnlyThemePackage,
 	string?,
 	{ [string]: Color3? }
-) -> { [string]: Color3? }?
+) -> ({ [string]: Color3? }?, { string }?)
 
 return function(
 	neutral: ThemeTypes.ReadOnlyThemePackage,
@@ -425,9 +469,27 @@ return function(
 		local game = dataModel()
 		tagService = game and game:GetService("CollectionService")
 	end
+	local tagTracker: support.TagTracker? = if tagService == nil
+			and controlEnvironment(Compose).read()[runtime] ~= nil
+		then support.ensureTagTracker(runtime)
+		else nil
+	local demandDriven = tagService ~= nil or tagTracker ~= nil
 	local present: { [string]: boolean } = {}
 	local awaited: { [string]: RBXScriptConnection } = {}
+	local awaitedTags: { [string]: boolean } = {}
 	local arrivals = Compose.cell(0)
+	local trackerListener: ((string) -> ())? = nil
+	if tagTracker ~= nil then
+		local function onTag(class: string)
+			if awaitedTags[class] and not present[class] then
+				present[class] = true
+				awaitedTags[class] = nil
+				arrivals:set(arrivals:peek() + 1)
+			end
+		end
+		trackerListener = onTag
+		table.insert(tagTracker.listeners, onTag)
+	end
 	local function inUse(service: CollectionService, class: string): boolean
 		if present[class] then
 			return true
@@ -448,15 +510,42 @@ return function(
 		end
 		return false
 	end
+	local function inUseTracked(tracker: support.TagTracker, class: string): boolean
+		if present[class] then
+			return true
+		end
+		if tracker.tags[class] then
+			present[class] = true
+			return true
+		end
+		awaitedTags[class] = true
+		return false
+	end
 	local function wanted(selector: string): boolean
 		local service = tagService
-		if service == nil then
+		if service ~= nil then
+			for _, classes in classesIn(selector) do
+				local complete = true
+				for _, class in classes do
+					if not inUse(service, class) then
+						complete = false
+						break
+					end
+				end
+				if complete then
+					return true
+				end
+			end
+			return false
+		end
+		local tracker = tagTracker
+		if tracker == nil then
 			return true
 		end
 		for _, classes in classesIn(selector) do
 			local complete = true
 			for _, class in classes do
-				if not inUse(service, class) then
+				if not inUseTracked(tracker, class) then
 					complete = false
 					break
 				end
@@ -472,6 +561,12 @@ return function(
 			connection:Disconnect()
 		end
 		table.clear(awaited)
+		if tagTracker ~= nil and trackerListener ~= nil then
+			local position = table.find(tagTracker.listeners, trackerListener)
+			if position ~= nil then
+				table.remove(tagTracker.listeners, position)
+			end
+		end
 	end)
 	local definitions: { [string]: NativeRule } = {}
 	local function tryPaletteFastPath(package: ThemeTypes.ReadOnlyThemePackage, palette: string?): Sized?
@@ -482,9 +577,13 @@ return function(
 		if last == nil then
 			return nil
 		end
-		local updated = paletteOnlyTokens(package, palette, types, last.package, last.palette, last.compiled.tokens)
+		local updated, changed =
+			paletteOnlyTokens(package, palette, types, last.package, last.palette, last.compiled.tokens)
 		if updated == nil then
 			return nil
+		end
+		if changed ~= nil and updated ~= last.compiled.tokens then
+			recordTokenChanges(last.compiled.tokens, updated, changed)
 		end
 		local cachedTimings = motionCache.packages[last.package]
 		if cachedTimings ~= nil and motionCache.packages[package] == nil and support.sealed(package) then
@@ -493,19 +592,44 @@ return function(
 		return { rules = last.compiled.rules, sizes = last.compiled.sizes, tokens = updated }
 	end
 	local function compiledRules(package: ThemeTypes.ReadOnlyThemePackage, palette: string?): Sized
-		if not support.sealed(package) then
-			local reused = tryPaletteFastPath(package, palette)
-			if reused ~= nil then
-				return reused
+		local key = palette or ""
+		local byPackage = compiledFor[types]
+		if byPackage ~= nil then
+			local byPalette = byPackage[package]
+			if byPalette ~= nil then
+				local cached = byPalette[key]
+				if cached then
+					return cached
+				end
 			end
+		end
+		local reused = tryPaletteFastPath(package, palette)
+		if reused ~= nil then
+			if support.sealed(package) then
+				if byPackage == nil then
+					local fresh: { [ThemeTypes.ReadOnlyThemePackage]: { [string]: Sized } } = {}
+					support.weakKeys(fresh)
+					byPackage = fresh
+					compiledFor[types] = byPackage
+				end
+				local byPalette = byPackage[package]
+				if byPalette == nil then
+					byPalette = {}
+					byPackage[package] = byPalette
+				end
+				byPalette[key] = reused
+			end
+			return reused
+		end
+		if not support.sealed(package) then
 			local cache = compiledByContent[types]
 			if cache == nil then
 				local fresh: ContentCache = { entries = {}, count = 0 }
 				cache = fresh
 				compiledByContent[types] = fresh
 			end
-			local key = support.contentKey(package) .. "|" .. (palette or "")
-			local known = cache.entries[key]
+			local content = support.contentKey(package) .. "|" .. key
+			local known = cache.entries[content]
 			if known then
 				return known
 			end
@@ -514,11 +638,10 @@ return function(
 				cache.count = 0
 			end
 			local compiled = sized(rulesFor(package, palette, types))
-			cache.entries[key] = compiled
+			cache.entries[content] = compiled
 			cache.count += 1
 			return compiled
 		end
-		local byPackage = compiledFor[types]
 		if byPackage == nil then
 			local fresh: { [ThemeTypes.ReadOnlyThemePackage]: { [string]: Sized } } = {}
 			support.weakKeys(fresh)
@@ -529,16 +652,6 @@ return function(
 		if byPalette == nil then
 			byPalette = {}
 			byPackage[package] = byPalette
-		end
-		local key = palette or ""
-		local cached = byPalette[key]
-		if cached then
-			return cached
-		end
-		local reused = tryPaletteFastPath(package, palette)
-		if reused ~= nil then
-			byPalette[key] = reused
-			return reused
 		end
 		local compiled = sized(rulesFor(package, palette, types))
 		local result = compiled.rules
@@ -607,6 +720,7 @@ return function(
 		properties: ThemeTypes.RuleProperties?,
 		transitions: { [string]: string }?,
 		sizeToken: string?,
+		colorTokens: { string }?,
 	}
 	local mounted: { [string]: MountedRule } = {}
 	local function transitionsFor(properties: ThemeTypes.RuleProperties, timing: string): { [string]: string }
@@ -656,6 +770,9 @@ return function(
 	end
 	local written: { [string]: TweenInfo } = {}
 	local writtenTokens: { [string]: Color3? }? = nil
+	local writtenColors: { [string]: Color3? } = {}
+	local mountedColorCounts: { [string]: number } = {}
+	local currentColorTokens: { [string]: Color3? } = {}
 	local writtenSizes: { [string]: number } = {}
 	local mountedSizeCounts: { [string]: number } = {}
 	local currentSizes: { [string]: number } = {}
@@ -676,6 +793,37 @@ return function(
 		probe:SetProperties({ BackgroundTransparency = firstFrame.STYLED })
 		probe.Parent = sheet
 	end
+	if tagTracker ~= nil then
+		local descendantConnection: RBXScriptConnection? = nil
+		local function watchParent()
+			if descendantConnection ~= nil then
+				descendantConnection:Disconnect()
+				descendantConnection = nil
+			end
+			local parent = sheet.Parent
+			if parent ~= nil then
+				support.noteSubtreeTags(runtime, parent)
+				descendantConnection = parent.DescendantAdded:Connect(function(descendant: Instance)
+					support.noteSubtreeTags(runtime, descendant)
+				end)
+			end
+		end
+		local parentConnection = sheet:GetPropertyChangedSignal("Parent"):Connect(watchParent)
+		Compose.cleanup(function()
+			parentConnection:Disconnect()
+			if descendantConnection ~= nil then
+				descendantConnection:Disconnect()
+				descendantConnection = nil
+			end
+		end)
+	end
+	local function ensureColorToken(token: string)
+		local value = currentColorTokens[token]
+		if value ~= nil and writtenColors[token] ~= value then
+			writtenColors[token] = value
+			sheet:SetAttribute(token, value)
+		end
+	end
 	local function ensureSizeToken(token: string)
 		local base = currentSizes[token]
 		if base ~= nil then
@@ -687,7 +835,7 @@ return function(
 		end
 	end
 	local function trackSizeToken(record: MountedRule, properties: ThemeTypes.RuleProperties?)
-		if tagService == nil then
+		if not demandDriven then
 			return
 		end
 		local nextToken: string? = nil
@@ -698,17 +846,33 @@ return function(
 			end
 		end
 		local previousToken = record.sizeToken
-		if previousToken == nextToken then
-			return
+		if previousToken ~= nextToken then
+			if previousToken ~= nil then
+				local left = (mountedSizeCounts[previousToken] or 1) - 1
+				mountedSizeCounts[previousToken] = if left > 0 then left else nil
+			end
+			record.sizeToken = nextToken
+			if nextToken ~= nil then
+				mountedSizeCounts[nextToken] = (mountedSizeCounts[nextToken] or 0) + 1
+				ensureSizeToken(nextToken)
+			end
 		end
-		if previousToken ~= nil then
-			local left = (mountedSizeCounts[previousToken] or 1) - 1
-			mountedSizeCounts[previousToken] = if left > 0 then left else nil
-		end
-		record.sizeToken = nextToken
-		if nextToken ~= nil then
-			mountedSizeCounts[nextToken] = (mountedSizeCounts[nextToken] or 0) + 1
-			ensureSizeToken(nextToken)
+		local nextColors: { string }? = if properties ~= nil then colorTokensIn(properties) else nil
+		local previousColors = record.colorTokens
+		if previousColors ~= nextColors then
+			if previousColors ~= nil then
+				for _, token in previousColors do
+					local left = (mountedColorCounts[token] or 1) - 1
+					mountedColorCounts[token] = if left > 0 then left else nil
+				end
+			end
+			record.colorTokens = nextColors
+			if nextColors ~= nil then
+				for _, token in nextColors do
+					mountedColorCounts[token] = (mountedColorCounts[token] or 0) + 1
+					ensureColorToken(token)
+				end
+			end
 		end
 	end
 	local function apply(record: MountedRule, definition: NativeRule)
@@ -811,6 +975,7 @@ return function(
 			sizes = compiled.sizes,
 		}
 	end)
+	local appliedSizesOnce = false
 	Compose.watch(function(use: ComposeTypes.Use)
 		local compiled = use(compiledTheme)
 		local package, sizes = compiled.package, compiled.sizes
@@ -819,9 +984,13 @@ return function(
 		local textOffset = if textChoice ~= nil
 			then (textRank(textChoice) - textRank(read(nativeTextSize, use))) * typography.preferredSizeStep
 			else 0
+		if appliedSizesOnce and sizes == currentSizes and textOffset == currentTextOffset then
+			return
+		end
+		appliedSizesOnce = true
 		currentSizes = sizes
 		currentTextOffset = textOffset
-		if tagService ~= nil then
+		if demandDriven then
 			for token in mountedSizeCounts do
 				ensureSizeToken(token)
 			end
@@ -839,26 +1008,31 @@ return function(
 		local authored = read<<ThemeTypes.ReadOnlyThemePackage?>>(packageOrReadable, use)
 		if authored and not warmed[authored] then
 			warmed[authored] = true
-			local content: { string } = {}
-			for _, asset in pairs(authored.assets or {}) do
-				local id = asset.content or asset.contentId
-				if type(id) == "string" and id ~= "" and asset.preload ~= "lazy" then
-					table.insert(content, id)
+			local assets = authored.assets
+			if assets ~= nil and next(assets) ~= nil then
+				local content: { string } = {}
+				for _, asset in pairs(assets) do
+					local id = asset.content or asset.contentId
+					if type(id) == "string" and id ~= "" and asset.preload ~= "lazy" then
+						table.insert(content, id)
+					end
 				end
-			end
-			local provider: ContentProvider? = settings.contentProvider
-			if provider == nil and #content > 0 then
-				local game: DataModel? = dataModel()
-				if game then
-					provider = game:GetService("ContentProvider")
-				end
-			end
-			if provider and #content > 0 then
-				local target = provider
-				if task then
-					task.spawn(target.PreloadAsync, target, content)
-				else
-					target:PreloadAsync(content)
+				if #content > 0 then
+					local provider: ContentProvider? = settings.contentProvider
+					if provider == nil then
+						local game: DataModel? = dataModel()
+						if game then
+							provider = game:GetService("ContentProvider")
+						end
+					end
+					if provider then
+						local target = provider
+						if task then
+							task.spawn(target.PreloadAsync, target, content)
+						else
+							target:PreloadAsync(content)
+						end
+					end
 				end
 			end
 		end
@@ -888,14 +1062,29 @@ return function(
 				sheet:SetAttribute(token, timing)
 			end
 		end
+		currentColorTokens = colorTokens
 		local previousTokens = writtenTokens
-		if previousTokens == nil then
-			for token, value in colorTokens do
-				sheet:SetAttribute(token, value)
+		if demandDriven then
+			if previousTokens == nil then
+				for token in mountedColorCounts do
+					ensureColorToken(token)
+				end
+			elseif previousTokens ~= colorTokens then
+				for _, token in tokenChanges(previousTokens, colorTokens) do
+					if mountedColorCounts[token] ~= nil then
+						ensureColorToken(token)
+					end
+				end
 			end
-		elseif previousTokens ~= colorTokens then
-			for _, token in tokenChanges(previousTokens, colorTokens) do
-				sheet:SetAttribute(token, colorTokens[token])
+		else
+			if previousTokens == nil then
+				for token, value in colorTokens do
+					sheet:SetAttribute(token, value)
+				end
+			elseif previousTokens ~= colorTokens then
+				for _, token in tokenChanges(previousTokens, colorTokens) do
+					sheet:SetAttribute(token, colorTokens[token])
+				end
 			end
 		end
 		writtenTokens = colorTokens
@@ -948,7 +1137,7 @@ return function(
 				end
 			end
 		end
-		if tagService ~= nil and initialIds == nil then
+		if demandDriven and initialIds == nil then
 			local first: { [string]: boolean } = {}
 			for _, id in nextIds do
 				first[id] = true

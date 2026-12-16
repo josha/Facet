@@ -11,6 +11,7 @@ local scrollLock = require("./scroll_lock")
 local ComposeTypes = require("../vendor/compose/src/core")
 local NavigationProps = require("./navigation_props")
 local PickerParts = require("./nav_picker_parts")
+local themeSupport = require("./theme_support")
 
 local RADIO_MARK = 18 + 8
 
@@ -120,6 +121,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			if use(shown) then
 				if not picker:HasTag("facet-segmented-slides") then
 					picker:AddTag("facet-segmented-slides")
+					if game == nil then
+						themeSupport.noteTag(runtime, "facet-segmented-slides")
+					end
 				end
 			elseif picker:HasTag("facet-segmented-slides") then
 				picker:RemoveTag("facet-segmented-slides")
@@ -385,6 +389,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 						Compose.watch(function(use: ComposeTypes.Use)
 							if labelOf(use) == "" then
 								button:AddTag("facet-button-glyph")
+								if game == nil then
+									themeSupport.noteTag(runtime, "facet-button-glyph")
+								end
 							else
 								button:RemoveTag("facet-button-glyph")
 							end
@@ -608,6 +615,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 						if current then
 							if not button:HasTag(currentTag) then
 								button:AddTag(currentTag)
+								if game == nil then
+									themeSupport.noteTag(runtime, currentTag)
+								end
 							end
 						elseif button:HasTag(currentTag) then
 							button:RemoveTag(currentTag)
@@ -892,11 +902,17 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					local stroke, utility = word == "stroke", word == "utility"
 					if stroke then
 						picker:AddTag("facet-segmented-stroke")
+						if game == nil then
+							themeSupport.noteTag(runtime, "facet-segmented-stroke")
+						end
 					elseif picker:HasTag("facet-segmented-stroke") then
 						picker:RemoveTag("facet-segmented-stroke")
 					end
 					if utility then
 						picker:AddTag("facet-segmented-utility")
+						if game == nil then
+							themeSupport.noteTag(runtime, "facet-segmented-utility")
+						end
 					elseif picker:HasTag("facet-segmented-utility") then
 						picker:RemoveTag("facet-segmented-utility")
 					end

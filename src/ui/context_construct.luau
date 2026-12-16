@@ -1,6 +1,7 @@
 --!strict
 local Shared = require("./types")
 local tag = require("./tag")
+local themeSupport = require("./theme_support")
 
 local FAMILY: { [string]: { string } } = {}
 for _, family in { { "label", "title", "text" }, { "status", "tone", "severity" } } do
@@ -334,6 +335,9 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 		end
 		if track and (type(node) == "userdata" or type(node) == "table") then
 			track(node)
+		end
+		if game == nil and (type(node) == "userdata" or type(node) == "table") then
+			themeSupport.noteTagsOn(ctx.runtime, node)
 		end
 		if fields.ref then
 			assert(type(fields.ref) == "function")

@@ -51,6 +51,59 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 	local zero = Compose.cell(0)
 	local unselected = Compose.cell<<GuiObject?>>(nil)
 	local noActions: ComposeTypes.Value<{ ComposeTypes.ReadOnlyValue<boolean> }> = Compose.cell({})
+	local sharedSpaceS: ComposeTypes.ReadOnlyValue<UDim>? = nil
+	local sharedSpaceXS: ComposeTypes.ReadOnlyValue<UDim>? = nil
+	local sharedNegTuck: ComposeTypes.ReadOnlyValue<UDim>? = nil
+	local sharedShortLandscape: ComposeTypes.ReadOnlyValue<boolean>? = nil
+	local function getSpaceS(): ComposeTypes.ReadOnlyValue<UDim>
+		local held = sharedSpaceS
+		if held == nil then
+			held = Compose.withOwner(ctx.lifetime, function()
+				return Compose.formula(function(use: ComposeTypes.Use): UDim
+					return D.new(0, ctx.metric("space.s", use))
+				end)
+			end)
+			sharedSpaceS = held
+		end
+		return assert(held)
+	end
+	local function getSpaceXS(): ComposeTypes.ReadOnlyValue<UDim>
+		local held = sharedSpaceXS
+		if held == nil then
+			held = Compose.withOwner(ctx.lifetime, function()
+				return Compose.formula(function(use: ComposeTypes.Use): UDim
+					return D.new(0, ctx.metric("space.xs", use))
+				end)
+			end)
+			sharedSpaceXS = held
+		end
+		return assert(held)
+	end
+	local function getNegTuck(): ComposeTypes.ReadOnlyValue<UDim>
+		local held = sharedNegTuck
+		if held == nil then
+			held = Compose.withOwner(ctx.lifetime, function()
+				return Compose.formula(function(use: ComposeTypes.Use): UDim
+					return D.new(0, -2 * ctx.metric("radii.panel", use))
+				end)
+			end)
+			sharedNegTuck = held
+		end
+		return assert(held)
+	end
+	local function getShortLandscape(): ComposeTypes.ReadOnlyValue<boolean>
+		local held = sharedShortLandscape
+		if held == nil then
+			held = Compose.withOwner(ctx.lifetime, function()
+				return Compose.formula(function(use: ComposeTypes.Use): boolean
+					local env = if UI.environment then UI.environment() else nil
+					return env ~= nil and use(env.isShort) and use(env.isLandscape)
+				end)
+			end)
+			sharedShortLandscape = held
+		end
+		return assert(held)
+	end
 	local function nonempty(value: unknown): boolean
 		return type(value) == "string" and string.find(value, "%S") ~= nil
 	end
@@ -501,11 +554,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			Host.UIAspectRatioConstraint {
 				AspectRatio = if row
 					then 1
-					elseif not media then ratio
-					else function(use: ComposeTypes.Use): number
-						local env = if UI.environment then UI.environment() else nil
-						return if env and use(env.isShort) and use(env.isLandscape) then math.max(ratio, 4) else ratio
-					end,
+					elseif not media or ratio >= 4 then ratio
+					else (function()
+						local shortLand = getShortLandscape()
+						return function(use: ComposeTypes.Use): number
+							return if use(shortLand) then 4 else ratio
+						end
+					end)(),
 				AspectType = E.AspectType.FitWithinMaxSize,
 				DominantAxis = E.DominantAxis.Width,
 			},
@@ -567,6 +622,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		local liveTheme = Compose.isValue(ctx.config.theme) or type(ctx.config.theme) == "function"
 		local staticSide = if not liveTheme then D.new(0, ctx.metric("space.s")) else nil
 		local staticZero = D.new(0, 0)
+		local sharedSide: Types.Input<UDim> = if staticSide ~= nil then staticSide else getSpaceS()
 		local function closing(use: ComposeTypes.Use): UDim
 			return D.new(
 				0,
@@ -577,26 +633,24 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 					else 0
 			)
 		end
-		local staticClosing: Types.Input<UDim> = if not above then staticZero else closing
+		local staticClosing: Types.Input<UDim> = if not above
+				or (type(subtitle) == "string" and subtitle ~= "")
+			then staticZero
+			else closing
 		local function inset(bottom: boolean): UIPadding
-			local side: Types.Input<UDim> = if staticSide ~= nil
-				then staticSide
-				else function(use: ComposeTypes.Use): UDim
-					return D.new(0, ctx.metric("space.s", use))
-				end
 			return Host.UIPadding {
 				PaddingLeft = if row
 					then function(use: ComposeTypes.Use): UDim
 						return D.new(0, 2 * ctx.metric("space.s", use) + thumb(use))
 					end
-					else side,
+					else sharedSide,
 				PaddingRight = if row
 					then function(use: ComposeTypes.Use): UDim
 						return D.new(0, ctx.metric("space.s", use) + use(trailing))
 					end
-					else side,
-				PaddingTop = if above or bottom then nil else side,
-				PaddingBottom = if bottom then side else staticClosing,
+					else sharedSide,
+				PaddingTop = if above or bottom then nil else sharedSide,
+				PaddingBottom = if bottom then sharedSide else staticClosing,
 			}
 		end
 		local titleLabel = ctx.text({
@@ -641,11 +695,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			Host.UIListLayout {
 				FillDirection = E.FillDirection.Vertical,
 				SortOrder = E.SortOrder.LayoutOrder,
-				Padding = if not liveTheme
-					then D.new(0, ctx.metric("space.xs"))
-					else function(use: ComposeTypes.Use)
-						return D.new(0, ctx.metric("space.xs", use))
-					end,
+				Padding = if not liveTheme then D.new(0, ctx.metric("space.xs")) else getSpaceXS(),
 			},
 			if row then Host.Folder "Leading" { artwork } else artwork,
 			titleLabel,
@@ -894,9 +944,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			SortOrder = E.SortOrder.LayoutOrder,
 			Padding = if not liveTheme
 				then D.new(0, if reveal == "always" then ctx.metric("space.s") else -2 * ctx.metric("radii.panel"))
-				else function(use: ComposeTypes.Use)
-					return D.new(0, if reveal == "always" then ctx.metric("space.s", use) else -tuck(use))
-				end,
+				elseif reveal == "always" then getSpaceS()
+				else getNegTuck(),
 		}
 		local actions = if revealing
 			then Compose.switch(function(use: ComposeTypes.Use): string

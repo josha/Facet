@@ -3,6 +3,7 @@ local reducedMotion = require("./motion").reduced
 local inputKit = require("./input_kit")
 local InputTypes = require("./input_types")
 local Shared = require("./types")
+local themeSupport = require("./theme_support")
 local ThemeTypes = require("./theme_types")
 local ControlTypes = require("./control_types")
 local InputProps = require("./input_props")
@@ -192,6 +193,9 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				indicator:SetAttribute("selected", value or mixed)
 				if value or mixed then
 					indicator:AddTag("facet-toggle-on")
+					if game == nil then
+						themeSupport.noteTag(ctx.runtime, "facet-toggle-on")
+					end
 				elseif indicator:HasTag("facet-toggle-on") then
 					indicator:RemoveTag("facet-toggle-on")
 				end

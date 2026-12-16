@@ -9,6 +9,7 @@ local measuredScroll = require("./measured_scroll")
 local ThemeTypes = require("./theme_types")
 local InputTypes = require("./input_types")
 local Shared = require("./types")
+local themeSupport = require("./theme_support")
 local ComposeTypes = require("../vendor/compose/src/core")
 local ControlTypes = require("./control_types")
 
@@ -1042,6 +1043,9 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 				node:RemoveTag("facet-disabled")
 			else
 				node:AddTag("facet-disabled")
+				if game == nil then
+					themeSupport.noteTag(ctx.runtime, "facet-disabled")
+				end
 			end
 			if not enabled(use) and editing:peek() then
 				editing:set(false)

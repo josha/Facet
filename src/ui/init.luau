@@ -3,6 +3,7 @@ local context = require("@self/context")
 local Types = require("@self/control_types")
 local freeze = require("@self/freeze")
 local controlEnvironment = require("@self/control_environment")
+local themeSupport = require("@self/theme_support")
 
 type Group = { names: { string }, install: () -> () }
 
@@ -31,6 +32,9 @@ return function(Compose: Types.ComposeModule, runtime: Types.Runtime, options: T
 	local UI = (installed :: unknown) :: Types.Controls
 	local controls: Types.Controls
 	installed.provide = function<R...>(body: () -> R...): R...
+		if game == nil then
+			themeSupport.ensureTagTracker(runtime)
+		end
 		local inherited = table.clone(environment.read())
 		inherited[runtime] = controls
 		return environment.provide(inherited, body)
