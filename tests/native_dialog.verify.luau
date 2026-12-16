@@ -154,6 +154,38 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end,
 		})
+		it("keeps the new destination selected when dismissal removes the opener", {
+			id = "native_dialog::keeps the new destination selected when dismissal removes the opener",
+			run = function()
+				local open, log, change = caller()
+				open:set(false)
+				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost, _, gui)
+					local opener = UI.Button "Opener" { label = "Open" }
+					local destination = UI.Button "Home" { label = "Home" }
+					gui.SelectedObject = opener
+					Compose.watch(function(use: Compose.Use)
+						if not use(open) and opener.Parent then
+							opener.Parent = nil
+							gui.SelectedObject = destination
+						end
+					end)
+					return Host.Frame {
+						opener,
+						destination,
+						UI.Dialog(standard(open, log, change)(UI, Host), "Confirm"),
+					}
+				end, { motionLevel = "none" })
+				w.gui.SelectedObject = w.find("Opener")
+				open:set(true)
+				w.advance(0.1)
+				w.gui.SelectedObject = actionButton(w, "Stay")
+				expect(w.gui.SelectedObject:IsDescendantOf(w.find("Panel"))):toBe(true)
+				open:set(false)
+				w.advance(0.1)
+				expect(w.gui.SelectedObject == w.find("Home")):toBe(true)
+				w.stop()
+			end,
+		})
 		it("Back returns selection to an opener beside a NavigationStack", {
 			id = "native_dialog::native Dialog: one Back press closes one modal::Back returns selection to an opener beside a NavigationStack",
 			run = function()

@@ -267,13 +267,23 @@ return function(ctx: Types.Context, kit: surfaceKit.Kit): Modal
 				ctx.modalReturn.target = nil
 			end
 			if gui then
-				if reclaimable(ctx.selection.get()) then
+				local selected = ctx.selection.get()
+				if reclaimable(selected) then
 					local target = if previous
 							and previous.Parent ~= nil
 							and not within(previous, root)
 						then previous
 						elseif requested and requested.Parent ~= nil and not within(requested, root) then requested
 						else nil
+					if
+						target == nil
+						and selected
+						and selected.Parent
+						and not within(selected, root)
+						and ctx.available(selected)
+					then
+						return
+					end
 					if not pcall(function()
 						ctx.selection.set(target)
 					end) then

@@ -9,6 +9,7 @@ or the layout is compact. Both options accept reactive values.
 Drag the divider with a pointer or touch. The pointer shows a resize cursor.
 The thin separator has a small handle on hover, during a drag, and for touch
 or gamepad input. The divider is pointer-only and cannot take selection.
+A compact pane change leaves a selected control outside the split view in focus.
 Crossing between panes keeps focus on the selected pane control. Left/Right
 cross side-by-side panes; Up/Down cross stacked panes. The
 native drag detector yields to gamepad navigation. On a compact layout,

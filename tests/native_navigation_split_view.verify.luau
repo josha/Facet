@@ -362,6 +362,23 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		verifyHarness:case("keeps focus on a sibling when the compact column changes", {
+			id = "native_navigation_split_view::native split navigation::keeps focus on a sibling",
+			run = function()
+				local w = world()
+				local sibling = w.engine.new("TextButton")
+				sibling.Parent = w.screen
+				w.engine.environment.poke(w.input, "PreferredInput", w.engine.types.Enum.PreferredInput.Gamepad)
+				w.engine.environment.poke(w.root, "AbsoluteSize", w.engine.types.Vector2.new(390, 700))
+				w.gui.SelectedObject = sibling
+				w.column:set("detail")
+				Verify.expect(w.gui.SelectedObject):toBe(sibling)
+				w.gui.SelectedObject = find(w.root, "Inspector")
+				w.column:set("sidebar")
+				Verify.expect(w.gui.SelectedObject):toBe(find(w.root, "File"))
+				w.stop()
+			end,
+		})
 		verifyHarness:case("restores focus after compact Back and keeps a cross-pane walk in its pane", {
 			id = "native_navigation_split_view::native split navigation::restores focus after compact Back and keeps a cross-pane walk in its pane",
 			run = function()

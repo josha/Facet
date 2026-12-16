@@ -482,7 +482,12 @@ return function(ctx: Shared.Context, UI: Registry, surfaces: Nav.Surfaces)
 				handing = false
 			end
 			if pendingFocus and gui and ctx.available(root, use) then
-				if not collapsed and ctx.selection.get() ~= resize and ctx.available(ctx.selection.get() or root) then
+				local selected = ctx.selection.get()
+				if selected and selected.Parent and not surfaces.within(selected, root) and ctx.available(selected) then
+					pendingFocus = false
+					return
+				end
+				if not collapsed and selected ~= resize and ctx.available(selected or root) then
 					pendingFocus = false
 					return
 				end

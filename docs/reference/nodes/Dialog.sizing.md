@@ -48,3 +48,5 @@ this small preferences form.
 
 Both sizing modes keep native navigation, modal focus and dismissal. A child
 page owns Back. The root page has no Back. Closing returns focus to the opener.
+If the opener disappears and a new destination already has focus, dismissal
+keeps that selection.
