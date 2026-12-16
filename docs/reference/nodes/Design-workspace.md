@@ -37,10 +37,12 @@ Every kind builds inside the workspace controls' `provide`. In a build,
 They read the selected theme, so host metrics such as motion durations resolve
 in each stage.
 
-Call `kit.edit(parent, designName)` with the existing host container and a
-registered Design name. It opens that Design's first sample. The workspace
-creates one Compose runtime and mounts its editor under `parent`. It creates
-no host ScreenGui. The host keeps ownership of `parent`.
+`kit.edit(parent, designName)` mounts the first registered sample under
+the host's `parent` with one Compose runtime. It creates no ScreenGui.
+
+The selected palette supplies the preview surface. Icon choices come
+from `options.theme` or the first preview theme and stay fixed when
+you switch previews.
 
 The returned `Facet.DesignStudioEditor` is Compose's editor handle. See
 [workspace commands](Design-workspace.commands.md) for its `execute` and

@@ -431,7 +431,7 @@ export type Facet = {
 	bind: (ComposeModule, ComposeRobloxModule, DesignModules?) -> Facet,
 }
 
-local VERSION = "0.22.2"
+local VERSION = "0.22.3"
 local INPUT_PRIORITY = table.freeze({ belowControls = 25, aboveFacet = 12000 })
 local COMPOSE_COMMIT = "ae4cc45f865d8026f4e0c4ccf0177c184b2bc13a"
 local USED = {
@@ -594,6 +594,7 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 				local UI = controls(runtime, { theme = theme, environment = { preferredTextSize = textSize } })
 				local kit = design()
 				local authored = kit.library({
+					theme = if options and options.theme then options.theme else workspaceThemes[1].theme,
 					UI = UI,
 					designs = if options then options.registry else nil,
 					extension = if options then options.extension else nil,
@@ -611,12 +612,12 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 						local themeProps: SharedTypes.FrameNativeProps = {
 							Name = "FacetTheme",
 							Size = UDim2.fromScale(1, 1),
-							BackgroundTransparency = 1,
+							BorderSizePixel = 0,
 							styles,
 							link,
 							design,
 						}
-						return Host.Frame(themeProps)
+						return tag(Host.Frame(themeProps), "facet-surface")
 					end,
 				})
 				local inheriting: { [string]: DesignKind } = {}

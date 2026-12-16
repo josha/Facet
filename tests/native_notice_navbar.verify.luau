@@ -65,6 +65,35 @@ return function(verifyHarness: Verify.Harness)
 				expect(frameEngine.census().connections):toBe(0)
 			end,
 		})
+		it("keeps the trailing button inside a scaled navigation bar", {
+			id = "native_notice_navbar::native NavBar overflow::scaled trailing button",
+			run = function()
+				local w = mount(function(UI: FacetControls)
+					return UI.NavBar "Header" {
+						title = "Inbox",
+						padding = 0,
+						trailing = UI.Button "Chat" { name = "Chat", icon = "chat" },
+					}
+				end)
+				local header, trailing = w.find("Header"), w.find("Trailing")
+				local layout = trailing:FindFirstChildWhichIsA("UIListLayout")
+				for _, scale in { 0.5, 1, 1.25 } do
+					for _, node in header:GetDescendants() do
+						if node.Name == "LayoutUnit" then
+							local excluded = node.Parent:FindFirstChildWhichIsA("UIListLayout") ~= nil
+							local factor = if excluded then 0 else scale
+							w.engine.environment.poke(node, "AbsoluteSize", Vector2.new(100, 1) * factor)
+						end
+					end
+					w.engine.environment.poke(header, "AbsoluteSize", Vector2.new(372, 60) * scale)
+					w.engine.environment.poke(layout, "AbsoluteContentSize", Vector2.new(44, 60) * scale)
+					expect(trailing.Size.X.Offset):toBe(44)
+					expect(trailing.Size.Y.Offset):toBe(60)
+					expect(trailing:FindFirstChild("ViewportBounds").MaxSize.X):toBe(372)
+				end
+				w.stop()
+			end,
+		})
 		it("sizes the wrapped filter viewport from its native list instead of the automatic canvas", {
 			id = "native_notice_navbar::native NavBar overflow::sizes the wrapped filter viewport from its native list instead of the automatic canvas",
 			run = function()

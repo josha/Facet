@@ -211,6 +211,12 @@ return function(harness: Verify.Harness)
 				test:defer(editor.dispose)
 				Verify.expect(editor.execute({ action = "Rename", name = "Authored" }).ok):toBe(true)
 				local session = editor.session
+				local Design = host.surface.design().Design
+				local buttonDocument = Design.document.new("IconSample", session.library, "Button")
+				buttonDocument.root.props.label = { literal = "Preview" }
+				buttonDocument.root.props.icon = { literal = "preview" }
+				local code = Design.emit(buttonDocument, session.library)
+				Verify.expect(Design.parse(code, session.library).root.props.icon.literal):toBe("preview")
 				local document = session.document:peek()
 				local original = source
 				local originalWrites = writes
@@ -503,8 +509,16 @@ return function(harness: Verify.Harness)
 								local sheet = VerifyRoblox.assertInstance(frame.root)
 									:FindFirstChildWhichIsA("StyleSheet", true)
 								assert(sheet)
+								local surface = assert(sheet.Parent)
+								Verify.expect(surface.Name):toBe("FacetTheme")
+								Verify.expect(surface:HasTag("facet-surface")):toBe(true)
 								for _, palette in host.surface.themes.neutralPackage().style.themes do
 									if palette.name == choice then
+										local background = palette.colors.surface
+										Verify.expect(sheet:GetAttribute("FacetColor_surface"))
+											:toBe(
+												host.engine.types.Color3.new(background.r, background.g, background.b)
+											)
 										local color = palette.colors.content
 										Verify.expect(sheet:GetAttribute("FacetColor_content"))
 											:toBe(host.engine.types.Color3.new(color.r, color.g, color.b))
