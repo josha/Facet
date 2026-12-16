@@ -30,11 +30,13 @@ local HOST_CLASSES = {
 }
 local CONTROLS = "src/ui/control_types.luau"
 
-local SCALARS: { [string]: string } = {
+local VALUE_FIELDS: { [string]: string } = {
 	Boolean = "boolean",
 	String = "string",
 	Number = "number",
 	Color3 = "color",
+	ColorSequence = "value",
+	NumberSequence = "value",
 }
 
 local NODES: { [string]: boolean } = {
@@ -119,8 +121,8 @@ local function classifyOne(key: string, text: string): Field?
 		local enum = string.match(valueName, "^Enum(%w+)$")
 		if enum then
 			return { type = "datatype", datatype = "Enum." .. enum }
-		elseif SCALARS[valueName] then
-			return { type = SCALARS[valueName] }
+		elseif VALUE_FIELDS[valueName] then
+			return { type = VALUE_FIELDS[valueName] }
 		elseif DATATYPES[valueName] then
 			return { type = "datatype", datatype = valueName }
 		end

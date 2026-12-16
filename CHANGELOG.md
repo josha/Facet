@@ -1,3 +1,7 @@
+# 0.22.8
+
+- Bind native color and transparency sequences to a UIGradient in a Design document.
+
 # 0.22.7
 
 - Pin Compose `v0.8.7` so projects can use the same scene reader as the Studio Design plugin.

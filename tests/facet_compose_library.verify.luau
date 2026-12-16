@@ -464,6 +464,61 @@ return function(verifyHarness: Verify.Harness)
 			})
 		end
 
+		verifyHarness:case("round trips and mounts bound gradient sequences", {
+			id = "facet_compose_library::round trips and mounts bound gradient sequences",
+			run = function(test: Verify.Context)
+				test:defer(mount(function(ctx: Context): unknown
+					local Host = ctx.runtime.constructors
+					local library = Kit.library({
+						UI = ctx.UI,
+						types = ctx.types,
+						host = function(name: string, layer: string, props: { [unknown]: unknown }): unknown
+							return Host[name](props, layer)
+						end,
+					})
+					local panel = Design.document.new("TintedPanel", library, "Frame")
+					local doc, id = Design.document.insert(panel, library, "n1", "UIGradient")
+					doc = Design.document.setContract(doc, library, {
+						inputs = {
+							{
+								id = "tint",
+								kind = "value",
+								type = "record",
+								luauType = "ColorSequence",
+								required = true,
+							},
+							{
+								id = "fade",
+								kind = "value",
+								type = "record",
+								luauType = "NumberSequence",
+								required = true,
+							},
+						},
+						outputs = {},
+					})
+					doc = Design.document.change(doc, library, id, "Color", { input = "tint" })
+					doc = Design.document.change(doc, library, id, "Transparency", { input = "fade" })
+					local source = Design.emit(doc, library)
+					local parsed = Design.parse(source, library)
+					Verify.expect(Design.emit(parsed, library)):toBe(source)
+					local tint = ctx.types.ColorSequence.new(
+						ctx.types.Color3.fromHex("113344"),
+						ctx.types.Color3.fromHex("F0C050")
+					)
+					local fade = ctx.types.NumberSequence.new(0.1, 0.8)
+					local built = Design.render(parsed, library, {
+						bindings = { tint = { value = tint }, fade = { value = fade } },
+					})
+					assert(typeof(built) == "Instance")
+					local gradient = assert(built:FindFirstChildWhichIsA("UIGradient"))
+					Verify.expect(gradient.Color):toBe(tint)
+					Verify.expect(gradient.Transparency):toBe(fade)
+					return built
+				end).dispose)
+			end,
+		})
+
 		verifyHarness:case("keeps native TextSize live beside a typography role", {
 			id = "facet_compose_library::keeps native TextSize live beside a typography role",
 			run = function(test: Verify.Context)

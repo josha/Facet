@@ -5,7 +5,7 @@ recipe or control node. With a shell, run `lute run tools/facet docs` to read th
 map, or `lute run tools/facet docs --search TEXT` to find a name. This page
 summarizes entry points and types that several nodes share.
 
-In Facet `v0.22.7`, `Facet.VERSION` reports `0.22.7` and
+In Facet `v0.22.8`, `Facet.VERSION` reports `0.22.8` and
 `Facet.COMPOSE_COMMIT` reports the full commit of the pinned Compose `v0.8.7`
 release.
 
@@ -111,6 +111,10 @@ See [Design library](nodes/Design-library.md).
 a readable value or a formula. `Facet.tag` replaces its own live tags and
 keeps other tags on the instance. Compose owns the live subscription.
 `Design.document.bindTags` binds a string or named string list input or row field.
+
+For a native `UIGradient`, bind `Color` to a `ColorSequence` input and
+`Transparency` to a `NumberSequence` input. Use `kind = "value"` and
+`type = "record"` for each input. Set `luauType` to the sequence type.
 
 `Facet.DesignContext.space = "3d"` selects Compose Design's 3D stage and an
 `Instance` return type for scene documents. With `context.host`, the library
