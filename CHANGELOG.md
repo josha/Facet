@@ -1,3 +1,7 @@
+# 0.22.11
+
+- Preserve selection on a sibling control when a compact split view changes panes or a modal closes after its opener disappears.
+
 # 0.22.10
 
 - Use `rowLabel(item, key)` to label interactive collection rows as items change or rows are recycled.
