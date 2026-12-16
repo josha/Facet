@@ -314,10 +314,36 @@ local function saveCommand(on: Platform, place: string, pid: number): { string }
 	)
 end
 
+local function saveViaMcp(evidence: string, studioId: string): boolean
+	local session = Lute.studio.attach({
+		studioId = studioId,
+		directory = evidence .. "/save-mcp",
+		callSeconds = 45,
+		runSeconds = 60,
+		authorize = function(): Lute.StudioAuthorization
+			return { ok = true }
+		end,
+	})
+	if session == nil then
+		return false
+	end
+	local ok, response = pcall(session.call, "save_place", Json.encode({ studio_id = studioId }))
+	pcall(session.close)
+	if not ok or response == nil or not response.ok then
+		return false
+	end
+	local body = response.text or ""
+	return string.find(body, '"Saved"', 1, true) ~= nil or string.find(body, '"NotNeeded"', 1, true) ~= nil
+end
+
 local function save(evidence: string): string
 	local kept = Json.decode(Files.read(evidence .. "/studio-place.json"))
 	local place = Files.absolute((assert(Json.stringField(kept, "place"), "the kept Studio has no place")))
 	local pid = assert(Json.numberField(kept, "pid"), "the kept Studio has no process")
+	local studioId = Json.stringField(kept, "studioId")
+	if studioId ~= nil and studioId ~= "" and saveViaMcp(evidence, studioId) then
+		return place
+	end
 	local on = platform()
 	local saved = Run.capture(saveCommand(on, place, pid))
 	if not saved.ok and on == "macos" then

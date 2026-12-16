@@ -1,3 +1,9 @@
+# 0.22.12
+
+- Normalize `UI.Picker` options that supply `id` without `value`, allow a read-only `Compose.formula` on `UI.Sheet.isPresented` when `onPresentedChange` is provided, and allow static `userId` with a fallback `icon` on `UI.Avatar`.
+- Deduplicate repeated findings across screens in `Facet.review.screens()` and reduce its default settle wait to `0.25s`.
+- Compact the generated `skills/use-facet/SKILL.md` Quick reference, clarify topbar/modal/control contracts and verified fonts, and bundle `vendor/compose/src` in `tools/facet kit` with Studio MCP `save_place` sealing.
+
 # 0.22.11
 
 - Preserve selection on a sibling control when a compact split view changes panes or a modal closes after its opener disappears.

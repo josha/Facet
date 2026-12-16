@@ -773,7 +773,7 @@ local function screens(given: { [string]: ScreenTarget }?, options: ScreensOptio
 	if next(targets) == nil then
 		return "No screens: pass { Name = presentedCell }, or mount Sheets so review.screens can find them."
 	end
-	local settle = if options and options.settle then options.settle else 0.5
+	local settle = if options and options.settle then options.settle else 0.25
 	local reviewOptions: ReviewOptions? = if options then { root = options.root } else nil
 	local names: { string } = {}
 	for name in targets do
@@ -807,13 +807,12 @@ local function screens(given: { [string]: ScreenTarget }?, options: ScreensOptio
 		if reviewed then
 			local shown = 0
 			for _, finding in report.findings do
-				local lasting = finding.rule == "build-failed" or finding.rule == "runtime-error"
 				local key = finding.rule .. finding.detail
-				if lasting and reported[key] then
+				if reported[key] then
 					continue
 				end
-				reported[key] = lasting or nil
 				if finding.severity ~= "low" and shown < 5 then
+					reported[key] = true
 					shown += 1
 					local detail = string.sub((string.gsub(finding.detail, "%s+", " ")), 1, 200)
 					table.insert(lines, ("[%s] %s: %s"):format(finding.severity, finding.rule, detail))

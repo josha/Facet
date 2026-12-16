@@ -4530,6 +4530,30 @@ return function(verifyHarness: Verify.Harness)
 					runtime:dispose()
 				end,
 			})
+			it("allows static userId and fallback icon together on Avatar", {
+				id = "native_themes_media::native parity paint::allows static userId and fallback icon together on Avatar",
+				run = function()
+					local engine, runtime = setup()
+					local UI = Facet.controls(runtime, { types = engine.types })
+					local root = engine.new("Frame")
+					local avatar = nil
+					local stop = runtime.mount(function()
+						avatar = UI.Avatar {
+							name = "Racer",
+							userId = 42,
+							icon = "person",
+						}
+						return avatar
+					end, root)
+					expect(avatar ~= nil):toBe(true)
+					if avatar then
+						expect(avatar:GetAttribute("FacetFailed")):toBe(nil)
+						expect(avatar:FindFirstChild("Face", true) ~= nil):toBe(true)
+					end
+					stop()
+					runtime:dispose()
+				end,
+			})
 		end)
 	end)(verifyHarness)
 end

@@ -158,6 +158,13 @@ local function plan(): Plan
 	tree(result, "src", "Packages/Facet", function(relative: string): boolean
 		return string.find(relative, "%.verify%.luau$") == nil
 	end)
+	local compose = Packages.directory(".", "compose")
+	tree(result, compose .. "/src", "Packages/Facet/vendor/compose/src", function(relative: string): boolean
+		return string.find(relative, "%.verify%.luau$") == nil
+	end)
+	if Files.isFile(compose .. "/LICENSE") then
+		result.copies["Packages/Facet/vendor/compose/LICENSE"] = compose .. "/LICENSE"
+	end
 	tree(result, "docs/reference", "docs/reference")
 	tree(result, "examples/themes", "examples/themes")
 	tree(result, "docs/guide", "docs/guide", DocsIndex.consumerGuide)

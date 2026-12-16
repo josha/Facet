@@ -21,7 +21,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 	local pickerKeys, derive = shared.keys, shared.derive
 	local menus = pickerMenus(ctx, UI, shared, buildMenu)
 	local cardsStyle = pickerCards(ctx, UI, shared)
-	local optionsStyle = pickerOptions(ctx, UI, surfaces, shared)
+	local optionsStyle, normalizeOption = pickerOptions(ctx, UI, surfaces, shared)
 	local function writable(cell: { read set: unknown }, name: string)
 		assert(type(cell) == "table" and type(cell.set) == "function", name .. " requires a writable Compose cell")
 	end
@@ -163,7 +163,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local primitiveValues = type(spec.options) == "table" and not Compose.isValue(spec.options)
 		if primitiveValues then
 			for _, option in readOptions(spec.options) do
-				local kind = type(option.value)
+				local rawValue: unknown = if option.value ~= nil then option.value else option.id
+				local kind = type(rawValue)
 				if kind ~= "string" and kind ~= "number" and kind ~= "boolean" then
 					primitiveValues = false
 					break
@@ -445,7 +446,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					"Picker.iconOnly requires an icon on each option"
 				)
 				if query == "" or string.find(string.lower(label), query, 1, true) then
-					table.insert(result, option)
+					table.insert(result, normalizeOption(option))
 				end
 			end
 			return result

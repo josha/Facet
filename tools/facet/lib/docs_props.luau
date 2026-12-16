@@ -443,7 +443,7 @@ local quickOptions = {
 	"Text text textRole wrap",
 	"Label icon iconRole title",
 	"Badge label status",
-	"Picker options selected onChange style",
+	"Picker options selected onChange style sizing",
 	"Slider value min max step onChange label",
 	"Toggle value onChange label presentation",
 	"Chip label selected onToggle",
@@ -453,9 +453,133 @@ local quickOptions = {
 	"Divider axis",
 }
 
+local SKILL_ABBREVIATIONS = {
+	{
+		"(GuiObject | (GuiButton | TextButton | ImageButton) | GuiLabel | TextLabel | ImageLabel | Frame | ScrollingFrame | CanvasGroup | TextBox | ViewportFrame | VideoFrame)",
+		"GuiObject",
+	},
+	{
+		"(GuiButton | TextButton | ImageButton)",
+		"GuiButton",
+	},
+	{
+		'("medium" | "large" | "hug" | { read id: string, read fraction: number, read height: nil } | { read id: string, read fraction: nil, read height: number })',
+		"Detent",
+	},
+	{
+		'(number | ("xs" | "s" | "m" | "l" | "xl") | string)',
+		"Space",
+	},
+	{
+		'(number | "fill" | "hug")',
+		"Size",
+	},
+	{
+		'("start" | "center" | "end" | "stretch")',
+		"Align",
+	},
+	{
+		'("start" | "center" | "end" | "spaceBetween" | "spaceAround" | "spaceEvenly")',
+		"Dist",
+	},
+	{
+		'("surface" | "panel" | "pane")',
+		"Surface",
+	},
+	{
+		'("caption" | "label" | "body" | "heading" | "title" | "control" | "strong" | "numeral")',
+		"TextRole",
+	},
+	{
+		'("info" | "success" | "warning" | "error" | "accent" | "neutral" | "contrast")',
+		"Role",
+	},
+	{
+		'("neutral" | "info" | "success" | "warning" | "error" | "accent" | "voice" | "contrast")',
+		"Status",
+	},
+	{
+		'("topLeft" | "top" | "topRight" | "left" | "center" | "right" | "bottomLeft" | "bottom" | "bottomRight" | "topbar" | "action")',
+		"Zone",
+	},
+	{
+		'("automatic" | "adaptive" | "bottom" | "side" | "center")',
+		"Placement",
+	},
+	{
+		'("automatic" | "menu" | "navigationLink" | "segmented" | "inline" | "radioGroup" | "cards")',
+		"PickerStyle",
+	},
+	{
+		"(Instance | GuiObject | (() -> Instance)) | (() -> Child)",
+		"Gui | () -> Child",
+	},
+	{
+		"(Instance | GuiObject | (() -> Instance))",
+		"Gui | () -> Instance",
+	},
+	{
+		"(() -> Instance) | (() -> Child)",
+		"() -> Child",
+	},
+	{
+		"(( runtime: Runtime, world: WorldModel, live: ReadOnlyValue<boolean> ) -> (() -> ())?)",
+		"(rt, world, live) -> (() -> ())?",
+	},
+	{
+		'(("featureUsed" | "seen" | "dismissed" | "tapAway" | "action")) -> ()',
+		"(reason: string) -> ()",
+	},
+	{
+		"((InputObject?, number?) -> ())",
+		"() -> ()",
+	},
+	{
+		"((input: InputObject?) -> ())",
+		"() -> ()",
+	},
+	{
+		"(ValueString | Input<string?>)",
+		"Str",
+	},
+	{
+		"ValueString",
+		"Str",
+	},
+	{
+		"ValueNumber",
+		"Num",
+	},
+	{
+		"ValueBoolean",
+		"Bool",
+	},
+	{
+		"read [number]: ",
+		"",
+	},
+}
+
+local function compactSkillType(signature: string): string
+	local text = signature
+	for _, pair in SKILL_ABBREVIATIONS do
+		local from, to = pair[1], pair[2]
+		local start = string.find(text, from, 1, true)
+		while start ~= nil do
+			text = string.sub(text, 1, start - 1) .. to .. string.sub(text, start + #from)
+			start = string.find(text, from, start + #to, true)
+		end
+	end
+	text = string.gsub(text, "Input<([^<>]+)>", "%1")
+	text = string.gsub(text, "%(([^()|]+)%)%?", "%1?")
+	return text
+end
+
 function Props.skill(root: string, source: string): string
 	local options = load(root, true)
-	local rows = { "| Control | Selected Facet props |", "| --- | --- |" }
+	local legend =
+		'Scalar/text/bool props accept static values or reactive fns/cells (`(cell)` takes `C.cell(...)`); `actions` on `Dialog`/`Sheet`/`Callout` must be a static array (bind reactive `label`/`enabled` per action). `Space`=num|`"xs"|"s"|"m"|"l"|"xl"` (not `"sm"`/`"md"`); `Size`=num|`"fill"`|`"hug"`; `Align`=`start|center|end|stretch`; `Dist`=`start|center|end|spaceBetween|spaceAround|spaceEvenly`; `Surface`=`surface|panel|pane`; `TextRole`=`caption|label|body|heading|title|control|strong|numeral`; `Zone`=`topLeft|top|topRight|left|center|right|bottomLeft|bottom|bottomRight|topbar|action`; `Placement`=`automatic|adaptive|bottom|side|center`; `Detent`=`medium|large|hug|{id,fraction|height}`; `Action`/`DialogAction`=`{id,label,role?:"default"|"cancel"|"destructive",enabled?,onActivate}` (no `appearance`/`primary`); `PickerOption`=`{value,label,icon?}`; `RadialItem`=`{id,label,icon?,onSelect}`.'
+	local rows = { legend, "", "| Control | Selected Facet props |", "| --- | --- |" }
 	for _, selection in quickOptions do
 		local fields = string.split(selection, " ")
 		local control = assert(table.remove(fields, 1))
@@ -464,7 +588,7 @@ function Props.skill(root: string, source: string): string
 			types[option.name] = option.type
 		end
 		for index, field in fields do
-			local signature = assert(types[field], control .. "." .. field)
+			local signature = compactSkillType(assert(types[field], control .. "." .. field))
 			fields[index] = "`" .. field .. ": " .. string.gsub(signature, "|", "\\|") .. "`"
 		end
 		local variant = if cellControls[control] then " (cell)" else ""
