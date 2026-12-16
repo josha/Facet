@@ -155,14 +155,12 @@ return function(harness: Verify.Harness)
 					name: string
 				): unknown
 					local UI = controls :: Facet.Controls
-					return UI.ZStack(name) {
-						UI.Dialog "PreviewDialog" {
-							isPresented = host.surface.Compose.cell(true),
-							closeButton = false,
-							title = "Review changes",
-							actions = {},
-						},
-					}
+					local kit = host.surface.design()
+					local library = kit.library({ UI = UI })
+					local doc = kit.Design.document.new(name, library, "Dialog")
+					doc.root.props.actionLabel = nil
+					doc.root.props.actions = { literal = { { id = "save", label = "Save" } } }
+					return kit.Design.render(doc, library)
 				end
 				local editor = host.surface.composeDesign(host.options).edit(host.parent, "Emblem")
 				test:defer(editor.dispose)
@@ -170,6 +168,10 @@ return function(harness: Verify.Harness)
 				local overlay = assert(host.parent:FindFirstChild("OverlayArrival", true), "missing overlay")
 				Verify.expect(overlay:IsDescendantOf(canvas)):toBe(true)
 				Verify.expect(canvas.ClipsDescendants):toBe(true)
+				Verify.expect(overlay:FindFirstChild("ActionLabel", true) == nil):toBe(true)
+				Verify.expect(overlay:FindFirstChild("save", true) ~= nil):toBe(true)
+				editor.dispose()
+				Verify.expect(#host.parent:GetChildren()):toBe(0)
 			end,
 		})
 

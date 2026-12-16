@@ -1,3 +1,8 @@
+# 0.22.5
+
+- Compose Design keeps dialogs and sheets inside the preview device. Dialogs
+  with authored actions no longer show an extra sample action label.
+
 # 0.22.4
 
 - Pin Compose `v0.8.5` for keyed row updates, smaller subscriptions and clearer mount errors.

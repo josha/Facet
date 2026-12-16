@@ -42,7 +42,8 @@ the host's `parent` with one Compose runtime. It creates no ScreenGui.
 
 The selected palette supplies the preview surface. Icon choices come
 from `options.theme` or the first preview theme and stay fixed when
-you switch previews.
+you switch previews. Overlays stay inside the device. For a ScreenGui host,
+use sibling Z ordering so the dialog body paints above its background.
 
 The returned `Facet.DesignStudioEditor` is Compose's editor handle. See
 [workspace commands](Design-workspace.commands.md) for its `execute` and
