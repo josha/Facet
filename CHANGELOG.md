@@ -1,3 +1,7 @@
+# 0.22.5
+
+- Pin Compose `v0.8.6` so reordered list rows can be reclaimed on removal while the parent remains mounted.
+
 # 0.22.4
 
 - Pin Compose `v0.8.5` for keyed row updates, smaller subscriptions and clearer mount errors.
