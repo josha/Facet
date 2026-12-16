@@ -1,3 +1,9 @@
+# 0.22.3
+
+- Reduce mounted memory for control installers, fallback metrics and native style rules.
+- Explain the missing props table when a named control is passed as a child. The consumer guide shows Card glyph names and the touch Sheet close button option.
+- Pin Compose `v0.8.5` for keyed row updates, smaller subscriptions and clearer mount errors.
+
 # 0.22.2
 
 - PageView reserves the measured height of its footer so taller buttons and indicator rows fit inside clipped containers.
