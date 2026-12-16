@@ -48,6 +48,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): BuildList
 		"minColumnWidth",
 		"minColumns",
 		"hug",
+		"rowLabel",
 		"rowActions",
 		"key",
 		"render",

@@ -186,13 +186,16 @@ end
 
 local function rowDropState(c: Context): Properties
 	local rows: Value<{ Row }> = c.cell("lapCopies", ROWS)
+	local function rowLabel(item: Row): string
+		return `{item.name} · {item.laps} laps`
+	end
 	return {
 		from = rows,
+		rowLabel = rowLabel,
 		render = function(current: ReadOnlyValue<Row>)
 			return c.UI.Text {
 				text = function(use: Use)
-					local item = use(current)
-					return `{item.name} · {item.laps} laps`
+					return rowLabel(use(current))
 				end,
 				Size = UDim2.fromScale(1, 1),
 				wrap = true,

@@ -18,6 +18,11 @@ VirtualList-and-VirtualGrid.selection option values and behavior.
 - A selected row paints the theme's selected color. A [Card](Card.title.md)
   row shows it on the card's own plate, and the collection paints no plate
   under the card.
+- Use `rowLabel(item, key)` to name an interactive row. For example,
+  `rowLabel = function(item, key) return tostring(key) .. " " .. item.title end`
+  puts the result in the focus button's `label` attribute. It follows item
+  updates and recycled keys. Empty reserved slots have no row button.
+  This metadata adds no visible text and does not enable speech.
 - `selectable(item)`, `reorderable`, `movable(item)`, `dragLabel` and
   `onReorder(keys, insertionSlot)` use the same zero-based insertion contract
   among the remaining rows as Table.

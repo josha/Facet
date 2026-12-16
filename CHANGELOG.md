@@ -1,3 +1,7 @@
+# 0.22.10
+
+- Use `rowLabel(item, key)` to label interactive collection rows as items change or rows are recycled.
+
 # 0.22.9
 
 - Pin Compose `v0.8.8` for faster reactive graphs, motion sweeps and bindings.
