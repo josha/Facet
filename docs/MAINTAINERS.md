@@ -35,8 +35,11 @@ selects the shortest path.
 reachability from `Map`. Marker lines count toward the source byte budget.
 Queries omit marker lines and keep the response byte limit.
 It also compares `docs/reference/nodes/Icons.names.md` with the icon registry
-and the glyph uses in `tools/facet/lib/docs_props.luau`. Run
-`lute run tools/facet check docs-nodes --write` to write the node again.
+and the glyph uses in `tools/facet/lib/docs_props.luau`. The same check compares
+the control table and public icon list in `skills/use-facet/SKILL.md` with the
+public prop types and registry. Choose fields in `quickOptions`, then run
+`lute run tools/facet check docs-nodes --write` to refresh both documents.
+The `docs_examples` spec executes every fenced Luau example in that skill.
 
 `docs <Control>.props` derives option names and types from the public property
 types. It works in the repository and in an author kit. Lowercase fields are

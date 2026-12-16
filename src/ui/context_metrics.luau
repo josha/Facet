@@ -5,6 +5,15 @@ local Theme = require("./theme_types")
 
 local pathKeys: { [string]: { string } } = {}
 
+local near: Theme.Metrics? = nil
+local far: Theme.Metrics? = nil
+local preferredRanks: { [unknown]: number } = { Medium = 0, Large = 1, Larger = 2, Largest = 3 }
+
+local function rank(item: unknown): number
+	local name = if typeof(item) == "EnumItem" then item.Name else item
+	return preferredRanks[name] or 0
+end
+
 export type Metrics = {
 	metricAt: (unknown, string) -> number?,
 	setDistance: ((ComposeTypes.Use?) -> boolean) -> (),
@@ -24,7 +33,6 @@ return function(ctx: Shared.Context, config: Shared.Config, themes: Theme.Themes
 			reactive = reactive or Compose.isValue(value) or type(value) == "function"
 		end
 	end
-	local defaultMetrics = themes.neutralPackage().metrics
 	local function valueAt(value: unknown, path: string): unknown
 		local keys = pathKeys[path]
 		if keys == nil then
@@ -44,12 +52,20 @@ return function(ctx: Shared.Context, config: Shared.Config, themes: Theme.Themes
 		local found = valueAt(value, path)
 		return if type(found) == "number" and found == found and math.abs(found) ~= math.huge then found else nil
 	end
-	local distantMetrics = themes.forDistance(themes.neutralPackage(), "ten-foot").metrics
 	local distance: (ComposeTypes.Use?) -> boolean = function()
 		return false
 	end
 	function ctx.neutralMetrics(use: ComposeTypes.Use?): Theme.Metrics
-		return if distance(use) then distantMetrics else defaultMetrics
+		if distance(use) then
+			if far == nil then
+				far = themes.forDistance(themes.neutralPackage(), "ten-foot").metrics
+			end
+			return assert(far)
+		end
+		if near == nil then
+			near = themes.neutralPackage().metrics
+		end
+		return assert(near)
 	end
 	local function metric(path: string, use: ComposeTypes.Use?, authored: boolean?): number
 		local package = ctx.read<<Theme.ReadOnlyThemePackage?>>(config.theme, use)
@@ -60,11 +76,6 @@ return function(ctx: Shared.Context, config: Shared.Config, themes: Theme.Themes
 		if authored ~= true and environment and string.match(path, "^typography%.[^.]+%.size$") then
 			local chosen = ctx.read(environment.preferredTextSize, use)
 			if chosen ~= nil then
-				local ranks: { [unknown]: number } = { Medium = 0, Large = 1, Larger = 2, Largest = 3 }
-				local function rank(item: unknown): number
-					local name = if typeof(item) == "EnumItem" then item.Name else item
-					return ranks[name] or 0
-				end
 				local native = if config.guiService then config.guiService.PreferredTextSize else nil
 				return math.max(
 					1,

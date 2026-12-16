@@ -10,7 +10,75 @@ type Runtime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 type Child = typeof(require("@repo/tools/typecheck/aliases").Child)
 type ThemePackage = typeof(require("@repo/tools/typecheck/aliases").ThemePackage)
 
+local function fixture()
+	local loader = Loader.new()
+	local Facet = (loader.require("src") :: unknown) :: FacetModule
+	local engines = (loader.require("tests/lib/native_engine.luau") :: unknown) :: EngineLibrary
+	local engine = engines.new()
+	local createRuntime = (Facet.Roblox.createRuntime :: unknown) :: (unknown) -> Runtime
+	local runtime = createRuntime(engine)
+	return Facet, engine, runtime
+end
+
 return function(harness: Verify.Harness)
+	harness:case("a named control used as a directive explains the missing props call", function(t)
+		local Facet, engine, runtime = fixture()
+		t:defer(function()
+			runtime:dispose()
+		end)
+		local app = Facet.app({ runtime = runtime, types = engine.types, parent = engine.new("Folder") })
+		t:defer(app.dispose)
+		local example = [[app.mount(function()
+			return UI.VStack { UI.Card("Power") }
+		end)]]
+		local build = Lute.chunk.load(example, { environment = { UI = app.UI, app = app }, name = "missing-props" })
+		t:expect(function()
+			build()
+		end):toThrow("missing props table")
+	end)
+
+	harness:case("the consumer skill runs every Luau example with the public runtime", function(t)
+		local Facet, engine, runtime = fixture()
+		t:defer(function()
+			runtime:dispose()
+		end)
+		local parent = engine.new("Folder")
+		local scriptNode = engine.new("Folder")
+		local mounted = false
+		local facade = setmetatable({
+			app = function(options: typeof(require("@repo/tools/typecheck/aliases").AppOptions))
+				options.runtime = runtime
+				options.parent = parent
+				options.types = engine.types
+				local app = Facet.app(options)
+				t:defer(app.dispose)
+				mounted = true
+				return app
+			end,
+		}, { __index = Facet })
+		local source = Lute.fixture.host.readFile("skills/use-facet/SKILL.md")
+		local _, fences = string.gsub(source, "```", "")
+		local executed = 0
+		for code in string.gmatch(source, "```luau\n(.-)\n```") do
+			executed += 1
+			local environment: { [string]: unknown } = {
+				script = scriptNode,
+				game = { ReplicatedStorage = { Packages = { Facet = Facet } } },
+				require = function(module: unknown)
+					assert(module == Facet)
+					return facade
+				end,
+			}
+			Lute.chunk.load(assert(code), { environment = environment, name = "use-facet-" .. executed })()
+		end
+		t:expect(executed >= 2):toBe(true)
+		t:expect(executed * 2):toBe(fences)
+		t:expect(mounted):toBe(true)
+		t:expect(parent:FindFirstChild("Power", true) ~= nil):toBe(true)
+		scriptNode:Destroy()
+		t:expect(#parent:GetChildren()):toBe(0)
+	end)
+
 	harness:case(
 		"the neon theme keeps repeated panels quiet while selected action emphasis follows one key",
 		function(t)
@@ -79,12 +147,7 @@ return function(harness: Verify.Harness)
 		end
 	)
 	harness:case("hub pages and inspector execute together with a bounded Stage and cleanup", function(t)
-		local loader = Loader.new()
-		local Facet = (loader.require("src") :: unknown) :: FacetModule
-		local engines = (loader.require("tests/lib/native_engine.luau") :: unknown) :: EngineLibrary
-		local engine = engines.new()
-		local createRuntime = (Facet.Roblox.createRuntime :: unknown) :: (unknown) -> Runtime
-		local runtime = createRuntime(engine)
+		local Facet, engine, runtime = fixture()
 		local parent = engine.new("Folder")
 		local app = Facet.app({
 			runtime = runtime,

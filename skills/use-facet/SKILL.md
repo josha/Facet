@@ -49,49 +49,76 @@ reference sections only when needed for the step in hand, and batch
 
 ```luau
 local Facet = require(game.ReplicatedStorage.Packages.Facet)
-local C = Facet.Compose
-local app = Facet.app({ name = "MyGame", theme = theme, suspendGameplay = true })
+local app = Facet.app({ name = "MyGame", theme = Facet.themes.neutralPackage() })
 local UI = app.UI
-local Host = Facet.host(app.runtime) -- native Roblox primitives only: Host.Frame, Host.UIPadding, Host.UIStroke, etc.
 app.mount(function()
-	return UI.ZStack "Root" { width = "fill", height = "fill", hud, sheets }
+	return UI.ZStack "Root" {
+		width = "fill",
+		height = "fill",
+		UI.Card("Power") { title = "Power", glyph = "bolt", badges = { leading = { label = "New" } } },
+	}
 end)
 script.Destroying:Connect(app.dispose)
 ```
 
+- Use `local C = Facet.Compose` for state and `local Host = Facet.host(app.runtime)` for native constructors.
 - `C.cell(v)` (`use(c)` in property functions, `c:peek()` in callbacks, `c:set(v)` / `c:update(fn)`), `C.formula(function(use: Facet.Use) ... end)`, `C.show(cond, build, fallback?)`, `C.switch(src, branches, fallback?)`, `C.fragment(function() return rows end)` (static builder, no `use`), `C.watch(fn)` (call inside `app.mount`), `C.cleanup(fn)`, `C.static(obj)`.
-- `C.keyed({ from = list, key = function(item, i) return item.id end, render = function(itemCell, indexCell, keyCell) ... end })` (`key` is always a function on `C.keyed`; `VirtualList`/`VirtualGrid` also accept a field name string).
+- `C.keyed({ from = list, key = function(item, i) return item.id end, render = function(itemCell, indexCell, key) ... end })` (omit `key` for item identity or supply a function on `C.keyed`; `VirtualList`/`VirtualGrid` also accept a field name string).
 - Call a control as `UI.VStack "Card" { ... }` only with a string literal; a computed name needs parentheses, `UI.VStack(row.id) { ... }`.
 - Always use `app.UI` inside `app.mount(...)`. Put `table.unpack(rows)` last in a constructor or use `C.fragment`. Keep durable state outside disposable pages. Type option lists explicitly (`local actions: { Facet.DialogAction } = { ... }`) so Luau does not widen string literals.
 - `Facet.themes.define(spec)` validates synchronously in Edit mode and returns `theme, report` (`report.ok`, `report.errors`, `report.advice`). Theme metrics in `strokes`, `radii`, `iconSizes`, `targetSizes` and `metrics.controls` must be numbers only.
 
-### Core controls and exact options
+### Core controls
 
-| Control | Exact options & traps to avoid |
+| Control | Selected Facet props |
 | --- | --- |
-| `UI.Composition` / `UI.Region` | One `Composition` per HUD. `UI.Region "Name" { zone = "topbar"\|"topLeft"\|"top"\|"topRight"\|"bottomLeft"\|"bottom"\|"action", rank = 1..5, leading?, trailing?, mayDrop?, reveal?, label?, icon?, Visible?, primaryChild, compactChild? }`. **Trap:** `primaryChild` and optional `compactChild` are **positional array children**, NOT named keys (`fullChild`/`shortChild` throw). Use `zone = "topLeft"` / `"topRight"` for wider HUD clusters; keep primary nav buttons labeled in `primaryChild` (desktop/console) and set `reveal = false` whenever `compactChild` handles compact/phone interaction itself (otherwise wide `primaryChild` > `358px` triggers `FacetUnfit` on portrait checks). |
-| `UI.VStack` / `UI.HStack` | `width`/`height` (`"fill"\|"hug"\|number`), `maxWidth`, `gap`/`padding` (`"xs"\|"s"\|"m"\|"l"\|"xl"\|number`), `align` (`"start"\|"center"\|"end"\|"stretch"`), `distribute` (`"start"\|"center"\|"end"\|"spaceBetween"\|"spaceAround"\|"spaceEvenly"` — **NOT** `"between"`), `surface = "surface"\|"panel"\|"pane"`, `wrap = true` (requires `width = "fill"` on `HStack`). **Trap:** `width`/`height` are container-only (`VStack`/`HStack`/`ZStack`/`AdaptiveStack`/`Grid`/`Screen`); leaf controls (`Button`, `Text`, `ProgressView`, `Slider`, `TextInput`) take native `Size`. |
-| `UI.ZStack` | `width`/`height`, `padding`, `alignH` / `alignV` (`"start"\|"center"\|"end"\|"stretch"` — **Trap:** `ZStack` uses `alignH`/`alignV`, NOT `align`). Use `UI.Spacer {}` or `UI.fill()` inside bounded stacks. |
-| `UI.AdaptiveStack` / `UI.Grid` | `AdaptiveStack { width = "fill", gap, childA, childB }` switches horizontal↔vertical automatically (two `width = "fill"` panes share width 50/50 on wide screens and stack vertically on compact screens). `Grid { width = "fill", minCellWidth, gap, ... }` adapts column count to width. |
-| `UI.Sheet` | `{ title, isPresented, onPresentedChange, placement = "automatic"\|"adaptive"\|"bottom"\|"side"\|"center", width = "wide"\|"automatic"\|"narrow", detents?, actions?, closeButton?, content = function() ... end }`. **Trap:** side placement is `"side"`, NOT `"trailing"`. Centered sheets default to landscape proportions on wide desktops (`width = "wide"` up to `1080` px); use `detents = { "hug" }` for short popups. Sheet owns scrolling, Back and Close — never add a second Close button. |
-| `UI.Dialog` | `{ title, isPresented, onPresentedChange, content = function() ... end, actions: { Facet.DialogAction } }` (`{ id, label, role = "default"\|"cancel"\|"destructive", onActivate }`). |
-| `UI.Popover` / `UI.Callout` | `Popover { isPresented, onPresentedChange, trigger = button \| source = guiObject \| { node = guiObject } \| { rect = { x, y, w, h } }, closeButton = true, content = function() ... end }` (**Trap:** supply **exactly one** of `trigger` or `source`). `Callout { anchor = guiObject, title?, content?, steps? = { index, count }, actions?, closeButton?, onRetire }` (`anchor` is a `GuiObject`, not a `C.cell`; re-anchors to sibling `Form2` if `Form1` hides; put buttons like Skip/Next in `actions`, not floating inside `content`). |
-| `UI.NavigationStack` | `{ path = C.cell({}), root = { title, content }, destinations = { [id] = { title, content } }, backLabel? }`. Clone `path:peek()` before pushing/popping. |
-| `UI.Card` | `{ title, caption?, image?\|artwork?\|glyph?, badges? = { leading? = { label, status? }, trailing? = { label, status? } }, onActivate?, primaryAction? = { label, icon?, onActivate, enabled? }, reveal? = "automatic"\|"always" }`. **Trap:** `badges` requires `image`, `artwork`, or `glyph` (e.g. `glyph = { icon = "bolt" }`) and must be a static table `{ leading?, trailing? }` (put reactive functions inside `label`/`status`, not on `badges` itself). |
-| `UI.Stage` | `{ Size = function(use) return UDim2.new(1, 0, 0, if use(env.isShort) then 115 else 185) end, model = ..., ... }` (use a responsive height in `VStack` so controls remain visible on short landscape phones; keep `Ambient` and `LightColor` near white where players judge colors). |
-| `UI.RadialMenu` | `{ label, items: { Facet.RadialItem<T> } ({ id, label, icon?, onSelect }), isPresented, holdAction?, launcher? = false }`. **Trap:** each item needs a unique string `id`; `RadialMenu` has **no** `onPresentedChange` option — bind `isPresented` directly. |
-| `UI.Button` | `{ label?\|icon?, name?, appearance = "standard"\|"emphasis"\|"utility"\|"bare"\|"link", enabled?, selected?, shortcutHint? (InputAction, not string), onActivate }`. Always set `name` on icon-only buttons. |
-| `UI.Text` / `UI.Label` | `UI.Text { text, textRole = "title"\|"heading"\|"numeral"\|"strong"\|"label"\|"body"\|"caption", wrap? }`. `UI.Label { icon, iconRole?, title }` — **Trap:** `title` is required and must never be empty (use `UI.Text` if text can be empty). |
-| `UI.Badge` / `UI.badged` | `UI.Badge { label, status = "neutral"\|"info"\|"success"\|"warning"\|"error"\|"accent" }` (one short fact per badge); `UI.badged(host, countOrNil)` for corner dots. |
-| `UI.Picker` / `UI.Slider` / `UI.Toggle` | `Picker { options = { { value, label, icon? } }, selected = cell, onChange?, style = "segmented"\|"menu"\|"inline"\|"radioGroup"\|"cards" }` (`selected` must be a writable `C.cell`; use `style = "segmented"` for segmented tabs — there is no `UI.SegmentedControl`). `Slider { value, min?, max?, step?, onChange?, label? }`. `Toggle { value, onChange?, label?, presentation? = "switch"\|"checkbox"\|"button" }`. |
-| `UI.Chip` / `UI.ProgressView` / `UI.Avatar` / `UI.TextInput` | `Chip { label, selected, onToggle }`; `ProgressView { value }`; `Avatar { name, userId?, icon? }`; `TextInput { value, placeholder?, presentation? = "search" }`; `Divider {}`. |
+| `UI.Composition` | `gap: (number \| ("xs" \| "s" \| "m" \| "l" \| "xl") \| string)?`, `padding: ((number \| ("xs" \| "s" \| "m" \| "l" \| "xl") \| string) \| Sides)?`, `rows: Input<("match" \| "fit")>?`, `topbar: ValueBoolean?` |
+| `UI.Region` | `zone: ("topLeft" \| "top" \| "topRight" \| "left" \| "center" \| "right" \| "bottomLeft" \| "bottom" \| "bottomRight" \| "topbar" \| "action")`, `rank: number`, `leading: boolean?`, `trailing: boolean?`, `mayDrop: boolean?`, `reveal: boolean?`, `label: string?`, `icon: string?` |
+| `UI.VStack` | `width: Input<(number \| "fill" \| "hug")>?`, `height: Input<(number \| "fill" \| "hug")>?`, `maxWidth: ValueNumber?`, `gap: Input<(number \| ("xs" \| "s" \| "m" \| "l" \| "xl") \| string)>?`, `padding: Input<((number \| ("xs" \| "s" \| "m" \| "l" \| "xl") \| string) \| Sides)>?`, `align: Input<("start" \| "center" \| "end" \| "stretch")>?`, `distribute: Input<("start" \| "center" \| "end" \| "spaceBetween" \| "spaceAround" \| "spaceEvenly")>?`, `surface: ("surface" \| "panel" \| "pane")?` |
+| `UI.HStack` | `width: Input<(number \| "fill" \| "hug")>?`, `height: Input<(number \| "fill" \| "hug")>?`, `maxWidth: ValueNumber?`, `gap: Input<(number \| ("xs" \| "s" \| "m" \| "l" \| "xl") \| string)>?`, `padding: Input<((number \| ("xs" \| "s" \| "m" \| "l" \| "xl") \| string) \| Sides)>?`, `align: Input<("start" \| "center" \| "end" \| "stretch")>?`, `distribute: Input<("start" \| "center" \| "end" \| "spaceBetween" \| "spaceAround" \| "spaceEvenly")>?`, `surface: ("surface" \| "panel" \| "pane")?`, `wrap: ValueBoolean?` |
+| `UI.ZStack` | `width: Input<(number \| "fill" \| "hug")>?`, `height: Input<(number \| "fill" \| "hug")>?`, `padding: Input<((number \| ("xs" \| "s" \| "m" \| "l" \| "xl") \| string) \| Sides)>?`, `alignH: Input<("start" \| "center" \| "end")>?`, `alignV: Input<("start" \| "center" \| "end")>?` |
+| `UI.AdaptiveStack` | `width: Input<(number \| "fill" \| "hug")>?`, `gap: Input<(number \| ("xs" \| "s" \| "m" \| "l" \| "xl") \| string)>?`, `axis: Input<"x" \| "y">?` |
+| `UI.Grid` | `width: Input<(number \| "fill" \| "hug")>?`, `minCellWidth: number?`, `gap: Input<(number \| ("xs" \| "s" \| "m" \| "l" \| "xl") \| string)>?` |
+| `UI.Spacer` | `minLength: Input<(number \| ("xs" \| "s" \| "m" \| "l" \| "xl") \| string)>?` |
+| `UI.Sheet` | `title: ValueString?`, `isPresented: ValueBoolean`, `onPresentedChange: ((boolean) -> ())?`, `placement: ("automatic" \| "adaptive" \| "bottom" \| "side" \| "center")?`, `width: Input<("automatic" \| "narrow" \| "wide")?>?`, `detents: { read [number]: ("medium" \| "large" \| "hug" \| { read id: string, read fraction: number, read height: nil } \| { read id: string, read fraction: nil, read height: number }) }?`, `actions: { read [number]: Action }?`, `closeButton: (boolean \| ValueString)?`, `content: (Instance \| (GuiObject \| (GuiButton \| TextButton \| ImageButton) \| GuiLabel \| TextLabel \| ImageLabel \| Frame \| ScrollingFrame \| CanvasGroup \| TextBox \| ViewportFrame \| VideoFrame) \| (() -> Instance)) \| (() -> Child)` |
+| `UI.Dialog` | `title: ValueString?`, `isPresented: ValueBoolean`, `onPresentedChange: ((boolean) -> ())?`, `content: (() -> Instance)?`, `actions: { read [number]: DialogAction }?` |
+| `UI.Popover` | `isPresented: ValueBoolean`, `onPresentedChange: ((boolean) -> ())?`, `trigger: (GuiButton \| TextButton \| ImageButton)?`, `source: (GuiObject \| { node: GuiObject } \| { rect: Rect })?`, `closeButton: boolean?`, `content: (() -> Instance) \| (() -> Child)` |
+| `UI.Callout` | `anchor: (GuiObject \| (GuiButton \| TextButton \| ImageButton) \| GuiLabel \| TextLabel \| ImageLabel \| Frame \| ScrollingFrame \| CanvasGroup \| TextBox \| ViewportFrame \| VideoFrame)`, `title: ValueString?`, `content: (Instance \| (GuiObject \| (GuiButton \| TextButton \| ImageButton) \| GuiLabel \| TextLabel \| ImageLabel \| Frame \| ScrollingFrame \| CanvasGroup \| TextBox \| ViewportFrame \| VideoFrame) \| (() -> Instance))?`, `steps: { index: number, count: number }?`, `actions: { read [number]: Action }?`, `closeButton: boolean?`, `onRetire: (("featureUsed" \| "seen" \| "dismissed" \| "tapAway" \| "action")) -> ()` |
+| `UI.NavigationStack` | `path: Value<{ NavigationEntry<P> }>`, `root: NavigationDestination<P>`, `destinations: { [string]: NavigationDestination<P> }`, `backLabel: ValueString?` |
+| `UI.Card` | `title: ValueString`, `caption: ValueString?`, `image: ValueString?`, `artwork: (() -> GuiObject)?`, `glyph: string?`, `badges: CardBadges?`, `onActivate: ((input: InputObject?) -> ())?`, `primaryAction: CardAction?`, `reveal: ("automatic" \| "always")?` |
+| `UI.Stage` | `content: (( runtime: Runtime, world: WorldModel, live: ReadOnlyValue<boolean> ) -> (() -> ())?)?`, `camera: Camera \| Input<CFrame>?` |
+| `UI.RadialMenu` | `label: ValueString?`, `items: Input<{ RadialItem<V> }>`, `isPresented: Value<boolean>?`, `holdAction: InputAction?`, `launcher: boolean?` |
+| `UI.Button` | `label: ValueString?`, `icon: ValueString?`, `name: ValueString?`, `appearance: (ValueString \| Input<string?>)?`, `enabled: ValueBoolean?`, `selected: ValueBoolean?`, `shortcutHint: Input<InputAction?>?`, `onActivate: ((InputObject?, number?) -> ())?` |
+| `UI.Text` | `text: ValueString`, `textRole: Input<("caption" \| "label" \| "body" \| "heading" \| "title" \| "control" \| "strong" \| "numeral")>?`, `wrap: ValueBoolean?` |
+| `UI.Label` | `icon: string?`, `iconRole: ("info" \| "success" \| "warning" \| "error" \| "accent" \| "neutral" \| "contrast")?`, `title: ValueString` |
+| `UI.Badge` | `label: Input<string?>?`, `status: Input<("neutral" \| "info" \| "success" \| "warning" \| "error" \| "accent" \| "voice" \| "contrast")>?` |
+| `UI.Picker` | `options: Input<PickerOptions<V>>`, `selected: Value<V> \| Value<{ [V]: boolean }>`, `onChange: ((V) -> ())? \| (({ [V]: boolean }) -> ())?`, `style: ("automatic" \| "menu" \| "navigationLink" \| "segmented" \| "inline" \| "radioGroup" \| "cards")?` |
+| `UI.Slider` (cell) | `value: Value<number>`, `min: number?`, `max: number?`, `step: ValueNumber?`, `onChange: ((number) -> ())?`, `label: ValueString?` |
+| `UI.Toggle` (cell) | `value: Value<boolean>`, `onChange: ((boolean) -> ())?`, `label: ValueString?`, `presentation: ("switch" \| "checkbox" \| "button")?` |
+| `UI.Chip` (cell) | `label: ValueString?`, `selected: Value<boolean>`, `onToggle: ((boolean) -> ())?` |
+| `UI.ProgressView` | `value: ValueNumber?` |
+| `UI.Avatar` | `name: ValueString`, `userId: Input<number?>?`, `icon: Input<string?>?` |
+| `UI.TextInput` (cell) | `value: Value<string>`, `placeholder: ValueString?`, `presentation: ("plain" \| "search")?` |
+| `UI.Divider` | `axis: ("x" \| "y")?` |
+
+### Using controls
+
+Rows marked **cell** show the writable-cell variant. Use `C.cell(initial)` for a `Value<T>`. See each control’s props page for callback and range variants.
+
+- Use one Composition per HUD. Pass Region its primary child and optional compact child in that order. Use a rank from 1 to 5. Set `reveal = false` when the compact child handles interaction itself.
+- Use native `Size` on leaves. For a wrapping HStack, fill the width. Use `alignH` and `alignV` on ZStack. Use AdaptiveStack for panes that stack on narrow screens and Grid for a responsive column count.
+- **Touch sheets** can show a drag handle instead of an X. Set `closeButton = true` on a dismissible Sheet with a visible header for a visible Close target in place of the handle. Keep the built-in Back and scrim dismissal paths. Use a hug detent for short sheets.
+- Give Popover exactly one trigger or source. Anchor Callout to a GuiObject and put actions such as Skip in its actions list. Clone the NavigationStack path before changing it.
+- Card badges need media. Pass a built-in icon name as a string, as in the mount example. Keep the badges table static and bind the label or status inside each badge.
+- Size Stage responsively for short landscapes. Give each RadialMenu entry a unique string ID and bind the menu's presentation directly.
+- Name icon-only buttons. Use a native InputAction for a shortcut hint. Use Text when a title can be empty. Use a writable selection cell with a segmented Picker.
 
 ### Minimal `Facet.themes.define` skeleton & verified fonts
 
 Verified `rbxasset://fonts/families/<Name>.json` families: `Sarpanch`, `TitilliumWeb`, `Michroma`, `Orbitron`, `FredokaOne`, `GothamSSm`, `SourceSansPro`, `Montserrat`, `Oswald`, `RobotoMono`, `PressStart2P`, `Bangers`.
 
 ```luau
--- Sample dark high-contrast skeleton (replace palette, fonts and finish from your direction card)
+local Facet = require(game.ReplicatedStorage.Packages.Facet)
 local function rgb(r: number, g: number, b: number)
 	return { r = r / 255, g = g / 255, b = b / 255 }
 end
@@ -135,11 +162,12 @@ local theme, report = Facet.themes.define({
 		depth = { lift = 0, glow = 14, sheen = 0.16, role = "accent", controls = { lift = 0, glow = 0 } },
 	},
 })
+assert(report.ok and theme)
 ```
 
-### Valid `Icons.names` (all 48 built-in names)
+### Valid `Icons.names` (47 public names)
 
-`bag`, `bolt`, `calendar`, `car`, `chat`, `check`, `checkmark`, `chevron.down`, `chevron.first`, `chevron.last`, `chevron.leading`, `chevron.trailing`, `chevron.up`, `chevron.up.chevron.down`, `clock`, `close`, `coin`, `crown`, `decrement`, `edit`, `flag`, `gem`, `gift`, `heart`, `increment`, `lock`, `menu`, `more`, `mute`, `person`, `settings`, `speaker`, `star`, `status.error`, `status.info`, `status.success`, `status.warning`, `timer`, `trash`, `trophy`, `view.grid`, `view.list`, `view.table`, `volume`, `vote.down`, `vote.up`, `wrench`. (Unknown names throw — use only these names or register custom icons in your theme.)
+`bag`, `bolt`, `calendar`, `car`, `chat`, `check`, `checkmark`, `chevron.down`, `chevron.first`, `chevron.last`, `chevron.leading`, `chevron.trailing`, `chevron.up`, `chevron.up.chevron.down`, `clock`, `close`, `coin`, `crown`, `decrement`, `edit`, `flag`, `gem`, `gift`, `heart`, `increment`, `lock`, `menu`, `more`, `mute`, `person`, `settings`, `speaker`, `star`, `status.error`, `status.info`, `status.success`, `status.warning`, `timer`, `trash`, `trophy`, `view.grid`, `view.list`, `view.table`, `volume`, `vote.down`, `vote.up`, `wrench`. Register custom icons in your theme.
 
 ## 1. Settle the concept, then the theme
 

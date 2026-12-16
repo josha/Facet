@@ -606,7 +606,6 @@ return function(
 		priority: number,
 		properties: ThemeTypes.RuleProperties?,
 		transitions: { [string]: string }?,
-		timing: string,
 		sizeToken: string?,
 	}
 	local mounted: { [string]: MountedRule } = {}
@@ -724,7 +723,7 @@ return function(
 			return
 		end
 		trackSizeToken(record, properties)
-		local transitions = transitionsFor(properties, record.timing)
+		local transitions = transitionsFor(properties, TOKENS[stateOf(definition.selector)])
 		local previous = record.transitions
 		if
 			previous ~= transitions
@@ -748,7 +747,6 @@ return function(
 		local record: MountedRule = {
 			node = node,
 			priority = initial.priority,
-			timing = TOKENS[stateOf(initial.selector)],
 		}
 		mounted[id] = record
 		local known = initialIds
@@ -766,15 +764,17 @@ return function(
 		node.Parent = sheet
 	end
 	local function sync(nextIds: { string })
-		local keep: { [string]: boolean } = {}
-		for _, id in nextIds do
-			keep[id] = true
-		end
-		for id, record in mounted do
-			if not keep[id] then
-				trackSizeToken(record, nil)
-				mounted[id] = nil
-				record.node:Destroy()
+		if next(mounted) ~= nil then
+			local keep: { [string]: boolean } = {}
+			for _, id in nextIds do
+				keep[id] = true
+			end
+			for id, record in mounted do
+				if not keep[id] then
+					trackSizeToken(record, nil)
+					mounted[id] = nil
+					record.node:Destroy()
+				end
 			end
 		end
 		for _, id in nextIds do
@@ -924,13 +924,13 @@ return function(
 		end
 		local previousIds = currentIds
 		local nextIds: { string } = {}
-		definitions = {}
+		definitions = if plain then indexById(current) else {}
 		for _, compiledDefinition in current do
 			local definition = compiledDefinition
-			if preference < 1 then
+			if not plain then
 				definition = withPreference(definition, preference)
+				definitions[definition.id] = definition
 			end
-			definitions[definition.id] = definition
 			if wanted(definition.selector) then
 				table.insert(nextIds, definition.id)
 				local record = mounted[definition.id]
@@ -961,9 +961,6 @@ return function(
 		end
 		applied = if plain then current else nil
 		appliedArrivals = arrived
-		if plain then
-			byIdOf[current] = definitions
-		end
 	end)
 	local tokenConnections: { RBXScriptConnection } = {}
 	for _, token in TOKENS do
