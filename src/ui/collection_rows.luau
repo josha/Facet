@@ -648,6 +648,12 @@ return function<V, K>(
 						end
 					end
 					local hitAttributes: EngineTypes.Attributes = { FacetSelectionRequired = selectionMode ~= "none" }
+					local rowLabel = spec.rowLabel
+					if rowLabel then
+						hitAttributes.label = function(use: ComposeTypes.Use): string
+							return rowLabel(use(current), use(keyCell))
+						end
+					end
 					hit = Host.TextButton "RowHit" {
 						AnchorPoint = centre,
 						Position = middle,

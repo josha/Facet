@@ -39,6 +39,80 @@ local function setup()
 end
 
 return function(harness: Verify.Harness)
+	type Entry = { id: number, label: string }
+	local function records(count: number): { Entry }
+		local entries = {}
+		for index = 1, count do
+			entries[index] = { id = index, label = tostring(index) }
+		end
+		return entries
+	end
+	for _, slotted in { true, false } do
+		local name = if slotted
+			then "keeps focus labels with occupied slots"
+			else "updates focus labels after recycling"
+		harness:case(`native_collections::{name}`, function(t)
+			local engine, runtime, Host, UI, target = setup()
+			t:defer(function()
+				runtime:dispose()
+			end)
+			local mounted: ScrollingFrame? = nil
+			local source = Compose.cell(records(if slotted then 2 else 100))
+			local renders = 0
+			local stop = runtime.mount(function(): GuiObject
+				local spec: Props.KeyedCollectionSpec<Entry, number> = {
+					from = source,
+					key = function(item: Entry): number
+						return item.id
+					end,
+					slots = if slotted then { 1, 2 } else nil,
+					mode = if slotted then "all" else nil,
+					itemSize = 20,
+					overscan = 0,
+					onActivate = function() end,
+					rowLabel = function(item: Entry, key: number): string
+						return `Entry {key}: {item.label}`
+					end,
+					render = function(): GuiObject
+						renders += 1
+						return Host.Frame {}
+					end,
+				}
+				local node = UI.VirtualList(spec)
+				mounted = node
+				return node
+			end, target)
+			local list = assert(mounted)
+			engine.environment.poke(
+				VerifyRoblox.assertInstance(list),
+				"AbsoluteWindowSize",
+				engine.types.Vector2.new(200, 95)
+			)
+			local function check(key: string, label: string)
+				local row = assert(list:FindFirstChild(key, true))
+				local hit = assert(row:FindFirstChild("RowHit", true))
+				assert(hit:IsA("TextButton"))
+				t:expect(hit.Selectable):toBe(true)
+				t:expect(hit.Text):toBe("")
+				t:expect(hit:GetAttribute("label")):toBe(label)
+			end
+			check("2", "Entry 2: 2")
+			if slotted then
+				source:set({ { id = 2, label = "Pear" } })
+				check("2", "Entry 2: Pear")
+				source:set({})
+				t:expect(list:FindFirstChild("RowHit", true)):toBeNil()
+				source:set(records(2))
+				check("2", "Entry 2: 2")
+			else
+				local before = renders
+				list.CanvasPosition = engine.types.Vector2.new(0, 1000)
+				t:expect(renders):toBe(before)
+				check("51", "Entry 51: 51")
+			end
+			stop()
+		end)
+	end
 	harness:case("native_collections::native selection captures a child added after the row mounts", function(t)
 		local engine, runtime, Host, UI, target, gui = setup()
 		t:defer(function()
