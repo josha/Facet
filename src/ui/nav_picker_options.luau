@@ -976,5 +976,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		end
 		return marked(row)
 	end
-	return optionsStyle
+	local function normalizeOption<V>(option: Nav.PickerOption<V>): Nav.PickerOption<V>
+		if option.value == nil and option.id ~= nil then
+			local normalized = table.clone(option)
+			local map = (normalized :: unknown) :: { [string]: unknown }
+			map.value = option.id
+			return normalized
+		end
+		return option
+	end
+	return optionsStyle, normalizeOption
 end

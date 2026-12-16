@@ -52,7 +52,16 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 	local contentFor = sheetContent(ctx, UI, surfaces)
 
 	local function writableCell(value: Types.ValueBoolean): ComposeTypes.Value<boolean>?
-		if type(value) == "table" then
+		local raw: unknown = value
+		if type(raw) == "table" then
+			local meta: unknown = getmetatable(raw)
+			if type(meta) == "table" then
+				for key in next, meta do
+					if key == "refresh" then
+						return nil
+					end
+				end
+			end
 			local cell = value :: ComposeTypes.Value<boolean>
 			if type(cell.set) == "function" then
 				return cell

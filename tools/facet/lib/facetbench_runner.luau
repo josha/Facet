@@ -515,6 +515,13 @@ local function runPair(options: RunOptions): number
 		}
 		Files.write(Files.join(item.runDir, "transcript.stamped.jsonl"), exec.stdout)
 		Files.write(Files.join(item.runDir, "stderr.txt"), exec.stderr)
+	end
+
+	for index = 1, #prepared do
+		local outcome = outcomes[index]
+		local item = outcome.prepared
+		local spec = item.spec
+		local exec = outcome.execution
 
 		local lines = if #exec.lines > 0 then exec.lines else Eval.adapters.parseStamped(exec.stdout)
 		local transcript = parseTranscript(spec.agent.adapter, lines, Eval.lute.decode)

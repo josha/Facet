@@ -73,14 +73,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			"warning",
 			"danger",
 		}, spec.background) ~= nil, "Facet Avatar background must be a palette role such as accent or success")
-		local function reactive(value: unknown): boolean
-			return type(value) == "function" or Compose.isValue(value)
-		end
-		local staticIcon = spec.icon ~= nil and not reactive(spec.icon)
-		local staticImage = (spec.image ~= nil and not reactive(spec.image))
-			or (spec.userId ~= nil and not reactive(spec.userId))
-			or (spec.resource ~= nil and not reactive(spec.resource))
-		assert(not (staticIcon and staticImage), "Facet Avatar takes one face: image, userId, resource or icon")
 		local root = ctx.styled(Host.TextButton(native), "avatar")
 		local function ringWidth(use: ComposeTypes.Use): number
 			return 2 * metric("strokes.hairline", use)

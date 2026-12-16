@@ -2647,5 +2647,34 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end,
 		})
+
+		verifyHarness:case("a read-only Compose.formula for isPresented closes via onPresentedChange", {
+			id = "native_sheet_parts::native panels: the theme title plaque carries the surface title::a read-only Compose.formula for isPresented closes via onPresentedChange",
+			run = function()
+				local active = Compose.cell("shop" :: string?)
+				local presented = Compose.formula(function(use: Facet.Use)
+					return use(active) == "shop"
+				end)
+				local w = overlay.new(function(UI, Host)
+					return UI.Sheet "FormulaSheet" {
+						isPresented = presented,
+						onPresentedChange = function(open: boolean)
+							if not open and active:peek() == "shop" then
+								active:set(nil)
+							end
+						end,
+						closeButton = true,
+						title = "Shop",
+						content = function()
+							return Host.TextLabel "Copy" { Text = "Body" }
+						end,
+					}
+				end, { motionLevel = "none" })
+				Verify.expect(w.find("SheetPanel") ~= nil):toBe(true)
+				w.find("Close").Activated:Fire()
+				Verify.expect(active:peek()):toBeNil()
+				w.stop()
+			end,
+		})
 	end)
 end
