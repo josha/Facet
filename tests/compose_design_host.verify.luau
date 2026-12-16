@@ -148,21 +148,27 @@ return function(harness: Verify.Harness)
 		harness:case("keeps a presented dialog inside the device canvas", {
 			id = "compose_design_host::device overlay parent",
 			run = function(test: Verify.Context)
+				local author = workspace(test)
+				local kit = author.surface.composeDesign()
+				local draft = kit.edit(author.parent, "Emblem")
+				local Design = author.surface.design().Design
+				local doc = Design.document.new("Emblem", draft.session.library, "Dialog")
+				doc.root.props.actionLabel = nil
+				doc.root.props.actions = { literal = { { id = "save", label = "Save" } } }
+				local source = Design.emit(doc, draft.session.library)
+				draft.dispose()
 				local host = workspace(test)
-				host.options.registry.Emblem.build = function(
-					controls: unknown,
-					_props: { [string]: unknown },
-					name: string
-				): unknown
-					local UI = controls :: Facet.Controls
-					local kit = host.surface.design()
-					local library = kit.library({ UI = UI })
-					local doc = kit.Design.document.new(name, library, "Dialog")
-					doc.root.props.actionLabel = nil
-					doc.root.props.actions = { literal = { { id = "save", label = "Save" } } }
-					return kit.Design.render(doc, library)
-				end
-				local editor = host.surface.composeDesign(host.options).edit(host.parent, "Emblem")
+				local editor = host.surface.composeDesign().edit(host.parent, "Emblem", {
+					read = function(): string
+						return source
+					end,
+					write = function(): boolean
+						return false
+					end,
+					watch = function(): () -> ()
+						return function() end
+					end,
+				})
 				test:defer(editor.dispose)
 				local canvas = assert(host.parent:FindFirstChild("FacetTheme", true), "missing canvas")
 				local overlay = assert(host.parent:FindFirstChild("OverlayArrival", true), "missing overlay")
