@@ -499,6 +499,37 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		verifyHarness:case("respects omitted and explicit labels on icon buttons in the preview", {
+			id = "facet_compose_library::icon button label parity",
+			run = function(test: Verify.Context)
+				test:defer(mount(function(ctx: Context): unknown
+					local library = live(ctx)
+					local value = Design.document.new("Inbox", library, "Button")
+					value = Design.document.change(value, library, "n1", "icon", { literal = "chat" })
+					value = Design.document.change(value, library, "n1", "name", { literal = "Chat" })
+					for _, worded in { false, true } do
+						value = Design.document.change(
+							value,
+							library,
+							"n1",
+							"label",
+							if worded then { literal = "Continue" } else nil
+						)
+						local preview = Design.render(Design.parse(Design.emit(value, library), library), library)
+						assert(typeof(preview) == "Instance")
+						local found = false
+						for _, node in preview:GetDescendants() do
+							if node:IsA("TextLabel") and node.Text == "Continue" then
+								found = true
+							end
+						end
+						Verify.expect(found):toBe(worded)
+					end
+					return ctx.runtime.constructors.Frame {}
+				end).dispose)
+			end,
+		})
+
 		verifyHarness:case("keeps an authored textSize role or size without the default textRole", {
 			id = "facet_compose_library::keeps an authored textSize role or size without the default textRole",
 			run = function(test: Verify.Context)

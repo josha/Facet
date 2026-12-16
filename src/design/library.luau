@@ -782,6 +782,9 @@ local function create(context: Context, dependencies: Dependencies?): Design.Lib
 						end
 					end
 				end
+				if name == "Button" and props.label == nil and (props.icon ~= nil or props.glyph ~= nil) then
+					values.label = nil
+				end
 				if
 					name == "Menu"
 					and (values.trigger ~= nil or live.trigger ~= nil)

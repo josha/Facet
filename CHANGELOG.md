@@ -2,6 +2,7 @@
 
 - Compose Design now accepts icons from the host theme when opening linked source.
   Transparent designs use the selected palette's surface in the preview.
+- Icon buttons without a label no longer show the sample label in Design previews.
 
 # 0.22.2
 
