@@ -723,8 +723,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			surfaces.attach(root, { ctx.padding(space(spec.padding, "s"), space(spec.padding, "s")) })
 		end
 		if trailingFrame then
-			local available = ctx.layoutSize(root)
-			local unit = ctx.layoutUnit(root)
+			local unit = ctx.layoutUnit(trailingFrame)
+			local available = ctx.layoutSize(root, unit)
 			local trailingLayout = assert(trailingFrame:FindFirstChildWhichIsA("UIListLayout"))
 			local content = ctx.observe.AbsoluteContentSize(trailingLayout)
 			local thickness = ctx.observeStyled.ScrollBarThickness(trailingFrame)

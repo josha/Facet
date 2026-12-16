@@ -1,8 +1,15 @@
+# 0.22.4
+
+- Pin Compose `v0.8.5` for keyed row updates, smaller subscriptions and clearer mount errors.
+
 # 0.22.3
 
 - Reduce mounted memory for control installers, fallback metrics and native style rules.
 - Explain the missing props table when a named control is passed as a child. The consumer guide shows Card glyph names and the touch Sheet close button option.
-- Pin Compose `v0.8.5` for keyed row updates, smaller subscriptions and clearer mount errors.
+- Compose Design now accepts icons from the host theme when opening linked source.
+  Transparent designs use the selected palette's surface in the preview.
+- Icon buttons without a label no longer show the sample label in Design previews.
+- NavBar keeps trailing controls inside their viewport when the interface is scaled.
 
 # 0.22.2
 
