@@ -456,18 +456,16 @@ return function(Compose: Types.ComposeModule, runtime: Types.Runtime, options: T
 
 	local all: { () -> () } = {}
 	for _, group in groups do
-		local started = false
+		local pending: (() -> ())? = group.install
 		local function load()
-			if started then
+			local install = pending
+			if install == nil then
 				return
 			end
-			started = true
-			local ok, problem: unknown = pcall(function(): boolean
-				group.install()
-				return true
-			end)
+			pending = nil
+			local ok, problem: unknown = pcall(install)
 			if not ok then
-				started = false
+				pending = install
 				error(problem, 0)
 			end
 		end
