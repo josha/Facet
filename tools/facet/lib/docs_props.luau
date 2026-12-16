@@ -39,7 +39,9 @@ local GUIDANCE: { [string]: { [string]: string } } = {
 	Picker = { options = "Type the list as { Facet.PickerOption<V> }. For a typed example, open Picker.card." },
 }
 
-function Props.load(root: string): { [string]: { Option } }
+local cellControls: { [string]: boolean } = { Slider = true, TextInput = true, Chip = true, Toggle = true }
+
+local function load(root: string, cellExamples: boolean): { [string]: { Option } }
 	local directory = if Files.isDirectory(Files.join(root, "Packages/Facet/ui")) then "Packages/Facet/ui" else "src/ui"
 	local modules: { [string]: Module } = {}
 	local function module(name: string): Module
@@ -190,6 +192,27 @@ function Props.load(root: string): { [string]: { Option } }
 			local collected: { [string]: string } = {}
 			table.clear(shapes)
 			fields(owner, owner.types[key], collected, 0)
+			if cellExamples and cellControls[name] then
+				local shape = name .. "Shape"
+				local cell = assert(owner.types[name .. "CellProps"])
+				assert(Luau.tokenText(cell, "name") == shape, name)
+				local parameters = Luau.items(cell, "parameters")
+				local substitutions: { [string]: string } = {}
+				for _, statement in Luau.items(owner.parsed.root, "statements") do
+					if Luau.tag(statement) == "typealias" and Luau.tokenText(statement, "name") == shape then
+						for index, generic in Luau.items(statement, "generics") do
+							local parameter = text(owner, parameters[index])
+							substitutions[assert(Luau.tokenText(generic, "name"))] =
+								string.gsub(parameter, "[%w_]+%.", "")
+						end
+					end
+				end
+				for field, signature in collected do
+					if string.match(signature, "Field$") then
+						collected[field] = assert(substitutions[signature], name .. "." .. field)
+					end
+				end
+			end
 			local options: { Option } = {}
 			for field, kind in collected do
 				table.insert(options, { name = field, type = kind })
@@ -393,6 +416,74 @@ function Props.render(name: string, options: { Option }): string
 		end
 	end
 	return table.concat(lines, "\n")
+end
+
+function Props.load(root: string): { [string]: { Option } }
+	return load(root, false)
+end
+
+local quickOptions = {
+	"Composition gap padding rows topbar",
+	"Region zone rank leading trailing mayDrop reveal label icon",
+	"VStack width height maxWidth gap padding align distribute surface",
+	"HStack width height maxWidth gap padding align distribute surface wrap",
+	"ZStack width height padding alignH alignV",
+	"AdaptiveStack width gap axis",
+	"Grid width minCellWidth gap",
+	"Spacer minLength",
+	"Sheet title isPresented onPresentedChange placement width detents actions closeButton content",
+	"Dialog title isPresented onPresentedChange content actions",
+	"Popover isPresented onPresentedChange trigger source closeButton content",
+	"Callout anchor title content steps actions closeButton onRetire",
+	"NavigationStack path root destinations backLabel",
+	"Card title caption image artwork glyph badges onActivate primaryAction reveal",
+	"Stage content camera",
+	"RadialMenu label items isPresented holdAction launcher",
+	"Button label icon name appearance enabled selected shortcutHint onActivate",
+	"Text text textRole wrap",
+	"Label icon iconRole title",
+	"Badge label status",
+	"Picker options selected onChange style",
+	"Slider value min max step onChange label",
+	"Toggle value onChange label presentation",
+	"Chip label selected onToggle",
+	"ProgressView value",
+	"Avatar name userId icon",
+	"TextInput value placeholder presentation",
+	"Divider axis",
+}
+
+function Props.skill(root: string, source: string): string
+	local options = load(root, true)
+	local rows = { "| Control | Selected Facet props |", "| --- | --- |" }
+	for _, selection in quickOptions do
+		local fields = string.split(selection, " ")
+		local control = assert(table.remove(fields, 1))
+		local types: { [string]: string } = {}
+		for _, option in assert(options[control], control) do
+			types[option.name] = option.type
+		end
+		for index, field in fields do
+			local signature = assert(types[field], control .. "." .. field)
+			fields[index] = "`" .. field .. ": " .. string.gsub(signature, "|", "\\|") .. "`"
+		end
+		local variant = if cellControls[control] then " (cell)" else ""
+		table.insert(rows, "| `UI." .. control .. "`" .. variant .. " | " .. table.concat(fields, ", ") .. " |")
+	end
+	local names = Props.iconNames(root)
+	local icons = ("### Valid `Icons.names` (%d public names)\n\n`%s`"):format(#names, table.concat(names, "`, `"))
+	local start = assert((string.find(source, "### Core controls", 1, true)))
+	local after = assert((string.find(source, "### Using controls", start, true)))
+	local list = assert((string.find(source, "### Valid `Icons.names`", after, true)))
+	local rest = assert((string.find(source, "\n## 1.", list, true)))
+	return string.sub(source, 1, start - 1)
+		.. "### Core controls\n\n"
+		.. table.concat(rows, "\n")
+		.. "\n\n"
+		.. string.sub(source, after, list - 1)
+		.. icons
+		.. ". Register custom icons in your theme.\n"
+		.. string.sub(source, rest)
 end
 
 return Props

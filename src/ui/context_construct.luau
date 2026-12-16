@@ -242,6 +242,16 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 		end
 		local fields = ((spec or {}) :: unknown) :: { [unknown]: unknown }
 		if name then
+			if type(fields.insert) == "function" and type(fields.moveTo) == "function" and fields.host ~= nil then
+				error(
+					('Facet UI.%s: missing props table for "%s". Use UI.%s(expression) {} for a computed name.'):format(
+						control,
+						name,
+						control
+					),
+					0
+				)
+			end
 			fields = table.clone(fields)
 			assert(fields.Name == nil, "Facet: supply either a constructor name or Name")
 			fields.Name = name

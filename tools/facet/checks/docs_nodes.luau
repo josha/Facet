@@ -6,12 +6,17 @@ local Index = require("../lib/docs_index")
 local Props = require("../lib/docs_props")
 local Rule = require("../lib/rule")
 
+local SKILL = "skills/use-facet/SKILL.md"
 local REGISTRY = "src/ui/icons.luau"
 
 local function check(context: Rule.Context): { string }
 	local findings = Index.validate(Index.load(context.root))
 	for _, problem in Props.iconProblems(context.root) do
 		table.insert(findings, problem)
+	end
+	local skill = Files.text(context.path(SKILL))
+	if Props.skill(context.root, skill) ~= skill then
+		table.insert(findings, SKILL .. " differs from control types or public icons. Run the docs-nodes write action.")
 	end
 	return findings
 end
@@ -22,6 +27,8 @@ end
 
 local function rewrite(context: Rule.Context, _invocation: Cli.Invocation): number
 	writeIcons(context)
+	local path = context.path(SKILL)
+	Files.write(path, Props.skill(context.root, Files.text(path)))
 	local findings = check(context)
 	print(("docs-nodes: wrote %s; %d findings"):format(Props.ICONS_NODE, #findings))
 	for _, finding in findings do
@@ -85,7 +92,7 @@ local rule: Rule.Rule = {
 	end,
 	actions = {
 		write = {
-			summary = "Write docs/reference/nodes/Icons.names.md again from the icon registry.",
+			summary = "Refresh icon documentation and the skill control reference.",
 			run = rewrite,
 		},
 	},
