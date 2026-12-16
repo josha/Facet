@@ -1,7 +1,11 @@
-# 0.22.5
+# 0.22.6
 
 - Compose Design keeps dialogs and sheets inside the preview device. Dialogs
   with authored actions no longer show an extra sample action label.
+
+# 0.22.5
+
+- Pin Compose `v0.8.6` so reordered list rows can be reclaimed on removal while the parent remains mounted.
 
 # 0.22.4
 
