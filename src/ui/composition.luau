@@ -15,6 +15,7 @@ local regionPresence = require("./region_presence")
 local extentMatch = require("./extent_match")
 local reservations = require("./reservations")
 local preparation = require("./preparation")
+local themeSupport = require("./theme_support")
 
 type Declared = {
 	zone: Layout.Zone,
@@ -392,6 +393,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		local settles: { (ComposeTypes.Use?) -> () } = {}
 		local popNode = Host.UIScale "Pop" {}
 		popNode:AddTag(POP_TAG)
+		if game == nil then
+			themeSupport.noteTag(runtime, POP_TAG)
+		end
 		local popLater = if runtime.host.frames then runtime.scheduler() else nil
 		local function popIn()
 			local later = popLater
@@ -1734,23 +1738,28 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			if #here > 0 then
 				table.insert(unfit, `{math.floor(extent.X)} by {math.floor(extent.Y)} now: {table.concat(here, ", ")}`)
 			end
-			for _, phone in if distant(use) then {} else PHONES do
-				if extent.X > phone.X or extent.Y > phone.Y then
-					local observed = touchControls
-					local shown = if observed then use(observed) ~= false or use(holding) else true
-					local controls = if shown then phoneControls(phone) else nil
-					local missed = resolved(phone.X, phone.Y, spacing, list, listKey, nil, controls).overflow
-					local names = misfits(phone.X, missed)
-					if #names > 0 then
-						table.insert(
-							unfit,
-							`{math.floor(phone.X)} by {math.floor(phone.Y)}: {table.concat(names, ", ")}`
-						)
+			if not distant(use) then
+				local observed = touchControls
+				local shown = if observed then use(observed) ~= false or use(holding) else true
+				for _, phone in PHONES do
+					if extent.X > phone.X or extent.Y > phone.Y then
+						local controls = if shown then phoneControls(phone) else nil
+						local missed = resolved(phone.X, phone.Y, spacing, list, listKey, nil, controls).overflow
+						local names = misfits(phone.X, missed)
+						if #names > 0 then
+							table.insert(
+								unfit,
+								`{math.floor(phone.X)} by {math.floor(phone.Y)}: {table.concat(names, ", ")}`
+							)
+						end
 					end
 				end
 			end
 			local verdict = if #unfit > 0 then table.concat(unfit, "; ") else nil
-			unfitDetails.Value = verdict or ""
+			local details = verdict or ""
+			if unfitDetails.Value ~= details then
+				unfitDetails.Value = details
+			end
 			local failed = if verdict ~= nil then true else nil
 			if root:GetAttribute("FacetUnfit") ~= failed then
 				root:SetAttribute("FacetUnfit", failed)

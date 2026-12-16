@@ -1,3 +1,8 @@
+# 0.22.9
+
+- Pin Compose `v0.8.8` for faster reactive graphs, motion sweeps and bindings.
+- Demand-load native `StyleRule`s and mounted color/text-size tokens in headless `UI.provide`, and skip redundant theme sealing, palette diffing, skin padding, drag hit-testing, world-marker cells and text-layout work.
+
 # 0.22.8
 
 - Bind native color and transparency sequences to a UIGradient in a Design document.

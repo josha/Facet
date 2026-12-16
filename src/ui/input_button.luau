@@ -11,6 +11,7 @@ local inputKit = require("./input_kit")
 local buttonContent = require("./input_button_content")
 local InputTypes = require("./input_types")
 local Shared = require("./types")
+local themeSupport = require("./theme_support")
 local ThemeTypes = require("./theme_types")
 local EngineTypes = require("./engine_types")
 local ControlTypes = require("./control_types")
@@ -1133,8 +1134,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			end)
 		end
 		if not rich and ctx.config.theme ~= nil then
-			local liveTheme = Compose.isValue(ctx.config.theme) or type(ctx.config.theme) == "function"
-			if liveTheme or captioned(read<<ThemeTypes.ReadOnlyThemePackage?>>(ctx.config.theme)) then
+			ctx.whenTheme("caption", captioned, function()
 				local function needsCaption(use: ComposeTypes.Use?)
 					return captioned(read<<ThemeTypes.ReadOnlyThemePackage?>>(ctx.config.theme, use))
 				end
@@ -1147,17 +1147,10 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					captionFits = created
 					return created
 				end
-				local function caption()
+				runtime.mount(function()
 					return mountButtonCaption(node, needsCaption, ensureCaptionFits, tighten)
-				end
-				if liveTheme then
-					ctx.whenTheme("caption", captioned, function()
-						runtime.mount(caption, node)
-					end)
-				else
-					runtime.mount(caption, node)
-				end
-			end
+				end, node)
+			end)
 		end
 		if spec.compactLabel then
 			assert(not rich, "Facet.Button: compactLabel requires a text button")
@@ -1307,6 +1300,9 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					previousTags[name] = if active then true else nil
 					if active then
 						node:AddTag(name)
+						if game == nil then
+							themeSupport.noteTag(runtime, name)
+						end
 					else
 						node:RemoveTag(name)
 					end

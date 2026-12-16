@@ -1451,6 +1451,17 @@ local TOKEN_FALLBACKS: { [string]: string } = {
 	tableRowAlternate = "controlHover",
 }
 
+local REVERSE_FALLBACKS: { [string]: { string } } = {
+	accent = { "selection" },
+	onAccent = { "onSelection" },
+	contentStrong = { "inverseSurface" },
+	surface = { "onInverse" },
+	control = { "tableHeader", "tableRow" },
+	controlHover = { "tableRowAlternate" },
+	warning = { "voice" },
+	danger = { "voice" },
+}
+
 local function paletteOnlyTokens(
 	package: ThemeTypes.ReadOnlyThemePackage,
 	selected: string?,
@@ -1458,26 +1469,26 @@ local function paletteOnlyTokens(
 	previousPackage: ThemeTypes.ReadOnlyThemePackage,
 	previousSelected: string?,
 	previousTokens: { [string]: Color3? }
-): { [string]: Color3? }?
+): ({ [string]: Color3? }?, { string }?)
 	if not support.sameBesidesPalettes(previousPackage, package) then
-		return nil
+		return nil, nil
 	end
 	if package.rules ~= nil and #package.rules > 0 then
-		return nil
+		return nil, nil
 	end
 	local previousPalette = support.paletteFor(previousPackage, previousSelected)
 	local nextPalette = support.paletteFor(package, selected)
 	local previousBase = support.neutralBase(neutral, previousPalette.colors)
 	local nextBase = support.neutralBase(neutral, nextPalette.colors)
 	if previousBase ~= nextBase then
-		return nil
+		return nil, nil
 	end
 	if not support.deeplySame(previousPalette.extra, nextPalette.extra) then
-		return nil
+		return nil, nil
 	end
 	local previousExtra = previousPalette.extra or previousBase.extra
 	if previousExtra and (previousExtra.chromeGradient ~= nil or previousExtra.dimDisabledPlates == true) then
-		return nil
+		return nil, nil
 	end
 	local function hasSelectionExtra(pkg: ThemeTypes.ReadOnlyThemePackage): boolean
 		for _, entry in pkg.style.themes do
@@ -1488,7 +1499,7 @@ local function paletteOnlyTokens(
 		return false
 	end
 	if hasSelectionExtra(previousPackage) ~= hasSelectionExtra(package) then
-		return nil
+		return nil, nil
 	end
 	local function rawRole(
 		palette: ThemeTypes.Palette,
@@ -1536,45 +1547,60 @@ local function paletteOnlyTokens(
 		end
 		return resolved
 	end
-	local changedRoles: { [string]: Color3? } = {}
-	local anyChanged = false
-	for token, oldValue in previousTokens do
-		if string.sub(token, 1, 11) == "FacetColor_" then
-			local role = string.sub(token, 12)
-			local prevRaw = rawRole(previousPalette, previousBase, role)
-			local nextRaw = rawRole(nextPalette, nextBase, role)
-			if
-				not sameRawColor(prevRaw, nextRaw)
-				or (
-					role == "voice"
-					and nextRaw == nil
-					and (
-						not sameRawColor(
-							rawRole(previousPalette, previousBase, "warning"),
-							rawRole(nextPalette, nextBase, "warning")
-						)
-						or not sameRawColor(
-							rawRole(previousPalette, previousBase, "danger"),
-							rawRole(nextPalette, nextBase, "danger")
-						)
-					)
-				)
-			then
-				local newValue = resolveRole(nextPalette, nextBase, role)
-				if newValue ~= oldValue then
-					if newValue == nil then
-						return nil
-					end
-					changedRoles[role] = newValue
-					anyChanged = true
-				end
+	local dirty: { [string]: boolean } = {}
+	local anyDirty = false
+	local function markDirty(role: string)
+		dirty[role] = true
+		anyDirty = true
+		local dependents = REVERSE_FALLBACKS[role]
+		if dependents ~= nil then
+			for _, dependent in dependents do
+				dirty[dependent] = true
 			end
-		else
-			return nil
 		end
 	end
-	if not anyChanged then
-		return previousTokens
+	local prevColors = previousPalette.colors
+	local nextColors = nextPalette.colors
+	if prevColors ~= nextColors then
+		if prevColors ~= nil then
+			for role, prevValue in prevColors do
+				local nextValue = if nextColors ~= nil then nextColors[role] else nil
+				if not sameRawColor(prevValue, nextValue) then
+					markDirty(role)
+				end
+			end
+		end
+		if nextColors ~= nil then
+			for role, nextValue in nextColors do
+				if prevColors == nil or prevColors[role] == nil then
+					if nextValue ~= nil then
+						markDirty(role)
+					end
+				end
+			end
+		end
+	end
+	if not anyDirty then
+		return previousTokens, nil
+	end
+	local changedRoles: { [string]: Color3? } = {}
+	local changedTokens: { string } = {}
+	for role in dirty do
+		local token = "FacetColor_" .. role
+		local oldValue = previousTokens[token]
+		if oldValue ~= nil then
+			local newValue = resolveRole(nextPalette, nextBase, role)
+			if newValue ~= oldValue then
+				if newValue == nil then
+					return nil, nil
+				end
+				changedRoles[role] = newValue
+				table.insert(changedTokens, token)
+			end
+		end
+	end
+	if #changedTokens == 0 then
+		return previousTokens, nil
 	end
 	local function prevColor(role: string): Color3
 		local cached = previousTokens["FacetColor_" .. role]
@@ -1598,7 +1624,7 @@ local function paletteOnlyTokens(
 		local nextOff = contrast(nextOnSel, nextCtrl) >= 3
 			or contrast(nextOnSel, nextCtrl) >= contrast(nextCont, nextCtrl)
 		if prevOff ~= nextOff then
-			return nil
+			return nil, nil
 		end
 	end
 	if changedRoles.control or changedRoles.surface then
@@ -1606,7 +1632,7 @@ local function paletteOnlyTokens(
 			(contrast(prevColor("control"), prevColor("surface")) < 1.5)
 			~= (contrast(nextColor("control"), nextColor("surface")) < 1.5)
 		then
-			return nil
+			return nil, nil
 		end
 	end
 	if changedRoles.accent or changedRoles.surface then
@@ -1629,7 +1655,7 @@ local function paletteOnlyTokens(
 			)
 		) < 4.5
 		if prevSoft ~= nextSoft or (contrast(prevAcc, prevSurf) >= 4.5) ~= (contrast(nextAcc, nextSurf) >= 4.5) then
-			return nil
+			return nil, nil
 		end
 	end
 	if changedRoles.accent or changedRoles.surfaceStrong then
@@ -1652,7 +1678,7 @@ local function paletteOnlyTokens(
 			)
 		) < 4.5
 		if prevSoft ~= nextSoft then
-			return nil
+			return nil, nil
 		end
 	end
 	if changedRoles.contentSecondary or changedRoles.control or changedRoles.content then
@@ -1663,7 +1689,7 @@ local function paletteOnlyTokens(
 		local nextSeg = contrast(nextSec, nextCtrl) >= 4.5
 			or contrast(nextSec, nextCtrl) >= contrast(nextCont, nextCtrl)
 		if prevSeg ~= nextSeg then
-			return nil
+			return nil, nil
 		end
 	end
 	local dim = (if previousExtra then previousExtra.disabledContentOpacity else nil) or 0.4
@@ -1677,7 +1703,7 @@ local function paletteOnlyTokens(
 			or support.readableTransparency(prevOn, prevBg, dim)
 				~= support.readableTransparency(nextOn, nextBg, dim)
 		then
-			return nil
+			return nil, nil
 		end
 	end
 	if changedRoles.onAccent or changedRoles.accent then
@@ -1690,7 +1716,7 @@ local function paletteOnlyTokens(
 			or support.readableTransparency(prevOn, prevBg, dim)
 				~= support.readableTransparency(nextOn, nextBg, dim)
 		then
-			return nil
+			return nil, nil
 		end
 	end
 	if changedRoles.onInverse or changedRoles.inverseSurface then
@@ -1698,14 +1724,14 @@ local function paletteOnlyTokens(
 			support.readableTransparency(prevColor("onInverse"), prevColor("inverseSurface"), dim)
 			~= support.readableTransparency(nextColor("onInverse"), nextColor("inverseSurface"), dim)
 		then
-			return nil
+			return nil, nil
 		end
 	end
 	local updated = table.clone(previousTokens)
 	for role, value in changedRoles do
 		updated["FacetColor_" .. role] = value
 	end
-	return updated
+	return updated, changedTokens
 end
 
 local bound: { [typeof(ComposeTypes)]: ThemeTypes.Themes } = {}

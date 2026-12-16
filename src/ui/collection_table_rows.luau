@@ -7,6 +7,7 @@ local activation = require("./activation")
 local TreeTypes = require("./collection_tree")
 local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
+local themeSupport = require("./theme_support")
 local EngineTypes = require("./engine_types")
 local CollectionTypes = require("./collection_types")
 local Metrics = require("./collection_table_metrics")
@@ -61,6 +62,9 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 			if on ~= painted:HasTag("facet-selected") then
 				if on then
 					painted:AddTag("facet-selected")
+					if game == nil then
+						themeSupport.noteTag(ctx.runtime, "facet-selected")
+					end
 				else
 					painted:RemoveTag("facet-selected")
 				end
@@ -561,6 +565,9 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 			Compose.watch(function(use: ComposeTypes.Use)
 				if read(spec.alternatingRows, use) == true and use(placement).index % 2 == 0 then
 					painted:AddTag("facet-tablerow-alternate")
+					if game == nil then
+						themeSupport.noteTag(ctx.runtime, "facet-tablerow-alternate")
+					end
 				elseif painted:HasTag("facet-tablerow-alternate") then
 					painted:RemoveTag("facet-tablerow-alternate")
 				end

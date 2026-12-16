@@ -12,6 +12,7 @@ local CollectionTypes = require("./collection_types")
 local State = require("./collection_state")
 local Slots = require("./collection_slots")
 local createHighlight = require("./collection_highlight")
+local themeSupport = require("./theme_support")
 return function<V, K>(
 	ctx: Types.Context,
 	UI: ControlTypes.Controls,
@@ -34,7 +35,13 @@ return function<V, K>(
 	local mountedVersion, status, controls, selection = view.mountedVersion, view.status, view.controls, view.selection
 	local coordinator, selectionMode = view.coordinator, view.selectionMode
 	local paintSelection = spec.selectionIndicator ~= false and selectionMode ~= "none"
-	type Mark = { hit: TextButton?, logical: GuiObject, selected: ComposeTypes.Value<boolean>?, onlySelected: boolean }
+	type Mark = {
+		hit: TextButton?,
+		logical: GuiObject,
+		selected: ComposeTypes.Value<boolean>?,
+		isSelected: boolean?,
+		onlySelected: boolean,
+	}
 	local highlight = createHighlight(
 		Compose,
 		selection,
@@ -54,6 +61,9 @@ return function<V, K>(
 			if paintSelection and (shownOn == true) ~= on then
 				if on then
 					mark.logical:AddTag("facet-selected")
+					if game == nil then
+						themeSupport.noteTag(runtime, "facet-selected")
+					end
 				else
 					mark.logical:RemoveTag("facet-selected")
 				end
@@ -62,6 +72,7 @@ return function<V, K>(
 			if selected then
 				selected:set(on)
 			end
+			mark.isSelected = on
 		end
 	)
 	local measured, containsCards, horizontal = view.measured, view.containsCards, view.horizontal
@@ -747,27 +758,35 @@ return function<V, K>(
 				content = if tree then ctx.fade(groupProperties) else Host.CanvasGroup(groupProperties)
 				local logical = surface or content
 				policy.drop(ctx, spec, current, keyCell:peek(), logical, kind == "grid" or horizontal, selectionHit)
-				local selected = if paintSelection
-						and not carded
-						and ctx.config.theme ~= nil
-					then Compose.cell(false)
-					else nil
-				if paintSelection and not carded then
-					ctx.styled(logical, "TableRow")
-					if kind == "grid" or horizontal then
-						ctx.skin(logical, "control", {
-							selected = selected,
-						})
-					end
-				end
+				local selected: ComposeTypes.Value<boolean>? = nil
 				local mark: Mark? = if selectionHit or paintSelection
 					then {
 						hit = selectionHit,
 						logical = logical,
-						selected = selected,
+						selected = nil,
+						isSelected = false,
 						onlySelected = editor ~= nil or #edits > 0,
 					}
 					else nil
+				if paintSelection and not carded then
+					ctx.styled(logical, "TableRow")
+					if (kind == "grid" or horizontal) and ctx.config.theme ~= nil then
+						ctx.skin(logical, "control", {
+							selected = function(use: ComposeTypes.Use?): boolean
+								local cell = selected
+								if cell == nil then
+									local created = Compose.cell(if mark then mark.isSelected == true else false)
+									selected = created
+									if mark then
+										mark.selected = created
+									end
+									cell = created
+								end
+								return if use then use(assert(cell)) else assert(cell):peek()
+							end,
+						})
+					end
+				end
 				if mark then
 					marked = mark
 					highlight.track(mark, keyCell:peek())

@@ -280,10 +280,14 @@ return function(
 		Compose.cleanup(stop)
 		return node
 	end
+	local liveAuthoredTheme = Compose.isValue(authoredTheme) or type(authoredTheme) == "function"
 	local awaiting: { [string]: { [() -> ()]: true } } = {}
 	function ctx.whenTheme(key: string, ready: (Theme.ReadOnlyThemePackage?) -> boolean, body: () -> ())
 		if ready(read<<Theme.ReadOnlyThemePackage?>>(config.theme)) then
 			body()
+			return
+		end
+		if not liveAuthoredTheme then
 			return
 		end
 		local owner = assert(Compose.currentOwner(), "Facet: build controls inside runtime.mount")
@@ -336,12 +340,16 @@ return function(
 				else named
 			return type(shadow) == "table" and (shadow :: Theme.Shadow).shade ~= nil
 		end
-		local live = Compose.isValue(config.theme) or type(config.theme) == "function"
+		local live = liveAuthoredTheme
 		local tinted = slot == "control" and (live or shades(ctx.read<<Theme.ReadOnlyThemePackage?>>(config.theme)))
 		local function hasSkin(): boolean
 			return skinned(ctx.read<<Theme.ReadOnlyThemePackage?>>(config.theme))
 		end
-		if not Compose.isValue(config.theme) and type(config.theme) ~= "function" then
+		if node:FindFirstChildWhichIsA("UIPadding") == nil then
+			local pad = Host.UIPadding {}
+			pad.Parent = node
+		end
+		if not live then
 			if not hasSkin() then
 				return nil, nil
 			end
@@ -401,10 +409,6 @@ return function(
 				end,
 				ZIndex = zIndex,
 			}))
-		end
-		if node:FindFirstChildWhichIsA("UIPadding") == nil then
-			local pad = Host.UIPadding {}
-			pad.Parent = node
 		end
 		local function place(art: GuiObject?)
 			if art and stateOptions.visible ~= nil then

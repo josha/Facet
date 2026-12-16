@@ -9,13 +9,28 @@ type Entry = {
 	connection: RBXScriptConnection?,
 }
 local entries: { [Instance]: Entry } = setmetatable({}, { __mode = "k" })
+local WATCHED: { [string]: true } = {
+	Text = true,
+	AbsoluteSize = true,
+	TextBounds = true,
+	TextFits = true,
+	FontFace = true,
+	TextSize = true,
+	AutomaticSize = true,
+	Size = true,
+	TextWrapped = true,
+	TextTruncate = true,
+	LineHeight = true,
+	RichText = true,
+	Parent = true,
+}
 
 return function(ctx: Types.Context, label: Instance, listener: Listener, onStop: (() -> ())?): () -> ()
 	local entry = entries[label]
 	if entry == nil then
 		local created: Entry = { first = listener }
 		created.connection = label.Changed:Connect(function(property: string)
-			if property == "AbsolutePosition" then
+			if WATCHED[property] == nil then
 				return
 			end
 			local first, second, extra = created.first, created.second, created.extra

@@ -541,24 +541,30 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 						count = mountPoint.count,
 						insert = function(node: unknown, at: number?)
 							local gui = node :: Instance
-							table.insert(slot, at or #slot + 1, gui)
-							if gui:IsA("GuiObject") then
-								local authored = gui.LayoutOrder
+							local position = at or #slot + 1
+							table.insert(slot, position, gui)
+							local guiObject: GuiObject? = if gui:IsA("GuiObject") then gui else nil
+							if guiObject ~= nil then
+								local authored = guiObject.LayoutOrder
 								if authored ~= 0 then
-									own[gui] = authored
+									own[guiObject] = authored
 								end
-								watches[gui] = gui:GetPropertyChangedSignal("LayoutOrder"):Connect(function()
-									local order = gui.LayoutOrder
-									if order ~= stamped[gui] then
-										own[gui] = order
-										restamp()
-									end
-								end)
 								if place then
-									place(gui, index)
+									place(guiObject, index)
 								end
 							end
-							settle(at or #slot)
+							settle(position)
+							if guiObject ~= nil then
+								watches[guiObject] = guiObject
+									:GetPropertyChangedSignal("LayoutOrder")
+									:Connect(function()
+										local order = guiObject.LayoutOrder
+										if order ~= stamped[guiObject] then
+											own[guiObject] = order
+											restamp()
+										end
+									end)
+							end
 							mountPoint.insert(gui, at)
 						end,
 						moveTo = function(node: unknown, at: number)

@@ -1,5 +1,6 @@
 --!strict
 local Types = require("./types")
+local themeSupport = require("./theme_support")
 local EngineTypes = require("./engine_types")
 local Drag = require("./drag_types")
 local Env = require("./environment_types")
@@ -33,6 +34,8 @@ return function(ctx: Types.Context): Drag.Service
 	end
 	local Compose, V2, D2 = ctx.Compose, ctx.types.Vector2, ctx.types.UDim2
 	local targets: { [Instance]: Drag.RegisteredTarget } = {}
+	local guiTargets: { [GuiObject]: Drag.RegisteredTarget } = {}
+	local worldTargetCount = 0
 	local proxies: { [Instance]: Instance } = {}
 	local current: Drag.Session? = nil
 	local returning: { [Instance]: () -> () } = {}
@@ -154,11 +157,12 @@ return function(ctx: Types.Context): Drag.Service
 			end
 		else
 			local best: GuiObject? = nil
-			for target in targets do
+			for target in guiTargets do
 				if
-					target:IsA("GuiObject")
-					and available(target)
+					target.Parent ~= nil
+					and readProperty(target, "Visible")
 					and contains(target, at)
+					and available(target)
 					and ancestor(target) == target
 				then
 					local clipped = false
@@ -179,23 +183,18 @@ return function(ctx: Types.Context): Drag.Service
 				return best, nil
 			end
 		end
-		local workspace = ctx.config.services.Workspace
-		local camera = if workspace then workspace.CurrentCamera else nil
-		local world = false
-		for target in targets do
-			if not target:IsA("GuiObject") then
-				world = true
-				break
+		if worldTargetCount > 0 then
+			local workspace = ctx.config.services.Workspace
+			local camera = if workspace then workspace.CurrentCamera else nil
+			if camera then
+				local ray = camera:ScreenPointToRay(at.X, at.Y)
+				local params = ctx.types.RaycastParams.new()
+				if not source:IsA("GuiObject") then
+					params.FilterDescendantsInstances = { source }
+				end
+				local hit = assert(workspace):Raycast(ray.Origin, ray.Direction * 10000, params)
+				return if hit then ancestor(hit.Instance) else nil, hit
 			end
-		end
-		if camera and world then
-			local ray = camera:ScreenPointToRay(at.X, at.Y)
-			local params = ctx.types.RaycastParams.new()
-			if not source:IsA("GuiObject") then
-				params.FilterDescendantsInstances = { source }
-			end
-			local hit = assert(workspace):Raycast(ray.Origin, ray.Direction * 10000, params)
-			return if hit then ancestor(hit.Instance) else nil, hit
 		end
 		return nil, nil
 	end
@@ -300,8 +299,12 @@ return function(ctx: Types.Context): Drag.Service
 				top = math.max(top, node.ZIndex)
 			end
 		end
-		panel.ZIndex = top + 1
-		label.ZIndex = top + 2
+		if panel.ZIndex ~= top + 1 then
+			panel.ZIndex = top + 1
+		end
+		if label.ZIndex ~= top + 2 then
+			label.ZIndex = top + 2
+		end
 	end
 
 	local function placeStatus(session: Drag.Session)
@@ -365,22 +368,33 @@ return function(ctx: Types.Context): Drag.Service
 					y = edge.Y.Offset + gap
 				end
 			end
-			ghost.AnchorPoint = V2.zero
-			ghost.Position = D2.fromOffset(
+			if ghost.AnchorPoint ~= V2.zero then
+				ghost.AnchorPoint = V2.zero
+			end
+			local nextGhostPosition = D2.fromOffset(
 				math.clamp(x, gap, math.max(gap, bounds.X - extent.X - gap)),
 				math.clamp(y, gap, math.max(gap, bounds.Y - extent.Y - size.Y - gap * 3))
 			)
+			if ghost.Position ~= nextGhostPosition then
+				ghost.Position = nextGhostPosition
+			end
 			at = D2.fromOffset(
-				ghost.Position.X.Offset - gap,
-				ghost.Position.Y.Offset + extent.Y + gap - ctx.metric("targetSizes.minimum")
+				nextGhostPosition.X.Offset - gap,
+				nextGhostPosition.Y.Offset + extent.Y + gap - ctx.metric("targetSizes.minimum")
 			)
 		end
-		(label:FindFirstChildWhichIsA("UISizeConstraint") :: UISizeConstraint).MaxSize =
-			V2.new(math.max(1, math.min(280, bounds.X - gap * 4)), math.huge)
-		panel.Position = D2.fromOffset(
+		local constraint = label:FindFirstChildWhichIsA("UISizeConstraint") :: UISizeConstraint
+		local nextMax = V2.new(math.max(1, math.min(280, bounds.X - gap * 4)), math.huge)
+		if constraint.MaxSize ~= nextMax then
+			constraint.MaxSize = nextMax
+		end
+		local nextPanelPosition = D2.fromOffset(
 			math.clamp(at.X.Offset + gap, gap, math.max(gap, bounds.X - size.X - gap)),
 			math.clamp(at.Y.Offset + ctx.metric("targetSizes.minimum"), gap, math.max(gap, bounds.Y - size.Y - gap))
 		)
+		if panel.Position ~= nextPanelPosition then
+			panel.Position = nextPanelPosition
+		end
 	end
 
 	local placing: { [Drag.Session]: boolean } = {}
@@ -451,9 +465,12 @@ return function(ctx: Types.Context): Drag.Service
 		if label.Text ~= text then
 			label.Text = text
 		end
-		panel.Visible = text ~= ""
+		local nextVisible = text ~= ""
 			and (session.pending or session.mode == "armed" or not session.accepted or session.operation ~= "move")
-		if not panel.Visible and session.mode ~= "armed" then
+		if panel.Visible ~= nextVisible then
+			panel.Visible = nextVisible
+		end
+		if not nextVisible and session.mode ~= "armed" then
 			return
 		end
 		schedulePlacement(session)
@@ -741,6 +758,9 @@ return function(ctx: Types.Context): Drag.Service
 					end
 					if not feedback:HasTag(shown) then
 						feedback:AddTag(shown)
+						if game == nil then
+							themeSupport.noteTag(ctx.runtime, shown)
+						end
 					end
 				end
 			end
@@ -791,7 +811,10 @@ return function(ctx: Types.Context): Drag.Service
 		current.position = position
 		local ghost = current.ghost
 		if ghost then
-			ghost.Position = localPoint(ghost, position)
+			local nextPosition = localPoint(ghost, position)
+			if ghost.Position ~= nextPosition then
+				ghost.Position = nextPosition
+			end
 		end
 		service.hover(hitTest(position))
 	end
@@ -1124,6 +1147,9 @@ return function(ctx: Types.Context): Drag.Service
 		end
 		if spec.mark ~= false then
 			source:AddTag("facet-drag-held")
+			if game == nil then
+				themeSupport.noteTag(ctx.runtime, "facet-drag-held")
+			end
 			source:SetAttribute("FacetDragHeld", true)
 		end
 		state:set(table.clone(created))
@@ -1150,12 +1176,14 @@ return function(ctx: Types.Context): Drag.Service
 				service.finish(false, "The destination was removed")
 				return
 			end
-			updateStatus(session)
 			if session.mode == "armed" and not session.pending then
 				service.hover(session.target, nil)
+			elseif session.position and not session.pending then
+				service.update(session.position)
+			else
+				updateStatus(session)
 			end
 			if session.position and not session.pending then
-				service.update(session.position)
 				local node = session.target
 				local destination = if node then targets[node] else nil
 				if destination and destination.autoscroll == false then
@@ -1306,6 +1334,12 @@ return function(ctx: Types.Context): Drag.Service
 		end
 		owned.feedback = feedback
 		targets[target] = owned
+		local guiTarget: GuiObject? = if target:IsA("GuiObject") then target else nil
+		if guiTarget ~= nil then
+			guiTargets[guiTarget] = owned
+		else
+			worldTargetCount += 1
+		end
 		if spec.focusTarget then
 			proxies[spec.focusTarget] = target
 		end
@@ -1314,6 +1348,11 @@ return function(ctx: Types.Context): Drag.Service
 				service.finish(false, "The destination was removed")
 			end
 			targets[target] = nil
+			if guiTarget ~= nil then
+				guiTargets[guiTarget] = nil
+			else
+				worldTargetCount -= 1
+			end
 			if spec.focusTarget then
 				proxies[spec.focusTarget] = nil
 			end

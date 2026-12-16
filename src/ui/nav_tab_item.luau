@@ -1,6 +1,7 @@
 --!strict
 local ControlTypes = require("./control_types")
 local Types = require("./types")
+local themeSupport = require("./theme_support")
 local Nav = require("./navigation_types")
 local Content = require("./content_types")
 local ComposeTypes = require("../vendor/compose/src/core")
@@ -457,6 +458,9 @@ return function(
 					shownCurrent = current
 					if current then
 						button:AddTag("facet-tab-current")
+						if game == nil then
+							themeSupport.noteTag(runtime, "facet-tab-current")
+						end
 					else
 						button:RemoveTag("facet-tab-current")
 					end
@@ -465,6 +469,9 @@ return function(
 					shownFilled = filled
 					if filled then
 						button:AddTag("facet-tab-filled")
+						if game == nil then
+							themeSupport.noteTag(runtime, "facet-tab-filled")
+						end
 					else
 						button:RemoveTag("facet-tab-filled")
 					end
