@@ -15,6 +15,10 @@ local themeSupport = require("./theme_support")
 
 local RADIO_MARK = 18 + 8
 
+local function asMap(value: unknown): { [string]: unknown }
+	return value :: { [string]: unknown }
+end
+
 return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Surfaces, shared: PickerParts.Parts)
 	local Host, Compose, runtime, read = ctx.Host, ctx.Compose, ctx.runtime, ctx.read
 	local readSize = read<<UDim2?>>
@@ -696,8 +700,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				Selectable = false,
 				AutomaticCanvasSize = E.AutomaticSize.None,
 			}
-			local fields = (p :: unknown) :: { [string]: unknown }
-			for key, value in (scrollable :: unknown) :: { [string]: unknown } do
+			local fields = asMap(p)
+			for key, value in asMap(scrollable) do
 				if fields[key] == nil then
 					fields[key] = value
 				end
@@ -773,7 +777,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			end)
 			local spills: ComposeTypes.ReadOnlyValue<boolean> = spilling
 			overflows = spills
-			local fields = (p :: unknown) :: { [string]: unknown }
+			local fields = asMap(p)
 			local scrolling: { [string]: unknown } = {
 				Size = function(use: ComposeTypes.Use): UDim2
 					local size = readSize(base, use) or D2.new(1, 0, 0, stripHeight(use))
@@ -979,7 +983,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 	local function normalizeOption<V>(option: Nav.PickerOption<V>): Nav.PickerOption<V>
 		if option.value == nil and option.id ~= nil then
 			local normalized = table.clone(option)
-			local map = (normalized :: unknown) :: { [string]: unknown }
+			local map = asMap(normalized)
 			map.value = option.id
 			return normalized
 		end

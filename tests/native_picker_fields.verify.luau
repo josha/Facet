@@ -571,12 +571,10 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("normalizes options that supply id without value", {
 			id = "native_picker_fields::native Picker option indicator and search rows::normalizes options that supply id without value",
 			run = function()
-				local rawOptions = (
-					{
-						{ id = "all", label = "All" },
-						{ id = "motors", label = "Motors" },
-					} :: unknown
-				) :: { Facet.PickerOption<string> }
+				local rawOptions = {
+					{ id = "all", label = "All" },
+					{ id = "motors", label = "Motors" },
+				}
 				local w = world({ options = rawOptions, style = "segmented" })
 				w.selected:set("all")
 				find(w.screen, "motors").Activated:Fire()

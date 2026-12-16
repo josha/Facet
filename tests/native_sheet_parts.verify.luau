@@ -2651,7 +2651,8 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("a read-only Compose.formula for isPresented closes via onPresentedChange", {
 			id = "native_sheet_parts::native panels: the theme title plaque carries the surface title::a read-only Compose.formula for isPresented closes via onPresentedChange",
 			run = function()
-				local active = Compose.cell("shop" :: string?)
+				local initial: string? = "shop"
+				local active = Compose.cell(initial)
 				local presented = Compose.formula(function(use: Facet.Use)
 					return use(active) == "shop"
 				end)
