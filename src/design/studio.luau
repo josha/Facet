@@ -106,8 +106,13 @@ return function(
 			assert(found, "Design requires a sample: " .. name)
 		end
 		assert(
-			#choices > 0 or (options.extension ~= nil or options.tokens ~= nil),
-			"Design workspace requires a registry and samples, an extension or tokens"
+			#choices > 0
+				or (
+					options.extension ~= nil
+					or options.tokens ~= nil
+					or (options.slotSamples ~= nil and next(options.slotSamples) ~= nil)
+				),
+			"Design workspace requires a registry and samples, an extension, tokens or slot samples"
 		)
 	end
 	return {
@@ -189,6 +194,7 @@ return function(
 				return EditorModule.create(workspace.library, initial, parent, {
 					frame = function(device: Types.StudioStage): Types.StudioFrameContext
 						return {
+							slotSamples = if options and options.slotSamples then options.slotSamples[name] else nil,
 							renderPreview = if initialChoice
 								then function(
 									value: Design.Document,

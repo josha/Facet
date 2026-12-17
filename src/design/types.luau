@@ -308,6 +308,7 @@ export type StudioSample = {
 }
 export type StudioTheme = { name: string, theme: ThemeTypes.ReadOnlyThemePackage }
 export type StudioOptions = {
+	slotSamples: { [string]: { [string]: (Design.Library, StudioStage) -> unknown } }?,
 	registry: { [string]: RegisteredDesign }?,
 	samples: { StudioSample }?,
 	extension: Library.Extension?,

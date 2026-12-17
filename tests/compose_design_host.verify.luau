@@ -145,6 +145,58 @@ return function(harness: Verify.Harness)
 	end
 
 	harness:suite("host Compose Design workspace", function()
+		harness:case("fills only the selected linked design's slot on its device", {
+			id = "compose_design_host::linked slot samples",
+			run = function(test: Verify.Context)
+				local author = workspace(test)
+				local draft = author.surface.composeDesign().edit(author.parent, "Panel")
+				local Design = author.surface.design().Design
+				local library = draft.session.library
+				local doc = Design.document.new("Panel", library, "VStack")
+				local input: Facet.DesignInput = { id = "content", kind = "value", type = "slot", required = true }
+				table.insert(doc.contract.inputs, input)
+				local linked = Design.document.insertSlot(doc, library, "n1", "content")
+				local source = Design.emit(linked, library)
+				draft.dispose()
+				local host = workspace(test)
+				local Host = host.runtime.constructors
+				local kit = host.surface.composeDesign({
+					slotSamples = {
+						Panel = {
+							content = function(
+								projected: Facet.DesignLibrary,
+								device: Facet.DesignStudioStage
+							): unknown
+								assert(projected.kinds.Text and device.id ~= "")
+								return Host.Frame({ Name = "LinkedContent" })
+							end,
+						},
+						Other = {
+							content = function(): unknown
+								error("Used a different design's content")
+							end,
+						},
+					},
+				})
+				local editor = kit.edit(host.parent, "Panel", {
+					read = function(): string
+						return source
+					end,
+					write = function(): boolean
+						error("Preview wrote the linked source")
+					end,
+					watch = function(): () -> ()
+						return function() end
+					end,
+				})
+				test:defer(editor.dispose)
+				local canvas = assert(host.parent:FindFirstChild("FacetTheme", true))
+				Verify.expect(canvas:FindFirstChild("LinkedContent", true) ~= nil):toBe(true)
+				editor.dispose()
+				Verify.expect(#host.parent:GetChildren()):toBe(0)
+			end,
+		})
+
 		harness:case("keeps a presented dialog inside the device canvas", {
 			id = "compose_design_host::device overlay parent",
 			run = function(test: Verify.Context)
