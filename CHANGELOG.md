@@ -1,3 +1,7 @@
+# 0.22.16
+
+- Use `UI.focusSection` with `navigation` to move from a list to its actions and back to the preferred row with a keyboard or gamepad.
+
 # 0.22.15
 
 - Show authored page and tab content in Compose Design previews when PageView and TabView use templates.

@@ -130,7 +130,9 @@ export type DropTargetSpec = {
 	read onLeave: ((payload: unknown) -> ())?,
 	read onUpdate: ((payload: unknown, info: DropInfo, accepted: boolean, reason: string?) -> ())?,
 }
+export type FocusNavigation = { rows: { GuiObject }, actions: { GuiObject }, preferred: GuiObject? }
 export type FocusSectionOptions = {
+	navigation: Types.Input<FocusNavigation>?,
 	entry: ("restore" | "first" | "nearest")?,
 	preferred: string?,
 	focusOnAppear: (boolean | string)?,
