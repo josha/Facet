@@ -1,3 +1,7 @@
+# 0.22.17
+
+- Preview linked Designs with sample content for each named slot on each device.
+
 # 0.22.16
 
 - Use `UI.focusSection` with `navigation` to move from a list to its actions and back to the preferred row with a keyboard or gamepad.
