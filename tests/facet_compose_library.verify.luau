@@ -554,6 +554,41 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		verifyHarness:case("renders authored page templates in the preview", {
+			id = "facet_compose_library::renders authored page templates in the preview",
+			run = function(test: Verify.Context)
+				test:defer(mount(function(ctx: Context): unknown
+					local library = live(ctx)
+					for _, kind in { "PageView", "TabView" } do
+						local field = if kind == "PageView" then "pages" else "tabs"
+						local value = Design.document.new("Guide", library, kind)
+						value.root.children = {
+							{
+								id = "n2",
+								kind = "Text",
+								name = "Lesson",
+								props = { text = { literal = "First step" } },
+								children = {},
+							},
+						}
+						value.nextId = 3
+						value.root.props[field] =
+							{ literal = { { id = "first", label = "Start", content = { ["$template"] = "n2" } } } }
+						local preview = Design.render(Design.parse(Design.emit(value, library), library), library)
+						assert(typeof(preview) == "Instance")
+						local found = false
+						for _, node in preview:GetDescendants() do
+							if node:IsA("TextLabel") and node.Text == "First step" then
+								found = true
+							end
+						end
+						Verify.expect(found):toBe(true)
+					end
+					return ctx.runtime.constructors.Frame {}
+				end).dispose)
+			end,
+		})
+
 		verifyHarness:case("respects omitted and explicit labels on icon buttons in the preview", {
 			id = "facet_compose_library::icon button label parity",
 			run = function(test: Verify.Context)
