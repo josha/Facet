@@ -891,7 +891,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				local function restore()
 					returned = true
 					local target = before
-					if target and target:FindFirstAncestorWhichIsA("LayerCollector") then
+					if target and target.Selectable and not ctx.selection.hidden(target) then
 						ctx.selection.set(target)
 					elseif target and layer then
 						gui:Select(layer)

@@ -1763,6 +1763,40 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		verifyHarness:case("skips an opener beneath a hidden panel when returning focus", {
+			id = "native_environment::focusSection focusOnAppear / returnFocus (restored from 0.11)::skips an opener beneath a hidden panel when returning focus",
+			run = function()
+				local w, rows, detail, open, screen = scene()
+				local panel = w.engine.new("Frame")
+				panel.Parent = screen
+				rows[3].Parent = panel
+				w.gui.SelectedObject = rows[3]
+				local close = open({ focusOnAppear = true, returnFocus = true })
+				panel.Visible = false
+				w.gui.SelectedObject = nil
+				detail.Parent = nil
+				close()
+				Verify.expect(w.gui.SelectedObject):toBe(rows[1])
+				w.stop()
+			end,
+		})
+
+		verifyHarness:case("returns to an available stop when the opener is no longer selectable", {
+			id = "native_environment::focusSection focusOnAppear / returnFocus (restored from 0.11)::returns to an available stop when the opener is no longer selectable",
+			run = function()
+				local w, rows, detail, open = scene()
+				w.gui.SelectedObject = rows[3]
+				local close = open({ focusOnAppear = true, returnFocus = true })
+				Verify.expect(w.gui.SelectedObject):toBe(detail:FindFirstChild("Back"))
+				rows[3].Selectable = false
+				w.gui.SelectedObject = nil
+				detail.Parent = nil
+				close()
+				Verify.expect(w.gui.SelectedObject):toBe(rows[1])
+				w.stop()
+			end,
+		})
+
 		verifyHarness:case("a remembered target that is gone falls through to the screen rather than blanking", {
 			id = "native_environment::focusSection focusOnAppear / returnFocus (restored from 0.11)::a remembered target that is gone falls through to the screen rather than blanking",
 			run = function()

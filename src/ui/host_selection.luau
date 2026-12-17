@@ -205,6 +205,6 @@ return function(
 		return watch(service)
 	end
 
-	local seam: Shared.HostSelection = { get = get, set = set, changed = changed, observe = observe }
+	local seam: Shared.HostSelection = { get = get, set = set, changed = changed, observe = observe, hidden = hidden }
 	return seam
 end

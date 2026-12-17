@@ -268,6 +268,7 @@ export type ResponderOptions = {
 export type ResponderState = "passive" | "engaged"
 export type Responder = { read state: ReadOnlyValue<ResponderState>, read engage: () -> (), read resign: () -> () }
 export type HostSelection = {
+	hidden: (GuiObject) -> boolean,
 	get: () -> GuiObject?,
 	set: (GuiObject?) -> (),
 	changed: (() -> ()) -> () -> (),
