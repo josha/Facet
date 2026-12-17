@@ -21,10 +21,11 @@ return function(ctx: Types.Context, kit: surfaceKit.Kit): Modal
 		local previous = if gui then ctx.selection.get() else nil
 		local preferred = kit.preference()
 		local focusIn = kit.selecting()
+		local stackZ = spec.ZIndex or (100 + #ctx.modalScopes:peek() * 10)
 		local panel = content()
 		runtime.decorate(panel, {
 			SelectionGroup = true,
-			ZIndex = spec.ZIndex or 101,
+			ZIndex = stackZ + 1,
 		})
 		local root: Frame
 		local function near(point: Vector2): boolean
@@ -80,7 +81,7 @@ return function(ctx: Types.Context, kit: surfaceKit.Kit): Modal
 			SelectionBehaviorDown = E.SelectionBehavior.Stop,
 			SelectionBehaviorLeft = E.SelectionBehavior.Stop,
 			SelectionBehaviorRight = E.SelectionBehavior.Stop,
-			ZIndex = spec.ZIndex or 100,
+			ZIndex = stackZ,
 			Host.ScrollingFrame "Scrim" {
 				BorderSizePixel = 0,
 				Size = D2.fromScale(1, 1),
@@ -97,7 +98,7 @@ return function(ctx: Types.Context, kit: surfaceKit.Kit): Modal
 					end,
 				BackgroundColor3 = if spec.backgroundTransparency == nil then nil else ctx.types.Color3.new(0, 0, 0),
 				Selectable = false,
-				ZIndex = spec.ZIndex or 100,
+				ZIndex = stackZ,
 			},
 			Host.TextButton "DismissTarget" {
 				BorderSizePixel = 0,
@@ -108,7 +109,7 @@ return function(ctx: Types.Context, kit: surfaceKit.Kit): Modal
 				AutoButtonColor = false,
 				Selectable = false,
 				Interactable = true,
-				ZIndex = spec.ZIndex or 100,
+				ZIndex = stackZ,
 				Activated = function(input: InputObject?)
 					if
 						input

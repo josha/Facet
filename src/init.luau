@@ -37,10 +37,11 @@ local loadedReview: ReviewModule? = nil
 local function reviewModule(): ReviewModule
 	local module = loadedReview
 	if module == nil then
-		module = require("@self/ui/review")
-		loadedReview = module
+		local loaded = require("@self/ui/review")
+		loadedReview = loaded
+		return loaded
 	end
-	return module :: ReviewModule
+	return module
 end
 local lazyReview = (
 	table.freeze({
@@ -415,6 +416,7 @@ export type Facet = {
 	composeDesign: (DesignStudioOptions?) -> DesignStudioEditorKit,
 	designEditor: (load: () -> DesignEditorModule) -> (),
 	tag: <T>(instance: T, tags: StyleTags) -> T,
+	present: <T>(active: Compose.Value<T?>, value: T) -> Compose.Value<boolean>,
 	controls: (Runtime, ControlOptions?) -> Controls,
 	host: (Runtime | { read runtime: Runtime }) -> Host,
 	app: (AppOptions?) -> App,
@@ -431,9 +433,9 @@ export type Facet = {
 	bind: (ComposeModule, ComposeRobloxModule, DesignModules?) -> Facet,
 }
 
-local VERSION = "0.22.17"
+local VERSION = "0.22.18"
 local INPUT_PRIORITY = table.freeze({ belowControls = 25, aboveFacet = 12000 })
-local COMPOSE_COMMIT = "6ebd2c27f249c8d4d50604ee48119ef405361cb6"
+local COMPOSE_COMMIT = "4271ca1849835d7e6d6909da11b5d8f270637c33"
 local USED = {
 	"boundary",
 	"cell",
@@ -461,6 +463,36 @@ local USED = {
 
 local recipes: { arithmetic: { parse: (unknown) -> number? } } =
 	freeze({ arithmetic = freeze({ parse = arithmetic.parse }) })
+
+local wrappedHosts: { [unknown]: unknown } = {}
+setmetatable(wrappedHosts, { __mode = "k" })
+local function wrapHost(raw: { [string]: (unknown) -> unknown }): Host
+	local cached = wrappedHosts[raw]
+	if cached == nil then
+		cached = table.freeze(setmetatable({}, {
+			__index = raw,
+			__call = function(
+				_: unknown,
+				className: string,
+				props: { [unknown]: unknown }?,
+				children: { unknown }?
+			): unknown
+				local ctor = raw[className]
+				assert(type(ctor) == "function", `Facet.host: unknown Roblox class '{tostring(className)}'`)
+				local merged: { [unknown]: unknown } = if type(props) == "table" then table.clone(props) else {}
+				if type(children) == "table" then
+					local count = #merged
+					for index = 1, #children do
+						merged[count + index] = children[index]
+					end
+				end
+				return ctor(merged)
+			end,
+		}))
+		wrappedHosts[raw] = cached
+	end
+	return cached :: Host
+end
 
 local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModules: DesignModules?): Facet
 	local fields = (core :: unknown) :: { [string]: unknown }
@@ -689,13 +721,34 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 		composeDesign = composeDesign,
 		designEditor = designEditor,
 		tag = tag,
+		present = function<T>(active: Compose.Value<T?>, value: T): Compose.Value<boolean>
+			local open = core.cell(active:peek() == value)
+			core.watch(function(use: Use)
+				local matched = use(active) == value
+				if open:peek() ~= matched then
+					open:set(matched)
+				end
+			end)
+			core.watch(function(use: Use)
+				local want = use(open)
+				if want and active:peek() ~= value then
+					active:set(value)
+				elseif not want and active:peek() == value then
+					active:set(nil)
+				end
+			end)
+			return open
+		end,
 		controls = controls,
 		host = function(runtimeOrApp: Runtime | { read runtime: Runtime }): Host
 			if type(runtimeOrApp) == "table" then
-				local bag = (runtimeOrApp :: unknown) :: { runtime: { constructors: Host? }?, constructors: Host? }
+				local bag = (runtimeOrApp :: unknown) :: {
+					runtime: { constructors: { [string]: (unknown) -> unknown }? }?,
+					constructors: { [string]: (unknown) -> unknown }?,
+				}
 				local resolved = if type(bag.runtime) == "table" then bag.runtime else bag
 				if resolved ~= nil and type(resolved.constructors) == "table" then
-					return resolved.constructors
+					return wrapHost(resolved.constructors)
 				end
 			end
 			error("Facet.host: pass a Compose runtime or Facet app (for example, Facet.host(app.runtime))", 2)

@@ -677,6 +677,29 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			end
 			shown = current
 		end)
+		local function hasInteractive(target: Instance): boolean
+			local function interactive(item: Instance): boolean
+				return item:IsA("GuiButton")
+					or item:IsA("TextBox")
+					or item:HasTag("facet-button")
+					or item:HasTag("facet-toggle")
+					or item:HasTag("facet-chip")
+					or item:HasTag("facet-picker")
+					or item:HasTag("facet-field")
+					or item:HasTag("facet-slider")
+			end
+			if interactive(target) then
+				return true
+			end
+			for _, item in target:GetDescendants() do
+				if interactive(item) then
+					return true
+				end
+			end
+			return false
+		end
+		local compactInteractive = contents[2] ~= nil and hasInteractive(contents[2])
+		local reveals = if spec.reveal ~= nil then spec.reveal ~= false else not compactInteractive
 		declared[node] = {
 			zone = zone,
 			rank = rank,
@@ -693,8 +716,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			leading = spec.leading == true,
 			trailing = spec.trailing == true,
 			animate = false,
-			reveals = spec.reveal ~= false,
-			reveal = if spec.reveal ~= false then { host = hostInto, back = returnHome } else nil,
+			reveals = reveals,
+			reveal = if reveals then { host = hostInto, back = returnHome } else nil,
 			label = label,
 			icon = icon,
 		}
@@ -2015,13 +2038,26 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		runtime.connect(root, "AncestryChanged", moved)
 		local shown = ctx.observe.Visible(root)
 		local regionShown: { ComposeTypes.ReadOnlyValue<unknown> } = {}
+		local regionPos: { ComposeTypes.ReadOnlyValue<Vector2> } = {}
+		local regionSize: { ComposeTypes.ReadOnlyValue<Vector2> } = {}
 		for index, region in regions do
 			regionShown[index] = ctx.observe.Visible(region)
+			regionPos[index] = ctx.observe.AbsolutePosition(region)
+			regionSize[index] = ctx.observe.AbsoluteSize(region)
 		end
 		local claimed: LayerCollector? = nil
 		local claimedParent: Instance? = nil
 		local enabling: RBXScriptConnection? = nil
+		local layerSizeConn: RBXScriptConnection? = nil
+		local layerPosConn: RBXScriptConnection? = nil
 		local checking = false
+		local topToken: unknown = root
+		local bottomToken: unknown = {}
+		local function clearHudReservations(layer: LayerCollector)
+			reservations.clearZones(layer, root)
+			reservations.clear(layer, topToken)
+			reservations.clear(layer, bottomToken)
+		end
 		local function report()
 			checking = false
 			local layer = claimed
@@ -2043,12 +2079,24 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					enabling:Disconnect()
 					enabling = nil
 				end
+				if layerSizeConn then
+					layerSizeConn:Disconnect()
+					layerSizeConn = nil
+				end
+				if layerPosConn then
+					layerPosConn:Disconnect()
+					layerPosConn = nil
+				end
 				if claimed then
-					reservations.clearZones(claimed, root)
+					clearHudReservations(claimed)
 				end
 				claimed = layer
 				if layer then
 					enabling = layer:GetPropertyChangedSignal("Enabled"):Connect(moved)
+					if layer:IsA("GuiBase2d") then
+						layerSizeConn = layer:GetPropertyChangedSignal("AbsoluteSize"):Connect(moved)
+						layerPosConn = layer:GetPropertyChangedSignal("AbsolutePosition"):Connect(moved)
+					end
 				end
 			end
 			local now = use(placement)
@@ -2056,12 +2104,50 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				return
 			end
 			local held: { [string]: boolean } = {}
+			local topReach = 0
+			local bottomReach = 0
+			local layerX = if layer:IsA("GuiBase2d") then layer.AbsolutePosition.X else 0
+			local layerY = if layer:IsA("GuiBase2d") then layer.AbsolutePosition.Y else 0
+			local layerW = if layer:IsA("GuiBase2d") then layer.AbsoluteSize.X else 0
+			local layerH = if layer:IsA("GuiBase2d") then layer.AbsoluteSize.Y else 0
+			local toastW = math.min(560, math.max(0, layerW - 32))
+			local toastLeft = layerX + (layerW - toastW) * 0.5
+			local toastRight = toastLeft + toastW
 			if layer.Enabled and use(shown) ~= false then
 				for index, zone in now do
 					if zone ~= "" and use(regionShown[index]) ~= false then
 						held[zone] = true
+						local pos = use(regionPos[index])
+						local size = use(regionSize[index])
+						if size.X > 0 and size.Y > 0 and layerW > 0 and layerH > 0 then
+							local overlapsToastBand = pos.X < toastRight and (pos.X + size.X) > toastLeft
+							if zone == "topbar" or zone == "top" or zone == "topLeft" or zone == "topRight" then
+								if zone == "topbar" or zone == "top" or overlapsToastBand then
+									topReach = math.max(topReach, (pos.Y + size.Y) - layerY)
+								end
+							elseif
+								zone == "bottom"
+								or zone == "bottomLeft"
+								or zone == "bottomRight"
+								or zone == "action"
+							then
+								if zone == "bottom" or overlapsToastBand then
+									bottomReach = math.max(bottomReach, (layerY + layerH) - pos.Y)
+								end
+							end
+						end
 					end
 				end
+			end
+			if topReach > 0 then
+				reservations.set(layer, topToken, "top", 0, topReach)
+			else
+				reservations.clear(layer, topToken)
+			end
+			if bottomReach > 0 and bottomReach < layerH then
+				reservations.set(layer, bottomToken, "bottom", layerH - bottomReach, bottomReach)
+			else
+				reservations.clear(layer, bottomToken)
 			end
 			local changed = reservations.setZones(layer, root, held, ctx.config.compositionScope)
 				or layer.Parent ~= claimedParent
@@ -2075,8 +2161,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			if enabling then
 				enabling:Disconnect()
 			end
+			if layerSizeConn then
+				layerSizeConn:Disconnect()
+			end
+			if layerPosConn then
+				layerPosConn:Disconnect()
+			end
 			if claimed then
-				reservations.clearZones(claimed, root)
+				clearHudReservations(claimed)
 			end
 		end)
 		assert(spec.passive == nil or type(spec.passive) == "boolean", "Facet Composition passive must be a boolean")

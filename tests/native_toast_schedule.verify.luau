@@ -936,7 +936,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(#overlay.findAll(target, "ToastRow")):toBe(3)
 				expect((toast.dismiss())):toBe(false)
 				local present: any = app.presentToast
-				expect((pcall(present, "no", {}))):toBe(false)
+				expect((pcall(present, 123, {}))):toBe(false)
 				app.dispose()
 				local nestedApp: Facet.App = Facet.app({
 					runtime = runtime,

@@ -3115,6 +3115,7 @@ return function(verifyHarness: Verify.Harness)
 						isPresented = opened,
 						placement = "center",
 						width = "wide",
+						detent = "large",
 						title = "Wide Desktop",
 						content = function(): Instance
 							return Host.Frame "Body" {}

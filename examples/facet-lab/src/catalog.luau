@@ -2627,6 +2627,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		},
 		states = {
 			{ name = "close button", props = properties { closeButton = true } },
+			{ name = "no scrim", props = properties { scrim = false } },
 
 			{
 				name = "Apply keeps it open",
@@ -2759,6 +2760,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			},
 			{ name = "body pans the sheet", props = properties { scrollPolicy = "atLargestDetent" } },
 			{ name = "close button", props = properties { closeButton = true } },
+			{ name = "no scrim", props = properties { scrim = false } },
 			{ name = "starts on Distance", props = properties { initialFocus = "Distance" } },
 			{ name = "close label", props = properties { closeButton = "Close" } },
 			{ name = "no content inset", props = properties { contentInset = "none" } },
@@ -2799,6 +2801,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				end,
 			},
 			{ name = "left edge", props = properties { placement = "side", edge = "left" } },
+			{ name = "no scrim", props = properties { scrim = false } },
 			{ name = "button guide", props = hintPages.sheetGuide },
 		},
 		valid = function(p: Properties)
@@ -2963,6 +2966,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			{ name = "feature used (retired)", props = properties { featureUsed = true } },
 			{ name = "steps", props = properties { steps = { index = 1, count = 3 } } },
 			{ name = "close button", props = properties { closeButton = true } },
+			{ name = "no scrim", props = properties { scrim = false } },
 			{ name = "media", props = properties { media = { image = ART, aspectRatio = 2 } } },
 			{
 				name = "two actions",

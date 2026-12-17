@@ -8,6 +8,7 @@ local themeDistance = require("./theme_distance")
 local support = require("./theme_support")
 local ruleKit = require("./theme_rule_kit")
 local defineThemes = require("./theme_define")
+local quickThemes = require("./theme_quick")
 local createStyleSheet = require("./theme_stylesheet")
 local skin = require("./theme_skin")
 export type ThemePackage = ThemeTypes.ThemePackage
@@ -1742,6 +1743,11 @@ return function(Compose: typeof(ComposeTypes)): ThemeTypes.Themes
 	if cached then
 		return cached
 	end
+	local function define(
+		definition: ThemeTypes.ThemeDefinition | ThemeTypes.ThemePackage
+	): (ThemeTypes.ThemePackage?, ThemeTypes.ThemeReport)
+		return definitions.define(definition, (Compose.easing :: unknown) :: { read [string]: unknown })
+	end
 	local surface: ThemeTypes.Themes = {
 		SCHEMA = themes.SCHEMA,
 		TYPE_ROLES = themes.TYPE_ROLES,
@@ -1749,11 +1755,8 @@ return function(Compose: typeof(ComposeTypes)): ThemeTypes.Themes
 		neutralPackage = themes.neutralPackage,
 		forDistance = themes.forDistance,
 		forResolution = themes.forResolution,
-		define = function(
-			definition: ThemeTypes.ThemeDefinition | ThemeTypes.ThemePackage
-		): (ThemeTypes.ThemePackage?, ThemeTypes.ThemeReport)
-			return definitions.define(definition, (Compose.easing :: unknown) :: { read [string]: unknown })
-		end,
+		define = define,
+		quick = quickThemes(neutral, define),
 		checkCoverage = themes.checkCoverage,
 		resolveIcon = themes.resolveIcon,
 		createStyleSheet = function(

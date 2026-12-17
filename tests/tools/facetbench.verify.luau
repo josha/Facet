@@ -776,4 +776,55 @@ return function(harness: Verify.Harness)
 			dump.selected = nil
 		end
 	end)
+
+	harness:case("scoped Studio MCP enforces single-pass Edit-only mode when configured", function(t)
+		local calls: { string } = {}
+		local scope = ScopedMcp.create({ id = "studio-1", name = "Test" }, {
+			call = function(name: string, _arguments: { [string]: unknown }): unknown
+				table.insert(calls, name)
+				return { content = { { type = "text", text = "ok" } } }
+			end,
+		}, function(value: unknown): string
+			return Json.encode(value)
+		end, { singlePass = true })
+		local listed = scope.dispatch("tools/list", {})
+		local tools = Json.asArray(Json.field(listed, "tools")) or {}
+		local names: { [string]: boolean } = {}
+		for _, tool in tools do
+			local name = Json.stringField(tool, "name")
+			if name then
+				names[name] = true
+			end
+		end
+		t:expect(names.list_roblox_studios):toBe(true)
+		t:expect(names.execute_luau):toBe(true)
+		t:expect(names.get_console_output):toBe(true)
+		t:expect(names.start_stop_play):toBeNil()
+		t:expect(names.screen_capture):toBeNil()
+		t:expect(names.input):toBeNil()
+		scope.dispatch("tools/call", {
+			name = "execute_luau",
+			arguments = { studio_id = "studio-1", code = "return 1", datamodel_type = "Edit" },
+		})
+		t:expect(#calls):toBe(1)
+		t:expect(function()
+			scope.dispatch("tools/call", {
+				name = "execute_luau",
+				arguments = { studio_id = "studio-1", code = "return 1", datamodel_type = "Client" },
+			})
+		end):toThrow("single-pass")
+		t:expect(function()
+			scope.dispatch("tools/call", {
+				name = "start_stop_play",
+				arguments = { studio_id = "studio-1", is_start = true },
+			})
+		end):toThrow("single-pass")
+		t:expect(function()
+			scope.dispatch("tools/call", {
+				name = "screen_capture",
+				arguments = { studio_id = "studio-1" },
+			})
+		end):toThrow("single-pass")
+		scope.close()
+	end)
 end

@@ -29,6 +29,7 @@ local KEYS = {
 	"edge",
 	"width",
 	"closeButton",
+	"scrim",
 	"header",
 	"headerVisible",
 	"hero",
@@ -238,13 +239,15 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			if not canDismiss() then
 				return
 			end
-			if prepared.cancel and usable(prepared.cancel) then
-				press(prepared.cancel)
+			local cancel = prepared.cancelAction()
+			if cancel and usable(cancel) then
+				press(cancel)
 			else
 				interactive("cancel")
 			end
 		end, {
 			entry = sheetBody.entry,
+			backgroundTransparency = parts.scrimTransparency(spec.scrim),
 			canDismiss = function(use: ComposeTypes.Use)
 				return canDismiss(use)
 			end,

@@ -2626,7 +2626,7 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
-		verifyHarness:case("a centered sheet opens at large height when detents are omitted", {
+		verifyHarness:case("a centered sheet opens at hug height when detents are omitted", {
 			id = "native_sheet_parts::native panels: the theme title plaque carries the surface title::a centered sheet opens at large height when detents are omitted",
 			run = function()
 				local w = overlay.new(function(UI, Host)
@@ -2643,8 +2643,24 @@ return function(verifyHarness: Verify.Harness)
 				w.engine.environment.poke(modal, "AbsoluteSize", Vector2.new(1200, 800))
 				w.advance(1 / 300, 2)
 				local panel = w.find("SheetPanel")
-				Verify.expect(panel.Size.Y.Offset > 650):toBe(true)
+				Verify.expect(panel.Size.Y.Offset < 650):toBe(true)
 				w.stop()
+				local explicit = overlay.new(function(UI, Host)
+					return UI.Sheet "CenteredLarge" {
+						isPresented = Compose.cell(true),
+						placement = "center",
+						detents = { "large" },
+						title = "Shop",
+						content = function()
+							return Host.TextLabel "Copy" { Text = LONG, TextWrapped = true }
+						end,
+					}
+				end, { motionLevel = "none" })
+				local explicitModal = explicit.find("Modal")
+				explicit.engine.environment.poke(explicitModal, "AbsoluteSize", Vector2.new(1200, 800))
+				explicit.advance(1 / 300, 2)
+				Verify.expect(explicit.find("SheetPanel").Size.Y.Offset > 650):toBe(true)
+				explicit.stop()
 			end,
 		})
 

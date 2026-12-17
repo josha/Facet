@@ -30,7 +30,7 @@
         "holdings": 2010
     },
     "Dialog-reactive-theme": {
-        "instances": 33,
+        "instances": 36,
         "connections": 43,
         "holdings": 220
     },
@@ -100,8 +100,8 @@
         "holdings": 83
     },
     "Sheet-reactive-theme": {
-        "instances": 45,
-        "connections": 49,
+        "instances": 50,
+        "connections": 50,
         "holdings": 258
     },
     "Toggle-reactive-theme": {
@@ -110,7 +110,7 @@
         "holdings": 45
     },
     "Dialog": {
-        "instances": 30,
+        "instances": 34,
         "connections": 43,
         "holdings": 206
     },
@@ -200,8 +200,8 @@
         "holdings": 31
     },
     "Sheet": {
-        "instances": 43,
-        "connections": 48,
+        "instances": 48,
+        "connections": 49,
         "holdings": 239
     },
     "Badge-updating": {

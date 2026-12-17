@@ -20,6 +20,7 @@ local identity: ScopedMcp.StudioIdentity = {
 local directory = assert(Json.stringField(raw, "directory"), "scope.directory is required")
 local seconds = assert(Json.numberField(raw, "seconds"), "scope.seconds is required")
 local callSeconds = Json.numberField(raw, "callSeconds") or 60
+local singlePass = Json.field(raw, "singlePass") == true
 assert(seconds > 0 and seconds < math.huge, "seconds must be finite and positive")
 assert(callSeconds > 0 and callSeconds < math.huge, "callSeconds must be finite and positive")
 local deadline = os.clock() + seconds
@@ -89,7 +90,7 @@ local scope = ScopedMcp.create(identity, {
 		assert(response.ok, tostring(response.detail or "the scoped Studio backend returned an error"))
 		return { content = { { type = "text", text = response.text or "" } } }
 	end,
-}, encode)
+}, encode, { singlePass = singlePass })
 
 local function respond(line: string)
 	local request = assert(Json.asObject(Lute.parse(line)), "request must be a JSON object")

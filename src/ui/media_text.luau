@@ -17,6 +17,7 @@ local textMeasure = require("./text_measure")
 local textFit = require("./text_fit")
 local textDirection = require("./text_direction")
 local sizeLimits = require("./size_limits")
+local adaptive = require("./adaptive")
 
 local LOOSE_MEASURE = 320
 local ICON_ROLES: { [string]: boolean } =
@@ -230,7 +231,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			defaults.RichText = true
 		end
 		if pixels then
-			defaults.TextSize = pixels
+			local tenFoot = ctx.tenFoot()
+			local basePixels = pixels
+			defaults.TextSize = function(use: ComposeTypes.Use): number
+				if tenFoot(use) then
+					return math.max(adaptive.MIN_TEN_FOOT_TEXT_SIZE, math.round(basePixels * adaptive.TEN_FOOT_SCALE))
+				end
+				return math.max(adaptive.MIN_TEXT_SIZE, basePixels)
+			end
 		end
 		if spec.wrap ~= nil then
 			defaults.TextWrapped = spec.wrap
@@ -599,10 +607,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 		"maxWidth",
 	})
 	UI.Label = ctx.construct("Label", function(spec: MediaProps.LabelProps): Frame
-		local initial = read<<string>>(spec.title)
+		local initial = read<<string?>>(spec.title)
 		assert(
-			type(initial) == "string" and initial ~= "",
-			"Facet UI.Label: title is required and must not be empty. It is the accessible name in every presentation. Use UI.Text for plain text."
+			type(initial) == "string",
+			"Facet UI.Label: title is required. For plain text without an icon, use UI.Text."
 		)
 		local presentation = spec.presentation or "titleAndIcon"
 		if not PRESENTATIONS[presentation] then
@@ -643,17 +651,30 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			local mark = ctx.icon(assert(icon), iconProps)
 			local role = spec.iconRole
 			if role ~= nil then
+				local normalized = if role == "danger" then "error" else role
 				assert(
-					ICON_ROLES[role] == true,
+					ICON_ROLES[normalized] == true,
 					"Facet UI.Label: iconRole must be info, success, warning, error, accent, neutral or contrast"
 				)
-				mark:AddTag("facet-icon-" .. role)
+				mark:AddTag("facet-icon-" .. normalized)
 			end
 			table.insert(children, mark)
 		end
 		if effective ~= "iconOnly" then
 			local titleSize: Media.TextSize = spec.textSize or "body"
-			table.insert(children, UI.Text "Title" { text = spec.title, textSize = titleSize })
+			table.insert(
+				children,
+				UI.Text "Title" {
+					text = function(use: ComposeTypes.Use): string
+						return read<<string?>>(spec.title, use) or ""
+					end,
+					textSize = titleSize,
+					Visible = function(use: ComposeTypes.Use): boolean
+						local current = read<<string?>>(spec.title, use)
+						return type(current) == "string" and current ~= ""
+					end,
+				}
+			)
 		end
 		if spec.iconPosition == "trailing" then
 			local reversed: { ComposeTypes.Child } = {}
@@ -678,8 +699,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			})
 		end
 		root:SetAttribute("FacetPresentation", effective)
+		local iconFallback = if type(icon) == "string" then icon else ""
 		Compose.watch(function(use: ComposeTypes.Use)
-			root:SetAttribute("AccessibleLabel", read<<string>>(spec.title, use))
+			local current = read<<string?>>(spec.title, use)
+			root:SetAttribute(
+				"AccessibleLabel",
+				if type(current) == "string" and current ~= "" then current else iconFallback
+			)
 		end)
 		return root
 	end)

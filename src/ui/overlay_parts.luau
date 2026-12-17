@@ -51,6 +51,43 @@ function parts.bound(ctx: Types.Context, value: unknown, kind: string): boolean
 	return type(value) == kind or parts.readable(ctx, value)
 end
 
+function parts.child(ctx: Types.Context, value: ComposeTypes.Child): ComposeTypes.Child
+	if not ctx.Compose.isValue(value) then
+		return value
+	end
+	local Compose = ctx.Compose
+	local readInstance = ctx.read<<Instance?>>
+	local source = value :: Types.Input<Instance?>
+	return function(mountPoint: ComposeTypes.MountPoint)
+		local hostOwner = assert(Compose.currentOwner())
+		local branchOwner: ComposeTypes.Owner? = nil
+		local current: Instance? = nil
+		local function clear()
+			if current ~= nil then
+				mountPoint.remove(current)
+				current = nil
+			end
+			if branchOwner ~= nil then
+				Compose.owner.dispose(branchOwner)
+				branchOwner = nil
+			end
+		end
+		Compose.watch(function(use: ComposeTypes.Use)
+			clear()
+			local nextOwner = Compose.owner.createChild(hostOwner)
+			branchOwner = nextOwner
+			local nextValue = Compose.withOwner(nextOwner, function()
+				return readInstance(source, use)
+			end)
+			if nextValue ~= nil and parts.instance(nextValue) then
+				current = nextValue
+				mountPoint.insert(nextValue)
+			end
+		end)
+		Compose.cleanup(clear)
+	end
+end
+
 function parts.known(where: string, value: { [string]: unknown }, keys: { string }, label: string)
 	for key in value do
 		if type(key) ~= "string" or not table.find(keys, key) then
@@ -123,7 +160,29 @@ function parts.checkHero(where: string, hero: unknown)
 	checkShape(where, fields, "hero")
 end
 
-function parts.checkActions(
+local SCRIM_MODES: { [string]: boolean } = freeze({ dark = true, light = true, none = true })
+
+function parts.checkScrim(where: string, value: unknown)
+	if value == nil or type(value) == "boolean" then
+		return
+	end
+	if type(value) == "string" and SCRIM_MODES[value] then
+		return
+	end
+	error(`Facet {where}: scrim must be a boolean, "dark", "light" or "none"`, 0)
+end
+
+function parts.scrimTransparency(value: unknown): number?
+	if value == false or value == "none" then
+		return 1
+	end
+	if value == "dark" then
+		return 0.35
+	end
+	return nil
+end
+
+local function checkActionList(
 	ctx: Types.Context,
 	where: string,
 	actions: unknown,
@@ -134,12 +193,16 @@ function parts.checkActions(
 	if actions == nil then
 		return 0
 	end
-	if type(actions) ~= "table" or #(actions :: { unknown }) > max then
+	if type(actions) ~= "table" then
+		error(`Facet {where}: actions must be a list of at most {max} actions`, 0)
+	end
+	local list = actions :: { unknown }
+	if #list > max then
 		error(`Facet {where}: actions must be a list of at most {max} actions`, 0)
 	end
 	local seen: { [string]: boolean } = {}
 	local defaults, cancels = 0, 0
-	for _, entry in actions :: { unknown } do
+	for _, entry in list do
 		if type(entry) ~= "table" then
 			error(`Facet {where}: each action must be a table with id, label and onActivate`, 0)
 		end
@@ -179,7 +242,55 @@ function parts.checkActions(
 	if defaults > 1 or cancels > 1 then
 		error(`Facet {where}: only one action may take each of role default and role cancel`, 0)
 	end
-	return #(actions :: { unknown })
+	return #list
+end
+
+function parts.checkActions(
+	ctx: Types.Context,
+	where: string,
+	actions: unknown,
+	max: number,
+	reserved: { string }?,
+	closes: boolean?
+): number
+	if actions == nil then
+		return 0
+	end
+	local current: unknown = if parts.readable(ctx, actions) then ctx.read(actions :: Types.Input<unknown>) else actions
+	return checkActionList(ctx, where, current, max, reserved, closes)
+end
+
+function parts.readActions(
+	ctx: Types.Context,
+	where: string,
+	actions: Types.Input<{ read [number]: Overlay.Action }?>?,
+	max: number,
+	use: ComposeTypes.Use?,
+	reserved: { string }?,
+	closes: boolean?
+): { Overlay.Action }
+	if actions == nil then
+		return {}
+	end
+	local current = ctx.read<<{ read [number]: Overlay.Action }?>>(actions, use)
+	if current == nil then
+		return {}
+	end
+	checkActionList(ctx, where, current, max, reserved, closes)
+	local copy: { Overlay.Action } = {}
+	for i = 1, #current do
+		copy[i] = current[i]
+	end
+	return copy
+end
+
+function parts.findCancel(actions: { read [number]: Overlay.Action }): Overlay.Action?
+	for _, action in actions do
+		if action.role == "cancel" then
+			return action
+		end
+	end
+	return nil
 end
 
 function parts.closeTarget(ctx: Types.Context): (ComposeTypes.Use) -> UDim2
@@ -305,11 +416,14 @@ end
 function parts.actions(
 	ctx: Types.Context,
 	UI: UIControls,
-	actions: { Overlay.Action },
+	actions: Types.Input<{ read [number]: Overlay.Action }?>,
 	layout: Types.Input<Overlay.ActionLayout?>?,
 	offered: (ComposeTypes.Use) -> number,
 	press: (Overlay.Action) -> (),
-	height: number?
+	height: number?,
+	where: string?,
+	max: number?,
+	closes: boolean?
 ): ActionGroup
 	local Compose, Host, E, D2 = ctx.Compose, ctx.Host, ctx.types.Enum, ctx.types.UDim2
 	local function modeOf(use: ComposeTypes.Use?): Overlay.ActionLayout
@@ -319,12 +433,23 @@ function parts.actions(
 	end
 	modeOf()
 	local rowHeight = height or 44
-	local widths: { ComposeTypes.ReadOnlyValue<Vector2> } = {}
+	local dynamic = parts.readable(ctx, actions)
+	local currentList = if dynamic
+		then Compose.formula(function(use: ComposeTypes.Use): { Overlay.Action }
+			return parts.readActions(ctx, where or "Actions", actions, max or math.huge, use, nil, closes)
+		end)
+		else nil
+	local staticList: { read [number]: Overlay.Action } = if not dynamic and type(actions) == "table"
+		then actions :: { read [number]: Overlay.Action }
+		else {}
+	local function countOf(use: ComposeTypes.Use): number
+		return if currentList then #use(currentList) else #staticList
+	end
 	local measured = Compose.cell(0)
 	local form = parts.stackedForm(ctx)
 	local stacked = Compose.formula(function(use: ComposeTypes.Use): boolean
 		local mode = modeOf(use)
-		if mode == "stacked" or (mode ~= "row" and (#actions > 2 or form(use))) then
+		if mode == "stacked" or (mode ~= "row" and (countOf(use) > 2 or form(use))) then
 			return true
 		end
 		if ctx.read(ctx.config.controlSize, use) == "large" then
@@ -335,6 +460,11 @@ function parts.actions(
 	local props: Types.FrameProps = {
 		Name = "Actions",
 		BackgroundTransparency = 1,
+		Visible = if currentList
+			then function(use: ComposeTypes.Use): boolean
+				return #use(currentList) > 0
+			end
+			else nil,
 		Size = D2.new(1, 0, 0, 0),
 		AutomaticSize = E.AutomaticSize.Y,
 		Host.UIListLayout {
@@ -348,7 +478,85 @@ function parts.actions(
 			Padding = ctx.types.UDim.new(0, 8),
 		},
 	}
-	for index, action in actions do
+	if currentList then
+		local live = currentList
+		local activeBounds: { [string]: ComposeTypes.ReadOnlyValue<Vector2> } = {}
+		local revision = Compose.cell(0)
+		props[#props + 1] = Compose.keyed({
+			from = live,
+			key = function(action: Overlay.Action): string
+				return action.id
+			end,
+			render = function(
+				item: ComposeTypes.ReadOnlyValue<Overlay.Action>,
+				indexCell: ComposeTypes.ReadOnlyValue<number>,
+				id: string
+			): TextButton
+				local initial = item:peek()
+				local dialogAction: "default"? = if initial.role == "default" then "default" else nil
+				local button = UI.Button {
+					Name = id,
+					label = function(use: ComposeTypes.Use): string
+						return ctx.read<<string>>(use(item).label, use)
+					end,
+					role = function(use: ComposeTypes.Use): Overlay.ActionRole
+						return use(item).role or "default"
+					end,
+					appearance = function(use: ComposeTypes.Use): string?
+						return if use(item).role == "default" then "emphasis" else nil
+					end,
+					enabled = function(use: ComposeTypes.Use): boolean
+						local flag = use(item).enabled
+						return if flag == nil then true else ctx.read<<boolean>>(flag, use)
+					end,
+					busy = function(use: ComposeTypes.Use): boolean
+						local flag = use(item).busy
+						return if flag == nil then false else ctx.read<<boolean>>(flag, use)
+					end,
+					dialogAction = dialogAction,
+					Size = function(use: ComposeTypes.Use)
+						return if use(stacked) then D2.new(1, 0, 0, rowHeight) else D2.fromOffset(0, rowHeight)
+					end,
+					AutomaticSize = E.AutomaticSize.None,
+					TextWrapped = false,
+					TextTruncate = function(use: ComposeTypes.Use)
+						return if use(stacked) then E.TextTruncate.AtEnd else E.TextTruncate.None
+					end,
+					LayoutOrder = function(use: ComposeTypes.Use)
+						return if use(item).role == "cancel"
+							then (if use(stacked) then #use(live) + 1 else 0)
+							else use(indexCell)
+					end,
+					onActivate = function()
+						press(item:peek())
+					end,
+				}
+				activeBounds[id] = ctx.observe.TextBounds(button)
+				revision:set(revision:peek() + 1)
+				Compose.cleanup(function()
+					activeBounds[id] = nil
+					revision:set(revision:peek() + 1)
+				end)
+				return button
+			end,
+		})
+		Compose.watch(function(use: ComposeTypes.Use)
+			use(revision)
+			local list = use(live)
+			local widest = 0
+			for _, action in list do
+				local bounds = activeBounds[action.id]
+				if bounds then
+					widest = math.max(widest, use(bounds).X + 24)
+				end
+			end
+			measured:set(#list * widest + math.max(0, #list - 1) * 8)
+		end)
+		return { frame = Host.Frame(props), stacked = stacked }
+	end
+	local widths: { ComposeTypes.ReadOnlyValue<Vector2> } = {}
+	for index, action in staticList do
+		local dialogAction: "default"? = if action.role == "default" then "default" else nil
 		local button = UI.Button {
 			Name = action.id,
 			label = action.label,
@@ -356,7 +564,7 @@ function parts.actions(
 			appearance = if action.role == "default" then "emphasis" else nil,
 			enabled = action.enabled,
 			busy = action.busy,
-			dialogAction = if action.role == "default" then "default" :: "default" else nil,
+			dialogAction = dialogAction,
 			Size = function(use: ComposeTypes.Use)
 				return if use(stacked) then D2.new(1, 0, 0, rowHeight) else D2.fromOffset(0, rowHeight)
 			end,
@@ -366,7 +574,7 @@ function parts.actions(
 				return if use(stacked) then E.TextTruncate.AtEnd else E.TextTruncate.None
 			end,
 			LayoutOrder = function(use: ComposeTypes.Use)
-				return if action.role == "cancel" then (if use(stacked) then #actions + 1 else 0) else index
+				return if action.role == "cancel" then (if use(stacked) then #staticList + 1 else 0) else index
 			end,
 			onActivate = function()
 				press(action)
@@ -380,7 +588,7 @@ function parts.actions(
 		for _, bounds in widths do
 			widest = math.max(widest, use(bounds).X + 24)
 		end
-		measured:set(#actions * widest + (#actions - 1) * 8)
+		measured:set(#staticList * widest + math.max(0, #staticList - 1) * 8)
 	end)
 	return { frame = Host.Frame(props), stacked = stacked }
 end

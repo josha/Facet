@@ -5,6 +5,7 @@ local Json = require("./json")
 export type StudioIdentity = { id: string, name: string }
 export type Tool = { name: string, description: string, inputSchema: { [string]: unknown } }
 export type Backend = { call: (name: string, arguments: { [string]: unknown }) -> unknown }
+export type ScopeOptions = { singlePass: boolean? }
 export type Scope = { dispatch: (method: string, params: unknown) -> unknown, close: () -> () }
 
 local ALLOWED: { [string]: boolean } = {
@@ -49,9 +50,15 @@ local function checkKeys(object: Json.Object, label: string, allowed: { string }
 	end
 end
 
-local function create(studio: StudioIdentity, backend: Backend, encode: (unknown) -> string): Scope
+local function create(
+	studio: StudioIdentity,
+	backend: Backend,
+	encode: (unknown) -> string,
+	options: ScopeOptions?
+): Scope
 	assert(studio.id ~= "", "a scope requires one Studio id")
 	local target: StudioIdentity = { id = studio.id, name = studio.name }
+	local singlePass = options ~= nil and options.singlePass == true
 	local closed = false
 
 	local function textReply(value: unknown): unknown
@@ -135,7 +142,10 @@ local function create(studio: StudioIdentity, backend: Backend, encode: (unknown
 			local fields: { [string]: { [string]: unknown } } = {
 				studio_id = { type = "string", enum = { target.id } },
 				code = { type = "string" },
-				datamodel_type = { type = "string", enum = { "Edit", "Client", "Server" } },
+				datamodel_type = {
+					type = "string",
+					enum = if singlePass then { "Edit" } else { "Edit", "Client", "Server" },
+				},
 				is_start = { type = "boolean" },
 				capture_id = { type = "string" },
 			}
@@ -162,37 +172,43 @@ local function create(studio: StudioIdentity, backend: Backend, encode: (unknown
 				})
 			end
 			add("list_roblox_studios", "List the available owned Studio. Parameters: none (or studio_id).", {})
-			add(
-				"start_stop_play",
-				"Start Play with is_start=true or stop it with is_start=false. Parameters: is_start (boolean), optional studio_id.",
-				{ "is_start" }
-			)
-			add(
-				"screen_capture",
-				"Capture the current Studio viewport. Parameters: optional capture_id (string), optional studio_id.",
-				{},
-				{ "capture_id" }
-			)
+			if not singlePass then
+				add(
+					"start_stop_play",
+					"Start Play with is_start=true or stop it with is_start=false. Parameters: is_start (boolean), optional studio_id.",
+					{ "is_start" }
+				)
+				add(
+					"screen_capture",
+					"Capture the current Studio viewport. Parameters: optional capture_id (string), optional studio_id.",
+					{},
+					{ "capture_id" }
+				)
+			end
 			add(
 				"execute_luau",
-				"Execute Luau in Edit, Client, or Server. Parameters: code (string), datamodel_type ('Edit' | 'Client' | 'Server'), optional studio_id. Return the result. Edit changes persist; Play changes are temporary. "
-					.. "Assistant code lacks Network. Before requiring an owned module that needs no Network, "
-					.. "give it the calling thread's capabilities and enable its sandbox:\n```luau\n"
-					.. "local module = game:GetService('ReplicatedStorage').Payload\n"
-					.. "module.Capabilities = SecurityCapabilities.fromCurrent():Remove(Enum.SecurityCapability.Unassigned)\n"
-					.. "module.Sandboxed = true\nreturn require(module)\n```",
+				if singlePass
+					then "Execute Luau in Edit. Parameters: code (string), datamodel_type ('Edit'), optional studio_id. Return the result. Edit changes persist. Play, screenshot capture, and virtual input are disabled in single-pass mode."
+					else "Execute Luau in Edit, Client, or Server. Parameters: code (string), datamodel_type ('Edit' | 'Client' | 'Server'), optional studio_id. Return the result. Edit changes persist; Play changes are temporary. "
+						.. "Assistant code lacks Network. Before requiring an owned module that needs no Network, "
+						.. "give it the calling thread's capabilities and enable its sandbox:\n```luau\n"
+						.. "local module = game:GetService('ReplicatedStorage').Payload\n"
+						.. "module.Capabilities = SecurityCapabilities.fromCurrent():Remove(Enum.SecurityCapability.Unassigned)\n"
+						.. "module.Sandboxed = true\nreturn require(module)\n```",
 				{ "code", "datamodel_type" }
 			)
 			add("get_console_output", "Read this Studio's console output. Parameters: none (or studio_id).", {})
-			add(
-				"input",
-				"Execute Luau on Client for native virtual input during Play. Parameters: code (string), optional studio_id. "
-					.. "local input = game:GetService('UserInputService'):CreateVirtualInput(); "
-					.. "input:SendKey(true, Enum.KeyCode.W, false) presses W; false releases it. "
-					.. "input:SendMouseButton(Vector2.new(x, y), Enum.UserInputType.MouseButton1, true) presses; false releases. "
-					.. "Release held inputs. CoreGUI-reserved keys cannot be injected.",
-				{ "code" }
-			)
+			if not singlePass then
+				add(
+					"input",
+					"Execute Luau on Client for native virtual input during Play. Parameters: code (string), optional studio_id. "
+						.. "local input = game:GetService('UserInputService'):CreateVirtualInput(); "
+						.. "input:SendKey(true, Enum.KeyCode.W, false) presses W; false releases it. "
+						.. "input:SendMouseButton(Vector2.new(x, y), Enum.UserInputType.MouseButton1, true) presses; false releases. "
+						.. "Release held inputs. CoreGUI-reserved keys cannot be injected.",
+					{ "code" }
+				)
+			end
 			return { tools = tools }
 		end
 		assert(method == "tools/call", "unsupported MCP method")
@@ -208,6 +224,9 @@ local function create(studio: StudioIdentity, backend: Backend, encode: (unknown
 			return textReply({ studios = { { id = target.id, name = target.name } } })
 		end
 		assert(ALLOWED[name] == true, "tool is outside the run scope")
+		if singlePass and (name == "start_stop_play" or name == "screen_capture" or name == "input") then
+			error(`tool '{name}' is disabled in single-pass authoring mode`, 0)
+		end
 		local forwarded: { [string]: unknown } = table.clone(args)
 		forwarded.studio_id = target.id
 		if name == "input" then
@@ -221,6 +240,9 @@ local function create(studio: StudioIdentity, backend: Backend, encode: (unknown
 			checkKeys(args, "execute arguments", { "studio_id", "code", "datamodel_type" })
 			if Json.stringField(args, "code") == nil then
 				error("execute arguments.code must be text", 0)
+			end
+			if singlePass and args.datamodel_type ~= "Edit" then
+				error("execute_luau is restricted to datamodel_type='Edit' in single-pass authoring mode", 0)
 			end
 			if
 				args.datamodel_type ~= "Edit"

@@ -16,6 +16,7 @@ local ThemeTypes = require("./theme_types")
 local EngineTypes = require("./engine_types")
 local ControlTypes = require("./control_types")
 local InputProps = require("./input_props")
+local adaptive = require("./adaptive")
 local ComposeTypes = require("../vendor/compose/src/core")
 
 return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Kit): ()
@@ -43,6 +44,92 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			lastHeight, lastSize = height, D2.fromOffset(0, height)
 		end
 		return assert(lastSize)
+	end
+
+	local function isGamepadKey(code: Enum.KeyCode): boolean
+		local name = code.Name
+		return string.find(name, "^Button") ~= nil
+			or string.find(name, "^DPad") ~= nil
+			or string.find(name, "^Thumbstick") ~= nil
+	end
+	local function resolveKeyCode(raw: InputTypes.ShortcutKey?): Enum.KeyCode?
+		if raw == nil then
+			return nil
+		end
+		if type(raw) == "string" then
+			return if raw ~= "" then E.KeyCode:FromName(raw) else nil
+		end
+		return raw
+	end
+	local function normalizeShortcut(raw: InputTypes.Shortcut?): {
+		key: Enum.KeyCode?,
+		gamepad: Enum.KeyCode?,
+		modifiers: { shift: boolean? }?,
+		showHint: boolean,
+	}?
+		if raw == nil then
+			return nil
+		end
+		if typeof(raw) == "EnumItem" then
+			local resolved = E.KeyCode:FromName(raw.Name)
+			if resolved then
+				if isGamepadKey(resolved) then
+					return { key = nil, gamepad = resolved, modifiers = nil, showHint = true }
+				end
+				return { key = resolved, gamepad = nil, modifiers = nil, showHint = true }
+			end
+			return nil
+		end
+		if typeof(raw) ~= "table" then
+			return nil
+		end
+		local primaryRaw = if raw.key ~= nil then raw.key else raw.keyCode
+		local primaryCode = resolveKeyCode(primaryRaw)
+		local padCode = resolveKeyCode(raw.gamepad)
+		if primaryCode ~= nil and isGamepadKey(primaryCode) and padCode == nil then
+			padCode = primaryCode
+			primaryCode = nil
+		end
+		return {
+			key = primaryCode,
+			gamepad = padCode,
+			modifiers = raw.modifiers,
+			showHint = raw.showHint ~= false,
+		}
+	end
+	local function splitHint(raw: InputTypes.ShortcutHintValue): ({
+		key: InputTypes.ShortcutKey?,
+		gamepad: InputTypes.ShortcutKey?,
+		modifiers: { shift: boolean? }?,
+	}?, (InputAction | ComposeTypes.Source<InputAction?>)?)
+		if typeof(raw) == "table" then
+			if raw.peek == nil then
+				if raw.key ~= nil or raw.gamepad ~= nil then
+					return {
+						key = raw.key,
+						gamepad = raw.gamepad,
+						modifiers = raw.modifiers,
+					},
+						nil
+				end
+				return nil, nil
+			end
+			return nil, raw
+		end
+		if typeof(raw) == "function" then
+			return nil, raw
+		end
+		if typeof(raw) == "EnumItem" then
+			local resolved = E.KeyCode:FromName(raw.Name)
+			if resolved then
+				if isGamepadKey(resolved) then
+					return { gamepad = resolved }, nil
+				end
+				return { key = resolved }, nil
+			end
+			return nil, nil
+		end
+		return nil, raw
 	end
 
 	local buttonKeys = table.freeze({
@@ -407,7 +494,8 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				fallback = role
 			end
 		end
-		local function apply(value: (string | number)?)
+		local tenFoot = ctx.tenFoot()
+		local function apply(value: (string | number)?, use: ComposeTypes.Use?)
 			assert(
 				value == nil
 					or (type(value) == "string" and typeRoles[value])
@@ -424,18 +512,16 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				end
 			end
 			if type(value) == "number" then
-				label.TextSize = value
+				label.TextSize = if tenFoot(use)
+					then math.max(adaptive.MIN_TEN_FOOT_TEXT_SIZE, math.round(value * adaptive.TEN_FOOT_SCALE))
+					else math.max(adaptive.MIN_TEXT_SIZE, value)
 			else
 				label:ResetPropertyToDefault("TextSize")
 			end
 		end
-		if dynamic(textSize) then
-			Compose.watch(function(use: ComposeTypes.Use)
-				apply(read<<(number | Shared.TextRole)?>>(textSize, use))
-			end)
-		else
-			apply(read<<(number | Shared.TextRole)?>>(textSize))
-		end
+		Compose.watch(function(use: ComposeTypes.Use)
+			apply(read<<(number | Shared.TextRole)?>>(textSize, use), use)
+		end)
 	end
 	UI.Button = ctx.construct("Button", function(spec: InputProps.ButtonProps): TextButton
 		local onActivate = spec.onActivate
@@ -482,6 +568,12 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			"Facet.Button: imageFraming must be fit or crop"
 		)
 		local hinted = spec.shortcutHint
+		local shortcutInfo = normalizeShortcut(spec.shortcut)
+		local autoShortcutHint = shortcutInfo ~= nil
+			and shortcutInfo.showHint
+			and (shortcutInfo.key ~= nil or shortcutInfo.gamepad ~= nil)
+			and hinted == nil
+			and spec.underline == nil
 		local declaredSize = read<<(number | Shared.TextRole)?>>(spec.textSize)
 		assert(
 			declaredSize == nil
@@ -592,6 +684,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			or spec.subtitle ~= nil
 			or spec.hint ~= nil
 			or hinted ~= nil
+			or autoShortcutHint
 		assert(
 			underline == nil or (not rich and spec.compactLabel == nil and spec.shape ~= "circle"),
 			"Facet.Button: underline belongs to a text button with no icon, image, row or compactLabel"
@@ -897,31 +990,73 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		end
 		local inputHint: GuiObject? = nil
 		local corner = spec.shape == "circle"
-		if hinted then
-			local effective = ctx.effectiveInput()
-			local facts = kit.actionFacts(
-				hinted,
-				"Facet.Button: shortcutHint must be a native InputAction, or a cell or function that gives one or nil"
-			)
-			local live, binding = facts.enabled, facts.binding
-			local function cornerSize(use: ComposeTypes.Use): Shared.ControlSize
-				return SMALLER[read<<Shared.ControlSize?>>(spec.controlSize, use) or "regular"]
+		local function cornerSize(use: ComposeTypes.Use): Shared.ControlSize
+			return SMALLER[read<<Shared.ControlSize?>>(spec.controlSize, use) or "regular"]
+		end
+		local function buildAdaptiveHint(
+			key: InputTypes.ShortcutKey?,
+			gamepad: InputTypes.ShortcutKey?,
+			modifiers: { shift: boolean? }?
+		): GuiObject?
+			if key ~= nil then
+				return UI.ShortcutHint({
+					Name = "ShortcutHint",
+					key = key,
+					gamepad = gamepad,
+					modifiers = modifiers,
+					cap = false,
+					controlSize = if corner then cornerSize else spec.controlSize,
+					AnchorPoint = if corner then V2.new(0.5, 0.5) else nil,
+					Position = if corner then D2.fromScale(RIM, RIM) else nil,
+					ZIndex = if corner then 2 else nil,
+				})
+			elseif gamepad ~= nil then
+				return UI.ShortcutHint({
+					Name = "ShortcutHint",
+					gamepad = gamepad,
+					modifiers = modifiers,
+					cap = false,
+					controlSize = if corner then cornerSize else spec.controlSize,
+					AnchorPoint = if corner then V2.new(0.5, 0.5) else nil,
+					Position = if corner then D2.fromScale(RIM, RIM) else nil,
+					ZIndex = if corner then 2 else nil,
+				})
 			end
-			inputHint = UI.ShortcutHint({
-				Name = "ShortcutHint",
-				action = hinted,
-				cap = false,
-				controlSize = if corner then cornerSize else spec.controlSize,
-				AnchorPoint = if corner then V2.new(0.5, 0.5) else nil,
-				Position = if corner then D2.fromScale(RIM, RIM) else nil,
-				ZIndex = if corner then 2 else nil,
-				Visible = function(use: ComposeTypes.Use): boolean
-					if effective(use) == "Touch" or use(live) == false then
-						return false
-					end
-					return if use(binding) then true else false
-				end,
-			})
+			return nil
+		end
+		if hinted ~= nil then
+			local inlineHint, actionSource = splitHint(hinted)
+			if inlineHint ~= nil then
+				inputHint = buildAdaptiveHint(inlineHint.key, inlineHint.gamepad, inlineHint.modifiers)
+			else
+				assert(
+					actionSource ~= nil,
+					"Facet.Button: shortcutHint must be a native InputAction, KeyCode, declarative hint, or a cell or function that gives an InputAction or nil"
+				)
+				local effective = ctx.effectiveInput()
+				local facts = kit.actionFacts(
+					actionSource,
+					"Facet.Button: shortcutHint must be a native InputAction, KeyCode, declarative hint, or a cell or function that gives an InputAction or nil"
+				)
+				local live, binding = facts.enabled, facts.binding
+				inputHint = UI.ShortcutHint({
+					Name = "ShortcutHint",
+					action = actionSource,
+					cap = false,
+					controlSize = if corner then cornerSize else spec.controlSize,
+					AnchorPoint = if corner then V2.new(0.5, 0.5) else nil,
+					Position = if corner then D2.fromScale(RIM, RIM) else nil,
+					ZIndex = if corner then 2 else nil,
+					Visible = function(use: ComposeTypes.Use): boolean
+						if effective(use) == "Touch" or use(live) == false then
+							return false
+						end
+						return if use(binding) then true else false
+					end,
+				})
+			end
+		elseif autoShortcutHint and shortcutInfo ~= nil then
+			inputHint = buildAdaptiveHint(shortcutInfo.key, shortcutInfo.gamepad, shortcutInfo.modifiers)
 		end
 		local rowHint = if corner then nil else inputHint
 		local markRow: ((GuiObject) -> ())? = nil
@@ -1452,21 +1587,25 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			runtime.connect(node, "MouseLeave", cancel)
 		end
 
-		if spec.shortcut ~= nil or spec.dialogAction ~= nil then
+		if shortcutInfo ~= nil or spec.dialogAction ~= nil then
 			local bindings: { Shared.InputBindingNativeProps } = {}
-			if spec.shortcut then
-				local shortcut = spec.shortcut
-				assert(
-					shortcut.keyCode ~= "Escape" and shortcut.keyCode ~= "Tab",
-					"Facet.Button: Escape and Tab retain native navigation ownership"
-				)
-				local modifiers: { shift: boolean? } = shortcut.modifiers or {}
-				local shifts: { Enum.KeyCode } = if modifiers.shift
-					then { E.KeyCode.LeftShift, E.KeyCode.RightShift }
-					else { noKey }
-				for _, shift in shifts do
-					bindings[#bindings + 1] =
-						{ KeyCode = assert(E.KeyCode:FromName(shortcut.keyCode)), PrimaryModifier = shift }
+			if shortcutInfo ~= nil then
+				if shortcutInfo.key ~= nil then
+					local keyName = shortcutInfo.key.Name
+					assert(
+						keyName ~= "Escape" and keyName ~= "Tab",
+						"Facet.Button: Escape and Tab retain native navigation ownership"
+					)
+					local modifiers: { shift: boolean? } = shortcutInfo.modifiers or {}
+					local shifts: { Enum.KeyCode } = if modifiers.shift
+						then { E.KeyCode.LeftShift, E.KeyCode.RightShift }
+						else { noKey }
+					for _, shift in shifts do
+						bindings[#bindings + 1] = { KeyCode = shortcutInfo.key, PrimaryModifier = shift }
+					end
+				end
+				if shortcutInfo.gamepad ~= nil then
+					bindings[#bindings + 1] = { KeyCode = shortcutInfo.gamepad, PrimaryModifier = noKey }
 				end
 			end
 			if spec.dialogAction then
@@ -1482,9 +1621,9 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				end
 			end
 			if #bindings > 0 then
-				local modified = spec.shortcut ~= nil
-					and spec.shortcut.modifiers ~= nil
-					and spec.shortcut.modifiers.shift == true
+				local modified = shortcutInfo ~= nil
+					and shortcutInfo.modifiers ~= nil
+					and shortcutInfo.modifiers.shift == true
 				local priority = if modified then 2001 else 2000
 				if spec.dialogAction then
 					dialogOrder += 1

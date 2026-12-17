@@ -18,6 +18,10 @@ export type TenFootFacts = {
 	displaySize: string?,
 	touch: boolean?,
 	mouse: boolean?,
+	preferredInput: string?,
+	primary: string?,
+	viewportWidth: number?,
+	viewportHeight: number?,
 	tenFootInterface: boolean?,
 	viewingDistance: string?,
 }
@@ -35,6 +39,8 @@ export type Adaptive = {
 	navPlacement: (facts: NavFacts) -> NavPlacement,
 	isTenFoot: (facts: TenFootFacts) -> boolean,
 	TEN_FOOT_SCALE: number,
+	MIN_TEXT_SIZE: number,
+	MIN_TEN_FOOT_TEXT_SIZE: number,
 	overscanInsets: (width: number, height: number) -> Insets,
 	resolutionScale: (width: number, height: number) -> number,
 }
@@ -123,7 +129,30 @@ local function isTenFoot(facts: TenFootFacts): boolean
 	if facts.tenFootInterface == true then
 		return true
 	end
-	return facts.displaySize == "Large" and facts.touch ~= true and facts.mouse ~= true
+	local gamepadPrimary = facts.preferredInput == "Gamepad" or facts.primary == "gamepad"
+	if facts.touch == true then
+		return false
+	end
+	if facts.displaySize == "Large" and facts.mouse ~= true then
+		return true
+	end
+	if gamepadPrimary then
+		if facts.displaySize == "Large" then
+			return facts.viewportWidth == nil
+				or facts.viewportHeight == nil
+				or (facts.viewportWidth >= 1280 and facts.viewportHeight >= 720)
+		end
+		if
+			facts.displaySize == nil
+			and facts.viewportWidth ~= nil
+			and facts.viewportHeight ~= nil
+			and facts.viewportWidth >= 1280
+			and facts.viewportHeight >= 720
+		then
+			return true
+		end
+	end
+	return false
 end
 
 local function overscanInsets(width: number, height: number): Insets
@@ -152,6 +181,8 @@ local adaptive: Adaptive = freeze({
 	navPlacement = navPlacement,
 	isTenFoot = isTenFoot,
 	TEN_FOOT_SCALE = 1.5,
+	MIN_TEXT_SIZE = 14,
+	MIN_TEN_FOOT_TEXT_SIZE = 24,
 	overscanInsets = overscanInsets,
 	resolutionScale = resolutionScale,
 })

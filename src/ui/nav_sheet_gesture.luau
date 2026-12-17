@@ -299,6 +299,9 @@ return function(
 			return read(spec.interactiveDismissDisabled, use) ~= true
 		end
 		local function close(reason: string): boolean
+			if read(spec.isPresented) ~= true then
+				return true
+			end
 			if request then
 				return request(reason)
 			elseif spec.onPresentedChange then

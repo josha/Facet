@@ -1,4 +1,4 @@
-VERSION 0.22.17
+VERSION 0.22.18
 COMPOSE_COMMIT : string
 Compose : table
   Compose.LayerStack : function
@@ -83,6 +83,8 @@ adaptive : table(frozen)
   adaptive.BREAKPOINTS : table(frozen)
   adaptive.DEFAULT_STACK_ABOVE : number
   adaptive.HEIGHT_BREAKPOINTS : table(frozen)
+  adaptive.MIN_TEN_FOOT_TEXT_SIZE : number
+  adaptive.MIN_TEXT_SIZE : number
   adaptive.TEN_FOOT_SCALE : number
   adaptive.axisFor : function
   adaptive.columnsFor : function
@@ -143,6 +145,7 @@ pathShapes : table(frozen)
   pathShapes.arc : function
   pathShapes.needle : function
   pathShapes.ring : function
+present : function
 recipes : table(frozen)
   recipes.arithmetic : table(frozen)
 review : table(frozen)
@@ -165,6 +168,7 @@ themes : table
   themes.forDistance : function
   themes.forResolution : function
   themes.neutralPackage : function
+  themes.quick : function
   themes.resolveIcon : function
   themes.skin : function
 controls(runtime).AdaptiveStack : function

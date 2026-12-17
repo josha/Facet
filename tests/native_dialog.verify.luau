@@ -910,7 +910,10 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local fact = Compose.cell(true)
 				refuses({ title = "T", closeButton = false }, "isPresented")
-				refuses({ isPresented = fact, title = "T" }, "onPresentedChange")
+				local readonlyFact = Compose.formula(function()
+					return true
+				end)
+				refuses({ isPresented = readonlyFact, title = "T" }, "onPresentedChange")
 				refuses({ isPresented = fact, closeButton = false }, "nothing to show")
 				refuses({ isPresented = fact, closeButton = false, title = "T", widht = "wide" }, "widht")
 				refuses({ isPresented = fact, closeButton = false, title = "T", width = "huge" :: "huge" }, "width")

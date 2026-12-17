@@ -141,7 +141,7 @@ export type ButtonProps = {
 	charges: Shared.ValueNumber?,
 	caption: Shared.ValueString?,
 	glyph: (() -> GuiObject)?,
-	shortcutHint: Inputs.Input<InputAction?>?,
+	shortcutHint: Inputs.ShortcutHintValue?,
 	selected: Shared.ValueBoolean?,
 	onActivate: ((InputObject?, number?) -> ())?,
 	compactLabel: Shared.ValueString?,
@@ -282,7 +282,7 @@ export type ButtonPropsInput = {
 	read charges: Shared.ValueNumber?,
 	read caption: Shared.ValueString?,
 	read glyph: (() -> GuiObject)?,
-	read shortcutHint: Inputs.Input<InputAction?>?,
+	read shortcutHint: Inputs.ShortcutHintValue?,
 	read selected: Shared.ValueBoolean?,
 	read onActivate: ((InputObject?, number?) -> ())?,
 	read compactLabel: Shared.ValueString?,
@@ -2292,7 +2292,7 @@ export type ChipCellPropsInput = ChipShapeInput<Compose.Value<boolean>, ((boolea
 export type ChipRequestPropsInput = ChipShapeInput<Shared.ValueBoolean, (boolean) -> (), (() -> ())?>
 export type ChipRemovablePropsInput = ChipShapeInput<nil?, nil?, () -> ()>
 export type ChipPropsInput = ChipCellPropsInput | ChipRequestPropsInput | ChipRemovablePropsInput
-type ShortcutHintShape<KeysField, ActionField> = {
+type ShortcutHintShape<KeysField, ActionField, KeyField, GamepadField, ModifiersField> = {
 	Changed: ((string) -> ())?,
 	Attributes: Engine.Attributes?,
 	AncestryChanged: ((Instance, Instance?) -> ())?,
@@ -2383,12 +2383,39 @@ type ShortcutHintShape<KeysField, ActionField> = {
 	cap: boolean?,
 	keys: KeysField,
 	action: ActionField,
+	key: KeyField,
+	gamepad: GamepadField,
+	modifiers: ModifiersField,
 	[number]: Compose.Child?,
 }
-export type ShortcutHintKeysProps = ShortcutHintShape<Inputs.Input<{ { string } }>, nil?>
-export type ShortcutHintActionProps = ShortcutHintShape<nil?, InputAction | Compose.Source<InputAction?>>
-export type ShortcutHintProps = ShortcutHintKeysProps | ShortcutHintActionProps
-type ShortcutHintShapeInput<KeysField, ActionField> = {
+export type ShortcutHintKeysProps = ShortcutHintShape<Inputs.Input<{ { string } }>, nil?, nil?, nil?, nil>
+export type ShortcutHintActionProps = ShortcutHintShape<
+	nil?,
+	InputAction | Compose.Source<InputAction?>,
+	nil?,
+	nil?,
+	nil
+>
+export type ShortcutHintKeyProps = ShortcutHintShape<
+	nil?,
+	nil?,
+	Inputs.Input<Inputs.ShortcutKey>,
+	Inputs.Input<Inputs.ShortcutKey?>?,
+	{ shift: boolean? }?
+>
+export type ShortcutHintGamepadProps = ShortcutHintShape<
+	nil?,
+	nil?,
+	Inputs.Input<Inputs.ShortcutKey?>?,
+	Inputs.Input<Inputs.ShortcutKey>,
+	{ shift: boolean? }?
+>
+export type ShortcutHintProps =
+	ShortcutHintKeysProps
+	| ShortcutHintActionProps
+	| ShortcutHintKeyProps
+	| ShortcutHintGamepadProps
+type ShortcutHintShapeInput<KeysField, ActionField, KeyField, GamepadField, ModifiersField> = {
 	read Changed: ((string) -> ())?,
 	read Attributes: Engine.Attributes?,
 	read AncestryChanged: ((Instance, Instance?) -> ())?,
@@ -2479,11 +2506,38 @@ type ShortcutHintShapeInput<KeysField, ActionField> = {
 	read cap: boolean?,
 	read keys: KeysField,
 	read action: ActionField,
+	read key: KeyField,
+	read gamepad: GamepadField,
+	read modifiers: ModifiersField,
 	read [number]: Compose.Child?,
 }
-export type ShortcutHintKeysPropsInput = ShortcutHintShapeInput<Inputs.Input<{ { string } }>, nil?>
-export type ShortcutHintActionPropsInput = ShortcutHintShapeInput<nil?, InputAction | Compose.Source<InputAction?>>
-export type ShortcutHintPropsInput = ShortcutHintKeysPropsInput | ShortcutHintActionPropsInput
+export type ShortcutHintKeysPropsInput = ShortcutHintShapeInput<Inputs.Input<{ { string } }>, nil?, nil?, nil?, nil>
+export type ShortcutHintActionPropsInput = ShortcutHintShapeInput<
+	nil?,
+	InputAction | Compose.Source<InputAction?>,
+	nil?,
+	nil?,
+	nil
+>
+export type ShortcutHintKeyPropsInput = ShortcutHintShapeInput<
+	nil?,
+	nil?,
+	Inputs.Input<Inputs.ShortcutKey>,
+	Inputs.Input<Inputs.ShortcutKey?>?,
+	{ shift: boolean? }?
+>
+export type ShortcutHintGamepadPropsInput = ShortcutHintShapeInput<
+	nil?,
+	nil?,
+	Inputs.Input<Inputs.ShortcutKey?>?,
+	Inputs.Input<Inputs.ShortcutKey>,
+	{ shift: boolean? }?
+>
+export type ShortcutHintPropsInput =
+	ShortcutHintKeysPropsInput
+	| ShortcutHintActionPropsInput
+	| ShortcutHintKeyPropsInput
+	| ShortcutHintGamepadPropsInput
 export type ButtonGuideProps = {
 	Changed: ((string) -> ())?,
 	Attributes: Engine.Attributes?,
