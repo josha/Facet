@@ -201,6 +201,8 @@ local FAMILIES: { Family } = {
 				variants = {
 					{ name = "ShortcutHintKeysProps", parts = { "Inputs.ShortcutKeys" } },
 					{ name = "ShortcutHintActionProps", parts = { "Inputs.ShortcutAction" } },
+					{ name = "ShortcutHintKeyProps", parts = { "Inputs.ShortcutAdaptiveKey" } },
+					{ name = "ShortcutHintGamepadProps", parts = { "Inputs.ShortcutAdaptiveGamepad" } },
 				},
 			},
 			{ name = "ButtonGuideProps", native = "FrameNativeProps", parts = { "Inputs.ButtonGuideOptions" } },

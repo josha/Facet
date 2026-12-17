@@ -283,6 +283,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 
 	local function push(record: Record)
 		local stack = assert(record.stack)
+		stack.inset:set(
+			if stack.lane == "action"
+				then reservations.reserved(stack.layer, "bottom", actionTokens)
+				else reservations.reserved(stack.layer, stack.lane)
+		)
 		if stack.stop == nil and frames then
 			stack.stop = frames.onFrame(function(dt: number)
 				if not paused(stack) then

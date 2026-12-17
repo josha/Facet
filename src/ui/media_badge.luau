@@ -27,7 +27,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 		local previous: string?
 		local function apply(use: ComposeTypes.Use?)
 			local requested = readStatus(source, use)
-			local status = if requested == nil then "neutral" else requested
+			local status = if requested == nil then "neutral" elseif requested == "danger" then "error" else requested
 			assert(
 				({
 					neutral = true,

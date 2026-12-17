@@ -49,17 +49,38 @@ return function(
 		local watchable = function(service: Instance?): boolean
 			return service ~= nil and service.GetPropertyChangedSignal ~= nil
 		end
-		local display = if watchable(gui) then ctx.observe.ViewportDisplaySize(gui :: GuiService) else nil
-		local mouse = if watchable(input) then ctx.observe.MouseEnabled(input :: UserInputService) else nil
-		local touch = if watchable(input) then ctx.observe.TouchEnabled(input :: UserInputService) else nil
+		local watchGui = if gui and watchable(gui) then gui else nil
+		local watchInput = if input and watchable(input) then input else nil
+		local display = if watchGui then ctx.observe.ViewportDisplaySize(watchGui) else nil
+		local mouse = if watchInput then ctx.observe.MouseEnabled(watchInput) else nil
+		local touch = if watchInput then ctx.observe.TouchEnabled(watchInput) else nil
+		local preferred = if watchInput then ctx.observe.PreferredInput(watchInput) else nil
+		local overlay = config.overlayParent
+		local stageSize = if overlay and overlay:IsA("GuiBase2d") then ctx.observe.AbsoluteSize(overlay) else nil
+		local readViewport = ctx.read<<Vector2?>>
 		return function(use: ComposeTypes.Use?): boolean
 			local size = if display then ctx.readSource(display, use) else nil
+			local report = if preferred then ctx.readSource(preferred, use) else nil
+			local inputName = if typeof(report) == "EnumItem"
+				then report.Name
+				elseif type(report) == "string" then report
+				else nil
+			local vp = readViewport(preview.viewportSize, use)
+			local vpWidth: number? = if vp ~= nil and vp.X > 0 then vp.X else nil
+			local vpHeight: number? = if vp ~= nil and vp.Y > 0 then vp.Y else nil
+			if vp == nil and stageSize ~= nil then
+				local measured = ctx.readSource(stageSize, use)
+				vpWidth, vpHeight = measured.X, measured.Y
+			end
 			return adaptive.isTenFoot({
 				viewingDistance = ctx.viewingDistance(use),
 				tenFootInterface = interface,
-				displaySize = if typeof(size) == "EnumItem" then (size :: EnumItem).Name else nil,
+				displaySize = if typeof(size) == "EnumItem" then size.Name else nil,
 				mouse = if mouse then ctx.readSource(mouse, use) == true else false,
 				touch = if touch then ctx.readSource(touch, use) == true else false,
+				preferredInput = inputName,
+				viewportWidth = vpWidth,
+				viewportHeight = vpHeight,
 			})
 		end
 	end

@@ -49,13 +49,27 @@ return function(shared: Shared): Pages
 					return { keys = NONE, action = hinted }
 				end,
 			},
+			{
+				name = "adaptive key + gamepad",
+				props = function()
+					return {
+						keys = NONE,
+						key = Enum.KeyCode.E,
+						gamepad = Enum.KeyCode.ButtonX,
+						modifiers = { shift = true },
+					}
+				end,
+			},
 			{ name = "alternatives", props = properties { keys = { { "Ctrl", "S" }, { "F2" } }, separator = " or " } },
 			{ name = "label after", props = properties { label = "Save" } },
 			{ name = "label before", props = properties { label = "Save", labelPosition = "start" } },
 			{ name = "no cap", props = properties { cap = false } },
 		},
 		valid = function(p: Properties)
-			return not (p.action ~= nil and p.keys ~= nil)
+			local modes = (if p.action ~= nil then 1 else 0)
+				+ (if p.keys ~= nil then 1 else 0)
+				+ (if p.key ~= nil or p.gamepad ~= nil then 1 else 0)
+			return modes == 1
 		end,
 	}
 	local ButtonGuide: PageDefinition = {

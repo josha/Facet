@@ -23,7 +23,29 @@ export type Row = {
 	read value: string?,
 	read icon: string?,
 }
-export type Shortcut = { read keyCode: string, read modifiers: { shift: boolean? }? }
+export type ShortcutKey = Enum.KeyCode | string
+export type ShortcutBinding = {
+	read keyCode: ShortcutKey?,
+	read key: ShortcutKey?,
+	read gamepad: ShortcutKey?,
+	read modifiers: { shift: boolean? }?,
+	read showHint: boolean?,
+}
+export type Shortcut = Enum.KeyCode | ShortcutBinding
+export type ShortcutHintSpec =
+	{
+		read key: ShortcutKey,
+		read gamepad: ShortcutKey?,
+		read modifiers: { shift: boolean? }?,
+		read peek: nil?,
+	}
+	| {
+		read key: ShortcutKey?,
+		read gamepad: ShortcutKey,
+		read modifiers: { shift: boolean? }?,
+		read peek: nil?,
+	}
+export type ShortcutHintValue = Input<InputAction?> | Enum.KeyCode | ShortcutHintSpec
 export type HelpSpec = {
 	read title: Shared.ValueString?,
 	read titleTone: string?,
@@ -84,7 +106,7 @@ export type ButtonOptions = {
 	charges: Shared.ValueNumber?,
 	caption: Shared.ValueString?,
 	glyph: (() -> GuiObject)?,
-	shortcutHint: Input<InputAction?>?,
+	shortcutHint: ShortcutHintValue?,
 	selected: Shared.ValueBoolean?,
 	onActivate: ((InputObject?, number?) -> ())?,
 }
@@ -342,9 +364,29 @@ export type ChipImplementationProps =
 		read onToggle: ((boolean) -> ())?,
 		read onRemove: (() -> ())?,
 	}
-export type ShortcutKeys = { keys: Input<{ { string } }>, action: nil? }
-export type ShortcutAction = { action: InputAction | ComposeTypes.Source<InputAction?>, keys: nil? }
-export type ShortcutHintSource = ShortcutKeys | ShortcutAction
+export type ShortcutKeys = { keys: Input<{ { string } }>, action: nil?, key: nil?, gamepad: nil? }
+export type ShortcutAction = {
+	action: InputAction | ComposeTypes.Source<InputAction?>,
+	keys: nil?,
+	key: nil?,
+	gamepad: nil?,
+}
+export type ShortcutAdaptiveKey = {
+	key: Input<ShortcutKey>,
+	gamepad: Input<ShortcutKey?>?,
+	modifiers: { shift: boolean? }?,
+	action: nil?,
+	keys: nil?,
+}
+export type ShortcutAdaptiveGamepad = {
+	key: Input<ShortcutKey?>?,
+	gamepad: Input<ShortcutKey>,
+	modifiers: { shift: boolean? }?,
+	action: nil?,
+	keys: nil?,
+}
+export type ShortcutAdaptive = ShortcutAdaptiveKey | ShortcutAdaptiveGamepad
+export type ShortcutHintSource = ShortcutKeys | ShortcutAction | ShortcutAdaptive
 export type ShortcutHintOptions = {
 	ref: ((TextLabel | Frame) -> ())?,
 	separator: Shared.ValueString?,
@@ -356,6 +398,9 @@ export type ShortcutHintOptions = {
 export type ShortcutHintImplementationProps = Shared.TextLabelNativeProps & ShortcutHintOptions & {
 	read action: Input<InputAction?>?,
 	read keys: Input<{ { string } }>?,
+	read key: Input<ShortcutKey?>?,
+	read gamepad: Input<ShortcutKey?>?,
+	read modifiers: { shift: boolean? }?,
 }
 export type ButtonGuideEntry = {
 	read action: InputAction?,

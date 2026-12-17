@@ -431,15 +431,15 @@ local quickOptions = {
 	"AdaptiveStack width gap axis",
 	"Grid width minCellWidth gap",
 	"Spacer minLength",
-	"Sheet title isPresented onPresentedChange placement width detents actions closeButton content",
-	"Dialog title isPresented onPresentedChange content actions",
+	"Sheet title isPresented onPresentedChange placement width detents scrim actions closeButton content",
+	"Dialog title isPresented onPresentedChange scrim content actions",
 	"Popover isPresented onPresentedChange trigger source closeButton content",
 	"Callout anchor title content steps actions closeButton onRetire",
 	"NavigationStack path root destinations backLabel",
 	"Card title caption image artwork glyph badges onActivate primaryAction reveal",
 	"Stage content camera",
 	"RadialMenu label items isPresented holdAction launcher",
-	"Button label icon name appearance enabled selected shortcutHint onActivate",
+	"Button label icon name appearance enabled selected shortcut onActivate onPointerDown onPointerUp",
 	"Text text textRole wrap",
 	"Label icon iconRole title",
 	"Badge label status",
@@ -491,11 +491,11 @@ local SKILL_ABBREVIATIONS = {
 		"TextRole",
 	},
 	{
-		'("info" | "success" | "warning" | "error" | "accent" | "neutral" | "contrast")',
+		'("info" | "success" | "warning" | "error" | "danger" | "accent" | "neutral" | "contrast")',
 		"Role",
 	},
 	{
-		'("neutral" | "info" | "success" | "warning" | "error" | "accent" | "voice" | "contrast")',
+		'("neutral" | "info" | "success" | "warning" | "error" | "danger" | "accent" | "voice" | "contrast")',
 		"Status",
 	},
 	{
@@ -555,6 +555,14 @@ local SKILL_ABBREVIATIONS = {
 		"Bool",
 	},
 	{
+		'(boolean | "dark" | "light" | "none")',
+		"Scrim",
+	},
+	{
+		"(Enum.KeyCode | ShortcutBinding)",
+		"Shortcut",
+	},
+	{
 		"read [number]: ",
 		"",
 	},
@@ -578,7 +586,7 @@ end
 function Props.skill(root: string, source: string): string
 	local options = load(root, true)
 	local legend =
-		'Scalar/text/bool props accept static values or reactive fns/cells (`(cell)` takes `C.cell(...)`); `actions` on `Dialog`/`Sheet`/`Callout` must be a static array (bind reactive `label`/`enabled` per action). `Space`=num|`"xs"|"s"|"m"|"l"|"xl"` (not `"sm"`/`"md"`); `Size`=num|`"fill"`|`"hug"`; `Align`=`start|center|end|stretch`; `Dist`=`start|center|end|spaceBetween|spaceAround|spaceEvenly`; `Surface`=`surface|panel|pane`; `TextRole`=`caption|label|body|heading|title|control|strong|numeral`; `Zone`=`topLeft|top|topRight|left|center|right|bottomLeft|bottom|bottomRight|topbar|action`; `Placement`=`automatic|adaptive|bottom|side|center`; `Detent`=`medium|large|hug|{id,fraction|height}`; `Action`/`DialogAction`=`{id,label,role?:"default"|"cancel"|"destructive",enabled?,onActivate}` (no `appearance`/`primary`); `PickerOption`=`{value,label,icon?}`; `RadialItem`=`{id,label,icon?,onSelect}`.'
+		'Props accept static values or reactive fns/cells (`(cell)` takes `C.cell(...)`, including `actions` on `Dialog`/`Sheet`/`Callout`). `Space`=num|`"xs"|"s"|"m"|"l"|"xl"`; `Size`=num|`"fill"`|`"hug"`; `Align`=`start|center|end|stretch`; `Dist`=`start|center|end|spaceBetween|spaceAround|spaceEvenly`; `Surface`=`surface|panel|pane`; `TextRole`=`caption|label|body|heading|title|control|strong|numeral`; `Zone`=`topLeft|top|topRight|left|center|right|bottomLeft|bottom|bottomRight|topbar|action`; `Placement`=`automatic|adaptive|bottom|side|center`; `Detent`=`medium|large|hug|{id,fraction|height}`; `Scrim`=`bool|"dark"|"light"|"none"`; `Shortcut`=`KeyCode|{key?,gamepad?,showHint?}`; `Action`/`DialogAction`=`{id,label,role?:"default"|"cancel"|"destructive",enabled?,onActivate}`; `PickerOption`=`{value,label,icon?}`; `RadialItem`=`{id,label,icon?,onSelect}`.'
 	local rows = { legend, "", "| Control | Selected Facet props |", "| --- | --- |" }
 	for _, selection in quickOptions do
 		local fields = string.split(selection, " ")

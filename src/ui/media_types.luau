@@ -3,7 +3,7 @@ local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 
 export type ControlSize = "xsmall" | "compact" | "regular" | "large"
-export type Status = "neutral" | "info" | "success" | "warning" | "error" | "accent" | "voice" | "contrast"
+export type Status = "neutral" | "info" | "success" | "warning" | "error" | "danger" | "accent" | "voice" | "contrast"
 export type TextRole = Types.TextRole
 export type Corners = number | "pill" | "square" | "rounded"
 export type TextFitBound = number | TextRole
@@ -44,7 +44,7 @@ export type LabelOptions = {
 	minWidth: Types.ValueNumber?,
 	maxWidth: Types.ValueNumber?,
 }
-export type LabelIconRole = "info" | "success" | "warning" | "error" | "accent" | "neutral" | "contrast"
+export type LabelIconRole = "info" | "success" | "warning" | "error" | "danger" | "accent" | "neutral" | "contrast"
 export type ScaleMode = "fit" | "fill" | "crop" | "stretch" | "tile" | "slice"
 export type PaintRect = { x0: number, y0: number, x1: number, y1: number, width: number, height: number }
 export type ImageOptions = {

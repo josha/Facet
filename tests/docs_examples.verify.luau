@@ -63,6 +63,8 @@ return function(harness: Verify.Harness)
 			executed += 1
 			local environment: { [string]: unknown } = {
 				script = scriptNode,
+				Color3 = engine.types.Color3,
+				Enum = engine.types.Enum,
 				game = { ReplicatedStorage = { Packages = { Facet = Facet } } },
 				require = function(module: unknown)
 					assert(module == Facet)

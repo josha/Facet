@@ -1,3 +1,11 @@
+# 0.22.18
+
+- Add theme-aware default modal scrims (with `scrim` opt-out) and dynamic nested ZIndex stacking on `UI.Sheet` and `UI.Dialog`, and default centered `UI.Sheet` to content-hugging height (`detents = { "hug" }`).
+- Support input-adaptive `shortcut` and `shortcutHint` keycaps/gamepad glyphs on `UI.Button` and `UI.ShortcutHint` without requiring `InputAction`, plus automatic `Esc`/`B` modal dismissal hints (hidden on touch, keyboard-only hints hidden on ten-foot TVs).
+- Publish top and bottom `UI.Composition` HUD band reservations so `app.presentToast` avoids overlapping portrait phone HUD bars, and activate ten-foot scaling on TV-sized (`>=1280x720`) gamepad sessions with typography legibility floors (`>=14px` near, `>=24px` ten-foot).
+- Add `Facet.themes.quick`, `Facet.present`, callable `Facet.host`, reactive `actions` on `Dialog`/`Sheet`/`Callout`, string/table `app.presentToast` shorthand, writable-cell `UI.Dialog`, getter `UI.Popover.source`, reactive cell children in stacks/overlays, safe empty `UI.Label` titles, and automatic `reveal = false` for interactive compact `UI.Region` forms.
+- Repin Compose to `v0.8.10` and Verify to `v0.18.1`, trim `skills/use-facet/SKILL.md`, add `--single-pass` mode to `facetbench`, and update `eval/latest` with the winning single-pass multi-device evaluation.
+
 # 0.22.17
 
 - Preview linked Designs with sample content for each named slot on each device.

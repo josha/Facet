@@ -30,6 +30,7 @@ return function(
 		local where = "UI.Callout"
 		parts.checkMedia(where, spec.media)
 		local actionCount = parts.checkActions(ctx, where, spec.actions, 2)
+		local dynamicActions = parts.readable(ctx, spec.actions)
 		if spec.closeButton ~= nil and type(spec.closeButton) ~= "boolean" then
 			error(`Facet {where}: closeButton must be true or false`, 0)
 		end
@@ -54,7 +55,14 @@ return function(
 				error(`Facet {where}: steps must be \{ index, count } with whole numbers 1 <= index <= count`, 0)
 			end
 		end
-		if spec.content == nil and spec.title == nil and spec.media == nil and steps == nil and actionCount == 0 then
+		if
+			spec.content == nil
+			and spec.title == nil
+			and spec.media == nil
+			and steps == nil
+			and not dynamicActions
+			and actionCount == 0
+		then
 			error(`Facet {where}: nothing to show. Supply content, or a title, media, steps or actions`, 0)
 		end
 		local input = surfaces.service("UserInputService")
@@ -315,50 +323,127 @@ return function(
 						)
 					)
 				end
-				local actions: { Overlay.Action } = spec.actions or {}
 				local actionButtons: { [string]: GuiObject } = {}
-				if #actions > 0 then
+				if dynamicActions and spec.actions ~= nil then
+					local liveActions = Compose.formula(function(use: ComposeTypes.Use): { Overlay.Action }
+						return parts.readActions(ctx, where, spec.actions, 2, use)
+					end)
 					local buttons: Types.FrameProps = {
 						Name = "Actions",
 						BackgroundTransparency = 1,
+						Visible = function(use: ComposeTypes.Use): boolean
+							return #use(liveActions) > 0
+						end,
 						Size = D2.new(1, 0, 0, 0),
 						AutomaticSize = E.AutomaticSize.Y,
-					}
-					buttons[#buttons + 1] = Host.UIListLayout {
-						FillDirection = E.FillDirection.Horizontal,
-						HorizontalFlex = E.UIFlexAlignment.Fill,
-						SortOrder = E.SortOrder.LayoutOrder,
-						Padding = ctx.types.UDim.new(0, 8),
-					}
-					for index, action in actions do
-						local button = UI.Button {
-							Name = action.id,
-							label = action.label,
-							role = action.role,
-							appearance = if action.role == "default" then "emphasis" else nil,
-							enabled = action.enabled,
-							busy = action.busy,
-							LayoutOrder = index,
-							onActivate = function()
-								parts.call(action.onActivate, function()
-									retire("action")
-								end)
+						Host.UIListLayout {
+							FillDirection = E.FillDirection.Horizontal,
+							HorizontalFlex = E.UIFlexAlignment.Fill,
+							SortOrder = E.SortOrder.LayoutOrder,
+							Padding = ctx.types.UDim.new(0, 8),
+						},
+						Compose.keyed({
+							from = liveActions,
+							key = function(action: Overlay.Action): string
+								return action.id
 							end,
-						}
-						buttons[#buttons + 1] = button
-						actionButtons[action.id] = button
-					end
+							render = function(
+								item: ComposeTypes.ReadOnlyValue<Overlay.Action>,
+								indexCell: ComposeTypes.ReadOnlyValue<number>,
+								id: string
+							): TextButton
+								local button = UI.Button {
+									Name = id,
+									label = function(use: ComposeTypes.Use): string
+										return read<<string>>(use(item).label, use)
+									end,
+									role = function(use: ComposeTypes.Use): Overlay.ActionRole
+										return use(item).role or "default"
+									end,
+									appearance = function(use: ComposeTypes.Use): string?
+										return if use(item).role == "default" then "emphasis" else nil
+									end,
+									enabled = function(use: ComposeTypes.Use): boolean
+										local flag = use(item).enabled
+										return if flag == nil then true else read<<boolean>>(flag, use)
+									end,
+									busy = function(use: ComposeTypes.Use): boolean
+										local flag = use(item).busy
+										return if flag == nil then false else read<<boolean>>(flag, use)
+									end,
+									LayoutOrder = indexCell,
+									onActivate = function()
+										parts.call(item:peek().onActivate, function()
+											retire("action")
+										end)
+									end,
+								}
+								actionButtons[id] = button
+								Compose.cleanup(function()
+									actionButtons[id] = nil
+								end)
+								return button
+							end,
+						}),
+					}
 					table.insert(rows, Host.Frame(buttons))
-				else
 					table.insert(
 						rows,
 						UI.Button "Dismiss" {
+							Visible = function(use: ComposeTypes.Use): boolean
+								return #use(liveActions) == 0
+							end,
 							label = spec.dismissLabel or "Got it",
 							onActivate = function()
 								retire("dismissed")
 							end,
 						}
 					)
+				else
+					local actions: { Overlay.Action } = parts.readActions(ctx, where, spec.actions, 2)
+					if #actions > 0 then
+						local buttons: Types.FrameProps = {
+							Name = "Actions",
+							BackgroundTransparency = 1,
+							Size = D2.new(1, 0, 0, 0),
+							AutomaticSize = E.AutomaticSize.Y,
+						}
+						buttons[#buttons + 1] = Host.UIListLayout {
+							FillDirection = E.FillDirection.Horizontal,
+							HorizontalFlex = E.UIFlexAlignment.Fill,
+							SortOrder = E.SortOrder.LayoutOrder,
+							Padding = ctx.types.UDim.new(0, 8),
+						}
+						for index, action in actions do
+							local button = UI.Button {
+								Name = action.id,
+								label = action.label,
+								role = action.role,
+								appearance = if action.role == "default" then "emphasis" else nil,
+								enabled = action.enabled,
+								busy = action.busy,
+								LayoutOrder = index,
+								onActivate = function()
+									parts.call(action.onActivate, function()
+										retire("action")
+									end)
+								end,
+							}
+							buttons[#buttons + 1] = button
+							actionButtons[action.id] = button
+						end
+						table.insert(rows, Host.Frame(buttons))
+					else
+						table.insert(
+							rows,
+							UI.Button "Dismiss" {
+								label = spec.dismissLabel or "Got it",
+								onActivate = function()
+									retire("dismissed")
+								end,
+							}
+						)
+					end
 				end
 				table.insert(rows, ctx.padding(12, 12))
 				local content = ctx.column(rows, {
@@ -615,7 +700,7 @@ return function(
 						local below = use(panelAt).Y > anchor.AbsolutePosition.Y
 						local direction: "Down" | "Up" = if below then "Down" else "Up"
 						local candidates: { parts.Candidate } = {}
-						for _, action in actions do
+						for _, action in parts.readActions(ctx, where, spec.actions, 2, use) do
 							local candidate: parts.Candidate =
 								{ id = action.id, role = action.role, usable = parts.usable(ctx, action, use) }
 							table.insert(candidates, candidate)

@@ -220,7 +220,7 @@ end
 return {
 	name = "facetbench",
 	summary = "Prepare, run, judge, or compare the thirty-minute FacetBench evaluation with Verify.",
-	usage = "usage: lute run tools/facet facetbench prepare|run|judge|preflight|compare|snapshot|seal|check-submission|admit [--suite PATH --agent ID --arms A,B --judge-adapter ADAPTER --judge-model ID --judge-effort LEVEL --parallelism N --neutral-dir PATH --wall-seconds N --model-catalog PATH --place PATH --evidence PATH --report PATH --run ID]",
+	usage = "usage: lute run tools/facet facetbench prepare|run|judge|preflight|compare|snapshot|seal|check-submission|admit [--suite PATH --agent ID --arms A,B --single-pass --judge-adapter ADAPTER --judge-model ID --judge-effort LEVEL --parallelism N --neutral-dir PATH --wall-seconds N --model-catalog PATH --place PATH --evidence PATH --report PATH --run ID]",
 	values = {
 		"place",
 		"evidence",
@@ -258,6 +258,7 @@ return {
 				evidence = Cli.flag(invocation, "evidence"),
 				wallSeconds = wallSeconds,
 				keepStudios = Cli.switch(invocation, "keep-studios"),
+				singlePass = if Cli.switch(invocation, "single-pass") then true else nil,
 			})
 		end
 		if #invocation.positional == 1 and action == "judge" then

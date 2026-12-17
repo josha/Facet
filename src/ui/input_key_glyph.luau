@@ -28,6 +28,18 @@ local KEY_NAMES: { [string]: string } = {
 	Right = "→",
 	Up = "↑",
 	Down = "↓",
+	ButtonA = "A",
+	ButtonB = "B",
+	ButtonX = "X",
+	ButtonY = "Y",
+	ButtonL1 = "L1",
+	ButtonR1 = "R1",
+	ButtonL2 = "L2",
+	ButtonR2 = "R2",
+	ButtonL3 = "L3",
+	ButtonR3 = "R3",
+	ButtonSelect = "View",
+	ButtonStart = "Menu",
 }
 
 return function(ctx: Shared.Context, noKey: Enum.KeyCode): Glyph

@@ -958,6 +958,13 @@
       "requires": ["local-luau"]
     },
     {
+      "id": "native_zero_shot_defaults",
+      "locator": "tests/native_zero_shot_defaults.verify.luau",
+      "requires": [
+        "local-luau"
+      ]
+    },
+    {
       "id": "tools/commands",
       "locator": "tests/tools/commands.verify.luau",
       "requires": [

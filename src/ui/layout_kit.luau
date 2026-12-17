@@ -459,21 +459,63 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 
 	local SPAN = 65536
 	local STEP = 64
+	local readInstance = ctx.read<<Instance?>>
+	local function isNode(value: unknown): boolean
+		if typeof(value) == "Instance" then
+			return true
+		end
+		return type(value) == "table" and type((value :: { IsA: unknown? }).IsA) == "function"
+	end
+	local function wrapReactiveChild(source: Shared.Input<Instance?>): ComposeTypes.Directive
+		return function(mountPoint: ComposeTypes.MountPoint)
+			local hostOwner = assert(Compose.currentOwner())
+			local branchOwner: ComposeTypes.Owner? = nil
+			local current: Instance? = nil
+			local function clear()
+				if current ~= nil then
+					mountPoint.remove(current)
+					current = nil
+				end
+				if branchOwner ~= nil then
+					Compose.owner.dispose(branchOwner)
+					branchOwner = nil
+				end
+			end
+			Compose.watch(function(use: ComposeTypes.Use)
+				clear()
+				local nextOwner = Compose.owner.createChild(hostOwner)
+				branchOwner = nextOwner
+				local nextValue = Compose.withOwner(nextOwner, function()
+					return readInstance(source, use)
+				end)
+				if nextValue ~= nil and isNode(nextValue) then
+					current = nextValue
+					mountPoint.insert(nextValue)
+				end
+			end)
+			Compose.cleanup(clear)
+		end
+	end
 	function kit.ordered(children: Shared.ChildList, place: ((GuiObject, number) -> ())?): { ComposeTypes.Child }
 		local spaced = false
 		for _, child in children do
-			spaced = spaced or type(child) == "function"
+			spaced = spaced or type(child) == "function" or Compose.isValue(child)
 		end
 		local result: { ComposeTypes.Child } = {}
 		for index, child in children do
 			local base = if spaced then index * SPAN else index
-			if type(child) == "function" then
-				local directive = child :: ComposeTypes.Directive
+			local reactive = Compose.isValue(child)
+			if type(child) == "function" or reactive then
+				local directive: ComposeTypes.Directive = if reactive
+					then wrapReactiveChild(child :: Shared.Input<Instance?>)
+					else child :: ComposeTypes.Directive
 				result[index] = function(mountPoint: ComposeTypes.MountPoint)
 					local slot: { Instance } = {}
 					local stamped: { [Instance]: number } = {}
 					local own: { [Instance]: number } = {}
 					local watches: { [Instance]: RBXScriptConnection } = {}
+					local valueOwners: { [unknown]: ComposeTypes.Owner } = {}
+					local parentOwner = assert(Compose.currentOwner())
 					local function stamp(node: Instance, order: number)
 						stamped[node] = order
 						if node:IsA("GuiObject") and node.LayoutOrder ~= order then
@@ -529,7 +571,36 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 						end
 						watches[node], stamped[node], own[node] = nil, nil, nil
 					end
+					local function insertInstance(gui: Instance, at: number?)
+						local position = at or #slot + 1
+						table.insert(slot, position, gui)
+						local guiObject: GuiObject? = if gui:IsA("GuiObject") then gui else nil
+						if guiObject ~= nil then
+							local authored = guiObject.LayoutOrder
+							if authored ~= 0 then
+								own[guiObject] = authored
+							end
+							if place then
+								place(guiObject, index)
+							end
+						end
+						settle(position)
+						if guiObject ~= nil then
+							watches[guiObject] = guiObject:GetPropertyChangedSignal("LayoutOrder"):Connect(function()
+								local order = guiObject.LayoutOrder
+								if order ~= stamped[guiObject] then
+									own[guiObject] = order
+									restamp()
+								end
+							end)
+						end
+						mountPoint.insert(gui, at)
+					end
 					Compose.cleanup(function()
+						for key, subOwner in valueOwners do
+							valueOwners[key] = nil
+							Compose.owner.dispose(subOwner)
+						end
 						for node in watches do
 							forget(node)
 						end
@@ -540,50 +611,76 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 						ordersChildren = true,
 						count = mountPoint.count,
 						insert = function(node: unknown, at: number?)
-							local gui = node :: Instance
-							local position = at or #slot + 1
-							table.insert(slot, position, gui)
-							local guiObject: GuiObject? = if gui:IsA("GuiObject") then gui else nil
-							if guiObject ~= nil then
-								local authored = guiObject.LayoutOrder
-								if authored ~= 0 then
-									own[guiObject] = authored
-								end
-								if place then
-									place(guiObject, index)
-								end
-							end
-							settle(position)
-							if guiObject ~= nil then
-								watches[guiObject] = guiObject
-									:GetPropertyChangedSignal("LayoutOrder")
-									:Connect(function()
-										local order = guiObject.LayoutOrder
-										if order ~= stamped[guiObject] then
-											own[guiObject] = order
-											restamp()
+							if Compose.isValue(node) then
+								local subOwner = Compose.owner.createChild(parentOwner)
+								valueOwners[node] = subOwner
+								local source = node :: Shared.Input<Instance?>
+								Compose.withOwner(subOwner, function()
+									local branchOwner: ComposeTypes.Owner? = nil
+									local current: Instance? = nil
+									local function clear()
+										if current ~= nil then
+											forget(current)
+											mountPoint.remove(current)
+											current = nil
+										end
+										if branchOwner ~= nil then
+											Compose.owner.dispose(branchOwner)
+											branchOwner = nil
+										end
+									end
+									Compose.watch(function(use: ComposeTypes.Use)
+										clear()
+										local nextOwner = Compose.owner.createChild(subOwner)
+										branchOwner = nextOwner
+										local nextValue = Compose.withOwner(nextOwner, function()
+											return readInstance(source, use)
+										end)
+										if nextValue ~= nil and isNode(nextValue) then
+											current = nextValue
+											insertInstance(nextValue, at)
 										end
 									end)
+									Compose.cleanup(clear)
+								end)
+								return
 							end
-							mountPoint.insert(gui, at)
+							if not isNode(node) then
+								return
+							end
+							insertInstance(node :: Instance, at)
 						end,
 						moveTo = function(node: unknown, at: number)
-							table.remove(slot, assert(table.find(slot, node :: Instance)))
-							table.insert(slot, at, node :: Instance)
-							stamped[node :: Instance] = nil
+							if valueOwners[node] ~= nil or not isNode(node) then
+								return
+							end
+							local gui = node :: Instance
+							table.remove(slot, assert(table.find(slot, gui)))
+							table.insert(slot, at, gui)
+							stamped[gui] = nil
 							settle(at)
 							if mountPoint.ordersChildren then
-								mountPoint.moveTo(node :: Instance, at)
+								mountPoint.moveTo(gui, at)
 							end
 						end,
 						remove = function(node: unknown)
-							forget(node :: Instance)
-							mountPoint.remove(node :: Instance)
+							local subOwner = valueOwners[node]
+							if subOwner ~= nil then
+								valueOwners[node] = nil
+								Compose.owner.dispose(subOwner)
+								return
+							end
+							if not isNode(node) then
+								return
+							end
+							local gui = node :: Instance
+							forget(gui)
+							mountPoint.remove(gui)
 						end,
 					})
 				end
 			else
-				if type(child) == "table" and (child :: { IsA: unknown? }).IsA == nil then
+				if not isNode(child) then
 					error(
 						"Facet: a child is a plain list, not a node. Spread a list of nodes as the last entry "
 							.. "with table.unpack(rows), or build repeated rows with Compose.keyed. "
@@ -591,14 +688,15 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 						0
 					)
 				end
-				if (child :: Instance):IsA("GuiObject") then
-					local gui = child :: GuiObject
-					gui.LayoutOrder = base
+				local childValue: unknown = child
+				local inst = childValue :: Instance
+				if inst:IsA("GuiObject") then
+					inst.LayoutOrder = base
 					if place then
-						place(gui, index)
+						place(inst, index)
 					end
 				end
-				result[index] = child
+				result[index] = inst
 			end
 		end
 		return result

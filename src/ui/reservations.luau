@@ -42,6 +42,9 @@ function reservations.set(layer: Instance, token: unknown, edge: Edge, y: number
 end
 
 function reservations.reserved(layer: GuiBase2d, edge: Edge, skip: { [unknown]: boolean }?): number
+	if not layer:IsA("GuiBase2d") then
+		return 0
+	end
 	local parent = layer.Parent
 	local candidates: { Instance } = if parent then parent:GetChildren() else { layer }
 	local top, bottom = layer.AbsolutePosition.Y, layer.AbsolutePosition.Y + layer.AbsoluteSize.Y

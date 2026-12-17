@@ -69,6 +69,18 @@ export type ToastOptions = {
 	fade: boolean?,
 	onDismiss: ((Overlay.ToastDismissReason) -> ())?,
 }
+export type ToastSpec = ToastOptions & {
+	message: Types.ValueString?,
+	title: Types.ValueString?,
+	text: Types.ValueString?,
+	icon: string?,
+	status: string?,
+	severity: string?,
+	edge: ("top" | "bottom")?,
+	action: Overlay.ToastAction?,
+	closeButton: boolean?,
+}
+export type ToastInput = ((ControlTypes.Controls) -> Instance) | string | ToastSpec
 export type Toast = { id: number, dismiss: () -> boolean }
 export type MountOptions = { parent: Instance?, name: string?, screen: { [string]: unknown }? }
 export type App = {
@@ -85,7 +97,7 @@ export type App = {
 		component: (ControlTypes.Controls) -> Instance,
 		options: AnchoredOptions
 	) -> (() -> (), ScreenGui),
-	presentToast: (component: (ControlTypes.Controls) -> Instance, options: ToastOptions?) -> Toast,
+	presentToast: (component: ToastInput, options: ToastOptions?) -> Toast,
 	dispose: () -> (),
 }
 type RobloxModule = { read createRuntime: typeof(require("../vendor/compose/src/roblox").createRuntime) }
@@ -355,11 +367,84 @@ return function(
 	end
 	local toasts = 0
 	local toastLayer: ScreenGui? = nil
-	local function presentToast(component: (ControlTypes.Controls) -> Instance, options: ToastOptions?): Toast
-		assert(type(component) == "function", "Facet app.presentToast: expected a component function")
+	local TOAST_STATUS_ICONS: { [string]: string } = freeze({
+		info = "status.info",
+		success = "status.success",
+		warning = "status.warning",
+		error = "status.error",
+		danger = "status.error",
+	})
+	local function presentToast(component: ToastInput, options: ToastOptions?): Toast
+		assert(
+			type(component) == "function" or type(component) == "string" or type(component) == "table",
+			"Facet app.presentToast: expected a component function, message string, or toast options table"
+		)
 		local spec: { [string]: unknown } = {}
 		for key, value in (options or {}) :: { [string]: unknown } do
 			spec[key] = value
+		end
+		local userDismiss: ((Overlay.ToastDismissReason) -> ())? = if options then options.onDismiss else nil
+		if type(component) == "string" then
+			spec.message = component
+		elseif type(component) == "table" then
+			if component.message ~= nil then
+				spec.message = component.message
+			elseif component.text ~= nil then
+				spec.message = component.text
+			elseif component.title ~= nil then
+				spec.message = component.title
+			end
+			if component.icon ~= nil then
+				spec.icon = component.icon
+			end
+			if component.action ~= nil then
+				spec.action = component.action
+			end
+			if component.closeButton ~= nil then
+				spec.closeButton = component.closeButton
+			end
+			if component.isPresented ~= nil then
+				spec.isPresented = component.isPresented
+			end
+			if component.onPresentedChange ~= nil then
+				spec.onPresentedChange = component.onPresentedChange
+			end
+			if component.key ~= nil then
+				spec.key = component.key
+			end
+			if component.priority ~= nil then
+				spec.priority = component.priority
+			end
+			if component.duration ~= nil then
+				spec.duration = component.duration
+			end
+			if component.readFloor ~= nil then
+				spec.readFloor = component.readFloor
+			end
+			if component.reading ~= nil then
+				spec.reading = component.reading
+			end
+			if component.position ~= nil then
+				spec.position = component.position
+			elseif component.edge == "top" or component.edge == "bottom" then
+				spec.position = component.edge
+			end
+			if component.width ~= nil then
+				spec.width = component.width
+			end
+			if component.fade ~= nil then
+				spec.fade = component.fade
+			end
+			if spec.icon == nil then
+				local tone = component.status or component.severity
+				if tone ~= nil and TOAST_STATUS_ICONS[tone] then
+					spec.icon = TOAST_STATUS_ICONS[tone]
+				end
+			end
+			if component.onDismiss ~= nil then
+				userDismiss = component.onDismiss
+			end
+			assert(spec.message ~= nil, "Facet app.presentToast: toast table needs message (or text/title)")
 		end
 		local stop: () -> () = function() end
 		local live = true
@@ -370,18 +455,21 @@ return function(
 			end
 		end
 		spec.onDismiss = function(reason: Overlay.ToastDismissReason)
-			if options and options.onDismiss then
-				options.onDismiss(reason)
+			if userDismiss then
+				userDismiss(reason)
 			end
 			finish()
 		end
-		spec.content = function(): Instance
-			local body = component(UI)
-			assert(
-				not (typeof(body) == "Instance" and body:GetAttribute("FacetOverlayPlaceholder") == true),
-				"Facet app.presentToast: return toast content (such as UI.Text), not UI.Toast; app.presentToast already wraps the returned node in UI.Toast"
-			)
-			return body
+		if type(component) == "function" then
+			local build = component
+			spec.content = function(): Instance
+				local body = build(UI)
+				assert(
+					not (typeof(body) == "Instance" and body:GetAttribute("FacetOverlayPlaceholder") == true),
+					"Facet app.presentToast: return toast content (such as UI.Text), not UI.Toast; app.presentToast already wraps the returned node in UI.Toast"
+				)
+				return body
+			end
 		end
 		toasts += 1
 		local id = toasts

@@ -60,10 +60,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		end
 		local node: GuiObject? = nil
 		local rect: Overlay.Rect? = nil
-		if spec.source ~= nil then
-			local rawSource: unknown = spec.source
+		local dynamicSource: Types.Input<Overlay.PopoverSource?>? = nil
+		local function parseSource(rawSource: unknown, allowNil: boolean): (GuiObject?, Overlay.Rect?)
+			if rawSource == nil and allowNil then
+				return nil, nil
+			end
 			if parts.instance(rawSource) then
-				node = rawSource :: GuiObject
+				return rawSource :: GuiObject, nil
 			elseif type(rawSource) ~= "table" then
 				error(`Facet {where}: source is a GuiObject, \{ node = GuiObject } or \{ rect = \{ x, y, w, h } }`, 0)
 			else
@@ -83,13 +86,20 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 							error(`Facet {where}: source.rect.{key} must be a finite number`, 0)
 						end
 					end
-					rect = { x = box.x :: number, y = box.y :: number, w = box.w :: number, h = box.h :: number }
+					return nil, { x = box.x :: number, y = box.y :: number, w = box.w :: number, h = box.h :: number }
 				else
 					if not parts.instance(source.node) then
 						error(`Facet {where}: source.node must be a GuiObject`, 0)
 					end
-					node = source.node :: GuiObject
+					return source.node :: GuiObject, nil
 				end
+			end
+		end
+		if spec.source ~= nil then
+			if parts.readable(ctx, spec.source) then
+				dynamicSource = spec.source
+			else
+				node, rect = parseSource(spec.source, false)
 			end
 		end
 		placement.assertEdge(spec.edge, where)
@@ -257,7 +267,16 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local condition = function(use: ComposeTypes.Use): boolean
 			local want = read(spec.isPresented, use) == true
 			local ready = use(mounted)
-			if want and not ready and not warned and node ~= nil then
+			if dynamicSource ~= nil and want then
+				local liveNode, liveRect = parseSource(read(dynamicSource, use), true)
+				if liveNode ~= nil then
+					ready = liveNode.Parent ~= nil and liveNode:FindFirstAncestorWhichIsA("LayerCollector") ~= nil
+				elseif liveRect ~= nil then
+					ready = true
+				else
+					ready = false
+				end
+			elseif want and not ready and not warned and node ~= nil then
 				warned = true
 				warn(`Facet {where}: the source node '{node.Name}' is not mounted yet; the popover waits for it`)
 			end
@@ -269,8 +288,12 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			local layer = assert(surfaces.parent(root))
 			local extent = ctx.observe.AbsoluteSize(layer)
 			local origin = ctx.observe.AbsolutePosition(layer)
+			local liveNode, liveRect = node, rect
+			if dynamicSource ~= nil then
+				liveNode, liveRect = parseSource(read(dynamicSource), true)
+			end
 			local sourceAt: ComposeTypes.ReadOnlyValue<Vector2>, sourceSize: ComposeTypes.ReadOnlyValue<Vector2>
-			local anchorNode = node or spec.trigger
+			local anchorNode = liveNode or spec.trigger
 			if anchorNode then
 				sourceAt, sourceSize = ctx.observe.AbsolutePosition(anchorNode), ctx.observe.AbsoluteSize(anchorNode)
 			else
@@ -287,7 +310,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			end
 			local content: Instance
 			local contentScope = Compose.createRootOwner(function()
-				local raw: ComposeTypes.Child = spec.content()
+				local raw: ComposeTypes.Child = parts.child(ctx, spec.content())
 				content = if typeof(raw) == "Instance"
 					then raw
 					else Host.Frame "PopoverContentHost" {
@@ -461,11 +484,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			surfaces.skin(panel, "panel")
 			local sizes, rested = surfaces.atRest(presence.travel, settled, { panel })
 			local measured = sizes[1]
-			local tailed = rect == nil and spec.tail ~= false
+			local tailed = liveRect == nil and spec.tail ~= false
 			local solved = Compose.formula(function(use: ComposeTypes.Use): placement.Placement
 				local offset = use(origin)
-				local source: Overlay.Rect = if rect
-					then rect
+				local source: Overlay.Rect = if liveRect
+					then liveRect
 					else {
 						x = use(assert(sourceAt)).X - offset.X,
 						y = use(assert(sourceAt)).Y - offset.Y,

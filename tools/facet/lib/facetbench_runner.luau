@@ -20,6 +20,7 @@ export type RunOptions = {
 	evidence: string?,
 	wallSeconds: number?,
 	keepStudios: boolean?,
+	singlePass: boolean?,
 }
 
 export type JudgeRunOptions = {
@@ -297,10 +298,22 @@ local function buildAuthorCommand(
 	return argv, promptPath
 end
 
+local SINGLE_PASS_NOTE = table.concat({
+	"# Single-pass authoring mode",
+	"",
+	"Play, screenshot capture, and virtual input tools are disabled during authoring for this run.",
+	'Build the complete game, server/client logic, and responsive multi-device UI cleanly in Edit (`execute_luau` with `datamodel_type = "Edit"`), verify every script compiles with `loadstring` (and run any pure Edit data/theme checks), and finish in one clean pass.',
+	"An independent evaluation harness will run Play, capture phone portrait, phone landscape, tablet, desktop, and console viewports, and score the result afterward.",
+}, "\n")
+
 local function runPair(options: RunOptions): number
 	local loader = Eval.lute.loader()
 	local suitePath = Files.absolute(options.suitePath)
-	local suite = Eval.decodeSuite(Json.decode(Files.read(suitePath)), suitePath, loader)
+	local rawSuite = Json.decode(Files.read(suitePath))
+	local suite = Eval.decodeSuite(rawSuite, suitePath, loader)
+	local singlePass = if options.singlePass ~= nil
+		then options.singlePass
+		else Json.field(rawSuite, "singlePass") == true
 	local evidence = Files.absolute(options.evidence or suite.evidence or "artifacts/facetbench/run")
 	Files.makeDirectory(evidence)
 
@@ -396,6 +409,7 @@ local function runPair(options: RunOptions): number
 					directory = Files.join(runDir, "scoped-mcp"),
 					seconds = wallSeconds + 30,
 					callSeconds = 60,
+					singlePass = singlePass,
 				})
 			)
 			local mcpPath = Files.join(runDir, "mcp.json")
@@ -412,8 +426,12 @@ local function runPair(options: RunOptions): number
 			)
 
 			local promptPath = Files.join(runDir, "prompt.md")
+			local authorInstructions = table.clone(spec.arm.setup.instructions)
+			if singlePass then
+				table.insert(authorInstructions, SINGLE_PASS_NOTE)
+			end
 			local argv, inputPath = buildAuthorCommand(
-				spec.arm.setup.instructions,
+				authorInstructions,
 				spec.arm.setup.allowedTools,
 				spec.arm.setup.disallowedTools,
 				spec.agent,
@@ -432,6 +450,7 @@ local function runPair(options: RunOptions): number
 					wallSeconds = wallSeconds,
 					adapter = spec.agent.adapter,
 					model = spec.agent.model,
+					singlePass = singlePass,
 				})
 			)
 			table.insert(prepared, {
@@ -454,7 +473,13 @@ local function runPair(options: RunOptions): number
 		error(provisionErr, 0)
 	end
 
-	print(("facetbench run: starting %d arm(s) concurrently (%s)..."):format(#prepared, options.agentId))
+	print(
+		("facetbench run: starting %d arm(s) concurrently (%s, mode=%s)..."):format(
+			#prepared,
+			options.agentId,
+			if singlePass then "single-pass" else "interactive"
+		)
+	)
 	type Outcome = {
 		prepared: Prepared,
 		startedAt: number,
@@ -689,6 +714,11 @@ local function runJudge(options: JudgeRunOptions): number
 	local adapter: Judge.Adapter = options.adapter or Judge.inferAdapter(model)
 	local effort = options.effort or "medium"
 	local neutralDir = options.neutralDir or Files.temporaryDirectory("facetbench-judge-")
+	if string.sub(neutralDir, 1, 5) == "/var/" and Files.isDirectory("/private/var") then
+		neutralDir = "/private" .. neutralDir
+	elseif string.sub(neutralDir, 1, 5) == "/tmp/" and Files.isDirectory("/private/tmp") then
+		neutralDir = "/private" .. neutralDir
+	end
 	if Files.exists(neutralDir) then
 		Files.remove(neutralDir)
 	end

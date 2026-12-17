@@ -8,7 +8,7 @@ local freeze = require("./freeze")
 local NavigationProps = require("./navigation_props")
 
 export type Detent = { id: string, fraction: number?, height: number?, hug: boolean, index: number }
-export type Prepared = { detents: { Detent }, byId: { [string]: Detent }, cancel: Overlay.Action? }
+export type Prepared = { detents: { Detent }, byId: { [string]: Detent }, cancelAction: () -> Overlay.Action? }
 export type Detents = {
 	prepare: (NavigationProps.SheetSpec) -> Prepared,
 	word: (string) -> string,
@@ -69,18 +69,18 @@ return function(ctx: Types.Context): Detents
 				or spec.dragIndicator == "hidden",
 			"Sheet.dragIndicator must be automatic, visible or hidden"
 		)
+		parts.checkScrim("UI.Sheet", spec.scrim)
 		parts.checkHero("UI.Sheet", spec.hero)
 		parts.checkActions(ctx, "UI.Sheet", spec.actions, math.huge)
-		local cancel: Overlay.Action? = nil
-		local listed: { Overlay.Action } = spec.actions or {}
-		for _, action in listed do
-			if action.role == "cancel" then
-				cancel = action
-			end
+		local function cancelAction(): Overlay.Action?
+			return parts.findCancel(parts.readActions(ctx, "UI.Sheet", spec.actions, math.huge))
 		end
 		local detents: { Detent } = {}
 		local byId: { [string]: Detent } = {}
-		local entries: { Nav.SheetDetent } = spec.detents or { "medium", "large" }
+		local defaultDetents: { Nav.SheetDetent } = if placement == "center" and spec.detent == nil
+			then { "hug" }
+			else { "medium", "large" }
+		local entries: { Nav.SheetDetent } = spec.detents or defaultDetents
 		assert(#entries > 0, "Invalid Sheet detent")
 		for index, entry in entries do
 			local d: Detent = { id = "", fraction = nil, height = nil, hug = false, index = index }
@@ -116,7 +116,7 @@ return function(ctx: Types.Context): Detents
 			byId[d.id] = d
 			table.insert(detents, d)
 		end
-		return { detents = detents, byId = byId, cancel = cancel }
+		return { detents = detents, byId = byId, cancelAction = cancelAction }
 	end
 
 	local function word(id: string): string
@@ -133,7 +133,6 @@ return function(ctx: Types.Context): Detents
 		end
 		local initial = if type(authored) == "string" and prepared.byId[authored]
 			then authored
-			elseif spec.detents == nil and spec.placement == "center" and prepared.byId.large then "large"
 			else prepared.detents[1].id
 		return ctx.Compose.cell(initial)
 	end

@@ -41,6 +41,7 @@ export type DialogAction = {
 }
 export type ActionLayout = "automatic" | "row" | "stacked"
 export type WidthPreset = "automatic" | "narrow" | "wide"
+export type ModalScrim = boolean | "dark" | "light" | "none"
 export type DialogPresentation = "automatic" | "inset"
 export type DialogBodyHeight = number | "fill"
 export type Edge = "top" | "bottom" | "leading" | "trailing"
@@ -55,9 +56,10 @@ export type DialogOptions = {
 	content: (() -> Instance)?,
 	hero: Media?,
 	actionLabel: Types.ValueString?,
-	actions: { DialogAction }?,
+	actions: Input<{ read [number]: DialogAction }?>?,
 	actionLayout: Input<ActionLayout?>?,
 	closeButton: boolean?,
+	scrim: ModalScrim?,
 	width: Input<WidthPreset?>?,
 	presentation: Input<DialogPresentation>?,
 	bodyHeight: Input<DialogBodyHeight>?,
@@ -72,7 +74,7 @@ export type PopoverOptions = {
 	onPresentedChange: ((boolean) -> ())?,
 	onDismiss: ((PopoverDismissReason) -> ())?,
 	trigger: Types.GuiButtonInstance?,
-	source: PopoverSource?,
+	source: Input<PopoverSource?>?,
 	content: (() -> Instance) | (() -> Types.Child),
 	edge: Edge?,
 	align: Align?,

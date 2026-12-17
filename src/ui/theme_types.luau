@@ -411,6 +411,30 @@ export type SkinOptions = {
 	AnchorPoint: Engine.Input<Vector2>?,
 	ZIndex: number?,
 }
+export type QuickColor = Color3 | RGB | string
+export type QuickRadii = number | { read control: number?, read panel: number?, read pill: number?, read tab: number? }
+export type QuickThemeSpec = {
+	read id: string,
+	read displayName: string?,
+	read mode: ("Dark" | "Light" | "dark" | "light")?,
+	read surface: QuickColor?,
+	read surfaceStrong: QuickColor?,
+	read content: QuickColor?,
+	read contentStrong: QuickColor?,
+	read accent: QuickColor?,
+	read onAccent: QuickColor?,
+	read danger: QuickColor?,
+	read onDanger: QuickColor?,
+	read success: QuickColor?,
+	read onSuccess: QuickColor?,
+	read warning: QuickColor?,
+	read onWarning: QuickColor?,
+	read font: (string | Font | FontSpec)?,
+	read displayFont: (string | Font | FontSpec)?,
+	read finish: (Finish | FinishLook)?,
+	read radii: QuickRadii?,
+	read scrimOpacity: number?,
+}
 export type Themes = {
 	SCHEMA: string,
 	TYPE_ROLES: { string },
@@ -419,6 +443,7 @@ export type Themes = {
 	forDistance: (package: ReadOnlyThemePackage, distance: "near" | "ten-foot") -> ReadOnlyThemePackage,
 	forResolution: (package: ReadOnlyThemePackage, width: number, height: number) -> ReadOnlyThemePackage,
 	define: (definition: ThemeDefinition | ThemePackage) -> (ThemePackage?, ThemeReport),
+	quick: (spec: QuickThemeSpec) -> ThemePackage,
 	checkCoverage: (package: ThemePackage, needs: { CoverageNeed }) -> CoverageReport,
 	resolveIcon: (package: IconRegistry, name: string, state: SkinState?) -> ResolvedIcon?,
 	createStyleSheet: (

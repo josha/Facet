@@ -68,7 +68,7 @@ return function(
 					label = explicit :: Types.Input<string>,
 					icon = "close",
 					appearance = if overHero then "inverse" else "utility",
-					LayoutOrder = 2,
+					LayoutOrder = 3,
 					onActivate = activate,
 				})
 			end
@@ -77,11 +77,22 @@ return function(
 				Visible = showClose,
 				icon = "close",
 				appearance = if overHero then "inverse" else nil,
-				LayoutOrder = 2,
+				LayoutOrder = 3,
 				Size = parts.closeTarget(ctx),
 				AutomaticSize = E.AutomaticSize.None,
 				onActivate = activate,
 			})
+		end
+		local function dismissHintControl(): GuiObject
+			return UI.ShortcutHint "DismissHint" {
+				key = E.KeyCode.Escape,
+				gamepad = E.KeyCode.ButtonB,
+				controlSize = "compact",
+				LayoutOrder = 2,
+				Visible = function(use: ComposeTypes.Use): boolean
+					return showClose(use) and canDismiss(use)
+				end,
+			}
 		end
 		local function heroFrame(): Frame
 			local current = assert(hero)
@@ -172,6 +183,7 @@ return function(
 			end
 			local close = closeControl()
 			if close then
+				table.insert(header, dismissHintControl())
 				table.insert(header, close)
 			end
 			if #header > 0 then
@@ -230,7 +242,8 @@ return function(
 		local bodyLayout = Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder }
 		local bodyPadding = contentPadding()
 		local bodyChildren: { Types.Child } = { bodyLayout }
-		local rawContent: ComposeTypes.Child = if type(spec.content) == "function" then spec.content() else spec.content
+		local rawContent: ComposeTypes.Child =
+			parts.child(ctx, if type(spec.content) == "function" then spec.content() else spec.content)
 		local content: Instance = if typeof(rawContent) == "Instance"
 			then rawContent
 			else Host.Frame "SheetContentHost" {
@@ -404,11 +417,13 @@ return function(
 				action.onActivate()
 			end
 		end
-		local actions: { Overlay.Action } = spec.actions or {}
-		if #actions > 0 then
-			local region = parts.actions(ctx, UI, actions, spec.actionLayout, function(use: ComposeTypes.Use)
+		local actionsInput = spec.actions
+		local hasActions = actionsInput ~= nil
+			and (parts.readable(ctx, actionsInput) or #parts.readActions(ctx, "UI.Sheet", actionsInput, math.huge) > 0)
+		if hasActions and actionsInput ~= nil then
+			local region = parts.actions(ctx, UI, actionsInput, spec.actionLayout, function(use: ComposeTypes.Use)
 				return math.max(0, use(panelWidth) - pad("left", use) - pad("right", use))
-			end, press).frame
+			end, press, nil, "UI.Sheet", math.huge).frame
 			actionRegion = region
 			table.insert(regions, region)
 		end
@@ -552,7 +567,7 @@ return function(
 				end
 			end
 			local candidates: { parts.Candidate } = {}
-			for _, action in actions do
+			for _, action in parts.readActions(ctx, "UI.Sheet", actionsInput, math.huge) do
 				local candidate: parts.Candidate = { id = action.id, role = action.role, usable = usable(action) }
 				table.insert(candidates, candidate)
 			end

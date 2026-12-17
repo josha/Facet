@@ -22,6 +22,7 @@ local KEYS = {
 	"actions",
 	"actionLayout",
 	"closeButton",
+	"scrim",
 	"width",
 	"presentation",
 	"bodyHeight",
@@ -37,11 +38,31 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		return type(value) ~= "string" or string.match(value, "%S") == nil
 	end
 
+	local function writableCell(value: Types.ValueBoolean): ComposeTypes.Value<boolean>?
+		local raw: unknown = value
+		if type(raw) == "table" then
+			local meta: unknown = getmetatable(raw)
+			if type(meta) == "table" then
+				for key in next, meta do
+					if key == "refresh" then
+						return nil
+					end
+				end
+			end
+			local cell = value :: ComposeTypes.Value<boolean>
+			if type(cell.set) == "function" then
+				return cell
+			end
+		end
+		return nil
+	end
+
 	UI.Dialog = ctx.construct("Dialog", function(spec: OverlayProps.DialogSpec): Frame
 		local where = "UI.Dialog"
 		if spec.isPresented == nil then
 			error(`Facet {where}: isPresented is required; it is the caller's boolean fact`, 0)
 		end
+		local cell = writableCell(spec.isPresented)
 		for _, key in { "onPresentedChange", "onDismiss" } do
 			local value = (spec :: { [unknown]: unknown })[key]
 			if value ~= nil and type(value) ~= "function" then
@@ -51,10 +72,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		if spec.closeButton ~= nil and type(spec.closeButton) ~= "boolean" then
 			error(`Facet {where}: closeButton must be true or false`, 0)
 		end
+		parts.checkScrim(where, spec.scrim)
+		local initialActionCount = parts.checkActions(ctx, where, spec.actions, math.huge, nil, true)
+		local dynamicActions = parts.readable(ctx, spec.actions)
 		local closeButton = if spec.closeButton ~= nil
 			then spec.closeButton
-			else spec.actions == nil or #spec.actions == 0
-		if closeButton and spec.onPresentedChange == nil then
+			else spec.actions == nil or (not dynamicActions and initialActionCount == 0)
+		if closeButton and spec.onPresentedChange == nil and cell == nil then
 			error(
 				`Facet {where}: the close button proposes a close and needs onPresentedChange. `
 					.. "Without it, set closeButton = false. The backdrop and Cancel then do nothing.",
@@ -88,13 +112,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			end
 		end
 		parts.checkMedia(where, spec.hero)
-		local actions = ((spec.actions or {}) :: unknown) :: { Overlay.Action }
-		parts.checkActions(ctx, where, spec.actions, math.huge, nil, true)
-		local cancelAction: Overlay.Action? = nil
-		for _, action in actions do
-			if action.role == "cancel" then
-				cancelAction = action
-			end
+		local actionsInput = (spec.actions :: unknown) :: Types.Input<{ read [number]: Overlay.Action }?>?
+		local function currentActions(): { read [number]: Overlay.Action }
+			return parts.readActions(ctx, where, actionsInput, math.huge, nil, nil, true)
 		end
 		local function draws(value: unknown): boolean
 			return value ~= nil and not (type(value) == "string" and blank(value))
@@ -104,7 +124,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			and not draws(spec.actionLabel)
 			and spec.hero == nil
 			and spec.content == nil
-			and #actions == 0
+			and not dynamicActions
+			and initialActionCount == 0
 		then
 			error(`Facet {where}: nothing to show. Supply a title, content, hero, actionLabel or actions`, 0)
 		end
@@ -127,9 +148,23 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			end
 		end
 		local function propose(nextValue: boolean, reason: Overlay.DialogDismissReason): boolean
+			if not nextValue and not wanted() then
+				return true
+			end
 			local change = spec.onPresentedChange
 			if change == nil then
-				return false
+				if cell == nil or spec.closeButton == false then
+					return false
+				end
+				if not nextValue then
+					closing = reason
+				end
+				cell:set(nextValue)
+				local accepted = wanted() == nextValue
+				if not accepted then
+					closing = nil
+				end
+				return accepted
 			end
 			if not nextValue then
 				closing = reason
@@ -158,6 +193,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			end
 		end
 		local function cancel()
+			local cancelAction = parts.findCancel(currentActions())
 			if cancelAction and parts.usable(ctx, cancelAction) then
 				press(cancelAction)
 			else
@@ -263,17 +299,41 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 							ctx.textRole(heading, "heading")
 							table.insert(header, heading)
 						end
+						local canDismissDialog = spec.onPresentedChange ~= nil
+							or (cell ~= nil and spec.closeButton ~= false)
 						if closeButton then
+							if canDismissDialog then
+								table.insert(
+									header,
+									UI.ShortcutHint "DismissHint" {
+										key = E.KeyCode.Escape,
+										gamepad = E.KeyCode.ButtonB,
+										controlSize = "compact",
+										LayoutOrder = 2,
+									}
+								)
+							end
 							table.insert(
 								header,
 								UI.Button "Close" {
 									name = "Close",
 									icon = "close",
+									LayoutOrder = 3,
 									Size = parts.closeTarget(ctx),
 									AutomaticSize = E.AutomaticSize.None,
 									onActivate = function()
 										propose(false, "close")
 									end,
+								}
+							)
+						elseif canDismissDialog and spec.title ~= nil then
+							table.insert(
+								header,
+								UI.ShortcutHint "DismissHint" {
+									key = E.KeyCode.Escape,
+									gamepad = E.KeyCode.ButtonB,
+									controlSize = "compact",
+									LayoutOrder = 2,
 								}
 							)
 						end
@@ -282,7 +342,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 								header,
 								{ Name = "Header", Size = D2.new(1, 0, 0, 0), AutomaticSize = E.AutomaticSize.Y }
 							)
-							local layout = row:FindFirstChildWhichIsA("UIListLayout") :: UIListLayout?
+							local layout = row:FindFirstChildWhichIsA("UIListLayout")
 							if layout then
 								layout.VerticalAlignment = E.VerticalAlignment.Center
 							end
@@ -297,7 +357,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 								flow = Host.Frame "Content" {
 									BackgroundTransparency = 1,
 									Size = D2.fromScale(1, 1),
-									spec.content(),
+									parts.child(ctx, spec.content()),
 								}
 								scroller = Host.ScrollingFrame "Body" {
 									BackgroundTransparency = 1,
@@ -308,19 +368,17 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 									flow,
 								}
 							else
-								scroller, flow = parts.scroller(
-									ctx,
-									{
-										Name = "Body",
-										BackgroundTransparency = 1,
-										BorderSizePixel = 0,
-										ScrollBarThickness = 4,
-										ScrollingDirection = E.ScrollingDirection.Y,
-										Selectable = false,
-									},
-									{ Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder }, spec.content() },
-									{ name = "Content" }
-								)
+								scroller, flow = parts.scroller(ctx, {
+									Name = "Body",
+									BackgroundTransparency = 1,
+									BorderSizePixel = 0,
+									ScrollBarThickness = 4,
+									ScrollingDirection = E.ScrollingDirection.Y,
+									Selectable = false,
+								}, {
+									Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder },
+									parts.child(ctx, spec.content()),
+								}, { name = "Content" })
 							end
 							bodyContent = flow
 							body = scroller
@@ -348,10 +406,21 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 							)
 						end
 						local group: parts.ActionGroup? = nil
-						if #actions > 0 then
-							group = parts.actions(ctx, UI, actions, spec.actionLayout, function(use: ComposeTypes.Use)
-								return widthPx(use) - 2 * margin(use)
-							end, press)
+						if actionsInput ~= nil and (dynamicActions or initialActionCount > 0) then
+							group = parts.actions(
+								ctx,
+								UI,
+								actionsInput,
+								spec.actionLayout,
+								function(use: ComposeTypes.Use)
+									return widthPx(use) - 2 * margin(use)
+								end,
+								press,
+								nil,
+								where,
+								math.huge,
+								true
+							)
 							table.insert(regions, assert(group).frame)
 						end
 						local naturalSize: ComposeTypes.ReadOnlyValue<Vector2> = if bodyContent
@@ -513,7 +582,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				local current = assert(cached).build(phase)
 				visualTarget.bind(Compose, root, current.panel)
 				local candidates: { parts.Candidate } = {}
-				for _, action in actions do
+				for _, action in currentActions() do
 					local candidate: parts.Candidate =
 						{ id = action.id, role = action.role, usable = parts.usable(ctx, action) }
 					table.insert(candidates, candidate)
@@ -541,6 +610,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					cancel()
 				end, {
 					Name = "DialogModal",
+					backgroundTransparency = parts.scrimTransparency(spec.scrim),
 					initialFocus = initial,
 					onOutside = function()
 						propose(false, "outside")
