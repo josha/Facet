@@ -64,6 +64,59 @@ return function(verifyHarness: Verify.Harness)
 	end
 
 	verifyHarness:suite("environment: reactive facts from engine sources", function()
+		verifyHarness:case("shares window focus across viewports until the last owner leaves", {
+			id = "native_environment::environment: reactive facts from engine sources::shares window focus across viewports until the last owner leaves",
+			run = function()
+				local w = world()
+				local gained, lost = w.input.WindowFocused, w.input.WindowFocusReleased
+				local beforeGain, beforeLoss = engineLib.connections(gained), engineLib.connections(lost)
+				local first: ReadOnlyValue<boolean>?
+				local second: ReadOnlyValue<boolean>?
+				local stop = owned(w.runtime, function()
+					first = w.UI.environment().windowFocused
+				end)
+				Verify.expect(assert(first):peek()):toBe(true)
+				lost:Fire()
+				Verify.expect(assert(first):peek()):toBe(false)
+				local release = owned(w.runtime, function()
+					second = w.UI.environment(w.engine.new("ScreenGui")).windowFocused
+				end)
+				Verify.expect(assert(second):peek()):toBe(false)
+				Verify.expect(engineLib.connections(gained)):toBe(beforeGain + 1)
+				Verify.expect(engineLib.connections(lost)):toBe(beforeLoss + 1)
+				stop()
+				gained:Fire()
+				Verify.expect(assert(second):peek()):toBe(true)
+				release()
+				Verify.expect(engineLib.connections(gained)):toBe(beforeGain)
+				Verify.expect(engineLib.connections(lost)):toBe(beforeLoss)
+				w.stop()
+			end,
+		})
+		verifyHarness:case("takes window focus from a plugin widget instead of the game", {
+			id = "native_environment::environment: reactive facts from engine sources::takes window focus from a plugin widget instead of the game",
+			run = function()
+				local w = world()
+				local widget = w.engine.new("DockWidgetPluginGui")
+				local UI = Facet.controls(
+					w.runtime,
+					{ inputParent = widget, userInputService = w.input, types = w.engine.types }
+				)
+				local stop = owned(w.runtime, function()
+					local focused = UI.environment().windowFocused
+					w.input.WindowFocusReleased:Fire()
+					Verify.expect(focused:peek()):toBe(true)
+					w.engine.environment.fire(widget, "WindowFocusReleased")
+					Verify.expect(focused:peek()):toBe(false)
+					w.input.WindowFocused:Fire()
+					Verify.expect(focused:peek()):toBe(false)
+					w.engine.environment.fire(widget, "WindowFocused")
+					Verify.expect(focused:peek()):toBe(true)
+				end)
+				stop()
+				w.stop()
+			end,
+		})
 		verifyHarness:case("exposes the size class and its boolean tests as readables that follow the viewport", {
 			id = "native_environment::environment: reactive facts from engine sources::exposes the size class and its boolean tests as readables that follow the viewport",
 			run = function()

@@ -1,3 +1,7 @@
+# 0.22.19
+
+- Use `UI.environment().windowFocused` to refresh a view when the player returns to the game or a creator returns to a plugin widget.
+
 # 0.22.18
 
 - Add theme-aware default modal scrims (with `scrim` opt-out) and dynamic nested ZIndex stacking on `UI.Sheet` and `UI.Dialog`, and default centered `UI.Sheet` to content-hugging height (`detents = { "hug" }`).
