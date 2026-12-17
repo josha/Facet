@@ -47,6 +47,7 @@ export type Environment = {
 	topbarInset: Types.ReadOnlyValue<Rect>,
 	topbarControlDiameter: Types.ReadOnlyValue<number>,
 	gameplaySuspended: Types.ReadOnlyValue<boolean>,
+	windowFocused: Types.ReadOnlyValue<boolean>,
 	preferredTextSize: Types.ReadOnlyValue<string>,
 	reducedMotion: Types.ReadOnlyValue<boolean>,
 	motionLevel: Types.ReadOnlyValue<Types.MotionLevel>,
