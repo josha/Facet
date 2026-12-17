@@ -1,3 +1,7 @@
+# 0.22.15
+
+- Show authored page and tab content in Compose Design previews when PageView and TabView use templates.
+
 # 0.22.14
 
 - When a focus section closes, ask the screen for an available control if the original button became hidden or became unselectable.
