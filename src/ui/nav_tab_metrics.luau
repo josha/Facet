@@ -111,6 +111,8 @@ return function(ctx: Types.Context, spec: NavigationProps.TabViewSpec, view: Tab
 		local minimum = ctx.metric("targetSizes.minimum", use)
 		if floating(use) and ctx.readSource(placement, use) ~= "sidebar" then
 			minimum = math.max(minimum, ctx.metric("controls.tabBottomTrack.height", use))
+		elseif spec.controlSize ~= nil and ctx.readSource(placement, use) ~= "sidebar" then
+			minimum = math.max(minimum, ctx.controlSize(spec.controlSize, "height", use))
 		end
 		return if stacked(use)
 			then math.max(
