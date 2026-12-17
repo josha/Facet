@@ -1,3 +1,7 @@
+# 0.22.14
+
+- When a focus section closes, ask the screen for an available control if the original button became hidden or became unselectable.
+
 # 0.22.13
 
 - Reserve the requested control height for horizontal tabs so large buttons fit inside the bar and clear the page content.
