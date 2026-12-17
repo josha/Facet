@@ -725,7 +725,7 @@ local function create(context: Context, dependencies: Dependencies?): Design.Lib
 						for index, page in pages do
 							local entry = record(page)
 							local child = if type(index) == "number" then children[index] else nil
-							if entry ~= nil then
+							if entry ~= nil and type(entry.content) ~= "function" then
 								entry.content = content(if child ~= nil then { child } else {})
 							end
 						end
