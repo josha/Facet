@@ -10,6 +10,7 @@ local support = require("./theme_support")
 local gameplayHold = require("./gameplay_hold")
 local displayScale = require("./theme_distance")
 local safeArea = require("./safe_area")
+local focusNavigation = require("./focus_navigation")
 
 local ANCHOR_KEYS: { [string]: boolean } = {
 	target = true,
@@ -755,6 +756,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 
 	UI.responder = ctx.responder
 	local SECTION_KEYS: { [string]: boolean } = {
+		navigation = true,
 		entry = true,
 		preferred = true,
 		focusOnAppear = true,
@@ -788,6 +790,9 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 		local gui = config.guiService
 		if gui == nil then
 			return
+		end
+		if settings.navigation then
+			focusNavigation(ctx, group, settings.navigation)
 		end
 		local function usable(node: GuiObject?): boolean
 			return node ~= nil

@@ -592,6 +592,72 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	describe("focusSection entry rules", function()
+		it("restores native neighbours when the list changes or its panel hides", {
+			id = "native_focus_model::focusSection entry rules::restores native neighbours when the list changes or its panel hides",
+			run = function()
+				local expanded = Compose.cell(true)
+				local w = setup(function(UI, Host)
+					local row = UI.Button "Row" { label = "Row" }
+					local outside = UI.Button "Outside" { label = "Outside" }
+					local action = UI.Button "Action" { label = "Action" }
+					local panel = Host.Frame "Panel" { row, action }
+					row.NextSelectionRight = outside
+					UI.focusSection(panel, {
+						entry = "nearest",
+						navigation = function(use)
+							return { rows = { row }, actions = if use(expanded) then { action } else {} }
+						end,
+					})
+					return Host.Frame "Page" { panel, outside }
+				end)
+				local row, action, outside = w.find("Row"), w.find("Action"), w.find("Outside")
+				expect(row.NextSelectionRight == action):toBe(true)
+				expanded:set(false)
+				expect(row.NextSelectionRight == outside):toBe(true)
+				expect(action.NextSelectionLeft == nil):toBe(true)
+				expanded:set(true)
+				expect(row.NextSelectionRight == action):toBe(true)
+				w.find("Panel").Visible = false
+				expect(row.NextSelectionRight == outside):toBe(true)
+				w.find("Panel").Visible = true
+				expect(row.NextSelectionRight == action):toBe(true)
+				action.NextSelectionLeft = outside
+				expanded:set(false)
+				expect(action.NextSelectionLeft == outside):toBe(true)
+				w.stop()
+			end,
+		})
+		it("links rows to the first action and returns to the preferred row", {
+			id = "native_focus_model::focusSection entry rules::links rows to the first action and returns to the preferred row",
+			run = function()
+				local w = setup(function(UI, Host)
+					local first = UI.Button "First" { label = "First" }
+					local second = UI.Button "Second" { label = "Second" }
+					local open = UI.Button "Open" { label = "Open" }
+					local more = UI.Button "More" { label = "More" }
+					local panel = Host.Frame "Panel" { first, second, open, more }
+					UI.focusSection(panel, {
+						entry = "nearest",
+						navigation = { rows = { first, second }, actions = { open, more }, preferred = second },
+					})
+					return panel
+				end)
+				local first, second, open, more = w.find("First"), w.find("Second"), w.find("Open"), w.find("More")
+				expect(first.NextSelectionRight == open):toBe(true)
+				expect(second.NextSelectionRight == open):toBe(true)
+				expect(open.NextSelectionLeft == second):toBe(true)
+				expect(more.NextSelectionLeft == open):toBe(true)
+				expect(first.NextSelectionDown == second):toBe(true)
+				expect(more.NextSelectionDown == first):toBe(true)
+				expect(first.NextSelectionUp == more):toBe(true)
+				second.Visible = false
+				expect(open.NextSelectionLeft == first):toBe(true)
+				expect(first.NextSelectionDown == open):toBe(true)
+				open.Selectable = false
+				expect(first.NextSelectionRight == more):toBe(true)
+				w.stop()
+			end,
+		})
 		local function sections(options: EnvironmentTypes.FocusSectionOptions?)
 			local w = setup(function(UI, Host)
 				local shelf = UI.HStack "Shelf" {
