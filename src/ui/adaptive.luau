@@ -130,19 +130,25 @@ local function isTenFoot(facts: TenFootFacts): boolean
 		return true
 	end
 	local gamepadPrimary = facts.preferredInput == "Gamepad" or facts.primary == "gamepad"
-	local tvSized = facts.viewportWidth == nil
-		or facts.viewportHeight == nil
-		or (facts.viewportWidth >= 1280 and facts.viewportHeight >= 720)
-	local largeScreen = facts.displaySize == "Large"
-		or (
+	if facts.touch == true then
+		return false
+	end
+	if facts.displaySize == "Large" and facts.mouse ~= true then
+		return true
+	end
+	if gamepadPrimary then
+		if facts.displaySize == "Large" then
+			return facts.viewportWidth == nil
+				or facts.viewportHeight == nil
+				or (facts.viewportWidth >= 1280 and facts.viewportHeight >= 720)
+		end
+		if
 			facts.displaySize == nil
 			and facts.viewportWidth ~= nil
 			and facts.viewportHeight ~= nil
 			and facts.viewportWidth >= 1280
 			and facts.viewportHeight >= 720
-		)
-	if largeScreen and facts.touch ~= true then
-		if facts.mouse ~= true or (gamepadPrimary and tvSized) then
+		then
 			return true
 		end
 	end
