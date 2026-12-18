@@ -496,20 +496,120 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 			Compose.cleanup(clear)
 		end
 	end
+	local function appendNormalized(list: { unknown }, raw: unknown, depth: number, seen: { [unknown]: boolean }): ()
+		if raw == nil or raw == false then
+			return
+		end
+		if type(raw) == "function" or Compose.isValue(raw) or isNode(raw) then
+			table.insert(list, raw)
+			return
+		end
+		if type(raw) == "table" then
+			if depth > 16 or seen[raw] then
+				warn("Facet: ignoring deeply nested or cyclic child list in layout container")
+				return
+			end
+			local entries: { [number]: unknown } = {}
+			local maxIndex = 0
+			local numericCount = 0
+			local hasOther = false
+			for key, value in raw do
+				if type(key) == "number" and key >= 1 and key % 1 == 0 then
+					entries[key] = value
+					numericCount += 1
+					if key > maxIndex then
+						maxIndex = key
+					end
+				else
+					hasOther = true
+				end
+			end
+			if hasOther and numericCount == 0 then
+				warn("Facet: ignoring non-array table passed as a container child")
+				return
+			end
+			seen[raw] = true
+			if numericCount == maxIndex then
+				for index = 1, maxIndex do
+					appendNormalized(list, entries[index], depth + 1, seen)
+				end
+			else
+				local order: { number } = {}
+				for key in entries do
+					table.insert(order, key)
+				end
+				table.sort(order)
+				for _, index in order do
+					appendNormalized(list, entries[index], depth + 1, seen)
+				end
+			end
+			seen[raw] = nil
+			return
+		end
+		warn(
+			`Facet: ignoring invalid container child of type '{typeof(raw)}' (expected GuiObject, Instance, or reactive child)`
+		)
+	end
 	function kit.ordered(children: Shared.ChildList, place: ((GuiObject, number) -> ())?): { ComposeTypes.Child }
+		local needsNormalize = false
 		local spaced = false
 		for _, child in children do
-			spaced = spaced or type(child) == "function" or Compose.isValue(child)
+			local reactive = Compose.isValue(child)
+			if type(child) == "function" or reactive then
+				spaced = true
+			elseif not isNode(child) then
+				needsNormalize = true
+				break
+			end
+		end
+		local items: { read [number]: unknown } = children
+		if needsNormalize then
+			local flat: { unknown } = {}
+			local seen: { [unknown]: boolean } = {}
+			local maxIndex = 0
+			local numericCount = 0
+			for key in children do
+				if type(key) == "number" and key >= 1 and key % 1 == 0 then
+					numericCount += 1
+					if key > maxIndex then
+						maxIndex = key
+					end
+				end
+			end
+			if numericCount == maxIndex then
+				for index = 1, maxIndex do
+					appendNormalized(flat, children[index], 1, seen)
+				end
+			else
+				local order: { number } = {}
+				for key in children do
+					if type(key) == "number" and key >= 1 and key % 1 == 0 then
+						table.insert(order, key)
+					end
+				end
+				table.sort(order)
+				for _, index in order do
+					appendNormalized(flat, children[index], 1, seen)
+				end
+			end
+			items = flat
+			spaced = false
+			for _, child in flat do
+				if type(child) == "function" or Compose.isValue(child) then
+					spaced = true
+					break
+				end
+			end
 		end
 		local result: { ComposeTypes.Child } = {}
-		for index, child in children do
+		for index, child in items do
 			local base = if spaced then index * SPAN else index
 			local reactive = Compose.isValue(child)
 			if type(child) == "function" or reactive then
 				local directive: ComposeTypes.Directive = if reactive
 					then wrapReactiveChild(child :: Shared.Input<Instance?>)
 					else child :: ComposeTypes.Directive
-				result[index] = function(mountPoint: ComposeTypes.MountPoint)
+				result[#result + 1] = function(mountPoint: ComposeTypes.MountPoint)
 					local slot: { Instance } = {}
 					local stamped: { [Instance]: number } = {}
 					local own: { [Instance]: number } = {}
@@ -679,15 +779,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 						end,
 					})
 				end
-			else
-				if not isNode(child) then
-					error(
-						"Facet: a child is a plain list, not a node. Spread a list of nodes as the last entry "
-							.. "with table.unpack(rows), or build repeated rows with Compose.keyed. "
-							.. "table.unpack before other entries keeps only its first value.",
-						0
-					)
-				end
+			elseif isNode(child) then
 				local childValue: unknown = child
 				local inst = childValue :: Instance
 				if inst:IsA("GuiObject") then
@@ -696,7 +788,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 						place(inst, index)
 					end
 				end
-				result[index] = inst
+				result[#result + 1] = inst
 			end
 		end
 		return result

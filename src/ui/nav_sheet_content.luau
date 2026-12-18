@@ -85,7 +85,6 @@ return function(
 		end
 		local function dismissHintControl(): GuiObject
 			return UI.ShortcutHint "DismissHint" {
-				key = E.KeyCode.Escape,
 				gamepad = E.KeyCode.ButtonB,
 				controlSize = "compact",
 				LayoutOrder = 2,

@@ -194,6 +194,7 @@ return function(ctx: Types.Context, presence: overlayPresence.Presence): Portal
 				equals = function(a: number, b: number): boolean
 					return complete and a == b
 				end,
+				timeout = ctx.metric("motion.restLimit"),
 			}
 		Compose.watch(function(use: ComposeTypes.Use)
 			if use(ready) then

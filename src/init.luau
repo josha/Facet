@@ -24,6 +24,10 @@ local HudProps = require("@self/ui/hud_props")
 local HudTypes = require("@self/ui/hud_types")
 local format = require("@self/ui/format")
 export type TimerProps = HudProps.TimerProps
+export type StatProps = HudProps.StatProps
+export type StatFormat = HudTypes.StatFormat
+export type StatLayout = HudTypes.StatLayout
+export type StatValue = HudTypes.StatValue
 export type WorldMarkerProps = HudProps.WorldMarkerProps
 export type TimerControls = HudTypes.TimerControls
 export type TypewriterProps = HudProps.TypewriterProps
@@ -433,7 +437,7 @@ export type Facet = {
 	bind: (ComposeModule, ComposeRobloxModule, DesignModules?) -> Facet,
 }
 
-local VERSION = "0.22.19"
+local VERSION = "0.22.20"
 local INPUT_PRIORITY = table.freeze({ belowControls = 25, aboveFacet = 12000 })
 local COMPOSE_COMMIT = "4271ca1849835d7e6d6909da11b5d8f270637c33"
 local USED = {

@@ -331,6 +331,12 @@ return function(Compose: Types.ComposeModule, runtime: Types.Runtime, options: T
 			end,
 		},
 		{
+			names = { "Stat" },
+			install = function()
+				require("@self/stat")(ctx, UI)
+			end,
+		},
+		{
 			names = { "Typewriter" },
 			install = function()
 				require("@self/typewriter")(ctx, UI)

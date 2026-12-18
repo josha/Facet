@@ -231,13 +231,35 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		local fields = spec :: { [unknown]: unknown }
 		local named: { [unknown]: unknown } = {}
 		local children: { ComposeTypes.Child } = {}
+		local maxIndex = 0
+		local numericCount = 0
 		for key, value in fields do
 			if type(key) ~= "number" then
 				named[key] = value
+			elseif key >= 1 and key % 1 == 0 then
+				numericCount += 1
+				if key > maxIndex then
+					maxIndex = key
+				end
 			end
 		end
-		for index = 1, #fields do
-			children[index] = spec[index]
+		if numericCount > 0 then
+			if numericCount == maxIndex then
+				for index = 1, maxIndex do
+					children[index] = spec[index] :: ComposeTypes.Child
+				end
+			else
+				local order: { number } = {}
+				for key in fields do
+					if type(key) == "number" and key >= 1 and key % 1 == 0 then
+						table.insert(order, key)
+					end
+				end
+				table.sort(order)
+				for _, index in order do
+					table.insert(children, spec[index] :: ComposeTypes.Child)
+				end
+			end
 		end
 		local properties, constraint = containerProps(named, keys)
 		return properties, children, constraint

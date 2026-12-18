@@ -38,6 +38,49 @@ function demo.counters(c: Context): Instance
 	}
 end
 
+function demo.stat(
+	c: Context,
+	layout: "stacked" | "inline",
+	formatMode: "grouped" | "compact" | "integer" | "duration"
+): Instance
+	local UI, C = c.UI, c.Compose
+	local coins = C.cell(12450.7)
+	return UI.VStack "StatShowcase" {
+		gap = "s",
+		UI.HStack "StatRow" {
+			gap = "m",
+			UI.Stat "CoinsStat" {
+				icon = "coin",
+				label = "Coins",
+				value = coins,
+				format = formatMode,
+				decimals = if formatMode == "grouped" then 0 else nil,
+				prefix = if formatMode == "compact" then "$" else nil,
+				suffix = if formatMode == "integer" then " pts" else nil,
+				layout = layout,
+				surface = "panel",
+				status = "accent",
+			},
+			UI.Stat "SpeedStat" {
+				icon = "bolt",
+				label = "Speed",
+				value = 148.6,
+				format = "integer",
+				suffix = " MPH",
+				layout = layout,
+				surface = "surface",
+				status = "success",
+			},
+		},
+		UI.Button {
+			label = "Add 250",
+			onActivate = function()
+				coins:set(coins:peek() + 250)
+			end,
+		},
+	}
+end
+
 function demo.timer(c: Context, hours: boolean, elapsed: boolean): Instance
 	local UI, C = c.UI, c.Compose
 	local deadline = C.cell(os.clock() + 8)

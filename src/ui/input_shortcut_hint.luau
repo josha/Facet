@@ -104,7 +104,18 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				end
 				return nil, nil
 			end
-			local p = props(hostSpec, semantic, {
+			local adaptiveSemantic = {
+				"action",
+				"keys",
+				"key",
+				"gamepad",
+				"modifiers",
+				"separator",
+				"controlSize",
+				"cap",
+				"Visible",
+			}
+			local p = props(hostSpec, adaptiveSemantic, {
 				Size = D2.fromOffset(0, 0),
 				AutomaticSize = E.AutomaticSize.XY,
 				Visible = function(use: ComposeTypes.Use): boolean

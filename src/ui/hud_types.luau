@@ -31,5 +31,25 @@ export type WorldMarkerOptions = {
 	margin: Shared.Input<Shared.Padding>?,
 	arrow: Shared.Input<boolean>?,
 }
+export type StatFormat = "grouped" | "compact" | "integer" | "duration"
+export type StatLayout = "stacked" | "inline"
+export type StatValue =
+	Shared.Input<number | string>
+	| Shared.Value<number>
+	| Shared.Value<string>
+	| Shared.ReadOnlyValue<number>
+	| Shared.ReadOnlyValue<string>
+export type StatOptions = {
+	value: StatValue,
+	label: Shared.ValueString?,
+	icon: string?,
+	format: StatFormat?,
+	decimals: number?,
+	prefix: Shared.ValueString?,
+	suffix: Shared.ValueString?,
+	layout: StatLayout?,
+	surface: ("surface" | "panel" | "pane")?,
+	status: Shared.Input<Media.Status?>?,
+}
 
 return {}
