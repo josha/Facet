@@ -359,6 +359,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			local connection: (() -> ())? = nil
 			local parentWatch: RBXScriptConnection? = nil
 			local watchedParent: Instance? = nil
+			local parentCleanup = false
 			local bend: UIFlexItem? = nil
 			local natural: ComposeTypes.ReadOnlyValue<Vector2>? = nil
 			local hugActive = true
@@ -386,27 +387,42 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 					return
 				end
 				local parent = label.Parent
-				if wrapped and parent ~= watchedParent then
+				local frame = parent ~= nil and parent:IsA("GuiObject")
+				local automatic = if parent and frame then (parent :: GuiObject).AutomaticSize else nil
+				local hugsX = automatic == E.AutomaticSize.X or automatic == E.AutomaticSize.XY
+				if wrapped and frame and hugsX and parent ~= watchedParent then
 					if parentWatch ~= nil then
 						parentWatch:Disconnect()
 						parentWatch = nil
 					end
 					watchedParent = parent
-					if parent ~= nil then
-						local watched = parent
-						parentWatch = watched:GetPropertyChangedSignal("Parent"):Connect(function()
-							if watched.Parent ~= nil and label.Parent == watched then
-								hug()
-							end
+					local watched = parent :: Instance
+					if not parentCleanup and owner ~= nil then
+						parentCleanup = true
+						Compose.withOwner(owner, function()
+							Compose.cleanup(function()
+								if parentWatch ~= nil then
+									parentWatch:Disconnect()
+									parentWatch = nil
+								end
+								watchedParent = nil
+							end)
 						end)
 					end
+					parentWatch = watched:GetPropertyChangedSignal("Parent"):Connect(function()
+						if watched.Parent ~= nil and label.Parent == watched then
+							hug()
+						end
+					end)
+				elseif parentWatch ~= nil and (not wrapped or not frame or not hugsX or parent ~= watchedParent) then
+					parentWatch:Disconnect()
+					parentWatch = nil
+					watchedParent = nil
 				end
-				local frame = parent ~= nil and parent:IsA("GuiObject")
-				local automatic = if parent and frame then (parent :: GuiObject).AutomaticSize else nil
 				local list = if parent then parent:FindFirstChildWhichIsA("UIListLayout") else nil
 				local across = list ~= nil and list.FillDirection == E.FillDirection.Horizontal
 				local parentStretchedX = false
-				if frame and parent ~= nil then
+				if wrapped and frame and hugsX and parent ~= nil then
 					local grandparent = parent.Parent
 					local grandList = if grandparent then grandparent:FindFirstChildWhichIsA("UIListLayout") else nil
 					if
@@ -535,15 +551,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 					assert(run)()
 				end
 			end)
-			if wrapped and owner ~= nil then
-				Compose.cleanup(function()
-					if parentWatch ~= nil then
-						parentWatch:Disconnect()
-						parentWatch = nil
-					end
-					watchedParent = nil
-				end)
-			end
 			hug()
 		end
 		if lines then

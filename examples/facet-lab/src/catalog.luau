@@ -5676,10 +5676,23 @@ PAGE_DATA.Stat = {
 	purpose = "Show a primary gameplay readout with prominent numeral hierarchy and automatic number formatting.",
 	alternatives = "Use UI.Text for prose or UI.Badge for a short status pill.",
 	snippet = 'UI.Stat { icon = "coin", label = "Coins", value = coins, surface = "panel" }',
-	demonstrates = { "value", "label", "icon", "format", "decimals", "prefix", "suffix", "layout", "surface", "status" },
+	demonstrates = {
+		"value",
+		"label",
+		"icon",
+		"format",
+		"decimals",
+		"prefix",
+		"suffix",
+		"layout",
+		"tier",
+		"surface",
+		"status",
+	},
 	axes = {
 		{ key = "layout", values = { "stacked", "inline" } },
 		{ key = "format", values = { "grouped", "compact", "integer", "duration" } },
+		{ key = "tier", values = { "primary", "secondary" } },
 	},
 	states = {},
 	make = function(_UI: FacetControls, p: Properties, c: Context): Instance
@@ -5689,7 +5702,11 @@ PAGE_DATA.Stat = {
 			elseif p.format == "integer" then "integer"
 			elseif p.format == "duration" then "duration"
 			else "grouped"
-		return require("./hud_demo").stat(c, layout, fmt)
+		local tier: ("primary" | "secondary")? = if p.tier == "primary"
+			then "primary"
+			elseif p.tier == "secondary" then "secondary"
+			else nil
+		return require("./hud_demo").stat(c, layout, fmt, tier)
 	end,
 }
 PAGE_DATA.Typewriter = {

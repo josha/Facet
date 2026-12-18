@@ -41,7 +41,8 @@ end
 function demo.stat(
 	c: Context,
 	layout: "stacked" | "inline",
-	formatMode: "grouped" | "compact" | "integer" | "duration"
+	formatMode: "grouped" | "compact" | "integer" | "duration",
+	tier: ("primary" | "secondary")?
 ): Instance
 	local UI, C = c.UI, c.Compose
 	local coins = C.cell(12450.7)
@@ -58,6 +59,7 @@ function demo.stat(
 				prefix = if formatMode == "compact" then "$" else nil,
 				suffix = if formatMode == "integer" then " pts" else nil,
 				layout = layout,
+				tier = tier,
 				surface = "panel",
 				status = "accent",
 			},

@@ -29,7 +29,12 @@ local theme = Facet.themes.quick({
 	displayFont = "Sarpanch",
 	finish = "glow",
 })
-local app = Facet.app({ name = "MyGame", theme = theme })
+assert(theme.identity.id == "my-game")
+```
+
+```luau
+local Facet = require(game.ReplicatedStorage.Packages.Facet)
+local app = Facet.app({ name = "MyGame", theme = Facet.themes.neutralPackage() })
 local UI, C = app.UI, Facet.Compose
 app.mount(function()
 	local modal = C.cell(nil :: string?)
@@ -37,7 +42,7 @@ app.mount(function()
 	return UI.ZStack "Root" {
 		width = "fill",
 		height = "fill",
-		UI.Stat "Credits" { value = 2500, icon = "coin", format = "compact", tier = "primary", layout = "inline" },
+		UI.Stat "Power" { value = 2500, icon = "bolt", format = "compact", tier = "primary", layout = "inline" },
 		UI.Sheet "Shop" {
 			isPresented = Facet.present(modal, "shop"),
 			placement = "center",
@@ -49,9 +54,15 @@ app.mount(function()
 					gap = "s",
 					C.keyed({
 						from = items,
-						key = function(item) return item.id end,
+						key = function(item)
+							return item.id
+						end,
 						render = function(itemCell)
-							return UI.Card(itemCell:peek().id) { title = function(use) return use(itemCell).name end }
+							return UI.Card(itemCell:peek().id) {
+								title = function(use)
+									return use(itemCell).name
+								end,
+							}
 						end,
 					}),
 				}
