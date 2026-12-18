@@ -467,6 +467,22 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			return size
 		end)
 	end
+	local windowFocus = Compose.createSharedResource(function(): (ComposeTypes.ReadOnlyValue<boolean>, () -> ())
+		local focused = Compose.cell(true)
+		local owner = Compose.createRootOwner(function()
+			local parent = config.inputParent
+			local window = if parent and parent:IsA("PluginGui") then parent else config.userInputService
+			if window then
+				runtime.connect(window, "WindowFocusReleased", function()
+					focused:set(false)
+				end)
+				runtime.connect(window, "WindowFocused", function()
+					focused:set(true)
+				end)
+			end
+		end, runtime.reactor)
+		return focused, owner.dispose
+	end)
 	local function build(source: Env.EnvironmentSource?): Env.Environment
 		local node: Instance? = source
 		if node == nil then
@@ -712,6 +728,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			topbarInset = topbarInset,
 			topbarControlDiameter = topbarControlDiameter,
 			gameplaySuspended = gameplayHold.suspended(ctx),
+			windowFocused = windowFocus(),
 			preferredTextSize = preferredTextSize,
 			reducedMotion = derived(function(use: ComposeTypes.Use): boolean
 				return level(use) ~= "normal"
