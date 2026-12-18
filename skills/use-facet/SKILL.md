@@ -73,9 +73,9 @@ end)
 script.Destroying:Connect(app.dispose)
 ```
 
-- **Build all `UI.*` inside `app.mount(fn)`** (calling `UI.*` outside throws `no owner`). Use `Host = Facet.host(app.runtime)` for unwrapped Roblox primitives (`Host.Frame { Size = UDim2.fromOffset(18, 18), BackgroundColor3 = c, Host.UICorner { CornerRadius = UDim.new(1, 0) } }`; pass Roblox events as keys like `InputBegan = fn` — **`Compose.on` does not exist**).
+- **Call all `UI.*` and `C.watch`/`C.cleanup` inside `app.mount(fn)`** (calling them outside throws `no owner`). Use `Host = Facet.host(app.runtime)` for unwrapped Roblox primitives (`Host.Frame { Size = UDim2.fromOffset(18, 18), BackgroundColor3 = c, Host.UICorner { CornerRadius = UDim.new(1, 0) } }`; pass Roblox events as keys like `InputBegan = fn` — **`Compose.on` does not exist**).
 - **Theme:** `Facet.themes.quick({ id, mode?, surface?, surfaceStrong?, content?, accent?, danger?, success?, warning?, font?, displayFont?, finish?, radii?, scrimOpacity? })` (`finish`: `"flat"|"raised"|"glow"|"hard"` or full table; auto-derives contrast-safe `onAccent`/ink). Verified fonts: `Sarpanch`, `TitilliumWeb`, `Michroma`, `Zekton`, `BuilderSans`, `GothamSSm`, `Montserrat`, `Nunito`, `FredokaOne`, `SourceSansPro`, `Oswald`, `RobotoCondensed`, `RobotoMono`, `Merriweather`, `Fondamento`, `Bangers`, `PressStart2P`. Use `Facet.themes.define(spec)` for custom rules/skins.
-- **State & dynamic lists:** `C.cell(v)` (`c:peek()` in callbacks, `c:set(v)` / `c:update(fn)`). **`use` is always the callback parameter** (`function(use) return use(c) end`, `C.formula`, `C.watch`, `C.show(pred, build, fallback?)`, `C.switch(src, branches, fallback?)`) — **`C.use` does not exist**. **NEVER construct `UI.*`/`Host.*` inside `C.formula`**; use `C.keyed({ from, key, render })` for reactive lists, `C.show`/`C.switch` for conditional UI, or pass static child arrays / zero-arg builder functions directly inside containers (`VStack`/`HStack`/`ZStack`/`Grid` auto-flatten arrays and skip `nil`/`false`). `C.fragment(function() return rows end)` takes a zero-arg builder. Also `C.cleanup(fn)`, `C.static(obj)`.
+- **State & dynamic lists:** `C.cell(v)` (`c:peek()` in callbacks, `c:set(v)` / `c:update(fn)`). **`use` is always the callback parameter** (`function(use) return use(c) end`, `C.formula(function(use) ... end)`, `C.watch(function(use) ... end)` — 1-arg only, never `C.watch(cell, fn)`, `C.show(pred, build, fallback?)`, `C.switch(src, branches, fallback?)`) — **`C.use` does not exist**. **NEVER construct `UI.*`/`Host.*` inside `C.formula`**; use `C.keyed({ from, key, render })` for reactive lists, `C.show`/`C.switch` for conditional UI, or pass static child arrays / zero-arg builder functions directly inside containers (`VStack`/`HStack`/`ZStack`/`Grid` auto-flatten arrays and skip `nil`/`false`). `C.fragment(function() return rows end)` takes a zero-arg builder. Also `C.cleanup(fn)`, `C.static(obj)`.
 - **Modals:** Pass `Facet.present(activeModalCell, "shop")` to `isPresented` on `UI.Sheet` / `UI.Dialog` — no `onPresentedChange` guard needed and switching modals works directly. Both include a dimmed backdrop scrim by default (`scrim = false` opts out), console `(B)` dismiss hints (hidden on desktop/touch; `Esc` stays reserved for Roblox's system menu), and nested Dialog-over-Sheet ZIndex stacking. **Omit `detents` on centered `UI.Sheet`s** so they default to content-hugging height (`hug`) with overflow scrolling.
 - **Formatting & naming:** Use `UI.Stat` or `Facet.format.grouped(n, { decimals? })` / `compact(n)` / `duration(sec)` so raw floats never leak. String literal `UI.VStack "Card" { ... }`; computed names need parens `UI.VStack(row.id) { ... }`.
 
@@ -113,7 +113,7 @@ Props accept static values or reactive fns/cells (`(cell)` takes `C.cell(...)`, 
 | `UI.ProgressView` | `value: Num?` |
 | `UI.Avatar` | `name: Str`, `userId: number??`, `icon: string??` |
 | `UI.TextInput` (cell) | `value: Value<string>`, `placeholder: Str?`, `presentation: ("plain" \| "search")?` |
-| `UI.Divider` | `axis: ("x" \| "y")?` |
+| `UI.Divider` | `orientation: ("horizontal" \| "vertical")?`, `axis: ("x" \| "y")?` |
 
 ### Using controls
 

@@ -169,6 +169,16 @@ return function(
 			end
 			local sheet = themes.createStyleSheet(runtime, settings.theme, sheetOptions)
 			made = sheet
+			if assert(home):IsA("PlayerGui") then
+				local enums = if settings.types then settings.types.Enum else Enum
+				local holder: Engine.ScreenGuiNativeProps = {
+					Name = "FacetStyles",
+					ResetOnSpawn = false,
+					ZIndexBehavior = enums.ZIndexBehavior.Sibling,
+					sheet,
+				}
+				return Host.ScreenGui(holder)
+			end
 			return sheet
 		end, assert(home))
 		table.insert(stops, 1, function()

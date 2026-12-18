@@ -451,7 +451,7 @@ local quickOptions = {
 	"ProgressView value",
 	"Avatar name userId icon",
 	"TextInput value placeholder presentation",
-	"Divider axis",
+	"Divider orientation axis",
 }
 
 local SKILL_ABBREVIATIONS = {

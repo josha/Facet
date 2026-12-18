@@ -121,7 +121,9 @@ export type ErrorBoundaryOptions = {
 	maxWidth: Types.ValueNumber?,
 	height: Types.Input<Extent>?,
 }
+export type DividerOrientation = "horizontal" | "vertical"
 export type DividerOptions = {
+	orientation: DividerOrientation?,
 	axis: ("x" | "y")?,
 	thickness: (number | string)?,
 	appearance: Types.Input<"standard" | "strong">?,

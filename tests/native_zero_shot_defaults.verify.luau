@@ -9,6 +9,7 @@ return function(verifyHarness: Verify.Harness)
 	local engineLib = require("./lib/native_engine")
 	local overlay = require("./lib/overlay_world")
 	local reservations = require("../src/ui/reservations")
+	local composeMount = require("../src/compose_mount")
 	local engineTypes = engineLib.types
 	local Color3 = engineTypes.Color3
 	local UDim2 = engineTypes.UDim2
@@ -706,6 +707,135 @@ return function(verifyHarness: Verify.Harness)
 				local builderStack = w.find("BuilderStack")
 				Verify.expect(builderStack:FindFirstChild("BuiltOne") ~= nil):toBe(true)
 				Verify.expect(builderStack:FindFirstChild("BuiltTwo") ~= nil):toBe(true)
+				w.stop()
+			end
+		)
+
+		verifyHarness:case(
+			"mounts shared StyleSheet inside a persistent ResetOnSpawn=false ScreenGui in PlayerGui and keeps plain layout containers transparent without StyleSheet",
+			function()
+				local engine, bridge = engineLib.new()
+				local runtime = Facet.Roblox.createRuntime(engine)
+				local playerGui = engine.new("PlayerGui")
+				local folder = engine.new("Folder")
+				local app = Facet.app({
+					parent = playerGui,
+					runtime = runtime,
+					types = engine.types,
+					motionLevel = "none",
+				})
+				local UI = app.UI
+				local stop, screen = app.mount(function()
+					return UI.ZStack "Root" {
+						width = "fill",
+						height = "fill",
+						UI.Composition "Hud" {
+							UI.Region "Top" {
+								zone = "topLeft",
+								rank = 1,
+								UI.HStack "PlainRow" {
+									UI.VStack "PlainCol" {
+										UI.Text "Copy" { text = "Live" },
+									},
+									UI.VStack "PanelCol" {
+										surface = "panel",
+										UI.Text "PanelCopy" { text = "Card" },
+									},
+								},
+							},
+						},
+					}
+				end)
+				local sheet = app.sheet()
+				local holder = sheet.Parent
+				assert(holder ~= nil and holder:IsA("ScreenGui"))
+				Verify.expect(holder.Name):toBe("FacetStyles")
+				Verify.expect(holder.ResetOnSpawn):toBe(false)
+				Verify.expect(holder.Parent):toBe(playerGui)
+				local link = screen:FindFirstChildOfClass("StyleLink")
+				assert(link ~= nil and link:IsA("StyleLink"))
+				Verify.expect(link.StyleSheet):toBe(sheet)
+
+				for _, name in { "Root", "Hud", "Top", "PlainRow", "PlainCol" } do
+					local node = screen:FindFirstChild(name, true)
+					assert(node ~= nil and node:IsA("GuiObject"), `missing {name}`)
+					Verify.expect(node.BackgroundTransparency):toBe(1)
+					Verify.expect(node.BorderSizePixel):toBe(0)
+					Verify.expect(node:HasTag("facet-layout")):toBe(true)
+				end
+				local panel = screen:FindFirstChild("PanelCol", true)
+				assert(panel ~= nil and panel:IsA("GuiObject"))
+				Verify.expect(panel.BackgroundTransparency):toBe(0)
+				Verify.expect(panel:HasTag("facet-panel")):toBe(true)
+
+				stop()
+				app.dispose()
+
+				local folderApp = Facet.app({
+					parent = folder,
+					runtime = runtime,
+					types = engine.types,
+					motionLevel = "none",
+				})
+				Verify.expect(folderApp.sheet().Parent):toBe(folder)
+				folderApp.dispose()
+				runtime:dispose()
+				bridge.close()
+			end
+		)
+
+		verifyHarness:case("compose_mount.rojoTree builds the nested vendor/compose/src Rojo subtree", function()
+			local tree = composeMount.rojoTree(".lpm/facet@v0.22.22", ".lpm/compose@v0.8.12")
+			Verify.expect(tree["$path"]):toBe(".lpm/facet@v0.22.22")
+			Verify.expect(tree.vendor["$className"]):toBe("Folder")
+			Verify.expect(tree.vendor.compose["$className"]):toBe("Folder")
+			Verify.expect(tree.vendor.compose.src["$path"]):toBe(".lpm/compose@v0.8.12/src")
+
+			local normalized = composeMount.rojoTree("./.lpm/facet@v0.22.22/", "./.lpm/compose@v0.8.12/src/")
+			Verify.expect(normalized["$path"]):toBe(".lpm/facet@v0.22.22")
+			Verify.expect(normalized.vendor.compose.src["$path"]):toBe(".lpm/compose@v0.8.12/src")
+		end)
+
+		verifyHarness:case(
+			"UI.Divider supports explicit orientation, rejects conflicting orientation+axis, and infers vertical inside HStack",
+			function()
+				local w = overlay.new(function(UI)
+					return UI.VStack "Stack" {
+						width = 240,
+						UI.Divider "ExplicitH" { orientation = "horizontal", thickness = 2 },
+						UI.HStack "HuggingRow" {
+							width = "hug",
+							height = 32,
+							UI.Text "Left" { text = "A" },
+							UI.Divider "InferredV" {},
+							UI.Divider "ExplicitV" { orientation = "vertical", thickness = 2 },
+							UI.Divider "LegacyAxisY" { axis = "y" },
+							UI.Text "Right" { text = "B" },
+						},
+					}
+				end, { motionLevel = "none" })
+
+				local explicitH = w.find("ExplicitH")
+				local inferredV = w.find("InferredV")
+				local explicitV = w.find("ExplicitV")
+				local legacyY = w.find("LegacyAxisY")
+				assert(
+					explicitH:IsA("Frame")
+						and inferredV:IsA("Frame")
+						and explicitV:IsA("Frame")
+						and legacyY:IsA("Frame")
+				)
+				Verify.expect(explicitH.Size):toBe(UDim2.new(1, 0, 0, 2))
+				Verify.expect(inferredV.Size):toBe(UDim2.new(0, 1, 1, 0))
+				Verify.expect(explicitV.Size):toBe(UDim2.new(0, 2, 1, 0))
+				Verify.expect(legacyY.Size):toBe(UDim2.new(1, 0, 0, 1))
+
+				Verify.expect(function()
+					Compose.withRootOwner(function()
+						w.UI.Divider({ orientation = "vertical", axis = "x" })
+					end)
+				end):toThrow("set either orientation or axis, not both")
+
 				w.stop()
 			end
 		)
