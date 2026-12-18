@@ -127,6 +127,7 @@ return function(
 		end
 		local extra: ThemeTypes.PaletteExtra = {
 			scrimOpacity = if spec.scrimOpacity ~= nil then spec.scrimOpacity else 0.56,
+			disabledContentOpacity = 0.28,
 		}
 		local typography: { [string]: ThemeTypes.TypographyPatch }? = nil
 		local bodyFont: (string | Font | ThemeTypes.FontSpec)? = spec.font

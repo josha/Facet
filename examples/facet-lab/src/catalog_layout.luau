@@ -106,6 +106,11 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 					props = properties { columns = NONE, minCellWidth = 120 },
 					across = false,
 				},
+				{
+					name = "fit items (clamp columns to visible item count)",
+					props = properties { columns = NONE, minCellWidth = 120, fitItems = true },
+					across = false,
+				},
 			},
 		},
 		Path = {

@@ -10,6 +10,7 @@ local ComposeTypes = require("../vendor/compose/src/core")
 
 local FORMATS: { [string]: boolean } = { grouped = true, compact = true, integer = true, duration = true }
 local LAYOUTS: { [string]: boolean } = { stacked = true, inline = true }
+local TIERS: { [string]: boolean } = { primary = true, secondary = true }
 local ICON_ROLES: { [string]: boolean } =
 	{ info = true, success = true, warning = true, error = true, accent = true, neutral = true, contrast = true }
 
@@ -22,6 +23,7 @@ local STAT_KEYS = {
 	"prefix",
 	"suffix",
 	"layout",
+	"tier",
 	"surface",
 	"status",
 }
@@ -77,7 +79,14 @@ return function(ctx: Shared.Context, UI: Controls.Controls)
 		end
 		local layout: Hud.StatLayout = spec.layout or "stacked"
 		assert(LAYOUTS[layout] == true, "Facet UI.Stat: layout must be stacked or inline")
+		local tier = spec.tier
+		assert(tier == nil or TIERS[tier] == true, "Facet UI.Stat: tier must be primary or secondary")
 		local inline = layout == "inline"
+		local defaultIconRole = if tier == "secondary" then "neutral" else "accent"
+		local iconSizeKind: "compact" | "regular" = if tier == "primary"
+			then "regular"
+			elseif tier == "secondary" or inline then "compact"
+			else "regular"
 
 		local function formatted(use: ComposeTypes.Use): string
 			local raw = readStatValue(spec.value, use)
@@ -95,7 +104,7 @@ return function(ctx: Shared.Context, UI: Controls.Controls)
 			local iconNode = ctx.icon(spec.icon, {
 				Name = "Icon",
 				Size = function(use: ComposeTypes.Use): UDim2
-					local px = ctx.controlSize(if inline then "compact" else "regular", "iconSize", use)
+					local px = ctx.controlSize(iconSizeKind, "iconSize", use)
 					return D2.fromOffset(px, px)
 				end,
 			})
@@ -105,10 +114,10 @@ return function(ctx: Shared.Context, UI: Controls.Controls)
 				local function applyIconRole(use: ComposeTypes.Use?)
 					local raw = readStatus(statusValue, use)
 					local normalized = if raw == nil
-						then "accent"
+						then defaultIconRole
 						elseif raw == "danger" then "error"
 						elseif ICON_ROLES[raw] then raw
-						else "accent"
+						else defaultIconRole
 					local nextTag = "facet-icon-" .. normalized
 					if previousTag ~= nextTag then
 						if previousTag then
@@ -124,14 +133,15 @@ return function(ctx: Shared.Context, UI: Controls.Controls)
 					applyIconRole()
 				end
 			else
-				iconNode:AddTag("facet-icon-accent")
+				iconNode:AddTag("facet-icon-" .. defaultIconRole)
 			end
 			table.insert(children, iconNode)
 		end
 
 		local valueNode = UI.Text "Value" {
 			text = formatted,
-			textRole = "numeral",
+			textRole = if tier == "primary" then "title" elseif tier == "secondary" then "strong" else "numeral",
+			role = if tier == "secondary" then "secondary" else nil,
 		}
 
 		local labelNode: GuiObject? = nil

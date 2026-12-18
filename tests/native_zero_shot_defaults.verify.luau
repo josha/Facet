@@ -597,5 +597,117 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end
 		)
+
+		verifyHarness:case(
+			"v0.22.21 polish: wrapped text in stretched VStack, Grid fitItems, Stat tier, zero-arg child builders, quick disabled contrast",
+			function()
+				local theme = Facet.themes.quick({
+					id = "polish-check",
+					surface = Color3.fromRGB(16, 20, 36),
+					accent = Color3.fromRGB(0, 212, 255),
+					finish = "glow",
+				})
+				local extra = theme.style.themes[1].extra
+				Verify.expect(extra ~= nil and extra.disabledContentOpacity == 0.28):toBe(true)
+
+				local showThird = Compose.cell(false)
+				local w = overlay.new(function(UI, Host)
+					local builderSpec: { [number]: unknown } = {
+						function()
+							return {
+								Host.Frame "BuiltOne" {},
+								false,
+								Host.Frame "BuiltTwo" {},
+							}
+						end,
+					}
+					local co = coroutine.create(function(props: Facet.StackProps): Frame
+						return UI.VStack "BuilderStack"(props)
+					end)
+					local okBuilder, builderStack = coroutine.resume(co, builderSpec)
+					assert(okBuilder and typeof(builderStack) == "Instance" and builderStack:IsA("Frame"))
+					return Host.Frame "Root" {
+						Size = UDim2.fromScale(1, 1),
+
+						Host.Frame "StretchedColumn" {
+							Size = UDim2.fromOffset(224, 200),
+							Host.UIListLayout {
+								FillDirection = engineTypes.Enum.FillDirection.Vertical,
+								HorizontalFlex = engineTypes.Enum.UIFlexAlignment.Fill,
+							},
+							UI.VStack "NestedVStack" {
+								UI.Text "WrappedCopy" {
+									text = "Browse karts, try a preview drive, customize liveries, and tune upgrades here.",
+									wrap = true,
+								},
+							},
+						},
+
+						UI.Grid "BalancedGrid" {
+							minCellWidth = 100,
+							fitItems = true,
+							gap = 0,
+							cellHeight = 40,
+							Host.Frame "CardA" {},
+							Host.Frame "CardB" {},
+							Host.Frame "CardC" { Visible = showThird },
+						},
+
+						UI.Stat "PrimaryStat" {
+							icon = "coin",
+							value = 2500,
+							format = "compact",
+							tier = "primary",
+						},
+						UI.Stat "SecondaryStat" {
+							icon = "clock",
+							value = 12,
+							label = "Races",
+							tier = "secondary",
+						},
+
+						builderStack,
+					}
+				end, { motionLevel = "none", theme = theme })
+
+				local wrapped = w.find("WrappedCopy")
+				assert(wrapped:IsA("TextLabel"))
+				Verify.expect(wrapped.Size.X.Scale):toBe(1)
+				Verify.expect(wrapped.Size.X.Offset):toBe(0)
+				Verify.expect(wrapped.AutomaticSize):toBe(engineTypes.Enum.AutomaticSize.Y)
+
+				local balanced = w.find("BalancedGrid")
+				local gridLayout = balanced:FindFirstChildWhichIsA("UIGridLayout")
+				assert(gridLayout ~= nil)
+				w.engine.environment.poke(balanced, "AbsoluteSize", w.engine.types.Vector2.new(430, 40))
+				w.advance(1 / 60, 2)
+				Verify.expect(gridLayout.FillDirectionMaxCells):toBe(2)
+				Verify.expect(gridLayout.CellSize.X.Scale):toBeCloseTo(0.5, 1e-4)
+				showThird:set(true)
+				w.advance(1 / 60, 2)
+				Verify.expect(gridLayout.FillDirectionMaxCells):toBe(3)
+				Verify.expect(gridLayout.CellSize.X.Scale):toBeCloseTo(1 / 3, 1e-4)
+
+				local pStat = w.find("PrimaryStat")
+				local pVal = pStat:FindFirstChild("Value", true)
+				local pIcon = pStat:FindFirstChild("Icon", true)
+				assert(pVal ~= nil and pIcon ~= nil)
+				Verify.expect(pVal:HasTag("facet-type-title")):toBe(true)
+				Verify.expect(pIcon:HasTag("facet-icon-accent")):toBe(true)
+
+				local sStat = w.find("SecondaryStat")
+				local sVal = sStat:FindFirstChild("Value", true)
+				local sIcon = sStat:FindFirstChild("Icon", true)
+				assert(sVal ~= nil and sIcon ~= nil)
+				Verify.expect(sVal:HasTag("facet-type-strong")):toBe(true)
+				Verify.expect(sVal:HasTag("facet-secondary")):toBe(true)
+				Verify.expect(sIcon:HasTag("facet-icon-neutral")):toBe(true)
+
+				local builderStack = w.find("BuilderStack")
+				Verify.expect(builderStack:FindFirstChild("BuiltOne") ~= nil):toBe(true)
+				Verify.expect(builderStack:FindFirstChild("BuiltTwo") ~= nil):toBe(true)
+				w.stop()
+			end
+		)
 	end)
 end
