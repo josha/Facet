@@ -712,11 +712,15 @@ return function(verifyHarness: Verify.Harness)
 		)
 
 		verifyHarness:case(
-			"mounts shared StyleSheet inside a persistent ResetOnSpawn=false ScreenGui in PlayerGui and keeps plain layout containers transparent without StyleSheet",
+			"mounts shared StyleSheet in PlayerScripts when PlayerGui belongs to a Player and keeps plain layout containers transparent without StyleSheet",
 			function()
 				local engine, bridge = engineLib.new()
 				local runtime = Facet.Roblox.createRuntime(engine)
+				local player = engine.new("Player")
+				local playerScripts = engine.new("PlayerScripts")
+				playerScripts.Parent = player
 				local playerGui = engine.new("PlayerGui")
+				playerGui.Parent = player
 				local folder = engine.new("Folder")
 				local app = Facet.app({
 					parent = playerGui,
@@ -747,11 +751,8 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local sheet = app.sheet()
-				local holder = sheet.Parent
-				assert(holder ~= nil and holder:IsA("ScreenGui"))
-				Verify.expect(holder.Name):toBe("FacetStyles")
-				Verify.expect(holder.ResetOnSpawn):toBe(false)
-				Verify.expect(holder.Parent):toBe(playerGui)
+				Verify.expect(sheet.Parent):toBe(playerScripts)
+				Verify.expect(playerGui:FindFirstChildWhichIsA("ScreenGui")):toBe(screen)
 				local link = screen:FindFirstChildOfClass("StyleLink")
 				assert(link ~= nil and link:IsA("StyleLink"))
 				Verify.expect(link.StyleSheet):toBe(sheet)

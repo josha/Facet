@@ -155,6 +155,17 @@ return function(
 			error("Facet app.sheet: there is no PlayerGui here. Give a parent to Facet.app.", 3)
 		end
 		local made: StyleSheet? = nil
+		local sheetHome = assert(home)
+		local wrapPersistent = false
+		if sheetHome:IsA("PlayerGui") then
+			local owner = sheetHome.Parent
+			local scripts = if owner ~= nil then owner:FindFirstChildOfClass("PlayerScripts") else nil
+			if scripts ~= nil then
+				sheetHome = scripts
+			elseif live then
+				wrapPersistent = true
+			end
+		end
 		local stopSheet = runtime.mount(function(): ComposeTypes.Node
 			local supplied: ThemeTypes.ThemeOptions = settings.sheet or {}
 			local sheetOptions = table.clone(supplied)
@@ -169,7 +180,7 @@ return function(
 			end
 			local sheet = themes.createStyleSheet(runtime, settings.theme, sheetOptions)
 			made = sheet
-			if assert(home):IsA("PlayerGui") then
+			if wrapPersistent then
 				local enums = if settings.types then settings.types.Enum else Enum
 				local holder: Engine.ScreenGuiNativeProps = {
 					Name = "FacetStyles",
@@ -180,7 +191,7 @@ return function(
 				return Host.ScreenGui(holder)
 			end
 			return sheet
-		end, assert(home))
+		end, sheetHome)
 		table.insert(stops, 1, function()
 			shared = nil
 			stopSheet()

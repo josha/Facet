@@ -1,6 +1,6 @@
 # 0.22.22
 
-- Mount `Facet.app`'s shared `StyleSheet` inside a direct `ResetOnSpawn = false` `ScreenGui` (`FacetStyles`) when parenting under `PlayerGui` so live Roblox Player character spawn/respawn never destroys the theme `StyleSheet` and drops styles across modals, cards, buttons, badges, stats, and layout containers.
+- Mount `Facet.app`'s shared `StyleSheet` inside `LocalPlayer.PlayerScripts` when parenting under a player's `PlayerGui` (with a `ResetOnSpawn = false` `FacetStyles` `ScreenGui` fallback in live play) so live Roblox Player character spawn/respawn never destroys the theme `StyleSheet` or pollutes `PlayerGui` with an extra `ScreenGui`.
 - Defensively set `BackgroundTransparency = 1` and `BorderSizePixel = 0` on non-surfaced layout containers (`ZStack`, `Composition`, `Region`, un-surfaced `HStack`/`VStack`, `Grid`, `ScrollView`, `AdaptiveStack`, `Spacer`, etc.) so layout wrappers never paint opaque grey before or without a `StyleSheet`.
 - Add `compose_mount.rojoTree(facet, compose)` to emit the exact `vendor/compose/src` Rojo mapping subtree for sibling `lpm` installs of Facet and Compose.
 - Add explicit `orientation = "horizontal" | "vertical"` (`DividerOrientation`) to `UI.Divider`, reject conflicting `orientation` + `axis`, and emit a one-time warning when a horizontal divider sits inside a hugging `UI.HStack`.
