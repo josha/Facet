@@ -33,6 +33,7 @@ export type WorldMarkerOptions = {
 }
 export type StatFormat = "grouped" | "compact" | "integer" | "duration"
 export type StatLayout = "stacked" | "inline"
+export type StatTier = "primary" | "secondary"
 export type StatValue =
 	Shared.Input<number | string>
 	| Shared.Value<number>
@@ -48,6 +49,7 @@ export type StatOptions = {
 	prefix: Shared.ValueString?,
 	suffix: Shared.ValueString?,
 	layout: StatLayout?,
+	tier: StatTier?,
 	surface: ("surface" | "panel" | "pane")?,
 	status: Shared.Input<Media.Status?>?,
 }

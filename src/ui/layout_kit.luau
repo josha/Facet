@@ -705,12 +705,15 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 							forget(node)
 						end
 					end)
-					directive({
+					local insertedViaMountPoint = false
+					local invoke = (directive :: unknown) :: (ComposeTypes.MountPoint) -> unknown
+					local returned = invoke({
 						parent = mountPoint.parent,
 						host = mountPoint.host,
 						ordersChildren = true,
 						count = mountPoint.count,
 						insert = function(node: unknown, at: number?)
+							insertedViaMountPoint = true
 							if Compose.isValue(node) then
 								local subOwner = Compose.owner.createChild(parentOwner)
 								valueOwners[node] = subOwner
@@ -778,6 +781,15 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 							mountPoint.remove(gui)
 						end,
 					})
+					if not insertedViaMountPoint and returned ~= nil then
+						local normalized: { unknown } = {}
+						appendNormalized(normalized, returned, 1, {})
+						for _, built in normalized do
+							if isNode(built) then
+								insertInstance(built :: Instance)
+							end
+						end
+					end
 				end
 			elseif isNode(child) then
 				local childValue: unknown = child

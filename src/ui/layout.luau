@@ -1216,6 +1216,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		local properties, children = split(spec, {
 			"columns",
 			"minCellWidth",
+			"fitItems",
 			"flow",
 			"gap",
 			"rowGap",
@@ -1229,7 +1230,9 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		local size, automatic = kit.extent(spec, "fill", "hug")
 		local flow = spec.flow or "row"
 		assert(flow == "row" or flow == "column", "Facet Grid flow must be row or column")
-		local cells = if flow == "column" then Compose.cell(0) else nil
+		assert(spec.fitItems == nil or type(spec.fitItems) == "boolean", "Facet Grid fitItems must be a boolean")
+		local fitItems = spec.fitItems == true
+		local cells = if flow == "column" or fitItems then Compose.cell(0) else nil
 		local cardHeight = if spec.cellHeight == nil and spec.aspectRatio == nil then Compose.cell(0) else nil
 		local cellWidth = if spec.aspectRatio ~= nil then Compose.cell(0) else nil
 		local least = spec.minCellWidth
@@ -1245,29 +1248,39 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 				(count == nil and floorWidth ~= nil) or (type(count) == "number" and count >= 1 and count % 1 == 0),
 				"Facet Grid columns must be a whole number, 1 or more; without it, set minCellWidth"
 			)
+			local resolved: number
 			if floorWidth == nil then
-				return assert(count)
+				resolved = assert(count)
+			else
+				local width = read<<number>>(across, use)
+				local gap = kit.spacing(spec.gap, use)
+				local fit = if width > 0
+					then math.max(1, math.floor((width + gap) / (read<<number>>(floorWidth, use) + gap)))
+					else count or 2
+				resolved = if count then math.min(count, fit) else fit
 			end
-			local width = read<<number>>(across, use)
-			local gap = kit.spacing(spec.gap, use)
-			local fit = if width > 0
-				then math.max(1, math.floor((width + gap) / (read<<number>>(floorWidth, use) + gap)))
-				else count or 2
-			return if count then math.min(count, fit) else fit
+			if fitItems and cells ~= nil then
+				local visible = read<<number>>(cells, use)
+				if visible > 0 then
+					return math.min(resolved, visible)
+				end
+			end
+			return resolved
 		end
 		local layout: Engine.UIGridLayoutProps = {
 			SortOrder = E.SortOrder.LayoutOrder,
 			FillDirection = if flow == "column" then E.FillDirection.Vertical else E.FillDirection.Horizontal,
 			FillDirectionMaxCells = function(use: ComposeTypes.Use): number
 				local count = columns(use)
-				if cells then
+				if flow == "column" and cells ~= nil then
 					return math.max(1, math.ceil(use(cells) / count))
 				end
 				return count
 			end,
 			CellPadding = function(use: ComposeTypes.Use): UDim2
 				local gap = kit.spacing(spec.gap, use)
-				return D2.fromOffset(gap, if spec.rowGap == nil then gap else kit.spacing(spec.rowGap, use))
+				local rowGap = spec.rowGap
+				return D2.fromOffset(gap, if rowGap == nil then gap else kit.spacing(rowGap, use))
 			end,
 			CellSize = function(use: ComposeTypes.Use): UDim2
 				local count = columns(use)
@@ -1476,17 +1489,47 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		end
 		runtime.connect(node, "ChildAdded", cellWide)
 		if cells then
+			local visibleWatches: { [Instance]: RBXScriptConnection } = {}
 			local function count()
 				local total = 0
 				for _, child in node:GetChildren() do
-					if child:IsA("GuiObject") then
+					if child:IsA("GuiObject") and (not fitItems or child.Visible) then
 						total += 1
 					end
 				end
 				cells:set(total)
 			end
-			runtime.connect(node, "ChildAdded", count)
-			runtime.connect(node, "ChildRemoved", count)
+			local function watchVisibility(child: Instance)
+				if fitItems and child:IsA("GuiObject") and visibleWatches[child] == nil then
+					visibleWatches[child] = child:GetPropertyChangedSignal("Visible"):Connect(count)
+				end
+			end
+			local function unwatchVisibility(child: Instance)
+				local conn = visibleWatches[child]
+				if conn ~= nil then
+					conn:Disconnect()
+					visibleWatches[child] = nil
+				end
+			end
+			for _, child in node:GetChildren() do
+				watchVisibility(child)
+			end
+			runtime.connect(node, "ChildAdded", function(child: Instance)
+				watchVisibility(child)
+				count()
+			end)
+			runtime.connect(node, "ChildRemoved", function(child: Instance)
+				unwatchVisibility(child)
+				count()
+			end)
+			if fitItems then
+				Compose.cleanup(function()
+					for _, conn in visibleWatches do
+						conn:Disconnect()
+					end
+					table.clear(visibleWatches)
+				end)
+			end
 			count()
 		end
 

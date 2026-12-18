@@ -87,6 +87,7 @@ export type GridOptions = {
 	height: Types.Input<Extent>?,
 	columns: Types.ValueNumber?,
 	minCellWidth: number?,
+	fitItems: boolean?,
 	flow: ("row" | "column")?,
 	gap: Types.Input<Space>?,
 	rowGap: Types.Input<Space>?,

@@ -11,13 +11,13 @@ Facet supplies behavior: input, focus, navigation, adaptive layout, ten-foot sca
 
 ## UI scope
 
-- Facet owns UI. Use its 47 built-in theme-tinted icons first; generate art only for game-specific UI roles not covered. Keep gameplay HUDs transparent to the 3D world unless the brief asks for a covering surface. The game author owns the 3D world/models (`UI.Stage` merely previews them).
+- Facet owns UI. Use its 47 built-in theme-tinted icons first; generate art only for game-specific UI roles not covered. Keep gameplay HUDs transparent to the 3D world unless the brief asks for a covering surface. The game author owns the 3D world/models (`UI.Stage` previews them).
 - Small edit: reuse existing decisions and check affected states. New interface / redesign: follow steps 1–5 below (for references, existing games or concept art, see [concept and art](references/concept-and-art.md) and [existing game](references/existing-game.md)).
-- Keep context lean: rely on the Quick reference below first; only open deep `references/*` chapters or batch `FacetDocs` queries for options not listed here.
+- Keep context lean: rely on the Quick reference below first; only open `references/*` or query `FacetDocs` for options not listed here.
 
 ## Quick reference
 
-### App mount, theme, Compose state & Host
+### Mount, theme, state, dynamic lists & Host
 
 ```luau
 local Facet = require(game.ReplicatedStorage.Packages.Facet)
@@ -29,25 +29,32 @@ local theme = Facet.themes.quick({
 	displayFont = "Sarpanch",
 	finish = "glow",
 })
-assert(theme.identity.id == "my-game")
-```
-
-```luau
-local Facet = require(game.ReplicatedStorage.Packages.Facet)
-local app = Facet.app({ name = "MyGame", theme = Facet.themes.neutralPackage() })
+local app = Facet.app({ name = "MyGame", theme = theme })
 local UI, C = app.UI, Facet.Compose
 app.mount(function()
 	local modal = C.cell(nil :: string?)
+	local items = C.cell({ { id = "a", name = "Ion Core" } })
 	return UI.ZStack "Root" {
 		width = "fill",
 		height = "fill",
-		UI.Card("Power") { title = "Power", glyph = "bolt", badges = { leading = { label = "New" } } },
+		UI.Stat "Credits" { value = 2500, icon = "coin", format = "compact", tier = "primary", layout = "inline" },
 		UI.Sheet "Shop" {
 			isPresented = Facet.present(modal, "shop"),
 			placement = "center",
 			title = "Shop",
 			content = function()
-				return UI.Text { text = "Welcome", textRole = "body" }
+				return UI.Grid "Items" {
+					minCellWidth = 170,
+					fitItems = true,
+					gap = "s",
+					C.keyed({
+						from = items,
+						key = function(item) return item.id end,
+						render = function(itemCell)
+							return UI.Card(itemCell:peek().id) { title = function(use) return use(itemCell).name end }
+						end,
+					}),
+				}
 			end,
 		},
 	}
@@ -55,11 +62,11 @@ end)
 script.Destroying:Connect(app.dispose)
 ```
 
-- **Build all `UI.*` inside `app.mount(function() ... end)`** (calling `UI.*` outside throws `no owner`). Use `C = Facet.Compose` and `Host = Facet.host(app.runtime)` for unwrapped Roblox primitives: `Host.Frame { Size = UDim2.fromOffset(18, 18), BackgroundColor3 = c, Host.UICorner { CornerRadius = UDim.new(1, 0) } }` (pass Roblox events directly as keys like `InputBegan = fn` — **`Compose.on` does not exist**; for press-and-hold buttons like gas/steer/drift/boost, use `UI.Button { label = "GAS", onPointerDown = fn, onPointerUp = fn }`).
-- **Theme:** Use `Facet.themes.quick({ id, mode?, surface?, surfaceStrong?, content?, accent?, danger?, success?, warning?, font?, displayFont?, finish?, radii?, scrimOpacity? })` (`finish`: `"flat" | "raised" | "glow" | "hard"` or full `Finish` table; auto-derives contrast-safe `onAccent`/ink). Verified font families: `Sarpanch`, `TitilliumWeb`, `Michroma`, `Zekton`, `BuilderSans`, `GothamSSm`, `Montserrat`, `Nunito`, `FredokaOne`, `SourceSansPro`, `Oswald`, `RobotoCondensed`, `RobotoMono`, `Merriweather`, `Fondamento`, `Bangers`, `PressStart2P`. Use `Facet.themes.define(spec)` when you need custom rules, skins or extra palette tokens.
-- **State:** `C.cell(v)` (`c:peek()` in callbacks, `c:set(v)` / `c:update(fn)`). **`use` is always the callback parameter** (`function(use) return use(c) end`, `C.formula(function(use) ... end)`, `C.watch(function(use) ... end)`, `C.show(function(use) ... end, build, fallback?)`) — **`C.use` does not exist**. **NEVER construct `UI.*`/`Host.*` nodes inside `C.formula`** (formulas are for pure data/text/filtered lists only and run without an owner); for reactive UI subtrees use `C.show`, `C.switch(src, branches, fallback?)` (return one Instance or `C.fragment`), or `C.keyed({ from = listOrFormula, key = fn, render = function(itemCell, indexCell, key) ... end })` (works directly inside `UI.VStack`/`UI.HStack`/`UI.Grid`). `C.fragment(function() return rows end)` is static. Also `C.cleanup(fn)`, `C.static(obj)`.
-- **Modals:** Pass `Facet.present(activeModalCell, "shop")` to `isPresented` on `UI.Sheet` / `UI.Dialog` — no `onPresentedChange` guard needed, and direct switching between modals works safely. Both `UI.Dialog` and `UI.Sheet` include a theme-aware dimmed backdrop scrim (`scrim = false` to opt out), automatic gamepad `B` dismiss hints on console (auto-hidden on desktop and touch; `Esc` stays reserved for Roblox's system menu), and nested Dialog-over-Sheet ZIndex stacking. **Omit `detents` on centered `UI.Sheet`s**: centered sheets default to content-hugging height (`hug`) bounded by the safe area with automatic overflow scrolling, avoiding dead empty voids on settings, queues, livery, codes and results.
-- **Formatting & Naming:** Use `Facet.format.grouped(n, { decimals? })`, `Facet.format.compact(n)` (`12.5K`), `Facet.format.duration(sec)` (`1:42`), or `UI.Stat` so raw floats never leak into HUD text. String literal `UI.VStack "Card" { ... }`; computed names need parens `UI.VStack(row.id) { ... }`. Layout containers (`VStack`/`HStack`/`ZStack`/`Grid`) safely ignore `nil`/`false` children and flatten nested child arrays.
+- **Build all `UI.*` inside `app.mount(fn)`** (calling `UI.*` outside throws `no owner`). Use `Host = Facet.host(app.runtime)` for unwrapped Roblox primitives (`Host.Frame { Size = UDim2.fromOffset(18, 18), BackgroundColor3 = c, Host.UICorner { CornerRadius = UDim.new(1, 0) } }`; pass Roblox events as keys like `InputBegan = fn` — **`Compose.on` does not exist**).
+- **Theme:** `Facet.themes.quick({ id, mode?, surface?, surfaceStrong?, content?, accent?, danger?, success?, warning?, font?, displayFont?, finish?, radii?, scrimOpacity? })` (`finish`: `"flat"|"raised"|"glow"|"hard"` or full table; auto-derives contrast-safe `onAccent`/ink). Verified fonts: `Sarpanch`, `TitilliumWeb`, `Michroma`, `Zekton`, `BuilderSans`, `GothamSSm`, `Montserrat`, `Nunito`, `FredokaOne`, `SourceSansPro`, `Oswald`, `RobotoCondensed`, `RobotoMono`, `Merriweather`, `Fondamento`, `Bangers`, `PressStart2P`. Use `Facet.themes.define(spec)` for custom rules/skins.
+- **State & dynamic lists:** `C.cell(v)` (`c:peek()` in callbacks, `c:set(v)` / `c:update(fn)`). **`use` is always the callback parameter** (`function(use) return use(c) end`, `C.formula`, `C.watch`, `C.show(pred, build, fallback?)`, `C.switch(src, branches, fallback?)`) — **`C.use` does not exist**. **NEVER construct `UI.*`/`Host.*` inside `C.formula`**; use `C.keyed({ from, key, render })` for reactive lists, `C.show`/`C.switch` for conditional UI, or pass static child arrays / zero-arg builder functions directly inside containers (`VStack`/`HStack`/`ZStack`/`Grid` auto-flatten arrays and skip `nil`/`false`). `C.fragment(function() return rows end)` takes a zero-arg builder. Also `C.cleanup(fn)`, `C.static(obj)`.
+- **Modals:** Pass `Facet.present(activeModalCell, "shop")` to `isPresented` on `UI.Sheet` / `UI.Dialog` — no `onPresentedChange` guard needed and switching modals works directly. Both include a dimmed backdrop scrim by default (`scrim = false` opts out), console `(B)` dismiss hints (hidden on desktop/touch; `Esc` stays reserved for Roblox's system menu), and nested Dialog-over-Sheet ZIndex stacking. **Omit `detents` on centered `UI.Sheet`s** so they default to content-hugging height (`hug`) with overflow scrolling.
+- **Formatting & naming:** Use `UI.Stat` or `Facet.format.grouped(n, { decimals? })` / `compact(n)` / `duration(sec)` so raw floats never leak. String literal `UI.VStack "Card" { ... }`; computed names need parens `UI.VStack(row.id) { ... }`.
 
 ### Core controls
 
@@ -99,13 +106,10 @@ Props accept static values or reactive fns/cells (`(cell)` takes `C.cell(...)`, 
 
 ### Using controls
 
-Rows marked **cell** show the writable-cell variant (`C.cell(initial)`).
-
-- **Topbar HUD (`UI.Composition` + `UI.Region`):** One `Composition` per HUD; rank 1–5; pass primary child then optional compact child (`reveal = false` is auto-set when the compact child is interactive). Keep Region children `width = "hug"` (never `width = "fill"`). `zone = "topbar"` stays inside Roblox's topbar strip when children are single-row `<= 44 px` tall: put compact high-contrast status in `leading = true` (1-value compact form) and concise nav + `menu` overflow in `trailing = true` (2-button compact form) so both fit 390 px phone portrait cleanly. Hide hub nav during active gameplay and hide secondary bottom/corner HUD cards while `use(env.gameplaySuspended)` is true. `app.presentToast("Saved!")` or `app.presentToast({ message = "...", status = "success", position = "top" })` automatically clears active `Composition` top/bottom HUD plates.
-- **Layout:** Native `Size` on leaf controls (`UI.ProgressView` takes `value` + `Size = UDim2.new(1, 0, 0, 8)` — never `width`); `width = "fill"` on wrapping `HStack`s; `AdaptiveStack` for two-column panes that stack on narrow screens; `Grid` (`minCellWidth`) for responsive cards. On short landscapes (`use(env.isShort)`), place preview/filters beside cards/CTAs so buy/select actions stay above the fold.
-- **Overlays & Navigation:** `UI.Dialog` is always centered for confirmations/alerts; `UI.Sheet { placement = "center", width = "wide" }` for multi-section tasks (`UI.Sheet` scrolls automatically on overflow — never nest `UI.ScrollView` inside `UI.Sheet` content). Close open modals on gameplay transitions. `UI.Popover` needs a mounted `trigger`/`source` GuiObject. `UI.Callout` takes a mounted `anchor`, static whole-number `steps = { index = 1, count = 3 }` (mount per step via `C.switch`), and at most 2 `actions`. Clone `NavigationStack` path before mutating.
-- **Cards, Stages & Radials:** Prefer `UI.Card` for catalog/inventory/reward items. Inside `UI.Stage` `content = function(rt, world, live)`, parent 3D models to `world` and use `C.watch(...)` (never `rt:watch`). `UI.RadialMenu` items need unique non-reserved `id`s (never `"close"`/`"cancel"`); set `launcher = false` when triggered from your own button.
-- **Buttons, Shortcuts & Pickers:** Use `appearance = "emphasis"` for the primary CTA per screen; name icon-only buttons; use `onPointerDown`/`onPointerUp` on `UI.Button` for press-and-hold touch controls (gas/steer/drift/boost). Pass non-reserved shortcuts (`shortcut = Enum.KeyCode.E` or `shortcut = { key = Enum.KeyCode.B, gamepad = Enum.KeyCode.ButtonX }`; never `Escape`/`Tab`) directly on key HUD/modal `UI.Button`s for automatic keyboard/gamepad badges (auto-hidden on touch; `showHint = false` to suppress). `UI.Picker` defaults to `sizing = "fill"` — use `style = "menu", sizing = "hug"` inside one wrapping `HStack` for compact filter/sort bars, `style = "segmented"` only for 2–4 short choices, and `style = "automatic"` for 5+ options.
+- **Topbar HUD (`UI.Composition` + `UI.Region`):** One `Composition` per HUD; rank 1–5; pass primary child then optional compact child (`reveal = false` auto-sets for interactive compact forms). Keep Region children `width = "hug"`. `zone = "topbar"` fits Roblox's topbar strip when single-row `<= 44 px` tall: put compact status in `leading = true` (1-value compact form) and concise nav + `menu` overflow in `trailing = true` (2-button compact form) so 390 px portrait fits cleanly; include every primary destination (`Garage`, `Shop`, `Inventory`, `Livery`, etc.) inside the overflow `Menu` sheet so narrow phones can reach all screens. Bind `Visible` on each mode-specific `UI.Region` itself (not just its child) so inactive regions never leave empty `...` pills, and hide secondary HUD cards while `use(env.gameplaySuspended)` is true. `app.presentToast("Saved!")` or `app.presentToast({ message, status, position })` auto-clears top/bottom HUD plates.
+- **Layout:** `width = "fill"` on wrapping `HStack`s; `AdaptiveStack` for two-column panes that stack on narrow screens; `Grid { minCellWidth = 170, fitItems = true }` for balanced responsive cards. On short landscapes (`use(env.isShort)`), place previews/filters beside cards/CTAs so buy/select stays above the fold.
+- **Overlays & cards:** `UI.Dialog` for confirmations/alerts; `UI.Sheet { placement = "center", width = "wide" }` for multi-section tasks (auto-scrolls — never nest `UI.ScrollView` inside `UI.Sheet`). Close modals on gameplay transitions. `UI.Popover`/`UI.Callout` need a mounted anchor/trigger; `UI.Callout` takes static integer `steps = { index = 1, count = 3 }` (mount per step via `C.switch`) and **at most 2 `actions`** (put Skip inside `content` or use `closeButton = true`). Clone `NavigationStack` path before mutating. Inside `UI.Stage` `content(rt, world, live)`, parent 3D models to `world` and use `C.watch` (never `rt:watch`). `UI.RadialMenu` item `id`s must be unique and non-reserved (`launcher = false` when self-triggered).
+- **Buttons, shortcuts & pickers:** Use `appearance = "emphasis"` for one primary CTA per screen; name icon-only buttons; use `onPointerDown`/`onPointerUp` on `UI.Button` for press-and-hold touch controls. Pass non-reserved shortcuts (`shortcut = Enum.KeyCode.E` or `{ key = Enum.KeyCode.B, gamepad = Enum.KeyCode.ButtonX }`; never `Escape`/`Tab`) on key HUD/modal `UI.Button`s for auto keyboard/gamepad badges (hidden on touch). Use `UI.Picker { style = "menu", sizing = "hug" }` inside one wrapping `HStack` for filter/sort bars (`segmented` only for 2–4 short choices).
 
 ### Valid `Icons.names` (47 public names)
 
@@ -121,8 +125,8 @@ Write a concise ~8-line direction card comment at the top of your theme module (
 
 Give every screen/modal a real Facet owner (`Composition`, `Sheet`, `Dialog`, `Popover`, `NavigationStack`, `TabView`) so Facet owns focus entry/return, gamepad `B` dismissal, scrims and `suspendGameplay = true`. Never swap screens with bare `C.show` or manually set `GuiService.SelectedObject`.
 
-- **Wide & compact surfaces:** Keep search/filter/sort on one compact horizontal row (`HStack { wrap = true }` + `Picker { style = "menu", sizing = "hug" }`), arrange preview + controls in two columns (`AdaptiveStack`) and items in multi-column `Grid` (`minCellWidth = 170`). Stack separate editor sections (Body Color, Accent, Decal) vertically in a `VStack` so pickers never overlap.
-- **Visual craft:** Give showcase/garage/editor screens a live 3D `UI.Stage` preview and compact cards with colored top accent strips (`Host.Frame` with item color) and rarity/stat badges — **never repeat the same stock white `glyph` (like `"car"` or `"bolt"`) on every card in a grid**. Pair color options with colored swatch frames. Use `UI.Avatar` rows (`userId` for players, distinct `icon` for NPCs — never one newline-joined text blob) in rosters/standings/results, with both replay and return CTAs. Use `UI.Stat` (`layout = "inline"` in topbar pills, `"stacked"` with `surface = "panel"` for peripheral currency/speed/rank/lap readouts) so primary values stand out cleanly with zero raw float leaks. Reserve `wrap = true` for sentences; keep names, values and headings single-line with explicit `textRole`.
+- **Wide & compact surfaces:** Keep search/filter/sort on one compact horizontal row (`HStack { wrap = true }` + `Picker { style = "menu", sizing = "hug" }`), arrange preview + controls in two columns (`AdaptiveStack`) and items in multi-column `Grid` (`minCellWidth = 170, fitItems = true`). Stack separate editor sections (Body Color, Accent, Decal) vertically in a `VStack` so pickers never overlap.
+- **Visual craft:** Give showcase/garage/editor screens a live 3D `UI.Stage` preview and compact cards with colored top accent strips (`Host.Frame` with item color) and rarity/stat badges — **never repeat the same stock white `glyph` (like `"car"` or `"bolt"`) on every card in a grid**. Pair color options with colored swatch frames. Use `UI.Avatar` rows (`userId` for players, distinct `icon` for NPCs — never one newline-joined text blob) in rosters/standings/results, with both replay and return CTAs. Use `UI.Stat` (`tier = "primary"` for currency/speed/rank, `tier = "secondary"` for auxiliary counters; `layout = "inline"` in topbar pills, `"stacked"` with `surface = "panel"` for peripheral readouts). Reserve `wrap = true` for sentences; keep names, values and headings single-line with explicit `textRole`.
 
 ## 3. Make one build fit every screen
 
@@ -158,6 +162,6 @@ Query `FacetDocs` only for options not in the Quick reference (`loadstring(Serve
 
 ## Work in Studio
 
-1. **First call & safe edits:** Always call `list_roblox_studios` first (alone) to get `studio_id`, then one quick Edit inspect call. `execute_luau` takes `{ studio_id, code, datamodel_type }`. Use `[=====[ ... ]=====]` (never `[[ ... ]]`) when assigning `script.Source`, escape `%` as `%%` in `string.gsub`, and assert `loadstring(s.Source)` inside the same Edit call that writes each script.
-2. **Cohesive, concise 4–5 turn build:** Keep code compact, data-driven, and helper-based using `Facet.themes.quick`, `Facet.present`, and Facet's high-level controls. Batch related work into cohesive Edit turns (1: Theme + GameData; 2: World with `workspace.StreamingEnabled = false`; 3: Server + Gameplay Controller; 4: Shared UI helpers + primary modals; 5: remaining modals + Main HUD). Skip `FacetDocs` queries for controls already in the Quick reference.
+1. **First call & safe edits:** Always call `list_roblox_studios` first (alone) to get `studio_id`, then one quick Edit inspect call. `execute_luau` takes `{ studio_id, code, datamodel_type }` where `datamodel_type` is capitalized `"Edit"`, `"Client"`, or `"Server"`. `start_stop_play` takes `{ studio_id, is_start }` (boolean, no `mode` field). Use `[=====[ ... ]=====]` (never `[[ ... ]]`) when assigning `script.Source`, escape `%` as `%%` in `string.gsub`, assert `loadstring(s.Source)` inside the same Edit call that writes each script, and always use `:WaitForChild(...)` when requiring sibling folders/modules in `StarterPlayerScripts` or `ReplicatedStorage` so client startup never races replication.
+2. **Cohesive, concise 4–5 turn build:** Keep code compact, data-driven, and helper-based using `Facet.themes.quick`, `Facet.present`, `UI.Stat`, and `C.keyed`. Batch related work into cohesive Edit turns (1: Theme + GameData; 2: World with `workspace.StreamingEnabled = false`; 3: Server + Gameplay Controller; 4: Shared UI helpers + primary modals; 5: remaining modals + Main HUD). Skip `FacetDocs` queries for controls already in the Quick reference.
 3. **Verification:** If Play tools (`start_stop_play`) are available, run one batched Client check covering `FacetFailed`/`FacetUnfit` (HUD + opening each modal), `Facet.review.screens()`, multi-device checks (`hd_1080`, `iphone_14` Portrait/Landscape, `xbox`), and core gameplay smoke tests, then stop Play. If running in single-pass Edit-only mode, verify syntax (`loadstring`), theme creation, and data integrity in Edit and finish cleanly.
