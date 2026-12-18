@@ -144,11 +144,10 @@ return function(verifyHarness: Verify.Harness)
 				w.engine.environment.poke(w.input, "PreferredInput", P.KeyboardAndMouse)
 				w.advance(1 / 60, 2)
 				Verify.expect(hint.Visible):toBe(true)
-				Verify.expect(dismissHint.Visible):toBe(true)
+				Verify.expect(dismissHint.Visible):toBe(false)
 				local keyLabel = hint:FindFirstChild("Key", true)
 				Verify.expect(keyLabel ~= nil and keyLabel:IsA("TextLabel") and keyLabel.Text == "E"):toBe(true)
-				local escLabel = dismissHint:FindFirstChild("Key", true)
-				Verify.expect(escLabel ~= nil and escLabel:IsA("TextLabel") and escLabel.Text == "Esc"):toBe(true)
+				Verify.expect(dismissHint:FindFirstChild("Key", true)):toBe(nil)
 
 				w.engine.environment.poke(w.input, "PreferredInput", P.Gamepad)
 				w.advance(1 / 60, 2)
@@ -464,6 +463,118 @@ return function(verifyHarness: Verify.Harness)
 				popOpen:set(true)
 				w.advance(1 / 60, 2)
 				Verify.expect(w.find("Pop_two") ~= nil):toBe(true)
+				w.stop()
+			end
+		)
+
+		verifyHarness:case(
+			"layout containers normalize nil holes, false entries, nested arrays, and invalid children without crashing",
+			function()
+				local w = overlay.new(function(UI, Host)
+					local spec: { [number]: unknown } = {
+						Host.TextLabel "First" { Text = "1" },
+						nil,
+						Host.TextLabel "AfterNil" { Text = "2" },
+						false,
+						{
+							Host.TextLabel "RowA" { Text = "A" },
+							false,
+							{ Host.TextLabel "RowB" { Text = "B" } },
+						},
+						Host.TextLabel "Last" { Text = "3" },
+					}
+					local co = coroutine.create(function(props: Facet.StackProps): Frame
+						return UI.VStack "SafeStack"(props)
+					end)
+					local ok, built = coroutine.resume(co, spec)
+					assert(ok and typeof(built) == "Instance" and built:IsA("Frame"))
+					return built
+				end, { motionLevel = "none" })
+
+				local first = w.find("First")
+				local afterNil = w.find("AfterNil")
+				local rowA = w.find("RowA")
+				local rowB = w.find("RowB")
+				local last = w.find("Last")
+				Verify.expect(first ~= nil and afterNil ~= nil and rowA ~= nil and rowB ~= nil and last ~= nil)
+					:toBe(true)
+				Verify.expect(first.LayoutOrder < afterNil.LayoutOrder):toBe(true)
+				Verify.expect(afterNil.LayoutOrder < rowA.LayoutOrder):toBe(true)
+				Verify.expect(rowA.LayoutOrder < rowB.LayoutOrder):toBe(true)
+				Verify.expect(rowB.LayoutOrder < last.LayoutOrder):toBe(true)
+				w.stop()
+			end
+		)
+
+		verifyHarness:case(
+			"UI.Stat formats numbers safely without float leaks and supports reactive stacked and inline layouts",
+			function()
+				local coins = Compose.cell(12450.73)
+				local speed = Compose.cell(98.41)
+				local lap = Compose.cell("2 / 3")
+				local w = overlay.new(function(UI)
+					return UI.VStack "Stats" {
+						UI.Stat "Coins" {
+							icon = "coin",
+							label = "Coins",
+							value = coins,
+							surface = "panel",
+							status = "accent",
+						},
+						UI.Stat "CompactCoins" {
+							icon = "coin",
+							value = coins,
+							format = "compact",
+							prefix = "$",
+							layout = "inline",
+							surface = "panel",
+						},
+						UI.Stat "Speed" {
+							label = "MPH",
+							value = speed,
+							format = "integer",
+							suffix = " MPH",
+						},
+						UI.Stat "Lap" {
+							label = "Lap",
+							value = lap,
+						},
+						UI.Stat "Clock" {
+							label = "Time",
+							value = 125.9,
+							format = "duration",
+						},
+						UI.Stat "NonFinite" {
+							value = math.nan,
+						},
+					}
+				end, { motionLevel = "none" })
+
+				local function valueText(name: string): string
+					local node = w.find(name)
+					local value = node:FindFirstChild("Value", true)
+					assert(value ~= nil and value:IsA("TextLabel"))
+					return value.Text
+				end
+
+				Verify.expect(valueText("Coins")):toBe("12,451")
+				Verify.expect(valueText("CompactCoins")):toBe("$12.5K")
+				Verify.expect(valueText("Speed")):toBe("98 MPH")
+				Verify.expect(valueText("Lap")):toBe("2 / 3")
+				Verify.expect(valueText("Clock")):toBe("2:05")
+				Verify.expect(valueText("NonFinite")):toBe("--")
+
+				coins:set(999.2)
+				speed:set(142.8)
+				w.advance(1 / 60, 2)
+				Verify.expect(valueText("Coins")):toBe("999")
+				Verify.expect(valueText("CompactCoins")):toBe("$999")
+				Verify.expect(valueText("Speed")):toBe("143 MPH")
+
+				local coinsStat = w.find("Coins")
+				Verify.expect(coinsStat:FindFirstChild("Readout") ~= nil):toBe(true)
+				Verify.expect(coinsStat:FindFirstChild("Icon") ~= nil):toBe(true)
+				Verify.expect(w.find("CompactCoins"):FindFirstChild("Readout")):toBe(nil)
 				w.stop()
 			end
 		)

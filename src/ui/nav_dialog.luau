@@ -306,7 +306,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 								table.insert(
 									header,
 									UI.ShortcutHint "DismissHint" {
-										key = E.KeyCode.Escape,
 										gamepad = E.KeyCode.ButtonB,
 										controlSize = "compact",
 										LayoutOrder = 2,
@@ -330,7 +329,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 							table.insert(
 								header,
 								UI.ShortcutHint "DismissHint" {
-									key = E.KeyCode.Escape,
 									gamepad = E.KeyCode.ButtonB,
 									controlSize = "compact",
 									LayoutOrder = 2,

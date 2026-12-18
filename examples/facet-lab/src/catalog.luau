@@ -5671,6 +5671,27 @@ PAGE_DATA.Timer = {
 		return require("./hud_demo").timer(c, p.hours == true, p.elapsed == true)
 	end,
 }
+PAGE_DATA.Stat = {
+	family = "media",
+	purpose = "Show a primary gameplay readout with prominent numeral hierarchy and automatic number formatting.",
+	alternatives = "Use UI.Text for prose or UI.Badge for a short status pill.",
+	snippet = 'UI.Stat { icon = "coin", label = "Coins", value = coins, surface = "panel" }',
+	demonstrates = { "value", "label", "icon", "format", "decimals", "prefix", "suffix", "layout", "surface", "status" },
+	axes = {
+		{ key = "layout", values = { "stacked", "inline" } },
+		{ key = "format", values = { "grouped", "compact", "integer", "duration" } },
+	},
+	states = {},
+	make = function(_UI: FacetControls, p: Properties, c: Context): Instance
+		local layout = if p.layout == "inline" then "inline" else "stacked"
+		local fmt: "grouped" | "compact" | "integer" | "duration" = if p.format == "compact"
+			then "compact"
+			elseif p.format == "integer" then "integer"
+			elseif p.format == "duration" then "duration"
+			else "grouped"
+		return require("./hud_demo").stat(c, layout, fmt)
+	end,
+}
 PAGE_DATA.Typewriter = {
 	family = "media",
 	purpose = "Read an NPC dialogue line as it appears, or skip the reveal.",

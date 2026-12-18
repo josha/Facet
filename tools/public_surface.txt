@@ -227,6 +227,7 @@ controls(runtime).Spacer : function
 controls(runtime).SpatialGrid : function
 controls(runtime).SplitButton : function
 controls(runtime).Stage : function
+controls(runtime).Stat : function
 controls(runtime).StatusIndicator : function
 controls(runtime).StepIndicator : function
 controls(runtime).Stepper : function
@@ -544,6 +545,10 @@ type StackProps
 type StackTail
 type StackTailSide
 type StageProps
+type StatFormat
+type StatLayout
+type StatProps
+type StatValue
 type Status
 type StatusIndicatorProps
 type Step

@@ -46,6 +46,7 @@ local FAMILIES: { Family } = {
 		modules = { Hud = "./hud_types", Media = "./media_types" },
 		recipes = {
 			{ name = "TimerProps", native = "TextLabelNativeProps", parts = { "Hud.TimerOptions" } },
+			{ name = "StatProps", native = "FrameProps", parts = { "Hud.StatOptions" } },
 			{ name = "WorldMarkerProps", native = "FrameProps", parts = { "Hud.WorldMarkerOptions" } },
 			{
 				name = "TypewriterProps",

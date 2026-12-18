@@ -122,6 +122,7 @@ export type Controls = {
 	DiegeticScreen: Constructor<DiegeticTypes.DiegeticScreenProps, Folder>,
 	cameraRig: (CameraRigTypes.CameraRigOptions) -> CameraRigTypes.CameraRig,
 	Timer: Constructor<HudProps.TimerPropsInput, TextLabel>,
+	Stat: Constructor<HudProps.StatPropsInput, Frame>,
 	Typewriter: Constructor<HudProps.TypewriterPropsInput, TextLabel>,
 	commandScope: typeof(commandControls.commandScope),
 	sequence: typeof(effectControls.sequence),

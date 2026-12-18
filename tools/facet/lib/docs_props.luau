@@ -441,6 +441,7 @@ local quickOptions = {
 	"RadialMenu label items isPresented holdAction launcher",
 	"Button label icon name appearance enabled selected shortcut onActivate onPointerDown onPointerUp",
 	"Text text textRole wrap",
+	"Stat value label icon format decimals prefix suffix layout surface status",
 	"Label icon iconRole title",
 	"Badge label status",
 	"Picker options selected onChange style sizing",
@@ -541,6 +542,10 @@ local SKILL_ABBREVIATIONS = {
 	{
 		"(ValueString | Input<string?>)",
 		"Str",
+	},
+	{
+		"StatValue",
+		"Num | Str",
 	},
 	{
 		"ValueString",
