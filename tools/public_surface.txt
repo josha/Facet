@@ -1,4 +1,4 @@
-VERSION 0.22.19
+VERSION 0.22.20
 COMPOSE_COMMIT : string
 Compose : table
   Compose.LayerStack : function

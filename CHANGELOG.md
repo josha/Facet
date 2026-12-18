@@ -1,3 +1,10 @@
+# 0.22.20
+
+- Add `UI.Stat` for prominent `numeral` gameplay readouts with safe automatic number formatting (`grouped`, `compact`, `integer`, `duration`, `decimals`, `prefix`, `suffix`, `stacked`/`inline` layout, optional `surface` and `status`), and expose `Facet.format` in `skills/use-facet/SKILL.md`.
+- Remove the reserved desktop `Esc` key hint from modal `DismissHint` badges so `UI.Dialog` and `UI.Sheet` show gamepad `(B)` prompts on Console/Gamepad only while staying clean on Desktop and Touch, and fix adaptive `UI.ShortcutHint` `Visible` precedence.
+- Harden layout container child mounting (`UI.VStack`, `UI.HStack`, `UI.ZStack`, `UI.Grid`, `UI.AdaptiveStack`, etc.) to safely preserve children across `nil` holes, ignore `false`, flatten nested child arrays, and warn instead of crashing live UI on invalid children.
+- Add `motion.restLimit` timeout to `OverlayArrival` in `nav_overlay_portal.luau` so overlays can never hang permanently invisible if a child layout oscillates.
+
 # 0.22.19
 
 - Use `UI.environment().windowFocused` to refresh a view when the player returns to the game or a creator returns to a plugin widget.
