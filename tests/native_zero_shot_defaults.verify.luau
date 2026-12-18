@@ -130,6 +130,14 @@ return function(verifyHarness: Verify.Harness)
 								return Host.TextLabel "Body" { Text = "Options" }
 							end,
 						},
+						UI.Sheet "SheetModal" {
+							isPresented = Compose.cell(true),
+							placement = "center",
+							title = "Garage",
+							content = function()
+								return Host.TextLabel "SheetBody" { Text = "Karts" }
+							end,
+						},
 					}
 				end, { motionLevel = "none" })
 				local P = w.Enum.PreferredInput
@@ -138,30 +146,41 @@ return function(verifyHarness: Verify.Harness)
 				local silent = w.find("HiddenHint")
 				Verify.expect(hint ~= nil):toBe(true)
 				Verify.expect(silent:FindFirstChild("ShortcutHint", true)):toBe(nil)
-				local dismissHint = w.find("DismissHint")
-				Verify.expect(dismissHint ~= nil):toBe(true)
+				local dismissHints: { GuiObject } = {}
+				for _, node in w.screen:GetDescendants() do
+					if node.Name == "DismissHint" and node:IsA("GuiObject") then
+						table.insert(dismissHints, node)
+					end
+				end
+				Verify.expect(#dismissHints >= 2):toBe(true)
 
 				w.engine.environment.poke(w.input, "PreferredInput", P.KeyboardAndMouse)
 				w.advance(1 / 60, 2)
 				Verify.expect(hint.Visible):toBe(true)
-				Verify.expect(dismissHint.Visible):toBe(false)
 				local keyLabel = hint:FindFirstChild("Key", true)
 				Verify.expect(keyLabel ~= nil and keyLabel:IsA("TextLabel") and keyLabel.Text == "E"):toBe(true)
-				Verify.expect(dismissHint:FindFirstChild("Key", true)):toBe(nil)
+				for _, dismissHint in dismissHints do
+					Verify.expect(dismissHint.Visible):toBe(false)
+					Verify.expect(dismissHint:FindFirstChild("Key", true)):toBe(nil)
+				end
 
 				w.engine.environment.poke(w.input, "PreferredInput", P.Gamepad)
 				w.advance(1 / 60, 2)
 				Verify.expect(hint.Visible):toBe(true)
-				Verify.expect(dismissHint.Visible):toBe(true)
 				local padLabel = hint:FindFirstChild("Key", true)
 				Verify.expect(padLabel ~= nil and padLabel:IsA("TextLabel") and padLabel.Text == "X"):toBe(true)
-				local bLabel = dismissHint:FindFirstChild("Key", true)
-				Verify.expect(bLabel ~= nil and bLabel:IsA("TextLabel") and bLabel.Text == "B"):toBe(true)
+				for _, dismissHint in dismissHints do
+					Verify.expect(dismissHint.Visible):toBe(true)
+					local bLabel = dismissHint:FindFirstChild("Key", true)
+					Verify.expect(bLabel ~= nil and bLabel:IsA("TextLabel") and bLabel.Text == "B"):toBe(true)
+				end
 
 				w.engine.environment.poke(w.input, "PreferredInput", P.Touch)
 				w.advance(1 / 60, 2)
 				Verify.expect(hint.Visible):toBe(false)
-				Verify.expect(dismissHint.Visible):toBe(false)
+				for _, dismissHint in dismissHints do
+					Verify.expect(dismissHint.Visible):toBe(false)
+				end
 				Verify.expect(pressed):toBe(0)
 				w.stop()
 			end
