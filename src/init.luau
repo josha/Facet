@@ -261,6 +261,7 @@ export type GridProps = LayoutProps.GridProps
 export type AdaptiveStackProps = LayoutProps.AdaptiveStackProps
 export type ViewThatFitsProps = LayoutProps.ViewThatFitsProps
 export type ErrorBoundaryProps = LayoutProps.ErrorBoundaryProps
+export type DividerOrientation = LayoutTypes.DividerOrientation
 export type DividerProps = LayoutProps.DividerProps
 export type SpacerProps = LayoutProps.SpacerProps
 export type CompositionProps = LayoutProps.CompositionProps
@@ -438,9 +439,9 @@ export type Facet = {
 	bind: (ComposeModule, ComposeRobloxModule, DesignModules?) -> Facet,
 }
 
-local VERSION = "0.22.21"
+local VERSION = "0.22.22"
 local INPUT_PRIORITY = table.freeze({ belowControls = 25, aboveFacet = 12000 })
-local COMPOSE_COMMIT = "4271ca1849835d7e6d6909da11b5d8f270637c33"
+local COMPOSE_COMMIT = "1621d12813d6f78ab6d1e483099d14a3523e513d"
 local USED = {
 	"boundary",
 	"cell",

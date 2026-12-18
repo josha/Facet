@@ -14,9 +14,21 @@ export type Place = (GuiObject, number) -> ()
 export type Room = { top: number, right: number, bottom: number, left: number }
 export type TouchArea = { left: number, right: number, reach: number }
 
-local function plain<N>(node: N & Instance, properties: unknown?): N & Instance
-	if type(properties) ~= "table" or properties.BackgroundTransparency == nil then
+type PlainProps = {
+	read BackgroundTransparency: unknown?,
+	read BackgroundColor3: unknown?,
+	read BorderSizePixel: unknown?,
+}
+
+local function plain<N>(node: N & Instance, properties: PlainProps?, surfaced: boolean?): N & Instance
+	if properties == nil or properties.BackgroundTransparency == nil then
 		node:AddTag("facet-layout")
+		if surfaced ~= true and (properties == nil or properties.BackgroundColor3 == nil) and node:IsA("GuiObject") then
+			node.BackgroundTransparency = 1
+			if properties == nil or properties.BorderSizePixel == nil then
+				node.BorderSizePixel = 0
+			end
+		end
 	end
 	return node
 end
@@ -41,7 +53,8 @@ export type Kit = {
 		Shared.Flow,
 		Shared.Input<boolean>,
 		Shared.Extent?,
-		Shared.Extent?
+		Shared.Extent?,
+		boolean?
 	) -> Frame,
 	liftTarget: (GuiObject) -> GuiObject,
 	intrinsic: (GuiObject, boolean, number) -> number,
@@ -839,7 +852,8 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		flow: Shared.Flow,
 		vertical: Shared.Input<boolean>,
 		width: Shared.Extent?,
-		height: Shared.Extent?
+		height: Shared.Extent?,
+		surfaced: boolean?
 	): Frame
 		local size, automatic = kit.extent(flow, width or "hug", height or "hug")
 		local native: Shared.FrameNativeProps = {
@@ -924,7 +938,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 				liftY(if wraps and not vertical then size.Y / scale + inset.top + inset.bottom else 0)
 			end)
 		end
-		return kit.plain(built, properties)
+		return kit.plain(built, properties, surfaced)
 	end
 	local PLATES = { "facet-panel", "facet-surface", "facet-pane" }
 	local function plated(node: Instance): boolean

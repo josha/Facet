@@ -435,7 +435,15 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 				properties.AutomaticSize = kit.trimAutomatic(automatic, properties.Size, flow)
 			end
 		end
-		local frame = kit.stack(children, properties :: Engine.FrameNativeProps, flow, vertical)
+		local frame = kit.stack(
+			children,
+			properties :: Engine.FrameNativeProps,
+			flow,
+			vertical,
+			nil,
+			nil,
+			plate ~= nil or spec.status ~= nil
+		)
 		if room then
 			fillRoom(frame, room)
 		end
@@ -1908,10 +1916,20 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		end
 	end
 
-	local DIVIDER_KEYS = table.freeze({ "axis", "thickness", "appearance" })
+	local DIVIDER_KEYS = table.freeze({ "orientation", "axis", "thickness", "appearance" })
 	local SPACER_KEYS = table.freeze({ "minLength" })
 
 	UI.Divider = ctx.construct("Divider", function(spec: LayoutProps.DividerProps): Frame
+		local orientation = spec.orientation
+		assert(orientation == nil or spec.axis == nil, "Facet UI.Divider: set either orientation or axis, not both")
+		assert(
+			orientation == nil or orientation == "horizontal" or orientation == "vertical",
+			"Facet UI.Divider orientation must be horizontal or vertical"
+		)
+		local resolvedAxis: ("x" | "y")? = if orientation == "vertical"
+			then "x"
+			elseif orientation == "horizontal" then "y"
+			else spec.axis
 		local thickness = spec.thickness
 		assert(
 			thickness == nil or type(thickness) == "string" or (type(thickness) == "number" and thickness > 0),
@@ -1929,7 +1947,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			BorderSizePixel = 0,
 		}
 		local node = ctx.styled(Host.Frame(ctx.props(spec, DIVIDER_KEYS, native)), "divider")
-		local along = stackAxis(node, spec.axis)
+		local along = stackAxis(node, resolvedAxis)
 		if spec.Size == nil then
 			runtime.decorate(node, {
 				Size = function(use: ComposeTypes.Use): UDim2
@@ -1937,6 +1955,31 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 					return if along(use) == "x" then D2.new(0, pixels, 1, 0) else D2.new(1, 0, 0, pixels)
 				end,
 			})
+			if resolvedAxis == "y" then
+				local warned = false
+				local function checkHorizontalInHuggingRow()
+					if warned then
+						return
+					end
+					local holder = node.Parent
+					if holder == nil or not holder:IsA("GuiObject") then
+						return
+					end
+					local list = holder:FindFirstChildWhichIsA("UIListLayout")
+					if list == nil or list.FillDirection ~= E.FillDirection.Horizontal then
+						return
+					end
+					local auto = holder.AutomaticSize
+					if auto == E.AutomaticSize.X or auto == E.AutomaticSize.XY then
+						warned = true
+						warn(
+							'Facet UI.Divider: horizontal divider inside a hugging HStack stretches to full width. Omit axis to auto-infer, or pass orientation = "vertical".'
+						)
+					end
+				end
+				runtime.connect(node, "AncestryChanged", checkHorizontalInHuggingRow)
+				checkHorizontalInHuggingRow()
+			end
 		end
 		Compose.watch(function(use: ComposeTypes.Use)
 			local appearance = read(spec.appearance, use) or "standard"

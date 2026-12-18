@@ -6,7 +6,7 @@ map, or `lute run tools/facet docs --search TEXT` to find a name. This page
 summarizes entry points and types that several nodes share.
 
 In Facet `v0.22.20`, `Facet.VERSION` reports `0.22.20` and
-`Facet.COMPOSE_COMMIT` reports the full commit of the pinned Compose `v0.8.10`
+`Facet.COMPOSE_COMMIT` reports the full commit of the pinned Compose `v0.8.12`
 release.
 
 Facet requires Compose from `vendor/compose/src` under its own module. A game
@@ -313,7 +313,7 @@ Findings carry `facet-bind`, `facet-app`, `facet-controls` or `focus` as their `
 
 Facet requires Compose from `vendor/compose/src` under its own module. The
 package that `lute pkg install --vendor` writes has no `vendor` folder: Lute
-installs Compose beside Facet, for example at `.lpm/compose@v0.8.10`. A headless
+installs Compose beside Facet, for example at `.lpm/compose@v0.8.12`. A headless
 Lute loader must map `<facet>/vendor/compose` to that package. `compose_mount.luau`
 under the installed package root gives this mapping. It requires no other
 module, so plain Lute can require it:
@@ -324,7 +324,7 @@ local Lute = require("@verify/src/lute")
 local ComposeMount = require("@facet/compose_mount")
 
 local FACET = ".lpm/facet@<commit>"
-local files = ComposeMount.files(FACET, ".lpm/compose@v0.8.10", {
+local files = ComposeMount.files(FACET, ".lpm/compose@v0.8.12", {
 	exists = fs.exists,
 	readFile = fs.readFileToString,
 })
@@ -336,7 +336,9 @@ local Facet = loader.require(FACET)
 functions of any path-based loader. A module under `<facet>/vendor/compose`
 forwards to the same module of the installed Compose, so Facet, your code and
 the Compose design editor load one Compose. `ComposeMount.resolve(facet, compose)`
-returns the path function alone. Facet's own tests load Facet through this
+returns the path function alone, and `ComposeMount.rojoTree(facet, compose)`
+returns the Rojo `default.project.json` subtree that maps `vendor/compose/src`
+under Facet for sibling `lpm` installs. Facet's own tests load Facet through this
 mapping.
 
 Lute resolves `@self/` and `../` requires only on disk, so `require("@facet")`

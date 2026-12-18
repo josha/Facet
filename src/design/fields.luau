@@ -1061,6 +1061,7 @@ local derived: Types.Derived = {
 				ZIndex = { type = "number" },
 				appearance = { type = "choice", options = { "standard", "strong" } },
 				axis = { type = "choice", options = { "x", "y" } },
+				orientation = { type = "choice", options = { "horizontal", "vertical" } },
 				thickness = { type = "string" },
 			},
 		},

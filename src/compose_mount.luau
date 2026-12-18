@@ -5,6 +5,25 @@ export type Files = {
 	readFile: (path: string) -> string,
 }
 
+export type RojoComposeSrc = {
+	["$path"]: string,
+}
+
+export type RojoComposeFolder = {
+	["$className"]: "Folder",
+	src: RojoComposeSrc,
+}
+
+export type RojoVendorFolder = {
+	["$className"]: "Folder",
+	compose: RojoComposeFolder,
+}
+
+export type RojoTree = {
+	["$path"]: string,
+	vendor: RojoVendorFolder,
+}
+
 local MOUNT = "vendor/compose"
 
 local function directory(path: string): string
@@ -53,8 +72,31 @@ local function files(facet: string, compose: string, base: Files): Files
 	}
 end
 
+local function rojoTree(facet: string, compose: string): RojoTree
+	local facetPath = directory(facet)
+	assert(facetPath ~= "", "Facet compose_mount.rojoTree: facet path must not be empty")
+	local composePath = directory(compose)
+	assert(composePath ~= "", "Facet compose_mount.rojoTree: compose path must not be empty")
+	local srcPath = if string.sub(composePath, -4) == "/src" or composePath == "src"
+		then composePath
+		else composePath .. "/src"
+	return {
+		["$path"] = facetPath,
+		vendor = {
+			["$className"] = "Folder",
+			compose = {
+				["$className"] = "Folder",
+				src = {
+					["$path"] = srcPath,
+				},
+			},
+		},
+	}
+end
+
 return table.freeze({
 	path = MOUNT,
 	resolve = resolver,
 	files = files,
+	rojoTree = rojoTree,
 })

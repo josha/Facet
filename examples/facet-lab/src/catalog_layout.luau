@@ -49,6 +49,12 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 			},
 			states = {
 				{ name = "vertical (in an HStack)", props = properties { vertical = true }, across = false },
+				{
+					name = "orientation vertical",
+					props = properties { vertical = true, orientation = "vertical" },
+					across = false,
+				},
+				{ name = "orientation horizontal", props = properties { orientation = "horizontal" }, across = false },
 				{ name = "axis x forced", props = properties { axis = "x", Size = UDim2.fromOffset(1, 40) } },
 			},
 			make = function(UI: FacetControls, p: Properties): Instance
