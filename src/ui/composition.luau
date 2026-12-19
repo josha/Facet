@@ -1253,6 +1253,29 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			holdsLanded(landedZone, function(entry: Declared): boolean
 				return not entry.trailing and not entry.leading
 			end)
+			local hostSheet = Compose.cell<<StyleSheet?>>(nil)
+			Compose.watch(function(use: ComposeTypes.Use)
+				local host = use(screen)
+				if not host then
+					return
+				end
+				local function follow()
+					local link = host:FindFirstChildWhichIsA("StyleLink")
+					if link then
+						hostSheet:set(link.StyleSheet)
+					end
+				end
+				local follows = Compose.bindOwner(function(child: Instance)
+					if child:IsA("StyleLink") then
+						runtime.connect(child, "Changed", follow)
+						follow()
+					end
+				end)
+				for _, child in host:GetChildren() do
+					follows(child)
+				end
+				runtime.connect(host, "ChildAdded", follows)
+			end)
 			local created = Host.ScreenGui "CompositionTopbar" {
 				ResetOnSpawn = false,
 				ZIndexBehavior = E.ZIndexBehavior.Sibling,
@@ -1262,13 +1285,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					return if host then host.DisplayOrder - 1 else 0
 				end,
 				Enabled = enabled,
-				Host.StyleLink {
-					StyleSheet = function(use: ComposeTypes.Use): StyleSheet?
-						local host = use(screen)
-						local link = host and host:FindFirstChildWhichIsA("StyleLink")
-						return if link then link.StyleSheet else nil
-					end,
-				},
+				Host.StyleLink { StyleSheet = hostSheet },
 				topbarZone,
 			}
 			stripGui = created

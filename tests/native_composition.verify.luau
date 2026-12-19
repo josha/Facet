@@ -936,6 +936,20 @@ return function(verifyHarness: Verify.Harness)
 				expect(region.Parent.Name):toBe("Middle")
 				expect(forms.peek().Strip):toBe(1)
 				sized(engine, strip, 680, 58)
+				local host = root:FindFirstAncestorWhichIsA("ScreenGui")
+				local theme, other = engine.new("StyleSheet"), engine.new("StyleSheet")
+				local link = engine.new("StyleLink")
+				link.StyleSheet = theme
+				link.Parent = host
+				local copied = strip:FindFirstChildWhichIsA("StyleLink")
+				expect(copied.StyleSheet):toBe(theme)
+				link.StyleSheet = other
+				expect(copied.StyleSheet):toBe(other)
+				link.Parent = nil
+				expect(copied.StyleSheet):toBe(other)
+				link.StyleSheet = theme
+				link.Parent = host
+				expect(copied.StyleSheet):toBe(theme)
 				ride:set(false)
 				expect(region.Parent.Name):toBe("Landed")
 				expect(strip.Parent):toBe(nil)

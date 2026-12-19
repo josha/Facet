@@ -439,7 +439,7 @@ export type Facet = {
 	bind: (ComposeModule, ComposeRobloxModule, DesignModules?) -> Facet,
 }
 
-local VERSION = "0.22.22"
+local VERSION = "0.22.23"
 local INPUT_PRIORITY = table.freeze({ belowControls = 25, aboveFacet = 12000 })
 local COMPOSE_COMMIT = "1621d12813d6f78ab6d1e483099d14a3523e513d"
 local USED = {
@@ -538,6 +538,10 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 			local previous: { [string]: true } = {}
 			local function apply(current: string | { string })
 				previous = updateStyleTags(tagged, current, previous)
+				if next(previous) ~= nil and tagged:HasTag("facet-layout") then
+					tagged:ResetPropertyToDefault("BackgroundTransparency")
+					tagged:ResetPropertyToDefault("BorderSizePixel")
+				end
 			end
 			if core.isValue(tags) or type(tags) == "function" then
 				core.watch(function(use: Use)
