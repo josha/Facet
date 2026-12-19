@@ -1,3 +1,8 @@
+# 0.22.23
+
+- Let a game's StyleSheet paint a layout container that it tags with `Facet.tag`. The container gives up the `BackgroundTransparency` and `BorderSizePixel` that 0.22.22 writes on it, so a consumer rule shows again.
+- Keep the top bar strip of `UI.Composition` themed when its host screen gains, replaces or changes its `StyleLink` after the strip is built, such as when an interface returns from a `SurfaceGui`.
+
 # 0.22.22
 
 - Mount `Facet.app`'s shared `StyleSheet` inside `LocalPlayer.PlayerScripts` when parenting under a player's `PlayerGui` (with a `ResetOnSpawn = false` `FacetStyles` `ScreenGui` fallback in live play) so live Roblox Player character spawn/respawn never destroys the theme `StyleSheet` or pollutes `PlayerGui` with an extra `ScreenGui`.
