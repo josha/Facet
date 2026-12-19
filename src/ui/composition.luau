@@ -1265,9 +1265,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 						hostSheet:set(link.StyleSheet)
 					end
 				end
+				local watched: { [Instance]: true } = {}
 				local follows = Compose.bindOwner(function(child: Instance)
 					if child:IsA("StyleLink") then
-						runtime.connect(child, "Changed", follow)
+						if not watched[child] then
+							watched[child] = true
+							runtime.connect(child, "Changed", follow)
+						end
 						follow()
 					end
 				end)

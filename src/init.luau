@@ -538,7 +538,7 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 			local previous: { [string]: true } = {}
 			local function apply(current: string | { string })
 				previous = updateStyleTags(tagged, current, previous)
-				if next(previous) ~= nil and tagged:HasTag("facet-layout") then
+				if next(previous) ~= nil and tagged:IsA("GuiObject") and tagged:HasTag("facet-layout") then
 					tagged:ResetPropertyToDefault("BackgroundTransparency")
 					tagged:ResetPropertyToDefault("BorderSizePixel")
 				end
