@@ -1,6 +1,6 @@
 # Themes.glossy_touch.assets.1
 
-Resolved assets tokens.
+Generated table of resolved assets tokens. Change the theme source, not this table.
 
 | Token | Value |
 | --- | --- |

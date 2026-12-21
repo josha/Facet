@@ -8,6 +8,8 @@ Open:
 - [Tasks.hud](Tasks.hud.md)
 - [Tasks.shortcut](Tasks.shortcut.md)
 - [Tasks.minimap](Tasks.minimap.md)
+- [Tasks.nameplates](Tasks.nameplates.md)
+- [Tasks.floating-text](Tasks.floating-text.md)
 - [Tasks.pages](Tasks.pages.md)
 - [Tasks.notices](Tasks.notices.md)
 - [Tasks.progress](Tasks.progress.md)

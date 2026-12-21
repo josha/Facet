@@ -1,3 +1,21 @@
+# Unreleased
+
+- Repin Compose to `v0.9.0` and Verify to `v0.20.0`. The bundled Compose adds `Compose.version` and `Facet.Roblox.reducedMotion(guiService?, engine?)`.
+- Check the Compose version at load and in `Facet.bind`. Facet stops with an error that names both versions and the remedy when the mounted or bound Compose reports a `Compose.version` outside the release line of the new `Facet.COMPOSE_VERSION` (`0.9.0`): another major or minor number, a lower patch number, or no version. A later patch release of the same line passes. See [Compose version check](docs/reference/nodes/Your-own-Compose.version.md).
+- Add `UI.environment().ownsInput`, a readable boolean that is true while a modal surface (a RadialMenu included), a NavigationStack page with `suspendGameplay`, or a focused Facet text field owns input. Gate gameplay input on it; `gameplaySuspended` keeps its meaning. See [UI versus gameplay input](docs/guide/input.md#ui-versus-gameplay-input).
+- Ship `headless.luau` in the package, so a headless Lute test of Facet screens needs no clone of this repository. `Headless.world(verify, options?)` configures Verify's simulated engine with the class doubles of Facet's own tests, and `Headless.mountEach(Facet, world, screens, options?)` mounts each screen, opens and closes it through a `presented` cell, and reports any error, any object left under the mount parent and any object or connection still alive after teardown. See [Test a screen without Studio](docs/guide/getting-started.md#test-a-screen-without-studio).
+- Add `compose_mount.preload(paths, files)`, which reads each source one time and answers the loader from memory. A headless loader that reads files on demand stops with `attempt to yield across metamethod/C-call boundary` when Facet loads a control family at its first use.
+- Read `GuiService.ReducedMotionEnabled` for the imperative scroll and drag paths through the one function in the motion module. Behavior does not change.
+- Add the `nameplates` and `floating_text` starter blocks, with the recipes [Tasks.nameplates](docs/reference/nodes/Tasks.nameplates.md) and [Tasks.floating-text](docs/reference/nodes/Tasks.floating-text.md). Both use existing controls: `UI.worldSurface`, `UI.worldAnchor` and `UI.WorldMarker`, and a fixed pool of `UI.Text` labels on one frame listener.
+- Document when `UI.worldAnchor` samples: on `RunService.Heartbeat`, one frame behind a moving camera. See [worldAnchor](docs/reference/nodes/worldAnchor.md#update-timing).
+- Add a design-system walkthrough to [Custom themes](docs/guide/themes.md#design-system-walkthrough): custom palette roles, custom metrics and one rule set for each tagged family of surface. It states that a metric reference in a rule is numeric only.
+- List every example tree in [`examples/README.md`](examples/README.md#every-example-tree), add a README to `examples/minimap`, and mark the per-theme token tables of the reference as generated.
+
+Migration:
+
+- Pin Compose `v0.9.0`, or a later `0.9.x` patch release, wherever you mount or bind your own Compose: `pkg.luau`, the `vendor/compose/src` mapping of your Rojo project and any `.lpm/compose@<tag>` path. Facet 0.22 accepted any Compose that had the functions it uses; this release refuses Compose 0.8 and older at load.
+- No control option, type or default changes. `gameplaySuspended` is unchanged; move the `Enabled` of gameplay input contexts to `ownsInput` when a RadialMenu or a text field must also hold gameplay input.
+
 # 0.22.23
 
 - Let a game's StyleSheet paint a layout container that it tags with `Facet.tag`. The container gives up the `BackgroundTransparency` and `BorderSizePixel` that 0.22.22 writes on it, so a consumer rule shows again.

@@ -1,6 +1,6 @@
 # Themes.pixel_quest.style.2
 
-Resolved style tokens.
+Generated table of resolved style tokens. Change the theme source, not this table.
 
 | Token | Value |
 | --- | --- |

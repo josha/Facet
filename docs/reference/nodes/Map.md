@@ -14,6 +14,8 @@ With a shell: `lute run tools/facet docs <path>` or `docs --search TEXT`.
 | Live HUD | [Tasks.hud](Tasks.hud.md) |
 | Key and gamepad hint on a HUD button | [Tasks.shortcut](Tasks.shortcut.md) |
 | Minimap | [Tasks.minimap](Tasks.minimap.md) |
+| Nameplates and world prompts | [Tasks.nameplates](Tasks.nameplates.md) |
+| Floating damage text | [Tasks.floating-text](Tasks.floating-text.md) |
 | Bag or small shop with pictures | [Tasks.inventory](Tasks.inventory.md) |
 | List, preview and detail | [Tasks.collection-detail](Tasks.collection-detail.md) |
 | Inspect a subject | [Tasks.inspect](Tasks.inspect.md) |

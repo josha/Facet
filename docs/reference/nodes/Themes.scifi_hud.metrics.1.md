@@ -1,6 +1,6 @@
 # Themes.scifi_hud.metrics.1
 
-Resolved metrics tokens.
+Generated table of resolved metrics tokens. Change the theme source, not this table.
 
 | Token | Value |
 | --- | --- |

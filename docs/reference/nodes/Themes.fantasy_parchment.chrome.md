@@ -1,6 +1,6 @@
 # Themes.fantasy_parchment.chrome
 
-Resolved chrome tokens.
+Generated table of resolved chrome tokens. Change the theme source, not this table.
 
 | Token | Value |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Themes.glossy_touch.style.1
 
-Resolved style tokens.
+Generated table of resolved style tokens. Change the theme source, not this table.
 
 | Token | Value |
 | --- | --- |

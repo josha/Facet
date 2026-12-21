@@ -5,6 +5,12 @@ and optional artwork. Facet compiles the theme package into native StyleRules.
 A StyleLink applies those rules to the target tree. To change the look, change
 the theme package. Do not add repeated paint overrides to each screen.
 
+A rule can refer to the theme in two ways only: `{ role = name }` for a palette
+color and `{ metric = path }` for one finite number. A metric reference cannot
+make a `UDim`, a `UDim2`, a `Vector2` or a sequence. The
+[design-system walkthrough](#design-system-walkthrough) shows what to do for
+those types.
+
 ## Choose the visual direction
 
 Choose the direction before building a shared panel helper. The skill's
@@ -180,6 +186,106 @@ removes it. Without it, the outline is 1.5 pixels wide. A Notice with the standa
 the `panel` chrome `contentInsets`, and not less than 8 pixels. The layout constructors read the
 spacing steps from `metrics.space` of the theme package of the controls. A
 change to `space.m` changes each `gap` or `padding` that uses the `m` step.
+
+## Design-system walkthrough
+
+This walkthrough gives one game three families of surface: HUD plates over
+the world, windows that hold a task, and sheets that rise over play. Each
+family gets its own colors and edge from the theme, and each palette can
+change them. No screen sets a paint property.
+
+Limit: a metric reference is numeric only. `{ metric = "strokes.hud" }` gives
+a number, such as a `Thickness`, a `TextSize` or a `Rotation`, and follows
+distance scaling and a theme change. A corner radius is a `UDim`, so a rule
+states it as a data value with literal numbers, `{ udim = { 0, 6 } }`. The
+other data values are `udim2`, `vector2`, `colorSequence` and
+`numberSequence`. A data value does not follow a metric. `define` rejects a
+metric reference that does not name one finite number. It does not check that
+the property takes a number, so do not give a metric to a `UDim` property.
+
+### 1. Add palette roles
+
+A palette role is a named color in `colors` or `extra` of each palette. The
+names that Facet uses are in the [palette reference](../reference/nodes/Themes.palette.md).
+Add the names of your game beside them. Give each palette every new role, so
+a palette change has a value for each rule.
+
+### 2. Add the numbers
+
+Put each number that a rule needs in `metrics`, under a path of your own, such
+as `metrics.strokes.hud`.
+
+### 3. Write one rule set for each family
+
+A family is a style tag. Write the rules against the tag, with a role for
+each color and a metric for each number. The definition with all three parts:
+
+```luau
+local definition = Facet.themes.neutralPackage()
+definition.identity.id = "harbor"
+definition.identity.displayName = "Harbor"
+for _, palette in definition.style.themes do
+	local dark = palette.name == "Dark"
+	local extra = assert(palette.extra, "the neutral palettes have extra roles")
+	extra.hudPlate = if dark then { r = 0.05, g = 0.09, b = 0.14 } else { r = 0.93, g = 0.96, b = 0.98 }
+	extra.hudEdge = if dark then { r = 0.38, g = 0.84, b = 0.93 } else { r = 0.05, g = 0.36, b = 0.47 }
+	extra.windowEdge = if dark then { r = 0.32, g = 0.36, b = 0.43 } else { r = 0.62, g = 0.66, b = 0.72 }
+	extra.sheetPlate = if dark then { r = 0.09, g = 0.11, b = 0.15 } else { r = 0.99, g = 0.98, b = 0.96 }
+end
+definition.metrics.strokes.hud = 2
+definition.metrics.strokes.window = 1
+definition.rules = {
+	{ selector = ".harbor-hud",
+		properties = { BackgroundColor3 = { role = "hudPlate" }, BackgroundTransparency = 0.25 } },
+	{ selector = ".harbor-hud::UIStroke",
+		properties = { Color = { role = "hudEdge" }, Thickness = { metric = "strokes.hud" } } },
+	{ selector = ".harbor-hud::UICorner", properties = { CornerRadius = { udim = { 0, 6 } } } },
+	{ selector = ".harbor-hud >> .facet-text", properties = { TextColor3 = { role = "hudEdge" } } },
+	{ selector = ".harbor-window::UIStroke",
+		properties = { Color = { role = "windowEdge" }, Thickness = { metric = "strokes.window" } } },
+	{ selector = ".harbor-sheet", properties = { BackgroundColor3 = { role = "sheetPlate" } } },
+}
+local package, report = Facet.themes.define(definition)
+assert(package, report.errors[1] and report.errors[1].message)
+```
+
+`>>` selects a descendant and `>` a child, as in any Roblox `StyleRule`. A
+rule for a family can thus restyle the Facet controls inside it, such as the
+text above. [Game-specific rules](styling.md#game-specific-rules) owns the
+selector and pseudo-instance contract.
+
+### 4. Tag the surfaces
+
+Mark the root of each surface with `Facet.tag`. A layout container that has
+a tag from `Facet.tag` takes its background from the StyleSheet.
+
+```luau
+local function Wallet(UI)
+	return Facet.tag(UI.HStack "Wallet" { gap = "s", padding = "s",
+		UI.Text "Coins" { text = "1,250", textRole = "numeral" } }, "harbor-hud")
+end
+local function SettingsBody(UI)
+	return Facet.tag(UI.VStack "Settings" { gap = "m", padding = "m" }, "harbor-window")
+end
+local function ShopBody(UI)
+	return Facet.tag(UI.VStack "Shop" { gap = "m", padding = "m" }, "harbor-sheet")
+end
+```
+
+Use `SettingsBody` as the content of a page or a Dialog and `ShopBody` as the
+`content` of a Sheet. The plate of a Dialog, a Sheet or a Popover itself comes
+from the theme `chrome`; change it with [rich skinning](skinning.md).
+
+### 5. Apply and check
+
+Give the package to the app one time, `Facet.app({ theme = package })`, as
+[Apply and switch](#apply-and-switch) describes. Then check in Studio:
+
+- each family in each palette, because a contrast check does not see a
+  custom role;
+- the HUD family over a bright and a dark part of the world;
+- a ten-foot display, where `strokes.hud` scales and the literal corner
+  radius does not.
 
 ## Motion tokens
 

@@ -1,6 +1,6 @@
 # Themes.fantasy_ornate.metrics.1
 
-Resolved metrics tokens.
+Generated table of resolved metrics tokens. Change the theme source, not this table.
 
 | Token | Value |
 | --- | --- |

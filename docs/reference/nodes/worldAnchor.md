@@ -3,8 +3,8 @@
 <!-- aliases: worldAnchor | worldanchor -->
 
 `UI.worldAnchor(options) -> { anchor, dispose }` projects a world object to a
-screen anchor for a `RadialMenu` `anchor` or a `WorldMarker`. It reads the camera on
-each `RunService.Heartbeat`. It creates no Instances.
+screen anchor for a `RadialMenu` `anchor` or a `WorldMarker`. It creates no
+Instances. [Update timing](#update-timing) says when it reads the camera.
 
 | Option | Meaning and default |
 |---|---|
@@ -44,3 +44,25 @@ local function CrateActions(crate, prompt, actions)
 	}
 end
 ```
+
+#### Update timing
+
+The anchor takes one sample when you create it. After that it samples the
+target and the camera on each `RunService.Heartbeat`, after the simulation of
+the frame. All bindings of one controls table share one connection. An
+unchanged sample writes nothing. A changed sample is written in one Compose
+batch, so each reader runs in that Heartbeat.
+
+The engine draws the result in the next frame. Roblox moves the camera at
+render step, before that frame is drawn and after the sample. Thus, while the
+camera or the target moves, the anchor is one frame behind the world. This is
+correct for a prompt, a marker or a menu. Compose runs springs, tweens and
+`runtime.onFrame` on `PreRender` on the client; the anchor does not use that
+clock.
+
+For content that must stay on its target in every frame, such as a nameplate,
+use a native `BillboardGui` with `UI.worldSurface`. The engine places that
+layer when it renders. See [Tasks.nameplates](Tasks.nameplates.md).
+
+Without a `RunService` in the `services` option, as in a headless mount, the
+anchor keeps its first sample.

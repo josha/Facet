@@ -29,6 +29,8 @@ In a property function that reads two kinds of value, write
 | [scoreboard_table.luau](scoreboard_table.luau) | Compare scores and find your row. | Screen, Text, Table | players, localPlayerId |
 | [round_hud.luau](round_hud.luau) | Follow the round clock and the currency counters. | Screen, Composition, Region, Timer, Text, `Facet.format` | phase, deadline, now, coins, gems |
 | [dialogue_box.luau](dialogue_box.luau) | Read an NPC line and choose a reply. | Screen, Typewriter, Button, Text | line, choose |
+| [nameplates.luau](nameplates.luau) | Read who is near and what you can act on. | ZStack, worldSurface, worldAnchor, WorldMarker, VStack, Text, ProgressView, Badge | runtime, layers, subjects, prompt, size, offset, maxDistance |
+| [floating_text.luau](floating_text.luau) | See a short value rise from a point. | ZStack, Text, `runtime.onFrame` | runtime, controls, position, capacity, life, rise |
 
 ## Model contracts
 
@@ -55,6 +57,16 @@ In a property function that reads two kinds of value, write
 - `dialogue_box`: `line` is a cell of `{ speaker, text, replies }` or nil.
   Each reply is `{ id, label }`. `choose(replyId)` sends the choice. Skip
   shows the whole line. The replies show when the line is complete.
+- `nameplates`: `runtime` is `app.runtime` and `layers` is the PlayerGui.
+  `subjects` is a readable of `{ id, adornee, name, health? }` records;
+  `health` is 0 through 1 and shows a bar. Each subject gets one
+  `BillboardGui` of `size` at `offset` studs, hidden past `maxDistance` (60).
+  `prompt` is a readable of `{ target, label }` or nil for the one world
+  object the player can act on. The game owns proximity and the action.
+- `floating_text`: the block sets `controls.show(text, x, y)`, in screen
+  pixels. `position` makes the `UDim2` of a point: give `UDim2.fromOffset`.
+  `capacity` labels (12) are reused in turn. Each lives `life` seconds (0.9)
+  and rises `rise` pixels (48). Under reduced motion it stays still.
 - `scoreboard_table`: `players` is a cell of `{ id, name, kills, deaths,
   score }` records. `localPlayerId` is the local player's id. Rows stay in
   descending score order.

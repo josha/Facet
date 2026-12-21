@@ -964,6 +964,10 @@
         "local-luau"
       ]
     },
+    { "id": "headless_mount", "locator": "tests/headless_mount.verify.luau", "requires": ["local-luau"] },
+    { "id": "world_blocks", "locator": "tests/world_blocks.verify.luau", "requires": ["local-luau"] },
+    { "id": "theme_design_system", "locator": "tests/theme_design_system.verify.luau", "requires": ["local-luau"] },
+    { "id": "owns_input", "locator": "tests/owns_input.verify.luau", "requires": ["local-luau"] },
     {
       "id": "tools/commands",
       "locator": "tests/tools/commands.verify.luau",

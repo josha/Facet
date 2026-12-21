@@ -47,6 +47,23 @@ For a race course HUD, proximity radar and full map, use the
 [minimap example](minimaps.md#try-the-example). Its standalone project and the
 Lab's Minimap patterns page share the same component and replaceable drawing.
 
+## World labels and feedback
+
+Two starter blocks show world-led UI with existing controls. The
+[nameplates block](../../examples/blocks/nameplates.luau) puts one native
+`BillboardGui` on each subject and one screen prompt on the target the player
+can act on. The [floating text block](../../examples/blocks/floating_text.luau)
+shows short values from a fixed pool of labels.
+[Tasks.nameplates](../reference/nodes/Tasks.nameplates.md) and
+[Tasks.floating-text](../reference/nodes/Tasks.floating-text.md) are the
+recipes.
+
+## Every example
+
+The [examples README](../../examples/README.md#every-example-tree) names each
+tree under `examples/`, including the starter blocks, the theme packages, the
+reference applications, the performance lab and Facet Home.
+
 ## Virtual monitors
 
 The virtual monitors showcase uses the same composition path for its UI and

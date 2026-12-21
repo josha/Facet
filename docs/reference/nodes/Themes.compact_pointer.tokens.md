@@ -1,6 +1,6 @@
 # Themes.compact_pointer.tokens
 
-These values include the neutral base. Use the builder source to change authored values.
+Generated tables of the resolved package, with the neutral base. Change the theme source, not a table.
 
 Open:
 

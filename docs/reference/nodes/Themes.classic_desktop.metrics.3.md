@@ -1,6 +1,6 @@
 # Themes.classic_desktop.metrics.3
 
-Resolved metrics tokens.
+Generated table of resolved metrics tokens. Change the theme source, not this table.
 
 | Token | Value |
 | --- | --- |

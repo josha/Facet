@@ -1,6 +1,6 @@
 # Themes.fantasy_parchment.style.4
 
-Resolved style tokens.
+Generated table of resolved style tokens. Change the theme source, not this table.
 
 | Token | Value |
 | --- | --- |

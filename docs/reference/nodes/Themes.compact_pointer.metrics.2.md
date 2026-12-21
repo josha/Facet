@@ -1,6 +1,6 @@
 # Themes.compact_pointer.metrics.2
 
-Resolved metrics tokens.
+Generated table of resolved metrics tokens. Change the theme source, not this table.
 
 | Token | Value |
 | --- | --- |

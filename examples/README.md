@@ -39,6 +39,29 @@ Run `lute run tools/facet build places` to build the maintained examples in
 `examples/places`, including Virtual Monitors and Facet Farm.
 Facet Flap is part of Virtual Monitors. The generated places are not tracked.
 
+## Every example tree
+
+[Maintained examples](../docs/guide/examples.md) describes the gallery, the
+minimap and the virtual monitors. This table names each tree in this folder
+and how to run it.
+
+| Path | Content | Run or read |
+|---|---|---|
+| [`blocks/`](blocks/README.md) | Starter components to copy: HUD, store, inventory, settings, nameplates, floating text and others. | Each block is one function. `tests/blocks.verify.luau` and `tests/world_blocks.verify.luau` mount them. |
+| [`consumer/`](consumer/README.md) | A small complete client with its own Rojo project. | `rojo build examples/consumer/default.project.json -o build/Facet-Consumer.rbxl` |
+| [`facet-lab/`](facet-lab/README.md) | The control catalog with device previews. | `lute run tools/facet build lab` |
+| [`facet_farm/`](facet_farm/README.md) | A farming game. | `lute run tools/facet build places` |
+| [`facet_home/`](facet_home/README.md) | A playable home: furniture, a room plan and a memory activity. | `lute run tools/facet build home` |
+| `gallery/`, `gallery.project.json`, `showcase.project.json` | The showcase demos, the numbered examples and the regression scenarios. | [Showcase](#showcase) |
+| [`minimap/`](minimap/README.md) | A standalone project for the Lab's minimap component. | `rojo build examples/minimap/default.project.json -o build/Facet-Minimap.rbxl` |
+| `performance/`, `performance.project.json` | The performance lab and the world-surface scene that `lute run tools/facet perf run` measures. | `lute run tools/facet build standalone` |
+| `reference/` | Four reference applications (`p1_glade`, `p2_cartwheel`, `p3_sipworks`, `p4_foyer`) that the gallery pages and `tests/native_reference_apps.verify.luau` mount. `view.luau` holds their shared layout helpers. | `lute run tools/facet build reference` |
+| `themes/` | The maintained theme packages and the theme fixtures of the tests. See [Custom themes](../docs/guide/themes.md#maintained-packages). | `lute run tools/facet build themes` |
+| [`virtual_monitors/`](virtual_monitors/README.md) | Four apps on world surfaces. | `lute run tools/facet build places` |
+| `dialog.project.json`, `dialog_sample.client.luau` | A place that mounts the [navigable dialog block](blocks/navigable_dialog.luau) with a theme that follows the viewport resolution. | `rojo build examples/dialog.project.json -o build/Facet-Dialog.rbxl` |
+| `standard_icons.luau` | The image content ids of the standard game icons, as a theme `icons` table that the example places load. | Read it with [Coverage and icons](../docs/guide/themes.md#coverage-and-icons). |
+| `types.luau` | The page context type that the gallery examples receive. | Type only. |
+
 ## Patterns in the examples
 
 - Keep durable state in Compose cells.
