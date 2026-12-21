@@ -42,6 +42,16 @@ local function checkDependencies(context: Rule.Context): { string }
 					continue
 				end
 				commit = resolved
+				local released = string.sub(revision, 2)
+				if
+					string.find(Files.read(context.path("src/init.luau")), `COMPOSE_VERSION = "{released}"`, 1, true)
+					== nil
+				then
+					table.insert(
+						findings,
+						("src/init.luau: COMPOSE_VERSION must be the pinned release %s"):format(released)
+					)
+				end
 			end
 			if
 				string.find(Files.read(context.path("src/init.luau")), `COMPOSE_COMMIT = "{commit}"`, 1, true) == nil
@@ -245,6 +255,7 @@ local function register(harness: Verify.Harness, prefix: string): ()
 		run = function(test: Verify.Context)
 			local tag = "v0.3.0"
 			local files = tree(tag)
+			files["src/init.luau"] = ('local COMPOSE_COMMIT = "%s"\nlocal COMPOSE_VERSION = "0.3.0"\n'):format(COMPOSE)
 			files["THIRD_PARTY_NOTICES.md"] = ("Compose release `%s` (commit `%s`) and Verify at commit `%s`.\n"):format(
 				tag,
 				COMPOSE,
@@ -253,6 +264,14 @@ local function register(harness: Verify.Harness, prefix: string): ()
 			Rule.within(test, files, function(context)
 				local findings = checkDependencies(context)
 				Verify.expect(#findings == 0):toBeTrueWith(Rule.describe(findings))
+				Files.write(
+					context.path("src/init.luau"),
+					('local COMPOSE_COMMIT = "%s"\nlocal COMPOSE_VERSION = "0.2.9"\n'):format(COMPOSE)
+				)
+				Verify.expect(
+					Rule.contains(checkDependencies(context), "COMPOSE_VERSION must be the pinned release 0.3.0")
+				)
+					:toBeTrueWith("a stale COMPOSE_VERSION passed")
 				Files.write(context.path("src/init.luau"), ('local COMPOSE_COMMIT = "%s"\n'):format(tag))
 				Verify.expect(Rule.contains(checkDependencies(context), "COMPOSE_COMMIT must be the pinned commit"))
 					:toBeTrueWith("the release tag passed as a commit")

@@ -1,5 +1,5 @@
 --!strict
-local verify = ".lpm/verify@v0.18.2/"
+local verify = ".lpm/verify@v0.20.0/"
 return {
 	lute = {
 		lint = {

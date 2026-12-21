@@ -15,14 +15,14 @@ return {
 			compose = {
 				sourceKind = "github",
 				source = "https://github.com/voidmeld/compose",
-				rev = "v0.8.12",
+				rev = "v0.9.0",
 			},
 		},
 		dev_dependencies = {
 			verify = {
 				sourceKind = "github",
 				source = "https://github.com/voidmeld/verify",
-				rev = "v0.18.2",
+				rev = "v0.20.0",
 			},
 		},
 	},

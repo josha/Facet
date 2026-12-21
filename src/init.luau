@@ -416,6 +416,7 @@ export type StyleTags = SharedTypes.Input<string | { string }>
 export type Facet = {
 	VERSION: string,
 	COMPOSE_COMMIT: string,
+	COMPOSE_VERSION: string,
 	Compose: ComposeModule,
 	Roblox: ComposeRobloxModule,
 	design: () -> DesignKit,
@@ -441,7 +442,8 @@ export type Facet = {
 
 local VERSION = "0.22.23"
 local INPUT_PRIORITY = table.freeze({ belowControls = 25, aboveFacet = 12000 })
-local COMPOSE_COMMIT = "1621d12813d6f78ab6d1e483099d14a3523e513d"
+local COMPOSE_COMMIT = "e0819fdac61285f073a4dffd859910bf124ad8f9"
+local COMPOSE_VERSION = "0.9.0"
 local USED = {
 	"boundary",
 	"cell",
@@ -500,8 +502,39 @@ local function wrapHost(raw: { [string]: (unknown) -> unknown }): Host
 	return cached :: Host
 end
 
+local function versionParts(version: unknown): (number?, number?, number?)
+	if type(version) ~= "string" then
+		return nil, nil, nil
+	end
+	local major, minor, patch = string.match(version, "^(%d+)%.(%d+)%.(%d+)")
+	return tonumber(major), tonumber(minor), tonumber(patch)
+end
+
+local function checkComposeVersion(found: unknown)
+	local line = string.match(COMPOSE_VERSION, "^%d+%.%d+")
+	local remedy = `Mount Compose {line}.x at vendor/compose/src (pin compose rev "v{COMPOSE_VERSION}" in pkg.luau), `
+		.. "or use the Facet release that is built against your Compose."
+	local major, minor, patch = versionParts(found)
+	if major == nil or minor == nil or patch == nil then
+		error(
+			`Facet.bind: this Compose reports no version, so it is older than Compose 0.9.0. Facet {VERSION} is built `
+				.. `against Compose {COMPOSE_VERSION}. {remedy}`,
+			3
+		)
+	end
+	local builtMajor, builtMinor, builtPatch = versionParts(COMPOSE_VERSION)
+	if major ~= builtMajor or minor ~= builtMinor or patch < assert(builtPatch) then
+		error(
+			`Facet.bind: this Compose is version {tostring(found)}, and Facet {VERSION} is built against Compose `
+				.. `{COMPOSE_VERSION}. Facet accepts Compose {line}.x from {COMPOSE_VERSION}. {remedy}`,
+			3
+		)
+	end
+end
+
 local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModules: DesignModules?): Facet
 	local fields = (core :: unknown) :: { [string]: unknown }
+	checkComposeVersion(fields.version)
 	for _, name in USED do
 		if type(fields[name]) ~= "function" then
 			error(
@@ -725,6 +758,7 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 	surface = freeze({
 		VERSION = VERSION,
 		COMPOSE_COMMIT = COMPOSE_COMMIT,
+		COMPOSE_VERSION = COMPOSE_VERSION,
 		Compose = core,
 		Roblox = roblox,
 		design = design,
@@ -796,6 +830,8 @@ lazy.__index = function(_: unknown, key: unknown): unknown
 		return VERSION
 	elseif key == "COMPOSE_COMMIT" then
 		return COMPOSE_COMMIT
+	elseif key == "COMPOSE_VERSION" then
+		return COMPOSE_VERSION
 	end
 	local fields = defaultFields()
 	lazy.__index = fields

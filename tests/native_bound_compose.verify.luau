@@ -223,6 +223,38 @@ return function(verifyHarness: Verify.Harness)
 			Verify.expect(#world.editorLoads):toBe(3)
 		end)
 
+		verifyHarness:case("refuses a Compose whose version is outside the line Facet is built against", function()
+			local world = watched()
+			local built = world.Facet.COMPOSE_VERSION
+			Verify.expect(built):toBe(world.adopter.core.version)
+			local major, minor, patch = string.match(built, "^(%d+)%.(%d+)%.(%d+)$")
+			local function attempt(version: string?): (boolean, string)
+				local copy = (table.clone(world.adopter.core) :: unknown) :: { [string]: unknown }
+				copy.version = version
+				local ok, failure = pcall(world.Facet.bind, copy :: never, world.adopter.roblox, nil)
+				return ok, if ok then "" else tostring(failure)
+			end
+			Verify.expect((attempt(built))):toBe(true)
+			Verify.expect((attempt(`{major}.{minor}.{assert(tonumber(patch)) + 1}`))):toBe(true)
+			local newer = `{major}.{assert(tonumber(minor)) + 1}.0`
+			local okNewer, newerFailure = attempt(newer)
+			Verify.expect(okNewer):toBe(false)
+			Verify.expect(string.find(newerFailure, `this Compose is version {newer}`, 1, true) ~= nil)
+				:toBeTrueWith(newerFailure)
+			Verify.expect(string.find(newerFailure, `built against Compose {built}`, 1, true) ~= nil)
+				:toBeTrueWith(newerFailure)
+			Verify.expect(string.find(newerFailure, "vendor/compose/src", 1, true) ~= nil):toBeTrueWith(newerFailure)
+			local okOlder, olderFailure = attempt(`{major}.{assert(tonumber(minor)) - 1}.99`)
+			Verify.expect(okOlder):toBe(false)
+			Verify.expect(string.find(olderFailure, "this Compose is version", 1, true) ~= nil)
+				:toBeTrueWith(olderFailure)
+			local okMissing, missingFailure = attempt(nil)
+			Verify.expect(okMissing):toBe(false)
+			Verify.expect(string.find(missingFailure, "reports no version", 1, true) ~= nil)
+				:toBeTrueWith(missingFailure)
+			expectUntouched(world)
+		end)
+
 		verifyHarness:case("builds the default instance on first use from the bundled Compose", function()
 			local world = watched()
 			Verify.expect(world.Facet.VERSION ~= ""):toBe(true)

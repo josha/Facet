@@ -63,12 +63,13 @@ or opens `Facet.composeDesign`:
 Without the third argument, `design()` uses the mounted Design module.
 
 The default `Facet` table is made the first time that you read one of its
-fields other than `bind`, `VERSION` and `COMPOSE_COMMIT`. A game that calls
-`bind` does not make it.
+fields other than `bind`, `VERSION`, `COMPOSE_COMMIT` and `COMPOSE_VERSION`. A
+game that calls `bind` does not make it.
 
-A Compose release does not need a Facet release. Pin Compose in your own
-`pkg.luau` and update it when you want. Facet makes a release with a newer
-pinned Compose only when Facet itself needs a newer Compose.
+A Compose patch release does not need a Facet release. Pin Compose in your own
+`pkg.luau` inside the release line of `Facet.COMPOSE_VERSION`. Facet stops with
+an error for any other version: see the
+[version check](Your-own-Compose.version.md).
 
 Give all modules from the same Compose copy. Make the runtime with that
 `Roblox` module.

@@ -93,6 +93,12 @@ results.
 
 ## Installing
 
+Every route below needs one Compose mounted at `vendor/compose/src` under
+Facet, and Facet stops at load when that Compose is not in the release line it
+is built against. Read [Your own Compose](docs/reference/nodes/Your-own-Compose.md)
+and its [version check](docs/reference/nodes/Your-own-Compose.version.md)
+before you pin either package.
+
 ### The official Roblox Package
 
 The Package asset is not public yet. `package/facet-package.json` records its
@@ -131,7 +137,7 @@ return {
 Use `require("@facet")` and map `.lpm/facet@<commit>` in your Rojo project.
 `lute pkg install` installs Compose beside Facet. Mount its `src` at
 `vendor/compose/src` under Facet (or generate that subtree with
-`compose_mount.rojoTree(".lpm/facet@<commit>", ".lpm/compose@v0.8.12")`) and use
+`compose_mount.rojoTree(".lpm/facet@<commit>", ".lpm/compose@v0.9.0")`) and use
 `require(Packages.Facet)`; see
 [Your own Compose](docs/reference/nodes/Your-own-Compose.md).
 To run the installed package headless in Lute, map `vendor/compose` with
