@@ -50,6 +50,43 @@ return function(harness: Verify.Harness)
 		Verify.expect(composeReads > 0):toBe(true)
 	end)
 
+	harness:case("the installed package mounts screens headless with the Compose and Verify beside it", function()
+		local paths: { string } = {}
+		for _, path in
+			Lute.corpus.discover({
+				listDir = fs.listDirectory,
+				rules = {
+					{ root = "src", pattern = "%.luau$" },
+					{ root = COMPOSE .. "/src", pattern = "%.luau$" },
+					{ root = "tests/fixtures", pattern = "%.luau$" },
+				},
+			})
+		do
+			if string.sub(path, 1, #MOUNTED) ~= MOUNTED then
+				table.insert(paths, path)
+			end
+		end
+		local hostReads = 0
+		local preloaded = ComposeMount.preload(paths, {
+			exists = installed.exists,
+			readFile = function(path: string): string
+				hostReads += 1
+				return installed.readFile(path)
+			end,
+		})
+		Verify.expect(hostReads):toBe(#paths)
+		local loader = Lute.loader.new({ files = ComposeMount.files("src", COMPOSE, preloaded) })
+		local probe = loader.require("tests/fixtures/installed_headless") :: (unknown) -> unknown
+		local text = probe({ lute = Lute, roblox = require("@verify/src/roblox") })
+		Verify.expect(tostring(text)):toBe("ok Hello\nok Shop")
+		Verify.expect(hostReads):toBe(#paths)
+		Verify.expect(preloaded.exists("./src/init.luau")):toBe(true)
+		Verify.expect(preloaded.exists("src/absent.luau")):toBe(false)
+		local missing, failure = pcall(preloaded.readFile, "src/absent.luau")
+		Verify.expect(missing):toBe(false)
+		Verify.expect(string.find(tostring(failure), "src/absent.luau was not preloaded", 1, true) ~= nil):toBe(true)
+	end)
+
 	harness:case("the compose mount maps only paths under vendor/compose", function()
 		local resolve = ComposeMount.resolve("./.lpm/facet@v1/", ".lpm/compose@v1/")
 		Verify.expect(resolve(".lpm/facet@v1/vendor/compose/src/core/init.luau"))

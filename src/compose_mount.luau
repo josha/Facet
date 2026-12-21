@@ -72,6 +72,26 @@ local function files(facet: string, compose: string, base: Files): Files
 	}
 end
 
+local function preload(paths: { string }, base: Files): Files
+	local sources: { [string]: string } = {}
+	for _, path in paths do
+		local request = string.gsub(path, "^%./", "")
+		sources[request] = base.readFile(path)
+	end
+	return {
+		exists = function(path: string): boolean
+			return sources[(string.gsub(path, "^%./", ""))] ~= nil
+		end,
+		readFile = function(path: string): string
+			local source = sources[(string.gsub(path, "^%./", ""))]
+			if source == nil then
+				error(`Facet compose_mount.preload: {path} was not preloaded; add it to the paths`, 2)
+			end
+			return source
+		end,
+	}
+end
+
 local function rojoTree(facet: string, compose: string): RojoTree
 	local facetPath = directory(facet)
 	assert(facetPath ~= "", "Facet compose_mount.rojoTree: facet path must not be empty")
@@ -98,5 +118,6 @@ return table.freeze({
 	path = MOUNT,
 	resolve = resolver,
 	files = files,
+	preload = preload,
 	rojoTree = rojoTree,
 })
