@@ -5,10 +5,12 @@ local Types = require("./types")
 type Lease = {
 	touches: number,
 	suspensions: number,
+	owners: number,
 	before: boolean,
 	watch: RBXScriptConnection?,
 	suspended: ComposeTypes.Value<boolean>,
 	holding: ComposeTypes.Value<boolean>,
+	owned: ComposeTypes.Value<boolean>,
 }
 
 local leases: { [GuiService]: Lease } = setmetatable({}, { __mode = "k" })
@@ -19,9 +21,11 @@ local function leaseFor(ctx: Types.Context, gui: GuiService): Lease
 		local created: Lease = {
 			touches = 0,
 			suspensions = 0,
+			owners = 0,
 			before = true,
 			suspended = ctx.Compose.cell<<boolean>>(false),
 			holding = ctx.Compose.cell<<boolean>>(false),
+			owned = ctx.Compose.cell<<boolean>>(false),
 		}
 		leases[gui] = created
 		return created
@@ -29,11 +33,32 @@ local function leaseFor(ctx: Types.Context, gui: GuiService): Lease
 	return lease
 end
 
+local function own(ctx: Types.Context, gui: GuiService?): () -> ()
+	if gui == nil then
+		return function() end
+	end
+	local lease = leaseFor(ctx, gui)
+	lease.owners += 1
+	lease.owned:set(true)
+	local released = false
+	return function()
+		if released then
+			return
+		end
+		released = true
+		lease.owners -= 1
+		if lease.owners == 0 then
+			lease.owned:set(false)
+		end
+	end
+end
+
 local function hold(ctx: Types.Context, gui: GuiService?, suspends: boolean): () -> ()
 	if gui == nil then
 		return function() end
 	end
 	local lease = leaseFor(ctx, gui)
+	local disown = own(ctx, gui)
 	if lease.touches == 0 then
 		lease.before = gui.TouchControlsEnabled
 		lease.watch = gui:GetPropertyChangedSignal("TouchControlsEnabled"):Connect(function()
@@ -59,6 +84,7 @@ local function hold(ctx: Types.Context, gui: GuiService?, suspends: boolean): ()
 			return
 		end
 		released = true
+		disown()
 		if suspends then
 			lease.suspensions -= 1
 			if lease.suspensions == 0 then
@@ -95,4 +121,12 @@ local function held(ctx: Types.Context): ComposeTypes.ReadOnlyValue<boolean>
 	end)
 end
 
-return { hold = hold, suspended = suspended, held = held }
+local function owned(ctx: Types.Context): ComposeTypes.ReadOnlyValue<boolean>
+	local gui = ctx.config.guiService
+	local source = if gui then leaseFor(ctx, gui).owned else nil
+	return ctx.Compose.formula(function(use: ComposeTypes.Use): boolean
+		return if source then use(source) else false
+	end)
+end
+
+return { hold = hold, own = own, suspended = suspended, held = held, owned = owned }

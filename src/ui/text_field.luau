@@ -5,6 +5,7 @@ local arithmetic = require("./arithmetic")
 local fieldChrome = require("./field_chrome")
 local textPress = require("./text_press")
 local keyboardInset = require("./keyboard_inset")
+local gameplayHold = require("./gameplay_hold")
 local measuredScroll = require("./measured_scroll")
 local ThemeTypes = require("./theme_types")
 local InputTypes = require("./input_types")
@@ -552,7 +553,19 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 				end
 		end
 		local attachEditing: (() -> ())?
+		local disownInput: (() -> ())? = nil
+		local function releaseInput()
+			local disown = disownInput
+			disownInput = nil
+			if disown then
+				disown()
+			end
+		end
+		Compose.cleanup(releaseInput)
 		nativeProps.Focused = function(...)
+			if disownInput == nil then
+				disownInput = gameplayHold.own(ctx, ctx.config.guiService)
+			end
 			if enabled() and not editing:peek() then
 				snapshot = read<<string>>(spec.value)
 				editing:set(true)
@@ -567,6 +580,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 			end
 		end
 		nativeProps.FocusLost = function(enterPressed, input)
+			releaseInput()
 			keyboardInset.capture(ctx, ctx.config.userInputService, node, input, fieldOwner)
 			if scrubbing ~= nil then
 				editing:set(false)

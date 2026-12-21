@@ -1,6 +1,7 @@
 --!strict
 local civil = require("./civil_date")
 local fieldChrome = require("./field_chrome")
+local gameplayHold = require("./gameplay_hold")
 local Shared = require("./types")
 local Nav = require("./navigation_types")
 local DTP = require("./date_time_picker_types")
@@ -159,7 +160,22 @@ return function(
 			box.Text = use(valueText)
 			typedError:set("")
 		end)
+		local disownInput: (() -> ())? = nil
+		local function releaseInput()
+			local disown = disownInput
+			disownInput = nil
+			if disown then
+				disown()
+			end
+		end
+		Compose.cleanup(releaseInput)
+		runtime.connect(box, "Focused", function()
+			if disownInput == nil then
+				disownInput = gameplayHold.own(ctx, ctx.config.guiService)
+			end
+		end)
 		runtime.connect(box, "FocusLost", function(_: boolean, event: InputObject?)
+			releaseInput()
 			if event and (event.KeyCode == E.KeyCode.Escape or event.KeyCode == E.KeyCode.ButtonB) then
 				box.Text = valueText:peek()
 				return

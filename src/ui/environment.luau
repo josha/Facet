@@ -728,6 +728,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			topbarInset = topbarInset,
 			topbarControlDiameter = topbarControlDiameter,
 			gameplaySuspended = gameplayHold.suspended(ctx),
+			ownsInput = gameplayHold.owned(ctx),
 			windowFocused = windowFocus(),
 			preferredTextSize = preferredTextSize,
 			reducedMotion = derived(function(use: ComposeTypes.Use): boolean
