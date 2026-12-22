@@ -554,7 +554,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			hug()
 		end
 		if lines then
-			ctx.clampLines(label, lines)
+			ctx.clampLines(label, lines, true)
 		end
 		if cut then
 			local measured = ctx.layoutSize(label)

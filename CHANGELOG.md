@@ -1,3 +1,7 @@
+# Unreleased
+
+- Move the limit of `lines` on `UI.Text` with a `TextSize`, a `LineHeight` or a padding that changes later, such as a text size that follows a window or a scale. The limit stayed at its first height, so larger text was cut and smaller text could take more lines.
+
 # 0.23.0
 
 - Repin Compose to `v0.9.2` and Verify to `v0.21.1`. The bundled Compose adds `Compose.version`, `runtime.onFrame` and `Facet.Roblox.reducedMotion(guiService?, engine?)`.
