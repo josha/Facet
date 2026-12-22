@@ -438,6 +438,47 @@ return function(verifyHarness: Verify.Harness)
 				plain.stop()
 			end,
 		})
+		verifyHarness:case("names the option to enter after each change of selection and options", {
+			id = "native_picker_fields::native Picker segmented vocabulary and the radio mark::names the option to enter after each change of selection and options",
+			run = function()
+				for _, style in { "segmented", "radioGroup" } do
+					local fixed = world({ style = style })
+					local function entry(w: typeof(fixed)): unknown
+						return (find(w.screen, "P"):GetAttribute("FacetEntry"))
+					end
+					expect(entry(fixed)):toBe("normal")
+					for _, key in { "hard", "easy", "absent", "normal" } do
+						fixed.selected:set(key)
+						expect(entry(fixed)):toBe(if key == "absent" then nil else key)
+					end
+					fixed.stop()
+
+					local offered = Compose.cell(THREE)
+					local changing = world({ style = style, options = offered })
+					offered:set({ THREE[1], THREE[3] })
+					expect(entry(changing)):toBe(nil)
+					offered:set({ THREE[3], THREE[2], THREE[1] })
+					expect(entry(changing)):toBe("normal")
+					changing.selected:set("easy")
+					expect(entry(changing)):toBe("easy")
+					changing.stop()
+
+					local several = world({
+						style = style,
+						multiple = true,
+						selected = Compose.cell({ normal = true, hard = true }),
+					})
+					expect(entry(several)):toBe("normal")
+					several.selected:set({ normal = true, hard = true, easy = true })
+					expect(entry(several)):toBe("easy")
+					several.selected:set({ hard = true })
+					expect(entry(several)):toBe("hard")
+					several.selected:set({})
+					expect(entry(several)):toBe(nil)
+					several.stop()
+				end
+			end,
+		})
 		verifyHarness:case("authored heights keep segments inside the track floor", {
 			id = "native_picker_fields::native Picker segmented vocabulary and the radio mark::authored heights keep segments inside the track floor",
 			run = function()
