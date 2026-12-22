@@ -51,7 +51,7 @@ local function sameFrame(t: Live)
 		end)
 		binding = UI.worldAnchor({ target = part, offscreen = "retain" })
 		marker = UI.WorldMarker "Mark" { anchor = binding.anchor, UI.Badge { label = "Here" } }
-		return UI.ZStack "Layer" { UI.fill(), marker }
+		return UI.ZStack "Layer" { width = "fill", height = "fill", marker }
 	end, { frames = 8, motionLevel = "none" })
 	local worst, compared, moved = 0, 0, 0
 	local last: number? = nil
@@ -96,7 +96,7 @@ local function noWork(t: Live)
 			part:Destroy()
 		end)
 		binding = UI.worldAnchor({ target = part })
-		return UI.ZStack "Layer" { UI.fill() }
+		return UI.ZStack "Layer" { width = "fill", height = "fill" }
 	end, { frames = 8, motionLevel = "none" })
 	t.check("the anchor sees the target", binding.anchor:peek().visible == true)
 	local before = binding.anchor:peek()
