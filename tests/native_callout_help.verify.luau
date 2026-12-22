@@ -1046,6 +1046,37 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("shows for a control that joins an open dialog", {
+			id = "native_callout_help::help while using the pointer::shows for a control that joins an open dialog",
+			run = function()
+				local loaded = Compose.cell(false)
+				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+					return Host.Frame {
+						UI.Dialog "Offers" {
+							isPresented = Compose.cell(true),
+							title = "Offers",
+							content = function(): Instance
+								return Host.Frame "Stock" {
+									Compose.show(loaded, function(): Instance
+										return UI.Button "Buy" { label = "Buy", help = "Buy the offer" }
+									end),
+								}
+							end,
+						},
+					}
+				end, { motionLevel = "none" }, { pointer = true })
+				local E = w.Enum
+				w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.KeyboardAndMouse)
+				w.advance(1)
+				loaded:set(true)
+				w.advance(1)
+				w.engine.environment.poke(w.find("Buy"), "GuiState", E.GuiState.Hover)
+				w.advance(1)
+				expect(w.find("HelpText").Text):toBe("Buy the offer")
+				w.stop()
+			end,
+		})
+
 		it("a mouse button already held when help installs suppresses it until a button is released", {
 			id = "native_callout_help::help while using the pointer::a mouse button already held when help installs suppresses it until a button is released",
 			run = function()

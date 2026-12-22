@@ -5,6 +5,7 @@ local Shared = require("./types")
 local ControlTypes = require("./control_types")
 local InputProps = require("./input_props")
 local ComposeTypes = require("../vendor/compose/src/core")
+local selectionKeys = require("./selection_keys")
 
 return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Kit): ()
 	local Compose, read = ctx.Compose, ctx.read
@@ -195,16 +196,23 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			local focused: ComposeTypes.ReadOnlyValue<GuiObject?> = if gui
 				then ctx.selection.observe()
 				else Compose.cell(nil :: GuiObject?)
-			ctx.action(
-				node,
-				"RemoveChip",
-				{ E.KeyCode.Delete, E.KeyCode.Backspace, E.KeyCode.ButtonX },
-				function(use: ComposeTypes.Use)
-					return use(focused) == (node :: Instance) and editing(use) and enabled(spec, use)
+			local keys = { E.KeyCode.Delete, E.KeyCode.Backspace, E.KeyCode.ButtonX }
+			local spent = false
+			Compose.watch(function(use: ComposeTypes.Use)
+				spent = use(focused) == (node :: Instance) and selectionKeys.anyHeld(ctx, keys)
+			end)
+			ctx.action(node, "RemoveChip", keys, function(use: ComposeTypes.Use)
+				return use(focused) == (node :: Instance) and editing(use) and enabled(spec, use)
+			end, function()
+				if not spent then
+					remove()
+				end
+			end, {
+				priority = 100,
+				onReleased = function()
+					spent = false
 				end,
-				remove,
-				{ priority = 100 }
-			)
+			})
 		end
 		Compose.cleanup(restore)
 		return node

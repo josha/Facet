@@ -215,8 +215,8 @@ return function(
 		end)
 		local armed = Compose.formula(function(use: ComposeTypes.Use): boolean
 			return ctx.read(gate, use) ~= false
-				and ctx.withinModal(anchor, use)
 				and (use(held) or (use(wanted) and use(rest.progress) >= 1))
+				and ctx.withinModal(anchor, use)
 		end)
 		local shown = plate and plate.shown
 		if shown then

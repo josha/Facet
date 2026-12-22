@@ -1,3 +1,8 @@
+# 0.23.2
+
+- Show the `help` of a control that joins an open Dialog, Sheet or other modal surface, such as an item in a list that loads after the surface opened. In 0.23.0, Facet decided once, before the control was in place, that the surface covers it, and its help never appeared.
+- Remove one Chip for each press of Delete, Backspace or X. The selection moves to the next Chip while the key is still down, and the engine reports the same press again, so one press could remove every removable Chip in a row.
+
 # 0.23.1
 
 - Bring a dropped `UI.Region` back when its content shrinks, or its forms change size, while it is hidden. Its forms wait in the composition's `Dropped` frame, where the engine still measures them.
