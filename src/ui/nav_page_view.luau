@@ -499,18 +499,25 @@ return function(
 		end
 		if not hugs then
 			for id, body in bodies do
-				if not body:IsA("ScrollingFrame") or body:FindFirstChildWhichIsA("UISizeConstraint") then
+				if not body:IsA("ScrollingFrame") then
 					continue
 				end
-				local roomSize = ctx.observe.AbsoluteSize(rooms[id])
-				runtime.mount(function()
-					return Host.UISizeConstraint "PageRoom" {
-						MaxSize = function(use: ComposeTypes.Use): Vector2
-							local height = use(roomSize).Y / math.max(use(unit), 0.001)
-							return V2.new(math.huge, if height > 0 then height else math.huge)
-						end,
-					}
-				end, body)
+				local roomSize, bodySize = ctx.observe.AbsoluteSize(rooms[id]), ctx.observe.Size(body)
+				local authored, written = body.Size, body.Size
+				Compose.watch(function(use: ComposeTypes.Use)
+					local current = use(bodySize)
+					if current ~= written then
+						authored = current
+					end
+					local room = use(roomSize).Y / math.max(use(unit), 0.001)
+					local height = authored.Y.Scale * room + authored.Y.Offset
+					written = if room > 0 and height > room + 0.5
+						then D2.new(authored.X.Scale, authored.X.Offset, 0, room)
+						else authored
+					if body.Size ~= written then
+						body.Size = written
+					end
+				end)
 			end
 		end
 		local cutWarned: { [string]: boolean } = {}

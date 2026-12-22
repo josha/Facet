@@ -171,46 +171,55 @@ local function padWalk(t: Live)
 end
 
 local function padLeavesTallPage(t: Live)
-	local stage = t.mount(function(UI: Controls, _Host: Host, C: Compose): Instance
-		return build(UI, C.cell("one"), 400)
-	end, { frames = 20, motionLevel = "none", size = Vector2.new(640, 560) })
-	local before, pages, text = t.find(stage, "Before"), t.find(stage, "Pages"), t.find(stage, "TextOne")
-	if
-		not (
-			before
-			and before:IsA("GuiObject")
-			and pages
-			and pages:IsA("GuiObject")
-			and text
-			and text:IsA("ScrollingFrame")
-		)
-	then
-		t.check("the stage has the button, the pager and its page", false)
-		return
-	end
-	local roomEnd = pages.AbsolutePosition.Y + pages.AbsoluteSize.Y
-	local textEnd = text.AbsolutePosition.Y + text.AbsoluteSize.Y
-	t.check("the page ends where its pager ends", textEnd <= roomEnd + 1, { page = textEnd, pager = roomEnd })
-	t.check(
-		"the rest of the page scrolls",
-		text.AbsoluteCanvasSize.Y > text.AbsoluteWindowSize.Y,
-		{ canvas = text.AbsoluteCanvasSize.Y, window = text.AbsoluteWindowSize.Y }
-	)
-	GuiService.SelectedObject = text
-	text.CanvasPosition = Vector2.new(0, 80)
-	t.settle(10)
-	local trail: { { selected: string, scrolled: number } } = {}
-	for _ = 1, 12 do
-		press({ "StickUp" })
-		t.settle(20)
-		table.insert(trail, { selected = named(GuiService.SelectedObject), scrolled = text.CanvasPosition.Y })
-		if GuiService.SelectedObject ~= text then
-			break
+	for _, height in { 40, "fill" :: "fill", 400 } :: { number | "fill" } do
+		local stage = t.mount(function(UI: Controls, _Host: Host, C: Compose): Instance
+			return build(UI, C.cell("one"), height)
+		end, { frames = 20, motionLevel = "none", size = Vector2.new(640, 560) })
+		local before, pages, text = t.find(stage, "Before"), t.find(stage, "Pages"), t.find(stage, "TextOne")
+		if
+			not (
+				before
+				and before:IsA("GuiObject")
+				and pages
+				and pages:IsA("GuiObject")
+				and text
+				and text:IsA("ScrollingFrame")
+			)
+		then
+			t.check("the stage has the button, the pager and its page", false)
+			return
 		end
+		local room, page = pages.AbsoluteSize.Y, text.AbsoluteSize.Y
+		local sizes =
+			{ pager = room, page = page, window = text.AbsoluteWindowSize.Y, canvas = text.AbsoluteCanvasSize.Y }
+		t.note(`page of {height}`, sizes)
+		t.check(
+			`a page of {height} has the right height`,
+			if height == 40 then page < room - 1 else math.abs(page - room) <= 1,
+			sizes
+		)
+		t.check(`the text of a page of {height} scrolls`, sizes.canvas > sizes.window + 100, sizes)
+		GuiService.SelectedObject = text
+		text.CanvasPosition = Vector2.new(0, 80)
+		t.settle(10)
+		local trail: { { selected: string, scrolled: number } } = {}
+		for _ = 1, 12 do
+			press({ "StickUp" })
+			t.settle(20)
+			table.insert(trail, { selected = named(GuiService.SelectedObject), scrolled = text.CanvasPosition.Y })
+			if GuiService.SelectedObject ~= text then
+				break
+			end
+		end
+		t.note(`the stick moves up from a page of {height}`, trail)
+		t.check(
+			`the stick leaves a page of {height} for the control above it`,
+			GuiService.SelectedObject == before,
+			trail
+		)
+		GuiService.SelectedObject = nil
+		t.cleanup()
 	end
-	t.note("the stick moves up from the page", trail)
-	t.check("the stick leaves the page for the control above it", GuiService.SelectedObject == before, trail)
-	GuiService.SelectedObject = nil
 end
 
 local function tabWalk(t: Live)
