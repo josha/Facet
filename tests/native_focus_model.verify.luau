@@ -257,8 +257,9 @@ return function(verifyHarness: Verify.Harness)
 				end
 				expect(table.concat(keys, ",")):toBe("Tab")
 				local held = false
+				local modifier: Enum.KeyCode? = nil
 				w.input.IsKeyDown = function(_: unknown, code: Enum.KeyCode): boolean
-					return held and code == E.KeyCode.Tab
+					return held and code == E.KeyCode.Tab or code == modifier
 				end
 				local event = { KeyCode = E.KeyCode.Tab, UserInputType = E.UserInputType.Keyboard }
 				local function down()
@@ -289,6 +290,12 @@ return function(verifyHarness: Verify.Harness)
 				traverse.Pressed:Fire()
 				traverse.Released:Fire()
 				expect((w.selected())):toBe("F")
+				for _, name in { "LeftControl", "RightAlt", "LeftMeta" } do
+					modifier = E.KeyCode:FromName(name)
+					traverse.Pressed:Fire()
+					traverse.Released:Fire()
+					expect(`{name} {w.selected()}`):toBe(`{name} F`)
+				end
 				w.stop()
 			end,
 		})

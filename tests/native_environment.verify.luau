@@ -1521,6 +1521,46 @@ return function(verifyHarness: Verify.Harness)
 			}
 		)
 
+		verifyHarness:case("an armOnTap source hidden by its own activation does not arm", {
+			id = "native_environment::draggable and dropTarget::an armOnTap source hidden by its own activation does not arm",
+			run = function()
+				local w = world()
+				local screen = w.engine.new("ScreenGui")
+				local starts = 0
+				local stop = w.runtime.mount(function()
+					local card: TextButton
+					card = w.UI.Button "Card" {
+						label = "Card",
+						onActivate = function()
+							card.Visible = false
+						end,
+					}
+					w.UI.draggable(card, {
+						payload = "card",
+						armOnTap = true,
+						onStart = function()
+							starts += 1
+						end,
+					})
+					return card
+				end, screen)
+				local card = screen:FindFirstChild("Card", true)
+				local touch = pointerInput.object(w.engine, {
+					UserInputType = w.Enum.UserInputType.Touch,
+					Position = w.engine.types.Vector3.new(10, 10, 0),
+				})
+				nativeDrag.press(card, touch)
+				touch.UserInputState = w.Enum.UserInputState.End
+				card.Activated:Fire(touch, 0)
+				card.InputEnded:Fire(touch)
+				Verify.expect(card.Visible):toBe(false)
+				Verify.expect(starts):toBe(0)
+				Verify.expect((card:GetAttribute("FacetDragHeld"))):toBeNil()
+				stop()
+				w.stop()
+			end,
+		})
+
 		verifyHarness:case(
 			"an armOnTap tap whose source InputEnded never comes arms on the next frame, once, and a source disabled before then arms and ends as on main",
 			{

@@ -1549,6 +1549,7 @@ return function(verifyHarness: Verify.Harness)
 				expect((attr(card, "Entered"))):toBe(true)
 				press(Enum.UserInputType.MouseButton1, 600, 600)
 				expect((attr(card, "Entered"))):toBe(false)
+				expect(world.gui.SelectedObject):toBe(g.hit("i2"))
 				world.stop()
 			end,
 		})
