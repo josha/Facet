@@ -17,6 +17,10 @@ local SUITES: { { id: string, cases: { string }, controller: boolean?, touch: bo
 		cases = { "anchor-follows-and-stops" },
 	},
 	{
+		id = "radial_captions",
+		cases = { "names-stay-inside-a-small-phone" },
+	},
+	{
 		id = "floating_text",
 		cases = {
 			"block-lands-on-the-viewport-pixel",

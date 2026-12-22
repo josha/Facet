@@ -392,6 +392,13 @@ return function<V>(ctx: Types.Context, menu: MenuTypes.Menu<V>, root: Frame): Ar
 					local bounds = geometry.labelBounds(sector, height)
 					local captionReady = (measuredCaptions[sector.key] or 0) > 0
 					list = list or room - inner < width or (captionReady and (bounds.w < width or bounds.h < height))
+				elseif
+					appearance == "buttons"
+					and (not sector.item.icon or sector.sharedIcon == true)
+					and not glyphOnly(sector.item)
+				then
+					local width = estimate(sector.item, sector.key)
+					list = list or (sector.inner + sector.outer) / 2 + math.max(44, sector.size, width) / 2 > room
 				end
 				table.insert(result, sector)
 			end

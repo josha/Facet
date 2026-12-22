@@ -10,7 +10,11 @@ icon. Once a caption is measured, its real width sizes the ring and decides the
 fit, so a caption never runs past its wedge.
 Otherwise it shows the label. Hold a touch on an icon, or point at it with
 the mouse, to show the complete label. The list fallback shows both. A ring also uses the list form when it cannot
-fit the complete caption of an action that has no icon.
+fit the complete caption of an action that has no icon. This applies to a
+`buttons` ring too: a round button that shows its name is as wide as the name,
+so the ring uses the list form when that button does not fit between the
+centre and the nearest edge. With `captions = true`, each caption plate moves
+sideways or up as needed and stays inside the menu's viewport.
 
 `contentFit` defaults to `"radial"`. It fits the ring thickness to the content
 and keeps the full angular span of each sector. Use `"both"` to fit both the
