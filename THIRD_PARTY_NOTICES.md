@@ -9,7 +9,7 @@ copy.
 ## Compose
 
 **Origin.** [voidmeld/compose](https://github.com/voidmeld/compose), release
-`v0.9.1` (commit `10f2f9ef2a8a09fda6574959a99f5c1cc78f925e`),
+`v0.9.2` (commit `1c81978d288ffecbb4ca1bbfaef31abffc3c0067`),
 `src/core`, `src/roblox`, `src/design` and `design-editor`. The Facet model
 includes only `src`.
 

@@ -15,7 +15,7 @@ return {
 			compose = {
 				sourceKind = "github",
 				source = "https://github.com/voidmeld/compose",
-				rev = "v0.9.1",
+				rev = "v0.9.2",
 			},
 		},
 		dev_dependencies = {
