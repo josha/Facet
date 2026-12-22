@@ -287,7 +287,11 @@ return function(verifyHarness: Verify.Harness)
 			expect(button.AbsolutePosition.Y + button.AbsoluteSize.Y <= jump.AbsolutePosition.Y):toBe(true)
 			local gameplayHold = require("../src/ui/gameplay_hold")
 			local resting = button.AbsolutePosition.Y
-			local release = gameplayHold.hold({ Compose = Compose } :: any, gui, true)
+			local release = gameplayHold.hold(
+				{ Compose = Compose, types = T, config = { guiService = gui, services = {} } } :: any,
+				gui,
+				true
+			)
 			jump.Visible = false
 			settle()
 			expect(gui.TouchControlsEnabled):toBe(false)

@@ -4927,6 +4927,85 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		demonstrates = { "target", "offscreen", "occlusion", "padding", "camera" },
 		surface = "UI.worldAnchor",
 	},
+	gameplayInput = {
+		host = "VStack",
+		family = "navigation",
+		alias = "Gameplay input gate",
+		purpose = "Turns gameplay input off while a modal surface or a focused text field owns input, and restores it afterwards.",
+		alternatives = "environment.gameplaySuspended to pause the game itself.",
+		snippet = "UI.gameplayInput(driving, { enabled = inVehicle })",
+		demonstrates = { "enabled" },
+		base = function()
+			return {}
+		end,
+		make = function(UI: FacetControls, _: Properties, c: Context): Instance
+			local wanted = c.Compose.cell(true)
+			local live = c.Compose.cell(true)
+			local open = c.Compose.cell(false)
+			UI.gameplayInput(function(enabled: boolean)
+				live:set(enabled)
+			end, { enabled = wanted })
+			return UI.VStack(stacked({
+				gap = "xs",
+				UI.Text {
+					text = function(use: Use)
+						return `Gameplay input is {if use(live) then "on" else "off"}`
+					end,
+				},
+				UI.Toggle { label = "The game wants input", value = wanted },
+				UI.TextInput { value = c.Compose.cell(""), placeholder = "Focus here to own input" },
+				UI.Button {
+					label = "Open a dialog",
+					onActivate = function()
+						open:set(true)
+					end,
+				},
+				UI.Dialog {
+					isPresented = open,
+					title = "UI owns input",
+					content = function(): Instance
+						return UI.Text { text = "Close this with Back or Escape." }
+					end,
+				},
+			}))
+		end,
+	},
+	viewportPoint = {
+		host = "ZStack",
+		family = "layout",
+		alias = "Viewport point in a container",
+		purpose = "Converts a viewport pixel, such as a projected world point, to an offset inside a container.",
+		alternatives = "WorldMarker to follow a worldAnchor.",
+		snippet = "local toLocal = UI.viewportPoint(layer); local x, y = toLocal(point.X, point.Y)",
+		base = function()
+			return {}
+		end,
+		make = function(UI: FacetControls, _: Properties, c: Context): Instance
+			local readout = c.Compose.cell("Press the button")
+			local dot = c.Host.Frame "Dot" {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				BorderSizePixel = 0,
+				Size = UDim2.fromOffset(8, 8),
+			}
+			local layer = UI.ZStack "Layer" { width = 220, height = 120, dot }
+			local toLocal = UI.viewportPoint(layer)
+			return UI.VStack(stacked({
+				gap = "xs",
+				UI.Button {
+					label = "Move the dot to the viewport centre",
+					onActivate = function()
+						local camera = workspace.CurrentCamera
+						local size = if camera then camera.ViewportSize else Vector2.new(800, 600)
+						local x, y = toLocal(size.X / 2, size.Y / 2)
+						dot.Position = UDim2.fromOffset(x, y)
+						readout:set(`Offset in the layer: {math.floor(x)}, {math.floor(y)}`)
+					end,
+				},
+				UI.Text { text = readout },
+				layer,
+			}))
+		end,
+	},
 	Compose = {
 		facet = true,
 		family = "facet",
