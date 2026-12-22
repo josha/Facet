@@ -23,11 +23,11 @@ local function named(node: Instance?): string
 	return if node then node.Name else "nil"
 end
 
-local function build(UI: Controls, page: StringCell): Instance
+local function build(UI: Controls, page: StringCell, height: number | "fill"): Instance
 	local function copy(name: string): () -> Instance
 		return function(): Instance
 			return UI.ScrollView(name) {
-				height = 200,
+				height = height,
 				UI.Text { text = string.rep("A line of a page that has no button.\n", 30), wrap = true },
 			}
 		end
@@ -58,7 +58,7 @@ local function selectPager(t: Live, frames: number)
 	local page: StringCell
 	local stage = t.mount(function(UI: Controls, _Host: Host, C: Compose): Instance
 		page = C.cell("one")
-		return build(UI, page)
+		return build(UI, page, 200)
 	end, { frames = frames, motionLevel = "none", size = Vector2.new(640, 560) })
 	local before = t.find(stage, "Before")
 	local pager = t.find(stage, "Guide")
@@ -134,7 +134,7 @@ local function padWalk(t: Live)
 	local page: StringCell
 	local stage = t.mount(function(UI: Controls, _Host: Host, C: Compose): Instance
 		page = C.cell("one")
-		return build(UI, page)
+		return build(UI, page, "fill")
 	end, { frames = 20, motionLevel = "none", size = Vector2.new(640, 560) })
 	local before = t.find(stage, "Before")
 	local pager = t.find(stage, "Guide")
@@ -173,7 +173,7 @@ local function tabWalk(t: Live)
 	local page: StringCell
 	local stage = t.mount(function(UI: Controls, _Host: Host, C: Compose): Instance
 		page = C.cell("one")
-		return build(UI, page)
+		return build(UI, page, 200)
 	end, { frames = 20, motionLevel = "none", size = Vector2.new(640, 560) })
 	local before = t.find(stage, "Before")
 	local pager = t.find(stage, "Guide")
@@ -233,6 +233,7 @@ return {
 		id = "pad-walks-through-text-only-pages",
 		contracts = { "UI.PageView", "UI.ScrollView" },
 		input = "gamepad",
+		keepGallery = false,
 		run = padWalk,
 	},
 }
