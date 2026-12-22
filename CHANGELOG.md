@@ -1,9 +1,3 @@
-# 0.23.1
-
-- Move the limit of `lines` on `UI.Text` with a `TextSize`, a `LineHeight` or a padding that changes later, such as a text size that follows a window or a scale. The limit stayed at its first height, so larger text was cut and smaller text could take more lines.
-- Let the selection of a gamepad or keyboard enter what a press opens when the pressed control plays its press feedback, such as a Button with `pop`. The feedback selected the pressed control again and cancelled a move that waited for the new content to become ready, so the selection stayed on the control.
-- Step a Slider on the first arrow along it after an arrow across it selected the Slider, such as Down and then Right. That first arrow was ignored. The arrow along the Slider that selects it still does not change the value.
-
 # 0.23.0
 
 - Repin Compose to `v0.9.2` and Verify to `v0.21.1`. The bundled Compose adds `Compose.version`, `runtime.onFrame` and `Facet.Roblox.reducedMotion(guiService?, engine?)`.
@@ -19,6 +13,9 @@
 - Keep the rows of a `VirtualList` or `VirtualGrid` of cards after one extreme card height. The room reserved for a lifted card grew with the tallest card without a limit, so a card measured many times taller than the collection, even for a moment, left the collection empty for good.
 - Keep the size of a compact icon Button on touch, and give it the whole 44 pixel touch target. The Button changed its height on every frame, between 38 and 39 pixels for a 36 pixel plate, since the strips of its hit target became direct children of the Button. The strips also started inside the padding of the plate, so the target was not wider than the plate. A `HitTarget` frame that does not count in the size of the Button holds them now.
 - Round the measured size of a `TabView` accessory up to whole pixels, so a scaled label in the `head` slot no longer overlaps the tab rail by one pixel.
+- Move the limit of `lines` on `UI.Text` with a `TextSize`, a `LineHeight` or a padding that changes later, such as a text size that follows a window or a scale. The limit stayed at its first height, so larger text was cut and smaller text could take more lines.
+- Let the selection of a gamepad or keyboard enter what a press opens when the pressed control plays its press feedback, such as a Button with `pop`. The feedback selected the pressed control again and cancelled a move that waited for the new content to become ready, so the selection stayed on the control.
+- Step a Slider on the first arrow along it after an arrow across it selected the Slider, such as Down and then Right. That first arrow was ignored. The arrow along the Slider that selects it still does not change the value.
 - Add `UI.viewportPoint(container)`, which converts a viewport pixel to an offset inside a container: it removes the top-bar inset, the position of the container and the `UIScale` of its ancestors. `UI.WorldMarker` uses the same conversion. See [viewportPoint](docs/reference/nodes/viewportPoint.md).
 - Ship `headless.luau` in the package, so a headless Lute test of Facet screens needs no clone of this repository. `Headless.world(verify, options?)` configures Verify's simulated engine with the class doubles of Facet's own tests and serves the named frame phases. `Headless.mountEach(Facet, world, screens, options?)` mounts each screen, opens and closes it through a `presented` cell, and reports any error, any Sheet, Alert or other surface that fails to build, any object left under the mount parent and any object or connection still alive after teardown. See [Test a screen without Studio](docs/guide/getting-started.md#test-a-screen-without-studio).
 - Add `compose_mount.preload(paths, files)`, which reads each source one time and answers the loader from memory. A headless loader that reads files on demand stops with `attempt to yield across metamethod/C-call boundary` when Facet loads a control family at its first use.
