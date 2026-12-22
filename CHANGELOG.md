@@ -13,6 +13,7 @@
 - Add a design-system walkthrough to [Custom themes](docs/guide/themes.md#design-system-walkthrough): custom palette roles, custom metrics and one rule set for each tagged family of surface. It states that a metric reference in a rule is numeric only.
 - List every example tree in [`examples/README.md`](examples/README.md#every-example-tree), add a README to `examples/minimap`, and mark the per-theme token tables of the reference as generated.
 - Run the headless script of [Getting started](docs/guide/getting-started.md#test-a-screen-without-studio) and the loader script of the API reference in the gate, and refuse a `lua` code fence that holds Luau in the documents that the documentation spec reads.
+- Make `perf prove-gate` judge on any host: it sizes the planted regression from the host's own cost of the scene, and away from the reference host it requires that the clean rerun clears the planted scene and restores the artifact.
 
 Migration:
 

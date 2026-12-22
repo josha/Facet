@@ -171,7 +171,12 @@ local function define(entries: { Entry }, referenceHost: boolean, id: string?, s
 				argv = string.split(assert(entry.run, "a producer needs a command: " .. entry.id), " "),
 				deadlineSeconds = entry.deadlineSeconds,
 				report = entry.report,
-				env = if entry.id == "perf" then { FACET_PERF_TIMING = tostring(referenceHost) } else nil,
+				env = if entry.id == "perf"
+					then { FACET_PERF_TIMING = tostring(referenceHost) }
+					elseif entry.id == "prove-perf-gate" then {
+						FACET_PERF_REFERENCE_HOST = tostring(referenceHost),
+					}
+					else nil,
 			}
 			producer = command
 		end

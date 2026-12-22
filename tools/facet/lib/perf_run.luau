@@ -40,6 +40,7 @@ local REPEATS = 5
 
 local TARGET_SCENE = "lab-dense-scroll"
 local FACTOR = 8
+local PLANT_MARGIN = 2
 
 type Phases = { total: { p50_ms: number, p95_ms: number, p99_ms: number, samples: number? } }
 type Row = { scene: string, device: string, requirement: string, evidenceClass: string, phases: Phases }
@@ -508,12 +509,93 @@ local function syntheticReport(scene: string, p95: number): { [string]: unknown 
 	}
 end
 
+export type CleanArtifact = {
+	injectedRegression: unknown?,
+	status: string?,
+	memory: { ok: boolean? }?,
+	budget: { violations: { { scene: string, kind: string } }? }?,
+}
+export type CleanVerdict = "restored" | "restore" | "environment" | "failed"
+
+function PerfRun.injectionFactor(hostP95Ms: number, budget: { total_p95_ms: number, ceilingMs: number? }): number
+	local mustExceed = math.max(budget.total_p95_ms, budget.ceilingMs or 0) * PLANT_MARGIN
+	local cost = math.max(hostP95Ms, 1e-6)
+	return math.max(FACTOR, math.ceil(mustExceed / cost))
+end
+
+function PerfRun.cleanVerdict(
+	passed: boolean,
+	artifact: CleanArtifact?,
+	referenceHost: boolean,
+	scene: string
+): CleanVerdict
+	if artifact == nil or artifact.injectedRegression ~= nil then
+		return "failed"
+	end
+	if artifact.memory ~= nil and artifact.memory.ok == false then
+		return "failed"
+	end
+	if passed and artifact.status == "PASS" then
+		return "restored"
+	end
+	local violations = if artifact.budget then artifact.budget.violations or {} else {}
+	if #violations == 0 then
+		return "failed"
+	end
+	if referenceHost then
+		return "environment"
+	end
+	for _, violation in violations do
+		if violation.scene == scene then
+			return "environment"
+		end
+	end
+	return "restore"
+end
+
+local function readArtifact(): CleanArtifact?
+	return if Files.isFile(ARTIFACT_PATH) then readJson(ARTIFACT_PATH) :: CleanArtifact else nil
+end
+
+local function hostCost(scene: string): number
+	local reference = perf_profiles.get(perf_profiles.REFERENCE)
+	local found: unknown = nil
+	for _, candidate in perf_scenes do
+		if candidate.name == scene then
+			found = candidate
+		end
+	end
+	assert(found ~= nil, `perf prove-gate: no scene '{scene}'`)
+	local report = perf_runner.run({ found }, { reference })
+	local worst = 0
+	for _, row in report.runs :: { Row } do
+		worst = math.max(worst, row.phases.total.p95_ms)
+	end
+	return worst
+end
+
 function PerfRun.proveGate(): number
 	loadBench()
-	print(`perf prove-gate: injecting a {FACTOR}x regression into '{TARGET_SCENE}' and running the real gate…`)
+	local referenceHost = Run.env("FACET_PERF_REFERENCE_HOST") == "true"
+	local recorded = (readJson(BUDGETS_PATH) :: Budgets).scenes[TARGET_SCENE]
+	assert(recorded ~= nil, `perf prove-gate: {BUDGETS_PATH} has no budget for '{TARGET_SCENE}'`)
+	local hostP95 = hostCost(TARGET_SCENE)
+	local factor = PerfRun.injectionFactor(hostP95, recorded)
+	print(
+		string.format(
+			"perf prove-gate: '%s' costs %.4fms here against a %.3fms trend budget and a %.3fms ceiling; planting %dx",
+			TARGET_SCENE,
+			hostP95,
+			recorded.total_p95_ms,
+			recorded.ceilingMs or 0,
+			factor
+		)
+	)
+	print(`perf prove-gate: injecting a {factor}x regression into '{TARGET_SCENE}' and running the real gate…`)
 	local injectedCode, injectedOut = gate({
+		FACET_PERF_TIMING = "true",
 		FACET_PERF_INJECT_REGRESSION = TARGET_SCENE,
-		FACET_PERF_INJECT_FACTOR = tostring(FACTOR),
+		FACET_PERF_INJECT_FACTOR = tostring(factor),
 	})
 	local trendFailed = injectedCode ~= 0
 	local namedScene = string.find(injectedOut, TARGET_SCENE, 1, true) ~= nil
@@ -574,17 +656,38 @@ function PerfRun.proveGate(): number
 		end
 	end
 	print("perf prove-gate: rerunning the gate clean to restore the artifact…")
-	local cleanCode, cleanOut = gate()
-	local cleanPassed = cleanCode == 0
-	local restoredArtifactClean = false
-	if Files.isFile(ARTIFACT_PATH) then
-		local committed = readJson(ARTIFACT_PATH) :: { injectedRegression: unknown?, status: string? }
-		restoredArtifactClean = committed.injectedRegression == nil and committed.status == "PASS"
+	local cleanCode, cleanOut = gate({ FACET_PERF_TIMING = "true" })
+	local cleanArtifact = readArtifact()
+	local verdict = PerfRun.cleanVerdict(cleanCode == 0, cleanArtifact, referenceHost, TARGET_SCENE)
+	local otherScenes: { string } = {}
+	if verdict == "restore" and cleanArtifact ~= nil and cleanArtifact.budget ~= nil then
+		for _, violation in cleanArtifact.budget.violations or {} do
+			if table.find(otherScenes, violation.scene) == nil then
+				table.insert(otherScenes, violation.scene)
+			end
+		end
+		print(
+			`perf prove-gate: away from the reference host, the clean run clears '{TARGET_SCENE}' and {#otherScenes} `
+				.. "other scene(s) exceed budgets that were recorded on the reference host; "
+				.. "restoring the artifact as the gate writes it on this host…"
+		)
+		local restoreCode, restoreOut = gate({ FACET_PERF_TIMING = "false" })
+		cleanCode, cleanOut = restoreCode, cleanOut .. restoreOut
+		verdict = PerfRun.cleanVerdict(restoreCode == 0, readArtifact(), referenceHost, TARGET_SCENE)
+		if verdict ~= "restored" then
+			verdict = "failed"
+		end
 	end
+	local cleanPassed = verdict == "restored"
+	local restoredArtifactClean = verdict == "restored"
 	PerfRun.writeJson(PROOF_PATH, {
 		schema = "facet-perf-gate-proof/1",
 		scene = TARGET_SCENE,
-		factor = FACTOR,
+		factor = factor,
+		hostP95Ms = hostP95,
+		referenceHost = referenceHost,
+		cleanVerdict = verdict,
+		otherScenesOverHostBudgets = otherScenes,
 		injectedExitCode = injectedCode,
 		namedTheScene = namedScene,
 		artifactStampedAsInjected = stampedAsInjected,
@@ -610,7 +713,9 @@ function PerfRun.proveGate(): number
 		evidenceLevel = "E1",
 		gateFailedAsExpected = ok and restored,
 		trend = {
-			method = `wrapped scene '{TARGET_SCENE}' run() to do {FACTOR}x its own work; ran the shipped {RUN_COMMAND} unchanged`,
+			method = `wrapped scene '{TARGET_SCENE}' run() to do {factor}x its own work, sized from this host's `
+				.. `{string.format("%.4f", hostP95)}ms so that it exceeds the recorded trend budget and the frame ceiling; `
+				.. `ran the shipped {RUN_COMMAND} unchanged`,
 			exitCode = injectedCode,
 			failed = trendFailed,
 			namedTheScene = namedScene,
@@ -631,10 +736,15 @@ function PerfRun.proveGate(): number
 		restore = {
 			cleanRunPassed = cleanPassed,
 			committedArtifactIsClean = restoredArtifactClean,
-			note = "the falsification run must not leave a poisoned artifact; the clean rerun is part of the proof",
+			verdict = verdict,
+			referenceHost = referenceHost,
+			otherScenesOverHostBudgets = otherScenes,
+			note = "the falsification run must not leave a poisoned artifact; the clean rerun is part of the proof. "
+				.. "On the reference host the clean rerun must pass every budget. Away from it the clean rerun must "
+				.. "clear the planted scene, and the artifact is restored without the historical timing check.",
 		},
-		note = `Reproduce: FACET_PERF_INJECT_REGRESSION={TARGET_SCENE} FACET_PERF_INJECT_FACTOR={FACTOR} {RUN_COMMAND} `
-			.. `(expect exit 2), then {RUN_COMMAND} (expect exit 0).`,
+		note = `Reproduce: FACET_PERF_INJECT_REGRESSION={TARGET_SCENE} FACET_PERF_INJECT_FACTOR={factor} {RUN_COMMAND} `
+			.. `(expect exit 2), then {RUN_COMMAND} (expect exit 0 on the reference host).`,
 	})
 	if not ok then
 		print("perf prove-gate: FAIL — the gate did not behave as a gate")
@@ -645,9 +755,19 @@ function PerfRun.proveGate(): number
 		print(cleanOut)
 		return 1
 	end
+	if verdict == "failed" then
+		print("perf prove-gate: FAIL — the clean rerun did not restore a clean artifact")
+		print(cleanOut)
+		return 1
+	end
 	if not restored then
 		print(
-			"perf prove-gate: FAIL_ENVIRONMENT — the injected regression fired, but the clean rerun failed its host timing budgets"
+			"perf prove-gate: FAIL_ENVIRONMENT — the injected regression fired, but the clean rerun failed "
+				.. (
+					if referenceHost
+						then "its timing budgets on the reference host"
+						else `the budget of '{TARGET_SCENE}' itself, so this host cannot tell the plant from its own cost`
+				)
 		)
 		print(`  cleanPassed={cleanPassed} restoredArtifactClean={restoredArtifactClean}`)
 		print(cleanOut)
