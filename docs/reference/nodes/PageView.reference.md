@@ -47,6 +47,11 @@ While the selection is on a control in a page, Left and Right (and the D-pad
 Left and Right) page back and forward. The selection then moves into the new
 page. Up and Down leave the pages.
 
+Keep a page that holds only text inside its page area, for example with
+`height = "fill"` on its ScrollView. When that ScrollView is taller than the
+area, the thumbstick cannot leave the page upwards: the engine navigates with
+the full height, and the page controls lie inside it.
+
 Facet's horizontal VirtualList owns native scrolling.
 The page follows a held touch directly. Snapping waits until all contacts end,
 including contacts that start on a child button. A vertical gesture can scroll
