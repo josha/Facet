@@ -1815,6 +1815,44 @@ return function(verifyHarness: Verify.Harness)
 				expect(engineLib.connections(engine.heartbeat)):toBe(0)
 			end,
 		})
+		it("keeps the line limit of a styled size when the text is laid out again", {
+			id = "native_layout::native text layout::keeps the line limit of a styled size when the text is laid out again",
+			run = function()
+				local Enum, UDim2 = engineLib.types.Enum, engineLib.types.UDim2
+				local line = Compose.cell("Short.")
+				local label, engine, stop = build(nil, function(UI)
+					return UI.Text "Line" {
+						text = line,
+						wrap = true,
+						lines = 2,
+						Size = UDim2.fromOffset(168, 0),
+						AutomaticSize = Enum.AutomaticSize.Y,
+					}
+				end, {
+					getStyled = function(node, property)
+						if property == "TextSize" and node.ClassName == "TextLabel" then
+							return 16
+						end
+						return node[property]
+					end,
+				})
+				local writes = 0
+				engine.onWrite(function(node, property)
+					if node.Name == "Line" and property == "TextSize" then
+						writes += 1
+					end
+				end)
+				local clamp = assert(label:FindFirstChild("LineClamp"))
+				local limit = clamp.MaxSize.Y
+				expect(limit >= 32):toBe(true)
+				line:set("Short, then longer.")
+				engine.heartbeat:Fire(1 / 60)
+				expect(writes > 0):toBe(true)
+				expect(label.TextSize == 16):toBe(false)
+				expect(clamp.MaxSize.Y):toBe(limit)
+				stop()
+			end,
+		})
 		it("floors a wrapped automatic-height text at the height of its styled lines", {
 			id = "native_layout::native text layout::floors a wrapped automatic-height text at the height of its styled lines",
 			run = function()

@@ -1,3 +1,7 @@
+# 0.23.5
+
+- Keep the whole `lines` limit of a text whose size comes from the theme. In 0.23.4 the limit could shrink to Roblox's default text size after the text was laid out again, and its last lines were cut off. Use this version instead of 0.23.4.
+
 # 0.23.4
 
 - Lay out text once, not twice, when its `TextSize` or `FontFace` is written directly. Resizing 20 texts takes about 40 % less time than in 0.23.3, and a text with a `lines` limit now resizes faster than in 0.22.23. Styled sizes keep the extra pass that Roblox needs.
