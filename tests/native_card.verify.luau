@@ -1658,6 +1658,50 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("keeps the rows of a Card collection after one extreme height and recovers from it", {
+			id = "native_card::native Card::keeps the rows of a Card collection after one extreme height and recovers from it",
+			run = function()
+				for _, kind in { "VirtualList", "VirtualGrid" } do
+					local world = worlds.new(function(UI: FacetControls)
+						local spec: Facet.KeyedCollectionSpec<{ id: string }, string> = {
+							Name = "Cards",
+							from = { { id = "a" }, { id = "b" }, { id = "c" }, { id = "d" } },
+							key = "id",
+							itemSize = 100,
+							measure = true,
+							render = function(current): GuiObject
+								return UI.Card { Name = "Card", title = current:peek().id }
+							end,
+						}
+						return if kind == "VirtualGrid" then UI.VirtualGrid(spec) else UI.VirtualList(spec)
+					end, { motionLevel = "none" })
+					local collection = world.find("Cards")
+					world.engine.environment.poke(collection, "AbsoluteWindowSize", world.V2(360, 420))
+					local function rows()
+						return assert(collection:FindFirstChild("Items"), "the rows are gone")
+					end
+					local function measure(key: string, height: number)
+						local card = rows():FindFirstChild(key):FindFirstChild("Card", true)
+						world.engine.environment.poke(card, "AbsoluteSize", world.V2(360, height))
+					end
+					local function edge(): number
+						return rows():FindFirstChildWhichIsA("UIPadding").PaddingTop.Offset
+					end
+					for _, key in { "a", "b", "c", "d" } do
+						measure(key, 100)
+					end
+					local rest, canvas = edge(), collection.CanvasSize
+					measure("a", 20000)
+					expect(edge()):toBe(math.max(rest, math.ceil(420 * (1.04 - 1))))
+					measure("a", 100)
+					expect(edge()):toBe(rest)
+					expect(collection.CanvasSize):toBe(canvas)
+					expect(rows():FindFirstChild("d") ~= nil):toBe(true)
+					world.stop()
+				end
+			end,
+		})
+
 		it("mirrors the seal to the top-left in rtl and shows true as a status dot", {
 			id = "native_card::native Card::mirrors the seal to the top-left in rtl and shows true as a status dot",
 			run = function()
