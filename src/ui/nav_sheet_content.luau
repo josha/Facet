@@ -329,12 +329,18 @@ return function(
 			local command: GuiObject? = nil
 			local previousUp: GuiObject? = nil
 			local watching: { RBXScriptConnection } = {}
+			local owner = assert(Compose.currentOwner())
+			local following: { () -> () } = {}
 			local relink: () -> () = function() end
 			local function watch(target: GuiObject?)
 				for _, connection in watching do
 					connection:Disconnect()
 				end
 				table.clear(watching)
+				for _, stop in following do
+					stop()
+				end
+				table.clear(following)
 				if target == nil then
 					return
 				end
@@ -351,7 +357,22 @@ return function(
 				while at and at ~= body do
 					if at:IsA("GuiObject") then
 						table.insert(watching, at:GetPropertyChangedSignal("Visible"):Connect(relink))
-						table.insert(watching, at:GetAttributeChangedSignal("FacetEntry"):Connect(relink))
+						local named = surfaces.entries[at]
+						if named then
+							local last = named(nil)
+							table.insert(
+								following,
+								Compose.owner.watch(owner, function(use: ComposeTypes.Use)
+									local name = named(use)
+									if name ~= last then
+										last = name
+										relink()
+									end
+								end)
+							)
+						else
+							table.insert(watching, at:GetAttributeChangedSignal("FacetEntry"):Connect(relink))
+						end
 					end
 					at = at.Parent
 				end

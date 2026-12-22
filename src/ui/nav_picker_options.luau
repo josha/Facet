@@ -259,30 +259,18 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			return math.max(rung, math.ceil(caption) + chrome + 2 * segmentMetrics.inset)
 		end
 		local fixedOptions = not (Compose.isValue(spec.options) or type(spec.options) == "function")
-		local segmentsPlaceEntry = fixedOptions and spec.query == nil and spec.multiple ~= true
-		local entryOwner: GuiObject? = nil
-		local entry: string? = nil
-		local function placeEntry(use: ComposeTypes.Use?): ()
-			local owner = entryOwner
-			if owner == nil then
-				return
-			end
+		local function entryName(use: ComposeTypes.Use?): string?
 			local chosen: unknown = ctx.readSource(spec.selected, use)
-			local nextEntry: string? = nil
 			for _, option in if use then use(options) else options:peek() do
 				local value: unknown = option.value
 				local isChosen = if spec.multiple
 					then (chosen :: { [unknown]: boolean })[value] == true
 					else value == chosen
 				if isChosen then
-					nextEntry = tostring(option.id or option.value)
-					break
+					return tostring(option.id or option.value)
 				end
 			end
-			if nextEntry ~= entry then
-				entry = nextEntry
-				owner:SetAttribute("FacetEntry", nextEntry)
-			end
+			return nil
 		end
 		local children: { ComposeTypes.Child } = {
 			Host.UIListLayout {
@@ -352,9 +340,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 						local option = if use and not fixed then use(source) else current
 						return read(spec.enabled, use) ~= false and read(option.enabled, use) ~= false
 					end
-					local segmentName = tostring(current.id or current.value)
 					local button = UI.Button {
-						Name = segmentName,
+						Name = tostring(current.id or current.value),
 						controlSize = spec.controlSize,
 						LayoutOrder = if fixed then index:peek() else index,
 						Size = function(use: ComposeTypes.Use)
@@ -653,9 +640,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 						elseif button:HasTag(currentTag) then
 							button:RemoveTag(currentTag)
 						end
-						if segmentsPlaceEntry and chosen ~= (entry == segmentName) then
-							placeEntry()
-						end
 						if not trackMultiple then
 							return
 						end
@@ -783,12 +767,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		else
 			picker = Host.Frame(p)
 		end
-		entryOwner = picker
-		if segmentsPlaceEntry then
-			placeEntry()
-		else
-			Compose.watch(placeEntry)
-		end
+		surfaces.entries[picker] = entryName
+		Compose.cleanup(function()
+			surfaces.entries[picker] = nil
+		end)
 		local overflows: ComposeTypes.ReadOnlyValue<boolean>? = nil
 		if scrolls then
 			local scroller = picker :: ScrollingFrame

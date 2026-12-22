@@ -473,6 +473,7 @@ export type Surfaces = {
 	service: (("GuiService") -> GuiService?) & (("UserInputService") -> UserInputService?),
 	within: (Instance?, Instance) -> boolean,
 	keep: (...unknown) -> (),
+	entries: { [Instance]: (ComposeTypes.Use?) -> string? },
 	firstSelectable: (Instance, string?, ((Instance) -> boolean)?) -> GuiObject?,
 	displayed: (Instance) -> boolean,
 	preference: () -> (ComposeTypes.Use) -> number,

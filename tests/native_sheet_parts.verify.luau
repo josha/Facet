@@ -424,6 +424,115 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end,
 		})
+		verifyHarness:case("routes Close through each change of a leading picker's selection and options", {
+			id = "native_sheet_parts::close-follows-leading-picker",
+			run = function()
+				local three: { Facet.PickerOption<string> } = {
+					{ value = "easy", label = "Easy" },
+					{ value = "normal", label = "Normal" },
+					{ value = "hard", label = "Hard" },
+				}
+				local styles: { "segmented" | "radioGroup" } = { "segmented", "radioGroup" }
+				local function opened(picker: (Facet.Controls) -> GuiObject)
+					local w = mount({
+						closeButton = true,
+						content = built(function(UI: Facet.Controls)
+							return UI.VStack "Form" { picker(UI), UI.Button "Start" { label = "Start" } }
+						end),
+					}, { motionLevel = "none" })
+					return w.stop,
+						function(expected: string)
+							w.advance(1 / 60, 2)
+							Verify.expect(w.find("Close").NextSelectionDown.Name):toBe(expected)
+						end
+				end
+				for _, style in styles do
+					local mode = Compose.cell("normal")
+					local stop, enters = opened(function(UI: Facet.Controls)
+						return UI.Picker "Mode" { style = style, selected = mode, options = three }
+					end)
+					enters("normal")
+					for _, key in { "hard", "easy", "hard", "absent", "normal" } do
+						mode:set(key)
+						enters(if key == "absent" then "easy" else key)
+					end
+					stop()
+
+					local offered = Compose.cell(three)
+					local stopOffered, entersOffered = opened(function(UI: Facet.Controls)
+						return UI.Picker "Mode" { style = style, selected = mode, options = offered }
+					end)
+					entersOffered("normal")
+					offered:set({ three[1], three[3] })
+					entersOffered("easy")
+					offered:set({ three[1], three[3], three[2] })
+					entersOffered("normal")
+					mode:set("hard")
+					entersOffered("hard")
+					stopOffered()
+
+					local several: { [string]: boolean } = { normal = true, hard = true }
+					local chosen = Compose.cell(several)
+					local stopSeveral, entersSeveral = opened(function(UI: Facet.Controls)
+						return UI.Picker "Mode" { style = style, multiple = true, selected = chosen, options = three }
+					end)
+					entersSeveral("normal")
+					chosen:set({ hard = true })
+					entersSeveral("hard")
+					chosen:set({ normal = true, hard = true })
+					entersSeveral("normal")
+					chosen:set({})
+					entersSeveral("easy")
+					stopSeveral()
+				end
+			end,
+		})
+		verifyHarness:case("follows a picker that mounts after the sheet opens and one that replaces it", {
+			id = "native_sheet_parts::close-follows-late-picker",
+			run = function()
+				local offered = Compose.cell(false)
+				local mode = Compose.cell("hard")
+				local w = mount({
+					closeButton = true,
+					content = built(function(UI: Facet.Controls, Host: Facet.Host)
+						return Host.Frame {
+							Host.Frame "Slot" {
+								Compose.show(offered, function()
+									return UI.Picker "Mode" {
+										style = "segmented",
+										selected = mode,
+										options = {
+											{ value = "easy", label = "Easy" },
+											{ value = "normal", label = "Normal" },
+											{ value = "hard", label = "Hard" },
+										},
+									}
+								end),
+							},
+							UI.Button "Start" { label = "Start" },
+						}
+					end),
+				}, { motionLevel = "none" })
+				local function enters(expected: string)
+					w.advance(1 / 60, 2)
+					local close = w.find("Close")
+					Verify.expect(close.NextSelectionDown):toBe(w.find(expected))
+					Verify.expect(w.find(expected).NextSelectionUp):toBe(close)
+				end
+				enters("Start")
+				offered:set(true)
+				enters("hard")
+				mode:set("easy")
+				enters("easy")
+				offered:set(false)
+				enters("Start")
+				offered:set(true)
+				enters("easy")
+				mode:set("normal")
+				enters("normal")
+				w.stop()
+			end,
+		})
 		verifyHarness:case("routes Close to footer actions when the body has only text", {
 			id = "native_sheet_parts::text-body-footer-selection",
 			run = function()

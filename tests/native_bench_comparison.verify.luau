@@ -153,7 +153,6 @@ return function(harness: Verify.Harness)
 					selected:set(`option-{count}`)
 					local profile = Compose.profile.stop()
 					Verify.expect(profile.totals.runs):toBe(4)
-					Verify.expect((S.find(world, "Choice"):GetAttribute("FacetEntry"))):toBe(`option-{count}`)
 					stop()
 					world.dispose()
 				end

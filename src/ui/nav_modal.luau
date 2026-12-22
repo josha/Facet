@@ -30,6 +30,7 @@ return function(ctx: Types.Context): Nav.Surfaces
 		service = kit.service,
 		within = kit.within,
 		keep = kit.keep,
+		entries = kit.entries,
 		firstSelectable = kit.firstSelectable,
 		displayed = kit.displayed,
 		preference = kit.preference,
