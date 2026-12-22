@@ -475,13 +475,14 @@ return function(verifyHarness: Verify.Harness)
 					local several: { [string]: boolean } = { normal = true, hard = true }
 					local chosen = Compose.cell(several)
 					local stopSeveral, entersSeveral = opened(function(UI: Facet.Controls)
-						local spec: Navigation.MultiplePickerSpec<string> = {
+						local picker = UI.Picker "Mode"
+						local spec: Navigation.MultiplePickerSpecInput<string> = {
 							style = style,
 							multiple = true,
 							selected = chosen,
 							options = three,
 						}
-						return UI.Picker "Mode"(spec)
+						return picker<<string>>(spec)
 					end)
 					entersSeveral("normal")
 					chosen:set({ hard = true })
