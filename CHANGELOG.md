@@ -20,6 +20,8 @@
 - Run the headless script of [Getting started](docs/guide/getting-started.md#test-a-screen-without-studio) and the loader script of the API reference in the gate, and refuse a `lua` code fence that holds Luau in the documents that the documentation spec reads.
 - In CI and in the release workflow, pin each GitHub Action to a commit, run Linux jobs on `ubuntu-24.04`, and install Rokit 1.2.0 from its release archive after a SHA-256 check. The workflows no longer pipe an install script into a shell or use `setup-rokit`.
 - Make `perf prove-gate` judge on any host: it sizes the planted regression from the host's own cost of the scene, and away from the reference host it requires that the clean rerun clears the planted scene and restores the artifact.
+- Build and check Facet with Lute `1.0.1-nightly.20261219`, StyLua 2.7.0 and Rojo 7.8.1. The oldest supported versions of Lute and Rojo do not change.
+- Keep luau-lsp at 1.70.1 in a project that type-checks Facet screens. Luau 0.750, which luau-lsp 1.71.0 contains, reports errors for valid property tables of the controls whose options are a union of shapes, such as Toggle, Slider, TextInput and Picker ([luau #3051](https://github.com/luau-lang/luau/issues/3051)).
 
 Migration:
 
