@@ -52,7 +52,9 @@ capture.REQUIRED = {
 
 capture.REQUIRED_DEVICE = { "deviceModel", "osVersion", "clientVersion", "powerState" }
 
-local function missingFrom(row: any, keys: { string }, prefix: string?): { string }
+export type Row = { read [string]: unknown }
+
+local function missingFrom(row: Row, keys: { string }, prefix: string?): { string }
 	local missing: { string } = {}
 	for _, key in keys do
 		local value = row[key]
@@ -68,7 +70,7 @@ local function missingFrom(row: any, keys: { string }, prefix: string?): { strin
 	return missing
 end
 
-function capture.problems(row: any): { string }
+function capture.problems(row: Row): { string }
 	local problems: { string } = {}
 	if type(row) ~= "table" then
 		return { "row is not a table" }
@@ -120,7 +122,7 @@ capture.IDENTITY_FIELDS = {
 	"cleanCapture",
 }
 
-function capture.sameWorkload(a: any, b: any): (boolean, { string })
+function capture.sameWorkload(a: Row, b: Row): (boolean, { string })
 	local differences: { string } = {}
 	for _, key in capture.IDENTITY_FIELDS do
 		if tostring(a[key]) ~= tostring(b[key]) then

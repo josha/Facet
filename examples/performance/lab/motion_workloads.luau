@@ -11,6 +11,7 @@ type Use = <T>(ReadOnlyValue<T>) -> T
 type Chip = { id: string, name: string }
 type Record = { id: string, index: number }
 local noRecord: Record? = nil
+type UnknownCell = typeof(require("@repo/tools/typecheck/aliases").UnknownCell)
 local motion = {}
 
 function motion.create(ctx: Context, name: string, _dataset)
@@ -20,10 +21,11 @@ function motion.create(ctx: Context, name: string, _dataset)
 
 	local Compose: ComposeModule, runtime, Host, UI, types = ctx.Facet.Compose, ctx.runtime, ctx.Host, ctx.UI, ctx.types
 	local D2, E = types.UDim2, types.Enum
+	local observed: { UnknownCell } = {}
 	local state = {
 		n = 0,
 		name = name,
-		observed = {},
+		observed = observed,
 		nodes = {},
 		controls = {} :: OrderedControls,
 		status = Compose.cell({
@@ -162,7 +164,7 @@ function motion.create(ctx: Context, name: string, _dataset)
 			end
 			return screen({ label(state.banner, 18, "Banner"), Host.Frame(chips), state.list })
 		end
-		function state.step()
+		function state.step(): { [string]: number }
 			state.n += 1
 			local started = os.clock()
 			local nextRows = table.clone(rows:peek())
@@ -290,7 +292,7 @@ function motion.create(ctx: Context, name: string, _dataset)
 		}
 		return screen({ state.field, state.button, state.disclosure, list })
 	end
-	function state.step()
+	function state.step(): { [string]: number }
 		state.n += 1
 		local started = os.clock()
 		if state.n % 30 == 0 then

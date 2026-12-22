@@ -11,44 +11,23 @@ type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModu
 type StringReadOnlyValue = typeof(require("@repo/tools/typecheck/aliases").StringReadOnlyValue)
 type FrameProps = typeof(require("@repo/tools/typecheck/aliases").FrameProps)
 type NumberMapCell = typeof(require("@repo/tools/typecheck/aliases").NumberMapCell)
+type NumberCell = typeof(require("@repo/tools/typecheck/aliases").NumberCell)
+type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type StringCell = typeof(require("@repo/tools/typecheck/aliases").StringCell)
-type PickerOption = typeof(require("@repo/tools/typecheck/aliases").PickerOption)
+type StringPickerOption = typeof(require("@repo/tools/typecheck/aliases").StringPickerOption)
+type NumberPickerOption = typeof(require("@repo/tools/typecheck/aliases").NumberPickerOption)
+type CollectionBuilder = typeof(require("@repo/tools/typecheck/aliases").CollectionBuilder)
 type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = <T>(ReadOnlyValue<T>) -> T
 type MountItem = { id: string, workload: string, count: number }
 type QueueEntry = { id: string, rows: number }
-type Workload = { [string]: any, build: () -> any, step: () -> (), ready: boolean?, counters: any?, n: number? }
-export type CaptureRow = {
-	[string]: unknown,
-	rows: number,
-	datasetDigest: string,
-	viewport: string?,
-	evidenceClass: string,
-	studioVersion: string,
-}
-export type ProbeState = {
-	read selected: string,
-	read playing: boolean,
-	read rows: number,
-	read iterations: number,
-	read queued: number,
-	read captures: number,
-	read active: Workload?,
-	read ready: boolean,
-}
-export type Probe = {
-	read select: (string, number?) -> (),
-	read step: (number) -> (),
-	read run: () -> (),
-	read stop: () -> (),
-	read reset: () -> (),
-	read capture: () -> CaptureRow,
-	read clean: (boolean) -> (),
-	read theme: (string) -> (),
-	read sweep: () -> (),
-	read ramp: () -> (),
-	read state: () -> ProbeState,
-}
+type Context = typeof(require("@repo/examples/performance/lab/workload_types").Context)
+type Workload = typeof(require("@repo/examples/performance/lab/workload_types").Workload)
+export type CaptureRow = typeof(require("@repo/examples/performance/lab/workload_types").CaptureRow)
+export type Probe = typeof(require("@repo/examples/performance/lab/workload_types").Probe)
+type CollectionStatusCell = typeof(require("@repo/tools/typecheck/aliases").CollectionStatusCell)
+type LabContext = typeof(require("@repo/examples/performance/lab/workload_types").LabContext)
+type CollectionStatus = typeof(require("@repo/tools/typecheck/aliases").CollectionStatus)
 local lab = {}
 lab.VERSION = "native-performance-lab/1"
 lab.WORKLOADS = {
@@ -80,13 +59,14 @@ type Modules = {
 	capture: CaptureModule,
 	workloads: WorkloadsModule,
 }
-function lab.build(ctx: { [string]: any }, modules: Modules)
+function lab.build(ctx: LabContext, modules: Modules)
 	local Compose: ComposeModule, Host, UI, T = ctx.Facet.Compose, ctx.Host, ctx.UI, ctx.types
 	local selected, playing, rowCount = Compose.cell("dense-scroll"), Compose.cell(false), Compose.cell(2000)
 	local captures, readout = {}, Compose.cell("Ready")
 	local active: Workload? = nil
 	local sequence = Compose.cell(0)
-	local byId, choices = {}, {}
+	local byId: { [string]: { id: string, label: string, scene: string } } = {}
+	local choices: { StringPickerOption } = {}
 	for _, entry in lab.WORKLOADS do
 		byId[entry.id] = entry
 		table.insert(choices, { value = entry.id, label = entry.label })
@@ -133,8 +113,7 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 		end
 	end
 	local function capture(): CaptureRow
-		local facts: CaptureRow = ctx.captureFacts()
-		local row = table.clone(facts)
+		local row = (table.clone(ctx.captureFacts()) :: unknown) :: CaptureRow
 		row.schema = modules.capture.SCHEMA
 		row.frameworkVersion = ctx.Facet.VERSION
 		row.scenarioVersion = lab.VERSION
@@ -143,7 +122,7 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 		row.scenario = selected:peek()
 		row.rows, row.seed, row.content = rowCount:peek(), 1, "normal"
 		row.implementation = if selected:peek() == "dense-scroll-native" then "native-all" else "compose-native"
-		local themeName: StringReadOnlyValue? = ctx.themeName
+		local themeName = ctx.themeName
 		row.theme, row.resourceState = if themeName then themeName:peek() else "facet-neutral", "mixed"
 		row.datasetDigest = modules.dataset.digest(modules.dataset.build({ count = row.rows, seed = 1 }))
 		row.repeat_, row.warmupFrames, row.captureFrames = #captures + 1, 0, #frameSamples
@@ -163,7 +142,7 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 		local problems = modules.capture.problems(row)
 		assert(#problems == 0, table.concat(problems, "; "))
 		table.insert(captures, row)
-		local emitCapture: ((CaptureRow) -> ())? = ctx.emitCapture
+		local emitCapture = ctx.emitCapture
 		if emitCapture then
 			emitCapture(row)
 		end
@@ -193,6 +172,13 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 		selected:set("idle-baseline")
 		reset()
 	end
+	local rowChoices: { NumberPickerOption } = {
+		{ value = 100, label = "100 rows" },
+		{ value = 500, label = "500 rows" },
+		{ value = 2000, label = "2000 rows" },
+		{ value = 10000, label = "10000 rows" },
+		{ value = 40000, label = "40000 rows" },
+	}
 	local toolbar = Host.Frame "Toolbar" {
 		LayoutOrder = 1,
 		Visible = function(use: Use)
@@ -201,7 +187,7 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 		Size = T.UDim2.new(1, 0, 0, 0),
 		AutomaticSize = T.Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
-		Host.UIListLayout { FillDirection = T.Enum.FillDirection.Horizontal, Padding = T.UDim.new(0, 8), Wraps = true } :: unknown,
+		Host.UIListLayout { FillDirection = T.Enum.FillDirection.Horizontal, Padding = T.UDim.new(0, 8), Wraps = true },
 		UI.Picker {
 			label = "Workload",
 			Size = T.UDim2.fromOffset(210, 40),
@@ -217,13 +203,7 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 			label = "Rows",
 			Size = T.UDim2.fromOffset(130, 40),
 			selected = rowCount,
-			options = {
-				{ value = 100, label = "100 rows" } :: PickerOption,
-				{ value = 500, label = "500 rows" } :: PickerOption,
-				{ value = 2000, label = "2000 rows" } :: PickerOption,
-				{ value = 10000, label = "10000 rows" } :: PickerOption,
-				{ value = 40000, label = "40000 rows" } :: PickerOption,
-			},
+			options = rowChoices,
 			style = "menu",
 			onChange = function(value)
 				rowCount:set(value)
@@ -250,12 +230,18 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 		UI.Button { label = "Run all", Size = T.UDim2.fromOffset(80, 40), onActivate = sweep },
 		UI.Button { label = "Ramp", Size = T.UDim2.fromOffset(80, 40), onActivate = ramp },
 		UI.Button { label = "Stop", Size = T.UDim2.fromOffset(80, 40), onActivate = stop },
-		UI.Button { label = "Capture", Size = T.UDim2.fromOffset(80, 40), onActivate = capture },
+		UI.Button {
+			label = "Capture",
+			Size = T.UDim2.fromOffset(80, 40),
+			onActivate = function()
+				capture()
+			end,
+		},
 	}
 	local mount = Host.Frame "Workload" {
 		Size = T.UDim2.new(1, 0, 0, 0),
 		LayoutOrder = 3,
-		Host.UIFlexItem { FlexMode = T.Enum.UIFlexMode.Fill } :: unknown,
+		Host.UIFlexItem { FlexMode = T.Enum.UIFlexMode.Fill },
 		BackgroundTransparency = 1,
 		Compose.keyed({
 			from = function(use: Use): { MountItem }
@@ -267,11 +253,19 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 			render = function(current: ReadOnlyValue<MountItem>): GuiObject
 				local item = current:peek()
 				local data = modules.dataset.build({ count = item.count, seed = 1 })
-				local context = table.clone(ctx)
-				context.rowCount = item.count
-				context.rowBuilder = modules.rows.build
-				context.rowSize = modules.rows.estimate(context)
-				context.frame = nil
+				local context: Context = {
+					Facet = ctx.Facet,
+					runtime = ctx.runtime,
+					Host = Host,
+					UI = UI,
+					types = T,
+					viewport = ctx.viewport,
+					engine = ctx.engine,
+					target = ctx.target,
+					rowCount = item.count,
+					rowBuilder = modules.rows.build,
+					rowSize = modules.rows.estimate(ctx),
+				}
 				local workload: Workload = (
 					modules.workloads.create(context, byId[item.workload].scene, modules.dataset) :: unknown
 				) :: Workload
@@ -286,7 +280,7 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 						return Host.ScrollingFrame {
 							Size = T.UDim2.fromScale(1, 1),
 							AutomaticCanvasSize = T.Enum.AutomaticSize.Y,
-							Host.UIListLayout { Padding = T.UDim.new(0, 4) } :: unknown,
+							Host.UIListLayout { Padding = T.UDim.new(0, 4) },
 							workload.disclosure(),
 							Compose.keyed({
 								from = rows,
@@ -300,19 +294,21 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 						}
 					end
 					if item.workload == "mount-ramp" then
-						node = Host.Frame { Size = T.UDim2.fromScale(1, 1) }
+						local container = Host.Frame { Size = T.UDim2.fromScale(1, 1) }
+						node = container
 						workload.step = function()
-							local stop = ctx.runtime.mount(fullList, node)
+							local stop = ctx.runtime.mount(fullList, container)
 							stop()
 						end
 					else
-						node = fullList()
+						local list = fullList()
+						node = list
 						workload.step = function()
-							node.CanvasPosition += T.Vector2.new(0, 61)
+							list.CanvasPosition += T.Vector2.new(0, 61)
 						end
 						if progressive then
 							workload.ready = false
-							local filling
+							local filling: RBXScriptConnection? = nil
 							filling = ctx.heartbeat:Connect(function()
 								local current = rows:peek()
 								local nextRows = table.clone(current)
@@ -322,11 +318,11 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 								rows:set(nextRows)
 								if #nextRows >= #data then
 									workload.ready = true
-									filling:Disconnect()
+									assert(filling):Disconnect()
 								end
 							end)
 							Compose.cleanup(function()
-								filling:Disconnect()
+								assert(filling):Disconnect()
 							end)
 						end
 					end
@@ -337,7 +333,7 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 					for _, row in data do
 						values[row.id] = Compose.cell(row.name)
 					end
-					local status = Compose.cell({
+					local initialStatus: CollectionStatus = {
 						mode = "windowed",
 						direction = "vertical",
 						total = 0,
@@ -350,8 +346,10 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 						extent = 0,
 						following = false,
 						measured = 0,
-					})
-					node = UI.VirtualList {
+					}
+					local status = Compose.cell(initialStatus)
+					local buildList: CollectionBuilder = UI.VirtualList
+					local list = buildList<<DatasetItem, string>> {
 						from = rows,
 						key = function(row: DatasetItem): string
 							return row.id
@@ -379,12 +377,14 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 							}
 						end,
 						Size = T.UDim2.fromScale(1, 1),
-						if item.workload == "variable-extents" then workload.disclosure() else nil :: unknown,
+						if item.workload == "variable-extents" then workload.disclosure() else nil,
 					}
-					if ctx.engine then
-						ctx.engine.environment.poke(node, "AbsoluteWindowSize", T.Vector2.new(800, 400))
+					local engine = ctx.engine :: { environment: { poke: (Instance, string, unknown) -> () } }?
+					if engine then
+						engine.environment.poke(list, "AbsoluteWindowSize", T.Vector2.new(800, 400))
 					end
-					workload.list, workload.status, workload.extents, workload.values = node, status, extents, values
+					node = list
+					workload.list, workload.status, workload.extents, workload.values = list, status, extents, values
 					workload.step = function()
 						workload.n = (workload.n or 0) + 1
 						local at = math.clamp(status:peek().first or 1, 1, #data)
@@ -394,7 +394,7 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 							local changed = table.clone(extents:peek())
 							changed[data[at].id] = if assert(workload.n) % 2 == 0 then 56 else 112
 							extents:set(changed)
-							node.CanvasPosition += T.Vector2.new(0, 61)
+							list.CanvasPosition += T.Vector2.new(0, 61)
 						end
 					end
 				elseif item.workload == "arrange-shapes" then
@@ -415,22 +415,24 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 						children[#children + 1] = Host.Frame(properties)
 					end
 					children.Size = T.UDim2.fromScale(1, 1)
-					node = Host.Frame(children)
+					local grid = Host.Frame(children)
+					node = grid
 					workload.step = function()
 						workload.n = (workload.n or 0) + 1
-						node.Size = T.UDim2.new(1, if assert(workload.n) % 2 == 0 then 0 else -100, 1, 0)
+						grid.Size = T.UDim2.new(1, if assert(workload.n) % 2 == 0 then 0 else -100, 1, 0)
 					end
 				else
-					node = workload.build()
+					local built = workload.build()
+					node = built
 					if item.workload == "host-move" then
 						workload.step = function()
 							workload.n = (workload.n or 0) + 1
-							node.Position = T.UDim2.fromOffset(assert(workload.n) % 40, assert(workload.n) % 20)
+							built.Position = T.UDim2.fromOffset(assert(workload.n) % 40, assert(workload.n) % 20)
 						end
 					elseif item.workload == "resize-relayout" then
 						workload.step = function()
 							workload.n = (workload.n or 0) + 1
-							node.Size = T.UDim2.new(1, if assert(workload.n) % 2 == 0 then 0 else -180, 1, 0)
+							built.Size = T.UDim2.new(1, if assert(workload.n) % 2 == 0 then 0 else -180, 1, 0)
 						end
 					end
 				end
@@ -444,7 +446,8 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 			end,
 		}),
 	}
-	if ctx.probe then
+	local publish = ctx.probe
+	if publish then
 		local probe: Probe = {
 			select = function(id, count)
 				assert(byId[id], "Unknown workload")
@@ -467,7 +470,7 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 				resetSamples()
 			end,
 			theme = function(name)
-				local setTheme: ((string) -> ())? = ctx.setTheme
+				local setTheme = ctx.setTheme
 				assert(setTheme, "this place has no theme packages")
 				setTheme(name)
 				resetSamples()
@@ -487,7 +490,6 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 				}
 			end,
 		}
-		local publish: (Probe) -> () = ctx.probe
 		publish(probe)
 	end
 	local connection = ctx.heartbeat:Connect(function(dt)
@@ -524,7 +526,7 @@ function lab.build(ctx: { [string]: any }, modules: Modules)
 			PaddingBottom = T.UDim.new(0, 8),
 			PaddingLeft = T.UDim.new(0, 8),
 			PaddingRight = T.UDim.new(0, 8),
-		} :: unknown,
+		},
 		Host.UIListLayout { SortOrder = T.Enum.SortOrder.LayoutOrder, Padding = T.UDim.new(0, 8) },
 		toolbar,
 		UI.Text {

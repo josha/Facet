@@ -4,6 +4,9 @@ type Row = { id: string, name: string, kind: string, parent: string? }
 type Value<T> = typeof(require("@repo/src/vendor/compose/src/core").cell<<T>>(nil :: never))
 type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
+type EditingTableSpec = typeof(require("@repo/tools/typecheck/aliases").EditingTableSpec)
+type EditingCollectionSpec = typeof(require("@repo/tools/typecheck/aliases").EditingCollectionSpec)
+type EditingColumn = typeof(require("@repo/tools/typecheck/aliases").EditingColumn)
 type Draft = { text: string, original: unknown, error: string? }
 type Undo = { rows: { Row }, selection: { [string]: boolean } }
 
@@ -92,7 +95,8 @@ return function(c: Types.Context, kind: string)
 		end
 		return result
 	end
-	local function cell(current: ReadOnlyValue<Row>, _placement: unknown, key: string)
+	local function cell(current: ReadOnlyValue<Row>, _placement: unknown, source: ReadOnlyValue<string>): GuiObject
+		local key = if type(source) == "string" then source else source:peek()
 		drafts[key] = drafts[key] or C.cell(noDraft)
 		return (if kind == "Outline" then UI.HStack else UI.VStack) {
 			Name = "EditableCell",
@@ -146,90 +150,110 @@ return function(c: Types.Context, kind: string)
 			},
 		}
 	end
-	local spec: any = {
-		Name = "EditableItems",
-		from = if kind == "Outline"
-			then function(use: Use)
-				return children(nil, use(rows))
-			end
-			else rows,
-		selectionFrom = rows,
-		key = "id",
-		selection = selection,
-		selectionMode = "multiple",
-		editing = function(use: Use)
-			return use(enabled) and coarse(use) and use(editing)
-		end,
-		deletable = true,
-		rowDeletable = function()
-			return enabled:peek()
-		end,
-		reorderable = true,
-		movable = function()
-			return enabled:peek()
-		end,
-		onDelete = remove,
-		onReorder = function(moved: { string }, slot: number, parentKey: string?)
-			if not enabled:peek() then
-				return
-			end
-			local kept: { Row } = {}
-			local carried: { Row } = {}
-			for _, item in rows:peek() do
-				table.insert(if table.find(moved, item.id) then carried else kept, item)
-			end
-			local siblings = children(parentKey, kept)
-			local before = siblings[slot + 1]
-			local index = #kept + 1
-			if before then
-				for i, item in kept do
-					if item.id == before.id then
-						index = i
-						break
-					end
+	local source = if kind == "Outline"
+		then function(use: Use): { Row }
+			return children(nil, use(rows))
+		end
+		else rows
+	local function choosing(use: Use): boolean
+		return use(enabled) and coarse(use) and use(editing)
+	end
+	local function editingEnabled(): boolean
+		return enabled:peek()
+	end
+	local function reorder(moved: { string }, slot: number, parentKey: string?)
+		if not enabled:peek() then
+			return
+		end
+		local kept: { Row } = {}
+		local carried: { Row } = {}
+		for _, item in rows:peek() do
+			table.insert(if table.find(moved, item.id) then carried else kept, item)
+		end
+		local siblings = children(parentKey, kept)
+		local before = siblings[slot + 1]
+		local index = #kept + 1
+		if before then
+			for i, item in kept do
+				if item.id == before.id then
+					index = i
+					break
 				end
 			end
-			for i, item in carried do
-				table.insert(kept, index + i - 1, item)
-			end
-			save(kept)
-			c.log("reorder")(moved, slot)
-		end,
-		measure = true,
-		itemSize = if kind == "Outline" then nil else 160,
-		Size = D2.new(1, 0, 0, 360),
-		gap = if kind == "Outline" then 0 else 8,
+		end
+		for i, item in carried do
+			table.insert(kept, index + i - 1, item)
+		end
+		save(kept)
+		c.log("reorder")(moved, slot)
+	end
+	local size = D2.new(1, 0, 0, 360)
+	local columns: { EditingColumn } = {
+		{ id = "name", label = "Name", render = cell, minWidth = 180 },
+		{
+			id = "kind",
+			label = "Kind",
+			width = 100,
+			value = function(item: Row): string
+				return item.kind
+			end,
+		},
 	}
-	if kind == "Outline" then
-		spec.children = function(item: Row)
-			return if item.kind == "Folder" then children(item.id, rows:peek()) else nil
-		end
-		spec.expanded = expanded
-	end
-	if kind == "Table" or kind == "Outline" then
-		local columns: { any } = {
-			{ id = "name", label = "Name", render = cell, minWidth = 180 },
-			{
-				id = "kind",
-				label = "Kind",
-				width = 100,
-				value = function(item: Row)
-					return item.kind
-				end,
-			},
+	local function buildTable(): GuiObject
+		local spec: EditingTableSpec = {
+			Name = "EditableItems",
+			from = source,
+			selectionFrom = rows,
+			key = "id",
+			selection = selection,
+			selectionMode = "multiple",
+			editing = choosing,
+			deletable = true,
+			rowDeletable = editingEnabled,
+			reorderable = true,
+			movable = editingEnabled,
+			onDelete = remove,
+			onReorder = reorder,
+			measure = true,
+			itemSize = if kind == "Outline" then nil else 160,
+			Size = size,
+			gap = if kind == "Outline" then 0 else 8,
+			children = if kind == "Outline"
+				then function(item: Row): { Row }?
+					return if item.kind == "Folder" then children(item.id, rows:peek()) else nil
+				end
+				else nil,
+			expanded = if kind == "Outline" then expanded else nil,
+			columns = columns,
 		}
-		spec.columns = columns
-	else
-		spec.render = cell
-		if kind == "VirtualGrid" then
-			spec.minColumnWidth = 140
-			spec.minColumns = 2
-		end
+		return UI.Table(spec)
 	end
-	local construct: (never, string?) -> GuiObject = if kind == "Outline" or kind == "Table"
-		then UI.Table
-		elseif kind == "VirtualGrid" then UI.VirtualGrid
-		else UI.VirtualList
+	local function buildCollection(): GuiObject
+		local grid = kind == "VirtualGrid"
+		local spec: EditingCollectionSpec = {
+			Name = "EditableItems",
+			from = source,
+			selectionFrom = rows,
+			key = "id",
+			selection = selection,
+			selectionMode = "multiple",
+			editing = choosing,
+			deletable = true,
+			rowDeletable = editingEnabled,
+			reorderable = true,
+			movable = editingEnabled,
+			onDelete = remove,
+			onReorder = reorder,
+			measure = true,
+			itemSize = 160,
+			Size = size,
+			gap = 8,
+			render = cell,
+			minColumnWidth = if grid then 140 else nil,
+			minColumns = if grid then 2 else nil,
+		}
+		return if grid then UI.VirtualGrid(spec) else UI.VirtualList(spec)
+	end
 	return UI.VStack "EditingDemo" {
 		width = "fill",
 		gap = "m",
@@ -314,6 +338,6 @@ return function(c: Types.Context, kind: string)
 				return `{#use(rows)} items · {count} selected`
 			end,
 		},
-		construct(spec),
+		if kind == "Outline" or kind == "Table" then buildTable() else buildCollection(),
 	}
 end

@@ -3,9 +3,9 @@ type Context = {
 	UI: typeof(require("@repo/tools/typecheck/aliases").FacetControls),
 	cell: typeof(require("@repo/tools/typecheck/aliases").CellFactory),
 }
-type PageViewSpec = typeof(require("@repo/tools/typecheck/aliases").PageViewSpec)
+type Properties = { [unknown]: unknown }
 type Tab = typeof(require("@repo/tools/typecheck/aliases").Tab)
-return function(c: Context): PageViewSpec
+return function(c: Context): Properties
 	local pages: { Tab } = {}
 	local chosen = c.cell("chosen-course", "")
 	for _, name in { "Coast", "Canyon", "City" } do
@@ -25,6 +25,6 @@ return function(c: Context): PageViewSpec
 			end,
 		})
 	end
-	local spec: PageViewSpec = { selection = c.cell("page", "Coast"), pages = pages, Size = UDim2.fromScale(1, 1) }
+	local spec: Properties = { selection = c.cell("page", "Coast"), pages = pages, Size = UDim2.fromScale(1, 1) }
 	return spec
 end

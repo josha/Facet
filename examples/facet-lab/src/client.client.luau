@@ -28,10 +28,6 @@ local catalog = require(script.Parent.catalog)
 local browser = require(script.Parent.browser)
 local lab_audit = require(script.Parent.lab_audit)
 local lab_sweep = require(script.Parent.lab_sweep)
-local buildCatalog = (
-	catalog.build :: unknown
-) :: (typeof(require("@repo/tools/typecheck/aliases").Controls)) -> browser.CatalogData
-local runSweep: (unknown, PlayerGui, { string }, lab_sweep.Dependencies?) -> unknown = lab_sweep.run
 local Compose: ComposeModule = Facet.Compose
 
 pcall(function()
@@ -145,7 +141,7 @@ local owner = Compose.createRootOwner(function()
 	local browserContext = (ctx :: unknown) :: browser.Context
 	browserContext.preview = showcase.preview
 	local controls = (app.UI :: unknown) :: typeof(require("@repo/tools/typecheck/aliases").Controls)
-	local catalogData = buildCatalog(controls)
+	local catalogData = catalog.build(controls)
 	local browserOptions: browser.MountOpts = {
 		Facet = Facet,
 		app = app,
@@ -158,8 +154,21 @@ end, runtime.reactor)
 
 local api = Instance.new("Folder")
 api.Name = "FacetLabAPI"
-local sweepJob: any = nil
-local function answer(value: any): string
+type SweepJob = {
+	running: boolean,
+	completed: { [string]: lab_sweep.Row },
+	current: string?,
+	result: unknown?,
+	error: string?,
+}
+type MountRow = {
+	open: (boolean | string)?,
+	console: { string }?,
+	refusals: number,
+	firstRefusal: string?,
+}
+local sweepJob: SweepJob? = nil
+local function answer(value: unknown): string
 	return HttpService:JSONEncode(value)
 end
 local handlers: { [string]: (string?) -> string } = {
@@ -222,17 +231,19 @@ local handlers: { [string]: (string?) -> string } = {
 
 	mountSweep = function(arg)
 		local out = {}
-		local current: any = nil
+		local current: MountRow? = nil
 		local logged = game:GetService("LogService").MessageOut:Connect(function(message, kind)
-			if current and (kind == Enum.MessageType.MessageWarning or kind == Enum.MessageType.MessageError) then
-				current.console = current.console or {}
-				if #current.console < 3 then
-					table.insert(current.console, string.sub(message, 1, 200))
+			local row = current
+			if row and (kind == Enum.MessageType.MessageWarning or kind == Enum.MessageType.MessageError) then
+				local lines: { string } = row.console or {}
+				row.console = lines
+				if #lines < 3 then
+					table.insert(lines, string.sub(message, 1, 200))
 				end
 			end
 		end)
 		for _, id in lab.pageIds() do
-			local row: any = {}
+			local row: MountRow = { refusals = 0 }
 			current = row
 			local ok, err = pcall(lab.open, id)
 			row.open = if ok then true else string.sub(tostring(err), 1, 200)
@@ -241,7 +252,6 @@ local handlers: { [string]: (string?) -> string } = {
 			end
 			task.wait(0.15)
 			local report = lab.report()
-			row.refusals = 0
 			for where, message in report.errors do
 				row.refusals += 1
 				row.firstRefusal = row.firstRefusal or `{where}: {message}`
@@ -262,18 +272,18 @@ local handlers: { [string]: (string?) -> string } = {
 			return answer({ running = true, pages = sweepJob.completed })
 		end
 		local ids: { string } = if arg ~= nil and arg ~= "" then string.split(arg, ",") else lab.pageIds()
-		sweepJob = { running = true, completed = {}, current = nil }
-		local job = sweepJob
+		local job: SweepJob = { running = true, completed = {} }
+		sweepJob = job
 		task.spawn(function()
 			local dependencies: lab_sweep.Dependencies = {
-				progress = function(row: { id: string }, complete: boolean)
+				progress = function(row: lab_sweep.Row, complete: boolean)
 					job.current = row.id
 					if complete then
 						job.completed[row.id] = row
 					end
 				end,
 			}
-			local ok, result = pcall(runSweep, lab, playerGui, ids, dependencies)
+			local ok, result = pcall(lab_sweep.run, lab, playerGui, ids, dependencies)
 			job.running = false
 			if ok then
 				job.result = result
@@ -284,7 +294,8 @@ local handlers: { [string]: (string?) -> string } = {
 		return answer({ running = true, ids = ids })
 	end,
 	sweepReport = function(arg)
-		local job = sweepJob or { running = false, completed = {} }
+		local idle: SweepJob = { running = false, completed = {} }
+		local job = sweepJob or idle
 		local rows = {}
 		local ids: { string } = if arg ~= nil and arg ~= "" then string.split(arg, ",") else lab.pageIds()
 		for _, id in ids do

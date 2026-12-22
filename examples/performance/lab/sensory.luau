@@ -2,8 +2,8 @@
 
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 type ScrollingFrameProps = typeof(require("@repo/tools/typecheck/aliases").ScrollingFrameProps)
-type ExampleContext = typeof(require("@repo/examples/types").Context)
-return function(ctx: ExampleContext)
+type Context = typeof(require("@repo/examples/performance/lab/workload_types").Context)
+return function(ctx: Context)
 	local Compose: ComposeModule, Host, UI, T = ctx.Facet.Compose, ctx.Host, ctx.UI, ctx.types
 	local enabled, readout = Compose.cell(false), Compose.cell("Haptics off; no effects constructed")
 	local anchor = Host.Frame { Size = T.UDim2.new(1, 0, 1, -80), Position = T.UDim2.fromOffset(0, 80) }

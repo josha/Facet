@@ -283,8 +283,7 @@ function example.build(ctx: ExampleContext)
 						end,
 					},
 				}
-				local actions = { leading = leading, trailing = trailing, fullSwipe = true }
-				return actions :: any
+				return { leading = leading, trailing = trailing, fullSwipe = true }
 			end,
 			onReorder = reorder,
 		}

@@ -16,7 +16,9 @@ local runtime: ComposeRuntime = Facet.Roblox.createRuntime()
 local Host = (runtime.constructors :: unknown) :: RobloxHost
 local neutral = Facet.themes.define(Facet.themes.neutralPackage())
 assert(neutral, "the neutral theme did not define")
-local packages: { [string]: any } = { ["facet-neutral"] = neutral }
+type ThemePackage = typeof(require("@repo/tools/typecheck/aliases").ThemePackage)
+type Probe = typeof(require("@repo/examples/performance/lab/workload_types").Probe)
+local packages: { [string]: ThemePackage } = { ["facet-neutral"] = neutral }
 local folder = ReplicatedStorage:FindFirstChild("FacetThemes")
 if folder then
 	for _, module in folder:GetChildren() do
@@ -39,17 +41,24 @@ end
 local theme = Facet.Compose.cell(neutral)
 local themeName = Facet.Compose.cell("facet-neutral")
 local UI = Facet.controls(runtime, { theme = theme })
-local probe: any = nil
-local function invoke(command: string, ...: any): any
-	assert(probe, "the lab has not started")
+local probe: Probe? = nil
+local function invoke(command: string, ...: unknown): ...unknown
+	local lab = assert(probe, "the lab has not started")
 	if command == "capture" then
-		return HttpService:JSONEncode(probe.capture())
+		return HttpService:JSONEncode(lab.capture())
 	elseif command == "state" then
-		local state = probe.state()
-		state.active = nil
-		return state
+		local state = lab.state()
+		return {
+			selected = state.selected,
+			playing = state.playing,
+			rows = state.rows,
+			iterations = state.iterations,
+			queued = state.queued,
+			captures = state.captures,
+			ready = state.ready,
+		}
 	end
-	local handler = probe[command]
+	local handler = ((lab :: unknown) :: { [string]: (...unknown) -> ...unknown })[command]
 	assert(type(handler) == "function", `unknown lab command {command}`)
 	return handler(...)
 end
@@ -81,7 +90,7 @@ local stop = runtime.mount(function()
 					themeName:set(name)
 				end)
 			end,
-			probe = function(api)
+			probe = function(api: Probe)
 				probe = api
 			end,
 			captureFacts = function()
