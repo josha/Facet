@@ -301,6 +301,11 @@ return function(ctx: Shared.Context): Selection
 			return position[a] < position[b]
 		end)
 		local at = if selected then table.find(list, selected) else nil
+		local holder = if selected then selected.Parent else nil
+		while at == nil and holder ~= nil do
+			at = if holder:IsA("GuiObject") then table.find(list, holder) else nil
+			holder = holder.Parent
+		end
 		if at and (at + step < 1 or at + step > #list) and not wraps(list[at]) then
 			return
 		end

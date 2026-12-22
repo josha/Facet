@@ -168,7 +168,53 @@ local function padWalk(t: Live)
 	GuiService.SelectedObject = nil
 end
 
+local function tabWalk(t: Live)
+	local live = (require :: any)(storage:WaitForChild("FacetLive"))
+	local page: StringCell
+	local stage = t.mount(function(UI: Controls, _Host: Host, C: Compose): Instance
+		page = C.cell("one")
+		return build(UI, page)
+	end, { frames = 20, motionLevel = "none", size = Vector2.new(640, 560) })
+	local before = t.find(stage, "Before")
+	local pager = t.find(stage, "Guide")
+	if not (before and pager and before:IsA("GuiObject")) then
+		t.check("the stage has the button and the pager", false)
+		return
+	end
+	local changes = 0
+	local selection = GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
+		changes += 1
+	end)
+	GuiService.SelectedObject = before
+	t.settle(6)
+	changes = 0
+	local visited: { string } = {}
+	local entered, left = false, false
+	for _ = 1, 8 do
+		live.press({ "Tab" })
+		t.settle(6)
+		local selected = GuiService.SelectedObject
+		table.insert(visited, named(selected))
+		entered = entered or inPager(pager)
+		left = left or (entered and selected ~= nil and selected.Name == "After")
+		if left then
+			break
+		end
+	end
+	t.note("Tab from the button", { visited = visited, selectionChanges = changes })
+	t.check("the walk settles in a few changes", changes <= 40, { changes = changes, visited = visited })
+	t.check("Tab enters the pager", entered, visited)
+	t.check("Tab leaves the pager for the next control", left, visited)
+	selection:Disconnect()
+	GuiService.SelectedObject = nil
+end
+
 return {
+	{
+		id = "tab-walks-through-text-only-pages",
+		contracts = { "UI.PageView", "UI.ScrollView" },
+		run = tabWalk,
+	},
 	{
 		id = "selecting-a-pager-with-text-only-pages-settles",
 		contracts = { "UI.PageView", "UI.ScrollView" },

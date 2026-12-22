@@ -571,34 +571,93 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					},
 				}
+				local inputs: { { preferred: "Gamepad" | "KeyboardAndMouse", turn: "DPadRight" | "Right" } } = {
+					{ preferred = "Gamepad", turn = "DPadRight" },
+					{ preferred = "KeyboardAndMouse", turn = "Right" },
+				}
 				for _, kind in kinds do
-					local page = Compose.cell("one")
-					local w = setup(function(UI)
-						local function content(): Instance
-							return kind.content(UI)
-						end
-						return UI.Screen "Page" {
-							UI.Button "Before" { label = "Before" },
-							UI.PageView "Guide" {
-								selection = page,
-								pages = {
-									{ id = "one", label = "One", content = content },
-									{ id = "two", label = "Two", content = content },
+					for _, input in inputs do
+						local page = Compose.cell("one")
+						local w = setup(function(UI)
+							local function content(): Instance
+								return kind.content(UI)
+							end
+							return UI.Screen "Page" {
+								UI.Button "Before" { label = "Before" },
+								UI.PageView "Guide" {
+									selection = page,
+									pages = {
+										{ id = "one", label = "One", content = content },
+										{ id = "two", label = "Two", content = content },
+									},
 								},
-							},
-						}
-					end)
-					local E = w.engine.types.Enum
-					w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Gamepad)
-					w.gui.SelectedObject = w.find("Before")
-					w.gui.SelectedObject = w.find("Pages")
-					expect((w.selected())):toBe(kind.lands)
-					expect(table.concat(w.press(E.KeyCode.DPadRight), ",")):toBe("FacetPageForward")
-					expect(page:peek() == "two"):toBeTrueWith(kind.name .. ": the pad did not turn the page")
-					w.gui.SelectedObject = w.find("Before")
-					expect(w.selected() == "Before"):toBeTrueWith(kind.name .. ": the selection did not stay outside")
-					w.stop()
+							}
+						end)
+						local E = w.engine.types.Enum
+						w.engine.environment.poke(
+							w.input,
+							"PreferredInput",
+							if input.preferred == "Gamepad"
+								then E.PreferredInput.Gamepad
+								else E.PreferredInput.KeyboardAndMouse
+						)
+						w.gui.SelectedObject = w.find("Before")
+						w.gui.SelectedObject = w.find("Pages")
+						expect((w.selected())):toBe(kind.lands)
+						expect(
+							table.concat(
+								w.press(if input.turn == "DPadRight" then E.KeyCode.DPadRight else E.KeyCode.Right),
+								","
+							)
+						):toBe("FacetPageForward")
+						expect(page:peek() == "two"):toBeTrueWith(
+							`{kind.name}, {input.preferred}: {input.turn} did not turn the page`
+						)
+						w.gui.SelectedObject = w.find("Before")
+						expect(w.selected() == "Before"):toBeTrueWith(
+							`{kind.name}, {input.preferred}: the selection did not stay outside`
+						)
+						w.stop()
+					end
 				end
+			end,
+		})
+		it("Tab walks through a pager whose page is a text-only scroller and on to the next control", {
+			id = "native_focus_model::scroll entry::Tab walks through a pager whose page is a text-only scroller and on to the next control",
+			run = function()
+				local page = Compose.cell("one")
+				local w = setup(function(UI)
+					local function content(): Instance
+						return UI.ScrollView "Inner" { UI.Text { text = "Nothing here is a button" } }
+					end
+					return UI.Screen "Page" {
+						UI.Button "Before" { label = "Before" },
+						UI.PageView "Guide" {
+							selection = page,
+							pages = {
+								{ id = "one", label = "One", content = content },
+								{ id = "two", label = "Two", content = content },
+							},
+						},
+						UI.Button "After" { label = "After" },
+					}
+				end)
+				local E = w.engine.types.Enum
+				w.gui.SelectedObject = w.find("Before")
+				local visited: { string } = {}
+				for _ = 1, 6 do
+					w.tab()
+					table.insert(visited, w.selected())
+				end
+				expect(table.concat(visited, " ")):toBe("Inner one two Next After Before")
+				w.tab()
+				expect((w.selected())):toBe("Inner")
+				w.tab(true)
+				expect((w.selected())):toBe("Before")
+				w.tab()
+				expect(table.concat(w.press(E.KeyCode.Right), ",")):toBe("FacetPageForward")
+				expect(page:peek()):toBe("two")
+				w.stop()
 			end,
 		})
 		it("forwards a scrolling frame selected during a non-interactable presentation once the presentation ends", {

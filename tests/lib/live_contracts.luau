@@ -30,6 +30,7 @@ local SUITES: { { id: string, cases: { string }, controller: boolean?, touch: bo
 		cases = {
 			"selecting-a-pager-before-its-first-layout-settles",
 			"selecting-a-pager-with-text-only-pages-settles",
+			"tab-walks-through-text-only-pages",
 		},
 	},
 	{
