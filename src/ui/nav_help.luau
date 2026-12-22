@@ -116,6 +116,7 @@ return function(
 			finish = finish,
 			change = change,
 			disturb = disturb,
+			mouse = mouse,
 		},
 			nil
 	end)
@@ -140,6 +141,11 @@ return function(
 		end
 		if anchor:IsA("GuiButton") then
 			runtime.connect(anchor, "TouchLongPress", function(points: { Vector2 }, phase: Enum.UserInputState)
+				local point: Vector2? = points[1]
+				local layer = anchor:FindFirstAncestorWhichIsA("ScreenGui")
+				if point and gui and layer and not layer.IgnoreGuiInset then
+					points = { point - gui:GetGuiInset() }
+				end
 				press(points, phase)
 			end)
 		else
@@ -194,14 +200,31 @@ return function(
 				)
 			end
 		end)
+		local function chosen(use: ComposeTypes.Use): boolean
+			local selected = if selection then use(selection) else nil
+			return selected ~= nil and (selected == anchor or anchor:IsDescendantOf(selected))
+		end
+		local function under(): boolean
+			local point = pointer.mouse:peek()
+			local layer = anchor:FindFirstAncestorWhichIsA("LayerCollector")
+			if point == nil or layer == nil or not layer:IsA("ScreenGui") then
+				return true
+			end
+			if layer.IgnoreGuiInset and gui then
+				point += gui:GetGuiInset()
+			end
+			local at, size = anchor.AbsolutePosition, anchor.AbsoluteSize
+			return point.X >= at.X - 1
+				and point.Y >= at.Y - 1
+				and point.X <= at.X + size.X + 1
+				and point.Y <= at.Y + size.Y + 1
+		end
 		local wanted = Compose.formula(function(use: ComposeTypes.Use): boolean
 			local kind = if preferred then use(preferred) else nil
 			if kind == E.PreferredInput.Touch or use(pointer.pressed) or not use(pointer.focused) then
 				return false
 			end
-			local selected = if selection then use(selection) else nil
-			return use(state) == E.GuiState.Hover
-				or (selected ~= nil and (selected == anchor or anchor:IsDescendantOf(selected)))
+			return use(state) == E.GuiState.Hover or chosen(use)
 		end)
 		local rest = runtime.timeline({ duration = HELP_DWELL, autoplay = false })
 		Compose.watch(function(use: ComposeTypes.Use)
@@ -215,7 +238,7 @@ return function(
 		end)
 		local armed = Compose.formula(function(use: ComposeTypes.Use): boolean
 			return ctx.read(gate, use) ~= false
-				and (use(held) or (use(wanted) and use(rest.progress) >= 1))
+				and (use(held) or (use(wanted) and use(rest.progress) >= 1 and (chosen(use) or under())))
 				and ctx.withinModal(anchor, use)
 		end)
 		local shown = plate and plate.shown

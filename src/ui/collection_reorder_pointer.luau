@@ -4,6 +4,7 @@ local ComposeTypes = require("../vendor/compose/src/core")
 local DragTypes = require("./drag_types")
 local pointerOf = require("./drag_pointer")
 local pointerFollow = require("./pointer_follow")
+local multiTouch = require("./multi_touch")
 local pointerService = require("./pointer_service")
 local State = require("./collection_reorder_state")
 local SLOP = 10
@@ -205,21 +206,25 @@ return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 			track(value)
 			gesture.pickupPosition = gesture.touchOrigin
 			if row then
-				gesture.touchHold = row.TouchLongPress:Connect(
-					function(positions: { Vector2 }, state: Enum.UserInputState)
-						if state ~= E.UserInputState.Begin or gesture.touchKey ~= key or moving:peek() ~= nil then
-							return
-						end
-						local position = if gesture.pendingInput
-							then V2.new(gesture.pendingInput.Position.X, gesture.pendingInput.Position.Y)
-							elseif positions[1] then pointerOf(ctx, positions[1])
-							else gesture.touchOrigin
-						shared.disarm()
-						if position then
-							begin(key, position)
-						end
+				local function hold(positions: { Vector2 }, state: Enum.UserInputState)
+					if state ~= E.UserInputState.Begin or gesture.touchKey ~= key or moving:peek() ~= nil then
+						return
 					end
-				)
+					local position = if gesture.pendingInput
+						then V2.new(gesture.pendingInput.Position.X, gesture.pendingInput.Position.Y)
+						elseif positions[1] then pointerOf(ctx, positions[1])
+						else gesture.touchOrigin
+					shared.disarm()
+					if position then
+						begin(key, position)
+					end
+				end
+				local own = row.TouchLongPress:Connect(hold)
+				local stopScreen = multiTouch.longPress(ctx, hold)
+				gesture.touchHold = function()
+					own:Disconnect()
+					stopScreen()
+				end
 			end
 		else
 			return

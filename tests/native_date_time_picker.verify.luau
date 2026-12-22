@@ -948,6 +948,22 @@ return function(verifyHarness: Verify.Harness)
 				drag(w, D(2026, 10, 8), { { D(2026, 10, 20), 2 } }, "cancel", 2)
 				expect((span(cell))):toBe("2026-10-06..2026-10-08")
 				expect(#commits):toBe(2)
+				local cancel = must(w.screen, "CalendarDragCancel")
+				expect(cancel.Parent.Enabled):toBe(false)
+				local held = pointerInput.object(
+					w.engine,
+					{ UserInputType = w.E.UserInputType.Touch, Position = centre(w, D(2026, 10, 8), 2) }
+				)
+				w.cellOf(D(2026, 10, 8), 2).InputBegan:Fire(held)
+				held.UserInputState = w.E.UserInputState.Change
+				held.Position = centre(w, D(2026, 10, 20), 2)
+				expect((span(cell))):toBe("2026-10-06..2026-10-20")
+				cancel.Pressed:Fire()
+				expect((span(cell))):toBe("2026-10-06..2026-10-08")
+				held.UserInputState = w.E.UserInputState.End
+				expect((span(cell))):toBe("2026-10-06..2026-10-08")
+				expect(#commits):toBe(2)
+				expect(cancel.Parent.Enabled):toBe(false)
 				local between = w.cellOf(D(2026, 10, 7), 2)
 				local tap = pointerInput.object(w.engine, {
 					UserInputType = w.E.UserInputType.Touch,

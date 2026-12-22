@@ -233,6 +233,52 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		verifyHarness:case("a removal keeps the focus in the row when the engine moves it to another control first", {
+			id = "native_chip_edit::native Chip edit mode::a removal keeps the focus in the row when the engine moves it to another control first",
+			run = function()
+				local items = Compose.cell({ "A", "B", "C" })
+				local w = world(function(UI, Host)
+					return Host.Frame {
+						UI.Button "Other" { label = "Other" },
+						Host.Frame "Tokens" {
+							Compose.keyed({
+								from = items,
+								render = function(current, index): GuiObject
+									local id = current:peek()
+									return UI.Chip {
+										Name = id,
+										label = id,
+										LayoutOrder = index,
+										onRemove = function()
+											local nextItems = table.clone(items:peek())
+											table.remove(nextItems, assert(table.find(nextItems, id)))
+											items:set(nextItems)
+										end,
+									}
+								end,
+							}),
+						},
+					}
+				end)
+				w.screen.Parent = w.engine.new("DataModel")
+				local other, chip = find(w.screen, "Other"), find(w.screen, "B")
+				w.gui.SelectedObject = chip
+				chip.AncestryChanged:Connect(function()
+					if chip.Parent == nil then
+						w.gui.SelectedObject = other
+					end
+				end)
+				local remove = action(w, "RemoveChip")
+				remove:Fire(true)
+				remove:Fire(false)
+				expect(w.gui.SelectedObject.Name):toBe("C")
+				w.gui.SelectedObject = other
+				items:set({ "A" })
+				expect(w.gui.SelectedObject):toBe(other)
+				w.stop()
+			end,
+		})
+
 		verifyHarness:case("a held removal does not repeat after an input change, and inherited disabled refuses it", {
 			id = "native_chip_edit::native Chip edit mode::a held removal does not repeat after an input change, and inherited disabled refuses it",
 			run = function()

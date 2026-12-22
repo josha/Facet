@@ -13,7 +13,7 @@ return function(verifyHarness: Verify.Harness)
 	local datatypes = require("./lib/native_engine").types
 	local UDim2, Vector2 = datatypes.UDim2, datatypes.Vector2
 
-	local BUTTON_PLACEMENT = "240,136 240,194"
+	local BUTTON_PLACEMENT = "240,136 240,136"
 	local LONG = "Coastal circuit, reverse layout, lap fourteen"
 
 	local function place(node: any, environment: VerifyRoblox.Environment)
@@ -171,9 +171,9 @@ return function(verifyHarness: Verify.Harness)
 		})
 
 		verifyHarness:case(
-			"an Active label's help sits where a label that is not Active puts it, on a notched device too; a button's is unchanged",
+			"an Active label's help sits where a label that is not Active puts it, on a notched device too, and so does a button's",
 			{
-				id = "native_overlay_reach::full-value disclosure of truncated text::an Active label's help sits where a label that is not Active puts it, on a notched device too; a button's is unchanged",
+				id = "native_overlay_reach::full-value disclosure of truncated text::an Active label's help sits where a label that is not Active puts it, on a notched device too, and so does a button's",
 				run = function()
 					local function corner(panel: GuiObject): string
 						return `{panel.Position.X.Offset - panel.AnchorPoint.X * panel.AbsoluteSize.X},{panel.Position.Y.Offset - panel.AnchorPoint.Y * panel.AbsoluteSize.Y}`

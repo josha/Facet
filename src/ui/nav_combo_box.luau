@@ -32,6 +32,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local navigating = false
 		local popup: Frame?
 		local gui = surfaces.service("GuiService")
+		local selected = if gui and gui.GetPropertyChangedSignal then ctx.selection.observe() else nil
 		local function close()
 			opened:set(false)
 		end
@@ -248,30 +249,42 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			Compose.show(function(use: ComposeTypes.Use)
 				return use(editing) or use(opened)
 			end, function()
-				ctx.action(root, "ComboSuggestions", { E.KeyCode.Down, E.KeyCode.DPadDown }, editing, function()
-					open()
-					local panel = popup
-					local target: GuiObject?
-					if panel then
-						for _, item in Compose.sample(choices) do
-							if item.divider ~= true and read(item.enabled) ~= false then
-								target = surfaces.firstSelectable(panel, item.id)
-								if target then
-									break
+				ctx.action(
+					root,
+					"ComboSuggestions",
+					{ E.KeyCode.Down, E.KeyCode.DPadDown },
+					function(use: ComposeTypes.Use)
+						return use(editing)
+							or (use(opened) and surfaces.within(if selected then use(selected) else nil, row))
+					end,
+					function()
+						open()
+						local panel = popup
+						local target: GuiObject?
+						if panel then
+							for _, item in Compose.sample(choices) do
+								if item.divider ~= true and read(item.enabled) ~= false then
+									target = surfaces.firstSelectable(panel, item.id)
+									if target then
+										break
+									end
 								end
 							end
 						end
-					end
-					if target and gui then
-						navigating = true
-						editor:ReleaseFocus(false)
-						navigating = false
-						ctx.selection.set(target)
-					end
-				end, { priority = 11000 })
+						if target and gui then
+							navigating = true
+							editor:ReleaseFocus(false)
+							navigating = false
+							ctx.selection.set(target)
+						end
+					end,
+					{ priority = 11000, capture = true }
+				)
 				ctx.action(root, "ComboCancel", { E.KeyCode.Escape, E.KeyCode.ButtonB }, opened, function()
+					local input = surfaces.service("UserInputService")
+					local pad = input and input.PreferredInput == E.PreferredInput.Gamepad
 					cancel()
-					if ctx.available(root) then
+					if ctx.available(root) and not pad then
 						editor:CaptureFocus()
 					end
 				end, { priority = 11000 })
