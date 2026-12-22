@@ -1,4 +1,4 @@
-# Unreleased
+# 0.23.1
 
 - Move the limit of `lines` on `UI.Text` with a `TextSize`, a `LineHeight` or a padding that changes later, such as a text size that follows a window or a scale. The limit stayed at its first height, so larger text was cut and smaller text could take more lines.
 
