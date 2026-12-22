@@ -1774,6 +1774,68 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("brings a dropped region back when its content shrinks while the region is hidden", {
+			id = "native_composition::Composition::brings a dropped region back when its content shrinks while the region is hidden",
+			run = function()
+				local overlay = require("./lib/overlay_world")
+				for _, reveal in { true, false } do
+					local form = Compose.cell(1)
+					local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+						return UI.Composition "Hud" {
+							gap = 8,
+							padding = 0,
+							topbar = false,
+							UI.Region "Place" {
+								zone = "topRight",
+								rank = 1,
+								Host.Frame { Name = "PlaceFull" },
+							},
+							UI.Region "Map" {
+								zone = "topRight",
+								rank = 2,
+								mayDrop = true,
+								reveal = reveal,
+								form = form,
+								Host.Frame { Name = "MapFull" },
+							},
+						}
+					end)
+					local function laidOut(name: string, x: number, y: number)
+						local node = w.find(name)
+						local hidden, at = 0, node
+						while at:IsA("GuiObject") do
+							hidden += if at.Visible then 0 else 1
+							at = at.Parent
+						end
+						if hidden < 2 then
+							w.size(node, x, y)
+						end
+					end
+					local map, region = w.find("MapFull"), w.find("Map")
+					local home = map.Parent
+					laidOut("PlaceFull", 80, 40)
+					laidOut("MapFull", 160, 160)
+					if reveal then
+						w.size(w.find("Reveal"), 28, 160)
+					end
+					local zones = w.find("Zones")
+					w.size(zones, 390, 700)
+					expect((form:peek())):toBe(1)
+					w.size(zones, 390, 150)
+					expect((form:peek())):toBe(0)
+					expect(region.Visible):toBe(false)
+					expect(home.Visible):toBe(false)
+					laidOut("MapFull", 90, 90)
+					expect((form:peek())):toBe(1)
+					expect(region.Visible):toBe(true)
+					expect(map.Parent):toBe(home)
+					expect(home.Parent):toBe(region)
+					expect(home.Visible):toBe(true)
+					w.stop()
+				end
+			end,
+		})
+
 		it("reveals a dropped region's own content in place when it has no expand, and puts the same node back", {
 			id = "native_composition::Composition::reveals a dropped region's own content in place when it has no expand, and puts the same node back",
 			run = function()

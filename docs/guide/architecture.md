@@ -106,6 +106,9 @@ sets each form's size from the live measurement. Then the form choice and the
 region size are correct on the first visible frame. While a region is held,
 the layout leaves it out: the other regions keep their forms and places until
 it shows, and then they move on the frame it appears, in one step.
+While a region is dropped, its forms wait in the empty, visible `Dropped`
+Frame of the composition. There the engine still measures them, so the region
+comes back when a form fits again.
 A zone is placed by its anchor from its own size. The engine settles an
 automatic size one layout pass after the content changes, so each zone frame
 also takes the size that its regions' chosen forms add up to. A region that
