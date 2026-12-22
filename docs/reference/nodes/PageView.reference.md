@@ -42,15 +42,11 @@ the dots, for a full-bleed picture. Then keep text out of the page bottom.
 A page taller than its room is cut off, and PageView prints one warning for
 that page. Give the PageView more height, use `AutomaticSize = Y`, or shorten
 the page. The audit reports text under a dot as `page-indicator-overlap`.
+The thumbstick cannot leave a text page taller than its room upwards.
 
 While the selection is on a control in a page, Left and Right (and the D-pad
 Left and Right) page back and forward. The selection then moves into the new
 page. Up and Down leave the pages.
-
-Keep a page that holds only text inside its page area, for example with
-`height = "fill"` on its ScrollView. When that ScrollView is taller than the
-area, the thumbstick cannot leave the page upwards: the engine navigates with
-the full height, and the page controls lie inside it.
 
 Facet's horizontal VirtualList owns native scrolling.
 The page follows a held touch directly. Snapping waits until all contacts end,
