@@ -1335,7 +1335,7 @@ return function(
 			table.insert(
 				connections,
 				label:GetPropertyChangedSignal("TextSize"):Connect(function()
-					size = label.TextSize
+					size = label:GetStyled("TextSize")
 					apply()
 				end)
 			)
