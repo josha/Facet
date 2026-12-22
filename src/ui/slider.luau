@@ -752,7 +752,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		local valueCell: GuiObject = readout
 		if not spec.row and not vertical then
 			local longest = longestText()
-			local reserves = (utf8.len(longest) or #longest) > 4
+			local reserves = (utf8.len(longest) or #longest) > 5
 			runtime.decorate(readout, {
 				Size = if reserves then D2.fromScale(1, 0) else D2.fromOffset(44, 0),
 				AutomaticSize = E.AutomaticSize.XY,
