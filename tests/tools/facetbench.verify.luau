@@ -364,7 +364,7 @@ return function(harness: Verify.Harness)
 		function(t)
 			local requested = Setup.authorModels(Json.decode([[{"agents":[
 			{"adapter":"codex","model":"gpt-6.2-sol"},
-			{"adapter":"claude-code","model":"claude-opus-5-5"},
+			{"adapter":"claude-code","model":"claude-opus-5-6"},
 			{"adapter":"agy","model":"gemini-4-neon-medium"}
 		]}]]))
 			t:expect(#requested):toBe(1)
@@ -372,7 +372,7 @@ return function(harness: Verify.Harness)
 			t
 				:expect(
 					#Setup.authorModels(
-						Json.decode([[{"agents":[{"adapter":"claude-code","model":"claude-opus-5-5"}]}]])
+						Json.decode([[{"agents":[{"adapter":"claude-code","model":"claude-opus-5-6"}]}]])
 					)
 				)
 				:toBe(0)

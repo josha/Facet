@@ -60,7 +60,7 @@ local function check(context: Rule.Context): { string }
 		local arguments: Json.Array = Json.asArray(agent.options.arguments) or {}
 		if agent.adapter == "claude-code" then
 			claude = true
-			need(agent.model == "claude-opus-5-5", "use the Opus 5.5 Claude author")
+			need(agent.model == "claude-opus-5-6", "use the Opus 5.6 Claude author")
 			need(agent.options.settingSources == "project", "the author must not inherit user settings")
 			need(table.find(arguments, "--tools=") ~= nil, "Studio-only author must disable every built-in tool")
 			continue
