@@ -73,7 +73,7 @@ local Lute = require("@verify/src/lute")
 local VerifyRoblox = require("@verify/src/roblox")
 local ComposeMount = require("@facet/compose_mount")
 
-local FACET, COMPOSE = ".lpm/facet@<commit>", ".lpm/compose@v0.9.0"
+local FACET, COMPOSE = ".lpm/facet@<commit>", ".lpm/compose@v0.9.1"
 local paths = Lute.corpus.discover({
 	listDir = fs.listDirectory,
 	rules = {

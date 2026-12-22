@@ -791,15 +791,15 @@ return function(verifyHarness: Verify.Harness)
 		)
 
 		verifyHarness:case("compose_mount.rojoTree builds the nested vendor/compose/src Rojo subtree", function()
-			local tree = composeMount.rojoTree(".lpm/facet@v0.22.22", ".lpm/compose@v0.9.0")
+			local tree = composeMount.rojoTree(".lpm/facet@v0.22.22", ".lpm/compose@v0.9.1")
 			Verify.expect(tree["$path"]):toBe(".lpm/facet@v0.22.22")
 			Verify.expect(tree.vendor["$className"]):toBe("Folder")
 			Verify.expect(tree.vendor.compose["$className"]):toBe("Folder")
-			Verify.expect(tree.vendor.compose.src["$path"]):toBe(".lpm/compose@v0.9.0/src")
+			Verify.expect(tree.vendor.compose.src["$path"]):toBe(".lpm/compose@v0.9.1/src")
 
-			local normalized = composeMount.rojoTree("./.lpm/facet@v0.22.22/", "./.lpm/compose@v0.9.0/src/")
+			local normalized = composeMount.rojoTree("./.lpm/facet@v0.22.22/", "./.lpm/compose@v0.9.1/src/")
 			Verify.expect(normalized["$path"]):toBe(".lpm/facet@v0.22.22")
-			Verify.expect(normalized.vendor.compose.src["$path"]):toBe(".lpm/compose@v0.9.0/src")
+			Verify.expect(normalized.vendor.compose.src["$path"]):toBe(".lpm/compose@v0.9.1/src")
 		end)
 
 		verifyHarness:case(
