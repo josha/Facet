@@ -242,14 +242,15 @@ return function(verifyHarness: Verify.Harness)
 			end
 			Verify.expect((attempt(built))):toBe(true)
 			Verify.expect((attempt(`{major}.{minor}.{assert(tonumber(patch)) + 1}`))):toBe(true)
-			local older = `{major}.{assert(tonumber(minor)) - 1}.99`
+			local oldest, older = "0.9.0", "0.8.99"
+			Verify.expect((attempt(oldest))):toBe(true)
 			local okOlder, olderFailure = attempt(older)
 			Verify.expect(okOlder):toBe(false)
 			for _, part in
 				{
-					`Facet.bind: the Compose given to bind is version {older}, older than Compose {built}`,
+					`Facet.bind: the Compose given to bind is version {older}, older than Compose {oldest}`,
 					`the oldest that Facet {world.Facet.VERSION} runs on`,
-					`Give bind Compose {built} or newer`,
+					`Give bind Compose {oldest} or newer`,
 					`pin compose rev "v{built}" in pkg.luau`,
 				}
 			do
