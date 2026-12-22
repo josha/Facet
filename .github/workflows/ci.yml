@@ -24,6 +24,12 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  ROKIT_VERSION: "1.2.0"
+  ROKIT_SHA256_LINUX_X86_64: 951a7f3ec3d2a5e021fd1867d32f69f010ee4c2927f644b759578afc59c65fc0
+  ROKIT_SHA256_MACOS_AARCH64: eb8e6b4f8026db2b80ad0887c50f342958ecdbacbdeda2fd6028b3c4f774a3ee
+  ROKIT_SHA256_WINDOWS_X86_64: f9ba1704014ff67d51e8005f605955c7c26d2429a5312a9419dc477fc310e96d
+
 jobs:
   platform:
     if: ${{ !inputs.diagnostic }}
@@ -31,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
+        os: [ubuntu-24.04]
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -41,16 +47,38 @@ jobs:
 
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           ref: ${{ inputs.candidate || github.sha }}
 
       - name: Install Rokit
-        env:
-          GITHUB_PAT: ${{ github.token }}
         run: |
-          curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          set -euo pipefail
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) asset=linux-x86_64 expected="$ROKIT_SHA256_LINUX_X86_64" binary=rokit ;;
+            macOS-ARM64) asset=macos-aarch64 expected="$ROKIT_SHA256_MACOS_AARCH64" binary=rokit ;;
+            Windows-X64) asset=windows-x86_64 expected="$ROKIT_SHA256_WINDOWS_X86_64" binary=rokit.exe ;;
+            *)
+              echo "This workflow pins no Rokit checksum for $RUNNER_OS-$RUNNER_ARCH." >&2
+              exit 1
+              ;;
+          esac
+          directory="$(mktemp -d)"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://github.com/rojo-rbx/rokit/releases/download/v$ROKIT_VERSION/rokit-$ROKIT_VERSION-$asset.zip" \
+            --output "$directory/rokit.zip"
+          if command -v sha256sum > /dev/null; then
+            actual="$(sha256sum < "$directory/rokit.zip" | cut -d ' ' -f 1)"
+          else
+            actual="$(shasum -a 256 < "$directory/rokit.zip" | cut -d ' ' -f 1)"
+          fi
+          if [ "$actual" != "$expected" ]; then
+            echo "The Rokit $ROKIT_VERSION archive for $asset has SHA-256 $actual; this workflow pins $expected." >&2
+            exit 1
+          fi
+          unzip -q "$directory/rokit.zip" -d "$directory"
+          "$directory/$binary" self-install
           if [ "$RUNNER_OS" = "Windows" ]; then
             cygpath -w "$HOME/.rokit/bin" >> "$GITHUB_PATH"
           else
@@ -99,7 +127,7 @@ jobs:
 
       - name: Save the recorded test weights
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-weights-shard${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/verify/ci-weights.json
@@ -108,7 +136,7 @@ jobs:
 
       - name: Save verification diagnostics
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: verification-${{ matrix.os }}-shard${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -122,7 +150,7 @@ jobs:
 
       - name: Save built places for a failed shard
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: places-${{ matrix.os }}-shard${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/verify/places/
@@ -137,7 +165,7 @@ jobs:
     name: ${{ inputs.diagnostic && 'A/A diagnostic' || 'Verify' }}
     needs: [platform, paired-perf]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Every required job passed
         env:
@@ -157,7 +185,7 @@ jobs:
     name: Publish performance
     needs: [paired-perf]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.paired-perf.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: write
@@ -169,16 +197,42 @@ jobs:
         shell: bash
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: Install Rokit
-        env:
-          GITHUB_PAT: ${{ github.token }}
         run: |
-          curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
-          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) asset=linux-x86_64 expected="$ROKIT_SHA256_LINUX_X86_64" binary=rokit ;;
+            macOS-ARM64) asset=macos-aarch64 expected="$ROKIT_SHA256_MACOS_AARCH64" binary=rokit ;;
+            Windows-X64) asset=windows-x86_64 expected="$ROKIT_SHA256_WINDOWS_X86_64" binary=rokit.exe ;;
+            *)
+              echo "This workflow pins no Rokit checksum for $RUNNER_OS-$RUNNER_ARCH." >&2
+              exit 1
+              ;;
+          esac
+          directory="$(mktemp -d)"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://github.com/rojo-rbx/rokit/releases/download/v$ROKIT_VERSION/rokit-$ROKIT_VERSION-$asset.zip" \
+            --output "$directory/rokit.zip"
+          if command -v sha256sum > /dev/null; then
+            actual="$(sha256sum < "$directory/rokit.zip" | cut -d ' ' -f 1)"
+          else
+            actual="$(shasum -a 256 < "$directory/rokit.zip" | cut -d ' ' -f 1)"
+          fi
+          if [ "$actual" != "$expected" ]; then
+            echo "The Rokit $ROKIT_VERSION archive for $asset has SHA-256 $actual; this workflow pins $expected." >&2
+            exit 1
+          fi
+          unzip -q "$directory/rokit.zip" -d "$directory"
+          "$directory/$binary" self-install
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cygpath -w "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+          else
+            echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+          fi
 
       - name: Install the pinned toolchain
         env:
@@ -193,7 +247,7 @@ jobs:
         run: lute pkg install --vendor --locked && lute run tools/facet sync compose
 
       - name: Collect the paired measurements
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: paired-performance-shard*
           path: ${{ runner.temp }}/evidence
@@ -235,7 +289,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
+        os: [ubuntu-24.04]
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
         sample: ${{ inputs.diagnostic && fromJSON('[1,2,3]') || fromJSON('[1]') }}
     runs-on: ${{ matrix.os }}
@@ -246,7 +300,7 @@ jobs:
 
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           ref: ${{ inputs.candidate || github.sha }}
@@ -265,10 +319,32 @@ jobs:
           git worktree add "$RUNNER_TEMP/base" "$BASE_REF"
 
       - name: Install Rokit
-        env:
-          GITHUB_PAT: ${{ github.token }}
         run: |
-          curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          set -euo pipefail
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) asset=linux-x86_64 expected="$ROKIT_SHA256_LINUX_X86_64" binary=rokit ;;
+            macOS-ARM64) asset=macos-aarch64 expected="$ROKIT_SHA256_MACOS_AARCH64" binary=rokit ;;
+            Windows-X64) asset=windows-x86_64 expected="$ROKIT_SHA256_WINDOWS_X86_64" binary=rokit.exe ;;
+            *)
+              echo "This workflow pins no Rokit checksum for $RUNNER_OS-$RUNNER_ARCH." >&2
+              exit 1
+              ;;
+          esac
+          directory="$(mktemp -d)"
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://github.com/rojo-rbx/rokit/releases/download/v$ROKIT_VERSION/rokit-$ROKIT_VERSION-$asset.zip" \
+            --output "$directory/rokit.zip"
+          if command -v sha256sum > /dev/null; then
+            actual="$(sha256sum < "$directory/rokit.zip" | cut -d ' ' -f 1)"
+          else
+            actual="$(shasum -a 256 < "$directory/rokit.zip" | cut -d ' ' -f 1)"
+          fi
+          if [ "$actual" != "$expected" ]; then
+            echo "The Rokit $ROKIT_VERSION archive for $asset has SHA-256 $actual; this workflow pins $expected." >&2
+            exit 1
+          fi
+          unzip -q "$directory/rokit.zip" -d "$directory"
+          "$directory/$binary" self-install
           if [ "$RUNNER_OS" = "Windows" ]; then
             cygpath -w "$HOME/.rokit/bin" >> "$GITHUB_PATH"
           else
@@ -394,7 +470,7 @@ jobs:
 
       - name: Save the paired results
         if: failure() || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: paired-performance-shard${{ matrix.shard }}-${{ matrix.sample }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/perf-paired*
