@@ -417,6 +417,27 @@ return function(verifyHarness: Verify.Harness)
 				compact.stop()
 			end,
 		})
+		verifyHarness:case("a rung reaches each segment, so its padding and its minimum width agree", {
+			id = "native_picker_fields::native Picker segmented vocabulary and the radio mark::a rung reaches each segment, so its padding and its minimum width agree",
+			run = function()
+				local chrome: { [string]: number } = { xsmall = 8, compact = 16, regular = 24, large = 32 }
+				for rung, sides in chrome do
+					local w = world({ style = "segmented", controlSize = rung })
+					for _, key in { "easy", "normal", "hard" } do
+						local segment = find(w.screen, key)
+						expect((segment:HasTag("facet-size-" .. rung))):toBe(true)
+						local floor = segment:FindFirstChildWhichIsA("UISizeConstraint")
+						expect(floor.MinSize.X + sides):toBe(44)
+					end
+					w.stop()
+				end
+				local plain = world({ style = "segmented" })
+				for _, tag in find(plain.screen, "easy"):GetTags() do
+					expect(string.sub(tag, 1, 11) == "facet-size-"):toBe(false)
+				end
+				plain.stop()
+			end,
+		})
 		verifyHarness:case("authored heights keep segments inside the track floor", {
 			id = "native_picker_fields::native Picker segmented vocabulary and the radio mark::authored heights keep segments inside the track floor",
 			run = function()

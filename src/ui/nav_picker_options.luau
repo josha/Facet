@@ -329,6 +329,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					end
 					local button = UI.Button {
 						Name = tostring(current.id or current.value),
+						controlSize = spec.controlSize,
 						LayoutOrder = if fixed then index:peek() else index,
 						Size = function(use: ComposeTypes.Use)
 							if across(use) then
@@ -753,6 +754,16 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		else
 			picker = Host.Frame(p)
 		end
+		Compose.watch(function(use: ComposeTypes.Use)
+			local entry: string? = nil
+			for _, option in use(options) do
+				if isSelected(option.value, use) then
+					entry = tostring(option.id or option.value)
+					break
+				end
+			end
+			picker:SetAttribute("FacetEntry", entry)
+		end)
 		local overflows: ComposeTypes.ReadOnlyValue<boolean>? = nil
 		if scrolls then
 			local scroller = picker :: ScrollingFrame

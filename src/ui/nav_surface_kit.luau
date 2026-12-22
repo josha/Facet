@@ -114,6 +114,15 @@ return function(ctx: Types.Context, attach: Attach): Kit
 				scrolling = node
 			end
 		end
+		local entry = if preferred == nil then node:GetAttribute("FacetEntry") else nil
+		if type(entry) == "string" then
+			for _, child in node:GetChildren() do
+				local found = firstSelectable(child, entry, skip)
+				if found then
+					return found
+				end
+			end
+		end
 		for _, child in node:GetChildren() do
 			local found = firstSelectable(child, preferred, skip)
 			if found then

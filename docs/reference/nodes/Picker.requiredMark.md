@@ -6,7 +6,9 @@ Picker.requiredMark option values and behavior.
   message line shows under the picker in each style. An error adds the
   `facet-invalid` tag to a menu trigger. The picker does not move.
 - `controlSize`: the height of the menu trigger, the segmented track and the
-  rows. A horizontal segmented track is one control height tall. Each segment
+  rows, and the side padding and text of each segment or row. A segment is at
+  least 44 pixels wide with its padding. A horizontal segmented track is one
+  control height tall. Each segment
   fills the track inside a 3 pixel inset on all sides. The corner radius of a
   segment is the track radius minus the inset.
 - `appearance`: for `menu` and `navigationLink`, `standard`, `contrast` (the

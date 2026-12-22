@@ -1011,6 +1011,41 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("hides under a dialog that opens from its own control, and shows again after the dialog closes", {
+			id = "native_callout_help::help while using the pointer::hides under a dialog that opens from its own control, and shows again after the dialog closes",
+			run = function()
+				local open = Compose.cell(false)
+				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+					return Host.Frame {
+						UI.Button "Shop" { label = "Shop", help = "Open the shop" },
+						UI.Dialog "Offers" {
+							isPresented = open,
+							title = "Offers",
+							content = function(): Instance
+								return UI.Button "Buy" { label = "Buy", help = "Buy the offer" }
+							end,
+						},
+					}
+				end, { motionLevel = "none" }, { pointer = true })
+				local E = w.Enum
+				w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.KeyboardAndMouse)
+				w.engine.environment.poke(w.find("Shop"), "GuiState", E.GuiState.Hover)
+				w.advance(1)
+				expect(w.find("HelpText").Text):toBe("Open the shop")
+				open:set(true)
+				w.advance(1)
+				expect((w.find("Help"))):toBeNil()
+				w.engine.environment.poke(w.find("Buy"), "GuiState", E.GuiState.Hover)
+				w.advance(1)
+				expect(w.find("HelpText").Text):toBe("Buy the offer")
+				w.engine.environment.poke(w.find("Buy"), "GuiState", E.GuiState.Idle)
+				open:set(false)
+				w.advance(1)
+				expect(w.find("HelpText").Text):toBe("Open the shop")
+				w.stop()
+			end,
+		})
+
 		it("a mouse button already held when help installs suppresses it until a button is released", {
 			id = "native_callout_help::help while using the pointer::a mouse button already held when help installs suppresses it until a button is released",
 			run = function()

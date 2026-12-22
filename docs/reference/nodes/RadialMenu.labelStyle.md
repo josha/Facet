@@ -14,7 +14,9 @@ fit the complete caption of an action that has no icon. This applies to a
 `buttons` ring too: a round button that shows its name is as wide as the name,
 so the ring uses the list form when that button does not fit between the
 centre and the nearest edge. With `captions = true`, each caption plate moves
-sideways or up as needed and stays inside the menu's viewport.
+sideways or up as needed and stays inside the menu's viewport. A menu with
+`gestureSelection = "direction"` never uses the list form, because a direction
+selects a sector. Give its items icons or short names so that the ring fits.
 
 `contentFit` defaults to `"radial"`. It fits the ring thickness to the content
 and keeps the full angular span of each sector. Use `"both"` to fit both the

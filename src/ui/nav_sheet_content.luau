@@ -351,6 +351,7 @@ return function(
 				while at and at ~= body do
 					if at:IsA("GuiObject") then
 						table.insert(watching, at:GetPropertyChangedSignal("Visible"):Connect(relink))
+						table.insert(watching, at:GetAttributeChangedSignal("FacetEntry"):Connect(relink))
 					end
 					at = at.Parent
 				end

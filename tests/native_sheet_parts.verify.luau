@@ -386,6 +386,44 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end,
 		})
+		verifyHarness:case("routes Close to the selected segment of a picker that leads the body", {
+			id = "native_sheet_parts::close-enters-selected-segment",
+			run = function()
+				local mode = Compose.cell("hard")
+				local w = overlay.new(function(UI, _Host)
+					return UI.Sheet "Sheet" {
+						isPresented = Compose.cell(true),
+						detent = Compose.cell("medium"),
+						title = "Race details",
+						closeButton = true,
+						content = function(): Instance
+							return UI.VStack "Form" {
+								UI.Picker "Mode" {
+									style = "segmented",
+									selected = mode,
+									options = {
+										{ value = "easy", label = "Easy" },
+										{ value = "normal", label = "Normal" },
+										{ value = "hard", label = "Hard" },
+									},
+								},
+								UI.Button "Start" { label = "Start" },
+							}
+						end,
+					}
+				end, {})
+				w.engine.environment.poke(w.find("Modal"), "AbsoluteSize", Vector2.new(800, 600))
+				w.advance(1 / 300, 2)
+				local close = w.find("Close")
+				Verify.expect(close.NextSelectionDown.Name):toBe("hard")
+				Verify.expect(w.find("hard").NextSelectionUp):toBe(close)
+				mode:set("easy")
+				w.advance(1 / 300, 2)
+				Verify.expect(close.NextSelectionDown.Name):toBe("easy")
+				Verify.expect(w.find("hard").NextSelectionUp == close):toBe(false)
+				w.stop()
+			end,
+		})
 		verifyHarness:case("routes Close to footer actions when the body has only text", {
 			id = "native_sheet_parts::text-body-footer-selection",
 			run = function()
