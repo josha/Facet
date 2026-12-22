@@ -1,3 +1,7 @@
+# 0.23.4
+
+- Lay out text once, not twice, when its `TextSize` or `FontFace` is written directly. Resizing 20 texts takes about 40 % less time than in 0.23.3, and a text with a `lines` limit now resizes faster than in 0.22.23. Styled sizes keep the extra pass that Roblox needs.
+
 # 0.23.3
 
 - Keep Ctrl+Tab, Alt+Tab and Cmd+Tab out of Tab traversal when Roblox does not take the key first, such as while the player list is off.

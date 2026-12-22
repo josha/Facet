@@ -155,7 +155,7 @@ local function refreshMetrics(self: MeasuredLayout, knownFace: Font?, knownPoint
 	local face: Font = knownFace or label:GetStyled("FontFace")
 	local points: number = knownPoints or label:GetStyled("TextSize")
 	local changed = self.previousFace ~= nil or self.previousSize ~= nil
-	local moved = face ~= self.previousFace or points ~= self.previousSize
+	local faceMoved, sizeMoved = face ~= self.previousFace, points ~= self.previousSize
 	self.previousFace, self.previousSize = face, points
 	if self.alive and not self.textChanged and (face ~= label.FontFace or points ~= label.TextSize) then
 		self.textChanged = true
@@ -163,8 +163,10 @@ local function refreshMetrics(self: MeasuredLayout, knownFace: Font?, knownPoint
 			refloor(self)
 		end
 	end
-	if self.alive and changed and moved then
-		reflow(self)
+	if self.alive and changed and (faceMoved or sizeMoved) then
+		if (faceMoved and face ~= label.FontFace) or (sizeMoved and points ~= label.TextSize) then
+			reflow(self)
+		end
 		deferReflow(self)
 	end
 end
@@ -995,12 +997,14 @@ local function attachLayout(
 		local function refreshMetrics()
 			local nextFace: Font = label:GetStyled("FontFace")
 			local nextSize: number = label:GetStyled("TextSize")
-			local moved = face ~= nextFace or points ~= nextSize
+			local faceMoved, sizeMoved = face ~= nextFace, points ~= nextSize
 			face, points = nextFace, nextSize
-			if not moved or label.AutomaticSize == E.AutomaticSize.None then
+			if not (faceMoved or sizeMoved) or label.AutomaticSize == E.AutomaticSize.None then
 				return
 			end
-			reflow()
+			if (faceMoved and face ~= label.FontFace) or (sizeMoved and points ~= label.TextSize) then
+				reflow()
+			end
 			local frames = ctx.config.services.RunService
 			if pending == nil and frames then
 				local function apply()
@@ -1304,34 +1308,41 @@ return function(
 	end
 	function ctx.clampLines(label: TextLabel, lines: number, authored: boolean?)
 		local constraint = Host.UISizeConstraint { Name = "LineClamp" }
-		local appliedHeight = -1
+		local inset = label:FindFirstChildWhichIsA("UIPadding")
+		local size, line, vertical, appliedHeight = 0, 0, 0, -1
+		local function apply()
+			local height = math.ceil(lines * size * line) + vertical
+			if height ~= appliedHeight then
+				appliedHeight = height
+				constraint.MaxSize = types.Vector2.new(math.huge, height)
+			end
+		end
 		local function update()
 			local styledSize = label:GetStyled("TextSize")
 			local styledLine = label:GetStyled("LineHeight")
 			if type(styledSize) ~= "number" or type(styledLine) ~= "number" then
 				return
 			end
-			local inset = label:FindFirstChildWhichIsA("UIPadding")
-			local vertical = if inset then inset.PaddingTop.Offset + inset.PaddingBottom.Offset else 0
-			local height = math.ceil(lines * styledSize * styledLine) + vertical
-			if height ~= appliedHeight then
-				appliedHeight = height
-				constraint.MaxSize = types.Vector2.new(math.huge, height)
-			end
+			inset = inset or label:FindFirstChildWhichIsA("UIPadding")
+			size, line = styledSize, styledLine
+			vertical = if inset then inset.PaddingTop.Offset + inset.PaddingBottom.Offset else 0
+			apply()
 		end
 		update()
 		constraint.Parent = label
 		local connections = { label.StyledPropertiesChanged:Connect(update) }
-		local function follow(node: Instance, properties: { string })
-			for _, property in properties do
-				table.insert(connections, node:GetPropertyChangedSignal(property):Connect(update))
-			end
-		end
 		if authored then
-			follow(label, { "TextSize", "LineHeight" })
-			local inset = label:FindFirstChildWhichIsA("UIPadding")
+			table.insert(
+				connections,
+				label:GetPropertyChangedSignal("TextSize"):Connect(function()
+					size = label.TextSize
+					apply()
+				end)
+			)
+			table.insert(connections, label:GetPropertyChangedSignal("LineHeight"):Connect(update))
 			if inset then
-				follow(inset, { "PaddingTop", "PaddingBottom" })
+				table.insert(connections, inset:GetPropertyChangedSignal("PaddingTop"):Connect(update))
+				table.insert(connections, inset:GetPropertyChangedSignal("PaddingBottom"):Connect(update))
 			end
 		end
 		Compose.cleanup(function()
