@@ -1,4 +1,4 @@
-VERSION 0.22.23
+VERSION 0.23.0
 COMPOSE_COMMIT : string
 COMPOSE_VERSION : string
 Compose : table
