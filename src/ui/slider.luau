@@ -53,6 +53,7 @@ local SLIDER_KEYS = {
 	"contained",
 }
 local THICKNESS: { [string]: number } = { xsmall = 3, compact = 4, regular = 6, large = 8 }
+local VALUE_SAMPLES = 11
 local KNOB = 24
 
 local function finite(value: unknown): number?
@@ -716,6 +717,28 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				end
 			end)
 		end
+		local function longestText(use: ComposeTypes.Use?): string
+			local span = model.max - model.min
+			local increment = read<<number?>>(spec.step, use) or span / 97
+			local steps = math.floor(span / increment)
+			local first, second, firstLength, secondLength = "", "", 0, 0
+			local function consider(value: number)
+				local text = model.format(model.quantize(value))
+				local length = utf8.len(text) or #text
+				if length > firstLength then
+					second, secondLength = first, firstLength
+					first, firstLength = text, length
+				elseif length > secondLength and text ~= first then
+					second, secondLength = text, length
+				end
+			end
+			for sample = 0, VALUE_SAMPLES do
+				consider(model.min + math.floor(steps * sample / VALUE_SAMPLES) * increment)
+			end
+			consider(model.max - increment)
+			consider(model.max)
+			return (string.gsub(if isRange then `{second} – {first}` else first, "%d", "0"))
+		end
 		local readout = ctx.text({
 			Name = "Value",
 			Text = if isRange
@@ -726,12 +749,29 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				else "",
 			AutomaticSize = E.AutomaticSize.XY,
 		})
+		local valueCell: GuiObject = readout
 		if not spec.row and not vertical then
+			local longest = longestText()
+			local reserves = (utf8.len(longest) or #longest) > 4
 			runtime.decorate(readout, {
-				Size = D2.fromOffset(44, 0),
+				Size = if reserves then D2.fromScale(1, 0) else D2.fromOffset(44, 0),
 				AutomaticSize = E.AutomaticSize.XY,
 				TextXAlignment = E.TextXAlignment.Right,
 			})
+			if reserves then
+				valueCell = Host.Frame "ValueRoom" {
+					BackgroundTransparency = 1,
+					Size = D2.fromOffset(44, 0),
+					AutomaticSize = E.AutomaticSize.XY,
+					ctx.text({
+						Name = "LongestValue",
+						Text = if type(spec.step) == "number" or spec.step == nil then longest else longestText,
+						TextTransparency = 1,
+						AutomaticSize = E.AutomaticSize.XY,
+					}),
+					readout,
+				}
+			end
 		end
 		local parts: { ComposeTypes.Child } = {}
 		local captions: { GuiObject } = {}
@@ -793,7 +833,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				return Host.UIFlexItem { FlexMode = E.UIFlexMode.Fill }
 			end, trackSlot)
 			table.insert(parts, trackSlot)
-			table.insert(parts, readout)
+			table.insert(parts, valueCell)
 		end
 		local native = ctx.props(spec, SLIDER_KEYS, {
 			BackgroundTransparency = 1,
