@@ -33,6 +33,7 @@ local KEYS = {
 }
 local MARGIN = 8
 local PADDING = 8
+local SCROLL_BAR = 4
 
 return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Surfaces): ()
 	local Compose, Host, runtime, read = ctx.Compose, ctx.Host, ctx.runtime, ctx.read
@@ -329,7 +330,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				return V2.new(math.max(0, width - 2 * PADDING), math.max(0, height - 2 * PADDING))
 			end
 			local limit = Host.UISizeConstraint {
-				MaxSize = cap,
+				MaxSize = function(use: ComposeTypes.Use): Vector2
+					return cap(use) + V2.new(SCROLL_BAR, 0)
+				end,
 			}
 			local fills = parts.instance(content)
 				and content:IsA("GuiObject")
@@ -337,6 +340,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				and content.AutomaticSize ~= E.AutomaticSize.X
 				and content.AutomaticSize ~= E.AutomaticSize.XY
 			local proposed = Host.UISizeConstraint {
+				MaxSize = function(use: ComposeTypes.Use): Vector2
+					return V2.new(cap(use).X, math.huge)
+				end,
 				MinSize = function(use: ComposeTypes.Use)
 					if not fills then
 						return V2.zero
@@ -363,7 +369,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				BorderSizePixel = 0,
 				Size = function(use: ComposeTypes.Use)
 					local limit = cap(use)
-					return D2.fromOffset(if use(wide) > 0 then limit.X else 0, math.min(use(laidOut), limit.Y))
+					return D2.fromOffset(
+						if use(wide) > 0 then limit.X + SCROLL_BAR else 0,
+						math.min(use(laidOut), limit.Y)
+					)
 				end,
 				AutomaticSize = function(use: ComposeTypes.Use): Enum.AutomaticSize
 					return if use(wide) > 0 then E.AutomaticSize.None else E.AutomaticSize.X
@@ -371,7 +380,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				ScrollingDirection = function(use: ComposeTypes.Use): Enum.ScrollingDirection
 					return if use(wide) > 0 then E.ScrollingDirection.XY else E.ScrollingDirection.Y
 				end,
-				ScrollBarThickness = 4,
+				ScrollBarThickness = SCROLL_BAR,
 				VerticalScrollBarInset = E.ScrollBarInset.ScrollBar,
 				Selectable = false,
 			}
@@ -463,6 +472,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					laidOut:set(height)
 				end
 			end)
+			local margin = ctx.padding(PADDING, PADDING)
+			margin.PaddingRight = ctx.types.UDim.new(0, PADDING - SCROLL_BAR)
 			local panel = ctx.styled(
 				ctx.fade({
 					Name = "Panel",
@@ -475,7 +486,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					AutomaticSize = E.AutomaticSize.XY,
 					ZIndex = 2,
 					body,
-					ctx.padding(PADDING, PADDING),
+					margin,
 				}),
 				"popover"
 			)

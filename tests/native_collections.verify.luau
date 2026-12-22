@@ -4374,9 +4374,13 @@ return function(verifyHarness: Verify.Harness)
 				action.InputBegan:Fire(hold)
 				engine.heartbeat:Fire(0.2)
 				expect((node:FindFirstChild("DragImage", true))):toBeNil()
-				node:FindFirstChild("1", true)
-					:FindFirstChild("Reorderable", true).TouchLongPress
-					:Fire({ engine.types.Vector2.new(50, 10) }, E.UserInputState.Begin)
+				engine.environment.fire(
+					input,
+					"TouchLongPress",
+					{ engine.types.Vector2.new(50, 10) },
+					E.UserInputState.Begin,
+					true
+				)
 				expect(node:FindFirstChild("DragImage", true) ~= nil):toBe(true)
 				expect(node.ScrollingEnabled):toBe(false)
 				hold.Position = V3.new(50, 70, 0)

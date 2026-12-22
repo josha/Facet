@@ -101,6 +101,7 @@ return function(
 		end
 		return nil
 	end
+	local dragging = Compose.cell(false)
 	local function grabEnd(d: CivilDate): boolean
 		local r = range:peek()
 		if not isRange or r.start == nil or r.finish == nil or not state.mayEdit() then
@@ -126,12 +127,14 @@ return function(
 			return
 		end
 		held.last, held.moved = d, true
+		dragging:set(true)
 		local a, b = held.other, civil.dateOf(d)
 		propose(if civil.compare(b, a) < 0 then span(b, a) else span(a, b))
 	end
 	local function release(cancelled: boolean)
 		local held = grab
 		grab = nil
+		dragging:set(false)
 		if held == nil or not held.moved then
 			return
 		end
@@ -461,6 +464,10 @@ return function(
 				ctx.selection.set(cell)
 			end
 		end
+		ctx.action(panel, "CalendarDragCancel", { E.KeyCode.Escape, E.KeyCode.ButtonB }, dragging, function()
+			unfollow()
+			release(true)
+		end, { priority = pointerService.INPUT_OBSERVER_PRIORITY })
 		local function walk(name: string, step: number, keys: { Shared.ActionBinding })
 			ctx.action(panel, name, keys, function(use: Use)
 				return interactive(use) and (plan(step, use)) ~= nil

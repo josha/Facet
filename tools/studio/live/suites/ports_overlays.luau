@@ -1113,9 +1113,11 @@ add("popover-caps-and-side-hang", {}, function(t)
 				if words then
 					local extra = p.w - (words.AbsoluteSize.X + 16)
 					t.check(
-						"absent caps keep the plain hug: width, allowing the 4 px scroll bar gutter",
-						extra >= -1.5 and extra <= 5.5,
-						{ panel = p.w, words = words.AbsoluteSize.X }
+						"absent caps keep the plain hug: the words fit the body, and the scroll bar sits in the margin",
+						words.AbsoluteSize.X <= body.AbsoluteWindowSize.X + 1
+							and math.abs(p.w - body.AbsoluteSize.X - 12) <= 1.5
+							and extra <= 1.5,
+						{ panel = p.w, body = body.AbsoluteSize.X, words = words.AbsoluteSize.X }
 					)
 					t.near("absent caps keep the plain hug: height", p.h, words.AbsoluteSize.Y + 16, 1.5)
 				end

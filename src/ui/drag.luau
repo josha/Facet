@@ -9,6 +9,7 @@ local gestureOf = require("./gesture_service")
 local Gesture = require("./gesture_arbitration")
 local scrollLock = require("./scroll_lock")
 local pointerOf = require("./drag_pointer")
+local multiTouch = require("./multi_touch")
 local pointerFollow = require("./pointer_follow")
 local outsidePress = require("./outside_press")
 local pointerService = require("./pointer_service")
@@ -392,7 +393,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				follow(value)
 			end
 		end)
-		ctx.runtime.connect(source, "TouchLongPress", function(positions: { Vector2 }, phase: Enum.UserInputState)
+		local function longPressed(positions: { Vector2 }, phase: Enum.UserInputState)
 			if phase ~= E.UserInputState.Begin or not enabled(nil) or active or spec.touchPickup == "immediate" then
 				return
 			end
@@ -404,7 +405,9 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			if positions[1] then
 				service.update(contact(pointerOf(ctx, positions[1])))
 			end
-		end)
+		end
+		ctx.runtime.connect(source, "TouchLongPress", longPressed)
+		Compose.cleanup(multiTouch.longPress(ctx, Compose.bindOwner(longPressed)))
 		if input then
 			ctx.runtime.connect(input, "WindowFocusReleased", function()
 				unfollow()

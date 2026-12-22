@@ -1029,6 +1029,43 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end,
 		})
+		verifyHarness:case("picks up a source that is not Active from the screen's long press", {
+			id = "native_environment::draggable and dropTarget::picks up a source that is not Active from the screen's long press",
+			run = function()
+				local w = world()
+				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
+				local screen, tile = w.engine.new("ScreenGui"), w.engine.new("Frame")
+				local V2, V3 = w.engine.types.Vector2, w.engine.types.Vector3
+				tile.Parent = screen
+				w.engine.environment.poke(FixtureRoblox.assertInstance(tile), "AbsoluteSize", V2.new(56, 64))
+				local stop = owned(w.runtime, function()
+					w.UI.draggable(tile, { payload = 1 })
+				end)
+				local function hold()
+					w.engine.environment.fire(
+						w.input,
+						"TouchLongPress",
+						{ V2.new(10, 20) },
+						w.Enum.UserInputState.Begin,
+						false
+					)
+				end
+				hold()
+				Verify.expect(screen:FindFirstChild("DragGhost")):toBeNil()
+				nativeDrag.press(
+					tile,
+					pointerInput.object(w.engine, {
+						UserInputType = w.Enum.UserInputType.Touch,
+						UserInputState = w.Enum.UserInputState.Begin,
+						Position = V3.new(10, 20, 0),
+					})
+				)
+				hold()
+				Verify.expect(screen:FindFirstChild("DragGhost") ~= nil):toBe(true)
+				stop()
+				w.stop()
+			end,
+		})
 		verifyHarness:case("starts immediate touch pickup after travel and preserves scrolling on the other axis", {
 			id = "native_environment::draggable and dropTarget::starts immediate touch pickup after travel and preserves scrolling on the other axis",
 			run = function()

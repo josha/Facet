@@ -40,7 +40,7 @@ export type Gesture<V, K> = {
 	keyboardTarget: TextButton?,
 	touchKey: K?,
 	touchOrigin: Vector2?,
-	touchHold: RBXScriptConnection?,
+	touchHold: (() -> ())?,
 	pressTransfer: { key: K, pointer: InputObject, options: DragTypes.SourceSpec, keys: { K }, items: { V } }?,
 	releaseScrollers: (() -> ())?,
 	gestureOwner: GuiObject?,
@@ -248,7 +248,7 @@ return function<V, K>(
 	local function disarm()
 		gesture.touchKey, gesture.touchOrigin = nil, nil
 		if gesture.touchHold then
-			gesture.touchHold:Disconnect()
+			gesture.touchHold()
 			gesture.touchHold = nil
 		end
 	end

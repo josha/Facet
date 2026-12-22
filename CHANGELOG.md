@@ -1,3 +1,13 @@
+# 0.23.6
+
+- Stop the content of a scrolling `UI.Popover` from being cut 4 pixels on the right. The width limit of the body left out the room of the scroll bar. The bar now sits in the panel's right margin, so the margins are equal, and a Popover is 4 pixels narrower and stays within `maxWidth`.
+- Pick up a reorderable collection row, and a `UI.draggable` source that is not Active, by a long press on touch. The engine sends `TouchLongPress` only to Active objects, so the hold did nothing.
+- Keep the selection in the row when a Chip is removed. The engine moves the selection of a removed control to the nearest control, such as a text field, before Facet restored it.
+- Move into the suggestions of a `UI.ComboBox` with Down when its button opened them. With a gamepad, B closes them without text entry.
+- Cancel the drag of a calendar range with Escape or B. The Roblox menu still opens on Escape.
+- Place the `help` of a Button above the finger on touch, as the help of a text is. It covered the finger by the height of the GUI inset.
+- Keep `help` hidden after the wheel scrolls its control away from a still mouse.
+
 # 0.23.5
 
 - Keep the whole `lines` limit of a text whose size comes from the theme. In 0.23.4 the limit could shrink to Roblox's default text size after the text was laid out again, and its last lines were cut off. Use this version instead of 0.23.4.

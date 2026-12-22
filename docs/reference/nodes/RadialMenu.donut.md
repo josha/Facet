@@ -48,3 +48,4 @@ A tap on the launcher opens the menu and keeps it open. The release does not
 pick an item, even if the ring moves an item under the finger to fit the screen.
 The opening contact and small tap movements do not highlight an item.
 A press on the launcher that slides at least 14 pixels can pick an item on release.
+The list form does not take this gesture: tap an item there.

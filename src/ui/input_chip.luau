@@ -87,15 +87,11 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			return read<<GuiObject?>>(spec.removeFocusFallback)
 		end
 		local function restore()
-			if
-				gui
-				and pendingFocus
-				and pendingFocus.Parent
-				and (ctx.selection.get() == node or ctx.selection.get() == nil)
-			then
-				ctx.selection.set(pendingFocus)
-			end
+			local target = pendingFocus
 			pendingFocus = nil
+			if gui and target and target.Parent then
+				ctx.selection.set(target)
+			end
 		end
 		local function remove()
 			if not enabled(spec) or not ctx.available(node) then
@@ -107,6 +103,8 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			assert(spec.onRemove)()
 			if node.Parent == nil then
 				restore()
+			elseif gui and ctx.selection.get() ~= node then
+				pendingFocus = nil
 			end
 		end
 		p.onActivate = function()
@@ -199,7 +197,11 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			local keys = { E.KeyCode.Delete, E.KeyCode.Backspace, E.KeyCode.ButtonX }
 			local spent = false
 			Compose.watch(function(use: ComposeTypes.Use)
-				spent = use(focused) == (node :: Instance) and selectionKeys.anyHeld(ctx, keys)
+				local own = use(focused) == (node :: Instance)
+				spent = own and selectionKeys.anyHeld(ctx, keys)
+				if not own and node.Parent then
+					pendingFocus = nil
+				end
 			end)
 			ctx.action(node, "RemoveChip", keys, function(use: ComposeTypes.Use)
 				return use(focused) == (node :: Instance) and editing(use) and enabled(spec, use)
