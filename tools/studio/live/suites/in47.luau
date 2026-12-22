@@ -655,6 +655,57 @@ local function chromeBar(t: any): (any, any, any)
 	return pressed, leftButton, aButton
 end
 
+add("selection-enters-the-step-a-press-opens", {}, function(t)
+	local io = device(t)
+	local cell = t.Facet.Compose.cell
+	local step, ready = cell(1), cell(false)
+	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
+		return UI.VStack "Steps" {
+			gap = "m",
+			UI.Button "Next" {
+				label = "Next",
+				pop = true,
+				onActivate = function()
+					step:set(2)
+				end,
+			},
+			Compose.show(function(use)
+				return use(step) == 2
+			end, function()
+				local group = Host.Frame "Step" {
+					Size = UDim2.fromOffset(300, 80),
+					BackgroundTransparency = 1,
+					Interactable = ready,
+					UI.Button "First" { label = "First" },
+				}
+				UI.focusSection(group, { focusOnAppear = true })
+				return group
+			end),
+		}
+	end, { size = Vector2.new(400, 300), motionLevel = "normal" })
+	for _, arrival in
+		{ { name = "during the press feedback", frames = 3 }, { name = "after the press feedback", frames = 60 } }
+	do
+		step:set(1)
+		ready:set(false)
+		t.settle(30)
+		GuiService.SelectedObject = t.find(stage, "Next")
+		t.settle(4)
+		io.key(Enum.KeyCode.Return)
+		t.settle(arrival.frames)
+		t.check(`the press opens the step {arrival.name}`, step:peek() == 2)
+		ready:set(true)
+		t.settle(20)
+		local selected = GuiService.SelectedObject
+		t.check(
+			`the selection enters a step that is ready {arrival.name}`,
+			selected ~= nil and selected == t.find(stage, "First"),
+			if selected then selected.Name else "nil"
+		)
+	end
+	GuiService.SelectedObject = nil
+end)
+
 add("chrome-press-activates-once", {}, function(t: any)
 	local io = device(t)
 	local pressed, leftButton, aButton = chromeBar(t)
