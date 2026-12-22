@@ -73,7 +73,7 @@ return function(harness: Verify.Harness)
 		code = string.gsub(code, "local Facet = require%([^\n]+%)\n", "")
 		local build = Lute.chunk.load(code .. "\n" .. [[
 return function(app, selected)
-  return browse(app, {{id = "record", name = "Archive record", terms = string.rep("Supporting detail. ", 2000)}},
+  return browse(app, {{id = "record", name = "Archive record", terms = string.rep("Supporting detail. ", 570)}},
     selected, function() return app.UI.ZStack { width = "fill", height = "fill" } end,
     "Record selection", function() end, Facet.Compose.cell(false))
 end

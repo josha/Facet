@@ -131,6 +131,17 @@ function world.new(
 	function self.size(node: any, x: number, y: number)
 		self.engine.environment.poke(node, "AbsoluteSize", V.new(x, y))
 	end
+	function self.scrolls(frame: ScrollingFrame, nodes: { GuiObject }): RBXScriptConnection
+		local last = frame.CanvasPosition
+		return frame:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+			local moved = frame.CanvasPosition - last
+			last = frame.CanvasPosition
+			for _, node in nodes do
+				local position = node.AbsolutePosition - moved
+				self.at(node, position.X, position.Y)
+			end
+		end)
+	end
 	function self.at(node: any, x: number, y: number)
 		self.engine.environment.poke(node, "AbsolutePosition", V.new(x, y))
 	end

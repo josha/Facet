@@ -107,12 +107,13 @@ local function fixture(inertia: boolean?, smoothing: boolean?, initial: CameraRi
 	local service = Roblox.assertInstance(input)
 	local device = engine.environment.method(service, "CreateVirtualInput")(service)
 	local virtual = engine.environment.assertObject(device)
+	local function hover(x: number, y: number)
+		backend.move({ x = x, y = y })
+	end
 	step()
+	hover(400, 300)
 	backend.pointer({ x = 400, y = 300, button = "left", down = true })
 	backend.pointer({ x = 400, y = 300, button = "left", down = false })
-	local function hover(x: number, y: number)
-		engine.environment.method(virtual, "SendMousePosition")(virtual, V2.new(x, y))
-	end
 	local function wheel(x: number, y: number, notches: number)
 		engine.environment.method(virtual, "SendPointerAction")(virtual, V2.new(x, y), { Wheel = notches })
 		step()
