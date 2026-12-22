@@ -8,6 +8,7 @@ return function(verifyHarness: Verify.Harness)
 
 	local Compose = require("../src/vendor/compose/src/core")
 	local Facet = require("../src")
+	local Navigation = require("../src/ui/navigation_props")
 	local overlay = require("./lib/overlay_world")
 	local release = require("../src/ui/sheet_release")
 	local Vector2 = require("./lib/native_engine").types.Vector2
@@ -474,7 +475,13 @@ return function(verifyHarness: Verify.Harness)
 					local several: { [string]: boolean } = { normal = true, hard = true }
 					local chosen = Compose.cell(several)
 					local stopSeveral, entersSeveral = opened(function(UI: Facet.Controls)
-						return UI.Picker "Mode" { style = style, multiple = true, selected = chosen, options = three }
+						local spec: Navigation.MultiplePickerSpec<string> = {
+							style = style,
+							multiple = true,
+							selected = chosen,
+							options = three,
+						}
+						return UI.Picker "Mode"(spec)
 					end)
 					entersSeveral("normal")
 					chosen:set({ hard = true })
