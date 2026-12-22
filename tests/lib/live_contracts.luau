@@ -23,7 +23,7 @@ local SUITES: { { id: string, cases: { string }, controller: boolean?, touch: bo
 	{
 		id = "pager_empty_page",
 		controller = true,
-		cases = { "pad-walks-through-text-only-pages" },
+		cases = { "pad-leaves-a-page-taller-than-its-pager", "pad-walks-through-text-only-pages" },
 	},
 	{
 		id = "pager_empty_page",
@@ -591,6 +591,7 @@ local SUITES: { { id: string, cases: { string }, controller: boolean?, touch: bo
 			"popover-themed-arrows-keep-the-frame-unclipped",
 			"progress-short-end-label-keeps-its-text",
 			"review-names-hub-regions-that-overlap-on-a-phone",
+			"size-signals-see-the-whole-layout",
 			"stage-lights-the-faces-its-camera-sees",
 			"tab-head-accessory-above-rail",
 			"tab-rail-items-inside-track",
@@ -1651,6 +1652,8 @@ local WEIGHTS: { [string]: number } = {
 	["layout_geometry/filled-peer-buttons-wrap-instead-of-clipping"] = 1,
 	["layout_geometry/grid-cell-width-arithmetic"] = 1,
 	["layout_geometry/hud-goals-card-fits-every-device"] = 7,
+	["layout_geometry/size-signals-see-the-whole-layout"] = 1,
+	["pager_empty_page/pad-leaves-a-page-taller-than-its-pager"] = 1,
 	["layout_geometry/hugging-fill-stack-keeps-its-share-of-a-bounded-row"] = 1,
 	["layout_geometry/image-button-caption-clear-of-artwork"] = 3,
 	["layout_geometry/image-button-wrapped-cells-reserve-full-height"] = 10,

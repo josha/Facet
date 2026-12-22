@@ -54,6 +54,16 @@ writes `selected`, and then calls `onChange(next)`. An optional writable `query`
 filters the labels. The other options include `label`, `placeholder`, `axis`,
 `sizing`, `iconOnly`, `textSize`, `isPresented` and `enabled`.
 
+With `multiple = true`, `selected` holds a set, `{ [value]: boolean }`. In
+strict code, give the spec and the call their type. The analyzer accepts no
+plain call:
+
+```luau
+local spec: Facet.MultiplePickerSpec<string> = { multiple = true, selected = chosen, options = options }
+local picker = UI.Picker "Roles"
+picker<<string>>(spec)
+```
+
 The Facet Design library exposes `onChange` as an event field. Bind it to a
 named output with the selection's type. Keep `selected` as a cell input;
 `options` can be a readable list.

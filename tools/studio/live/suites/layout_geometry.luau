@@ -554,6 +554,57 @@ add("touch-icon-buttons-keep-their-plate", {}, function(t)
 	end
 end)
 
+add("size-signals-see-the-whole-layout", { "UI.VirtualGrid" }, function(t)
+	local stage = t.mount(function(_UI: FacetControls, Host: RobloxHost)
+		return Host.Frame "Slot" {
+			Size = UDim2.fromOffset(200, 300),
+			BackgroundTransparency = 1,
+			Host.Frame "Tile" {
+				Size = UDim2.fromScale(1, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				Host.UIPadding { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10) },
+				Host.Frame "Plate" {
+					Size = UDim2.fromScale(1, 0),
+					AutomaticSize = Enum.AutomaticSize.Y,
+					Host.UIListLayout {},
+					Host.Frame "Content" { Size = UDim2.new(1, 0, 0, 40) },
+				},
+			},
+		}
+	end, { size = Vector2.new(300, 400), frames = 6 })
+	local tile, plate, content = t.find(stage, "Tile"), t.find(stage, "Plate"), t.find(stage, "Content")
+	local seen: { { from: string, tile: number, plate: number } } = {}
+	local probe, immediate = Instance.new("BindableEvent"), false
+	probe.Event:Once(function()
+		immediate = true
+	end)
+	probe:Fire()
+	local signals = if immediate then "immediate" else "deferred"
+	local connections: { RBXScriptConnection } = {}
+	for _, node in { tile :: GuiObject, plate :: GuiObject } do
+		local connection = node:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			table.insert(seen, { from = node.Name, tile = tile.AbsoluteSize.Y, plate = plate.AbsoluteSize.Y })
+		end)
+		table.insert(connections, connection)
+	end
+	for _, height in { 120, 30, 200 } do
+		content.Size = UDim2.new(1, 0, 0, height)
+		t.settle(3)
+		t.near(`the plate follows its content at {height}`, plate.AbsoluteSize.Y, height, 0.5)
+	end
+	for _, connection in connections do
+		connection:Disconnect()
+	end
+	probe:Destroy()
+	t.note("sizes read in the size signals", { signals = signals, seen = seen })
+	t.check("the tile and the plate both report their sizes", #seen >= 6, seen)
+	local whole = true
+	for _, read in seen do
+		whole = whole and math.abs(read.tile - read.plate - 20) <= 0.5
+	end
+	t.check("a size signal never shows one box of a layout without the other", whole, seen)
+end)
+
 add("circle-button-authored-axes", {}, function(t)
 	for _, rung in { "compact", "regular", "large" } :: { "compact" | "large" | "regular" } do
 		local stage = t.mount(function(UI: FacetControls)
