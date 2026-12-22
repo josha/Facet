@@ -25,6 +25,18 @@ local function build(suites: { string }): Project
 	storage.FacetVerify = { ["$path"] = "../" .. Packages.verify(".") .. "/src" }
 	storage.FacetDialogDesign = { ["$path"] = "blocks/navigable_dialog_design.luau" }
 	storage.FacetConsumerScreen = { ["$path"] = "consumer/src/screen.luau" }
+	storage.FacetBlocks = {
+		["$className"] = "Folder",
+		src = { ["$path"] = "../tools/studio/live/facet_source.luau" },
+		examples = {
+			["$className"] = "Folder",
+			blocks = {
+				["$className"] = "Folder",
+				floating_text = { ["$path"] = "blocks/floating_text.luau" },
+				nameplates = { ["$path"] = "blocks/nameplates.luau" },
+			},
+		},
+	}
 	storage.Lab = {
 		["$className"] = "Folder",
 		drag_drop_demo = { ["$path"] = "facet-lab/src/drag_drop_demo.luau" },

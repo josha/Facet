@@ -60,6 +60,9 @@
     { "id": "weak3_pointer", "locator": "tools/studio/live/suites/weak3_pointer.luau" },
     { "id": "weak3_surfaces", "locator": "tools/studio/live/suites/weak3_surfaces.luau" },
     { "id": "zoom_double_tap", "locator": "tools/studio/live/suites/zoom_double_tap.luau" },
-    { "id": "zoom_travel", "locator": "tools/studio/live/suites/zoom_travel.luau" }
+    { "id": "zoom_travel", "locator": "tools/studio/live/suites/zoom_travel.luau" },
+    { "id": "owns_input", "locator": "tools/studio/live/suites/owns_input.luau" },
+    { "id": "world_anchor", "locator": "tools/studio/live/suites/world_anchor.luau" },
+    { "id": "floating_text", "locator": "tools/studio/live/suites/floating_text.luau" }
   ]
 }

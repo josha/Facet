@@ -4,6 +4,27 @@ local Double = require("./live_double")
 
 local SUITES: { { id: string, cases: { string }, controller: boolean?, touch: boolean? } } = {
 	{
+		id = "owns_input",
+		controller = true,
+		cases = { "pad-closing-press" },
+	},
+	{
+		id = "owns_input",
+		cases = { "owner-ends-under-dialog", "text-field-focus" },
+	},
+	{
+		id = "world_anchor",
+		cases = { "anchor-follows-and-stops" },
+	},
+	{
+		id = "floating_text",
+		cases = {
+			"block-lands-on-the-viewport-pixel",
+			"block-lands-under-a-scale",
+			"viewport-point-under-safe-area-insets",
+		},
+	},
+	{
 		id = "touch_reservations",
 		cases = { "medium", "largest" },
 		touch = true,

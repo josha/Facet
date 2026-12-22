@@ -30,6 +30,9 @@ local EXCLUSIONS: { [string]: { string } } = {
 		"scroll_live/files-nested-touch-handoff",
 		"scroll_live/play-probe-swipes-inactive-scroller-above-backdrop",
 	},
+	["render-step priority order requires Studio; the double runs every render step after Heartbeat, in table order"] = {
+		"world_anchor/anchor-follows-the-camera-in-the-same-frame",
+	},
 	["CI source budget exceeded"] = {
 		"gamepad_walk/reach-all-controls",
 		"navigation_split_view/compact-zoom-chrome-motion",
