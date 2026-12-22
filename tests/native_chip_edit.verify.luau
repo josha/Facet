@@ -41,7 +41,7 @@ return function(verifyHarness: Verify.Harness)
 		local stop = runtime.mount(function()
 			return build(UI, Facet.host(runtime))
 		end, screen)
-		return { engine = engine, gui = gui, screen = screen, stop = stop, E = engine.types.Enum }
+		return { engine = engine, gui = gui, input = input, screen = screen, stop = stop, E = engine.types.Enum }
 	end
 
 	local function action(w: any, name: string): any
@@ -186,6 +186,50 @@ return function(verifyHarness: Verify.Harness)
 						w.stop()
 					end
 				end
+			end,
+		})
+
+		verifyHarness:case("a removal key that is still down does not remove the next tag too", {
+			id = "native_chip_edit::native Chip edit mode::a removal key that is still down does not remove the next tag too",
+			run = function()
+				local items = Compose.cell({ "A", "B", "C" })
+				local w = world(function(UI, Host)
+					return Host.Frame {
+						Name = "Tokens",
+						Compose.keyed({
+							from = items,
+							render = function(current, index): GuiObject
+								local id = current:peek()
+								return UI.Chip {
+									Name = id,
+									label = id,
+									LayoutOrder = index,
+									onRemove = function()
+										local nextItems = table.clone(items:peek())
+										table.remove(nextItems, assert(table.find(nextItems, id)))
+										items:set(nextItems)
+									end,
+								}
+							end,
+						}),
+					}
+				end)
+				local down = false
+				w.engine.environment.fakeOn(w.input, "IsKeyDown", function(_: unknown, code: Enum.KeyCode): boolean
+					return down and code == w.E.KeyCode.Delete
+				end)
+				w.screen.Parent = w.engine.new("DataModel")
+				w.gui.SelectedObject = find(w.screen, "C")
+				down = true
+				action(w, "RemoveChip"):Fire(true)
+				expect(w.gui.SelectedObject.Name):toBe("B")
+				action(w, "RemoveChip"):Fire(true)
+				expect(#items:peek()):toBe(2)
+				down = false
+				action(w, "RemoveChip"):Fire(false)
+				action(w, "RemoveChip"):Fire(true)
+				expect(#items:peek()):toBe(1)
+				w.stop()
 			end,
 		})
 
