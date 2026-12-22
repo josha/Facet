@@ -64,6 +64,7 @@
     { "id": "owns_input", "locator": "tools/studio/live/suites/owns_input.luau" },
     { "id": "world_anchor", "locator": "tools/studio/live/suites/world_anchor.luau" },
     { "id": "floating_text", "locator": "tools/studio/live/suites/floating_text.luau" },
-    { "id": "radial_captions", "locator": "tools/studio/live/suites/radial_captions.luau" }
+    { "id": "radial_captions", "locator": "tools/studio/live/suites/radial_captions.luau" },
+    { "id": "pager_empty_page", "locator": "tools/studio/live/suites/pager_empty_page.luau" }
   ]
 }

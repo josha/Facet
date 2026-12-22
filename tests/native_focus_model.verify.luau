@@ -488,6 +488,119 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	describe("scroll entry", function()
+		it("settles when a pager enters a page whose scroller holds nothing selectable", {
+			id = "native_focus_model::scroll entry::settles when a pager enters a page whose scroller holds nothing selectable",
+			run = function()
+				local w = setup(function(UI)
+					return UI.Screen "Page" {
+						UI.Button "Before" { label = "Before" },
+						UI.PageView "Guide" {
+							selection = Compose.cell("one"),
+							pages = {
+								{
+									id = "one",
+									label = "One",
+									content = function()
+										return UI.ScrollView "Empty" {
+											UI.Text "Copy" { text = "Nothing here is a button" },
+										}
+									end,
+								},
+							},
+						},
+					}
+				end)
+				w.engine.environment.poke(w.input, "PreferredInput", w.engine.types.Enum.PreferredInput.Gamepad)
+				w.gui.SelectedObject = w.find("Before")
+				w.gui.SelectedObject = w.find("Pages")
+				expect((w.selected())):toBe("Empty")
+				w.stop()
+			end,
+		})
+		it("a pager page with nothing selectable still lets the player turn pages and leave", {
+			id = "native_focus_model::scroll entry::a pager page with nothing selectable still lets the player turn pages and leave",
+			run = function()
+				type Content = (Facet.Controls) -> Instance
+				local kinds: { { name: string, lands: string, content: Content } } = {
+					{
+						name = "a text-only scroller",
+						lands = "Inner",
+						content = function(UI)
+							return UI.ScrollView "Inner" { UI.Text { text = "Nothing here is a button" } }
+						end,
+					},
+					{
+						name = "a scroller of disabled buttons",
+						lands = "Inner",
+						content = function(UI)
+							return UI.ScrollView "Inner" {
+								UI.Button "Off" { label = "Off", enabled = false },
+								UI.Button "Away" { label = "Away", enabled = false },
+							}
+						end,
+					},
+					{
+						name = "two text-only scrollers",
+						lands = "First",
+						content = function(UI)
+							return UI.VStack "Inner" {
+								UI.ScrollView "First" { UI.Text { text = "One" } },
+								UI.ScrollView "Second" { UI.Text { text = "Two" } },
+							}
+						end,
+					},
+					{
+						name = "a list with no rows",
+						lands = "Inner",
+						content = function(UI)
+							local rows: { { id: number } } = {}
+							return UI.VirtualList "Inner" {
+								from = rows,
+								key = "id",
+								render = function()
+									return UI.Text { text = "Row" }
+								end,
+							}
+						end,
+					},
+					{
+						name = "text with no scroller",
+						lands = "Pages",
+						content = function(UI)
+							return UI.VStack "Inner" { UI.Text { text = "Only text" } }
+						end,
+					},
+				}
+				for _, kind in kinds do
+					local page = Compose.cell("one")
+					local w = setup(function(UI)
+						local function content(): Instance
+							return kind.content(UI)
+						end
+						return UI.Screen "Page" {
+							UI.Button "Before" { label = "Before" },
+							UI.PageView "Guide" {
+								selection = page,
+								pages = {
+									{ id = "one", label = "One", content = content },
+									{ id = "two", label = "Two", content = content },
+								},
+							},
+						}
+					end)
+					local E = w.engine.types.Enum
+					w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Gamepad)
+					w.gui.SelectedObject = w.find("Before")
+					w.gui.SelectedObject = w.find("Pages")
+					expect((w.selected())):toBe(kind.lands)
+					expect(table.concat(w.press(E.KeyCode.DPadRight), ",")):toBe("FacetPageForward")
+					expect(page:peek() == "two"):toBeTrueWith(kind.name .. ": the pad did not turn the page")
+					w.gui.SelectedObject = w.find("Before")
+					expect(w.selected() == "Before"):toBeTrueWith(kind.name .. ": the selection did not stay outside")
+					w.stop()
+				end
+			end,
+		})
 		it("forwards a scrolling frame selected during a non-interactable presentation once the presentation ends", {
 			id = "native_focus_model::scroll entry::forwards a scrolling frame selected during a non-interactable presentation once the presentation ends",
 			run = function()

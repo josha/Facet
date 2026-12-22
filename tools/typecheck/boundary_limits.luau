@@ -510,6 +510,7 @@ local limits: { [string]: number } = {
 	["tools/studio/live/suites/needs_live_c.luau"] = 48,
 	["tools/studio/live/suites/needs_live_input.luau"] = 19,
 	["tools/studio/live/suites/owns_input.luau"] = 4,
+	["tools/studio/live/suites/pager_empty_page.luau"] = 4,
 	["tools/studio/live/suites/paint_live.luau"] = 15,
 	["tools/studio/live/suites/ports_content.luau"] = 98,
 	["tools/studio/live/suites/ports_foundation.luau"] = 136,

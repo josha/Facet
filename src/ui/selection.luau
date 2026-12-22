@@ -202,13 +202,31 @@ return function(ctx: Shared.Context): Selection
 		return if index then pool[index] else nil
 	end
 
+	local function owned(container: GuiObject): boolean
+		local at = container.Parent
+		while at ~= nil and not at:IsA("LayerCollector") do
+			if at:GetAttribute("FacetSelectionOwner") == true then
+				return true
+			end
+			at = at.Parent
+		end
+		return false
+	end
+
 	local function entryOf(container: GuiObject, from: GuiObject?): GuiObject?
 		local list = candidates(container)
 		if list[1] == container then
 			table.remove(list, 1)
 		end
 		if #list == 0 then
-			if from == nil or not shown(from) or from:IsDescendantOf(container) then
+			if
+				from == nil
+				or from == container
+				or not shown(from)
+				or from:IsDescendantOf(container)
+				or container:IsDescendantOf(from)
+				or owned(container)
+			then
 				return nil
 			end
 			return beyond(container, from) or from

@@ -21,6 +21,18 @@ local SUITES: { { id: string, cases: { string }, controller: boolean?, touch: bo
 		cases = { "names-stay-inside-a-small-phone" },
 	},
 	{
+		id = "pager_empty_page",
+		controller = true,
+		cases = { "pad-walks-through-text-only-pages" },
+	},
+	{
+		id = "pager_empty_page",
+		cases = {
+			"selecting-a-pager-before-its-first-layout-settles",
+			"selecting-a-pager-with-text-only-pages-settles",
+		},
+	},
+	{
 		id = "floating_text",
 		cases = {
 			"block-lands-on-the-viewport-pixel",
