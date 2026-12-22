@@ -728,6 +728,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			topbarInset = topbarInset,
 			topbarControlDiameter = topbarControlDiameter,
 			gameplaySuspended = gameplayHold.suspended(ctx),
+			ownsInput = gameplayHold.owned(ctx),
 			windowFocused = windowFocus(),
 			preferredTextSize = preferredTextSize,
 			reducedMotion = derived(function(use: ComposeTypes.Use): boolean
@@ -946,24 +947,43 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 	local HIDDEN_POINT: Env.WorldAnchorPoint = { visible = false }
 	local OCCLUDED_POINT: Env.WorldAnchorPoint = { visible = false, occluded = true }
 	local anchorPollers: { [() -> ()]: true } = {}
-	local anchorHook: RBXScriptConnection? = nil
+	local stopAnchors: (() -> ())? = nil
 	local function stopAnchorHook()
-		if anchorHook ~= nil and next(anchorPollers) == nil then
-			anchorHook:Disconnect()
-			anchorHook = nil
+		local stop = stopAnchors
+		if stop ~= nil and next(anchorPollers) == nil then
+			stopAnchors = nil
+			stop()
 		end
 	end
-	local function addAnchorPoller(frames: RunService, poller: () -> ())
-		anchorPollers[poller] = true
-		if anchorHook == nil then
-			anchorHook = frames.Heartbeat:Connect(function()
-				ctx.runtime:batch(function()
-					for step in anchorPollers do
-						step()
-					end
-				end)
-			end)
+	local function stepAnchors()
+		for step in anchorPollers do
+			step()
 		end
+	end
+	local function pollAnchors()
+		ctx.runtime:batch(stepAnchors)
+	end
+	local function afterCamera(): ComposeTypes.FrameOptions
+		local ok, last = pcall(function(): number
+			return ctx.types.Enum.RenderPriority.Last.Value
+		end)
+		return { phase = "RenderStep", priority = if ok and type(last) == "number" then last else 2000 }
+	end
+	local function addAnchorPoller(poller: () -> ()): boolean
+		local frames = runtime.host.frames
+		if frames == nil then
+			return false
+		end
+		anchorPollers[poller] = true
+		if stopAnchors == nil then
+			local scope = Compose.createRootOwner(function()
+				if frames.onPhase == nil or not pcall(runtime.onFrame, pollAnchors, afterCamera()) then
+					runtime.onFrame(pollAnchors)
+				end
+			end, runtime.reactor)
+			stopAnchors = scope.dispose
+		end
+		return true
 	end
 	UI.worldAnchor = function(options: Env.WorldAnchorOptions): Env.WorldAnchor
 		assert(type(options) == "table", "Facet UI.worldAnchor expects an options table")
@@ -1146,9 +1166,8 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			return { x = x, y = y, clearance = math.sqrt(maxDistSq) * (1 + padding), visible = true }
 		end
 		local anchor = Compose.cell(sample())
-		local frames = config.services.RunService
 		local poller: (() -> ())? = nil
-		if frames then
+		do
 			local function step()
 				local ok, fresh = pcall(sample)
 				local nextValue: Env.WorldAnchorPoint = if ok then fresh else HIDDEN_POINT
@@ -1164,8 +1183,9 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 					anchor:set(nextValue)
 				end
 			end
-			poller = step
-			addAnchorPoller(frames, step)
+			if addAnchorPoller(step) then
+				poller = step
+			end
 		end
 		local disposed = false
 		local function dispose()

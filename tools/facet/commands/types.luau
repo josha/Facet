@@ -836,12 +836,16 @@ local function analyzerVersion()
 	end
 end
 
+local function pinned(tool: string): string
+	local pin = string.match(Files.read("rokit.toml"), "\n" .. tool .. '%s*=%s*"[^"@]*@([^"]+)"')
+	assert(pin)
+	return pin
+end
+
 local function prepare(capture: typeof(Run.capture)?)
 	local execute = capture or Run.capture
-	local rokit = Files.read("rokit.toml")
 	for _, tool in { "rojo", "stylua" } do
-		local pin = string.match(rokit, "\n" .. tool .. '%s*=%s*"[^"@]*@([^"]+)"')
-		assert(pin)
+		local pin = pinned(tool)
 		local result = execute({ tool, "--version" })
 		local version = string.match(result.stdout, "%d+%.%d+%.%d+")
 		if not result.ok or version ~= pin then
@@ -1452,8 +1456,8 @@ return {}
 							code = if argv[1] == broken then 127 else 0,
 							stdout = if broken == "wrong-version"
 								then "0.0.0"
-								elseif argv[1] == "rojo" then "Rojo 7.7.0"
-								else "stylua 2.5.2",
+								elseif argv[1] == "rojo" then "Rojo " .. pinned("rojo")
+								else "stylua " .. pinned("stylua"),
 							stderr = "missing fixture tool",
 							timedOut = false,
 						}

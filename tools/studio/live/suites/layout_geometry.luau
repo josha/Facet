@@ -506,6 +506,105 @@ add("tab-rail-items-inside-track", {}, function(t)
 	end
 end)
 
+add("touch-icon-buttons-keep-their-plate", {}, function(t)
+	t.device({ device = "iphone_14", input = Enum.PreferredInput.Touch, restore = "xbox" })
+	local devices = game:GetService("UserInputService")
+	for _ = 1, 180 do
+		if devices.TouchEnabled and not devices.MouseEnabled then
+			break
+		end
+		t.settle(1)
+	end
+	t.settle(10)
+	local stage = t.mount(function(UI: FacetControls)
+		return UI.HStack "Row" {
+			gap = "s",
+			align = "center",
+			UI.Button "Board" { name = "Scoreboard", icon = "close", controlSize = "compact" },
+			UI.badged(UI.Button "Chat" { name = "Quick chat", icon = "close", controlSize = "compact" }, 3),
+			UI.Button "Menu" { name = "Menu", icon = "close", controlSize = "compact" },
+		}
+	end, { size = Vector2.new(300, 200), frames = 0 })
+	local names = { "Board", "Chat", "Menu" }
+	local sizes: { [string]: { string } } = {}
+	for _ = 1, 30 do
+		t.settle(1)
+		for _, name in names do
+			local seen = sizes[name] or {}
+			sizes[name] = seen
+			local size = tostring(t.find(stage, name).AbsoluteSize)
+			if seen[#seen] ~= size then
+				table.insert(seen, size)
+			end
+		end
+	end
+	for _, name in names do
+		local node = t.find(stage, name)
+		local plate = t.rect(node)
+		t.check(`{name} keeps one size in the first 30 frames`, #sizes[name] == 1, sizes[name])
+		t.near(`{name} keeps the height of a compact plate`, plate.h, 36, 0.5)
+		local top, trailing = node:FindFirstChild("HitTop", true), node:FindFirstChild("HitTrailing", true)
+		t.check(`{name} has a hit target on touch`, top ~= nil and trailing ~= nil)
+		if top and trailing then
+			local above, beside = t.rect(top), t.rect(trailing)
+			t.near(`{name} hit target is 44 pixels wide`, above.w, 44, 0.5)
+			t.near(`{name} hit target starts 22 pixels above the centre`, plate.y + plate.h / 2 - above.y, 22, 0.5)
+			t.near(`{name} hit target begins at the edge of the plate`, beside.x, plate.r, 0.5)
+		end
+	end
+end)
+
+add("size-signals-see-the-whole-layout", { "UI.VirtualGrid" }, function(t)
+	local stage = t.mount(function(_UI: FacetControls, Host: RobloxHost)
+		return Host.Frame "Slot" {
+			Size = UDim2.fromOffset(200, 300),
+			BackgroundTransparency = 1,
+			Host.Frame "Tile" {
+				Size = UDim2.fromScale(1, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				Host.UIPadding { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10) },
+				Host.Frame "Plate" {
+					Size = UDim2.fromScale(1, 0),
+					AutomaticSize = Enum.AutomaticSize.Y,
+					Host.UIListLayout {},
+					Host.Frame "Content" { Size = UDim2.new(1, 0, 0, 40) },
+				},
+			},
+		}
+	end, { size = Vector2.new(300, 400), frames = 6 })
+	local tile, plate, content = t.find(stage, "Tile"), t.find(stage, "Plate"), t.find(stage, "Content")
+	local seen: { { from: string, tile: number, plate: number } } = {}
+	local probe, immediate = Instance.new("BindableEvent"), false
+	probe.Event:Once(function()
+		immediate = true
+	end)
+	probe:Fire()
+	local signals = if immediate then "immediate" else "deferred"
+	local connections: { RBXScriptConnection } = {}
+	for _, node in { tile, plate } do
+		local connection = node:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			table.insert(seen, { from = node.Name, tile = tile.AbsoluteSize.Y, plate = plate.AbsoluteSize.Y })
+		end)
+		table.insert(connections, connection)
+	end
+	for _, height in { 120, 30, 200 } do
+		content.Size = UDim2.new(1, 0, 0, height)
+		t.settle(3)
+		t.near(`the plate follows its content at {height}`, plate.AbsoluteSize.Y, height, 0.5)
+	end
+	for _, connection in connections do
+		connection:Disconnect()
+	end
+	probe:Destroy()
+	t.note("sizes read in the size signals", { signals = signals, seen = seen })
+	t.check("the tile and the plate both report their sizes", #seen >= 6, seen)
+	local whole = true
+	for _, read in seen do
+		whole = whole and math.abs(read.tile - read.plate - 20) <= 0.5
+	end
+	t.check("a size signal never shows one box of a layout without the other", whole, seen)
+end)
+
 add("circle-button-authored-axes", {}, function(t)
 	for _, rung in { "compact", "regular", "large" } :: { "compact" | "large" | "regular" } do
 		local stage = t.mount(function(UI: FacetControls)

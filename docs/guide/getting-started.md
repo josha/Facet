@@ -54,83 +54,149 @@ StyleLink. When you need a different root, use these pieces directly. See
 
 ## Test a screen without Studio
 
-You can mount a screen headlessly with Lute. This path needs a clone of this
-repository and the pinned toolchain. Run `rokit install` from the repository
-root.
+You can mount a screen headlessly with Lute, from the installed package. You
+need three packages side by side: Facet, the Compose that Facet pins, and
+[Verify](https://github.com/voidmeld/verify), which supplies the simulated
+Roblox engine. Pin Verify as a development dependency in your `pkg.luau`. You
+do not need a clone of this repository.
 
-The repository has a fake native engine in
-[`tests/lib/native_engine.luau`](../../tests/lib/native_engine.luau). It makes
-objects that act like Roblox Instances: properties, children, `FindFirstChild`
-and events that a test can fire. It is not part of the Roblox package.
+`headless.luau` under the installed package root makes the engine and mounts
+screens. It requires no other module. It configures Verify's engine with the
+class doubles that Facet's own tests use, so a property that the Roblox class
+does not have still stops the test with an error.
 
-Save this script as `tests/counter.luau` and run
-`lute run tools/engine/headless.luau tests/counter.luau` from the repository root.
-The runner loads the script the way the specs load code under test, with the
-Roblox globals `warn` and `getfenv` that Lute does not have.
+Save this script as `tests/counter.luau` and run `lute run tests/counter.luau`:
 
 ```luau
-local Facet = require("../src")
-local engineLib = require("./lib/native_engine")
+local fs = require("@std/fs")
+local Lute = require("@verify/src/lute")
+local VerifyRoblox = require("@verify/src/roblox")
+local ComposeMount = require("@facet/compose_mount")
+
+local FACET, COMPOSE = ".lpm/facet@<commit>", ".lpm/compose@v0.9.2"
+local paths = Lute.corpus.discover({
+	listDir = fs.listDirectory,
+	rules = {
+		{ root = FACET, pattern = "%.luau$" },
+		{ root = COMPOSE .. "/src", pattern = "%.luau$" },
+	},
+})
+local sources = ComposeMount.preload(paths, { exists = fs.exists, readFile = fs.readFileToString })
+local loader = Lute.loader.new({ files = ComposeMount.files(FACET, COMPOSE, sources) })
+local Facet = loader.require(FACET)
+local Headless = loader.require(FACET .. "/headless")
 local Compose = Facet.Compose
 
-local engine = engineLib.new()
-local playerGui = engine.new("Folder")
+local world = Headless.world({ lute = Lute, roblox = VerifyRoblox })
+local playerGui = world.new("Folder")
 local app = Facet.app({
-    runtime = Facet.Roblox.createRuntime(engine),
-    types = engine.types,
-    parent = playerGui,
+	runtime = Facet.Roblox.createRuntime(world.engine),
+	types = world.types,
+	parent = playerGui,
 })
-local UI = app.UI
 
-local function Counter()
-    local count = Compose.cell(0)
-    return UI.Screen "Counter" {
-        UI.Text "Count" {
-            text = function(use) return `Count: {use(count)}` end,
-        },
-        UI.Button "Add" {
-            label = "Add one",
-            onActivate = function()
-                count:update(function(n) return n + 1 end)
-            end,
-        },
-    }
+local function Counter(UI)
+	local count = Compose.cell(0)
+	return UI.Screen "Counter" {
+		UI.Text "Count" {
+			text = function(use) return `Count: {use(count)}` end,
+		},
+		UI.Button "Add" {
+			label = "Add one",
+			onActivate = function()
+				count:update(function(n) return n + 1 end)
+			end,
+		},
+	}
 end
 
-local stop, gui = app.mount(Counter)
+local stop, gui = app.mount(function()
+	return Counter(app.UI)
+end)
 local screen = gui:FindFirstChild("Counter")
-screen:FindFirstChild("Add").Activated:Fire()
-assert(screen:FindFirstChild("Count").Text == "Count: 1")
+screen:FindFirstChild("Add", true).Activated:Fire()
+assert(screen:FindFirstChild("Count", true).Text == "Count: 1")
 stop()
-assert(playerGui:FindFirstChildWhichIsA("ScreenGui") == nil)
 app.dispose()
-assert(#playerGui:GetChildren() == 0)
 app.runtime:dispose()
+assert(#playerGui:GetChildren() == 0)
 ```
 
-- `engineLib.new()` makes the fake engine. Give it to
-  `Facet.Roblox.createRuntime`, and give that runtime to `Facet.app`.
-- The app needs `types = engine.types`, because Lute does not have the Roblox
+- The [headless loader](../reference/api.md#headless-lute-loading) owns the
+  `ComposeMount` mapping. Verify's loader gives the loaded code the Roblox
+  globals `warn`, `getfenv` and `typeof` that Lute does not have.
+- `ComposeMount.preload` reads every source before the loader starts. Facet
+  loads some modules at their first use. A file read then would yield inside a
+  metamethod, and Lute stops with `attempt to yield across metamethod/C-call
+  boundary`. Add a rule for your own source root when a screen module must
+  load through the same loader.
+- `Headless.world(verify, options?)` makes one simulated engine. Give
+  `world.engine` to `Facet.Roblox.createRuntime`, and give that runtime to
+  `Facet.app`.
+- The app needs `types = world.types`, because Lute does not have the Roblox
   datatypes as globals.
-- Lute has no PlayerGui. Give a `parent`.
+- Lute has no PlayerGui. Make a `parent` with `world.new(className)`.
 - `app.mount` returns the stop function and the ScreenGui. The app StyleSheet
   stays in the `parent` until `app.dispose()`.
 - The app does not dispose a runtime that you give. Call `runtime:dispose()`
   after `app.dispose()`.
-- The fake engine refuses a property that the Roblox class does not have, as
-  Roblox does. A misspelled native property, such as `Sise`, stops the test
-  with an error.
+- `Counter` takes `UI` as its argument. A component that closes over the
+  `UI` of one app stops working when that app is disposed.
 - `Activated:Fire()` sends the event that a click or a gamepad press sends.
+  `world.environment.poke(object, property, value)` sets a property that only
+  the engine writes, such as `AbsoluteSize`. `world.step(seconds, frames?)`
+  moves the virtual clock and runs each frame phase and the frame signal.
 
-The [standalone consumer test](../../tests/native_gallery.verify.luau) mounts the
-screen module of `examples/consumer` in the same way.
+### Mount every screen and check teardown
+
+`Headless.mountEach(Facet, world, screens, options?)` is a smoke test for a
+whole interface. `screens` maps a name to a function
+`(UI, presented, app) -> Instance`. For each name, in name order, it:
+
+1. makes a parent, a runtime and an app with `motionLevel = "none"`, a
+   `GuiService` and a `UserInputService`;
+2. mounts the function. `presented` is a boolean cell that starts `false`;
+3. steps the clock, sets `presented` to `true`, steps, sets it to `false`
+   and steps again, so a Sheet or a Dialog that binds `isPresented` to it
+   opens and closes;
+4. stops the mount, disposes the app and the runtime, and compares the live
+   objects and connections of the engine with the count before the mount.
+
+Add this to the end of the same script:
+
+```luau
+local report = Headless.mountEach(Facet, world, {
+	Counter = function(UI) return Counter(UI) end,
+	Shop = function(UI, presented)
+		return UI.Sheet "Shop" { isPresented = presented, title = "Shop",
+			content = function() return UI.Button "Buy" { label = "Buy" } end }
+	end,
+})
+assert(report.ok, report.text)
+```
+
+`report.ok` is false when a screen raises an error or returns nothing, a
+Sheet, an Alert or another surface fails to build its content, a screen leaves
+an object under its parent, or it leaves an object or a connection alive. `report.text` has one line
+for each screen: `ok Name` or `FAILED Name: reason`. `report.results` has the
+`name`, `ok`, `failures` and `leaked = { live, connections }` of each screen.
+`options.settle` is the seconds of each step (default `1`), `options.frames`
+the frames in it (default `8`) and `options.app` adds or replaces `Facet.app`
+options, such as a `theme`. An `onError` in `options.app` still gets each
+build failure, after the report records it. Write each screen as a function of `UI`, as above,
+so that the same function mounts here and in the game.
 
 A headless test proves state, events, structure and cleanup. It does not prove
 native layout, `StyleSheet` paint, text measurement, device input or engine
-performance. Those need a Studio check.
+performance. Those need a Studio check; in Play,
+[`Facet.review.screens`](../reference/nodes/Review.md#review) opens each screen for a
+design review.
 
-Inside this repository, put a spec under `tests/` and run it with
-`lute run tools/facet gate spec <name>`.
+Inside a clone of this repository, put a spec under `tests/`, add it to
+`tests/plan.json` and run it with `lute run tools/facet gate spec <name>`. The
+specs load `tests/lib/native_engine.luau`, which adds test-only probes to the
+same `Headless.world`. The [standalone consumer test](../../tests/native_gallery.verify.luau)
+mounts the screen module of `examples/consumer` in that way.
 
 ## Using Facet in a game that already uses Compose
 
@@ -163,6 +229,8 @@ end)
   `{ design = ComposeDesign, editor = function() return ComposeDesignEditor end }`.
   Facet loads the editor only for Design authoring.
 - A Compose release does not need a Facet release. Pin Compose yourself.
+  Facet stops only for a Compose that is older than it needs. See the
+  [version check](../reference/nodes/Your-own-Compose.version.md).
 - `app` of the bound table makes its runtime with that Roblox module. If you
   make the runtime yourself, use that Roblox module and give the runtime to
   `Facet.app({ runtime = runtime })`.

@@ -21,6 +21,13 @@ Slider row has the `facet-slider-settings` tag and the horizontal padding of a
 Button. It shows `row.icon` on the title line, before the title. The track is
 on its own line and uses the full width of the row.
 
+A Slider with its value beside the rail keeps room for the longest value text,
+so the rail does not move during a drag. It formats the ends, one step inside
+the upper end and at most 12 values from the start to the end, and looks for
+the most characters. A text of 5 characters or fewer, such as "55.08", gets
+only the 44 pixels that are always there. A text that is longer than all of
+these makes the rail shorter while it shows.
+
 Slider also supports `onCommit(value)`, `tapToPosition` (default true),
 `thumbImage`, `trackImage` and `row`. Dragging uses native drag detection.
 Keyboard and gamepad adjustment use the input actions of the control.

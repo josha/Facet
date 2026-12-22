@@ -655,6 +655,131 @@ local function chromeBar(t: any): (any, any, any)
 	return pressed, leftButton, aButton
 end
 
+add("slider-steps-on-the-first-arrow-along-it", {}, function(t)
+	local io = device(t)
+	local value: NumberCell = t.Facet.Compose.cell(50)
+	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
+		return UI.VStack "Column" {
+			gap = "m",
+			UI.HStack "Top" {
+				Host.Frame "Gap" { Size = UDim2.fromOffset(200, 1), BackgroundTransparency = 1 },
+				UI.Button "Above" { label = "Above" },
+			},
+			UI.HStack "Row" {
+				gap = "m",
+				align = "center",
+				UI.Button "Beside" { label = "Beside" },
+				UI.Slider "Volume" { value = value, min = 0, max = 100, step = 10, Size = UDim2.fromOffset(240, 44) },
+			},
+		}
+	end, { size = Vector2.new(500, 240) })
+	local slider = t.find(stage, "Volume")
+	local function onSlider(): boolean
+		local selected = GuiService.SelectedObject
+		return selected ~= nil and (selected == slider or selected:IsDescendantOf(slider))
+	end
+	for _, arrival in
+		{
+			{
+				name = "Down at 50",
+				from = "Above",
+				start = 50,
+				by = Enum.KeyCode.Down,
+				key = Enum.KeyCode.Right,
+				reads = 60,
+			},
+			{
+				name = "Right at 50",
+				from = "Beside",
+				start = 50,
+				by = Enum.KeyCode.Right,
+				key = Enum.KeyCode.Right,
+				reads = 60,
+			},
+			{
+				name = "Right at 100",
+				from = "Beside",
+				start = 100,
+				by = Enum.KeyCode.Right,
+				key = Enum.KeyCode.Left,
+				reads = 90,
+			},
+		}
+	do
+		value:set(arrival.start)
+		GuiService.SelectedObject = t.find(stage, arrival.from)
+		t.settle(6)
+		io.key(arrival.by)
+		t.settle(6)
+		local landed = GuiService.SelectedObject
+		t.check(`{arrival.name}: the arrow lands on the slider`, onSlider(), if landed then landed.Name else "nil")
+		t.check(
+			`{arrival.name}: the arrow that lands does not change the value`,
+			value:peek() == arrival.start,
+			value:peek()
+		)
+		io.key(arrival.key)
+		t.settle(6)
+		t.check(
+			`{arrival.name}: the first arrow along the slider moves it one step`,
+			value:peek() == arrival.reads,
+			value:peek()
+		)
+	end
+	GuiService.SelectedObject = nil
+end)
+
+add("selection-enters-the-step-a-press-opens", {}, function(t)
+	local io = device(t)
+	local cell = t.Facet.Compose.cell
+	local step, ready = cell(1), cell(false)
+	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
+		return UI.VStack "Steps" {
+			gap = "m",
+			UI.Button "Next" {
+				label = "Next",
+				pop = true,
+				onActivate = function()
+					step:set(2)
+				end,
+			},
+			Compose.show(function(use)
+				return use(step) == 2
+			end, function()
+				local group = Host.Frame "Step" {
+					Size = UDim2.fromOffset(300, 80),
+					BackgroundTransparency = 1,
+					Interactable = ready,
+					UI.Button "First" { label = "First" },
+				}
+				UI.focusSection(group, { focusOnAppear = true })
+				return group
+			end),
+		}
+	end, { size = Vector2.new(400, 300), motionLevel = "normal" })
+	for _, arrival in
+		{ { name = "during the press feedback", frames = 3 }, { name = "after the press feedback", frames = 60 } }
+	do
+		step:set(1)
+		ready:set(false)
+		t.settle(30)
+		GuiService.SelectedObject = t.find(stage, "Next")
+		t.settle(4)
+		io.key(Enum.KeyCode.Return)
+		t.settle(arrival.frames)
+		t.check(`the press opens the step {arrival.name}`, step:peek() == 2)
+		ready:set(true)
+		t.settle(20)
+		local selected = GuiService.SelectedObject
+		t.check(
+			`the selection enters a step that is ready {arrival.name}`,
+			selected ~= nil and selected == t.find(stage, "First"),
+			if selected then selected.Name else "nil"
+		)
+	end
+	GuiService.SelectedObject = nil
+end)
+
 add("chrome-press-activates-once", {}, function(t: any)
 	local io = device(t)
 	local pressed, leftButton, aButton = chromeBar(t)
@@ -1294,6 +1419,65 @@ local function readTable(t: any, where: string, header: any, handle: any, height
 		t.check(`{where}: the column resize grip mounts`, false)
 	end
 end
+
+add("touch-icon-button-reaches-44", {}, function(t)
+	touch(t)
+	local io = device(t)
+	local presses = 0
+	local stage = t.mount(function(UI: FacetControls)
+		return UI.Button "Close" {
+			name = "Close",
+			icon = "close",
+			controlSize = "compact",
+			Position = UDim2.fromOffset(100, 80),
+			onActivate = function()
+				presses += 1
+			end,
+		}
+	end, { size = Vector2.new(300, 200) })
+	t.settle(8)
+	local middle = centre(t.find(stage, "Close"))
+	local sides: { Vector2 } = { Vector2.new(-1, 0), Vector2.new(1, 0), Vector2.new(0, -1), Vector2.new(0, 1) }
+	for _, side in sides do
+		presses = 0
+		io.click(middle + side * 20)
+		t.check(`a tap 20 pixels from the centre activates once at {side}`, presses == 1, presses)
+		presses = 0
+		io.click(middle + side * 25)
+		t.check(`a tap 25 pixels from the centre does nothing at {side}`, presses == 0, presses)
+	end
+	presses = 0
+	io.click(middle)
+	t.check("a tap on the plate activates once", presses == 1, presses)
+end)
+
+add("touch-icon-button-shows-press", {}, function(t)
+	touch(t)
+	local io = device(t)
+	local stage = t.mount(function(UI: FacetControls)
+		return UI.Button "Close" {
+			name = "Close",
+			icon = "close",
+			controlSize = "compact",
+			Position = UDim2.fromOffset(100, 80),
+			onActivate = function() end,
+		}
+	end, { size = Vector2.new(300, 200) })
+	t.settle(8)
+	local node = t.find(stage, "Close")
+	local middle = centre(node)
+	io.down(middle)
+	t.settle(2)
+	t.check("a press on the plate shows on the Button", node.GuiState == Enum.GuiState.Press, node.GuiState)
+	io.up(middle)
+	t.settle(4)
+	local beside = middle + Vector2.new(20, 0)
+	io.down(beside)
+	t.settle(2)
+	t.check("a press beside the plate does not show", node.GuiState == Enum.GuiState.Idle, node.GuiState)
+	io.up(beside)
+	t.settle(4)
+end)
 
 add("touch-vm-tap-leaves-no-ring", {}, function(t: any)
 	touch(t)

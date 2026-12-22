@@ -276,6 +276,44 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end,
 		})
+
+		it("moves the line limit with a text size, a line height and a padding that change later", {
+			id = "native_text_roles::text and row widths::moves the line limit with a text size, a line height and a padding that change later",
+			run = function()
+				local size, spacing, top = Facet.Compose.cell(14), Facet.Compose.cell(1), Facet.Compose.cell(0)
+				local w = world(function(UI: Facet.Controls, Host: RobloxHost): { Facet.Child }
+					return {
+						UI.Text "One" {
+							text = LONG,
+							lines = 1,
+							TextSize = size,
+							LineHeight = spacing,
+							Host.UIPadding {
+								PaddingTop = function(use: Facet.Use): UDim
+									return types.UDim.new(0, use(top))
+								end,
+							},
+						},
+						UI.Text "Two" { text = LONG, lines = 2, TextSize = size },
+					}
+				end)
+				local function limit(name: string): number
+					local clamp = w.find(name):FindFirstChild("LineClamp")
+					assert(clamp and clamp:IsA("UISizeConstraint"))
+					return clamp.MaxSize.Y
+				end
+				for _, points in { 14, 32, 14, 16, 22 } do
+					size:set(points)
+					expect(limit("One")):toBe(points)
+					expect(limit("Two")):toBe(2 * points)
+				end
+				spacing:set(1.5)
+				expect(limit("One")):toBe(33)
+				top:set(6)
+				expect(limit("One")):toBe(39)
+				w.stop()
+			end,
+		})
 	end)
 
 	describe("text alignment and direction", function()

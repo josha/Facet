@@ -14,6 +14,7 @@ Public-entry-points option values and behavior.
 | `app(options?)` | Returns an app: a runtime, the controls for it, and a `mount` that adds the ScreenGui and a StyleLink to the StyleSheet that the app shares between its mounts. See [Mounting](Mounting.md). |
 | `themes` | Theme package definitions, native StyleSheet compilation, icons and skins. |
 | `COMPOSE_COMMIT` | The full Compose commit of the pinned copy. The Facet tests use this commit. |
+| `COMPOSE_VERSION` | The Compose release that Facet is tested with. Facet refuses a mounted or bound Compose that is older than it needs. See the [version check](Your-own-Compose.version.md). |
 | `civilDate` | Calendar arithmetic, words and fixed-offset instants for civil dates. See [Civil dates](Civil-dates.md). |
 | `adaptive` | Pure size, height, orientation, axis and column decisions. See [Adaptive environment](Adaptive-environment.md). |
 | `gamepadContention` | Probes and the one remedy for the legacy player scripts that hold ButtonA, the arrow keys and Tab. See [Facet.gamepadContention](Facet-gamepadContention.md). |

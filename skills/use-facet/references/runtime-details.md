@@ -145,8 +145,8 @@ native InputActions in a game-owned InputContext. A Button's `shortcutHint`
 shows an action's hint; it does not connect the action to your callback.
 RadialMenu's `holdAction` does subscribe to its supplied InputAction.
 
-Use the same command for a shortcut and its visible control. Gate gameplay
-commands while `UI.environment().gameplaySuspended` is true. Use Facet's
+Use the same command for a shortcut and its visible control. Hold gameplay
+input with `UI.gameplayInput(context)`. Use Facet's
 owned page or modal behavior for input lifetime; do not emulate it with an
 opaque Frame. Read `Tasks.pages` for navigation ownership and `responder`
 for controller entry to a passive HUD. Do not bind reserved Escape or Start.

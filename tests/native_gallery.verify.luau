@@ -454,34 +454,6 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
-		local maintained: { { read id: string, read kind: string, read module: string, read title: string?, read blurb: string? } } =
-			{}
-		for _, demo in catalogue.list() do
-			table.insert(maintained, demo)
-		end
-		for _, demo in
-			{
-				{ id = "all-controls", kind = "fixture", module = "all_controls" },
-				{ id = "collections", kind = "fixture", module = "collections" },
-				{ id = "motion-layout", kind = "fixture", module = "motion_layout" },
-				{ id = "radial-menu", kind = "fixture", module = "radial_menu" },
-				{ id = "ex03", kind = "example", module = "03_settings_sync" },
-				{ id = "ex05", kind = "example", module = "05_word_game" },
-				{ id = "ex06", kind = "example", module = "06_tile_game" },
-				{ id = "ex07", kind = "example", module = "07_match3" },
-			} :: { { id: string, kind: string, module: string, title: string?, blurb: string? } }
-		do
-			table.insert(maintained, demo)
-		end
-		for _, demo in maintained do
-		end
-		for _, groupName in { "all_controls", "collections", "motion_layout" } do
-			local group = load("fixture", groupName)
-			for _, section in group.groups do
-				for _, tab in section.tabs do
-				end
-			end
-		end
 		it("selects a nested all-controls tab by path through the showcase API", {
 			id = "native_gallery::native gallery::selects a nested all-controls tab by path through the showcase API",
 			run = function()

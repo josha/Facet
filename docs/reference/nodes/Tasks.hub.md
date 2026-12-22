@@ -9,7 +9,7 @@ local function hub(app: Facet.App, title: Facet.ValueString, status: Facet.Value
   local UI = app.UI
   local env = UI.environment()
   local function act()
-    if not env.gameplaySuspended:peek() then activate() end
+    if not env.ownsInput:peek() then activate() end
   end
   local pressed = command.Pressed:Connect(act)
   Facet.Compose.cleanup(function() pressed:Disconnect() end)

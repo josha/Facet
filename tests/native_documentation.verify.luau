@@ -9,6 +9,7 @@ return function(verifyHarness: Verify.Harness)
 
 	local fs, Lute = require("@std/fs"), require("@verify/src/lute")
 	local Facet, engineLib = require("../src"), require("./lib/native_engine")
+	local packageScripts = require("./lib/package_scripts")
 	local entries: { { file: string, index: number, code: string } } = {}
 	local files = { "README.md", "docs/reference/api.md" }
 	for _, directory in { "docs/guide", "docs/extending", "docs/reference/nodes" } do
@@ -35,6 +36,13 @@ return function(verifyHarness: Verify.Harness)
 					.. "::"
 					.. `executes {entry.file} snippet {entry.index}`,
 				run = function(t)
+					if packageScripts.holds(entry.code) then
+						Verify.expect(packageScripts.listed(entry.file)):toBeTrueWith(
+							`{entry.file} has a package script; list it in tests/lib/package_scripts.luau so that `
+								.. "tests/lute/installed_package.verify.luau runs it"
+						)
+						return
+					end
 					if string.find(entry.code, 'require("./lib/native_engine")', 1, true) then
 						local modules: { [string]: unknown } =
 							{ ["../src"] = Facet, ["./lib/native_engine"] = engineLib }

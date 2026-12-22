@@ -30,9 +30,9 @@ your own.
 
 Opening from a HUD does not require a centered Sheet. Decide how much world
 context and input access the task needs. A modal owns input; visible gameplay
-behind it is not necessarily interactive or paused. Make the app with
-`suspendGameplay = true` and gate game commands with `UI.environment().gameplaySuspended` when the app
-should suspend them. A Studio plugin uses its host's mounting and input model;
+behind it is not necessarily interactive or paused. Give the game's
+InputContexts to `UI.gameplayInput`, and make the app with
+`suspendGameplay = true` when an open page should hold them as a modal does. A Studio plugin uses its host's mounting and input model;
 read `Mounting` and [runtime details](runtime-details.md) for that case.
 
 ## Navigation and lifetime

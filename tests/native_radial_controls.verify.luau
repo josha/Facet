@@ -334,6 +334,85 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end,
 		})
+		it("uses the list form when a named round button cannot fit the room", {
+			id = "native_radial_controls::radial label fit::uses the list form when a named round button cannot fit the room",
+			run = function()
+				local function names(icons: { string }?): RadialProps.RadialMenuSpec<string>
+					local items: { Item } = {}
+					for index, label in { "Pass and play", "Daily puzzle", "Leaderboard", "How to play" } do
+						table.insert(
+							items,
+							action({
+								id = "item" .. index,
+								label = label,
+								icon = if icons then icons[index] else nil,
+								onSelect = function() end,
+							})
+						)
+					end
+					return { appearance = "buttons", items = items }
+				end
+				local world = setup(names())
+				local V2 = world.engine.types.Vector2
+				world.engine.environment.poke(world.find("Modal"), "AbsoluteSize", V2.new(320, 568))
+				expect(world.find("RadialPanel"):GetAttribute("Presentation")):toBe("list")
+				world.engine.environment.poke(world.find("Modal"), "AbsoluteSize", V2.new(1280, 720))
+				expect(world.find("RadialPanel"):GetAttribute("Presentation")):toBe("radial")
+				world.stop()
+				local iconic = setup(names({ "flag", "menu", "settings", "star" }))
+				iconic.engine.environment.poke(iconic.find("Modal"), "AbsoluteSize", V2.new(320, 568))
+				expect(iconic.find("RadialPanel"):GetAttribute("Presentation")):toBe("radial")
+				iconic.stop()
+			end,
+		})
+		it("keeps each caption inside the viewport", {
+			id = "native_radial_controls::radial label fit::keeps each caption inside the viewport",
+			run = function()
+				local items: { Item } = {}
+				for index, icon in { "flag", "menu", "settings", "star", "edit", "increment" } do
+					table.insert(
+						items,
+						action({ id = "item" .. index, label = "Settings menu", icon = icon, onSelect = function() end })
+					)
+				end
+				local WORDS = 230
+				local world = setup({ appearance = "buttons", captions = true, items = items })
+				local V2 = world.engine.types.Vector2
+				local function edges(): (number, number, number)
+					local least: number, most: number, moved: number = math.huge, -math.huge, 0
+					for index = 1, #items do
+						local button = world.find("item" .. index)
+						local caption = button:FindFirstChild("ItemCaption")
+						world.engine.environment.poke(caption:FindFirstChild("Text"), "TextBounds", V2.new(WORDS, 12))
+					end
+					for index = 1, #items do
+						local button = world.find("item" .. index)
+						local caption = button:FindFirstChild("ItemCaption")
+						local width = button.Size.X.Offset
+						local left: number = button.Position.X.Offset
+							+ (caption.Position.X.Scale - 0.5) * width
+							+ caption.Position.X.Offset
+							- caption.AnchorPoint.X * (WORDS + 16)
+						local right: number = left + WORDS + 16
+						local shift: number = math.abs(caption.Position.X.Offset)
+						least = math.min(least, left)
+						most = math.max(most, right)
+						moved = math.max(moved, shift)
+					end
+					return least, most, moved
+				end
+				world.engine.environment.poke(world.find("Modal"), "AbsoluteSize", V2.new(320, 568))
+				expect(world.find("RadialPanel"):GetAttribute("Presentation")):toBe("radial")
+				local least, most, moved = edges()
+				expect(least >= 0):toBeTrueWith(`a caption starts at {least}`)
+				expect(most <= 320):toBeTrueWith(`a caption ends at {most}`)
+				expect(moved > 0):toBeTrueWith("no caption moved at 320 pixels wide")
+				world.engine.environment.poke(world.find("Modal"), "AbsoluteSize", V2.new(1280, 720))
+				local _, _, wide = edges()
+				expect(wide):toBe(0)
+				world.stop()
+			end,
+		})
 		it("keeps short names on one line inside round item targets", {
 			id = "native_radial_controls::radial label fit::keeps short names on one line inside round item targets",
 			run = function()

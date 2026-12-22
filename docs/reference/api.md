@@ -5,9 +5,14 @@ recipe or control node. With a shell, run `lute run tools/facet docs` to read th
 map, or `lute run tools/facet docs --search TEXT` to find a name. This page
 summarizes entry points and types that several nodes share.
 
-In Facet `v0.22.20`, `Facet.VERSION` reports `0.22.20` and
-`Facet.COMPOSE_COMMIT` reports the full commit of the pinned Compose `v0.8.12`
-release.
+In Facet `v0.23.0`, `Facet.VERSION` reports `0.23.0` and
+`Facet.COMPOSE_COMMIT` reports the full commit of the pinned Compose `v0.9.2`
+release and `Facet.COMPOSE_VERSION` reports `0.9.2`. Facet stops at load, and
+`Facet.bind` stops, when the Compose that it runs on is older than Facet needs
+or reports no `Compose.version`. It warns one time for a newer release line.
+The [version check](nodes/Your-own-Compose.version.md) owns the rule. The pinned Compose adds `Compose.version` and
+`Facet.Roblox.reducedMotion(guiService?, engine?)`, which returns a cell of
+`GuiService.ReducedMotionEnabled` for the current owner.
 
 Facet requires Compose from `vendor/compose/src` under its own module. A game
 mounts its Compose's `src` there, so Facet and the game share one Compose and one set of types.
@@ -302,6 +307,12 @@ runs 64 layers and checks teardown. This is a resource and lifecycle scene;
 it does not establish a device frame-time budget. Native BillboardGui and
 SurfaceGui cache unchanged content; frequent text updates invalidate that
 cache. Use bounded distance and update only when the displayed value changes.
+`UI.worldAnchor` projects a target after the camera moves in each frame; see
+[worldAnchor](nodes/worldAnchor.md).
+
+`UI.gameplayInput(target, options?)` turns a gameplay `InputContext` off while
+UI owns input and restores it. `UI.environment().ownsInput` is the readable
+behind it. See [gameplayInput](nodes/gameplayInput.md).
 
 ## Optional consumer lint
 
@@ -313,24 +324,32 @@ Findings carry `facet-bind`, `facet-app`, `facet-controls` or `focus` as their `
 
 Facet requires Compose from `vendor/compose/src` under its own module. The
 package that `lute pkg install --vendor` writes has no `vendor` folder: Lute
-installs Compose beside Facet, for example at `.lpm/compose@v0.8.12`. A headless
+installs Compose beside Facet, for example at `.lpm/compose@v0.9.2`. A headless
 Lute loader must map `<facet>/vendor/compose` to that package. `compose_mount.luau`
 under the installed package root gives this mapping. It requires no other
 module, so plain Lute can require it:
 
-```lua
+```luau
 local fs = require("@std/fs")
 local Lute = require("@verify/src/lute")
 local ComposeMount = require("@facet/compose_mount")
 
-local FACET = ".lpm/facet@<commit>"
-local files = ComposeMount.files(FACET, ".lpm/compose@v0.8.12", {
-	exists = fs.exists,
-	readFile = fs.readFileToString,
+local FACET, COMPOSE = ".lpm/facet@<commit>", ".lpm/compose@v0.9.2"
+local paths = Lute.corpus.discover({
+	listDir = fs.listDirectory,
+	rules = { { root = FACET, pattern = "%.luau$" }, { root = COMPOSE .. "/src", pattern = "%.luau$" } },
 })
-local loader = Lute.loader.new({ files = files })
+local sources = ComposeMount.preload(paths, { exists = fs.exists, readFile = fs.readFileToString })
+local loader = Lute.loader.new({ files = ComposeMount.files(FACET, COMPOSE, sources) })
 local Facet = loader.require(FACET)
 ```
+
+`ComposeMount.preload(paths, files)` reads each path one time and returns
+`exists` and `readFile` functions that answer from memory. Use it for any run
+that builds controls: Facet loads control families and its review module at
+their first use, and a file read at that point yields inside a metamethod,
+which Lute refuses. A path that was not preloaded does not exist for the
+loader, and `readFile` names it in its error.
 
 `ComposeMount.files(facet, compose, files)` wraps the `exists` and `readFile`
 functions of any path-based loader. A module under `<facet>/vendor/compose`
@@ -340,6 +359,26 @@ returns the path function alone, and `ComposeMount.rojoTree(facet, compose)`
 returns the Rojo `default.project.json` subtree that maps `vendor/compose/src`
 under Facet for sibling `lpm` installs. Facet's own tests load Facet through this
 mapping.
+
+`headless.luau` under the same root gives the simulated engine and a smoke
+test, with Verify as the engine. It requires no other module:
+
+- `Headless.world(verify, options?) -> World`. `verify` is
+  `{ lute = require("@verify/src/lute"), roblox = require("@verify/src/roblox") }`.
+  The world has `engine` (for `Facet.Roblox.createRuntime`), `types` (for the
+  `types` option), `environment` (Verify's environment: `poke`, `step`,
+  `childrenOf` and its other members), `new(className)`, `step(seconds, frames?)`,
+  which runs the frame phases and the frame clock, `stepPhase(name, seconds)`
+  for one named phase such as `"RenderStep"`, `census() -> { live, connections }`
+  and `services()`, which returns one `GuiService` and one `UserInputService`
+  for the world.
+- `Headless.mountEach(Facet, world, screens, options?) -> MountReport` mounts
+  each `(UI, presented, app) -> Instance` function, opens and closes it,
+  records each surface that fails to build and checks that teardown leaves no
+  object and no connection.
+
+[Test a screen without Studio](../guide/getting-started.md#test-a-screen-without-studio)
+has a complete script and the report fields.
 
 Lute resolves `@self/` and `../` requires only on disk, so `require("@facet")`
 in a plain `lute run` cannot reach Compose without such a loader. This mapping

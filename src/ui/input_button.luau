@@ -388,19 +388,28 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				end
 				press(input, clicks)
 			end
-			local function hitTarget(margin: ComposeTypes.ReadOnlyValue<Vector2>): GuiObject | ComposeTypes.Directive
-				local function strip(name: string, anchor: Vector2, at: UDim2, band: boolean): TextButton
+			local function hitTarget(
+				plate: ComposeTypes.ReadOnlyValue<Vector2>,
+				margin: ComposeTypes.ReadOnlyValue<Vector2>
+			): GuiObject
+				local function strip(name: string, side: Vector2): TextButton
+					local band = side.X == 0
 					local props: Shared.TextButtonProps = {
 						Text = "",
 						BackgroundTransparency = 1,
 						AutoButtonColor = false,
 						Selectable = false,
 						Interactable = enabledProperty,
-						AnchorPoint = anchor,
-						Position = at,
+						AnchorPoint = V2.new(0.5 - side.X / 2, 0.5 - side.Y / 2),
+						Position = function(use: ComposeTypes.Use): UDim2
+							local size = use(plate)
+							return D2.fromOffset(side.X * size.X / 2, side.Y * size.Y / 2)
+						end,
 						Size = function(use: ComposeTypes.Use): UDim2
-							local gap = use(margin)
-							return if band then D2.new(1, 2 * gap.X, 0, gap.Y) else D2.new(0, gap.X, 1, 0)
+							local size, gap = use(plate), use(margin)
+							return if band
+								then D2.fromOffset(size.X + 2 * gap.X, gap.Y)
+								else D2.fromOffset(gap.X, size.Y)
 						end,
 						Visible = function(use: ComposeTypes.Use): boolean
 							local gap = use(margin)
@@ -416,23 +425,17 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					end
 					return made
 				end
-				local strips = {
-					strip("HitTop", V2.new(0.5, 1), D2.fromScale(0.5, 0), true),
-					strip("HitBottom", V2.new(0.5, 0), D2.fromScale(0.5, 1), true),
-					strip("HitLeading", V2.new(1, 0.5), D2.fromScale(0, 0.5), false),
-					strip("HitTrailing", V2.new(0, 0.5), D2.fromScale(1, 0.5), false),
-				}
-				if not hasBusy then
-					return Compose.fragment(function()
-						return strips
-					end)
-				end
 				local area = Host.Frame "HitTarget" {
-					Size = D2.fromScale(1, 1),
+					Position = D2.fromScale(0.5, 0.5),
+					Size = D2.fromOffset(0, 0),
 					BackgroundTransparency = 1,
-					table.unpack(strips),
+					Host.UISizeConstraint { MaxSize = V2.zero },
+					strip("HitTop", V2.new(0, -1)),
+					strip("HitBottom", V2.new(0, 1)),
+					strip("HitLeading", V2.new(-1, 0)),
+					strip("HitTrailing", V2.new(1, 0)),
 				}
-				return decoration(Compose, runtime, ctx.types, node, area)
+				return if hasBusy then decoration(Compose, runtime, ctx.types, node, area) else area
 			end
 			runtime.mountFragment(function()
 				return {
@@ -477,7 +480,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 							local gap = use(margin)
 							return gap.X > 0 or gap.Y > 0
 						end, function()
-							return hitTarget(margin)
+							return hitTarget(plate, margin)
 						end)
 					end),
 				}

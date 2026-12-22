@@ -132,6 +132,32 @@ return function(harness: Verify.Harness)
 				world.dispose()
 			end,
 		})
+		harness:case("a selection change in a long Picker runs only the effects of the two changed segments", {
+			id = "native_bench_comparison::a selection change in a long Picker runs only the effects of the two changed segments",
+			run = function()
+				for _, count in { 3, 60 } do
+					local world = NativeApp { textService = true }
+					local Compose = world.Compose
+					local selected = Compose.cell("option-1")
+					local options: { Facet.PickerOption<string> } = {}
+					for index = 1, count do
+						table.insert(options, { value = `option-{index}`, label = `Option {index}` })
+					end
+					local stop = world.runtime.mount(function()
+						return world.Host.ScreenGui {
+							world.UI.Picker "Choice" { style = "segmented", selected = selected, options = options },
+						}
+					end, world.target)
+					world.frame()
+					Compose.profile.start(os.clock)
+					selected:set(`option-{count}`)
+					local profile = Compose.profile.stop()
+					Verify.expect(profile.totals.runs):toBe(4)
+					stop()
+					world.dispose()
+				end
+			end,
+		})
 		harness:case("drag actions do not rewrite unchanged enablement", {
 			id = "native_bench_comparison::drag actions do not rewrite unchanged enablement",
 			run = function()

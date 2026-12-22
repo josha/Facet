@@ -8,6 +8,7 @@ return function(verifyHarness: Verify.Harness)
 
 	local Compose = require("../src/vendor/compose/src/core")
 	local Facet = require("../src")
+	local Navigation = require("../src/ui/navigation_props")
 	local overlay = require("./lib/overlay_world")
 	local release = require("../src/ui/sheet_release")
 	local Vector2 = require("./lib/native_engine").types.Vector2
@@ -383,6 +384,160 @@ return function(verifyHarness: Verify.Harness)
 				w.advance(1 / 60, 2)
 				Verify.expect(close.NextSelectionDown):toBe(w.find("Track"))
 				Verify.expect(close.NextSelectionRight):toBe(w.find("Track"))
+				w.stop()
+			end,
+		})
+		verifyHarness:case("routes Close to the selected segment of a picker that leads the body", {
+			id = "native_sheet_parts::close-enters-selected-segment",
+			run = function()
+				local mode = Compose.cell("hard")
+				local w = overlay.new(function(UI, _Host)
+					return UI.Sheet "Sheet" {
+						isPresented = Compose.cell(true),
+						detent = Compose.cell("medium"),
+						title = "Race details",
+						closeButton = true,
+						content = function(): Instance
+							return UI.VStack "Form" {
+								UI.Picker "Mode" {
+									style = "segmented",
+									selected = mode,
+									options = {
+										{ value = "easy", label = "Easy" },
+										{ value = "normal", label = "Normal" },
+										{ value = "hard", label = "Hard" },
+									},
+								},
+								UI.Button "Start" { label = "Start" },
+							}
+						end,
+					}
+				end, {})
+				w.engine.environment.poke(w.find("Modal"), "AbsoluteSize", Vector2.new(800, 600))
+				w.advance(1 / 300, 2)
+				local close = w.find("Close")
+				Verify.expect(close.NextSelectionDown.Name):toBe("hard")
+				Verify.expect(w.find("hard").NextSelectionUp):toBe(close)
+				mode:set("easy")
+				w.advance(1 / 300, 2)
+				Verify.expect(close.NextSelectionDown.Name):toBe("easy")
+				Verify.expect(w.find("hard").NextSelectionUp == close):toBe(false)
+				w.stop()
+			end,
+		})
+		verifyHarness:case("routes Close through each change of a leading picker's selection and options", {
+			id = "native_sheet_parts::close-follows-leading-picker",
+			run = function()
+				local three: { Facet.PickerOption<string> } = {
+					{ value = "easy", label = "Easy" },
+					{ value = "normal", label = "Normal" },
+					{ value = "hard", label = "Hard" },
+				}
+				local styles: { "segmented" | "radioGroup" } = { "segmented", "radioGroup" }
+				local function opened(picker: (Facet.Controls) -> GuiObject)
+					local w = mount({
+						closeButton = true,
+						content = built(function(UI: Facet.Controls)
+							return UI.VStack "Form" { picker(UI), UI.Button "Start" { label = "Start" } }
+						end),
+					}, { motionLevel = "none" })
+					return w.stop,
+						function(expected: string)
+							w.advance(1 / 60, 2)
+							Verify.expect(w.find("Close").NextSelectionDown.Name):toBe(expected)
+						end
+				end
+				for _, style in styles do
+					local mode = Compose.cell("normal")
+					local stop, enters = opened(function(UI: Facet.Controls)
+						return UI.Picker "Mode" { style = style, selected = mode, options = three }
+					end)
+					enters("normal")
+					for _, key in { "hard", "easy", "hard", "absent", "normal" } do
+						mode:set(key)
+						enters(if key == "absent" then "easy" else key)
+					end
+					stop()
+
+					local offered = Compose.cell(three)
+					local stopOffered, entersOffered = opened(function(UI: Facet.Controls)
+						return UI.Picker "Mode" { style = style, selected = mode, options = offered }
+					end)
+					entersOffered("normal")
+					offered:set({ three[1], three[3] })
+					entersOffered("easy")
+					offered:set({ three[1], three[3], three[2] })
+					entersOffered("normal")
+					mode:set("hard")
+					entersOffered("hard")
+					stopOffered()
+
+					local several: { [string]: boolean } = { normal = true, hard = true }
+					local chosen = Compose.cell(several)
+					local stopSeveral, entersSeveral = opened(function(UI: Facet.Controls)
+						local picker = UI.Picker "Mode"
+						local spec: Navigation.MultiplePickerSpecInput<string> = {
+							style = style,
+							multiple = true,
+							selected = chosen,
+							options = three,
+						}
+						return picker<<string>>(spec)
+					end)
+					entersSeveral("normal")
+					chosen:set({ hard = true })
+					entersSeveral("hard")
+					chosen:set({ normal = true, hard = true })
+					entersSeveral("normal")
+					chosen:set({})
+					entersSeveral("easy")
+					stopSeveral()
+				end
+			end,
+		})
+		verifyHarness:case("follows a picker that mounts after the sheet opens and one that replaces it", {
+			id = "native_sheet_parts::close-follows-late-picker",
+			run = function()
+				local offered = Compose.cell(false)
+				local mode = Compose.cell("hard")
+				local w = mount({
+					closeButton = true,
+					content = built(function(UI: Facet.Controls, Host: Facet.Host)
+						return Host.Frame {
+							Host.Frame "Slot" {
+								Compose.show(offered, function()
+									return UI.Picker "Mode" {
+										style = "segmented",
+										selected = mode,
+										options = {
+											{ value = "easy", label = "Easy" },
+											{ value = "normal", label = "Normal" },
+											{ value = "hard", label = "Hard" },
+										},
+									}
+								end),
+							},
+							UI.Button "Start" { label = "Start" },
+						}
+					end),
+				}, { motionLevel = "none" })
+				local function enters(expected: string)
+					w.advance(1 / 60, 2)
+					local close = w.find("Close")
+					Verify.expect(close.NextSelectionDown):toBe(w.find(expected))
+					Verify.expect(w.find(expected).NextSelectionUp):toBe(close)
+				end
+				enters("Start")
+				offered:set(true)
+				enters("hard")
+				mode:set("easy")
+				enters("easy")
+				offered:set(false)
+				enters("Start")
+				offered:set(true)
+				enters("easy")
+				mode:set("normal")
+				enters("normal")
 				w.stop()
 			end,
 		})
@@ -1003,12 +1158,14 @@ return function(verifyHarness: Verify.Harness)
 				local close = w.find("Close")
 				w.at(close, 450, 210)
 				w.size(close, 44, 44)
+				local scrolling = w.scrolls(room, { one, overlay.find(w.find("Actions"), "Two"), three })
 				w.gui.SelectedObject = close
 				w.advance(1 / 60)
 				w.input.InputBegan:Fire({ KeyCode = w.Enum.KeyCode.DPadDown })
 				w.advance(1 / 10, 6)
 				Verify.expect(w.gui.SelectedObject):toBe(one)
 				Verify.expect(room.CanvasPosition.Y):toBe(1100 + 44 - 350)
+				scrolling:Disconnect()
 				w.detent:set("large")
 				w.advance(0.5, 5)
 				w.engine.environment.poke(w.find("Modal"), "AbsoluteSize", Vector2.new(800, 900))

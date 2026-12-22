@@ -4885,7 +4885,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		host = "RadialMenu",
 		family = "facet",
 		alias = "World anchor (RadialMenu / markers)",
-		purpose = "Projects a world object to a screen anchor each Heartbeat, for a RadialMenu anchor or a marker.",
+		purpose = "Projects a world object to a screen anchor each frame after the camera moves, for a RadialMenu anchor or a marker.",
 		alternatives = "A GuiObject anchor for on-screen UI.",
 		scenarios = { "world_markers", "radial_menu" },
 		snippet = "local binding = UI.worldAnchor({ target = crate }); binding.anchor",
@@ -4926,6 +4926,49 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		end,
 		demonstrates = { "target", "offscreen", "occlusion", "padding", "camera" },
 		surface = "UI.worldAnchor",
+	},
+	gameplayInput = {
+		host = "VStack",
+		family = "navigation",
+		alias = "Gameplay input gate",
+		purpose = "Turns gameplay input off while a modal surface or a focused text field owns input, and restores it afterwards.",
+		alternatives = "environment.gameplaySuspended to pause the game itself.",
+		snippet = "UI.gameplayInput(driving, { enabled = inVehicle })",
+		demonstrates = { "enabled" },
+		base = function()
+			return {}
+		end,
+		make = function(UI: FacetControls, _: Properties, c: Context): Instance
+			local wanted = c.Compose.cell(true)
+			local live = c.Compose.cell(true)
+			local open = c.Compose.cell(false)
+			UI.gameplayInput(function(enabled: boolean)
+				live:set(enabled)
+			end, { enabled = wanted })
+			return UI.VStack(stacked({
+				gap = "xs",
+				UI.Text {
+					text = function(use: Use)
+						return `Gameplay input is {if use(live) then "on" else "off"}`
+					end,
+				},
+				UI.Toggle { label = "The game wants input", value = wanted },
+				UI.TextInput { value = c.Compose.cell(""), placeholder = "Focus here to own input" },
+				UI.Button {
+					label = "Open a dialog",
+					onActivate = function()
+						open:set(true)
+					end,
+				},
+				UI.Dialog {
+					isPresented = open,
+					title = "UI owns input",
+					content = function(): Instance
+						return UI.Text { text = "Close this with Back or Escape." }
+					end,
+				},
+			}))
+		end,
 	},
 	Compose = {
 		facet = true,

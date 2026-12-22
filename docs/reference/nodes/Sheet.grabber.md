@@ -2,7 +2,9 @@
 
 Docked sheets show a grabber unless `dragIndicator = "hidden"` or an explicit
 `closeButton` replaces it. Centered sheets never show one. Hidden grabbers do
-not reserve space or participate in selection.
+not reserve space or participate in selection. Down from the grabber or from
+Close goes to the first control of the body. When that control is a Picker or
+a tab bar, it goes to the selected option or tab.
 
 The grabber is also a selectable button. A tap or click closes the sheet
 (with `interactiveDismissDisabled` it grows the sheet instead). The engine

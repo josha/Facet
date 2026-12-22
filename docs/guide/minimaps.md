@@ -94,8 +94,9 @@ container, as it does in the Lab preview. A small temporary inspection can
 instead use a Sheet or Popover.
 
 Use `suspendGameplay = true` when opening the map should suspend gameplay
-input. Game commands must read `UI.environment().gameplaySuspended`. This does
-not pause the simulation or server. Do not bind Escape or gamepad Start to
+input. Give the game's InputContexts to
+[`UI.gameplayInput`](input.md#ui-versus-gameplay-input); they are then off
+while the map is open. This does not pause the simulation or server. Do not bind Escape or gamepad Start to
 your own map command.
 
 `ZoomView` owns pan and zoom for one stable native content tree. Supply

@@ -257,6 +257,21 @@ return function(verifyHarness: Verify.Harness)
 			}
 		)
 
+		verifyHarness:case("says what glyph takes when it gets an Instance", {
+			id = "native_restored_controls::native restored controls: Label::says what glyph takes when it gets an Instance",
+			run = function()
+				local art, _, stop = build(nil, function(_, Host)
+					return Host.Frame {}
+				end)
+				local failure = refusal(function(UI)
+					return UI.Button { label = "Shop", glyph = art }
+				end)
+				Verify.expect((mentions(failure, "glyph must be a function that returns a GuiObject, got Instance")))
+					:toBe(true)
+				stop()
+			end,
+		})
+
 		verifyHarness:case("refuses an unknown semantic icon and plain-text options", {
 			id = "native_restored_controls::native restored controls: Label::refuses an unknown semantic icon and plain-text options",
 			run = function()
@@ -838,8 +853,6 @@ return function(verifyHarness: Verify.Harness)
 					world.stop()
 				end,
 			})
-			for _, style in { "radioGroup", "inline" } :: { "inline" | "radioGroup" } do
-			end
 		end)
 	end)(verifyHarness)
 end

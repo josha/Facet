@@ -42,6 +42,8 @@ the dots, for a full-bleed picture. Then keep text out of the page bottom.
 A page taller than its room is cut off, and PageView prints one warning for
 that page. Give the PageView more height, use `AutomaticSize = Y`, or shorten
 the page. The audit reports text under a dot as `page-indicator-overlap`.
+A `UI.ScrollView` page whose `height` is larger takes the height of its room
+and scrolls.
 
 While the selection is on a control in a page, Left and Right (and the D-pad
 Left and Right) page back and forward. The selection then moves into the new

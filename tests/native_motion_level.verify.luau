@@ -205,6 +205,56 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				})
 
+				verifyHarness:case("a popping button lets the selection enter the step that its press opens", {
+					id = "native_motion_level::controls::a popping button lets the selection enter the step that its press opens",
+					run = function()
+						for _, arrival in { "while the pop plays", "after the pop ends" } do
+							local step, ready = Compose.cell(1), Compose.cell(false)
+							local w = session(function(UI: FacetControls, Host: RobloxHost)
+								return Host.Frame {
+									UI.Button "Next" {
+										label = "Next",
+										pop = true,
+										onActivate = function()
+											step:set(2)
+										end,
+									},
+									Compose.show(function(use: Facet.Use): boolean
+										return use(step) == 2
+									end, function()
+										local group = Host.Frame "Step" {
+											Interactable = ready,
+											UI.Button "First" { label = "First" },
+										}
+										UI.focusSection(group, { focusOnAppear = true })
+										return group
+									end),
+								}
+							end)
+							local button = w.find("Next")
+							w.engine.environment.poke(button, "AbsoluteSize", w.engine.types.Vector2.new(120, 44))
+							w.gui.SelectedObject = button
+							button.Activated:Fire()
+							for _ = 1, 3 do
+								w.engine.heartbeat:Fire(1 / 60)
+							end
+							Verify.expect(button:FindFirstChild("FeedbackMask") ~= nil):toBe(true)
+							Verify.expect(w.gui.SelectedObject == button):toBe(true)
+							for _ = 1, if arrival == "after the pop ends" then 60 else 0 do
+								w.engine.heartbeat:Fire(1 / 60)
+							end
+							Verify.expect(button:FindFirstChild("FeedbackMask") == nil)
+								:toBe(arrival == "after the pop ends")
+							ready:set(true)
+							for _ = 1, 3 do
+								w.engine.heartbeat:Fire(1 / 60)
+							end
+							Verify.expect(w.gui.SelectedObject.Name):toBe("First")
+							w.stop()
+						end
+					end,
+				})
+
 				verifyHarness:case("follows GuiService reduced motion for button pop, validation pulse and busy dots", {
 					id = "native_motion_level::controls::follows GuiService reduced motion for button pop, validation pulse and busy dots",
 					run = function()

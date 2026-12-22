@@ -49,6 +49,10 @@ return function<V>(
 		topLeading = { anchor = V2.new(1, 1), at = V2.new(0, 0), gap = V2.new(1, 1) },
 		topTrailing = { anchor = V2.new(0, 1), at = V2.new(1, 0), gap = V2.new(-1, 1) },
 	}
+	local function inside(start: number, length: number, room: number, margin: number): number
+		local last = room - margin - length
+		return if last < margin then margin - start else math.clamp(start, margin, last) - start
+	end
 	local chosen: Radial.CaptionPlacement = spec.captionPlacement or "below"
 	local placement = placements[chosen]
 	assert(
@@ -467,13 +471,45 @@ return function<V>(
 								ZIndex = 107,
 							})
 							ctx.textRole(words, "caption")
+							local wordBounds = ctx.layoutBounds(words, layoutUnit)
 							local plate = ctx.styled(
 								Host.Frame {
 									Name = "ItemCaption",
 									AnchorPoint = captionAnchor,
 									Position = function(use: ComposeTypes.Use): UDim2
 										local gap = ctx.metric("space.xs", use)
-										return D2.new(captionAt.X, captionGap.X * gap, captionAt.Y, captionGap.Y * gap)
+										local x, y = captionGap.X * gap, captionGap.Y * gap
+										local live, bounds, room =
+											currentSector(use), use(wordBounds), use(arrangement.viewport)
+										if not live.list and bounds.X > 0 and room.X > 0 and room.Y > 0 then
+											local at, scale = use(center), spread(use)
+											local dx, dy = travel(use, live)
+											local width, height = box(use, live)
+											local plateWidth, plateHeight = bounds.X + 16, bounds.Y + 8
+											x += inside(
+												at.X
+													+ live.x * scale
+													+ dx
+													+ (captionAt.X - 0.5) * width
+													+ x
+													- captionAnchor.X * plateWidth,
+												plateWidth,
+												room.X,
+												gap
+											)
+											y += inside(
+												at.Y
+													+ live.y * scale
+													+ dy
+													+ (captionAt.Y - 0.5) * height
+													+ y
+													- captionAnchor.Y * plateHeight,
+												plateHeight,
+												room.Y,
+												gap
+											)
+										end
+										return D2.new(captionAt.X, x, captionAt.Y, y)
 									end,
 									Size = D2.fromOffset(0, 0),
 									AutomaticSize = E.AutomaticSize.XY,

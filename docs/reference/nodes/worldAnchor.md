@@ -3,8 +3,8 @@
 <!-- aliases: worldAnchor | worldanchor -->
 
 `UI.worldAnchor(options) -> { anchor, dispose }` projects a world object to a
-screen anchor for a `RadialMenu` `anchor` or a `WorldMarker`. It reads the camera on
-each `RunService.Heartbeat`. It creates no Instances.
+screen anchor for a `RadialMenu` `anchor` or a `WorldMarker`. It creates no
+Instances. [Update timing](#update-timing) says when it reads the camera.
 
 | Option | Meaning and default |
 |---|---|
@@ -44,3 +44,25 @@ local function CrateActions(crate, prompt, actions)
 	}
 end
 ```
+
+#### Update timing
+
+The anchor takes one sample when you create it. After that it samples the
+target and the camera in each render step, at `Enum.RenderPriority.Last`.
+Roblox moves the camera at `Enum.RenderPriority.Camera`, so the sample reads
+the camera of the frame that is about to be drawn, and the anchor does not
+trail a moving camera or target. A camera effect that binds between `Camera`
+and `Last` has also run.
+
+- All bindings of one controls table share one frame binding,
+  `runtime.onFrame` with the `RenderStep` phase. There is no frame work while
+  no binding exists.
+- An unchanged sample writes nothing. The changed samples of one frame are
+  written in one Compose batch.
+- A game script that moves the camera later than `Enum.RenderPriority.Last`
+  moves it after the sample. Bind camera work at or before `Last`.
+- On a host without frame phases, such as a headless engine that names
+  none, the anchor samples on the shared frame clock of the runtime.
+
+A nameplate that must hold its place in the world at any distance is still a
+native `BillboardGui` with `UI.worldSurface`.

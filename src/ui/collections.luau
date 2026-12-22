@@ -340,8 +340,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): BuildList
 			if scale > 0 then
 				dimensions /= scale
 			end
-			local offset = math.max(0, (if horizontal then at.X else at.Y) - mainEdge(use))
-			local extent = math.max(0, (if horizontal then dimensions.X else dimensions.Y) - 2 * mainEdge(use))
+			local length = if horizontal then dimensions.X else dimensions.Y
+			if length > 0 then
+				view.window:set(length)
+			end
+			local edge = mainEdge(use, if length > 0 then length else nil)
+			local offset = math.max(0, (if horizontal then at.X else at.Y) - edge)
+			local extent = math.max(0, length - 2 * edge)
 			local whole = use(outer)
 			if whole ~= measuredOuter then
 				measuredOuter, reservingBar = whole, false

@@ -36,7 +36,8 @@ Button.underline option values and behavior.
   gamepad selection rests on the button for 0.45 seconds, or at once when a
   touch player long-presses the button. The release of that long-press does
   not activate the button, and the next touch anywhere closes the panel. So
-  every input can open every help. `help` can also be a table
+  every input can open every help. The panel does not show while a Dialog, a
+  Sheet or another modal surface covers the button. `help` can also be a table
   `{ title?, body, shortcut?, edge?, align? }`. `title` shows above the body.
   `body` can be empty only when `title` has the words. `shortcut` is a list of
   key chords such as `{ { "Ctrl", "K" }, { "F1" } }`. It is display text only

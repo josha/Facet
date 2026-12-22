@@ -1,5 +1,6 @@
-VERSION 0.22.23
+VERSION 0.23.0
 COMPOSE_COMMIT : string
+COMPOSE_VERSION : string
 Compose : table
   Compose.LayerStack : function
   Compose.MountBudget : function
@@ -62,6 +63,7 @@ Compose : table
   Compose.static : function
   Compose.stepSpring : function
   Compose.switch : function
+  Compose.version : string
   Compose.watch : function
   Compose.withOwner : function
   Compose.withRootOwner : function
@@ -77,6 +79,7 @@ Roblox : table
   Roblox.designEnvironment : function
   Roblox.preferredInput : function
   Roblox.preferredInputSpec : function
+  Roblox.reducedMotion : function
   Roblox.usableViewportSize : function
 VERSION : string
 adaptive : table(frozen)
@@ -261,6 +264,7 @@ controls(runtime).fill : function
 controls(runtime).focusRing : function
 controls(runtime).focusSection : function
 controls(runtime).follow : function
+controls(runtime).gameplayInput : function
 controls(runtime).gestureArbiter : function
 controls(runtime).provide : function
 controls(runtime).responder : function
@@ -422,6 +426,9 @@ type Extent
 type Facet
 type FlashProps
 type FocusControls
+type GameplayInput
+type GameplayInputOptions
+type GameplayInputTarget
 type GestureBinding
 type GestureDecision
 type GestureKind

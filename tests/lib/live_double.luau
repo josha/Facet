@@ -15,7 +15,7 @@ export type Catalog = {
 
 local PROJECT = "examples/.live-double.project.json"
 local CACHE = Roblox.createPlaceCache(Lute.fixture.host)
-local LAB_CLIENT = "DataModel.ReplicatedStorage.Lab.client"
+local LAB_CLIENT = "ReplicatedStorage.Lab.client"
 
 type Diagnostic = { kind: string, text: string, source: string }
 

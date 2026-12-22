@@ -391,6 +391,12 @@ return function(Compose: Types.ComposeModule, runtime: Types.Runtime, options: T
 			end,
 		},
 		{
+			names = { "gameplayInput" },
+			install = function()
+				require("@self/gameplay_input")(ctx, UI)
+			end,
+		},
+		{
 			names = { "gestureArbiter", "draggable", "dropTarget" },
 			install = function()
 				require("@self/drag")(ctx, UI)

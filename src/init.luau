@@ -317,6 +317,9 @@ export type SafeInsets = EnvironmentTypes.SafeInsets
 export type WorldAnchorOptions = EnvironmentTypes.WorldAnchorOptions
 export type WorldAnchor = EnvironmentTypes.WorldAnchor
 export type WorldAnchorPoint = EnvironmentTypes.WorldAnchorPoint
+export type GameplayInputTarget = EnvironmentTypes.GameplayInputTarget
+export type GameplayInputOptions = EnvironmentTypes.GameplayInputOptions
+export type GameplayInput = EnvironmentTypes.GameplayInput
 export type ScrollOptions = EnvironmentTypes.ScrollOptions
 export type GestureKind = GestureTypes.Kind
 export type GestureOptions = GestureTypes.Options
@@ -416,6 +419,7 @@ export type StyleTags = SharedTypes.Input<string | { string }>
 export type Facet = {
 	VERSION: string,
 	COMPOSE_COMMIT: string,
+	COMPOSE_VERSION: string,
 	Compose: ComposeModule,
 	Roblox: ComposeRobloxModule,
 	design: () -> DesignKit,
@@ -439,9 +443,11 @@ export type Facet = {
 	bind: (ComposeModule, ComposeRobloxModule, DesignModules?) -> Facet,
 }
 
-local VERSION = "0.22.23"
+local VERSION = "0.23.0"
 local INPUT_PRIORITY = table.freeze({ belowControls = 25, aboveFacet = 12000 })
-local COMPOSE_COMMIT = "1621d12813d6f78ab6d1e483099d14a3523e513d"
+local COMPOSE_COMMIT = "1c81978d288ffecbb4ca1bbfaef31abffc3c0067"
+local COMPOSE_VERSION = "0.9.2"
+local COMPOSE_MINIMUM = "0.9.0"
 local USED = {
 	"boundary",
 	"cell",
@@ -500,8 +506,16 @@ local function wrapHost(raw: { [string]: (unknown) -> unknown }): Host
 	return cached :: Host
 end
 
+local checkedCores: { [unknown]: true } = setmetatable({}, { __mode = "k" })
+
 local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModules: DesignModules?): Facet
 	local fields = (core :: unknown) :: { [string]: unknown }
+	if not checkedCores[core] then
+		if fields.version ~= COMPOSE_VERSION then
+			require("@self/ui/compose_version")(fields.version, COMPOSE_MINIMUM, COMPOSE_VERSION, VERSION, false, 3)
+		end
+		checkedCores[core] = true
+	end
 	for _, name in USED do
 		if type(fields[name]) ~= "function" then
 			error(
@@ -725,6 +739,7 @@ local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModu
 	surface = freeze({
 		VERSION = VERSION,
 		COMPOSE_COMMIT = COMPOSE_COMMIT,
+		COMPOSE_VERSION = COMPOSE_VERSION,
 		Compose = core,
 		Roblox = roblox,
 		design = design,
@@ -783,8 +798,18 @@ end
 
 local defaultSurface: Facet? = nil
 local function defaultFields(): { [unknown]: unknown }
-	local made = defaultSurface or bind(Compose, Roblox)
-	defaultSurface = made
+	local made = defaultSurface
+	if made == nil then
+		if not checkedCores[Compose] then
+			if Compose.version ~= COMPOSE_VERSION then
+				require("@self/ui/compose_version")(Compose.version, COMPOSE_MINIMUM, COMPOSE_VERSION, VERSION, true, 4)
+			end
+			checkedCores[Compose] = true
+		end
+		local built = bind(Compose, Roblox)
+		defaultSurface = built
+		made = built
+	end
 	return (made :: unknown) :: { [unknown]: unknown }
 end
 
@@ -796,6 +821,8 @@ lazy.__index = function(_: unknown, key: unknown): unknown
 		return VERSION
 	elseif key == "COMPOSE_COMMIT" then
 		return COMPOSE_COMMIT
+	elseif key == "COMPOSE_VERSION" then
+		return COMPOSE_VERSION
 	end
 	local fields = defaultFields()
 	lazy.__index = fields

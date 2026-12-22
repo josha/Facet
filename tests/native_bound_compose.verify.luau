@@ -16,6 +16,8 @@ type Copy = {
 
 type Watched = {
 	Facet: FacetModule,
+	check: typeof(require("../src/ui/compose_version")),
+	environmentOf: typeof(require("./lib/fenv")),
 	bundled: CoreModule,
 	adopter: Copy,
 	design: DesignModule,
@@ -70,6 +72,8 @@ return function(verifyHarness: Verify.Harness)
 		local editorLoads: { number } = {}
 		return {
 			Facet = Facet,
+			check = facetLoader.require("src/ui/compose_version") :: typeof(require("../src/ui/compose_version")),
+			environmentOf = facetLoader.require("tests/lib/fenv") :: typeof(require("./lib/fenv")),
 			bundled = bundled,
 			adopter = {
 				reads = gameReads,
@@ -221,6 +225,212 @@ return function(verifyHarness: Verify.Harness)
 			)
 			Verify.expect(bound.composeDesign().name):toBe("Facet")
 			Verify.expect(#world.editorLoads):toBe(3)
+		end)
+
+		verifyHarness:case("refuses an older Compose and one with no version, and names bind in the message", function()
+			local world = watched()
+			local built = world.Facet.COMPOSE_VERSION
+			Verify.expect(built):toBe(world.adopter.core.version)
+			local major, minor, patch = string.match(built, "^(%d+)%.(%d+)%.(%d+)$")
+			local function attempt(version: string?): (boolean, string)
+				local copy = (table.clone(world.adopter.core) :: unknown) :: { [string]: unknown }
+				copy.version = version
+				local ok, failure = pcall(function(): FacetModule
+					return world.Facet.bind(copy :: never, world.adopter.roblox)
+				end)
+				return ok, if ok then "" else tostring(failure)
+			end
+			Verify.expect((attempt(built))):toBe(true)
+			Verify.expect((attempt(`{major}.{minor}.{assert(tonumber(patch)) + 1}`))):toBe(true)
+			local oldest, older = "0.9.0", "0.8.99"
+			Verify.expect((attempt(oldest))):toBe(true)
+			local okOlder, olderFailure = attempt(older)
+			Verify.expect(okOlder):toBe(false)
+			for _, part in
+				{
+					`Facet.bind: the Compose given to bind is version {older}, older than Compose {oldest}`,
+					`the oldest that Facet {world.Facet.VERSION} runs on`,
+					`Give bind Compose {oldest} or newer`,
+					`pin compose rev "v{built}" in pkg.luau`,
+				}
+			do
+				Verify.expect(string.find(olderFailure, part, 1, true) ~= nil):toBeTrueWith(olderFailure)
+			end
+			Verify.expect(string.find(olderFailure, "native_bound_compose", 1, true) ~= nil):toBeTrueWith(olderFailure)
+			local okMissing, missingFailure = attempt(nil)
+			Verify.expect(okMissing):toBe(false)
+			Verify.expect(
+				string.find(
+					missingFailure,
+					"the Compose given to bind reports no version, so it is older than",
+					1,
+					true
+				) ~= nil
+			):toBeTrueWith(missingFailure)
+			expectUntouched(world)
+		end)
+
+		verifyHarness:case("warns once for a newer Compose release line and goes on", function()
+			local world = watched()
+			local built = world.Facet.COMPOSE_VERSION
+			local major, minor = string.match(built, "^(%d+)%.(%d+)%.")
+			local env = world.environmentOf(world.check)
+			local warnings: { string } = {}
+			env.warn = function(message: string)
+				table.insert(warnings, message)
+			end
+			local function bound(version: string): FacetModule
+				local copy = (table.clone(world.adopter.core) :: unknown) :: { [string]: unknown }
+				copy.version = version
+				return world.Facet.bind(copy :: never, world.adopter.roblox)
+			end
+			local newerMinor = `{major}.{assert(tonumber(minor)) + 1}.0`
+			local newerMajor = `{assert(tonumber(major)) + 1}.0.0`
+			Verify.expect(bound(newerMinor).VERSION):toBe(world.Facet.VERSION)
+			Verify.expect(#warnings):toBe(1)
+			for _, part in
+				{
+					`the Compose given to bind is version {newerMinor}`,
+					`the Compose {built} that Facet {world.Facet.VERSION} is tested with`,
+					"Facet continues",
+				}
+			do
+				Verify.expect(string.find(warnings[1], part, 1, true) ~= nil):toBeTrueWith(warnings[1])
+			end
+			bound(newerMinor)
+			Verify.expect(#warnings):toBe(1)
+			Verify.expect(bound(newerMajor).VERSION):toBe(world.Facet.VERSION)
+			Verify.expect(#warnings):toBe(2)
+			Verify.expect(string.find(warnings[2], newerMajor, 1, true) ~= nil):toBeTrueWith(warnings[2])
+			bound(built)
+			Verify.expect(#warnings):toBe(2)
+			expectUntouched(world)
+		end)
+
+		verifyHarness:case("names the mounted Compose, not bind, when the default table meets an older one", function()
+			local world = watched()
+			local mounted = (world.bundled :: unknown) :: { [string]: unknown }
+			local real = mounted.version
+			Verify.expect(world.Facet.COMPOSE_VERSION):toBe(real)
+			mounted.version = "0.8.12"
+			local function read(): unknown
+				return world.Facet.themes
+			end
+			local ok, failure = pcall(read)
+			Verify.expect(ok):toBe(false)
+			local text = tostring(failure)
+			Verify.expect(
+				string.find(
+					text,
+					"Facet: the Compose mounted at vendor/compose/src is version 0.8.12, older than",
+					1,
+					true
+				) ~= nil
+			):toBeTrueWith(text)
+			Verify.expect(string.find(text, "Mount Compose", 1, true) ~= nil):toBeTrueWith(text)
+			Verify.expect(string.find(text, "Facet.bind", 1, true)):toBe(nil)
+			Verify.expect(string.find(text, "native_bound_compose", 1, true) ~= nil):toBeTrueWith(text)
+			Verify.expect(string.find(text, "src/init", 1, true)):toBe(nil)
+			mounted.version = nil
+			local missing, missingFailure = pcall(read)
+			Verify.expect(missing):toBe(false)
+			Verify.expect(
+				string.find(tostring(missingFailure), "mounted at vendor/compose/src reports no version", 1, true)
+					~= nil
+			)
+				:toBeTrueWith(tostring(missingFailure))
+			mounted.version = real
+			Verify.expect(world.Facet.Compose):toBe(world.bundled)
+		end)
+
+		verifyHarness:case("compares the major, minor and patch numbers as numbers", function()
+			local world = watched()
+			world.environmentOf(world.check).warn = function() end
+			local function verdict(found: unknown, minimum: string, tested: string): string
+				local ok, result = pcall(world.check, found, minimum, tested, "9.9.9", true, 2)
+				if ok then
+					return tostring(result)
+				end
+				local text = tostring(result)
+				return if string.find(text, "reports no version", 1, true)
+					then "missing"
+					elseif
+						string.find(text, `is version {tostring(found)}, older than Compose {minimum}`, 1, true)
+					then "older"
+					else text
+			end
+			for _, row in
+				{
+					{ "1.2.3", "1.2.3", "1.2.3", "ok" },
+					{ "1.2.4", "1.2.3", "1.2.3", "ok" },
+					{ "1.2.2", "1.2.3", "1.2.3", "older" },
+					{ "1.1.9", "1.2.3", "1.2.3", "older" },
+					{ "0.9.9", "1.2.3", "1.2.3", "older" },
+					{ "1.10.0", "1.9.5", "1.9.5", "newer" },
+					{ "1.3.0", "1.2.3", "1.2.3", "newer" },
+					{ "2.0.0", "1.2.3", "1.2.3", "newer" },
+					{ "2.0.0", "1.9.9", "2.1.0", "ok" },
+					{ "1.2.10", "1.2.9", "1.2.9", "ok" },
+					{ "1.2.3", "1.2.0", "1.4.0", "ok" },
+					{ "1.2.3-rc.1", "1.2.3", "1.2.3", "ok" },
+					{ "1.2", "1.2.3", "1.2.3", "missing" },
+					{ "v1.2.3", "1.2.3", "1.2.3", "missing" },
+					{ "", "1.2.3", "1.2.3", "missing" },
+				}
+			do
+				Verify.expect(`{row[1]} against {row[2]}/{row[3]}: {verdict(row[1], row[2], row[3])}`)
+					:toBe(`{row[1]} against {row[2]}/{row[3]}: {row[4]}`)
+			end
+			Verify.expect(verdict(nil, "1.2.3", "1.2.3")):toBe("missing")
+			Verify.expect(verdict(9, "1.2.3", "1.2.3")):toBe("missing")
+		end)
+
+		verifyHarness:case("loads the optional modules only for a screen that uses them", function()
+			local reads: { string } = {}
+			local F = Loader.new(nil, function(path: string)
+				table.insert(reads, path)
+			end).require("src") :: FacetModule
+			local engine = engines.new()
+			local runtime = F.Roblox.createRuntime(engine)
+			local app = F.app({
+				runtime = runtime,
+				types = engine.types,
+				parent = engine.new("Folder"),
+				guiService = engine.new("GuiService"),
+			})
+			local function loaded(part: string): boolean
+				for _, path in reads do
+					if string.find(path, part, 1, true) ~= nil then
+						return true
+					end
+				end
+				return false
+			end
+			local OPTIONAL = { "ui/compose_version", "ui/gameplay_input", "src/headless" }
+			app.mount(function(): Instance
+				local UI = app.UI
+				local env = UI.environment()
+				Verify.expect(env.ownsInput:peek()):toBe(false)
+				return UI.VStack {
+					UI.Text { text = "Plain" },
+					UI.Button { label = "Go" },
+					UI.TextInput { value = F.Compose.cell("") },
+				}
+			end)
+			Verify.expect(loaded("ui/environment")):toBe(true)
+			for _, part in OPTIONAL do
+				Verify.expect(not loaded(part)):toBeTrueWith(part .. " loaded for a screen that does not use it")
+			end
+			app.mount(function(): Instance
+				local UI = app.UI
+				UI.gameplayInput(function() end)
+				return UI.VStack {}
+			end, { name = "Uses" })
+			Verify.expect(loaded("ui/gameplay_input")):toBe(true)
+			Verify.expect(loaded("ui/compose_version")):toBe(false)
+			Verify.expect(loaded("src/headless")):toBe(false)
+			app.dispose()
+			runtime:dispose()
 		end)
 
 		verifyHarness:case("builds the default instance on first use from the bundled Compose", function()

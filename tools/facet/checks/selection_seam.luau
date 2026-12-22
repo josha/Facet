@@ -9,6 +9,7 @@ local OWNERS: { [string]: string } = {
 	[SEAM] = "the host seam reads and writes the native selection",
 	["src/ui/context_observe.luau"] = "the shared selection observation installs the seam",
 	["src/ui/engine_types.luau"] = "the generated engine types declare the observation",
+	["src/headless.luau"] = "the headless engine declares the selection property of its GuiService double",
 }
 local NAMES = { "SelectedObject", "SelectedCoreObject" }
 

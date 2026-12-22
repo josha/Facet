@@ -23,12 +23,16 @@ local EXCLUSIONS: { [string]: { string } } = {
 		"in47/input-fact-follows-device",
 		"in47/radial-hot-switch-keeps-open",
 		"in47/text-edit-carries-gamepad-connect",
+		"in47/touch-icon-button-shows-press",
 		"needs_live_input/mail-swipe-and-tap",
 		"needs_live_input/power-off-traversal",
 		"needs_live_input/touch-drag-scrolls-reorderable-list",
 		"needs_live_input/tray-grows-with-text-size",
 		"scroll_live/files-nested-touch-handoff",
 		"scroll_live/play-probe-swipes-inactive-scroller-above-backdrop",
+	},
+	["render-step priority order requires Studio; the double runs every render step after Heartbeat, in table order"] = {
+		"world_anchor/anchor-follows-the-camera-in-the-same-frame",
 	},
 	["CI source budget exceeded"] = {
 		"gamepad_walk/reach-all-controls",

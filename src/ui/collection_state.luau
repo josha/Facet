@@ -27,6 +27,7 @@ export type View<V, K> = {
 	source: (ComposeTypes.Use) -> { V },
 	viewport: ComposeTypes.Value<ComposeTypes.OrderedCollectionViewport>,
 	cross: ComposeTypes.Value<number>,
+	window: ComposeTypes.Value<number>,
 	mountedVersion: ComposeTypes.Value<number>,
 	status: ComposeTypes.Value<ComposeTypes.OrderedCollectionStatus>,
 	controls: ComposeTypes.OrderedCollectionControls<K>,
@@ -63,7 +64,7 @@ export type View<V, K> = {
 	retiring: { [Frame]: () -> () },
 	waiting: ComposeTypes.Value<number>,
 	pool: ComposeTypes.Pool<PooledRow>,
-	mainEdge: (ComposeTypes.Use?) -> number,
+	mainEdge: (ComposeTypes.Use?, number?) -> number,
 	crossEdge: (ComposeTypes.Use?) -> number,
 	gridColumns: (ComposeTypes.Use?, number) -> number,
 	cardLayout: (ComposeTypes.Use?) -> (number, number),
@@ -114,7 +115,7 @@ local function create<V, K>(
 	local D2, E = ctx.types.UDim2, ctx.types.Enum
 	local initialViewport: ComposeTypes.OrderedCollectionViewport = { offset = 0, size = 0 }
 	local viewport = Compose.cell(initialViewport)
-	local cross, mountedVersion = Compose.cell(0), Compose.cell(0)
+	local cross, window, mountedVersion = Compose.cell(0), Compose.cell(math.huge), Compose.cell(0)
 	local emptyStatus: ComposeTypes.OrderedCollectionStatus = {
 		mode = "windowed",
 		direction = "vertical",
@@ -299,7 +300,7 @@ local function create<V, K>(
 	local function plateReach(use: ComposeTypes.Use?): number
 		return themeSupport.plateReach(read<<ThemeTypes.ReadOnlyThemePackage?>>(ctx.config.theme, use))
 	end
-	local function mainEdge(use: ComposeTypes.Use?): number
+	local function mainEdge(use: ComposeTypes.Use?, room: number?): number
 		local edge = edgeOf(spec.gap, use)
 		if not readSource(containsCards, use) then
 			return edge
@@ -311,6 +312,9 @@ local function create<V, K>(
 		end
 		for _, size in read(spec.measured or {}, use) do
 			extent = math.max(extent, size)
+		end
+		if spec.mode ~= "all" then
+			extent = math.min(extent, room or readSource(window, use))
 		end
 		return math.max(edge, math.ceil(extent * math.max(0, ctx.metric("motion.materialize.lift", use) - 1)))
 	end
@@ -378,6 +382,7 @@ local function create<V, K>(
 		source = source,
 		viewport = viewport,
 		cross = cross,
+		window = window,
 		mountedVersion = mountedVersion,
 		status = status,
 		controls = controls,

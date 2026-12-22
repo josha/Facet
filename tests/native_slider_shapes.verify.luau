@@ -266,6 +266,49 @@ return function(verifyHarness: Verify.Harness)
 				end,
 			}
 		)
+
+		verifyHarness:case("the first arrow along the track steps the value after an arrow across it lands the ring", {
+			id = "native_slider_shapes::native Slider axis::the first arrow along the track steps the value after an arrow across it lands the ring",
+			run = function()
+				type Arrival = { axis: "x" | "y", start: number, by: string, keys: { string }, reads: { number } }
+				local arrivals: { Arrival } = {
+					{ axis = "x", start = 50, by = "Down", keys = { "Right", "Right" }, reads = { 60, 70 } },
+					{ axis = "x", start = 50, by = "Up", keys = { "Left" }, reads = { 40 } },
+					{ axis = "x", start = 50, by = "DPadDown", keys = { "DPadRight" }, reads = { 60 } },
+					{ axis = "y", start = 50, by = "Right", keys = { "Up" }, reads = { 60 } },
+					{ axis = "x", start = 50, by = "Right", keys = { "Right" }, reads = { 60 } },
+					{ axis = "x", start = 100, by = "Right", keys = { "Left" }, reads = { 90 } },
+					{ axis = "x", start = 0, by = "DPadLeft", keys = { "DPadRight" }, reads = { 10 } },
+				}
+				for _, arrival in arrivals do
+					local w = world({ axis = arrival.axis, step = 10, value = Compose.cell(arrival.start) })
+					local function key(name: string, down: boolean)
+						w.held[name] = if down then true else nil
+						local signal = if down then w.input.InputBegan else w.input.InputEnded
+						signal:Fire({
+							KeyCode = assert(w.E.KeyCode:FromName(name)),
+							UserInputType = if string.sub(name, 1, 4) == "DPad"
+								then w.E.UserInputType.Gamepad1
+								else w.E.UserInputType.Keyboard,
+						}, false)
+					end
+					local label = `{arrival.axis} at {arrival.start} by {arrival.by}`
+					w.held[arrival.by] = true
+					w.gui.SelectedObject = w.node
+					key(arrival.by, true)
+					expect(`{label} lands on {w.value:peek()}`):toBe(`{label} lands on {arrival.start}`)
+					key(arrival.by, false)
+					for index, name in arrival.keys do
+						key(name, true)
+						key(name, false)
+						expect(`{label}, {name} reads {w.value:peek()}`):toBe(
+							`{label}, {name} reads {arrival.reads[index]}`
+						)
+					end
+					w.stop()
+				end
+			end,
+		})
 	end)
 
 	verifyHarness:suite("native Slider rotation", function()

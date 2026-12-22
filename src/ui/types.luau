@@ -323,7 +323,7 @@ export type Context = {
 	fadeTo: (Instance, Engine.ValueNumber) -> (),
 	text: (TextLabelNativeProps?, boolean?, Input<TextRole>?) -> TextLabel,
 	textRole: (Instance, Input<TextRole>?) -> (),
-	clampLines: (TextLabel, number) -> (),
+	clampLines: (TextLabel, number, boolean?) -> (),
 	textLayout: (TextLabel | TextButton, boolean?, boolean?, boolean?) -> (),
 	row: (ChildList, FrameNativeProps?) -> Frame,
 	layoutUnit: (GuiBase2d, string?) -> ComposeTypes.ReadOnlyValue<number>,

@@ -16,7 +16,8 @@ environment keeps the last real size.
 |---|---|
 | `viewportSize`, `viewportWidth`, `viewportHeight` | The viewport: layout units for a `GuiBase2d` source, pixels for a camera. |
 | `topbarInset` | The available top-bar rectangle from `GuiService.TopbarInset`, in screen pixels. |
-| `gameplaySuspended` | True while a modal surface, or with `suspendGameplay` a NavigationStack page, replaces gameplay. Derive gameplay InputContext `Enabled` from it. |
+| `gameplaySuspended` | True while a modal surface, or with `suspendGameplay` a NavigationStack page, replaces gameplay. Pause the game on it. |
+| `ownsInput` | True while Facet UI owns input. [gameplayInput](gameplayInput.md) reads it for you. |
 | `windowFocused` | Starts true. Follows `WindowFocusReleased` and `WindowFocused` on the plugin widget when it is the input parent, otherwise on `UserInputService`. Stays true without a source. Use a change from false to true to refresh stale data. |
 | `topbarControlDiameter` | The rounded top-bar height times 0.75, or 0.5 when `GuiService:IsTenFootInterface()` is true. Use it for an action beside the Roblox controls. |
 

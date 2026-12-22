@@ -1302,7 +1302,7 @@ return function(
 
 		return label
 	end
-	function ctx.clampLines(label: TextLabel, lines: number)
+	function ctx.clampLines(label: TextLabel, lines: number, authored: boolean?)
 		local constraint = Host.UISizeConstraint { Name = "LineClamp" }
 		local appliedHeight = -1
 		local function update()
@@ -1321,9 +1321,23 @@ return function(
 		end
 		update()
 		constraint.Parent = label
-		local connection = label.StyledPropertiesChanged:Connect(update)
+		local connections = { label.StyledPropertiesChanged:Connect(update) }
+		local function follow(node: Instance, properties: { string })
+			for _, property in properties do
+				table.insert(connections, node:GetPropertyChangedSignal(property):Connect(update))
+			end
+		end
+		if authored then
+			follow(label, { "TextSize", "LineHeight" })
+			local inset = label:FindFirstChildWhichIsA("UIPadding")
+			if inset then
+				follow(inset, { "PaddingTop", "PaddingBottom" })
+			end
+		end
 		Compose.cleanup(function()
-			connection:Disconnect()
+			for _, connection in connections do
+				connection:Disconnect()
+			end
 			constraint:Destroy()
 		end)
 	end

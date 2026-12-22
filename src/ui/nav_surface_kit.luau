@@ -14,6 +14,7 @@ export type Kit = {
 	keep: (...unknown) -> (),
 	within: (Instance?, Instance) -> boolean,
 	displayed: (Instance) -> boolean,
+	entries: { [Instance]: (ComposeTypes.Use?) -> string? },
 	firstSelectable: (Instance, string?, ((Instance) -> boolean)?) -> GuiObject?,
 	attach: Attach,
 	inset: (number, string, string?, ComposeTypes.Use?) -> number,
@@ -98,6 +99,7 @@ return function(ctx: Types.Context, attach: Attach): Kit
 		end
 		return at ~= nil
 	end
+	local entries: { [Instance]: (ComposeTypes.Use?) -> string? } = {}
 	local function firstSelectable(node: Instance, preferred: string?, skip: ((Instance) -> boolean)?): GuiObject?
 		if skip and skip(node) then
 			return nil
@@ -112,6 +114,19 @@ return function(ctx: Types.Context, attach: Attach): Kit
 					return node
 				end
 				scrolling = node
+			end
+		end
+		local entry: unknown = nil
+		if preferred == nil then
+			local named = entries[node]
+			entry = if named then named(nil) else node:GetAttribute("FacetEntry")
+		end
+		if type(entry) == "string" then
+			for _, child in node:GetChildren() do
+				local found = firstSelectable(child, entry, skip)
+				if found then
+					return found
+				end
 			end
 		end
 		for _, child in node:GetChildren() do
@@ -195,6 +210,7 @@ return function(ctx: Types.Context, attach: Attach): Kit
 		keep = keep,
 		within = within,
 		displayed = displayed,
+		entries = entries,
 		firstSelectable = firstSelectable,
 		attach = attach,
 		inset = inset,

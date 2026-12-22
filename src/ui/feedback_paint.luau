@@ -224,7 +224,7 @@ return function(
 							move(child)
 						end
 						runtime.connect(node, "ChildAdded", move)
-						if selected and ctx.config.guiService then
+						if selected and ctx.selection.get() ~= selected then
 							ctx.selection.set(selected)
 						end
 						local padding = node:FindFirstChildWhichIsA("UIPadding")
@@ -258,7 +258,7 @@ return function(
 									child.Parent = node
 								end
 							end
-							if currentSelection and ctx.config.guiService then
+							if currentSelection and ctx.selection.get() ~= currentSelection then
 								ctx.selection.set(currentSelection)
 							end
 						end)

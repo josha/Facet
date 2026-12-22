@@ -152,6 +152,9 @@ return function(
 		)
 	end
 	if spec.glyph then
+		if type(spec.glyph) ~= "function" then
+			error(`Facet.Button: glyph must be a function that returns a GuiObject, got {typeof(spec.glyph)}`, 0)
+		end
 		local node = spec.glyph()
 		assert(node:IsA("GuiObject"), "Facet.Button glyph must return a GuiObject")
 		runtime.decorate(node, {
