@@ -655,6 +655,80 @@ local function chromeBar(t: any): (any, any, any)
 	return pressed, leftButton, aButton
 end
 
+add("slider-steps-on-the-first-arrow-along-it", {}, function(t)
+	local io = device(t)
+	local value = t.Facet.Compose.cell(50)
+	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
+		return UI.VStack "Column" {
+			gap = "m",
+			UI.HStack "Top" {
+				Host.Frame "Gap" { Size = UDim2.fromOffset(200, 1), BackgroundTransparency = 1 },
+				UI.Button "Above" { label = "Above" },
+			},
+			UI.HStack "Row" {
+				gap = "m",
+				align = "center",
+				UI.Button "Beside" { label = "Beside" },
+				UI.Slider "Volume" { value = value, min = 0, max = 100, step = 10, Size = UDim2.fromOffset(240, 44) },
+			},
+		}
+	end, { size = Vector2.new(500, 240) })
+	local slider = t.find(stage, "Volume")
+	local function onSlider(): boolean
+		local selected = GuiService.SelectedObject
+		return selected ~= nil and (selected == slider or selected:IsDescendantOf(slider))
+	end
+	for _, arrival in
+		{
+			{
+				name = "Down at 50",
+				from = "Above",
+				start = 50,
+				by = Enum.KeyCode.Down,
+				key = Enum.KeyCode.Right,
+				reads = 60,
+			},
+			{
+				name = "Right at 50",
+				from = "Beside",
+				start = 50,
+				by = Enum.KeyCode.Right,
+				key = Enum.KeyCode.Right,
+				reads = 60,
+			},
+			{
+				name = "Right at 100",
+				from = "Beside",
+				start = 100,
+				by = Enum.KeyCode.Right,
+				key = Enum.KeyCode.Left,
+				reads = 90,
+			},
+		}
+	do
+		value:set(arrival.start)
+		GuiService.SelectedObject = t.find(stage, arrival.from)
+		t.settle(6)
+		io.key(arrival.by)
+		t.settle(6)
+		local landed = GuiService.SelectedObject
+		t.check(`{arrival.name}: the arrow lands on the slider`, onSlider(), if landed then landed.Name else "nil")
+		t.check(
+			`{arrival.name}: the arrow that lands does not change the value`,
+			value:peek() == arrival.start,
+			value:peek()
+		)
+		io.key(arrival.key)
+		t.settle(6)
+		t.check(
+			`{arrival.name}: the first arrow along the slider moves it one step`,
+			value:peek() == arrival.reads,
+			value:peek()
+		)
+	end
+	GuiService.SelectedObject = nil
+end)
+
 add("selection-enters-the-step-a-press-opens", {}, function(t)
 	local io = device(t)
 	local cell = t.Facet.Compose.cell

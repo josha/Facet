@@ -2,6 +2,7 @@
 
 - Move the limit of `lines` on `UI.Text` with a `TextSize`, a `LineHeight` or a padding that changes later, such as a text size that follows a window or a scale. The limit stayed at its first height, so larger text was cut and smaller text could take more lines.
 - Let the selection of a gamepad or keyboard enter what a press opens when the pressed control plays its press feedback, such as a Button with `pop`. The feedback selected the pressed control again and cancelled a move that waited for the new content to become ready, so the selection stayed on the control.
+- Step a Slider on the first arrow along it after an arrow across it selected the Slider, such as Down and then Right. That first arrow was ignored. The arrow along the Slider that selects it still does not change the value.
 
 # 0.23.0
 
