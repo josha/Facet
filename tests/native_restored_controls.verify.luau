@@ -838,8 +838,6 @@ return function(verifyHarness: Verify.Harness)
 					world.stop()
 				end,
 			})
-			for _, style in { "radioGroup", "inline" } :: { "inline" | "radioGroup" } do
-			end
 		end)
 	end)(verifyHarness)
 end

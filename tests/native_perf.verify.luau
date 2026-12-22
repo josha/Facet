@@ -4,7 +4,6 @@ local Verify = require("@verify/src/core")
 return function(verifyHarness: Verify.Harness)
 	type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 
-	local scenarios = require("../bench/scenarios")
 	local PerfScenes = require("../bench/perf_scenes")
 	local scenes = PerfScenes
 	local profiles = require("../bench/perf_profiles")
@@ -400,13 +399,5 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(engine.census().live):toBe(0)
 			end,
 		})
-
-		for _, scenario in scenarios do
-			if scenario.name == "zz-yardstick-cpu" then
-				continue
-			end
-		end
-		for _, scene in scenes do
-		end
 	end)
 end
