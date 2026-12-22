@@ -1128,7 +1128,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 						end
 						local at, size, point = card.AbsolutePosition, card.AbsoluteSize, event.Position
 						if point.X < at.X or point.Y < at.Y or point.X > at.X + size.X or point.Y > at.Y + size.Y then
-							entered:set(false)
+							leaveActions()
 						end
 					end)
 				)

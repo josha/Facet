@@ -1,3 +1,9 @@
+# 0.23.3
+
+- Keep Ctrl+Tab, Alt+Tab and Cmd+Tab out of Tab traversal when Roblox does not take the key first, such as while the player list is off.
+- Move the selection out of a `UI.Card`'s actions when a press outside the card hides them, as B and Escape do.
+- Do not arm an `armOnTap` drag source that its own activation hides.
+
 # 0.23.2
 
 - Show the `help` of a control that joins an open Dialog, Sheet or other modal surface, such as an item in a list that loads after the surface opened. In 0.23.0, Facet decided once, before the control was in place, that the surface covers it, and its help never appeared.

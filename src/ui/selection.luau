@@ -662,6 +662,13 @@ return function(ctx: Shared.Context): Selection
 						if route == "input" and selectionKeys.anyHeld(ctx, tabCodes) then
 							return
 						end
+						if
+							ctx.modifiers.of(nil, "Control")
+							or ctx.modifiers.of(nil, "Alt")
+							or ctx.modifiers.of(nil, "Meta")
+						then
+							return
+						end
 						route = "action"
 						step(nil)
 					end,

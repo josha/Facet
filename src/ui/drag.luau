@@ -242,6 +242,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				and not scrolling
 				and not active
 				and service.state:peek() == nil
+				and not ctx.selection.hidden(source)
 			then
 				begin("armed")
 			end
