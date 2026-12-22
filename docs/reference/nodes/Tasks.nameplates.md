@@ -13,8 +13,8 @@ nameplate control is needed.
 - Portal the layers to PlayerGui. Set `MaxDistance`, and change a label only
   when its displayed value changes: each change redraws that layer.
 - Keep one prompt for the nearest target. The game owns proximity, the
-  `ProximityPrompt` and server checks. The anchor is one frame behind a moving
-  camera; see [worldAnchor](worldAnchor.md#update-timing).
+  `ProximityPrompt` and server checks. The anchor follows the camera of the
+  current frame; see [worldAnchor](worldAnchor.md#update-timing).
 
 The [nameplates block](../../../examples/blocks/nameplates.luau) is the complete
 component, with keyed subjects, a health bar and the prompt. One nameplate is:

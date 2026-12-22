@@ -317,6 +317,9 @@ export type SafeInsets = EnvironmentTypes.SafeInsets
 export type WorldAnchorOptions = EnvironmentTypes.WorldAnchorOptions
 export type WorldAnchor = EnvironmentTypes.WorldAnchor
 export type WorldAnchorPoint = EnvironmentTypes.WorldAnchorPoint
+export type GameplayInputTarget = EnvironmentTypes.GameplayInputTarget
+export type GameplayInputOptions = EnvironmentTypes.GameplayInputOptions
+export type GameplayInput = EnvironmentTypes.GameplayInput
 export type ScrollOptions = EnvironmentTypes.ScrollOptions
 export type GestureKind = GestureTypes.Kind
 export type GestureOptions = GestureTypes.Options
@@ -444,6 +447,7 @@ local VERSION = "0.22.23"
 local INPUT_PRIORITY = table.freeze({ belowControls = 25, aboveFacet = 12000 })
 local COMPOSE_COMMIT = "e0819fdac61285f073a4dffd859910bf124ad8f9"
 local COMPOSE_VERSION = "0.9.0"
+local COMPOSE_MINIMUM = "0.9.0"
 local USED = {
 	"boundary",
 	"cell",
@@ -502,39 +506,16 @@ local function wrapHost(raw: { [string]: (unknown) -> unknown }): Host
 	return cached :: Host
 end
 
-local function versionParts(version: unknown): (number?, number?, number?)
-	if type(version) ~= "string" then
-		return nil, nil, nil
-	end
-	local major, minor, patch = string.match(version, "^(%d+)%.(%d+)%.(%d+)")
-	return tonumber(major), tonumber(minor), tonumber(patch)
-end
-
-local function checkComposeVersion(found: unknown)
-	local line = string.match(COMPOSE_VERSION, "^%d+%.%d+")
-	local remedy = `Mount Compose {line}.x at vendor/compose/src (pin compose rev "v{COMPOSE_VERSION}" in pkg.luau), `
-		.. "or use the Facet release that is built against your Compose."
-	local major, minor, patch = versionParts(found)
-	if major == nil or minor == nil or patch == nil then
-		error(
-			`Facet.bind: this Compose reports no version, so it is older than Compose 0.9.0. Facet {VERSION} is built `
-				.. `against Compose {COMPOSE_VERSION}. {remedy}`,
-			3
-		)
-	end
-	local builtMajor, builtMinor, builtPatch = versionParts(COMPOSE_VERSION)
-	if major ~= builtMajor or minor ~= builtMinor or patch < assert(builtPatch) then
-		error(
-			`Facet.bind: this Compose is version {tostring(found)}, and Facet {VERSION} is built against Compose `
-				.. `{COMPOSE_VERSION}. Facet accepts Compose {line}.x from {COMPOSE_VERSION}. {remedy}`,
-			3
-		)
-	end
-end
+local checkedCores: { [unknown]: true } = setmetatable({}, { __mode = "k" })
 
 local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModules: DesignModules?): Facet
 	local fields = (core :: unknown) :: { [string]: unknown }
-	checkComposeVersion(fields.version)
+	if not checkedCores[core] then
+		if fields.version ~= COMPOSE_VERSION then
+			require("@self/ui/compose_version")(fields.version, COMPOSE_MINIMUM, COMPOSE_VERSION, VERSION, false, 3)
+		end
+		checkedCores[core] = true
+	end
 	for _, name in USED do
 		if type(fields[name]) ~= "function" then
 			error(
@@ -817,8 +798,18 @@ end
 
 local defaultSurface: Facet? = nil
 local function defaultFields(): { [unknown]: unknown }
-	local made = defaultSurface or bind(Compose, Roblox)
-	defaultSurface = made
+	local made = defaultSurface
+	if made == nil then
+		if not checkedCores[Compose] then
+			if Compose.version ~= COMPOSE_VERSION then
+				require("@self/ui/compose_version")(Compose.version, COMPOSE_MINIMUM, COMPOSE_VERSION, VERSION, true, 4)
+			end
+			checkedCores[Compose] = true
+		end
+		local built = bind(Compose, Roblox)
+		defaultSurface = built
+		made = built
+	end
 	return (made :: unknown) :: { [unknown]: unknown }
 end
 

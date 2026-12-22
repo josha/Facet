@@ -36,8 +36,8 @@ when the task should preserve that context.
 Use `suspendGameplay = true`. While the path is nonempty or
 a modal is open, Facet turns off GuiService.TouchControlsEnabled and
 `UI.environment().gameplaySuspended` is true. Both return when the last one
-closes, before exit motion ends. Derive the game's input from it:
-`driving.Enabled = use(inKart) and not use(suspended)` in a `C.watch`.
+closes, before exit motion ends. Hold the game's input with
+`UI.gameplayInput(driving, { enabled = inKart })`.
 The clock still runs. Keep saved values and drafts outside pages.
 
 Give each body its task layout: [collection/detail](Tasks.collection-detail.md),

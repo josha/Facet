@@ -33,7 +33,7 @@ Give the page a visible Back button that removes the last entry from `path`,
 so mouse and touch players also have a clear command. Do not replace the stack
 with a separate route or transition owner.
 
-```lua
+```luau
 destinations.match = {
     chrome = "hidden",
     content = matchPage,

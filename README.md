@@ -94,10 +94,10 @@ results.
 ## Installing
 
 Every route below needs one Compose mounted at `vendor/compose/src` under
-Facet, and Facet stops at load when that Compose is not in the release line it
-is built against. Read [Your own Compose](docs/reference/nodes/Your-own-Compose.md)
-and its [version check](docs/reference/nodes/Your-own-Compose.version.md)
-before you pin either package.
+Facet, and Facet stops at load when that Compose is older than it needs. Read
+[Your own Compose](docs/reference/nodes/Your-own-Compose.md) and its
+[version check](docs/reference/nodes/Your-own-Compose.version.md) before you
+pin either package.
 
 ### The official Roblox Package
 

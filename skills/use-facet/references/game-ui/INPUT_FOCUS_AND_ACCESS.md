@@ -54,11 +54,11 @@ create the app with `suspendGameplay = true`, and while a NavigationStack path
 is nonempty or a modal surface is open, `UI.environment().gameplaySuspended`
 is true and `GuiService.TouchControlsEnabled` is off. Overlapping surfaces
 share one suspension; the last to close ends it, without waiting for exit
-motion. The game owns its input state: derive each gameplay InputContext's
-`Enabled` and each custom touch control's `Visible` from its own state and
-`not gameplaySuspended`, so a change the game makes during a page survives
-it. Create that watch before the surfaces in the mount, or in an owner that
-outlives them, so it sees the suspension end when the UI unmounts. A
+motion. Give each gameplay InputContext to
+`UI.gameplayInput(context, { enabled = itsOwnState })`. Facet turns it off
+while UI owns input, a RadialMenu and a focused text field included, until
+the closing press ends, and restores it when the helper's owner ends. Derive
+a custom touch control's `Visible` from `not gameplaySuspended`. A
 RadialMenu hides touch controls but does not suspend gameplay. A visible overlay does not pause the world; the game owns that decision.
 
 Native InputContext priority and `Sink` resolve competing action bindings;

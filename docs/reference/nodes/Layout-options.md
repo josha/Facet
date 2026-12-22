@@ -60,7 +60,7 @@ to leave the width uncapped. Use a native `UISizeConstraint` instead when you
 need minimum sizes or height limits; do not combine it with `maxWidth` on the
 same container.
 
-```lua
+```luau
 UI.VStack {
     width = "fill",
     maxWidth = 480,

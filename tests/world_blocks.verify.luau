@@ -1,5 +1,6 @@
 --!strict
 local Verify = require("@verify/src/core")
+local FixtureRoblox = require("@verify/src/roblox")
 
 return function(harness: Verify.Harness)
 	type FacetModule = typeof(require("@repo/tools/typecheck/aliases").FacetModule)
@@ -30,6 +31,9 @@ return function(harness: Verify.Harness)
 		end
 		local parent = engine.new("Folder")
 		local gui = engine.new("GuiService")
+		engine.environment.fakeOn(gui, "GetGuiInset", function()
+			return engine.types.Vector2.new(44, 58), engine.types.Vector2.zero
+		end)
 		local runtime = Facet.Roblox.createRuntime(engine)
 		local app = Facet.app({
 			runtime = runtime,
@@ -55,6 +59,7 @@ return function(harness: Verify.Harness)
 			gui = gui,
 			step = function(seconds: number)
 				now += seconds
+				engine.stepPhase("RenderStep", seconds)
 				engine.heartbeat:Fire(seconds)
 			end,
 		}
@@ -171,33 +176,133 @@ return function(harness: Verify.Harness)
 						rise = 40,
 					})
 				end)
-				local root = find(w.parent, "FloatingText")
+				local root = find(w.parent, "FloatingText") :: Frame
 				local one, two = find(root, "Float1") :: TextLabel, find(root, "Float2") :: TextLabel
 				t:expect(root:FindFirstChild("Float3")):toBe(nil)
 				t:expect(one.Visible):toBe(false)
+				t:expect(root.Visible):toBe(false)
 				local show = assert(controls.show)
-				show("-25", 100, 200)
+				show("-25", 144, 258)
+				t:expect(root.Visible):toBe(true)
 				t:expect(one.Visible):toBe(true)
 				t:expect(one.Text):toBe("-25")
 				t:expect(one.Position.Y.Offset):toBe(200)
 				w.step(0.25)
 				t:expect(one.Position.Y.Offset):toBe(190)
 				t:expect(one.TextTransparency):toBe(0)
-				show("-7", 300, 120)
+				show("-7", 344, 178)
 				t:expect(two.Visible):toBe(true)
 				w.step(0.5)
 				t:expect(one.Position.Y.Offset):toBe(170)
 				t:expect(one.TextTransparency):toBe(0.5)
-				show("+12", 50, 60)
+				show("+12", 94, 118)
 				t:expect(one.Text):toBe("+12")
 				t:expect(one.Position.Y.Offset):toBe(60)
 				t:expect(one.TextTransparency):toBe(0)
 				w.step(0.6)
 				t:expect(two.Visible):toBe(false)
 				t:expect(one.Visible):toBe(true)
+				t:expect(root.Visible):toBe(true)
 				w.step(0.5)
 				t:expect(one.Visible):toBe(false)
-				t:expect(#root:GetChildren() >= 2):toBe(true)
+				t:expect(root.Visible):toBe(false)
+				show("a", 0, 0)
+				show("b", 0, 0)
+				show("c", 0, 0)
+				t:expect(root.Visible):toBe(true)
+				w.step(1.5)
+				t:expect(one.Visible):toBe(false)
+				t:expect(two.Visible):toBe(false)
+				t:expect(root.Visible):toBe(false)
+				show("d", 0, 0)
+				t:expect(root.Visible):toBe(true)
+				w.step(0.5)
+				t:expect(one.Visible):toBe(true)
+				w.step(0.6)
+				t:expect(root.Visible):toBe(false)
+			end,
+		})
+
+		harness:case("floating text lands on the viewport pixel under a top-bar inset, a notch and a moved container", {
+			id = "world_blocks::floating text insets",
+			run = function(t: Verify.Context)
+				local controls: floatingText.Controls = {}
+				local w = mount(t, function(F, UI, runtime, engine)
+					return floatingText(F, UI, {
+						runtime = runtime,
+						controls = controls,
+						position = engine.types.UDim2.fromOffset,
+						capacity = 3,
+						life = 1,
+					})
+				end)
+				local root = find(w.parent, "FloatingText") :: Frame
+				local show = assert(controls.show)
+				show("-25", 300, 400)
+				local one = find(root, "Float1") :: TextLabel
+				t:expect(one.Position.X.Offset):toBe(300 - 44)
+				t:expect(one.Position.Y.Offset):toBe(400 - 58)
+				w.engine.environment.poke(
+					FixtureRoblox.assertInstance(root),
+					"AbsolutePosition",
+					w.engine.types.Vector2.new(10, -58)
+				)
+				show("-7", 300, 400)
+				local two = find(root, "Float2") :: TextLabel
+				t:expect(two.Position.X.Offset):toBe(300 - 44 - 10)
+				t:expect(two.Position.Y.Offset):toBe(400)
+				w.engine.environment.poke(
+					FixtureRoblox.assertInstance(find(root, "ViewportUnit")),
+					"AbsoluteSize",
+					w.engine.types.Vector2.new(200, 2)
+				)
+				show("+3", 300, 400)
+				local three = find(root, "Float3") :: TextLabel
+				t:expect(three.Position.X.Offset):toBe((300 - 44 - 10) / 2)
+				t:expect(three.Position.Y.Offset):toBe(400 / 2)
+			end,
+		})
+
+		harness:case("viewportPoint removes the inset only inside a ScreenGui and refuses a wrong container", {
+			id = "world_blocks::viewportPoint",
+			run = function(t: Verify.Context)
+				local inScreen: (x: number, y: number) -> (number, number)
+				local onSurface: (x: number, y: number) -> (number, number)
+				local surfaceHolder: Frame
+				local refused = ""
+				local w = mount(t, function(_F, UI, _runtime, engine)
+					local surface = engine.new("SurfaceGui")
+					surfaceHolder = engine.new("Frame")
+					surfaceHolder.Parent = surface
+					local holder = UI.ZStack "Holder" { UI.fill() }
+					inScreen = UI.viewportPoint(holder)
+					onSurface = UI.viewportPoint(surfaceHolder)
+					local ok, failure = pcall(UI.viewportPoint, (surface :: unknown) :: GuiObject)
+					refused = if ok then "accepted" else tostring(failure)
+					return holder
+				end)
+				local holder = find(w.parent, "Holder") :: Frame
+				local x, y = inScreen(300, 400)
+				t:expect(x):toBe(300 - 44)
+				t:expect(y):toBe(400 - 58)
+				w.engine.environment.poke(
+					FixtureRoblox.assertInstance(holder),
+					"AbsolutePosition",
+					w.engine.types.Vector2.new(6, 2)
+				)
+				x, y = inScreen(300, 400)
+				t:expect(x):toBe(300 - 44 - 6)
+				t:expect(y):toBe(400 - 58 - 2)
+				w.engine.environment.poke(
+					FixtureRoblox.assertInstance(surfaceHolder),
+					"AbsolutePosition",
+					w.engine.types.Vector2.new(10, 20)
+				)
+				x, y = onSurface(300, 400)
+				t:expect(x):toBe(290)
+				t:expect(y):toBe(380)
+				t:expect(string.find(refused, "Facet UI.viewportPoint: give the GuiObject", 1, true) ~= nil)
+					:toBeTrueWith(refused)
 			end,
 		})
 
@@ -215,7 +320,7 @@ return function(harness: Verify.Harness)
 				end)
 				w.engine.environment.poke(w.gui, "ReducedMotionEnabled", true)
 				local one = find(w.parent, "Float1") :: TextLabel
-				assert(controls.show)("-25", 100, 200)
+				assert(controls.show)("-25", 144, 258)
 				w.step(0.75)
 				t:expect(one.Visible):toBe(true)
 				t:expect(one.Position.Y.Offset):toBe(200)
@@ -243,6 +348,38 @@ return function(harness: Verify.Harness)
 				end)
 				t:expect(controls.show ~= nil):toBe(true)
 				shown:set(false)
+				t:expect(controls.show):toBe(nil)
+			end,
+		})
+
+		harness:case("a block that ends does not clear the show function of the block that replaced it", {
+			id = "world_blocks::floating text replacement",
+			run = function(t: Verify.Context)
+				local controls: floatingText.Controls = {}
+				local first, second = Compose.cell(true), Compose.cell(false)
+				local w = mount(t, function(F, UI, runtime, engine)
+					local function block(): Instance
+						return floatingText(F, UI, {
+							runtime = runtime,
+							controls = controls,
+							position = engine.types.UDim2.fromOffset,
+							capacity = 1,
+						})
+					end
+					return UI.ZStack {
+						Compose.show(first, block),
+						Compose.show(second, block),
+					}
+				end)
+				local old = assert(controls.show)
+				second:set(true)
+				local current = assert(controls.show)
+				t:expect(current ~= old):toBe(true)
+				first:set(false)
+				t:expect(controls.show):toBe(current)
+				current("+1", 50, 60)
+				t:expect((find(w.parent, "Float1") :: TextLabel).Text):toBe("+1")
+				second:set(false)
 				t:expect(controls.show):toBe(nil)
 			end,
 		})

@@ -264,6 +264,7 @@ controls(runtime).fill : function
 controls(runtime).focusRing : function
 controls(runtime).focusSection : function
 controls(runtime).follow : function
+controls(runtime).gameplayInput : function
 controls(runtime).gestureArbiter : function
 controls(runtime).provide : function
 controls(runtime).responder : function
@@ -272,6 +273,7 @@ controls(runtime).scrollToVisible : function
 controls(runtime).sequence : function
 controls(runtime).shake : function
 controls(runtime).toward : function
+controls(runtime).viewportPoint : function
 controls(runtime).worldAnchor : function
 controls(runtime).worldSurface : function
 design().controls.AdaptiveStack.fields.maxWidth : number
@@ -425,6 +427,9 @@ type Extent
 type Facet
 type FlashProps
 type FocusControls
+type GameplayInput
+type GameplayInputOptions
+type GameplayInputTarget
 type GestureBinding
 type GestureDecision
 type GestureKind

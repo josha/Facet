@@ -5,6 +5,13 @@ export type Object = {
 	GetPropertyChangedSignal: (self: Object, property: string) -> unknown,
 }
 
+export type PhaseSignal = { Fire: (self: PhaseSignal, delta: number) -> () }
+
+export type Engine = {
+	destroy: (object: unknown) -> (),
+	phase: ((name: string, priority: number?) -> PhaseSignal)?,
+}
+
 export type Environment = {
 	createEngineInstance: (className: string) -> Object,
 	poke: (object: Object, key: string, value: unknown) -> (),
@@ -12,7 +19,7 @@ export type Environment = {
 	isAlive: (object: Object) -> boolean,
 	childrenOf: (object: Object) -> { Object },
 	nameOf: (object: Object) -> string,
-	newSignal: () -> unknown,
+	newSignal: () -> PhaseSignal,
 	onClone: (listener: (original: Object, copy: Object) -> ()) -> unknown,
 }
 
@@ -20,7 +27,7 @@ export type Accounting = { objects: number, connections: number }
 
 export type Bridge = {
 	environment: Environment,
-	engine: { destroy: (object: unknown) -> () },
+	engine: Engine,
 	accounting: () -> Accounting,
 }
 
@@ -75,12 +82,13 @@ export type Census = { live: number, connections: number }
 export type Services = { GuiService: Object, UserInputService: Object }
 
 export type World = {
-	read engine: { destroy: (object: unknown) -> () },
+	read engine: Engine,
 	read environment: Environment,
 	read types: Library,
 	read services: () -> Services,
 	read new: (className: string) -> Object,
 	read step: (seconds: number, frames: number?) -> (),
+	read stepPhase: (name: string, seconds: number) -> (),
 	read census: () -> Census,
 }
 
@@ -98,10 +106,11 @@ export type Facet = {
 }
 
 export type Screen = (UI: unknown, presented: Cell, app: App) -> unknown
+export type AppOverrides = { onError: ((problem: unknown) -> ())?, [string]: unknown }
 export type MountOptions = {
 	settle: number?,
 	frames: number?,
-	app: { [string]: unknown }?,
+	app: AppOverrides?,
 }
 export type MountResult = {
 	name: string,
@@ -115,6 +124,8 @@ export type MountReport = {
 	read failures: { string },
 	read text: string,
 }
+
+local BEFORE_CLOCK = table.freeze({ "RenderStep", "PreRender", "PreAnimation", "PreSimulation", "PostSimulation" })
 
 local function emptyResults(): { unknown }
 	return {}
@@ -301,6 +312,33 @@ local function world<Snapshot>(verify: Verify<Snapshot>, options: Options?): (Wo
 		end
 		return object
 	end
+	type Phase = { name: string, priority: number, signal: PhaseSignal }
+	local phases: { Phase } = {}
+	bridge.engine.phase = function(name: string, priority: number?): PhaseSignal
+		local order = priority or 0
+		for _, phase in phases do
+			if phase.name == name and phase.priority == order then
+				return phase.signal
+			end
+		end
+		local created: Phase = { name = name, priority = order, signal = live.newSignal() }
+		local at = #phases + 1
+		for index, phase in phases do
+			if phase.priority > order then
+				at = index
+				break
+			end
+		end
+		table.insert(phases, at, created)
+		return created.signal
+	end
+	local function stepPhase(name: string, seconds: number)
+		for _, phase in table.clone(phases) do
+			if phase.name == name then
+				phase.signal:Fire(seconds)
+			end
+		end
+	end
 	local services: Services? = nil
 	return table.freeze({
 		engine = bridge.engine,
@@ -318,10 +356,16 @@ local function world<Snapshot>(verify: Verify<Snapshot>, options: Options?): (Wo
 		new = new,
 		step = function(seconds: number, frames: number?)
 			local count = math.max(1, frames or 1)
+			local delta = seconds / count
 			for _ = 1, count do
-				live.step(seconds / count)
+				for _, name in BEFORE_CLOCK do
+					stepPhase(name, delta)
+				end
+				live.step(delta)
+				stepPhase("Heartbeat", delta)
 			end
 		end,
+		stepPhase = stepPhase,
 		census = function(): Census
 			local accounting = bridge.accounting()
 			return { live = accounting.objects, connections = accounting.connections }
@@ -351,13 +395,24 @@ local function mountOne(facet: Facet, at: World, name: string, build: Screen, op
 	appOptions.runtime = runtime
 	appOptions.types = at.types
 	appOptions.parent = parent
+	local report = if options.app then options.app.onError else nil
+	appOptions.onError = function(problem: unknown)
+		table.insert(failures, `{name}: a surface failed to build: {describe(problem)}`)
+		if report then
+			report(problem)
+		end
+	end
 	local app: App? = nil
 	local ran, failure = pcall(function()
 		local made = facet.app(appOptions)
 		app = made
 		local presented = facet.Compose.cell(false)
 		local stop = made.mount(function(): unknown
-			return build(made.UI, presented, made)
+			local built = build(made.UI, presented, made)
+			if built == nil then
+				error("the screen function returned nothing; return the Instance that it builds", 0)
+			end
+			return built
 		end)
 		local stepped, stepFailure = pcall(function()
 			at.step(settle, frames)

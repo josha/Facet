@@ -9,6 +9,7 @@ export type Wheel = (event: InputObject, processed: boolean) -> ()
 type Watch = {
 	observers: { Observer },
 	starts: { (event: InputObject) -> () },
+	ends: { (event: InputObject) -> () },
 	wheels: { Wheel },
 	movers: { (Vector2) -> () },
 	holders: number,
@@ -29,6 +30,7 @@ local function watchOf(ctx: Types.Context): (UserInputService?, Watch?)
 		local created: Watch = {
 			observers = {},
 			starts = {},
+			ends = {},
 			wheels = {},
 			movers = {},
 			holders = 0,
@@ -46,6 +48,7 @@ local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch
 	local E = ctx.types.Enum
 	local wanted = #watch.observers > 0
 		or #watch.starts > 0
+		or #watch.ends > 0
 		or #watch.wheels > 0
 		or #watch.movers > 0
 		or watch.holders > 0
@@ -97,7 +100,8 @@ local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch
 	table.insert(
 		watch.connections,
 		input.InputEnded:Connect(function(event: InputObject, processed: boolean)
-			listenerCalls.report(dispatch(event, processed == true, "End", nil))
+			local failures = listenerCalls.each(watch.ends, nil, event)
+			listenerCalls.report(dispatch(event, processed == true, "End", failures))
 		end)
 	)
 	table.insert(
@@ -148,6 +152,12 @@ local function began(ctx: Types.Context, listener: (event: InputObject) -> ()): 
 	end, listener)
 end
 
+local function ended(ctx: Types.Context, listener: (event: InputObject) -> ()): () -> ()
+	return add(ctx, function(watch: Watch): { (event: InputObject) -> () }
+		return watch.ends
+	end, listener)
+end
+
 local function wheel(ctx: Types.Context, listener: Wheel): () -> ()
 	return add(ctx, function(watch: Watch): { Wheel }
 		return watch.wheels
@@ -174,4 +184,11 @@ local function held(ctx: Types.Context): ComposeTypes.ReadOnlyValue<boolean>
 	return watch.held
 end
 
-return table.freeze({ observe = observe, began = began, held = held, wheel = wheel, movement = movement })
+return table.freeze({
+	observe = observe,
+	began = began,
+	ended = ended,
+	held = held,
+	wheel = wheel,
+	movement = movement,
+})

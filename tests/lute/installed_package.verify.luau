@@ -3,6 +3,7 @@ local Verify = require("@verify/src/core")
 local Lute = require("@verify/src/lute")
 local Packages = require("../../tools/facet/lib/packages")
 local ComposeMount = require("../../src/compose_mount")
+local PackageScripts = require("../lib/package_scripts")
 local fs = require("@std/fs")
 
 local COMPOSE = assert(Packages.fromLock(require("../../pkg.lock"), "compose")).directory
@@ -86,6 +87,45 @@ return function(harness: Verify.Harness)
 		Verify.expect(missing):toBe(false)
 		Verify.expect(string.find(tostring(failure), "src/absent.luau was not preloaded", 1, true) ~= nil):toBe(true)
 	end)
+
+	for _, file in PackageScripts.files do
+		harness:case(`the package scripts of {file} run on the installed package`, function()
+			local blocks = PackageScripts.collect(fs.readFileToString(file))
+			Verify.expect(#blocks > 0):toBeTrueWith(file .. " has no package script")
+			local source = table.concat(blocks, "\n")
+			Verify.expect(string.find(source, `"{COMPOSE}"`, 1, true) ~= nil)
+				:toBeTrueWith(`{file} must name the pinned Compose directory {COMPOSE}`)
+			source = string.gsub(source, '"%.lpm/facet@<commit>"', '"src"')
+			local shim = {
+				exists = installed.exists,
+				readFileToString = installed.readFile,
+				listDirectory = function(directory: string): { fs.DirectoryEntry }
+					local entries: { fs.DirectoryEntry } = {}
+					for _, entry in fs.listDirectory(directory) do
+						if not (directory == "src" and entry.name == "vendor") then
+							table.insert(entries, entry)
+						end
+					end
+					return entries
+				end,
+			}
+			local modules: { [string]: unknown } = {
+				["@std/fs"] = shim,
+				["@verify/src/lute"] = Lute,
+				["@verify/src/roblox"] = require("@verify/src/roblox"),
+				["@facet/compose_mount"] = ComposeMount,
+			}
+			Lute.chunk.load(source, {
+				name = file,
+				environment = {
+					require = function(path: string): unknown
+						return assert(modules[path], `{file} requires {path}`)
+					end,
+					print = function() end,
+				},
+			})()
+		end)
+	end
 
 	harness:case("the compose mount maps only paths under vendor/compose", function()
 		local resolve = ComposeMount.resolve("./.lpm/facet@v1/", ".lpm/compose@v1/")

@@ -22,6 +22,7 @@ export type Engine = {
 	types: Shared.RobloxTypes,
 	rejectedSelections: () -> { any },
 	census: () -> { live: number, connections: number },
+	stepPhase: (name: string, seconds: number) -> (),
 	onWrite: (WriteListener) -> any,
 	layoutReadsInChange: () -> { string },
 }
@@ -151,6 +152,7 @@ local function new(options: Options?): (Engine, VerifyRoblox.FixtureBridge)
 	engine.new = world.new
 	engine.environment = environment
 	engine.census = world.census
+	engine.stepPhase = world.stepPhase
 	engine.rejectedSelections = function()
 		local targets = {}
 		for _, rejection in assert(bridge.ui).rejectedSelections() do

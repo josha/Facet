@@ -2,30 +2,39 @@
 
 <!-- aliases: Compose version check | COMPOSE_VERSION | Compose.version -->
 
-Facet runs only on a Compose from the release line that it is built against.
-`Facet.COMPOSE_VERSION` names that release, and `Compose.version` is the
-version of the Compose that you mounted or gave to `bind`.
+Facet checks the version of the Compose that it runs on before it makes any
+control. `Compose.version` is the version of the Compose that you mounted or
+gave to `bind`. `Facet.COMPOSE_VERSION` is the Compose release that Facet is
+tested with.
 
-The two must have the same major and minor numbers, and the patch number of
-your Compose must not be lower. A Facet that is built against `0.9.0` accepts
-`0.9.0` and `0.9.3`. It refuses `0.8.12` and `0.10.0`. A Compose that reports
-no version is older than `0.9.0`, and Facet refuses it.
+| Your Compose | Result |
+|---|---|
+| Older than the oldest Compose that this Facet runs on, or with no version | Facet stops with an error. |
+| That oldest release up to the release line of `COMPOSE_VERSION`, any patch | Facet runs. |
+| A newer minor or major release | Facet gives one warning with both versions, and runs. |
 
-The check runs before any control is made:
+Facet 0.23 runs on Compose `0.9.0` and newer, because it uses
+`runtime.onFrame`. A Compose that reports no version is older than `0.9.0`.
+A new Compose release never stops a game and never needs a Facet release.
+Run your tests when you move to a Compose that Facet warns about.
 
-- With the default table, it runs at the first read of a `Facet` field other
-  than `bind`, `VERSION`, `COMPOSE_COMMIT` and `COMPOSE_VERSION`.
-- With `Facet.bind(Compose, Roblox, designs?)`, it runs in the call, before the
-  check for the functions that Facet uses.
+The check runs at one of two points, and the message names that point:
 
-The error names the version that it found and the version that Facet is built
-against. It gives two remedies:
+- With the default table, at the first read of a `Facet` field other than
+  `bind`, `VERSION`, `COMPOSE_COMMIT` and `COMPOSE_VERSION`. The message starts
+  with `Facet: the Compose mounted at vendor/compose/src` and points at the
+  line of your code that read the field.
+- With `Facet.bind(Compose, Roblox, designs?)`, in the call. The message
+  starts with `Facet.bind: the Compose given to bind`.
 
-1. Mount a Compose of that release line at `vendor/compose/src` under Facet.
-   Pin `compose` to the tag of `Facet.COMPOSE_VERSION`, or to a later patch
-   release, in your `pkg.luau`.
-2. Use the Facet release that is built against your Compose. The changelog
-   names the Compose release of each Facet release.
+The error gives the version that Facet found, the oldest version that it runs
+on, and two remedies:
+
+1. Mount a Compose of that version or newer at `vendor/compose/src` under
+   Facet, or give it to `bind`. Pin `compose` to the tag of
+   `Facet.COMPOSE_VERSION` in your `pkg.luau`.
+2. Use the Facet release that runs on your Compose. The changelog names the
+   Compose release of each Facet release.
 
 Read both versions without making the default table:
 

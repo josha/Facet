@@ -21,8 +21,16 @@ return function(verifyHarness: Verify.Harness)
 	local Compose: ComposeModule = Facet.Compose
 	local adaptive = Facet.adaptive
 
-	local function world(services: { [string]: any }?, options: { [string]: any }?, engineOptions: engineLib.Options?)
+	local function world(
+		services: { [string]: any }?,
+		options: { [string]: any }?,
+		engineOptions: engineLib.Options?,
+		setup: { phases: boolean }?
+	)
 		local engine: any = engineLib.new(engineOptions)
+		if setup and not setup.phases then
+			engine.phase = nil
+		end
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local gui = engine.new("GuiService")
 		local input = engine.new("UserInputService")
@@ -609,7 +617,11 @@ return function(verifyHarness: Verify.Harness)
 		})
 	end)
 
-	local function fixture()
+	local function renderStep(w: any): any
+		return w.engine.phase("RenderStep", w.Enum.RenderPriority.Last.Value)
+	end
+
+	local function fixture(setup: { phases: boolean }?)
 		local scene: any = {}
 		local camera: any = { NearPlaneZ = -0.5, ViewportSize = Roblox.Vector2.new(800, 600) }
 		function camera.WorldToViewportPoint(_, p)
@@ -623,11 +635,60 @@ return function(verifyHarness: Verify.Harness)
 		function part.IsDescendantOf(self, root)
 			return root == scene and self.live
 		end
-		local w = world({ Workspace = scene })
+		local w = world({ Workspace = scene }, nil, nil, setup)
 		return w, scene, part
 	end
 
 	verifyHarness:suite("worldAnchor: proximity anchors around world objects", function()
+		verifyHarness:case("samples in the render step after the camera, on one shared binding", {
+			id = "native_environment::worldAnchor: proximity anchors around world objects::samples in the render step after the camera, on one shared binding",
+			run = function()
+				local w, scene, part = fixture()
+				local step = renderStep(w)
+				Verify.expect((w.engine.environment.connectionsOf(step))):toBe(0)
+				local first = w.UI.worldAnchor({ target = part })
+				local second = w.UI.worldAnchor({ target = part, offscreen = "retain" })
+				Verify.expect((w.engine.environment.connectionsOf(step))):toBe(1)
+				Verify.expect((w.engine.environment.connectionsOf(w.frames.Heartbeat))):toBe(0)
+				local before = first.anchor:peek().x
+				scene.CurrentCamera.WorldToViewportPoint = function(_: unknown, p: Vector3)
+					return { X = 500 + p.X * 100 / -p.Z, Y = 300 - p.Y * 100 / -p.Z, Z = -p.Z }
+				end
+				w.frames.Heartbeat:Fire()
+				w.engine.heartbeat:Fire(1 / 60)
+				w.engine.stepPhase("PreRender", 1 / 60)
+				Verify.expect(first.anchor:peek().x):toBe(before)
+				w.engine.stepPhase("RenderStep", 1 / 60)
+				Verify.expect(first.anchor:peek().x):toBe(before + 100)
+				Verify.expect(second.anchor:peek().x):toBe(before + 100)
+				first.dispose()
+				Verify.expect((w.engine.environment.connectionsOf(step))):toBe(1)
+				second.dispose()
+				Verify.expect((w.engine.environment.connectionsOf(step))):toBe(0)
+				local third = w.UI.worldAnchor({ target = part })
+				Verify.expect((w.engine.environment.connectionsOf(step))):toBe(1)
+				third.dispose()
+				Verify.expect((w.engine.environment.connectionsOf(step))):toBe(0)
+				w.stop()
+			end,
+		})
+		verifyHarness:case("follows the shared frame clock on a host without frame phases", {
+			id = "native_environment::worldAnchor: proximity anchors around world objects::follows the shared frame clock on a host without frame phases",
+			run = function()
+				local w, _, part = fixture({ phases = false })
+				local binding = w.UI.worldAnchor({ target = part })
+				local before = binding.anchor:peek().x
+				part.CFrame = Roblox.CFrame.new(2, 0, -10)
+				w.engine.stepPhase("RenderStep", 1 / 60)
+				Verify.expect(binding.anchor:peek().x):toBe(before)
+				w.engine.heartbeat:Fire(1 / 60)
+				Verify.expect(binding.anchor:peek().x > before):toBe(true)
+				local connected = w.engine.environment.connectionsOf(w.engine.heartbeat)
+				binding.dispose()
+				Verify.expect((w.engine.environment.connectionsOf(w.engine.heartbeat))):toBe(connected - 1)
+				w.stop()
+			end,
+		})
 		verifyHarness:case("retains offscreen directions for markers and can suppress occluded targets", {
 			id = "native_environment::worldAnchor: proximity anchors around world objects::retains offscreen directions for markers and can suppress occluded targets",
 			run = function()
@@ -643,7 +704,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(binding.anchor:peek().onscreen):toBe(false)
 				Verify.expect(binding.anchor:peek().x > 800):toBe(true)
 				part.CFrame = Roblox.CFrame.new(100, 0, 10)
-				w.frames.Heartbeat:Fire()
+				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().x > 400):toBe(true)
 				hit = {
 					Instance = {
@@ -652,11 +713,11 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					},
 				}
-				w.frames.Heartbeat:Fire()
+				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().visible):toBe(false)
 				Verify.expect(binding.anchor:peek().occluded):toBe(true)
 				hit = { Instance = part }
-				w.frames.Heartbeat:Fire()
+				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().visible):toBe(true)
 				binding.dispose()
 				w.stop()
@@ -673,7 +734,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(a.y):toBe(300)
 				Verify.expect(math.abs(a.clearance - (math.sqrt(20 * 20 + 10 * 10) / 0.9 * 1.15)) < 0.001):toBe(true)
 				part.CFrame = Roblox.CFrame.new(2, 0, -5) * Roblox.CFrame.Angles(0, 0.5, 0.3)
-				w.frames.Heartbeat:Fire()
+				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().x > a.x):toBe(true)
 				Verify.expect(binding.anchor:peek().clearance > a.clearance):toBe(true)
 				binding.dispose()
@@ -692,7 +753,7 @@ return function(verifyHarness: Verify.Harness)
 					local binding = w.UI.worldAnchor(options)
 					for _, distance in { 5, 10, 20 } do
 						part.CFrame = Roblox.CFrame.new(0, 0, -distance)
-						w.frames.Heartbeat:Fire()
+						w.engine.stepPhase("RenderStep", 1 / 60)
 						local radius = math.sqrt(200 ^ 2 + 100 ^ 2) / (distance - 1)
 						local fraction = if type(padding) == "number" then padding else 0.15
 						Verify.expect(math.abs(binding.anchor:peek().clearance / radius - (1 + fraction)) < 0.00001)
@@ -728,23 +789,23 @@ return function(verifyHarness: Verify.Harness)
 				local binding = w.UI.worldAnchor({ target = target })
 				Verify.expect(binding.anchor:peek().clearance > 0):toBe(true)
 				player.Character = nil
-				w.frames.Heartbeat:Fire()
+				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().visible):toBe(false)
 				player.Character = model
-				w.frames.Heartbeat:Fire()
+				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().visible):toBe(true)
 				target:set(nil)
-				w.frames.Heartbeat:Fire()
+				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().visible):toBe(false)
 				target:set(player)
-				w.frames.Heartbeat:Fire()
+				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().visible):toBe(true)
 				scene.CurrentCamera = nil
-				w.frames.Heartbeat:Fire()
+				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().visible):toBe(false)
 				binding.dispose()
 				binding.dispose()
-				Verify.expect((w.engine.environment.connectionsOf(w.frames.Heartbeat))):toBe(0)
+				Verify.expect((w.engine.environment.connectionsOf(renderStep(w)))):toBe(0)
 				w.stop()
 			end,
 		})
@@ -757,14 +818,14 @@ return function(verifyHarness: Verify.Harness)
 					{ Roblox.CFrame.new(0, 0, -1), Roblox.CFrame.new(0, 0, 10), Roblox.CFrame.new(100, 0, -10) }
 				do
 					part.CFrame = frame
-					w.frames.Heartbeat:Fire()
+					w.engine.stepPhase("RenderStep", 1 / 60)
 					Verify.expect(binding.anchor:peek().visible):toBe(false)
 				end
 				part.CFrame = Roblox.CFrame.new(0, 0, -10)
-				w.frames.Heartbeat:Fire()
+				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().visible):toBe(true)
 				part.live = false
-				w.frames.Heartbeat:Fire()
+				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().visible):toBe(false)
 				binding.dispose()
 				w.stop()
@@ -779,10 +840,10 @@ return function(verifyHarness: Verify.Harness)
 				local stop = owned(w.runtime, function()
 					binding = w.UI.worldAnchor({ target = part })
 				end)
-				Verify.expect((w.engine.environment.connectionsOf(w.frames.Heartbeat))):toBe(1)
+				Verify.expect((w.engine.environment.connectionsOf(renderStep(w)))):toBe(1)
 				Verify.expect(binding.anchor:peek().visible):toBe(true)
 				stop()
-				Verify.expect((w.engine.environment.connectionsOf(w.frames.Heartbeat))):toBe(0)
+				Verify.expect((w.engine.environment.connectionsOf(renderStep(w)))):toBe(0)
 				Verify.expect(binding.anchor:peek().visible):toBe(false)
 				w.stop()
 			end,

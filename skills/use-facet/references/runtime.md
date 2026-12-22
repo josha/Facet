@@ -172,7 +172,8 @@ Button's `shortcutHint` shows an action's binding; it does not connect it.
 When the action arrives after the HUD is built, for example when it
 replicates from the server, give `shortcutHint` a cell or a function that
 gives the action or nil. The hint shows the key when the action arrives.
-Gate gameplay commands while `UI.environment().gameplaySuspended` is true. Do
+Give each gameplay InputContext to `UI.gameplayInput(context)`: Facet turns
+it off while UI owns input and restores it. Do
 not bind Escape or gamepad Start. Facet activates the focused control with
 Space and Return, so do not bind those keys to a game command as well. `UI.environment()` gives the viewport size,
 the primary input and `thumbTarget`; choose layout from room and prompts from
@@ -185,8 +186,9 @@ property functions.
 applies to modal surfaces and a nonempty NavigationStack path; it does not
 suspend gameplay for a root Screen alone.
 While one is open, Facet turns off the touch controls and
-`UI.environment().gameplaySuspended` is true. Derive the game's own input
-from it. Do not turn the touch controls or an input context on and off by
+`UI.environment().gameplaySuspended` is true. Pause the game on it;
+`UI.gameplayInput` already holds the game's input. Do not turn the touch
+controls or an input context on and off by
 hand for a page that an owner can present. For a dedicated full-screen app,
 read [runtime details](runtime-details.md#input-and-adaptation). A
 full-viewport ground is noninteractive paint behind the safe-area content;

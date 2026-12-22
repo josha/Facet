@@ -10,9 +10,10 @@ No floating-text control is needed.
   oldest label. Do not create an Instance for each value.
 - Advance all labels from one `runtime.onFrame` listener. It returns at once
   while no label is live.
-- Give screen pixels. Project a world position with
-  `Camera:WorldToViewportPoint` when the value appears; do not follow the
-  target afterward.
+- Give viewport pixels from `Camera:WorldToViewportPoint` when the value
+  appears; do not follow the target afterward. The block converts them with
+  `UI.viewportPoint`, so the top bar, a notch and the place of the container
+  do not move the label.
 - Under reduced motion, `UI.environment().reducedMotion`, keep the label still
   and opaque for its life. Do not drop the value.
 - Use the `numeral` type role. Keep damage numbers out of the focus area of
@@ -21,7 +22,8 @@ No floating-text control is needed.
 The [floating text block](../../../examples/blocks/floating_text.luau) is the
 complete component. Mount it one time with the model
 `{ runtime = app.runtime, controls = feedback, position = UDim2.fromOffset }`.
-It sets `feedback.show`, and the game calls that function:
+It sets `feedback.show`, and the game calls that function with a viewport
+pixel:
 
 ```luau
 local feedback: { show: ((text: string, x: number, y: number) -> ())? } = {}

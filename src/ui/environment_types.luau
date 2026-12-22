@@ -71,6 +71,9 @@ export type WorldAnchorPoint = {
 	occluded: boolean?,
 }
 export type WorldAnchor = { anchor: Types.ReadOnlyValue<WorldAnchorPoint>, dispose: () -> () }
+export type GameplayInputTarget = InputContext | { InputContext } | (enabled: boolean) -> ()
+export type GameplayInputOptions = { enabled: Types.Input<boolean>? }
+export type GameplayInput = { read enabled: Types.ReadOnlyValue<boolean>, read dispose: () -> () }
 export type ScrollPosition = Vector2 | "top" | "bottom" | { x: number?, y: number? }
 export type ScrollOptions = { animated: boolean? }
 export type ScrollRect = { x: number, y: number, w: number, h: number }
@@ -152,6 +155,8 @@ export type EnvironmentControls = {
 	draggable: (source: DropDestination, spec: DraggableSpec) -> (),
 	dropTarget: (target: DropDestination, spec: DropTargetSpec) -> (),
 	worldAnchor: (options: WorldAnchorOptions) -> WorldAnchor,
+	gameplayInput: (target: GameplayInputTarget, options: GameplayInputOptions?) -> GameplayInput,
+	viewportPoint: (container: GuiObject) -> (x: number, y: number) -> (number, number),
 	scrollTo: (frame: ScrollingFrame, position: ScrollPosition, options: ScrollOptions?) -> boolean,
 	scrollToVisible: (node: GuiObject, rect: ScrollRect?, options: ScrollOptions?) -> boolean,
 }

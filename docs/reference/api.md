@@ -8,9 +8,9 @@ summarizes entry points and types that several nodes share.
 In Facet `v0.22.20`, `Facet.VERSION` reports `0.22.20` and
 `Facet.COMPOSE_COMMIT` reports the full commit of the pinned Compose `v0.9.0`
 release and `Facet.COMPOSE_VERSION` reports `0.9.0`. Facet stops at load, and
-`Facet.bind` stops, when the Compose that it runs on reports a `Compose.version`
-outside that release line. The
-[version check](nodes/Your-own-Compose.version.md) owns the rule. The pinned Compose adds `Compose.version` and
+`Facet.bind` stops, when the Compose that it runs on is older than Facet needs
+or reports no `Compose.version`. It warns one time for a newer release line.
+The [version check](nodes/Your-own-Compose.version.md) owns the rule. The pinned Compose adds `Compose.version` and
 `Facet.Roblox.reducedMotion(guiService?, engine?)`, which returns a cell of
 `GuiService.ReducedMotionEnabled` for the current owner.
 
@@ -308,7 +308,14 @@ it does not establish a device frame-time budget. Native BillboardGui and
 SurfaceGui cache unchanged content; frequent text updates invalidate that
 cache. Use bounded distance and update only when the displayed value changes.
 [Tasks.nameplates](nodes/Tasks.nameplates.md) is the recipe for nameplates and
-a world prompt.
+a world prompt. `UI.worldAnchor` projects a target after the camera moves in
+each frame, and `UI.viewportPoint(container)` converts a viewport pixel to an
+offset inside a container; see [worldAnchor](nodes/worldAnchor.md) and
+[viewportPoint](nodes/viewportPoint.md).
+
+`UI.gameplayInput(target, options?)` turns a gameplay `InputContext` off while
+UI owns input and restores it. `UI.environment().ownsInput` is the readable
+behind it. See [gameplayInput](nodes/gameplayInput.md).
 
 ## Optional consumer lint
 
@@ -325,7 +332,7 @@ Lute loader must map `<facet>/vendor/compose` to that package. `compose_mount.lu
 under the installed package root gives this mapping. It requires no other
 module, so plain Lute can require it:
 
-```lua
+```luau
 local fs = require("@std/fs")
 local Lute = require("@verify/src/lute")
 local ComposeMount = require("@facet/compose_mount")
@@ -364,11 +371,14 @@ test, with Verify as the engine. It requires no other module:
   The world has `engine` (for `Facet.Roblox.createRuntime`), `types` (for the
   `types` option), `environment` (Verify's environment: `poke`, `step`,
   `childrenOf` and its other members), `new(className)`, `step(seconds, frames?)`,
-  `census() -> { live, connections }` and `services()`, which returns one
-  `GuiService` and one `UserInputService` for the world.
+  which runs the frame phases and the frame clock, `stepPhase(name, seconds)`
+  for one named phase such as `"RenderStep"`, `census() -> { live, connections }`
+  and `services()`, which returns one `GuiService` and one `UserInputService`
+  for the world.
 - `Headless.mountEach(Facet, world, screens, options?) -> MountReport` mounts
-  each `(UI, presented, app) -> Instance` function, opens and closes it and
-  checks that teardown leaves no object and no connection.
+  each `(UI, presented, app) -> Instance` function, opens and closes it,
+  records each surface that fails to build and checks that teardown leaves no
+  object and no connection.
 
 [Test a screen without Studio](../guide/getting-started.md#test-a-screen-without-studio)
 has a complete script and the report fields.

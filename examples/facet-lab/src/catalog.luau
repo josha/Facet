@@ -4885,7 +4885,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		host = "RadialMenu",
 		family = "facet",
 		alias = "World anchor (RadialMenu / markers)",
-		purpose = "Projects a world object to a screen anchor each Heartbeat, for a RadialMenu anchor or a marker.",
+		purpose = "Projects a world object to a screen anchor each frame after the camera moves, for a RadialMenu anchor or a marker.",
 		alternatives = "A GuiObject anchor for on-screen UI.",
 		scenarios = { "world_markers", "radial_menu" },
 		snippet = "local binding = UI.worldAnchor({ target = crate }); binding.anchor",

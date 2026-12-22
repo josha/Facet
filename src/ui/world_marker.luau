@@ -5,6 +5,7 @@ local ComposeTypes = require("../vendor/compose/src/core")
 local HudProps = require("./hud_props")
 local Env = require("./environment_types")
 local layoutKit = require("./layout_kit")
+local viewportPoint = require("./viewport_point")
 
 type Props = HudProps.WorldMarkerProps
 
@@ -263,16 +264,12 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				return
 			end
 			local holder = parent :: GuiObject
-			local x, y = point.x :: number, point.y :: number
-			local gui = ctx.config.guiService
-			if gui and inScreenGui then
-				local ok, inset = pcall(gui.GetGuiInset, gui)
-				if ok and typeof(inset) == "Vector2" then
-					x, y = x - inset.X, y - inset.Y
-				end
+			local insetX, insetY = 0, 0
+			if inScreenGui then
+				insetX, insetY = viewportPoint.guiInset(ctx)
 			end
-			local origin, holderSize = holder.AbsolutePosition, holder.AbsoluteSize
-			x, y = (x - origin.X) / scale, (y - origin.Y) / scale
+			local x, y = viewportPoint.convert(holder, insetX, insetY, scale, point.x :: number, point.y :: number)
+			local holderSize = holder.AbsoluteSize
 			local roomX, roomY = holderSize.X / scale, holderSize.Y / scale
 			local left, top = marginLeft + halfX, marginTop + halfY
 			local right, bottom = roomX - marginRight - halfX, roomY - marginBottom - halfY

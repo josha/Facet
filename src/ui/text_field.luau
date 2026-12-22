@@ -553,15 +553,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 				end
 		end
 		local attachEditing: (() -> ())?
-		local disownInput: (() -> ())? = nil
-		local function releaseInput()
-			local disown = disownInput
-			disownInput = nil
-			if disown then
-				disown()
-			end
-		end
-		Compose.cleanup(releaseInput)
+		local disownInput: ((closing: InputObject?) -> ())? = nil
 		nativeProps.Focused = function(...)
 			if disownInput == nil then
 				disownInput = gameplayHold.own(ctx, ctx.config.guiService)
@@ -580,7 +572,11 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 			end
 		end
 		nativeProps.FocusLost = function(enterPressed, input)
-			releaseInput()
+			local disown = disownInput
+			if disown then
+				disownInput = nil
+				disown(input)
+			end
 			keyboardInset.capture(ctx, ctx.config.userInputService, node, input, fieldOwner)
 			if scrubbing ~= nil then
 				editing:set(false)
@@ -1178,6 +1174,11 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 			keyboardInset.release(ctx, node)
 			endScrub(true)
 			disposed = true
+			local disown = disownInput
+			if disown then
+				disownInput = nil
+				disown()
+			end
 		end)
 		if not framed then
 			ctx.skin(node, "field", {

@@ -214,6 +214,8 @@ export type Controls = {
 	draggable: typeof(environmentControls.draggable),
 	dropTarget: typeof(environmentControls.dropTarget),
 	worldAnchor: typeof(environmentControls.worldAnchor),
+	gameplayInput: typeof(environmentControls.gameplayInput),
+	viewportPoint: typeof(environmentControls.viewportPoint),
 	scrollTo: typeof(environmentControls.scrollTo),
 	scrollToVisible: typeof(environmentControls.scrollToVisible),
 }

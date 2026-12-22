@@ -151,31 +151,32 @@ return function(
 		ctx.styled(box, "text")
 		ctx.textRole(box, "body")
 		entry = box
+		local disownInput: ((closing: InputObject?) -> ())? = nil
 		Compose.cleanup(function()
 			if entry == box then
 				entry = nil
+			end
+			local disown = disownInput
+			if disown then
+				disownInput = nil
+				disown()
 			end
 		end)
 		Compose.watch(function(use: Use)
 			box.Text = use(valueText)
 			typedError:set("")
 		end)
-		local disownInput: (() -> ())? = nil
-		local function releaseInput()
-			local disown = disownInput
-			disownInput = nil
-			if disown then
-				disown()
-			end
-		end
-		Compose.cleanup(releaseInput)
 		runtime.connect(box, "Focused", function()
 			if disownInput == nil then
 				disownInput = gameplayHold.own(ctx, ctx.config.guiService)
 			end
 		end)
 		runtime.connect(box, "FocusLost", function(_: boolean, event: InputObject?)
-			releaseInput()
+			local disown = disownInput
+			if disown then
+				disownInput = nil
+				disown(event)
+			end
 			if event and (event.KeyCode == E.KeyCode.Escape or event.KeyCode == E.KeyCode.ButtonB) then
 				box.Text = valueText:peek()
 				return

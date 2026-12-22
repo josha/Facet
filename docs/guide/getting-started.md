@@ -67,7 +67,7 @@ does not have still stops the test with an error.
 
 Save this script as `tests/counter.luau` and run `lute run tests/counter.luau`:
 
-```lua
+```luau
 local fs = require("@std/fs")
 local Lute = require("@verify/src/lute")
 local VerifyRoblox = require("@verify/src/roblox")
@@ -94,9 +94,8 @@ local app = Facet.app({
 	types = world.types,
 	parent = playerGui,
 })
-local UI = app.UI
 
-local function Counter()
+local function Counter(UI)
 	local count = Compose.cell(0)
 	return UI.Screen "Counter" {
 		UI.Text "Count" {
@@ -111,7 +110,9 @@ local function Counter()
 	}
 end
 
-local stop, gui = app.mount(Counter)
+local stop, gui = app.mount(function()
+	return Counter(app.UI)
+end)
 local screen = gui:FindFirstChild("Counter")
 screen:FindFirstChild("Add", true).Activated:Fire()
 assert(screen:FindFirstChild("Count", true).Text == "Count: 1")
@@ -139,10 +140,12 @@ assert(#playerGui:GetChildren() == 0)
   stays in the `parent` until `app.dispose()`.
 - The app does not dispose a runtime that you give. Call `runtime:dispose()`
   after `app.dispose()`.
+- `Counter` takes `UI` as its argument. A component that closes over the
+  `UI` of one app stops working when that app is disposed.
 - `Activated:Fire()` sends the event that a click or a gamepad press sends.
   `world.environment.poke(object, property, value)` sets a property that only
   the engine writes, such as `AbsoluteSize`. `world.step(seconds, frames?)`
-  moves the virtual clock and fires the frame signal.
+  moves the virtual clock and runs each frame phase and the frame signal.
 
 ### Mount every screen and check teardown
 
@@ -159,7 +162,9 @@ whole interface. `screens` maps a name to a function
 4. stops the mount, disposes the app and the runtime, and compares the live
    objects and connections of the engine with the count before the mount.
 
-```lua
+Add this to the end of the same script:
+
+```luau
 local report = Headless.mountEach(Facet, world, {
 	Counter = function(UI) return Counter(UI) end,
 	Shop = function(UI, presented)
@@ -170,13 +175,15 @@ local report = Headless.mountEach(Facet, world, {
 assert(report.ok, report.text)
 ```
 
-`report.ok` is false when a screen raises an error, leaves an object under its
-parent, or leaves an object or a connection alive. `report.text` has one line
+`report.ok` is false when a screen raises an error or returns nothing, a
+Sheet, an Alert or another surface fails to build its content, a screen leaves
+an object under its parent, or it leaves an object or a connection alive. `report.text` has one line
 for each screen: `ok Name` or `FAILED Name: reason`. `report.results` has the
 `name`, `ok`, `failures` and `leaked = { live, connections }` of each screen.
 `options.settle` is the seconds of each step (default `1`), `options.frames`
 the frames in it (default `8`) and `options.app` adds or replaces `Facet.app`
-options, such as a `theme`. Write each screen as a function of `UI`, as above,
+options, such as a `theme`. An `onError` in `options.app` still gets each
+build failure, after the report records it. Write each screen as a function of `UI`, as above,
 so that the same function mounts here and in the game.
 
 A headless test proves state, events, structure and cleanup. It does not prove
@@ -221,9 +228,9 @@ end)
 - If the game renders Design documents, give the third argument
   `{ design = ComposeDesign, editor = function() return ComposeDesignEditor end }`.
   Facet loads the editor only for Design authoring.
-- Pin Compose yourself, inside the release line that Facet is built against.
-  `bind` and the default table stop with an error for any other Compose
-  version. See the [version check](../reference/nodes/Your-own-Compose.version.md).
+- A Compose release does not need a Facet release. Pin Compose yourself.
+  Facet stops only for a Compose that is older than it needs. See the
+  [version check](../reference/nodes/Your-own-Compose.version.md).
 - `app` of the bound table makes its runtime with that Roblox module. If you
   make the runtime yourself, use that Roblox module and give the runtime to
   `Facet.app({ runtime = runtime })`.

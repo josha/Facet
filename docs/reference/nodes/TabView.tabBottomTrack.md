@@ -18,7 +18,7 @@ A tab's `badgeAnchor` can be `"topLeading"`, `"topTrailing"`,
 The default is `"topTrailing"`. Without an icon the count stays beside the
 label. The anchor can be a readable.
 
-```lua
+```luau
 UI.TabView {
     selection = selected,
     placement = "bottomBar",

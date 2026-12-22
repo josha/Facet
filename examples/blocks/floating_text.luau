@@ -60,9 +60,9 @@ return function(Facet: FacetModule, UI: FacetControls, model: Model): Instance
 			end,
 		}
 	end
-	local live = 0
+	local showing = Compose.cell(0)
 	Compose.cleanup(model.runtime.onFrame(function(delta: number)
-		if live == 0 then
+		if showing:peek() == 0 then
 			return
 		end
 		for _, slot in slots do
@@ -70,29 +70,41 @@ return function(Facet: FacetModule, UI: FacetControls, model: Model): Instance
 				slot.age += delta
 				if slot.age >= life then
 					slot.active:set(false)
-					live -= 1
+					showing:set(showing:peek() - 1)
 				else
 					slot.progress:set(slot.age / life)
 				end
 			end
 		end
 	end))
+	local root = UI.ZStack "FloatingText" {
+		UI.fill(),
+		Visible = function(use: Use): boolean
+			return use(showing) > 0
+		end,
+		table.unpack(labels),
+	}
+	local toLocal = UI.viewportPoint(root)
 	local nextSlot = 1
-	model.controls.show = function(text: string, x: number, y: number)
+	local function show(text: string, x: number, y: number)
 		local slot = slots[nextSlot]
 		nextSlot = nextSlot % capacity + 1
 		if not slot.active:peek() then
-			live += 1
+			showing:set(showing:peek() + 1)
 		end
+		local localX, localY = toLocal(x, y)
 		slot.age = 0
 		slot.text:set(text)
-		slot.x:set(x)
-		slot.y:set(y)
+		slot.x:set(localX)
+		slot.y:set(localY)
 		slot.progress:set(0)
 		slot.active:set(true)
 	end
+	model.controls.show = show
 	Compose.cleanup(function()
-		model.controls.show = nil
+		if model.controls.show == show then
+			model.controls.show = nil
+		end
 	end)
-	return UI.ZStack "FloatingText" { UI.fill(), table.unpack(labels) }
+	return root
 end

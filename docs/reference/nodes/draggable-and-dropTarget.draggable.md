@@ -32,7 +32,7 @@ With `previewScale`, press feedback starts before pickup. In a pointer drag, whe
 takes the lift, the source plate returns to rest at once. See
 the [payload options](draggable-and-dropTarget.payload.md) for its timing and release.
 
-```lua
+```luau
 local sponsors: { [unknown]: number } = {}
 local sponsor = { kind = "sponsor", id = 7 }
 sponsors[sponsor] = sponsor.id

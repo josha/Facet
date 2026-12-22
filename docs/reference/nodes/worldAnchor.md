@@ -48,21 +48,23 @@ end
 #### Update timing
 
 The anchor takes one sample when you create it. After that it samples the
-target and the camera on each `RunService.Heartbeat`, after the simulation of
-the frame. All bindings of one controls table share one connection. An
-unchanged sample writes nothing. A changed sample is written in one Compose
-batch, so each reader runs in that Heartbeat.
+target and the camera in each render step, at `Enum.RenderPriority.Last`.
+Roblox moves the camera at `Enum.RenderPriority.Camera`, so the sample reads
+the camera of the frame that is about to be drawn, and the anchor does not
+trail a moving camera or target. A camera effect that binds between `Camera`
+and `Last` has also run.
 
-The engine draws the result in the next frame. Roblox moves the camera at
-render step, before that frame is drawn and after the sample. Thus, while the
-camera or the target moves, the anchor is one frame behind the world. This is
-correct for a prompt, a marker or a menu. Compose runs springs, tweens and
-`runtime.onFrame` on `PreRender` on the client; the anchor does not use that
-clock.
+- All bindings of one controls table share one frame binding,
+  `runtime.onFrame` with the `RenderStep` phase. There is no frame work while
+  no binding exists.
+- An unchanged sample writes nothing. The changed samples of one frame are
+  written in one Compose batch.
+- A game script that moves the camera later than `Enum.RenderPriority.Last`
+  moves it after the sample. Bind camera work at or before `Last`.
+- On a host without frame phases, such as a headless engine that names
+  none, the anchor samples on the shared frame clock of the runtime.
 
-For content that must stay on its target in every frame, such as a nameplate,
-use a native `BillboardGui` with `UI.worldSurface`. The engine places that
-layer when it renders. See [Tasks.nameplates](Tasks.nameplates.md).
-
-Without a `RunService` in the `services` option, as in a headless mount, the
-anchor keeps its first sample.
+A nameplate that must hold its place in the world at any distance is still a
+native `BillboardGui` with `UI.worldSurface`; see
+[Tasks.nameplates](Tasks.nameplates.md). To place your own content at a
+viewport pixel, use [viewportPoint](viewportPoint.md).
