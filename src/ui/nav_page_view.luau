@@ -497,6 +497,22 @@ return function(
 				tallest:set(math.ceil(most / use(unit) - 1e-3) + use(strip))
 			end)
 		end
+		if not hugs then
+			for id, body in bodies do
+				if not body:IsA("ScrollingFrame") or body:FindFirstChildWhichIsA("UISizeConstraint") then
+					continue
+				end
+				local roomSize = ctx.observe.AbsoluteSize(rooms[id])
+				runtime.mount(function()
+					return Host.UISizeConstraint "PageRoom" {
+						MaxSize = function(use: ComposeTypes.Use): Vector2
+							local height = use(roomSize).Y / math.max(use(unit), 0.001)
+							return V2.new(math.huge, if height > 0 then height else math.huge)
+						end,
+					}
+				end, body)
+			end
+		end
 		local cutWarned: { [string]: boolean } = {}
 		for _, page in spec.pages do
 			local id, body = page.id, bodies[page.id]
