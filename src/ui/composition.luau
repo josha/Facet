@@ -30,6 +30,7 @@ type Declared = {
 	entering: ComposeTypes.Value<boolean>,
 	floors: { () -> boolean },
 	contents: { GuiObject },
+	frames: { Frame },
 	leading: boolean,
 	trailing: boolean,
 	animate: boolean,
@@ -713,6 +714,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			entering = entering,
 			floors = floors,
 			contents = contents,
+			frames = forms,
 			leading = spec.leading == true,
 			trailing = spec.trailing == true,
 			animate = false,
@@ -961,13 +963,29 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			zones[zone] = frame
 			table.insert(placed, frame)
 		end
+		local shelf = Host.Frame "Dropped" { BackgroundTransparency = 1, BorderSizePixel = 0, Size = D2.new() }
 		local safe = Host.Frame "Zones" {
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			Size = D2.fromScale(1, 1),
+			shelf,
 			table.unpack(placed),
 		}
 		properties[#properties + 1] = safe
+		for _, region in regions do
+			local entry = declared[region]
+			if entry.mayDrop or entry.reveal then
+				local absent = Compose.selector(entry.form)(0)
+				Compose.watch(function(use: ComposeTypes.Use)
+					local home = if use(absent) then shelf else region
+					for _, form in entry.frames do
+						if form.Parent ~= home then
+							form.Parent = home
+						end
+					end
+				end)
+			end
+		end
 		local unfitDetails = Host.StringValue { Name = "FacetUnfitDetails", Value = "" }
 		properties[#properties + 1] = unfitDetails
 		local frames = ctx.config.services.RunService

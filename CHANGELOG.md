@@ -1,3 +1,7 @@
+# 0.23.1
+
+- Bring a dropped `UI.Region` back when its content shrinks, or its forms change size, while it is hidden. Its forms wait in the composition's `Dropped` frame, where the engine still measures them.
+
 # 0.23.0
 
 - Repin Compose to `v0.9.2` and Verify to `v0.21.1`. The bundled Compose adds `Compose.version`, `runtime.onFrame` and `Facet.Roblox.reducedMotion(guiService?, engine?)`.
