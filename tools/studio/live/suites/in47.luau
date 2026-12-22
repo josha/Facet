@@ -657,7 +657,7 @@ end
 
 add("slider-steps-on-the-first-arrow-along-it", {}, function(t)
 	local io = device(t)
-	local value = t.Facet.Compose.cell(50)
+	local value: NumberCell = t.Facet.Compose.cell(50)
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 		return UI.VStack "Column" {
 			gap = "m",
