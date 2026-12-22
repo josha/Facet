@@ -20,7 +20,7 @@ export type Options = {
 
 local DEFAULT_MODELS: { [Adapter]: string } = {
 	codex = "gpt-6.2-sol",
-	["claude-code"] = "claude-opus-5-6",
+	["claude-code"] = "claude-opus-5-5",
 	agy = "gemini-4-neon-medium",
 }
 table.freeze(DEFAULT_MODELS)

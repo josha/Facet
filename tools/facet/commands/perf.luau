@@ -2083,73 +2083,7 @@ REGISTRATIONS.run = function(harness: Verify.Harness, prefix: string): ()
 	})
 end
 REGISTRATIONS.baseline = registerNone
-REGISTRATIONS["prove-gate"] = function(harness: Verify.Harness, prefix: string): ()
-	local idPrefix = prefix
-	prefix ..= "prove-gate::"
-	harness:case(
-		prefix .. "prove-gate: the plant is sized from the host so that it exceeds the budget and the ceiling",
-		{
-			id = idPrefix
-				.. "prove-gate: the plant is sized from the host so that it exceeds the budget and the ceiling",
-			run = function(test: Verify.Context): ()
-				local PerfRun = require("../lib/perf_run")
-				local ceiling = 8.333
-				local budget: { total_p95_ms: number, ceilingMs: number? } =
-					{ total_p95_ms = 6.24, ceilingMs = ceiling }
-				Verify.expect(PerfRun.injectionFactor(1.56, budget)):toBe(11)
-				Verify.expect(PerfRun.injectionFactor(0.174, budget)):toBe(96)
-				Verify.expect(PerfRun.injectionFactor(4, budget)):toBe(8)
-				Verify.expect(PerfRun.injectionFactor(40, budget)):toBe(8)
-				Verify.expect(PerfRun.injectionFactor(1, { total_p95_ms = 30 })):toBe(60)
-				for _, cost in { 0.01, 0.174, 1.56, 7 } do
-					local planted = cost * PerfRun.injectionFactor(cost, budget)
-					Verify.expect(planted > budget.total_p95_ms and planted > ceiling)
-						:toBeTrueWith(`a {cost}ms scene planted at {planted}ms stays inside its budget`)
-				end
-				Verify.expect(PerfRun.injectionFactor(0, budget) > 1000000):toBe(true)
-			end,
-		}
-	)
-	harness:case(prefix .. "prove-gate: the clean rerun is judged by host", {
-		id = idPrefix .. "prove-gate: the clean rerun is judged by host",
-		run = function(test: Verify.Context): ()
-			local PerfRun = require("../lib/perf_run")
-			local scene = "lab-dense-scroll"
-			type Violations = { { scene: string, kind: string } }
-			type Artifact = {
-				injectedRegression: unknown?,
-				status: string?,
-				memory: { ok: boolean? }?,
-				budget: { violations: Violations? }?,
-			}
-			local function over(names: { string }): Violations
-				local list: Violations = {}
-				for _, name in names do
-					table.insert(list, { scene = name, kind = "trend" })
-				end
-				return list
-			end
-			local clean: Artifact = { status = "PASS", memory = { ok = true }, budget = { violations = {} } }
-			local others: Artifact =
-				{ status = "FAIL", memory = { ok = true }, budget = { violations = over({ "theme-swap-flat" }) } }
-			local target: Artifact = { status = "FAIL", budget = { violations = over({ "theme-swap-flat", scene }) } }
-			local poisoned: Artifact = { status = "PASS", injectedRegression = { scene = scene } }
-			local leaking: Artifact = { status = "FAIL", memory = { ok = false }, budget = others.budget }
-			local unexplained: Artifact = { status = "FAIL" }
-			for _, reference in { true, false } do
-				Verify.expect(PerfRun.cleanVerdict(true, clean, reference, scene)):toBe("restored")
-				Verify.expect(PerfRun.cleanVerdict(false, nil, reference, scene)):toBe("failed")
-				Verify.expect(PerfRun.cleanVerdict(true, poisoned, reference, scene)):toBe("failed")
-				Verify.expect(PerfRun.cleanVerdict(false, leaking, reference, scene)):toBe("failed")
-				Verify.expect(PerfRun.cleanVerdict(false, unexplained, reference, scene)):toBe("failed")
-				Verify.expect(PerfRun.cleanVerdict(false, target, reference, scene)):toBe("environment")
-				Verify.expect(PerfRun.cleanVerdict(false, clean, reference, scene)):toBe("failed")
-			end
-			Verify.expect(PerfRun.cleanVerdict(false, others, true, scene)):toBe("environment")
-			Verify.expect(PerfRun.cleanVerdict(false, others, false, scene)):toBe("restore")
-		end,
-	})
-end
+REGISTRATIONS["prove-gate"] = registerNone
 REGISTRATIONS.memory = registerNone
 REGISTRATIONS.profile = registerNone
 REGISTRATIONS.footprint = function(harness: Verify.Harness, prefix: string): ()

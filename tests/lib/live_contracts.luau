@@ -34,14 +34,6 @@ local SUITES: { { id: string, cases: { string }, controller: boolean?, touch: bo
 		},
 	},
 	{
-		id = "floating_text",
-		cases = {
-			"block-lands-on-the-viewport-pixel",
-			"block-lands-under-a-scale",
-			"viewport-point-under-safe-area-insets",
-		},
-	},
-	{
 		id = "touch_reservations",
 		cases = { "medium", "largest" },
 		touch = true,

@@ -1,6 +1,6 @@
 # Themes.fantasy_parchment.metrics.1
 
-Generated table of resolved metrics tokens. Change the theme source, not this table.
+Resolved metrics tokens.
 
 | Token | Value |
 | --- | --- |

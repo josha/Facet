@@ -14,7 +14,11 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 	local running: { [Instance]: Playback } = setmetatable({}, { __mode = "k" })
 
 	local function reduced(): boolean
-		return motion.reducedNow(ctx)
+		local gui = config.guiService
+		local ok, value = pcall(function()
+			return gui ~= nil and gui.ReducedMotionEnabled
+		end)
+		return motion.resolve(ctx.read(config.motionLevel), ok and value == true) ~= "normal"
 	end
 
 	local function limit(frame: ScrollingFrame): Vector2

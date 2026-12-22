@@ -581,7 +581,7 @@ add("size-signals-see-the-whole-layout", { "UI.VirtualGrid" }, function(t)
 	probe:Fire()
 	local signals = if immediate then "immediate" else "deferred"
 	local connections: { RBXScriptConnection } = {}
-	for _, node in { tile :: GuiObject, plate :: GuiObject } do
+	for _, node in { tile, plate } do
 		local connection = node:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 			table.insert(seen, { from = node.Name, tile = tile.AbsoluteSize.Y, plate = plate.AbsoluteSize.Y })
 		end)

@@ -156,7 +156,6 @@ export type EnvironmentControls = {
 	dropTarget: (target: DropDestination, spec: DropTargetSpec) -> (),
 	worldAnchor: (options: WorldAnchorOptions) -> WorldAnchor,
 	gameplayInput: (target: GameplayInputTarget, options: GameplayInputOptions?) -> GameplayInput,
-	viewportPoint: (container: GuiObject) -> (x: number, y: number) -> (number, number),
 	scrollTo: (frame: ScrollingFrame, position: ScrollPosition, options: ScrollOptions?) -> boolean,
 	scrollToVisible: (node: GuiObject, rect: ScrollRect?, options: ScrollOptions?) -> boolean,
 }

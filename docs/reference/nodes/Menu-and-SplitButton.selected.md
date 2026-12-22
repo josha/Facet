@@ -19,7 +19,7 @@ Menu-and-SplitButton.selected option values and behavior.
   menu.
 
 
-```luau
+```lua
 UI.Menu {
     trigger = UI.Button "More" { icon = "more", shape = "circle" },
     width = { type = "hug", min = 220, max = 320 },

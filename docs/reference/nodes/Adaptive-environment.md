@@ -15,5 +15,4 @@ Open:
 - [responder](responder.md)
 - [layoutSize](layoutSize.md)
 - [worldAnchor](worldAnchor.md)
-- [viewportPoint](viewportPoint.md)
 - [gameplayInput](gameplayInput.md)

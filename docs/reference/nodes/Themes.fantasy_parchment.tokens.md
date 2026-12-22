@@ -1,6 +1,6 @@
 # Themes.fantasy_parchment.tokens
 
-Generated tables of the resolved package, with the neutral base. Change the theme source, not a table.
+These values include the neutral base. Use the builder source to change authored values.
 
 Open:
 

@@ -583,7 +583,11 @@ return function(ctx: Types.Context): Drag.Service
 				complete()
 			end
 		end
-		local reduced = motion.reducedNow(ctx)
+		local gui = ctx.config.guiService
+		local reduced = motion.resolve(
+			ctx.read(ctx.config.motionLevel),
+			gui ~= nil and gui.ReducedMotionEnabled == true
+		) ~= "normal"
 		if
 			reduced
 			or (waits and session.travelled and accepted)
@@ -857,7 +861,11 @@ return function(ctx: Types.Context): Drag.Service
 		end
 		if spec.travel and not session.travelled and session.ghost then
 			local ghost = session.ghost
-			local reduced = motion.reducedNow(ctx)
+			local gui = ctx.config.guiService
+			local reduced = motion.resolve(
+				ctx.read(ctx.config.motionLevel),
+				gui ~= nil and gui.ReducedMotionEnabled == true
+			) ~= "normal"
 			local rect = if spec.landing
 				then spec.landing(proposal)
 				elseif destination:IsA("GuiObject") then {

@@ -1,6 +1,6 @@
 # Themes.scifi_hud.chrome
 
-Generated table of resolved chrome tokens. Change the theme source, not this table.
+Resolved chrome tokens.
 
 | Token | Value |
 | --- | --- |

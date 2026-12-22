@@ -406,7 +406,7 @@ return function(verifyHarness: Verify.Harness)
 				end
 				return false
 			end
-			local OPTIONAL = { "ui/compose_version", "ui/gameplay_input", "ui/viewport_point", "src/headless" }
+			local OPTIONAL = { "ui/compose_version", "ui/gameplay_input", "src/headless" }
 			app.mount(function(): Instance
 				local UI = app.UI
 				local env = UI.environment()
@@ -424,12 +424,9 @@ return function(verifyHarness: Verify.Harness)
 			app.mount(function(): Instance
 				local UI = app.UI
 				UI.gameplayInput(function() end)
-				local holder = UI.VStack {}
-				UI.viewportPoint(holder)
-				return holder
+				return UI.VStack {}
 			end, { name = "Uses" })
 			Verify.expect(loaded("ui/gameplay_input")):toBe(true)
-			Verify.expect(loaded("ui/viewport_point")):toBe(true)
 			Verify.expect(loaded("ui/compose_version")):toBe(false)
 			Verify.expect(loaded("src/headless")):toBe(false)
 			app.dispose()

@@ -1,6 +1,6 @@
 # Themes.fantasy_parchment.assets
 
-Generated table of resolved assets tokens. Change the theme source, not this table.
+Resolved assets tokens.
 
 | Token | Value |
 | --- | --- |

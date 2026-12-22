@@ -4970,42 +4970,6 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			}))
 		end,
 	},
-	viewportPoint = {
-		host = "ZStack",
-		family = "layout",
-		alias = "Viewport point in a container",
-		purpose = "Converts a viewport pixel, such as a projected world point, to an offset inside a container.",
-		alternatives = "WorldMarker to follow a worldAnchor.",
-		snippet = "local toLocal = UI.viewportPoint(layer); local x, y = toLocal(point.X, point.Y)",
-		base = function()
-			return {}
-		end,
-		make = function(UI: FacetControls, _: Properties, c: Context): Instance
-			local readout = c.Compose.cell("Press the button")
-			local dot = c.Host.Frame "Dot" {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				BorderSizePixel = 0,
-				Size = UDim2.fromOffset(8, 8),
-			}
-			local layer = UI.ZStack "Layer" { width = 220, height = 120, dot }
-			local toLocal = UI.viewportPoint(layer)
-			return UI.VStack(stacked({
-				gap = "xs",
-				UI.Button {
-					label = "Move the dot to the viewport centre",
-					onActivate = function()
-						local camera = workspace.CurrentCamera
-						local size = if camera then camera.ViewportSize else Vector2.new(800, 600)
-						local x, y = toLocal(size.X / 2, size.Y / 2)
-						dot.Position = UDim2.fromOffset(x, y)
-						readout:set(`Offset in the layer: {math.floor(x)}, {math.floor(y)}`)
-					end,
-				},
-				UI.Text { text = readout },
-				layer,
-			}))
-		end,
-	},
 	Compose = {
 		facet = true,
 		family = "facet",

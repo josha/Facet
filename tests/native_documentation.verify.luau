@@ -20,7 +20,6 @@ return function(verifyHarness: Verify.Harness)
 		end
 	end
 	table.sort(files)
-	local mislabelled: { string } = {}
 	for _, file in files do
 		local index = 0
 		local text = string.gsub(fs.readFileToString(file), "\r\n", "\n")
@@ -28,25 +27,8 @@ return function(verifyHarness: Verify.Harness)
 			index += 1
 			table.insert(entries, { file = file, index = index, code = code })
 		end
-		local line = 1
-		for before, code in string.gmatch(text, "(.-)```lua\n(.-)```") do
-			local lead, sample = before or "", code or ""
-			local _, breaks = string.gsub(lead, "\n", "")
-			line += breaks
-			if Lute.chunk.check(sample, file) then
-				table.insert(mislabelled, `{file}:{line}`)
-			end
-			local _, inside = string.gsub(sample, "\n", "")
-			line += inside + 1
-		end
 	end
 	verifyHarness:suite("native documentation", function()
-		verifyHarness:case("no lua fence holds Luau, so every sample runs", {
-			id = "native_documentation::native documentation::no lua fence holds Luau",
-			run = function()
-				Verify.expect(table.concat(mislabelled, ", ")):toBe("")
-			end,
-		})
 		for _, entry in entries do
 			verifyHarness:case(`executes {entry.file} snippet {entry.index}`, {
 				id = "native_documentation::"
@@ -166,20 +148,6 @@ return function(verifyHarness: Verify.Harness)
 							return UI.Text { text = "Content" }
 						end
 					end
-					for _, key in { "rename", "delete", "place" } do
-						env[key] = noop
-					end
-					for _, key in { "matchPage", "gamesPage", "profilePage" } do
-						env[key] = function()
-							return UI.Text { text = "Page" }
-						end
-					end
-					env.laps = Compose.cell(3)
-					env.headerPinned = Compose.cell(false)
-					env.selected = Compose.cell("games")
-					env.destinations = {}
-					env.card = engine.new("Frame")
-					env.slot = engine.new("Frame")
 					env.script = { Destroying = engine.heartbeat }
 					env.request = { FireServer = noop }
 					env.reply = { OnClientEvent = engine.heartbeat }

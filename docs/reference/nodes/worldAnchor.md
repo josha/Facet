@@ -65,6 +65,4 @@ and `Last` has also run.
   none, the anchor samples on the shared frame clock of the runtime.
 
 A nameplate that must hold its place in the world at any distance is still a
-native `BillboardGui` with `UI.worldSurface`; see
-[Tasks.nameplates](Tasks.nameplates.md). To place your own content at a
-viewport pixel, use [viewportPoint](viewportPoint.md).
+native `BillboardGui` with `UI.worldSurface`.

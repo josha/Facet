@@ -144,14 +144,6 @@ local function level(ctx: Shared.Context): (ComposeTypes.Use?) -> Level
 	end
 end
 
-local function reducedNow(ctx: Shared.Context): boolean
-	local gui = ctx.config.guiService
-	local ok, value = pcall(function(): boolean
-		return gui ~= nil and gui.ReducedMotionEnabled == true
-	end)
-	return resolve(ctx.read(ctx.config.motionLevel), ok and value == true) ~= "normal"
-end
-
 local function reduced(ctx: Shared.Context): (ComposeTypes.Use?) -> boolean
 	local current = level(ctx)
 	return function(use: ComposeTypes.Use?): boolean
@@ -163,7 +155,6 @@ return {
 	forValue = forValue,
 	level = level,
 	reduced = reduced,
-	reducedNow = reducedNow,
 	resolve = resolve,
 	check = check,
 	publish = publish,

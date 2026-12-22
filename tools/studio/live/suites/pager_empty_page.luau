@@ -23,6 +23,10 @@ local function named(node: Instance?): string
 	return if node then node.Name else "nil"
 end
 
+local function press(keys: { string }): unknown
+	return (require :: any)(storage:WaitForChild("FacetLive")).press(keys)
+end
+
 local function build(UI: Controls, page: StringCell, height: number | "fill"): Instance
 	local function copy(name: string): () -> Instance
 		return function(): Instance
@@ -54,7 +58,6 @@ local function inPager(pager: Instance): boolean
 end
 
 local function selectPager(t: Live, frames: number)
-	local live = (require :: any)(storage:WaitForChild("FacetLive"))
 	local page: StringCell
 	local stage = t.mount(function(UI: Controls, _Host: Host, C: Compose): Instance
 		page = C.cell("one")
@@ -111,10 +114,10 @@ local function selectPager(t: Live, frames: number)
 	t.check("the engine logs no error", #problems == 0, problems)
 	t.check("the selection rests inside the pager", inPager(pager), entered)
 	changes = 0
-	live.press({ "Right" })
+	press({ "Right" })
 	t.settle(20)
 	if page:peek() ~= "two" then
-		live.press({ "Return" })
+		press({ "Return" })
 		t.settle(20)
 	end
 	t.note("after the turn", { selected = named(GuiService.SelectedObject), page = page:peek() })
@@ -130,7 +133,6 @@ local function selectPager(t: Live, frames: number)
 end
 
 local function padWalk(t: Live)
-	local live = (require :: any)(storage:WaitForChild("FacetLive"))
 	local page: StringCell
 	local stage = t.mount(function(UI: Controls, _Host: Host, C: Compose): Instance
 		page = C.cell("one")
@@ -149,17 +151,17 @@ local function padWalk(t: Live)
 	GuiService.SelectedObject = before
 	t.settle(6)
 	changes = 0
-	local walk = live.press({ "DPadDown" })
+	local walk = press({ "DPadDown" })
 	t.settle(40)
 	local entered = named(GuiService.SelectedObject)
 	t.note("the D-pad moves down from the button", { walk = walk, selected = entered, selectionChanges = changes })
 	t.check("the selection settles in a few changes", changes <= 8, changes)
 	t.check("the D-pad enters the pager", inPager(pager), entered)
-	live.press({ "DPadRight" })
+	press({ "DPadRight" })
 	t.settle(40)
 	t.check("the D-pad turns the page", page:peek() == "two", page:peek())
 	t.check("the selection stays inside the pager after the turn", inPager(pager), named(GuiService.SelectedObject))
-	live.press({ "StickUp" })
+	press({ "StickUp" })
 	t.settle(20)
 	local left = named(GuiService.SelectedObject)
 	t.note("the stick moves up from the page", { selected = left })
@@ -169,7 +171,6 @@ local function padWalk(t: Live)
 end
 
 local function padLeavesTallPage(t: Live)
-	local live = (require :: any)(storage:WaitForChild("FacetLive"))
 	local stage = t.mount(function(UI: Controls, _Host: Host, C: Compose): Instance
 		return build(UI, C.cell("one"), 400)
 	end, { frames = 20, motionLevel = "none", size = Vector2.new(640, 560) })
@@ -200,7 +201,7 @@ local function padLeavesTallPage(t: Live)
 	t.settle(10)
 	local trail: { { selected: string, scrolled: number } } = {}
 	for _ = 1, 12 do
-		live.press({ "StickUp" })
+		press({ "StickUp" })
 		t.settle(20)
 		table.insert(trail, { selected = named(GuiService.SelectedObject), scrolled = text.CanvasPosition.Y })
 		if GuiService.SelectedObject ~= text then
@@ -213,7 +214,6 @@ local function padLeavesTallPage(t: Live)
 end
 
 local function tabWalk(t: Live)
-	local live = (require :: any)(storage:WaitForChild("FacetLive"))
 	local page: StringCell
 	local stage = t.mount(function(UI: Controls, _Host: Host, C: Compose): Instance
 		page = C.cell("one")
@@ -235,7 +235,7 @@ local function tabWalk(t: Live)
 	local visited: { string } = {}
 	local entered, left = false, false
 	for _ = 1, 8 do
-		live.press({ "Tab" })
+		press({ "Tab" })
 		t.settle(6)
 		local selected = GuiService.SelectedObject
 		table.insert(visited, named(selected))

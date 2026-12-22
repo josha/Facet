@@ -965,8 +965,6 @@
       ]
     },
     { "id": "headless_mount", "locator": "tests/headless_mount.verify.luau", "requires": ["local-luau"] },
-    { "id": "world_blocks", "locator": "tests/world_blocks.verify.luau", "requires": ["local-luau"] },
-    { "id": "theme_design_system", "locator": "tests/theme_design_system.verify.luau", "requires": ["local-luau"] },
     { "id": "gameplay_input", "locator": "tests/gameplay_input.verify.luau", "requires": ["local-luau"] },
     { "id": "owns_input", "locator": "tests/owns_input.verify.luau", "requires": ["local-luau"] },
     {

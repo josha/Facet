@@ -307,11 +307,8 @@ runs 64 layers and checks teardown. This is a resource and lifecycle scene;
 it does not establish a device frame-time budget. Native BillboardGui and
 SurfaceGui cache unchanged content; frequent text updates invalidate that
 cache. Use bounded distance and update only when the displayed value changes.
-[Tasks.nameplates](nodes/Tasks.nameplates.md) is the recipe for nameplates and
-a world prompt. `UI.worldAnchor` projects a target after the camera moves in
-each frame, and `UI.viewportPoint(container)` converts a viewport pixel to an
-offset inside a container; see [worldAnchor](nodes/worldAnchor.md) and
-[viewportPoint](nodes/viewportPoint.md).
+`UI.worldAnchor` projects a target after the camera moves in each frame; see
+[worldAnchor](nodes/worldAnchor.md).
 
 `UI.gameplayInput(target, options?)` turns a gameplay `InputContext` off while
 UI owns input and restores it. `UI.environment().ownsInput` is the readable

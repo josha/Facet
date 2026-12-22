@@ -273,7 +273,6 @@ controls(runtime).scrollToVisible : function
 controls(runtime).sequence : function
 controls(runtime).shake : function
 controls(runtime).toward : function
-controls(runtime).viewportPoint : function
 controls(runtime).worldAnchor : function
 controls(runtime).worldSurface : function
 design().controls.AdaptiveStack.fields.maxWidth : number

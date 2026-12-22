@@ -1,6 +1,6 @@
 # Themes.pixel_quest.icons
 
-Generated table of resolved icons tokens. Change the theme source, not this table.
+Resolved icons tokens.
 
 | Token | Value |
 | --- | --- |

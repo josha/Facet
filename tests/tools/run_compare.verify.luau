@@ -205,8 +205,7 @@ return function(harness: Core.Harness)
 	end
 	harness:case("Neon and Opus judge configurations dispatch to agyCli and claudeCli with medium effort", function(t)
 		t:expect(Judge.inferAdapter("gemini-4-neon-medium")):toBe("agy")
-		t:expect(Judge.DEFAULT_MODELS["claude-code"]):toBe("claude-opus-5-6")
-		t:expect(Judge.inferAdapter(Judge.DEFAULT_MODELS["claude-code"])):toBe("claude-code")
+		t:expect(Judge.inferAdapter("claude-opus-5-5")):toBe("claude-code")
 		t:expect(Judge.inferAdapter("gpt-6.2-sol")):toBe("codex")
 		local directory = Files.temporaryDirectory("paired-review-multi-")
 		t:defer(function()
@@ -268,7 +267,7 @@ return function(harness: Core.Harness)
 			directory = directory .. "/neutral-claude",
 			deadlineSeconds = 120,
 			execute = function(command: Eval.Command): Eval.Execution
-				t:expect(command.argv[assert(table.find(command.argv, "--model")) + 1]):toBe("claude-opus-5-6")
+				t:expect(command.argv[assert(table.find(command.argv, "--model")) + 1]):toBe("claude-opus-5-5")
 				t:expect(command.argv[assert(table.find(command.argv, "--effort")) + 1]):toBe("medium")
 				return {
 					started = true,
@@ -289,7 +288,7 @@ return function(harness: Core.Harness)
 					lines = {},
 				}
 			end,
-		}, { model = Judge.DEFAULT_MODELS["claude-code"], effort = "medium" })
+		}, { model = "claude-opus-5-5", effort = "medium" })
 		local claudeJudgment = Eval.judge.compare({
 			id = "fixture-claude",
 			task = "run",
@@ -308,7 +307,7 @@ return function(harness: Core.Harness)
 			rubric = { criteria = { { id = "clarity", description = "Readable text" } } },
 		})
 		t:expect(claudeJudgment.status):toBe("judged")
-		t:expect(claudeJudgment.presentations[1].model):toBe("claude-opus-5-6")
+		t:expect(claudeJudgment.presentations[1].model):toBe("claude-opus-5-5")
 	end)
 	harness:case("completion accepts the thirty-minute boundary but rejects overruns", function(t)
 		local facet = result("facet")

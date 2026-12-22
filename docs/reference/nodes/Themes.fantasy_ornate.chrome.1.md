@@ -1,6 +1,6 @@
 # Themes.fantasy_ornate.chrome.1
 
-Generated table of resolved chrome tokens. Change the theme source, not this table.
+Resolved chrome tokens.
 
 | Token | Value |
 | --- | --- |

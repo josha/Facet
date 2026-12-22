@@ -1,6 +1,6 @@
 # Themes.scifi_hud.style.3
 
-Generated table of resolved style tokens. Change the theme source, not this table.
+Resolved style tokens.
 
 | Token | Value |
 | --- | --- |
