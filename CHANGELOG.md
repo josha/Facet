@@ -1,5 +1,7 @@
 # Unreleased
 
+- `TabView` rounds the measured size of an accessory up to whole pixels, so a scaled label in the `head` slot no longer
+  overlaps the tab rail by one pixel.
 - Repin Compose to `v0.9.0` and Verify to `v0.20.0`. The bundled Compose adds `Compose.version`, `runtime.onFrame` and `Facet.Roblox.reducedMotion(guiService?, engine?)`.
 - Breaking: Facet needs Compose `0.9.0` or newer. At load, and in `Facet.bind`, it stops with an error when the mounted or bound Compose is older or reports no `Compose.version`. The message names the version it found, the oldest version this Facet runs on and the remedy, and it says whether the Compose was mounted at `vendor/compose/src` or given to `bind`. A newer Compose release line gives one warning with both versions and Facet goes on, so a Compose release never stops a game. `Facet.COMPOSE_VERSION` (`0.9.0`) is the release Facet is tested with. See [Compose version check](docs/reference/nodes/Your-own-Compose.version.md).
 - Add `UI.gameplayInput(target, options?)`. Give it a gameplay `InputContext`, a list of them or a function. Facet turns the input off while UI owns input and restores it, also when the owner of the binding ends under an open surface or the app is disposed. `options.enabled` adds the game's own condition. See [gameplayInput](docs/reference/nodes/gameplayInput.md).

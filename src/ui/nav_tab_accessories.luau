@@ -78,7 +78,7 @@ return function(
 						else aboveHeight
 					Compose.watch(function(use: ComposeTypes.Use)
 						local size = use(measure)
-						metric:set(if slot == "trailing" then size.X else size.Y)
+						metric:set(math.ceil((if slot == "trailing" then size.X else size.Y) - 0.01))
 					end)
 					Compose.cleanup(function()
 						metric:set(0)
