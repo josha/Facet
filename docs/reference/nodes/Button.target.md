@@ -14,9 +14,9 @@ is `targetSizes.minimum` (44 pixels in the neutral package).
 - A Button with no text keeps its plate size: an icon, glyph, image or circle
   Button. An empty `label` (`""`) is the same as no label. On touch, an
   invisible hit target extends the hit area around the plate to
-  `targetSizes.minimum` on both axes. The hit target is four strips around the
-  plate: `HitTop`, `HitBottom`, `HitLeading` and `HitTrailing`. The plate, its layout size and its paint
-  do not change. With a mouse or a gamepad there is no hit target. A
+  `targetSizes.minimum` on both axes. The hit target is a `HitTarget` frame of the size
+  of the plate that holds four strips around it: `HitTop`, `HitBottom`, `HitLeading` and `HitTrailing`.
+  The plate, its layout size and its paint do not change. With a mouse or a gamepad there is no hit target. A
   reactive label that changes to `""` or from `""` changes the behaviour.
 - The hit target activates the Button. It also starts and stops the repeat
   and the pointer callbacks. Only the plate shows press paint. The hit target

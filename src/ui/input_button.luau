@@ -388,7 +388,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				end
 				press(input, clicks)
 			end
-			local function hitTarget(margin: ComposeTypes.ReadOnlyValue<Vector2>): GuiObject | ComposeTypes.Directive
+			local function hitTarget(margin: ComposeTypes.ReadOnlyValue<Vector2>): GuiObject
 				local function strip(name: string, anchor: Vector2, at: UDim2, band: boolean): TextButton
 					local props: Shared.TextButtonProps = {
 						Text = "",
@@ -416,23 +416,15 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					end
 					return made
 				end
-				local strips = {
+				local area = Host.Frame "HitTarget" {
+					Size = D2.fromScale(1, 1),
+					BackgroundTransparency = 1,
 					strip("HitTop", V2.new(0.5, 1), D2.fromScale(0.5, 0), true),
 					strip("HitBottom", V2.new(0.5, 0), D2.fromScale(0.5, 1), true),
 					strip("HitLeading", V2.new(1, 0.5), D2.fromScale(0, 0.5), false),
 					strip("HitTrailing", V2.new(0, 0.5), D2.fromScale(1, 0.5), false),
 				}
-				if not hasBusy then
-					return Compose.fragment(function()
-						return strips
-					end)
-				end
-				local area = Host.Frame "HitTarget" {
-					Size = D2.fromScale(1, 1),
-					BackgroundTransparency = 1,
-					table.unpack(strips),
-				}
-				return decoration(Compose, runtime, ctx.types, node, area)
+				return if hasBusy then decoration(Compose, runtime, ctx.types, node, area) else area
 			end
 			runtime.mountFragment(function()
 				return {

@@ -361,8 +361,14 @@ return function(verifyHarness: Verify.Harness)
 				local P = engine.types.Enum.PreferredInput
 				engine.environment.poke(node, "AbsoluteSize", engine.types.Vector2.new(32, 36))
 				expect(node:FindFirstChild("TargetFloor")):toBe(nil)
-				local hit = node
-				expect(find(node, "HitTop").Parent):toBe(node)
+				local hit = find(node, "HitTarget")
+				expect(hit.Parent):toBe(node)
+				expect(hit.Size):toBe(engine.types.UDim2.fromScale(1, 1))
+				expect(hit.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.None)
+				expect(hit.Active or hit.Selectable):toBe(false)
+				for _, name in { "HitTop", "HitBottom", "HitLeading", "HitTrailing" } do
+					expect(find(node, name).Parent):toBe(hit)
+				end
 				expect(node:FindFirstChildWhichIsA("UIPadding")):toBe(nil)
 				local top, leading = find(hit, "HitTop"), find(hit, "HitLeading")
 				expect(top.Size.X.Scale):toBe(1)

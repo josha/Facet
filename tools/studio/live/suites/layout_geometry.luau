@@ -506,6 +506,47 @@ add("tab-rail-items-inside-track", {}, function(t)
 	end
 end)
 
+add("touch-icon-buttons-keep-their-plate", {}, function(t)
+	t.device({ device = "iphone_14", input = Enum.PreferredInput.Touch, restore = "xbox" })
+	local devices = game:GetService("UserInputService")
+	for _ = 1, 180 do
+		if devices.TouchEnabled and not devices.MouseEnabled then
+			break
+		end
+		t.settle(1)
+	end
+	t.settle(10)
+	local stage = t.mount(function(UI: FacetControls)
+		return UI.HStack "Row" {
+			gap = "s",
+			align = "center",
+			UI.Button "Board" { name = "Scoreboard", icon = "close", controlSize = "compact" },
+			UI.badged(UI.Button "Chat" { name = "Quick chat", icon = "close", controlSize = "compact" }, 3),
+			UI.Button "Menu" { name = "Menu", icon = "close", controlSize = "compact" },
+		}
+	end, { size = Vector2.new(300, 200) })
+	t.settle(10)
+	for _, name in { "Board", "Chat", "Menu" } do
+		local node = t.find(stage, name)
+		t.check(`{name} has a hit target on touch`, node:FindFirstChild("HitTop", true) ~= nil)
+		local first = node.AbsoluteSize
+		local at = node.AbsolutePosition
+		local sizes = { tostring(first) }
+		local moved = false
+		for _ = 1, 30 do
+			t.settle(1)
+			local size = tostring(node.AbsoluteSize)
+			if not table.find(sizes, size) then
+				table.insert(sizes, size)
+			end
+			moved = moved or node.AbsolutePosition ~= at
+		end
+		t.check(`{name} keeps one size for 30 frames`, #sizes == 1, sizes)
+		t.check(`{name} stays in place for 30 frames`, not moved)
+		t.near(`{name} keeps the height of a compact plate`, first.Y, 36, 0.5)
+	end
+end)
+
 add("circle-button-authored-axes", {}, function(t)
 	for _, rung in { "compact", "regular", "large" } :: { "compact" | "large" | "regular" } do
 		local stage = t.mount(function(UI: FacetControls)
