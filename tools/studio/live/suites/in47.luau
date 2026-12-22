@@ -1295,6 +1295,65 @@ local function readTable(t: any, where: string, header: any, handle: any, height
 	end
 end
 
+add("touch-icon-button-reaches-44", {}, function(t)
+	touch(t)
+	local io = device(t)
+	local presses = 0
+	local stage = t.mount(function(UI: FacetControls)
+		return UI.Button "Close" {
+			name = "Close",
+			icon = "close",
+			controlSize = "compact",
+			Position = UDim2.fromOffset(100, 80),
+			onActivate = function()
+				presses += 1
+			end,
+		}
+	end, { size = Vector2.new(300, 200) })
+	t.settle(8)
+	local middle = centre(t.find(stage, "Close"))
+	local sides: { Vector2 } = { Vector2.new(-1, 0), Vector2.new(1, 0), Vector2.new(0, -1), Vector2.new(0, 1) }
+	for _, side in sides do
+		presses = 0
+		io.click(middle + side * 20)
+		t.check(`a tap 20 pixels from the centre activates once at {side}`, presses == 1, presses)
+		presses = 0
+		io.click(middle + side * 25)
+		t.check(`a tap 25 pixels from the centre does nothing at {side}`, presses == 0, presses)
+	end
+	presses = 0
+	io.click(middle)
+	t.check("a tap on the plate activates once", presses == 1, presses)
+end)
+
+add("touch-icon-button-shows-press", {}, function(t)
+	touch(t)
+	local io = device(t)
+	local stage = t.mount(function(UI: FacetControls)
+		return UI.Button "Close" {
+			name = "Close",
+			icon = "close",
+			controlSize = "compact",
+			Position = UDim2.fromOffset(100, 80),
+			onActivate = function() end,
+		}
+	end, { size = Vector2.new(300, 200) })
+	t.settle(8)
+	local node = t.find(stage, "Close")
+	local middle = centre(node)
+	io.down(middle)
+	t.settle(2)
+	t.check("a press on the plate shows on the Button", node.GuiState == Enum.GuiState.Press, node.GuiState)
+	io.up(middle)
+	t.settle(4)
+	local beside = middle + Vector2.new(20, 0)
+	io.down(beside)
+	t.settle(2)
+	t.check("a press beside the plate does not show", node.GuiState == Enum.GuiState.Idle, node.GuiState)
+	io.up(beside)
+	t.settle(4)
+end)
+
 add("touch-vm-tap-leaves-no-ring", {}, function(t: any)
 	touch(t)
 	local io = device(t)

@@ -524,26 +524,33 @@ add("touch-icon-buttons-keep-their-plate", {}, function(t)
 			UI.badged(UI.Button "Chat" { name = "Quick chat", icon = "close", controlSize = "compact" }, 3),
 			UI.Button "Menu" { name = "Menu", icon = "close", controlSize = "compact" },
 		}
-	end, { size = Vector2.new(300, 200) })
-	t.settle(10)
-	for _, name in { "Board", "Chat", "Menu" } do
-		local node = t.find(stage, name)
-		t.check(`{name} has a hit target on touch`, node:FindFirstChild("HitTop", true) ~= nil)
-		local first = node.AbsoluteSize
-		local at = node.AbsolutePosition
-		local sizes = { tostring(first) }
-		local moved = false
-		for _ = 1, 30 do
-			t.settle(1)
-			local size = tostring(node.AbsoluteSize)
-			if not table.find(sizes, size) then
-				table.insert(sizes, size)
+	end, { size = Vector2.new(300, 200), frames = 0 })
+	local names = { "Board", "Chat", "Menu" }
+	local sizes: { [string]: { string } } = {}
+	for _ = 1, 30 do
+		t.settle(1)
+		for _, name in names do
+			local seen = sizes[name] or {}
+			sizes[name] = seen
+			local size = tostring(t.find(stage, name).AbsoluteSize)
+			if seen[#seen] ~= size then
+				table.insert(seen, size)
 			end
-			moved = moved or node.AbsolutePosition ~= at
 		end
-		t.check(`{name} keeps one size for 30 frames`, #sizes == 1, sizes)
-		t.check(`{name} stays in place for 30 frames`, not moved)
-		t.near(`{name} keeps the height of a compact plate`, first.Y, 36, 0.5)
+	end
+	for _, name in names do
+		local node = t.find(stage, name)
+		local plate = t.rect(node)
+		t.check(`{name} keeps one size in the first 30 frames`, #sizes[name] == 1, sizes[name])
+		t.near(`{name} keeps the height of a compact plate`, plate.h, 36, 0.5)
+		local top, trailing = node:FindFirstChild("HitTop", true), node:FindFirstChild("HitTrailing", true)
+		t.check(`{name} has a hit target on touch`, top ~= nil and trailing ~= nil)
+		if top and trailing then
+			local above, beside = t.rect(top), t.rect(trailing)
+			t.near(`{name} hit target is 44 pixels wide`, above.w, 44, 0.5)
+			t.near(`{name} hit target starts 22 pixels above the centre`, plate.y + plate.h / 2 - above.y, 22, 0.5)
+			t.near(`{name} hit target begins at the edge of the plate`, beside.x, plate.r, 0.5)
+		end
 	end
 end)
 
