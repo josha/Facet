@@ -1,4 +1,5 @@
 --!strict
+type LiveModule = typeof(require("@repo/tools/studio/live"))
 type Controls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type Host = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 type Compose = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
@@ -95,7 +96,7 @@ local function allTrue(samples: { string }): boolean
 end
 
 local function closingPress(t: Live, key: string)
-	local live = (require :: any)(storage:WaitForChild("FacetLive"))
+	local live = (require :: (Instance) -> LiveModule)(storage:WaitForChild("FacetLive"))
 	local play = gameplay(Enum.KeyCode.ButtonB)
 	local open: BooleanCell
 	local owns: Readable
@@ -140,7 +141,7 @@ local function closingPress(t: Live, key: string)
 end
 
 local function textField(t: Live)
-	local live = (require :: any)(storage:WaitForChild("FacetLive"))
+	local live = (require :: (Instance) -> LiveModule)(storage:WaitForChild("FacetLive"))
 	local play = gameplay(Enum.KeyCode.G)
 	local owns: Readable
 	local suspended: Readable

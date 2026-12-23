@@ -1,4 +1,11 @@
 --!strict
+type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
+type RadialSpec = typeof(require("@repo/tools/typecheck/aliases").StringRadialSpec)
+type RadialMenuBuilder = typeof(require("@repo/tools/typecheck/aliases").RadialMenuBuilder)
+type StringRadialItem = typeof(require("@repo/tools/typecheck/aliases").StringRadialItem)
+type IdNameTableSpec = typeof(require("@repo/tools/typecheck/aliases").IdNameTableSpec)
+type LiveContext = typeof(require("@repo/tools/typecheck/live").Context)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type NumberCell = typeof(require("@repo/tools/typecheck/aliases").NumberCell)
 type StringCell = typeof(require("@repo/tools/typecheck/aliases").StringCell)
@@ -18,26 +25,22 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local storage = game:GetService("ReplicatedStorage")
+local loadModel: (Instance) -> typeof(require("@repo/examples/virtual_monitors/model")) = require
+local loadTheme: (Instance) -> typeof(require("@repo/examples/virtual_monitors/theme")) = require
+local loadScreens: (Instance) -> typeof(require("@repo/examples/virtual_monitors/screens")) = require
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function interactive(
+local function interactive<V>(
 	id: string,
 	contracts: { string },
-	setup: (any) -> any,
-	steps: { [string]: (any, any) -> () },
+	setup: (LiveTest) -> V,
+	steps: { read [string]: (LiveTest, V) -> () },
 	keepGallery: boolean?
 )
 	table.insert(cases, { id = id, contracts = contracts, setup = setup, steps = steps, keepGallery = keepGallery })
@@ -78,8 +81,9 @@ local function gamepadWatch(): () -> { string }
 	end
 end
 
-local function device(t: any): any
-	local virtual = (UserInputService :: any):CreateVirtualInput()
+local function device(t: LiveTest)
+	local virtual = UserInputService:CreateVirtualInput()
+	assert(virtual:IsA("VirtualInput"))
 	t.check("virtual input is available", virtual ~= nil)
 	local inset = GuiService:GetGuiInset()
 	if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then
@@ -225,7 +229,7 @@ local function textBox(root: Instance?): TextBox?
 	return root:FindFirstChildWhichIsA("TextBox", true)
 end
 
-local function visibleNamed(t: any, root: Instance, name: string): any
+local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
 	for _, node in root:GetDescendants() do
 		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
 			return node
@@ -235,38 +239,10 @@ local function visibleNamed(t: any, root: Instance, name: string): any
 end
 
 local function hits(at: Vector2): { GuiObject }
-	return ((Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui) :: any):GetGuiObjectsAtPosition(at.X, at.Y)
+	return (Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui):GetGuiObjectsAtPosition(at.X, at.Y)
 end
 
-local function example(t: any, name: string, patch: ((any) -> ())?, size: Vector2?): (any, any)
-	local built: Built
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-		local ctx = t.context(UI, Host, Compose, env)
-		if patch then
-			patch(ctx)
-		end
-		local current: Built = (require :: any)(storage:WaitForChild("FacetExamples"):WaitForChild(name)).build(ctx)
-		built = current
-		return if type(current) == "function" then current() else current.screen()
-	end, { frames = 20, size = size })
-	return stage, built
-end
-
-local function scenario(t: any, name: string, patch: ((any) -> ())?, size: Vector2?): (any, any)
-	local built: Built
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-		local ctx = t.context(UI, Host, Compose, env)
-		if patch then
-			patch(ctx)
-		end
-		local current: Built = t.scenario(name).build(ctx)
-		built = current
-		return if type(current) == "function" then current() else current.screen()
-	end, { frames = 20, size = size })
-	return stage, built
-end
-
-local function touch(t: any)
+local function touch(t: LiveTest)
 	t.device({ device = "iphone_14", input = Enum.PreferredInput.Touch, restore = "xbox" })
 	for _ = 1, 180 do
 		if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then
@@ -277,14 +253,14 @@ local function touch(t: any)
 	t.settle(10)
 end
 
-local function temperatureField(t: any): (any, any, TextBox?)
-	local stage, built = example(t, "01_temperature_converter")
+local function temperatureField(t: LiveTest)
+	local stage, built = t.openExample("01_temperature_converter")
 	local field = textBox(t.find(stage, "Fahrenheit"))
 	t.check("the Fahrenheit TextBox mounts", field ~= nil)
 	return stage, built, field
 end
 
-add("temperature-pointer-enters-edit", {}, function(t: any)
+add("temperature-pointer-enters-edit", {}, function(t: LiveTest)
 	local io = device(t)
 	local _, built, field = temperatureField(t)
 	if not field then
@@ -303,7 +279,7 @@ add("temperature-pointer-enters-edit", {}, function(t: any)
 	t.check("Return ends the edit", not field:IsFocused())
 end)
 
-add("temperature-touch-enters-edit", {}, function(t: any)
+add("temperature-touch-enters-edit", {}, function(t: LiveTest)
 	touch(t)
 	t.check("the emulator reports touch", UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 	local io = device(t)
@@ -328,7 +304,7 @@ add("temperature-touch-enters-edit", {}, function(t: any)
 	t.check("focus loss commits", built.celsius() == 0, built.celsius())
 end)
 
-add("temperature-return-enters-edit", {}, function(t: any)
+add("temperature-return-enters-edit", {}, function(t: LiveTest)
 	local io = device(t)
 	for _, key in { Enum.KeyCode.Return } do
 		local _, built, field = temperatureField(t)
@@ -350,17 +326,17 @@ add("temperature-return-enters-edit", {}, function(t: any)
 	end
 end)
 
-add("confirm-dialog-keyboard-to-cancel", {}, function(t: any)
+add("confirm-dialog-keyboard-to-cancel", {}, function(t: LiveTest)
 	local io = device(t)
-	local stage, built = example(t, "04_confirm_dialog")
+	local stage, built = t.openExample("04_confirm_dialog")
 	local gui = stage:FindFirstAncestorWhichIsA("LayerCollector")
-	local delete = t.find(stage, "Delete")
+	local delete = t.get(stage, "Delete", "TextButton")
 	GuiService.SelectedObject = delete
 	t.settle(3)
 	t.check("Delete is selected", GuiService.SelectedObject == delete, selectedName())
 	io.key(Enum.KeyCode.Return)
 	t.settle(40)
-	local cancel, confirm = visibleNamed(t, gui, "Cancel"), visibleNamed(t, gui, "Confirm")
+	local cancel, confirm = visibleNamed(t, assert(gui), "Cancel"), visibleNamed(t, assert(gui), "Confirm")
 	t.check("Return on Delete opens the dialog", cancel ~= nil and confirm ~= nil)
 	t.check("the selection lands on Cancel, the safe default", selectedName() == "Cancel", selectedName())
 	io.key(Enum.KeyCode.Right)
@@ -371,7 +347,7 @@ add("confirm-dialog-keyboard-to-cancel", {}, function(t: any)
 	io.key(Enum.KeyCode.Up)
 	local inside = GuiService.SelectedObject ~= nil
 		and cancel ~= nil
-		and GuiService.SelectedObject:IsDescendantOf(cancel:FindFirstAncestorWhichIsA("LayerCollector") or gui)
+		and GuiService.SelectedObject:IsDescendantOf(cancel:FindFirstAncestorWhichIsA("LayerCollector") or assert(gui))
 	t.check(
 		"Up cannot leave the dialog",
 		selectedName() == "Cancel" or selectedName() == "Confirm",
@@ -383,16 +359,16 @@ add("confirm-dialog-keyboard-to-cancel", {}, function(t: any)
 	t.settle(40)
 	t.check("Return on Cancel reports a cancel", built.result() == "cancelled", built.result())
 	t.check("the save is kept", built.hasSave() == true)
-	t.check("the dialog is dismissed", visibleNamed(t, gui, "Confirm") == nil)
+	t.check("the dialog is dismissed", visibleNamed(t, assert(gui), "Confirm") == nil)
 	t.note("selection after dismissal", selectedName())
 	t.check("selection returns to Delete", selectedName() == "Delete", selectedName())
 	GuiService.SelectedObject = nil
 end)
 
-add("pad-with-animation-a", {}, function(t: any)
+add("pad-with-animation-a", {}, function(t: LiveTest)
 	local io = device(t)
-	local stage, built = scenario(t, "with_animation")
-	local animate = t.find(stage, "Animate")
+	local stage, built = t.openScenario("with_animation")
+	local animate = t.maybe(t.find(stage, "Animate"), "TextButton")
 	t.check("the Animate button mounts", animate ~= nil)
 	if not animate then
 		return
@@ -409,22 +385,22 @@ add("pad-with-animation-a", {}, function(t: any)
 	GuiService.SelectedObject = nil
 end)
 
-add("with-animation-four-inputs", {}, function(t: any)
+add("with-animation-four-inputs", {}, function(t: LiveTest)
 	local io = device(t)
-	local function world(): (any, any, any)
-		local stage, built = scenario(t, "with_animation")
+	local function world()
+		local stage, built = t.openScenario("with_animation")
 		local animate = t.find(stage, "Animate")
 		t.check("the Animate button mounts", animate ~= nil)
 		return stage, built, animate
 	end
 	local stage, built, animate = world()
-	io.click(centre(animate))
+	io.click(centre(t.as(animate, "TextButton")))
 	t.check("mouse click animates once", built.report().runs == 1, built.report())
-	GuiService.SelectedObject = animate
+	GuiService.SelectedObject = t.as(animate, "TextButton")
 	t.settle(2)
 	io.key(Enum.KeyCode.Return)
 	t.check("Return on the selected button animates once more", built.report().runs == 2, built.report())
-	local reduced: GuiObject? = t.find(stage, "Reduced")
+	local reduced: GuiObject? = t.maybe(t.find(stage, "Reduced"), "TextButton")
 	local target = textBox(reduced) or reduced
 	local button = if reduced and reduced:IsA("GuiButton")
 		then reduced
@@ -442,23 +418,23 @@ add("with-animation-four-inputs", {}, function(t: any)
 	touch(t)
 	local io2 = device(t)
 	local _, touched, pad = world()
-	io2.click(centre(pad))
+	io2.click(centre(t.as(pad, "TextButton")))
 	t.check("a touch tap animates once", touched.report().runs == 1, touched.report())
 end)
 
-add("settings-sheet-stays-over-demo", {}, function(t: any)
+add("settings-sheet-stays-over-demo", {}, function(t: LiveTest)
 	local io = device(t)
 	local stage, context = t.gallery({ demo = "all-controls" })
 	t.settle(10)
-	local gui = stage:FindFirstAncestorWhichIsA("LayerCollector")
-	local showcase = t.find(stage, "Showcase")
+	local gui = assert(stage:FindFirstAncestorWhichIsA("LayerCollector"))
+	local showcase = t.maybe(t.find(stage, "Showcase"), "TextButton")
 	t.check("the Showcase chrome button is visible", showcase ~= nil and t.visible(showcase))
 	if not showcase then
 		return
 	end
 	io.click(centre(showcase))
 	t.settle(40)
-	local panel = t.find(stage, "ShowcasePanel")
+	local panel = t.maybe(t.find(stage, "ShowcasePanel"), "Frame")
 	t.check("a click opens the showcase panel", panel ~= nil and t.visible(panel))
 	if not panel then
 		return
@@ -469,7 +445,7 @@ add("settings-sheet-stays-over-demo", {}, function(t: any)
 	if not settings then
 		return
 	end
-	io.click(centre(settings))
+	io.click(centre(t.as(settings, "TextButton")))
 	t.settle(40)
 	local function settingsShown(root: Instance): boolean
 		local content = t.find(root, "Settings")
@@ -481,9 +457,9 @@ add("settings-sheet-stays-over-demo", {}, function(t: any)
 	if not surface then
 		return
 	end
-	local demo = t.find(stage, "Demos")
+	local demo = t.maybe(t.find(stage, "Demos"), "Frame")
 	local function onTop(label: string)
-		local box = t.clipped(panel) or t.rect(panel)
+		local box = t.clipped(t.as(panel, "Frame")) or t.rect(panel)
 		local at = Vector2.new(box.x + box.w / 2, box.y + math.min(box.h / 2, 40))
 		local list = hits(at)
 		local overlays = t.find(stage, "PreviewOverlays")
@@ -502,7 +478,7 @@ add("settings-sheet-stays-over-demo", {}, function(t: any)
 			if not panelAt and (hit == surface or hit:IsDescendantOf(surface)) then
 				panelAt = index
 			end
-			if not demoAt and demo and (hit == demo or hit:IsDescendantOf(demo)) then
+			if not demoAt and demo and (hit == demo or hit:IsDescendantOf(assert(demo))) then
 				demoAt = index
 			end
 		end
@@ -542,7 +518,7 @@ add("settings-sheet-stays-over-demo", {}, function(t: any)
 		end
 		t.check("there is exactly one open settings panel", count == 1, count)
 	end
-	local close = t.find(surface, "Close")
+	local close = t.maybe(t.find(surface, "Close"), "TextButton")
 	t.check("the settings surface has a Close control", close ~= nil)
 	if close then
 		context.UI.scrollToVisible(close, nil, { animated = false })
@@ -554,19 +530,19 @@ add("settings-sheet-stays-over-demo", {}, function(t: any)
 	t.check("Close dismisses the settings panel", t.find(stage, "ShowcasePanel") == nil)
 end)
 
-add("pad-confirm-dialog-to-cancel", {}, function(t: any)
+add("pad-confirm-dialog-to-cancel", {}, function(t: LiveTest)
 	local io = device(t)
-	local stage, built = example(t, "04_confirm_dialog")
+	local stage, built = t.openExample("04_confirm_dialog")
 	local gui = stage:FindFirstAncestorWhichIsA("LayerCollector")
-	local delete = t.find(stage, "Delete")
+	local delete = t.get(stage, "Delete", "TextButton")
 	io.warm()
 	local stop = gamepadWatch()
 	GuiService.SelectedObject = delete
 	t.settle(3)
 	io.pad("ButtonA")
 	t.settle(40)
-	t.check("gamepad A on Delete opens the dialog", visibleNamed(t, gui, "Confirm") ~= nil)
-	local panel = visibleNamed(t, gui, "AlertPanel") or visibleNamed(t, gui, "Card")
+	t.check("gamepad A on Delete opens the dialog", visibleNamed(t, assert(gui), "Confirm") ~= nil)
+	local panel = visibleNamed(t, assert(gui), "AlertPanel") or visibleNamed(t, assert(gui), "Card")
 	if panel then
 		t.stable(panel, 10)
 	end
@@ -583,24 +559,24 @@ add("pad-confirm-dialog-to-cancel", {}, function(t: any)
 		selectedName() == "Cancel" or selectedName() == "Confirm",
 		selectedName()
 	)
-	GuiService.SelectedObject = visibleNamed(t, gui, "Cancel")
+	GuiService.SelectedObject = visibleNamed(t, assert(gui), "Cancel")
 	t.settle(2)
 	io.pad("ButtonA")
 	t.settle(40)
 	t.check("gamepad A on Cancel reports a cancel", built.result() == "cancelled", built.result())
 	t.check("the save is kept", built.hasSave() == true)
-	t.check("the dialog is dismissed", visibleNamed(t, gui, "Confirm") == nil)
+	t.check("the dialog is dismissed", visibleNamed(t, assert(gui), "Confirm") == nil)
 	t.check("the selection returns to Delete", selectedName() == "Delete", selectedName())
 	built.restore()
 	t.settle(4)
-	GuiService.SelectedObject = t.find(stage, "Delete")
+	GuiService.SelectedObject = t.get(stage, "Delete", "TextButton")
 	t.settle(2)
 	io.pad("ButtonA")
 	t.settle(40)
-	t.check("gamepad A reopens the dialog", visibleNamed(t, gui, "Confirm") ~= nil)
+	t.check("gamepad A reopens the dialog", visibleNamed(t, assert(gui), "Confirm") ~= nil)
 	io.pad("ButtonB")
 	t.settle(40)
-	t.check("gamepad B dismisses the dialog", visibleNamed(t, gui, "Confirm") == nil)
+	t.check("gamepad B dismisses the dialog", visibleNamed(t, assert(gui), "Confirm") == nil)
 	t.check("gamepad B deletes nothing", built.hasSave() == true)
 	t.check("gamepad B returns the selection to Delete", selectedName() == "Delete", selectedName())
 	local seen = stop()
@@ -615,7 +591,7 @@ add("pad-confirm-dialog-to-cancel", {}, function(t: any)
 	GuiService.SelectedObject = nil
 end)
 
-local function chromeBar(t: any): (any, any, any)
+local function chromeBar(t: LiveTest)
 	local pressed = {}
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 		return Host.Frame "Root" {
@@ -673,10 +649,10 @@ add("slider-steps-on-the-first-arrow-along-it", {}, function(t)
 			},
 		}
 	end, { size = Vector2.new(500, 240) })
-	local slider = t.find(stage, "Volume")
+	local slider = t.maybe(t.find(stage, "Volume"), "Frame")
 	local function onSlider(): boolean
 		local selected = GuiService.SelectedObject
-		return selected ~= nil and (selected == slider or selected:IsDescendantOf(slider))
+		return selected ~= nil and (selected == slider or selected:IsDescendantOf(assert(slider)))
 	end
 	for _, arrival in
 		{
@@ -707,7 +683,7 @@ add("slider-steps-on-the-first-arrow-along-it", {}, function(t)
 		}
 	do
 		value:set(arrival.start)
-		GuiService.SelectedObject = t.find(stage, arrival.from)
+		GuiService.SelectedObject = t.get(stage, arrival.from, "TextButton")
 		t.settle(6)
 		io.key(arrival.by)
 		t.settle(6)
@@ -763,7 +739,7 @@ add("selection-enters-the-step-a-press-opens", {}, function(t)
 		step:set(1)
 		ready:set(false)
 		t.settle(30)
-		GuiService.SelectedObject = t.find(stage, "Next")
+		GuiService.SelectedObject = t.get(stage, "Next", "TextButton")
 		t.settle(4)
 		io.key(Enum.KeyCode.Return)
 		t.settle(arrival.frames)
@@ -780,7 +756,7 @@ add("selection-enters-the-step-a-press-opens", {}, function(t)
 	GuiService.SelectedObject = nil
 end)
 
-add("chrome-press-activates-once", {}, function(t: any)
+add("chrome-press-activates-once", {}, function(t: LiveTest)
 	local io = device(t)
 	local pressed, leftButton, aButton = chromeBar(t)
 	if not (leftButton and aButton) then
@@ -802,7 +778,7 @@ add("chrome-press-activates-once", {}, function(t: any)
 	t.check("a click on the chrome button runs its handler once", #pressed == 1 and pressed[1] == "Left", pressed)
 end)
 
-add("pad-chrome-press-activates-once", {}, function(t: any)
+add("pad-chrome-press-activates-once", {}, function(t: LiveTest)
 	local io = device(t)
 	local pressed, leftButton, aButton = chromeBar(t)
 	if not (leftButton and aButton) then
@@ -827,33 +803,42 @@ add("pad-chrome-press-activates-once", {}, function(t: any)
 	GuiService.SelectedObject = nil
 end)
 
-local function fieldForm(t: any): (any, any)
-	local value: { commits: { { string } }, changes: { string }, text: StringCell?, field: TextBox?, next: GuiObject? } =
-		{ commits = {}, changes = {} }
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
-		value.text = Compose.cell("seed")
+local function fieldForm(t: LiveTest)
+	local text: StringCell = t.Facet.Compose.cell("seed")
+	local commits: { { string } } = {}
+	local changes: { string } = {}
+	local events: { string } = {}
+	local connections: { RBXScriptConnection } = {}
+	local stage = t.mount(function(UI: FacetControls)
 		return UI.VStack "Form" {
 			gap = "s",
 			UI.TextInput "Name" {
-				value = assert(value.text),
-				onChange = function(text: string)
-					table.insert(value.changes, text)
-					assert(value.text):set(text)
+				value = text,
+				onChange = function(next: string)
+					table.insert(changes, next)
+					text:set(next)
 				end,
-				onCommit = function(text: string, reason: "focusLost" | "submit")
-					table.insert(value.commits, { text, reason })
+				onCommit = function(final: string, reason: "focusLost" | "submit")
+					table.insert(commits, { final, reason })
 				end,
 			},
 			UI.Button "Next" { label = "Next" },
 		}
 	end, { frames = 12 })
-	value.field = textBox(t.find(stage, "Name"))
-	value.next = t.find(stage, "Next")
+	local value = {
+		commits = commits,
+		changes = changes,
+		events = events,
+		connections = connections,
+		text = text,
+		field = textBox(t.find(stage, "Name")),
+		next = t.get(stage, "Next", "TextButton"),
+	}
 	t.check("the field and the next button mount", value.field ~= nil and value.next ~= nil)
 	return stage, value
 end
 
-add("text-input-return-enters-once", {}, function(t: any)
+add("text-input-return-enters-once", {}, function(t: LiveTest)
 	local io = device(t)
 	local _, value = fieldForm(t)
 	local field = value.field
@@ -878,7 +863,7 @@ add("text-input-return-enters-once", {}, function(t: any)
 	GuiService.SelectedObject = nil
 end)
 
-add("text-input-owns-arrows", {}, function(t: any)
+add("text-input-owns-arrows", {}, function(t: LiveTest)
 	local io = device(t)
 	local _, value = fieldForm(t)
 	local field = value.field
@@ -913,19 +898,32 @@ add("text-input-owns-arrows", {}, function(t: any)
 	GuiService.SelectedObject = nil
 end)
 
-interactive("text-edit-carries-gamepad-connect", {}, function(t: any)
+type FieldForm = {
+	commits: { { string } },
+	changes: { string },
+	events: { string },
+	connections: { RBXScriptConnection },
+	text: StringCell,
+	field: TextBox?,
+	next: TextButton,
+}
+
+interactive("text-edit-carries-gamepad-connect", {}, function(t: LiveTest): FieldForm
 	touch(t)
 	local io = device(t)
 	local _, value = fieldForm(t)
-	value.events = {}
-	value.connections = {
+	table.insert(
+		value.connections,
 		UserInputService.GamepadConnected:Connect(function(gamepad)
 			table.insert(value.events, "connected " .. gamepad.Name)
-		end),
+		end)
+	)
+	table.insert(
+		value.connections,
 		UserInputService.GamepadDisconnected:Connect(function(gamepad)
 			table.insert(value.events, "disconnected " .. gamepad.Name)
-		end),
-	}
+		end)
+	)
 	local field = value.field
 	if field then
 		io.click(centre(field))
@@ -938,7 +936,7 @@ interactive("text-edit-carries-gamepad-connect", {}, function(t: any)
 	end
 	return value
 end, {
-	afterConnect = function(t, value)
+	afterConnect = function(t: LiveTest, value: FieldForm)
 		t.settle(10)
 		t.note("device events", value.events)
 		t.check(
@@ -947,17 +945,17 @@ end, {
 			value.events
 		)
 		t.check("the engine now reports a gamepad", UserInputService.GamepadEnabled)
-		t.check("the edit carries across the gamepad arrival", value.field:IsFocused())
+		t.check("the edit carries across the gamepad arrival", assert(value.field):IsFocused())
 		t.check("the text is intact", value.text:peek() == "seedhi", value.text:peek())
 		t.check("nothing was committed", #value.commits == 0, value.commits)
 		for _, connection in value.connections do
 			connection:Disconnect()
 		end
-		value.field:ReleaseFocus()
+		assert(value.field):ReleaseFocus()
 	end,
 })
 
-add("pad-text-edit-commits-on-dock", {}, function(t: any)
+add("pad-text-edit-commits-on-dock", {}, function(t: LiveTest)
 	touch(t)
 	local io = device(t)
 	local _, value = fieldForm(t)
@@ -971,7 +969,7 @@ add("pad-text-edit-commits-on-dock", {}, function(t: any)
 	io.text("hi")
 	t.settle(4)
 	t.check("the typed text is in the value", value.text:peek() == "seedhi", value.text:peek())
-	local simulator = game:GetService("StudioDeviceSimulatorService") :: any
+	local simulator = game:GetService("StudioDeviceSimulatorService")
 	simulator:SetDeviceAsync("xbox")
 	t.settle(40)
 	t.note("after dock", {
@@ -1004,12 +1002,32 @@ end)
 local COMPASS =
 	{ { "N", "chevron.up" }, { "E", "chevron.trailing" }, { "S", "chevron.down" }, { "W", "chevron.leading" } }
 
-local function radial(t: any, options: { [string]: any }?): { [string]: any }
-	local config: { [string]: any } = options or {}
-	local value: { [string]: any } = { fired = {} }
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
-		value.open = Compose.cell(false)
-		local items: { RadialItem } = {}
+type RadialOptions = {
+	read theme: LiveTheme?,
+	read scale: number?,
+	read iconOnly: boolean?,
+	read size: Vector2?,
+	read preset: index<RadialSpec, "preset">,
+	read anchor: index<RadialSpec, "anchor">,
+}
+local liveTest: LiveTest
+type Io = typeof(device(liveTest))
+type HotSwitch = {
+	fired: { string },
+	open: BooleanCell,
+	stage: Frame,
+	panel: GuiObject?,
+	sectors: { [string]: Sector },
+	io: Io,
+}
+type Sector = { slot: Instance?, sector: Instance?, button: Instance?, paint: Instance? }
+
+local function radial(t: LiveTest, options: RadialOptions?)
+	local config: RadialOptions = options or {}
+	local fired: { string } = {}
+	local open: BooleanCell = t.Facet.Compose.cell(false)
+	local stage = t.mount(function(UI: FacetControls)
+		local items: { StringRadialItem } = {}
 		for _, entry in COMPASS do
 			local item: StringRadialAction = {
 				id = entry[1],
@@ -1019,17 +1037,18 @@ local function radial(t: any, options: { [string]: any }?): { [string]: any }
 				completion = "stay" :: "stay",
 				slot = entry[1] :: "N" | "E" | "S" | "W",
 				onSelect = function()
-					table.insert(value.fired, entry[1])
+					table.insert(fired, entry[1])
 				end,
 			}
 			table.insert(items, item)
 		end
-		return UI.RadialMenu "Quick" {
-			isPresented = value.open,
+		local build: RadialMenuBuilder = UI.RadialMenu
+		return build<<string>>({
+			isPresented = open,
 			items = items,
 			preset = config.preset,
 			anchor = config.anchor,
-		}
+		}, "Quick")
 	end, {
 		size = (config.size or Vector2.new(800, 600)) / (config.scale or 1),
 		theme = config.theme,
@@ -1042,24 +1061,23 @@ local function radial(t: any, options: { [string]: any }?): { [string]: any }
 		scale.Parent = stage
 		t.settle(4)
 	end
-	value.stage = stage
-	value.gui = stage:FindFirstAncestorWhichIsA("LayerCollector")
-	value.open:set(true)
+	local gui = assert(stage:FindFirstAncestorWhichIsA("LayerCollector"))
+	open:set(true)
 	t.settle(60)
-	value.panel = visibleNamed(t, value.gui, "RadialPanel")
-	t.check("the radial menu presents", value.panel ~= nil)
-	if value.panel then
-		t.stable(value.panel, 6)
+	local panel = visibleNamed(t, gui, "RadialPanel")
+	t.check("the radial menu presents", panel ~= nil)
+	if panel then
+		t.stable(panel, 6)
 	end
-	value.sectors = {}
+	local sectors: { [string]: Sector } = {}
 	for _, entry in COMPASS do
-		local slot = value.panel and value.panel:FindFirstChild("SectorSlot/" .. entry[1])
+		local slot = panel and panel:FindFirstChild("SectorSlot/" .. entry[1])
 		local sector = slot and slot:FindFirstChild("Sector-" .. entry[1])
 		local button = sector and sector:FindFirstChild(entry[1])
-		value.sectors[entry[1]] =
+		sectors[entry[1]] =
 			{ slot = slot, sector = sector, button = button, paint = sector and sector:FindFirstChild("Paint") }
 	end
-	return value
+	return { fired = fired, open = open, stage = stage, gui = gui, panel = panel, sectors = sectors }
 end
 
 local function layoutWatch(root: Instance): () -> number
@@ -1089,10 +1107,10 @@ local function layoutWatch(root: Instance): () -> number
 	end
 end
 
-add("pad-radial-held-dpad-steps-once", {}, function(t: any)
+add("pad-radial-held-dpad-steps-once", {}, function(t: LiveTest)
 	local io = device(t)
 	local menu = radial(t)
-	local north, east = menu.sectors.N.button, menu.sectors.E.button
+	local north, east = t.maybe(menu.sectors.N.button, "GuiObject"), menu.sectors.E.button
 	if not (north and east) then
 		t.check("the compass buttons mount", false)
 		return
@@ -1107,7 +1125,7 @@ add("pad-radial-held-dpad-steps-once", {}, function(t: any)
 	io.padHold("DPadDown", true)
 	t.settle(4)
 	local landed = selectedName()
-	local stopLayout = layoutWatch(menu.panel)
+	local stopLayout = layoutWatch(assert(menu.panel))
 	table.clear(visited)
 	t.settle(60)
 	local layoutChanges = stopLayout()
@@ -1131,10 +1149,10 @@ add("pad-radial-held-dpad-steps-once", {}, function(t: any)
 	GuiService.SelectedObject = nil
 end)
 
-add("pad-radial-held-stick-rests", {}, function(t: any)
+add("pad-radial-held-stick-rests", {}, function(t: LiveTest)
 	local io = device(t)
 	local menu = radial(t)
-	local south = menu.sectors.S.button
+	local south = t.maybe(menu.sectors.S.button, "GuiObject")
 	if not south then
 		t.check("the compass buttons mount", false)
 		return
@@ -1150,7 +1168,7 @@ add("pad-radial-held-stick-rests", {}, function(t: any)
 	t.settle(12)
 	local aimed = selectedName()
 	table.clear(visited)
-	local stopLayout = layoutWatch(menu.panel)
+	local stopLayout = layoutWatch(assert(menu.panel))
 	t.settle(60)
 	local layoutChanges = stopLayout()
 	local held = table.clone(visited)
@@ -1162,7 +1180,7 @@ add("pad-radial-held-stick-rests", {}, function(t: any)
 	t.check("there is still a stop above the one it landed on", aimed ~= "N", aimed)
 	t.check("a held, unchanged stick moves the selection no further across 60 frames", #held == 0, held)
 	t.check("a held, unchanged stick changes no ring geometry across 60 frames", layoutChanges == 0, layoutChanges)
-	t.check("the menu is still open", t.visible(menu.panel))
+	t.check("the menu is still open", t.visible(assert(menu.panel)))
 	t.check("holding the stick fires no item", #menu.fired == 0, menu.fired)
 	io.pad("DPadDown")
 	t.check(
@@ -1173,7 +1191,7 @@ add("pad-radial-held-stick-rests", {}, function(t: any)
 	GuiService.SelectedObject = nil
 end)
 
-add("radial-icons-centred-on-paint", {}, function(t: any)
+add("radial-icons-centred-on-paint", {}, function(t: LiveTest)
 	for _, entry in t.themes do
 		for _, scale in { 1, 1.5 } do
 			for _, iconOnly in { false, true } do
@@ -1184,17 +1202,17 @@ add("radial-icons-centred-on-paint", {}, function(t: any)
 				local presentation = menu.panel and menu.panel:GetAttribute("Presentation")
 				t.check(`{where} uses the expected {expected} presentation`, presentation == expected, presentation)
 				for id, parts in menu.sectors do
-					local button, paint = parts.button, parts.paint
+					local button, paint = t.maybe(parts.button, "TextButton"), parts.paint
 					if not (button and paint) then
 						t.check(`{where} {id} sector mounts`, false)
 						continue
 					end
-					local icon = button:FindFirstChild("LeadingIcon", true)
-					local title = button:FindFirstChild("Title", true)
+					local icon = t.maybe(button:FindFirstChild("LeadingIcon", true), "ImageLabel")
+					local title = t.maybe(button:FindFirstChild("Title", true), "TextLabel")
 					local b = t.rect(button)
 					local middle = Vector2.new(b.x + b.w / 2, b.y + b.h / 2)
 					if presentation == "list" then
-						t.inside(`{where} {id} row stays in the list`, button, menu.panel, 1)
+						t.inside(`{where} {id} row stays in the list`, button, assert(menu.panel), 1)
 						t.check(`{where} {id} row has a usable height`, b.h >= 44 * scale - 0.5, b.h)
 						t.check(`{where} {id} list row keeps its label`, title ~= nil and title.ContentText == id)
 						if title then
@@ -1217,21 +1235,25 @@ add("radial-icons-centred-on-paint", {}, function(t: any)
 						end
 						continue
 					end
-					t.inside(`{where} {id} button on its painted surface`, button, paint, 1)
+					t.inside(`{where} {id} button on its painted surface`, button, t.as(paint, "Frame"), 1)
 					local wordsVisible = title ~= nil and title.ContentText ~= "" and t.visible(title)
 					if not iconOnly and wordsVisible then
 						t.check(
 							`{where} {id} shows its complete label and no icon`,
-							title.ContentText == id and not (icon and t.visible(icon))
+							assert(title).ContentText == id and not (icon and t.visible(icon))
 						)
-						local words = t.rect(title)
-						t.check(`{where} {id} label fits`, t.fits(title), { title.TextBounds, title.AbsoluteSize })
+						local words = t.rect(assert(title))
+						t.check(
+							`{where} {id} label fits`,
+							t.fits(assert(title)),
+							{ assert(title).TextBounds, assert(title).AbsoluteSize }
+						)
 						t.near(`{where} {id} label centred horizontally`, words.x + words.w / 2, middle.X, 1.5)
 						t.near(`{where} {id} label centred vertically`, words.y + words.h / 2, middle.Y, 1.5)
 						continue
 					end
 					t.check(`{where} {id} compact form has no painted caption`, not wordsVisible)
-					local caption = button:FindFirstChild("CaptionMeasure")
+					local caption = t.maybe(button:FindFirstChild("CaptionMeasure"), "TextLabel")
 					t.check(
 						`{where} {id} compact form retains its complete action name`,
 						caption ~= nil and caption.ContentText == id and caption.TextTruncate == Enum.TextTruncate.None
@@ -1262,16 +1284,16 @@ add("radial-icons-centred-on-paint", {}, function(t: any)
 	end
 end)
 
-add("pad-radial-selection-on-paint", {}, function(t: any)
+add("pad-radial-selection-on-paint", {}, function(t: LiveTest)
 	local io = device(t)
 	io.warm()
 	local menu = radial(t, { anchor = { x = 400, y = 300 } })
 	t.check(
 		"the centered menu uses its ring presentation",
-		menu.panel:GetAttribute("Presentation") == "radial",
-		menu.panel:GetAttribute("Presentation")
+		t.as(menu.panel, "ScrollingFrame"):GetAttribute("Presentation") == "radial",
+		t.as(menu.panel, "ScrollingFrame"):GetAttribute("Presentation")
 	)
-	GuiService.SelectedObject = menu.sectors.N.button
+	GuiService.SelectedObject = t.as(menu.sectors.N.button, "TextButton")
 	t.settle(4)
 	local seen: { [string]: string } = {}
 	for _, key in { "DPadRight", "DPadDown", "DPadLeft", "StickUp" } do
@@ -1291,7 +1313,7 @@ add("pad-radial-selection-on-paint", {}, function(t: any)
 			t.inside(
 				`{key} the selection ring's target {selected.Name} sits on its painted surface`,
 				selected,
-				parts.paint,
+				t.as(parts.paint, "Frame"),
 				1
 			)
 			t.check(
@@ -1305,23 +1327,30 @@ add("pad-radial-selection-on-paint", {}, function(t: any)
 	GuiService.SelectedObject = nil
 end)
 
-interactive("radial-hot-switch-keeps-open", {}, function(t: any)
+interactive("radial-hot-switch-keeps-open", {}, function(t: LiveTest): HotSwitch
 	pcall(function()
-		(game:GetService("StudioDeviceSimulatorService") :: any):StopSimulationAsync()
+		game:GetService("StudioDeviceSimulatorService"):StopSimulationAsync()
 	end)
 	t.settle(40)
 	local io = device(t)
-	local menu = radial(t)
-	menu.io = io
+	local ring = radial(t)
+	local menu: HotSwitch = {
+		fired = ring.fired,
+		open = ring.open,
+		stage = ring.stage,
+		panel = nil,
+		sectors = ring.sectors,
+		io = io,
+	}
 	menu.open:set(false)
 	t.settle(40)
-	local launcher = t.find(menu.stage, "Launcher")
+	local launcher = t.maybe(t.find(menu.stage, "Launcher"), "GuiObject")
 	t.check("the launcher mounts", launcher ~= nil)
 	if launcher then
 		io.click(centre(launcher))
 		t.settle(40)
 	end
-	menu.panel = visibleNamed(t, menu.gui, "RadialPanel")
+	menu.panel = visibleNamed(t, ring.gui, "RadialPanel")
 	t.check("a mouse click opens the ring", menu.panel ~= nil and menu.open:peek() == true)
 	t.check(
 		"the engine reports keyboard and mouse",
@@ -1331,7 +1360,7 @@ interactive("radial-hot-switch-keeps-open", {}, function(t: any)
 	t.check("no gamepad is connected yet", not UserInputService.GamepadEnabled)
 	return menu
 end, {
-	afterPlug = function(t, menu)
+	afterPlug = function(t: LiveTest, menu: HotSwitch)
 		t.settle(10)
 		t.check("the Controller Emulator connected a gamepad", UserInputService.GamepadEnabled)
 		menu.io.warm()
@@ -1341,11 +1370,14 @@ end, {
 			UserInputService.PreferredInput == Enum.PreferredInput.Gamepad,
 			UserInputService.PreferredInput
 		)
-		t.check("the ring stays open across the flip to gamepad", menu.open:peek() == true and t.visible(menu.panel))
+		t.check(
+			"the ring stays open across the flip to gamepad",
+			menu.open:peek() == true and t.visible(assert(menu.panel))
+		)
 		menu.io.pad("DPadRight")
 		t.check("the pad steers the ring that the mouse opened", menu.sectors[selectedName()] ~= nil, selectedName())
 	end,
-	afterUnplug = function(t, menu)
+	afterUnplug = function(t: LiveTest, menu: HotSwitch)
 		t.settle(20)
 		t.note(
 			"after unplug",
@@ -1357,24 +1389,26 @@ end, {
 			UserInputService.PreferredInput ~= Enum.PreferredInput.Gamepad,
 			UserInputService.PreferredInput
 		)
-		t.check("the ring stays open across the flip back", menu.open:peek() == true and t.visible(menu.panel))
+		t.check("the ring stays open across the flip back", menu.open:peek() == true and t.visible(assert(menu.panel)))
 		t.check("no item fired during the switches", #menu.fired == 0, menu.fired)
 		GuiService.SelectedObject = nil
 	end,
 })
 
-local function monitors(t: any, size: Vector2?, app: string): any
+type MonitorActions = typeof(require("@repo/tools/typecheck/live").MonitorActions)
+
+local function monitors(t: LiveTest, size: Vector2?, app: string)
 	local folder = storage:WaitForChild("VirtualMonitors")
-	local screens = (require :: any)(folder:WaitForChild("screens"))
-	local theme = (require :: any)(folder:WaitForChild("theme"))
-	local modelModule = (require :: any)(folder:WaitForChild("model"))
+	local screens = loadScreens(folder:WaitForChild("screens"))
+	local theme = loadTheme(folder:WaitForChild("theme"))
+	local modelModule = loadModel(folder:WaitForChild("model"))
 	local package = theme.create(t.Facet, app)
-	local value: any = {}
+	local value = {}
 	value.stage = t.mount(function(_, _, Compose: ComposeModule, env)
 		local model = modelModule.new(Compose)
 		Compose.cleanup(model.dispose)
 		value.model = model
-		local actions = {
+		local actions: MonitorActions = {
 			model = model,
 			spatial = false,
 			theme = package,
@@ -1389,14 +1423,14 @@ local function monitors(t: any, size: Vector2?, app: string): any
 	return value
 end
 
-local function tableProbe(t: any): (any, any)
+local function tableProbe(t: LiveTest)
 	local stage = t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
 		local columns1265: { TableColumn } = {
 			{ id = "name", label = "Name", width = 160, minWidth = 60, maxWidth = 300 },
 		}
 		local scores: { Score } = { { id = "a", name = "Alpha" }, { id = "b", name = "Bravo" } }
 		local widths: NumberMapCell = Compose.cell({})
-		return (UI.Table :: any) {
+		local spec: IdNameTableSpec = {
 			Name = "Scores",
 			from = scores,
 			key = "id",
@@ -1404,17 +1438,18 @@ local function tableProbe(t: any): (any, any)
 			Size = UDim2.fromOffset(400, 200),
 			columns = columns1265,
 		}
+		return UI.Table(spec)
 	end, { size = Vector2.new(600, 400), frames = 20 })
 	return t.find(stage, "Header"), t.find(stage, "Resize")
 end
 
-local function readTable(t: any, where: string, header: any, handle: any, height: number, grip: number)
+local function readTable(t: LiveTest, where: string, header: Instance?, handle: Instance?, height: number, grip: number)
 	t.check(`{where}: the table header mounts`, header ~= nil)
 	if header then
-		t.near(`{where}: the table header is {height} px`, header.AbsoluteSize.Y, height, 0.5)
+		t.near(`{where}: the table header is {height} px`, t.as(header, "GuiBase2d").AbsoluteSize.Y, height, 0.5)
 	end
 	if handle then
-		t.near(`{where}: the column resize grip is {grip} px wide`, handle.AbsoluteSize.X, grip, 0.5)
+		t.near(`{where}: the column resize grip is {grip} px wide`, t.as(handle, "GuiBase2d").AbsoluteSize.X, grip, 0.5)
 	else
 		t.check(`{where}: the column resize grip mounts`, false)
 	end
@@ -1436,7 +1471,7 @@ add("touch-icon-button-reaches-44", {}, function(t)
 		}
 	end, { size = Vector2.new(300, 200) })
 	t.settle(8)
-	local middle = centre(t.find(stage, "Close"))
+	local middle = centre(t.get(stage, "Close", "TextButton"))
 	local sides: { Vector2 } = { Vector2.new(-1, 0), Vector2.new(1, 0), Vector2.new(0, -1), Vector2.new(0, 1) }
 	for _, side in sides do
 		presses = 0
@@ -1464,7 +1499,7 @@ add("touch-icon-button-shows-press", {}, function(t)
 		}
 	end, { size = Vector2.new(300, 200) })
 	t.settle(8)
-	local node = t.find(stage, "Close")
+	local node = t.get(stage, "Close", "GuiObject")
 	local middle = centre(node)
 	io.down(middle)
 	t.settle(2)
@@ -1479,7 +1514,7 @@ add("touch-icon-button-shows-press", {}, function(t)
 	t.settle(4)
 end)
 
-add("touch-vm-tap-leaves-no-ring", {}, function(t: any)
+add("touch-vm-tap-leaves-no-ring", {}, function(t: LiveTest)
 	touch(t)
 	local io = device(t)
 	local value = monitors(t, nil, "Discover")
@@ -1501,7 +1536,7 @@ add("touch-vm-tap-leaves-no-ring", {}, function(t: any)
 	end
 	GuiService.SelectedObject = nil
 	t.settle(2)
-	local box = t.clipped(card)
+	local box = assert(t.clipped(card))
 	io.click(Vector2.new(box.x + box.w / 2, box.y + box.h / 2))
 	t.settle(20)
 	t.note("after the tap", { selected = selectedName(), preferred = UserInputService.PreferredInput })
@@ -1517,13 +1552,13 @@ add("touch-vm-tap-leaves-no-ring", {}, function(t: any)
 	)
 end)
 
-interactive("input-fact-follows-device", {}, function(t: any)
-	local simulator = game:GetService("StudioDeviceSimulatorService") :: any
+interactive("input-fact-follows-device", {}, function(t: LiveTest)
+	local simulator = game:GetService("StudioDeviceSimulatorService")
 	pcall(function()
 		simulator:StopSimulationAsync()
 	end)
 	t.settle(40)
-	local value: any = { io = device(t), simulator = simulator }
+	local value = { io = device(t), simulator = simulator }
 	t.check("a desktop without a pad has no gamepad", not UserInputService.GamepadEnabled)
 	t.check(
 		"a desktop without a pad prefers keyboard and mouse",
@@ -1597,7 +1632,7 @@ end, {
 	end,
 })
 
-add("pad-vm-navigation-selects", {}, function(t: any)
+add("pad-vm-navigation-selects", {}, function(t: LiveTest)
 	local io = device(t)
 	local value = monitors(t, Vector2.new(1280, 720), "Discover")
 	io.warm()
@@ -1621,7 +1656,7 @@ add("pad-vm-navigation-selects", {}, function(t: any)
 	GuiService.SelectedObject = nil
 end)
 
-add("pad-temperature-a-enters-edit", {}, function(t: any)
+add("pad-temperature-a-enters-edit", {}, function(t: LiveTest)
 	local io = device(t)
 	local _, built, field = temperatureField(t)
 	if not field then
@@ -1645,9 +1680,9 @@ add("pad-temperature-a-enters-edit", {}, function(t: any)
 	GuiService.SelectedObject = nil
 end)
 
-add("native-context-arbitration", {}, function(t: any)
+add("native-context-arbitration", {}, function(t: LiveTest)
 	local io = device(t)
-	local value: any = { high = 0, low = 0, highReleased = 0 }
+	local value = { high = 0, low = 0, highReleased = 0 }
 	local stage = t.mount(function(_, Host: RobloxHost, Compose: ComposeModule)
 		value.highOn = Compose.cell(true)
 		return Host.Frame "Root" {
@@ -1707,7 +1742,7 @@ add("native-context-arbitration", {}, function(t: any)
 	t.check("a repeated identical key-down presses once", value.low == 2, value.low)
 	value.highOn:set(true)
 	t.settle(3)
-	local lowAction = low:FindFirstChild("Hit") :: any
+	local lowAction = t.as(low:FindFirstChild("Hit"), "InputAction")
 	lowAction:Fire(true)
 	lowAction:Fire(false)
 	t.settle(3)
@@ -1716,7 +1751,7 @@ add("native-context-arbitration", {}, function(t: any)
 		value.low == 3 and value.high == 1,
 		{ value.high, value.low }
 	)
-	local highAction = high:FindFirstChild("Hit") :: any
+	local highAction = t.as(high:FindFirstChild("Hit"), "InputAction")
 	io.press(Enum.KeyCode.X, true)
 	t.settle(3)
 	t.check("the held key holds the high action's Bool state", highAction:GetState() == true, highAction:GetState())
@@ -1740,8 +1775,8 @@ add("native-context-arbitration", {}, function(t: any)
 	t.note("scripted fire on a destroyed context", { ok = fired, low = value.low })
 end)
 
-local function shortcutPair(t: any): any
-	local value: any = { plain = 0, shifted = 0 }
+local function shortcutPair(t: LiveTest)
+	local value = { plain = 0, shifted = 0 }
 	t.mount(function(UI: FacetControls)
 		local shift: boolean? = true
 		return UI.VStack "Pair" {
@@ -1764,7 +1799,7 @@ local function shortcutPair(t: any): any
 	return value
 end
 
-add("modifier-shortcuts-and-key-up", {}, function(t: any)
+add("modifier-shortcuts-and-key-up", {}, function(t: LiveTest)
 	local io = device(t)
 	local value = shortcutPair(t)
 	GuiService.SelectedObject = nil
@@ -1835,7 +1870,7 @@ add("modifier-shortcuts-and-key-up", {}, function(t: any)
 	)
 end)
 
-add("editing-sinks-lower-navigation", {}, function(t: any)
+add("editing-sinks-lower-navigation", {}, function(t: LiveTest)
 	local io = device(t)
 	local moved = 0
 	local _, value = fieldForm(t)
@@ -1877,7 +1912,7 @@ add("editing-sinks-lower-navigation", {}, function(t: any)
 	t.check("after the edit, Down reaches the lower context again", moved == 2, moved)
 end)
 
-add("actions-released-with-their-owner", {}, function(t: any)
+add("actions-released-with-their-owner", {}, function(t: LiveTest)
 	local io = device(t)
 	local baseline = #t.inputContexts()
 	local fired = 0
@@ -1913,7 +1948,7 @@ add("actions-released-with-their-owner", {}, function(t: any)
 	t.check("a disposed control delivers nothing", fired == 1, fired)
 end)
 
-add("one-action-many-devices", {}, function(t: any)
+add("one-action-many-devices", {}, function(t: LiveTest)
 	local io = device(t)
 	local fired = 0
 	local before: { InputContext } = t.inputContexts()
@@ -1955,12 +1990,12 @@ add("one-action-many-devices", {}, function(t: any)
 	)
 	io.key(Enum.KeyCode.K)
 	t.check("the keyboard binding fires the action", fired == 1, fired)
-	local button = t.find(stage, "Close")
+	local button = t.get(stage, "Close", "TextButton")
 	io.click(centre(button))
 	t.check("a pointer press on the same control fires it", fired == 2, fired)
 end)
 
-add("pad-one-action-many-devices", {}, function(t: any)
+add("pad-one-action-many-devices", {}, function(t: LiveTest)
 	local io = device(t)
 	local fired = 0
 	t.mount(function(UI: FacetControls)
@@ -1982,7 +2017,7 @@ add("pad-one-action-many-devices", {}, function(t: any)
 	t.check("Gamepad1 ButtonB fires the same action", fired == 1, fired)
 end)
 
-add("touch-one-action-many-devices", {}, function(t: any)
+add("touch-one-action-many-devices", {}, function(t: LiveTest)
 	touch(t)
 	local io = device(t)
 	local fired = 0
@@ -2001,11 +2036,11 @@ add("touch-one-action-many-devices", {}, function(t: any)
 			},
 		}
 	end, { frames = 12 })
-	io.click(centre(t.find(stage, "Close")))
+	io.click(centre(t.get(stage, "Close", "TextButton")))
 	t.check("a touch tap fires the same control once", fired == 1, fired)
 end)
 
-local function hoverProbe(t: any, value: any): any
+local function hoverProbe(t: LiveTest, value: { activated: number })
 	return t.mount(function(UI: FacetControls, Host: RobloxHost)
 		return Host.Frame "Holder" {
 			Position = UDim2.fromOffset(40, 240),
@@ -2033,21 +2068,21 @@ local function guiStates(node: GuiObject): { string }
 	return seen
 end
 
-local function fill(node: any): string
+local function fill(node: GuiObject): string
 	return `{node:GetStyled("BackgroundColor3")}|{node:GetStyled("BackgroundTransparency")}`
 end
 
-local function paint(node: any): string
+local function paint(node: GuiObject): string
 	return `{node:GetStyled("TextColor3")}|{node:GetStyled("BackgroundColor3")}|{node:GetStyled(
 		"BackgroundTransparency"
 	)}|{node:GetStyled("TextTransparency")}`
 end
 
-add("hover-follows-the-pointer", {}, function(t: any)
+add("hover-follows-the-pointer", {}, function(t: LiveTest)
 	local io = device(t)
 	local value = { activated = 0 }
 	local stage = hoverProbe(t, value)
-	local go, caption = t.find(stage, "Go"), t.find(stage, "Caption")
+	local go, caption = t.maybe(t.find(stage, "Go"), "GuiObject"), t.maybe(t.find(stage, "Caption"), "GuiObject")
 	t.check("the button and caption mount", go ~= nil and caption ~= nil)
 	if not (go and caption) then
 		return
@@ -2089,12 +2124,12 @@ add("hover-follows-the-pointer", {}, function(t: any)
 	t.check("a click activates the button once", value.activated == 1, value.activated)
 end)
 
-add("touch-never-hovers", {}, function(t: any)
+add("touch-never-hovers", {}, function(t: LiveTest)
 	touch(t)
 	local io = device(t)
 	local value = { activated = 0 }
 	local stage = hoverProbe(t, value)
-	local go = t.find(stage, "Go")
+	local go = t.maybe(t.find(stage, "Go"), "TextButton")
 	if not go then
 		t.check("the button mounts", false)
 		return
@@ -2113,18 +2148,18 @@ add("touch-never-hovers", {}, function(t: any)
 	)
 	t.check("the button settles back to its rest fill", fill(go) == rest, { fill(go), rest })
 	local gui = stage:FindFirstAncestorWhichIsA("LayerCollector")
-	t.check("no help panel shows on touch", visibleNamed(t, gui, "HelpText") == nil)
+	t.check("no help panel shows on touch", visibleNamed(t, assert(gui), "HelpText") == nil)
 end)
 
-interactive("hover-arrives-with-a-mouse", {}, function(t: any)
+interactive("hover-arrives-with-a-mouse", {}, function(t: LiveTest)
 	touch(t)
-	local value: any = { activated = 0 }
-	value.stage = hoverProbe(t, value)
-	value.go = t.find(value.stage, "Go")
-	t.check("the button mounts on the phone", value.go ~= nil)
+	local stage = hoverProbe(t, { activated = 0 })
+	local go = t.maybe(t.find(stage, "Go"), "TextButton")
+	t.check("the button mounts on the phone", go ~= nil)
+	local value = { stage = stage, go = assert(go) }
 	return value
 end, {
-	afterDesktop = function(t, value)
+	afterDesktop = function(t: LiveTest, value: { stage: Frame, go: GuiObject })
 		t.settle(20)
 		t.check("the device now has a mouse", UserInputService.MouseEnabled)
 		local io = device(t)
@@ -2143,7 +2178,7 @@ end, {
 	end,
 })
 
-add("help-leaves-with-its-surface", {}, function(t: any)
+add("help-leaves-with-its-surface", {}, function(t: LiveTest)
 	local io = device(t)
 	local open: BooleanCell
 	local stage = t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
@@ -2158,7 +2193,7 @@ add("help-leaves-with-its-surface", {}, function(t: any)
 		}
 	end, { frames = 30 })
 	local gui = stage:FindFirstAncestorWhichIsA("LayerCollector")
-	local post = visibleNamed(t, gui, "Post")
+	local post = visibleNamed(t, assert(gui), "Post")
 	t.check("the sheet shows its Post button", post ~= nil)
 	if not post then
 		return
@@ -2166,7 +2201,7 @@ add("help-leaves-with-its-surface", {}, function(t: any)
 	io.move(centre(post))
 	io.move(centre(post) + Vector2.new(1, 0))
 	t.settle(50)
-	local text = visibleNamed(t, gui, "HelpText")
+	local text = t.maybe(visibleNamed(t, assert(gui), "HelpText"), "TextLabel")
 	t.check(
 		"resting the mouse shows the help",
 		text ~= nil and text.ContentText == "Posts this avatar",
@@ -2174,11 +2209,11 @@ add("help-leaves-with-its-surface", {}, function(t: any)
 	)
 	open:set(false)
 	t.settle(40)
-	t.check("dismissing the surface takes its help with it", visibleNamed(t, gui, "HelpText") == nil)
-	t.check("and its button", visibleNamed(t, gui, "Post") == nil)
+	t.check("dismissing the surface takes its help with it", visibleNamed(t, assert(gui), "HelpText") == nil)
+	t.check("and its button", visibleNamed(t, assert(gui), "Post") == nil)
 end)
 
-local function sliderProbe(t: any): (any, any)
+local function sliderProbe(t: LiveTest)
 	local value: NumberCell
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		value = Compose.cell(0)
@@ -2192,8 +2227,14 @@ local function sliderProbe(t: any): (any, any)
 	return stage, value
 end
 
-local function sliderDrag(t: any, io: any, stage: any, value: any, where: string)
-	local track = t.find(stage, "Track")
+local function sliderDrag(
+	t: LiveTest,
+	io: { read drag: (Vector2, Vector2, number?, number?) -> () },
+	stage: Frame,
+	value: NumberCell,
+	where: string
+)
+	local track = t.maybe(t.find(stage, "Track"), "Frame")
 	t.check(`{where}: the track mounts`, track ~= nil)
 	if not track then
 		return
@@ -2207,7 +2248,7 @@ local function sliderDrag(t: any, io: any, stage: any, value: any, where: string
 		if detector:IsA("UIDragDetector") then
 			local connection: RBXScriptConnection = detector.DragContinue:Connect(function(position: Vector2)
 				table.insert(samples, {
-					detector = detector.Parent.Name,
+					detector = assert(detector.Parent).Name,
 					pointer = position,
 					track = t.rect(track),
 					value = value:peek(),
@@ -2228,20 +2269,20 @@ local function sliderDrag(t: any, io: any, stage: any, value: any, where: string
 	t.near(`{where}: a drag to the middle of the track sets the middle value`, value:peek(), 50, 3)
 end
 
-add("slider-mouse-drag", {}, function(t: any)
+add("slider-mouse-drag", {}, function(t: LiveTest)
 	local io = device(t)
 	local stage, value = sliderProbe(t)
 	sliderDrag(t, io, stage, value, "mouse")
 end)
 
-add("touch-slider-drag", {}, function(t: any)
+add("touch-slider-drag", {}, function(t: LiveTest)
 	touch(t)
 	local io = device(t)
 	local stage, value = sliderProbe(t)
 	sliderDrag(t, io, stage, value, "touch")
 end)
 
-add("pad-table-row-a-selects", {}, function(t: any)
+add("pad-table-row-a-selects", {}, function(t: LiveTest)
 	local io = device(t)
 	local selection: SelectionCell
 	local stage = t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
@@ -2250,7 +2291,7 @@ add("pad-table-row-a-selects", {}, function(t: any)
 		selection = made
 		local scores: { Score } =
 			{ { id = "a", name = "Alpha" }, { id = "b", name = "Bravo" }, { id = "c", name = "Charlie" } }
-		return (UI.Table :: any) {
+		local spec: IdNameTableSpec = {
 			Name = "Scores",
 			from = scores,
 			key = "id",
@@ -2260,6 +2301,7 @@ add("pad-table-row-a-selects", {}, function(t: any)
 			Size = UDim2.fromOffset(400, 240),
 			columns = columns2064,
 		}
+		return UI.Table(spec)
 	end, { size = Vector2.new(600, 400), frames = 20 })
 	local rows: { GuiButton } = {}
 	for _, node in stage:GetDescendants() do

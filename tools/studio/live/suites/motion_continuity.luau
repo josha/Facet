@@ -1,4 +1,5 @@
 --!strict
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type NumberCell = typeof(require("@repo/tools/typecheck/aliases").NumberCell)
 type StringPickerSpec = typeof(require("@repo/tools/typecheck/aliases").StringPickerSpec)
@@ -14,14 +15,7 @@ type MenuItem = typeof(require("@repo/tools/typecheck/aliases").MenuItem)
 type SheetDetent = typeof(require("@repo/tools/typecheck/aliases").SheetDetent)
 type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = <T>(ReadOnlyValue<T>) -> T
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 local function menu(UI: FacetControls, spec: MenuSpec): GuiObject
 	return UI.Menu(spec)
@@ -33,7 +27,7 @@ local TEXT = "Your selected driver is ready."
 local clipping = require(game:GetService("ReplicatedStorage").FacetLive.text_clipping)
 local geometry = require(game:GetService("ReplicatedStorage").FacetLive.overlay_geometry)
 
-local function rendered(t: { settle: (number?) -> () })
+local function rendered(t: LiveTest)
 	t.settle(1)
 	task.defer(coroutine.running())
 	coroutine.yield()
@@ -50,8 +44,16 @@ local function visible(node: GuiObject, root: Instance): boolean
 	return true
 end
 
-local function snapshot(root: Instance, fixed: boolean?): any
-	local texts, scrolls = {}, {}
+type FrameSample = {
+	texts: { [Instance]: { number } },
+	scrolls: { [Instance]: boolean },
+	shown: boolean?,
+	panel: { number }?,
+}
+type FrameChecks = { read check: (string, boolean?, unknown?) -> (), read note: (string, unknown) -> () }
+
+local function snapshot(root: Instance, fixed: boolean?): FrameSample
+	local texts: { [Instance]: { number } }, scrolls: { [Instance]: boolean } = {}, {}
 	for _, node in root:GetDescendants() do
 		if
 			(node:IsA("TextLabel") or node:IsA("TextButton"))
@@ -78,7 +80,7 @@ local function snapshot(root: Instance, fixed: boolean?): any
 	return { texts = texts, scrolls = scrolls }
 end
 
-local function checkFrames(t: any, name: string, frames: { any })
+local function checkFrames(t: FrameChecks, name: string, frames: { FrameSample })
 	t.check(name .. " sampled visible frames", #frames >= 3, #frames)
 	if #frames < 3 then
 		return
@@ -148,10 +150,10 @@ local function checkFrames(t: any, name: string, frames: { any })
 	end
 end
 
-table.insert(cases, {
+local checkerCase1: Case = {
 	id = "clipping-checker-rejects-label-and-canvasgroup-overflow",
 	contracts = {},
-	run = function(t)
+	run = function(t: LiveTest)
 		local stage = t.mount(function(_UI: FacetControls, Host: RobloxHost)
 			return Host.Frame "ClippingFault" {
 				Size = UDim2.fromOffset(180, 100),
@@ -173,8 +175,8 @@ table.insert(cases, {
 			}
 		end)
 		local faults = clipping.inspect(stage)
-		local groupPath = t.find(stage, "ClippingGroup"):GetFullName()
-		local framePath = t.find(stage, "ClippingFault"):GetFullName()
+		local groupPath = t.get(stage, "ClippingGroup", "CanvasGroup"):GetFullName()
+		local framePath = t.get(stage, "ClippingFault", "Frame"):GetFullName()
 		local label, group, frame = false, false, false
 		for _, fault in faults do
 			label = label or string.find(fault.element, "TextOverflow", 1, true) ~= nil
@@ -186,12 +188,13 @@ table.insert(cases, {
 		t.check("rejects ClipsDescendants clipping", frame, faults)
 		t.cleanup()
 	end,
-})
+}
+table.insert(cases, checkerCase1)
 
-table.insert(cases, {
+local checkerCase2: Case = {
 	id = "continuity-checker-rejects-text-pop-shift-and-scrollbar-flash",
 	contracts = {},
-	run = function(t)
+	run = function(t: LiveTest)
 		local factor: NumberCell
 		local extent: NumberCell
 		local label: GuiObject
@@ -218,10 +221,10 @@ table.insert(cases, {
 		table.insert(frames, snapshot(stage))
 		local rejected: { [string]: boolean } = {}
 		checkFrames({
-			check = function(name, ok)
+			check = function(name: string, ok: boolean?)
 				rejected[name] = not ok
 			end,
-			note = function() end,
+			note = function(_name: string, _value: unknown) end,
 		}, "injected", frames)
 		t.check("detects an injected native text-scale pop", rejected["injected text keeps final bounds while visible"])
 		t.check("detects an injected temporary scrollbar", rejected["injected no temporary vertical scrollbar"])
@@ -232,10 +235,10 @@ table.insert(cases, {
 		t.settle(2)
 		table.insert(shifted, snapshot(stage))
 		checkFrames({
-			check = function(name, ok)
+			check = function(name: string, ok: boolean?)
 				rejected[name] = not ok
 			end,
-			note = function() end,
+			note = function(_name: string, _value: unknown) end,
 		}, "shifted", shifted)
 		t.check("detects a one-pixel position shift", rejected["shifted text keeps final position while visible"])
 		t.check(
@@ -244,15 +247,16 @@ table.insert(cases, {
 		)
 		t.cleanup()
 	end,
-})
+}
+table.insert(cases, checkerCase2)
 
 for _, kind in
 	{ "Alert", "Dialog", "Menu", "Popover", "Callout", "Help", "Sheet", "CollapsibleView", "Toast" } :: { "Alert" | "Callout" | "CollapsibleView" | "Dialog" | "Help" | "Menu" | "Popover" | "Sheet" | "Toast" }
 do
-	table.insert(cases, {
+	local case: Case = {
 		id = string.lower(kind) .. "-entrance-continuity",
 		contracts = {},
-		run = function(t: any)
+		run = function(t: LiveTest)
 			for _, motion in { "normal", "limited", "none" } do
 				for _, shape in { Vector2.new(960, 720), Vector2.new(390, 720) } do
 					for _, textSize in { "Medium", "Large", "Larger", "Largest" } do
@@ -406,11 +410,13 @@ do
 						local firstVisible: number? = nil
 						while os.clock() - started < 10 and (firstVisible == nil or os.clock() - firstVisible < 1.2) do
 							rendered(t)
-							local panel = t.find(layer, names[kind])
+							local panel = t.find(assert(layer), names[kind])
 							if panel and panel:IsA("GuiObject") then
 								local fade = panel:FindFirstChild("FadePaint")
 									or panel:FindFirstChild("PresentationFade")
-								local alpha = if fade then fade.Transparency.Keypoints[1].Value else 0
+								local alpha = if fade
+									then t.as(fade, "UIGradient").Transparency.Keypoints[1].Value
+									else 0
 								local _, sampled = clipping.inspect(panel)
 								if alpha < 0.95 and t.visible(panel) and sampled > 0 then
 									firstVisible = firstVisible or os.clock()
@@ -438,16 +444,19 @@ do
 							if firstVisible then firstVisible - started else nil
 						)
 						if kind == "Toast" then
-							local row = t.find(layer, "ToastRow")
+							local row = t.maybe(t.find(assert(layer), "ToastRow"), "Frame")
 							local message = row and t.find(row, "Message")
 							t.check(
 								`Toast/{motion}/{shape.X}/{theme.name} fits its presentation width`,
 								row and row.AbsoluteSize.X <= shape.X - 31,
 								row and row.AbsoluteSize.X
 							)
-							t.check(`Toast/{motion}/{shape.X}/{theme.name} message fits`, message and message.TextFits)
+							t.check(
+								`Toast/{motion}/{shape.X}/{theme.name} message fits`,
+								message and t.as(message, "TextLabel").TextFits
+							)
 						end
-						local finalPanel = t.find(layer, names[kind])
+						local finalPanel = t.maybe(t.find(assert(layer), names[kind]), "Frame")
 						t.check("settled panel exists", finalPanel ~= nil)
 						if finalPanel then
 							local faults, sampled = clipping.inspect(finalPanel)
@@ -477,16 +486,29 @@ do
 								or (kind == "Menu" and shape.X >= 600)
 							then
 								local anchored = if kind == "Menu" then t.find(stage, "Trigger") else trigger
-								local tail = t.find(
-									layer,
-									if kind == "Help" then "HelpTail" elseif kind == "Callout" then "Arrow" else "Tail"
+								local tail = t.maybe(
+									t.find(
+										assert(layer),
+										if kind == "Help"
+											then "HelpTail"
+											elseif kind == "Callout" then "Arrow"
+											else "Tail"
+									),
+									"GuiObject"
 								)
 								local gap = if kind == "Menu"
 									then 4
 									else (if kind == "Help" then 6 else 8) + theme.package.metrics.space.m * math.sqrt(
 										2
 									) / 2
-								geometry.attachment(t, finalPanel, anchored, t.find(stage, "Screen"), gap, tail)
+								geometry.attachment(
+									t,
+									finalPanel,
+									t.as(anchored, "TextButton"),
+									t.get(stage, "Screen", "Frame"),
+									gap,
+									tail
+								)
 							end
 						end
 						checkFrames(t, `{kind}/{motion}/{shape.X}/{theme.name}/{textSize}`, frames)
@@ -499,11 +521,11 @@ do
 							local lag, closing = 0, os.clock()
 							while os.clock() - closing < 1 do
 								t.settle(1)
-								local panel = t.find(layer, names[kind])
+								local panel = t.find(assert(layer), names[kind])
 								if panel == nil then
 									break
 								end
-								local paint = panel:FindFirstChild("FadePaint")
+								local paint = t.maybe(panel:FindFirstChild("FadePaint"), "UIGradient")
 								if paint then
 									for _, child in panel:GetChildren() do
 										if child:IsA("UIShadow") and child.Enabled then
@@ -522,13 +544,14 @@ do
 				end
 			end
 		end,
-	})
+	}
+	table.insert(cases, case)
 end
 for _, kind in { "Help", "Callout", "Popover", "Menu", "Picker" } do
-	table.insert(cases, {
+	local case: Case = {
 		id = string.lower(kind) .. "-settled-attachment",
 		contracts = {},
-		run = function(t)
+		run = function(t: LiveTest)
 			for _, preference in Enum.PreferredTextSize:GetEnumItems() do
 				for _, width in { 960, 390 } do
 					for _, location in { Vector2.new(8, 8), Vector2.new(width - 100, 320), Vector2.new(40, 600) } do
@@ -577,7 +600,7 @@ for _, kind in { "Help", "Callout", "Popover", "Menu", "Picker" } do
 								overlay = menu(UI, {
 									isPresented = opened,
 									trigger = function()
-										return anchor
+										return t.as(anchor, "TextButton")
 									end,
 									presentation = "menu",
 									items = {
@@ -614,10 +637,10 @@ for _, kind in { "Help", "Callout", "Popover", "Menu", "Picker" } do
 						})
 						local layer = stage:FindFirstAncestorWhichIsA("LayerCollector")
 						if kind == "Picker" then
-							anchor = t.find(stage, "Trigger")
+							anchor = t.get(stage, "Trigger", "TextButton")
 						end
 						if kind == "Help" then
-							game:GetService("GuiService").SelectedObject = anchor
+							game:GetService("GuiService").SelectedObject = t.as(anchor, "TextButton")
 						else
 							opened:set(true)
 						end
@@ -630,11 +653,11 @@ for _, kind in { "Help", "Callout", "Popover", "Menu", "Picker" } do
 						local started = os.clock()
 						repeat
 							t.settle(1)
-							panel = t.find(layer, name)
+							panel = t.find(assert(layer), name)
 						until (panel and os.clock() - started >= 1.2 and select(2, clipping.inspect(panel)) > 0)
 							or os.clock() - started >= 10
 						if panel then
-							t.stable(panel, 8)
+							t.stable(t.as(panel, "Frame"), 8)
 						end
 						local note: (string, unknown) -> () = t.note
 						note(
@@ -647,7 +670,7 @@ for _, kind in { "Help", "Callout", "Popover", "Menu", "Picker" } do
 								then "HelpTail"
 								elseif kind == "Callout" then "Arrow"
 								else "Tail"
-							local tail = t.find(layer, tailName)
+							local tail = t.maybe(t.find(assert(layer), tailName), "GuiObject")
 							local side: number = t.themes[1].package.metrics.space.m
 							local gap = if kind == "Menu" or kind == "Picker"
 								then 4
@@ -657,16 +680,23 @@ for _, kind in { "Help", "Callout", "Popover", "Menu", "Picker" } do
 								t.note(variant .. " presentation", "adaptive sheet")
 								t.inside(
 									variant .. " sheet stays inside safe area",
-									panel,
-									t.rect(t.find(stage, "Screen")),
+									t.as(panel, "GuiBase2d"),
+									t.rect(t.get(stage, "Screen", "GuiBase2d")),
 									0.5
 								)
 							else
-								geometry.attachment({
-									check = function(name: string, ok: boolean, detail: unknown?)
-										t.check(variant .. " " .. name, ok, detail)
-									end,
-								}, panel, anchor, assert(t.find(stage, "Screen")), gap, tail)
+								geometry.attachment(
+									{
+										check = function(name: string, ok: boolean, detail: unknown?)
+											t.check(variant .. " " .. name, ok, detail)
+										end,
+									},
+									t.as(panel, "Frame"),
+									t.as(anchor, "TextButton"),
+									t.as(t.find(stage, "Screen"), "Frame"),
+									gap,
+									tail
+								)
 							end
 							local faults = clipping.inspect(panel)
 							t.check("anchored overlay text is not clipped", #faults == 0, faults)
@@ -676,6 +706,7 @@ for _, kind in { "Help", "Callout", "Popover", "Menu", "Picker" } do
 				end
 			end
 		end,
-	})
+	}
+	table.insert(cases, case)
 end
 return cases

@@ -1,4 +1,7 @@
 --!strict
+type ThemeDefinition = typeof(require("@repo/tools/typecheck/aliases").ThemeDefinition)
+type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type StringCell = typeof(require("@repo/tools/typecheck/aliases").StringCell)
 type NumberCell = typeof(require("@repo/tools/typecheck/aliases").NumberCell)
@@ -11,25 +14,38 @@ type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModu
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
+type Typography = typeof(require("@repo/tools/typecheck/aliases").TypographyPatch)
+type ThemeEntry = typeof(require("@repo/tools/typecheck/live").ThemeEntry)
+type HudBuilt = typeof(require("@repo/tools/typecheck/live").ScenarioBuilds.hud)
+type Selection = { visited: { GuiObject | false }, connection: RBXScriptConnection }
+type SettingsValue = {
+	stage: Frame,
+	built: HudBuilt,
+	suffix: string,
+	trigger: Instance?,
+	outside: Instance?,
+	close: GuiObject?,
+}
+type HudValue = {
+	stage: Frame,
+	built: HudBuilt,
+	health: number,
+	vertical: boolean,
+	trigger: Instance?,
+	selection: Selection,
 }
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function interactive(
+local function interactive<V>(
 	id: string,
 	contracts: { string },
-	setup: (any) -> any,
-	steps: { [string]: (any, any) -> () }
+	setup: (LiveTest) -> V,
+	steps: { read [string]: (LiveTest, V) -> () }
 )
 	table.insert(cases, { id = id, contracts = contracts, setup = setup, steps = steps })
 end
@@ -55,8 +71,8 @@ local CJK = "速度制限標識と設定画面"
 local EMOJI = "e\u{0301} 😀 👨\u{200D}👩\u{200D}👧"
 local MIXED = `{CJK} {EMOJI} {PSEUDO_ACTION}`
 
-local function shipped(t: any): { { name: string, package: any } }
-	local out = {}
+local function shipped(t: LiveTest): { ThemeEntry }
+	local out: { ThemeEntry } = {}
 	for _, name in SHIPPED do
 		for _, entry in t.themes do
 			if entry.name == name then
@@ -67,33 +83,33 @@ local function shipped(t: any): { { name: string, package: any } }
 	return out
 end
 
-local function themeNamed(t: any, name: string): any
+local function themeNamed(t: LiveTest, name: string): LiveTheme
 	for _, entry in t.themes do
 		if entry.name == name then
 			return entry.package
 		end
 	end
-	return nil
+	error("no theme " .. name)
 end
 
-local function grown(t: any, base: any, offset: number): any
+local function grown(t: LiveTest, base: LiveTheme, offset: number): LiveTheme
 	if offset == 0 then
 		return base
 	end
-	local typography = {}
+	local typography: { [string]: Typography } = {}
 	for _, role in t.Facet.themes.TYPE_ROLES do
 		local entry = base.metrics.typography[role]
 		if entry then
 			typography[role] = { size = entry.size + offset, font = entry.font, lineHeight = entry.lineHeight }
 		end
 	end
-	local package, report = t.Facet.themes.define({
+	local definition: ThemeDefinition = {
 		base = base,
 		identity = { id = `{base.identity.id}-plus-{offset}` },
 		metrics = { typography = typography },
-	})
-	assert(package, report and report.errors and report.errors[1] and report.errors[1].message)
-	return package
+	}
+	local package, report = t.Facet.themes.define(definition)
+	return assert(package, report.errors[1] and report.errors[1].message)
 end
 
 local function selectedName(): string
@@ -112,17 +128,20 @@ local function within(node: Instance?, name: string): boolean
 	return false
 end
 
-local function watchSelection(value: any)
-	value.visited = {}
-	value.connection = GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
-		local selected = GuiService.SelectedObject
-		table.insert(value.visited, selected or false)
-	end)
+local function watchSelection(): Selection
+	local visited: { GuiObject | false } = {}
+	return {
+		visited = visited,
+		connection = GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
+			local selected = GuiService.SelectedObject
+			visited[#visited + 1] = if selected then selected else false
+		end),
+	}
 end
 
-local function visitedNames(value: any): { string }
-	local names = {}
-	for _, node in value.visited do
+local function visitedNames(selection: Selection): { string }
+	local names: { string } = {}
+	for _, node in selection.visited do
 		table.insert(names, if node then node.Name else "nil")
 	end
 	return names
@@ -138,16 +157,16 @@ local function traversals(contexts: { InputContext }): { Instance }
 	return out
 end
 
-local function newTraversal(contexts: { InputContext }, before: { Instance }): any
+local function newTraversal(t: LiveTest, contexts: { InputContext }, before: { Instance }): InputAction?
 	for _, node in traversals(contexts) do
 		if not table.find(before, node) then
-			return node:FindFirstChild("Traverse")
+			return t.maybe(node:FindFirstChild("Traverse"), "InputAction")
 		end
 	end
 	return nil
 end
 
-local function tab(t: any, action: any)
+local function tab(t: LiveTest, action: InputAction)
 	action:Fire(true)
 	action:Fire(false)
 	t.settle(3)
@@ -215,39 +234,28 @@ local function bindings(live: { InputContext }): string
 	return `contexts={contexts} actions={actions} keys={table.concat(keys, ",")} traversal={#traversals(live)}`
 end
 
-local function scenario(t: any, name: string, size: any, options: { [string]: any }?): (any, any)
-	local built: { read screen: () -> Instance } | (() -> Instance)
-	local config: { [string]: any } = options or {}
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-		local current: { read screen: () -> Instance } | (() -> Instance) = t.scenario(name)
-			.build(t.context(UI, Host, Compose, env))
-		built = current
-		return if type(current) == "function" then current() else current.screen()
-	end, { size = size, theme = config.theme, frames = config.frames or 20 })
-	return stage, built
-end
-
 for _, width in { 390, 1280 } do
 	interactive("hud-settings-nonmodal-" .. width, {}, function(t)
-		local stage, built = scenario(t, "hud", Vector2.new(width, 844))
+		local stage, built = t.openScenario("hud", { size = Vector2.new(width, 844) })
 		t.stable(stage)
-		local trigger = t.find(stage, "HudSettingsTrigger")
-		local suffix = if t.visible(trigger) then "" else "Column"
-		return {
+		local trigger = t.maybe(t.find(stage, "HudSettingsTrigger"), "TextButton")
+		local suffix = if t.visible(assert(trigger)) then "" else "Column"
+		local value: SettingsValue = {
 			stage = stage,
 			built = built,
 			suffix = suffix,
 			trigger = t.find(stage, "HudSettings" .. suffix .. "Trigger"),
 			outside = t.find(stage, "UrlBar"),
 		}
+		return value
 	end, {
-		afterOpen = function(t, value)
-			local toggle = t.find(value.stage, "SettingsUrlBar" .. value.suffix)
-			t.check("settings content is visible", t.visible(toggle))
-			t.inside("settings stay inside the offered screen", toggle, value.stage)
-			value.close = t.find(value.stage, "CloseCommand")
-			local panel = toggle:FindFirstAncestor("Panel")
-			local close = value.close
+		afterOpen = function(t: LiveTest, value: SettingsValue)
+			local toggle = t.maybe(t.find(value.stage, "SettingsUrlBar" .. value.suffix), "TextButton")
+			t.check("settings content is visible", t.visible(assert(toggle)))
+			t.inside("settings stay inside the offered screen", assert(toggle), value.stage)
+			value.close = t.get(value.stage, "CloseCommand", "TextButton")
+			local panel = t.as(assert(assert(toggle):FindFirstAncestor("Panel")), "Frame")
+			local close = assert(value.close)
 			t.near("Close is square", close.AbsoluteSize.X, close.AbsoluteSize.Y, 0.5)
 			t.check("Close is a small corner control", close.AbsoluteSize.X < panel.AbsoluteSize.X / 3)
 			t.check(
@@ -256,14 +264,14 @@ for _, width in { 390, 1280 } do
 			)
 			t.check("the native theme owns the panel corner", panel:FindFirstChildOfClass("UICorner") == nil)
 		end,
-		afterOutside = function(t, value)
+		afterOutside = function(t: LiveTest, value: SettingsValue)
 			t.check("outside input changes the shared setting", value.built.report().urlBar == true)
 			t.check(
 				"outside input leaves settings open",
-				t.visible(t.find(value.stage, "SettingsUrlBar" .. value.suffix))
+				t.visible(assert(t.find(value.stage, "SettingsUrlBar" .. value.suffix)))
 			)
 		end,
-		afterClose = function(t, value)
+		afterClose = function(t: LiveTest, value: SettingsValue)
 			local toggle = value.stage:FindFirstChild("SettingsUrlBar" .. value.suffix, true)
 			t.check("Close dismisses settings", toggle == nil or not t.visible(toggle))
 		end,
@@ -286,7 +294,7 @@ interactive("chrome-strips-dpad", {}, function(t)
 		}
 	end, { size = Vector2.new(900, 600), frames = 12 })
 	value.stage = stage
-	GuiService.SelectedObject = t.find(stage, "A")
+	GuiService.SelectedObject = t.get(stage, "A", "TextButton")
 	t.settle(2)
 	t.check("content A holds the selection at the start", selectedName() == "A", selectedName())
 	return value
@@ -335,13 +343,13 @@ add("tab-scrolls-host-to-selection", {}, function(t)
 			UI.ScrollView "List" { height = 160, width = 300, table.unpack(rows) },
 		}
 	end, { size = Vector2.new(400, 300), frames = 12 })
-	local action = newTraversal(t.inputContexts(), before)
+	local action = newTraversal(t, t.inputContexts(), before)
 	t.check("the mount owns a Tab traversal action", action ~= nil)
 	if not action then
 		return
 	end
-	local list = t.find(stage, "List")
-	GuiService.SelectedObject = t.find(stage, "Btn1")
+	local list = t.get(stage, "List", "ScrollingFrame")
+	GuiService.SelectedObject = t.get(stage, "Btn1", "TextButton")
 	t.settle(2)
 	t.near("the list starts unscrolled", list.CanvasPosition.Y, 0, 0.5)
 	local outside = {}
@@ -378,12 +386,15 @@ add("slider-selection-ring-on-track", {}, function(t)
 			},
 		}
 	end, { size = Vector2.new(600, 300), frames = 12 })
-	local track, thumb, before = t.find(stage, "Track"), t.find(stage, "Thumb"), t.find(stage, "Before")
+	local track, thumb, before =
+		t.maybe(t.find(stage, "Track"), "Frame"),
+		t.maybe(t.find(stage, "Thumb"), "Frame"),
+		t.get(stage, "Before", "TextButton")
 	t.check("the slider has a track and a thumb", track ~= nil and thumb ~= nil)
 	if not (track and thumb) then
 		return
 	end
-	local slider = t.find(stage, "Vol")
+	local slider = t.get(stage, "Vol", "Frame")
 	t.check("the slider is the selection stop", slider.Selectable == true)
 	local extra = {}
 	for _, node in slider:GetDescendants() do
@@ -425,27 +436,24 @@ add("slider-selection-ring-on-track", {}, function(t)
 end)
 
 interactive("form-controls-reach-by-arrows", {}, function(t)
-	local value = {}
-	local stage = scenario(t, "selection_controls", Vector2.new(900, 700))
-	value.stage = stage
-	GuiService.SelectedObject = t.find(stage, "Reset")
+	local stage = t.openScenario("selection_controls", { size = Vector2.new(900, 700) })
+	GuiService.SelectedObject = t.get(stage, "Reset", "GuiObject")
 	t.settle(2)
 	t.check("Reset holds the selection at the start", selectedName() == "Reset", selectedName())
-	watchSelection(value)
-	return value
+	return { stage = stage, selection = watchSelection() }
 end, {
-	afterDowns = function(t, value)
-		value.connection:Disconnect()
+	afterDowns = function(t: LiveTest, value: { stage: Frame, selection: Selection })
+		value.selection.connection:Disconnect()
 		local checkbox, join = false, false
-		for _, node in value.visited do
+		for _, node in value.selection.visited do
 			if node then
 				checkbox = checkbox or within(node, "Checkbox")
 				join = join or within(node, "Join")
 			end
 		end
-		t.note("Down visits", visitedNames(value))
-		t.check("Down reaches the checkbox", checkbox, visitedNames(value))
-		t.check("Down reaches the Join button", join, visitedNames(value))
+		t.note("Down visits", visitedNames(value.selection))
+		t.check("Down reaches the checkbox", checkbox, visitedNames(value.selection))
+		t.check("Down reaches the Join button", join, visitedNames(value.selection))
 		GuiService.SelectedObject = nil
 	end,
 })
@@ -466,23 +474,23 @@ interactive("slider-between-controls-by-arrows", {}, function(t)
 		}
 	end, { size = Vector2.new(700, 400), frames = 12 })
 	value.stage = stage
-	local track, volume = t.find(stage, "Track"), t.find(stage, "Volume")
+	local track, volume = t.get(stage, "Track", "GuiBase2d"), t.get(stage, "Volume", "GuiBase2d")
 	t.note("track x range", { track.AbsolutePosition.X, track.AbsolutePosition.X + track.AbsoluteSize.X })
 	t.note("Volume x range", { volume.AbsolutePosition.X, volume.AbsolutePosition.X + volume.AbsoluteSize.X })
-	GuiService.SelectedObject = t.find(stage, "Mute")
+	GuiService.SelectedObject = t.get(stage, "Mute", "GuiObject")
 	t.settle(2)
 	return value
 end, {
 	afterDown = function(t, value)
 		local selected = GuiService.SelectedObject
 		t.check("Down from Mute reaches the Brightness track", within(selected, "Brightness"), selectedName())
-		GuiService.SelectedObject = t.find(value.stage, "Apply")
+		GuiService.SelectedObject = t.get(value.stage, "Apply", "GuiObject")
 		t.settle(2)
 	end,
 	afterUp = function(t, value)
 		local selected = GuiService.SelectedObject
 		t.check("Up from Apply reaches the Brightness track", within(selected, "Brightness"), selectedName())
-		GuiService.SelectedObject = t.find(value.stage, "Volume")
+		GuiService.SelectedObject = t.get(value.stage, "Volume", "GuiObject")
 		t.settle(2)
 	end,
 	afterVolumeDown = function(t)
@@ -494,7 +502,7 @@ end, {
 local LANDSCAPE, PORTRAIT = Vector2.new(844, 390), Vector2.new(390, 844)
 
 add("hud-sequence-equals-fresh-mount", {}, function(t)
-	local function census(stage: any, action: any): (string, string, string)
+	local function census(stage: Frame, action: InputAction): (string, string, string)
 		local rects = {}
 		stops(stage, rects, true)
 		local ring = {}
@@ -515,8 +523,8 @@ add("hud-sequence-equals-fresh-mount", {}, function(t)
 		return table.concat(rects, " "), table.concat(ring, ","), bindings(t.inputContexts())
 	end
 	local before = traversals(t.inputContexts())
-	local fresh, freshBuilt = scenario(t, "hud", LANDSCAPE)
-	local freshAction = newTraversal(t.inputContexts(), before)
+	local fresh, freshBuilt = t.openScenario("hud", { size = LANDSCAPE })
+	local freshAction = newTraversal(t, t.inputContexts(), before)
 	t.check("the fresh mount owns a Tab traversal action", freshAction ~= nil)
 	if not freshAction then
 		return
@@ -530,8 +538,8 @@ add("hud-sequence-equals-fresh-mount", {}, function(t)
 	t.cleanup()
 	before = traversals(t.inputContexts())
 	local size = t.Facet.Compose.cell(LANDSCAPE)
-	local live, built = scenario(t, "hud", size)
-	local action = newTraversal(t.inputContexts(), before)
+	local live, built = t.openScenario("hud", { size = size })
+	local action = newTraversal(t, t.inputContexts(), before)
 	t.stable(live)
 	local startRects = {}
 	stops(live, startRects, true)
@@ -550,7 +558,7 @@ add("hud-sequence-equals-fresh-mount", {}, function(t)
 	t.stable(live)
 	t.settle(10)
 	t.near("the restored leg is at the landscape width", live.AbsoluteSize.X, LANDSCAPE.X, 0.5)
-	local gotRects, gotRing, gotBound = census(live, action)
+	local gotRects, gotRing, gotBound = census(live, assert(action))
 	t.check("the selection stops and their rects equal the fresh mount", gotRects == wantRects, {
 		got = gotRects,
 		want = wantRects,
@@ -560,16 +568,14 @@ add("hud-sequence-equals-fresh-mount", {}, function(t)
 end)
 
 local function hudDpad(size: Vector2)
-	return function(t: any)
-		local value = {}
-		local stage, built = scenario(t, "hud", size)
+	return function(t: LiveTest)
+		local stage, built = t.openScenario("hud", { size = size })
 		t.stable(stage)
-		value.stage, value.built = stage, built
-		value.health = built.report().health
-		value.vertical = built.report().forms.Rounds == "column"
-		local suffix = if value.vertical then "Column" else ""
-		local report = t.find(stage, "Report" .. suffix)
-		value.trigger = t.find(stage, "HudActions" .. suffix .. "Trigger")
+		local health = built.report().health
+		local vertical = built.report().forms.Rounds == "column"
+		local suffix = if vertical then "Column" else ""
+		local report = t.maybe(t.find(stage, "Report" .. suffix), "TextButton")
+		local trigger = t.find(stage, "HudActions" .. suffix .. "Trigger")
 		GuiService.SelectedObject = report
 		t.settle(2)
 		t.check(
@@ -577,14 +583,21 @@ local function hudDpad(size: Vector2)
 			report ~= nil and GuiService.SelectedObject == report,
 			selectedName()
 		)
-		watchSelection(value)
+		local value: HudValue = {
+			stage = stage,
+			built = built,
+			health = health,
+			vertical = vertical,
+			trigger = trigger,
+			selection = watchSelection(),
+		}
 		return value
 	end
 end
 
 local hudSteps = {
-	afterWalk = function(t: any, value: any)
-		local names = visitedNames(value)
+	afterWalk = function(t: LiveTest, value: HudValue)
+		local names = visitedNames(value.selection)
 		t.note("arrow visits", names)
 		t.check(
 			"the arrows reach the HUD actions trigger",
@@ -597,7 +610,7 @@ local hudSteps = {
 			selectedName()
 		)
 	end,
-	afterOpen = function(t: any, value: any)
+	afterOpen = function(t: LiveTest, value: HudValue)
 		local selected = GuiService.SelectedObject
 		t.note("selected after Return", selectedName())
 		t.check(
@@ -607,8 +620,8 @@ local hudSteps = {
 			selectedName()
 		)
 	end,
-	afterPick = function(t: any, value: any)
-		value.connection:Disconnect()
+	afterPick = function(t: LiveTest, value: HudValue)
+		value.selection.connection:Disconnect()
 		t.check(
 			"Return on the first row takes damage",
 			value.built.report().health < value.health,
@@ -675,13 +688,13 @@ add("form-reflows-then-scrolls", {}, function(t)
 				local stage = t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
 					return formScreen(UI, Compose)
 				end, { size = viewport, theme = grown(t, base, offset), frames = 16 })
-				local form = t.find(stage, "Form")
-				t.stable(t.find(stage, "Later"))
+				local form = t.get(stage, "Form", "ScrollingFrame")
+				t.stable(t.get(stage, "Later", "GuiBase2d"))
 				local found = t.offenders(stage, stage)
 				t.check(`{where} no text is clipped`, #found.clipped == 0, found.clipped)
 				t.check(`{where} nothing crosses a lateral edge`, #found.lateral == 0, found.lateral)
 				for _, name in { "Save", "Later" } do
-					local node = t.find(stage, name)
+					local node = t.get(stage, name, "TextLabel")
 					t.check(`{where} {name} shows its whole label`, t.fits(node), {
 						bounds = node.TextBounds,
 						size = node.AbsoluteSize,
@@ -738,7 +751,7 @@ add("form-geometry-identical-under-reduced-motion", {}, function(t)
 					motionLevel = if reduced then "none" else "normal",
 					frames = 16,
 				})
-				t.stable(t.find(stage, "Later"))
+				t.stable(t.get(stage, "Later", "GuiBase2d"))
 				t.settle(30)
 				local lines = {}
 				for _, node in stage:GetDescendants() do
@@ -785,7 +798,7 @@ add("action-label-wraps-before-truncating", {}, function(t)
 					},
 				}
 			end, { size = Vector2.new(390, 400), theme = grown(t, base, offset), frames = 12 })
-			local go = t.find(stage, "Go")
+			local go = t.get(stage, "Go", "TextButton")
 			t.stable(go)
 			t.near(`{where} the action keeps its 150 px width`, go.AbsoluteSize.X, 150, 0.5)
 			t.check(`{where} the action shows its whole label`, go.TextFits and t.fits(go), {
@@ -823,7 +836,7 @@ add("fixed-px-action-draws-compact-form", {}, function(t)
 				},
 			}
 		end, { size = Vector2.new(390, 300), theme = grown(t, base, offset), frames = 12 })
-		local save = t.find(stage, "Save")
+		local save = t.get(stage, "Save", "TextButton")
 		t.settle(6)
 		t.check(`+{offset} the 88 px action draws the compact form`, save.ContentText == "OK", save.ContentText)
 		local cut = not t.fits(save)
@@ -847,7 +860,7 @@ add("mixed-script-lines-grow-monotonically", {}, function(t)
 		for _, offset in OFFSETS do
 			local where = `{themeName} +{offset}`
 			local stage = t.mount(function(UI: FacetControls)
-				local function line(name: string, text: string): any
+				local function line(name: string, text: string): GuiObject
 					return UI.Text(name)({ text = text, TextWrapped = true, Size = UDim2.new(1, 0, 0, 0) })
 				end
 				return UI.Screen "S" { line("Cjk", CJK), line("Emoji", EMOJI), line("Mixed", MIXED) }
@@ -858,7 +871,7 @@ add("mixed-script-lines-grow-monotonically", {}, function(t)
 			t.check(`{where} no mixed-script line crosses an edge`, #found.lateral == 0, found.lateral)
 			local boxes = {}
 			for _, name in { "Cjk", "Emoji", "Mixed" } do
-				local node = t.find(stage, name)
+				local node = t.get(stage, name, "TextLabel")
 				boxes[name] = t.rect(node)
 				t.check(
 					`{where} {name} fits its box`,
@@ -889,14 +902,14 @@ add("mixed-script-lines-grow-monotonically", {}, function(t)
 				}
 			end, { size = Vector2.new(390, 400), theme = grown(t, themeNamed(t, themeName), offset), frames = 12 })
 			t.settle(4)
-			table.insert(heights, t.find(stage, "Line").AbsoluteSize.Y)
+			table.insert(heights, t.get(stage, "Line", "GuiBase2d").AbsoluteSize.Y)
 			t.cleanup()
 		end
 		t.check(`{themeName} the largest offset reserves a strictly taller box`, heights[2] > heights[1], heights)
 	end
 end)
 
-local function sheetRule(stage: any, selector: string): any
+local function sheetRule(stage: Frame, selector: string): StyleRule?
 	local gui = stage:FindFirstAncestorWhichIsA("ScreenGui")
 	local link: StyleLink? = if gui then gui:FindFirstChildWhichIsA("StyleLink") :: StyleLink? else nil
 	local sheet: Instance? = if link and link.StyleSheet
@@ -906,7 +919,7 @@ local function sheetRule(stage: any, selector: string): any
 	if not sheet then
 		return nil
 	end
-	local found
+	local found: StyleRule? = nil
 	for _, rule in sheet:GetChildren() do
 		if rule:IsA("StyleRule") then
 			for part in string.gmatch(rule.Selector, "[^,]+") do
@@ -919,9 +932,9 @@ local function sheetRule(stage: any, selector: string): any
 	return found
 end
 
-local function same(a: Color3?, b: Color3?): boolean
-	return a ~= nil
-		and b ~= nil
+local function same(a: unknown, b: unknown): boolean
+	return typeof(a) == "Color3"
+		and typeof(b) == "Color3"
 		and math.abs(a.R - b.R) < 0.002
 		and math.abs(a.G - b.G) < 0.002
 		and math.abs(a.B - b.B) < 0.002
@@ -942,18 +955,18 @@ add("role-fills-win-at-rest", {}, function(t)
 		local baseHover = sheetRule(stage, ".facet-button:Hover")
 		t.check(
 			`{entry.name} the sheet has the role and its own hover and press rules`,
-			danger and hover and press ~= nil
+			danger and hover and press ~= nil or false
 		)
 		if danger and hover and press and baseHover then
 			local color = t.ruleValue(danger, "BackgroundColor3")
-			local fill = t.find(stage, "Delete"):GetStyled("BackgroundColor3")
+			local fill = t.get(stage, "Delete", "TextButton"):GetStyled("BackgroundColor3")
 			t.check(`{entry.name} the destructive button rests on the danger fill`, same(fill, color), {
 				fill = tostring(fill),
 				danger = tostring(color),
 			})
 			t.check(
 				`{entry.name} the plain button does not take the danger fill`,
-				not same(t.find(stage, "Plain"):GetStyled("BackgroundColor3"), color)
+				not same(t.get(stage, "Plain", "TextButton"):GetStyled("BackgroundColor3"), color)
 			)
 			t.check(
 				`{entry.name} the role hover rule paints danger`,
@@ -971,7 +984,7 @@ add("role-fills-win-at-rest", {}, function(t)
 		end
 		local cancel = sheetRule(stage, ".facet-role-cancel")
 		local cancelInk = if cancel then t.ruleValue(cancel, "TextColor3") else nil
-		local cancelText = t.find(stage, "Cancel"):GetStyled("TextColor3")
+		local cancelText = t.get(stage, "Cancel", "TextButton"):GetStyled("TextColor3")
 		t.check(`{entry.name} the cancel role paints its secondary text`, same(cancelText, cancelInk), {
 			text = tostring(cancelText),
 			rule = tostring(cancelInk),
@@ -999,8 +1012,8 @@ add("circle-corner-wins-in-every-package", {}, function(t)
 			}
 		end, { size = Vector2.new(400, 600), theme = entry.package, frames = 10 })
 		for _, name in { "Plain", "Danger", "Picked", "Soft", "Strong", "Icon" } do
-			local node = t.find(stage, name)
-			local corners = {}
+			local node = t.get(stage, name, "TextButton")
+			local corners: { UICorner } = {}
 			for _, child in node:GetChildren() do
 				if child:IsA("UICorner") then
 					table.insert(corners, child)
@@ -1020,7 +1033,10 @@ add("circle-corner-wins-in-every-package", {}, function(t)
 			end
 			t.near(`{entry.name} {name} is a 1:1 box`, node.AbsoluteSize.X, node.AbsoluteSize.Y, 0.5)
 		end
-		t.check(`{entry.name} a rect button has no circle tag`, not t.find(stage, "Rect"):HasTag("facet-shape-circle"))
+		t.check(
+			`{entry.name} a rect button has no circle tag`,
+			not t.get(stage, "Rect", "TextButton"):HasTag("facet-shape-circle")
+		)
 		t.cleanup()
 	end
 end)
@@ -1039,7 +1055,7 @@ add("compact-label-ladder-every-package", {}, function(t)
 					},
 				}
 			end, { size = Vector2.new(600, 200), theme = entry.package, frames = 10 })
-			local node = t.find(stage, "Edit")
+			local node = t.get(stage, "Edit", "TextButton")
 			t.settle(6)
 			local want = if width == 400 then "Edit item" else "Ed"
 			t.check(`{entry.name} at {width} px the button draws {want}`, node.ContentText == want, node.ContentText)
@@ -1068,7 +1084,7 @@ add("level-picker-strip-target", {}, function(t)
 			}
 		end, { size = Vector2.new(600, 400), theme = entry.package, frames = 10 })
 		for _, name in { "Bars", "Glyphs", "Stars" } do
-			local node = t.find(stage, name)
+			local node = t.get(stage, name, "TextButton")
 			t.check(`{entry.name} {name} strip is at least 44 px tall`, node.AbsoluteSize.Y >= 43.5, node.AbsoluteSize)
 			local marks = 0
 			for _, child in node:GetDescendants() do
@@ -1099,7 +1115,7 @@ local SHOWCASE = {
 add("level-picker-showcase-marks-have-area", {}, function(t)
 	for _, size in SHOWCASE do
 		local where = `{size.X}x{size.Y}`
-		local stage = scenario(t, "level_picker", size)
+		local stage = t.openScenario("level_picker", { size = size })
 		local blank: { string } = {}
 		local count: { [string]: number } = {}
 		for _, node in stage:GetDescendants() do
@@ -1133,7 +1149,7 @@ add("level-picker-showcase-marks-have-area", {}, function(t)
 		}
 	end, { size = Vector2.new(600, 300), frames = 12 })
 	for index = 1, 10 do
-		local mark = t.find(t.find(stage, "Quality"), "Level" .. index)
+		local mark = t.maybe(t.find(assert(t.find(stage, "Quality")), "Level" .. index), "Frame")
 		t.check(`beside a stepper Level{index} has area`, mark and mark.AbsoluteSize.X * mark.AbsoluteSize.Y > 0)
 	end
 end)
@@ -1154,10 +1170,12 @@ add("rating-fits-a-table-cell", {}, function(t)
 				},
 			}
 		end, { size = Vector2.new(400, 300), theme = entry.package, frames = 10 })
-		local cell = t.rect(t.find(stage, "Cell"))
-		local fill = t.find(stage, "Fill")
+		local cell = t.rect(t.get(stage, "Cell", "Frame"))
+		local fill = assert(t.find(stage, "Fill"))
 		local s1, s2, s5 =
-			t.rect(t.find(fill, "Level1")), t.rect(t.find(fill, "Level2")), t.rect(t.find(fill, "Level5"))
+			t.rect(t.get(fill, "Level1", "TextLabel")),
+			t.rect(t.get(fill, "Level2", "TextLabel")),
+			t.rect(t.get(fill, "Level5", "TextLabel"))
 		t.check(`{entry.name} five stars fit the 132 px cell`, s5.r <= cell.r + 0.5 and s1.x >= cell.x - 0.5, {
 			first = s1.x,
 			last = s5.r,
@@ -1171,7 +1189,7 @@ add("rating-fits-a-table-cell", {}, function(t)
 			(s2.x - s1.x - s1.w) / s1.w < 0.25,
 			{ pitch = s2.x - s1.x, glyph = s1.w }
 		)
-		local hug = t.rect(t.find(stage, "Hug"))
+		local hug = t.rect(t.get(stage, "Hug", "TextButton"))
 		t.check(`{entry.name} a hugging rating fits the cell`, hug.w <= 132.5, hug.w)
 		t.cleanup()
 	end
@@ -1197,7 +1215,7 @@ add("shortcut-hint-key-cap-anatomy", {}, function(t)
 			local stage = t.mount(function(UI: FacetControls)
 				return UI.Screen "S" { UI.ShortcutHint "Hint" { keys = { { "K" } } } }
 			end, { size = Vector2.new(400, 300), theme = grown(t, entry.package, offset), frames = 10 })
-			local cap = t.find(stage, "Hint")
+			local cap = t.get(stage, "Hint", "TextLabel")
 			t.settle(4)
 			local size = cap.AbsoluteSize
 			local constraint = cap:FindFirstChildWhichIsA("UISizeConstraint")
@@ -1246,8 +1264,8 @@ add("clear-button-trailing-and-centred", {}, function(t)
 				},
 			}
 		end, { size = Vector2.new(400, 300), frames = 12 })
-		local clear = t.find(stage, "Clear")
-		local field = if framed then t.find(stage, "Input") else t.find(stage, "Name")
+		local clear = t.maybe(t.find(stage, "Clear"), "TextButton")
+		local field = t.maybe(if framed then t.find(stage, "Input") else t.find(stage, "Name"), "GuiObject")
 		t.check(`{where} the clear button shows`, clear ~= nil and t.visible(clear))
 		if not (clear and field) then
 			t.cleanup()
@@ -1277,7 +1295,8 @@ add("slider-rest-idle-resize-clearance", {}, function(t)
 			UI.Slider "Vol" { label = "Vol", value = value, min = 0, max = 100, Size = UDim2.fromScale(1, 0) },
 		}
 	end, { size = width, frames = 12 })
-	local track, fill, thumb = t.find(stage, "Track"), t.find(stage, "Fill"), t.find(stage, "Thumb")
+	local track, fill, thumb =
+		t.get(stage, "Track", "Frame"), t.get(stage, "Fill", "Frame"), t.get(stage, "Thumb", "Frame")
 	t.stable(thumb)
 	local function atRest(where: string)
 		local tr, fr, th = t.rect(track), t.rect(fill), t.rect(thumb)
@@ -1310,7 +1329,7 @@ add("slider-rest-idle-resize-clearance", {}, function(t)
 	atRest("after the resize")
 	value:set(0)
 	t.settle(6)
-	local label = t.find(t.find(stage, "Vol"), "Label")
+	local label = t.get(assert(t.find(stage, "Vol")), "Label", "TextLabel")
 	local glyphs = label.AbsolutePosition.X + label.TextBounds.X
 	local gap = thumb.AbsolutePosition.X - glyphs
 	t.check("the thumb at value 0 clears the label glyphs by 16 px", gap >= 15.5, {
@@ -1324,8 +1343,8 @@ add("slider-rest-idle-resize-clearance", {}, function(t)
 	local stepperStage = t.mount(function(UI: FacetControls)
 		return UI.Screen "S" { UI.Stepper "Qty" { label = "Volume", value = steps, min = 0, max = 100, step = 1 } }
 	end, { size = Vector2.new(400, 200), frames = 12 })
-	local readout = t.find(t.find(stepperStage, "Qty"), "Value")
-	local increase = t.find(stepperStage, "Increase")
+	local readout = t.get(assert(t.find(stepperStage, "Qty")), "Value", "TextLabel")
+	local increase = t.get(stepperStage, "Increase", "TextButton")
 	t.check(
 		"the readout is centred",
 		readout.TextXAlignment == Enum.TextXAlignment.Center,
@@ -1339,7 +1358,7 @@ add("slider-rest-idle-resize-clearance", {}, function(t)
 	t.near("a wider number keeps the readout width", readout.AbsoluteSize.X, readW, 0.5)
 	t.near("a wider number does not move the increase button", increase.AbsolutePosition.X, incX, 0.5)
 	for _, name in { "Decrease", "Increase" } do
-		local node = t.find(stepperStage, name)
+		local node = t.get(stepperStage, name, "TextButton")
 		t.check(
 			`{name} is 44 px on both axes`,
 			node.AbsoluteSize.X >= 43.5 and node.AbsoluteSize.Y >= 43.5,

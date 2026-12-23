@@ -1,24 +1,21 @@
 --!strict
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
-type HapticsBuild = {
-	screen: () -> unknown,
-	effects: { [string]: HapticEffect },
-	requests: { peek: (unknown) -> unknown },
-}
+type HapticsBuild = typeof(require("@repo/tools/typecheck/live").ScenarioBuilds.sensory_feedback)
 return {
 	{
 		id = "haptics-mount-feedback-demo",
 		contracts = {},
-		run = function(t: any)
+		run = function(t: LiveTest)
 			local built: HapticsBuild
 			local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
 				built = t.scenario("sensory_feedback").build(t.context(UI, Host, Compose, env))
 				return built.screen()
 			end, { frames = 12 })
-			local press = t.find(stage, "Press")
+			local press = t.maybe(t.find(stage, "Press"), "TextButton")
 			t.check("press button mounted", press ~= nil and press:IsA("GuiButton"))
 			t.check(
 				"press button carries the native PressHapticEffect",

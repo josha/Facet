@@ -1,9 +1,10 @@
 --!strict
+type IdNameTableSpec = typeof(require("@repo/tools/typecheck/aliases").IdNameTableSpec)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
-type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumn)
 type ColorPickerMode = typeof(require("@repo/tools/typecheck/aliases").ColorPickerMode)
 type EntryColumn = typeof(require("@repo/tools/typecheck/aliases").IdNameTableColumn)
 type Entry = { id: string, name: string }
@@ -11,21 +12,19 @@ local noSelection: { [string]: boolean } = {}
 type SelectionCell = typeof(require("@repo/src/vendor/compose/src/core").cell(noSelection))
 type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = <T>(ReadOnlyValue<T>) -> T
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
+type Handoff = { outer: ScrollingFrame, inner: ScrollingFrame, before: number, edge: number }
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function register(case: Case)
+	table.insert(cases, case)
+end
+
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function cell(Host: any, name: string, size: UDim2): any
+local function cell(Host: RobloxHost, name: string, size: UDim2)
 	return Host.Frame(name)({ Size = size, BackgroundTransparency = 0.5 })
 end
 
@@ -69,13 +68,13 @@ add("play-probe-swipes-inactive-scroller-above-backdrop", {}, function(t)
 	local query = { exact = "Probe last scroll action", role = "button" }
 	local revealed = http:JSONDecode(probe.call(http:JSONEncode({ command = "reveal", query = query, mode = "touch" })))
 	t.check("touch reveals the action above the backdrop", revealed.ok and revealed.value.revealed, revealed)
-	local list = t.find(stage, "InactiveScroll")
+	local list = t.get(stage, "InactiveScroll", "ScrollingFrame")
 	t.check("native scrolling moved without changing Active", list.CanvasPosition.Y > 0 and list.Active == false)
 	local tapped = http:JSONDecode(probe.call(http:JSONEncode({ command = "tap", query = query })))
 	t.check("the revealed action receives native input", tapped.ok and activated == 1, tapped)
 end)
 
-add("scroll-view-canvas-covers-rows-and-gaps", {}, function(t: any)
+add("scroll-view-canvas-covers-rows-and-gaps", {}, function(t: LiveTest)
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 		return UI.ScrollView "List" {
 			gap = 10,
@@ -86,8 +85,8 @@ add("scroll-view-canvas-covers-rows-and-gaps", {}, function(t: any)
 		}
 	end, { size = Vector2.new(400, 400) })
 	t.settle(10)
-	local list = t.find(stage, "List")
-	local a, c = t.find(list, "A"), t.find(list, "C")
+	local list = t.get(stage, "List", "ScrollingFrame")
+	local a, c = t.get(list, "A", "Frame"), t.get(list, "C", "Frame")
 	local padding = list:FindFirstChildWhichIsA("UIPadding")
 	local vertical = if padding
 		then padding:GetStyled("PaddingTop").Offset + padding:GetStyled("PaddingBottom").Offset
@@ -97,7 +96,7 @@ add("scroll-view-canvas-covers-rows-and-gaps", {}, function(t: any)
 	t.check("the overflowing list scrolls", list.AbsoluteCanvasSize.Y > list.AbsoluteWindowSize.Y)
 end)
 
-add("horizontal-scroll-view-steps-along-x", {}, function(t: any)
+add("horizontal-scroll-view-steps-along-x", {}, function(t: LiveTest)
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 		local cells: { Instance } = {}
 		for index = 1, 5 do
@@ -111,8 +110,8 @@ add("horizontal-scroll-view-steps-along-x", {}, function(t: any)
 		}
 	end, { size = Vector2.new(400, 400) })
 	t.settle(10)
-	local rail = t.find(stage, "Rail")
-	local first, second = t.find(rail, "Cell1"), t.find(rail, "Cell2")
+	local rail = t.get(stage, "Rail", "ScrollingFrame")
+	local first, second = t.get(rail, "Cell1", "Frame"), t.get(rail, "Cell2", "Frame")
 	local padding = rail:FindFirstChildWhichIsA("UIPadding")
 	local horizontal = if padding
 		then padding:GetStyled("PaddingLeft").Offset + padding:GetStyled("PaddingRight").Offset
@@ -126,7 +125,7 @@ add("horizontal-scroll-view-steps-along-x", {}, function(t: any)
 	})
 end)
 
-add("fill-stack-preserves-overflow-and-recovers", {}, function(t: any)
+add("fill-stack-preserves-overflow-and-recovers", {}, function(t: LiveTest)
 	for _, theme in t.themes do
 		local C = t.Facet.Compose
 		local size = C.cell(Vector2.new(390, 600))
@@ -148,7 +147,10 @@ add("fill-stack-preserves-overflow-and-recovers", {}, function(t: any)
 				},
 			}
 		end, { theme = theme.package, size = size })
-		local viewport, page, pane = t.find(stage, "Viewport"), t.find(stage, "Page"), t.find(stage, "Pane")
+		local viewport, page, pane =
+			t.get(stage, "Viewport", "ScrollingFrame"),
+			t.get(stage, "Page", "GuiBase2d"),
+			t.get(stage, "Pane", "GuiBase2d")
 		for _, height in { 600, 1000, 400, 600 } do
 			size:set(Vector2.new(390, height))
 			t.settle(30)
@@ -170,16 +172,16 @@ add("fill-stack-preserves-overflow-and-recovers", {}, function(t: any)
 	end
 end)
 
-add("sheet-content-clears-theme-frame", {}, function(t: any)
+add("sheet-content-clears-theme-frame", {}, function(t: LiveTest)
 	for _, theme in t.themes do
 		if theme.name ~= "Neutral" and theme.name ~= "fantasy_parchment" and theme.name ~= "fantasy_ornate" then
 			continue
 		end
 		for _, placement in { "bottom", "side" } do
-			local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, C: any)
+			local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, C: ComposeModule)
 				return UI.Sheet {
 					title = "Search & options with a title that wraps",
-					placement = placement :: any,
+					placement = placement :: "side" | "bottom",
 					isPresented = C.cell(true),
 					detent = C.cell("large"),
 					detents = { "large" :: "large" },
@@ -191,24 +193,30 @@ add("sheet-content-clears-theme-frame", {}, function(t: any)
 				}
 			end, { theme = theme.package, size = Vector2.new(390, 640) })
 			t.settle(20)
-			local panel = t.find(stage.Parent, "SheetPanel")
-			local title = t.find(panel, "Title")
-			if t.visible(title) then
-				title.TextSize = 32
+			local panel = t.get(assert(stage.Parent), "SheetPanel", "Frame")
+			local title = t.maybe(t.find(panel, "Title"), "TextLabel")
+			if t.visible(assert(title)) then
+				assert(title).TextSize = 32
 				t.settle(12)
-				t.inside(theme.name .. placement .. " enlarged title", title, title.Parent)
+				t.inside(
+					theme.name .. placement .. " enlarged title",
+					assert(title),
+					t.as(assert(title).Parent, "Frame")
+				)
 			else
-				local caption = t.find(panel, "PlaqueCaption")
+				local caption = t.get(panel, "PlaqueCaption", "TextLabel")
 				t.check(
 					theme.name .. placement .. " skin paints the title",
-					t.visible(caption) and caption.Text == title.Text
+					t.visible(caption) and caption.Text == assert(title).Text
 				)
 				t.check(theme.name .. placement .. " skin title fits", t.fits(caption))
 				t.inside(theme.name .. placement .. " skin title stays on screen", caption, stage)
 			end
-			local carve = ((theme.package.chrome or {}).panel or {}).contentInsets or {}
+			local chrome = theme.package.chrome
+			local skin = chrome and chrome.panel
+			local carve: { left: number?, right: number? } = if skin then skin.contentInsets or {} else {}
 			for _, name in { "Header", "SheetContent", "Actions" } do
-				local node = t.find(panel, name)
+				local node = t.get(panel, name, "GuiObject")
 				local label = theme.name .. " " .. placement .. " " .. name
 				t.check(
 					label .. " clears left art and spacing",
@@ -225,20 +233,21 @@ add("sheet-content-clears-theme-frame", {}, function(t: any)
 	end
 end)
 
-table.insert(cases, {
+register({
 	id = "files-nested-touch-handoff",
 	contracts = {},
 	keepGallery = true,
-	setup = function(t: any)
+	setup = function(t: LiveTest)
 		t.invoke(assert(workspace:WaitForChild("FacetShowcaseAPI")), "show", "files")
 		t.settle(20)
 		local layer = game:GetService("Players").LocalPlayer.PlayerGui:WaitForChild("FacetGallery")
-		local outer = t.find(layer, "FileViewport")
-		local inner = t.find(outer, "primary")
-		return { outer = outer, inner = inner, before = 0, edge = 0 }
+		local outer = t.get(layer, "FileViewport", "ScrollingFrame")
+		local inner = t.get(outer, "primary", "ScrollingFrame")
+		local value: Handoff = { outer = outer, inner = inner, before = 0, edge = 0 }
+		return value
 	end,
 	steps = {
-		top = function(t: any, s: any)
+		top = function(t: LiveTest, s: Handoff)
 			s.inner:ResetScrollVelocity()
 			s.outer:ResetScrollVelocity()
 			s.inner.CanvasPosition = Vector2.zero
@@ -248,13 +257,13 @@ table.insert(cases, {
 			s.edge = s.inner.CanvasPosition.Y
 			t.check("outer has room toward top", s.before > 20)
 		end,
-		upstream = function(t: any, s: any)
+		upstream = function(t: LiveTest, s: Handoff)
 			t.settle(30)
 			t.check("swipe over file tile scrolls outer toward top", s.outer.CanvasPosition.Y < s.before - 20)
 			t.near("inner stays at top", s.inner.CanvasPosition.Y, s.edge, 2)
 			t.check("touch release restores inner", s.inner.ScrollingEnabled)
 		end,
-		bottom = function(t: any, s: any)
+		bottom = function(t: LiveTest, s: Handoff)
 			s.inner:ResetScrollVelocity()
 			s.outer:ResetScrollVelocity()
 			s.outer.CanvasPosition = Vector2.new(0, 20)
@@ -275,7 +284,7 @@ table.insert(cases, {
 				s.outer.AbsoluteCanvasSize.Y - s.outer.AbsoluteWindowSize.Y > s.before + 20
 			)
 		end,
-		downstream = function(t: any, s: any)
+		downstream = function(t: LiveTest, s: Handoff)
 			t.settle(30)
 			t.check("swipe over file tile scrolls outer toward bottom", s.outer.CanvasPosition.Y > s.before + 20)
 			t.near("inner stays at bottom", s.inner.CanvasPosition.Y, s.edge, 2)
@@ -302,9 +311,9 @@ add("selected-scroll-rows", {}, function(t)
 		return UI.ScrollView "List" { Size = UDim2.fromOffset(300, 200), gap = 8, table.unpack(rows) }
 	end, { size = Vector2.new(400, 400), frames = 30 })
 	require(game:GetService("ReplicatedStorage").FacetLive).press({ "LeftShift" })
-	local list = t.find(stage, "List")
+	local list = t.get(stage, "List", "ScrollingFrame")
 	for _, index in { 1, 5, 10, 16, 10, 5, 1 } do
-		local row = t.find(list, "Row" .. index)
+		local row = t.get(list, "Row" .. index, "TextButton")
 		select(row)
 		local samples = {}
 		for frame = 1, 6 do
@@ -449,7 +458,7 @@ add("table-header-uses-native-scroll-window", {}, function(t)
 			columns = columns389,
 		}
 	end, { size = Vector2.new(400, 300), frames = 60 })
-	local tableNode: Instance = stage:FindFirstChild("Data")
+	local tableNode: Instance = assert(stage:FindFirstChild("Data"))
 	assert(tableNode)
 	local body = assert(tableNode:FindFirstChild("Body")) :: ScrollingFrame
 	local header = assert(tableNode:FindFirstChild("Header")) :: ScrollingFrame
@@ -494,7 +503,7 @@ add("table-columns-stay-stable-when-vertical-overflow-changes", {}, function(t)
 			columns = columns427,
 		}
 	end, { size = Vector2.new(400, 300), frames = 60 })
-	local tableNode: Instance = stage:FindFirstChild("Data")
+	local tableNode: Instance = assert(stage:FindFirstChild("Data"))
 	assert(tableNode)
 	local body = assert(tableNode:FindFirstChild("Body")) :: ScrollingFrame
 	local ratingHeader = assert(tableNode:FindFirstChild("Header"))
@@ -523,7 +532,7 @@ add("keyboard-selection-keeps-pointer-drag-surfaces-out-of-navigation", {}, func
 			}
 			local entries: { Entry } = { { id = "one", name = "First" }, { id = "two", name = "Second" } }
 			local selection: SelectionCell = Compose.cell({})
-			return (UI.Table :: any) {
+			local spec: IdNameTableSpec = {
 				Name = "Data",
 				from = entries,
 				key = "id",
@@ -537,6 +546,7 @@ add("keyboard-selection-keeps-pointer-drag-surfaces-out-of-navigation", {}, func
 					return { trailing = { { id = "delete", label = "Delete", onActivate = function() end } } }
 				end,
 			}
+			return UI.Table(spec)
 		end,
 		{ size = Vector2.new(500, 400), frames = 60 }
 	)
@@ -564,7 +574,7 @@ add("keyboard-selection-keeps-pointer-drag-surfaces-out-of-navigation", {}, func
 			t.check("Down reaches the next row", selected == second, selected)
 		end
 	end
-	local data: Instance = stage:FindFirstChild("Data")
+	local data: Instance = assert(stage:FindFirstChild("Data"))
 	assert(data)
 	local header = assert(data:FindFirstChild("Header"))
 	local firstColumn = assert(header:FindFirstChild("name")) :: GuiObject

@@ -1,23 +1,17 @@
 --!strict
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type Padding = typeof(require("@repo/tools/typecheck/aliases").Padding)
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, {
 		id = id,
 		contracts = contracts,
-		run = function(t)
+		run = function(t: LiveTest)
 			local present = false
 			t.mount(function(UI: FacetControls, Host: RobloxHost)
 				present = UI.VStack ~= nil
@@ -32,13 +26,13 @@ local function add(id: string, contracts: { string }, run: (any) -> ())
 	})
 end
 
-local function box(Host: any, name: string, w: number, h: number, extra: { [any]: unknown }?): Frame
-	local props: { [any]: unknown } = { Name = name, Size = UDim2.fromOffset(w, h) }
-	local entries: { [any]: unknown } = extra or {}
+local function box(Host: RobloxHost, name: string, w: number, h: number, extra: { [string | number]: unknown }?): Frame
+	local props: { [string | number]: unknown } = { Name = name, Size = UDim2.fromOffset(w, h) }
+	local entries: { [string | number]: unknown } = extra or {}
 	for key, value in entries do
 		props[key] = value
 	end
-	return Host.Frame(props)
+	return Host.Frame(props :: never)
 end
 
 add("screen-padding-and-gap", {}, function(t)
@@ -50,7 +44,8 @@ add("screen-padding-and-gap", {}, function(t)
 			box(Host, "B", 10, 10),
 		}
 	end, { size = Vector2.new(400, 300) })
-	local screen, a, b = t.find(stage, "Screen"), t.find(stage, "A"), t.find(stage, "B")
+	local screen, a, b =
+		t.get(stage, "Screen", "GuiBase2d"), t.get(stage, "A", "GuiBase2d"), t.get(stage, "B", "GuiBase2d")
 	t.near("A is inset by 16", a.AbsolutePosition.X - screen.AbsolutePosition.X, 16, 0.5)
 	t.near("B follows A by 10 + 8", b.AbsolutePosition.Y - a.AbsolutePosition.Y, 18, 0.5)
 	t.near("the screen fills its parent width", screen.AbsoluteSize.X, 400, 0.5)
@@ -63,7 +58,7 @@ add("screen-padding-and-gap", {}, function(t)
 			box(Host, "B", 20, 20),
 		}
 	end, { size = Vector2.new(400, 300) })
-	t.near("stack height is children plus gap plus padding", t.find(stage, "Stack").AbsoluteSize.Y, 80, 0.5)
+	t.near("stack height is children plus gap plus padding", t.get(stage, "Stack", "GuiBase2d").AbsoluteSize.Y, 80, 0.5)
 end)
 
 add("grid-cells-and-gaps", {}, function(t)
@@ -77,7 +72,7 @@ add("grid-cells-and-gaps", {}, function(t)
 			box(Host, "C", 0, 30),
 		}
 	end, { size = Vector2.new(200, 200) })
-	local a, b, c = t.find(stage, "A"), t.find(stage, "B"), t.find(stage, "C")
+	local a, b, c = t.get(stage, "A", "GuiBase2d"), t.get(stage, "B", "GuiBase2d"), t.get(stage, "C", "GuiBase2d")
 	t.near("A and B share a row", a.AbsolutePosition.Y, b.AbsolutePosition.Y, 0.5)
 	t.check(
 		"B is right of A",
@@ -100,8 +95,9 @@ add("grid-cells-and-gaps", {}, function(t)
 			table.unpack(cells),
 		}
 	end, { size = Vector2.new(400, 300) })
-	local grid = t.find(stage, "Grid")
-	local c2, c4, c1 = t.find(stage, "Cell2"), t.find(stage, "Cell4"), t.find(stage, "Cell1")
+	local grid = t.get(stage, "Grid", "GuiBase2d")
+	local c2, c4, c1 =
+		t.get(stage, "Cell2", "GuiBase2d"), t.get(stage, "Cell4", "GuiBase2d"), t.get(stage, "Cell1", "GuiBase2d")
 	t.near("cell 2 at x 72", c2.AbsolutePosition.X - grid.AbsolutePosition.X, 72, 1)
 	t.near("cell 4 at x 0", c4.AbsolutePosition.X - grid.AbsolutePosition.X, 0, 1)
 	t.near("row pitch is cell height plus gap", c4.AbsolutePosition.Y - c1.AbsolutePosition.Y, 36, 1)
@@ -121,8 +117,9 @@ add("grid-cells-and-gaps", {}, function(t)
 			table.unpack(cells),
 		}
 	end, { size = Vector2.new(400, 400) })
-	grid = t.find(stage, "Grid")
-	c1, c4 = t.find(stage, "Cell1"), t.find(stage, "Cell4")
+	grid = t.get(stage, "Grid", "GuiBase2d")
+	c1 = t.get(stage, "Cell1", "GuiBase2d")
+	c4 = t.get(stage, "Cell4", "GuiBase2d")
 	t.near("left padding insets the first cell by 4", c1.AbsolutePosition.X - grid.AbsolutePosition.X, 4, 1)
 	t.near("rowGap m opens rows by 16", c4.AbsolutePosition.Y - (c1.AbsolutePosition.Y + c1.AbsoluteSize.Y), 16, 1)
 	t.near("aspect ratio 1.5 cell", c1.AbsoluteSize.X / math.max(1, c1.AbsoluteSize.Y), 1.5, 0.05)
@@ -149,7 +146,7 @@ add("zstack-alignment", {}, function(t)
 			},
 		}
 	end, { size = Vector2.new(400, 300) })
-	local z, e, m = t.find(stage, "End"), t.find(stage, "E"), t.find(stage, "M")
+	local z, e, m = t.get(stage, "End", "GuiBase2d"), t.get(stage, "E", "GuiBase2d"), t.get(stage, "M", "GuiBase2d")
 	t.near("end child at x 180", e.AbsolutePosition.X - z.AbsolutePosition.X, 180, 0.5)
 	t.near("end child at y 0", e.AbsolutePosition.Y - z.AbsolutePosition.Y, 0, 0.5)
 	t.near("centre child at x 75", m.AbsolutePosition.X - z.AbsolutePosition.X, 75, 0.5)
@@ -168,9 +165,14 @@ add("stack-distribution", {}, function(t)
 				box(Host, "C", 100, 20),
 			}
 		end, { size = Vector2.new(700, 200) })
-		local row = t.find(stage, "Row")
+		local row = t.get(stage, "Row", "GuiBase2d")
 		for index, name in { "A", "B", "C" } do
-			t.near(`{mode} {name} x`, t.find(stage, name).AbsolutePosition.X - row.AbsolutePosition.X, xs[index], 1)
+			t.near(
+				`{mode} {name} x`,
+				t.get(stage, name, "GuiBase2d").AbsolutePosition.X - row.AbsolutePosition.X,
+				xs[index],
+				1
+			)
 		end
 		t.cleanup()
 	end
@@ -182,7 +184,7 @@ add("stack-distribution", {}, function(t)
 			box(Host, "B", 20, 20),
 		}
 	end, { size = Vector2.new(300, 400) })
-	local column, b = t.find(stage, "Column"), t.find(stage, "B")
+	local column, b = t.get(stage, "Column", "GuiBase2d"), t.get(stage, "B", "GuiBase2d")
 	t.near(
 		"end distribution puts the last child at the bottom",
 		b.AbsolutePosition.Y + b.AbsoluteSize.Y,
@@ -200,7 +202,7 @@ add("fill-and-extents", {}, function(t)
 			box(Host, "Two", 0, 20, { UI.fill(2) }),
 		}
 	end, { size = Vector2.new(700, 200) })
-	local one, two = t.find(stage, "One"), t.find(stage, "Two")
+	local one, two = t.get(stage, "One", "GuiBase2d"), t.get(stage, "Two", "GuiBase2d")
 	t.near("fill(2) takes twice fill()", two.AbsoluteSize.X / math.max(1, one.AbsoluteSize.X), 2, 0.05)
 	t.near("fills share the leftover width", one.AbsoluteSize.X + two.AbsoluteSize.X, 500, 1)
 	t.cleanup()
@@ -213,7 +215,7 @@ add("fill-and-extents", {}, function(t)
 				UI.VStack "Stack" { width = case.width, box(Host, "A", 50, 20) },
 			}
 		end, { size = Vector2.new(500, 300) })
-		t.near(`width {case.width}`, t.find(stage, "Stack").AbsoluteSize.X, case.expected, 0.5)
+		t.near(`width {case.width}`, t.get(stage, "Stack", "GuiBase2d").AbsoluteSize.X, case.expected, 0.5)
 		t.cleanup()
 	end
 	stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
@@ -222,7 +224,7 @@ add("fill-and-extents", {}, function(t)
 			UI.VStack "Stack" { width = "hug" :: "hug", box(Host, "A", 50, 20) },
 		}
 	end, { size = Vector2.new(500, 300) })
-	t.near("width hug", t.find(stage, "Stack").AbsoluteSize.X, 50, 0.5)
+	t.near("width hug", t.get(stage, "Stack", "GuiBase2d").AbsoluteSize.X, 50, 0.5)
 end)
 
 add("scroll-view-canvas-and-stretch", {}, function(t)
@@ -241,7 +243,7 @@ add("scroll-view-canvas-and-stretch", {}, function(t)
 			table.unpack(children),
 		}
 	end, { size = Vector2.new(400, 400) })
-	local scroll, line = t.find(stage, "Scroll"), t.find(stage, "Line1")
+	local scroll, line = t.get(stage, "Scroll", "ScrollingFrame"), t.get(stage, "Line1", "TextLabel")
 	t.check("content is taller than the window", scroll.AbsoluteCanvasSize.Y > scroll.AbsoluteWindowSize.Y, {
 		canvas = scroll.AbsoluteCanvasSize,
 		window = scroll.AbsoluteWindowSize,
@@ -276,7 +278,7 @@ add("scroll-view-capped-natural-height", {}, function(t)
 						table.unpack(children),
 					}
 				end, { size = size, frames = 16 })
-				local scroll = t.find(stage, "Capped")
+				local scroll = t.get(stage, "Capped", "ScrollingFrame")
 				local layout = assert(scroll:FindFirstChildWhichIsA("UIListLayout"))
 				local natural = layout.AbsoluteContentSize.Y
 				t.near("the maximum width fits the device", scroll.AbsoluteSize.X, math.min(360, size.X), 1)

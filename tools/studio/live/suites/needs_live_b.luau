@@ -1,4 +1,8 @@
 --!strict
+type AlertAction = typeof(require("@repo/tools/typecheck/aliases").AlertAction)
+type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
+type LiveRect = typeof(require("@repo/tools/typecheck/live").Rect)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
@@ -13,21 +17,14 @@ type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accu
 type Use = <T>(ReadOnlyValue<T>) -> T
 local Players = game:GetService("Players")
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function visibleNamed(t: any, root: Instance, name: string): any
+local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
 	for _, node in root:GetDescendants() do
 		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
 			return node
@@ -36,23 +33,20 @@ local function visibleNamed(t: any, root: Instance, name: string): any
 	return nil
 end
 
-local function overlap(a: any, b: any): boolean
+local function overlap(a: LiveRect, b: LiveRect): boolean
 	local w = math.min(a.r, b.r) - math.max(a.x, b.x)
 	local h = math.min(a.b, b.b) - math.max(a.y, b.y)
 	return w > 0.5 and h > 0.5
 end
 
-local function scenario(t: any, name: string, size: Vector2?): (any, any)
-	local built: Built
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-		local result: Built = t.scenario(name).build(t.context(UI, Host, Compose, env))
-		built = result
-		return if type(result) == "function" then result() else result.screen()
-	end, { size = size, frames = 16 })
-	return stage, built
-end
-
-local function alertCase(t: any, where: string, size: Vector2, message: string, actions: { any }, theme: any?)
+local function alertCase(
+	t: LiveTest,
+	where: string,
+	size: Vector2,
+	message: string,
+	actions: { AlertAction },
+	theme: LiveTheme?
+): GuiObject?
 	local stage = t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
 		return UI.Alert {
 			isPresented = Compose.cell(true),
@@ -61,7 +55,7 @@ local function alertCase(t: any, where: string, size: Vector2, message: string, 
 			actions = actions,
 		}
 	end, { size = size, theme = theme, frames = 4 })
-	local panel = t.find(stage, "AlertPanel")
+	local panel = t.maybe(t.find(stage, "AlertPanel"), "Frame")
 	if panel then
 		t.stable(panel)
 	end
@@ -172,8 +166,8 @@ add("disclosure-description-header", {}, function(t)
 			},
 		}
 	end, { size = Vector2.new(390, 400) })
-	local with, without = t.find(stage, "With"), t.find(stage, "Without")
-	local hw, hn = t.find(with, "Header"), t.find(without, "Header")
+	local with, without = assert(t.find(stage, "With")), assert(t.find(stage, "Without"))
+	local hw, hn = t.get(with, "Header", "TextButton"), t.get(without, "Header", "TextButton")
 	t.check("header with a description is taller", hw.AbsoluteSize.Y > hn.AbsoluteSize.Y, {
 		with = hw.AbsoluteSize.Y,
 		without = hn.AbsoluteSize.Y,
@@ -181,7 +175,7 @@ add("disclosure-description-header", {}, function(t)
 	t.note("header without description", hn.AbsoluteSize.Y)
 	local function inside(where: string)
 		for _, name in { "Title", "Description" } do
-			local node = t.find(hw, name)
+			local node = t.maybe(t.find(hw, name), "TextLabel")
 			if node then
 				t.inside(`{where} {name} inside the header`, node, hw, 1)
 			else
@@ -210,8 +204,8 @@ add("toggle-sizes-around-label", {}, function(t)
 					}
 				end, { theme = theme.package, size = Vector2.new(600, 200) })
 				local where = `{theme.name} {presentation} {position}`
-				local toggle = t.find(stage, "Toggle")
-				local indicator = t.find(toggle, "Indicator")
+				local toggle = t.get(stage, "Toggle", "TextButton")
+				local indicator = t.maybe(t.find(toggle, "Indicator"), "Frame")
 				t.stable(toggle)
 				local before, bounds = toggle.AbsoluteSize.X, toggle.TextBounds.X
 				if indicator then
@@ -312,7 +306,7 @@ add("picker-long-labels", {}, function(t)
 					options = options,
 				}
 			end, { size = Vector2.new(width, 300) })
-			local picker = t.find(stage, "Auto")
+			local picker = t.get(stage, "Auto", "Frame")
 			t.stable(picker)
 			local presentation = visibleNamed(t, picker, "Presentation")
 			local segmented = presentation ~= nil and presentation:HasTag("facet-segmented")
@@ -343,7 +337,7 @@ add("picker-long-labels", {}, function(t)
 end)
 
 add("toast-wide-and-fit", {}, function(t)
-	local stage, built = scenario(t, "sponsor_toast", Vector2.new(390, 700))
+	local stage, built = t.openScenario("sponsor_toast", { size = Vector2.new(390, 700), frames = 16 })
 	local layer = stage:FindFirstAncestorWhichIsA("LayerCollector") or stage
 	local function rows(): { GuiObject }
 		local found: { GuiObject } = {}
@@ -359,7 +353,7 @@ add("toast-wide-and-fit", {}, function(t)
 	t.settle(30)
 	local toast = rows()[1]
 	if toast then
-		local title = t.find(toast, "Title")
+		local title = t.maybe(t.find(toast, "Title"), "GuiBase2d")
 		t.check("wide toast is wider than 200 px", toast.AbsoluteSize.X > 200, toast.AbsoluteSize)
 		t.check(
 			"wide toast title is wider than 50 px",
@@ -376,11 +370,11 @@ add("toast-wide-and-fit", {}, function(t)
 	t.settle(30)
 	local short = rows()[1]
 	local detail = short and t.find(short, "Detail")
-	local detailSize = detail and (detail :: any):GetStyled("TextSize")
+	local detailSize = detail and t.as(detail, "TextLabel"):GetStyled("TextSize")
 	t.check(
 		"fit toast widens before it wraps: its detail is one line",
-		detail ~= nil and detail.TextBounds.Y <= detailSize * 1.5,
-		detail and detail.TextBounds
+		detail ~= nil and t.as(detail, "TextLabel").TextBounds.Y <= detailSize * 1.5,
+		detail and t.as(detail, "TextLabel").TextBounds
 	)
 	built.show(
 		"A very long sponsor message",
@@ -400,7 +394,7 @@ add("toast-wide-and-fit", {}, function(t)
 		end
 		local long: GuiObject? = nil
 		for _, node in rows() do
-			local title = t.find(node, "Title")
+			local title = t.maybe(t.find(node, "Title"), "TextLabel")
 			if title and title.Text == "A very long sponsor message" then
 				long = node
 			end
@@ -416,11 +410,11 @@ add("toast-wide-and-fit", {}, function(t)
 end)
 
 add("text-degrade-sort-label", {}, function(t)
-	local stage, built = scenario(t, "text_degrade", Vector2.new(600, 700))
+	local stage, built = t.openScenario("text_degrade", { size = Vector2.new(600, 700), frames = 16 })
 	for _, stop in { "roomy", "snug", "tight", "impossible" } do
 		built.steps.setStop(built, stop)
 		t.settle(10)
-		local sort = visibleNamed(t, stage, "Sort")
+		local sort = t.maybe(visibleNamed(t, stage, "Sort"), "TextButton")
 		if not sort then
 			t.check(stop .. " Sort found", false)
 			continue
@@ -458,19 +452,21 @@ add("compact-label-single-line", {}, function(t)
 			},
 		}
 	end, { size = Vector2.new(400, 200) })
-	local button = t.find(stage, "Go")
+	local button = t.get(stage, "Go", "GuiButton")
 	local lineHeight: number? = nil
 	local labels = {}
 	for w = 300, 90, -15 do
 		width:set(w)
 		t.settle(2)
-		local caption = if button:IsA("TextButton") then button else button:FindFirstChildWhichIsA("TextLabel", true)
+		local caption = if button:IsA("TextButton")
+			then button
+			else assert(button:FindFirstChildWhichIsA("TextLabel", true))
 		lineHeight = lineHeight or caption.TextBounds.Y
 		labels[caption.ContentText] = true
 		t.check(
 			`{w} caption does not wrap`,
-			(caption :: any):GetStyled("TextWrapped") == false,
-			(caption :: any):GetStyled("TextWrapped")
+			caption:GetStyled("TextWrapped") == false,
+			caption:GetStyled("TextWrapped")
 		)
 		t.near(`{w} caption is one line`, caption.TextBounds.Y, lineHeight :: number, 1)
 	end
@@ -496,7 +492,7 @@ add("progress-skin-under-scale", {}, function(t)
 					UI.ProgressView "Bar" { value = 0.5, Size = UDim2.fromOffset(180, 12) },
 				}
 			end, { theme = theme.package, size = Vector2.new(500, 300) })
-			local fill = t.find(stage, "Fill1")
+			local fill = t.maybe(t.find(stage, "Fill1"), "Frame")
 			local boundary = fill and t.find(fill, "SkinBoundary")
 			local where = `{theme.name} x{factor}`
 			if not (fill and boundary) then
@@ -505,9 +501,14 @@ add("progress-skin-under-scale", {}, function(t)
 				continue
 			end
 			local bounds = t.find(boundary, "SkinBounds") or boundary:FindFirstChildWhichIsA("GuiObject", true)
-			t.near(where .. " boundary is one scaled pixel", boundary.AbsoluteSize.X, factor, 0.05)
+			t.near(where .. " boundary is one scaled pixel", t.as(boundary, "Frame").AbsoluteSize.X, factor, 0.05)
 			if bounds then
-				t.near(where .. " art covers the painted fill", bounds.AbsoluteSize.X, fill.AbsoluteSize.X, 1)
+				t.near(
+					where .. " art covers the painted fill",
+					t.as(bounds, "Frame").AbsoluteSize.X,
+					fill.AbsoluteSize.X,
+					1
+				)
 			end
 			t.cleanup()
 		end
@@ -517,12 +518,14 @@ end)
 
 add("skinned-checkbox-stroke", {}, function(t)
 	local neutral = t.Facet.themes.neutralPackage()
-	neutral.assets = neutral.assets or {}
-	neutral.assets.boxArt = { content = "rbxasset://textures/ui/GuiImagePlaceholder.png" }
-	neutral.chrome = neutral.chrome or {}
-	neutral.chrome.toggleTrack = { kind = "nineSlice" :: "nineSlice", asset = "boxArt" }
-	neutral.chrome.panel = { kind = "nineSlice" :: "nineSlice", asset = "boxArt" }
-	local skinned = assert(t.Facet.themes.define(neutral))
+	local assets = neutral.assets or {}
+	neutral.assets = assets
+	assets.boxArt = { content = "rbxasset://textures/ui/GuiImagePlaceholder.png" }
+	local chrome = neutral.chrome or {}
+	neutral.chrome = chrome
+	chrome.toggleTrack = { kind = "nineSlice" :: "nineSlice", asset = "boxArt" }
+	chrome.panel = { kind = "nineSlice" :: "nineSlice", asset = "boxArt" }
+	local skinned = assert((t.Facet.themes.define(neutral)))
 	local function rules(stage: Instance): { [string]: StyleRule }
 		local found = {}
 		local gui = stage:FindFirstAncestorWhichIsA("LayerCollector")
@@ -568,8 +571,8 @@ add("skinned-checkbox-stroke", {}, function(t)
 				},
 			}
 		end, { theme = entry.package, size = Vector2.new(400, 300), frames = 20 })
-		local indicator = t.find(t.find(stage, "Box"), "Indicator")
-		local track = t.find(t.find(stage, "Switch"), "Indicator")
+		local indicator = t.find(assert(t.find(stage, "Box")), "Indicator")
+		local track = t.find(assert(t.find(stage, "Switch")), "Indicator")
 		local found = rules(stage)
 		local base: StyleRule? = found[".facet-toggle-checkbox::UIStroke"]
 		local over: StyleRule? = found[".facet-toggle-checkbox.facet-skinned::UIStroke"]
@@ -630,8 +633,8 @@ add("skinned-checkbox-stroke", {}, function(t)
 end)
 
 add("playlist-and-grid-panes", {}, function(t)
-	local stage, built = scenario(t, "virtual_grid", Vector2.new(1000, 700))
-	local collection = t.find(stage, "Collection")
+	local stage, built = t.openScenario("virtual_grid", { size = Vector2.new(1000, 700), frames = 16 })
+	local collection = t.maybe(t.find(stage, "Collection"), "ScrollingFrame")
 	if collection then
 		t.near("grid window equals its pane", collection.AbsoluteWindowSize.Y, collection.AbsoluteSize.Y, 1)
 		local before = built.report().status.first
@@ -648,8 +651,8 @@ add("playlist-and-grid-panes", {}, function(t)
 		t.check("grid found", false)
 	end
 	t.cleanup()
-	local page, extents = scenario(t, "variable_extents", Vector2.new(320, 640))
-	local list = t.find(page, "Collection")
+	local page, extents = t.openScenario("variable_extents", { size = Vector2.new(320, 640), frames = 16 })
+	local list = t.get(page, "Collection", "ScrollingFrame")
 	local function hosts()
 		local out: { { post: GuiObject, host: GuiObject } } = {}
 		for _, node in list:GetDescendants() do

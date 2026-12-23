@@ -1,5 +1,5 @@
 --!strict
-type Checks = { check: (string, boolean, unknown?) -> () }
+type Checks = { read check: (string, boolean, unknown?) -> () }
 
 local function inside(node: GuiObject, low: Vector2, high: Vector2, tolerance: number): boolean
 	local at, ending = node.AbsolutePosition, node.AbsolutePosition + node.AbsoluteSize

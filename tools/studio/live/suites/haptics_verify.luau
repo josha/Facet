@@ -1,10 +1,12 @@
 --!strict
+type HapticsBuild = typeof(require("@repo/tools/typecheck/live").ScenarioBuilds.sensory_feedback)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 return {
 	{
 		id = "haptics-requests-after-real-input",
 		contracts = {},
-		run = function(t: any)
-			local built = t.held()
+		run = function(t: LiveTest)
+			local built = t.held() :: HapticsBuild?
 			if not built then
 				t.check("feedback demo held from haptics_setup", false)
 				return

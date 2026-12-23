@@ -1,4 +1,10 @@
 --!strict
+type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
+type ViewingDistance = typeof(require("@repo/examples/types").ViewingDistance)
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
+type LiveModule = typeof(require("@repo/tools/studio/live"))
+type LiveEnvironment = typeof(require("@repo/tools/typecheck/live").MountEnvironment)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type StringCell = typeof(require("@repo/tools/typecheck/aliases").StringCell)
 type NumberCell = typeof(require("@repo/tools/typecheck/aliases").NumberCell)
@@ -25,39 +31,52 @@ type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModu
 type ExampleContext = typeof(require("@repo/examples/types").Context)
 type StackProps = typeof(require("@repo/tools/typecheck/aliases").StackProps)
 type FrameProps = typeof(require("@repo/tools/typecheck/aliases").FrameProps)
-type ContextFactory = (FacetControls, RobloxHost, ComposeModule, unknown) -> ExampleContext
 local function workbench(context: ExampleContext): Workbench
 	return require(game.ReplicatedStorage.FacetScenarios.collection_workbench).build(context)
 end
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
-local function api(command: string, argument: any?): any
-	local live = (require :: any)(game:GetService("ReplicatedStorage"):WaitForChild("FacetLive"))
+local function api(command: string, argument: unknown?): ShowcaseReport
+	local live = (require :: (Instance) -> { invoke: (Instance, string, unknown?) -> ShowcaseReport })(
+		game:GetService("ReplicatedStorage"):WaitForChild("FacetLive")
+	)
 	return live.invoke(workspace:WaitForChild("FacetShowcaseAPI"), command, argument)
 end
-local cases: { any } = {
+type ShowcaseReport = typeof(require("@repo/tools/typecheck/live").ShowcaseReport)
+local function part(root: Instance, name: string): GuiObject
+	local node = root:FindFirstChild(name)
+	assert(node and node:IsA("GuiObject"), "no " .. name)
+	return node
+end
+type MotionFrame = { at: number, band: number?, list: number?, board: number? }
+type SplitDevice = { name: string, size: Vector2, distance: ViewingDistance, input: string }
+type SplitValue = { root: GuiObject, layer: Instance, width: number }
+local cases: { Case } = {
 	{
 		id = "files-pane-navigation",
 		contracts = {},
-		run = function(t)
+		run = function(t: LiveTest)
 			for _, width in { 1000, 390 } do
 				local built: Workbench
-				local stage = t.mount(function(UI, Host, C, env)
-					built = workbench(t.context(UI, Host, C, env))
-					assert(built.model).linked:set(true)
-					return built.screen()
-				end, { size = Vector2.new(width, 700), frames = 30 })
-				local views: Instance = t.find(stage, "Views")
-				local linked: GuiObject = t.find(stage, "LinkedView")
+				local stage = t.mount(
+					function(UI: FacetControls, Host: RobloxHost, C: ComposeModule, env: LiveEnvironment)
+						built = workbench(t.context(UI, Host, C, env))
+						assert(built.model).linked:set(true)
+						return built.screen()
+					end,
+					{ size = Vector2.new(width, 700), frames = 30 }
+				)
+				local views = assert(t.find(stage, "Views"))
+				local linked = t.get(stage, "LinkedView", "Frame")
 				local linkedTable = t.find(linked, "linked")
-				local folders = t.find(stage, "Folders")
+				local folders = assert(t.find(stage, "Folders"))
 				local at, size = linked.AbsolutePosition, linked.AbsoluteSize
 				local divider = views:FindFirstChild("Resize")
 				assert(divider and divider:IsA("GuiObject"))
 				local dividerAt = divider.AbsolutePosition
-				local primary = t.find(stage, "primary")
-				local row = t.find(primary, "environments")
-				local hit = (t.find(row, "RowHit") :: unknown) :: GuiObject
+				local primary = assert(t.find(stage, "primary"))
+				local row = assert(t.find(primary, "environments"))
+				local hit = t.get(row, "RowHit", "TextButton")
 				t.check(width .. " folder is visible", t.visible(hit) == true and t.clipped(hit) ~= nil)
 				local point = hit.AbsolutePosition + hit.AbsoluteSize / 2 + GuiService:GetGuiInset()
 				local virtual = game:GetService("UserInputService"):CreateVirtualInput()
@@ -94,37 +113,44 @@ local cases: { any } = {
 	{
 		id = "files-grid-action-bounds",
 		contracts = {},
-		run = function(t: any)
+		run = function(t: LiveTest)
 			for _, theme in t.themes do
-				local makeContext: ContextFactory = t.context
-				local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, C: ComposeModule, env: any)
-					local context = makeContext(UI, Host, C, env)
-					local built: Workbench = workbench(context)
-					return built.screen()
-				end, {
-					theme = theme.package,
-					size = Vector2.new(393, 844),
-					environment = { preferredInput = "Touch", viewportSize = Vector2.new(393, 844) },
-				})
-				local menu = t.find(stage, "ViewOptions")
+				local stage = t.mount(
+					function(UI: FacetControls, Host: RobloxHost, C: ComposeModule, env: LiveEnvironment)
+						local context = t.context(UI, Host, C, env)
+						local built: Workbench = workbench(context)
+						return built.screen()
+					end,
+					{
+						theme = theme.package,
+						size = Vector2.new(393, 844),
+						environment = { preferredInput = "Touch", viewportSize = Vector2.new(393, 844) },
+					}
+				)
+				local menu = t.as(t.find(stage, "ViewOptions"), "Frame")
 				t.check(theme.name .. " view choices stay visible", t.visible(menu) and t.find(stage, "Filters") == nil)
 				t.inside(theme.name .. " Views button bounds", menu, stage)
 				local count = 0
 				for _, button in t.all(stage, "CellActions") do
-					if not button.Visible then
+					if not t.as(button, "TextButton").Visible then
 						continue
 					end
-					local cell = button.Parent:FindFirstChild("FileCell", true)
+					local cell = t.as(assert(t.as(button.Parent, "Frame"):FindFirstChild("FileCell", true)), "Frame")
 					if not cell then
 						continue
 					end
 					count += 1
 					local label = theme.name .. " card " .. count
-					t.inside(label .. " action stays inside", button, button.Parent)
-					t.near(label .. " content keeps full width", cell.AbsoluteSize.X, button.Parent.AbsoluteSize.X)
+					t.inside(label .. " action stays inside", t.as(button, "TextButton"), t.as(button.Parent, "Frame"))
+					t.near(
+						label .. " content keeps full width",
+						cell.AbsoluteSize.X,
+						t.as(t.as(button, "GuiObject").Parent, "GuiObject").AbsoluteSize.X
+					)
 					t.check(
 						label .. " content clears action",
-						cell.AbsolutePosition.Y + cell.AbsoluteSize.Y <= button.AbsolutePosition.Y + 0.5
+						cell.AbsolutePosition.Y + cell.AbsoluteSize.Y
+							<= t.as(button, "TextButton").AbsolutePosition.Y + 0.5
 					)
 				end
 				t.check(theme.name .. " checked editable tiles", count >= 2)
@@ -134,12 +160,12 @@ local cases: { any } = {
 	{
 		id = "resize-options",
 		contracts = {},
-		run = function(t: any)
+		run = function(t: LiveTest)
 			for _, theme in t.themes do
 				for _, axis in { "x", "y" } do
 					local C = t.Facet.Compose
 					local resizable, always = C.cell(true), C.cell(true)
-					local stage = t.mount(function(UI: any)
+					local stage = t.mount(function(UI: FacetControls)
 						return UI.NavigationSplitView {
 							Name = "OptionsSplit",
 							axis = axis,
@@ -157,39 +183,39 @@ local cases: { any } = {
 						size = Vector2.new(1000, 640),
 						environment = { viewingDistance = "near", preferredInput = "KeyboardAndMouse" },
 					})
-					local root = t.find(stage, "OptionsSplit")
+					local root = t.get(stage, "OptionsSplit", "Frame")
 					local name = theme.name .. axis
-					t.check(name .. " persistent grip", root.Resize.Grip.Pill.Visible)
-					t.inside(name .. " grip bounds", root.Resize.Grip, root.Resize)
-					GuiService.SelectedObject = t.find(root.Sidebar, "Source")
-					GuiService.SelectedObject = root.Resize
+					t.check(name .. " persistent grip", part(part(part(root, "Resize"), "Grip"), "Pill").Visible)
+					t.inside(name .. " grip bounds", part(part(root, "Resize"), "Grip"), part(root, "Resize"))
+					GuiService.SelectedObject = t.get(part(root, "Sidebar"), "Source", "TextButton")
+					GuiService.SelectedObject = part(root, "Resize")
 					resizable:set(false)
 					t.settle()
 					t.check(
 						name .. " disabled input",
-						not root.Resize.Selectable
-							and not root.Resize.Active
-							and not root.Resize:FindFirstChildWhichIsA("UIDragDetector").Enabled
+						not part(root, "Resize").Selectable
+							and not part(root, "Resize").Active
+							and not assert(part(root, "Resize"):FindFirstChildWhichIsA("UIDragDetector")).Enabled
 					)
-					t.check(name .. " disabled grip", not root.Resize.Grip.Visible)
-					t.check(name .. " focus leaves divider", GuiService.SelectedObject ~= root.Resize)
+					t.check(name .. " disabled grip", not part(part(root, "Resize"), "Grip").Visible)
+					t.check(name .. " focus leaves divider", GuiService.SelectedObject ~= part(root, "Resize"))
 					t.near(
 						name .. " thin separator",
-						if axis == "x" then root.Resize.AbsoluteSize.X else root.Resize.AbsoluteSize.Y,
+						if axis == "x" then part(root, "Resize").AbsoluteSize.X else part(root, "Resize").AbsoluteSize.Y,
 						1
 					)
-					GuiService.SelectedObject = t.find(root.Detail, "Result")
+					GuiService.SelectedObject = t.get(part(root, "Detail"), "Result", "TextButton")
 					t.check(
 						name .. " direct pane traversal",
-						GuiService.SelectedObject == t.find(root.Detail, "Result")
+						GuiService.SelectedObject == t.find(part(root, "Detail"), "Result")
 					)
 					resizable:set(true)
 					t.settle()
 					t.check(
 						name .. " resizing restored",
-						not root.Resize.Selectable
-							and root.Resize.Grip.Visible
-							and root.Resize:FindFirstChildWhichIsA("UIDragDetector").Enabled
+						not part(root, "Resize").Selectable
+							and part(part(root, "Resize"), "Grip").Visible
+							and assert(part(root, "Resize"):FindFirstChildWhichIsA("UIDragDetector")).Enabled
 					)
 				end
 			end
@@ -198,30 +224,35 @@ local cases: { any } = {
 	{
 		id = "files-editor-first-focus",
 		contracts = {},
-		run = function(t: any)
+		run = function(t: LiveTest)
 			for _, theme in t.themes do
 				if theme.name ~= "Neutral" and theme.name ~= "fantasy_parchment" then
 					continue
 				end
-				local makeContext: ContextFactory = t.context
-				local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, C: ComposeModule, env: any)
-					local context = makeContext(UI, Host, C, env)
-					local built: Workbench = workbench(context)
-					assert(built.model).linked:set(true)
-					assert(built.model).transfers:set(true)
-					return built.screen()
-				end, { theme = theme.package, size = Vector2.new(1340, 850) })
-				local editor = t.find(t.find(stage, "PrimaryView"), "Rename")
+				local stage = t.mount(
+					function(UI: FacetControls, Host: RobloxHost, C: ComposeModule, env: LiveEnvironment)
+						local context = t.context(UI, Host, C, env)
+						local built: Workbench = workbench(context)
+						assert(built.model).linked:set(true)
+						assert(built.model).transfers:set(true)
+						return built.screen()
+					end,
+					{ theme = theme.package, size = Vector2.new(1340, 850) }
+				)
+				local editor = t.get(assert(t.find(stage, "PrimaryView")), "Rename", "Frame")
 				t.check(theme.name .. " starts without a field", editor:FindFirstChildWhichIsA("TextBox", true) == nil)
 				require(game.ReplicatedStorage.Facet.ui.activation).edits(editor)[1].onActivate()
 				t.settle()
 				local field = editor:FindFirstChildWhichIsA("TextBox", true)
-				t.check(theme.name .. " first edit stays open", editor.EditorHost.Visible and not editor.Value.Visible)
+				t.check(
+					theme.name .. " first edit stays open",
+					part(editor, "EditorHost").Visible and not part(editor, "Value").Visible
+				)
 				t.check(
 					theme.name .. " first edit owns native focus",
-					field:IsFocused() and GuiService.SelectedObject == field
+					assert(field):IsFocused() and GuiService.SelectedObject == field
 				)
-				field:ReleaseFocus(false)
+				assert(field):ReleaseFocus(false)
 				t.settle()
 				t.check(
 					theme.name .. " closing keeps the editor",
@@ -234,7 +265,7 @@ local cases: { any } = {
 	{
 		id = "inline-editor-retention",
 		contracts = {},
-		run = function(t: any)
+		run = function(t: LiveTest)
 			for _, theme in t.themes do
 				if theme.name ~= "Neutral" and theme.name ~= "fantasy_parchment" then
 					continue
@@ -242,7 +273,7 @@ local cases: { any } = {
 				local Compose = t.Facet.Compose
 				local editing, input = Compose.cell(false), Compose.cell("KeyboardAndMouse")
 				local editor: GuiObject
-				local stage = t.mount(function(UI: any)
+				local stage = t.mount(function(UI: FacetControls)
 					editor = UI.CellEditor {
 						editor = "text",
 						value = "A long file name for the linked view",
@@ -272,7 +303,7 @@ local cases: { any } = {
 					t.check(theme.name .. kind .. " retains editor", field == nil or field == current)
 					field = current
 					t.near(theme.name .. kind .. " editing height", editor.AbsoluteSize.Y, height)
-					t.inside(theme.name .. kind .. " field inside cell", current, editor)
+					t.inside(theme.name .. kind .. " field inside cell", assert(current), editor)
 					editing:set(false)
 					t.settle()
 					t.near(theme.name .. kind .. " display height", editor.AbsoluteSize.Y, height)
@@ -288,43 +319,48 @@ local cases: { any } = {
 	{
 		id = "three-pane-layout",
 		contracts = {},
-		run = function(t: any)
+		run = function(t: LiveTest)
 			for _, theme in t.themes do
 				if theme.name ~= "Neutral" and theme.name ~= "fantasy_parchment" then
 					continue
 				end
 				local Compose = t.Facet.Compose
 				local size, distance, input =
-					Compose.cell(Vector2.new(1340, 850)), Compose.cell("near"), Compose.cell("KeyboardAndMouse")
-				local makeContext: ContextFactory = t.context
-				local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, C: ComposeModule, env: any)
-					local context = makeContext(UI, Host, C, env)
-					local built: Workbench = workbench(context)
-					assert(built.model).linked:set(true)
-					assert(built.model).transfers:set(true)
-					return built.screen()
-				end, {
-					theme = theme.package,
-					size = size,
-					environment = { viewingDistance = distance, preferredInput = input },
-				})
-				local outer, inner = t.find(stage, "Views"), t.find(stage, "PrimaryViews")
-				local files, inbox, linked =
-					t.find(stage, "PrimaryView"), t.find(stage, "InboxView"), t.find(stage, "LinkedView")
-				for _, device in
+					Compose.cell(Vector2.new(1340, 850)),
+					Compose.cell<<ViewingDistance>>("near"),
+					Compose.cell("KeyboardAndMouse")
+				local stage = t.mount(
+					function(UI: FacetControls, Host: RobloxHost, C: ComposeModule, env: LiveEnvironment)
+						local context = t.context(UI, Host, C, env)
+						local built: Workbench = workbench(context)
+						assert(built.model).linked:set(true)
+						assert(built.model).transfers:set(true)
+						return built.screen()
+					end,
 					{
-						{
-							name = "desktop",
-							size = Vector2.new(1340, 850),
-							distance = "near",
-							input = "KeyboardAndMouse",
-						},
-						{ name = "tablet", size = Vector2.new(1024, 768), distance = "near", input = "Touch" },
-						{ name = "phone", size = Vector2.new(390, 844), distance = "near", input = "Touch" },
-						{ name = "landscape", size = Vector2.new(844, 390), distance = "near", input = "Touch" },
-						{ name = "console", size = Vector2.new(1920, 1080), distance = "ten-foot", input = "Gamepad" },
+						theme = theme.package,
+						size = size,
+						environment = { viewingDistance = distance, preferredInput = input },
 					}
-				do
+				)
+				local outer, inner = t.get(stage, "Views", "Frame"), t.get(stage, "PrimaryViews", "Frame")
+				local files, inbox, linked =
+					assert(t.find(stage, "PrimaryView")),
+					assert(t.find(stage, "InboxView")),
+					assert(t.find(stage, "LinkedView"))
+				local devices: { SplitDevice } = {
+					{
+						name = "desktop",
+						size = Vector2.new(1340, 850),
+						distance = "near",
+						input = "KeyboardAndMouse",
+					},
+					{ name = "tablet", size = Vector2.new(1024, 768), distance = "near", input = "Touch" },
+					{ name = "phone", size = Vector2.new(390, 844), distance = "near", input = "Touch" },
+					{ name = "landscape", size = Vector2.new(844, 390), distance = "near", input = "Touch" },
+					{ name = "console", size = Vector2.new(1920, 1080), distance = "ten-foot", input = "Gamepad" },
+				}
+				for _, device in devices do
 					size:set(device.size)
 					distance:set(device.distance)
 					input:set(device.input)
@@ -334,9 +370,9 @@ local cases: { any } = {
 						local collapsed = split:GetAttribute("FacetSplitCollapsed")
 						t.check(
 							label .. " divider matches layout " .. split.Name,
-							split.Resize.Visible == not collapsed
+							part(split, "Resize").Visible == not collapsed
 						)
-						for _, pane in { split.Sidebar, split.Detail } do
+						for _, pane in { part(split, "Sidebar"), part(split, "Detail") } do
 							if pane.Visible then
 								t.inside(label .. " pane bounds " .. split.Name .. pane.Name, pane, split)
 							end
@@ -350,7 +386,8 @@ local cases: { any } = {
 					elseif device.name == "phone" or device.name == "console" then
 						t.check(
 							label .. " both splits collapse",
-							outer:GetAttribute("FacetSplitCollapsed") and inner:GetAttribute("FacetSplitCollapsed")
+							outer:GetAttribute("FacetSplitCollapsed") == true
+								and inner:GetAttribute("FacetSplitCollapsed") == true
 						)
 					end
 					t.check(
@@ -366,11 +403,11 @@ local cases: { any } = {
 	{
 		id = "stacked-layout-and-retention",
 		contracts = {},
-		run = function(t: any)
+		run = function(t: LiveTest)
 			for _, theme in t.themes do
 				local C = t.Facet.Compose
 				local size, height, column = C.cell(Vector2.new(900, 640)), C.cell(240), C.cell("sidebar")
-				local stage = t.mount(function(UI: any)
+				local stage = t.mount(function(UI: FacetControls)
 					return UI.NavigationSplitView {
 						Name = "Stacked",
 						axis = "y",
@@ -384,30 +421,41 @@ local cases: { any } = {
 						end,
 					}
 				end, { theme = theme.package, size = size, environment = { viewingDistance = "near" } })
-				local root = t.find(stage, "Stacked")
-				local top, bottom = root.Sidebar, root.Detail
-				t.check(theme.name .. " stacked panes visible", top.Visible and bottom.Visible and root.Resize.Visible)
+				local root = t.get(stage, "Stacked", "Frame")
+				local top, bottom = part(root, "Sidebar"), part(root, "Detail")
+				t.check(
+					theme.name .. " stacked panes visible",
+					top.Visible and bottom.Visible and part(root, "Resize").Visible
+				)
 				t.near(theme.name .. " top height", top.AbsoluteSize.Y, 240)
 				t.inside(theme.name .. " top bounds", top, root)
 				t.inside(theme.name .. " bottom bounds", bottom, root)
 				t.check(
 					theme.name .. " stacked panes do not overlap",
-					top.AbsolutePosition.Y + top.AbsoluteSize.Y <= root.Resize.AbsolutePosition.Y
-						and root.Resize.AbsolutePosition.Y + root.Resize.AbsoluteSize.Y <= bottom.AbsolutePosition.Y
+					top.AbsolutePosition.Y + top.AbsoluteSize.Y <= part(root, "Resize").AbsolutePosition.Y
+						and part(root, "Resize").AbsolutePosition.Y + part(root, "Resize").AbsoluteSize.Y
+							<= bottom.AbsolutePosition.Y
 				)
 				t.check(
 					theme.name .. " horizontal focus grip",
-					root.Resize.Grip.AbsoluteSize.X > root.Resize.Grip.AbsoluteSize.Y
+					part(part(root, "Resize"), "Grip").AbsoluteSize.X
+						> part(part(root, "Resize"), "Grip").AbsoluteSize.Y
 				)
 				size:set(Vector2.new(390, 640))
 				t.settle(20)
-				t.check(theme.name .. " portrait keeps stacked panes", not root:GetAttribute("FacetSplitCollapsed"))
+				t.check(
+					theme.name .. " portrait keeps stacked panes",
+					not root:GetAttribute("FacetSplitCollapsed") == true
+				)
 				height:set(10000)
 				t.settle(20)
 				t.check(theme.name .. " bottom keeps minimum height", bottom.AbsoluteSize.Y >= 120)
 				size:set(Vector2.new(844, 310))
 				t.settle(20)
-				t.check(theme.name .. " short panes still fit", top.Visible and bottom.Visible and root.Resize.Visible)
+				t.check(
+					theme.name .. " short panes still fit",
+					top.Visible and bottom.Visible and part(root, "Resize").Visible
+				)
 				t.check(
 					theme.name .. " short panes keep minimums",
 					top.AbsoluteSize.Y >= 120 and bottom.AbsoluteSize.Y >= 120
@@ -417,16 +465,16 @@ local cases: { any } = {
 				t.settle(20)
 				t.check(
 					theme.name .. " short layout collapses",
-					root:GetAttribute("FacetSplitCollapsed")
+					root:GetAttribute("FacetSplitCollapsed") == true
 						and not top.Visible
 						and bottom.Visible
-						and not root.Resize.Visible
+						and not part(root, "Resize").Visible
 				)
 				size:set(Vector2.new(900, 640))
 				t.settle(20)
 				t.check(
 					theme.name .. " stacked panes retained",
-					root.Sidebar == top and root.Detail == bottom and top.Visible and bottom.Visible
+					part(root, "Sidebar") == top and part(root, "Detail") == bottom and top.Visible and bottom.Visible
 				)
 			end
 		end,
@@ -434,13 +482,13 @@ local cases: { any } = {
 	{
 		id = "geometry-feedback",
 		contracts = {},
-		run = function(t: any)
+		run = function(t: LiveTest)
 			local node: Frame
 			local size: VectorSource
-			t.mount(function(_UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env: any)
+			t.mount(function(_UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env: LiveEnvironment)
 				node = Host.Frame { Size = UDim2.fromOffset(100, 40) }
-				size = env.runtime.observe(node, "AbsoluteSize")
-				Compose.watch(function(use: any)
+				size = env.runtime.observe(node, "AbsoluteSize") :: VectorSource
+				Compose.watch(function(use: Use)
 					local width = use(size).X
 					if width > 0 and width < 200 then
 						node.Size = UDim2.fromOffset(width + 1, 40)
@@ -458,7 +506,7 @@ local cases: { any } = {
 	{
 		id = "geometry-publication",
 		contracts = {},
-		run = function(t: any)
+		run = function(t: LiveTest)
 			local first: Frame
 			local second: Frame
 			local firstSize: VectorSource
@@ -466,16 +514,16 @@ local cases: { any } = {
 			local shown: BooleanCell
 			local runs, lastFirst, lastSecond = 0, 0, 0
 			local order: { string } = {}
-			t.mount(function(_UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env: any)
+			t.mount(function(_UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env: LiveEnvironment)
 				shown = Compose.cell(true)
 				return Host.Frame {
 					Size = UDim2.fromScale(1, 1),
 					Compose.show(shown, function()
 						first = Host.Frame { Size = UDim2.fromOffset(100, 40) }
 						second = Host.Frame { Size = UDim2.fromOffset(200, 40) }
-						local observation = env.runtime.host.observation
+						local observation = assert(env.runtime.host.observation)
 						local read = observation.readProperty
-						observation.readProperty = function(node: Instance, property: string)
+						observation.readProperty = function(node, property: string)
 							if (node == first or node == second) and property == "AbsoluteSize" then
 								table.insert(order, "read")
 							end
@@ -484,11 +532,11 @@ local cases: { any } = {
 						Compose.cleanup(function()
 							observation.readProperty = read
 						end)
-						firstSize = env.runtime.observe(first, "AbsoluteSize", { frame = true })
-						secondSize = env.runtime.observe(second, "AbsoluteSize", { frame = true })
+						firstSize = env.runtime.observe(first, "AbsoluteSize", { frame = true }) :: VectorSource
+						secondSize = env.runtime.observe(second, "AbsoluteSize", { frame = true }) :: VectorSource
 						local other = t.Facet.Roblox.createRuntime()
 						local subscriber = Compose.createRootOwner(function()
-							Compose.watch(function(use: any)
+							Compose.watch(function(use: Use)
 								use(firstSize)
 								use(secondSize)
 								table.insert(order, "publish")
@@ -503,7 +551,7 @@ local cases: { any } = {
 							(firstSize:peek() :: Vector2) == first.AbsoluteSize
 								and (secondSize:peek() :: Vector2) == second.AbsoluteSize
 						)
-						Compose.watch(function(use: any)
+						Compose.watch(function(use: Use)
 							runs += 1
 							lastFirst, lastSecond = use(firstSize).X, use(secondSize).X
 						end)
@@ -537,7 +585,7 @@ local cases: { any } = {
 	{
 		id = "split-layout-and-retention",
 		contracts = {},
-		run = function(t: any)
+		run = function(t: LiveTest)
 			for _, theme in t.themes do
 				local width: NumberCell
 				local column: CompactColumnCell
@@ -555,7 +603,7 @@ local cases: { any } = {
 							sidebarWidth = width,
 							preferredCompactColumn = column,
 							detailVisible = shown,
-							Size = function(use: any)
+							Size = function(use: Use)
 								local s = use(size)
 								return UDim2.fromOffset(s.X, s.Y)
 							end,
@@ -571,8 +619,8 @@ local cases: { any } = {
 					end,
 					{ theme = theme.package, size = Vector2.new(1100, 800), environment = { viewingDistance = "near" } }
 				)
-				local root = t.find(stage, "Split")
-				local sidebar, detail = root.Sidebar, root.Detail
+				local root = t.get(stage, "Split", "Frame")
+				local sidebar, detail = part(root, "Sidebar"), part(root, "Detail")
 				t.near(theme.name .. " initial sidebar", sidebar.AbsoluteSize.X, 360)
 				width:set(10000)
 				t.settle()
@@ -582,7 +630,7 @@ local cases: { any } = {
 				t.settle()
 				t.check(
 					theme.name .. " landscape panes still fit",
-					sidebar.Visible and detail.Visible and root.Resize.Visible
+					sidebar.Visible and detail.Visible and part(root, "Resize").Visible
 				)
 				t.check(
 					theme.name .. " landscape pane minimums",
@@ -595,7 +643,7 @@ local cases: { any } = {
 				t.settle()
 				t.check(
 					theme.name .. " compact detail only",
-					not sidebar.Visible and detail.Visible and not root.Resize.Visible
+					not sidebar.Visible and detail.Visible and not part(root, "Resize").Visible
 				)
 				t.inside(theme.name .. " compact detail bounds", detail, root)
 				column:set("sidebar")
@@ -605,14 +653,14 @@ local cases: { any } = {
 				t.settle()
 				t.check(
 					theme.name .. " retained panes",
-					root.Sidebar == sidebar and root.Detail == detail and count == 2
+					part(root, "Sidebar") == sidebar and part(root, "Detail") == detail and count == 2
 				)
 				t.check(
 					theme.name .. " divider focus part",
-					root.Resize:GetAttribute("FacetFocusPart") == "Grip"
-						and not root.Resize.Grip.Selectable
-						and not root.Resize.Grip.Active
-						and root.Resize.Grip:IsA("Frame")
+					part(root, "Resize"):GetAttribute("FacetFocusPart") == "Grip"
+						and not part(part(root, "Resize"), "Grip").Selectable
+						and not part(part(root, "Resize"), "Grip").Active
+						and part(part(root, "Resize"), "Grip"):IsA("Frame")
 				)
 				shown:set(false)
 				t.settle()
@@ -623,21 +671,20 @@ local cases: { any } = {
 	{
 		id = "files-theme-bounds",
 		contracts = {},
-		run = function(t: any)
-			local makeContext: ContextFactory = t.context
-			local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, C: ComposeModule, env: any)
-				local context = makeContext(UI, Host, C, env)
+		run = function(t: LiveTest)
+			local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, C: ComposeModule, env: LiveEnvironment)
+				local context = t.context(UI, Host, C, env)
 				local built: Workbench = workbench(context)
 				assert(built.model).linked:set(true)
 				return built.screen()
 			end, { size = Vector2.new(1340, 850), environment = { preferredInput = "Touch" }, frames = 20 })
 			t.settle(20)
-			local root = t.find(stage, "Views")
+			local root = t.maybe(t.find(stage, "Views"), "Frame")
 			t.check("Files uses NavigationSplitView", root ~= nil and root:GetAttribute("FacetSplitCollapsed") ~= nil)
 			if not root then
 				return
 			end
-			local detail = root:FindFirstChild("Detail")
+			local detail = t.maybe(root:FindFirstChild("Detail"), "Frame")
 			t.check("linked detail exists", detail ~= nil)
 			if not detail then
 				return
@@ -648,14 +695,17 @@ local cases: { any } = {
 				if button.Name ~= "CellActions" or not button:IsA("GuiObject") or not button.Visible then
 					continue
 				end
-				local details = button.Parent:FindFirstChild("FileCell", true)
+				local details = t.maybe(
+					t.as(t.as(button, "GuiObject").Parent, "GuiObject"):FindFirstChild("FileCell", true),
+					"Frame"
+				)
 				if details and details:IsA("GuiObject") and details.Visible then
 					checked += 1
 					t.check(
 						"row actions do not cover details " .. checked,
 						details.AbsolutePosition.X + details.AbsoluteSize.X <= button.AbsolutePosition.X + 0.5
 					)
-					t.inside("row actions stay inside row " .. checked, button, button.Parent)
+					t.inside("row actions stay inside row " .. checked, button, t.as(button.Parent, "Frame"))
 				end
 			end
 			t.check("checked compact row actions", checked > 0)
@@ -665,61 +715,72 @@ local cases: { any } = {
 		id = "files-linked-input",
 		contracts = {},
 		keepGallery = true,
-		setup = function(t: any)
+		setup = function(t: LiveTest)
 			api("show", "files")
 			t.settle(20)
 			local layer = Players.LocalPlayer.PlayerGui:WaitForChild("FacetGallery")
-			local root = t.find(layer, "Views")
-			t.check("Files uses NavigationSplitView", root ~= nil and root:GetAttribute("FacetSplitCollapsed") ~= nil)
+			local root = t.get(layer, "Views", "GuiObject")
+			t.check("Files uses NavigationSplitView", root:GetAttribute("FacetSplitCollapsed") ~= nil)
 			return { root = root, layer = layer, width = 360 }
 		end,
 		steps = {
-			wide = function(t: any, s: any)
+			wide = function(t: LiveTest, s: SplitValue)
 				t.check(
 					"linked columns are visible",
-					s.root.Sidebar.Visible and s.root.Detail.Visible and s.root.Resize.Visible
+					part(s.root, "Sidebar").Visible
+						and part(s.root, "Detail").Visible
+						and part(s.root, "Resize").Visible
 				)
-				t.inside("sidebar bounds", s.root.Sidebar, s.root)
-				t.inside("detail bounds", s.root.Detail, s.root)
-				s.width = s.root.Sidebar.AbsoluteSize.X
+				t.inside("sidebar bounds", part(s.root, "Sidebar"), s.root)
+				t.inside("detail bounds", part(s.root, "Detail"), s.root)
+				s.width = part(s.root, "Sidebar").AbsoluteSize.X
 			end,
-			resized = function(t: any, s: any)
+			resized = function(t: LiveTest, s: SplitValue)
 				t.check(
 					"real input resized the split",
-					math.abs(s.width - s.root.Sidebar.AbsoluteSize.X) >= 8,
-					{ before = s.width, after = s.root.Sidebar.AbsoluteSize.X }
+					math.abs(s.width - part(s.root, "Sidebar").AbsoluteSize.X) >= 8,
+					{ before = s.width, after = part(s.root, "Sidebar").AbsoluteSize.X }
 				)
-				t.check("divider stays pointer-only", not s.root.Resize.Selectable)
+				t.check("divider stays pointer-only", not part(s.root, "Resize").Selectable)
 			end,
-			divider = function(t: any, s: any)
+			divider = function(t: LiveTest, s: SplitValue)
 				t.check(
 					"pane crossing enters detail",
-					GuiService.SelectedObject ~= nil and GuiService.SelectedObject:IsDescendantOf(s.root.Detail),
+					GuiService.SelectedObject ~= nil
+						and GuiService.SelectedObject:IsDescendantOf(part(s.root, "Detail")),
 					GuiService.SelectedObject
 				)
-				t.check("ring targets grip", s.root.Resize:GetAttribute("FacetFocusPart") == "Grip")
+				t.check("ring targets grip", part(s.root, "Resize"):GetAttribute("FacetFocusPart") == "Grip")
 			end,
-			compact = function(t: any, s: any)
+			compact = function(t: LiveTest, s: SplitValue)
 				t.check("collapsed", s.root:GetAttribute("FacetSplitCollapsed") == true)
 				t.check(
 					"only detail shown",
-					s.root.Detail.Visible and not s.root.Sidebar.Visible and not s.root.Resize.Visible
+					part(s.root, "Detail").Visible
+						and not part(s.root, "Sidebar").Visible
+						and not part(s.root, "Resize").Visible
 				)
 				t.check("Back available", t.find(s.root, "Back") ~= nil)
 			end,
-			back = function(t: any, s: any)
-				t.check("Back shows source", s.root.Sidebar.Visible and not s.root.Detail.Visible)
+			back = function(t: LiveTest, s: SplitValue)
+				t.check("Back shows source", part(s.root, "Sidebar").Visible and not part(s.root, "Detail").Visible)
 				local selected = GuiService.SelectedObject
-				t.check("Back restores sidebar focus", selected ~= nil and selected:IsDescendantOf(s.root.Sidebar))
+				t.check(
+					"Back restores sidebar focus",
+					selected ~= nil and selected:IsDescendantOf(part(s.root, "Sidebar"))
+				)
 				t.check("can reopen linked view", t.find(s.root, "ShowDetail") ~= nil)
-				t.check("folder root has no Back", not t.find(t.find(s.root.Sidebar, "Folders"), "Back"))
+				t.check(
+					"folder root has no Back",
+					not t.find(assert(t.find(part(s.root, "Sidebar"), "Folders")), "Back")
+				)
 			end,
 		},
 	},
 	{
 		id = "compact-zoom-chrome-motion",
 		contracts = {},
-		run = function(t: any)
+		run = function(t: LiveTest)
 			local RunService = game:GetService("RunService")
 			local path: PathCell
 			local column: CompactColumnCell
@@ -767,7 +828,7 @@ local cases: { any } = {
 								Size = UDim2.fromScale(1, 1),
 							}
 						end,
-						detailVisible = function(use: any): boolean
+						detailVisible = function(use: Use): boolean
 							return #use(path) > 0
 						end,
 						preferredCompactColumn = column,
@@ -779,7 +840,7 @@ local cases: { any } = {
 					selection = Compose.cell("play"),
 					style = "sidebarAdaptable",
 					controlSize = "large",
-					placement = function(use: any): "none" | "bottomBar"
+					placement = function(use: Use): "none" | "bottomBar"
 						return if #use(path) > 0 then "none" else "bottomBar"
 					end,
 					tabs = {
@@ -797,11 +858,11 @@ local cases: { any } = {
 				}
 			end, { size = Vector2.new(390, 760), motionLevel = "normal" })
 			t.settle(30)
-			local band = t.find(stage, "TabBand")
-			local list = t.find(stage, "List")
+			local band = t.get(stage, "TabBand", "GuiObject")
+			local list = t.get(stage, "List", "GuiBase2d")
 			local rest, height = band.AbsolutePosition.Y, list.AbsoluteSize.Y
-			local function record(seconds: number): { { at: number, band: number?, list: number?, board: number? } }
-				local frames = {}
+			local function record(seconds: number): { MotionFrame }
+				local frames: { MotionFrame } = {}
 				local started = os.clock()
 				local connection = RunService.RenderStepped:Connect(function()
 					local board = stage:FindFirstChild("Board", true)
@@ -809,7 +870,9 @@ local cases: { any } = {
 					local sidebar = list:FindFirstAncestor("Sidebar") :: GuiObject?
 					table.insert(frames, {
 						at = os.clock() - started,
-						band = if band.Visible and t.find(stage, "Tabs").Visible then band.AbsolutePosition.Y else nil,
+						band = if band.Visible and t.get(stage, "Tabs", "GuiObject").Visible
+							then band.AbsolutePosition.Y
+							else nil,
 						list = if sidebar and sidebar.Visible then list.AbsoluteSize.Y else nil,
 						board = if group then group.GroupTransparency else nil,
 					})
@@ -818,7 +881,7 @@ local cases: { any } = {
 				connection:Disconnect()
 				return frames
 			end
-			local function span(frames: { any }, inside: (any) -> boolean): number
+			local function span(frames: { MotionFrame }, inside: (MotionFrame) -> boolean): number
 				local first: number? = nil
 				local last: number? = nil
 				for _, frame in frames do
@@ -827,9 +890,9 @@ local cases: { any } = {
 						last = frame.at
 					end
 				end
-				return if first then last - first else 0
+				return if first and last then last - first else 0
 			end
-			local function largestStep(frames: { any }): number
+			local function largestStep(frames: { MotionFrame }): number
 				local largest = 0
 				local previous: number? = nil
 				for _, frame in frames do

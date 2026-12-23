@@ -19,7 +19,6 @@ type MenuItem = CatalogTypes.MenuItem
 type PickerOption = CatalogTypes.PickerOption
 type OverlayAction = CatalogTypes.OverlayAction
 type DialogAction = CatalogTypes.DialogAction
-type TableColumn = CatalogTypes.TableColumn
 type StackProps = CatalogTypes.StackProps
 type SheetDetent = CatalogTypes.SheetDetent
 type DropInfo = CatalogTypes.DropInfo
@@ -237,6 +236,7 @@ local function dialogActions(actions: { DialogAction }): { DialogAction }
 	return actions
 end
 
+type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumnOf<<Row, string>>())
 local function columnList(columns: { TableColumn }): { TableColumn }
 	return columns
 end

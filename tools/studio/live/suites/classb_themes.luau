@@ -1,4 +1,7 @@
 --!strict
+type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
+type ThemeDefinition = typeof(require("@repo/tools/typecheck/aliases").ThemeDefinition)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 type ThemeCell = typeof(require("@repo/tools/typecheck/aliases").ThemeCell)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type NumberCell = typeof(require("@repo/tools/typecheck/aliases").NumberCell)
@@ -11,21 +14,14 @@ type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accu
 type Use = <T>(ReadOnlyValue<T>) -> T
 local GuiService = game:GetService("GuiService")
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function themeNamed(t: any, name: string): any
+local function themeNamed(t: LiveTest, name: string)
 	for _, entry in t.themes do
 		if entry.name == name then
 			return entry.package
@@ -34,7 +30,7 @@ local function themeNamed(t: any, name: string): any
 	error("missing theme " .. name)
 end
 
-local function color(value: any): Color3
+local function color(value: { read r: number, read g: number, read b: number }): Color3
 	return Color3.new(value.r, value.g, value.b)
 end
 
@@ -42,7 +38,13 @@ local function sameColor(a: Color3, b: Color3): boolean
 	return math.abs(a.R - b.R) < 0.002 and math.abs(a.G - b.G) < 0.002 and math.abs(a.B - b.B) < 0.002
 end
 
-local function paletteOf(package: any, name: string): any
+local function gradientOf(package: LiveTheme): unknown
+	local extra = package.style.themes[1].extra
+	local gradients = extra and extra.chromeGradient
+	return gradients and gradients.panel
+end
+
+local function paletteOf(package: LiveTheme, name: string)
 	for _, entry in package.style.themes do
 		if entry.name == name then
 			return entry
@@ -58,7 +60,7 @@ add("authored-metric-native-stroke", {}, function(t)
 	definition.rules = {
 		{ selector = ".metric-outline", properties = { Thickness = { metric = "strokes.outline" } } },
 	}
-	local package = assert(themes.define(definition))
+	local package = assert((themes.define(definition)))
 	local selected: ThemeCell
 	local distant: BooleanCell
 	local stage = t.mount(function(_UI, Host: RobloxHost, Compose: ComposeModule, env)
@@ -73,13 +75,13 @@ add("authored-metric-native-stroke", {}, function(t)
 			stroke,
 		}
 	end, { theme = package, size = Vector2.new(400, 300) })
-	local stroke = t.find(stage, "Outline")
+	local stroke = t.get(stage, "Outline", "UIStroke")
 	t.near("native stroke resolves the near metric", stroke:GetStyled("Thickness"), 3, 0.01)
 	distant:set(true)
 	t.settle(6)
 	t.near("native stroke resolves the far metric", stroke:GetStyled("Thickness"), 4.5, 0.01)
 	definition.metrics.strokes.outline = 4
-	selected:set(assert(themes.define(definition)))
+	selected:set(assert((themes.define(definition))))
 	t.settle(6)
 	t.near("native stroke follows a replacement theme", stroke:GetStyled("Thickness"), 6, 0.01)
 end)
@@ -94,8 +96,8 @@ add("chip-pill-near-and-ten-foot", {}, function(t)
 				selected = Compose.cell(true),
 				onToggle = function(_: boolean) end,
 			}
-		end, { theme = package, size = Vector2.new(600, 300), frames = 6 })
-		local chip = t.find(stage, "Global")
+		end, { theme = package :: never, size = Vector2.new(600, 300), frames = 6 })
+		local chip = t.get(stage, "Global", "TextButton")
 		local size = chip.AbsoluteSize
 		local padding = chip:FindFirstChildOfClass("UIPadding")
 		local pill = math.floor(assert(package.metrics.controlSizes.regular).height / 2 + 0.5)
@@ -136,13 +138,13 @@ add("button-leading-glyph-keeps-icon-size-inside-chrome", {}, function(t)
 				AutomaticSize = Enum.AutomaticSize.None,
 			},
 		}
-	end, { theme = assert(themes.define(package)), size = Vector2.new(320, 200) })
-	local glyph = t.find(stage, "ChoiceGlyph")
-	local wrapper = t.find(stage, "LeadingGlyph")
+	end, { theme = assert((themes.define(package))), size = Vector2.new(320, 200) })
+	local glyph = t.get(stage, "ChoiceGlyph", "ImageLabel")
+	local wrapper = t.get(stage, "LeadingGlyph", "Frame")
 	t.near("the leading glyph keeps its metric width", glyph.AbsoluteSize.X, compact.iconSize, 0.01)
 	t.near("the leading glyph keeps its metric height", glyph.AbsoluteSize.Y, compact.iconSize, 0.01)
 	t.near("the leading glyph starts at its wrapper edge", glyph.AbsolutePosition.X, wrapper.AbsolutePosition.X, 0.01)
-	local iconOnly = t.find(stage, "IconOnly")
+	local iconOnly = t.get(stage, "IconOnly", "TextButton")
 	local padding = iconOnly:GetStyled("PaddingLeft", "::UIPadding")
 	t.near("the icon-only button keeps its chrome inset", padding.Offset, 7, 0.01)
 end)
@@ -151,9 +153,10 @@ add("dialog-panel-art-fades-outside-content-clip", {}, function(t)
 	local themes = t.Facet.themes
 	local native = themes.neutralPackage()
 	native.chrome = { panel = { kind = "native", shadow = "raised" } }
-	local painted = assert(themes.define({
+	local parchment = assert(themeNamed(t, "fantasy_parchment").assets)
+	local definition: ThemeDefinition = {
 		base = native,
-		assets = { panel = themeNamed(t, "fantasy_parchment").assets.parchment_panel },
+		assets = { panel = parchment.parchment_panel },
 		chrome = {
 			panel = {
 				kind = "nineSlice",
@@ -166,7 +169,8 @@ add("dialog-panel-art-fades-outside-content-clip", {}, function(t)
 			{ selector = ".facet-skin-art-panel", properties = { ImageTransparency = 0.25 } },
 			{ selector = ".facet-skin-art-panel::UIGradient", properties = { Rotation = 37 } },
 		},
-	}))
+	}
+	local painted = assert((themes.define(definition)))
 	local selected: ThemeCell
 	local open: BooleanCell
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
@@ -183,23 +187,23 @@ add("dialog-panel-art-fades-outside-content-clip", {}, function(t)
 			end,
 		}
 	end, { theme = native, size = Vector2.new(375, 600), motionLevel = "normal", frames = 24 })
-	local panel = t.find(stage, "Panel")
-	local fade = t.find(panel, "Fade")
-	local room = t.find(panel, "Room")
+	local panel = t.get(stage, "Panel", "Frame")
+	local fade = t.get(panel, "Fade", "CanvasGroup")
+	local room = t.get(panel, "Room", "ScrollingFrame")
 	t.check("the native panel has no art group", panel:FindFirstChild("ArtFade", true) == nil)
 	selected:set(painted)
 	t.settle(12)
-	local art = t.find(panel, "panel1")
-	local artFade = art:FindFirstAncestorWhichIsA("CanvasGroup")
-	local shadow = t.find(panel, "ChromeShadow")
+	local art = t.maybe(t.find(panel, "panel1"), "ImageLabel")
+	local artFade = assert(art):FindFirstAncestorWhichIsA("CanvasGroup")
+	local shadow = t.get(panel, "ChromeShadow", "UIShadow")
 	local shadowRest = shadow.Transparency
 	t.check("the panel owns the shadow outside the art fade", shadow.Parent == panel)
 	t.check("content stays in its original fade group", room:IsDescendantOf(fade))
 	t.check("art has a separate fade group outside the content clip", artFade ~= nil and artFade ~= fade)
-	t.inside("art covers the full panel", panel, artFade, 1)
-	t.inside("the art fade stays within the full panel", artFade, panel, 1)
-	local body = t.find(room, "Body")
-	local action = t.find(room, "Confirm")
+	t.inside("art covers the full panel", panel, assert(artFade), 1)
+	t.inside("the art fade stays within the full panel", assert(artFade), panel, 1)
+	local body = t.get(room, "Body", "ScrollingFrame")
+	local action = t.get(room, "Confirm", "TextButton")
 	t.near(
 		"body keeps its left content inset within the scroller",
 		body.AbsolutePosition.X - room.AbsolutePosition.X,
@@ -229,9 +233,9 @@ add("dialog-panel-art-fades-outside-content-clip", {}, function(t)
 	local partial = false
 	for _ = 1, 24 do
 		t.settle(1)
-		if art.Parent and fade.GroupTransparency > 0 and fade.GroupTransparency < 1 then
+		if assert(art).Parent and fade.GroupTransparency > 0 and fade.GroupTransparency < 1 then
 			partial = true
-			t.near("art and content fade together", artFade.GroupTransparency, fade.GroupTransparency, 0.01)
+			t.near("art and content fade together", assert(artFade).GroupTransparency, fade.GroupTransparency, 0.01)
 			local seen = 1 - fade.GroupTransparency
 			t.near(
 				"the shadow trails the fade once",
@@ -248,7 +252,7 @@ add("dialog-panel-art-fades-outside-content-clip", {}, function(t)
 	t.settle(24)
 	t.check("the panel detaches after exit", panel.Parent == nil)
 	t.cleanup()
-	t.check("the skin art is disposed with the app", art.Parent == nil)
+	t.check("the skin art is disposed with the app", assert(art).Parent == nil)
 end)
 
 add("dialog-default-action-uses-dark-on-accent-selected-art", {}, function(t)
@@ -259,16 +263,17 @@ add("dialog-default-action-uses-dark-on-accent-selected-art", {}, function(t)
 	local ink = { r = 15 / 255, g = 39 / 255, b = 39 / 255 }
 	palette.colors.accent = accent
 	palette.colors.onAccent = ink
-	palette.extra.controlSelected = accent
-	palette.extra.onSelected = ink
+	local extra = assert(palette.extra)
+	extra.controlSelected = accent
+	extra.onSelected = ink
 	base.style.themes[2].colors.accent = ink
 	base.style.themes[2].colors.onAccent = { r = 1, g = 1, b = 1 }
 	local ticket = "rbxassetid://89947611687983"
 	local action = "rbxassetid://121348733499485"
-	local function define(package)
-		return assert(themes.define({
+	local function define(package: LiveTheme): LiveTheme
+		local definition: ThemeDefinition = {
 			base = package,
-			style = { themes = package.style.themes },
+			style = { themes = package.style.themes :: never },
 			assets = {
 				ticket = { contentId = ticket },
 				action = { contentId = action, sliceCenter = { x0 = 4, y0 = 4, x1 = 16, y1 = 16 }, sliceScale = 0.5 },
@@ -282,7 +287,8 @@ add("dialog-default-action-uses-dark-on-accent-selected-art", {}, function(t)
 					},
 				},
 			},
-		}))
+		}
+		return assert((themes.define(definition)))
 	end
 	local theme = define(base)
 	local inverse = themes.neutralPackage()
@@ -311,8 +317,8 @@ add("dialog-default-action-uses-dark-on-accent-selected-art", {}, function(t)
 			},
 		}
 	end, { theme = theme, size = Vector2.new(480, 320), frames = 12 })
-	local primary, cancel = t.find(stage, "SetSail"), t.find(stage, "Cancel")
-	local primaryArt, cancelArt = t.find(primary, "control1"), t.find(cancel, "control1")
+	local primary, cancel = t.get(stage, "SetSail", "TextButton"), assert(t.find(stage, "Cancel"))
+	local primaryArt, cancelArt = t.get(primary, "control1", "ImageLabel"), t.get(cancel, "control1", "ImageLabel")
 	t.check(
 		"stock default action is skinned emphasis",
 		primary:HasTag("facet-accent") and primary:HasTag("facet-skinned")
@@ -339,7 +345,7 @@ add("dialog-default-action-uses-dark-on-accent-selected-art", {}, function(t)
 	t.check("a package without dark-on-accent returns to default art", primaryArt:GetStyled("Image") == ticket, {
 		image = primaryArt.Image,
 		styled = primaryArt:GetStyled("Image"),
-		current = t.find(primary, "control1").Image,
+		current = t.get(primary, "control1", "ImageLabel").Image,
 	})
 	selected:set(theme)
 	t.settle(3)
@@ -359,18 +365,18 @@ add("skeleton-circle-round-sweep", {}, function(t)
 			UI.Skeleton "Circle" { form = "circle" :: "circle" },
 		}
 	end, { size = Vector2.new(400, 400), motionLevel = "normal" })
-	local plate = t.find(stage, "Circle"):FindFirstChild("Placeholder1")
+	local plate = t.as(t.get(stage, "Circle", "Frame"):FindFirstChild("Placeholder1"), "Frame")
 	local size = plate.AbsoluteSize
 	t.near("the circle placeholder is square", size.X, size.Y, 0.01)
 	t.check("the circle placeholder has a size", size.X >= 20, size)
 	local corner = plate:FindFirstChildOfClass("UICorner")
 	t.check("the circle owns a full UICorner", corner ~= nil and corner.CornerRadius == UDim.new(1, 0))
-	local sweep = plate:FindFirstChildOfClass("UIGradient")
+	local sweep = t.maybe(plate:FindFirstChildOfClass("UIGradient"), "UIGradient")
 	t.check("the sweep is a gradient on the rounded plate", sweep ~= nil and sweep.Parent == plate)
 	t.check("the sweep runs with motion on", sweep ~= nil and sweep.Enabled == true)
-	local first = sweep.Offset.X
+	local first = assert(sweep).Offset.X
 	t.settle(20)
-	t.check("the sweep moves", sweep.Offset.X ~= first, { first, sweep.Offset.X })
+	t.check("the sweep moves", assert(sweep).Offset.X ~= first, { first, assert(sweep).Offset.X })
 	t.note("circle", { size = size })
 end)
 
@@ -389,19 +395,20 @@ add("skeleton-band-contained", {}, function(t)
 			},
 		}
 	end, { size = Vector2.new(600, 400), motionLevel = "normal" })
-	local offer = t.find(stage, "Offer")
-	local root = t.find(stage, "A")
-	local plate = root:FindFirstChild("Placeholder1")
-	local sweep = plate:FindFirstChildOfClass("UIGradient")
+	local offer = t.get(stage, "Offer", "Frame")
+	local root = t.get(stage, "A", "Frame")
+	local plate = t.as(root:FindFirstChild("Placeholder1"), "Frame")
+	local sweep = assert(plate:FindFirstChildOfClass("UIGradient"))
 	for _, px in { 390, 101, 43.5, 0.5 } do
 		width:set(px / 500)
 		t.settle(4)
-		local low, high = math.huge, -math.huge
+		local low: number, high: number = math.huge, -math.huge
 		local within, filled = true, true
 		for _ = 1, 90 do
 			t.settle(1)
 			local x = sweep.Offset.X
-			low, high = math.min(low, x), math.max(high, x)
+			low = math.min(low, x)
+			high = math.max(high, x)
 			within = within and x >= -1 and x <= 1 and sweep.Offset.Y == 0
 			filled = filled
 				and math.abs(plate.AbsoluteSize.X - root.AbsoluteSize.X) < 0.01
@@ -427,8 +434,8 @@ add("skeleton-parent-alignment", {}, function(t)
 				UI.Skeleton "Many" { form = "line" :: "line", lines = 3, Size = UDim2.fromOffset(120, 0) },
 			}
 		end, { size = Vector2.new(500, 400) })
-		local col = t.find(stage, "Col")
-		local one, many = t.find(stage, "One"), t.find(stage, "Many")
+		local col = t.get(stage, "Col", "Frame")
+		local one, many = t.get(stage, "One", "Frame"), t.get(stage, "Many", "Frame")
 		local left = col.AbsolutePosition.X
 		local expected = if align == "center"
 			then left + (col.AbsoluteSize.X - 120) / 2
@@ -438,7 +445,8 @@ add("skeleton-parent-alignment", {}, function(t)
 		t.near(align .. " paragraph skeleton x", many.AbsolutePosition.X, expected, 0.5)
 		t.near(align .. " both forms share x", one.AbsolutePosition.X, many.AbsolutePosition.X, 0.01)
 		t.near(align .. " one-line width", one.AbsoluteSize.X, 120, 0.01)
-		local first, last = many:FindFirstChild("Placeholder1"), many:FindFirstChild("Placeholder3")
+		local first, last =
+			t.as(many:FindFirstChild("Placeholder1"), "Frame"), t.as(many:FindFirstChild("Placeholder3"), "Frame")
 		t.near(align .. " paragraph first line x", first.AbsolutePosition.X, many.AbsolutePosition.X, 0.01)
 		t.near(align .. " paragraph first line width", first.AbsoluteSize.X, 120, 0.01)
 		t.near(align .. " paragraph last line width is sixty percent", last.AbsoluteSize.X, 72, 0.5)
@@ -462,24 +470,24 @@ add("stage-not-selectable", {}, function(t)
 			UI.Button "After" { label = "After", LayoutOrder = 2 },
 		}
 	end, { size = Vector2.new(600, 500) })
-	local scene = t.find(stage, "Scene")
+	local scene = t.get(stage, "Scene", "ViewportFrame")
 	t.check("the stage is a ViewportFrame", scene:IsA("ViewportFrame"))
 	t.check("the stage is not selectable", scene.Selectable == false)
 	t.check("the stage is not active", scene.Active == false)
 	GuiService.SelectedObject = nil
-	GuiService:Select(t.find(stage, "OnlyStage"))
+	GuiService:Select(assert(t.find(stage, "OnlyStage")))
 	t.settle(2)
 	t.check(
 		"engine selection finds nothing in a container that holds only a stage",
 		GuiService.SelectedObject == nil,
 		GuiService.SelectedObject
 	)
-	GuiService:Select(t.find(stage, "Form"))
+	GuiService:Select(assert(t.find(stage, "Form")))
 	t.settle(2)
 	local chosen = GuiService.SelectedObject
 	t.check(
 		"engine selection passes over the stage to the button",
-		chosen ~= nil and chosen:IsDescendantOf(t.find(stage, "After")) or chosen == t.find(stage, "After"),
+		chosen ~= nil and chosen:IsDescendantOf(assert(t.find(stage, "After"))) or chosen == t.find(stage, "After"),
 		chosen
 	)
 	GuiService.SelectedObject = nil
@@ -491,7 +499,7 @@ add("stage-panel-paint", {}, function(t)
 		env = e
 		return UI.Stage "Scene" {}
 	end, { size = Vector2.new(400, 300) })
-	local scene = t.find(stage, "Scene")
+	local scene = t.get(stage, "Scene", "ViewportFrame")
 	local package = env.theme:peek()
 	t.check("the stage carries the panel style tag", scene:HasTag("facet-panel"))
 	local seen: { Color3 } = {}
@@ -525,8 +533,8 @@ add("explicit-gradient-wins-across-swap", {}, function(t)
 			UI.Stage "Plain" { LayoutOrder = 2 },
 		}
 	end, { size = Vector2.new(600, 500), theme = glossy })
-	local card = t.find(stage, "Card")
-	local gradient = card:FindFirstChild("ViewGradient")
+	local card = t.get(stage, "Card", "ViewportFrame")
+	local gradient = t.as(card:FindFirstChild("ViewGradient"), "UIGradient")
 	local function verify(label: string)
 		local count = 0
 		for _, child in card:GetChildren() do
@@ -549,11 +557,11 @@ add("explicit-gradient-wins-across-swap", {}, function(t)
 		)
 		t.check(
 			label .. " the plain sibling has no real gradient",
-			t.find(stage, "Plain"):FindFirstChildOfClass("UIGradient") == nil
+			t.get(stage, "Plain", "ViewportFrame"):FindFirstChildOfClass("UIGradient") == nil
 		)
 	end
-	t.check("glossy declares a panel gradient", glossy.style.themes[1].extra.chromeGradient.panel ~= nil)
-	t.check("scifi declares a panel gradient", scifi.style.themes[1].extra.chromeGradient.panel ~= nil)
+	t.check("glossy declares a panel gradient", gradientOf(glossy) ~= nil)
+	t.check("scifi declares a panel gradient", gradientOf(scifi) ~= nil)
 	verify("glossy")
 	env.palette:set(scifi.style.defaultTheme)
 	env.theme:set(scifi)
@@ -572,8 +580,8 @@ add("skinned-selection-hugs-art", {}, function(t)
 			UI.Button "Skinned" { label = "Ornate" },
 		}
 	end, { size = Vector2.new(500, 400), theme = ornate, frames = 20 })
-	local button = t.find(stage, "Skinned")
-	local skin = button:FindFirstChild("Skin", true)
+	local button = t.maybe(t.find(stage, "Skinned"), "TextButton")
+	local skin = t.maybe(assert(assert(button):FindFirstChild("Skin", true)), "Frame")
 	t.check("the skinned button has theme art", skin ~= nil)
 	local art = {}
 	if skin then
@@ -587,8 +595,8 @@ add("skinned-selection-hugs-art", {}, function(t)
 	local plate
 	for _, node in art do
 		if
-			math.abs(node.AbsoluteSize.X - button.AbsoluteSize.X) < 0.5
-			and math.abs(node.AbsoluteSize.Y - button.AbsoluteSize.Y) < 0.5
+			math.abs(node.AbsoluteSize.X - assert(button).AbsoluteSize.X) < 0.5
+			and math.abs(node.AbsoluteSize.Y - assert(button).AbsoluteSize.Y) < 0.5
 		then
 			plate = node
 			break
@@ -596,20 +604,30 @@ add("skinned-selection-hugs-art", {}, function(t)
 	end
 	t.check("a full-bleed art plate exists", plate ~= nil)
 	if plate then
-		t.near("the plate left edge is the button left edge", plate.AbsolutePosition.X, button.AbsolutePosition.X, 0.5)
-		t.near("the plate top edge is the button top edge", plate.AbsolutePosition.Y, button.AbsolutePosition.Y, 0.5)
+		t.near(
+			"the plate left edge is the button left edge",
+			plate.AbsolutePosition.X,
+			assert(button).AbsolutePosition.X,
+			0.5
+		)
+		t.near(
+			"the plate top edge is the button top edge",
+			plate.AbsolutePosition.Y,
+			assert(button).AbsolutePosition.Y,
+			0.5
+		)
 	end
-	local before = #button:GetDescendants()
-	local rect = t.rect(button)
-	GuiService.SelectedObject = button
+	local before = #assert(button):GetDescendants()
+	local rect = t.rect(assert(button))
+	GuiService.SelectedObject = t.as(button, "TextButton")
 	t.settle(4)
 	t.check("the engine selects the control itself", GuiService.SelectedObject == button, GuiService.SelectedObject)
 	t.check(
 		"selection adds no ring or glow instance",
-		#button:GetDescendants() == before,
-		{ before, #button:GetDescendants() }
+		#assert(button):GetDescendants() == before,
+		{ before, #assert(button):GetDescendants() }
 	)
-	local after = t.rect(button)
+	local after = t.rect(assert(button))
 	t.check(
 		"selection does not move or resize the hit area",
 		after.x == rect.x and after.y == rect.y and after.w == rect.w and after.h == rect.h
@@ -639,8 +657,8 @@ add("selection-corners-follow-control", {}, function(t)
 			UI.Button "Target" { label = "Target" },
 		}
 	end, { size = Vector2.new(500, 400), theme = neutral, frames = 20 })
-	local button = t.find(stage, "Target")
-	GuiService.SelectedObject = button
+	local button = t.get(stage, "Target", "TextButton")
+	GuiService.SelectedObject = t.as(button, "TextButton")
 	t.settle(4)
 	t.check("the engine highlight targets the control", GuiService.SelectedObject == button)
 	t.note("neutral tags", button:GetTags())
@@ -667,7 +685,7 @@ add("status-count-authored-height", {}, function(t)
 					},
 				}
 			end, { size = Vector2.new(300, 300) })
-			local mark = t.find(stage, "Mark")
+			local mark = t.get(stage, "Mark", "TextLabel")
 			local want = if height.Scale > 0 then 50 else height.Offset
 			t.near(label .. " height is the authored height", mark.AbsoluteSize.Y, want, 0.01)
 			t.check(
@@ -675,7 +693,7 @@ add("status-count-authored-height", {}, function(t)
 				mark.AbsoluteSize.X >= mark.AbsoluteSize.Y - 0.01,
 				mark.AbsoluteSize
 			)
-			local stroke = mark:FindFirstChild("Cutout")
+			local stroke = t.maybe(mark:FindFirstChild("Cutout"), "UIStroke")
 			t.check(label .. " the cutout is present only when asked", (stroke ~= nil) == cutout)
 			local inset = if stroke then stroke.Thickness else 0
 			if stroke then
@@ -729,7 +747,7 @@ add("status-round-containment", {}, function(t)
 					},
 				}
 			end, { size = Vector2.new(300, 300), frames = 6 })
-			local box, mark = t.find(stage, "Offer"), t.find(stage, "Mark")
+			local box, mark = t.get(stage, "Offer", "GuiObject"), t.get(stage, "Mark", "GuiObject")
 			local side = math.min(box.AbsoluteSize.X, box.AbsoluteSize.Y)
 			t.near(label .. " the mark is square", mark.AbsoluteSize.X, mark.AbsoluteSize.Y, 0.01)
 			t.near(label .. " the mark takes the shorter offered axis", mark.AbsoluteSize.X, side, 0.01)
@@ -760,8 +778,8 @@ add("status-round-containment", {}, function(t)
 		width:set(dims[1])
 		height:set(dims[2])
 		t.settle(4)
-		local offer = t.find(stage, "Offer")
-		local dot, dash = t.find(stage, "Dot"), t.find(stage, "Dash")
+		local offer = t.get(stage, "Offer", "Frame")
+		local dot, dash = t.get(stage, "Dot", "TextLabel"), t.get(stage, "Dash", "TextLabel")
 		local label = `{dims[1]}x{dims[2]}`
 		local side = math.min(dims[1], dims[2]) / 2
 		t.near(label .. " dot width refits", dot.AbsoluteSize.X, side, 0.01)
@@ -797,9 +815,9 @@ add("status-cutout-hairline", {}, function(t)
 					},
 				}
 			end, { size = Vector2.new(200, 200), theme = pixel, frames = 6 })
-			local mark = t.find(stage, "Mark")
-			local bare = t.find(stage, "Bare")
-			local stroke = mark:FindFirstChild("Cutout")
+			local mark = t.get(stage, "Mark", "TextLabel")
+			local bare = t.get(stage, "Bare", "TextLabel")
+			local stroke = t.maybe(mark:FindFirstChild("Cutout"), "UIStroke")
 			local height = mark.AbsoluteSize.Y
 			t.near(label .. " the cutout keeps the footprint width", mark.AbsoluteSize.X, bare.AbsoluteSize.X, 0.01)
 			t.near(label .. " the cutout keeps the footprint height", mark.AbsoluteSize.Y, bare.AbsoluteSize.Y, 0.01)
@@ -816,7 +834,7 @@ add("status-cutout-hairline", {}, function(t)
 				label .. " the cutout paints the surface color",
 				stroke ~= nil and sameColor(stroke:GetStyled("Color"), surface)
 			)
-			local ring = mark:FindFirstChild("Ring")
+			local ring = t.maybe(mark:FindFirstChild("Ring"), "UIStroke")
 			local used = 1 + (if ring then ring.Thickness else 0)
 			t.check(label .. " the mark keeps a visible center", used * 2 < math.min(size, height), { used, size })
 			t.cleanup()

@@ -9,14 +9,72 @@ local boundaryBudget = (require :: (ModuleScript) -> BoundaryBudget)(
 
 local focus = {}
 
+type LiveModule = {
+	press: ({ string }, number?) -> string,
+	signal: (string, () -> ()) -> ...unknown,
+}
+export type View = { [string]: { number } }
+export type Stop = {
+	path: string,
+	rect: { number },
+	adjustable: unknown,
+	links: { [string]: string },
+	chain: { string },
+}
+export type Container = {
+	rect: { number },
+	behavior: { [string]: string }?,
+	scroll: boolean,
+	selectable: boolean,
+	entry: string?,
+	owner: boolean,
+	chain: { string },
+}
+export type Scene = {
+	rectStopIndices: { [string]: { number } }?,
+	goneStopIndices: { number }?,
+	containerRects: { [string]: { number } }?,
+	added: { Stop }?,
+}
+export type Moves = { [string]: { [string]: string? } }
+export type Offsets = { [string]: { [string]: View } }
+export type Scenes = { [string]: { [string]: Scene } }
+type Trace = { from: string, key: string, attempt: number, value: unknown, afterValue: unknown, target: string? }
+export type Atlas = {
+	page: string,
+	viewport: { number },
+	stops: { Stop },
+	containers: { [string]: Container },
+	moves: { [string]: Moves },
+	offsets: { [string]: Offsets },
+	scenes: { [string]: Scenes },
+	traces: { Trace }?,
+	lint: { string }?,
+}
+export type Opened = {
+	trigger: string,
+	landed: string?,
+	landedInside: boolean,
+	items: { string },
+	escapes: { string },
+	enteredAfter: number,
+	moves: Moves,
+	unreached: { string },
+	closePresses: number,
+	closed: boolean,
+	returned: boolean,
+	after: string?,
+}
 type Builder = {
-	describe: (node: GuiObject, path: string) -> { [string]: any },
+	describe: (node: GuiObject, path: string) -> Stop,
 	containers: { [string]: GuiObject },
 }
-local builders: { [any]: Builder } = setmetatable({}, { __mode = "k" }) :: any
+local builders: { [Atlas]: Builder } = {}
+setmetatable(builders, { __mode = "k" })
+local loadLive: (Instance) -> LiveModule = require
 
-local function live(): any
-	return (require :: any)(storage:WaitForChild("FacetLive"))
+local function live(): LiveModule
+	return loadLive(storage:WaitForChild("FacetLive"))
 end
 
 local function pathOf(node: Instance, root: Instance): string
@@ -162,28 +220,25 @@ end
 
 focus.settle = settle
 
-function focus.atlas(
-	root: Instance,
-	page: string,
-	stops: { GuiObject },
-	paths: { [Instance]: string }
-): { [string]: any }
+function focus.atlas(root: Instance, page: string, stops: { GuiObject }, paths: { [Instance]: string }): Atlas
 	local collector = root:FindFirstAncestorWhichIsA("LayerCollector") or root
-	local view = (collector :: any).AbsoluteSize :: Vector2
-	local entries, containers = {}, {}
+	assert(collector:IsA("GuiBase2d"), "the focus root is not on screen")
+	local view = collector.AbsoluteSize
+	local entries: { Stop }, containers: { [string]: Container } = {}, {}
 	local containerNodes: { [string]: GuiObject } = {}
 	local chainOf: (Instance) -> { string }
 	local function register(at: GuiObject): string
 		local path = pathOf(at, root)
 		if containers[path] == nil then
 			containerNodes[path] = at
-			local behavior = nil
-			if at.SelectionGroup then
-				behavior = {}
-				for _, direction in { "Up", "Down", "Left", "Right" } :: { "Down" | "Left" | "Right" | "Up" } do
-					behavior[direction] = ((at :: any)["SelectionBehavior" .. direction] :: EnumItem).Name
-				end
-			end
+			local behavior: { [string]: string }? = if at.SelectionGroup
+				then {
+					Up = at.SelectionBehaviorUp.Name,
+					Down = at.SelectionBehaviorDown.Name,
+					Left = at.SelectionBehaviorLeft.Name,
+					Right = at.SelectionBehaviorRight.Name,
+				}
+				else nil
 			local entry = at:GetAttribute("FacetEntry")
 			containers[path] = {
 				rect = { at.AbsolutePosition.X, at.AbsolutePosition.Y, at.AbsoluteSize.X, at.AbsoluteSize.Y },
@@ -209,10 +264,15 @@ function focus.atlas(
 		end
 		return chain
 	end
-	local function describe(node: GuiObject, path: string): { [string]: any }
-		local links = {}
-		for _, direction in { "Up", "Down", "Left", "Right" } :: { "Down" | "Left" | "Right" | "Up" } do
-			local link = (node :: any)["NextSelection" .. direction]
+	local function describe(node: GuiObject, path: string): Stop
+		local links: { [string]: string } = {}
+		local neighbours: { [string]: GuiObject? } = {
+			Up = node.NextSelectionUp,
+			Down = node.NextSelectionDown,
+			Left = node.NextSelectionLeft,
+			Right = node.NextSelectionRight,
+		}
+		for direction, link in neighbours do
 			if link then
 				links[direction] = named(paths, link, root)
 			end
@@ -233,7 +293,7 @@ function focus.atlas(
 			register(scroller)
 		end
 	end
-	local atlas = {
+	local atlas: Atlas = {
 		page = page,
 		viewport = { view.X, view.Y },
 		stops = entries,
@@ -246,7 +306,7 @@ function focus.atlas(
 	return atlas
 end
 
-function focus.adopt(root: Instance, atlas: { [string]: any })
+function focus.adopt(root: Instance, atlas: Atlas)
 	local stops = focus.stops(root)
 	local fresh = focus.atlas(root, atlas.page, stops, focus.paths(root, stops))
 	for path, entry in atlas.containers do
@@ -264,7 +324,7 @@ local function differs(node: GuiObject, rect: { number }, x: number, y: number):
 		or math.abs(size.Y - rect[4]) > 0.5
 end
 
-local function rested(atlas: any, entry: any, view: { [string]: { number } }): (number, number)
+local function rested(atlas: Atlas, entry: Stop | Container, view: View): (number, number)
 	local x, y = entry.rect[1], entry.rect[2]
 	for _, path in entry.chain do
 		local at = atlas.containers[path].scroll and view[path]
@@ -308,13 +368,13 @@ local function same(a: { [string]: string }, b: { [string]: string }): boolean
 	return true
 end
 
-function focus.scene(atlas: any, byPath: { [string]: GuiObject }, view: { [string]: { number } }): { [string]: any }?
+function focus.scene(atlas: Atlas, byPath: { [string]: GuiObject }, view: View): Scene?
 	local builder = builders[atlas]
 	if builder == nil then
 		return nil
 	end
-	local rects, gone, containerRects = {}, {}, {}
-	local added: { { [string]: any } } = {}
+	local rects: View, gone: { number }, containerRects: View = {}, {}, {}
+	local added: { Stop } = {}
 	local known: { [string]: boolean } = {}
 	for index, entry in atlas.stops do
 		known[entry.path] = true
@@ -334,7 +394,7 @@ function focus.scene(atlas: any, byPath: { [string]: GuiObject }, view: { [strin
 			table.insert(added, builder.describe(node, path))
 		end
 	end
-	table.sort(added, function(a: { [string]: any }, b: { [string]: any })
+	table.sort(added, function(a: Stop, b: Stop)
 		return a.path < b.path
 	end)
 	for path, entry in atlas.containers do
@@ -371,15 +431,12 @@ function focus.walk(
 	stops: { GuiObject },
 	paths: { [Instance]: string },
 	keys: { string },
-	atlas: any?,
+	atlas: Atlas?,
 	restore: (() -> ())?,
 	resumePaths: { string }?,
 	onPage: (() -> boolean)?
-): ({ [string]: { [string]: string? } }, { [string]: { [string]: any } }, {
-	[string]: { [string]: any },
-})
-	local moves, offsets = {}, {}
-	local scenes: { [string]: { [string]: any } } = {}
+): (Moves, Offsets, Scenes)
+	local moves: Moves, offsets: Offsets, scenes: Scenes = {}, {}, {}
 	local queue: { string } = if resumePaths then table.clone(resumePaths) else order(stops, paths)
 	local queued: { [string]: boolean } = {}
 	local reveals: { [string]: string? } = {}
@@ -463,8 +520,8 @@ function focus.walk(
 	while queue[head] do
 		local path = queue[head]
 		head += 1
-		local row, view = {}, {}
-		local seen: { [string]: any } = {}
+		local row: { [string]: string? }, view: { [string]: View } = {}, {}
+		local seen: { [string]: Scene } = {}
 		for _, key in keys do
 			local node = select(path, 0)
 			if node == nil and restore then
@@ -498,8 +555,9 @@ function focus.walk(
 				row[key] = target
 				seen[key] = if atlas then focus.scene(atlas, after, view[key]) else nil
 				if atlas then
-					atlas.traces = atlas.traces or {}
-					table.insert(atlas.traces, {
+					local traces = atlas.traces or {}
+					atlas.traces = traces
+					table.insert(traces, {
 						from = path,
 						key = key,
 						attempt = attempt,
@@ -553,16 +611,16 @@ function focus.walkUp(
 	stops: { GuiObject },
 	paths: { [Instance]: string },
 	timeout: number,
-	atlas: any?,
+	atlas: Atlas?,
 	restore: (() -> ())?
-): ({ [string]: string? }, { [string]: any }, { [string]: any })
+): ({ [string]: string? }, { [string]: View }, { [string]: Scene })
 	local arrivals = 0
 	local connection = game:GetService("UserInputService").InputBegan:Connect(function(input: InputObject)
 		if input.KeyCode == Enum.KeyCode.DPadUp then
 			arrivals += 1
 		end
 	end)
-	local moves, offsets, scenes = {}, {}, {}
+	local moves: { [string]: string? }, offsets: { [string]: View }, scenes: { [string]: Scene } = {}, {}, {}
 	for _, path in order(stops, paths) do
 		local node: GuiObject? = current(root)[path]
 		if node == nil and restore then
@@ -630,8 +688,8 @@ function focus.opened(
 		onPage: (() -> boolean)?,
 		restorePage: (() -> ())?,
 	}
-): { [string]: any }
-	local before = {}
+): Opened
+	local before: { [GuiObject]: boolean } = {}
 	for _, node in focus.stops(root) do
 		before[node] = true
 	end
@@ -671,13 +729,19 @@ function focus.opened(
 	for _, node in inside do
 		members[paths[node]] = true
 	end
-	local report: { [string]: any } = {
+	local report: Opened = {
 		trigger = pathOf(trigger, root),
 		landed = if landed then named(paths, landed, root) else nil,
 		landedInside = landed ~= nil and paths[landed] ~= nil,
 		items = {},
 		escapes = {},
 		enteredAfter = entered,
+		moves = {},
+		unreached = {},
+		closePresses = 0,
+		closed = false,
+		returned = false,
+		after = nil,
 	}
 	for _, node in inside do
 		table.insert(report.items, paths[node])
@@ -711,8 +775,10 @@ function focus.opened(
 	end
 	local moves = focus.walk(root, walked, paths, keys.moves, nil, reopen, nil, keys.onPage)
 	if keys.up then
-		local up = live().signal("focus-upstream", function()
-			return focus.walkUp(root, walked, paths, keys.up, nil, reopen)
+		local timeout = keys.up
+		local up: { [string]: string? } = {}
+		live().signal("focus-upstream", function()
+			up = focus.walkUp(root, walked, paths, timeout, nil, reopen)
 		end)
 		for path, target in up do
 			moves[path] = moves[path] or {}
@@ -727,7 +793,7 @@ function focus.opened(
 		end
 	end
 	report.moves = moves
-	local start = if report.landedInside then report.landed else report.trigger
+	local start = if report.landedInside and report.landed then report.landed else report.trigger
 	local reached, queue, head = { [start] = true }, { start }, 1
 	while queue[head] do
 		local destinations: { [string]: string? } = moves[queue[head]] or {}
@@ -739,13 +805,14 @@ function focus.opened(
 		end
 		head += 1
 	end
-	report.unreached = {}
 	for _, path in report.items do
 		if not reached[path] then
 			table.insert(report.unreached, path)
 		end
 	end
-	local closeFrom = if keys.closeFrom == "trigger" or not report.landedInside
+	local closeFrom = if keys.closeFrom == "trigger"
+			or not report.landedInside
+			or report.landed == nil
 		then trigger
 		else current(root)[report.landed]
 	if closeFrom and closeFrom.Parent then
@@ -761,7 +828,6 @@ function focus.opened(
 		end
 		return count
 	end
-	report.closePresses = 0
 	while open() > 0 and report.closePresses < 4 do
 		live().press({ keys.close }, 20)
 		settle(root)

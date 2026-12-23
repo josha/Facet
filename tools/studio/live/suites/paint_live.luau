@@ -1,4 +1,6 @@
 --!strict
+type LiveEnvironment = typeof(require("@repo/tools/typecheck/live").MountEnvironment)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
@@ -6,25 +8,18 @@ type AlertAction = typeof(require("@repo/tools/typecheck/aliases").AlertAction)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type ThemeCell = typeof(require("@repo/tools/typecheck/aliases").ThemeCell)
 type UnknownCell = typeof(require("@repo/tools/typecheck/aliases").UnknownCell)
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function first(root: Instance, name: string): any
+local function first(root: Instance, name: string)
 	return root:FindFirstChild(name, true)
 end
 
-add("explicit-paint-beats-the-sheet", {}, function(t: any)
+add("explicit-paint-beats-the-sheet", {}, function(t: LiveTest)
 	local red = Color3.fromRGB(200, 0, 0)
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 		return Host.Frame "Row" {
@@ -36,7 +31,7 @@ add("explicit-paint-beats-the-sheet", {}, function(t: any)
 		}
 	end)
 	t.settle(10)
-	local plain, painted = first(stage, "Plain"), first(stage, "Painted")
+	local plain, painted = t.as(first(stage, "Plain"), "TextButton"), t.as(first(stage, "Painted"), "TextButton")
 	local sheetColour = plain:GetStyled("BackgroundColor3")
 	t.check(
 		"the authored colour paints the Button over the sheet",
@@ -50,15 +45,15 @@ add("explicit-paint-beats-the-sheet", {}, function(t: any)
 	)
 end)
 
-add("toggle-follows-a-live-palette", {}, function(t: any)
+add("toggle-follows-a-live-palette", {}, function(t: LiveTest)
 	local value: BooleanCell = t.Facet.Compose.cell(true)
-	local context: { theme: ThemeCell, palette: UnknownCell }
+	local context: LiveEnvironment
 	local stage = t.mount(function(UI: FacetControls, _, _, ctx)
 		context = ctx
 		return UI.Toggle "Sound" { label = "Sound", value = value }
 	end)
 	t.settle(10)
-	local node = first(stage, "Sound")
+	local node = t.as(first(stage, "Sound"), "TextButton")
 	local package = context.theme:peek()
 	local names = {}
 	for _, palette in package.style.themes do
@@ -79,25 +74,28 @@ add("toggle-follows-a-live-palette", {}, function(t: any)
 	t.check("the node is the same instance", first(stage, "Sound") == node)
 end)
 
-add("alert-title-is-centred", {}, function(t: any)
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
-		return Host.Frame "Host" {
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			UI.Alert "Confirm" {
-				isPresented = t.Facet.Compose.cell(true),
-				title = "Save changes?",
-				message = "Your edits stay on this device until you save.",
-				actions = {
-					{ id = "save", label = "Save" } :: AlertAction,
-					{ id = "cancel", label = "Cancel", role = "cancel" :: "cancel" } :: AlertAction,
+add("alert-title-is-centred", {}, function(t: LiveTest)
+	local stage = t.as(
+		t.mount(function(UI: FacetControls, Host: RobloxHost)
+			return Host.Frame "Host" {
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				UI.Alert "Confirm" {
+					isPresented = t.Facet.Compose.cell(true),
+					title = "Save changes?",
+					message = "Your edits stay on this device until you save.",
+					actions = {
+						{ id = "save", label = "Save" } :: AlertAction,
+						{ id = "cancel", label = "Cancel", role = "cancel" :: "cancel" } :: AlertAction,
+					},
 				},
-			},
-		}
-	end, { size = Vector2.new(800, 600) })
+			}
+		end, { size = Vector2.new(800, 600) }),
+		"Frame"
+	)
 	t.settle(30)
 	local title: TextLabel? = nil
-	for _, node: Instance in stage.Parent:GetDescendants() do
+	for _, node: Instance in assert(stage.Parent):GetDescendants() do
 		if node:IsA("TextLabel") and node.Text == "Save changes?" and t.visible(node) then
 			title = node
 		end
@@ -106,11 +104,11 @@ add("alert-title-is-centred", {}, function(t: any)
 	if title == nil then
 		return
 	end
-	local panel = title.Parent
+	local panel = t.maybe(title.Parent, "Frame")
 	while panel and panel:IsA("GuiObject") and panel.AbsoluteSize.X <= title.AbsoluteSize.X + 1 do
 		panel = panel.Parent
 	end
-	local box = t.rect(panel)
+	local box = t.rect(t.as(panel, "Frame"))
 	local drawn = title.AbsolutePosition.X + title.AbsoluteSize.X / 2
 	local glyphs = title.TextBounds.X
 	local left = if title.TextXAlignment == Enum.TextXAlignment.Center
@@ -119,7 +117,7 @@ add("alert-title-is-centred", {}, function(t: any)
 	t.near("the title's glyphs are centred in the panel", left + glyphs / 2, box.x + box.w / 2, 1.5)
 end)
 
-add("path-strokes-in-theme-roles", {}, function(t: any)
+add("path-strokes-in-theme-roles", {}, function(t: LiveTest)
 	for _, theme in t.themes do
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 			return Host.Frame "Row" {
@@ -136,8 +134,8 @@ add("path-strokes-in-theme-roles", {}, function(t: any)
 			}
 		end, { theme = theme.package, size = Vector2.new(400, 200) })
 		t.settle(8)
-		local accent = t.find(t.find(stage, "Accent"), "Stroke")
-		local content = t.find(t.find(stage, "Content"), "Stroke")
+		local accent = t.get(assert(t.find(stage, "Accent")), "Stroke", "Path2D")
+		local content = t.get(assert(t.find(stage, "Content")), "Stroke", "Path2D")
 		local palette = theme.package.style.themes[1]
 		t.check(
 			`{theme.name} accent path takes the accent colour`,
@@ -151,7 +149,7 @@ add("path-strokes-in-theme-roles", {}, function(t: any)
 			`{theme.name} path draws its points`,
 			#accent:GetControlPoints() == 9 and #content:GetControlPoints() == 2
 		)
-		t.near(`{theme.name} path box is 64 px`, t.find(stage, "Accent").AbsoluteSize.X, 64, 0.5)
+		t.near(`{theme.name} path box is 64 px`, t.get(stage, "Accent", "Frame").AbsoluteSize.X, 64, 0.5)
 		t.check(`{theme.name} palette known`, palette ~= nil)
 		t.cleanup()
 	end

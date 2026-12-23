@@ -1,7 +1,7 @@
 --!strict
 
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
-type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumn)
+type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumnOf<<Row, string>>())
 type RowActions = typeof(require("@repo/tools/typecheck/aliases").RowActions)
 type RowAction = typeof(require("@repo/tools/typecheck/aliases").RowAction)
 type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))

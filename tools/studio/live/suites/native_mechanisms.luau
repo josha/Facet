@@ -1,4 +1,7 @@
 --!strict
+type LiveEnvironment = typeof(require("@repo/tools/typecheck/live").MountEnvironment)
+type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
@@ -14,21 +17,14 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local storage = game:GetService("ReplicatedStorage")
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function visibleNamed(t: any, root: Instance, name: string): any
+local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
 	for _, node in root:GetDescendants() do
 		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
 			return node
@@ -37,32 +33,30 @@ local function visibleNamed(t: any, root: Instance, name: string): any
 	return nil
 end
 
-local function box(Host: any, name: string, w: number, h: number, extra: { [string]: any }?): Frame
-	local props: { [string]: any } = { Name = name, Size = UDim2.fromOffset(w, h) }
-	for key, value in (extra or {} :: { [string]: any }) do
+local function box(Host: RobloxHost, name: string, w: number, h: number, extra: { [string]: unknown }?): Frame
+	local props: { [string]: unknown } = { Name = name, Size = UDim2.fromOffset(w, h) }
+	for key, value in extra or {} do
 		props[key] = value
 	end
-	return Host.Frame(props)
+	return Host.Frame(props :: never)
 end
 
 local function mountModule(
-	t: any,
+	t: LiveTest,
 	kind: string,
 	name: string,
 	size: Vector2,
-	theme: any?
-): (any, any, string?, FacetControls?)
-	local built, problem
+	theme: LiveTheme?
+): (Frame?, string?, FacetControls?)
 	local controls: FacetControls?
-	local function build(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env: unknown)
+	local function build(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env: LiveEnvironment)
 		controls = UI
 		local context = t.context(UI, Host, Compose, env)
 		if context.reducedMotion == nil then
 			context.reducedMotion = Compose.cell(true)
 		end
-		local module = context.load(kind, name)
-		local result: Built = module.build(context)
-		built = result
+		local module = assert(context.load)(kind, name)
+		local result = module.build(context)
 		if type(result) == "function" then
 			return result()
 		end
@@ -72,10 +66,9 @@ local function mountModule(
 		return t.mount(build, { size = size, theme = theme, frames = 16 })
 	end)
 	if not ok then
-		problem = tostring(stage)
-		return nil, nil, problem
+		return nil, tostring(stage), nil
 	end
-	return stage, built, nil, controls
+	return stage, nil, controls
 end
 
 local FIT_SIZES = {
@@ -101,7 +94,7 @@ local OFF_SCREEN_BY_DESIGN = {
 	outpost_terminal = true,
 }
 
-local function fitRun(t: any, kind: string, name: string, size: Vector2, theme: any, label: string)
+local function fitRun(t: LiveTest, kind: string, name: string, size: Vector2, theme: LiveTheme, label: string)
 	local where = `{label} {kind}/{name} {size.X}x{size.Y}`
 	local errors: { [string]: number } = {}
 	local messages = game:GetService("LogService").MessageOut:Connect(function(message: string, level: Enum.MessageType)
@@ -109,7 +102,7 @@ local function fitRun(t: any, kind: string, name: string, size: Vector2, theme: 
 			errors[message] = (errors[message] or 0) + 1
 		end
 	end)
-	local stage, _, problem, controls = mountModule(t, kind, name, size, theme)
+	local stage, problem, controls = mountModule(t, kind, name, size, theme)
 	t.check(where .. " mounts", stage ~= nil, problem and string.sub(problem, 1, 300))
 	if not stage then
 		t.cleanup()
@@ -155,8 +148,13 @@ local function fitRun(t: any, kind: string, name: string, size: Vector2, theme: 
 	end
 	local zero: { string } = {}
 	for _, node in stage:GetDescendants() do
-		if node:IsA("GuiButton") and t.visible(node) and node.Active and node.Selectable then
-			if node.AbsoluteSize.X < 1 or node.AbsoluteSize.Y < 1 then
+		if
+			node:IsA("GuiButton")
+			and t.visible(node)
+			and t.as(node, "TextButton").Active
+			and t.as(node, "TextButton").Selectable
+		then
+			if t.as(node, "TextButton").AbsoluteSize.X < 1 or t.as(node, "TextButton").AbsoluteSize.Y < 1 then
 				local positions: { [ScrollingFrame]: Vector2 } = {}
 				local parent = node.Parent
 				while parent do
@@ -169,7 +167,7 @@ local function fitRun(t: any, kind: string, name: string, size: Vector2, theme: 
 					controls.scrollToVisible(node, nil, { animated = false })
 					t.settle(12)
 				end
-				if node.AbsoluteSize.X < 1 or node.AbsoluteSize.Y < 1 then
+				if t.as(node, "GuiBase2d").AbsoluteSize.X < 1 or t.as(node, "GuiBase2d").AbsoluteSize.Y < 1 then
 					zero[#zero + 1] = node:GetFullName()
 				end
 				for frame, position in positions do
@@ -192,7 +190,7 @@ local function fitRun(t: any, kind: string, name: string, size: Vector2, theme: 
 end
 
 add("every-scenario-and-example-fits", {}, function(t)
-	local registry = (require :: any)(storage:WaitForChild("FacetScenarios"))
+	local registry = (require :: (Instance) -> { order: { string } })(storage:WaitForChild("FacetScenarios"))
 	local neutral = t.themes[1]
 	for _, size in FIT_SIZES do
 		for _, name in registry.order do
@@ -256,7 +254,7 @@ add("scroll-gutter-and-window", {}, function(t)
 			}),
 		}
 	end, { size = Vector2.new(400, 400), frames = 16 })
-	local scroll = t.find(stage, "Scroll")
+	local scroll = t.get(stage, "Scroll", "ScrollingFrame")
 	t.stable(scroll)
 	local thickness = scroll:GetStyled("ScrollBarThickness")
 	t.check("overflowing content scrolls", scroll.AbsoluteCanvasSize.Y > scroll.AbsoluteWindowSize.Y, {
@@ -264,7 +262,7 @@ add("scroll-gutter-and-window", {}, function(t)
 		window = scroll.AbsoluteWindowSize,
 	})
 	t.near("the bar reserves its gutter", scroll.AbsoluteWindowSize.X, 240 - thickness, 0.5)
-	local row = t.find(scroll, "Row1")
+	local row = t.maybe(t.find(scroll, "Row1"), "TextButton")
 	t.check(
 		"rows stay out of the gutter",
 		row ~= nil and row.AbsoluteSize.X <= scroll.AbsoluteWindowSize.X + 0.5,
@@ -280,7 +278,7 @@ add("scroll-gutter-and-window", {}, function(t)
 	count:set(2)
 	t.stable(scroll)
 	t.near("without overflow the window spans the frame", scroll.AbsoluteWindowSize.X, 240, 0.5)
-	row = t.find(scroll, "Row1")
+	row = t.maybe(t.find(scroll, "Row1"), "TextButton")
 	t.near("rows keep the persistent gutter without overflow", row and row.AbsoluteSize.X or 0, 240 - thickness, 1)
 	t.check(
 		"the persistent gutter is the vertical bar inset",
@@ -323,11 +321,11 @@ add("grid-hugs-its-lines", {}, function(t)
 				table.unpack(cells),
 			}
 		end, { size = Vector2.new(400, 600) })
-		local grid = t.find(stage, "Grid")
+		local grid = t.get(stage, "Grid", "Frame")
 		t.stable(grid)
 		local lines = math.ceil(count / 3)
 		t.near(`{count} cells hug {lines} lines`, grid.AbsoluteSize.Y, lines * 40 + (lines - 1) * 8, 1)
-		local last = t.find(stage, "Cell" .. count)
+		local last = t.get(stage, "Cell" .. count, "Frame")
 		t.inside(`{count} cells: the last cell inside the grid`, last, grid, 0.5)
 		t.near(`{count} cells: cell width fills a third`, last.AbsoluteSize.X, (316 - 16) / 3, 1)
 		t.cleanup()
@@ -384,7 +382,10 @@ add("text-degrade-cascade", {}, function(t)
 		}
 	end, { size = Vector2.new(600, 500), frames = 16 })
 	local wrap, cut, unknown, rtl =
-		t.find(stage, "Wrap"), t.find(stage, "Cut"), t.find(stage, "Unknown"), t.find(stage, "Rtl")
+		t.get(stage, "Wrap", "TextLabel"),
+		t.get(stage, "Cut", "GuiBase2d"),
+		t.get(stage, "Unknown", "TextLabel"),
+		t.get(stage, "Rtl", "TextLabel")
 	t.stable(wrap)
 	local lineHeight = wrap:GetStyled("TextSize")
 	local tall = wrap.AbsoluteSize.Y
@@ -393,7 +394,7 @@ add("text-degrade-cascade", {}, function(t)
 		wrap.TextFits and tall > lineHeight * 1.5,
 		{ size = wrap.AbsoluteSize, bounds = wrap.TextBounds }
 	)
-	t.inside("the wrapped label stays inside its column", wrap, t.find(stage, "Column"), 0.5)
+	t.inside("the wrapped label stays inside its column", wrap, t.get(stage, "Column", "GuiBase2d"), 0.5)
 	t.check(
 		"a truncating label discloses the cut",
 		cut:GetStyled("TextTruncate") == Enum.TextTruncate.AtEnd,
@@ -406,7 +407,7 @@ add("text-degrade-cascade", {}, function(t)
 		rtl.TextDirection == Enum.TextDirection.RightToLeft and rtl.TextFits,
 		rtl.TextBounds
 	)
-	local autoRtl = t.find(stage, "AutoRtl")
+	local autoRtl = t.get(stage, "AutoRtl", "TextLabel")
 	t.check(
 		"right-to-left text starts at the right edge",
 		rtl.TextXAlignment == Enum.TextXAlignment.Right and autoRtl.TextXAlignment == Enum.TextXAlignment.Right,
@@ -490,7 +491,7 @@ add("sibling-order-and-hit-testing", {}, function(t)
 			},
 		}
 	end, { size = Vector2.new(800, 600), frames = 12 })
-	local high = t.find(stage, "High")
+	local high = t.get(stage, "High", "TextButton")
 	local hits = top(Vector2.new(high.AbsolutePosition.X + 20, high.AbsolutePosition.Y + 10))
 	local highAt, lowAt = table.find(hits, "High"), table.find(hits, "Low")
 	t.check(
@@ -516,7 +517,7 @@ add("sibling-order-and-hit-testing", {}, function(t)
 	local panel = visibleNamed(t, stage, "AlertPanel")
 	if panel then
 		t.stable(panel)
-		local behind = t.find(stage, "Behind")
+		local behind = t.get(stage, "Behind", "TextButton")
 		local b = t.rect(behind)
 		hits = top(Vector2.new(b.x + b.w / 2, b.y + b.h / 2))
 		local scrimAt, behindAt = table.find(hits, "DismissTarget"), table.find(hits, "Behind")
@@ -545,8 +546,8 @@ add("sibling-order-and-hit-testing", {}, function(t)
 		stage = t.mount(function(UI: FacetControls)
 			return UI.Button "Art" { label = "Art", Size = UDim2.fromOffset(200, 60) }
 		end, { size = Vector2.new(800, 600), theme = skinned.package, frames = 12 })
-		local art = t.find(stage, "Art")
-		local r = t.rect(art)
+		local art = t.maybe(t.find(stage, "Art"), "TextButton")
+		local r = t.rect(assert(art))
 		hits = top(Vector2.new(r.x + r.w / 2, r.y + r.h / 2))
 		local artAt = table.find(hits, "Art")
 		t.note("hits over a skinned button", hits)
@@ -578,7 +579,7 @@ add("sibling-order-and-hit-testing", {}, function(t)
 				box(Host, "Next", 40, 40),
 			}
 		end, { size = Vector2.new(500, 200), frames = 8 })
-		sizes[shadow] = t.find(stage, "Next").AbsolutePosition.X
+		sizes[shadow] = t.get(stage, "Next", "Frame").AbsolutePosition.X
 		t.cleanup()
 	end
 	t.near("a shadow does not enter layout", sizes[true], sizes[false], 0.01)

@@ -1,4 +1,9 @@
 --!strict
+type Step = typeof(require("@repo/tools/typecheck/aliases").Step)
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
+type LiveEnvironment = typeof(require("@repo/tools/typecheck/live").MountEnvironment)
+type LiveRect = typeof(require("@repo/tools/typecheck/live").Rect)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
@@ -19,9 +24,9 @@ type NumberReadOnlyValue = typeof(require("@repo/tools/typecheck/aliases").Numbe
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
-local cases: { any } = {}
+local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
@@ -43,14 +48,17 @@ add("stage-draft-preview", {}, function(t)
 			end,
 		}
 	end, { frames = 30 })
-	local preview = t.find(root, "Preview")
+	local preview = t.get(root, "Preview", "ViewportFrame")
 	local camera = preview.CurrentCamera
-	local part = t.find(root, "Object")
+	local part = t.maybe(t.find(root, "Object"), "Part")
 	t.check("stage owns its native camera", camera ~= nil and camera.Parent == preview)
-	t.check("preview object belongs to the world", part ~= nil and part.Parent:IsA("WorldModel"))
+	t.check("preview object belongs to the world", part ~= nil and t.as(part.Parent, "WorldModel"):IsA("WorldModel"))
 	color:set(Color3.fromRGB(235, 50, 70))
 	t.settle(4)
-	t.check("draft changes update the retained preview", part.Color == color:peek() and t.find(root, "Object") == part)
+	t.check(
+		"draft changes update the retained preview",
+		assert(part).Color == color:peek() and t.find(root, "Object") == part
+	)
 end)
 
 add("screen-header-and-scroll-share-height", {}, function(t)
@@ -67,9 +75,9 @@ add("screen-header-and-scroll-share-height", {}, function(t)
 				},
 			}
 		end, { size = size, frames = 40 })
-		local page = t.rect(t.find(root, "Inventory"))
-		local header = t.rect(t.find(root, "Header"))
-		local body = t.rect(t.find(root, "Body"))
+		local page = t.rect(t.get(root, "Inventory", "Frame"))
+		local header = t.rect(t.get(root, "Header", "Frame"))
+		local body = t.rect(t.get(root, "Body", "ScrollingFrame"))
 		t.note("page geometry", { size = size, page = page, header = header, body = body })
 		t.check("header stays inside page width", header.x >= page.x and header.x + header.w <= page.x + page.w + 1)
 		t.check("scroll body starts below header", body.y >= header.y + header.h - 1)
@@ -102,10 +110,10 @@ add("card-list-lift-keeps-layout-stable", {}, function(t)
 			},
 		}
 	end, { size = Vector2.new(900, 600), motionLevel = "normal", frames = 40 })
-	local card = t.find(stage, "Harbor")
-	local neighbor = t.find(stage, "Midnight")
+	local card = t.get(stage, "Harbor", "GuiBase2d")
+	local neighbor = t.get(stage, "Midnight", "GuiBase2d")
 	local before, neighborBefore = t.rect(card), t.rect(neighbor)
-	GuiService.SelectedObject = t.find(card, "Primary")
+	GuiService.SelectedObject = t.get(card, "Primary", "GuiObject")
 	t.settle(60)
 	local after, neighborAfter = t.rect(card), t.rect(neighbor)
 	t.check("focused card engages the shared lift", card:GetAttribute("FacetLifting") == true)
@@ -115,7 +123,7 @@ add("card-list-lift-keeps-layout-stable", {}, function(t)
 	t.near("lift preserves the vertical center", after.y + after.h / 2, before.y + before.h / 2, 0.5)
 	t.near("lift does not move the next card beyond native pixel rounding", neighborAfter.y, neighborBefore.y, 1)
 	local paint = card:FindFirstChild("FeedbackPaint", true) or card
-	local visual = t.rect(paint)
+	local visual = t.rect(t.as(paint, "GuiBase2d"))
 	t.check("engagement still visually enlarges the card", visual.w > before.w + 1)
 	t.near("lifted paint stays centered horizontally", visual.x + visual.w / 2, before.x + before.w / 2, 0.5)
 	t.near("lifted paint stays centered vertically", visual.y + visual.h / 2, before.y + before.h / 2, 0.5)
@@ -135,7 +143,7 @@ add("card-list-lift-keeps-layout-stable", {}, function(t)
 	local virtual = UserInputService:CreateVirtualInput()
 	assert(virtual:IsA("VirtualInput"))
 	local inset = GuiService:GetGuiInset()
-	local body = t.find(card, "Body")
+	local body = t.get(card, "Body", "GuiBase2d")
 	local rested, nextRested = t.rect(card), t.rect(neighbor)
 	local displacement = 0
 	local watch = game:GetService("RunService").PreRender:Connect(function()
@@ -146,7 +154,7 @@ add("card-list-lift-keeps-layout-stable", {}, function(t)
 	t.check("native pointer hover engages the card", card:GetAttribute("FacetHovered") == true)
 	t.near("hover keeps the layout width", t.rect(card).w, rested.w, 1)
 	t.near("hover keeps the next card in place", t.rect(neighbor).y, nextRested.y, 1)
-	local primary = t.find(card, "Primary")
+	local primary = t.get(card, "Primary", "GuiBase2d")
 	local target = primary.AbsolutePosition + primary.AbsoluteSize / 2 + inset
 	virtual:SendMousePosition(target)
 	virtual:SendMouseButton(target, Enum.UserInputType.MouseButton1, true)
@@ -201,7 +209,7 @@ add("hug-sheet-card-hover-keeps-layout-stable", {}, function(t)
 		}
 	end, { size = Vector2.new(900, 650), motionLevel = "normal", frames = 80 })
 	local layer = stage:FindFirstAncestorWhichIsA("LayerCollector")
-	local panel, card = t.find(layer, "SheetPanel"), t.find(layer, "Speed")
+	local panel, card = t.get(assert(layer), "SheetPanel", "GuiBase2d"), t.get(assert(layer), "Speed", "GuiBase2d")
 	GuiService.SelectedObject = nil
 	local virtual = UserInputService:CreateVirtualInput()
 	assert(virtual:IsA("VirtualInput"))
@@ -213,7 +221,7 @@ add("hug-sheet-card-hover-keeps-layout-stable", {}, function(t)
 	local watch = game:GetService("RunService").PreRender:Connect(function()
 		movement = math.max(movement, math.abs(panel.AbsoluteSize.Y - before.h))
 	end)
-	local body = t.find(card, "Body")
+	local body = t.get(card, "Body", "GuiBase2d")
 	virtual:SendMousePosition(body.AbsolutePosition + body.AbsoluteSize / 2 + inset)
 	t.settle(80)
 	t.check("pointer engages card", card:GetAttribute("FacetHovered") == true)
@@ -226,12 +234,12 @@ add("hug-sheet-card-hover-keeps-layout-stable", {}, function(t)
 	t.check("hover and exit keep sheet stable on every frame", movement <= 1, movement)
 end)
 
-local function interactive(
+local function interactive<V>(
 	id: string,
 	contracts: { string },
 	plan: string,
-	setup: (any) -> any,
-	steps: { [string]: (any, any) -> () }
+	setup: (LiveTest) -> V,
+	steps: { read [string]: (LiveTest, V) -> () }
 )
 	table.insert(cases, { id = id, contracts = contracts, plan = plan, setup = setup, steps = steps })
 end
@@ -241,11 +249,11 @@ local function selectedName(): string
 	return if selected then selected.Name else "nil"
 end
 
-local function within(node: any, root: any): boolean
+local function within(node: Instance?, root: Instance?): boolean
 	return node ~= nil and root ~= nil and (node == root or node:IsDescendantOf(root))
 end
 
-local function visibleNamed(t: any, root: Instance, name: string): any
+local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
 	for _, node in root:GetDescendants() do
 		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
 			return node
@@ -254,7 +262,7 @@ local function visibleNamed(t: any, root: Instance, name: string): any
 	return nil
 end
 
-local function buttonNamed(root: Instance, name: string): any
+local function buttonNamed(root: Instance, name: string): TextButton?
 	for _, node in root:GetDescendants() do
 		if node.Name == name and node:IsA("TextButton") then
 			return node
@@ -263,14 +271,16 @@ local function buttonNamed(root: Instance, name: string): any
 	return nil
 end
 
-local function overlap(a: any, b: any): boolean
+local function overlap(a: LiveRect, b: LiveRect): boolean
 	local w = math.min(a.r, b.r) - math.max(a.x, b.x)
 	local h = math.min(a.b, b.b) - math.max(a.y, b.y)
 	return w > 0.5 and h > 0.5
 end
 
-local function crossings(named: { any }): { string }
-	local out = {}
+type NamedRect = { name: string, rect: LiveRect }
+
+local function crossings(named: { NamedRect }): { string }
+	local out: { string } = {}
 	for i = 1, #named do
 		for j = i + 1, #named do
 			if overlap(named[i].rect, named[j].rect) then
@@ -281,7 +291,7 @@ local function crossings(named: { any }): { string }
 	return out
 end
 
-local function centre(rect: any): Vector2
+local function centre(rect: LiveRect): Vector2
 	return Vector2.new(rect.x + rect.w / 2, rect.y + rect.h / 2)
 end
 
@@ -289,11 +299,16 @@ local function screenPoint(x: number, y: number): { number }
 	return { math.floor(x + 0.5), math.floor(y + 0.5) }
 end
 
-local function windowRect(frame: any): any
-	local window = if frame:IsA("ScrollingFrame") then frame else frame:FindFirstChild("MenuScroll", true) or frame
-	local at = window.AbsolutePosition
-	local size = if window:IsA("ScrollingFrame") then window.AbsoluteWindowSize else window.AbsoluteSize
+local function windowRect(frame: GuiObject): LiveRect
+	local inner = if frame:IsA("ScrollingFrame") then frame else frame:FindFirstChild("MenuScroll", true) or frame
+	assert(inner:IsA("GuiObject"))
+	local at = inner.AbsolutePosition
+	local size = if inner:IsA("ScrollingFrame") then inner.AbsoluteWindowSize else inner.AbsoluteSize
 	return { x = at.X, y = at.Y, w = size.X, h = size.Y, r = at.X + size.X, b = at.Y + size.Y }
+end
+
+local function edges(rect: LiveRect): { [string]: number }
+	return { x = rect.x, y = rect.y, w = rect.w, h = rect.h }
 end
 
 for _, direction in { "vertical", "horizontal" } do
@@ -320,7 +335,7 @@ for _, direction in { "vertical", "horizontal" } do
 				end,
 			}
 		end, { size = Vector2.new(900, 600), motionLevel = "normal", frames = 40 })
-		local list = t.find(stage, "Cards")
+		local list = t.get(stage, "Cards", "ScrollingFrame")
 		local virtual = UserInputService:CreateVirtualInput()
 		assert(virtual:IsA("VirtualInput"))
 		local inset = GuiService:GetGuiInset()
@@ -334,12 +349,12 @@ for _, direction in { "vertical", "horizontal" } do
 					if horizontal then 0 else math.max(0, list.AbsoluteCanvasSize.Y - list.AbsoluteWindowSize.Y)
 				)
 			t.stable(list, 12, 600)
-			local card = t.find(list, `Card{index}`)
-			local group = card:FindFirstAncestor("Content")
-			local row = group.Parent
+			local card = t.get(list, `Card{index}`, "Frame")
+			local group = t.as(card:FindFirstAncestor("Content"), "CanvasGroup")
+			local row = t.as(group.Parent, "Frame")
 			local before, rowBefore, groupBefore = t.rect(card), t.rect(row), t.rect(group)
 			local canvasBefore = list.AbsoluteCanvasSize
-			local body = t.find(card, "Body")
+			local body = t.get(card, "Body", "Frame")
 			virtual:SendMousePosition(body.AbsolutePosition + body.AbsoluteSize / 2 + inset)
 			local deadline = os.clock() + 3
 			repeat
@@ -348,13 +363,15 @@ for _, direction in { "vertical", "horizontal" } do
 			t.stable(card, 12, 600)
 			t.check(`{index} native pointer engages lift`, card:GetAttribute("FacetHovered") == true)
 			local paint = card:FindFirstChild("FeedbackPaint", true) or card
-			t.check(`{index} hover visibly enlarges the card`, t.rect(paint).w > before.w + 1)
-			t.inside(`{index} hovered paint stays inside CanvasGroup`, paint, group, 0.5)
-			t.inside(`{index} hovered paint stays inside viewport`, t.rect(paint), windowRect(list), 0.5)
-			for _, pair in { { row, rowBefore }, { group, groupBefore } } do
-				local actual, rest = t.rect(pair[1]), pair[2]
+			t.check(`{index} hover visibly enlarges the card`, t.rect(t.as(paint, "Frame")).w > before.w + 1)
+			t.inside(`{index} hovered paint stays inside CanvasGroup`, t.as(paint, "Frame"), group, 0.5)
+			t.inside(`{index} hovered paint stays inside viewport`, t.rect(t.as(paint, "Frame")), windowRect(list), 0.5)
+			local held: { { node: GuiBase2d, rest: LiveRect } } =
+				{ { node = row, rest = rowBefore }, { node = group, rest = groupBefore } }
+			for _, pair in held do
+				local actual, rest = edges(t.rect(pair.node)), edges(pair.rest)
 				for _, axis in { "x", "y", "w", "h" } do
-					t.near(`{index} hover preserves {pair[1].Name}.{axis}`, actual[axis], rest[axis], 1)
+					t.near(`{index} hover preserves {pair.node.Name}.{axis}`, actual[axis], rest[axis], 1)
 				end
 			end
 			t.check(`{index} hover preserves canvas extent`, list.AbsoluteCanvasSize == canvasBefore)
@@ -366,34 +383,16 @@ for _, direction in { "vertical", "horizontal" } do
 			t.stable(card, 12, 600)
 			t.check(`{index} native pointer releases hover`, card:GetAttribute("FacetHovered") == false)
 			for _, axis in { "x", "y", "w", "h" } do
-				t.near(`{index} exit restores card.{axis}`, t.rect(card)[axis], before[axis], 1)
+				t.near(`{index} exit restores card.{axis}`, edges(t.rect(card))[axis], edges(before)[axis], 1)
 			end
 			t.note(`{index} containment`, { rest = before, hoveredClip = t.rect(group), viewport = windowRect(list) })
 		end
 	end)
 end
 
-local function scenario(t: any, name: string, options: { [string]: any }?): (any, any)
-	local config: { [string]: any } = options or {}
-	local built: (() -> Instance) | { screen: () -> Instance } = function(): Instance
-		error("not mounted")
-	end
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env: any)
-		local result: (() -> Instance) | { screen: () -> Instance } = t.scenario(name)
-			.build(t.context(UI, Host, Compose, env))
-		built = result
-		if type(result) == "function" then
-			local render: () -> Instance = result
-			return render()
-		end
-		return result.screen()
-	end, { size = config.size, motionLevel = config.motionLevel, frames = config.frames or 20 })
-	return stage, built
-end
-
-local function paginationItems(root: any): { any }
+local function paginationItems(root: Instance?): { GuiObject }
 	local row = root and root:FindFirstChild("Row")
-	local items = {}
+	local items: { GuiObject } = {}
 	if not row then
 		return items
 	end
@@ -402,14 +401,14 @@ local function paginationItems(root: any): { any }
 			table.insert(items, child)
 		end
 	end
-	table.sort(items, function(a: any, b: any): boolean
+	table.sort(items, function(a: GuiObject, b: GuiObject): boolean
 		return a.LayoutOrder < b.LayoutOrder
 	end)
 	return items
 end
 
-local function paginationText(root: any): string
-	local out = {}
+local function paginationText(root: Instance?): string
+	local out: { string } = {}
 	for _, item in paginationItems(root) do
 		local page = string.match(item.Name, "^Slot%-(%d+)$")
 		if page then
@@ -417,7 +416,7 @@ local function paginationText(root: any): string
 		elseif string.match(item.Name, "^gap%-") then
 			table.insert(out, "…")
 		elseif item.Name == "Label" then
-			table.insert(out, item.ContentText)
+			table.insert(out, if item:IsA("TextLabel") then item.ContentText else "")
 		else
 			table.insert(out, string.lower(item.Name))
 		end
@@ -425,7 +424,7 @@ local function paginationText(root: any): string
 	return table.concat(out, " ")
 end
 
-local function settledText(t: any, root: any): string
+local function settledText(t: LiveTest, root: Instance?): string
 	local last = ""
 	for index = 1, 12 do
 		t.settle(1)
@@ -445,7 +444,7 @@ end
 local ARROWS = { First = true, Previous = true, Next = true, Last = true }
 
 add("pagination-fit-narrows-in-order", {}, function(t)
-	local width: any
+	local width: NumberCell
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		width = Compose.cell(800)
 		local page = Compose.cell(5000)
@@ -468,7 +467,7 @@ add("pagination-fit-narrows-in-order", {}, function(t)
 	if not root then
 		return
 	end
-	local states, widths = {}, {}
+	local states: { string }, widths: { number } = {}, {}
 	local narrowest, narrowArrow = math.huge, math.huge
 	local overflow = {}
 	for w = 800, 100, -5 do
@@ -484,7 +483,7 @@ add("pagination-fit-narrows-in-order", {}, function(t)
 				narrowArrow = math.min(narrowArrow, item.AbsoluteSize.X)
 			end
 		end
-		local row = root:FindFirstChild("Row")
+		local row = t.maybe(root:FindFirstChild("Row"), "ScrollingFrame")
 		if row and not label and row.AbsoluteCanvasSize.X > w + 1 then
 			table.insert(overflow, { w, row.AbsoluteCanvasSize.X })
 		end
@@ -537,7 +536,7 @@ end)
 
 local PAGINATIONS = { "Results", "Feed", "Label", "Rtl" }
 
-local function findSection(stage: any): any
+local function findSection(stage: Frame): Frame?
 	for _, node in stage:GetDescendants() do
 		if node.Name == "Paging" and node:IsA("Frame") and node:FindFirstChild("Results") then
 			return node
@@ -546,25 +545,28 @@ local function findSection(stage: any): any
 	return nil
 end
 
-local function sectionPaginations(stage: any): (any, { [string]: any })
+local function sectionPaginations(stage: Frame): (Frame?, { [string]: GuiObject })
 	local section = findSection(stage)
-	local found = {}
+	local found: { [string]: GuiObject } = {}
 	if section then
 		for _, name in PAGINATIONS do
-			found[name] = section:FindFirstChild(name)
+			local root = section:FindFirstChild(name)
+			if root and root:IsA("GuiObject") then
+				found[name] = root
+			end
 		end
 	end
 	return section, found
 end
 
 add("pagination-hug-matches-fill", {}, function(t)
-	local stage = scenario(t, "paging", { size = Vector2.new(1280, 720) })
+	local stage = t.openScenario("paging", { size = Vector2.new(1280, 720) })
 	local section, found = sectionPaginations(stage)
 	t.check("the Paging section and its four paginations mount", section ~= nil and found.Rtl ~= nil)
 	if not section then
 		return
 	end
-	local before = {}
+	local before: { [string]: { text: string, width: number } } = {}
 	for _, name in PAGINATIONS do
 		local root = found[name]
 		before[name] = { text = settledText(t, root), width = root.AbsoluteSize.X }
@@ -582,7 +584,7 @@ add("pagination-hug-matches-fill", {}, function(t)
 		t.near(`{name} keeps its width in a hugging section`, root.AbsoluteSize.X, before[name].width, 1)
 	end
 	t.cleanup()
-	local roots = {}
+	local roots: { [string]: GuiObject } = {}
 	t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		local children: { Child } = {
 			Host.UIListLayout { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) },
@@ -633,11 +635,12 @@ add("pagination-hug-matches-fill", {}, function(t)
 				hugZero,
 			}
 		)
-		local props: { [any]: any } = { Name = "Column", BackgroundTransparency = 1, Size = UDim2.fromOffset(600, 700) }
-		for _, child in children do
-			table.insert(props, child)
-		end
-		return Host.Frame(props)
+		return Host.Frame {
+			Name = "Column",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(600, 700),
+			table.unpack(children),
+		}
 	end, { size = Vector2.new(1280, 720), frames = 12 })
 	for _, w in { 360, 330, 240, 190 } do
 		local fill, hug = roots[`Fill{w}`], roots[`Hug{w}`]
@@ -654,7 +657,7 @@ interactive(
 	"afterDown: with the Refuse toggle selected, press Down once",
 	function(t)
 		local value = {}
-		local alive: any, count: any
+		local alive: BooleanCell, count: NumberCell
 		local fixture = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 			alive = Compose.cell(true)
 			count = Compose.cell(3)
@@ -687,7 +690,7 @@ interactive(
 		local target = zero and t.find(zero, "Page-3")
 		t.check("the zero-count fixture shows Page-3", target ~= nil)
 		if zero and target then
-			GuiService.SelectedObject = target
+			GuiService.SelectedObject = t.as(target, "TextButton")
 			t.settle(2)
 			count:set(0)
 			t.settle(12)
@@ -713,12 +716,12 @@ interactive(
 		GuiService.SelectedObject = nil
 		alive:set(false)
 		t.settle(4)
-		local stage = scenario(t, "paging", { size = Vector2.new(1280, 720) })
+		local stage = t.openScenario("paging", { size = Vector2.new(1280, 720) })
 		local section, found = sectionPaginations(stage)
 		value.results = found.Results
 		value.refuse = section and section:FindFirstChild("Refuse")
 		t.check("the Refuse toggle and the Results row are found", value.refuse ~= nil and value.results ~= nil)
-		GuiService.SelectedObject = value.refuse
+		GuiService.SelectedObject = t.as(value.refuse, "TextButton")
 		t.check("the Refuse toggle holds the selection", selectedName() == "Refuse", selectedName())
 		t.note("input", "The report records the native Down arrow delivered by the driver.")
 		return value
@@ -733,7 +736,7 @@ interactive(
 	}
 )
 
-local function targetsOf(t: any, root: any, where: string, named: { any })
+local function targetsOf(t: LiveTest, root: Instance, where: string, named: { NamedRect })
 	for _, item in paginationItems(root) do
 		if string.match(item.Name, "^Slot%-") then
 			local slot = t.rect(item)
@@ -769,14 +772,14 @@ end
 add("pagination-targets-separate-and-centred", {}, function(t)
 	for _, size in { Vector2.new(1280, 720), Vector2.new(390, 844) } do
 		local where = `{size.X}x{size.Y}`
-		local stage = scenario(t, "paging", { size = size })
+		local stage = t.openScenario("paging", { size = size })
 		local _, found = sectionPaginations(stage)
 		for _, name in PAGINATIONS do
 			local root = found[name]
 			t.check(`{where} {name} found`, root ~= nil)
 			if root then
 				settledText(t, root)
-				local named = {}
+				local named: { NamedRect } = {}
 				targetsOf(t, root, where, named)
 				t.note(`{where} {name} row`, paginationText(root))
 				local crossed = crossings(named)
@@ -787,77 +790,89 @@ add("pagination-targets-separate-and-centred", {}, function(t)
 	end
 end)
 
+type PaginationExtra = {
+	read pageCount: number?,
+	read form: "label"?,
+	read direction: "rtl"?,
+	read hasNext: boolean?,
+	read hasPrevious: boolean?,
+}
+
 add("pagination-arrows-hold-still", {}, function(t)
-	local specs: { any } = {
+	local specs: { { name: string, extra: PaginationExtra, from: number, to: number } } = {
 		{ name = "KnownLtr", extra = { pageCount = 12, form = "label" }, from = 9, to = 10 },
-		{
-			name = "KnownRtl",
-			extra = { pageCount = 12, form = "label", direction = "rtl" :: "rtl" },
-			from = 9,
-			to = 10,
-		},
+		{ name = "KnownRtl", extra = { pageCount = 12, form = "label", direction = "rtl" }, from = 9, to = 10 },
 		{ name = "UnknownLtr", extra = { hasNext = true, hasPrevious = true }, from = 9, to = 10 },
 		{
 			name = "UnknownRtl",
-			extra = { hasNext = true, hasPrevious = true, direction = "rtl" :: "rtl" },
+			extra = { hasNext = true, hasPrevious = true, direction = "rtl" },
 			from = 99,
 			to = 100,
 		},
 	}
 	local pages: { [string]: NumberCell } = {}
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
-		local props: { [any]: any } = {
-			Name = "Column",
-			BackgroundTransparency = 1,
-			Size = UDim2.fromOffset(600, 400),
+		local children: { Child } = {
 			Host.UIListLayout { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) },
 		}
 		for index, entry in specs do
 			local initialPage: number = entry.from
 			local page = Compose.cell(initialPage)
 			pages[entry.name] = page
-			local spec: { [string]: any } = {
-				Name = entry.name,
-				LayoutOrder = index,
-				page = page,
-				onChange = function(nextPage: number)
-					page:set(nextPage)
-				end,
-			}
-			for key, item in entry.extra do
-				spec[key] = item
-			end
-			table.insert(props, UI.Pagination(spec))
+			local extra = entry.extra
+			table.insert(
+				children,
+				UI.Pagination {
+					Name = entry.name,
+					LayoutOrder = index,
+					page = page,
+					pageCount = extra.pageCount,
+					form = extra.form,
+					direction = extra.direction,
+					hasNext = extra.hasNext,
+					hasPrevious = extra.hasPrevious,
+					onChange = function(nextPage: number)
+						page:set(nextPage)
+					end,
+				}
+			)
 		end
-		return Host.Frame(props)
+		return Host.Frame {
+			Name = "Column",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(600, 400),
+			table.unpack(children),
+		}
 	end, { size = Vector2.new(1280, 720), frames = 12 })
 	for _, entry in specs do
 		local root = t.find(stage, entry.name)
 		t.check(`{entry.name} mounts`, root ~= nil)
 		if root then
 			settledText(t, root)
-			local row = root:FindFirstChild("Row")
+			local row = t.maybe(root:FindFirstChild("Row"), "ScrollingFrame")
 			local nextArrow, previousArrow = row and row:FindFirstChild("Next"), row and row:FindFirstChild("Previous")
 			t.check(`{entry.name} has Next and Previous`, nextArrow ~= nil and previousArrow ~= nil)
 			if nextArrow and previousArrow then
 				local beforeText = paginationText(root)
-				local a, b = nextArrow.AbsolutePosition.X, previousArrow.AbsolutePosition.X
+				local a, b =
+					t.as(nextArrow, "TextButton").AbsolutePosition.X,
+					t.as(previousArrow, "TextButton").AbsolutePosition.X
 				pages[entry.name]:set(entry.to)
 				local afterText = settledText(t, root)
 				t.note(`{entry.name} label`, { beforeText, afterText })
 				t.near(
 					`{entry.name} Next holds still from {entry.from} to {entry.to}`,
-					nextArrow.AbsolutePosition.X,
+					t.as(nextArrow, "TextButton").AbsolutePosition.X,
 					a,
 					0.5
 				)
 				t.near(
 					`{entry.name} Previous holds still from {entry.from} to {entry.to}`,
-					previousArrow.AbsolutePosition.X,
+					t.as(previousArrow, "TextButton").AbsolutePosition.X,
 					b,
 					0.5
 				)
-				local label = row:FindFirstChild("Label")
+				local label = t.maybe(assert(assert(row):FindFirstChild("Label")), "TextLabel")
 				if label then
 					t.check(`{entry.name} label text fits its reservation`, label.TextFits == true, {
 						label.ContentText,
@@ -872,17 +887,18 @@ end)
 
 local STEP_IDS = { "cart", "ship", "pay", "review" }
 
-local function stepCells(t: any, indicator: any): { [string]: any }
-	local out = {}
+local function stepCells(t: LiveTest, indicator: Instance): { [string]: GuiObject? }
+	local out: { [string]: GuiObject? } = {}
 	for _, id in STEP_IDS do
-		out[id] = t.find(indicator, "Step-" .. id)
+		out[id] = t.maybe(t.find(indicator, "Step-" .. id), "GuiObject")
 	end
 	return out
 end
 
-local function underlineCheck(t: any, where: string, indicator: any, id: string)
+local function underlineCheck(t: LiveTest, where: string, indicator: Instance, id: string)
 	local cells = stepCells(t, indicator)
-	local cell, line, strip = cells[id], t.find(indicator, "Underline"), t.find(indicator, "Strip")
+	local cell, line, strip =
+		cells[id], t.maybe(t.find(indicator, "Underline"), "Frame"), t.maybe(t.find(indicator, "Strip"), "Frame")
 	t.check(`{where} {id} cell and underline found`, cell ~= nil and line ~= nil and strip ~= nil)
 	if not (cell and line and strip) then
 		return
@@ -904,7 +920,7 @@ local function underlineCheck(t: any, where: string, indicator: any, id: string)
 end
 
 add("steps-underline-follows-and-springs", {}, function(t)
-	local stage, built = scenario(t, "steps", { size = Vector2.new(1280, 720), motionLevel = "normal" })
+	local stage, built = t.openScenario("steps", { size = Vector2.new(1280, 720), motionLevel = "normal" })
 	local indicator = t.find(stage, "Checkout")
 	t.check("the Checkout indicator mounts", indicator ~= nil)
 	if not indicator then
@@ -926,9 +942,9 @@ add("steps-underline-follows-and-springs", {}, function(t)
 			t.near(`{id} shares the row's height`, r.h, first.h, 0.5)
 		end
 	end
-	local spring = t.themes[1].package.metrics.motion.springs.control
+	local spring = assert(t.themes[1].package.metrics.motion.springs).control
 	local function settledUnderline(where: string, id: string)
-		local line, cell = t.find(indicator, "Underline"), cells[id]
+		local line, cell = t.maybe(t.find(indicator, "Underline"), "Frame"), cells[id]
 		local started, calm, frames = os.clock(), 0, 0
 		local limit = spring.period * 8 * math.max(spring.damping, 1 / spring.damping)
 		repeat
@@ -951,7 +967,7 @@ add("steps-underline-follows-and-springs", {}, function(t)
 		settledUnderline("motion on", id)
 		underlineCheck(t, "motion on", indicator, id)
 	end
-	local line = t.find(indicator, "Underline")
+	local line = t.maybe(t.find(indicator, "Underline"), "Frame")
 	if GuiService.ReducedMotionEnabled then
 		t.note("not checked", "the spring: GuiService.ReducedMotionEnabled is on in this session")
 	elseif line and cells.cart and cells.review then
@@ -975,7 +991,7 @@ add("steps-underline-follows-and-springs", {}, function(t)
 		underlineCheck(t, "after the spring", indicator, "cart")
 	end
 	t.cleanup()
-	local reducedStage, reducedBuilt = scenario(t, "steps", { size = Vector2.new(1280, 720) })
+	local reducedStage, reducedBuilt = t.openScenario("steps", { size = Vector2.new(1280, 720) })
 	local reduced = t.find(reducedStage, "Checkout")
 	local reducedLine = reduced and t.find(reduced, "Underline")
 	local reducedCells = reduced and stepCells(t, reduced)
@@ -983,28 +999,34 @@ add("steps-underline-follows-and-springs", {}, function(t)
 	if reducedLine and reducedCells and reducedCells.pay then
 		reducedBuilt.steps.select("pay")
 		t.settle(3)
+		local reducedPay = reducedCells.pay :: GuiObject
 		t.near(
 			"under reduced motion the underline lands under Payment at once",
-			reducedLine.AbsolutePosition.X,
-			reducedCells.pay.AbsolutePosition.X,
+			t.as(reducedLine, "Frame").AbsolutePosition.X,
+			reducedPay.AbsolutePosition.X,
 			1
 		)
 		t.near(
 			"under reduced motion the underline takes Payment's width at once",
-			reducedLine.AbsoluteSize.X,
-			reducedCells.pay.AbsoluteSize.X,
+			t.as(reducedLine, "Frame").AbsoluteSize.X,
+			reducedPay.AbsoluteSize.X,
 			1
 		)
 		reducedBuilt.steps.refuse()
-		local x = reducedLine.AbsolutePosition.X
+		local x = t.as(reducedLine, "Frame").AbsolutePosition.X
 		reducedBuilt.steps.select("cart")
 		t.settle(6)
-		t.near("a refused selection leaves the underline where it was", reducedLine.AbsolutePosition.X, x, 0.5)
+		t.near(
+			"a refused selection leaves the underline where it was",
+			t.as(reducedLine, "Frame").AbsolutePosition.X,
+			x,
+			0.5
+		)
 	end
 end)
 
 add("steps-number-marker-is-a-circle", {}, function(t)
-	local stage = scenario(t, "steps", { size = Vector2.new(1280, 720) })
+	local stage = t.openScenario("steps", { size = Vector2.new(1280, 720) })
 	local indicator = t.find(stage, "Checkout")
 	t.check("the Checkout indicator mounts", indicator ~= nil)
 	if not indicator then
@@ -1023,22 +1045,22 @@ add("steps-number-marker-is-a-circle", {}, function(t)
 		local cue = cell and t.find(cell, "Cue")
 		t.check(`{id} marker found`, cue ~= nil)
 		if cue then
-			local side = cue.AbsoluteSize
+			local side = t.as(cue, "Frame").AbsoluteSize
 			t.note(`{id} marker size`, side)
 			t.near(`{id} marker is square`, side.X, side.Y, 0.5)
-			local circle = cue:FindFirstChild("Circle")
+			local circle = t.maybe(cue:FindFirstChild("Circle"), "Frame")
 			local number = circle and circle:FindFirstChild("Number")
 			if circle and circle.Visible and number then
 				circles += 1
 				t.near(`{id} circle is round`, circle.AbsoluteSize.X, circle.AbsoluteSize.Y, 0.5)
-				local bounds = number.TextBounds
+				local bounds = t.as(number, "TextLabel").TextBounds
 				t.note(`{id} cue declared`, {
-					size = tostring(cue.Size),
-					textSize = number.TextSize,
+					size = tostring(t.as(cue, "Frame").Size),
+					textSize = t.as(number, "TextLabel").TextSize,
 					styled = number:GetStyled("TextSize"),
 					bounds = bounds,
 					circle = circle.AbsoluteSize,
-					parent = cue.Parent and cue.Parent.AbsoluteSize,
+					parent = cue.Parent and t.as(cue.Parent, "GuiObject").AbsoluteSize,
 				})
 				t.check(`{id} circle holds its number with room`, side.X >= math.max(bounds.X, bounds.Y) + 7.5, {
 					side = side,
@@ -1050,7 +1072,7 @@ add("steps-number-marker-is-a-circle", {}, function(t)
 	t.check("at least one numbered circle shows", circles >= 1, circles)
 end)
 
-local function checkoutSteps(): { any }
+local function checkoutSteps(): { Step }
 	return {
 		{ id = "cart", label = "Cart", state = "complete", navigable = true },
 		{ id = "ship", label = "Shipping", description = "Address and speed", navigable = true },
@@ -1064,7 +1086,7 @@ add("steps-form-fits-the-offer", {}, function(t)
 		{ { size = Vector2.new(1280, 720), form = "row" }, { size = Vector2.new(390, 844), form = "summary" } }
 	do
 		local where = `{entry.size.X}x{entry.size.Y}`
-		local stage = scenario(t, "steps", { size = entry.size })
+		local stage = t.openScenario("steps", { size = entry.size })
 		local checkout, compact = t.find(stage, "Checkout"), t.find(stage, "Compact")
 		t.check(`{where} Checkout and Compact mount`, checkout ~= nil and compact ~= nil)
 		if checkout and compact then
@@ -1073,7 +1095,8 @@ add("steps-form-fits-the-offer", {}, function(t)
 			if entry.form == "row" then
 				t.check(`{where} Checkout shows the row`, form == "row", form)
 			end
-			local strip, summary = t.find(checkout, "Strip"), t.find(checkout, "SummaryRow")
+			local strip, summary =
+				t.maybe(t.find(checkout, "Strip"), "Frame"), t.maybe(t.find(checkout, "SummaryRow"), "Frame")
 			if form == "row" then
 				t.check(
 					`{where} the row shows and the summary hides`,
@@ -1084,12 +1107,12 @@ add("steps-form-fits-the-offer", {}, function(t)
 					local label = cell and t.find(cell, "Label")
 					t.check(
 						`{where} the row shows {id}'s label whole`,
-						label ~= nil and label.TextFits == true,
+						label ~= nil and t.as(label, "TextLabel").TextFits == true,
 						label
 							and {
-								label.ContentText,
-								label.TextBounds,
-								label.AbsoluteSize,
+								t.as(label, "TextLabel").ContentText,
+								t.as(label, "TextLabel").TextBounds,
+								t.as(label, "TextLabel").AbsoluteSize,
 							}
 					)
 				end
@@ -1105,7 +1128,7 @@ add("steps-form-fits-the-offer", {}, function(t)
 				local menu = t.find(compact, "ShowSteps")
 				t.check("the Narrow copy shows its Steps menu", menu ~= nil and t.visible(menu))
 			end
-			local section = checkout.Parent
+			local section = t.as(checkout.Parent, "Frame")
 			local forms = { checkout:GetAttribute("FacetForm"), compact:GetAttribute("FacetForm") }
 			section.AutomaticSize = Enum.AutomaticSize.XY
 			t.settle(12)
@@ -1128,7 +1151,7 @@ add("steps-form-fits-the-offer", {}, function(t)
 		end
 		t.cleanup()
 	end
-	local width: any, probe: any
+	local width: NumberCell, probe: NumberCell
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		width = Compose.cell(900)
 		probe = Compose.cell(900)
@@ -1197,15 +1220,15 @@ add("steps-form-fits-the-offer", {}, function(t)
 				},
 			}
 		)
-		local props: { [any]: any } =
-			{ Name = "Column", BackgroundTransparency = 1, Size = UDim2.fromOffset(1000, 700) }
-		for _, child in children do
-			table.insert(props, child)
-		end
-		return Host.Frame(props)
+		return Host.Frame {
+			Name = "Column",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(1000, 700),
+			table.unpack(children),
+		}
 	end, { size = Vector2.new(1280, 720), frames = 12 })
 	local fill, hug, sized, probed =
-		t.find(stage, "Fill"), t.find(stage, "Hug"), t.find(stage, "Sized"), t.find(stage, "Probe")
+		t.find(stage, "Fill"), t.maybe(t.find(stage, "Hug"), "Frame"), t.find(stage, "Sized"), t.find(stage, "Probe")
 	t.check("the fixture indicators mount", fill ~= nil and hug ~= nil and sized ~= nil and probed ~= nil)
 	if not (fill and hug and sized and probed) then
 		return
@@ -1214,7 +1237,7 @@ add("steps-form-fits-the-offer", {}, function(t)
 	for _, w in { 900, 250, 900 } do
 		width:set(w)
 		t.settle(12)
-		local settled = hug.Parent.AbsoluteSize.X
+		local settled = t.as(hug.Parent, "Frame").AbsoluteSize.X
 		probe:set(settled)
 		t.settle(12)
 		t.note(`{w} px forms`, {
@@ -1238,8 +1261,18 @@ add("steps-form-fits-the-offer", {}, function(t)
 	)
 end)
 
-local function voteParts(t: any, stage: any): any
-	local votes = t.find(stage, "Votes")
+type VoteParts = {
+	votes: GuiObject,
+	track: Instance?,
+	trackUp: GuiObject?,
+	trackDown: GuiObject?,
+	pastUp: GuiObject?,
+	pastDown: GuiObject?,
+	chip: GuiObject?,
+}
+
+local function voteParts(t: LiveTest, stage: Frame): VoteParts?
+	local votes = t.maybe(t.find(stage, "Votes"), "Frame")
 	if not votes then
 		return nil
 	end
@@ -1247,11 +1280,11 @@ local function voteParts(t: any, stage: any): any
 	return {
 		votes = votes,
 		track = track,
-		trackUp = track and t.find(track, "Opt1"),
-		trackDown = track and t.find(track, "Opt2"),
-		pastUp = past and t.find(past, "Opt1"),
-		pastDown = past and t.find(past, "Opt2"),
-		chip = votes:FindFirstChild("VoteTag"),
+		trackUp = t.maybe(track and t.find(track, "Opt1"), "TextButton"),
+		trackDown = t.maybe(track and t.find(track, "Opt2"), "TextButton"),
+		pastUp = t.maybe(past and t.find(past, "Opt1"), "Frame"),
+		pastDown = t.maybe(past and t.find(past, "Opt2"), "Frame"),
+		chip = t.maybe(votes:FindFirstChild("VoteTag"), "TextButton"),
 	}
 end
 
@@ -1261,7 +1294,7 @@ interactive(
 	"afterRight: with the TrackVote Upvote side selected, press Right once; afterReturn: press Return once",
 	function(t)
 		local value = {}
-		local stage, built = scenario(t, "selection_controls", { size = Vector2.new(1280, 720) })
+		local stage, built = t.openScenario("selection_controls", { size = Vector2.new(1280, 720) })
 		value.built = built
 		value.parts = voteParts(t, stage)
 		local parts = value.parts
@@ -1300,7 +1333,7 @@ interactive(
 add("vote-targets-separate", {}, function(t)
 	for _, size in { Vector2.new(1280, 720), Vector2.new(390, 844) } do
 		local where = `{size.X}x{size.Y}`
-		local stage = scenario(t, "selection_controls", { size = size })
+		local stage = t.openScenario("selection_controls", { size = size })
 		local parts = voteParts(t, stage)
 		t.check(
 			`{where} the vote row parts are found`,
@@ -1325,7 +1358,7 @@ add("vote-targets-separate", {}, function(t)
 				local r = named[index].rect
 				t.check(`{where} {named[index].name} is at least 44 px`, r.w >= 43.5 and r.h >= 43.5, { r.w, r.h })
 			end
-			local summary = parts.track and parts.track:FindFirstChild("Summary")
+			local summary = t.maybe(parts.track and parts.track:FindFirstChild("Summary"), "TextLabel")
 			t.check(
 				`{where} the TrackVote summary shows`,
 				summary ~= nil and summary.Visible and summary.ContentText ~= ""
@@ -1340,13 +1373,12 @@ add("vote-targets-separate", {}, function(t)
 	end
 end)
 
-local function cardsMount(t: any, reducedMotion: boolean?): (any, any, any)
-	local stage, built = scenario(
-		t,
+local function cardsMount(t: LiveTest, reducedMotion: boolean?)
+	local stage, built = t.openScenario(
 		"cards",
 		{ size = Vector2.new(1280, 720), motionLevel = if reducedMotion == false then "normal" else nil, frames = 30 }
 	)
-	local games = t.find(stage, "Games")
+	local games = t.maybe(t.find(stage, "Games"), "ScrollingFrame")
 	if games then
 		t.stable(games)
 		t.settle(10)
@@ -1354,44 +1386,59 @@ local function cardsMount(t: any, reducedMotion: boolean?): (any, any, any)
 	return stage, built, games
 end
 
-local function cardIn(t: any, games: any, key: string): any
-	local cell = games and games:FindFirstChild("Items") and t.find(games:FindFirstChild("Items"), key)
+type CardParts = {
+	cell: GuiObject,
+	card: GuiObject?,
+	hit: GuiObject?,
+	body: GuiObject?,
+	reveal: GuiObject?,
+	primary: GuiObject?,
+	more: GuiObject?,
+}
+
+local function cardIn(t: LiveTest, games: Instance?, key: string): CardParts?
+	local items = games and games:FindFirstChild("Items")
+	local cell = t.maybe(items and t.find(items, key), "Frame")
 	if not cell then
 		return nil
 	end
-	local card = t.find(cell, "Card")
+	local card = t.maybe(t.find(cell, "Card"), "Frame")
 	return {
 		cell = cell,
 		card = card,
-		hit = t.find(cell, "RowHit"),
-		body = card and card:FindFirstChild("Body"),
-		reveal = card and card:FindFirstChild("Reveal", true),
-		primary = card and t.find(card, "Primary"),
-		more = card and t.find(card, "More"),
+		hit = t.maybe(t.find(cell, "RowHit"), "TextButton"),
+		body = t.maybe(card and card:FindFirstChild("Body"), "Frame"),
+		reveal = t.maybe(card and card:FindFirstChild("Reveal", true), "Frame"),
+		primary = t.maybe(card and t.find(card, "Primary"), "TextButton"),
+		more = t.maybe(card and t.find(card, "More"), "TextButton"),
 	}
 end
 
-local function sameRect(a: any, b: any): boolean
+local function sameRect(a: LiveRect, b: LiveRect): boolean
 	return math.abs(a.x - b.x) <= 0.5
 		and math.abs(a.y - b.y) <= 0.5
 		and math.abs(a.w - b.w) <= 0.5
 		and math.abs(a.h - b.h) <= 0.5
 end
 
+type CardsBuilt = typeof(require("@repo/tools/typecheck/live").ScenarioBuilds.cards)
+type CardsValue = {
+	built: CardsBuilt,
+	parts: { [string]: CardParts? },
+	rects: { [string]: LiveRect },
+}
+
 interactive(
 	"card-hover-reveals-inside-the-envelope",
 	{},
 	"afterHover: move the mouse without clicking to the point noted as 'hover point'",
-	function(t)
-		local value = {}
+	function(t: LiveTest): CardsValue
 		local _, built, games = cardsMount(t)
+		local value: CardsValue = { built = built, parts = {}, rects = {} }
 		t.check("the Games grid mounts", games ~= nil)
 		if not games then
 			return value
 		end
-		value.built = built
-		value.parts = {}
-		value.rects = {}
 		for _, key in { "g1", "g2", "g3", "g6" } do
 			local parts = cardIn(t, games, key)
 			value.parts[key] = parts
@@ -1413,7 +1460,7 @@ interactive(
 			if extent then
 				t.near("revealExtent.body equals the card height at rest", extent.body, target.card.AbsoluteSize.Y, 0.5)
 			end
-			local body = t.rect(target.body)
+			local body = t.rect(assert(target.body))
 			local point = screenPoint(body.x + body.w / 2, body.y + body.h / 3)
 			t.note("hover point", point)
 		end
@@ -1425,7 +1472,7 @@ interactive(
 		return value
 	end,
 	{
-		afterHover = function(t, value)
+		afterHover = function(t: LiveTest, value: CardsValue)
 			local target = value.parts and value.parts.g2
 			if not (target and target.card) then
 				t.check("g2 card found", false)
@@ -1449,43 +1496,42 @@ interactive(
 					and transparency < 0.01,
 				transparency
 			)
-			local card, body = t.rect(target.card), t.rect(target.body)
+			local card, body = t.rect(target.card), t.rect(assert(target.body))
 			t.near("the card height matches its body", card.h, body.h, 0.5)
 			if target.reveal then
 				t.near("the reveal is anchored to the card bottom", t.rect(target.reveal).b, card.b, 0.5)
 			end
-			for _, pair in { { "Play", target.primary }, { "More", target.more } } do
-				local node = pair[2]
-				t.check(`{pair[1]} found`, node ~= nil)
+			for _, pair in { { name = "Play", node = target.primary }, { name = "More", node = target.more } } do
+				local node = pair.node
+				t.check(`{pair.name} found`, node ~= nil)
 				if node then
 					local r = t.rect(node)
-					t.inside(`{pair[1]} sits inside the card`, r, card, 0.5)
-					t.check(`{pair[1]} overlays the body`, r.y < body.b, { action = r.y, body = body.b })
+					t.inside(`{pair.name} sits inside the card`, r, card, 0.5)
+					t.check(`{pair.name} overlays the body`, r.y < body.b, { action = r.y, body = body.b })
 				end
 			end
 			for key, before in value.rects do
 				local parts = value.parts[key]
-				t.check(`{key} did not move or resize`, sameRect(t.rect(parts.card), before), {
+				t.check(`{key} did not move or resize`, sameRect(t.rect(assert(parts and parts.card)), before), {
 					before = { before.x, before.y, before.w, before.h },
-					after = t.rect(parts.card),
+					after = t.rect(assert(parts and parts.card)),
 				})
 			end
-			local extent = value.built.controls.g2.revealExtent:peek()
+			local extent = assert(value.built.controls.g2.revealExtent):peek()
 			t.near("revealExtent.body still equals the card height", extent.body, target.card.AbsoluteSize.Y, 0.5)
 		end,
 	}
 )
+
+type CardWalk = { built: CardsBuilt, parts: CardParts? }
 
 interactive(
 	"card-keys-enter-and-stay-inside",
 	{},
 	"afterReturn: with the g1 cell selected, press Return or ButtonA once; afterRight: press Right once; afterRightAgain: press Right once; afterDown: press Down once; afterBack: press ButtonB; then press ButtonA and Right to reach More; afterMenuY: press ButtonY; afterMenuBack: press ButtonB",
 	function(t)
-		local value = {}
 		local _, built, games = cardsMount(t)
-		value.built = built
-		value.parts = games and cardIn(t, games, "g1")
-		local parts = value.parts
+		local parts = cardIn(t, games, "g1")
 		t.check(
 			"the g1 cell, Play and More are found",
 			parts ~= nil and parts.hit ~= nil and parts.primary ~= nil and parts.more ~= nil
@@ -1495,45 +1541,51 @@ interactive(
 		end
 		t.check("the g1 cell holds the selection", selectedName() == "RowHit", selectedName())
 		t.note("input", "The driver must deliver native Gamepad1 buttons and D-pad events.")
-		return value
+		return { built = built, parts = parts }
 	end,
 	{
-		afterReturn = function(t, value)
-			local parts = value.parts
+		afterReturn = function(t: LiveTest, value: CardWalk)
+			local parts = assert(value.parts)
 			t.check("Return on the cell enters Play", GuiService.SelectedObject == parts.primary, selectedName())
-			t.check("the card reports entered", parts.card:GetAttribute("FacetEntered") == true)
+			t.check("the card reports entered", assert(parts.card):GetAttribute("FacetEntered") == true)
 		end,
-		afterRight = function(t, value)
-			t.check("Right moves to More", GuiService.SelectedObject == value.parts.more, selectedName())
+		afterRight = function(t: LiveTest, value: CardWalk)
+			t.check("Right moves to More", GuiService.SelectedObject == assert(value.parts).more, selectedName())
 		end,
-		afterRightAgain = function(t, value)
-			t.check("Right again stays on More", GuiService.SelectedObject == value.parts.more, selectedName())
+		afterRightAgain = function(t: LiveTest, value: CardWalk)
+			t.check("Right again stays on More", GuiService.SelectedObject == assert(value.parts).more, selectedName())
 		end,
-		afterDown = function(t, value)
-			local parts = value.parts
+		afterDown = function(t: LiveTest, value: CardWalk)
+			local parts = assert(value.parts)
 			t.check("Down stays inside the card", within(GuiService.SelectedObject, parts.card), selectedName())
 		end,
-		afterBack = function(t, value)
-			local parts = value.parts
+		afterBack = function(t: LiveTest, value: CardWalk)
+			local parts = assert(value.parts)
 			t.check("ButtonB leaves the actions for the cell", GuiService.SelectedObject == parts.hit, selectedName())
-			t.check("the cell stays revealed after Back", parts.card:GetAttribute("FacetRevealed") == true)
-			t.check("the card reports it left the actions", parts.card:GetAttribute("FacetEntered") ~= true)
+			t.check("the cell stays revealed after Back", assert(parts.card):GetAttribute("FacetRevealed") == true)
+			t.check("the card reports it left the actions", assert(parts.card):GetAttribute("FacetEntered") ~= true)
 		end,
-		afterMenuY = function(t, value)
-			local parts = value.parts
-			t.check("ButtonY on More opens the card menu", parts.card:GetAttribute("FacetMenuOpen") == true)
+		afterMenuY = function(t: LiveTest, value: CardWalk)
+			local parts = assert(value.parts)
+			t.check("ButtonY on More opens the card menu", assert(parts.card):GetAttribute("FacetMenuOpen") == true)
 			t.check(
 				"the selection leaves the card for the menu",
 				not within(GuiService.SelectedObject, parts.card),
 				selectedName()
 			)
-			t.check("the card stays revealed while its menu is open", parts.card:GetAttribute("FacetRevealed") == true)
+			t.check(
+				"the card stays revealed while its menu is open",
+				assert(parts.card):GetAttribute("FacetRevealed") == true
+			)
 		end,
-		afterMenuBack = function(t, value)
-			local parts = value.parts
-			t.check("ButtonB closes the card menu", parts.card:GetAttribute("FacetMenuOpen") ~= true)
+		afterMenuBack = function(t: LiveTest, value: CardWalk)
+			local parts = assert(value.parts)
+			t.check("ButtonB closes the card menu", assert(parts.card):GetAttribute("FacetMenuOpen") ~= true)
 			t.check("ButtonB returns the selection to More", GuiService.SelectedObject == parts.more, selectedName())
-			t.check("the card stays revealed after the menu closes", parts.card:GetAttribute("FacetRevealed") == true)
+			t.check(
+				"the card stays revealed after the menu closes",
+				assert(parts.card):GetAttribute("FacetRevealed") == true
+			)
 			GuiService.SelectedObject = nil
 		end,
 	}
@@ -1550,12 +1602,12 @@ add("card-grid-lines-and-corners", {}, function(t)
 	if items then
 		for _, cell in items:GetDescendants() do
 			if cell:IsA("GuiObject") and string.match(cell.Name, "^g%d+$") and cell:FindFirstChild("Content") then
-				local card = t.find(cell, "Card")
+				local card = t.maybe(t.find(cell, "Card"), "GuiBase2d")
 				local plate = card and card:FindFirstChild("Reveal", true)
 				if card and plate then
 					lines += 1
 					t.inside(`{cell.Name} card inside its cell`, card, cell, 0.5)
-					t.inside(`{cell.Name} plate inside its cell`, plate, cell, 0.5)
+					t.inside(`{cell.Name} plate inside its cell`, t.as(plate, "GuiBase2d"), cell, 0.5)
 				end
 			end
 		end
@@ -1605,7 +1657,11 @@ add("card-grid-lines-and-corners", {}, function(t)
 		end
 	end
 	t.settle(20)
-	t.note("canvas at the end", { position = games.CanvasPosition, canvas = games.AbsoluteCanvasSize, passes = passes })
+	t.note("canvas at the end", {
+		position = games.CanvasPosition,
+		canvas = games.AbsoluteCanvasSize,
+		passes = passes,
+	})
 	corner("g57")
 	corner("g60")
 	t.note(
@@ -1643,12 +1699,12 @@ local PLACEMENTS: { { name: string, edge: "trailing" | "top", x: number, y: numb
 add("menu-edge-and-align-place-the-panel", {}, function(t)
 	local cells: { [string]: BooleanCell } = {}
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
-		local props: { [any]: any } = { Name = "Board", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }
+		local children: { Child } = {}
 		for _, entry in PLACEMENTS do
 			local open = Compose.cell(false)
 			cells[entry.name] = open
 			table.insert(
-				props,
+				children,
 				menu(UI, {
 					Name = entry.name,
 					label = entry.name,
@@ -1660,7 +1716,12 @@ add("menu-edge-and-align-place-the-panel", {}, function(t)
 				})
 			)
 		end
-		return Host.Frame(props)
+		return Host.Frame {
+			Name = "Board",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			table.unpack(children),
+		}
 	end, { size = Vector2.new(1280, 720), frames = 12 })
 	for _, entry in PLACEMENTS do
 		local menu = t.find(stage, entry.name)
@@ -1673,7 +1734,7 @@ add("menu-edge-and-align-place-the-panel", {}, function(t)
 			t.check(`{entry.name} panel opens`, panel ~= nil)
 			if panel then
 				t.stable(panel)
-				local p, g = t.rect(panel), t.rect(trigger)
+				local p, g = t.rect(panel), t.rect(t.as(trigger, "TextButton"))
 				local pc, gc = centre(p), centre(g)
 				t.note(`{entry.name} rects`, { panel = { p.x, p.y, p.w, p.h }, trigger = { g.x, g.y, g.w, g.h } })
 				if entry.expect == "trailing" then
@@ -1699,7 +1760,7 @@ add("menu-edge-and-align-place-the-panel", {}, function(t)
 end)
 
 add("menu-rows-floor-and-lead", {}, function(t)
-	local open: any
+	local open: BooleanCell
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		open = Compose.cell(false)
 		local list: { StringMenuItem } = {
@@ -1740,7 +1801,9 @@ add("menu-rows-floor-and-lead", {}, function(t)
 			local r = t.rect(row)
 			table.insert(named, { name = id, rect = r })
 			t.check(`{id} row is at least 44 px tall`, r.h >= 43.5, r.h)
-			local title = if row:IsA("TextButton") and row.ContentText ~= "" then row else t.find(row, "Title")
+			local title: (TextButton | TextLabel)? = if row.ContentText ~= ""
+				then row
+				else t.maybe(t.find(row, "Title"), "TextLabel")
 			if title then
 				t.check(`{id} label is drawn and fits`, t.fits(title))
 				local padding = title:FindFirstChildWhichIsA("UIPadding")
@@ -1768,7 +1831,7 @@ interactive(
 	"afterDown: with the first row of the bounded menu selected, press Down 11 times",
 	function(t)
 		local value = {}
-		local yearOpen: any, boundedOpen: any
+		local yearOpen: BooleanCell, boundedOpen: BooleanCell
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 			yearOpen, boundedOpen = Compose.cell(false), Compose.cell(false)
 			local year = Compose.cell(2026)
@@ -1799,13 +1862,14 @@ interactive(
 				}),
 			}
 		end, { size = Vector2.new(1280, 720), frames = 12 })
-		local yearTrigger = t.find(stage, "Year") and t.find(stage, "Year"):FindFirstChild("Trigger")
-		local boundedTrigger = t.find(stage, "Bounded") and t.find(stage, "Bounded"):FindFirstChild("Trigger")
+		local yearTrigger = t.find(stage, "Year") and assert(t.get(stage, "Year", "Frame"):FindFirstChild("Trigger"))
+		local boundedTrigger = t.find(stage, "Bounded")
+			and assert(t.get(stage, "Bounded", "Frame"):FindFirstChild("Trigger"))
 		t.check("both triggers found", yearTrigger ~= nil and boundedTrigger ~= nil)
 		if not (yearTrigger and boundedTrigger) then
 			return value
 		end
-		GuiService.SelectedObject = yearTrigger
+		GuiService.SelectedObject = t.as(yearTrigger, "TextButton")
 		yearOpen:set(true)
 		t.settle(30)
 		local panel = visibleNamed(t, stage, "MenuPanel")
@@ -1826,7 +1890,7 @@ interactive(
 		end
 		yearOpen:set(false)
 		t.settle(20)
-		GuiService.SelectedObject = boundedTrigger
+		GuiService.SelectedObject = t.as(boundedTrigger, "TextButton")
 		boundedOpen:set(true)
 		t.settle(30)
 		value.panel = visibleNamed(t, stage, "MenuPanel")
@@ -1848,7 +1912,7 @@ interactive(
 	end,
 	{
 		afterDown = function(t, value)
-			local panel = value.panel and value.panel:FindFirstChild("MenuScroll", true)
+			local panel = t.maybe(value.panel and value.panel:FindFirstChild("MenuScroll", true), "ScrollingFrame")
 			t.settle(10)
 			t.check("Down walks to the last row", selectedName() == "r12", selectedName())
 			if panel then
@@ -1889,7 +1953,7 @@ add("category-bar-fits-phone-words", {}, function(t)
 		tostring(UserInputService.PreferredInput)
 	)
 	local screen = t.Facet.Compose.cell(Vector2.new(320, 568))
-	local stage = scenario(t, "all_controls", { size = screen, frames = 30 })
+	local stage = t.openScenario("all_controls", { size = screen, frames = 30 })
 	for _, size in { Vector2.new(320, 568), Vector2.new(389, 844) } do
 		local where = `{size.X} px`
 		screen:set(size)
@@ -1977,7 +2041,7 @@ interactive(
 		return value
 	end,
 	{
-		afterReturn = function(t, value)
+		afterReturn = function(t: LiveTest, value: { stage: Frame })
 			t.settle(30)
 			local page = visibleNamed(t, value.stage, "SelectionControls")
 			t.check("the Choices page shows", page ~= nil)
@@ -1985,7 +2049,7 @@ interactive(
 				GuiService.SelectedObject = nil
 				return
 			end
-			local scroller = page:FindFirstChild("Content")
+			local scroller = t.maybe(page:FindFirstChild("Content"), "ScrollingFrame")
 			local votes = scroller and t.find(scroller, "Votes")
 			t.check("the page scroller and the Vote row are found", scroller ~= nil and votes ~= nil)
 			if scroller and votes then
@@ -1994,7 +2058,12 @@ interactive(
 				scroller.CanvasPosition =
 					Vector2.new(0, math.max(0, scroller.AbsoluteCanvasSize.Y - scroller.AbsoluteWindowSize.Y))
 				t.settle(10)
-				t.inside("the Vote row is inside the page scroller at its end", t.rect(votes), windowRect(scroller), 1)
+				t.inside(
+					"the Vote row is inside the page scroller at its end",
+					t.rect(t.as(votes, "Frame")),
+					windowRect(scroller),
+					1
+				)
 				t.note("scroller window", window)
 			end
 			GuiService.SelectedObject = nil
@@ -2003,44 +2072,51 @@ interactive(
 )
 
 add("outline-section-closes-up", {}, function(t)
-	local open: any
+	local open: BooleanCell
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		open = Compose.cell(true)
-		local props: { [any]: any } = {
-			Name = "Sc",
-			BackgroundTransparency = 1,
-			Size = UDim2.fromOffset(400, 300),
-			CanvasSize = UDim2.new(),
-			AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		local children: { Child } = {
 			Host.UIListLayout { SortOrder = Enum.SortOrder.LayoutOrder },
 		}
 		for index = 1, 2 do
 			table.insert(
-				props,
+				children,
 				UI.DisclosureGroup {
 					Name = "G" .. index,
 					LayoutOrder = index,
 					label = "Group " .. index,
 					expanded = if index == 1 then open else Compose.cell(true),
 					content = function()
-						local rows: { [any]: any } = {
-							Name = "Rows",
-							BackgroundTransparency = 1,
-							Size = UDim2.new(1, 0, 0, 0),
-							AutomaticSize = Enum.AutomaticSize.Y,
+						local rows: { Child } = {
 							Host.UIListLayout { SortOrder = Enum.SortOrder.LayoutOrder },
 						}
 						for row = 1, 8 do
 							table.insert(rows, UI.Button { Name = `B{row}`, label = `Row {row}`, LayoutOrder = row })
 						end
-						return Host.Frame(rows)
+						return Host.Frame {
+							Name = "Rows",
+							BackgroundTransparency = 1,
+							Size = UDim2.new(1, 0, 0, 0),
+							AutomaticSize = Enum.AutomaticSize.Y,
+							table.unpack(rows),
+						}
 					end,
 				}
 			)
 		end
-		return Host.ScrollingFrame(props)
+		return Host.ScrollingFrame {
+			Name = "Sc",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(400, 300),
+			CanvasSize = UDim2.new(),
+			AutomaticCanvasSize = Enum.AutomaticSize.Y,
+			table.unpack(children),
+		}
 	end, { size = Vector2.new(600, 500), frames = 12 })
-	local scroller, first, second = t.find(stage, "Sc"), t.find(stage, "G1"), t.find(stage, "G2")
+	local scroller, first, second =
+		t.maybe(t.find(stage, "Sc"), "ScrollingFrame"),
+		t.maybe(t.find(stage, "G1"), "Frame"),
+		t.maybe(t.find(stage, "G2"), "Frame")
 	t.check("the scroller and both groups mount", scroller ~= nil and first ~= nil and second ~= nil)
 	if not (scroller and first and second) then
 		return
@@ -2069,13 +2145,13 @@ end)
 local ALIGN_OFFSET = { start = 0, center = 16, ["end"] = 32 }
 
 add("containers-recipes-draw-as-described", {}, function(t)
-	local stage, built = scenario(t, "containers", { size = Vector2.new(1280, 720) })
-	local function node(name: string, root: any?): any
+	local stage, built = t.openScenario("containers", { size = Vector2.new(1280, 720) })
+	local function node(name: string, root: Instance?)
 		local found = t.find(root or stage, name)
 		t.check(`{name} found`, found ~= nil)
 		return found
 	end
-	local group, activate = node("Group"), node("Activate")
+	local group, activate = t.maybe(node("Group"), "GuiBase2d"), t.maybe(node("Activate"), "GuiObject")
 	if group and activate then
 		local g, a = t.rect(group), t.rect(activate)
 		t.near("01 the group insets its button by 8 on the left", a.x - g.x, 8, 1)
@@ -2095,9 +2171,12 @@ add("containers-recipes-draw-as-described", {}, function(t)
 		)
 		GuiService.SelectedObject = nil
 	end
-	local sizing = node("Sizing")
+	local sizing = t.maybe(node("Sizing"), "GuiBase2d")
 	if sizing then
-		local fixed, quarter, fill = node("Fixed", sizing), node("Quarter", sizing), node("Fill", sizing)
+		local fixed, quarter, fill =
+			t.maybe(node("Fixed", sizing), "GuiBase2d"),
+			t.maybe(node("Quarter", sizing), "GuiBase2d"),
+			t.maybe(node("Fill", sizing), "GuiBase2d")
 		if fixed and quarter and fill then
 			local s = t.rect(sizing)
 			t.near("02 the fixed tile is 64 wide", fixed.AbsoluteSize.X, 64, 0.5)
@@ -2107,10 +2186,10 @@ add("containers-recipes-draw-as-described", {}, function(t)
 		end
 	end
 	for index, want in { Vector2.new(96, 96), Vector2.new(96, 54), Vector2.new(54, 96) } do
-		local offer = node(`Offer{index}`)
+		local offer = t.maybe(node(`Offer{index}`), "GuiBase2d")
 		local subject = offer and node("Subject", offer)
 		if offer and subject then
-			local o, s = t.rect(offer), t.rect(subject)
+			local o, s = t.rect(offer), t.rect(t.as(subject, "GuiBase2d"))
 			t.near(`03 offer {index} is 96 wide`, o.w, 96, 0.5)
 			t.near(`03 offer {index} is 96 tall`, o.h, 96, 0.5)
 			t.near(`03 subject {index} width`, s.w, want.X, 1)
@@ -2122,10 +2201,10 @@ add("containers-recipes-draw-as-described", {}, function(t)
 	end
 	local lefts = {}
 	for index, scale in { 0.75, 1, 1.5 } do
-		local holder = node(`Scale{index}`)
+		local holder = t.maybe(node(`Scale{index}`), "GuiBase2d")
 		local tileNode = holder and node("Tile", holder)
 		if holder and tileNode then
-			t.near(`04 tile {index} paints at scale {scale}`, tileNode.AbsoluteSize.X, 32 * scale, 1)
+			t.near(`04 tile {index} paints at scale {scale}`, t.as(tileNode, "GuiBase2d").AbsoluteSize.X, 32 * scale, 1)
 			lefts[index] = holder.AbsolutePosition.X
 		end
 	end
@@ -2133,16 +2212,18 @@ add("containers-recipes-draw-as-described", {}, function(t)
 		t.note("04 slot left edges", lefts)
 		t.near("04 the scaled tiles keep evenly spaced slots", lefts[3] - lefts[2], lefts[2] - lefts[1], 1)
 	end
-	local fadeSize: any
+	local fadeSize: Vector2? = nil
 	for index = 1, 5 do
-		local fade = node(`Fade{index}`)
+		local fade = t.maybe(node(`Fade{index}`), "GuiBase2d")
 		if fade then
-			fadeSize = fadeSize or fade.AbsoluteSize
-			t.near(`05 fade {index} keeps the group's width`, fade.AbsoluteSize.X, fadeSize.X, 0.5)
-			t.near(`05 fade {index} keeps the group's height`, fade.AbsoluteSize.Y, fadeSize.Y, 0.5)
+			local fadeRest = fadeSize or fade.AbsoluteSize
+			fadeSize = fadeRest
+			t.near(`05 fade {index} keeps the group's width`, fade.AbsoluteSize.X, fadeRest.X, 0.5)
+			t.near(`05 fade {index} keeps the group's height`, fade.AbsoluteSize.Y, fadeRest.Y, 0.5)
 		end
 	end
-	local kept, removed, after = node("Kept"), node("Removed"), node("After")
+	local kept, removed, after =
+		t.maybe(node("Kept"), "GuiBase2d"), t.maybe(node("Removed"), "GuiBase2d"), t.maybe(node("After"), "GuiBase2d")
 	if kept and removed and after then
 		local k, rm, a = t.rect(kept), t.rect(removed), t.rect(after)
 		local gap = rm.x - k.r
@@ -2157,18 +2238,21 @@ add("containers-recipes-draw-as-described", {}, function(t)
 	end
 	for _, v in { "start", "center", "end" } do
 		for _, h in { "start", "center", "end" } do
-			local spot = node(`{h}-{v}`)
+			local spot = t.maybe(node(`{h}-{v}`), "GuiBase2d")
 			local dot = spot and node("Dot", spot)
 			if spot and dot then
-				local s, d = t.rect(spot), t.rect(dot)
+				local s, d = t.rect(spot), t.rect(t.as(dot, "GuiBase2d"))
 				t.near(`06 {h}-{v} dot x`, d.x - s.x, ALIGN_OFFSET[h], 1)
 				t.near(`06 {h}-{v} dot y`, d.y - s.y, ALIGN_OFFSET[v], 1)
 			end
 		end
 	end
-	local gapRow = node("Gap")
+	local gapRow = t.maybe(node("Gap"), "GuiBase2d")
 	if gapRow then
-		local a, b, c = node("A", gapRow), node("B", gapRow), node("C", gapRow)
+		local a, b, c =
+			t.maybe(node("A", gapRow), "GuiBase2d"),
+			t.maybe(node("B", gapRow), "GuiBase2d"),
+			t.maybe(node("C", gapRow), "GuiBase2d")
 		if a and b and c then
 			local ra, rb, rc = t.rect(a), t.rect(b), t.rect(c)
 			t.check("07 the gap spaces siblings", rb.x - ra.r > 4, rb.x - ra.r)
@@ -2176,16 +2260,19 @@ add("containers-recipes-draw-as-described", {}, function(t)
 			t.near("07 the gap does not inset the first sibling", ra.x, t.rect(gapRow).x, 0.5)
 		end
 	end
-	local padded = node("Padding")
+	local padded = t.maybe(node("Padding"), "GuiBase2d")
 	local inset = padded and node("Inset", padded)
 	if padded and inset then
-		local p, i = t.rect(padded), t.rect(inset)
+		local p, i = t.rect(padded), t.rect(t.as(inset, "GuiBase2d"))
 		t.near("07 the left padding moves the child 32", i.x - p.x, 32, 1)
 		t.near("07 the top padding moves the child 8", i.y - p.y, 8, 1)
 	end
-	local wrap = node("Wrap")
+	local wrap = t.maybe(node("Wrap"), "GuiBase2d")
 	if wrap then
-		local one, two, three = node("One", wrap), node("Two", wrap), node("Three", wrap)
+		local one, two, three =
+			t.maybe(node("One", wrap), "GuiBase2d"),
+			t.maybe(node("Two", wrap), "GuiBase2d"),
+			t.maybe(node("Three", wrap), "GuiBase2d")
 		if one and two and three then
 			t.near("08 wrap keeps One and Two on the first line", two.AbsolutePosition.Y, one.AbsolutePosition.Y, 0.5)
 			t.check("08 wrap moves Three to a second line", three.AbsolutePosition.Y > one.AbsolutePosition.Y + 10, {
@@ -2195,9 +2282,9 @@ add("containers-recipes-draw-as-described", {}, function(t)
 			t.inside("08 wrapped children stay inside 180 px", t.rect(three), t.rect(wrap), 0.5)
 		end
 	end
-	local noWrap = node("NoWrap")
+	local noWrap = t.maybe(node("NoWrap"), "GuiBase2d")
 	if noWrap then
-		local one, three = node("One", noWrap), node("Three", noWrap)
+		local one, three = t.maybe(node("One", noWrap), "GuiBase2d"), t.maybe(node("Three", noWrap), "GuiObject")
 		local outer = noWrap:FindFirstAncestorWhichIsA("ScrollingFrame")
 		if outer then
 			local offset = noWrap.AbsolutePosition.Y - outer.AbsolutePosition.Y + outer.CanvasPosition.Y - 100
@@ -2205,14 +2292,14 @@ add("containers-recipes-draw-as-described", {}, function(t)
 			t.settle(6)
 		end
 		if one and three then
-			local w = windowRect(noWrap)
+			local w = windowRect(t.as(noWrap, "GuiObject"))
 			t.near("08 no wrap keeps one line", three.AbsolutePosition.Y, one.AbsolutePosition.Y, 0.5)
 			t.check("08 no wrap overruns 180 px", t.rect(three).r > w.r + 1, { t.rect(three).r, w.r })
 			local seen = t.clipped(three)
 			t.check("08 the scroller clips at its edge", seen ~= nil and seen.r <= w.r + 0.5, seen)
 		end
 	end
-	local styled = node("Styled")
+	local styled = t.maybe(node("Styled"), "GuiBase2d")
 	if styled then
 		t.near("09 the plate is 120 wide", styled.AbsoluteSize.X, 120, 0.5)
 		t.near("09 the plate is 56 tall", styled.AbsoluteSize.Y, 56, 0.5)
@@ -2272,7 +2359,8 @@ add("containers-recipes-draw-as-described", {}, function(t)
 			},
 		}
 	end, { size = Vector2.new(1280, 720), frames = 12 })
-	local fixed, wide = t.find(stageTwo, "FixedRow"), t.find(stageTwo, "Wide")
+	local fixed, wide =
+		t.maybe(t.find(stageTwo, "FixedRow"), "GuiBase2d"), t.maybe(t.find(stageTwo, "Wide"), "GuiBase2d")
 	if fixed and wide then
 		t.near("02 a fixed axis keeps 100 px", fixed.AbsoluteSize.X, 100, 0.5)
 		t.check("02 a fixed axis lets its child overflow", t.rect(wide).r > t.rect(fixed).r + 50, {
@@ -2282,17 +2370,18 @@ add("containers-recipes-draw-as-described", {}, function(t)
 	else
 		t.check("02 the fixed row fixture mounts", false)
 	end
-	local hug = t.find(stageTwo, "HugZ")
+	local hug = t.maybe(t.find(stageTwo, "HugZ"), "GuiBase2d")
 	local dot = hug and t.find(hug, "Dot")
 	if hug and dot then
-		t.check("06 a hugging parent has no spare room", sameRect(t.rect(hug), t.rect(dot)), {
+		t.check("06 a hugging parent has no spare room", sameRect(t.rect(hug), t.rect(t.as(dot, "GuiBase2d"))), {
 			parent = t.rect(hug),
-			dot = t.rect(dot),
+			dot = t.rect(t.as(dot, "GuiBase2d")),
 		})
 	else
 		t.check("06 the hugging fixture mounts", false)
 	end
-	local faded, hidden = t.find(stageTwo, "FadedButton"), t.find(stageTwo, "HiddenButton")
+	local faded, hidden =
+		t.maybe(t.find(stageTwo, "FadedButton"), "GuiObject"), t.maybe(t.find(stageTwo, "HiddenButton"), "GuiObject")
 	if faded then
 		GuiService.SelectedObject = faded
 		t.settle(2)
@@ -2314,8 +2403,8 @@ interactive(
 		local presses: { [string]: number } = { Inbox = 0, Alerts = 0 }
 		local connections: { RBXScriptConnection } = {}
 		local value = { presses = presses, connections = connections }
-		local stage = scenario(t, "status_family", { size = Vector2.new(1280, 720) })
-		local scroller: any
+		local stage = t.openScenario("status_family", { size = Vector2.new(1280, 720) })
+		local scroller: ScrollingFrame? = nil
 		for _, node in stage:GetDescendants() do
 			if node.Name == "Content" and node:IsA("ScrollingFrame") and t.find(node, "Inbox+badge") then
 				scroller = node
@@ -2327,32 +2416,36 @@ interactive(
 		if not (scroller and anchor) then
 			return value
 		end
-		local top = anchor.AbsolutePosition.Y - scroller.AbsolutePosition.Y + scroller.CanvasPosition.Y - 120
+		local top = t.as(anchor, "Frame").AbsolutePosition.Y
+			- scroller.AbsolutePosition.Y
+			+ scroller.CanvasPosition.Y
+			- 120
 		scroller.CanvasPosition = Vector2.new(0, math.max(0, top))
 		t.settle(10)
 		for _, name in { "Inbox", "Alerts", "Friend" } do
-			local wrapper = t.find(scroller, name .. "+badge")
+			local wrapper = t.maybe(t.find(scroller, name .. "+badge"), "Frame")
 			local host = wrapper and wrapper:FindFirstChild(name)
 			local folder = wrapper and wrapper:FindFirstChild("Seal")
 			local cornerFrame = folder and folder:FindFirstChild("Corner")
 			local seal = cornerFrame and t.find(cornerFrame, if name == "Alerts" then "CornerDot" else "CornerBadge")
 			t.check(`{name} host and seal found`, host ~= nil and seal ~= nil)
 			if host and seal and cornerFrame then
-				local h, s = t.rect(host), t.rect(seal)
+				local h, s = t.rect(t.as(host, "GuiObject")), t.rect(t.as(seal, "GuiObject"))
 				local c = centre(s)
 				t.near(`{name} seal is centred on the host's right edge`, c.X, h.r, 1.5)
 				t.near(`{name} seal is centred on the host's top edge`, c.Y, h.y, 1.5)
 				t.check(
 					`{name} seal draws above its host`,
-					cornerFrame.ZIndex > host.ZIndex and seal.ZIndex > host.ZIndex,
+					t.as(cornerFrame, "GuiObject").ZIndex > t.as(host, "GuiObject").ZIndex
+						and t.as(seal, "GuiObject").ZIndex > t.as(host, "GuiObject").ZIndex,
 					{
-						corner = cornerFrame.ZIndex,
-						seal = seal.ZIndex,
-						host = host.ZIndex,
+						corner = t.as(cornerFrame, "Frame").ZIndex,
+						seal = t.as(seal, "TextLabel").ZIndex,
+						host = t.as(host, "TextButton").ZIndex,
 					}
 				)
-				t.near(`{name} wrapper keeps the host's width`, wrapper.AbsoluteSize.X, h.w, 0.5)
-				t.near(`{name} wrapper keeps the host's height`, wrapper.AbsoluteSize.Y, h.h, 0.5)
+				t.near(`{name} wrapper keeps the host's width`, assert(wrapper).AbsoluteSize.X, h.w, 0.5)
+				t.near(`{name} wrapper keeps the host's height`, assert(wrapper).AbsoluteSize.Y, h.h, 0.5)
 				local sinks = 0
 				for _, part in cornerFrame:GetDescendants() do
 					if part:IsA("GuiButton") or (part:IsA("GuiObject") and (part.Active or part.Selectable)) then
@@ -2368,7 +2461,7 @@ interactive(
 						{ seal = { s.x, s.y, s.w, s.h } }
 					)
 					t.note(`{name} seal point`, point)
-					local connection: RBXScriptConnection = host.Activated:Connect(function()
+					local connection: RBXScriptConnection = t.as(host, "TextButton").Activated:Connect(function()
 						value.presses[name] = (value.presses[name] or 0) + 1
 					end)
 					table.insert(value.connections, connection)
@@ -2394,8 +2487,8 @@ interactive(
 )
 
 add("recipe-dividers-start-at-the-text", {}, function(t)
-	local stage = scenario(t, "recipes_common", { size = Vector2.new(390, 844), frames = 30 })
-	local card = t.find(stage, "Dividers")
+	local stage = t.openScenario("recipes_common", { size = Vector2.new(390, 844), frames = 30 })
+	local card = t.maybe(t.find(stage, "Dividers"), "Frame")
 	t.check("the divider card mounts", card ~= nil)
 	if not card then
 		return
@@ -2411,14 +2504,18 @@ add("recipe-dividers-start-at-the-text", {}, function(t)
 	local box = t.rect(card)
 	t.check("one bounded card holds every line: at most 360 wide", box.w <= 360.5, box.w)
 	t.check("the card is on the 390 px screen", box.x >= -0.5 and box.r <= 390.5, box)
-	local function line(name: string): any
+	local function line(name: string)
 		local divider = t.find(card, name)
 		return divider and t.find(divider, "Line")
 	end
 	local full, leading, trailing, both, heavy =
-		line("DividerFull"), line("DividerLeading"), line("DividerTrailing"), line("DividerBoth"), line("DividerHeavy")
-	local leadingRow = t.find(card, "DividerLeading")
-	local text = leadingRow and t.find(t.find(leadingRow, "Row"), "Title")
+		t.maybe(line("DividerFull"), "Frame"),
+		t.maybe(line("DividerLeading"), "Frame"),
+		t.maybe(line("DividerTrailing"), "Frame"),
+		t.maybe(line("DividerBoth"), "Frame"),
+		t.maybe(line("DividerHeavy"), "Frame")
+	local leadingRow = t.maybe(t.find(card, "DividerLeading"), "Frame")
+	local text = leadingRow and t.find(assert(t.find(leadingRow, "Row")), "Title")
 	t.check(
 		"every line and the leading title are found",
 		(full and leading and trailing and both and heavy and text) ~= nil
@@ -2427,10 +2524,10 @@ add("recipe-dividers-start-at-the-text", {}, function(t)
 		return
 	end
 	local f, l, r, b, h = t.rect(full), t.rect(leading), t.rect(trailing), t.rect(both), t.rect(heavy)
-	local inset = t.rect(text).x - t.rect(t.find(leadingRow, "Row")).x
+	local inset = t.rect(t.as(text, "GuiObject")).x - t.rect(t.get(assert(leadingRow), "Row", "GuiObject")).x
 	local function nativeInset(name: string): number
-		local row = t.find(t.find(card, name), "Row")
-		local title = t.find(row, "Title")
+		local row = t.get(assert(t.find(card, name)), "Row", "Frame")
+		local title = t.get(row, "Title", "TextLabel")
 		return UDim.new(0, math.max(0, title.AbsolutePosition.X - row.AbsolutePosition.X)).Offset
 	end
 	local leadingInset, trailingInset, bothInset =
@@ -2441,7 +2538,7 @@ add("recipe-dividers-start-at-the-text", {}, function(t)
 	t.near(
 		"a leading inset starts at the native text offset",
 		l.x,
-		t.rect(t.find(leadingRow, "Row")).x + leadingInset,
+		t.rect(t.get(assert(leadingRow), "Row", "Frame")).x + leadingInset,
 		0.5
 	)
 	t.near("a leading inset starts one native icon and gap in", l.x - f.x, leadingInset, 0.5)

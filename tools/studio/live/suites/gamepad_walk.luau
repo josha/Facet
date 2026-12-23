@@ -1,29 +1,36 @@
 --!strict
+type StringRadialItem = typeof(require("@repo/tools/typecheck/aliases").StringRadialItem)
+type RadialMenuBuilder = typeof(require("@repo/tools/typecheck/aliases").RadialMenuBuilder)
+type RowActionsSpec = typeof(require("@repo/tools/typecheck/aliases").RowActionsSpec)
+type StringRadialSpec = typeof(require("@repo/tools/typecheck/aliases").StringRadialSpec)
+type IdNameTableSpec = typeof(require("@repo/tools/typecheck/aliases").IdNameTableSpec)
+type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
+type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
+type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
+type LiveModule = typeof(require("@repo/tools/studio/live"))
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 type NumberCell = typeof(require("@repo/tools/typecheck/aliases").NumberCell)
 type NavigationPathCell = typeof(require("@repo/tools/typecheck/aliases").NavigationPathCell)
 type RowsCell = typeof(require("@repo/src/vendor/compose/src/core").cell({ { id = "", name = "" } }))
-type SelectionCell = typeof(require("@repo/src/vendor/compose/src/core").cell({ neon = true }))
+type SelectionCell = typeof(require("@repo/src/vendor/compose/src/core").cell<<{ [string]: boolean }>>({}))
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local storage = game:GetService("ReplicatedStorage")
+local loadScreen: (Instance) -> typeof(require("@repo/examples/gallery/client/screen")) = require
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
+type ShowcaseReport = typeof(require("@repo/tools/typecheck/live").ShowcaseReport)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> (), keepGallery: boolean?)
+local function add(id: string, contracts: { string }, run: (LiveTest) -> (), keepGallery: boolean?)
 	table.insert(cases, { id = id, contracts = contracts, run = run, keepGallery = keepGallery })
 end
 
-local function api(command: string, argument: any): any
-	local live = (require :: any)(game:GetService("ReplicatedStorage"):WaitForChild("FacetLive"))
+local function api(command: string, argument: unknown?): ShowcaseReport
+	local live = (require :: (Instance) -> { invoke: (Instance, string, unknown?) -> ShowcaseReport })(
+		game:GetService("ReplicatedStorage"):WaitForChild("FacetLive")
+	)
 	return live.invoke(workspace:WaitForChild("FacetShowcaseAPI"), command, argument)
 end
 
@@ -32,12 +39,12 @@ local function gallery(): ScreenGui
 end
 
 local function press(name: string): Instance?
-	local live = (require :: any)(storage:WaitForChild("FacetLive"))
+	local live = (require :: (Instance) -> LiveModule)(storage:WaitForChild("FacetLive"))
 	live.press({ name })
 	return GuiService.SelectedObject
 end
 
-local function controls(t: any, layer: Instance): { GuiObject }
+local function controls(t: LiveTest, layer: Instance): { GuiObject }
 	local out: { GuiObject } = {}
 	for _, node in layer:GetDescendants() do
 		if
@@ -53,7 +60,7 @@ local function controls(t: any, layer: Instance): { GuiObject }
 	return out
 end
 
-local function walk(t: any, id: string, direction: string, limit: number, seen: { [Instance]: boolean }): number
+local function walk(t: LiveTest, id: string, direction: string, limit: number, seen: { [Instance]: boolean }): number
 	local layer = gallery()
 	local shown = api("show", id)
 	if not (shown and shown.ok) then
@@ -130,7 +137,7 @@ local function walk(t: any, id: string, direction: string, limit: number, seen: 
 end
 
 local function demos(): { string }
-	local screen = (require :: any)(storage:WaitForChild("Gallery"):WaitForChild("screen"))
+	local screen = loadScreen(storage:WaitForChild("Gallery"):WaitForChild("screen"))
 	local out: { string } = {}
 	for _, entry in screen.list() do
 		table.insert(out, if type(entry) == "table" then entry.id else entry)
@@ -156,7 +163,7 @@ add("showcase-pages-load", {}, function(t)
 	t.check("Showcase pages raise no script errors", #errors == 0, errors)
 end)
 
-add("gallery-dpad-walk", {}, function(t: any)
+add("gallery-dpad-walk", {}, function(t: LiveTest)
 	for _, id in demos() do
 		local seen: { [Instance]: boolean } = {}
 		local pool = math.max(walk(t, id, "DPadDown", 40, seen), walk(t, id, "DPadRight", 12, seen))
@@ -168,7 +175,7 @@ add("gallery-dpad-walk", {}, function(t: any)
 	end
 end)
 
-add("picker-activates-by-pad", {}, function(t: any)
+add("picker-activates-by-pad", {}, function(t: LiveTest)
 	local layer = gallery()
 	api("show", "all-controls")
 	t.settle(30)
@@ -222,7 +229,7 @@ end)
 
 local MOVES = { "DPadDown", "DPadRight", "DPadLeft", "StickUp" }
 
-local function reach(t: any, id: string)
+local function reach(t: LiveTest, id: string)
 	local layer = gallery()
 	local shown = api("show", id)
 	if not (shown and shown.ok) then
@@ -278,15 +285,15 @@ end
 for _, id in
 	{ "all-controls", "collections", "motion-layout", "hud", "radial-menu", "ex02", "ex03", "ex05", "ex06", "ex07" }
 do
-	add("reach-" .. id, {}, function(t: any)
+	add("reach-" .. id, {}, function(t: LiveTest)
 		reach(t, id)
 	end)
 end
 
-add("value-control-limit-hands-the-move-to-the-engine", { "input-engine-handoff" }, function(t: any)
+add("value-control-limit-hands-the-move-to-the-engine", { "input-engine-handoff" }, function(t: LiveTest)
 	local Compose = t.Facet.Compose
 	local value = Compose.cell(8)
-	local stage = t.mount(function(UI: any, Host: any)
+	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 		return Host.Frame {
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
@@ -308,14 +315,17 @@ add("value-control-limit-hands-the-move-to-the-engine", { "input-engine-handoff"
 			},
 		}
 	end, { size = Vector2.new(800, 300), frames = 12 })
-	local step, before, after = t.find(stage, "Step"), t.find(stage, "Before"), t.find(stage, "After")
+	local step, before, after = t.maybe(t.find(stage, "Step"), "Frame"), t.find(stage, "Before"), t.find(stage, "After")
 	local function selected(): string
 		local now = GuiService.SelectedObject
 		return if now then now.Name else "nil"
 	end
 	GuiService.SelectedObject = step
 	t.settle(6)
-	t.check("in range the stop holds its axis", step.NextSelectionRight == step and step.NextSelectionLeft == step)
+	t.check(
+		"in range the stop holds its axis",
+		assert(step).NextSelectionRight == step and step.NextSelectionLeft == step
+	)
 	press("DPadRight")
 	t.check("Right in range changes the value and keeps the selection", value:peek() == 9 and selected() == "Step", {
 		value:peek(),
@@ -323,7 +333,7 @@ add("value-control-limit-hands-the-move-to-the-engine", { "input-engine-handoff"
 	})
 	press("DPadRight")
 	t.check("the value reaches the maximum", value:peek() == 10 and selected() == "Step", { value:peek(), selected() })
-	t.check("at the maximum the stop frees Right", step.NextSelectionRight ~= step)
+	t.check("at the maximum the stop frees Right", assert(step).NextSelectionRight ~= step)
 	press("DPadRight")
 	t.check("at the maximum the engine moves Right to the next control", selected() == "After", selected())
 	t.check("the value stays at the maximum", value:peek() == 10, value:peek())
@@ -332,7 +342,7 @@ add("value-control-limit-hands-the-move-to-the-engine", { "input-engine-handoff"
 	t.settle(6)
 	t.check(
 		"at the minimum the stop frees Left and holds Right",
-		step.NextSelectionLeft ~= step and step.NextSelectionRight == step
+		assert(step).NextSelectionLeft ~= step and step.NextSelectionRight == step
 	)
 	press("DPadLeft")
 	t.check("at the minimum the engine moves Left to the previous control", selected() == "Before", selected())
@@ -344,8 +354,8 @@ add("value-control-limit-hands-the-move-to-the-engine", { "input-engine-handoff"
 	GuiService.SelectedObject = nil
 end)
 
-local function pad(t: any, keys: { string })
-	local live = (require :: any)(storage.FacetLive)
+local function pad(t: LiveTest, keys: { string })
+	local live = (require :: (Instance) -> LiveModule)(storage.FacetLive)
 	local result = game:GetService("HttpService"):JSONDecode(live.press(keys))
 	t.note(table.concat(keys, "+") .. " delivered", result)
 	for _, key in keys do
@@ -358,17 +368,17 @@ local function pad(t: any, keys: { string })
 	return result
 end
 
-add("pad-table-edit-checkbox-reorder-done", {}, function(t: any)
+add("pad-table-edit-checkbox-reorder-done", {}, function(t: LiveTest)
 	local rows: RowsCell
 	local selection: SelectionCell
-	local stage = t.mount(function(UI: any, _: any, C: any)
+	local stage = t.mount(function(UI: FacetControls, _, C: ComposeModule)
 		rows = C.cell({
 			{ id = "neon", name = "Neon Straightaway" },
 			{ id = "drift", name = "Drift City Nights" },
 			{ id = "turbo", name = "Turbo Cascade" },
 		})
 		selection = C.cell({})
-		return UI.Table "Tracks" {
+		local spec: IdNameTableSpec = {
 			Position = UDim2.fromOffset(60, 80),
 			Size = UDim2.fromOffset(600, 360),
 			from = rows,
@@ -404,15 +414,17 @@ add("pad-table-edit-checkbox-reorder-done", {}, function(t: any)
 				},
 			},
 		}
+		return UI.Table "Tracks"(spec)
 	end, { size = Vector2.new(960, 720), frames = 30 })
-	local edit = t.find(stage, "Edit")
+	local edit = t.get(stage, "Edit", "TextButton")
 	GuiService.SelectedObject = edit
 	t.settle(3)
 	pad(t, { "ButtonA" })
 	t.settle(20)
 	t.check("ButtonA enters edit mode", edit.ContentText == "Done", edit.ContentText)
-	local row = t.find(stage, "Body"):FindFirstChild("neon", true)
-	local hit, mark, handle = t.find(row, "RowHit"), t.find(row, "SelectMark"), t.find(row, "Move")
+	local row = assert(t.get(stage, "Body", "ScrollingFrame"):FindFirstChild("neon", true))
+	local hit, mark, handle =
+		t.find(row, "RowHit"), t.maybe(t.find(row, "SelectMark"), "Frame"), t.maybe(t.find(row, "Move"), "TextButton")
 	for _ = 1, 6 do
 		if GuiService.SelectedObject == hit then
 			break
@@ -424,9 +436,12 @@ add("pad-table-edit-checkbox-reorder-done", {}, function(t: any)
 		GuiService.SelectedObject == hit,
 		GuiService.SelectedObject and GuiService.SelectedObject.Name
 	)
-	t.check("the checkbox paints in edit mode", t.visible(mark))
+	t.check("the checkbox paints in edit mode", t.visible(assert(mark)))
 	pad(t, { "ButtonA" })
-	t.check("ButtonA checks the selected row", selection:peek().neon == true and t.find(mark, "Check").Visible)
+	t.check(
+		"ButtonA checks the selected row",
+		selection:peek().neon == true and t.get(assert(mark), "Check", "ImageLabel").Visible
+	)
 	pad(t, { "ButtonA" })
 	t.check("ButtonA clears the same checkbox", selection:peek().neon ~= true)
 	for _ = 1, 6 do
@@ -445,36 +460,40 @@ add("pad-table-edit-checkbox-reorder-done", {}, function(t: any)
 	pad(t, { "ButtonA" })
 	t.settle(20)
 	t.check("Done leaves edit mode", edit.ContentText == "Edit", edit.ContentText)
-	t.check("Done hides the selection mark and reorder handle", not t.visible(mark) and not t.visible(handle))
+	t.check(
+		"Done hides the selection mark and reorder handle",
+		not t.visible(assert(mark)) and not t.visible(assert(handle))
+	)
 	GuiService.SelectedObject = nil
 end, false)
 
-add("pad-radial-complete-labels-at-each-level", {}, function(t: any)
+add("pad-radial-complete-labels-at-each-level", {}, function(t: LiveTest)
 	local fired = 0
-	local stage = t.mount(function(UI: any)
-		return UI.RadialMenu "Tools" {
+	local stage = t.mount(function(UI: FacetControls)
+		local seeds: { StringRadialItem } = {
+			{
+				id = "carrot",
+				label = "Plant carrots",
+				onSelect = function()
+					fired += 1
+				end,
+			},
+			{
+				id = "potato",
+				label = "Plant potatoes",
+				onSelect = function()
+					fired += 1
+				end,
+			},
+		}
+		local spec: StringRadialSpec = {
 			label = "Tools",
 			Position = UDim2.fromOffset(24, 240),
 			items = {
 				{
 					id = "plant",
 					label = "Plant a seed",
-					children = {
-						{
-							id = "carrot",
-							label = "Plant carrots",
-							onSelect = function()
-								fired += 1
-							end,
-						},
-						{
-							id = "potato",
-							label = "Plant potatoes",
-							onSelect = function()
-								fired += 1
-							end,
-						},
-					},
+					children = seeds,
 				},
 				{
 					id = "harvest",
@@ -490,16 +509,18 @@ add("pad-radial-complete-labels-at-each-level", {}, function(t: any)
 						fired += 1
 					end,
 				},
-			} :: { any },
+			},
 		}
+		local build: RadialMenuBuilder = UI.RadialMenu
+		return build<<string>>(spec, "Tools")
 	end, { size = Vector2.new(960, 720), frames = 30 })
-	GuiService.SelectedObject = t.find(stage, "Launcher")
+	GuiService.SelectedObject = t.get(stage, "Launcher", "TextButton")
 	t.settle(3)
 	pad(t, { "ButtonA" })
 	t.settle(30)
 	local function labels(ids: { string })
 		for _, id in ids do
-			local button = t.find(stage, id)
+			local button = t.maybe(t.find(stage, id), "TextButton")
 			t.check(
 				id .. " label is complete and visible",
 				button ~= nil and t.visible(button) and button.ContentText == button.Text,
@@ -519,12 +540,12 @@ add("pad-radial-complete-labels-at-each-level", {}, function(t: any)
 		end
 	end
 	labels({ "plant", "harvest", "plow" })
-	GuiService.SelectedObject = t.find(stage, "plant")
+	GuiService.SelectedObject = t.get(stage, "plant", "TextButton")
 	t.settle(3)
 	pad(t, { "ButtonA" })
 	t.settle(30)
 	labels({ "carrot", "potato" })
-	GuiService.SelectedObject = t.find(stage, "carrot")
+	GuiService.SelectedObject = t.get(stage, "carrot", "TextButton")
 	t.settle(3)
 	pad(t, { "ButtonA" })
 	t.settle(30)
@@ -532,9 +553,9 @@ add("pad-radial-complete-labels-at-each-level", {}, function(t: any)
 	GuiService.SelectedObject = nil
 end, false)
 
-add("pad-rating-bounded-marks-and-all-values", {}, function(t: any)
+add("pad-rating-bounded-marks-and-all-values", {}, function(t: LiveTest)
 	local value: NumberCell
-	local stage = t.mount(function(UI: any, _: any, C: any)
+	local stage = t.mount(function(UI: FacetControls, _, C: ComposeModule)
 		value = C.cell(0)
 		return UI.Rating "Rating" {
 			Position = UDim2.fromOffset(80, 120),
@@ -544,7 +565,7 @@ add("pad-rating-bounded-marks-and-all-values", {}, function(t: any)
 			value = value,
 		}
 	end, { size = Vector2.new(960, 720), frames = 30 })
-	local rating = t.find(stage, "Rating")
+	local rating = t.get(stage, "Rating", "TextButton")
 	GuiService.SelectedObject = rating
 	t.settle(3)
 	local marks = 0
@@ -570,10 +591,10 @@ add("pad-rating-bounded-marks-and-all-values", {}, function(t: any)
 	GuiService.SelectedObject = nil
 end, false)
 
-add("pad-row-actions-menu-open-close-and-command", {}, function(t: any)
+add("pad-row-actions-menu-open-close-and-command", {}, function(t: LiveTest)
 	local fired = 0
-	local stage = t.mount(function(UI: any)
-		return UI.RowActions "Actions" {
+	local stage = t.mount(function(UI: FacetControls)
+		local spec: RowActionsSpec = {
 			Position = UDim2.fromOffset(80, 140),
 			Size = UDim2.fromOffset(500, 60),
 			content = function()
@@ -589,14 +610,15 @@ add("pad-row-actions-menu-open-close-and-command", {}, function(t: any)
 				},
 			},
 		}
+		return UI.RowActions "Actions"(spec)
 	end, { size = Vector2.new(960, 720), frames = 30 })
-	local content = t.find(stage, "TrackButton")
+	local content = t.maybe(t.find(stage, "TrackButton"), "TextButton")
 	GuiService.SelectedObject = content
 	t.settle(3)
 	pad(t, { "ButtonX" })
 	t.settle(20)
 	local layer = stage:FindFirstAncestorWhichIsA("LayerCollector")
-	local remove = t.find(layer, "trailing:remove")
+	local remove = t.find(assert(layer), "trailing:remove")
 	t.check("ButtonX opens the trailing command", remove ~= nil and t.visible(remove))
 	pad(t, { "ButtonB" })
 	t.settle(20)
@@ -607,7 +629,7 @@ add("pad-row-actions-menu-open-close-and-command", {}, function(t: any)
 	)
 	pad(t, { "ButtonX" })
 	t.settle(20)
-	GuiService.SelectedObject = t.find(layer, "trailing:remove")
+	GuiService.SelectedObject = t.get(assert(layer), "trailing:remove", "TextButton")
 	t.settle(3)
 	pad(t, { "ButtonA" })
 	t.settle(40)
@@ -646,7 +668,7 @@ add("pad-back-asks-a-guarded-page-before-leaving", {}, function(t)
 	end, { size = Vector2.new(640, 400) })
 	path:set({ { id = "livery" } })
 	t.settle(10)
-	GuiService.SelectedObject = t.find(stage, "Save")
+	GuiService.SelectedObject = t.get(stage, "Save", "TextButton")
 	pad(t, { "ButtonB" })
 	t.settle(10)
 	t.check(

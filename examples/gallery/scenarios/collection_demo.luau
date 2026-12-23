@@ -3,7 +3,7 @@
 type OrderedControls = typeof(require("@repo/tools/typecheck/aliases").OrderedControls)
 type RowActions = typeof(require("@repo/tools/typecheck/aliases").RowActions)
 type RowAction = typeof(require("@repo/tools/typecheck/aliases").RowAction)
-type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumn)
+type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumnOf<<Row, string>>())
 type CollectionStatus = typeof(require("@repo/tools/typecheck/aliases").CollectionStatus)
 type FrameProps = typeof(require("@repo/tools/typecheck/aliases").FrameProps)
 type ExampleContext = typeof(require("@repo/examples/types").Context)

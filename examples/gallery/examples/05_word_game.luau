@@ -1,7 +1,7 @@
 --!strict
 
 type ExampleContext = typeof(require("@repo/examples/types").Context)
-type AlertAction = typeof(require("@repo/tools/typecheck/aliases").AlertAction)
+type AlertAction = typeof(require("@repo/tools/typecheck/aliases").NumberAlertAction)
 type Child = typeof(require("@repo/tools/typecheck/aliases").Child)
 
 local words = require("./words")

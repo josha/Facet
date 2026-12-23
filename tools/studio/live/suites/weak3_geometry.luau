@@ -1,21 +1,35 @@
 --!strict
+type TextProps = typeof(require("@repo/tools/typecheck/aliases").TextProps)
+type TextSizeInput = index<TextProps, "textSize">
+type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
+type ThemeCell = typeof(require("@repo/tools/typecheck/aliases").ThemeCell)
+type NumberCell = typeof(require("@repo/tools/typecheck/aliases").NumberCell)
+type Typography = typeof(require("@repo/tools/typecheck/aliases").TypographyPatch)
+type ThemeDefinition = typeof(require("@repo/tools/typecheck/aliases").ThemeDefinition)
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
+type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
+type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
+type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
+type LiveEnvironment = typeof(require("@repo/tools/typecheck/live").MountEnvironment)
+type LiveRect = typeof(require("@repo/tools/typecheck/live").Rect)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 type Built = (() -> unknown) | { screen: () -> unknown }
 local GuiService = game:GetService("GuiService")
 
-local cases: { any } = {}
+local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function interactive(
+local function interactive<V>(
 	id: string,
 	contracts: { string },
 	plan: string,
-	setup: (any) -> any,
-	steps: { [string]: (any, any) -> () }
+	setup: (LiveTest) -> V,
+	steps: { read [string]: (LiveTest, V) -> () }
 )
 	table.insert(cases, { id = id, contracts = contracts, plan = plan, setup = setup, steps = steps })
 end
@@ -25,74 +39,54 @@ local function selectedName(): string
 	return if selected then selected.Name else "nil"
 end
 
-local function grown(t: any, base: any, offset: number): any
+local function grown(t: LiveTest, base: LiveTheme, offset: number): LiveTheme
 	if offset == 0 then
 		return base
 	end
-	local typography = {}
+	local typography: { [string]: Typography } = {}
 	for _, role in t.Facet.themes.TYPE_ROLES do
 		local entry = base.metrics.typography[role]
 		if entry then
 			typography[role] = { size = entry.size + offset, font = entry.font, lineHeight = entry.lineHeight }
 		end
 	end
-	local package, report = t.Facet.themes.define({
+	local definition: ThemeDefinition = {
 		base = base,
 		identity = { id = `{base.identity.id}-plus-{offset}` },
 		metrics = { typography = typography },
-	})
-	assert(package, report and report.errors and report.errors[1] and report.errors[1].message)
-	return package
+	}
+	local package, report = t.Facet.themes.define(definition)
+	return assert(package, report.errors[1] and report.errors[1].message)
 end
 
-local function overlap(a: any, b: any): boolean
+local function overlap(a: LiveRect, b: LiveRect): boolean
 	local w = math.min(a.r, b.r) - math.max(a.x, b.x)
 	local h = math.min(a.b, b.b) - math.max(a.y, b.y)
 	return w > 0.5 and h > 0.5
 end
 
-local function scenario(t: any, name: string, options: { [string]: any }?): (any, any)
-	local config: { [string]: any } = options or {}
-	local built: Built
-	local stage = t.mount(function(UI: any, Host: any, Compose: any, env: any)
-		local result: Built = t.scenario(name).build(t.context(UI, Host, Compose, env))
-		built = result
-		return if type(result) == "function" then result() else result.screen()
-	end, {
-		size = config.size,
-		theme = config.theme,
-		motionLevel = config.motionLevel,
-		frames = config.frames or 20,
-	})
-	return stage, built
-end
-
 local ELLIPSIS = "\u{2026}"
 local COASTAL = "Coastal circuit reverse night endurance race lap 14"
 
-local function labelHolder(t: any, text: any, width: any, extra: { [string]: any }?, options: { [string]: any }?): any
-	return t.mount(function(UI: any, Host: any, Compose: any)
-		local spec: { [any]: any } = { Name = "Cut", text = text, truncate = "middle" }
-		for key, value in (extra or {} :: { [string]: any }) do
-			spec[key] = value
-		end
+local function labelHolder(t: LiveTest, text: string, width: number | NumberCell)
+	return t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		return Host.Frame {
 			Name = "Holder",
 			BackgroundTransparency = 1,
-			Size = function(use: any)
-				local value = if Compose.isValue(width) then use(width) else width
+			Size = function(use: Use)
+				local value = if type(width) == "number" then width else use(width)
 				return UDim2.fromOffset(value, 40)
 			end,
-			UI.Text(spec),
+			UI.Text { Name = "Cut", text = text, truncate = "middle" },
 		}
-	end, options or { size = Vector2.new(800, 400) })
+	end, { size = Vector2.new(800, 400) })
 end
 
 add("label-middle-truncation-real-bounds", {}, function(t)
 	local Compose: ComposeModule = t.Facet.Compose
 	local width = Compose.cell(60)
 	local stage = labelHolder(t, COASTAL, width)
-	local label = t.find(stage, "Cut")
+	local label = t.maybe(t.find(stage, "Cut"), "TextLabel")
 	t.check("the middle-cut label mounts as a TextLabel", label ~= nil and label:IsA("TextLabel"))
 	if not label then
 		return
@@ -137,7 +131,7 @@ add("label-middle-truncation-real-bounds", {}, function(t)
 	t.cleanup()
 	local back = Compose.cell(60)
 	local restore = labelHolder(t, "Coastal circuit", back)
-	local short = t.find(restore, "Cut")
+	local short = t.maybe(t.find(restore, "Cut"), "TextLabel")
 	t.check(
 		"a narrow box cuts the short value",
 		short ~= nil and short.ContentText ~= "Coastal circuit",
@@ -153,7 +147,7 @@ add("label-middle-truncation-real-bounds", {}, function(t)
 	t.cleanup()
 	local accented = "Piloté circuit côtier — réservé"
 	local multi = labelHolder(t, accented, 90)
-	local cut = t.find(multi, "Cut")
+	local cut = t.maybe(t.find(multi, "Cut"), "TextLabel")
 	t.check(
 		"a cut never splits a multi-byte character",
 		cut ~= nil and utf8.len(cut.ContentText) ~= nil and string.find(cut.ContentText, ELLIPSIS, 1, true) ~= nil,
@@ -165,8 +159,8 @@ end)
 add("label-middle-truncation-follows-a-theme-text-change", {}, function(t)
 	local Compose: ComposeModule = t.Facet.Compose
 	local base = t.themes[1].package
-	local themeCell: any
-	local stage = t.mount(function(UI: any, Host: any, _: any, env: any)
+	local themeCell: ThemeCell
+	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, _, env: LiveEnvironment)
 		themeCell = env.theme
 		return Host.Frame {
 			Name = "Holder",
@@ -175,7 +169,7 @@ add("label-middle-truncation-follows-a-theme-text-change", {}, function(t)
 			UI.Text { Name = "Cut", text = COASTAL, truncate = "middle" },
 		}
 	end, { size = Vector2.new(800, 400) })
-	local label = t.find(stage, "Cut")
+	local label = t.maybe(t.find(stage, "Cut"), "TextLabel")
 	t.check("the label mounts", label ~= nil)
 	if not label then
 		return
@@ -244,8 +238,8 @@ local function fitsAt(label: TextLabel, size: number): boolean
 	return b.X <= label.AbsoluteSize.X + 0.5 and b.Y <= label.AbsoluteSize.Y + 0.5
 end
 
-local function fitBox(t: any, text: string, w: number, h: number, textSize: any, theme: any?): any
-	local stage = t.mount(function(UI: any, Host: any)
+local function fitBox(t: LiveTest, text: string, w: number, h: number, textSize: TextSizeInput, theme: LiveTheme?)
+	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 		return Host.Frame {
 			Name = "Box",
 			BackgroundTransparency = 1,
@@ -264,7 +258,7 @@ add("label-text-size-fit-real-engine", {}, function(t)
 	local offset = 14
 	local fitWidth, grownWidth, grownBlockedWidth = 0, 0, 0
 	t.note("theme role sizes", { body = body, caption = caption, title = title })
-	local go = fitBox(t, "Go", 240, 52, "fit")
+	local go = t.maybe(fitBox(t, "Go", 240, 52, "fit"), "TextLabel")
 	t.check("a fitting label mounts with TextScaled", go ~= nil and go.TextScaled == true)
 	if go then
 		local painted = paintedSize(go)
@@ -272,7 +266,7 @@ add("label-text-size-fit-real-engine", {}, function(t)
 		t.near("a label that fits paints the cap (body)", painted, body, 0)
 	end
 	t.cleanup()
-	local blocked = fitBox(t, SPONSOR, 80, 24, "fit")
+	local blocked = t.maybe(fitBox(t, SPONSOR, 80, 24, "fit"), "TextLabel")
 	if blocked then
 		local floorBounds = boundsAt(blocked, caption, 0)
 		fitWidth = math.floor((floorBounds.X + boundsAt(blocked, body, 0).X) / 2)
@@ -284,7 +278,7 @@ add("label-text-size-fit-real-engine", {}, function(t)
 		t.check("an impossible box reports its overflow", not blocked.TextFits, blocked.TextBounds)
 	end
 	t.cleanup()
-	local long = fitBox(t, SPONSOR, fitWidth, 24, "fit")
+	local long = t.maybe(fitBox(t, SPONSOR, fitWidth, 24, "fit"), "TextLabel")
 	if long then
 		local painted = paintedSize(long)
 		t.note("Sponsor painted in the feasible band", { painted, long.TextBounds, long.AbsoluteSize, long.TextFits })
@@ -302,7 +296,7 @@ add("label-text-size-fit-real-engine", {}, function(t)
 		}, long)
 	end
 	t.cleanup()
-	local fitting = fitBox(t, SPONSOR, fitWidth, 24, "fit")
+	local fitting = t.maybe(fitBox(t, SPONSOR, fitWidth, 24, "fit"), "TextLabel")
 	if fitting then
 		local painted = paintedSize(fitting)
 		t.note(
@@ -322,7 +316,7 @@ add("label-text-size-fit-real-engine", {}, function(t)
 		t.check("the fitting caption stays in the theme band", painted >= caption and painted <= body, painted)
 	end
 	t.cleanup()
-	local floored = fitBox(t, "Sponsorship", 40, 52, { fit = { cap = "title", floor = 12 } })
+	local floored = t.maybe(fitBox(t, "Sponsorship", 40, 52, { fit = { cap = "title", floor = 12 } }), "TextLabel")
 	if floored then
 		local painted = paintedSize(floored)
 		t.note("floored painted", { painted, floored.TextBounds, floored.AbsoluteSize, floored.TextFits })
@@ -335,12 +329,12 @@ add("label-text-size-fit-real-engine", {}, function(t)
 		)
 	end
 	t.cleanup()
-	local capped = fitBox(t, "Go", 240, 52, { fit = { cap = "caption" } })
+	local capped = t.maybe(fitBox(t, "Go", 240, 52, { fit = { cap = "caption" } }), "TextLabel")
 	if capped then
 		t.near("a cap named by role paints that role's size", paintedSize(capped), caption, 0)
 	end
 	t.cleanup()
-	local tiny = fitBox(t, "Sponsorship", 20, 52, "fit")
+	local tiny = t.maybe(fitBox(t, "Sponsorship", 20, 52, "fit"), "TextLabel")
 	if tiny then
 		t.note("default floor estimated painted size", { paintedSize(tiny), tiny.TextBounds, tiny.TextFits })
 		local band = tiny:FindFirstChildOfClass("UITextSizeConstraint")
@@ -352,12 +346,12 @@ add("label-text-size-fit-real-engine", {}, function(t)
 	end
 	t.cleanup()
 	local raised = grown(t, base, offset)
-	local raisedGo = fitBox(t, "Go", 240, 52, "fit", raised)
+	local raisedGo = t.maybe(fitBox(t, "Go", 240, 52, "fit", raised), "TextLabel")
 	if raisedGo then
 		t.near("under the +14 theme a fitting label paints the grown cap", paintedSize(raisedGo), body + offset, 0)
 	end
 	t.cleanup()
-	local raisedBlocked = fitBox(t, SPONSOR, grownBlockedWidth, 52, "fit", raised)
+	local raisedBlocked = t.maybe(fitBox(t, SPONSOR, grownBlockedWidth, 52, "fit", raised), "TextLabel")
 	if raisedBlocked then
 		local band = raisedBlocked:FindFirstChildOfClass("UITextSizeConstraint")
 		t.check(
@@ -368,10 +362,10 @@ add("label-text-size-fit-real-engine", {}, function(t)
 		t.check("the grown impossible box reports its overflow", not raisedBlocked.TextFits, raisedBlocked.TextBounds)
 	end
 	t.cleanup()
-	local plain = fitBox(t, SPONSOR, grownWidth, 52, "fit")
+	local plain = t.maybe(fitBox(t, SPONSOR, grownWidth, 52, "fit"), "TextLabel")
 	local plainSize = if plain then paintedSize(plain) else 0
 	t.cleanup()
-	local raisedLong = fitBox(t, SPONSOR, grownWidth, 52, "fit", raised)
+	local raisedLong = t.maybe(fitBox(t, SPONSOR, grownWidth, 52, "fit", raised), "TextLabel")
 	if raisedLong then
 		local painted = paintedSize(raisedLong)
 		t.note(
@@ -409,7 +403,7 @@ add("uicorner-per-corner-probe", {}, function(t)
 		}
 	do
 		local ok, value = pcall(function()
-			return (corner :: any)[name]
+			return ((corner :: unknown) :: { [string]: unknown })[name]
 		end)
 		found[name] = if ok then tostring(value) else false
 	end
@@ -420,7 +414,6 @@ add("uicorner-per-corner-probe", {}, function(t)
 	t.check("the UICorner property probe ran and CornerRadius exists", found.CornerRadius ~= false, found)
 end)
 
-local _ = scenario
 local _ = interactive
 local _ = selectedName
 local _ = overlap

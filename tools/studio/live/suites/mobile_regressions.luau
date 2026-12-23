@@ -1,13 +1,27 @@
 --!strict
+type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
+type RowActionsSpec = typeof(require("@repo/tools/typecheck/aliases").RowActionsSpec)
+type RadialMenuBuilder = typeof(require("@repo/tools/typecheck/aliases").RadialMenuBuilder)
+type StringRadialSpec = typeof(require("@repo/tools/typecheck/aliases").StringRadialSpec)
+type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
+type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
+type LiveEnvironment = typeof(require("@repo/tools/typecheck/live").MountEnvironment)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
+local loadDemo: (Instance) -> typeof(require("@repo/examples/facet-lab/src/drag_drop_demo")) = require
 local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
-type Live = any
-local cases: { any } = {}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
+local cases: { Case } = {}
 
-local function pointer(t: Live)
-	local virtual = (UserInputService :: any):CreateVirtualInput()
+local function register(case: Case)
+	table.insert(cases, case)
+end
+
+local function pointer(t: LiveTest)
+	local virtual = UserInputService:CreateVirtualInput()
+	assert(virtual:IsA("VirtualInput"))
 	local inset = GuiService:GetGuiInset()
 	local seen
 	local connection = UserInputService.InputBegan:Connect(function(input)
@@ -44,7 +58,7 @@ local function painted(node: GuiObject): boolean
 	return true
 end
 
-local function sample(t: Live, root: Instance, name: string)
+local function sample(t: LiveTest, root: Instance, name: string)
 	local frames: { { [TextButton | TextLabel]: { Vector2 } } } = {}
 	for _ = 1, 40 do
 		RunService.RenderStepped:Wait()
@@ -90,17 +104,20 @@ local function sample(t: Live, root: Instance, name: string)
 	t.check(name .. " visible text stays in its final layout", largest <= 1, largest)
 end
 
-table.insert(cases, {
+register({
 	id = "search-accessory-layout",
-	run = function(t: Live)
+	run = function(t: LiveTest)
 		for _, theme in t.themes do
-			local stage = t.mount(function(UI: any, _: any, C: any)
+			local stage = t.mount(function(UI: FacetControls, _, C: ComposeModule)
 				return UI.TextInput "Search" {
 					value = C.cell("Mint"),
 					presentation = "search",
 				}
 			end, { theme = theme.package, size = Vector2.new(390, 740), environment = { preferredInput = "Touch" } })
-			local field, icon, clear = t.find(stage, "Field"), t.find(stage, "SearchIcon"), t.find(stage, "Clear")
+			local field, icon, clear =
+				t.get(stage, "Field", "TextBox"),
+				t.get(stage, "SearchIcon", "ImageLabel"),
+				t.get(stage, "Clear", "TextButton")
 			local f, i, c = t.rect(field), t.rect(icon), t.rect(clear)
 			t.check(theme.name .. " editor clears search icon", f.x >= i.r, { editor = f, icon = i })
 			t.check(theme.name .. " editor clears clear button", f.r <= c.x, { editor = f, clear = c })
@@ -110,10 +127,10 @@ table.insert(cases, {
 	end,
 })
 
-table.insert(cases, {
+register({
 	id = "segmented-opening-layout",
-	run = function(t: Live)
-		local stage = t.mount(function(UI: any, _: any, C: any)
+	run = function(t: LiveTest)
+		local stage = t.mount(function(UI: FacetControls, _, C: ComposeModule)
 			return UI.Picker "Motion" {
 				label = "Motion",
 				style = "segmented",
@@ -130,11 +147,11 @@ table.insert(cases, {
 	end,
 })
 
-table.insert(cases, {
+register({
 	id = "colour-opening-layout",
-	run = function(t: Live)
+	run = function(t: LiveTest)
 		local open: BooleanCell
-		local stage = t.mount(function(UI: any, _: any, C: any)
+		local stage = t.mount(function(UI: FacetControls, _, C: ComposeModule)
 			open = C.cell(false)
 			return UI.ColorPicker "Colour" {
 				value = C.cell(Color3.new(1, 0, 0)),
@@ -146,21 +163,21 @@ table.insert(cases, {
 			}
 		end, { size = Vector2.new(390, 740), environment = { preferredInput = "Touch" } })
 		open:set(true)
-		sample(t, t.find(stage, "ColorPickerModal"), "Colour picker")
-		t.check("scrim has no native border", t.find(stage, "Scrim").BorderSizePixel == 0)
+		sample(t, assert(t.find(stage, "ColorPickerModal")), "Colour picker")
+		t.check("scrim has no native border", t.get(stage, "Scrim", "ScrollingFrame").BorderSizePixel == 0)
 	end,
 })
 
-table.insert(cases, {
+register({
 	id = "files-auxiliary-panes",
-	run = function(t: Live)
+	run = function(t: LiveTest)
 		for _, theme in t.themes do
 			if theme.name ~= "Neutral" and theme.name ~= "pixel_quest" then
 				continue
 			end
 			local model: { linked: BooleanCell, transfers: BooleanCell, editingEnabled: BooleanCell }
 			local size = t.Facet.Compose.cell(Vector2.new(390, 740))
-			local stage = t.mount(function(UI: any, Host: Live, C: any, env: any)
+			local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, C: ComposeModule, env: LiveEnvironment)
 				local built = t.scenario("collection_workbench").build(t.context(UI, Host, C, env))
 				model = built.model
 				return built.screen()
@@ -168,30 +185,36 @@ table.insert(cases, {
 			model.linked:set(true)
 			model.transfers:set(true)
 			t.settle(20)
-			t.check(theme.name .. " enabling views keeps Files visible", t.visible(t.find(stage, "PrimaryView")))
-			t.check(theme.name .. " empty Inbox does not replace Files", not t.visible(t.find(stage, "InboxView")))
+			t.check(
+				theme.name .. " enabling views keeps Files visible",
+				t.visible(assert(t.find(stage, "PrimaryView")))
+			)
+			t.check(
+				theme.name .. " empty Inbox does not replace Files",
+				not t.visible(assert(t.find(stage, "InboxView")))
+			)
 			model.transfers:set(false)
 			size:set(Vector2.new(844, 390))
 			t.settle(20)
-			local linked = t.find(stage, "LinkedView")
+			local linked = assert(t.find(stage, "LinkedView"))
 			t.check(theme.name .. " landscape linked view is visible", t.visible(linked))
-			local header = t.find(linked, "Header")
-			local name = header:FindFirstChild("name")
+			local header = t.get(linked, "Header", "ScrollingFrame")
+			local name = t.as(header:FindFirstChild("name"), "Frame")
 			t.check(theme.name .. " file column keeps its minimum", name.AbsoluteSize.X >= 259, name.AbsoluteSize)
-			local details = t.find(linked, "Details")
+			local details = t.get(linked, "Details", "TextButton")
 			t.check(
 				theme.name .. " field details have a distinct name",
 				details:GetAttribute("label") == "Show details"
 			)
-			local actions = t.find(linked, "CellActions")
+			local actions = t.get(linked, "CellActions", "TextButton")
 			local host = actions.Parent
 			model.editingEnabled:set(false)
 			t.settle(10)
 			t.check(theme.name .. " read-only rows hide editing actions", actions.Parent == nil or not actions.Visible)
 			t.near(
 				theme.name .. " read-only rows reclaim action space",
-				host.Content.AbsoluteSize.X,
-				host.AbsoluteSize.X
+				t.as(t.as(host, "Frame"):FindFirstChild("Content"), "Frame").AbsoluteSize.X,
+				t.as(host, "Frame").AbsoluteSize.X
 			)
 			t.check(theme.name .. " read-only rows retain information", t.visible(details))
 			model.editingEnabled:set(true)
@@ -202,11 +225,11 @@ table.insert(cases, {
 	end,
 })
 
-table.insert(cases, {
+register({
 	id = "radial-touch-origin",
-	run = function(t: Live)
-		local stage = t.mount(function(UI: any)
-			return UI.RadialMenu "Quick" {
+	run = function(t: LiveTest)
+		local stage = t.mount(function(UI: FacetControls)
+			local spec: StringRadialSpec = {
 				label = "Quick actions",
 				Position = UDim2.fromOffset(24, 240),
 				items = {
@@ -216,8 +239,10 @@ table.insert(cases, {
 					{ id = "trash", label = "Trash" },
 				},
 			}
+			local build: RadialMenuBuilder = UI.RadialMenu
+			return build<<string>>(spec, "Quick")
 		end, { size = Vector2.new(390, 740), motionLevel = "normal", environment = { preferredInput = "Touch" } })
-		local launcher = t.find(stage, "Launcher")
+		local launcher = t.get(stage, "Launcher", "TextButton")
 		local virtual, inset = pointer(t)
 		local point = launcher.AbsolutePosition + launcher.AbsoluteSize / 2 + inset
 		virtual:SendMousePosition(point)
@@ -227,11 +252,11 @@ table.insert(cases, {
 		local samples = {}
 		for index = 1, 40 do
 			RunService.RenderStepped:Wait()
-			local center = t.find(stage, "Center")
+			local center = t.maybe(t.find(stage, "Center"), "TextButton")
 			if center and t.visible(center) then
 				local at = center.AbsolutePosition + center.AbsoluteSize / 2
 				table.insert(frames, at)
-				local gear = t.find(stage, "gear")
+				local gear = t.maybe(t.find(stage, "gear"), "TextButton")
 				table.insert(samples, {
 					frame = index,
 					center = { at.X, at.Y },
@@ -252,10 +277,10 @@ table.insert(cases, {
 	end,
 })
 
-table.insert(cases, {
+register({
 	id = "hud-collapse-content",
-	run = function(t: Live)
-		local stage = t.mount(function(UI: any, Host: Live)
+	run = function(t: LiveTest)
+		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 			return UI.Composition "Hud" {
 				Position = UDim2.fromOffset(0, 200),
 				Size = UDim2.fromOffset(200, 100),
@@ -270,7 +295,7 @@ table.insert(cases, {
 				},
 			}
 		end, { size = Vector2.new(390, 740), motionLevel = "normal", environment = { preferredInput = "Touch" } })
-		local full = t.find(stage, "TasksFull")
+		local full = t.get(stage, "TasksFull", "Frame")
 		local home = full.Parent
 		local virtual, inset = pointer(t)
 		local function click(at: Vector2)
@@ -280,7 +305,7 @@ table.insert(cases, {
 			t.settle(2)
 			virtual:SendMouseButton(at + inset, Enum.UserInputType.MouseButton1, false)
 		end
-		local expand = t.find(stage, "Expand")
+		local expand = t.get(stage, "Expand", "TextButton")
 		click(expand.AbsolutePosition + expand.AbsoluteSize / 2)
 		t.settle(40)
 		local modal = t.find(stage, "ExpandModal")
@@ -294,20 +319,21 @@ table.insert(cases, {
 	end,
 })
 
-table.insert(cases, {
+register({
 	id = "swipe-action-stretch",
-	run = function(t: Live)
+	run = function(t: LiveTest)
 		t.device({ device = "iphone_14", input = Enum.PreferredInput.Touch })
-		local stage = t.mount(function(UI: any)
-			return UI.RowActions "Row" {
+		local stage = t.mount(function(UI: FacetControls)
+			local spec: RowActionsSpec = {
 				Position = UDim2.fromOffset(12, 240),
 				Size = UDim2.fromOffset(360, 56),
 				content = UI.Text { text = "Message", Size = UDim2.fromScale(1, 1) },
 				trailing = { { id = "delete", label = "Delete", role = "destructive", onActivate = function() end } },
 			}
+			return UI.RowActions "Row"(spec)
 		end, { size = Vector2.new(390, 740), environment = { preferredInput = "Touch" } })
 		local virtual, inset = pointer(t)
-		local row = t.find(stage, "Row")
+		local row = t.get(stage, "Row", "GuiBase2d")
 		local at = row.AbsolutePosition + Vector2.new(300, 28)
 		virtual:SendMousePosition(at + inset)
 		t.settle(2)
@@ -317,8 +343,8 @@ table.insert(cases, {
 			t.settle(1)
 		end
 		t.settle(3)
-		local tray = t.find(row, "trailing")
-		local button = t.find(tray, "delete")
+		local tray = t.get(row, "trailing", "GuiBase2d")
+		local button = t.get(tray, "delete", "GuiBase2d")
 		t.check("swipe reveals more than the action's base width", tray.AbsoluteSize.X >= 110, tray.AbsoluteSize.X)
 		t.check(
 			"action fills the revealed width",
@@ -329,10 +355,10 @@ table.insert(cases, {
 	end,
 })
 
-table.insert(cases, {
+register({
 	id = "topbar-regions-side-by-side",
-	run = function(t: Live)
-		t.mount(function(UI: any, Host: Live)
+	run = function(t: LiveTest)
+		t.mount(function(UI: FacetControls, Host: RobloxHost)
 			return UI.Composition "Hud" {
 				gap = 8,
 				padding = 0,
@@ -359,7 +385,8 @@ table.insert(cases, {
 		if not strip then
 			return
 		end
-		local first, second = t.rect(t.find(strip, "ObjectiveFull")), t.rect(t.find(strip, "TimerFull"))
+		local first, second =
+			t.rect(t.get(strip, "ObjectiveFull", "GuiBase2d")), t.rect(t.get(strip, "TimerFull", "GuiBase2d"))
 		t.note("topbar regions", { first, second })
 		t.check("both topbar regions keep their full form", first.w == 120 and second.w == 90, { first, second })
 		t.check(
@@ -375,20 +402,22 @@ table.insert(cases, {
 	end,
 })
 
-table.insert(cases, {
+register({
 	id = "word-game-pixel-captions",
-	run = function(t: Live)
+	run = function(t: LiveTest)
 		for _, width in { 350, 390, 844 } do
-			local theme = assert(require(game.ReplicatedStorage.FacetThemes.pixel_quest).build(t.Facet.themes))
-			local stage = t.mount(function(UI: Live, Host: Live, C: Live, env: Live)
+			local theme = assert((require(game.ReplicatedStorage.FacetThemes.pixel_quest).build(t.Facet.themes)))
+			local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, C: ComposeModule, env: LiveEnvironment)
 				local ctx = t.context(UI, Host, C, env)
 				ctx.theme = env.theme
-				return ctx.load("example", "05_word_game").build(ctx).screen()
+				local built = assert(ctx.load)("example", "05_word_game").build(ctx)
+				assert(type(built) == "table")
+				return built.screen()
 			end, { theme = theme, size = Vector2.new(width, 620), frames = 60 })
-			local keys = t.find(stage, "kb")
+			local keys = t.get(stage, "kb", "Frame")
 			for _, key in keys:GetDescendants() do
 				if key:IsA("TextButton") and string.match(key.Name, "^key_%u$") then
-					local label = t.find(key, "Label")
+					local label = t.maybe(t.find(key, "Label"), "TextLabel")
 					t.check(
 						width .. " " .. key.Name .. " shows its letter",
 						label and label.TextFits and label.TextBounds.X > 0,
@@ -396,22 +425,22 @@ table.insert(cases, {
 					)
 				end
 			end
-			local page = t.find(stage, "page")
+			local page = t.get(stage, "page", "ScrollingFrame")
 			page.CanvasPosition = Vector2.new(0, 10000)
 			t.settle(30)
 			local restart = t.find(stage, "Restart")
-			t.inside(width .. " restart can scroll fully into view", restart, page)
+			t.inside(width .. " restart can scroll fully into view", t.as(restart, "TextButton"), page)
 			t.cleanup()
 		end
 	end,
 })
 
-table.insert(cases, {
+register({
 	id = "colour-format-layout",
-	run = function(t: Live)
+	run = function(t: LiveTest)
 		for _, width in { 350, 390, 844 } do
 			local open: BooleanCell
-			local stage = t.mount(function(UI: Live, _: Live, C: Live)
+			local stage = t.mount(function(UI: FacetControls, _, C: ComposeModule)
 				open = C.cell(false)
 				return UI.ColorPicker "Colour" {
 					value = C.cell(Color3.fromRGB(171, 205, 109)),
@@ -422,10 +451,10 @@ table.insert(cases, {
 			local virtual, inset = pointer(t)
 			open:set(true)
 			t.settle(90)
-			local panel, body = t.find(stage, "Panel"), t.find(stage, "Body")
-			local at, size, bodyAt = panel.AbsolutePosition, panel.AbsoluteSize, body.AbsolutePosition
+			local panel, body = t.maybe(t.find(stage, "Panel"), "GuiObject"), t.get(stage, "Body", "GuiObject")
+			local at, size, bodyAt = assert(panel).AbsolutePosition, assert(panel).AbsoluteSize, body.AbsolutePosition
 			for _, format in { "hsv", "hex", "rgb", "hex", "hsv", "rgb" } do
-				local button = t.find(t.find(stage, "Format"), format)
+				local button = t.get(assert(t.find(stage, "Format")), format, "TextButton")
 				local point = button.AbsolutePosition + button.AbsoluteSize / 2 + inset
 				virtual:SendMousePosition(point)
 				virtual:SendMouseButton(point, Enum.UserInputType.MouseButton1, true)
@@ -436,14 +465,14 @@ table.insert(cases, {
 					RunService.RenderStepped:Wait()
 					shift = math.max(
 						shift,
-						(panel.AbsolutePosition - at).Magnitude,
-						(panel.AbsoluteSize - size).Magnitude,
+						(assert(panel).AbsolutePosition - at).Magnitude,
+						(assert(panel).AbsoluteSize - size).Magnitude,
 						(body.AbsolutePosition - bodyAt).Magnitude
 					)
 				end
 				t.check(
 					width .. " " .. format .. " selected by pointer",
-					t.find(stage, "Colour"):GetAttribute("format") == format
+					t.get(stage, "Colour", "Frame"):GetAttribute("format") == format
 				)
 				t.check(width .. " " .. format .. " keeps panel and spectrum still", shift <= 1, shift)
 			end
@@ -452,22 +481,22 @@ table.insert(cases, {
 	end,
 })
 
-table.insert(cases, {
+register({
 	id = "drag-demo-status-layout",
-	run = function(t: Live)
+	run = function(t: LiveTest)
 		for _, size in { Vector2.new(390, 740), Vector2.new(844, 390) } do
 			local touch = size.X < 600
 			t.device({
 				device = "iphone_14",
 				orientation = if touch then Enum.ScreenOrientation.Portrait else Enum.ScreenOrientation.LandscapeLeft,
 			})
-			local stage = t.mount(function(UI: Live, Host: Live, C: Live, env: Live)
-				return require(game.ReplicatedStorage.Lab.drag_drop_demo)(t.context(UI, Host, C, env))
+			local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, C: ComposeModule, env: LiveEnvironment)
+				return loadDemo(game.ReplicatedStorage.Lab.drag_drop_demo)(t.context(UI, Host, C, env))
 			end, { size = size, frames = 90 })
 			local virtual, inset = pointer(t)
-			local area = t.find(stage, "WorldDropArea")
+			local area = t.get(stage, "WorldDropArea", "Frame")
 			local at, extent = area.AbsolutePosition, area.AbsoluteSize
-			local source = t.find(stage, "AssetRed")
+			local source = t.get(stage, "AssetRed", "Frame")
 			local point = source.AbsolutePosition + source.AbsoluteSize / 2 + inset
 			local shift = 0
 			local connection = RunService.RenderStepped:Connect(function()
@@ -483,8 +512,8 @@ table.insert(cases, {
 			t.settle(10)
 			t.check(
 				tostring(size) .. " drag started",
-				string.find(t.find(stage, "DropStatus").Text, "Holding") ~= nil,
-				t.find(stage, "DropStatus").Text
+				string.find(t.get(stage, "DropStatus", "TextLabel").Text, "Holding") ~= nil,
+				t.get(stage, "DropStatus", "TextLabel").Text
 			)
 			virtual:SendMouseButton(point + Vector2.new(0, 60), Enum.UserInputType.MouseButton1, false)
 			t.settle(45)

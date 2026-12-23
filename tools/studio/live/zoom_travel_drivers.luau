@@ -1,9 +1,10 @@
 --!strict
 export type State = { view: GuiObject?, content: GuiObject? }
-export type Driver = (unknown, State) -> ()
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
+export type Driver = (LiveTest, State) -> ()
 return function(
-	step: (string) -> (),
-	press: (unknown, { string }, number?) -> (),
+	step: (string) -> string,
+	press: (LiveTest, { string }, number?) -> (),
 	settle: (number) -> (),
 	select: (GuiObject) -> ()
 ): { [string]: Driver }

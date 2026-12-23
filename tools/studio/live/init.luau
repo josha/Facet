@@ -1,28 +1,49 @@
 --!strict
+type ShowcaseReport = typeof(require("@repo/tools/typecheck/live").ShowcaseReport)
 
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
-type ThemeCell = typeof(require("@repo/tools/typecheck/aliases").ThemeCell)
-type StringCell = typeof(require("@repo/tools/typecheck/aliases").StringCell)
-type ViewportCell = typeof(require("@repo/src/vendor/compose/src/core").formula(function()
-	return { width = 0, height = 0 }
-end))
-type MountEnvironment = {
-	runtime: ComposeRuntime,
-	viewport: ViewportCell,
-	theme: ThemeCell,
-	palette: StringCell,
-	types: { [string]: unknown },
-}
+type FacetModule = typeof(require("@repo/tools/typecheck/aliases").FacetModule)
+type RobloxTypes = typeof(require("@repo/tools/typecheck/aliases").RobloxTypes)
+type Area = typeof(require("@repo/tools/typecheck/live").Area)
+type As = typeof(require("@repo/tools/typecheck/live").As)
+type Get = typeof(require("@repo/tools/typecheck/live").Get)
+type Maybe = typeof(require("@repo/tools/typecheck/live").Maybe)
+type LoadScenario = typeof(require("@repo/tools/typecheck/live").LoadScenario)
+type OpenExample = typeof(require("@repo/tools/typecheck/live").OpenExample)
+type OpenOptions = typeof(require("@repo/tools/typecheck/live").OpenOptions)
+type OpenScenario = typeof(require("@repo/tools/typecheck/live").OpenScenario)
+type MotionLevel = typeof(require("@repo/examples/types").MotionLevel)
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
+type Context = typeof(require("@repo/tools/typecheck/live").Context)
+type DeviceOptions = typeof(require("@repo/tools/typecheck/live").DeviceOptions)
+type Environment = typeof(require("@repo/tools/typecheck/live").Environment)
+type GalleryContext = typeof(require("@repo/tools/typecheck/live").GalleryContext)
+type GalleryExtras = typeof(require("@repo/tools/typecheck/live").GalleryExtras)
+type GalleryOptions = typeof(require("@repo/tools/typecheck/live").GalleryOptions)
+type MountEnvironment = typeof(require("@repo/tools/typecheck/live").MountEnvironment)
+type MountOptions = typeof(require("@repo/tools/typecheck/live").MountOptions)
+type Offenders = typeof(require("@repo/tools/typecheck/live").Offenders)
+type Record = typeof(require("@repo/tools/typecheck/live").Record)
+type Rect = typeof(require("@repo/tools/typecheck/live").Rect)
+type Test = typeof(require("@repo/tools/typecheck/live").Test)
+type TextNode = typeof(require("@repo/tools/typecheck/live").TextNode)
+type ThemeEntry = typeof(require("@repo/tools/typecheck/live").ThemeEntry)
 type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = <T>(ReadOnlyValue<T>) -> T
-type Rect = { x: number, y: number, w: number, h: number, r: number, b: number }
-type LiveCase = { id: string, setup: ((unknown) -> unknown)?, contracts: { unknown }?, keepGallery: boolean? }
-type ThemeEntry = { name: string, package: unknown }
-local function virtualInput(): any
-	return (game:GetService("UserInputService") :: any):CreateVirtualInput()
+type VerifyModule = typeof(require("@verify/src/core"))
+type VerifyContext = typeof(require("@repo/tools/typecheck/live").VerifyContext)
+type VerifyReport = typeof(require("@repo/tools/typecheck/live").VerifyReport)
+type GalleryScreen = typeof(require("@repo/examples/gallery/client/screen"))
+type ThemeModule = typeof(require("@repo/examples/types").ThemeModule)
+type Demo = typeof(require("@repo/examples/types").Demo)
+type Definition = typeof(require("@repo/examples/types").Definition)
+local function virtualInput(): VirtualInput
+	local virtual = game:GetService("UserInputService"):CreateVirtualInput()
+	assert(virtual:IsA("VirtualInput"), "native virtual input is unavailable")
+	return virtual
 end
 
 local HttpService = game:GetService("HttpService")
@@ -31,17 +52,30 @@ local LogService = game:GetService("LogService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local storage = game:GetService("ReplicatedStorage")
+local loadFacet: (Instance) -> FacetModule = require
+local loadVerify: (Instance) -> VerifyModule = require
+local loadVerifyRoblox: (Instance) -> typeof(require("@verify/src/roblox")) = require
+local loadScreen: (Instance) -> GalleryScreen = require
+local loadTheme: (Instance) -> ThemeModule = require
+local loadDefinition: (Instance) -> Definition = require
+local loadCases: (Instance) -> { Case } = require
 local loadStandardIcons: (ModuleScript) -> typeof(require("@repo/examples/standard_icons")) = require
 local StandardIcons = loadStandardIcons(storage:WaitForChild("FacetStandardIcons") :: ModuleScript)
 
-local Verify = (require :: any)(storage:WaitForChild("FacetVerify"):WaitForChild("core"))
-local VerifyRoblox: typeof(require("@verify/src/roblox")) = (require :: any)(
-	storage:WaitForChild("FacetVerify"):WaitForChild("roblox")
-)
+local Verify = loadVerify(storage:WaitForChild("FacetVerify"):WaitForChild("core"))
+local VerifyRoblox = loadVerifyRoblox(storage:WaitForChild("FacetVerify"):WaitForChild("roblox"))
 
 local live = { caseSelection = true }
+type ReportOptions = {
+	read runId: string?,
+	read progressToken: string?,
+	read device: string?,
+	read keepGallery: boolean?,
+	read only: string?,
+	read ids: { string }?,
+}
 
-local function robloxTypes(): { [string]: unknown }
+local function robloxTypes(): RobloxTypes
 	return {
 		UDim = UDim,
 		UDim2 = UDim2,
@@ -89,33 +123,35 @@ local function round(value: number): number | string
 	return math.floor(value * 100 + 0.5) / 100
 end
 
-local function encode(value: any): any
-	local kind = typeof(value)
-	if kind == "Vector2" then
+local function encode(value: unknown): unknown
+	if typeof(value) == "Vector2" then
 		return { round(value.X), round(value.Y) }
-	elseif kind == "UDim2" then
+	elseif typeof(value) == "UDim2" then
 		return { value.X.Scale, value.X.Offset, value.Y.Scale, value.Y.Offset }
-	elseif kind == "UDim" then
+	elseif typeof(value) == "UDim" then
 		return { value.Scale, value.Offset }
-	elseif kind == "EnumItem" then
+	elseif typeof(value) == "EnumItem" then
 		return tostring(value)
-	elseif kind == "number" then
+	elseif type(value) == "number" then
 		return round(value)
-	elseif kind == "table" then
-		local out = {}
+	elseif type(value) == "table" then
+		local out: { [unknown]: unknown } = {}
 		for key, item in value do
 			out[key] = encode(item)
 		end
 		return out
-	elseif kind == "Instance" then
+	elseif typeof(value) == "Instance" then
 		return value:GetFullName()
 	end
 	return value
 end
 
-local function themeModules(Facet: any): { { name: string, package: any } }
-	local list = {
-		{ name = "Neutral", package = assert(Facet.themes.define(StandardIcons.apply(Facet.themes.neutralPackage()))) },
+local function themeModules(Facet: FacetModule): { ThemeEntry }
+	local list: { ThemeEntry } = {
+		{
+			name = "Neutral",
+			package = assert((Facet.themes.define(StandardIcons.apply(Facet.themes.neutralPackage())))),
+		},
 	}
 	local folder = storage:FindFirstChild("FacetThemes")
 	local found: { ThemeEntry } = {}
@@ -146,12 +182,12 @@ local function themeModules(Facet: any): { { name: string, package: any } }
 	return list
 end
 
-local function environment(): { [string]: any }
+local function environment(): Environment
 	local camera = workspace.CurrentCamera
 	local inset = GuiService:GetGuiInset()
 	return {
-		viewport = encode(camera.ViewportSize),
-		guiInset = encode(inset),
+		viewport = { round(camera.ViewportSize.X), round(camera.ViewportSize.Y) },
+		guiInset = { round(inset.X), round(inset.Y) },
 		preferredTextSize = tostring(GuiService.PreferredTextSize),
 		preferredTransparency = GuiService.PreferredTransparency,
 		reducedMotion = GuiService.ReducedMotionEnabled,
@@ -163,7 +199,7 @@ local function environment(): { [string]: any }
 	}
 end
 
-local function demos(screen: any): { any }
+local function demos(screen: GalleryScreen): { Demo }
 	local list = screen.list()
 	local added = workspace:GetAttribute("Facet_Demos")
 	if type(added) == "string" then
@@ -174,15 +210,21 @@ local function demos(screen: any): { any }
 	return list
 end
 
+local function extend(context: Context, extras: GalleryExtras): GalleryContext
+	local fields = (context :: unknown) :: { [string]: unknown }
+	fields.show, fields.dispatch, fields.environmentFacts = extras.show, extras.dispatch, extras.environmentFacts
+	return fields :: GalleryContext
+end
+
 local baselineDevice = "none"
 
-local function newCase(Facet: any, themes: { any }, record: { [string]: any }, context: any?)
+local function newCase(Facet: FacetModule, themes: { ThemeEntry }, record: Record, context: VerifyContext?): Test
 	local t = {}
 	local cleanups: { () -> () } = {}
 	t.Facet = Facet
 	t.themes = themes
 	t.environment = environment()
-	t.invoke = live.invoke
+	t.invoke = live.invoke :: (Instance, string, unknown?) -> ShowcaseReport
 	function t.inputContexts(): { InputContext }
 		local out: { InputContext } = {}
 		local roots: { Instance } = {}
@@ -203,12 +245,13 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 		end
 		return out
 	end
-	function t.check(name: string, ok: boolean, detail: any?)
+	function t.check(name: string, ok: boolean?, detail: unknown?)
 		table.insert(record.checks, { name = name, ok = ok == true, detail = encode(detail) })
 		if context then
+			local reporter: VerifyContext = context
 			pcall(function()
-				context:step(name, function()
-					context:expect(ok == true):toBeTrueWith(HttpService:JSONEncode(encode(detail)))
+				reporter:step(name, function()
+					reporter:expect(ok == true):toBeTrueWith(HttpService:JSONEncode(encode(detail)))
 				end)
 			end)
 		end
@@ -221,7 +264,7 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 			{ actual = actual, expected = expected, tolerance = margin }
 		)
 	end
-	function t.note(name: string, value: any)
+	function t.note(name: string, value: unknown)
 		record.notes[name] = encode(value)
 	end
 	function t.attach(name: string, value: unknown)
@@ -236,7 +279,7 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 			RunService.RenderStepped:Wait()
 		end
 	end
-	function t.stable(node: any, frames: number?, limit: number?): number
+	function t.stable(node: GuiBase2d?, frames: number?, limit: number?): number
 		local last, calm, waited = nil, 0, 0
 		while waited < (limit or 120) do
 			RunService.RenderStepped:Wait()
@@ -250,14 +293,32 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 		end
 		return waited
 	end
-	function t.find(root: Instance, name: string): any
+	function t.find(root: Instance, name: string): Instance?
 		if root.Name == name then
 			return root
 		end
 		return root:FindFirstChild(name, true)
 	end
-	function t.all(root: Instance, name: string): { any }
-		local out = {}
+	local function checked(value: Instance?, class: string, name: string): Instance
+		local node = assert(value, `no {name}`)
+		if not node:IsA(class) then
+			error(`expected a {class}, got the {node.ClassName} {node.Name}`, 3)
+		end
+		return node
+	end
+	local function as(value: Instance?, class: string): Instance
+		return checked(value, class, class)
+	end
+	local function get(root: Instance, name: string, class: string): Instance
+		return checked(t.find(root, name), class, name)
+	end
+	local function maybe(value: Instance?, class: string): Instance?
+		return if value then checked(value, class, class) else nil
+	end
+	local typedAs: As, typedGet: Get, typedMaybe: Maybe = as :: never, get :: never, maybe :: never
+	t.as, t.get, t.maybe = typedAs, typedGet, typedMaybe
+	function t.all(root: Instance, name: string): { Instance }
+		local out: { Instance } = {}
 		for _, node in root:GetDescendants() do
 			if node.Name == name then
 				table.insert(out, node)
@@ -265,7 +326,7 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 		end
 		return out
 	end
-	function t.rect(node: any): Rect
+	function t.rect(node: GuiBase2d): Rect
 		local at, size = node.AbsolutePosition, node.AbsoluteSize
 		return { x = at.X, y = at.Y, w = size.X, h = size.Y, r = at.X + size.X, b = at.Y + size.Y }
 	end
@@ -280,9 +341,9 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 		end
 		return value
 	end
-	function t.inside(name: string, inner: any, outer: any, tolerance: number?)
-		local a = if typeof(inner) == "Instance" then t.rect(inner) else inner
-		local b = if typeof(outer) == "Instance" then t.rect(outer) else outer
+	function t.inside(name: string, inner: Area, outer: Area, tolerance: number?)
+		local a = if typeof(inner) == "table" then inner else t.rect(inner)
+		local b = if typeof(outer) == "table" then outer else t.rect(outer)
 		local margin = tolerance or 0.5
 		t.check(
 			name,
@@ -290,7 +351,7 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 			{ inner = { a.x, a.y, a.w, a.h }, outer = { b.x, b.y, b.w, b.h } }
 		)
 	end
-	function t.fits(label: any): boolean
+	function t.fits(label: TextNode): boolean
 		local bounds, size = label.TextBounds, label.AbsoluteSize
 		return label.ContentText ~= "" and bounds.X <= size.X + 0.5 and bounds.Y <= size.Y + 0.5
 	end
@@ -304,14 +365,17 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 		end
 		return current ~= nil and (current :: LayerCollector).Enabled
 	end
+	local function sized(use: Use, size: Vector2 | ReadOnlyValue<Vector2>): Vector2
+		return if typeof(size) == "Vector2" then size else use(size)
+	end
 	local function mount(
-		build: (unknown, RobloxHost, ComposeModule, MountEnvironment) -> Frame,
-		options: { [string]: any }?
+		build: (FacetControls, RobloxHost, ComposeModule, MountEnvironment) -> Instance,
+		options: MountOptions?
 	): Frame
-		local config: { [string]: any } = options or {}
-		local Compose: ComposeModule = Facet.Compose
-		local runtime: ComposeRuntime = Facet.Roblox.createRuntime()
-		local Host = (runtime.constructors :: unknown) :: RobloxHost
+		local config: MountOptions = options or {}
+		local Compose = Facet.Compose
+		local runtime = Facet.Roblox.createRuntime()
+		local Host = Facet.host(runtime)
 		local package = config.theme or themes[1].package
 		local root: Frame?
 		local emulate = config.size ~= nil and config.emulate ~= false
@@ -321,17 +385,17 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 				else nil
 			local theme = Compose.cell(package)
 			local palette = Compose.cell(config.palette or package.style.defaultTheme)
-			local viewport: ViewportCell = if emulate
+			local viewport: ReadOnlyValue<{ width: number, height: number }> = if emulate
 				then Compose.formula(function(use: Use)
-					local size = config.size
-					local value = if Compose.isValue(size) then use(size) else size
+					local value = sized(use, assert(config.size))
 					return { width = value.X, height = value.Y }
 				end)
 				else Facet.Roblox.createViewport(workspace.CurrentCamera)
+			local motionLevel: MotionLevel = config.motionLevel or "none"
 			local UI = Facet.controls(runtime, {
 				viewport = viewport,
 				theme = theme,
-				motionLevel = config.motionLevel or "none",
+				motionLevel = motionLevel,
 				environment = config.environment,
 				overlayParent = overlay,
 			})
@@ -350,7 +414,7 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 					if size == nil then
 						return UDim2.fromScale(1, 1)
 					end
-					local value = if Compose.isValue(size) then use(size) else size
+					local value = sized(use, size)
 					return UDim2.fromOffset(value.X, value.Y)
 				end,
 				BackgroundTransparency = 1,
@@ -382,14 +446,7 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 		return assert(root)
 	end
 	t.mount = mount
-	function t.context(UI: any, Host: any, Compose: any, env: any): { [string]: any }
-		local function find(kind: string, name: string): Instance
-			local source: Instance = if kind == "example"
-				then storage:WaitForChild("FacetExamples")
-				elseif kind == "reference" then storage:WaitForChild("FacetReference")
-				else storage:WaitForChild("FacetScenarios")
-			return source:WaitForChild(name)
-		end
+	function t.context(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env: MountEnvironment): Context
 		return {
 			Facet = Facet,
 			Compose = Compose,
@@ -402,21 +459,23 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 			runService = RunService,
 			inputTarget = Players.LocalPlayer:WaitForChild("PlayerGui"),
 			worldTarget = workspace,
-			find = find,
+			find = findScript,
 			load = function(kind: string, name: string)
-				return (require :: any)(find(kind, name))
+				return loadDefinition(findScript(kind, name))
 			end,
 		}
 	end
-	function t.clipped(node: any): Rect?
+	function t.clipped(node: GuiObject): Rect?
 		local box: Rect = t.rect(node)
 		local x: number, y: number, r: number, b: number = box.x, box.y, box.r, box.b
 		local at = node.Parent
 		while at and not at:IsA("LayerCollector") do
 			if at:IsA("GuiObject") and (at.ClipsDescendants or at:IsA("ScrollingFrame")) then
 				local clip: Rect = t.rect(at)
-				x, y = math.max(x, clip.x), math.max(y, clip.y)
-				r, b = math.min(r, clip.r), math.min(b, clip.b)
+				x = math.max(x, clip.x)
+				y = math.max(y, clip.y)
+				r = math.min(r, clip.r)
+				b = math.min(b, clip.b)
 			end
 			at = at.Parent
 		end
@@ -425,7 +484,7 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 		end
 		return { x = x, y = y, w = r - x, h = b - y, r = r, b = b }
 	end
-	local function textClipped(node: any): boolean
+	local function textClipped(node: TextNode): boolean
 		local bounds, size = node.TextBounds, node.AbsoluteSize
 		if bounds.X > size.X + 0.5 or bounds.Y > size.Y + 0.5 then
 			return true
@@ -443,11 +502,14 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 		params:Destroy()
 		return measured.X > size.X + 0.5 or measured.Y * node.LineHeight > size.Y + 0.5
 	end
-	function t.offenders(root: Instance, bounds: any, options: { [string]: any }?): { [string]: any }
-		local config: { [string]: any } = options or {}
-		local limit = if typeof(bounds) == "Instance" then t.rect(bounds) else bounds
+	local function row(...: unknown): { unknown }
+		return { ... }
+	end
+	function t.offenders(root: Instance, bounds: Area, options: { read margin: number? }?): Offenders
+		local config: { read margin: number? } = options or {}
+		local limit = if typeof(bounds) == "table" then bounds else t.rect(bounds)
 		local margin = config.margin or 0.5
-		local out = { lateral = {}, vertical = {}, clipped = {} }
+		local out: Offenders = { lateral = {}, vertical = {}, clipped = {} }
 		for _, node in root:GetDescendants() do
 			if
 				node:IsA("GuiObject")
@@ -458,10 +520,10 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 				local seen = t.clipped(node)
 				if seen then
 					if seen.x < limit.x - margin or seen.r > limit.r + margin then
-						table.insert(out.lateral, { node.Name :: unknown, seen.x, seen.r })
+						table.insert(out.lateral, row(node.Name, seen.x, seen.r))
 					end
 					if seen.y < limit.y - margin or seen.b > limit.b + margin then
-						table.insert(out.vertical, { node.Name :: unknown, seen.y, seen.b })
+						table.insert(out.vertical, row(node.Name, seen.y, seen.b))
 					end
 					if
 						(node:IsA("TextLabel") or node:IsA("TextButton") or node:IsA("TextBox"))
@@ -471,38 +533,31 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 						and textClipped(node)
 						and node:GetStyled("TextTruncate") == Enum.TextTruncate.None
 					then
-						table.insert(
-							out.clipped,
-							{ node.Name :: unknown, node.ContentText, node.TextBounds, node.AbsoluteSize }
-						)
+						table.insert(out.clipped, row(node.Name, node.ContentText, node.TextBounds, node.AbsoluteSize))
 					end
 				end
 			end
 		end
 		return out
 	end
-	function t.gallery(options: { [string]: any }?): (any, any)
-		local config: { [string]: any } = options or {}
-		local context: { [string]: any }
-		local function build(_UI: unknown, Host: RobloxHost, Compose: ComposeModule, env: MountEnvironment): Frame
-			local screen = (require :: any)(storage:WaitForChild("Gallery"):WaitForChild("screen"))
+	function t.gallery(options: GalleryOptions?): (Frame, GalleryContext)
+		local config: GalleryOptions = options or {}
+		local shown: GalleryContext? = nil
+		local function build(_UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env: MountEnvironment): Frame
+			local screen = loadScreen(storage:WaitForChild("Gallery"):WaitForChild("screen"))
 			local folder = storage:FindFirstChild("FacetThemes")
-			local packages = screen.themePackages(
-				Facet.themes,
-				if folder then folder:GetChildren() else {},
-				function(module: ModuleScript)
-					return (require :: any)(module)
-				end
-			)
+			local packages = screen.themePackages(Facet.themes, if folder then folder:GetChildren() else {}, loadTheme)
 			packages.Neutral = env.theme:peek()
 			for name, package in packages do
 				packages[name] = StandardIcons.apply(package)
 			end
-			context = {
+			local UI: FacetControls
+			local context: Context = {
 				Facet = Facet,
 				Compose = Compose,
 				runtime = env.runtime,
 				Host = Host,
+				UI = UI,
 				viewport = env.viewport,
 				types = env.types,
 				worldTarget = workspace,
@@ -516,42 +571,49 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 				packages = packages,
 				find = findScript,
 				load = function(kind: string, name: string, ...: string)
-					return (require :: any)(findScript(kind, name, ...))
+					return loadDefinition(findScript(kind, name, ...))
 				end,
 			}
 			screen.configure(context)
-			local viewportSize = context.environment.viewportSize
-			context.environment.viewportSize = function(use)
-				local chosen = viewportSize(use)
+			local environment = assert(context.environment)
+			local viewportSize = assert(environment.viewportSize)
+			assert(type(viewportSize) == "function")
+			local readSize = viewportSize
+			environment.viewportSize = function(use: Use): Vector2?
+				local chosen = readSize(use)
 				if chosen ~= nil then
 					return chosen
 				end
 				local size = use(env.viewport)
 				return Vector2.new(size.width, size.height)
 			end
-			context.motionPreference:set("none")
+			assert(context.motionPreference):set("none")
 			if config.preferredTextSize then
-				context.textPreview:set(config.preferredTextSize)
+				assert(context.textPreview):set(config.preferredTextSize)
 			end
-			context.UI = Facet.controls(env.runtime, {
+			UI = Facet.controls(env.runtime, {
 				viewport = env.viewport,
 				theme = env.theme,
 				motionLevel = "none",
-				environment = context.environment,
+				environment = environment,
 				overlayParent = context.overlayParent,
 			})
-			context.environmentFacts = context.UI.environment()
+			context.UI = UI
+			local facts = UI.environment()
+			shown = extend(context, {
+				show = function(id: string)
+					return screen.dispatch(context, "show", id)
+				end,
+				dispatch = function(command: string, argument: unknown)
+					return screen.dispatch(context, command, argument)
+				end,
+				environmentFacts = facts,
+			})
 			local sheet = Facet.themes.createStyleSheet(env.runtime, env.theme, {
 				theme = env.palette,
 				transition = false,
-				tenFoot = context.environmentFacts.isTenFoot,
+				tenFoot = facts.isTenFoot,
 			})
-			context.show = function(id: string): any
-				return screen.dispatch(context, "show", id)
-			end
-			context.dispatch = function(command: string, argument: any): any
-				return screen.dispatch(context, command, argument)
-			end
 			return Host.Frame "Gallery" {
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
@@ -561,10 +623,10 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 			}
 		end
 		local stage = mount(build, { size = config.size, theme = config.theme, frames = config.frames or 20 })
-		return stage, context
+		return stage, assert(shown)
 	end
-	function t.device(options: { [string]: any }): Vector2
-		local simulator = game:GetService("StudioDeviceSimulatorService") :: any
+	function t.device(options: DeviceOptions): Vector2
+		local simulator = game:GetService("StudioDeviceSimulatorService")
 		if options.device then
 			simulator:SetDeviceAsync(options.device)
 		end
@@ -600,14 +662,44 @@ local function newCase(Facet: any, themes: { any }, record: { [string]: any }, c
 		end)
 		return workspace.CurrentCamera.ViewportSize
 	end
-	function t.scenario(name: string): any
-		return (require :: any)(storage:WaitForChild("FacetScenarios"):WaitForChild(name))
+	local function open(kind: string, name: string, options: OpenOptions?): (Frame, unknown)
+		local config: OpenOptions = options or {}
+		local built: unknown = nil
+		local stage = mount(function(UI, Host, Compose, env)
+			local context = t.context(UI, Host, Compose, env)
+			if config.patch then
+				config.patch(context)
+			end
+			local result = loadDefinition(findScript(kind, name)).build(context)
+			built = result
+			return if type(result) == "function" then result() else result.screen()
+		end, {
+			size = config.size,
+			theme = config.theme,
+			motionLevel = config.motionLevel,
+			environment = config.environment,
+			frames = config.frames or 20,
+		})
+		return stage, built
 	end
-	function t.hold(value: any)
+	local function scenario(name: string): Definition
+		return loadDefinition(storage:WaitForChild("FacetScenarios"):WaitForChild(name))
+	end
+	local typedLoad: LoadScenario = scenario :: never
+	t.scenario = typedLoad
+	local function openScenario(name: string, options: OpenOptions?): (Frame, unknown)
+		return open("scenario", name, options)
+	end
+	local function openExample(name: string, options: OpenOptions?): (Frame, unknown)
+		return open("example", name, options)
+	end
+	local typedScenario: OpenScenario, typedExample: OpenExample = openScenario :: never, openExample :: never
+	t.openScenario, t.openExample = typedScenario, typedExample
+	function t.hold(value: unknown)
 		shared.FacetLiveHold = { cleanup = t.cleanup, value = value }
 		record.held = true
 	end
-	function t.held(): any
+	function t.held(): unknown
 		local hold = shared.FacetLiveHold
 		return hold and hold.value
 	end
@@ -631,17 +723,18 @@ end
 live.context = newCase
 live.themes = themeModules
 
-function live.cases(suite: string): { any }
+function live.cases(suite: string): { Case }
 	local module = script:WaitForChild("suites"):FindFirstChild(suite)
 	assert(module and module:IsA("ModuleScript"), "unknown live suite " .. suite)
-	return (require :: any)(module)
+	return loadCases(module)
 end
 
 local function reportEnvironment(suite: string): { [string]: string }
-	local values = environment()
-	local fields = { suite = suite }
+	local values: unknown = environment()
+	assert(type(values) == "table")
+	local fields: { [string]: string } = { suite = suite }
 	for key, value in values do
-		fields[key] = if type(value) == "table" then HttpService:JSONEncode(value) else tostring(value)
+		fields[tostring(key)] = if type(value) == "table" then HttpService:JSONEncode(value) else tostring(value)
 	end
 	return fields
 end
@@ -657,7 +750,7 @@ local function baseline()
 	end
 	local simulated = false
 	pcall(function()
-		local simulator = game:GetService("StudioDeviceSimulatorService") :: any
+		local simulator = game:GetService("StudioDeviceSimulatorService")
 		if baselineDevice == "none" then
 			simulator:StopSimulationAsync()
 		else
@@ -694,9 +787,9 @@ end
 local ATTACHMENTS = (require :: (ModuleScript) -> typeof(require("@repo/tools/studio/live/attachment_limits")))(
 	script:WaitForChild("attachment_limits") :: ModuleScript
 )
-local active: any = nil
+local active: VerifyContext? = nil
 
-local function attachNotes(context: any, record: { [string]: any })
+local function attachNotes(context: VerifyContext, record: Record)
 	if next(record.notes) ~= nil then
 		context:attach("notes.json", "application/json", HttpService:JSONEncode(record.notes))
 	end
@@ -718,7 +811,7 @@ local function inputCapability(): string
 	return if baselineDevice ~= "none" and input.GamepadEnabled then "input-gamepad" else "input-pointer"
 end
 
-local function inputRequirement(suite: string, case: { [string]: any }): string
+local function inputRequirement(suite: string, case: Case): string
 	local input = case.input
 		or (
 			if GAMEPAD_SUITES[suite]
@@ -730,11 +823,10 @@ local function inputRequirement(suite: string, case: { [string]: any }): string
 	return "input-" .. input
 end
 
-function live.report(suite: string, options: { [string]: any }?): any
-	local config: { [string]: any } = options or {}
-	local runId = if type(config.runId) == "string" then config.runId else nil
-	local progressToken = if type(config.progressToken) == "string" then config.progressToken else nil
-	local Facet = (require :: any)(storage:WaitForChild("Facet"))
+function live.report(suite: string, options: ReportOptions?): VerifyReport
+	local config: ReportOptions = options or {}
+	local runId, progressToken = config.runId, config.progressToken
+	local Facet = loadFacet(storage:WaitForChild("Facet"))
 	local themes = themeModules(Facet)
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local hidden: { ScreenGui } = {}
@@ -767,7 +859,7 @@ function live.report(suite: string, options: { [string]: any }?): any
 		harness:case(case.id, {
 			id = case.id,
 			requires = requirements,
-			run = function(context: any)
+			run = function(context: VerifyContext)
 				local caseKeepGallery = if case.keepGallery == nil then keepGallery else case.keepGallery
 				for _, gui in playerGui:GetChildren() do
 					if
@@ -784,8 +876,7 @@ function live.report(suite: string, options: { [string]: any }?): any
 						table.insert(hidden, gui)
 					end
 				end
-				local record: { [string]: any } =
-					{ id = case.id, contracts = case.contracts or {}, checks = {}, notes = {} }
+				local record: Record = { id = case.id, contracts = case.contracts or {}, checks = {}, notes = {} }
 				table.insert(records, record)
 				local t = newCase(Facet, themes, record, context)
 				active = context
@@ -833,18 +924,17 @@ end
 function live.begin(suite: string, id: string, config: { device: string? }?): string
 	live.release()
 	baselineDevice = if config then config.device or "none" else baselineDevice
-	local Facet = (require :: any)(storage:WaitForChild("Facet"))
-	local found: LiveCase?
-	for _, entry in live.cases(suite) do
-		local case: LiveCase = entry
+	local Facet = loadFacet(storage:WaitForChild("Facet"))
+	local found: Case?
+	for _, case in live.cases(suite) do
 		if case.id == id then
 			found = case
 		end
 	end
 	local setup = if found then found.setup else nil
 	assert(found and setup, "no interactive case " .. id)
-	local chosen: LiveCase = found
-	local record = { id = chosen.id, contracts = chosen.contracts or {}, checks = {}, notes = {}, steps = {} }
+	local chosen: Case = found
+	local record: Record = { id = chosen.id, contracts = chosen.contracts or {}, checks = {}, notes = {}, steps = {} }
 	local t = newCase(Facet, themeModules(Facet), record)
 	do
 		local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
@@ -880,7 +970,7 @@ function live.begin(suite: string, id: string, config: { device: string? }?): st
 	local harness = Verify.createHarness({ source = suite, now = os.clock, prefixIds = false })
 	harness:case(id, {
 		id = id,
-		run = function(context)
+		run = function(context: VerifyContext)
 			context:defer(function()
 				if not ready then
 					t.cleanup()
@@ -920,7 +1010,7 @@ end
 function live.finish(): string
 	local session = assert(shared.FacetLiveSession, "call live.begin first")
 	shared.FacetLiveSession = nil
-	local record = session.record
+	local record: Record = session.record
 	local harness = Verify.createHarness({
 		now = os.clock,
 		source = session.suite,
@@ -929,7 +1019,7 @@ function live.finish(): string
 	})
 	harness:case(record.id, {
 		id = record.id,
-		run = function(context)
+		run = function(context: VerifyContext)
 			context:defer(live.release)
 			attachNotes(context, record)
 			context:expect(#record.checks):toBeGreaterThan(0)
@@ -1009,7 +1099,7 @@ function live.press(names: { string }, frames: number?): string
 	local undelivered: { string } = {}
 	for _, name in names do
 		local first = #seen + 1
-		local key = PAD_KEYS[name] or (Enum.KeyCode :: any)[name]
+		local key = PAD_KEYS[name] or (Enum.KeyCode:FromName(name) :: Enum.KeyCode)
 		virtual:SendKey(true, key, false)
 		for _ = 1, frames or 3 do
 			RunService.RenderStepped:Wait()
@@ -1071,7 +1161,7 @@ function live.case(source: string, id: string, body: () -> ()): string
 		Verify.createHarness({ now = os.clock, source = source, prefixIds = false, attachments = ATTACHMENTS })
 	harness:case(id, {
 		id = id,
-		run = function(context)
+		run = function(context: VerifyContext)
 			active = context
 			context:defer(function()
 				active = nil

@@ -1,4 +1,15 @@
 --!strict
+type Palette = typeof(require("@repo/tools/typecheck/live").ThemePackage.style.themes[1])
+type DateRangePreset = typeof(require("@repo/tools/typecheck/aliases").DateRangePreset)
+type ColorPickerMode = typeof(require("@repo/tools/typecheck/aliases").ColorPickerMode)
+type NumberCell = typeof(require("@repo/tools/typecheck/aliases").NumberCell)
+type CivilRangeCell = typeof(require("@repo/tools/typecheck/aliases").CivilRangeCell)
+type CivilRange = typeof(require("@repo/tools/typecheck/aliases").CivilRange)
+type CivilDate = typeof(require("@repo/tools/typecheck/aliases").CivilDate)
+type CivilDateCell = typeof(require("@repo/src/vendor/compose/src/core").cell<<CivilDate?>>(nil))
+type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
+type LiveRect = typeof(require("@repo/tools/typecheck/live").Rect)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
@@ -23,26 +34,19 @@ local Verify = (require :: (ModuleScript) -> typeof(require("@verify/src/core"))
 	game.ReplicatedStorage.FacetVerify.core
 )
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function interactive(
+local function interactive<V>(
 	id: string,
 	contracts: { string },
 	plan: string,
-	setup: (any) -> any,
-	steps: { [string]: (any, any) -> () }
+	setup: (LiveTest) -> V,
+	steps: { read [string]: (LiveTest, V) -> () }
 )
 	table.insert(cases, { id = id, contracts = contracts, plan = plan, setup = setup, steps = steps })
 end
@@ -52,7 +56,7 @@ local function selectedName(): string
 	return if selected then selected.Name else "nil"
 end
 
-local function visibleNamed(t: any, root: Instance, name: string): any
+local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
 	for _, node in root:GetDescendants() do
 		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
 			return node
@@ -61,13 +65,13 @@ local function visibleNamed(t: any, root: Instance, name: string): any
 	return nil
 end
 
-local function overlap(a: any, b: any): boolean
+local function overlap(a: LiveRect, b: LiveRect): boolean
 	local w = math.min(a.r, b.r) - math.max(a.x, b.x)
 	local h = math.min(a.b, b.b) - math.max(a.y, b.y)
 	return w > 0.5 and h > 0.5
 end
 
-local function sameRect(a: any, b: any, tolerance: number?): boolean
+local function sameRect(a: LiveRect, b: LiveRect, tolerance: number?): boolean
 	local margin = tolerance or 0.5
 	return math.abs(a.x - b.x) <= margin
 		and math.abs(a.y - b.y) <= margin
@@ -75,24 +79,37 @@ local function sameRect(a: any, b: any, tolerance: number?): boolean
 		and math.abs(a.h - b.h) <= margin
 end
 
-local function point(node: any, dx: number?, dy: number?): { number }
-	local at, size = node.AbsolutePosition, node.AbsoluteSize
+local function point(node: GuiObject?, dx: number?, dy: number?): { number }
+	local plate = assert(node)
+	local at, size = plate.AbsolutePosition, plate.AbsoluteSize
 	local x = at.X + (if dx then dx else size.X / 2)
 	local y = at.Y + (if dy then dy else size.Y / 2)
 	return { math.floor(x + 0.5), math.floor(y + 0.5) }
 end
 
-local function styled(node: any, property: string): any
+local function styled(node: Instance, property: string): unknown
 	local ok, value = pcall(function()
 		return node:GetStyled(property)
 	end)
 	if ok and value ~= nil then
 		return value
 	end
-	return node[property]
+	return ((node :: unknown) :: { [string]: unknown })[property]
 end
 
-local function sameColor(a: any, b: any): boolean
+local function numberOf(node: Instance, property: string): number
+	local value = styled(node, property)
+	assert(type(value) == "number", `{node.Name} {property} is not a number`)
+	return value
+end
+
+local function weightOf(node: Instance): Enum.FontWeight
+	local value = styled(node, "FontFace")
+	assert(typeof(value) == "Font", `{node.Name} has no font`)
+	return value.Weight
+end
+
+local function sameColor(a: unknown, b: unknown): boolean
 	return typeof(a) == "Color3"
 		and typeof(b) == "Color3"
 		and math.abs(a.R - b.R) <= 2.5 / 255
@@ -100,7 +117,7 @@ local function sameColor(a: any, b: any): boolean
 		and math.abs(a.B - b.B) <= 2.5 / 255
 end
 
-local function themeNamed(t: any, name: string): any
+local function themeNamed(t: LiveTest, name: string): LiveTheme?
 	local wanted = string.lower((string.gsub(name, "_", "")))
 	for _, entry in t.themes do
 		if string.lower((string.gsub(entry.name, "_", ""))) == wanted then
@@ -110,13 +127,13 @@ local function themeNamed(t: any, name: string): any
 	return nil
 end
 
-local function pointerScreen(t: any, width: number, height: number)
+local function pointerScreen(t: LiveTest, width: number, height: number)
 	t.device({ device = "generic_handheld_720", width = width, height = height })
 	local tenFoot = GuiService:IsTenFootInterface()
 	if tenFoot then
 		t.device({ device = "xbox", frames = 1 })
 		pcall(function()
-			(game:GetService("StudioDeviceSimulatorService") :: any):StopSimulationAsync()
+			game:GetService("StudioDeviceSimulatorService"):StopSimulationAsync()
 		end)
 		t.settle(30)
 	end
@@ -132,38 +149,17 @@ local function pointerScreen(t: any, width: number, height: number)
 	)
 end
 
-local function scenario(t: any, name: string, size: Vector2?, theme: any?): (any, any, FacetControls)
-	local built: (() -> Instance) | { screen: () -> Instance } = function(): Instance
-		error("not mounted")
-	end
-	local controls: FacetControls? = nil
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-		controls = UI
-		local result: (() -> Instance) | { screen: () -> Instance } = t.scenario(name)
-			.build(t.context(UI, Host, Compose, env))
-		built = result
-		if type(result) == "function" then
-			local render: () -> Instance = result
-			return render()
-		end
-		return result.screen()
-	end, { size = size, theme = theme, frames = 20 })
-	return stage, built, assert(controls)
-end
-
-local function layerOf(stage: any): any
+local function layerOf(stage: Frame)
 	return stage:FindFirstAncestorWhichIsA("ScreenGui")
 end
 
-local function partOf(root: any, name: string): any
-	if root == nil then
-		return nil
-	end
-	return root:FindFirstChild(name) or root:FindFirstChild(name, true)
+local function partOf(root: Instance?, name: string): GuiObject?
+	local node = root and (root:FindFirstChild(name) or root:FindFirstChild(name, true))
+	return if node and node:IsA("GuiObject") then node else nil
 end
 
-local function found(t: any, label: string, names: { string }, nodes: { [string]: any }): boolean
-	local missing = {}
+local function found(t: LiveTest, label: string, names: { string }, nodes: { read [string]: unknown }): boolean
+	local missing: { string } = {}
 	for _, key in names do
 		if nodes[key] == nil then
 			table.insert(missing, key)
@@ -173,7 +169,7 @@ local function found(t: any, label: string, names: { string }, nodes: { [string]
 	return #missing == 0
 end
 
-local function gridIndex(t: any, year: number, month: number, day: number, weekStart: number?): number
+local function gridIndex(t: LiveTest, year: number, month: number, day: number, weekStart: number?): number
 	for index, date in t.Facet.civilDate.monthGrid(year, month, weekStart or 1) do
 		if date.year == year and date.month == month and date.day == day then
 			return index
@@ -182,20 +178,23 @@ local function gridIndex(t: any, year: number, month: number, day: number, weekS
 	return 0
 end
 
-local function watchSelection(value: any)
-	value.visited = {}
+type Walk = { visited: { string }, connection: RBXScriptConnection? }
+
+local function watchSelection(value: Walk)
+	local visited: { string } = {}
+	value.visited = visited
 	if value.connection then
 		value.connection:Disconnect()
 	end
 	value.connection = GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
 		local selected = GuiService.SelectedObject
 		if selected then
-			table.insert(value.visited, selected.Name)
+			table.insert(visited, selected.Name)
 		end
 	end)
 end
 
-local function sequence(value: any): string
+local function sequence(value: Walk): string
 	return table.concat(value.visited, ",")
 end
 
@@ -207,7 +206,7 @@ local function openLater(Compose: CellFactory): BooleanCell
 	return cell
 end
 
-local function openNow(t: any)
+local function openNow(t: LiveTest)
 	t.settle(4)
 	for _, cell in opening do
 		cell:set(true)
@@ -221,11 +220,11 @@ local LABELLED = { "Handle", "JoinCode", "Briefing", "Fee", "Speed" }
 add("fields-label-above", {}, function(t)
 	for _, size in { Vector2.new(1280, 720), Vector2.new(320, 800) } do
 		local where = `{size.X}x{size.Y}`
-		local stage = scenario(t, "text_controls", size)
+		local stage = t.openScenario("text_controls", { size = size })
 		for _, name in LABELLED do
 			local field = t.find(stage, name)
 			local label = partOf(field, "Label")
-			local title = partOf(label, "Title")
+			local title = t.as(partOf(label, "Title"), "TextLabel")
 			local input = partOf(field, "Input")
 			if
 				not found(
@@ -241,7 +240,7 @@ add("fields-label-above", {}, function(t)
 			t.stable(label)
 			t.stable(title)
 			t.settle(4)
-			local l, ti, i = t.rect(label), t.rect(title), t.rect(input)
+			local l, ti, i = t.rect(assert(label)), t.rect(title), t.rect(assert(input))
 			t.check(`{where} {name} label sits above its Input`, l.b <= i.y + 0.5, { label = l.b, input = i.y })
 			t.near(`{where} {name} label is as tall as its title text`, l.h, ti.h, 1)
 			t.check(`{where} {name} title bottom meets the label bottom`, math.abs(ti.b - l.b) <= 1, {
@@ -265,12 +264,12 @@ add("fields-label-above", {}, function(t)
 		}
 	end, { size = Vector2.new(320, 400), frames = 20 })
 	local label = partOf(t.find(stage, "Long"), "Label")
-	local title = partOf(label, "Title")
+	local title = t.as(partOf(label, "Title"), "TextLabel")
 	if not found(t, "the long label has Label and Title", { "label", "title" }, { label = label, title = title }) then
 		return
 	end
 	t.stable(title)
-	local l, ti = t.rect(label), t.rect(title)
+	local l, ti = t.rect(assert(label)), t.rect(title)
 	t.check("the long title wraps inside the 320 px label", ti.r <= l.r + 0.5 and ti.w <= 320.5, { ti.w, l.w })
 	t.check("the long title text fits its wrapped box", t.fits(title), { title.TextBounds, title.AbsoluteSize })
 	t.check("the long title wraps onto more than one line", title.TextBounds.Y > title.TextSize * 1.5, {
@@ -287,7 +286,7 @@ add("fields-label-above", {}, function(t)
 end)
 
 add("fields-error-still", {}, function(t)
-	local stage, built = scenario(t, "text_controls", Vector2.new(1280, 720))
+	local stage, built = t.openScenario("text_controls", { size = Vector2.new(1280, 720) })
 	local field = t.find(stage, "Handle")
 	local input = partOf(field, "Input")
 	local mark = partOf(field, "MessageMark")
@@ -303,41 +302,45 @@ add("fields-error-still", {}, function(t)
 		return
 	end
 	t.stable(input)
-	local rest = t.rect(input)
-	t.near("the hint starts at the Input left edge at rest", words.AbsolutePosition.X, rest.x, 1)
+	local rest = t.rect(assert(input))
+	t.near("the hint starts at the Input left edge at rest", assert(words).AbsolutePosition.X, rest.x, 1)
 	for round = 1, 2 do
 		local result = built.steps.nameError()
 		t.settle(6)
 		t.stable(input)
-		local now = t.rect(input)
+		local now = t.rect(assert(input))
 		local shown = result.error ~= ""
 		t.check(
 			`round {round} ({if shown then "error on" else "error off"}): the Input keeps its position and size`,
 			sameRect(now, rest),
 			{ rest = { rest.x, rest.y, rest.w, rest.h }, now = { now.x, now.y, now.w, now.h } }
 		)
-		t.check(`round {round}: the error mark shows only with the error`, mark.Visible == shown, mark.Visible)
+		t.check(
+			`round {round}: the error mark shows only with the error`,
+			assert(mark).Visible == shown,
+			assert(mark).Visible
+		)
 		if shown then
 			t.stable(mark)
 			t.settle(4)
 			t.check(
 				"the error mark is as tall as its message line",
-				math.abs(mark.AbsoluteSize.Y - words.AbsoluteSize.Y) <= 1,
+				math.abs(assert(mark).AbsoluteSize.Y - assert(words).AbsoluteSize.Y) <= 1,
 				{
-					mark = mark.AbsoluteSize,
-					size = mark.Size,
-					styledSize = styled(mark, "Size"),
-					line = words.AbsoluteSize,
-					message = if mark.Parent then mark.Parent.AbsoluteSize else nil,
+					mark = assert(mark).AbsoluteSize,
+					size = assert(mark).Size,
+					styledSize = styled(assert(mark), "Size"),
+					line = assert(words).AbsoluteSize,
+					message = if assert(mark).Parent then t.as(mark.Parent, "Frame").AbsoluteSize else nil,
 				}
 			)
-			local points = styled(words, "TextSize")
-			t.check("the error text is on one line at 1280 px", words.AbsoluteSize.Y <= points * 1.6, {
-				words.AbsoluteSize,
+			local points = numberOf(assert(words), "TextSize")
+			t.check("the error text is on one line at 1280 px", assert(words).AbsoluteSize.Y <= points * 1.6, {
+				assert(words).AbsoluteSize,
 				points,
 			})
 		else
-			t.near("the hint returns to the Input left edge", words.AbsolutePosition.X, rest.x, 1)
+			t.near("the hint returns to the Input left edge", assert(words).AbsolutePosition.X, rest.x, 1)
 		end
 	end
 end)
@@ -366,9 +369,9 @@ add("fields-accessories", {}, function(t)
 		}
 	end, { size = Vector2.new(600, 400), frames = 20 })
 	local input = partOf(t.find(stage, "Kitted"), "Input")
-	local parts = {}
+	local parts: { [string]: GuiObject? } = {}
 	for _, name in { "Leading", "Field", "Clear", "Trailing" } do
-		parts[name] = if input then input:FindFirstChild(name) else nil
+		parts[name] = if input then t.as(input:FindFirstChild(name), "GuiObject") else nil
 	end
 	if
 		found(
@@ -388,10 +391,10 @@ add("fields-accessories", {}, function(t)
 		local previous = nil
 		for _, name in { "Leading", "Field", "Clear", "Trailing" } do
 			local node = parts[name]
-			t.check(`{name} is visible`, t.visible(node), node.Visible)
-			t.inside(`{name} lies inside the Input plate`, node, input, 1)
+			t.check(`{name} is visible`, t.visible(assert(node)), assert(node).Visible)
+			t.inside(`{name} lies inside the Input plate`, assert(node), assert(input), 1)
 			if previous then
-				local a, b = t.rect(parts[previous]), t.rect(node)
+				local a, b = t.rect(assert(parts[previous])), t.rect(assert(node))
 				t.check(`{previous} ends before {name} starts`, a.r <= b.x + 0.5, { a.r, b.x })
 			end
 			previous = name
@@ -399,8 +402,8 @@ add("fields-accessories", {}, function(t)
 	end
 	local search = partOf(t.find(stage, "Find"), "Input")
 	local icon = partOf(search, "SearchIcon")
-	local field = if search then search:FindFirstChild("Field") else nil
-	local trailing = if search then search:FindFirstChild("Trailing") else nil
+	local field = t.maybe(search and search:FindFirstChild("Field"), "TextBox")
+	local trailing = t.maybe(search and search:FindFirstChild("Trailing"), "Frame")
 	if
 		found(
 			t,
@@ -414,15 +417,15 @@ add("fields-accessories", {}, function(t)
 			}
 		)
 	then
-		local i, f, s = t.rect(icon), t.rect(field), t.rect(search)
-		t.inside("SearchIcon lies inside the search Input", icon, search, 1)
+		local i, f, s = t.rect(assert(icon)), t.rect(assert(field)), t.rect(assert(search))
+		t.inside("SearchIcon lies inside the search Input", assert(icon), assert(search), 1)
 		t.check("SearchIcon is left of the Field", i.r <= f.x + 0.5, { i.r, f.x })
 		t.check("SearchIcon sits less than 40 px from the Input left edge", i.x - s.x < 40, i.x - s.x)
-		t.inside("the search Trailing lies inside the Input", trailing, search, 1)
+		t.inside("the search Trailing lies inside the Input", assert(trailing), assert(search), 1)
 		t.check(
 			"the search Trailing is right of the Field",
-			t.rect(trailing).x >= f.r - 0.5,
-			{ f.r, trailing.AbsolutePosition.X }
+			t.rect(assert(trailing)).x >= f.r - 0.5,
+			{ f.r, assert(trailing.AbsolutePosition).X }
 		)
 	end
 end)
@@ -457,9 +460,17 @@ interactive(
 			return value
 		end
 		t.stable(input)
-		t.check("the compact Input plate is shorter than 44 px", input.AbsoluteSize.Y < 44, input.AbsoluteSize.Y)
-		t.check("Input+target keeps a 44 px target", target.AbsoluteSize.Y >= 43.5, target.AbsoluteSize.Y)
-		t.inside("the plate sits inside its target", input, target, 0.5)
+		t.check(
+			"the compact Input plate is shorter than 44 px",
+			assert(input).AbsoluteSize.Y < 44,
+			assert(input).AbsoluteSize.Y
+		)
+		t.check(
+			"Input+target keeps a 44 px target",
+			assert(target).AbsoluteSize.Y >= 43.5,
+			assert(target).AbsoluteSize.Y
+		)
+		t.inside("the plate sits inside its target", assert(input), assert(target), 0.5)
 		t.note("click", point(input))
 		return value
 	end,
@@ -516,10 +527,10 @@ interactive(
 			heights[1] > 0 and heights[1] < heights[3] and heights[3] < heights[5],
 			{ heights[1], heights[3], heights[5] }
 		)
-		local stage, built = scenario(t, "text_controls", Vector2.new(1280, 720))
+		local stage, built = t.openScenario("text_controls", { size = Vector2.new(1280, 720) })
 		local briefing = t.find(stage, "Briefing")
-		local viewport = partOf(briefing, "Viewport")
-		local field = partOf(viewport, "Field")
+		local viewport = t.maybe(partOf(briefing, "Viewport"), "ScrollingFrame")
+		local field = t.maybe(partOf(viewport, "Field"), "TextBox")
 		local value = { viewport = viewport, field = field }
 		if
 			not found(
@@ -532,26 +543,31 @@ interactive(
 			return value
 		end
 		t.stable(viewport)
-		local before = viewport.AbsoluteSize.Y
+		local before = assert(viewport).AbsoluteSize.Y
 		built.steps.briefLines()
 		t.settle(8)
 		t.stable(field)
-		t.near("the Briefing viewport keeps its height after 12 more lines", viewport.AbsoluteSize.Y, before, 0.5)
+		t.near(
+			"the Briefing viewport keeps its height after 12 more lines",
+			assert(viewport).AbsoluteSize.Y,
+			before,
+			0.5
+		)
 		t.check(
 			"the Briefing Field grows taller than its viewport",
-			field.AbsoluteSize.Y > viewport.AbsoluteSize.Y + 0.5,
-			{ field.AbsoluteSize.Y, viewport.AbsoluteSize.Y }
+			assert(field).AbsoluteSize.Y > assert(viewport).AbsoluteSize.Y + 0.5,
+			{ assert(field).AbsoluteSize.Y, assert(viewport).AbsoluteSize.Y }
 		)
-		field:CaptureFocus()
+		assert(field):CaptureFocus()
 		t.settle(2)
-		field.CursorPosition = #field.Text + 1
+		assert(field).CursorPosition = #assert(field).Text + 1
 		t.settle(4)
-		t.note("canvas before typing", viewport.CanvasPosition)
+		t.note("canvas before typing", assert(viewport).CanvasPosition)
 		t.note("not checked", "the scenario adds 12 lines, not 20")
 		return value
 	end,
 	{
-		afterType = function(t, value)
+		afterType = function(t: LiveTest, value: { viewport: ScrollingFrame?, field: TextBox? })
 			local viewport, field = value.viewport, value.field
 			if not viewport or not field then
 				t.check("Briefing parts were found", false)
@@ -576,6 +592,8 @@ interactive(
 		end,
 	}
 )
+
+type ClickFields = { all: TextBox?, tail: TextBox?, plain: TextBox? }
 
 interactive(
 	"fields-select-on-focus",
@@ -617,12 +635,18 @@ interactive(
 				},
 			}
 		end, { size = Vector2.new(700, 500), frames = 20 })
-		local value = {
-			all = partOf(t.find(stage, "Speed"), "Field"),
-			tail = partOf(t.find(stage, "Tail"), "Field"),
-			plain = partOf(t.find(stage, "Plain"), "Field"),
+		local value: ClickFields = {
+			all = t.maybe(partOf(t.find(stage, "Speed"), "Field"), "TextBox"),
+			tail = t.maybe(partOf(t.find(stage, "Tail"), "Field"), "TextBox"),
+			plain = t.maybe(partOf(t.find(stage, "Plain"), "Field"), "TextBox"),
 		}
-		if not found(t, "the three Field boxes were found", { "all", "tail", "plain" }, value) then
+		if
+			not found(t, "the three Field boxes were found", { "all", "tail", "plain" }, {
+				all = value.all,
+				tail = value.tail,
+				plain = value.plain,
+			})
+		then
 			return value
 		end
 		t.stable(value.plain)
@@ -632,7 +656,7 @@ interactive(
 		return value
 	end,
 	{
-		afterAll = function(t, value)
+		afterAll = function(t: LiveTest, value: ClickFields)
 			local box = value.all
 			t.settle(4)
 			t.check("the Speed box has focus after the click", box ~= nil and box:IsFocused())
@@ -648,7 +672,7 @@ interactive(
 				)
 			end
 		end,
-		afterEnd = function(t, value)
+		afterEnd = function(t: LiveTest, value: ClickFields)
 			local box = value.tail
 			t.settle(4)
 			t.check("the end box has focus after the click", box ~= nil and box:IsFocused())
@@ -664,7 +688,7 @@ interactive(
 				)
 			end
 		end,
-		afterNone = function(t, value)
+		afterNone = function(t: LiveTest, value: ClickFields)
 			local box = value.plain
 			t.settle(4)
 			t.check("the none box has focus after the click", box ~= nil and box:IsFocused())
@@ -688,11 +712,11 @@ interactive(
 	{},
 	"afterRight: press the Right arrow key once; afterRightAgain: press the Right arrow key once more",
 	function(t)
-		local stage, built = scenario(t, "text_controls", Vector2.new(1280, 720))
+		local stage, built = t.openScenario("text_controls", { size = Vector2.new(1280, 720) })
 		local input = partOf(t.find(stage, "Laps"), "Input")
-		local field = if input then input:FindFirstChild("Field") else nil
-		local dec = if input then input:FindFirstChild("Decrement") else nil
-		local inc = if input then input:FindFirstChild("Increment") else nil
+		local field = t.maybe(input and input:FindFirstChild("Field"), "GuiObject")
+		local dec = t.maybe(input and input:FindFirstChild("Decrement"), "GuiObject")
+		local inc = t.maybe(input and input:FindFirstChild("Increment"), "GuiObject")
 		local value = { built = built, dec = dec, inc = inc }
 		if
 			not found(
@@ -705,17 +729,17 @@ interactive(
 			return value
 		end
 		t.stable(input)
-		local d, i, f = t.rect(dec), t.rect(inc), t.rect(field)
+		local d, i, f = t.rect(assert(dec)), t.rect(assert(inc)), t.rect(assert(field))
 		t.near("Decrement is 44 px wide", d.w, 44, 0.5)
 		t.near("Decrement is 44 px tall", d.h, 44, 0.5)
 		t.near("Increment is 44 px wide", i.w, 44, 0.5)
 		t.near("Increment is 44 px tall", i.h, 44, 0.5)
 		t.check("the step buttons do not overlap", not overlap(d, i), { d.r, i.x })
-		t.inside("Decrement lies inside the Input plate", dec, input, 1)
-		t.inside("Increment lies inside the Input plate", inc, input, 1)
+		t.inside("Decrement lies inside the Input plate", assert(dec), assert(input), 1)
+		t.inside("Increment lies inside the Input plate", assert(inc), assert(input), 1)
 		t.check("Field comes before Decrement", f.r <= d.x + 0.5, { f.r, d.x })
 		t.check("Decrement comes before Increment", d.r <= i.x + 0.5, { d.r, i.x })
-		local clear = input:FindFirstChild("Clear")
+		local clear = t.maybe(assert(input):FindFirstChild("Clear"), "GuiBase2d")
 		if clear and t.visible(clear) then
 			t.check("Clear comes before Decrement", t.rect(clear).r <= d.x + 0.5, { t.rect(clear).r, d.x })
 		else
@@ -748,11 +772,11 @@ interactive(
 add("number-units", {}, function(t)
 	for _, size in { Vector2.new(1280, 720), Vector2.new(320, 640) } do
 		local where = `{size.X}x{size.Y}`
-		local stage = scenario(t, "text_controls", size)
+		local stage = t.openScenario("text_controls", { size = size })
 		local input = partOf(t.find(stage, "Fee"), "Input")
-		local prefix = if input then input:FindFirstChild("Prefix") else nil
-		local suffix = if input then input:FindFirstChild("Suffix") else nil
-		local field = if input then input:FindFirstChild("Field") else nil
+		local prefix = t.maybe(input and input:FindFirstChild("Prefix"), "TextLabel")
+		local suffix = t.maybe(input and input:FindFirstChild("Suffix"), "TextLabel")
+		local field = t.maybe(input and input:FindFirstChild("Field"), "TextBox")
 		if
 			found(
 				t,
@@ -762,11 +786,11 @@ add("number-units", {}, function(t)
 			)
 		then
 			t.stable(input)
-			local p, f, s = t.rect(prefix), t.rect(field), t.rect(suffix)
+			local p, f, s = t.rect(assert(prefix)), t.rect(assert(field)), t.rect(assert(suffix))
 			t.check(`{where} Prefix ends before the Field starts`, p.r <= f.x + 0.5, { p.r, f.x })
 			t.check(`{where} Suffix starts after the Field ends`, s.x >= f.r - 0.5, { s.x, f.r })
-			t.inside(`{where} Prefix inside the Fee plate`, prefix, input, 1)
-			t.inside(`{where} Suffix inside the Fee plate`, suffix, input, 1)
+			t.inside(`{where} Prefix inside the Fee plate`, assert(prefix), assert(input), 1)
+			t.inside(`{where} Suffix inside the Fee plate`, assert(suffix), assert(input), 1)
 			t.check(`{where} the Fee Field keeps at least 40 px`, f.w >= 40, f.w)
 		end
 		t.cleanup()
@@ -779,7 +803,7 @@ add("number-units", {}, function(t)
 end)
 
 add("slider-axis-live", {}, function(t)
-	local stage, built = scenario(t, "adaptive_controls", Vector2.new(1280, 720))
+	local stage, built = t.openScenario("adaptive_controls", { size = Vector2.new(1280, 720) })
 	local track = partOf(t.find(stage, "Balance"), "Track")
 	local fill = partOf(track, "Fill")
 	local thumb = partOf(track, "Thumb")
@@ -794,23 +818,23 @@ add("slider-axis-live", {}, function(t)
 		return
 	end
 	t.stable(track)
-	local tr, fi = t.rect(track), t.rect(fill)
+	local tr, fi = t.rect(assert(track)), t.rect(assert(fill))
 	t.check("the vertical track is taller than it is wide", tr.h > tr.w, { tr.w, tr.h })
 	t.near("at 50 the fill bottom meets the track bottom", fi.b, tr.b, 1)
 	t.near("at 50 the fill is half the track height", fi.h, tr.h / 2, 1)
-	local before = thumb.AbsolutePosition.Y + thumb.AbsoluteSize.Y / 2
+	local before = assert(thumb).AbsolutePosition.Y + assert(thumb).AbsoluteSize.Y / 2
 	built.steps.sliderAxis()
 	t.settle(6)
 	t.stable(thumb)
-	local after = thumb.AbsolutePosition.Y + thumb.AbsoluteSize.Y / 2
-	fi = t.rect(fill)
+	local after = assert(thumb).AbsolutePosition.Y + assert(thumb).AbsoluteSize.Y / 2
+	fi = t.rect(assert(fill))
 	t.check("at 90 the thumb is higher on screen than at 50", after < before - 0.5, { at50 = before, at90 = after })
 	t.near("at 90 the fill bottom still meets the track bottom", fi.b, tr.b, 1)
 	t.near("at 90 the fill ends at the thumb centre", fi.y, after, 1)
 	t.near(
 		"at 90 the fill is nine tenths of the thumb's travel plus half a thumb",
 		fi.h,
-		(tr.h - thumb.AbsoluteSize.Y) * 0.9 + thumb.AbsoluteSize.Y / 2,
+		(tr.h - assert(thumb).AbsoluteSize.Y) * 0.9 + assert(thumb).AbsoluteSize.Y / 2,
 		1
 	)
 end)
@@ -820,8 +844,8 @@ interactive(
 	{},
 	"afterUp: press the Up arrow key once; afterSecondUp: press the Up arrow key once more",
 	function(t)
-		local stage, built = scenario(t, "adaptive_controls", Vector2.new(1280, 720))
-		local boost = t.find(stage, "Boost")
+		local stage, built = t.openScenario("adaptive_controls", { size = Vector2.new(1280, 720) })
+		local boost = t.get(stage, "Boost", "GuiObject")
 		local balance = t.find(stage, "Balance")
 		local value = { built = built, boost = boost, balance = balance }
 		if
@@ -869,7 +893,7 @@ interactive(
 	}
 )
 
-local function paintedPoint(track: any, fraction: number, degrees: number): { number }
+local function paintedPoint(track: GuiObject, fraction: number, degrees: number): { number }
 	local at, size = track.AbsolutePosition, track.AbsoluteSize
 	local cx, cy = at.X + size.X / 2, at.Y + size.Y / 2
 	local a = math.rad(degrees)
@@ -885,7 +909,7 @@ interactive(
 	{},
 	"afterTurn0: left-click once at the screen point noted as click0; afterTurn135: left-click once at the screen point given in the detail of the afterTurn0 check 'the next click point click135'; afterTurn270Scrolled: left-click once at the screen point given in the detail of the afterTurn135 check 'the next click point click270'",
 	function(t)
-		local value: any = {}
+		local value = {}
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 			local band: RangeCell = Compose.cell({ lower = 10, upper = 30 })
 			value.band = band
@@ -921,7 +945,7 @@ interactive(
 			return value
 		end
 		t.stable(value.track)
-		t.note("click0", paintedPoint(value.track, 0.8, 0))
+		t.note("click0", paintedPoint(assert(value.track), 0.8, 0))
 		t.note("expected", "each click at fraction 0.8 moves the nearer (upper) handle to 80; lower stays 10")
 		t.note(
 			"harness",
@@ -963,7 +987,7 @@ interactive(
 )
 
 add("slider-range-live", {}, function(t)
-	local stage = scenario(t, "adaptive_controls", Vector2.new(1280, 720))
+	local stage = t.openScenario("adaptive_controls", { size = Vector2.new(1280, 720) })
 	local track = partOf(t.find(stage, "LapWindow"), "Track")
 	local lower = partOf(track, "HandleLower")
 	local upper = partOf(track, "HandleUpper")
@@ -977,7 +1001,7 @@ add("slider-range-live", {}, function(t)
 		)
 	then
 		t.stable(track)
-		local handles: { GuiObject } = { lower, upper }
+		local handles: { GuiObject } = { assert(lower), assert(upper) }
 		for _, handle in handles do
 			t.check(
 				`{handle.Name} is at least 44x44 on screen`,
@@ -985,14 +1009,19 @@ add("slider-range-live", {}, function(t)
 				handle.AbsoluteSize
 			)
 		end
-		local f = t.rect(fill)
+		local f = t.rect(assert(fill))
 		t.near(
 			"the fill starts at the lower handle centre",
 			f.x,
-			lower.AbsolutePosition.X + lower.AbsoluteSize.X / 2,
+			assert(lower).AbsolutePosition.X + assert(lower).AbsoluteSize.X / 2,
 			1
 		)
-		t.near("the fill ends at the upper handle centre", f.r, upper.AbsolutePosition.X + upper.AbsoluteSize.X / 2, 1)
+		t.near(
+			"the fill ends at the upper handle centre",
+			f.r,
+			assert(upper).AbsolutePosition.X + assert(upper).AbsoluteSize.X / 2,
+			1
+		)
 	end
 	t.cleanup()
 	local knobs = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
@@ -1004,7 +1033,7 @@ add("slider-range-live", {}, function(t)
 			min = 0,
 			max = 100,
 			range = true :: true,
-			thumbContent = function(info: any): Instance
+			thumbContent = function(info: { read thumb: string? }): Instance
 				local edge = if info.thumb == "lower" then 16 else 36
 				return Host.Frame "Art" { Size = UDim2.fromOffset(edge, edge) }
 			end,
@@ -1025,19 +1054,19 @@ add("slider-range-live", {}, function(t)
 		)
 	then
 		t.stable(knobTrack)
-		local tr = t.rect(knobTrack)
+		local tr = t.rect(assert(knobTrack))
 		t.check(
 			"the two knobs are drawn at different sizes",
-			math.abs(lowArt.AbsoluteSize.X - highArt.AbsoluteSize.X) > 4,
+			math.abs(assert(lowArt).AbsoluteSize.X - assert(highArt).AbsoluteSize.X) > 4,
 			{
-				lowArt.AbsoluteSize,
-				highArt.AbsoluteSize,
+				assert(lowArt).AbsoluteSize,
+				assert(highArt).AbsoluteSize,
 			}
 		)
-		t.near("the small knob at min stops flush with the track start", lowArt.AbsolutePosition.X, tr.x, 1)
+		t.near("the small knob at min stops flush with the track start", assert(lowArt).AbsolutePosition.X, tr.x, 1)
 		t.near(
 			"the large knob at max stops flush with the track end",
-			highArt.AbsolutePosition.X + highArt.AbsoluteSize.X,
+			assert(highArt).AbsolutePosition.X + assert(highArt).AbsoluteSize.X,
 			tr.r,
 			1
 		)
@@ -1053,7 +1082,7 @@ interactive(
 	{},
 	"afterHover: move the mouse (no button) to the screen point noted as hover; afterLeave: move the mouse (no button) to the screen point noted as away",
 	function(t)
-		local stage = scenario(t, "adaptive_controls", Vector2.new(1280, 720))
+		local stage = t.openScenario("adaptive_controls", { size = Vector2.new(1280, 720) })
 		local track = partOf(t.find(stage, "Boost"), "Track")
 		local thumb = partOf(track, "Thumb")
 		local value = { track = track, thumb = thumb }
@@ -1062,13 +1091,21 @@ interactive(
 		end
 		GuiService.SelectedObject = nil
 		t.settle(4)
-		t.check("the Boost handle is hidden at rest", not thumb.Visible, thumb.Visible)
-		GuiService.SelectedObject = t.find(stage, "Boost")
+		t.check("the Boost handle is hidden at rest", not assert(thumb).Visible, assert(thumb).Visible)
+		GuiService.SelectedObject = t.get(stage, "Boost", "Frame")
 		t.settle(4)
-		t.check("the Boost handle shows while the Boost slider is selected", thumb.Visible, thumb.Visible)
+		t.check(
+			"the Boost handle shows while the Boost slider is selected",
+			assert(thumb).Visible,
+			assert(thumb).Visible
+		)
 		GuiService.SelectedObject = nil
 		t.settle(4)
-		t.check("the Boost handle hides again when the selection leaves", not thumb.Visible, thumb.Visible)
+		t.check(
+			"the Boost handle hides again when the selection leaves",
+			not assert(thumb).Visible,
+			assert(thumb).Visible
+		)
 		t.note("hover", point(track))
 		t.note("away", point(stage, 8, 8))
 		return value
@@ -1098,12 +1135,12 @@ interactive(
 )
 
 add("slider-label-shrinks-live", {}, function(t)
-	local stage = scenario(t, "adaptive_controls", Vector2.new(320, 640))
+	local stage = t.openScenario("adaptive_controls", { size = Vector2.new(320, 640) })
 	for _, name in { "Brightness", "LapWindow", "Boost", "Camera", "Steer" } do
 		local slider = t.find(stage, name)
 		local track = partOf(slider, "Track")
-		local readout = partOf(slider, "Value")
-		local label = partOf(slider, "Label")
+		local readout = t.as(partOf(slider, "Value"), "TextLabel")
+		local label = t.as(partOf(slider, "Label"), "TextLabel")
 		if
 			not found(
 				t,
@@ -1115,12 +1152,16 @@ add("slider-label-shrinks-live", {}, function(t)
 			continue
 		end
 		t.stable(track)
-		t.check(`{name} track keeps at least 120 px at 320 px`, track.AbsoluteSize.X >= 120, track.AbsoluteSize.X)
+		t.check(
+			`{name} track keeps at least 120 px at 320 px`,
+			assert(track).AbsoluteSize.X >= 120,
+			assert(track).AbsoluteSize.X
+		)
 		t.check(`{name} readout is not cut`, t.fits(readout), { readout.TextBounds, readout.AbsoluteSize })
 		t.check(
 			`{name} label truncates rather than overflowing`,
-			label.TextTruncate == Enum.TextTruncate.AtEnd,
-			tostring(label.TextTruncate)
+			assert(label).TextTruncate == Enum.TextTruncate.AtEnd,
+			tostring(assert(label).TextTruncate)
 		)
 	end
 	t.note("text size", t.environment.preferredTextSize)
@@ -1130,56 +1171,69 @@ add("slider-label-shrinks-live", {}, function(t)
 	)
 end)
 
-local SEP16 = { year = 2026, month = 9, day = 16 }
-local TODAY = { year = 2026, month = 9, day = 23 }
+local SEP16: CivilDate = { year = 2026, month = 9, day = 16 }
+local TODAY: CivilDate = { year = 2026, month = 9, day = 23 }
 
-local function singleSpec(Compose: any, extra: { [string]: any }): any
-	local value = Compose.cell(extra.value or SEP16)
-	local spec: { [string]: any } = {
-		label = "Race day",
-		value = value,
-		onChange = function(next: any)
-			value:set(next)
-		end,
+type SharedExtra = {
+	read today: CivilDate?,
+	read isPresented: index<DateTimePickerProps, "isPresented">,
+	read onDismiss: index<DateTimePickerProps, "onDismiss">,
+	read draft: index<DateTimePickerProps, "draft">,
+	read style: index<DateTimePickerProps, "style">,
+	read time: index<DateTimePickerProps, "time">,
+	read min: index<DateTimePickerProps, "min">,
+	read presets: index<DateTimePickerProps, "presets">,
+	read LayoutOrder: number?,
+}
+type SingleExtra = SharedExtra & { read value: CivilDate? }
+type RangeExtra = SharedExtra & { read range: CivilRange? }
+
+local function sharedSpec(label: string, extra: SharedExtra): DateTimePickerProps
+	return {
+		label = label,
 		clock = function()
 			return extra.today or TODAY
 		end,
+		isPresented = extra.isPresented,
+		onDismiss = extra.onDismiss,
+		draft = extra.draft,
+		style = extra.style,
+		time = extra.time,
+		min = extra.min,
+		presets = extra.presets,
+		LayoutOrder = extra.LayoutOrder,
 	}
-	for key, item in extra do
-		if key ~= "value" and key ~= "today" then
-			spec[key] = item
-		end
+end
+
+local function singleSpec(Compose: CellFactory, extra: SingleExtra): DateTimePickerProps
+	local value: CivilDateCell = Compose.cell<<CivilDate?>>(extra.value or SEP16)
+	local spec = sharedSpec("Race day", extra)
+	spec.value = value
+	spec.onChange = function(next: CivilDate?)
+		value:set(next)
 	end
 	return spec
 end
 
-local function rangeSpec(Compose: any, extra: { [string]: any }): any
-	local range = Compose.cell(extra.range or {})
-	local spec: { [string]: any } = {
-		label = "Season window",
-		selection = "range",
-		range = range,
-		onRangeChange = function(next: any)
-			range:set(next)
-		end,
-		clock = function()
-			return extra.today or TODAY
-		end,
-	}
-	for key, item in extra do
-		if key ~= "range" and key ~= "today" then
-			spec[key] = item
-		end
+local function rangeSpec(Compose: CellFactory, extra: RangeExtra): DateTimePickerProps
+	local range: CivilRangeCell = Compose.cell<<CivilRange>>(extra.range or {})
+	local spec = sharedSpec("Season window", extra)
+	spec.selection = "range"
+	spec.range = range
+	spec.onRangeChange = function(next: CivilRange?)
+		range:set(assert(next))
 	end
 	return spec
 end
+
+type Holder = { read position: UDim2?, read anchor: Vector2?, read size: UDim2? }
 
 local function datePicker(
-	t: any,
+	t: LiveTest,
 	make: (CellFactory) -> DateTimePickerProps,
-	holder: { [string]: any }?
-): (any, any, any)
-	local config: { [string]: any } = holder or {}
+	holder: Holder?
+): (Frame, Instance?, LayerCollector?)
+	local config: Holder = holder or {}
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		return Host.Frame "Holder" {
 			BackgroundTransparency = 1,
@@ -1194,8 +1248,8 @@ local function datePicker(
 	return stage, t.find(stage, "Date"), layerOf(stage)
 end
 
-local function surfaceOf(t: any, layer: any): any
-	local surface = visibleNamed(t, layer, "CalendarSurface")
+local function surfaceOf(t: LiveTest, layer: Instance?)
+	local surface = visibleNamed(t, assert(layer), "CalendarSurface")
 	if surface then
 		t.stable(surface)
 	end
@@ -1210,13 +1264,9 @@ add("dtp-anchor-below", {}, function(t)
 		}
 	do
 		pointerScreen(t, 1280, 720)
-		local _, root, layer = datePicker(
-			{ mount = t.mount, settle = t.settle, find = t.find },
-			function(Compose: CellFactory)
-				return singleSpec(Compose, { isPresented = openLater(Compose) })
-			end,
-			{ position = place.position, anchor = place.anchor }
-		)
+		local _, root, layer = datePicker(t, function(Compose: CellFactory)
+			return singleSpec(Compose, { isPresented = openLater(Compose) })
+		end, { position = place.position, anchor = place.anchor })
 		local plate = partOf(root, "Field")
 		local surface = surfaceOf(t, layer)
 		if
@@ -1227,8 +1277,8 @@ add("dtp-anchor-below", {}, function(t)
 				{ plate = plate, surface = surface }
 			)
 		then
-			local p, s, l = t.rect(plate), t.rect(surface), t.rect(layer)
-			t.note(`{place.name} route`, root:GetAttribute("route"))
+			local p, s, l = t.rect(assert(plate)), t.rect(assert(surface)), t.rect(assert(layer))
+			t.note(`{place.name} route`, t.as(root, "Frame"):GetAttribute("route"))
 			t.check(
 				`{place.name}: the calendar left edge is the plate left edge or 8 px from the screen edge`,
 				math.abs(s.x - p.x) <= 1 or math.abs(s.x - (l.x + 8)) <= 1,
@@ -1237,7 +1287,7 @@ add("dtp-anchor-below", {}, function(t)
 					plate = p.x,
 				}
 			)
-			t.inside(`{place.name}: the calendar stays inside the screen`, surface, layer, 1)
+			t.inside(`{place.name}: the calendar stays inside the screen`, assert(surface), layer, 1)
 			if place.name == "top" then
 				t.near("top: the calendar hangs 4 px below the plate", s.y, p.b + 4, 1)
 			else
@@ -1254,43 +1304,44 @@ interactive(
 	{},
 	"afterOpen: left-click once at the screen point noted as icon; afterClose: left-click once more at the same point noted as icon; afterReopen: left-click once more at the same point noted as icon",
 	function(t)
-		local value: any = { reasons = {} }
-		local stage, root = datePicker(
-			{ mount = t.mount, settle = t.settle, find = t.find },
-			function(Compose: CellFactory)
-				return singleSpec(Compose, {
-					onDismiss = function(reason: any)
-						table.insert(value.reasons, tostring(reason))
-					end,
-				})
-			end
-		)
-		value.root = root
+		local reasons: { string } = {}
+		local stage, root = datePicker(t, function(Compose: CellFactory)
+			return singleSpec(Compose, {
+				onDismiss = function(reason: unknown)
+					table.insert(reasons, tostring(reason))
+				end,
+			})
+		end)
+		local value = { reasons = reasons, root = assert(root) }
 		local icon = partOf(root, "Open")
 		if not found(t, "the calendar icon Open was found", { "root", "icon" }, { root = root, icon = icon }) then
 			return value
 		end
 		t.stable(icon)
-		t.check("the picker starts closed", root:GetAttribute("presented") == false, root:GetAttribute("presented"))
+		t.check(
+			"the picker starts closed",
+			t.as(root, "Frame"):GetAttribute("presented") == false,
+			t.as(root, "Frame"):GetAttribute("presented")
+		)
 		t.note("icon", point(icon))
 		t.note("stage", stage:GetFullName())
 		return value
 	end,
 	{
-		afterOpen = function(t, value)
+		afterOpen = function(t: LiveTest, value: { reasons: { string }, root: Instance })
 			t.settle(6)
 			t.check(
 				"the first click on the icon opens the calendar",
 				value.root:GetAttribute("presented") == true,
 				value.root:GetAttribute("presented")
 			)
-			local screen = value.root:FindFirstAncestorWhichIsA("LayerCollector")
+			local screen: LayerCollector? = value.root:FindFirstAncestorWhichIsA("LayerCollector")
 			local ready = Verify.waitUntil({
 				name = "calendar presentation",
 				deadlineSeconds = 4,
 				pollSeconds = 1 / 60,
 				probe = function(): (boolean, unknown)
-					local surface = if screen then screen:FindFirstChild("CalendarSurface", true) else nil
+					local surface: Instance? = if screen then screen:FindFirstChild("CalendarSurface", true) else nil
 					local at: Instance? = surface
 					while at and at ~= screen do
 						if at:IsA("GuiObject") and (not at.Visible or not at.Interactable) then
@@ -1306,7 +1357,7 @@ interactive(
 			}, { now = os.clock, sleep = task.wait })
 			t.check("the calendar becomes visible and interactive before the next click", ready.ok, ready)
 		end,
-		afterClose = function(t, value)
+		afterClose = function(t: LiveTest, value: { reasons: { string }, root: Instance })
 			t.settle(6)
 			t.check(
 				"a click on the icon while open closes it",
@@ -1315,7 +1366,7 @@ interactive(
 			)
 			t.check("the close reports onDismiss outside", table.find(value.reasons, "outside") ~= nil, value.reasons)
 		end,
-		afterReopen = function(t, value)
+		afterReopen = function(t: LiveTest, value: { reasons: { string }, root: Instance })
 			t.settle(6)
 			t.check(
 				"the next click opens it again",
@@ -1327,7 +1378,7 @@ interactive(
 )
 
 add("dtp-grid-layout", {}, function(t)
-	local _, root = datePicker({ mount = t.mount, settle = t.settle, find = t.find }, function(Compose: CellFactory)
+	local _, root = datePicker(t, function(Compose: CellFactory)
 		return rangeSpec(Compose, {
 			style = "inline" :: "inline",
 			range = { start = { year = 2026, month = 9, day = 10 }, finish = { year = 2026, month = 9, day = 15 } },
@@ -1336,7 +1387,11 @@ add("dtp-grid-layout", {}, function(t)
 	if not found(t, "the inline range picker was found", { "root" }, { root = root }) then
 		return
 	end
-	t.check("a 1000 px range shows two months", root:GetAttribute("dual") == true, root:GetAttribute("dual"))
+	t.check(
+		"a 1000 px range shows two months",
+		t.as(root, "Frame"):GetAttribute("dual") == true,
+		assert(root):GetAttribute("dual")
+	)
 	local panes = {}
 	for k = 1, 2 do
 		local pane = partOf(root, `Pane{k}`)
@@ -1354,10 +1409,10 @@ add("dtp-grid-layout", {}, function(t)
 		end
 		panes[k] = pane
 		t.stable(days)
-		local origin = t.rect(days)
+		local origin = t.rect(assert(days))
 		local wrong: { string | { unknown } } = {}
 		for i = 1, 42 do
-			local cell = days:FindFirstChild(`D{i}`)
+			local cell = t.maybe(assert(days):FindFirstChild(`D{i}`), "TextButton")
 			if not cell then
 				table.insert(wrong, `D{i} missing`)
 				continue
@@ -1376,8 +1431,8 @@ add("dtp-grid-layout", {}, function(t)
 		t.check(`Pane{k} lays 42 cells as six rows of seven 44x44 cells`, #wrong == 0, wrong)
 		local misaligned: { string | { number } } = {}
 		for c = 1, 7 do
-			local name = weekdays:FindFirstChild(`W{c}`)
-			local cell = days:FindFirstChild(`D{c}`)
+			local name = t.maybe(assert(weekdays):FindFirstChild(`W{c}`), "TextLabel")
+			local cell = t.maybe(assert(days):FindFirstChild(`D{c}`), "TextButton")
 			if name and cell then
 				local a = name.AbsolutePosition.X + name.AbsoluteSize.X / 2
 				local b = cell.AbsolutePosition.X + cell.AbsoluteSize.X / 2
@@ -1391,20 +1446,22 @@ add("dtp-grid-layout", {}, function(t)
 		t.check(`Pane{k} weekday names sit over their columns`, #misaligned == 0, misaligned)
 	end
 	if panes[1] and panes[2] then
-		local a, b = t.rect(panes[1]), t.rect(panes[2])
+		local a, b = t.rect(assert(panes[1])), t.rect(assert(panes[2]))
 		t.check("the two panes sit side by side", math.abs(a.y - b.y) <= 1 and b.x > a.r, { a.y, b.y })
 		t.near("the panes are 24 px apart", b.x - a.r, 24, 1)
 	end
 end)
 
+type NavigationWalk = Walk & { open: BooleanCell, start: number, days: GuiObject? }
+
 interactive(
 	"dtp-native-navigation",
 	{},
 	"afterUpWalk: press the Up arrow key 3 times; afterDownWalk: press the Down arrow key 3 times; afterDraftDown: press the Down arrow key 3 times; afterInlineDown: press the Down arrow key 3 times",
-	function(t)
-		local value: any = {}
+	function(t: LiveTest): NavigationWalk
+		local open: BooleanCell = t.Facet.Compose.cell(false)
+		table.insert(opening, open)
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
-			value.open = openLater(Compose)
 			return Host.Frame "Holder" {
 				BackgroundTransparency = 1,
 				Position = UDim2.fromOffset(40, 40),
@@ -1415,7 +1472,7 @@ interactive(
 						value = { year = 2026, month = 9, day = 16, hour = 14, minute = 30 },
 						time = true,
 						draft = true,
-						isPresented = value.open,
+						isPresented = open,
 					}),
 					"Date"
 				),
@@ -1424,13 +1481,12 @@ interactive(
 		openNow(t)
 		local layer = layerOf(stage)
 		surfaceOf(t, layer)
-		local days = partOf(visibleNamed(t, layer, "Pane1"), "Days")
-		value.start = gridIndex(t, 2026, 9, 16)
-		value.days = days
+		local days = partOf(visibleNamed(t, assert(layer), "Pane1"), "Days")
+		local value: NavigationWalk = { open = open, start = gridIndex(t, 2026, 9, 16), days = days, visited = {} }
 		if not found(t, "the open calendar Days grid was found", { "days" }, { days = days }) then
 			return value
 		end
-		GuiService.SelectedObject = days:FindFirstChild(`D{value.start}`)
+		GuiService.SelectedObject = t.as(assert(days):FindFirstChild(`D{value.start}`), "TextButton")
 		t.settle(4)
 		t.check("Sep 16 holds the selection at the start", selectedName() == `D{value.start}`, selectedName())
 		watchSelection(value)
@@ -1439,7 +1495,7 @@ interactive(
 		return value
 	end,
 	{
-		afterUpWalk = function(t, value)
+		afterUpWalk = function(t: LiveTest, value: NavigationWalk)
 			local s = value.start
 			t.note("up walk", value.visited)
 			t.check(
@@ -1447,11 +1503,11 @@ interactive(
 				sequence(value) == `D{s - 7},D{s - 14},Month`,
 				value.visited
 			)
-			GuiService.SelectedObject = value.days:FindFirstChild(`D{s}`)
+			GuiService.SelectedObject = t.as(assert(value.days):FindFirstChild(`D{s}`), "TextButton")
 			t.settle(2)
 			watchSelection(value)
 		end,
-		afterDownWalk = function(t, value)
+		afterDownWalk = function(t: LiveTest, value: NavigationWalk)
 			local s = value.start
 			local selected = GuiService.SelectedObject
 			t.note("down walk", value.visited)
@@ -1465,24 +1521,25 @@ interactive(
 			value.open:set(false)
 			t.settle(6)
 			local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
-				value.open = openLater(Compose)
+				local reopened = openLater(Compose)
+				value.open = reopened
 				return Host.Frame "Holder" {
 					BackgroundTransparency = 1,
 					Position = UDim2.fromOffset(40, 40),
 					Size = UDim2.fromOffset(360, 0),
 					AutomaticSize = Enum.AutomaticSize.Y,
-					UI.DateTimePicker(singleSpec(Compose, { draft = true, isPresented = value.open }), "Date"),
+					UI.DateTimePicker(singleSpec(Compose, { draft = true, isPresented = reopened }), "Date"),
 				}
 			end, { frames = 20 })
 			openNow(t)
 			local layer = layerOf(stage)
 			surfaceOf(t, layer)
-			value.days = partOf(visibleNamed(t, layer, "Pane1"), "Days")
-			GuiService.SelectedObject = if value.days then value.days:FindFirstChild(`D{s}`) else nil
+			value.days = partOf(visibleNamed(t, assert(layer), "Pane1"), "Days")
+			GuiService.SelectedObject = t.maybe(value.days and value.days:FindFirstChild(`D{s}`), "TextButton")
 			t.settle(4)
 			watchSelection(value)
 		end,
-		afterDraftDown = function(t, value)
+		afterDraftDown = function(t: LiveTest, value: NavigationWalk)
 			local s = value.start
 			t.note("draft down walk", value.visited)
 			t.check(
@@ -1504,11 +1561,11 @@ interactive(
 				}
 			end, { frames = 20 })
 			value.days = partOf(t.find(stage, "Pane1"), "Days")
-			GuiService.SelectedObject = if value.days then value.days:FindFirstChild(`D{s}`) else nil
+			GuiService.SelectedObject = t.maybe(value.days and value.days:FindFirstChild(`D{s}`), "TextButton")
 			t.settle(4)
 			watchSelection(value)
 		end,
-		afterInlineDown = function(t, value)
+		afterInlineDown = function(t: LiveTest, value: NavigationWalk)
 			local s = value.start
 			t.note("inline down walk", value.visited)
 			t.check(
@@ -1524,7 +1581,8 @@ interactive(
 	}
 )
 
-local function phoneChecks(t: any, where: string, root: any, layer: any, portrait: boolean)
+local function phoneChecks(t: LiveTest, where: string, picker: Instance?, screen: LayerCollector?, portrait: boolean)
+	local root, layer = assert(picker), assert(screen)
 	local surface = surfaceOf(t, layer)
 	local apply = if surface then visibleNamed(t, surface, "Apply") else nil
 	local days = if surface then partOf(visibleNamed(t, surface, "Pane1"), "Days") else nil
@@ -1538,9 +1596,9 @@ local function phoneChecks(t: any, where: string, root: any, layer: any, portrai
 	then
 		return
 	end
-	local l, s = t.rect(layer), t.rect(surface)
+	local l, s = t.rect(layer), t.rect(assert(surface))
 	t.note(`{where} route`, root:GetAttribute("route"))
-	t.inside(`{where}: the calendar stays inside the screen`, surface, layer, 1)
+	t.inside(`{where}: the calendar stays inside the screen`, assert(surface), layer, 1)
 	if portrait then
 		t.check(
 			`{where}: the calendar opens as a sheet`,
@@ -1550,7 +1608,7 @@ local function phoneChecks(t: any, where: string, root: any, layer: any, portrai
 		t.near(`{where}: the sheet spans the screen width minus 24 px`, s.w, l.w - 24, 1)
 		local bad = {}
 		for i = 1, 42 do
-			local cell = days:FindFirstChild(`D{i}`)
+			local cell = t.maybe(assert(days):FindFirstChild(`D{i}`), "TextButton")
 			if cell and cell.Selectable then
 				local seen = t.clipped(cell)
 				local c = t.rect(cell)
@@ -1570,25 +1628,29 @@ local function phoneChecks(t: any, where: string, root: any, layer: any, portrai
 			end
 		end
 		t.check(`{where}: every day cell is at least 44x44 and fully on screen`, #bad == 0, bad)
-		local seen = t.clipped(apply)
+		local seen = t.clipped(assert(apply))
 		t.check(
 			`{where}: Apply is fully on screen without scrolling`,
-			seen ~= nil and math.abs(seen.h - apply.AbsoluteSize.Y) <= 0.5,
+			seen ~= nil and math.abs(seen.h - assert(apply).AbsoluteSize.Y) <= 0.5,
 			seen
 		)
-		t.inside(`{where}: Apply inside the screen`, apply, layer, 1)
+		t.inside(`{where}: Apply inside the screen`, assert(apply), layer, 1)
 	else
-		local scroll = partOf(surface, "CalendarScroll")
+		local scroll = t.as(partOf(surface, "CalendarScroll"), "ScrollingFrame")
 		if not found(t, `{where}: the CalendarScroll was found`, { "scroll" }, { scroll = scroll }) then
 			return
 		end
-		t.check(`{where}: the calendar scroll is native`, scroll:IsA("ScrollingFrame"), scroll.ClassName)
-		if not scroll:IsA("ScrollingFrame") then
+		t.check(
+			`{where}: the calendar scroll is native`,
+			assert(scroll):IsA("ScrollingFrame"),
+			assert(scroll).ClassName
+		)
+		if not assert(scroll):IsA("ScrollingFrame") then
 			return
 		end
 		local small = {}
 		for i = 1, 42 do
-			local cell = days:FindFirstChild(`D{i}`)
+			local cell = t.maybe(assert(days):FindFirstChild(`D{i}`), "TextButton")
 			if cell and cell.Selectable then
 				local c = t.rect(cell)
 				if c.w < 43.5 or c.h < 43.5 or c.x < l.x - 0.5 or c.r > l.r + 0.5 then
@@ -1600,22 +1662,22 @@ local function phoneChecks(t: any, where: string, root: any, layer: any, portrai
 		t.check(`{where}: the calendar is capped to the screen height`, s.h <= l.h - 16 + 1, { s.h, l.h })
 		scroll.CanvasPosition = Vector2.new(0, scroll.AbsoluteCanvasSize.Y)
 		t.settle(4)
-		local seen = t.clipped(apply)
+		local seen = t.clipped(assert(apply))
 		t.check(
 			`{where}: Apply is reachable by scrolling the CalendarScroll`,
-			seen ~= nil and math.abs(seen.h - apply.AbsoluteSize.Y) <= 0.5,
+			seen ~= nil and math.abs(seen.h - assert(apply).AbsoluteSize.Y) <= 0.5,
 			{ seen = seen, canvas = scroll.CanvasPosition }
 		)
-		t.inside(`{where}: Apply inside the screen after scrolling`, apply, layer, 1)
+		t.inside(`{where}: Apply inside the screen after scrolling`, assert(apply), layer, 1)
 	end
 end
 
 add("dtp-phone-fit", {}, function(t)
-	local preset = {
+	local preset: { DateRangePreset } = {
 		{
 			id = "week",
 			label = "This week",
-			range = function(day: any)
+			range = function(day: CivilDate)
 				return { start = day, finish = t.Facet.civilDate.addDays(day, 6) }
 			end,
 		},
@@ -1629,23 +1691,15 @@ add("dtp-phone-fit", {}, function(t)
 		t.device({ device = "iphone_14", input = Enum.PreferredInput.Touch, orientation = turn.orientation })
 		t.note(`{turn.name} viewport`, workspace.CurrentCamera.ViewportSize)
 		t.note(`{turn.name} preferred input`, tostring(game:GetService("UserInputService").PreferredInput))
-		local _, root, layer = datePicker(
-			{ mount = t.mount, settle = t.settle, find = t.find },
-			function(Compose: CellFactory)
-				return singleSpec(Compose, { draft = true, isPresented = openLater(Compose) })
-			end,
-			{ position = UDim2.fromOffset(16, 16), size = UDim2.new(1, -32, 0, 0) }
-		)
+		local _, root, layer = datePicker(t, function(Compose: CellFactory)
+			return singleSpec(Compose, { draft = true, isPresented = openLater(Compose) })
+		end, { position = UDim2.fromOffset(16, 16), size = UDim2.new(1, -32, 0, 0) })
 		phoneChecks(t, `{turn.name} single`, root, layer, turn.name == "portrait")
 		t.cleanup()
 		t.device({ device = "iphone_14", input = Enum.PreferredInput.Touch, orientation = turn.orientation })
-		local _, rangeRoot, rangeLayer = datePicker(
-			{ mount = t.mount, settle = t.settle, find = t.find },
-			function(Compose: CellFactory)
-				return rangeSpec(Compose, { draft = true, presets = preset, isPresented = openLater(Compose) })
-			end,
-			{ position = UDim2.fromOffset(16, 16), size = UDim2.new(1, -32, 0, 0) }
-		)
+		local _, rangeRoot, rangeLayer = datePicker(t, function(Compose: CellFactory)
+			return rangeSpec(Compose, { draft = true, presets = preset, isPresented = openLater(Compose) })
+		end, { position = UDim2.fromOffset(16, 16), size = UDim2.new(1, -32, 0, 0) })
 		phoneChecks(t, `{turn.name} range`, rangeRoot, rangeLayer, turn.name == "portrait")
 		t.cleanup()
 	end
@@ -1654,12 +1708,9 @@ end)
 
 add("dtp-panel-hugs", {}, function(t)
 	pointerScreen(t, 1280, 720)
-	local _, root, layer = datePicker(
-		{ mount = t.mount, settle = t.settle, find = t.find },
-		function(Compose: CellFactory)
-			return singleSpec(Compose, { isPresented = openLater(Compose) })
-		end
-	)
+	local _, root, layer = datePicker(t, function(Compose: CellFactory)
+		return singleSpec(Compose, { isPresented = openLater(Compose) })
+	end)
 	local surface = surfaceOf(t, layer)
 	local calendar = if surface then partOf(surface, "Calendar") else nil
 	local header = partOf(calendar, "Header")
@@ -1674,13 +1725,13 @@ add("dtp-panel-hugs", {}, function(t)
 	then
 		return
 	end
-	t.note("route", root:GetAttribute("route"))
+	t.note("route", t.as(root, "Frame"):GetAttribute("route"))
 	t.note("preferred input", tostring(game:GetService("UserInputService").PreferredInput))
-	local c = t.rect(calendar)
-	t.near("the header is one 44 px line", header.AbsoluteSize.Y, 44, 0.5)
+	local c = t.rect(assert(calendar))
+	t.near("the header is one 44 px line", assert(header).AbsoluteSize.Y, 44, 0.5)
 	local rule = partOf(calendar, "HeaderRule")
 	local weekdays = partOf(partOf(panes, "Pane1"), "Weekdays")
-	local column = calendar:FindFirstChildWhichIsA("UIListLayout")
+	local column = assert(calendar):FindFirstChildWhichIsA("UIListLayout")
 	if rule and weekdays and column then
 		t.near(
 			"no caption sits between the rule and the weekdays",
@@ -1691,9 +1742,9 @@ add("dtp-panel-hugs", {}, function(t)
 	else
 		t.check("the HeaderRule and the weekdays were found", false)
 	end
-	t.near("the side inset is 16 px", panes.AbsolutePosition.X - c.x, 16, 1)
+	t.near("the side inset is 16 px", assert(panes).AbsolutePosition.X - c.x, 16, 1)
 	local lowest, shown = -math.huge, {}
-	for _, child in calendar:GetChildren() do
+	for _, child in assert(calendar):GetChildren() do
 		if child:IsA("GuiObject") and child.Visible and child.AbsoluteSize.Y > 0.5 then
 			table.insert(shown, child.Name)
 			lowest = math.max(lowest, child.AbsolutePosition.Y + child.AbsoluteSize.Y)
@@ -1703,7 +1754,7 @@ add("dtp-panel-hugs", {}, function(t)
 	t.near("the bottom inset equals the side inset", c.b - lowest, 16, 1)
 	t.check("no time section is built", partOf(calendar, "Time") == nil)
 	t.check("no presets row is built", partOf(calendar, "Presets") == nil)
-	local actions = calendar:FindFirstChild("Actions")
+	local actions = t.maybe(assert(calendar):FindFirstChild("Actions"), "Frame")
 	t.check(
 		"no footer shows for a single date without draft",
 		actions == nil or not actions.Visible,
@@ -1711,24 +1762,30 @@ add("dtp-panel-hugs", {}, function(t)
 	)
 end)
 
+local function paletteNamed(package: LiveTheme, name: string): Palette?
+	for _, entry in package.style.themes do
+		if entry.name == name then
+			return entry
+		end
+	end
+	return nil
+end
+
 add("dtp-paint", {}, function(t)
 	local package = t.themes[1].package
 	for _, name in { "Dark", "Light" } do
-		local palette
-		for _, entry in package.style.themes do
-			if entry.name == name then
-				palette = entry
-			end
-		end
+		local palette = paletteNamed(package, name)
 		if not palette then
 			t.check(`{name} palette exists in the Standard theme`, false)
 			continue
 		end
+		local colors, extra = palette.colors, palette.extra
 		local function tone(key: string): Color3
-			local rgb = palette.colors[key] or (palette.extra and palette.extra[key])
+			local authored: unknown = colors[key] or (extra and (extra :: { read [string]: unknown })[key])
+			local rgb = authored :: { read r: number, read g: number, read b: number }
 			return Color3.new(rgb.r, rgb.g, rgb.b)
 		end
-		local today = { year = 2026, month = 12, day = 9 }
+		local today: CivilDate = { year = 2026, month = 12, day = 9 }
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 			return Host.Frame "Column" {
 				BackgroundTransparency = 1,
@@ -1787,15 +1844,15 @@ add("dtp-paint", {}, function(t)
 			t.cleanup()
 			continue
 		end
-		local function cell(days: any, day: number, month: number?): any
+		local function cell(days: Instance?, day: number, month: number?): GuiObject?
 			for index, date in t.Facet.civilDate.monthGrid(2026, 12, 1) do
 				if date.month == (month or 12) and date.day == day then
-					return days:FindFirstChild(`D{index}`)
+					return t.maybe(assert(days):FindFirstChild(`D{index}`), "TextButton")
 				end
 			end
 			return nil
 		end
-		local function layer(days: any, day: number, part: string, month: number?): any
+		local function layer(days: Instance?, day: number, part: string, month: number?): GuiObject?
 			local node = cell(days, day, month)
 			return if node then partOf(node, part) else nil
 		end
@@ -1822,7 +1879,8 @@ add("dtp-paint", {}, function(t)
 		local band = layer(spanDays, 9, "Band")
 		if band then
 			t.check(`{name} Dec 9: the band shows inside the range`, band.Visible, band.Visible)
-			local leading, trailing = band:FindFirstChild("Leading"), band:FindFirstChild("Trailing")
+			local leading, trailing =
+				t.maybe(band:FindFirstChild("Leading"), "Frame"), t.maybe(band:FindFirstChild("Trailing"), "Frame")
 			t.check(
 				`{name} Dec 9: both band halves show mid-week`,
 				leading and trailing and leading.Visible and trailing.Visible,
@@ -1851,7 +1909,7 @@ add("dtp-paint", {}, function(t)
 		do
 			local cap = layer(spanDays, edge.day, "Cap")
 			local b = layer(spanDays, edge.day, "Band")
-			local half = if b then b:FindFirstChild(edge.half) else nil
+			local half = t.maybe(b and b:FindFirstChild(edge.half), "Frame")
 			t.check(
 				`{name} Dec {edge.day}: the band rounds at the week edge`,
 				cap ~= nil and cap.Visible and half ~= nil and not half.Visible,
@@ -1863,17 +1921,13 @@ add("dtp-paint", {}, function(t)
 		end
 		local inMonth, outside = layer(spanDays, 9, "Day"), layer(spanDays, 29, "Day", 11)
 		if inMonth and outside then
-			local strong, dim = styled(inMonth, "FontFace"), styled(outside, "FontFace")
+			local strong, dim = weightOf(inMonth), weightOf(outside)
 			t.check(
 				`{name}: days of the shown month are SemiBold`,
-				strong.Weight == Enum.FontWeight.SemiBold,
-				tostring(strong.Weight)
+				strong == Enum.FontWeight.SemiBold,
+				tostring(strong)
 			)
-			t.check(
-				`{name}: a neighbour's days are Regular`,
-				dim.Weight == Enum.FontWeight.Regular,
-				tostring(dim.Weight)
-			)
+			t.check(`{name}: a neighbour's days are Regular`, dim == Enum.FontWeight.Regular, tostring(dim))
 			t.check(
 				`{name}: a neighbour's days are dim`,
 				sameColor(styled(outside, "TextColor3"), tone("contentSecondary")),
@@ -1933,8 +1987,8 @@ interactive(
 				UI.DateTimePicker(singleSpec(Compose, { style = "inline" :: "inline" }), "Date"),
 			}
 		end, { frames = 20 })
-		local year = t.find(stage, "Year")
-		local value = { layer = layerOf(stage), year = year }
+		local year = t.get(stage, "Year", "TextButton")
+		local value = { layer = assert(layerOf(stage)), year = year }
 		if not found(t, "the Year menu button was found", { "year" }, { year = year }) then
 			return value
 		end
@@ -1945,7 +1999,7 @@ interactive(
 		return value
 	end,
 	{
-		afterReturn = function(t, value)
+		afterReturn = function(t: LiveTest, value: { layer: LayerCollector, year: GuiObject })
 			t.settle(10)
 			local panel = visibleNamed(t, value.layer, "MenuPanel")
 			if not panel then
@@ -1988,7 +2042,7 @@ interactive(
 	}
 )
 
-local function contentStart(t: any, row: any): number
+local function contentStart(t: LiveTest, row: Instance): number
 	local left = math.huge
 	for _, node in row:GetDescendants() do
 		if node:IsA("GuiObject") and t.visible(node) and node.AbsoluteSize.X > 0.5 and node.AbsoluteSize.Y > 0.5 then
@@ -2002,7 +2056,7 @@ local function contentStart(t: any, row: any): number
 	return left
 end
 
-local function labelX(row: any, words: string): number?
+local function labelX(row: Instance, words: string): number?
 	for _, node in row:GetDescendants() do
 		if node:IsA("TextLabel") and node.ContentText == words then
 			return node.AbsolutePosition.X
@@ -2018,7 +2072,7 @@ add("toggle-row-align", {}, function(t)
 			t.note(`{themeName}`, "theme package is not in ReplicatedStorage.FacetThemes; skipped")
 			continue
 		end
-		local stage = scenario(t, "action_controls", Vector2.new(932, 900), package)
+		local stage = t.openScenario("action_controls", { size = Vector2.new(932, 900), theme = package })
 		local rows = {
 			{ node = t.find(stage, "Equipment"), words = "Manage equipment" },
 			{ node = t.find(stage, "Assist"), words = "Driving assistance" },
@@ -2039,11 +2093,11 @@ add("toggle-row-align", {}, function(t)
 			t.cleanup()
 			continue
 		end
-		t.stable(rows[3].node)
+		t.stable(t.as(rows[3].node, "Frame"))
 		local starts, labels = {}, {}
 		for index, row in rows do
-			starts[index] = contentStart(t, row.node)
-			labels[index] = labelX(row.node, row.words) or -1
+			starts[index] = contentStart(t, assert(row.node))
+			labels[index] = labelX(assert(row.node), row.words) or -1
 		end
 		t.note(`{themeName} content start x`, starts)
 		t.note(`{themeName} label x`, labels)
@@ -2057,17 +2111,17 @@ add("toggle-row-align", {}, function(t)
 			math.abs(labels[1] - labels[2]) <= 1 and math.abs(labels[1] - labels[3]) <= 1,
 			labels
 		)
-		local toggle = rows[2].node
+		local toggle = t.as(rows[2].node, "TextButton")
 		t.check(
 			`{themeName}: the switch row shows no plate at rest`,
-			styled(toggle, "BackgroundTransparency") >= 0.99,
+			numberOf(toggle, "BackgroundTransparency") >= 0.99,
 			styled(toggle, "BackgroundTransparency")
 		)
 		GuiService.SelectedObject = toggle
 		t.settle(6)
 		t.check(
 			`{themeName}: the switch row shows no plate when selected`,
-			styled(toggle, "BackgroundTransparency") >= 0.99,
+			numberOf(toggle, "BackgroundTransparency") >= 0.99,
 			styled(toggle, "BackgroundTransparency")
 		)
 		GuiService.SelectedObject = nil
@@ -2081,7 +2135,7 @@ interactive(
 	{},
 	"afterDelete: press Delete or ButtonX once (the Friends chip holds the selection)",
 	function(t)
-		local value: any = {}
+		local value = {}
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 			value.tokens = Compose.cell({ "Rain", "No assists", "Friends" } :: { string })
 			local editing: BooleanCell = Compose.cell(true)
@@ -2138,13 +2192,13 @@ interactive(
 				},
 			}
 		end, { size = Vector2.new(800, 200), frames = 20 })
-		local row = t.find(stage, "Row")
+		local row = t.get(stage, "Row", "Frame")
 		if not found(t, "the chip row was found", { "row" }, { row = row }) then
 			return value
 		end
 		t.stable(row)
 		for _, name in { "Rain", "No assists", "Friends" } do
-			local chip = row:FindFirstChild(name)
+			local chip = t.maybe(row:FindFirstChild(name), "TextButton")
 			local mark = partOf(chip, "Remove")
 			if
 				not found(
@@ -2156,17 +2210,17 @@ interactive(
 			then
 				continue
 			end
-			t.check(`{name}: the Remove mark shows while editing`, t.visible(mark), mark.Visible)
-			t.inside(`{name}: the Remove mark lies inside the chip`, mark, chip, 0.5)
+			t.check(`{name}: the Remove mark shows while editing`, t.visible(assert(mark)), assert(mark).Visible)
+			t.inside(`{name}: the Remove mark lies inside the chip`, assert(mark), assert(chip), 0.5)
 			local stops = {}
-			for _, node in chip:GetDescendants() do
+			for _, node in assert(chip):GetDescendants() do
 				if node:IsA("GuiObject") and node.Selectable then
 					table.insert(stops, node.Name)
 				end
 			end
-			t.check(`{name}: the chip keeps one selection stop`, chip.Selectable and #stops == 0, stops)
+			t.check(`{name}: the chip keeps one selection stop`, assert(chip).Selectable and #stops == 0, stops)
 		end
-		GuiService.SelectedObject = row:FindFirstChild("Friends")
+		GuiService.SelectedObject = t.as(row:FindFirstChild("Friends"), "TextButton")
 		t.settle(4)
 		t.check("the last chip Friends holds the selection", selectedName() == "Friends", selectedName())
 		t.note("removal key", "the driver presses Delete or ButtonX; live.press records the delivered input")
@@ -2185,10 +2239,10 @@ interactive(
 )
 
 add("picker-field-live", {}, function(t)
-	local stage, built = scenario(t, "selection_controls", Vector2.new(1280, 720))
+	local stage, built = t.openScenario("selection_controls", { size = Vector2.new(1280, 720) })
 	local driver = t.find(stage, "Driver")
 	local control = partOf(driver, "Control")
-	local label = if control then control:FindFirstChild("Label") or partOf(control, "Label") else nil
+	local label = t.maybe(control and control:FindFirstChild("Label") or partOf(control, "Label"), "TextLabel")
 	local trigger = partOf(control, "Trigger")
 	if
 		not found(
@@ -2201,41 +2255,52 @@ add("picker-field-live", {}, function(t)
 		return
 	end
 	t.stable(trigger)
-	local l, tr = t.rect(label), t.rect(trigger)
+	local l, tr = t.rect(assert(label)), t.rect(assert(trigger))
 	t.check("the Trigger sits below the Label", tr.y >= l.b - 0.5, { trigger = tr.y, label = l.b })
 	t.near("the Trigger starts at the Label left edge", tr.x, l.x, 1)
 	t.check("the Trigger is narrower than 400 px", tr.w < 400, tr.w)
-	t.check("the required mark rides the label", string.sub(label.ContentText, -2) == " *", label.ContentText)
+	t.check(
+		"the required mark rides the label",
+		string.sub(t.as(label, "TextLabel").ContentText, -2) == " *",
+		t.as(label, "TextLabel").ContentText
+	)
 	local result = built.steps.driverError()
 	t.settle(6)
 	t.stable(trigger)
 	t.check("the error is on", result.error ~= "", result)
 	t.check(
 		"the error does not move the Trigger",
-		sameRect(t.rect(trigger), tr),
-		{ before = tr, after = t.rect(trigger) }
+		sameRect(t.rect(assert(trigger)), tr),
+		{ before = tr, after = t.rect(assert(trigger)) }
 	)
-	t.check("the Trigger takes the danger paint", trigger:HasTag("facet-invalid"), trigger:GetTags())
-	local words = partOf(driver, "Validation")
+	t.check("the Trigger takes the danger paint", assert(trigger):HasTag("facet-invalid"), assert(trigger):GetTags())
+	local words = t.maybe(partOf(driver, "Validation"), "TextLabel")
 	t.check(
 		"the error replaces the hint",
 		words ~= nil and words.ContentText == result.error,
 		words and words.ContentText
 	)
-	local stroke = trigger:FindFirstChildWhichIsA("UIStroke", true)
+	local stroke = assert(trigger):FindFirstChildWhichIsA("UIStroke", true)
 	t.note(
 		"trigger stroke colour with the error",
 		if stroke then tostring(styled(stroke, "Color")) else "no UIStroke instance"
 	)
 	built.steps.driverError()
 	t.settle(6)
-	t.check("clearing the error removes the danger paint", not trigger:HasTag("facet-invalid"), trigger:GetTags())
+	t.check(
+		"clearing the error removes the danger paint",
+		not assert(trigger):HasTag("facet-invalid"),
+		assert(trigger):GetTags()
+	)
 end)
 
 local DRIVER_NAMES = { "Ada", "Bo", "Cy", "Dee", "Eli", "Fay", "Gus", "Hal", "Ivy", "Jo", "Kai", "Lu" }
 
-local function driverPicker(t: any, first: string, value: any): any
-	return t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
+type DriverValue = { driver: StringCell, open: BooleanCell, changes: number }
+
+local function driverPicker(t: LiveTest, first: string): (Frame, DriverValue)
+	local value: DriverValue = { driver = t.Facet.Compose.cell(first), open = t.Facet.Compose.cell(false), changes = 0 }
+	local stage = t.mount(function(UI: FacetControls)
 		local options: { StringPickerOption } = {}
 		for i, name in DRIVER_NAMES do
 			table.insert(options, {
@@ -2246,11 +2311,6 @@ local function driverPicker(t: any, first: string, value: any): any
 				sectionTitle = if i == 1 then "Crew" elseif i == 5 then "Rivals" else nil,
 			})
 		end
-		local driver: StringCell = Compose.cell(first)
-		local open: BooleanCell = Compose.cell(false)
-		value.driver = driver
-		value.open = open
-		value.changes = 0
 		return UI.Picker "Driver" {
 			Position = UDim2.fromOffset(40, 40),
 			Size = UDim2.fromOffset(400, 0),
@@ -2259,31 +2319,31 @@ local function driverPicker(t: any, first: string, value: any): any
 			hint = "Who takes the wheel for this race.",
 			style = "menu" :: "menu",
 			maxHeight = 220,
-			selected = driver,
+			selected = value.driver,
 			options = options,
-			isPresented = open,
+			isPresented = value.open,
 			onChange = function()
 				value.changes += 1
 			end,
 		}
 	end, { size = Vector2.new(1280, 720), frames = 20 })
+	return stage, value
 end
 
 add("picker-menu-scroll-live", {}, function(t)
-	local value: any = {}
-	local stage = driverPicker(t, "d10", value)
-	local trigger = t.find(stage, "Trigger")
+	local stage, value = driverPicker(t, "d10")
+	local trigger = t.get(stage, "Trigger", "TextButton")
 	GuiService.SelectedObject = trigger
 	value.open:set(true)
 	t.settle(20)
-	local panel = visibleNamed(t, stage, "MenuPanel")
+	local panel = assert(visibleNamed(t, stage, "MenuPanel"))
 	if not found(t, "the Driver menu opened", { "panel" }, { panel = panel }) then
 		return
 	end
 	t.stable(panel)
 	local p = t.rect(panel)
 	t.check("the menu panel is at most 220 px tall", p.h <= 220.5, p.h)
-	local scroller = t.find(panel, "MenuScroll")
+	local scroller = t.get(panel, "MenuScroll", "ScrollingFrame")
 	t.check("the rows scroll inside the panel", scroller.AbsoluteCanvasSize.Y > scroller.AbsoluteWindowSize.Y + 0.5, {
 		canvas = scroller.AbsoluteCanvasSize.Y,
 		window = scroller.AbsoluteWindowSize.Y,
@@ -2328,8 +2388,7 @@ interactive(
 	{},
 	"afterClick: left-click once at the screen point noted as avatar (the avatar circle of the second row, Bo)",
 	function(t)
-		local value: any = {}
-		local stage = driverPicker(t, "d3", value)
+		local stage, value = driverPicker(t, "d3")
 		value.open:set(true)
 		t.settle(20)
 		local panel = visibleNamed(t, stage, "MenuPanel")
@@ -2349,13 +2408,17 @@ interactive(
 		GuiService.SelectedObject = nil
 		t.settle(2)
 		local selectable = {}
-		for _, node in avatar:GetDescendants() do
+		for _, node in assert(avatar):GetDescendants() do
 			if node:IsA("GuiObject") and node.Selectable then
 				table.insert(selectable, node.Name)
 			end
 		end
-		t.check("the avatar never takes gamepad selection", not avatar.Selectable and #selectable == 0, selectable)
-		local seen = t.clipped(avatar)
+		t.check(
+			"the avatar never takes gamepad selection",
+			not assert(avatar).Selectable and #selectable == 0,
+			selectable
+		)
+		local seen = t.clipped(assert(avatar))
 		t.check("the avatar of row d2 is visible in the panel", seen ~= nil, seen)
 		t.note("avatar", point(avatar))
 		t.note("not checked", "touch tap and gamepad A are not driven; the mouse click proves the press passes through")
@@ -2372,9 +2435,16 @@ interactive(
 )
 
 add("picker-cards-live", {}, function(t)
-	local stage, _, UI = scenario(t, "selection_controls", Vector2.new(390, 844))
+	local controls: FacetControls? = nil
+	local stage = t.openScenario("selection_controls", {
+		size = Vector2.new(390, 844),
+		patch = function(context)
+			controls = context.UI
+		end,
+	})
+	local UI = assert(controls)
 	local mode = t.find(stage, "Mode")
-	local cards: { [string]: any } = {}
+	local cards: { [string]: GuiObject? } = {}
 	for _, key in { "sprint", "endurance", "night" } do
 		cards[key] = partOf(mode, "Card-" .. key)
 	end
@@ -2388,13 +2458,13 @@ add("picker-cards-live", {}, function(t)
 		rows[math.floor(r.y + 0.5)] = true
 	end
 	for _, key in { "sprint", "endurance", "night" } do
-		local card = cards[key]
+		local card = assert(cards[key])
 		UI.scrollToVisible(card, nil, { animated = false })
 		t.stable(card)
 		local r = t.rect(card)
 		t.inside(`{key} card is visible in the screen`, card, stage, 1)
 		t.check(`{key} card stays inside the 390 px screen`, r.x >= -0.5 and r.r <= 390.5, { r.x, r.r })
-		local description = partOf(card, "Description")
+		local description = t.maybe(partOf(card, "Description"), "TextLabel")
 		if description then
 			t.inside(`{key} description lies inside its card`, description, card, 1)
 			t.check(
@@ -2431,7 +2501,7 @@ add("picker-segmented-rightmost-stays-put", {}, function(t)
 			},
 		}
 	end, { size = Vector2.new(480, 480), frames = 20, motionLevel = "normal" })
-	local picker = t.find(stage, "Wheels")
+	local picker = t.get(stage, "Wheels", "Frame")
 	local before = picker.AbsoluteSize
 	assert(selected):set("sport")
 	t.settle(90)
@@ -2448,7 +2518,7 @@ add("picker-segmented-rightmost-stays-put", {}, function(t)
 		math.abs(later.X - after.X) < 0.5 and math.abs(later.Y - after.Y) < 0.5,
 		{ after, later }
 	)
-	local fill = picker:FindFirstChild("SelectionFill", true)
+	local fill = t.maybe(picker:FindFirstChild("SelectionFill", true), "Frame")
 	if fill and fill.Visible then
 		t.inside("the selection fill stays inside the picker", fill, picker, 0.5)
 	end
@@ -2459,7 +2529,7 @@ add("picker-segmented-garage-rightmost", {}, function(t)
 		local stage = t.gallery({ size = size, demo = "garage" })
 		t.settle(20)
 		for _, pair in { { "Wheels", "sport" }, { "VehicleLineup", "sprint" } } do
-			local picker = t.find(stage, pair[1])
+			local picker = t.maybe(t.find(stage, pair[1]), "Frame")
 			local last = if picker then picker:FindFirstChild(pair[2], true) else nil
 			if
 				found(
@@ -2469,12 +2539,12 @@ add("picker-segmented-garage-rightmost", {}, function(t)
 					{ picker = picker, last = last }
 				)
 			then
-				local before = picker.AbsoluteSize
-				require(game:GetService("ReplicatedStorage").FacetLive).click(last)
+				local before = assert(picker).AbsoluteSize
+				require(game:GetService("ReplicatedStorage").FacetLive).click(t.as(last, "TextButton"))
 				t.settle(90)
-				local after = picker.AbsoluteSize
+				local after = assert(picker).AbsoluteSize
 				t.settle(60)
-				local later = picker.AbsoluteSize
+				local later = assert(picker).AbsoluteSize
 				t.check(
 					`{size} {pair[1]}: picking the rightmost option keeps the width`,
 					math.abs(after.X - before.X) < 1,
@@ -2500,11 +2570,11 @@ add("color-picker-hex-selection-settles", {}, function(t)
 			modes = { "swatches", "spectrum" } :: { "swatches" | "spectrum" | "sliders" | "brick" },
 		}
 	end, { size = Vector2.new(600, 600), frames = 30, motionLevel = "normal" })
-	local format = t.find(stage, "Format")
-	local fill = t.find(format, "SelectionFill")
+	local format = t.get(stage, "Format", "ScrollingFrame")
+	local fill = t.get(format, "SelectionFill", "Frame")
 	local live = require(game:GetService("ReplicatedStorage").FacetLive)
 	for _, name in { "hex", "hsv", "rgb", "hex" } do
-		local segment = format:FindFirstChild(name)
+		local segment = t.as(format:FindFirstChild(name), "TextButton")
 		live.click(segment)
 		t.settle(60)
 		local size, position = segment.AbsoluteSize, segment.AbsolutePosition
@@ -2535,12 +2605,14 @@ add("color-picker-rightmost-mode-stays-put", {}, function(t)
 		local paint = t.find(stage, "Paint")
 		local well = if paint then paint:FindFirstChildWhichIsA("GuiButton", true) else nil
 		if found(t, `{size}: the paint picker opens`, { "paint", "well" }, { paint = paint, well = well }) then
-			live.click(well)
+			live.click(assert(well))
 			t.settle(40)
-			local layer = stage:FindFirstAncestorWhichIsA("ScreenGui")
-			local panel = if layer then layer.Parent:FindFirstChild("ColorPickerModal", true) else nil
-			local modes = if panel then panel:FindFirstChild("Modes", true) else nil
-			local brick = if modes then modes:FindFirstChild("brick", true) else nil
+			local layer = t.maybe(stage:FindFirstAncestorWhichIsA("ScreenGui"), "ScreenGui")
+			local panel = if layer
+				then t.maybe(assert(layer.Parent):FindFirstChild("ColorPickerModal", true), "Frame")
+				else nil
+			local modes = t.maybe(panel and panel:FindFirstChild("Modes", true), "Frame")
+			local brick = t.maybe(modes and modes:FindFirstChild("brick", true), "TextButton")
 			if
 				found(
 					t,
@@ -2549,11 +2621,11 @@ add("color-picker-rightmost-mode-stays-put", {}, function(t)
 					{ panel = panel, modes = modes, brick = brick }
 				)
 			then
-				live.click(brick)
+				live.click(assert(brick))
 				local samples: { Vector2 } = {}
 				for _ = 1, 15 do
 					t.settle(10)
-					table.insert(samples, panel.AbsoluteSize)
+					table.insert(samples, assert(panel).AbsoluteSize)
 				end
 				local first, last = samples[5], samples[#samples]
 				t.check(
@@ -2573,7 +2645,7 @@ add("garage-sprint-kart-growth-probe", {}, function(t)
 		local stage = t.gallery({ size = size, demo = "garage" })
 		t.settle(20)
 		local picker = t.find(stage, "VehicleLineup")
-		local kart = if picker then picker:FindFirstChild("sprint", true) else nil
+		local kart = t.maybe(picker and picker:FindFirstChild("sprint", true), "TextButton")
 		if
 			found(t, `{size}: the sprint kart option was found`, { "picker", "kart" }, { picker = picker, kart = kart })
 		then
@@ -2583,7 +2655,7 @@ add("garage-sprint-kart-growth-probe", {}, function(t)
 					table.insert(watched, node)
 				end
 			end
-			require(game:GetService("ReplicatedStorage").FacetLive).click(kart)
+			require(game:GetService("ReplicatedStorage").FacetLive).click(t.as(kart, "TextButton"))
 			t.settle(30)
 			local early: { [GuiObject]: Vector2 } = {}
 			for _, node in watched do
@@ -2630,11 +2702,11 @@ add("picker-segmented-live", {}, function(t)
 			t.note(`{themeName}`, "theme package is not in ReplicatedStorage.FacetThemes; skipped")
 			continue
 		end
-		local stage = scenario(t, "selection_controls", Vector2.new(1280, 720), package)
-		local strip = t.find(stage, "Laps")
-		local segments = {}
+		local stage = t.openScenario("selection_controls", { size = Vector2.new(1280, 720), theme = package })
+		local strip = t.maybe(t.find(stage, "Laps"), "GuiBase2d")
+		local segments: { [string]: GuiObject? } = {}
 		for _, key in { "3", "5", "10" } do
-			segments[key] = if strip then strip:FindFirstChild(key) else nil
+			segments[key] = t.maybe(strip and strip:FindFirstChild(key), "GuiObject")
 		end
 		if
 			not found(
@@ -2653,17 +2725,17 @@ add("picker-segmented-live", {}, function(t)
 			continue
 		end
 		t.stable(strip)
-		local list = { segments["3"], segments["5"], segments["10"] }
+		local list: { GuiObject } = { assert(segments["3"]), assert(segments["5"]), assert(segments["10"]) }
 		for _, segment in list do
 			t.check(
 				`{themeName} segment {segment.Name} is shorter than 44 px`,
-				segment.AbsoluteSize.Y < 44,
-				segment.AbsoluteSize.Y
+				t.as(segment, "GuiBase2d").AbsoluteSize.Y < 44,
+				t.as(segment, "GuiBase2d").AbsoluteSize.Y
 			)
 			t.check(
 				`{themeName} segment {segment.Name} is at least 44 px wide`,
-				segment.AbsoluteSize.X >= 43.5,
-				segment.AbsoluteSize.X
+				t.as(segment, "GuiBase2d").AbsoluteSize.X >= 43.5,
+				t.as(segment, "GuiBase2d").AbsoluteSize.X
 			)
 		end
 		for index = 1, 2 do
@@ -2674,28 +2746,32 @@ add("picker-segmented-live", {}, function(t)
 			)
 		end
 		local sizes = package.metrics and package.metrics.controlSizes
-		local compact = if sizes and sizes.compact and sizes.compact.height then sizes.compact.height else 36
-		local inset = list[1].AbsolutePosition.Y - strip.AbsolutePosition.Y
+		local compactSize = sizes and sizes.compact
+		local compact = if compactSize then compactSize.height else 36
+		local inset = list[1].AbsolutePosition.Y - assert(strip).AbsolutePosition.Y
 		t.check(`{themeName}: the compact strip keeps its track inset`, inset >= 3 and inset <= 4, inset)
 		local captionHeight = 0
 		for _, segment in list do
-			captionHeight = math.max(captionHeight, math.ceil(segment.TextBounds.Y))
+			captionHeight = math.max(captionHeight, math.ceil(t.as(segment, "TextLabel").TextBounds.Y))
 			local label = partOf(segment, "Label") or segment
 			t.check(
 				`{themeName}: segment {segment.Name} caption fits`,
-				t.fits(label),
-				{ label.TextBounds, label.AbsoluteSize }
+				t.fits(t.as(label, "TextLabel")),
+				{ t.as(label, "TextLabel").TextBounds, t.as(label, "GuiBase2d").AbsoluteSize }
 			)
-			t.inside(`{themeName}: segment {segment.Name} stays inside the strip`, segment, strip, 0.5)
+			t.inside(`{themeName}: segment {segment.Name} stays inside the strip`, segment, assert(strip), 0.5)
 			t.near(
 				`{themeName}: segment {segment.Name} has the top inset`,
-				segment.AbsolutePosition.Y - strip.AbsolutePosition.Y,
+				t.as(segment, "GuiBase2d").AbsolutePosition.Y - assert(strip).AbsolutePosition.Y,
 				inset,
 				0.5
 			)
 			t.near(
 				`{themeName}: segment {segment.Name} has the bottom inset`,
-				strip.AbsolutePosition.Y + strip.AbsoluteSize.Y - segment.AbsolutePosition.Y - segment.AbsoluteSize.Y,
+				assert(strip).AbsolutePosition.Y
+					+ assert(strip).AbsoluteSize.Y
+					- t.as(segment, "GuiBase2d").AbsolutePosition.Y
+					- t.as(segment, "GuiBase2d").AbsoluteSize.Y,
 				inset,
 				0.5
 			)
@@ -2703,29 +2779,33 @@ add("picker-segmented-live", {}, function(t)
 		local recipe = package.chrome and package.chrome.control
 		local height = compact
 		if recipe and recipe.kind ~= "native" and recipe.kind ~= "none" then
-			local contentInsets = recipe.contentInsets or {}
+			local contentInsets: { top: number?, bottom: number? } = recipe.contentInsets or {}
 			local chromeHeight = math.max(0, contentInsets.top or 0) + math.max(0, contentInsets.bottom or 0)
 			height = math.max(height, captionHeight + chromeHeight + 2 * inset)
 		end
 		t.near(
 			`{themeName}: the compact strip matches its caption and chrome budget`,
-			strip.AbsoluteSize.Y,
+			assert(strip).AbsoluteSize.Y,
 			height,
 			0.5
 		)
-		local corners = strip:FindFirstChild("Corners")
+		local corners = t.maybe(assert(assert(strip):FindFirstChild("Corners")), "UICorner")
 		t.check(
 			`{themeName}: the strip has pill ends`,
 			corners ~= nil and corners.CornerRadius.Scale == 1,
 			corners and corners.CornerRadius
 		)
-		t.check(`{themeName}: the strip is stroked`, strip:HasTag("facet-segmented-stroke"), strip:GetTags())
+		t.check(
+			`{themeName}: the strip is stroked`,
+			assert(strip):HasTag("facet-segmented-stroke"),
+			assert(strip):GetTags()
+		)
 		t.check(
 			`{themeName}: the selected segment 5 is marked current`,
-			segments["5"]:HasTag("facet-segment-current"),
-			segments["5"]:GetTags()
+			assert(segments["5"]):HasTag("facet-segment-current"),
+			assert(segments["5"]):GetTags()
 		)
-		local fill = segments["5"]:FindFirstChildWhichIsA("UICorner")
+		local fill = assert(segments["5"]):FindFirstChildWhichIsA("UICorner")
 		t.note(
 			`{themeName} selected segment corner`,
 			if fill then fill.CornerRadius else "no UICorner instance; read the StyleSheet rule"
@@ -2735,51 +2815,63 @@ add("picker-segmented-live", {}, function(t)
 	t.note("not checked", "the hairline stroke weight and the fill silhouette are paint; confirm on a screen capture")
 end)
 
-local ALL_MODES = { "swatches", "spectrum", "sliders", "brick" }
+local ALL_MODES: { ColorPickerMode } = { "swatches", "spectrum", "sliders", "brick" }
 local SHOWS = { "ShowSwatches", "ShowSpectrum", "ShowSliders", "ShowBricks" }
 
-local function rotated(first: number): { string }
-	local out = {}
+local function rotated(first: number): { ColorPickerMode }
+	local out: { ColorPickerMode } = {}
 	for index = 0, #ALL_MODES - 1 do
 		table.insert(out, ALL_MODES[(first - 1 + index) % #ALL_MODES + 1])
 	end
 	return out
 end
 
-local function colorSpec(Compose: ComposeModule, extra: { [string]: any }): (ColorPickerProps, ColorCell)
+type ColorExtra = {
+	read value: Color3?,
+	read alpha: boolean?,
+	read modes: index<ColorPickerProps, "modes">,
+	read isPresented: index<ColorPickerProps, "isPresented">,
+	read label: index<ColorPickerProps, "label">,
+	read style: index<ColorPickerProps, "style">,
+	read draft: index<ColorPickerProps, "draft">,
+	read LayoutOrder: number?,
+}
+
+local function colorSpec(Compose: ComposeModule, extra: ColorExtra): (ColorPickerProps, ColorCell)
 	local initial: Color3 = extra.value or Color3.fromRGB(46, 125, 255)
-	local value = Compose.cell(initial)
-	local spec: { [string]: any } = {
+	local value: ColorCell = Compose.cell(initial)
+	local spec: ColorPickerProps = {
 		value = value,
-		onChange = function(next: any)
+		onChange = function(next: Color3)
 			value:set(next)
 		end,
+		modes = extra.modes,
+		isPresented = extra.isPresented,
+		label = extra.label,
+		style = extra.style,
+		draft = extra.draft,
+		LayoutOrder = extra.LayoutOrder,
 	}
 	if extra.alpha then
-		local alpha = Compose.cell(1)
+		local alpha: NumberCell = Compose.cell(1)
 		spec.alpha = alpha
-		spec.onAlphaChange = function(next: any)
+		spec.onAlphaChange = function(next: number)
 			alpha:set(next)
-		end
-	end
-	for key, item in extra do
-		if key ~= "value" and key ~= "alpha" then
-			spec[key] = item
 		end
 	end
 	return spec, value
 end
 
-local function fieldLabel(node: any): boolean
+local function fieldLabel(node: GuiObject): boolean
 	return node.Name == "Label"
 		and node:IsA("TextButton")
 		and not node.Selectable
 		and node:FindFirstChild("Title") ~= nil
 end
 
-local function openPanel(t: any, layer: any): any
+local function openPanel(t: LiveTest, layer: Instance?)
 	t.settle(12)
-	local modal = visibleNamed(t, layer, "ColorPickerModal")
+	local modal = visibleNamed(t, assert(layer), "ColorPickerModal")
 	local panel = if modal then visibleNamed(t, modal, "Panel") else nil
 	if panel then
 		t.stable(panel)
@@ -3007,7 +3099,7 @@ add("color-hidden-technique-size", {}, function(t)
 			then
 				local sizes = {}
 				for _, name in SHOWS do
-					local show = technique:FindFirstChild(name)
+					local show = t.maybe(assert(technique):FindFirstChild(name), "Frame")
 					local height = if show then show.AbsoluteSize.Y else -1
 					sizes[name] = { height = height, visible = show and show.Visible }
 					if name ~= SHOWS[index] then
@@ -3027,23 +3119,23 @@ add("color-hidden-technique-size", {}, function(t)
 						)
 					end
 				end
-				local shownShow = technique:FindFirstChild(SHOWS[index])
+				local shownShow = t.maybe(assert(technique):FindFirstChild(SHOWS[index]), "Frame")
 				t.near(
 					`{screen.name} tab {ALL_MODES[index]}: Technique is as tall as the shown technique`,
-					technique.AbsoluteSize.Y,
+					assert(technique).AbsoluteSize.Y,
 					if shownShow then shownShow.AbsoluteSize.Y else -1,
 					1
 				)
 				t.near(
 					`{screen.name}: the body reserves six rows at the device target size`,
-					body.AbsoluteSize.Y,
+					assert(body).AbsoluteSize.Y,
 					if screen.device.device == "xbox" then 416 else 284,
 					1
 				)
-				panels[index], bodies[index] = panel.AbsoluteSize.Y, body.AbsoluteSize.Y
+				panels[index], bodies[index] = assert(panel).AbsoluteSize.Y, assert(body).AbsoluteSize.Y
 				t.note(
 					`{screen.name} tab {ALL_MODES[index]} heights`,
-					{ panel = panel.AbsoluteSize.Y, body = body.AbsoluteSize.Y, shows = sizes }
+					{ panel = assert(panel).AbsoluteSize.Y, body = assert(body).AbsoluteSize.Y, shows = sizes }
 				)
 			end
 			opens[index]:set(false)
@@ -3113,7 +3205,7 @@ add("color-placement-real-layout", {}, function(t)
 		end, { frames = 20 })
 		local layer = layerOf(stage)
 		for _, name in names do
-			local root = t.find(stage, name)
+			local root = t.get(stage, name, "Frame")
 			local well = partOf(root, "Well")
 			if not well then
 				t.check(`{where} {name}: Well found`, false)
@@ -3141,15 +3233,15 @@ add("color-placement-real-layout", {}, function(t)
 					panel = t.rect(panel),
 					well = t.rect(well),
 				})
-				t.inside(`{where} {name}: the panel stays inside the screen`, panel, layer, 1)
-				if t.rect(layer).h < 600 and name == "BareMiddle" then
+				t.inside(`{where} {name}: the panel stays inside the screen`, panel, assert(layer), 1)
+				if t.rect(assert(layer)).h < 600 and name == "BareMiddle" then
 					t.check(
 						`{where} {name}: the bare middle well opens beside`,
 						placement == "left" or placement == "right",
 						placement
 					)
 				end
-				local body = partOf(panel, "Body")
+				local body = t.maybe(partOf(panel, "Body"), "ScrollingFrame")
 				if body then
 					t.note(`{where} {name} body scrolls`, body.AbsoluteCanvasSize.Y > body.AbsoluteWindowSize.Y + 0.5)
 				end
@@ -3183,24 +3275,30 @@ interactive(
 		openNow(t)
 		local panel = openPanel(t, layerOf(stage))
 		local grid = partOf(panel, "Swatches")
-		local value: any = { cells = {} }
+		local swatches: { GuiButton } = {}
+		local value = { cells = swatches }
 		if not found(t, "the swatch grid was found", { "panel", "grid" }, { panel = panel, grid = grid }) then
 			return value
 		end
-		for _, child in grid:GetChildren() do
+		for _, child in assert(grid):GetChildren() do
 			if child:IsA("GuiButton") then
-				table.insert(value.cells, child)
+				table.insert(swatches, child)
 			end
 		end
-		table.sort(value.cells, function(a: GuiObject, b: GuiObject)
+		table.sort(swatches, function(a: GuiObject, b: GuiObject)
 			return a.LayoutOrder < b.LayoutOrder
 		end)
-		local cells = value.cells
+		local cells = swatches
 		t.check("the default grid has at least 12 swatches", #cells >= 12, #cells)
 		if #cells < 12 then
 			return value
 		end
-		t.near("the grid is 8 cells and 7 gaps wide", grid.AbsoluteSize.X, 8 * cells[1].AbsoluteSize.X + 7 * 4, 0.5)
+		t.near(
+			"the grid is 8 cells and 7 gaps wide",
+			assert(grid).AbsoluteSize.X,
+			8 * cells[1].AbsoluteSize.X + 7 * 4,
+			0.5
+		)
 		local rowOne = true
 		for index = 2, 8 do
 			rowOne = rowOne and math.abs(cells[index].AbsolutePosition.Y - cells[1].AbsolutePosition.Y) <= 0.5
@@ -3219,14 +3317,14 @@ interactive(
 		return value
 	end,
 	{
-		afterDown = function(t, value)
+		afterDown = function(t: LiveTest, value: { cells: { GuiButton } })
 			t.check(
 				"Down from cell 3 selects cell 11",
 				value.cells[11] ~= nil and GuiService.SelectedObject == value.cells[11],
 				selectedName()
 			)
 		end,
-		afterRight = function(t, value)
+		afterRight = function(t: LiveTest, value: { cells: { GuiButton } })
 			t.check(
 				"Right from cell 11 selects cell 12",
 				value.cells[12] ~= nil and GuiService.SelectedObject == value.cells[12],
@@ -3237,7 +3335,7 @@ interactive(
 	}
 )
 
-local function strokeOf(node: any): any
+local function strokeOf(node: Instance): UIStroke?
 	for _, child in node:GetChildren() do
 		if child:IsA("UIStroke") then
 			return child
@@ -3260,13 +3358,13 @@ add("color-plane-layers-and-ring", {}, function(t)
 			UI.ColorPicker "Accent"(spec),
 		}
 	end, { frames = 20 })
-	local root = t.find(stage, "Accent")
+	local root = assert(t.find(stage, "Accent"))
 	local plane = partOf(root, "Plane")
-	local fieldNode = if plane then plane:FindFirstChild("Field") else nil
-	local hue = if fieldNode then fieldNode:FindFirstChild("Hue") else nil
-	local shade = if fieldNode then fieldNode:FindFirstChild("Value") else nil
-	local surface = if plane then plane:FindFirstChild("Surface") else nil
-	local ring = if plane then plane:FindFirstChild("Ring") else nil
+	local fieldNode = t.maybe(plane and plane:FindFirstChild("Field"), "Frame")
+	local hue = t.maybe(fieldNode and fieldNode:FindFirstChild("Hue"), "Frame")
+	local shade = t.maybe(fieldNode and fieldNode:FindFirstChild("Value"), "Frame")
+	local surface = t.maybe(plane and plane:FindFirstChild("Surface"), "Frame")
+	local ring = t.maybe(plane and plane:FindFirstChild("Ring"), "Frame")
 	if
 		not found(t, "the plane layers, Surface and Ring were found", { "plane", "hue", "shade", "surface", "ring" }, {
 			plane = plane,
@@ -3279,8 +3377,8 @@ add("color-plane-layers-and-ring", {}, function(t)
 		return
 	end
 	t.stable(plane)
-	local across = hue:FindFirstChildWhichIsA("UIGradient")
-	local down = shade:FindFirstChildWhichIsA("UIGradient")
+	local across = assert(hue):FindFirstChildWhichIsA("UIGradient")
+	local down = assert(shade):FindFirstChildWhichIsA("UIGradient")
 	local h = assert(value):peek():ToHSV()
 	local pure = Color3.fromHSV(h, 1, 1)
 	if across and down then
@@ -3303,18 +3401,22 @@ add("color-plane-layers-and-ring", {}, function(t)
 		t.check(
 			"the down layer is black fading from transparent at the top to opaque at the bottom",
 			down.Rotation == 90
-				and sameColor(shade.BackgroundColor3, Color3.new(0, 0, 0))
+				and sameColor(assert(shade).BackgroundColor3, Color3.new(0, 0, 0))
 				and fade[1].Value == 1
 				and fade[#fade].Value == 0,
-			{ down.Rotation, tostring(shade.BackgroundColor3), fade[1].Value, fade[#fade].Value }
+			{ down.Rotation, tostring(assert(shade).BackgroundColor3), fade[1].Value, fade[#fade].Value }
 		)
 	else
 		t.check("both plane layers carry a UIGradient", false)
 	end
-	t.check("the drag Surface covers the painted plane exactly", sameRect(t.rect(surface), t.rect(plane)), {
-		surface = t.rect(surface),
-		plane = t.rect(plane),
-	})
+	t.check(
+		"the drag Surface covers the painted plane exactly",
+		sameRect(t.rect(assert(surface)), t.rect(assert(plane))),
+		{
+			surface = t.rect(assert(surface)),
+			plane = t.rect(assert(plane)),
+		}
+	)
 	for _, case in
 		{
 			{ name = "46,125,255", color = Color3.fromRGB(46, 125, 255) },
@@ -3325,12 +3427,12 @@ add("color-plane-layers-and-ring", {}, function(t)
 	do
 		value:set(case.color)
 		t.settle(6)
-		local p = t.rect(plane)
+		local p = t.rect(assert(plane))
 		local _, s, v = case.color:ToHSV()
-		local cx = ring.AbsolutePosition.X + ring.AbsoluteSize.X / 2
-		local cy = ring.AbsolutePosition.Y + ring.AbsoluteSize.Y / 2
-		t.check(`{case.name}: the ring shows`, ring.Visible, ring.Visible)
-		t.inside(`{case.name}: the whole ring stays on the plane`, ring, plane, 0.5)
+		local cx = assert(assert(ring).AbsolutePosition).X + assert(ring.AbsoluteSize).X / 2
+		local cy = assert(ring.AbsolutePosition).Y + assert(ring.AbsoluteSize).Y / 2
+		t.check(`{case.name}: the ring shows`, assert(ring).Visible, assert(ring).Visible)
+		t.inside(`{case.name}: the whole ring stays on the plane`, assert(ring), assert(plane), 0.5)
 		t.near(
 			`{case.name}: the ring sits over the colour's brightness`,
 			cy,
@@ -3352,7 +3454,7 @@ add("color-plane-layers-and-ring", {}, function(t)
 		local outer = strokeOf(node)
 		local band = node:FindFirstChild("Band")
 		local middle = if band then strokeOf(band) else nil
-		local inner = if band then band:FindFirstChild("Inner") else nil
+		local inner = t.maybe(band and band:FindFirstChild("Inner"), "Frame")
 		local hairline = if inner then strokeOf(inner) else nil
 		local ok = outer ~= nil
 			and middle ~= nil
@@ -3410,7 +3512,7 @@ add("color-touch-bubble-room", {}, function(t)
 	assert(inlineValue):set(Color3.new(1, 1, 1))
 	assert(sheetValue):set(Color3.new(1, 1, 1))
 	t.settle(8)
-	local sheetModal = visibleNamed(t, layer, "ColorPickerModal")
+	local sheetModal = visibleNamed(t, assert(layer), "ColorPickerModal")
 	local inlineRoot = t.find(stage, "Inline")
 	for _, entry in
 		{
@@ -3424,7 +3526,7 @@ add("color-touch-bubble-room", {}, function(t)
 			continue
 		end
 		t.stable(entry.panel)
-		local bubbles = t.all(entry.panel, "Bubble")
+		local bubbles = t.all(assert(entry.panel), "Bubble")
 		local owners = {}
 		for _, bubble in bubbles do
 			table.insert(owners, if bubble.Parent then bubble.Parent.Name else "?")
@@ -3437,10 +3539,15 @@ add("color-touch-bubble-room", {}, function(t)
 		)
 		for _, bubble in bubbles do
 			local owner = if bubble.Parent then bubble.Parent.Name else "?"
-			local b = t.rect(bubble)
-			local seen = t.clipped(bubble)
-			t.inside(`{entry.name} {owner} bubble at the top edge stays inside the panel`, bubble, entry.panel, 1)
-			t.inside(`{entry.name} {owner} bubble stays on screen`, bubble, layer, 1)
+			local b = t.rect(t.as(bubble, "Frame"))
+			local seen = t.clipped(t.as(bubble, "Frame"))
+			t.inside(
+				`{entry.name} {owner} bubble at the top edge stays inside the panel`,
+				t.as(bubble, "Frame"),
+				assert(entry.panel),
+				1
+			)
+			t.inside(`{entry.name} {owner} bubble stays on screen`, t.as(bubble, "Frame"), assert(layer), 1)
 			t.check(
 				`{entry.name} {owner} bubble is not clipped by the panel body`,
 				seen ~= nil and math.abs(seen.w - b.w) <= 0.5 and math.abs(seen.h - b.h) <= 0.5,
@@ -3497,7 +3604,7 @@ add("color-phone-sheet-apply-on-screen", {}, function(t)
 		local layer = layerOf(stage)
 		for index, mode in ALL_MODES do
 			local where = `{turn.name} {mode}`
-			local root = t.find(stage, `Well{index}`)
+			local root = t.get(stage, `Well{index}`, "Frame")
 			local well = partOf(root, "Well")
 			opens[mode]:set(true)
 			local panel = openPanel(t, layer)
@@ -3514,13 +3621,13 @@ add("color-phone-sheet-apply-on-screen", {}, function(t)
 				local placement = root:GetAttribute("placement")
 				t.note(`{where} placement`, placement)
 				t.note(`{where} layer and input`, {
-					layer.AbsoluteSize,
+					assert(layer).AbsoluteSize,
 					game:GetService("UserInputService").PreferredInput,
 				})
-				t.inside(`{where}: the panel stays inside the screen`, panel, layer, 1)
+				t.inside(`{where}: the panel stays inside the screen`, assert(panel), assert(layer), 1)
 				if turn.name == "portrait" then
 					t.check(`{where}: the panel is a sheet`, placement == "sheet", placement)
-					local nodes: { GuiObject } = { apply, readout }
+					local nodes: { GuiObject } = { assert(apply), assert(readout) }
 					for _, node in nodes do
 						local seen = t.clipped(node)
 						t.check(
@@ -3528,10 +3635,10 @@ add("color-phone-sheet-apply-on-screen", {}, function(t)
 							seen ~= nil and math.abs(seen.h - node.AbsoluteSize.Y) <= 0.5,
 							seen
 						)
-						t.inside(`{where}: {node.Name} inside the screen`, node, layer, 1)
+						t.inside(`{where}: {node.Name} inside the screen`, node, assert(layer), 1)
 					end
 					local small = {}
-					for _, node in panel:GetDescendants() do
+					for _, node in assert(panel):GetDescendants() do
 						if
 							node:IsA("GuiObject")
 							and t.visible(node)
@@ -3547,22 +3654,26 @@ add("color-phone-sheet-apply-on-screen", {}, function(t)
 				else
 					t.check(
 						`{where}: the anchored panel does not cover the well`,
-						not overlap(t.rect(panel), t.rect(well)),
+						not overlap(t.rect(assert(panel)), t.rect(assert(well))),
 						{
-							panel = t.rect(panel),
-							well = t.rect(well),
+							panel = t.rect(assert(panel)),
+							well = t.rect(assert(well)),
 						}
 					)
-					local seen = t.clipped(apply)
-					t.check(`{where}: Apply is at least 44 px tall`, apply.AbsoluteSize.Y >= 43.5, apply.AbsoluteSize)
+					local seen = t.clipped(assert(apply))
+					t.check(
+						`{where}: Apply is at least 44 px tall`,
+						assert(apply).AbsoluteSize.Y >= 43.5,
+						assert(apply).AbsoluteSize
+					)
 					t.check(
 						`{where}: Apply is fully on screen`,
-						seen ~= nil and math.abs(seen.h - apply.AbsoluteSize.Y) <= 0.5,
+						seen ~= nil and math.abs(seen.h - assert(apply).AbsoluteSize.Y) <= 0.5,
 						seen
 					)
-					t.inside(`{where}: Apply inside the screen`, apply, layer, 1)
+					t.inside(`{where}: Apply inside the screen`, assert(apply), assert(layer), 1)
 					local small = {}
-					for _, node in panel:GetDescendants() do
+					for _, node in assert(panel):GetDescendants() do
 						if
 							node:IsA("GuiObject")
 							and t.visible(node)
@@ -3584,14 +3695,14 @@ add("color-phone-sheet-apply-on-screen", {}, function(t)
 	end
 end)
 
-local function tenFootCheck(t: any): boolean
+local function tenFootCheck(t: LiveTest): boolean
 	t.device({ device = "xbox", width = 1280, height = 720 })
 	local tenFoot = GuiService:IsTenFootInterface()
 	t.check("the xbox emulator reports IsTenFootInterface() true", tenFoot, tenFoot)
 	return tenFoot
 end
 
-local function centred(t: any, name: string, node: any, layer: any)
+local function centred(t: LiveTest, name: string, node: GuiObject, layer: GuiBase2d)
 	local n, l = t.rect(node), t.rect(layer)
 	t.check(
 		`{name} is centred on the screen`,
@@ -3604,14 +3715,14 @@ local function centred(t: any, name: string, node: any, layer: any)
 	)
 end
 
-local function scrimOf(t: any, name: string, modal: any, layer: any)
-	local catcher = if modal then modal:FindFirstChild("DismissTarget", true) else nil
-	local scrim = if modal then modal:FindFirstChild("Scrim", true) else nil
+local function scrimOf(t: LiveTest, name: string, modal: Instance?, layer: GuiBase2d)
+	local catcher = t.maybe(modal and modal:FindFirstChild("DismissTarget", true), "TextButton")
+	local scrim = t.maybe(modal and modal:FindFirstChild("Scrim", true), "ScrollingFrame")
 	if not catcher or not scrim then
 		t.check(`{name} scrim found`, false)
 		return
 	end
-	local shade = styled(scrim, "BackgroundTransparency")
+	local shade = numberOf(scrim, "BackgroundTransparency")
 	t.check(`{name} shows a scrim behind the sheet`, shade < 0.95, shade)
 	t.inside(`{name} scrim covers the screen`, layer, scrim, 1)
 	t.inside(`{name} dismissal target covers the screen`, layer, catcher, 1)
@@ -3621,14 +3732,11 @@ add("dtp-ten-foot", {}, function(t)
 	if not tenFootCheck(t) then
 		return
 	end
-	local _, root, layer = datePicker(
-		{ mount = t.mount, settle = t.settle, find = t.find },
-		function(Compose: CellFactory)
-			return singleSpec(Compose, { isPresented = openLater(Compose) })
-		end
-	)
+	local _, root, layer = datePicker(t, function(Compose: CellFactory)
+		return singleSpec(Compose, { isPresented = openLater(Compose) })
+	end)
 	local surface = surfaceOf(t, layer)
-	local modal = visibleNamed(t, layer, "CalendarModal")
+	local modal = visibleNamed(t, assert(layer), "CalendarModal")
 	local done = if surface then visibleNamed(t, surface, "Done") else nil
 	if
 		not found(t, "the ten-foot calendar, its modal and Done were found", { "surface", "modal", "done" }, {
@@ -3639,14 +3747,18 @@ add("dtp-ten-foot", {}, function(t)
 	then
 		return
 	end
-	t.check("the calendar routes to a sheet", root:GetAttribute("route") == "sheet", root:GetAttribute("route"))
-	centred(t, "the calendar sheet", surface, layer)
-	scrimOf(t, "the calendar", modal, layer)
-	t.check("Done is shown and selectable", done.Selectable and t.clipped(done) ~= nil, done.Selectable)
+	t.check(
+		"the calendar routes to a sheet",
+		t.as(root, "Frame"):GetAttribute("route") == "sheet",
+		t.as(root, "Frame"):GetAttribute("route")
+	)
+	centred(t, "the calendar sheet", assert(surface), assert(layer))
+	scrimOf(t, "the calendar", modal, assert(layer))
+	t.check("Done is shown and selectable", assert(done).Selectable and t.clipped(done) ~= nil, assert(done).Selectable)
 	local selected = GuiService.SelectedObject
 	t.check(
 		"selection lands inside the calendar",
-		selected ~= nil and selected:IsDescendantOf(surface),
+		selected ~= nil and selected:IsDescendantOf(assert(surface)),
 		if selected then selected:GetFullName() else "nil"
 	)
 	GuiService.SelectedObject = nil
@@ -3661,16 +3773,13 @@ interactive(
 	{},
 	"afterOpen: press ButtonA once (the calendar icon holds the selection); afterBack: press ButtonB once",
 	function(t)
-		local value: any = {}
+		local value = {}
 		if not tenFootCheck(t) then
 			return value
 		end
-		local stage, root, layer = datePicker(
-			{ mount = t.mount, settle = t.settle, find = t.find },
-			function(Compose: CellFactory)
-				return singleSpec(Compose, {})
-			end
-		)
+		local stage, root, layer = datePicker(t, function(Compose: CellFactory)
+			return singleSpec(Compose, {})
+		end)
 		value.stage, value.root, value.layer = stage, root, layer
 		value.open = if root then visibleNamed(t, root, "Open") else nil
 		if not found(t, "the calendar icon was found", { "open" }, { open = value.open }) then
@@ -3716,7 +3825,7 @@ interactive(
 	{},
 	"afterOpen: press ButtonA once (the well holds the selection); afterBack: press ButtonB once",
 	function(t)
-		local value: any = {}
+		local value = {}
 		if not tenFootCheck(t) then
 			return value
 		end
@@ -3770,12 +3879,14 @@ interactive(
 	}
 )
 
+type PanelWalk = Walk & { done: GuiObject?, surface: GuiObject? }
+
 interactive(
 	"color-ten-foot-center",
 	{},
 	"afterDown: press the Down arrow key 8 times; afterUp: press the Up arrow key 8 times",
-	function(t)
-		local value: any = {}
+	function(t: LiveTest): PanelWalk
+		local value: PanelWalk = { visited = {} }
 		if not tenFootCheck(t) then
 			return value
 		end
@@ -3793,7 +3904,7 @@ interactive(
 		openNow(t)
 		local layer = layerOf(stage)
 		local panel = openPanel(t, layer)
-		local modal = visibleNamed(t, layer, "ColorPickerModal")
+		local modal = visibleNamed(t, assert(layer), "ColorPickerModal")
 		local done = if panel then visibleNamed(t, panel, "Done") else nil
 		local surface = if panel then visibleNamed(t, panel, "Surface") else nil
 		if
@@ -3811,21 +3922,29 @@ interactive(
 		then
 			return value
 		end
-		local root = t.find(stage, "Well")
+		local root = t.get(stage, "Well", "GuiBase2d")
 		t.check(
 			"the panel is placed as the centred sheet",
 			root:GetAttribute("placement") == "center",
 			root:GetAttribute("placement")
 		)
-		centred(t, "the colour panel", panel, layer)
+		centred(t, "the colour panel", assert(panel), layer)
 		scrimOf(t, "the colour panel", modal, layer)
-		t.check("Done is shown and selectable", done.Selectable and t.clipped(done) ~= nil, done.Selectable)
-		t.check("the plane is selectable", surface.Selectable and t.clipped(surface) ~= nil, surface.Selectable)
+		t.check(
+			"Done is shown and selectable",
+			assert(done).Selectable and t.clipped(done) ~= nil,
+			assert(done).Selectable
+		)
+		t.check(
+			"the plane is selectable",
+			assert(surface).Selectable and t.clipped(surface) ~= nil,
+			assert(surface).Selectable
+		)
 		t.note(
 			"selection at open",
 			if GuiService.SelectedObject then GuiService.SelectedObject:GetFullName() else "nil"
 		)
-		if GuiService.SelectedObject == nil or not GuiService.SelectedObject:IsDescendantOf(panel) then
+		if GuiService.SelectedObject == nil or not GuiService.SelectedObject:IsDescendantOf(assert(panel)) then
 			GuiService.SelectedObject = surface
 			t.settle(2)
 		end
@@ -3836,11 +3955,11 @@ interactive(
 		return value
 	end,
 	{
-		afterDown = function(t, value)
+		afterDown = function(t: LiveTest, value: PanelWalk)
 			t.check("Down reaches Done by gamepad selection", table.find(value.visited, "Done") ~= nil, value.visited)
 			watchSelection(value)
 		end,
-		afterUp = function(t, value)
+		afterUp = function(t: LiveTest, value: PanelWalk)
 			t.check(
 				"Up reaches the plane by gamepad selection",
 				table.find(value.visited, "Surface") ~= nil,

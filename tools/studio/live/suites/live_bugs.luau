@@ -1,4 +1,6 @@
 --!strict
+type MailRow = typeof(require("@repo/tools/typecheck/live").MailRow)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
@@ -8,22 +10,16 @@ type RadialAnchorPoint = typeof(require("@repo/tools/typecheck/aliases").RadialA
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function pointer(t: any): any
-	local virtual = (UserInputService :: any):CreateVirtualInput()
+local function pointer(t: LiveTest)
+	local virtual = UserInputService:CreateVirtualInput()
+	assert(virtual:IsA("VirtualInput"))
 	t.check("virtual input is available", virtual ~= nil)
 	local inset = GuiService:GetGuiInset()
 	if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then
@@ -96,12 +92,12 @@ local function centre(node: GuiObject): Vector2
 	return node.AbsolutePosition + node.AbsoluteSize / 2
 end
 
-add("mail-row-grip", {}, function(t: any)
+add("mail-row-grip", {}, function(t: LiveTest)
 	local mouse = pointer(t)
 	local value = {}
 	local demo = t.scenario("collection_demo")
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-		local seed = {}
+		local seed: { MailRow } = {}
 		for index = 1, 30 do
 			seed[index] = {
 				id = "m" .. index,
@@ -126,17 +122,25 @@ add("mail-row-grip", {}, function(t: any)
 	local function read(): { [string]: boolean }
 		return value.built.report().read
 	end
-	local row = t.find(stage, "Row_m1")
+	local row = t.maybe(t.find(stage, "Row_m1"), "Frame")
 	local grip = row and t.find(row, "SwipeGrip")
 	local mail = row and t.find(row, "Item_m1")
 	t.check("row m1, its grip and its content Button exist", row ~= nil and grip ~= nil and mail ~= nil)
 	if not (row and grip and mail) then
 		return
 	end
-	t.check("the grip is not a selection stop", grip.Selectable == false, grip.Selectable)
-	t.check("the content Button stays a selection stop", mail.Selectable == true, mail.Selectable)
+	t.check(
+		"the grip is not a selection stop",
+		t.as(grip, "TextButton").Selectable == false,
+		t.as(grip, "TextButton").Selectable
+	)
+	t.check(
+		"the content Button stays a selection stop",
+		t.as(mail, "TextButton").Selectable == true,
+		t.as(mail, "TextButton").Selectable
+	)
 	local at = centre(row)
-	local hits = ((game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui) :: any):GetGuiObjectsAtPosition(
+	local hits = (game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui):GetGuiObjectsAtPosition(
 		at.X,
 		at.Y
 	)
@@ -160,11 +164,11 @@ add("mail-row-grip", {}, function(t: any)
 		tray and tray.AbsoluteSize
 	)
 	t.check("the closing tap does not mark m1 read", read().m1 ~= true, read())
-	local second = t.find(stage, "Row_m2")
+	local second = t.get(stage, "Row_m2", "Frame")
 	mouse.click(centre(second))
 	t.settle(8)
 	t.check("a tap on m2 marks it read through the grip", read().m2 == true, read())
-	local third = t.find(stage, "Item_m3")
+	local third = t.get(stage, "Item_m3", "TextButton")
 	GuiService.SelectedObject = third
 	t.settle(4)
 	mouse.key(Enum.KeyCode.Return)
@@ -173,13 +177,13 @@ add("mail-row-grip", {}, function(t: any)
 	GuiService.SelectedObject = nil
 end)
 
-add("mail-row-touch-pan", {}, function(t: any)
+add("mail-row-touch-pan", {}, function(t: LiveTest)
 	t.device({ device = "iphone_14", input = Enum.PreferredInput.Touch, restore = "xbox" })
 	local mouse = pointer(t)
 	local value = {}
 	local demo = t.scenario("collection_demo")
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-		local seed = {}
+		local seed: { MailRow } = {}
 		for index = 1, 30 do
 			seed[index] = {
 				id = "m" .. index,
@@ -208,7 +212,7 @@ add("mail-row-touch-pan", {}, function(t: any)
 	local watch = UserInputService.InputBegan:Connect(function(input)
 		table.insert(kinds, input.UserInputType.Name)
 	end)
-	local row = t.find(stage, "Row_m2")
+	local row = t.get(stage, "Row_m2", "GuiObject")
 	local body: ScrollingFrame?
 	for _, node: Instance in stage:GetDescendants() do
 		if node:IsA("ScrollingFrame") and row:IsDescendantOf(node) then
@@ -238,7 +242,7 @@ add("mail-row-touch-pan", {}, function(t: any)
 	body.CanvasPosition = Vector2.zero
 	t.stable(row, 12, 600)
 	t.near("the list rests at its start before the horizontal drag", body.CanvasPosition.Y, 0, 0.5)
-	local other = t.find(stage, "Row_m3")
+	local other = t.get(stage, "Row_m3", "GuiObject")
 	local x, w = other.AbsolutePosition.X, other.AbsoluteSize.X
 	local y = centre(other).Y
 	mouse.drag(Vector2.new(x + w * 0.8, y), Vector2.new(x + w * 0.4, y), 16, 20)
@@ -259,7 +263,7 @@ add("mail-row-touch-pan", {}, function(t: any)
 		opened and opened.AbsoluteSize
 	)
 	t.check("the closing touch tap does not mark m3 read", read().m3 ~= true, read())
-	local fourth = t.find(stage, "Row_m4")
+	local fourth = t.get(stage, "Row_m4", "GuiBase2d")
 	local below = fourth.AbsolutePosition.Y
 		+ fourth.AbsoluteSize.Y
 		- (body.AbsolutePosition.Y + body.AbsoluteWindowSize.Y)
@@ -268,8 +272,8 @@ add("mail-row-touch-pan", {}, function(t: any)
 		t.stable(fourth, 12, 600)
 	end
 	t.inside("row m4 is whole inside the list window before the tap", fourth, body)
-	local spot = centre(fourth)
-	local top = ((game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui) :: any):GetGuiObjectsAtPosition(
+	local spot = centre(t.as(fourth, "GuiObject"))
+	local top = (game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui):GetGuiObjectsAtPosition(
 		spot.X,
 		spot.Y
 	)[1]
@@ -280,14 +284,14 @@ add("mail-row-touch-pan", {}, function(t: any)
 	watch:Disconnect()
 end)
 
-add("range-knobs-flush", {}, function(t: any)
+add("range-knobs-flush", {}, function(t: LiveTest)
 	local mouse = pointer(t)
 	local value = {}
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		value.range = Compose.cell({ lower = 0, upper = 100 })
 		value.single = Compose.cell(0)
 		value.vertical = Compose.cell(0)
-		local function art(side: number): (any) -> Instance
+		local function art(side: number): () -> Instance
 			return function()
 				return Host.Frame "Art" {
 					Size = UDim2.fromOffset(side, side),
@@ -311,7 +315,7 @@ add("range-knobs-flush", {}, function(t: any)
 				step = 1,
 				Size = UDim2.fromOffset(420, 0),
 				thumbContent = function(info)
-					return art(if info.thumb == "lower" then 12 else 40)(info)
+					return art(if info.thumb == "lower" then 12 else 40)()
 				end,
 			},
 			UI.Slider "Plain" {
@@ -334,7 +338,7 @@ add("range-knobs-flush", {}, function(t: any)
 		}
 	end, { frames = 20 })
 	local function part(slider: string, name: string): GuiObject
-		return t.find(t.find(stage, slider), name)
+		return t.get(assert(t.find(stage, slider)), name, "Frame")
 	end
 	local function knobArt(slider: string, handle: string): GuiObject
 		local node = part(slider, handle)
@@ -409,8 +413,8 @@ add("range-knobs-flush", {}, function(t: any)
 	t.check("a lower drag past the upper knob stops at minGap", band.lower == 90 and band.upper == 100, band)
 end)
 
-add("radial-tool-captions-near-phone-edge", {}, function(t: any)
-	t.device({ device = "iphone_14", orientation = "Portrait", frames = 30 })
+add("radial-tool-captions-near-phone-edge", {}, function(t: LiveTest)
+	t.device({ device = "iphone_14", orientation = Enum.ScreenOrientation.Portrait, frames = 30 })
 	local mouse = pointer(t)
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 		local items: { RadialItem } = {
@@ -428,7 +432,7 @@ add("radial-tool-captions-near-phone-edge", {}, function(t: any)
 			},
 		}
 	end, { size = Vector2.new(390, 844), motionLevel = "normal" })
-	local launcher = t.find(stage, "Launcher")
+	local launcher = t.get(stage, "Launcher", "TextButton")
 	mouse.click(centre(launcher))
 	t.settle(40)
 	local panel = t.find(stage, "RadialPanel")
@@ -439,19 +443,23 @@ add("radial-tool-captions-near-phone-edge", {}, function(t: any)
 	t.note("caption presentation", panel:GetAttribute("Presentation"))
 	t.check("the launcher caption is hidden below Close", not launcher.Visible)
 	for _, entry in { { "plant", "Plant" }, { "harvest", "Harvest" }, { "plow", "Plow" } } do
-		local button = t.find(stage, entry[1])
+		local button = t.maybe(t.find(stage, entry[1]), "TextButton")
 		t.check(entry[2] .. " action mounts", button ~= nil and t.visible(button))
 		if button then
 			local caption = button:FindFirstChild("Title", true) or button
 			t.check(
 				entry[2] .. " caption is complete and fits",
-				caption.ContentText == entry[2] and t.fits(caption),
-				{ caption.ContentText, caption.TextBounds, caption.AbsoluteSize }
+				t.as(caption, "TextButton").ContentText == entry[2] and t.fits(t.as(caption, "TextButton")),
+				{
+					t.as(caption, "TextButton").ContentText,
+					t.as(caption, "TextButton").TextBounds,
+					t.as(caption, "TextButton").AbsoluteSize,
+				}
 			)
-			t.inside(entry[2] .. " caption stays in its action", caption, button, 1)
+			t.inside(entry[2] .. " caption stays in its action", t.as(caption, "TextButton"), button, 1)
 		end
 	end
-	mouse.click(centre(t.find(stage, "Center")))
+	mouse.click(centre(t.get(stage, "Center", "TextButton")))
 	t.settle(40)
 	t.check("Close restores the launcher", launcher.Visible and t.find(stage, "RadialPanel") == nil)
 end)
@@ -508,12 +516,12 @@ add("radial-list-bounds-in-short-room", {}, function(t)
 		}
 	end, { size = Vector2.new(844, 390) })
 	t.settle(30)
-	local panel = t.find(stage, "RadialPanel")
+	local panel = t.get(stage, "RadialPanel", "ScrollingFrame")
 	t.check("short room uses the list fallback", panel:GetAttribute("Presentation") == "list")
 	t.check("short commands do not fill the wide viewport", panel.AbsoluteSize.X < 500, panel.AbsoluteSize)
-	local close = t.find(stage, "Center")
-	local title = t.find(stage, "SelectionPreview")
-	local row = t.find(stage, "ready")
+	local close = t.get(stage, "Center", "TextButton")
+	local title = t.get(stage, "SelectionPreview", "TextLabel")
+	local row = t.get(stage, "ready", "TextButton")
 	t.check(
 		"title aligns with the list",
 		math.abs(title.AbsolutePosition.X - row.AbsolutePosition.X) < 1,
@@ -525,9 +533,9 @@ add("radial-list-bounds-in-short-room", {}, function(t)
 		{ close.AbsolutePosition.X + close.AbsoluteSize.X, row.AbsolutePosition.X + row.AbsoluteSize.X }
 	)
 	for _, id in { "ready", "wait", "follow", "thanks" } do
-		local button = t.find(stage, id)
+		local button = t.get(stage, id, "TextButton")
 		local caption = button:FindFirstChild("Title", true) or button
-		t.check(id .. " label fits", t.fits(caption))
+		t.check(id .. " label fits", t.fits(t.as(caption, "TextButton")))
 		t.inside(id .. " stays inside the list", button, panel, 1)
 	end
 	expand()
@@ -539,7 +547,7 @@ add("radial-list-bounds-in-short-room", {}, function(t)
 	)
 	local firstRow = math.huge
 	for _, id in { "ready", "wait", "follow", "thanks" } do
-		firstRow = math.min(firstRow, t.find(stage, id).AbsolutePosition.Y)
+		firstRow = math.min(firstRow, t.get(stage, id, "TextButton").AbsolutePosition.Y)
 	end
 	t.check("list clears the wrapped title", firstRow >= title.AbsolutePosition.Y + title.AbsoluteSize.Y + 8, {
 		titlePosition = title.AbsolutePosition,
@@ -547,9 +555,9 @@ add("radial-list-bounds-in-short-room", {}, function(t)
 		firstRow = firstRow,
 		gap = firstRow - title.AbsolutePosition.Y - title.AbsoluteSize.Y,
 	})
-	local longCaption = t.find(stage, "wait"):FindFirstChild("Title", true) or t.find(stage, "wait")
-	t.check("long command label fits after width growth", t.fits(longCaption))
-	mouse.click(centre(t.find(stage, "ready")))
+	local longCaption = t.get(stage, "wait", "TextButton"):FindFirstChild("Title", true) or t.find(stage, "wait")
+	t.check("long command label fits after width growth", t.fits(t.as(longCaption, "TextButton")))
+	mouse.click(centre(t.get(stage, "ready", "TextButton")))
 	t.settle(30)
 	t.check("real touch commits the command", chosen == "ready", chosen)
 end)

@@ -106,6 +106,7 @@ local function createStandard(ctx: Context, name: string, dataset: DatasetModule
 	local Stepper: (NumberStepperCellProps, string?) -> Frame = UI.Stepper
 	local Toggle: (ToggleCellProps, string?) -> TextButton = UI.Toggle
 	type Row = typeof(require("@repo/examples/performance/lab/workload_types").Row)
+	type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumnOf<<Row, string>>())
 	local initialDragMoves: number? = nil
 	local initialDrops: number? = nil
 	local initialDropTarget: string? = nil
@@ -475,8 +476,8 @@ local function createStandard(ctx: Context, name: string, dataset: DatasetModule
 					return item.id
 				end,
 				columns = {
-					{ id = "name", minWidth = 80, render = cell } :: typeof(require("@repo/tools/typecheck/aliases").TableColumn),
-					{ id = "n", width = 48, render = cell } :: typeof(require("@repo/tools/typecheck/aliases").TableColumn),
+					{ id = "name", minWidth = 80, render = cell } :: TableColumn,
+					{ id = "n", width = 48, render = cell } :: TableColumn,
 				},
 				itemSize = 40,
 				header = false,

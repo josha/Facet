@@ -1,4 +1,7 @@
 --!strict
+type LiveContext = typeof(require("@repo/tools/typecheck/live").Context)
+type LiveModule = typeof(require("@repo/tools/studio/live"))
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
@@ -6,22 +9,18 @@ type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModu
 local Players = game:GetService("Players")
 local storage = game:GetService("ReplicatedStorage")
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
+type ShowcaseReport = typeof(require("@repo/tools/typecheck/live").ShowcaseReport)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function api(command: string, argument: any): any
-	local live = (require :: any)(storage:WaitForChild("FacetLive"))
+local function api(command: string, argument: unknown?): ShowcaseReport
+	local live = (require :: (Instance) -> { invoke: (Instance, string, unknown?) -> ShowcaseReport })(
+		storage:WaitForChild("FacetLive")
+	)
 	return live.invoke(workspace:WaitForChild("FacetShowcaseAPI"), command, argument)
 end
 
@@ -29,12 +28,12 @@ local function gallery(): ScreenGui
 	return (Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui):WaitForChild("FacetGallery") :: ScreenGui
 end
 
-local function screenRect(t: any): any
+local function screenRect(t: LiveTest)
 	local layer = gallery()
 	return t.rect(layer)
 end
 
-local function visibleNamed(t: any, root: Instance, name: string): any
+local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
 	for _, node in root:GetDescendants() do
 		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
 			return node
@@ -43,20 +42,22 @@ local function visibleNamed(t: any, root: Instance, name: string): any
 	return nil
 end
 
-local function showing(t: any, id: string)
+local function showing(t: LiveTest, id: string)
 	local result = api("show", id)
 	t.check(`gallery shows {id}`, result.ok == true and result.current == id, result)
 	t.settle(20)
 end
 
-local function toolbarChecks(t: any, where: string, page: any)
-	local scroll = t.find(page, "ToolbarScroll")
-	local collection = t.find(page, "Collection")
+type Screen = { read screen: () -> Instance }
+
+local function toolbarChecks(t: LiveTest, where: string, page: Instance)
+	local scroll = t.maybe(t.find(page, "ToolbarScroll"), "ScrollingFrame")
+	local collection = t.maybe(t.find(page, "Collection"), "GuiObject")
 	if not (scroll and collection) then
 		t.check(where .. " toolbar and collection mounted", false)
 		return
 	end
-	local p, s, c = t.rect(page), t.rect(scroll), t.rect(collection)
+	local p, s, c = t.rect(t.as(page, "Frame")), t.rect(scroll), t.rect(collection)
 	local side = c.x >= s.r - 0.5
 	t.note(where .. " arrangement", {
 		side = side,
@@ -87,10 +88,10 @@ local function toolbarChecks(t: any, where: string, page: any)
 			)
 			t.check(`{where} {button.Name} meets the 44px height floor`, b.h >= 43.5, b.h)
 			local label = if button:IsA("TextButton") then button else button:FindFirstChildWhichIsA("TextLabel", true)
-			if label and (label :: any).Text ~= "" then
-				t.check(`{where} {button.Name} label fits`, (label :: any).TextFits, {
-					bounds = (label :: any).TextBounds,
-					size = (label :: any).AbsoluteSize,
+			if label and label.Text ~= "" then
+				t.check(`{where} {button.Name} label fits`, label.TextFits, {
+					bounds = label.TextBounds,
+					size = label.AbsoluteSize,
 				})
 			end
 		end
@@ -117,25 +118,25 @@ end
 
 add("collection-toolbar-in-gallery", { "risk:collection-toolbar" }, function(t)
 	showing(t, "collections")
-	local scroll = visibleNamed(t, gallery(), "ToolbarScroll")
+	local scroll = t.maybe(visibleNamed(t, gallery(), "ToolbarScroll"), "ScrollingFrame")
 	if not scroll then
 		t.check("collection toolbar visible in the gallery", false)
 		return
 	end
-	toolbarChecks(t, "gallery Mail list", scroll.Parent)
-	t.note("gallery page size", scroll.Parent.AbsoluteSize)
+	toolbarChecks(t, "gallery Mail list", assert(scroll.Parent))
+	t.note("gallery page size", t.as(scroll.Parent, "Frame").AbsoluteSize)
 end)
 
 add("collection-toolbar-variants", { "risk:collection-toolbar" }, function(t)
 	showing(t, "collections")
-	local reference = visibleNamed(t, gallery(), "ToolbarScroll")
-	local size = if reference then reference.Parent.AbsoluteSize else Vector2.new(644, 213)
+	local reference = t.maybe(visibleNamed(t, gallery(), "ToolbarScroll"), "ScrollingFrame")
+	local size = if reference then t.as(reference.Parent, "Frame").AbsoluteSize else Vector2.new(644, 213)
 	local folder = storage:WaitForChild("FacetScenarios")
-	local demo = (require :: any)(folder:WaitForChild("collection_demo"))
-	local variants: { { name: string, module: string?, build: ((any) -> any)? } } = {
+	local demo = t.scenario("collection_demo")
+	local variants: { { name: string, module: string?, build: ((LiveContext) -> Screen)? } } = {
 		{
 			name = "Mail table",
-			build = function(ctx)
+			build = function(ctx: LiveContext): Screen
 				return demo(ctx, {
 					name = "Mail_table",
 					title = "Mail",
@@ -164,7 +165,7 @@ add("collection-toolbar-variants", { "risk:collection-toolbar" }, function(t)
 	}
 	for _, variant in variants do
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-			local ctx: { [string]: unknown } = {
+			local ctx: LiveContext = {
 				Facet = t.Facet,
 				Compose = Compose,
 				runtime = env.runtime,
@@ -176,9 +177,10 @@ add("collection-toolbar-variants", { "risk:collection-toolbar" }, function(t)
 				runService = game:GetService("RunService"),
 			}
 			local module = variant.module
-			local built
+			local built: Screen
 			if module then
-				built = (require :: any)(folder:WaitForChild(module)).build(ctx)
+				local source = folder:WaitForChild(module)
+				built = (require :: (Instance) -> { read build: (LiveContext) -> Screen })(source).build(ctx)
 			else
 				built = assert(variant.build)(ctx)
 			end
@@ -186,7 +188,7 @@ add("collection-toolbar-variants", { "risk:collection-toolbar" }, function(t)
 		end, { size = size, frames = 20 })
 		local scroll = t.find(stage, "ToolbarScroll")
 		if scroll then
-			toolbarChecks(t, variant.name, scroll.Parent)
+			toolbarChecks(t, variant.name, assert(scroll.Parent))
 		else
 			t.check(variant.name .. " toolbar mounted", false)
 		end
@@ -224,11 +226,11 @@ add("shell-reservation-and-settings", { "risk:shell-reservation" }, function(t)
 		t.note(name .. " Showcase control height", s.h)
 		local label = trigger:IsA("TextButton") and trigger or trigger:FindFirstChildWhichIsA("TextLabel", true)
 		if label then
-			t.check(name .. " Showcase control label fits", (label :: any).TextFits, (label :: any).TextBounds)
+			t.check(name .. " Showcase control label fits", label.TextFits, label.TextBounds)
 		end
-		local bar = t.rect(toolbar)
+		local bar = t.rect(t.as(toolbar, "Frame"))
 		t.inside(name .. " Showcase control inside the reserved toolbar", s, bar, 1)
-		local demos = shell:FindFirstChild("Demos")
+		local demos = t.maybe(shell:FindFirstChild("Demos"), "Frame")
 		t.check(name .. " content mounted under the toolbar", demos ~= nil)
 		if demos then
 			t.check(name .. " content starts below the toolbar", t.rect(demos).y >= bar.b - 0.5, {
@@ -244,7 +246,7 @@ add("shell-reservation-and-settings", { "risk:shell-reservation" }, function(t)
 		local settings = card and visibleNamed(t, card, "Settings")
 		t.check(name .. " Settings content visible", settings ~= nil, { panel = card ~= nil })
 		if card then
-			local surface = card:FindFirstAncestor("Expanded")
+			local surface = t.maybe(card:FindFirstAncestor("Expanded"), "Frame")
 			local scroll = card:FindFirstAncestor("ExpandedScroll")
 			t.check(name .. " Settings uses the collapsible scroll form", surface ~= nil and scroll ~= nil)
 			if surface and scroll and scroll:IsA("ScrollingFrame") then
@@ -286,7 +288,7 @@ add("word-game-fits-the-phone", {}, function(t)
 		return
 	end
 	t.check("word game page is a native ScrollingFrame", page:IsA("ScrollingFrame"), page.ClassName)
-	local p, b = t.rect(page), t.rect(board)
+	local p, b = t.rect(t.as(page, "ScrollingFrame")), t.rect(board)
 	t.check(
 		"board inside the page width",
 		b.x >= p.x - 0.5 and b.r <= p.r + 0.5,
@@ -336,7 +338,7 @@ add("word-game-fits-the-phone", {}, function(t)
 			end
 		end
 	end
-	local canvas = page.AbsoluteCanvasSize
+	local canvas = t.as(page, "ScrollingFrame").AbsoluteCanvasSize
 	t.check("page scrolls to its last content", canvas.Y >= p.h - 0.5, { canvas = canvas.Y, window = p.h })
 end)
 
