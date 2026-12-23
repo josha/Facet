@@ -1,158 +1,158 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="752" viewBox="0 0 720 752" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
 <rect width="720" height="752" rx="8" fill="#ffffff" stroke="#d0d7de"/>
 <text x="16" y="28" font-size="16" font-weight="600" fill="#1f2328">Facet performance</text>
-<text x="16" y="48" fill="#59636e">c878ff947992 · 2026-12-23T073234Z · CI Ubuntu runner, paired pr arm, ms per frame</text>
+<text x="16" y="48" fill="#59636e">25155e5d2743 · 2026-12-23T100016Z · CI Ubuntu runner, paired pr arm, ms per frame</text>
 <text x="16" y="80" font-weight="600" fill="#59636e">Scene</text>
 <text x="400" y="80" font-weight="600" fill="#59636e" text-anchor="end">p50 ms</text>
 <text x="490" y="80" font-weight="600" fill="#59636e" text-anchor="end">p95 ms</text>
 <text x="600" y="80" font-weight="600" fill="#59636e" text-anchor="end">Retained KiB</text>
 <text x="700" y="80" font-weight="600" fill="#59636e" text-anchor="end">Change</text>
 <text x="16" y="104" fill="#1f2328">adaptive-navigation-images</text>
-<text x="400" y="104" fill="#1f2328" text-anchor="end">0.9948</text>
-<text x="490" y="104" fill="#1f2328" text-anchor="end">1.0384</text>
-<text x="600" y="104" fill="#1f2328" text-anchor="end">3111</text>
-<text x="700" y="104" fill="#cf222e" text-anchor="end">+0.4%</text>
+<text x="400" y="104" fill="#1f2328" text-anchor="end">1.0386</text>
+<text x="490" y="104" fill="#1f2328" text-anchor="end">1.0907</text>
+<text x="600" y="104" fill="#1f2328" text-anchor="end">3120</text>
+<text x="700" y="104" fill="#1a7f37" text-anchor="end">-0.8%</text>
 <rect x="8" y="112" width="704" height="24" fill="#f6f8fa"/>
 <text x="16" y="128" fill="#1f2328">alert-present-dismiss</text>
-<text x="400" y="128" fill="#1f2328" text-anchor="end">3.0361</text>
-<text x="490" y="128" fill="#1f2328" text-anchor="end">4.4237</text>
-<text x="600" y="128" fill="#1f2328" text-anchor="end">558</text>
-<text x="700" y="128" fill="#cf222e" text-anchor="end">+2.3%</text>
+<text x="400" y="128" fill="#1f2328" text-anchor="end">2.7834</text>
+<text x="490" y="128" fill="#1f2328" text-anchor="end">3.8581</text>
+<text x="600" y="128" fill="#1f2328" text-anchor="end">549</text>
+<text x="700" y="128" fill="#cf222e" text-anchor="end">+0.5%</text>
 <text x="16" y="152" fill="#1f2328">animation-interruption</text>
-<text x="400" y="152" fill="#1f2328" text-anchor="end">0.0396</text>
-<text x="490" y="152" fill="#1f2328" text-anchor="end">0.0434</text>
+<text x="400" y="152" fill="#1f2328" text-anchor="end">0.0351</text>
+<text x="490" y="152" fill="#1f2328" text-anchor="end">0.0383</text>
 <text x="600" y="152" fill="#1f2328" text-anchor="end">338</text>
-<text x="700" y="152" fill="#1a7f37" text-anchor="end">-1.5%</text>
+<text x="700" y="152" fill="#cf222e" text-anchor="end">+1.2%</text>
 <rect x="8" y="160" width="704" height="24" fill="#f6f8fa"/>
 <text x="16" y="176" fill="#1f2328">async-image-burst</text>
-<text x="400" y="176" fill="#1f2328" text-anchor="end">0.0305</text>
-<text x="490" y="176" fill="#1f2328" text-anchor="end">0.0332</text>
+<text x="400" y="176" fill="#1f2328" text-anchor="end">0.0406</text>
+<text x="490" y="176" fill="#1f2328" text-anchor="end">0.0454</text>
 <text x="600" y="176" fill="#1f2328" text-anchor="end">419</text>
-<text x="700" y="176" fill="#cf222e" text-anchor="end">+2.1%</text>
+<text x="700" y="176" fill="#cf222e" text-anchor="end">+0.8%</text>
 <text x="16" y="200" fill="#1f2328">async-image-grid</text>
-<text x="400" y="200" fill="#1f2328" text-anchor="end">2.5885</text>
-<text x="490" y="200" fill="#1f2328" text-anchor="end">3.3723</text>
+<text x="400" y="200" fill="#1f2328" text-anchor="end">2.4825</text>
+<text x="490" y="200" fill="#1f2328" text-anchor="end">3.1920</text>
 <text x="600" y="200" fill="#1f2328" text-anchor="end">573</text>
-<text x="700" y="200" fill="#cf222e" text-anchor="end">+0.4%</text>
+<text x="700" y="200" fill="#cf222e" text-anchor="end">+1.4%</text>
 <rect x="8" y="208" width="704" height="24" fill="#f6f8fa"/>
 <text x="16" y="224" fill="#1f2328">collection-mutation</text>
-<text x="400" y="224" fill="#1f2328" text-anchor="end">0.2766</text>
-<text x="490" y="224" fill="#1f2328" text-anchor="end">0.3022</text>
-<text x="600" y="224" fill="#1f2328" text-anchor="end">2301</text>
-<text x="700" y="224" fill="#cf222e" text-anchor="end">+1.3%</text>
+<text x="400" y="224" fill="#1f2328" text-anchor="end">0.3534</text>
+<text x="490" y="224" fill="#1f2328" text-anchor="end">0.3817</text>
+<text x="600" y="224" fill="#1f2328" text-anchor="end">2295</text>
+<text x="700" y="224" fill="#cf222e" text-anchor="end">+0.7%</text>
 <text x="16" y="248" fill="#1f2328">control-motion</text>
-<text x="400" y="248" fill="#1f2328" text-anchor="end">0.1678</text>
-<text x="490" y="248" fill="#1f2328" text-anchor="end">0.6714</text>
-<text x="600" y="248" fill="#1f2328" text-anchor="end">1470</text>
-<text x="700" y="248" fill="#1a7f37" text-anchor="end">-0.4%</text>
+<text x="400" y="248" fill="#1f2328" text-anchor="end">0.1220</text>
+<text x="490" y="248" fill="#1f2328" text-anchor="end">0.4417</text>
+<text x="600" y="248" fill="#1f2328" text-anchor="end">1475</text>
+<text x="700" y="248" fill="#cf222e" text-anchor="end">+0.7%</text>
 <rect x="8" y="256" width="704" height="24" fill="#f6f8fa"/>
 <text x="16" y="272" fill="#1f2328">dense-hud</text>
-<text x="400" y="272" fill="#1f2328" text-anchor="end">0.1553</text>
-<text x="490" y="272" fill="#1f2328" text-anchor="end">0.1714</text>
-<text x="600" y="272" fill="#1f2328" text-anchor="end">595</text>
-<text x="700" y="272" fill="#1a7f37" text-anchor="end">-0.9%</text>
+<text x="400" y="272" fill="#1f2328" text-anchor="end">0.1546</text>
+<text x="490" y="272" fill="#1f2328" text-anchor="end">0.1688</text>
+<text x="600" y="272" fill="#1f2328" text-anchor="end">596</text>
+<text x="700" y="272" fill="#cf222e" text-anchor="end">+2.8%</text>
 <text x="16" y="296" fill="#1f2328">dense-motion</text>
-<text x="400" y="296" fill="#1f2328" text-anchor="end">0.5516</text>
-<text x="490" y="296" fill="#1f2328" text-anchor="end">0.7519</text>
-<text x="600" y="296" fill="#1f2328" text-anchor="end">1333</text>
-<text x="700" y="296" fill="#cf222e" text-anchor="end">+0.7%</text>
+<text x="400" y="296" fill="#1f2328" text-anchor="end">0.5862</text>
+<text x="490" y="296" fill="#1f2328" text-anchor="end">0.9431</text>
+<text x="600" y="296" fill="#1f2328" text-anchor="end">1323</text>
+<text x="700" y="296" fill="#1a7f37" text-anchor="end">-0.0%</text>
 <rect x="8" y="304" width="704" height="24" fill="#f6f8fa"/>
 <text x="16" y="320" fill="#1f2328">hud-binding-storm</text>
-<text x="400" y="320" fill="#1f2328" text-anchor="end">0.2493</text>
-<text x="490" y="320" fill="#1f2328" text-anchor="end">0.2661</text>
-<text x="600" y="320" fill="#1f2328" text-anchor="end">417</text>
-<text x="700" y="320" fill="#cf222e" text-anchor="end">+0.1%</text>
+<text x="400" y="320" fill="#1f2328" text-anchor="end">0.2242</text>
+<text x="490" y="320" fill="#1f2328" text-anchor="end">0.2376</text>
+<text x="600" y="320" fill="#1f2328" text-anchor="end">427</text>
+<text x="700" y="320" fill="#1a7f37" text-anchor="end">-1.3%</text>
 <text x="16" y="344" fill="#1f2328">lab-collection-churn</text>
-<text x="400" y="344" fill="#1f2328" text-anchor="end">0.2904</text>
-<text x="490" y="344" fill="#1f2328" text-anchor="end">0.4394</text>
-<text x="600" y="344" fill="#1f2328" text-anchor="end">4020</text>
-<text x="700" y="344" fill="#1a7f37" text-anchor="end">-4.4%</text>
+<text x="400" y="344" fill="#1f2328" text-anchor="end">0.2488</text>
+<text x="490" y="344" fill="#1f2328" text-anchor="end">0.3703</text>
+<text x="600" y="344" fill="#1f2328" text-anchor="end">4042</text>
+<text x="700" y="344" fill="#cf222e" text-anchor="end">+1.8%</text>
 <rect x="8" y="352" width="704" height="24" fill="#f6f8fa"/>
 <text x="16" y="368" fill="#1f2328">lab-dense-scroll</text>
-<text x="400" y="368" fill="#1f2328" text-anchor="end">0.2018</text>
-<text x="490" y="368" fill="#1f2328" text-anchor="end">0.3049</text>
-<text x="600" y="368" fill="#1f2328" text-anchor="end">4937</text>
-<text x="700" y="368" fill="#cf222e" text-anchor="end">+0.9%</text>
+<text x="400" y="368" fill="#1f2328" text-anchor="end">0.1938</text>
+<text x="490" y="368" fill="#1f2328" text-anchor="end">0.2888</text>
+<text x="600" y="368" fill="#1f2328" text-anchor="end">4977</text>
+<text x="700" y="368" fill="#cf222e" text-anchor="end">+0.2%</text>
 <text x="16" y="392" fill="#1f2328">locale-textsize-change</text>
-<text x="400" y="392" fill="#1f2328" text-anchor="end">0.0224</text>
-<text x="490" y="392" fill="#1f2328" text-anchor="end">0.0235</text>
-<text x="600" y="392" fill="#1f2328" text-anchor="end">452</text>
-<text x="700" y="392" fill="#1a7f37" text-anchor="end">-0.7%</text>
+<text x="400" y="392" fill="#1f2328" text-anchor="end">0.0211</text>
+<text x="490" y="392" fill="#1f2328" text-anchor="end">0.0224</text>
+<text x="600" y="392" fill="#1f2328" text-anchor="end">454</text>
+<text x="700" y="392" fill="#1a7f37" text-anchor="end">-0.2%</text>
 <rect x="8" y="400" width="704" height="24" fill="#f6f8fa"/>
 <text x="16" y="416" fill="#1f2328">native-scroll-drag</text>
-<text x="400" y="416" fill="#1f2328" text-anchor="end">0.0359</text>
-<text x="490" y="416" fill="#1f2328" text-anchor="end">0.0523</text>
+<text x="400" y="416" fill="#1f2328" text-anchor="end">0.0417</text>
+<text x="490" y="416" fill="#1f2328" text-anchor="end">0.0584</text>
 <text x="600" y="416" fill="#1f2328" text-anchor="end">1704</text>
-<text x="700" y="416" fill="#1a7f37" text-anchor="end">-2.2%</text>
+<text x="700" y="416" fill="#1a7f37" text-anchor="end">-6.4%</text>
 <text x="16" y="440" fill="#1f2328">navigation-customization</text>
-<text x="400" y="440" fill="#1f2328" text-anchor="end">0.0422</text>
-<text x="490" y="440" fill="#1f2328" text-anchor="end">0.0460</text>
-<text x="600" y="440" fill="#1f2328" text-anchor="end">3021</text>
-<text x="700" y="440" fill="#1a7f37" text-anchor="end">-0.7%</text>
+<text x="400" y="440" fill="#1f2328" text-anchor="end">0.0565</text>
+<text x="490" y="440" fill="#1f2328" text-anchor="end">0.0637</text>
+<text x="600" y="440" fill="#1f2328" text-anchor="end">3023</text>
+<text x="700" y="440" fill="#cf222e" text-anchor="end">+1.0%</text>
 <rect x="8" y="448" width="704" height="24" fill="#f6f8fa"/>
 <text x="16" y="464" fill="#1f2328">picker-menu-open-close</text>
-<text x="400" y="464" fill="#1f2328" text-anchor="end">4.5146</text>
-<text x="490" y="464" fill="#1f2328" text-anchor="end">5.9694</text>
-<text x="600" y="464" fill="#1f2328" text-anchor="end">724</text>
-<text x="700" y="464" fill="#1a7f37" text-anchor="end">-0.3%</text>
+<text x="400" y="464" fill="#1f2328" text-anchor="end">4.9638</text>
+<text x="490" y="464" fill="#1f2328" text-anchor="end">7.4202</text>
+<text x="600" y="464" fill="#1f2328" text-anchor="end">695</text>
+<text x="700" y="464" fill="#cf222e" text-anchor="end">+0.1%</text>
 <text x="16" y="488" fill="#1f2328">picker-segmented-textsize</text>
-<text x="400" y="488" fill="#1f2328" text-anchor="end">0.0527</text>
-<text x="490" y="488" fill="#1f2328" text-anchor="end">0.0602</text>
-<text x="600" y="488" fill="#1f2328" text-anchor="end">829</text>
-<text x="700" y="488" fill="#1a7f37" text-anchor="end">-1.6%</text>
+<text x="400" y="488" fill="#1f2328" text-anchor="end">0.0531</text>
+<text x="490" y="488" fill="#1f2328" text-anchor="end">0.0663</text>
+<text x="600" y="488" fill="#1f2328" text-anchor="end">839</text>
+<text x="700" y="488" fill="#cf222e" text-anchor="end">+1.7%</text>
 <rect x="8" y="496" width="704" height="24" fill="#f6f8fa"/>
 <text x="16" y="512" fill="#1f2328">radial-menu-open-close</text>
-<text x="400" y="512" fill="#1f2328" text-anchor="end">3.1274</text>
-<text x="490" y="512" fill="#1f2328" text-anchor="end">3.9464</text>
-<text x="600" y="512" fill="#1f2328" text-anchor="end">2070</text>
-<text x="700" y="512" fill="#1a7f37" text-anchor="end">-0.5%</text>
+<text x="400" y="512" fill="#1f2328" text-anchor="end">4.0297</text>
+<text x="490" y="512" fill="#1f2328" text-anchor="end">4.8964</text>
+<text x="600" y="512" fill="#1f2328" text-anchor="end">2063</text>
+<text x="700" y="512" fill="#1a7f37" text-anchor="end">-0.1%</text>
 <text x="16" y="536" fill="#1f2328">screen-lifecycle-churn</text>
-<text x="400" y="536" fill="#1f2328" text-anchor="end">15.2628</text>
-<text x="490" y="536" fill="#1f2328" text-anchor="end">19.3561</text>
-<text x="600" y="536" fill="#1f2328" text-anchor="end">677</text>
-<text x="700" y="536" fill="#cf222e" text-anchor="end">+0.2%</text>
+<text x="400" y="536" fill="#1f2328" text-anchor="end">14.2340</text>
+<text x="490" y="536" fill="#1f2328" text-anchor="end">19.7447</text>
+<text x="600" y="536" fill="#1f2328" text-anchor="end">623</text>
+<text x="700" y="536" fill="#cf222e" text-anchor="end">+1.0%</text>
 <rect x="8" y="544" width="704" height="24" fill="#f6f8fa"/>
 <text x="16" y="560" fill="#1f2328">scroll-focus-traversal</text>
-<text x="400" y="560" fill="#1f2328" text-anchor="end">0.3775</text>
-<text x="490" y="560" fill="#1f2328" text-anchor="end">0.5646</text>
-<text x="600" y="560" fill="#1f2328" text-anchor="end">1185</text>
-<text x="700" y="560" fill="#1a7f37" text-anchor="end">-3.9%</text>
+<text x="400" y="560" fill="#1f2328" text-anchor="end">0.4774</text>
+<text x="490" y="560" fill="#1f2328" text-anchor="end">0.6290</text>
+<text x="600" y="560" fill="#1f2328" text-anchor="end">1192</text>
+<text x="700" y="560" fill="#cf222e" text-anchor="end">+1.3%</text>
 <text x="16" y="584" fill="#1f2328">settings-churn</text>
-<text x="400" y="584" fill="#1f2328" text-anchor="end">3.8670</text>
-<text x="490" y="584" fill="#1f2328" text-anchor="end">5.1321</text>
-<text x="600" y="584" fill="#1f2328" text-anchor="end">426</text>
-<text x="700" y="584" fill="#1a7f37" text-anchor="end">-0.4%</text>
+<text x="400" y="584" fill="#1f2328" text-anchor="end">3.9838</text>
+<text x="490" y="584" fill="#1f2328" text-anchor="end">5.6035</text>
+<text x="600" y="584" fill="#1f2328" text-anchor="end">419</text>
+<text x="700" y="584" fill="#1a7f37" text-anchor="end">-0.3%</text>
 <rect x="8" y="592" width="704" height="24" fill="#f6f8fa"/>
 <text x="16" y="608" fill="#1f2328">shadow-storm</text>
-<text x="400" y="608" fill="#1f2328" text-anchor="end">0.0006</text>
+<text x="400" y="608" fill="#1f2328" text-anchor="end">0.0007</text>
 <text x="490" y="608" fill="#1f2328" text-anchor="end">0.0007</text>
-<text x="600" y="608" fill="#1f2328" text-anchor="end">1426</text>
-<text x="700" y="608" fill="#1a7f37" text-anchor="end">-1.1%</text>
+<text x="600" y="608" fill="#1f2328" text-anchor="end">1422</text>
+<text x="700" y="608" fill="#1a7f37" text-anchor="end">-1.4%</text>
 <text x="16" y="632" fill="#1f2328">stylesheet-state-churn</text>
-<text x="400" y="632" fill="#1f2328" text-anchor="end">0.3077</text>
-<text x="490" y="632" fill="#1f2328" text-anchor="end">0.3359</text>
-<text x="600" y="632" fill="#1f2328" text-anchor="end">2035</text>
-<text x="700" y="632" fill="#cf222e" text-anchor="end">+1.5%</text>
+<text x="400" y="632" fill="#1f2328" text-anchor="end">0.2514</text>
+<text x="490" y="632" fill="#1f2328" text-anchor="end">0.2736</text>
+<text x="600" y="632" fill="#1f2328" text-anchor="end">2068</text>
+<text x="700" y="632" fill="#1a7f37" text-anchor="end">-2.4%</text>
 <rect x="8" y="640" width="704" height="24" fill="#f6f8fa"/>
 <text x="16" y="656" fill="#1f2328">theme-swap-assets</text>
-<text x="400" y="656" fill="#1f2328" text-anchor="end">1.5268</text>
-<text x="490" y="656" fill="#1f2328" text-anchor="end">1.7970</text>
-<text x="600" y="656" fill="#1f2328" text-anchor="end">4444</text>
-<text x="700" y="656" fill="#1a7f37" text-anchor="end">-1.6%</text>
+<text x="400" y="656" fill="#1f2328" text-anchor="end">1.1684</text>
+<text x="490" y="656" fill="#1f2328" text-anchor="end">1.3993</text>
+<text x="600" y="656" fill="#1f2328" text-anchor="end">4536</text>
+<text x="700" y="656" fill="#1a7f37" text-anchor="end">-0.7%</text>
 <text x="16" y="680" fill="#1f2328">theme-swap-flat</text>
-<text x="400" y="680" fill="#1f2328" text-anchor="end">0.3389</text>
-<text x="490" y="680" fill="#1f2328" text-anchor="end">0.3700</text>
-<text x="600" y="680" fill="#1f2328" text-anchor="end">3222</text>
-<text x="700" y="680" fill="#1a7f37" text-anchor="end">-0.3%</text>
+<text x="400" y="680" fill="#1f2328" text-anchor="end">0.2983</text>
+<text x="490" y="680" fill="#1f2328" text-anchor="end">0.3266</text>
+<text x="600" y="680" fill="#1f2328" text-anchor="end">3313</text>
+<text x="700" y="680" fill="#1a7f37" text-anchor="end">-0.9%</text>
 <rect x="8" y="688" width="704" height="24" fill="#f6f8fa"/>
 <text x="16" y="704" fill="#1f2328">theme-swap-metrics</text>
-<text x="400" y="704" fill="#1f2328" text-anchor="end">1.6845</text>
-<text x="490" y="704" fill="#1f2328" text-anchor="end">1.8619</text>
-<text x="600" y="704" fill="#1f2328" text-anchor="end">4354</text>
-<text x="700" y="704" fill="#1a7f37" text-anchor="end">-1.0%</text>
+<text x="400" y="704" fill="#1f2328" text-anchor="end">1.6032</text>
+<text x="490" y="704" fill="#1f2328" text-anchor="end">1.6950</text>
+<text x="600" y="704" fill="#1f2328" text-anchor="end">4446</text>
+<text x="700" y="704" fill="#cf222e" text-anchor="end">+0.8%</text>
 <text x="16" y="728" fill="#1f2328">virtual-list-scroll</text>
-<text x="400" y="728" fill="#1f2328" text-anchor="end">0.1287</text>
-<text x="490" y="728" fill="#1f2328" text-anchor="end">0.1824</text>
-<text x="600" y="728" fill="#1f2328" text-anchor="end">3371</text>
-<text x="700" y="728" fill="#cf222e" text-anchor="end">+2.3%</text>
+<text x="400" y="728" fill="#1f2328" text-anchor="end">0.1233</text>
+<text x="490" y="728" fill="#1f2328" text-anchor="end">0.1772</text>
+<text x="600" y="728" fill="#1f2328" text-anchor="end">3378</text>
+<text x="700" y="728" fill="#cf222e" text-anchor="end">+1.5%</text>
 </svg>
