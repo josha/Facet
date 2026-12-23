@@ -45,6 +45,8 @@ type MeasuredLayout = {
 	priorText: string?,
 	cachedPadding: UIPadding?,
 	staleAttempt: string?,
+	clippedAttempt: string?,
+	remeasure: (() -> ())?,
 	floorApply: ((ComposeTypes.Use?) -> ())?,
 	overridden: boolean?,
 	hasFloorHost: boolean?,
@@ -372,6 +374,14 @@ checkStale = function(self: MeasuredLayout)
 	local freeY = mode == E.AutomaticSize.Y or mode == E.AutomaticSize.XY
 	local measured = measuredFloor(self)
 	local label = self.label
+	local remeasure = self.remeasure
+	if remeasure and self.kind == "free" and freeX and glyph.X > 0 and not label.TextFits then
+		local attempt = `{glyph.X},{textStyle(self).key},{self.currentText}`
+		if attempt ~= self.clippedAttempt then
+			self.clippedAttempt = attempt
+			remeasure()
+		end
+	end
 	local stale = (measured or self.ctx.config.services.TextService ~= nil)
 		and freeX
 		and glyph.X > 0
@@ -676,8 +686,14 @@ local function buildFloor(
 	end
 	if services.TextService then
 		self.floorApply = apply
+		self.remeasure = function()
+			if read then
+				read(self.currentText, true)
+				apply(nil)
+			end
+		end
 		Compose.cleanup(function()
-			self.floorApply = nil
+			self.floorApply, self.remeasure = nil, nil
 		end)
 		apply(nil)
 	else

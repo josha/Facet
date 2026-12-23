@@ -158,13 +158,22 @@ local function recall(geometry: string, words: string): Vector2?
 	return value
 end
 
+local function forget(geometry: string, words: string)
+	for _, generation in { recent, older } do
+		local bucket = generation[geometry]
+		if bucket then
+			bucket[words] = nil
+		end
+	end
+end
+
 local function inline(
 	ctx: Types.Context,
 	label: TextLabel | TextButton | TextBox,
 	stable: boolean?,
 	styling: () -> Metrics,
 	wake: () -> ()
-): (words: string) -> Vector2
+): (words: string, again: boolean?) -> Vector2
 	local Compose = ctx.Compose
 	local service = assert(ctx.config.services.TextService)
 	local prepare = prepare(ctx)
@@ -211,14 +220,15 @@ local function inline(
 		end
 		current = value
 	end
-	return function(words: string): Vector2
+	return function(words: string, again: boolean?): Vector2
 		local style = styling()
 		geometry = style.key
-		if words == lastWords and geometry == lastGeometry then
+		if not again and words == lastWords and geometry == lastGeometry then
 			return current
 		end
 		if
-			stable
+			not again
+			and stable
 			and release
 			and geometry == lastGeometry
 			and lastWords
@@ -235,6 +245,9 @@ local function inline(
 		local ticket = serial
 		if release ~= nil or thread ~= nil then
 			cancel()
+		end
+		if again then
+			forget(measurement, words)
 		end
 		local known = recall(measurement, words)
 		if known then
@@ -299,7 +312,7 @@ local function createNatural(
 	local points = ctx.observeStyled.TextSize(label)
 	local words = ""
 	local style: Metrics? = nil
-	local read: (string) -> Vector2
+	local read: (string, boolean?) -> Vector2
 	read = inline(ctx, label, false, function(): Metrics
 		return assert(style)
 	end, function()

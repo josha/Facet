@@ -1,3 +1,7 @@
+# 0.23.7
+
+- Measure a one-line text again when Roblox reports that it does not fit. The first width that `TextService` gave for a text was kept for the session, so a wrong early answer left a label too narrow, such as an emoji at half its width.
+
 # 0.23.6
 
 - Stop the content of a scrolling `UI.Popover` from being cut 4 pixels on the right. The width limit of the body left out the room of the scroll bar. The bar now sits in the panel's right margin, so the margins are equal, and a Popover is 4 pixels narrower and stays within `maxWidth`.
