@@ -312,7 +312,7 @@ local function createNatural(
 	local points = ctx.observeStyled.TextSize(label)
 	local words = ""
 	local style: Metrics? = nil
-	local read: (string) -> Vector2
+	local read: (string, boolean?) -> Vector2
 	read = inline(ctx, label, false, function(): Metrics
 		return assert(style)
 	end, function()
