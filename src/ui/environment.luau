@@ -32,7 +32,7 @@ local function enumName(value: unknown, fallback: string): string
 end
 
 type SelectionOwner = { prior: GuiObject?, rings: { GuiObject } }
-local selectionOwners: { [Instance]: SelectionOwner } = setmetatable({}, { __mode = "k" })
+local selectionOwners: { [Instance]: SelectionOwner } = setmetatable({}, { __mode = "ks" })
 
 return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 	local Compose = ctx.Compose

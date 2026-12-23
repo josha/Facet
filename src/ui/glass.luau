@@ -7,7 +7,7 @@ export type Reach = { meets: { [string]: boolean }, glass: { [string]: number } 
 type Lease = { count: number, clipped: boolean }
 
 local SIDES = { "top", "left", "bottom", "right" }
-local leases: { [ScreenGui]: Lease } = setmetatable({}, { __mode = "k" })
+local leases: { [ScreenGui]: Lease } = setmetatable({}, { __mode = "ks" })
 
 local function apart(): Reach
 	return {

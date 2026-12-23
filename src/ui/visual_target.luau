@@ -2,7 +2,7 @@
 
 local ComposeTypes = require("../vendor/compose/src/core")
 
-local targets: { [Instance]: ComposeTypes.Value<GuiObject?> } = setmetatable({}, { __mode = "k" })
+local targets: { [Instance]: ComposeTypes.Value<GuiObject?> } = setmetatable({}, { __mode = "ks" })
 
 local function create(Compose: typeof(ComposeTypes), anchor: Instance)
 	local target = Compose.cell<<GuiObject?>>(nil)

@@ -1,3 +1,9 @@
+# 0.25.0
+
+- Repinned Compose to `v0.11.0` and Verify to `v0.23.0`.
+- Converted weak-key internal caches across `src/ui/` from `__mode = "k"` to shrinkable `__mode = "ks"` so repeated mount/unmount cycles release hash-table capacity cleanly.
+- Added required `Library benchmarks` (`parity` and paired `regression`) CI jobs directly under `CI/Verify` in `.github/workflows/ci.yml` backed by `.github/library-benchmarks/check.luau`.
+
 # 0.24.0
 
 - Eliminated every explicit `any` across `examples`, `tools`, `tests`, and `bench`, pinning `tools/typecheck/any_budget.json` to zero across the entire repository.

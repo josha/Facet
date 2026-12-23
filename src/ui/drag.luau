@@ -234,7 +234,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			end
 		end
 		local armPending: InputObject? = nil
-		local left: { [InputObject]: boolean } = setmetatable({}, { __mode = "k" })
+		local left: { [InputObject]: boolean } = setmetatable({}, { __mode = "ks" })
 		local function arm(value: InputObject)
 			if
 				eligible == true

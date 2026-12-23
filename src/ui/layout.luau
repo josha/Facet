@@ -1559,7 +1559,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			end
 			active = true
 			Compose.withOwner(owner, function()
-				local clamped: { [GuiObject]: GuiObject } = setmetatable({}, { __mode = "kv" })
+				local clamped: { [GuiObject]: GuiObject } = setmetatable({}, { __mode = "kvs" })
 				local revision = Compose.cell(0)
 				local function bump()
 					revision:set(revision:peek() + 1)
@@ -1681,8 +1681,8 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		end
 		local vertical = Compose.cell(false)
 		local sizes: { [GuiObject]: ComposeTypes.ReadOnlyValue<Vector2> } = setmetatable({}, { __mode = "k" })
-		local parents: { [GuiObject]: ComposeTypes.ReadOnlyValue<Instance?> } = setmetatable({}, { __mode = "k" })
-		local shown: { [GuiObject]: ComposeTypes.ReadOnlyValue<boolean> } = setmetatable({}, { __mode = "k" })
+		local parents: { [GuiObject]: ComposeTypes.ReadOnlyValue<Instance?> } = setmetatable({}, { __mode = "ks" })
+		local shown: { [GuiObject]: ComposeTypes.ReadOnlyValue<boolean> } = setmetatable({}, { __mode = "ks" })
 		local members = Compose.cell(0)
 		local size, automatic = kit.extent(flow, "fill", "hug")
 		if properties.AutomaticSize == nil and properties.Size ~= nil then
@@ -1696,7 +1696,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		}
 		local room = if spec.padding ~= nil then Compose.cell({ top = 0, right = 0, bottom = 0, left = 0 }) else nil
 		local ADAPTIVE_FILL_MIN = 260
-		local managedFlex: { [GuiObject]: UIFlexItem } = setmetatable({}, { __mode = "k" })
+		local managedFlex: { [GuiObject]: UIFlexItem } = setmetatable({}, { __mode = "ks" })
 		local node = kit.plain(
 			Host.Frame(
 				kit.assemble(native, properties, { layout, kit.insets(spec.padding, room) }, children, function(child)
@@ -1794,8 +1794,8 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		local properties, children = split(spec, { "width", "height" })
 		assert(#children > 0, "Facet ViewThatFits needs at least one candidate")
 		local sizes: { [GuiObject]: ComposeTypes.ReadOnlyValue<Vector2> } = setmetatable({}, { __mode = "k" })
-		local parents: { [GuiObject]: ComposeTypes.ReadOnlyValue<Instance?> } = setmetatable({}, { __mode = "k" })
-		local spills: { [GuiObject]: ComposeTypes.Value<boolean> } = setmetatable({}, { __mode = "k" })
+		local parents: { [GuiObject]: ComposeTypes.ReadOnlyValue<Instance?> } = setmetatable({}, { __mode = "ks" })
+		local spills: { [GuiObject]: ComposeTypes.Value<boolean> } = setmetatable({}, { __mode = "ks" })
 		local members = Compose.cell(0)
 		local box: Types.Box = { width = spec.width, height = spec.height }
 		local size, automatic = kit.extent(box, "fill", "hug")

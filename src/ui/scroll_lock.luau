@@ -5,8 +5,8 @@ local scrollLock = {}
 
 type Hold = { count: number, saved: boolean, watch: RBXScriptConnection }
 
-local holds: { [ScrollingFrame]: Hold } = setmetatable({}, { __mode = "k" })
-local owned: { [ScrollingFrame]: boolean } = setmetatable({}, { __mode = "k" })
+local holds: { [ScrollingFrame]: Hold } = setmetatable({}, { __mode = "ks" })
+local owned: { [ScrollingFrame]: boolean } = setmetatable({}, { __mode = "ks" })
 
 local function take(frame: ScrollingFrame)
 	local current = holds[frame]
@@ -49,6 +49,9 @@ end
 function scrollLock.own(frame: ScrollingFrame, ctx: Types.Context?)
 	owned[frame] = true
 	if ctx then
+		ctx.Compose.cleanup(function()
+			owned[frame] = nil
+		end)
 		chain(ctx, frame, function(candidate: ScrollingFrame): boolean
 			return owned[candidate] == true
 		end, function(exhausted: ScrollingFrame): () -> ()

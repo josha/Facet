@@ -104,7 +104,7 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 			else ""
 		return `Facet UI.{building or "control"}: unknown option '{key}'.{contract}{plate}`
 	end
-	local consumedSets: { [unknown]: { [string]: boolean } } = setmetatable({}, { __mode = "k" })
+	local consumedSets: { [unknown]: { [string]: boolean } } = setmetatable({}, { __mode = "ks" })
 	local function consumedFor(behavioralKeys: { string } | { [string]: boolean }?): { [string]: boolean }
 		local frozen = behavioralKeys ~= nil and table.isfrozen(behavioralKeys)
 		local cached = if frozen then consumedSets[behavioralKeys] else nil
@@ -132,7 +132,7 @@ return function(ctx: Shared.Context): ((Instance) -> ()) -> ()
 		end
 		return ctx.config.strictBuild ~= false
 	end
-	ctx.skinSlots = setmetatable({}, { __mode = "k" }) :: { [unknown]: string }
+	ctx.skinSlots = setmetatable({}, { __mode = "ks" }) :: { [unknown]: string }
 	function ctx.recover(message: string): boolean
 		if strictNow() then
 			return false

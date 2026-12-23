@@ -14,7 +14,7 @@ export type State = { entries: { [unknown]: Entry }, waited: number }
 local extentMatch = {}
 
 function extentMatch.new(): State
-	local entries: { [unknown]: Entry } = setmetatable({}, { __mode = "k" })
+	local entries: { [unknown]: Entry } = setmetatable({}, { __mode = "ks" })
 	return { entries = entries, waited = 0 }
 end
 

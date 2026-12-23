@@ -4,7 +4,7 @@ local Roblox = require("../vendor/compose/src/roblox")
 export type RobloxModule = typeof(Roblox)
 
 local bound: { [unknown]: RobloxModule } = {}
-setmetatable(bound, { __mode = "k" })
+setmetatable(bound, { __mode = "ks" })
 
 return table.freeze({
 	set = function(core: unknown, roblox: RobloxModule)

@@ -83,9 +83,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		"Facet toastQueueCapacity must be a positive integer or math.huge"
 	)
 	local stacks: { [Instance]: { [string]: Stack } } = {}
-	setmetatable(stacks, { __mode = "k" })
+	setmetatable(stacks, { __mode = "ks" })
 	local actionRows: { [GuiObject]: boolean } = setmetatable({}, { __mode = "k" })
-	local actionTokens: { [unknown]: boolean } = setmetatable({}, { __mode = "k" })
+	local actionTokens: { [unknown]: boolean } = setmetatable({}, { __mode = "ks" })
 	local returnTo: GuiObject? = nil
 	local function status(record: Record, value: string)
 		if record.state:peek() ~= value then

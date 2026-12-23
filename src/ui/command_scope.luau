@@ -4,7 +4,7 @@ local Commands = require("./command_types")
 local ComposeTypes = require("../vendor/compose/src/core")
 local gestureOf = require("./gesture_service")
 type Record = { node: GuiObject, active: (ComposeTypes.Use) -> boolean }
-local registries: { [Shared.Context]: Shared.Value<{ Record }> } = setmetatable({}, { __mode = "k" })
+local registries: { [Shared.Context]: Shared.Value<{ Record }> } = setmetatable({}, { __mode = "ks" })
 
 return function(ctx: Shared.Context, UI: Commands.Controls)
 	local C, runtime, input, gui = ctx.Compose, ctx.runtime, ctx.config.userInputService, ctx.config.guiService

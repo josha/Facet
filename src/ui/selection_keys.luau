@@ -11,7 +11,7 @@ export type Subscription = {
 type Entry = { subscription: Subscription, live: boolean, names: { string } }
 type Tracker = { subscribers: { Entry }, wanted: { [string]: number }, connections: { RBXScriptConnection } }
 
-local trackers: { [UserInputService]: Tracker } = setmetatable({}, { __mode = "k" })
+local trackers: { [UserInputService]: Tracker } = setmetatable({}, { __mode = "ks" })
 
 local function deliver(tracker: Tracker, event: InputObject, phase: "began" | "ended" | "changed"): ()
 	local code = event.KeyCode

@@ -968,7 +968,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		end
 		return at
 	end
-	local mounted = (setmetatable({}, { __mode = "k" }) :: unknown) :: { [GuiObject]: boolean }
+	local mounted = (setmetatable({}, { __mode = "ks" }) :: unknown) :: { [GuiObject]: boolean }
 	local FLOORS: { [string]: boolean } = { Lift = true, TargetFloor = true }
 	local function floorOf(target: GuiObject, owner: ComposeTypes.Owner): sizeFloor.Floor?
 		for _, child in target:GetChildren() do
@@ -1239,7 +1239,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		local frames = config.services and config.services.RunService
 		local axis: "x" | "y" = if column then "x" else "y"
 		local floors = (setmetatable({}, { __mode = "k" }) :: unknown) :: { [GuiObject]: (number) -> boolean }
-		local unliftable = (setmetatable({}, { __mode = "k" }) :: unknown) :: { [GuiObject]: boolean }
+		local unliftable = (setmetatable({}, { __mode = "ks" }) :: unknown) :: { [GuiObject]: boolean }
 		local unit = ctx.layoutUnit(frame, "MatchUnit")
 		local function extent(node: GuiObject): number
 			local scale = unit:peek()

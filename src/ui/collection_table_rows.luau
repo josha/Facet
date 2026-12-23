@@ -83,7 +83,7 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 	local staticColumns = if type(spec.columns) ~= "function" and not Compose.isValue(spec.columns)
 		then readColumns(spec.columns)
 		else nil
-	local probes = setmetatable({} :: { [TextLabel]: string }, { __mode = "ks" })
+	local probes = setmetatable({} :: { [TextLabel]: string }, { __mode = "k" })
 	local probeShares: { [string]: number }, probeLines = {}, false
 	local function probeSize(share: number, lines: boolean): UDim2
 		return D2.new(1, share, if lines then 0 else 1, 0)

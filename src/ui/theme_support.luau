@@ -166,7 +166,7 @@ local function sameProperties<T>(left: { [string]: T }, right: { [string]: T }):
 	return true
 end
 
-local WEAK_KEYS = table.freeze({ __mode = "k" })
+local WEAK_KEYS = table.freeze({ __mode = "ks" })
 
 local function weakKeys<K, V>(made: { [K]: V })
 	setmetatable(made, WEAK_KEYS)
@@ -369,7 +369,7 @@ local function sameAndFrozen(
 	return leftCount == rightCount, frozen
 end
 
-local frozenPackages: { [ThemeTypes.ReadOnlyThemePackage]: boolean } = setmetatable({}, { __mode = "k" })
+local frozenPackages: { [ThemeTypes.ReadOnlyThemePackage]: boolean } = setmetatable({}, { __mode = "ks" })
 local sameBesidesCache: { [ThemeTypes.ReadOnlyThemePackage]: { [ThemeTypes.ReadOnlyThemePackage]: boolean } } = {}
 weakKeys(sameBesidesCache)
 

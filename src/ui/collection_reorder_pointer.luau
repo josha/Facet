@@ -90,7 +90,7 @@ return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 	local following: { [InputObject]: () -> () } = {}
 	local movedInOwner = ctx.Compose.bindOwner(moved)
 	local finishMouse: (InputObject) -> () = function() end
-	local finishedByFollow: { [InputObject]: boolean } = setmetatable({}, { __mode = "k" })
+	local finishedByFollow: { [InputObject]: boolean } = setmetatable({}, { __mode = "ks" })
 	local endedInOwner = ctx.Compose.bindOwner(function(value: InputObject, cancelled: boolean)
 		following[value] = nil
 		if pluginGui and mouseKind(value) then

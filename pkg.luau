@@ -3,7 +3,7 @@
 return {
 	package = {
 		name = "josha/facet",
-		version = "0.24.0",
+		version = "0.25.0",
 		content_root = "src",
 		files = { "**" },
 		metadata = {
@@ -15,14 +15,14 @@ return {
 			compose = {
 				sourceKind = "github",
 				source = "https://github.com/voidmeld/compose",
-				rev = "v0.10.2",
+				rev = "v0.11.0",
 			},
 		},
 		dev_dependencies = {
 			verify = {
 				sourceKind = "github",
 				source = "https://github.com/voidmeld/verify",
-				rev = "v0.22.3",
+				rev = "v0.23.0",
 			},
 		},
 	},

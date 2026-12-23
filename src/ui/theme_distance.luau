@@ -5,10 +5,10 @@ local frozen = require("./theme_support").frozen
 
 type Origin = { base: ThemeTypes.ReadOnlyThemePackage, distant: boolean, scale: number }
 
-local origins: { [ThemeTypes.ReadOnlyThemePackage]: Origin } = setmetatable({}, { __mode = "k" })
+local origins: { [ThemeTypes.ReadOnlyThemePackage]: Origin } = setmetatable({}, { __mode = "ks" })
 local cache: { [ThemeTypes.ReadOnlyThemePackage]: { [string]: ThemeTypes.ReadOnlyThemePackage } } = setmetatable(
 	{},
-	{ __mode = "k" }
+	{ __mode = "ks" }
 )
 local UNSCALED =
 	{ "TextSize$", "Lines$", "Count$", "Duration$", "Seconds$", "Ratio$", "Fraction$", "Scale$", "Opacity$", "Weight$" }
@@ -201,7 +201,7 @@ local function create(neutral: ThemeTypes.ReadOnlyThemePackage)
 		local key = (if distant then "far:" else "near:") .. tostring(scale)
 		local variants = cache[base]
 		if variants == nil then
-			variants = setmetatable({}, { __mode = "v" })
+			variants = setmetatable({}, { __mode = "vs" })
 			cache[base] = variants
 		end
 		local known = if table.isfrozen(base) then variants[key] else nil

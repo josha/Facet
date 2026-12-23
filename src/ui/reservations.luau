@@ -7,9 +7,9 @@ type Entry = { edge: Edge, y: number, h: number }
 type Zones = { [string]: boolean }
 type Claim = { zones: Zones, scope: Instance? }
 
-local layers: { [Instance]: { [unknown]: Entry } } = setmetatable({}, { __mode = "k" })
+local layers: { [Instance]: { [unknown]: Entry } } = setmetatable({}, { __mode = "ks" })
 local claims: { [Instance]: { [Instance]: Claim } } = setmetatable({}, { __mode = "k" })
-local noted: { [Instance]: { [Instance]: Zones } } = setmetatable({}, { __mode = "k" })
+local noted: { [Instance]: { [Instance]: Zones } } = setmetatable({}, { __mode = "ks" })
 
 local function publish(layer: Instance)
 	local entries: { [unknown]: Entry } = layers[layer] or {}
@@ -139,7 +139,7 @@ function reservations.note(token: Instance, other: Instance, zone: string)
 		local from, to = pair[1], pair[2]
 		local byOther = noted[from]
 		if byOther == nil then
-			byOther = (setmetatable({}, { __mode = "k" }))
+			byOther = (setmetatable({}, { __mode = "ks" }))
 			noted[from] = byOther
 		end
 		local list = assert(byOther)

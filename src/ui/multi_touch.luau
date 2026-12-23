@@ -39,7 +39,7 @@ type Watch = {
 	groups: { [string]: Group },
 }
 
-local watches: { [UserInputService]: Watch } = setmetatable({}, { __mode = "k" })
+local watches: { [UserInputService]: Watch } = setmetatable({}, { __mode = "ks" })
 
 local function watchOf(ctx: Types.Context): (UserInputService?, Watch?)
 	local input = ctx.config.userInputService

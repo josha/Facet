@@ -1,8 +1,8 @@
 --!strict
 local Types = require("./types")
 local arbitration = require("./gesture_arbitration")
-local services: { [UserInputService]: arbitration.Arbiter } = setmetatable({}, { __mode = "k" })
-local fallbacks: { [Types.Context]: arbitration.Arbiter } = setmetatable({}, { __mode = "k" })
+local services: { [UserInputService]: arbitration.Arbiter } = setmetatable({}, { __mode = "ks" })
+local fallbacks: { [Types.Context]: arbitration.Arbiter } = setmetatable({}, { __mode = "ks" })
 
 return function(ctx: Types.Context): arbitration.Arbiter
 	local input = ctx.config.userInputService

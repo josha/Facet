@@ -7,7 +7,7 @@ return function(ctx: Types.Context, root: GuiObject, onBegin: () -> (), onEnd: (
 	local runtime, E = ctx.runtime, ctx.types.Enum
 	local held: { [InputObject]: () -> () } = {}
 	local listening: { [GuiObject]: boolean } = {}
-	setmetatable(listening, { __mode = "k" })
+	setmetatable(listening, { __mode = "ks" })
 	pointerService.pointerOf(ctx)
 	local function finish(value: InputObject)
 		local stop = held[value]

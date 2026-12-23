@@ -15,7 +15,7 @@ export type Style = Metrics & {
 	lineHeight: number,
 }
 
-local pending: { [Instance]: number } = setmetatable({}, { __mode = "k" })
+local pending: { [Instance]: number } = setmetatable({}, { __mode = "ks" })
 
 local function hold(node: Instance): () -> ()
 	pending[node] = (pending[node] or 0) + 1
@@ -37,7 +37,7 @@ local shared: {
 	[Instance]: ComposeTypes.AcquireSharedResource<ComposeTypes.ReadOnlyValue<Vector2>>,
 } = setmetatable(
 	{},
-	{ __mode = "k" }
+	{ __mode = "ks" }
 )
 local GENERATION = 4096
 local recent: { [string]: { [string]: Vector2 } } = {}
@@ -48,7 +48,7 @@ type Requests = { [string]: { GetTextBoundsParams } }
 type RequestPool = { available: Requests, owner: ComposeTypes.Owner, alive: boolean }
 local requests: { [ComposeTypes.Owner]: ComposeTypes.AcquireSharedResource<RequestPool> } = setmetatable(
 	{},
-	{ __mode = "k" }
+	{ __mode = "ks" }
 )
 local POOL_CAP = 4
 

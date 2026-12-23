@@ -8,7 +8,7 @@ type Entry = {
 	extra: { Listener }?,
 	connection: RBXScriptConnection?,
 }
-local entries: { [Instance]: Entry } = setmetatable({}, { __mode = "k" })
+local entries: { [Instance]: Entry } = setmetatable({}, { __mode = "ks" })
 local WATCHED: { [string]: true } = {
 	Text = true,
 	AbsoluteSize = true,

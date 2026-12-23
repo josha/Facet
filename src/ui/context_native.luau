@@ -90,7 +90,7 @@ return function(
 			end)
 		end)
 	end
-	local fades = (setmetatable({}, { __mode = "k" }) :: unknown) :: {
+	local fades = (setmetatable({}, { __mode = "ks" }) :: unknown) :: {
 		[Instance]: { source: ComposeTypes.Value<{ Shared.Input<number> }>, transparency: (ComposeTypes.Use) -> number },
 	}
 	function ctx.fadeTo(node: Instance, value: Shared.Input<number>): ()

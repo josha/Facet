@@ -1102,7 +1102,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		if markRow then
 			markRow(node)
 		end
-		activation.mark(node)
+		Compose.cleanup(activation.mark(node))
 		Compose.cleanup(activation.provide(node, activate))
 		if spec.caption ~= nil then
 			local caption = ctx.text({
