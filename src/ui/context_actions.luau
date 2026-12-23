@@ -78,7 +78,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 	local function bindingKey(binding: Shared.ActionBinding): Enum.KeyCode?
 		return if type(binding) == "string"
 			then assert(Enum.KeyCode:FromName(binding), `Facet action: unknown key '{binding}'`)
-			elseif type(binding) == "table" then ctx.read<<Enum.KeyCode?>>(binding.KeyCode)
+			elseif typeof(binding) == "table" then ctx.read<<Enum.KeyCode?>>(binding.KeyCode)
 			else binding
 	end
 	local reservedModifiers = table.freeze({ Enum.ModifierKey.Ctrl, Enum.ModifierKey.Alt, Enum.ModifierKey.Meta })
@@ -388,7 +388,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			end,
 		}
 		local function bind(binding: Shared.ActionBinding): Instance
-			return Host.InputBinding(if type(binding) == "table"
+			return Host.InputBinding(if typeof(binding) == "table"
 				then binding
 				else {
 					KeyCode = bindingKey(binding),

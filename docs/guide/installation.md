@@ -1,19 +1,13 @@
 # Installing without Rojo
 
 1. Run `lute run tools/facet package build` to build the local distributable.
-2. In Studio, insert `build/Facet.rbxm` into ReplicatedStorage.
-3. Set `Workspace.PlayerScriptsUseInputActionSystem` to true. The native action
-   controls need it.
-4. Put a LocalScript in StarterPlayerScripts. Follow
-   [Getting started](getting-started.md).
+2. Insert `build/Facet.rbxm` into ReplicatedStorage in Studio.
+3. Set `Workspace.PlayerScriptsUseInputActionSystem` to true for native action controls.
+4. Add a LocalScript in StarterPlayerScripts. See [Getting started](getting-started.md).
 
-Keep the full module tree together. Facet contains its pinned Compose snapshot
-and the license notice. Do not copy selected private implementation files into
-an application.
+Keep the full module tree together (pinned Compose snapshot and license notice). Never copy private files into an app.
 
-`Facet.app` mounts a ScreenGui into PlayerGui. To set other ScreenGui
-properties, such as the safe areas or the display order, mount your own
-ScreenGui with `runtime.mount`. See [Mounting](../reference/nodes/Mounting.md).
+`Facet.app` mounts a ScreenGui into PlayerGui. For custom ScreenGui properties (safe areas, display order), mount with `runtime.mount`. See [Mounting](../reference/nodes/Mounting.md).
 
 ```luau
 local Facet = require(game.ReplicatedStorage:WaitForChild("Facet"))
@@ -24,14 +18,8 @@ end)
 script.Destroying:Connect(app.dispose)
 ```
 
-`app.mount` puts a StyleLink in the ScreenGui. The StyleLink references the app
-StyleSheet and applies the themed paint. The app makes that sheet one time, in
-PlayerGui or in the `parent` option, and all its mounts share it. Keep game models, remotes
-and assets outside the Facet module tree.
+`app.mount` adds a StyleLink referencing the app StyleSheet (created once in PlayerGui or `parent` and shared across mounts). Keep game models, remotes, and assets outside the Facet tree.
 
 ## The official Roblox Package
 
-The official Roblox Package asset does not exist until the package metadata
-says so. Do not invent an asset id. Do not publish a package from a pull
-request. The [package maintainer instructions](../../package/README.md) describe
-the local build and status commands and the release-only publish process.
+No official Roblox Package asset exists until package metadata declares it. Never invent an asset id or publish from a pull request. See [package maintainer instructions](../../package/README.md) for local builds, status, and release publishing.

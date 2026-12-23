@@ -1,23 +1,15 @@
 # Components
 
-A component is a function that returns a native Instance.
+A component is a function returning a native Instance.
 
-- Make an app with `Facet.app()`. Its `UI` field has the controls.
-- Mount a component with `app.mount(Component)`. The component runs in the
-  owner of that mount.
-- Make native objects with `Host = app.runtime.constructors` only when no
-  control or layout constructor makes them.
-- Make controls inside a Compose owner. This is usually the component that you
-  give to `app.mount`.
-- In a portable component, call `Facet.controls(runtime)` without options to
-  use the controls provided by the app. The returned object is `app.UI`, with
-  the same theme, translator, motion level, text preference, viewport and
-  overlay host configuration.
-- Put a semantic name directly after the constructor: `UI.HStack "Toolbar" { ... }` or `UI.Button "Save" { ... }`. Do not write `Name = "..."` for a fixed name. Use `Name` only when the name is computed.
-  Leave out the parentheses only for a string literal: write `UI.VStack(row.id) { ... }` for a computed name, because `UI.VStack row.id { ... }` does not compile.
+- Create an app with `Facet.app()`; `app.UI` holds the controls.
+- Mount with `app.mount(Component)` inside the mount's Compose owner.
+- Use `Host = app.runtime.constructors` only when no control or layout constructor fits.
+- In portable components, call `Facet.controls(runtime)` without options to inherit `app.UI` (theme, translator, motion level, text preference, viewport, overlay host).
+- Put fixed semantic names right after the constructor: `UI.HStack "Toolbar" { ... }`, `UI.Button "Save" { ... }`. Use parentheses for computed names (`UI.VStack(row.id) { ... }`, never `UI.VStack row.id { ... }`), and `Name` only when computed.
 - Use numeric children and native property names.
 
-When you mount with Compose directly, provide controls inside the mount:
+When mounting with Compose directly, provide controls inside the mount:
 
 ```luau
 local UI = Facet.controls(runtime, { theme = Facet.themes.neutralPackage() })
@@ -30,27 +22,18 @@ local stop = runtime.mount(function()
 end, playerGui)
 ```
 
-`UI.provide(body)` returns the results of `body()`. It supplies `UI` to the
-current body and its descendant Compose owners. A nested provider replaces
-the controls for the same runtime within that scope. It does not install a
-StyleSheet. Without a provider, `Facet.controls(runtime)` makes fresh controls.
-An explicit options table, including `{}`, always makes fresh controls.
+`UI.provide(body)` returns `body()` and supplies `UI` to descendant owners (nested providers override for the same runtime; it does not install a StyleSheet). Without a provider—or with explicit options including `{}`—`Facet.controls(runtime)` creates fresh controls.
 
 ## State and requests
 
-A component runs when its owner is created. A reactive property body runs again
-when a value that it reads changes. The whole component does not need to run
-again.
+Components run once per owner; reactive property functions rerun when read values change.
 
 | Purpose | Compose API |
-|---|---|
-| Local state | `Compose.cell` |
-| Shared calculations | `Compose.formula` |
-| External effects | `Compose.watch` |
-| Teardown | `Compose.cleanup` |
+| --- | --- |
+| Local state / shared calculations | `Compose.cell` / `Compose.formula` |
+| External effects / teardown | `Compose.watch` / `Compose.cleanup` |
 
-This component uses the `Compose` and `UI` setup from
-[Getting started](getting-started.md):
+Using `Compose` and `UI` from [Getting started](getting-started.md):
 
 ```luau
 local function Settings()
@@ -70,24 +53,11 @@ local function Settings()
 end
 ```
 
-- Read state through `use` in reactive bodies.
-- `:peek()` reads the current value and does not subscribe. Use it in event
-  callbacks.
-- `:set` replaces a value.
-- `:update` calculates the replacement from the previous value.
-
-For an input value control, you can omit the change callback. The control then
-writes a writable cell. If you supply a callback, update the model in it to
-accept the request. Navigation controls have their own write-then-notify
-contracts. See the [API reference](../reference/nodes/Menus-and-navigation.md).
+Read via `use` in reactive bodies, `:peek()` in callbacks (no subscription), `:set` to replace, and `:update` to derive from previous state. Input controls write writable cells automatically if no callback is passed; with a callback, update the model to accept. Navigation controls have write-then-notify contracts; see [Menus and navigation](../reference/nodes/Menus-and-navigation.md).
 
 ## Branches and keyed children
 
-Use the Compose structural operations directly as native children.
-`Compose.show` makes its branch while the condition is true. It disposes the
-branch when the condition is false. State that the branch makes therefore
-resets when the branch appears again. If state must survive hiding or
-navigation, keep it outside that owner.
+Use Compose structural operations as native children. `Compose.show` creates its branch when true and disposes it when false (resetting branch-local state; keep persistent state outside).
 
 ```luau
 local detailsOpen = Compose.cell(false)
@@ -100,61 +70,26 @@ return UI.VStack {
 }
 ```
 
-For bounded repeated content that does not need collection selection,
-reordering or focus, use `Compose.keyed` with `from`, a key function and
-`render(current, index, key)`. Read the current item inside property bindings.
-An existing key can receive a replacement item.
+Use `Compose.keyed` (`from`, key function, `render(current, index, key)`) for bounded non-interactive repeats, reading `current` inside property bindings.
 
-For interactive data collections, including short editable lists, use Facet
-[VirtualList or VirtualGrid](../reference/nodes/VirtualList-and-VirtualGrid.md),
-or [Table](../reference/nodes/Table.reference.md) for columns. These controls also accept a
-field name as the key: `key = "id"`. Choose the interaction contract first.
-Then choose windowing or `mode = "all"` according to the collection size and
-lifetime requirements. See [interactive collections](choosing-controls.md#interactive-collections).
-Keep durable row edits and selections in the model, outside the windowed row
-owners. Compose `OrderedCollection` and `Pool` supply the collection mechanisms
-for those controls. Screens do not need their own windowing.
+For interactive collections (including short editable lists), use [VirtualList or VirtualGrid](../reference/nodes/VirtualList-and-VirtualGrid.md) or [Table](../reference/nodes/Table.reference.md) (accepting field names like `key = "id"`, windowed or `mode = "all"`). See [interactive collections](choosing-controls.md#interactive-collections). Keep durable edits and selection in the model; Compose `OrderedCollection` and `Pool` handle windowing.
 
-Use `UI.ScrollView` for a vertical page. If you make a native
-`ScrollingFrame` yourself, put a `UIListLayout` directly in it. Without a
-layout, Roblox sizes a full-width child against the whole frame, so the child
-goes under the scroll bar. With a layout, the child fits the window beside the
-scroll bar.
+Use `UI.ScrollView` for vertical pages. Manual `ScrollingFrame`s need a direct `UIListLayout` so full-width children fit beside the scrollbar.
 
 ## Layout
 
-Use the layout constructors for screens, stacks, layers, scrolling pages and
-grids. Each one makes an ordinary native frame and a native layout object.
-Roblox does the layout.
+Layout constructors build native frames and layouts for Roblox to solve:
 
 | Need | Constructor |
-|---|---|
-| The root of a screen, with theme padding | `UI.Screen` |
-| A vertical or horizontal stack | `UI.VStack`, `UI.HStack` |
-| Children on top of each other | `UI.ZStack` |
-| A page that scrolls | `UI.ScrollView` |
-| Cells in columns | `UI.Grid` |
-| A child that takes the remaining space | `UI.fill()` |
+| --- | --- |
+| Screen root with theme padding | `UI.Screen` |
+| Vertical / horizontal / layered stack | `UI.VStack`, `UI.HStack`, `UI.ZStack` |
+| Scrolling page / column grid / flex fill | `UI.ScrollView`, `UI.Grid`, `UI.fill()` |
 
-- Write `gap` and `padding` as spacing steps: `xs`, `s`, `m`, `l` or `xl`.
-  The steps come from the theme package. A number is a pixel value.
-- A stack with `surface = "panel"` or `surface = "surface"` keeps its content
-  out of its rounded corners. When both paddings at a corner are less than the
-  theme corner radius, the larger padding grows to the radius. When they are
-  equal, the side padding grows. A pill with
-  `padding = { top = "xs", bottom = "xs", left = "s", right = "s" }` gets side
-  padding equal to the radius when the radius is more than `s`. Padding of 0
-  on both sides of a corner stays 0. `corners` replaces the theme radius, and
-  `corners = "pill"` grows the padding on the long sides to half of the short
-  side.
-- `status` on a stack paints its plate in a status colour, such as
-  `status = "warning"`. Text, icons and bars inside the stack take the
-  readable colour for that status. The value can be a cell.
-- The containers set `LayoutOrder` from the order of the children. Do not
-  write it.
-- Set `width` or `height` to `"fill"`, `"hug"` or a number of pixels.
-- Native properties, such as `BackgroundTransparency` or `Visible`, go to the
-  root.
+- `gap` and `padding` take theme steps (`xs`, `s`, `m`, `l`, `xl`) or pixel numbers.
+- Stacks with `surface = "panel"` or `"surface"` keep content clear of rounded corners: if both corner paddings are below the radius, the larger (or side, if equal) grows to the radius; `0` on both sides stays `0`. `corners` overrides radius; `corners = "pill"` grows long-side padding to half the short side.
+- `status` (e.g., `"warning"`, or a cell) paints a status plate and sets readable inner text, icon, and bar colors.
+- Containers assign `LayoutOrder` automatically; do not set it. `width`/`height` accept `"fill"`, `"hug"`, or pixels. Native properties go to the root.
 
 ```luau
 local function Profile()
@@ -171,50 +106,21 @@ local function Profile()
 end
 ```
 
-The ScrollView puts a `UIListLayout` in its `ScrollingFrame` and sets the
-automatic canvas size. Thus each child fits the window beside the scroll bar.
-Use Host constructors directly for a layout that these constructors do not
-make. See the [layout reference](../reference/nodes/Layout.md).
+`ScrollView` adds a `UIListLayout` and automatic canvas sizing. Use `Host` for custom layouts. See the [layout reference](../reference/nodes/Layout.md).
 
 ## Ownership and native references
 
-The `ref` callback of a control receives its native root Instance. A borrowed
-Instance property, such as `StyleLink.StyleSheet`, uses
-`Compose.static(instance)`. Ownership comes from making and parenting the node,
-not from the reference.
+`ref` receives the native root Instance; borrowed Instance properties (e.g., `StyleLink.StyleSheet`) use `Compose.static(instance)`. Ownership comes from parenting, not references.
 
-- Use `runtime.connect` for native events that are bound to an owner.
-- For an external connection, register its disconnect function with
-  `Compose.cleanup`.
-- The stop function from `app.mount` releases that mount. `app.dispose()`
-  releases every mount of the app and the runtime that the app made.
-- If you use `runtime.mount` directly, stop the mounts before you call
-  `runtime:dispose()`.
-- If durable model cells must outlive the screen component, keep them outside
-  it.
+- Bind native events with `runtime.connect`; register external disconnects with `Compose.cleanup`.
+- `app.mount`'s stop function releases that mount; `app.dispose()` releases all mounts and app-created runtimes.
+- With `runtime.mount`, stop mounts before `runtime:dispose()`. Keep durable cells outside the screen component.
 
 ## Portals, retained content and motion
 
-Use `Compose.portal` for content under a different parent. Use
-`Compose.LayerStack` for retained content. Facet navigation and presented
-controls already manage their own content owners.
+Use `Compose.portal` for alternate parents and `Compose.LayerStack` for retained content (navigation/presented controls manage their own). Animate with `runtime.spring`, `runtime.tween`, and `runtime.timeline`, obeying reduced motion; StyleRule transitions own theme paint.
 
-Use `runtime.spring`, `runtime.tween` and `runtime.timeline` for motion. Obey
-the reduced-motion setting. Bind animated values to native properties. Roblox
-StyleRule transitions own the theme paint animation.
-
-Navigation and presented controls animate by default. Do not add your own
-motion to them. NavigationStack slides a pushed page in from the trailing edge.
-TabView crossfades its pages. Sheet slides up. Alert, Dialog and
-CollapsibleView scale and fade in. Callout, Button `help`, Menu and Popover
-scale and fade from their anchor. A Toast with an action slides up and fades in.
-DisclosureGroup and Notice open their height. Each exit plays the reverse,
-faster. A presented surface shows from the frame after it mounts, when the
-theme StyleSheet has styled it, so its text never draws at the engine default
-size first. Reduced motion removes this motion. To use a
-crossfade in NavigationStack or TabView, supply `transition` with Compose tween
-options. To remove the motion, supply `transition = false`. The
-[motion table](../reference/nodes/Motion.md) gives each duration and curve.
+Navigation and presented controls animate automatically—do not layer extra motion: NavigationStack slides trailing, TabView crossfades, Sheet slides up, Alert/Dialog/CollapsibleView scale and fade, Callout/Button `help`/Menu/Popover scale and fade from anchor, action Toasts slide up and fade, and DisclosureGroup/Notice expand height. Exits play faster in reverse; presented surfaces appear after the first styled frame. Reduced motion removes motion; override NavigationStack/TabView with `transition` tween options or `transition = false`. See the [motion table](../reference/nodes/Motion.md).
 
 ```luau
 local path = Compose.cell({})
@@ -226,18 +132,6 @@ return UI.NavigationStack {
 }
 ```
 
-Use `UI.shake(faces, { intensity = 1 })` for brief rejection feedback on existing
-tile faces. Call the returned handle's `play()` method for each rejection.
-Put each face inside a stable layout slot and leave room for rotation.
-The effect restores the captured rotations on completion, cancel, replay and
-cleanup. A readable target change cancels the run. Limited and none motion
-keep the faces still. Keep the reason and next action visible in text.
-See [effect sequences](../reference/nodes/Effect-sequences.md) for the full contract.
+Use `UI.shake(faces, { intensity = 1 })` and call `play()` for brief rejection feedback on tile faces in stable slots with rotation room. Rotations restore on completion, cancel, replay, and cleanup; target changes cancel, and limited/none motion stays still. Keep the reason in text. See [effect sequences](../reference/nodes/Effect-sequences.md).
 
-Haptics are restrained. The `pressHaptic` of the controls plays only for a
-control that changes a state or a value, for example a Toggle or a Stepper
-step. To make a game-specific Button play it, set `haptic = true`.
-
-See the [native API contract](../reference/nodes/Constructor-contract.md),
-[adaptive composition](../../skills/use-facet/references/compact-compositions.md) and
-[task recipes](../reference/nodes/Map.md).
+`pressHaptic` plays only on state- or value-changing controls (e.g., Toggle, Stepper); set `haptic = true` on game Buttons. See the [native API contract](../reference/nodes/Constructor-contract.md), [adaptive composition](../../skills/use-facet/references/compact-compositions.md), and [task recipes](../reference/nodes/Map.md).

@@ -1,45 +1,22 @@
 # Native input
 
-Roblox owns selection, editing and input routing. Facet supplies control policy.
-Use the [input design chapter](../../skills/use-facet/references/game-ui/INPUT_FOCUS_AND_ACCESS.md)
-for player-facing decisions and [focus API](../reference/nodes/Focus-and-command-scopes.md)
-for exact contracts.
+Roblox owns selection, editing, and input routing; Facet supplies control policy. See the [input design chapter](../../skills/use-facet/references/game-ui/INPUT_FOCUS_AND_ACCESS.md) for UX decisions and [focus API](../reference/nodes/Focus-and-command-scopes.md) for contracts.
 
-A passive HUD needs an explicit entry into gamepad navigation. Controls use
-native selection stops and preserve logical focus through collection recycling.
-Do not require every row to remain mounted to support traversal.
-Composition is already passive: the movement stick and D-pad stay with
-gameplay. Give HUD tasks explicit game actions that open their task surfaces.
+Passive HUDs need explicit gamepad entry. Controls use native selection stops and preserve logical focus across collection recycling without keeping every row mounted. `Composition` is passive (movement stick and D-pad stay with gameplay); bind explicit game actions to open HUD surfaces.
 
-Native selection is spatial. Layout, overlapping selectable parents and nested
-scrolling can change which target wins. Test actual directional input instead
-of inferring reachability from a screenshot or a list of Selectable objects.
-GuiService.SelectedObject and input-context behavior are engine facts; a custom
-focus graph is not a substitute.
+Native selection is spatial—layout, overlapping selectable parents, and nested scrolling change winners. Test directional input live rather than inferring reachability. `GuiService.SelectedObject` and input contexts are engine facts; do not build a custom focus graph.
 
-Modal controls trap selection, choose an enabled initial target, own Back and
-restore the previous selection when it still exists. A Sheet's initial target
-is its `initialFocus`, else its first content control, and its Close only when
-nothing else can be acted on; a Dialog starts on its cancel action. GuiButton.Modal affects
-mouse locking; it is not a focus trap. Do not bind reserved Escape or gamepad
-Start. A game suppresses its own commands with the two readables in
-[UI versus gameplay input](#ui-versus-gameplay-input).
+Modal controls trap selection, pick an enabled initial target, own Back, and restore prior selection if present. `Sheet` focuses `initialFocus`, else the first content control, else Close; `Dialog` focuses cancel. `GuiButton.Modal` only affects mouse lock, not focus trapping. Never bind reserved Escape or gamepad Start. Suppress game commands via [UI versus gameplay input](#ui-versus-gameplay-input).
 
-TextInput leaves IME, caret and text selection to the engine. Facet owns
-validation, bounds, change, commit and cancel policy. External model writes
-must not be mistaken for user editing.
+`TextInput` leaves IME, caret, and text selection to Roblox; Facet owns validation, bounds, change, commit, and cancel. External model writes are not user edits.
 
 ## UI versus gameplay input
 
-Facet sinks the input of its own controls. It does not know the commands of
-your game, so the game hands them over. One rule covers every case:
+Facet sinks input for its own controls; games hand over gameplay commands with one rule:
 
-- Give each gameplay `InputContext` to `UI.gameplayInput`. Facet turns it off
-  while UI owns input and gives it back afterward.
-- For input that is not an `InputContext`, give `UI.gameplayInput` a function,
-  or read `UI.environment().ownsInput` at the start of the handler.
-- To pause the game itself, such as a timer or a turn, read
-  `UI.environment().gameplaySuspended`.
+- Pass each gameplay `InputContext` to `UI.gameplayInput`; Facet disables it while UI owns input and restores it afterward.
+- For non-`InputContext` input, pass a function to `UI.gameplayInput` or check `UI.environment().ownsInput` at handler entry.
+- To pause game timers or turns, read `UI.environment().gameplaySuspended`.
 
 ```luau
 local function Hud(UI, driving: InputContext, inKart)
@@ -48,40 +25,19 @@ local function Hud(UI, driving: InputContext, inKart)
 end
 ```
 
-`driving.Enabled` is now `inKart and not ownsInput`. Do not write `Enabled`
-from your own watch: a watch stops with its owner and can leave the context
-off. The helper restores the context when its owner ends, and when that
-happens under an open surface it waits until the surface closes.
-[gameplayInput](../reference/nodes/gameplayInput.md) owns the contract.
+`driving.Enabled` becomes `inKart and not ownsInput`. Do not write `Enabled` from your own watch (a stopped owner could leave it disabled). `UI.gameplayInput` restores the context on owner teardown, waiting if a surface is still open. See [gameplayInput](../reference/nodes/gameplayInput.md).
 
-| Readable | True while | It is for |
-|---|---|---|
-| `ownsInput` | A modal surface is open (Dialog, Alert, Sheet, Popover, Menu, RadialMenu and the other modal surfaces), a NavigationStack page holds gameplay with `suspendGameplay`, or a Facet text field has focus. It stays true until the input that closed the surface is released. | Ignoring gameplay input: movement, camera, ability keys and world clicks. `UI.gameplayInput` reads it for you. |
-| `gameplaySuspended` | A modal surface other than a RadialMenu is open, or a NavigationStack page holds gameplay with `suspendGameplay`. | Pausing or holding the game itself. |
+| Readable | True while | Use for |
+| --- | --- | --- |
+| `ownsInput` | Any modal surface is open (Dialog, Alert, Sheet, Popover, Menu, RadialMenu, etc.), a NavigationStack page sets `suspendGameplay`, or a Facet text field has focus. Stays true until the closing input releases. | Ignoring movement, camera, ability keys, and world clicks (`UI.gameplayInput` reads this). |
+| `gameplaySuspended` | Any modal other than RadialMenu is open, or a NavigationStack page sets `suspendGameplay`. | Pausing or holding the game simulation. |
 
-A RadialMenu and a focused text field own input and do not suspend gameplay:
-the world continues while the player chooses or types.
+RadialMenu and focused text fields own input without suspending gameplay.
 
-`ownsInput` does not turn false inside the press that closes a surface. A
-key, a button or a touch that went down while UI owned input stays owned until
-it goes up, so the Back press that closes a Dialog, or the click or Enter that
-ends text editing, cannot also fire a gameplay action. A release that closes a
-surface is owned to the end of that frame. If the engine never reports the
-end of an input, the value turns false after one second.
+`ownsInput` stays true until the closing key, button, or touch releases (preventing Back, click, or Enter from leaking into gameplay). A closing release stays owned until frame end; if the engine never reports release, `ownsInput` clears after 1 second.
 
-- All controls that share one `GuiService` share one answer, so a second
-  `Facet.controls` call or a second mount reads the same value.
-- A text field that is not a Facet control, such as the Roblox chat, does not
-  change it. For those fields, read `UserInputService.TextBoxFocused` and
-  `TextBoxFocusReleased`.
-- Without a `GuiService` (a headless mount that gives none), both stay false.
-  Without a `RunService` and a `UserInputService`, `ownsInput` turns false at
-  once when the last surface closes.
+- Controls sharing one `GuiService` share one answer across mounts and `Facet.controls` calls.
+- Non-Facet text fields (e.g., Roblox chat) do not affect it; observe `UserInputService.TextBoxFocused` and `TextBoxFocusReleased`.
+- Without `GuiService` (headless), both stay false. Without `RunService` and `UserInputService`, `ownsInput` clears immediately when the last surface closes.
 
-World-fixed UI is a flat SurfaceGui. World anchors do not establish a new
-three-dimensional input system. See
-[native targets](../reference/nodes/Native-targets-and-boundaries.md).
-
-Run relevant live cases using [device verification](device-verification.md).
-Tests retain engine regressions; this guide does not maintain a history of
-individual probe observations.
+World-fixed UI is a flat SurfaceGui, not a 3D input system. See [native targets](../reference/nodes/Native-targets-and-boundaries.md). Run live checks with [device verification](device-verification.md).

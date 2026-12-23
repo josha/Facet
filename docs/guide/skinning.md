@@ -1,18 +1,13 @@
 # Rich skinning
 
-A skin changes the artwork of a control. The control keeps its input, focus and
-state behavior. Declare skins in the `chrome` slots of a theme package. Facet
-makes their native image children through the same Compose runtime. There is no
-separate renderer and no separate skin lifetime.
+Skins replace control artwork while keeping input, focus, and state behavior. Declare skins in a theme package's `chrome` slots; Facet creates their native image children through the same Compose runtime.
 
 ## Recipes
 
-- Use a `nineSlice` recipe for stretchable artwork. Declare the actual image in
-  `assets`, with its slice rectangle.
-- Use `layered` for a fill or frame, a tiled center, corners, edges or a
-  plaque.
+- `nineSlice`: stretchable artwork; declare the image and `sliceCenter` in `assets`.
+- `layered`: fill/frame, tiled center, corners, edges, or plaque.
 
-Native ImageLabel scaling does the drawing.
+Native ImageLabel scaling handles drawing.
 
 ```luau
 local definition = Facet.themes.neutralPackage()
@@ -28,72 +23,22 @@ local package, report = Facet.themes.define(definition)
 assert(report.ok)
 ```
 
-`ownedPanelAsset` must identify an asset that the experience can use. A valid
-recipe with unavailable art still fails visually. Keep the source images, the
-upload manifests and the provenance with the theme package.
+`ownedPanelAsset` must be accessible to the experience. Keep source images, upload manifests, and provenance with the theme package.
 
 ## Slots and states
 
-The semantic slots include `control`, `field`, `panel`, `badge`, `barTrack` and
-`barFill`. A slot with a native or none recipe makes no extra image layers.
-A `shadow` on a native recipe still adds a `UIShadow`. The `panel` slot
-applies to Dialog, Alert and a stack with `surface = "panel"`, so
-`chrome.panel = { kind = "native", shadow = "raised" }` gives HUD panels a
-shadow.
+Semantic slots: `control`, `field`, `panel`, `badge`, `barTrack`, `barFill`. `native` or `none` recipes add no image layers; `shadow` on `native` adds a `UIShadow`. `panel` styles Dialog, Alert, and `surface = "panel"` stacks (e.g., `chrome.panel = { kind = "native", shadow = "raised" }`).
 
-By default the `barFill` art is the size of the whole track, and the fill
-clips it. Set `span = "fill"` on the `barFill` recipe to size the art to the
-filled length. Then art with tapered ends shows both ends at every value.
+`barFill` defaults to full-track art clipped by fill. Set `span = "fill"` to size art to the filled length so tapered ends always show. State-dependent assets select hover, pressed, disabled, and selected art; native rules still style content and engine properties.
 
-State-dependent assets select the art for the hover, pressed, disabled and
-selected behavior. Native rules still style the content and the engine
-properties.
+Callout and Popover support theme arrow art via `chrome.panelTail`: `kind = "fill"`, `asset`, `size = { w = 32, h = 20 }`, `overhang = 12`, `margin = 30`. Draw the arrow pointing up with transparent exterior and matching panel edge bands/fill at the join (`overhang` extends outside; the rest overlaps the frame). Do not use nine-slice. Facet rotates it onto each edge, clamps width away from corners using `margin`, uses depth for anchor spacing, and matches panel scale, fade, `artTint`, pixel rendering mode, and live theme/palette switches. It sits below text/controls, narrows only width on short edges (keeping depth/overlap fixed), hides if corners leave no room, and suppresses the native tail outline. Fantasy Ornate, Fantasy Parchment, and Pixel Quest include this art.
 
-Callout and Popover can use theme arrow artwork. Declare `chrome.panelTail`
-with `kind = "fill"`, an `asset`, `size = { w = 32, h = 20 }`,
-`overhang = 12`, and `margin = 30`. The image points up. `overhang` is its depth outside the
-panel; the rest overlaps the frame to cover the join. Draw the join into the
-image, with the same edge bands and fill as the panel. Leave the outer area
-transparent. Do not use a nine-slice asset for this slot.
-
-Facet rotates the complete image onto each panel edge. It uses its width
-when it clamps the arrow away from corners and its depth for anchor spacing.
-The image follows panel scale and fade. It sits in the panel decoration layer
-below text and controls. `margin` reserves space for the
-corner artwork at both ends of the edge. On a short edge, only the arrow's
-width narrows. Its depth and overlap stay fixed so the frame bands still
-meet at their original thickness. If the corners leave no room, the arrow
-is hidden. It receives the panel's `artTint` and the
-theme's pixel rendering mode. Theme and palette changes update it live.
-Fantasy Ornate, Fantasy Parchment and Pixel Quest include this artwork.
-The arrow supplies its own border, so no native tail outline is drawn.
-
-Without `panelTail`, the arrow uses a native shape. Use theme rules for
-`.facet-tail-floating` (`BackgroundColor3`) and `.facet-outline-floating`
-(`Color3`) to match a panel's artwork. With a panel skin, the native outline
-draws only the two exposed tail edges. The artwork supplies the box frame.
-With a native panel, the outline runs around the panel and its tail.
-These rules do not change tooltip paint; help tails and outlines use
-`.facet-tail-tooltip` and `.facet-outline-tooltip`. Without overrides, tails
-use `surfaceStrong` and outlines use the theme's hairline color.
+Without `panelTail`, native arrows use `.facet-tail-floating` (`BackgroundColor3`) and `.facet-outline-floating` (`Color3`). Skinned panels outline only the two exposed tail edges; native panels outline panel and tail. Tooltips use `.facet-tail-tooltip` and `.facet-outline-tooltip`. Defaults are `surfaceStrong` and hairline.
 
 ## The skin helper
 
-Control authors can use `themes.skin(runtime, package, slot, options)` for a
-declared artwork slot. The options include a state readable, a target, a label,
-a ZIndex and injected datatypes. Ordinary consumers configure the theme package.
-They do not call the helper for each button.
+Control authors call `themes.skin(runtime, package, slot, options)` (state readable, target, label, ZIndex, injected datatypes) for declared slots. Consumers configure the theme package instead.
 
 ## Checks
 
-Keep artwork transparent where content must show through. Verify these cases:
-
-- the smallest and the largest control sizes,
-- long labels,
-- selected and disabled states,
-- clipping,
-- text insets,
-- theme switching.
-
-Pixel artwork must declare its pixel rendering and resampling deliberately. Do
-not duplicate hit testing, drag handling or state logic in the skin.
+Keep artwork transparent over content. Verify min/max control sizes, long labels, selected/disabled states, clipping, text insets, and theme switching. Declare pixel rendering and resampling explicitly for pixel art. Do not duplicate hit testing, drag handling, or state logic in skins.

@@ -50,7 +50,7 @@ local function polarity(colors: { [string]: ThemeTypes.RGB }): string
 end
 
 local function isColor(value: unknown): boolean
-	if type(value) ~= "table" then
+	if typeof(value) ~= "table" then
 		return false
 	end
 	for _, channel in { "r", "g", "b" } do
@@ -568,7 +568,7 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 				number(path, value, 0, 10)
 			end)
 			each("springs", function(path: string, value: unknown)
-				if type(value) ~= "table" then
+				if typeof(value) ~= "table" then
 					issue(path, "must be { period, damping }")
 					return
 				end
@@ -635,7 +635,7 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 		local chrome: { [string]: ThemeTypes.SkinLayer } = package.chrome or {}
 		local shadows: { [string]: ThemeTypes.Shadow } = package.style.shadows or {}
 		local function checkLinks(value: unknown, path: string)
-			if type(value) ~= "table" then
+			if typeof(value) ~= "table" then
 				return
 			end
 			local link = value :: { rotation: unknown, tint: unknown }

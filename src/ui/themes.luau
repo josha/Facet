@@ -1,4 +1,5 @@
 --!strict
+--!native
 local segmentMetrics = require("./segment_metrics")
 local ComposeTypes = require("../vendor/compose/src/core")
 local resolveIcon = require("./theme_icons")
@@ -255,7 +256,7 @@ for role, size in typographySizes do
 end
 
 local function freezeAll(value: unknown)
-	if type(value) == "table" and not table.isfrozen(value) then
+	if typeof(value) == "table" and not table.isfrozen(value) then
 		for key, child in value :: { [unknown]: unknown } do
 			freezeAll(key)
 			freezeAll(child)
@@ -280,7 +281,7 @@ themes.checkCoverage = definitions.checkCoverage
 themes.resolveIcon = resolveIcon
 
 local function color(types: Engine.RobloxTypes, value: ThemeTypes.RGB | Color3?): Color3?
-	if type(value) == "table" and value.r ~= nil then
+	if typeof(value) == "table" and value.r ~= nil then
 		return types.Color3.new(value.r, value.g, value.b)
 	end
 	assert(value == nil or typeof(value) == "Color3")

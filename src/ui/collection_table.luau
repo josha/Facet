@@ -1,4 +1,5 @@
 --!strict
+--!native
 local createTree = require("./collection_tree")
 local ListTypes = require("./collections")
 local layoutKit = require("./layout_kit")
@@ -15,6 +16,21 @@ local tableEditors = require("./collection_table_editors")
 local CollectionProps = require("./collection_props")
 local ControlTypes = require("./control_types")
 local preparePaint = require("./collection_paint")
+
+local EMPTY_STATUS: ComposeTypes.OrderedCollectionStatus = {
+	mode = "windowed",
+	direction = "vertical",
+	total = 0,
+	retained = 0,
+	first = 0,
+	last = 0,
+	firstRow = 0,
+	lastRow = 0,
+	rowCount = 0,
+	extent = 0,
+	following = false,
+	measured = 0,
+}
 
 return function(ctx: Types.Context, UI: ControlTypes.Controls, buildList: ListTypes.BuildList): ()
 	local lists = layoutKit.of(ctx)
@@ -99,25 +115,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, buildList: ListTy
 		local sort = spec.sort or Compose.cell<<CollectionTypes.Sort?>>(nil)
 		local widths = spec.widths or Compose.cell<<{ [string]: number }>>({})
 		local selection = spec.selection or Compose.cell<<CollectionTypes.Selection<K>>>({})
-		local emptyStatus: ComposeTypes.OrderedCollectionStatus = {
-			mode = "windowed",
-			direction = "vertical",
-			total = 0,
-			retained = 0,
-			first = 0,
-			last = 0,
-			firstRow = 0,
-			lastRow = 0,
-			rowCount = 0,
-			extent = 0,
-			following = false,
-			measured = 0,
-		}
 		local status = (
-			spec.status or Compose.cell(emptyStatus)
+			spec.status or Compose.cell(EMPTY_STATUS)
 		) :: ComposeTypes.Value<ComposeTypes.OrderedCollectionStatus>
 		if status:peek() == nil then
-			status:set(emptyStatus)
+			status:set(EMPTY_STATUS)
 		end
 		local contentExtent = Compose.formula(function(use: ComposeTypes.Use): number
 			local current = use(status)
@@ -172,36 +174,60 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, buildList: ListTy
 				items = cached.items
 				values = cached.values
 			else
-				type SortedRow = { item: V, index: number, value: unknown, number: number?, text: string? }
-				local indexed = table.create<<SortedRow>>(#rows)
-				for index, item in rows do
-					local value = field(item, column)
-					indexed[index] = {
-						item = item,
-						index = index,
-						value = value,
-						number = if type(value) == "number" then value else nil,
-						text = if value == nil then nil else tostring(value),
-					}
+				local count = #rows
+				local order = table.create<<number>>(count)
+				local rawValues = table.create<<unknown>>(count)
+				local numValues = table.create<<number>>(count)
+				local allNumbers = true
+				for index = 1, count do
+					order[index] = index
+					local value = field(rows[index], column)
+					rawValues[index] = value
+					if type(value) == "number" then
+						numValues[index] = value
+					else
+						allNumbers = false
+					end
 				end
-				table.sort(indexed, function(a: SortedRow, b: SortedRow): boolean
-					if a.value == b.value then
-						return a.index < b.index
+				if allNumbers then
+					table.sort(order, function(a: number, b: number): boolean
+						local va, vb = numValues[a], numValues[b]
+						if va == vb then
+							return a < b
+						end
+						return va < vb
+					end)
+				else
+					local texts: { [number]: string } = {}
+					for index = 1, count do
+						local value = rawValues[index]
+						if value ~= nil and type(value) ~= "number" then
+							texts[index] = if type(value) == "string" then value else tostring(value)
+						end
 					end
-					local left, right = a.text, b.text
-					if left == nil then
-						return true
-					elseif right == nil then
-						return false
-					elseif a.number ~= nil and b.number ~= nil then
-						return assert(a.number) < assert(b.number)
-					end
-					return left < right
-				end)
-				items = table.create<<V>>(#rows)
-				values = table.create<<unknown>>(#rows)
-				for index, entry in indexed do
-					items[index], values[index] = entry.item, entry.value
+					table.sort(order, function(a: number, b: number): boolean
+						local va, vb = rawValues[a], rawValues[b]
+						if va == vb then
+							return a < b
+						end
+						if va == nil then
+							return true
+						elseif vb == nil then
+							return false
+						end
+						if type(va) == "number" and type(vb) == "number" then
+							return va < vb
+						end
+						local la = texts[a] or tostring(va)
+						local lb = texts[b] or tostring(vb)
+						return la < lb
+					end)
+				end
+				items = table.create<<V>>(count)
+				values = table.create<<unknown>>(count)
+				for index = 1, count do
+					local src = order[index]
+					items[index], values[index] = rows[src], rawValues[src]
 				end
 				ascending = { rows = rows, column = column, items = items, values = values }
 			end

@@ -1,3 +1,10 @@
+# 0.24.0
+
+- Eliminated every explicit `any` across `examples`, `tools`, `tests`, and `bench`, pinning `tools/typecheck/any_budget.json` to zero across the entire repository.
+- Repinned Compose to `v0.10.2` and Verify to `v0.22.3`, and optimized hot runtime paths (`collection_table`, `collection_state`, `text_measure`, `composition_resolve`, `input_button`, `theme_stylesheet`, `themes`) with `--!native` and reduced per-frame/per-sort allocations.
+- Reduced `src/design/fields.luau` by 58.8% (`4,245 → 1,750` lines) via shared `GuiObject`/host base tables and field descriptors in `tools/facet/lib/design_fields.luau`, and compressed `docs/guide/*.md` by ~47% while preserving all public contracts, samples, and design guidance.
+- Rebalanced `tools/facet/ci-weights.json` from measured spec timings.
+
 # 0.23.7
 
 - Measure a one-line text again when Roblox reports that it does not fit. The first width that `TextService` gave for a text was kept for the session, so a wrong early answer left a label too narrow, such as an emoji at half its width.

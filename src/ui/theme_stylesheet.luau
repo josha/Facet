@@ -1,4 +1,5 @@
 --!strict
+--!native
 local firstFrame = require("./first_frame")
 local dataModel = require("./ambient")
 local ComposeTypes = require("../vendor/compose/src/core")

@@ -1,4 +1,5 @@
 --!strict
+--!native
 local Types = require("./review_types")
 export type ReviewRect = Types.ReviewRect
 export type ReviewOutset = Types.ReviewOutset

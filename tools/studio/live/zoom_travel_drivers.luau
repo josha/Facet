@@ -1,13 +1,13 @@
 --!strict
 export type State = { view: GuiObject?, content: GuiObject? }
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
-export type Driver = (LiveTest, State) -> ()
-return function(
+export type Driver<T = LiveTest> = (T, State) -> ()
+return function<T>(
 	step: (string) -> string,
-	press: (LiveTest, { string }, number?) -> (),
+	press: (T, { string }, number?) -> (),
 	settle: (number) -> (),
 	select: (GuiObject) -> ()
-): { [string]: Driver }
+): { [string]: Driver<T> }
 	return {
 		["zoom-gamepad"] = function(t, state)
 			select(assert(state.view))

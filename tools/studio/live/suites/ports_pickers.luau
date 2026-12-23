@@ -2752,12 +2752,13 @@ add("picker-segmented-live", {}, function(t)
 		t.check(`{themeName}: the compact strip keeps its track inset`, inset >= 3 and inset <= 4, inset)
 		local captionHeight = 0
 		for _, segment in list do
-			captionHeight = math.max(captionHeight, math.ceil(t.as(segment, "TextLabel").TextBounds.Y))
+			captionHeight = math.max(captionHeight, math.ceil(t.as(segment, "TextButton").TextBounds.Y))
 			local label = partOf(segment, "Label") or segment
+			local textNode: TextLabel | TextButton = if label:IsA("TextLabel") then label else t.as(label, "TextButton")
 			t.check(
 				`{themeName}: segment {segment.Name} caption fits`,
-				t.fits(t.as(label, "TextLabel")),
-				{ t.as(label, "TextLabel").TextBounds, t.as(label, "GuiBase2d").AbsoluteSize }
+				t.fits(textNode),
+				{ textNode.TextBounds, textNode.AbsoluteSize }
 			)
 			t.inside(`{themeName}: segment {segment.Name} stays inside the strip`, segment, assert(strip), 0.5)
 			t.near(

@@ -1,4 +1,5 @@
 --!strict
+--!native
 local ComposeTypes = require("../vendor/compose/src/core")
 local Shared = require("./types")
 local extentMatch = require("./extent_match")

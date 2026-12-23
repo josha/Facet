@@ -616,7 +616,8 @@ return function(harness: Verify.Harness)
 		local waits: { number } = {}
 		local drivers = require("../tools/studio/live/zoom_travel_drivers")(function(name)
 			table.insert(events, name)
-		end, function(_, keys, frames)
+			return name
+		end, function(_: nil, keys, frames)
 			t:expect(selected ~= nil):toBe(true)
 			table.insert(events, keys[1])
 			if keys[1] == "Stick2Right" then

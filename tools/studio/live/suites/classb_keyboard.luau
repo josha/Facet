@@ -694,7 +694,7 @@ add("form-reflows-then-scrolls", {}, function(t)
 				t.check(`{where} no text is clipped`, #found.clipped == 0, found.clipped)
 				t.check(`{where} nothing crosses a lateral edge`, #found.lateral == 0, found.lateral)
 				for _, name in { "Save", "Later" } do
-					local node = t.get(stage, name, "TextLabel")
+					local node = t.get(stage, name, "TextButton")
 					t.check(`{where} {name} shows its whole label`, t.fits(node), {
 						bounds = node.TextBounds,
 						size = node.AbsoluteSize,
