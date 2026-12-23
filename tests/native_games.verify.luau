@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 
@@ -19,36 +20,17 @@ return function(verifyHarness: Verify.Harness)
 	local Compose: ComposeModule = Facet.Compose
 	local ComposeTypes = require("../src/vendor/compose/src/core/reactive/types")
 	local words = require("../examples/gallery/examples/words")
-	type World = {
-		Facet: typeof(Facet),
-		Compose: typeof(Compose),
-		runtime: Facet.Runtime,
-		Host: RobloxHost,
-		types: RobloxTypes,
-		viewport: typeof(Compose.cell({ width = 0, height = 0 })),
+	type Size = { width: number, height: number }
+	type Fixture = {
 		engine: engineLib.Engine,
-		node: any,
-		target: any,
-		guiService: any,
-		inputTarget: any,
-		worldTarget: any,
-		runService: { Heartbeat: typeof(engineLib.new().heartbeat) },
-		[string]: any,
+		target: Folder,
+		node: ScreenGui,
+		viewport: Facet.Value<Size>,
 	}
-	local function find(root: any, name: string): any
-		if root.Name == name then
-			return root
-		end
-		for _, child in root:GetChildren() do
-			local hit = find(child, name)
-			if hit then
-				return hit
-			end
-		end
-		return nil
-	end
-	local function findPath(root: any, path: string): any
-		local cursor = root
+	type World = ExampleContext & Fixture
+	local find = Nodes.find
+	local function findPath(root: Instance, path: string): Instance?
+		local cursor: Instance = root
 		for name in string.gmatch(path, "[^/]+") do
 			local hit = find(cursor, name)
 			if hit then
@@ -58,16 +40,15 @@ return function(verifyHarness: Verify.Harness)
 		return if cursor.Name == path:match("([^/]+)$") then cursor else nil
 	end
 	local function tap(ctx: World, path: string)
-		local node = findPath(ctx.node, path)
-		node.Activated:Fire()
+		local node = Nodes.as(findPath(ctx.node, path), "TextButton")
+		Nodes.fire(node.Activated)
 	end
 	local function makeWorld(): World
 		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local target = engine.new("Folder")
 		local viewport = Compose.cell({ width = 800, height = 600 })
-		return {
-			node = nil,
+		local ctx = Nodes.context {
 			Facet = Facet,
 			Compose = Compose,
 			runtime = runtime,
@@ -77,10 +58,15 @@ return function(verifyHarness: Verify.Harness)
 			worldTarget = engine.new("Folder"),
 			guiService = engine.new("GuiService"),
 			viewport = viewport,
-			runService = { Heartbeat = engine.heartbeat },
-			target = target,
-			engine = engine,
+			runService = Nodes.service({ Heartbeat = engine.heartbeat }, "RunService"),
 		}
+		local fixture: Fixture = {
+			engine = engine,
+			target = target,
+			node = nil :: never,
+			viewport = viewport,
+		}
+		return Nodes.extend(ctx, fixture)
 	end
 	type GameScreen = { read screen: () -> Instance }
 	local function mountGame<G>(
@@ -88,9 +74,8 @@ return function(verifyHarness: Verify.Harness)
 		definition: { read build: (ExampleContext) -> G & GameScreen }
 	): (G & GameScreen, () -> ())
 		local game: (G & GameScreen)? = nil
-		local exampleContext = (ctx :: unknown) :: ExampleContext
-		local stop, node = ctx.runtime.mount(function()
-			gallery.configure(exampleContext)
+		local stop, node = Nodes.mount(ctx.runtime, function()
+			gallery.configure(ctx)
 			ctx.UI = Facet.controls(ctx.runtime, {
 				types = ctx.types,
 				environment = {
@@ -99,18 +84,14 @@ return function(verifyHarness: Verify.Harness)
 						return ctx.types.Vector2.new(v.width, v.height)
 					end),
 				},
-				motionLevel = (
-						Compose.formula(function(use: Use): "normal" | "limited" | "none"
-							return (
-								if ctx.reducedMotion and use(ctx.reducedMotion) then "none" else "normal"
-							) :: "none" | "normal" | "limited"
-						end) :: unknown
-					) :: ComposeTypes.Value<"none" | "normal" | "limited">,
+				motionLevel = Compose.formula(function(use: Use): "normal" | "limited" | "none"
+					return if ctx.reducedMotion and use(ctx.reducedMotion) then "none" else "normal"
+				end),
 			})
-			local built = definition.build(exampleContext)
+			local built = definition.build(ctx)
 			game = built
 			return ctx.Host.ScreenGui "GameScreen" { built.screen() }
-		end, ctx.target)
+		end, ctx.target, "ScreenGui")
 		ctx.node = node
 		return assert(game), function()
 			stop()
@@ -119,6 +100,7 @@ return function(verifyHarness: Verify.Harness)
 	end
 	do
 		local wordGame = require("../examples/gallery/examples/05_word_game")
+		type Game = typeof(wordGame.build(nil :: never))
 		local rules = wordGame.rules
 		local READER_SEED = (function(): number
 			for seed = 1, 100000 do
@@ -134,18 +116,18 @@ return function(verifyHarness: Verify.Harness)
 			game.restart(READER_SEED)
 			return game, dispose
 		end
-		local function typeWord(game: any, word: string)
+		local function typeWord(game: Game, word: string)
 			for i = 1, #word do
 				game.press(word:sub(i, i))
 			end
 		end
 
-		local function guess(game: any, word: string)
+		local function guess(game: Game, word: string)
 			typeWord(game, word)
 			game.press("Return")
 		end
 
-		local function states(game: any, row: number): { string }
+		local function states(game: Game, row: number): { string }
 			local out = {}
 			for c = 1, rules.COLS do
 				out[c] = game.state(row, c)
@@ -153,7 +135,7 @@ return function(verifyHarness: Verify.Harness)
 			return out
 		end
 
-		local function expectStates(game: any, row: number, expected: { string })
+		local function expectStates(game: Game, row: number, expected: { string })
 			local actual = states(game, row)
 			for c = 1, rules.COLS do
 				if actual[c] ~= expected[c] then
@@ -203,32 +185,34 @@ return function(verifyHarness: Verify.Harness)
 					local function key(letter)
 						return findPath(ctx.node, game.keyPath(letter))
 					end
-					expect((key("R"):HasTag("facet-status-success"))):toBe(true)
-					expect((key("E"):HasTag("facet-status-warning"))):toBe(true)
-					expect((key("U"):HasTag("facet-status-neutral"))):toBe(true)
-					expect((key("U"):HasTag("facet-status-success"))):toBe(false)
+					expect((Nodes.as(key("R"), "TextButton"):HasTag("facet-status-success"))):toBe(true)
+					expect((Nodes.as(key("E"), "TextButton"):HasTag("facet-status-warning"))):toBe(true)
+					expect((Nodes.as(key("U"), "TextButton"):HasTag("facet-status-neutral"))):toBe(true)
+					expect((Nodes.as(key("U"), "TextButton"):HasTag("facet-status-success"))):toBe(false)
 					for _, status in { "success", "warning", "neutral" } :: { "neutral" | "success" | "warning" } do
-						expect((key("Z"):HasTag("facet-status-" .. status))):toBe(false)
+						expect((Nodes.as(key("Z"), "TextButton"):HasTag("facet-status-" .. status))):toBe(false)
 					end
 					local function fill(r, c)
 						return findPath(ctx.node, game.tilePath(r, c) .. "/fill")
 					end
-					expect((fill(1, 1):HasTag("facet-status-success"))):toBe(true)
-					expect((fill(1, 4):HasTag("facet-status-warning"))):toBe(true)
-					expect((fill(1, 2):HasTag("facet-status-neutral"))):toBe(true)
-					expect((fill(2, 1):HasTag("facet-control"))):toBe(true)
-					expect((fill(2, 1):HasTag("facet-status-neutral"))):toBe(false)
+					expect((Nodes.as(fill(1, 1), "Frame"):HasTag("facet-status-success"))):toBe(true)
+					expect((Nodes.as(fill(1, 4), "Frame"):HasTag("facet-status-warning"))):toBe(true)
+					expect((Nodes.as(fill(1, 2), "Frame"):HasTag("facet-status-neutral"))):toBe(true)
+					expect((Nodes.as(fill(2, 1), "Frame"):HasTag("facet-control"))):toBe(true)
+					expect((Nodes.as(fill(2, 1), "Frame"):HasTag("facet-status-neutral"))):toBe(false)
 					local function outline(r, c)
 						return findPath(ctx.node, game.tilePath(r, c) .. "/Cursor")
 					end
-					expect((outline(2, 1):HasTag("facet-status-ring"))):toBe(true)
-					expect((outline(2, 1).Parent:HasTag("facet-status-accent"))):toBe(true)
-					expect(outline(2, 1).Enabled):toBe(true)
-					expect(outline(2, 2).Enabled):toBe(false)
-					expect(outline(1, 1).Enabled):toBe(false)
+					expect((Nodes.as(outline(2, 1), "UIStroke"):HasTag("facet-status-ring"))):toBe(true)
+					expect((assert(Nodes.as(outline(2, 1), "UIStroke").Parent):HasTag("facet-status-accent"))):toBe(
+						true
+					)
+					expect(Nodes.as(outline(2, 1), "UIStroke").Enabled):toBe(true)
+					expect(Nodes.as(outline(2, 2), "UIStroke").Enabled):toBe(false)
+					expect(Nodes.as(outline(1, 1), "UIStroke").Enabled):toBe(false)
 					guess(game, "ERRORS")
-					expect(outline(2, 1).Enabled):toBe(false)
-					expect(outline(3, 1).Enabled):toBe(true)
+					expect(Nodes.as(outline(2, 1), "UIStroke").Enabled):toBe(false)
+					expect(Nodes.as(outline(3, 1), "UIStroke").Enabled):toBe(true)
 					dispose()
 				end,
 			})
@@ -411,11 +395,15 @@ return function(verifyHarness: Verify.Harness)
 					expect((game.row(1))):toBe(before)
 					expect((game.row(2))):toBe("")
 					expect((game.phase())):toBe("won")
-					expect(findPath(ctx.node, game.keyPath("Z")).Interactable):toBe(false)
-					expect(findPath(ctx.node, game.keyPath("Enter")).Interactable):toBe(false)
-					expect(findPath(ctx.node, "/WordGuess/page/Restart").Interactable):toBe(false)
+					expect(Nodes.as(findPath(ctx.node, game.keyPath("Z")), "TextButton").Interactable):toBe(false)
+					expect(Nodes.as(findPath(ctx.node, game.keyPath("Enter")), "TextButton").Interactable):toBe(false)
+					expect(Nodes.as(findPath(ctx.node, "/WordGuess/page/Restart"), "TextButton").Interactable):toBe(
+						false
+					)
 					tap(ctx, "/Close")
-					expect(findPath(ctx.node, "/WordGuess/page/Restart").Interactable):toBe(true)
+					expect(Nodes.as(findPath(ctx.node, "/WordGuess/page/Restart"), "TextButton").Interactable):toBe(
+						true
+					)
 					tap(ctx, "/WordGuess/page/Restart")
 					expect((game.phase())):toBe("playing")
 					dispose()
@@ -470,7 +458,7 @@ return function(verifyHarness: Verify.Harness)
 					tap(ctx, "/WordGuess/page/Restart")
 					expect((game.resultsOpen())):toBe(false)
 					expect((game.phase())):toBe("playing")
-					expect(findPath(ctx.node, game.keyPath("Z")).Interactable):toBe(true)
+					expect(Nodes.as(findPath(ctx.node, game.keyPath("Z")), "TextButton").Interactable):toBe(true)
 					typeWord(game, "AB")
 					expect((game.row(1))):toBe("AB")
 					dispose()
@@ -528,6 +516,7 @@ return function(verifyHarness: Verify.Harness)
 	end
 	do
 		local tileGame = require("../examples/gallery/examples/06_tile_game")
+		type Game = typeof(tileGame.build(nil :: never))
 		local rules = tileGame.rules
 		local function newGame(ctx: World)
 			return mountGame(ctx, tileGame)
@@ -545,10 +534,12 @@ return function(verifyHarness: Verify.Harness)
 			return out
 		end
 
-		local function placedOf(list: { { any } }): { [string]: string }
+		local function placedOf(list: { { number | string } }): { [string]: string }
 			local out: { [string]: string } = {}
 			for _, move in list do
-				out[rules.key(move[1] :: number, move[2] :: number)] = move[3] :: string
+				local row, column, letter = move[1], move[2], move[3]
+				assert(type(row) == "number" and type(column) == "number" and type(letter) == "string")
+				out[rules.key(row, column)] = letter
 			end
 			return out
 		end
@@ -569,7 +560,7 @@ return function(verifyHarness: Verify.Harness)
 			{ { 2, 5, 3 } },
 		}
 
-		local function play(game: any, script: { { { number } } }, upTo: number?)
+		local function play(game: Game, script: { { { number } } }, upTo: number?)
 			for turn, moves in script do
 				if upTo ~= nil and turn > upTo then
 					return
@@ -610,11 +601,11 @@ return function(verifyHarness: Verify.Harness)
 		end)
 
 		describe("examples/06 crossword — nine refusals, nine sentences, on screen", function()
-			local function said(game: any): string
+			local function said(game: Game): string
 				return game.wordText()
 			end
 
-			local function hint(game: any): string
+			local function hint(game: Game): string
 				return game.hintText()
 			end
 
@@ -917,7 +908,7 @@ return function(verifyHarness: Verify.Harness)
 					expect((game.phase())):toBe("won")
 					expect((game.score())):toBe(67)
 					expect(game.score() >= rules.GOAL):toBe(true)
-					local hint = findPath(ctx.node, game.hintPath).Text
+					local hint = Nodes.as(findPath(ctx.node, game.hintPath), "TextLabel").Text
 					expect(string.find(hint, "you win!", 1, true) ~= nil):toBe(true)
 					expect(string.find(hint, "67 points", 1, true) ~= nil):toBe(true)
 					expect(string.find(hint, "4 of 6 turns", 1, true) ~= nil):toBe(true)
@@ -944,7 +935,7 @@ return function(verifyHarness: Verify.Harness)
 					expect((game.phase())):toBe("lost")
 					expect((game.score())):toBe(14)
 					expect((game.turnsLeft())):toBe(0)
-					local hint = findPath(ctx.node, game.hintPath).Text
+					local hint = Nodes.as(findPath(ctx.node, game.hintPath), "TextLabel").Text
 					expect(hint):toBe("Out of turns at 14 of 60 points. Press Start over to play again.")
 					tap(ctx, game.resetPath)
 					expect((game.phase())):toBe("playing")
@@ -1043,7 +1034,7 @@ return function(verifyHarness: Verify.Harness)
 		}
 		local function newGame(board: { { string } }?, reduced: boolean?)
 			local ctx = makeWorld()
-			ctx.engine.environment.poke(ctx.guiService, "ReducedMotionEnabled", reduced == true)
+			ctx.engine.environment.poke(assert(ctx.guiService), "ReducedMotionEnabled", reduced == true)
 			local game, dispose = mountGame(ctx, match3)
 			game.debugSetBoard(board or swapBoard)
 			return game, ctx, dispose
@@ -1072,7 +1063,7 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local game, ctx, dispose = newGame()
 					local id = game.tileIdAt(1, 3)
-					local original = tile(ctx, id)
+					local original = Nodes.as(tile(ctx, id), "CanvasGroup")
 					expect(original.Position.Y.Offset):toBe(0)
 					game.swap(1, 3, 2, 3)
 					expect((game.tileIdAt(2, 3))):toBe(id)
@@ -1081,7 +1072,7 @@ return function(verifyHarness: Verify.Harness)
 					expect(original.Position.Y.Offset > 0 and original.Position.Y.Offset < 48):toBe(true)
 					expect((game.phase())):toBe("swap")
 					dispose()
-					expect((original:isDestroyed())):toBe(true)
+					expect((Nodes.isDestroyed(original))):toBe(true)
 					expect((engineLib.connections(ctx.engine.heartbeat))):toBe(0)
 				end,
 			})
@@ -1091,26 +1082,26 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local game, ctx, dispose = newGame(dropBoard)
 					local oldIds = game.tileIds()
-					local removed = tile(ctx, game.tileIdAt(3, 1))
+					local removed = Nodes.as(tile(ctx, game.tileIdAt(3, 1)), "CanvasGroup")
 					local survivorId = game.tileIdAt(2, 1)
-					local survivor = tile(ctx, survivorId)
+					local survivor = Nodes.as(tile(ctx, survivorId), "CanvasGroup")
 					game.swap(3, 3, 4, 3)
 					advanceTo(game, ctx, "remove")
 					expect((game.tileIdAt(3, 1))):toBe(nil)
-					expect((removed:isDestroyed())):toBe(false)
+					expect((Nodes.isDestroyed(removed))):toBe(false)
 					ctx.engine.heartbeat:Fire(0.04)
 					expect(removed.GroupTransparency > 0 and removed.GroupTransparency < 1):toBe(true)
 					advanceTo(game, ctx, "gravity")
-					expect((removed:isDestroyed())):toBe(true)
+					expect((Nodes.isDestroyed(removed))):toBe(true)
 					expect((game.tileIdAt(3, 1))):toBe(survivorId)
 					ctx.engine.heartbeat:Fire(0.04)
 					expect(survivor.Position.Y.Offset > 48 and survivor.Position.Y.Offset < 96):toBe(true)
 					advanceTo(game, ctx, "refill")
 					local newId = assert(game.tileIdAt(1, 1))
-					local arrived = tile(ctx, newId)
+					local arrived = Nodes.as(tile(ctx, newId), "CanvasGroup")
 					expect((table.find(oldIds, newId))):toBe(nil)
 					expect(arrived.Position.Y.Offset < 0):toBe(true)
-					local board = find(ctx.node, "board")
+					local board = Nodes.as(find(ctx.node, "board"), "Frame")
 					expect(board.ClipsDescendants):toBe(true)
 					expect(arrived:IsDescendantOf(board)):toBe(true)
 					local startY = arrived.Position.Y.Offset
@@ -1132,7 +1123,7 @@ return function(verifyHarness: Verify.Harness)
 					local game, ctx, dispose = newGame()
 					local before = game.boardSnapshot()
 					local id = game.tileIdAt(1, 1)
-					local original = tile(ctx, id)
+					local original = Nodes.as(tile(ctx, id), "CanvasGroup")
 					game.swap(1, 1, 1, 2)
 					ctx.engine.heartbeat:Fire(0.05)
 					expect(original.Position.X.Offset > 0 and original.Position.X.Offset < 48):toBe(true)
@@ -1156,7 +1147,7 @@ return function(verifyHarness: Verify.Harness)
 						{}
 					for _, reduced in { false, true } do
 						local game, ctx, dispose = newGame(swapBoard, reduced)
-						local moving = tile(ctx, game.tileIdAt(1, 3))
+						local moving = Nodes.as(tile(ctx, game.tileIdAt(1, 3)), "CanvasGroup")
 						game.swap(1, 3, 2, 3)
 						expect(moving.Position.Y.Offset):toBe(if reduced then 48 else 0)
 						advanceTo(game, ctx, "idle")
@@ -1175,15 +1166,19 @@ return function(verifyHarness: Verify.Harness)
 					expect(outcomes[1].score):toBe(outcomes[2].score)
 					expect(outcomes[1].moves):toBe(outcomes[2].moves)
 					local game, ctx, dispose = newGame()
-					local moving = tile(ctx, game.tileIdAt(1, 3))
+					local moving = Nodes.as(tile(ctx, game.tileIdAt(1, 3)), "CanvasGroup")
 					game.swap(1, 3, 2, 3)
 					ctx.engine.heartbeat:Fire(0.03)
-					ctx.engine.environment.poke(ctx.guiService, "ReducedMotionEnabled", true)
+					ctx.engine.environment.poke(assert(ctx.guiService), "ReducedMotionEnabled", true)
 					expect(moving.Position.Y.Offset):toBe(48)
 					dispose()
-					expect((engineLib.connections(ctx.guiService:GetPropertyChangedSignal("ReducedMotionEnabled")))):toBe(
-						0
-					)
+					expect(
+						(
+							engineLib.connections(
+								Nodes.as(ctx.guiService, "GuiService"):GetPropertyChangedSignal("ReducedMotionEnabled")
+							)
+						)
+					):toBe(0)
 				end,
 			})
 
@@ -1191,20 +1186,20 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_games::examples/07 native Match3 parity::retries failed artwork through native controls without replacing tile identity",
 				run = function()
 					local game, ctx, dispose = newGame()
-					local original = tile(ctx, game.tileIdAt(1, 1))
-					local image = find(original, "img")
+					local original = assert(tile(ctx, game.tileIdAt(1, 1)))
+					local image = Nodes.as(find(original, "img"), "ImageLabel")
 					local asset = image.Image
-					find(ctx.node, "Break").Activated:Fire()
+					Nodes.fire(Nodes.as(find(ctx.node, "Break"), "TextButton").Activated)
 					expect(image.Image):toBe(game.pendingImage)
 					expect(string.find(game.artStatusText(), "failed", 1, true) ~= nil):toBe(true)
-					expect(find(original, "hit").Text ~= ""):toBe(true)
-					find(ctx.node, "Reload").Activated:Fire()
+					expect(Nodes.as(find(original, "hit"), "TextButton").Text ~= ""):toBe(true)
+					Nodes.fire(Nodes.as(find(ctx.node, "Reload"), "TextButton").Activated)
 					expect(string.find(game.artStatusText(), "loading 5", 1, true) ~= nil):toBe(true)
-					find(ctx.node, "Deliver").Activated:Fire()
+					Nodes.fire(Nodes.as(find(ctx.node, "Deliver"), "TextButton").Activated)
 					expect(image.Image):toBe(asset)
 					expect((game.artStatusText())):toBe("Artwork: all 5 ready")
 					expect((tile(ctx, game.tileIdAt(1, 1)))):toBe(original)
-					expect(find(original, "hit").Text):toBe("")
+					expect(Nodes.as(find(original, "hit"), "TextButton").Text):toBe("")
 					dispose()
 				end,
 			})
@@ -1213,8 +1208,8 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_games::examples/07 native Match3 parity::selects detector taps once and swaps adjacent tiles with mouse and touch",
 				run = function()
 					local game, ctx, dispose = newGame()
-					local first = find(tile(ctx, game.tileIdAt(1, 3)), "hit")
-					local second = find(tile(ctx, game.tileIdAt(2, 3)), "hit")
+					local first = Nodes.as(find(assert(tile(ctx, game.tileIdAt(1, 3))), "hit"), "TextButton")
+					local second = Nodes.as(find(assert(tile(ctx, game.tileIdAt(2, 3))), "hit"), "TextButton")
 					for _, hit in { first, second } do
 						ctx.engine.environment.poke(hit, "AbsolutePosition", ctx.types.Vector2.new(100, 100))
 						ctx.engine.environment.poke(hit, "AbsoluteSize", ctx.types.Vector2.new(44, 44))
@@ -1222,23 +1217,23 @@ return function(verifyHarness: Verify.Harness)
 					local origin = ctx.types.Vector2.new(120, 120)
 					local mouse = { UserInputType = ctx.types.Enum.UserInputType.MouseButton1 }
 					local touch = { UserInputType = ctx.types.Enum.UserInputType.Touch }
-					local firstDrag = find(first, "SwapDrag")
-					firstDrag.DragStart:Fire(origin)
-					firstDrag.DragEnd:Fire(origin)
+					local firstDrag = Nodes.as(find(first, "SwapDrag"), "UIDragDetector")
+					Nodes.fire(firstDrag.DragStart, origin)
+					Nodes.fire(firstDrag.DragEnd, origin)
 					expect((first:GetAttribute("selected"))):toBe(true)
-					first.Activated:Fire(mouse)
+					Nodes.fire(first.Activated, mouse)
 					expect((first:GetAttribute("selected"))):toBe(true)
-					firstDrag.DragStart:Fire(origin)
-					firstDrag.DragEnd:Fire(origin)
-					first.Activated:Fire(mouse)
+					Nodes.fire(firstDrag.DragStart, origin)
+					Nodes.fire(firstDrag.DragEnd, origin)
+					Nodes.fire(first.Activated, mouse)
 					expect((first:GetAttribute("selected"))):toBe(false)
-					firstDrag.DragStart:Fire(origin)
-					firstDrag.DragEnd:Fire(origin)
-					local secondDrag = find(second, "SwapDrag")
-					secondDrag.DragStart:Fire(origin)
-					secondDrag.DragContinue:Fire(origin + ctx.types.Vector2.new(3, 2))
-					secondDrag.DragEnd:Fire(origin + ctx.types.Vector2.new(3, 2))
-					second.Activated:Fire(touch)
+					Nodes.fire(firstDrag.DragStart, origin)
+					Nodes.fire(firstDrag.DragEnd, origin)
+					local secondDrag = Nodes.as(find(second, "SwapDrag"), "UIDragDetector")
+					Nodes.fire(secondDrag.DragStart, origin)
+					Nodes.fire(secondDrag.DragContinue, origin + ctx.types.Vector2.new(3, 2))
+					Nodes.fire(secondDrag.DragEnd, origin + ctx.types.Vector2.new(3, 2))
+					Nodes.fire(second.Activated, touch)
 					expect((game.isResolving())):toBe(true)
 					advanceTo(game, ctx, "idle")
 					expect((game.moves())):toBe(1)
@@ -1251,18 +1246,18 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_games::examples/07 native Match3 parity::uses detector release position and preserves the next keyboard activation after dragging",
 				run = function()
 					local game, ctx, dispose = newGame()
-					local first = find(tile(ctx, game.tileIdAt(1, 1)), "hit")
-					local drag = find(first, "SwapDrag")
-					drag.DragStart:Fire(ctx.types.Vector2.new(20, 20))
-					drag.DragEnd:Fire(ctx.types.Vector2.new(52, 20))
-					first.Activated:Fire({ UserInputType = ctx.types.Enum.UserInputType.MouseButton1 })
+					local first = Nodes.as(find(assert(tile(ctx, game.tileIdAt(1, 1))), "hit"), "TextButton")
+					local drag = Nodes.as(find(first, "SwapDrag"), "UIDragDetector")
+					Nodes.fire(drag.DragStart, ctx.types.Vector2.new(20, 20))
+					Nodes.fire(drag.DragEnd, ctx.types.Vector2.new(52, 20))
+					Nodes.fire(first.Activated, { UserInputType = ctx.types.Enum.UserInputType.MouseButton1 })
 					expect((game.isResolving())):toBe(true)
 					advanceTo(game, ctx, "idle")
 					expect((game.moves())):toBe(0)
-					first.SelectionGained:Fire()
-					find(ctx.target, "Activate").Pressed:Fire()
+					Nodes.fire(first.SelectionGained)
+					Nodes.fire(Nodes.as(find(ctx.target, "Activate"), "InputAction").Pressed)
 					expect((first:GetAttribute("selected"))):toBe(true)
-					first.Activated:Fire({ UserInputType = ctx.types.Enum.UserInputType.Gamepad1 })
+					Nodes.fire(first.Activated, { UserInputType = ctx.types.Enum.UserInputType.Gamepad1 })
 					expect((first:GetAttribute("selected"))):toBe(false)
 					dispose()
 				end,
@@ -1272,19 +1267,19 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_games::examples/07 native Match3 parity::cancels uncaptured releases, outside taps and drags that return to their start",
 				run = function()
 					local game, ctx, dispose = newGame()
-					local first = find(tile(ctx, game.tileIdAt(1, 1)), "hit")
+					local first = Nodes.as(find(assert(tile(ctx, game.tileIdAt(1, 1))), "hit"), "TextButton")
 					ctx.engine.environment.poke(first, "AbsolutePosition", ctx.types.Vector2.new(100, 100))
 					ctx.engine.environment.poke(first, "AbsoluteSize", ctx.types.Vector2.new(44, 44))
-					local drag = find(first, "SwapDrag")
+					local drag = Nodes.as(find(first, "SwapDrag"), "UIDragDetector")
 					local origin = ctx.types.Vector2.new(140, 120)
-					drag.DragEnd:Fire(origin)
+					Nodes.fire(drag.DragEnd, origin)
 					expect((first:GetAttribute("selected"))):toBe(false)
-					drag.DragStart:Fire(origin)
-					drag.DragEnd:Fire(origin + ctx.types.Vector2.new(8, 0))
+					Nodes.fire(drag.DragStart, origin)
+					Nodes.fire(drag.DragEnd, origin + ctx.types.Vector2.new(8, 0))
 					expect((first:GetAttribute("selected"))):toBe(false)
-					drag.DragStart:Fire(origin)
-					drag.DragContinue:Fire(origin + ctx.types.Vector2.new(32, 0))
-					drag.DragEnd:Fire(origin)
+					Nodes.fire(drag.DragStart, origin)
+					Nodes.fire(drag.DragContinue, origin + ctx.types.Vector2.new(32, 0))
+					Nodes.fire(drag.DragEnd, origin)
 					expect((first:GetAttribute("selected"))):toBe(false)
 					expect((game.isResolving())):toBe(false)
 					expect((game.moves())):toBe(0)
@@ -1296,17 +1291,17 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_games::examples/07 native Match3 parity::selects with native keyboard and gamepad events and keeps grid neighbors current",
 				run = function()
 					local game, ctx, dispose = newGame()
-					local first = find(tile(ctx, game.tileIdAt(1, 3)), "hit")
-					local second = find(tile(ctx, game.tileIdAt(2, 3)), "hit")
+					local first = Nodes.as(find(assert(tile(ctx, game.tileIdAt(1, 3))), "hit"), "TextButton")
+					local second = Nodes.as(find(assert(tile(ctx, game.tileIdAt(2, 3))), "hit"), "TextButton")
 					expect(first.NextSelectionDown):toBe(second)
-					expect(first.NextSelectionRight):toBe(find(tile(ctx, game.tileIdAt(1, 4)), "hit"))
-					first.SelectionGained:Fire()
-					local action = find(ctx.target, "Activate")
+					expect(first.NextSelectionRight):toBe(find(assert(tile(ctx, game.tileIdAt(1, 4))), "hit"))
+					Nodes.fire(first.SelectionGained)
+					local action = Nodes.as(find(ctx.target, "Activate"), "InputAction")
 					expect(action ~= nil):toBe(true)
-					action.Pressed:Fire()
+					Nodes.fire(action.Pressed)
 					expect((first:GetAttribute("selected"))):toBe(true)
-					first.SelectionLost:Fire()
-					second.Activated:Fire({
+					Nodes.fire(first.SelectionLost)
+					Nodes.fire(second.Activated, {
 						UserInputType = ctx.types.Enum.UserInputType.Gamepad1,
 						KeyCode = ctx.types.Enum.KeyCode.ButtonA,
 					})
@@ -1315,8 +1310,10 @@ return function(verifyHarness: Verify.Harness)
 					advanceTo(game, ctx, "idle")
 					for row = 1, 6 do
 						for col = 1, 5 do
-							local hit = find(tile(ctx, game.tileIdAt(row, col)), "hit")
-							expect(hit.NextSelectionRight):toBe(find(tile(ctx, game.tileIdAt(row, col + 1)), "hit"))
+							local hit = Nodes.as(find(assert(tile(ctx, game.tileIdAt(row, col))), "hit"), "TextButton")
+							expect(hit.NextSelectionRight):toBe(
+								find(assert(tile(ctx, game.tileIdAt(row, col + 1))), "hit")
+							)
 						end
 					end
 					dispose()

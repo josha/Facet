@@ -1,4 +1,7 @@
 --!strict
+type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
+type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -13,49 +16,53 @@ return function(verifyHarness: Verify.Harness)
 	local UDim2 = require("./lib/native_engine").types.UDim2
 	local Vector2 = require("./lib/native_engine").types.Vector2
 
-	local function menuWorld(spec: { [any]: any }, options: { [string]: any }?): worlds.World
+	local function menuWorld<T>(spec: Facet.MenuSpec<T>, options: ControlOptions?): worlds.World
 		local world = worlds.new(function(UI, Host)
 			return Host.Frame { Name = "S", Size = UDim2.fromOffset(800, 600), UI.Menu "M"(spec) }
 		end, options or { motionLevel = "none" })
 		return world
 	end
 
-	local function everywhere(world: worlds.World, name: string): any
-		return world.find(name, world.screen.Parent)
+	local function everywhere(world: worlds.World, name: string): GuiObject
+		return world.get(name, "GuiObject", world.screen.Parent)
 	end
 
 	local function openMenu(world: worlds.World, select: boolean?)
-		local trigger = world.find("Trigger")
+		local trigger = world.get("Trigger", "TextButton")
 		if select then
-			world.input.GetLastInputType = function()
+			world.engine.environment.fakeOn(world.input, "GetLastInputType", function()
 				return world.engine.types.Enum.UserInputType.Keyboard
-			end
+			end)
 			world.gui.SelectedObject = trigger
 		end
-		trigger.Activated:Fire()
-		return everywhere(world, "MenuPanel")
+		Nodes.fire(trigger.Activated)
+		return world.get("MenuPanel", "Frame", world.screen.Parent)
 	end
 
-	local function items(count: number, prefix: string?, extra: ((number) -> { [string]: any })?): { any }
-		local out = {}
+	local function items(count: number, prefix: string?, extra: ((number) -> Nodes.Fields)?): { Facet.MenuItem<string> }
+		local out: { Facet.MenuItem<string> } = {}
 		for index = 1, count do
-			local item: { [string]: any } =
+			local item: Facet.MenuCommand =
 				{ id = `{prefix or "row"}{index}`, label = `Row {index}`, onSelect = function() end }
 			if extra then
-				for key, value in extra(index) do
-					item[key] = value
-				end
+				Nodes.merge(item, extra(index))
 			end
 			out[index] = item
 		end
 		return out
 	end
 
-	local function place(world: worlds.World, panel: any, triggerAt: Vector2, triggerSize: Vector2, panelSize: Vector2)
-		local trigger = world.find("Trigger")
+	local function place(
+		world: worlds.World,
+		panel: Frame,
+		triggerAt: Vector2,
+		triggerSize: Vector2,
+		panelSize: Vector2
+	)
+		local trigger = world.get("Trigger", "TextButton")
 		world.engine.environment.poke(trigger, "AbsolutePosition", triggerAt)
 		world.engine.environment.poke(trigger, "AbsoluteSize", triggerSize)
-		local modal = panel.Parent
+		local modal = assert(panel.Parent)
 		while modal and modal.Parent and modal.Parent ~= world.screen and modal.Parent.ClassName ~= "ScreenGui" do
 			modal = modal.Parent
 		end
@@ -71,12 +78,12 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local presented = Compose.cell(false)
 					local world = menuWorld({ label = "Options", isPresented = presented, items = items(3) })
-					local trigger = world.find("Trigger")
+					local trigger = world.get("Trigger", "TextButton")
 					for _ = 1, 2 do
 						world.gui.SelectedObject = trigger
-						trigger.Activated:Fire()
+						Nodes.fire(trigger.Activated)
 						Verify.expect((presented:peek())):toBe(true)
-						world.action("ModalBack").Pressed:Fire()
+						Nodes.fire(world.action("ModalBack").Pressed)
 						Verify.expect((presented:peek())):toBe(false)
 						Verify.expect(world.gui.SelectedObject):toBe(trigger)
 					end
@@ -91,11 +98,14 @@ return function(verifyHarness: Verify.Harness)
 				local world = menuWorld({ label = "Year", items = items(201, "y") })
 				local panel = openMenu(world)
 				place(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 400))
-				local rows = panel:FindFirstChild("MenuRows", true)
+				local rows = Nodes.as(panel:FindFirstChild("MenuRows", true), "Frame")
 				world.engine.environment.poke(rows, "AbsoluteSize", Vector2.new(220, 201 * 44))
-				Verify.expect((panel:FindFirstChild("MenuScroll", true):IsA("ScrollingFrame"))):toBe(true)
+				Verify.expect(
+					(Nodes.as(panel:FindFirstChild("MenuScroll", true), "ScrollingFrame"):IsA("ScrollingFrame"))
+				)
+					:toBe(true)
 				Verify.expect(panel.Size.Y.Offset <= 600 - 24):toBe(true)
-				Verify.expect(world.find("y201", panel) ~= nil):toBe(true)
+				Verify.expect(world.get("y201", "TextButton", panel) ~= nil):toBe(true)
 				world.stop()
 			end,
 		})
@@ -104,27 +114,27 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_content_navigation::native content navigation deltas::opens a level on its selected row, centred in the scrolled list",
 			run = function()
 				local year = Compose.cell(2026)
-				local list = {}
+				local list: { Facet.MenuItem<number> } = {}
 				for value = 1926, 2126 do
 					table.insert(list, { id = `y{value}`, label = tostring(value), selected = year, value = value })
 				end
 				local world = menuWorld({ label = "Year", items = list })
 				local panel = openMenu(world, true)
-				local chosen = world.find("y2026", panel)
+				local chosen = world.get("y2026", "TextButton", panel)
 				Verify.expect(world.gui.SelectedObject):toBe(chosen)
-				local rows = panel:FindFirstChild("MenuRows", true)
-				local pitch = 44 + rows:FindFirstChildWhichIsA("UIListLayout").Padding.Offset
+				local rows = Nodes.as(panel:FindFirstChild("MenuRows", true), "Frame")
+				local pitch = 44 + assert(rows:FindFirstChildWhichIsA("UIListLayout")).Padding.Offset
 				for _, row in rows:GetChildren() do
 					if row:IsA("GuiObject") then
 						world.engine.environment.poke(row, "AbsoluteSize", Vector2.new(220, 44))
 					end
 				end
 				world.engine.environment.poke(rows, "AbsoluteSize", Vector2.new(220, 201 * pitch))
-				local scroller = panel:FindFirstChild("MenuScroll", true)
+				local scroller = Nodes.as(panel:FindFirstChild("MenuScroll", true), "ScrollingFrame")
 				world.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(220, 400))
 				world.engine.environment.poke(scroller, "AbsoluteSize", Vector2.new(220, 400))
 				local center = scroller.CanvasPosition.Y + 400 / 2
-				local inset = rows:FindFirstChildWhichIsA("UIPadding")
+				local inset = assert(rows:FindFirstChildWhichIsA("UIPadding"))
 				local top = if inset then inset.PaddingTop.Offset else 0
 				Verify.expect(math.abs(center - (top + 100 * pitch + 22)) <= 1):toBe(true)
 				world.stop()
@@ -137,7 +147,7 @@ return function(verifyHarness: Verify.Harness)
 					},
 				})
 				local togglePanel = openMenu(toggles, true)
-				Verify.expect(toggles.gui.SelectedObject):toBe(toggles.find("first", togglePanel))
+				Verify.expect(toggles.gui.SelectedObject):toBe(toggles.get("first", "TextButton", togglePanel))
 				toggles.stop()
 			end,
 		})
@@ -146,23 +156,23 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_content_navigation::native content navigation deltas::centres the selected row again when the row layout settles after the first measure",
 			run = function()
 				local year = Compose.cell(2026)
-				local list = {}
+				local list: { Facet.MenuItem<number> } = {}
 				for value = 1926, 2126 do
 					table.insert(list, { id = `y{value}`, label = tostring(value), selected = year, value = value })
 				end
 				local world = menuWorld({ label = "Year", items = list })
 				local panel = openMenu(world, true)
-				local chosen = world.find("y2026", panel)
-				local rows = panel:FindFirstChild("MenuRows", true)
-				local layout = rows:FindFirstChildWhichIsA("UIListLayout")
+				local chosen = world.get("y2026", "TextButton", panel)
+				local rows = Nodes.as(panel:FindFirstChild("MenuRows", true), "Frame")
+				local layout = assert(rows:FindFirstChildWhichIsA("UIListLayout"))
 				local gap = layout.Padding.Offset
 				local pitch = 44 + gap
 				world.engine.environment.poke(chosen, "AbsoluteSize", Vector2.new(220, 44))
 				world.engine.environment.poke(rows, "AbsoluteSize", Vector2.new(220, 201 * pitch))
-				local scroller = panel:FindFirstChild("MenuScroll", true)
+				local scroller = Nodes.as(panel:FindFirstChild("MenuScroll", true), "ScrollingFrame")
 				world.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(220, 400))
 				world.engine.environment.poke(scroller, "AbsoluteSize", Vector2.new(220, 400))
-				local inset = rows:FindFirstChildWhichIsA("UIPadding")
+				local inset = assert(rows:FindFirstChildWhichIsA("UIPadding"))
 				local pad = if inset then inset.PaddingTop.Offset else 0
 				Verify.expect(scroller.CanvasPosition.Y):toBe(math.max(0, pad + 100 * gap + 22 - 200))
 				world.engine.environment.poke(rows, "AbsolutePosition", Vector2.new(0, -scroller.CanvasPosition.Y))
@@ -173,7 +183,7 @@ return function(verifyHarness: Verify.Harness)
 				end
 				world.engine.environment.poke(layout, "AbsoluteContentSize", Vector2.new(220, 201 * pitch))
 				local center = scroller.CanvasPosition.Y + 400 / 2
-				local inset = rows:FindFirstChildWhichIsA("UIPadding")
+				local inset = assert(rows:FindFirstChildWhichIsA("UIPadding"))
 				local top = if inset then inset.PaddingTop.Offset else 0
 				Verify.expect(math.abs(center - (top + 100 * pitch + 22)) <= 1):toBe(true)
 				world.stop()
@@ -184,10 +194,12 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_content_navigation::native content navigation deltas::bounds the whole panel by maxHeight while the rows keep their ids and activation",
 			run = function()
 				local picked: { string } = {}
+				local head: Facet.MenuItem<string> = { id = "head", label = "Head", onSelect = function() end }
+				local adjust: Facet.MenuItem<string> = { id = "adjust", label = "Adjust", children = { head } }
 				local world = menuWorld({
 					label = "Options",
 					maxHeight = 200,
-					items = items(20, "row", function(index: number): { [string]: any }
+					items = items(20, "row", function(index: number): Nodes.Fields
 						return {
 							onSelect = function()
 								table.insert(picked, `row{index}`)
@@ -198,14 +210,14 @@ return function(verifyHarness: Verify.Harness)
 				local panel = openMenu(world)
 				place(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 200))
 				world.engine.environment.poke(
-					panel:FindFirstChild("MenuRows", true),
+					Nodes.as(panel:FindFirstChild("MenuRows", true), "Frame"),
 					"AbsoluteSize",
 					Vector2.new(220, 20 * 44)
 				)
 				Verify.expect(panel.Size.Y.Offset <= 200):toBe(true)
-				local last = world.find("row20", panel)
+				local last = world.get("row20", "TextButton", panel)
 				Verify.expect(last ~= nil):toBe(true)
-				last.Activated:Fire()
+				Nodes.fire(last.Activated)
 				Verify.expect((table.concat(picked, ","))):toBe("row20")
 				world.stop()
 			end,
@@ -214,20 +226,16 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("keeps submenus anchored to their parent level in a bounded list", {
 			id = "native_content_navigation::native content navigation deltas::keeps submenus anchored to their parent level in a bounded list",
 			run = function()
+				local head: Facet.MenuItem<string> = { id = "head", label = "Head", onSelect = function() end }
+				local adjust: Facet.MenuItem<string> = { id = "adjust", label = "Adjust", children = { head } }
 				local world = menuWorld({
 					label = "Options",
 					maxHeight = 300,
-					items = {
-						{
-							id = "adjust",
-							label = "Adjust",
-							children = { { id = "head", label = "Head", onSelect = function() end } },
-						},
-					},
+					items = { adjust },
 				})
 				local panel = openMenu(world, true)
-				Verify.expect(world.gui.SelectedObject):toBe(world.find("adjust", panel))
-				world.action("MenuRight").Pressed:Fire()
+				Verify.expect(world.gui.SelectedObject):toBe(world.get("adjust", "TextButton", panel))
+				Nodes.fire(world.action("MenuRight").Pressed)
 				Verify.expect(everywhere(world, "head") ~= nil):toBe(true)
 				Verify.expect(everywhere(world, "AncestorMenu") ~= nil):toBe(true)
 				world.stop()
@@ -238,7 +246,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_content_navigation::native content navigation deltas::shares one row recipe for badge, avatar, sectionTitle and a display-only shortcutLabel",
 			run = function()
 				local ran = 0
-				local world = menuWorld({
+				local world = assert(menuWorld({
 					label = "Options",
 					items = {
 						{
@@ -258,17 +266,21 @@ return function(verifyHarness: Verify.Harness)
 							onSelect = function() end,
 						} :: MenuItem,
 					},
-				})
+				}))
 				local panel = openMenu(world, true)
-				local section = world.find("Section:a", panel)
-				Verify.expect(section:FindFirstChild("SectionTitle").Text):toBe("Recent")
+				local section = world.get("Section:a", "Frame", panel)
+				Verify.expect(Nodes.as(section:FindFirstChild("SectionTitle"), "TextLabel").Text):toBe("Recent")
 				Verify.expect((section:IsA("GuiButton"))):toBe(false)
-				Verify.expect(section.LayoutOrder < world.find("a", panel).LayoutOrder):toBe(true)
-				local b = world.find("b", panel)
+				Verify.expect(section.LayoutOrder < world.get("a", "TextButton", panel).LayoutOrder):toBe(true)
+				local b = world.get("b", "TextButton", panel)
 				Verify.expect(b:FindFirstChild("Avatar", true) ~= nil):toBe(true)
-				Verify.expect(b:FindFirstChild("Avatar", true).Selectable):toBe(false)
-				Verify.expect(world.find("a", panel):FindFirstChild("Count", true):GetAttribute("label") ~= nil or true)
-					:toBe(true)
+				Verify.expect(Nodes.as(b:FindFirstChild("Avatar", true), "TextButton").Selectable):toBe(false)
+				Verify.expect(
+					Nodes.as(world.get("a", "TextButton", panel):FindFirstChild("Count", true), "TextLabel")
+						:GetAttribute("label")
+							~= nil
+						or true
+				):toBe(true)
 				local texts = {}
 				for _, node in panel:GetDescendants() do
 					if node:IsA("TextLabel") or node:IsA("TextButton") then
@@ -277,8 +289,8 @@ return function(verifyHarness: Verify.Harness)
 				end
 				Verify.expect(table.find(texts, "3") ~= nil):toBe(true)
 				Verify.expect(table.find(texts, "Ctrl+B") ~= nil):toBe(true)
-				Verify.expect(world.gui.SelectedObject):toBe(world.find("a", panel))
-				for _, node in world.screen.Parent:GetDescendants() do
+				Verify.expect(world.gui.SelectedObject):toBe(world.get("a", "TextButton", panel))
+				for _, node in assert(world.screen.Parent):GetDescendants() do
 					if node:IsA("InputBinding") then
 						Verify.expect(node.KeyCode.Name ~= "B"):toBe(true)
 					end
@@ -288,7 +300,7 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
-		local function textsUnder(node: any): { string }
+		local function textsUnder(node: Instance): { string }
 			local texts = {}
 			if node:IsA("TextLabel") then
 				table.insert(texts, node.Text)
@@ -301,11 +313,11 @@ return function(verifyHarness: Verify.Harness)
 			return texts
 		end
 
-		local function headings(panel: any): string
+		local function headings(panel: Frame): string
 			local out = {}
 			for _, node in panel:GetDescendants() do
 				if node.Name == "SectionTitle" then
-					for _, text in textsUnder(node) do
+					for _, text in textsUnder(Nodes.as(node, "TextLabel")) do
 						table.insert(out, text)
 					end
 				end
@@ -314,9 +326,9 @@ return function(verifyHarness: Verify.Harness)
 			return table.concat(out, " ")
 		end
 
-		local function countOf(row: any): string
+		local function countOf(row: TextButton): string
 			local count = row and row:FindFirstChild("Count", true)
-			return if count then table.concat(textsUnder(count), " ") else "none"
+			return if count then table.concat(textsUnder(Nodes.as(count, "TextLabel")), " ") else "none"
 		end
 
 		verifyHarness:case("carries a Picker option badge and sectionTitle into menu rows and searchable list rows", {
@@ -334,7 +346,7 @@ return function(verifyHarness: Verify.Harness)
 					return Host.Frame { Name = "S", UI.Picker(spec) }
 				end, { motionLevel = "none" })
 				local panel = openMenu(world)
-				local count = world.find("a", panel):FindFirstChild("Count", true)
+				local count = Nodes.as(world.get("a", "TextButton", panel):FindFirstChild("Count", true), "TextLabel")
 				Verify.expect(count ~= nil):toBe(true)
 				local texts = {}
 				for _, node in count:GetDescendants() do
@@ -346,11 +358,11 @@ return function(verifyHarness: Verify.Harness)
 					table.insert(texts, count.Text)
 				end
 				Verify.expect(table.find(texts, "2") ~= nil):toBe(true)
-				Verify.expect((world.find("b", panel):FindFirstChild("Count", true))):toBeNil()
+				Verify.expect((world.get("b", "TextButton", panel):FindFirstChild("Count", true))):toBeNil()
 				Verify.expect((panel:FindFirstChild("SectionTitle", true))):toBeNil()
 				local sectioned: Facet.PickerOption = { value = "b", label = "Beta", sectionTitle = "More" }
 				options:set({ alpha, sectioned })
-				Verify.expect((headings(everywhere(world, "MenuPanel")))):toBe("More")
+				Verify.expect((headings(world.get("MenuPanel", "Frame", world.screen.Parent)))):toBe("More")
 				world.stop()
 				local first: Facet.PickerOption = { value = "a", label = "Alpha", sectionTitle = "First" }
 				local second: Facet.PickerOption = { value = "b", label = "Beta", badge = "9" }
@@ -363,43 +375,41 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return Host.Frame { Name = "S", UI.Picker(spec) }
 				end, { motionLevel = "none" })
-				search.find("Picker").Activated:Fire()
-				local list = everywhere(search, "Choices")
+				Nodes.fire(search.get("Picker", "TextButton").Activated)
+				local list = Nodes.as(everywhere(search, "Choices"), "Frame")
 				Verify.expect(list ~= nil):toBe(true)
 				Verify.expect((headings(list))):toBe("First")
-				Verify.expect((countOf(search.find("b", list)))):toBe("9")
+				Verify.expect((countOf(search.get("b", "TextButton", list)))):toBe("9")
 				search.stop()
 			end,
 		})
 
-		local function containers(): (any, any)
-			local scenario = require("../examples/gallery/scenarios/containers") :: any
-			local built: any
+		local function containers()
+			local result, take = Nodes.capture(require("../examples/gallery/scenarios/containers").build)
 			local world = worlds.new(function(UI, Host, engine)
-				built = scenario.build({ UI = UI, Compose = Compose, Host = Host, types = engine.types })
-				return built.screen()
+				return result(Nodes.context { UI = UI, Compose = Compose, Host = Host, types = engine.types }).screen()
 			end, { motionLevel = "none" })
-			return world, built
+			return world, take()
 		end
 
 		verifyHarness:case("runs one activation in a styled group and disables it by inheritance", {
 			id = "native_content_navigation::native content navigation deltas::runs one activation in a styled group and disables it by inheritance",
 			run = function()
 				local world, built = containers()
-				local group = world.find("Group")
+				local group = world.get("Group", "Frame")
 				Verify.expect((group:HasTag("facet-panel"))):toBe(true)
-				world.find("Activate", group).Activated:Fire()
+				Nodes.fire(world.get("Activate", "TextButton", group).Activated)
 				Verify.expect(built.report().presses):toBe(1)
 				built.steps.disable()
 				Verify.expect(group.Interactable):toBe(false)
-				world.find("Activate", group).Activated:Fire()
+				Nodes.fire(world.get("Activate", "TextButton", group).Activated)
 				Verify.expect(built.report().presses):toBe(1)
 				world.stop()
 			end,
 		})
 
-		local function tabList(Host: any, extra: { [string]: any }?): { any }
-			local list = {}
+		local function tabList(Host: RobloxHost, extra: Nodes.Fields?): { Facet.Tab }
+			local list: { Facet.Tab } = {}
 			for _, id in { "home", "feed", "me" } do
 				table.insert(list, {
 					id = id,
@@ -409,9 +419,7 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				})
 			end
-			for key, value in (extra or {} :: { [string]: any }) do
-				list[2][key] = value
-			end
+			Nodes.merge(list[2], extra)
 			return list
 		end
 
@@ -426,15 +434,15 @@ return function(verifyHarness: Verify.Harness)
 						tabs = tabList(Host, { enabled = false }),
 					}
 				end, { motionLevel = "none" })
-				local tabs = world.find("Tabs")
-				local feed = world.find("feed", tabs)
+				local tabs = world.get("Tabs", "ScrollingFrame")
+				local feed = world.get("feed", "TextButton", tabs)
 				Verify.expect(tabs.Selectable):toBe(false)
-				feed.Activated:Fire()
+				Nodes.fire(feed.Activated)
 				Verify.expect((selection:peek())):toBe("home")
-				Verify.expect(feed.Parent):toBe(world.find("Strip", tabs))
+				Verify.expect(feed.Parent):toBe(world.get("Strip", "Frame", tabs))
 				Verify.expect(feed.Selectable):toBe(false)
-				world.gui.SelectedObject = world.find("home", tabs)
-				world.action("NextTab").Pressed:Fire()
+				world.gui.SelectedObject = world.get("home", "TextButton", tabs)
+				Nodes.fire(world.action("NextTab").Pressed)
 				Verify.expect((selection:peek())):toBe("me")
 				world.stop()
 			end,
@@ -451,13 +459,13 @@ return function(verifyHarness: Verify.Harness)
 						tabs = tabList(Host),
 					}
 				end, { motionLevel = "none" })
-				local tabs = world.find("Tabs")
-				local feed = world.find("feed", tabs)
+				local tabs = world.get("Tabs", "ScrollingFrame")
+				local feed = world.get("feed", "TextButton", tabs)
 				Verify.expect((feed:GetAttribute("FacetTextFit"))):toBe(true)
 				Verify.expect(feed.Size.X.Scale):toBeCloseTo(1 / 3, 1e-6)
 				Verify.expect(feed.AutomaticSize.Name):toBe("None")
 				Verify.expect(feed.TextTruncate.Name):toBe("AtEnd")
-				local measure = feed:FindFirstChild("LabelMeasure")
+				local measure = Nodes.as(feed:FindFirstChild("LabelMeasure"), "TextLabel")
 				world.bounds(measure, 200)
 				world.resize(feed, 124, 44)
 				local size = feed.TextSize
@@ -491,7 +499,7 @@ return function(verifyHarness: Verify.Harness)
 				local world = worlds.new(function(UI, Host)
 					local tabs = tabList(Host)
 					for _, tab in tabs do
-						tab.icon = "settings"
+						Nodes.merge(tab, { icon = "settings" })
 					end
 					return UI.TabView {
 						selection = Compose.cell("home"),
@@ -499,8 +507,8 @@ return function(verifyHarness: Verify.Harness)
 						tabs = tabs,
 					}
 				end, { motionLevel = "none" })
-				local feed = world.find("feed", world.find("Tabs"))
-				world.bounds(feed:FindFirstChild("LabelMeasure"), 100)
+				local feed = world.get("feed", "TextButton", world.get("Tabs", "ScrollingFrame"))
+				world.bounds(Nodes.as(feed:FindFirstChild("LabelMeasure"), "TextLabel"), 100)
 				world.resize(feed, 124, 44)
 				Verify.expect(feed.TextSize):toBeLessThan(18)
 				Verify.expect(feed.TextSize):toBeGreaterThanOrEqual(14)
@@ -514,7 +522,7 @@ return function(verifyHarness: Verify.Harness)
 				local world = worlds.new(function(UI, Host)
 					local tabs = tabList(Host)
 					for _, tab in tabs do
-						tab.icon = "settings"
+						Nodes.merge(tab, { icon = "settings" })
 					end
 					return UI.TabView {
 						selection = Compose.cell("home"),
@@ -523,7 +531,7 @@ return function(verifyHarness: Verify.Harness)
 						tabs = tabs,
 					}
 				end, { motionLevel = "none" })
-				local feed = world.find("feed", world.find("Tabs"))
+				local feed = world.get("feed", "TextButton", world.get("Tabs", "ScrollingFrame"))
 				local title = assert(feed:FindFirstChild("Title", true)) :: TextLabel
 				Verify.expect(feed.AutomaticSize.Name):toBe("X")
 				Verify.expect(title.AutomaticSize.Name):toBe("XY")
@@ -538,8 +546,8 @@ return function(verifyHarness: Verify.Harness)
 				local world = worlds.new(function(UI, Host)
 					local tabs = tabList(Host)
 					for _, tab in tabs do
-						tab.icon = "settings"
-						tab.section = "main"
+						Nodes.merge(tab, { icon = "settings" })
+						Nodes.merge(tab, { section = "main" })
 					end
 					return UI.TabView {
 						selection = Compose.cell("home"),
@@ -548,9 +556,9 @@ return function(verifyHarness: Verify.Harness)
 						tabs = tabs,
 					}
 				end, { motionLevel = "none" })
-				local tabs = world.find("Tabs")
-				local row = world.find("TabRow-feed", tabs)
-				local feed = world.find("feed", row)
+				local tabs = world.get("Tabs", "ScrollingFrame")
+				local row = world.get("TabRow-feed", "Frame", tabs)
+				local feed = world.get("feed", "TextButton", row)
 				Verify.expect(row.Size.X.Scale):toBeCloseTo(1 / 3, 1e-6)
 				Verify.expect(row.AutomaticSize.Name):toBe("None")
 				Verify.expect(feed.Size.X.Scale):toBe(1)
@@ -564,11 +572,14 @@ return function(verifyHarness: Verify.Harness)
 			{
 				id = "native_content_navigation::native content navigation deltas::widens a sidebar rail by a skinned theme's content insets so a tab label is not truncated",
 				run = function()
-					local pixel = (require :: any)("../examples/themes/pixel_quest").build(Facet.themes)
+					local pixel = assert((require("../examples/themes/pixel_quest").build(Facet.themes)))
 					local bare = table.clone(pixel)
-					bare.chrome = table.clone(pixel.chrome)
-					bare.chrome.control = table.clone(pixel.chrome.control)
-					bare.chrome.control.contentInsets = nil
+					local chrome = table.clone(assert(pixel.chrome))
+					local control = table.clone(chrome.control)
+					local insets = assert(control.contentInsets)
+					control.contentInsets = nil
+					chrome.control = control
+					bare.chrome = chrome
 					local widths = {}
 					for _, package in { pixel, bare } do
 						local world = worlds.new(function(UI, Host)
@@ -578,16 +589,18 @@ return function(verifyHarness: Verify.Harness)
 								tabs = tabList(Host),
 							}
 						end, { motionLevel = "none", theme = package })
-						world.resize(world.find("TabView"), 1200, 800)
-						local tabs = world.find("Tabs")
+						world.resize(world.get("TabView", "Frame"), 1200, 800)
+						local tabs = world.get("Tabs", "ScrollingFrame")
 						for _, id in { "home", "feed", "me" } do
-							world.bounds(world.find(id, tabs):FindFirstChild("LabelMeasure"), 60)
+							world.bounds(
+								Nodes.as(world.get(id, "TextButton", tabs):FindFirstChild("LabelMeasure"), "TextLabel"),
+								60
+							)
 						end
-						table.insert(widths, world.find("TabBand").Size.X.Offset)
+						table.insert(widths, world.get("TabBand", "Frame").Size.X.Offset)
 						world.stop()
 					end
-					local insets = pixel.chrome.control.contentInsets
-					Verify.expect(widths[1] - widths[2]):toBe(insets.left + insets.right)
+					Verify.expect(widths[1] - widths[2]):toBe(assert(insets.left) + assert(insets.right))
 				end,
 			}
 		)
@@ -612,9 +625,10 @@ return function(verifyHarness: Verify.Harness)
 						end
 						return UI.TabView "Phone" { selection = Compose.cell("t1"), tabs = tabs }
 					end, { motionLevel = "none" })
-					local view = world.find("Phone")
+					local view = world.get("Phone", "Frame")
 					world.engine.environment.poke(view, "AbsoluteSize", Vector2.new(390, 800))
-					Verify.expect(view:FindFirstChild("TabBand").Position.Y.Scale):toBe(if count > 5 then 0 else 1)
+					Verify.expect(Nodes.as(view:FindFirstChild("TabBand"), "Frame").Position.Y.Scale)
+						:toBe(if count > 5 then 0 else 1)
 					world.stop()
 				end
 			end,
@@ -635,13 +649,13 @@ return function(verifyHarness: Verify.Harness)
 				engine.environment.fakeOn(world.gui, "GetGuiInset", function()
 					return T.Vector2.new(0, 87), T.Vector2.zero
 				end)
-				local view = world.find("TabView")
+				local view = world.get("TabView", "Frame")
 				world.resize(view, 749, 381)
 				engine.environment.poke(view, "AbsolutePosition", T.Vector2.new(0, -87))
 				engine.environment.poke(world.gui, "TopbarInset", T.Rect.new(246, 0, 749, 87))
-				Verify.expect(world.find("TabBand").Position.Y.Offset):toBe(87)
+				Verify.expect(world.get("TabBand", "Frame").Position.Y.Offset):toBe(87)
 				engine.environment.poke(world.gui, "TopbarInset", T.Rect.new(0, 0, 0, 0))
-				Verify.expect(world.find("TabBand").Position.Y.Offset):toBe(0)
+				Verify.expect(world.get("TabBand", "Frame").Position.Y.Offset):toBe(0)
 				world.stop()
 			end,
 		})
@@ -656,7 +670,7 @@ return function(verifyHarness: Verify.Harness)
 						tabs = tabList(Host),
 					}
 				end, { motionLevel = "none" })
-				local tabs = world.find("Tabs")
+				local tabs = world.get("Tabs", "ScrollingFrame")
 				world.engine.environment.poke(tabs, "AbsoluteWindowSize", Vector2.new(300, 44))
 				world.engine.environment.poke(tabs, "AbsoluteCanvasSize", Vector2.new(300, 44))
 				Verify.expect(tabs.ClipsDescendants):toBe(false)
@@ -717,15 +731,15 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end, { motionLevel = "none" })
-				local outer = world.find("Outer")
+				local outer = world.get("Outer", "Frame")
 				world.engine.environment.poke(outer, "AbsoluteSize", Vector2.new(390, 800))
 				shown:set(true)
-				local innerView = world.find("Inner")
+				local innerView = world.get("Inner", "Frame")
 				world.engine.environment.poke(innerView, "AbsoluteSize", Vector2.new(390, 700))
-				local innerTabs = innerView:FindFirstChild("TabBand")
+				local innerTabs = Nodes.as(innerView:FindFirstChild("TabBand"), "Frame")
 				Verify.expect(innerTabs.Position.Y.Scale):toBe(0)
 				Verify.expect(innerTabs.Position.Y.Offset):toBe(0)
-				Verify.expect(outer:FindFirstChild("TabBand").Position.Y.Scale):toBe(1)
+				Verify.expect(Nodes.as(outer:FindFirstChild("TabBand"), "Frame").Position.Y.Scale):toBe(1)
 				world.stop()
 			end,
 		})

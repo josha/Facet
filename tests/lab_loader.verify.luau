@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Facet = require("../src")
 local engineLib = require("./lib/native_engine")
@@ -33,17 +34,21 @@ return function(harness: Verify.Harness)
 		local world = engine.new("Workspace")
 		local camera = engine.new("Camera")
 		engine.environment.poke(camera, "ViewportSize", engine.types.Vector2.new(1440, 900))
-		camera.WorldToViewportPoint = function(_self: unknown, point: Vector3): (Vector3, boolean)
-			return engine.types.Vector3.new(720 + point.X, 450 - point.Y, 20), true
-		end
+		engine.environment.fakeOn(
+			camera,
+			"WorldToViewportPoint",
+			function(_self: unknown, point: Vector3): (Vector3, boolean)
+				return engine.types.Vector3.new(720 + point.X, 450 - point.Y, 20), true
+			end
+		)
 		world.CurrentCamera = camera
-		input.GetFocusedTextBox = function()
+		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 			return nil
-		end
+		end)
 		local demoTabs = require("../examples/gallery/scenarios/demo_tabs")
 		local services: { [string]: unknown } = {
 			GuiService = gui,
-			RunService = { Heartbeat = engine.heartbeat },
+			RunService = Nodes.service({ Heartbeat = engine.heartbeat }, "RunService"),
 			ReplicatedStorage = {
 				WaitForChild = function(_self: unknown, name: string)
 					assert(name == "FacetScenarios")

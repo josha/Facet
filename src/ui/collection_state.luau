@@ -1,4 +1,5 @@
 --!strict
+--!native
 local ThemeTypes = require("./theme_types")
 local TreeTypes = require("./collection_tree")
 local activation = require("./activation")
@@ -70,6 +71,20 @@ export type View<V, K> = {
 	cardLayout: (ComposeTypes.Use?) -> (number, number),
 	fullSizes: (ComposeTypes.Use) -> { [K]: number },
 }
+local EMPTY_STATUS: ComposeTypes.OrderedCollectionStatus = {
+	mode = "windowed",
+	direction = "vertical",
+	total = 0,
+	retained = 0,
+	first = 0,
+	last = 0,
+	firstRow = 0,
+	lastRow = 0,
+	rowCount = 0,
+	extent = 0,
+	following = false,
+	measured = 0,
+}
 local function belongsTo(node: Instance?, ancestor: Instance): boolean
 	return node ~= nil and (node == ancestor or node:IsDescendantOf(ancestor))
 end
@@ -116,25 +131,11 @@ local function create<V, K>(
 	local initialViewport: ComposeTypes.OrderedCollectionViewport = { offset = 0, size = 0 }
 	local viewport = Compose.cell(initialViewport)
 	local cross, window, mountedVersion = Compose.cell(0), Compose.cell(math.huge), Compose.cell(0)
-	local emptyStatus: ComposeTypes.OrderedCollectionStatus = {
-		mode = "windowed",
-		direction = "vertical",
-		total = 0,
-		retained = 0,
-		first = 0,
-		last = 0,
-		firstRow = 0,
-		lastRow = 0,
-		rowCount = 0,
-		extent = 0,
-		following = false,
-		measured = 0,
-	}
-	local status = (spec.status or Compose.cell(emptyStatus)) :: ComposeTypes.Value<
+	local status = (spec.status or Compose.cell(EMPTY_STATUS)) :: ComposeTypes.Value<
 		ComposeTypes.OrderedCollectionStatus
 	>
 	if status:peek() == nil then
-		status:set(emptyStatus)
+		status:set(EMPTY_STATUS)
 	end
 	local controls: ComposeTypes.OrderedCollectionControls<K> = spec.controls or {}
 	local selection: ComposeTypes.Value<CollectionTypes.Selection<K>>

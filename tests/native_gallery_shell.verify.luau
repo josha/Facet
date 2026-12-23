@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local task = require("@std/task")
 local VerifyRoblox = require("@verify/src/roblox")
@@ -19,7 +20,10 @@ return function(verifyHarness: Verify.Harness)
 	local demoTabs = require("../examples/gallery/scenarios/demo_tabs")
 	local Compose: ComposeModule = Facet.Compose
 
-	local function find(root: any, name: string, class: string?): any
+	local function find(root: Instance?, name: string, class: string?): Instance?
+		if root == nil then
+			return nil
+		end
 		if root.Name == name and (not class or root:IsA(class)) and not root:GetAttribute("FacetTabPage") then
 			return root
 		end
@@ -45,9 +49,9 @@ return function(verifyHarness: Verify.Harness)
 		local target, gui = engine.new("Folder"), engine.new("GuiService")
 		local input = engine.new("UserInputService")
 		engine.environment.poke(input, "PreferredInput", engine.types.Enum.PreferredInput.KeyboardAndMouse)
-		function input:GetFocusedTextBox()
+		engine.environment.fakeOn(input, "GetFocusedTextBox", function(): TextBox?
 			return nil
-		end
+		end)
 		local theme = Facet.themes.neutralPackage()
 		local ctx: ExampleContext = {
 			Facet = Facet,
@@ -65,7 +69,7 @@ return function(verifyHarness: Verify.Harness)
 			themeMode = Compose.cell("light"),
 			packages = { Neutral = theme },
 		}
-		local stop, root: any = runtime.mount(function()
+		local stop, root = Nodes.mount(runtime, function()
 			gallery.configure(ctx)
 			ctx.UI = Facet.controls(runtime, {
 				types = engine.types,
@@ -80,7 +84,7 @@ return function(verifyHarness: Verify.Harness)
 				overlayParent = ctx.overlayParent,
 			})
 			return ctx.Host.ScreenGui "GalleryTest" { build(ctx) }
-		end, target)
+		end, target, "ScreenGui")
 		return ctx, root, function()
 			stop()
 			runtime:dispose()
@@ -105,11 +109,13 @@ return function(verifyHarness: Verify.Harness)
 		return false
 	end
 
+	type Leaf = { read screen: () -> Instance, read report: () -> { active: string, selected: { [string]: string } } }
+
 	verifyHarness:suite("native gallery shell parity", function()
 		verifyHarness:case("reports the selected retained leaf and propagates ancestor page visibility", {
 			id = "native_gallery_shell::native gallery shell parity::reports the selected retained leaf and propagates ancestor page visibility",
 			run = function()
-				local built: any
+				local built: typeof(demoTabs(nil :: never, "", {}))? = nil
 				local contexts: { [string]: ExampleContext } = {}
 				local counts: { [string]: number } = {}
 				local function entry(id: string): DemoTab
@@ -151,20 +157,21 @@ return function(verifyHarness: Verify.Harness)
 					built = tabs
 					return tabs.screen()
 				end)
-				local button = find(root, "aAction")
-				button.Activated:Fire()
-				find(root, "b", "TextButton").Activated:Fire()
-				Verify.expect(built.report().active):toBe("b")
+				local tabs = assert(built)
+				local button = Nodes.as(find(root, "aAction"), "TextButton")
+				Nodes.fire(button.Activated)
+				Nodes.fire(Nodes.as(find(root, "b", "TextButton"), "TextButton").Activated)
+				Verify.expect(tabs.report().active):toBe("b")
 				Verify.expect((assert(contexts.a.pageVisible):peek())):toBe(false)
-				find(root, "a", "TextButton").Activated:Fire()
-				Verify.expect(built.report().active):toBe("a")
-				Verify.expect(built.report().example.clicks):toBe(1)
+				Nodes.fire(Nodes.as(find(root, "a", "TextButton"), "TextButton").Activated)
+				Verify.expect(tabs.report().active):toBe("a")
+				Verify.expect((tabs.report().example :: { clicks: number }).clicks):toBe(1)
 				Verify.expect((find(root, "aAction"))):toBe(button)
 				Verify.expect(counts.a):toBe(1)
 				Verify.expect((assert(contexts.a.pageVisible):peek())):toBe(true)
-				find(root, "other", "TextButton").Activated:Fire()
+				Nodes.fire(Nodes.as(find(root, "other", "TextButton"), "TextButton").Activated)
 				Verify.expect((assert(contexts.a.pageVisible):peek())):toBe(false)
-				Verify.expect(built.report().active):toBe("other")
+				Verify.expect(tabs.report().active):toBe("other")
 				pageVisible:set(false)
 				Verify.expect((assert(contexts.other.pageVisible):peek())):toBe(false)
 				stop()
@@ -212,47 +219,56 @@ return function(verifyHarness: Verify.Harness)
 					end
 					return gallery.build(context)
 				end)
-				engine.environment.poke(find(root, "Categories"), "AbsoluteSize", ctx.types.Vector2.new(1200, 640))
-				local toolbar = find(root, "Toolbar")
-				local lb = find(toolbar, "MenuHint")
+				engine.environment.poke(
+					assert(find(root, "Categories")),
+					"AbsoluteSize",
+					ctx.types.Vector2.new(1200, 640)
+				)
+				local toolbar = Nodes.as(find(root, "Toolbar"), "Frame")
+				local lb = Nodes.as(find(toolbar, "MenuHint"), "TextLabel")
 				Verify.expect(lb.Text):toBe("LB")
 				Verify.expect((find(toolbar, "SettingsHint"))):toBe(nil)
 				Verify.expect(lb.Visible):toBe(false)
 				assert(ctx.inputPreview):set("Gamepad")
 				Verify.expect(lb.Visible):toBe(true)
 				assert(ctx.inputPreview):set("KeyboardAndMouse")
-				local choice = find(toolbar, "ToggleSidebar", "TextButton")
+				local choice = Nodes.as(find(toolbar, "ToggleSidebar", "TextButton"), "TextButton")
 				Verify.expect(choice ~= nil):toBe(true)
 				Verify.expect((find(find(root, "Categories"), "UseTopTabs"))):toBe(nil)
 				Verify.expect((find(find(root, "Categories"), "UseSidebar"))):toBe(nil)
 				Verify.expect(choice:GetAttribute("FacetLabel") or choice.Text):toBe("Use top tabs")
-				choice.Activated:Fire()
+				Nodes.fire(choice.Activated)
 				Verify.expect(choice:GetAttribute("FacetLabel") or choice.Text):toBe("Use sidebar")
 				Verify.expect((assert(ctx.categoryPlacement):peek())):toBe("top")
-				choice.Activated:Fire()
+				Nodes.fire(choice.Activated)
 				Verify.expect((assert(ctx.categoryPlacement):peek())):toBe("side")
 				Verify.expect((find(root, "ShowcasePanel"))):toBe(nil)
-				local toggle = find(ctx.inputTarget, "ShowcaseChromeGamepad")
+				local toggle = Nodes.as(find(ctx.inputTarget, "ShowcaseChromeGamepad"), "InputContext")
 				Verify.expect(toggle.Priority < 250):toBe(true)
-				Verify.expect((find(ctx.inputTarget, "ShowcaseChromeToggle"):FindFirstChild("ActivateSettings")))
-					:toBe(nil)
+				Verify.expect(
+					(
+						Nodes.as(find(ctx.inputTarget, "ShowcaseChromeToggle"), "InputContext")
+							:FindFirstChild("ActivateSettings")
+					)
+				):toBe(nil)
 				Verify.expect(#toggle:GetChildren()):toBe(1)
-				toggle:FindFirstChild("Activate").Pressed:Fire()
+				Nodes.fire(Nodes.as(toggle:FindFirstChild("Activate"), "InputAction").Pressed)
 				Verify.expect((assert(ctx.panelSection):peek())):toBe("demos")
-				find(find(root, "Section"), "settings").Activated:Fire()
-				toggle:FindFirstChild("Activate").Pressed:Fire()
+				Nodes.fire(Nodes.as(find(find(root, "Section"), "settings"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(toggle:FindFirstChild("Activate"), "InputAction").Pressed)
 				Verify.expect((assert(ctx.panelOpen):peek())):toBe(false)
-				toggle:FindFirstChild("Activate").Pressed:Fire()
+				Nodes.fire(Nodes.as(toggle:FindFirstChild("Activate"), "InputAction").Pressed)
 				Verify.expect((assert(ctx.panelSection):peek())):toBe("settings")
-				local panel = find(root, "ShowcasePanel")
+				local panel = Nodes.as(find(root, "ShowcasePanel"), "Frame")
 				Verify.expect(panel ~= nil and panel:IsDescendantOf(assert(ctx.overlayParent))):toBe(true)
 				Verify.expect(panel.ClassName):toBe("Frame")
-				local expanded = find(root, "Expanded")
-				local scrolling = find(expanded, "ExpandedScroll")
+				local expanded = Nodes.as(find(root, "Expanded"), "Frame")
+				local scrolling = Nodes.as(find(expanded, "ExpandedScroll"), "ScrollingFrame")
 				Verify.expect(scrolling.ClassName):toBe("ScrollingFrame")
 				Verify.expect((scrolling:HasTag("facet-panel"))):toBe(false)
 				Verify.expect(scrolling.VerticalScrollBarInset):toBe(ctx.types.Enum.ScrollBarInset.Always)
-				local inset = find(expanded, "ExpandedBody"):FindFirstChildWhichIsA("UIPadding")
+				local inset =
+					assert(Nodes.as(find(expanded, "ExpandedBody"), "Frame"):FindFirstChildWhichIsA("UIPadding"))
 				Verify.expect(inset.PaddingTop.Offset > 0 and inset.PaddingLeft.Offset > 0):toBe(true)
 				Verify.expect((find(root, "Popover"))):toBe(nil)
 				for _, name in { "Preview", "Orientation", "Input", "ResetAll", "MotionMode", "Packages" } do
@@ -261,7 +277,7 @@ return function(verifyHarness: Verify.Harness)
 				for _, name in { "ViewingDistance", "CategoryPlacement", "TextPreview" } do
 					Verify.expect(`{name}: {find(panel, name) ~= nil}`):toBe(`{name}: false`)
 				end
-				local preview = find(panel, "Preview")
+				local preview = Nodes.as(find(panel, "Preview"), "Frame")
 				Verify.expect(find(preview, "Trigger") ~= nil):toBe(true)
 				Verify.expect(expanded:HasTag("facet-floating") and expanded.ClipsDescendants):toBe(true)
 
@@ -271,20 +287,26 @@ return function(verifyHarness: Verify.Harness)
 				assert(ctx.viewingDistance):set("automatic")
 				assert(ctx.devicePreview):set("phone")
 				assert(ctx.inputPreview):set("Touch")
-				find(panel, "ResetAll").Activated:Fire()
+				Nodes.fire(Nodes.as(find(panel, "ResetAll"), "TextButton").Activated)
 				Verify.expect((assert(ctx.devicePreview):peek())):toBe("automatic")
 				Verify.expect((assert(ctx.inputPreview):peek())):toBe("automatic")
 				Verify.expect(#toggle:GetChildren()):toBe(1)
-				toggle:FindFirstChild("Activate").Pressed:Fire()
+				Nodes.fire(Nodes.as(toggle:FindFirstChild("Activate"), "InputAction").Pressed)
 				Verify.expect((assert(ctx.panelOpen):peek())):toBe(false)
 				Verify.expect((find(root, "ShowcasePanel"))):toBe(nil)
-				toggle:FindFirstChild("Activate").Pressed:Fire()
+				Nodes.fire(Nodes.as(toggle:FindFirstChild("Activate"), "InputAction").Pressed)
 				Verify.expect((assert(ctx.panelSection):peek())):toBe("settings")
-				find(find(root, "Section"), "demos").Activated:Fire()
+				Nodes.fire(Nodes.as(find(find(root, "Section"), "demos"), "TextButton").Activated)
 				Verify.expect(find(root, "Demo-first") ~= nil):toBe(true)
-				find(root, "DismissTarget").Activated:Fire()
+				Nodes.fire(Nodes.as(find(root, "DismissTarget"), "TextButton").Activated)
 				Verify.expect((find(root, "ShowcasePanel"))):toBe(nil)
-				find(ctx.inputTarget, "ShowcaseChromeToggle"):FindFirstChild("Activate").Pressed:Fire()
+				Nodes.fire(
+					Nodes.as(
+						Nodes.as(find(ctx.inputTarget, "ShowcaseChromeToggle"), "InputContext")
+							:FindFirstChild("Activate"),
+						"InputAction"
+					).Pressed
+				)
 				Verify.expect(find(root, "ShowcasePanel") ~= nil):toBe(true)
 				stop()
 			end,
@@ -297,15 +319,16 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					for _, name in { "all_controls", "collections", "motion_layout" } do
 						local scenario = scenarios[name]
-						local built: any
+						local built: Leaf? = nil
 						local ctx, root, stop, engine = fixture(function(context)
 							context.pageVisible = Compose.cell(true)
 							local made = scenario.build(context)
-							built = made
+							built = (made :: unknown) :: Leaf
 							return made.screen()
 						end)
-						local categories = find(root, "Categories", "Frame")
-						local function tabViewOf(node: any): any
+						local shown = assert(built)
+						local categories = Nodes.as(find(root, "Categories", "Frame"), "Frame")
+						local function tabViewOf(node: TextButton)
 							local at = node.Parent
 							while
 								at
@@ -319,17 +342,18 @@ return function(verifyHarness: Verify.Harness)
 							end
 							return at
 						end
-						local function labelOf(button: any): string
-							return button:GetAttribute("FacetLabel") or button.Text
+						local function labelOf(button: TextButton): string
+							local label = button:GetAttribute("FacetLabel")
+							return if type(label) == "string" then label else button.Text
 						end
 						local visited = 0
 						for _, group in scenario.groups do
-							local category = find(categories, group.id, "TextButton")
+							local category = Nodes.as(find(categories, group.id, "TextButton"), "TextButton")
 							Verify.expect(`{group.id} on the category bar: {tabViewOf(category) == categories}`)
 								:toBe(`{group.id} on the category bar: true`)
 							Verify.expect((labelOf(category))):toBe(group.label)
-							category.Activated:Fire()
-							Verify.expect(built.report().selected.Categories):toBe(group.id)
+							Nodes.fire(category.Activated)
+							Verify.expect(shown.report().selected.Categories):toBe(group.id)
 							local bar = assert(
 								Verify.awaitValue(
 									function()
@@ -347,13 +371,13 @@ return function(verifyHarness: Verify.Harness)
 								`Missing {name} group {group.id}`
 							)
 							for _, tab in assert(group.tabs) do
-								local button = find(bar, tab.id, "TextButton")
+								local button = Nodes.as(find(bar, tab.id, "TextButton"), "TextButton")
 								Verify.expect(`{tab.id} on the {group.id} bar: {tabViewOf(button) == bar}`)
 									:toBe(`{tab.id} on the {group.id} bar: true`)
 								Verify.expect((labelOf(button))):toBe(tab.label)
-								button.Activated:Fire()
-								Verify.expect(built.report().active):toBe(tab.id)
-								Verify.expect(built.report().selected.Categories):toBe(group.id)
+								Nodes.fire(button.Activated)
+								Verify.expect(shown.report().active):toBe(tab.id)
+								Verify.expect(shown.report().selected.Categories):toBe(group.id)
 								visited += 1
 							end
 						end
@@ -370,15 +394,19 @@ return function(verifyHarness: Verify.Harness)
 							end
 							Verify.expect(labels.indicators):toBe("Status")
 							Verify.expect(labels.navigation):toBe("Menus")
-							local statusCategory = find(categories, "indicators", "TextButton")
-							local statusTab = find(find(categories, "indicators", "Frame"), "status", "TextButton")
+							local statusCategory = Nodes.as(find(categories, "indicators", "TextButton"), "TextButton")
+							local statusTab = Nodes.as(
+								find(find(categories, "indicators", "Frame"), "status", "TextButton"),
+								"TextButton"
+							)
 							Verify.expect(statusCategory ~= statusTab and labelOf(statusCategory) == labelOf(statusTab))
 								:toBe(true)
-							find(categories, "navigation", "TextButton").Activated:Fire()
-							local menus = find(categories, "navigation", "Frame")
-							find(menus, "journey", "TextButton").Activated:Fire()
+							Nodes.fire(Nodes.as(find(categories, "navigation", "TextButton"), "TextButton").Activated)
+							local menus = Nodes.as(find(categories, "navigation", "Frame"), "Frame")
+							Nodes.fire(Nodes.as(find(menus, "journey", "TextButton"), "TextButton").Activated)
 							Verify.expect(built.report().active):toBe("journey")
-							assert(ctx.guiService).SelectedObject = find(menus, "journey", "TextButton")
+							assert(ctx.guiService).SelectedObject =
+								Nodes.as(find(menus, "journey", "TextButton"), "TextButton")
 							local shoulder: InputContext?
 							for _, node in assert(ctx.inputTarget):GetDescendants() do
 								if
@@ -395,7 +423,7 @@ return function(verifyHarness: Verify.Harness)
 								VerifyRoblox.assertInstance(assert(shoulder:FindFirstChild("NextTab"))),
 								"Pressed"
 							)
-							Verify.expect(built.report().selected.Categories):toBe("navigation")
+							Verify.expect(shown.report().selected.Categories):toBe("navigation")
 							Verify.expect(built.report().active):toBe("pages")
 						end
 						stop()

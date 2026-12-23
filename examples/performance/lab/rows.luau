@@ -3,42 +3,32 @@
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = <T>(ReadOnlyValue<T>) -> T
+type Context = typeof(require("@repo/examples/performance/lab/workload_types").Context)
+type Row = typeof(require("@repo/examples/performance/lab/workload_types").Row)
+type FrameProps = typeof(require("@repo/tools/typecheck/aliases").FrameProps)
 local rows = { VERSION = "native-perf-rows/2", ITEM_SIZE = 56, COMPACT_ITEM_SIZE = 152 }
-function rows.estimate(ctx)
+function rows.estimate(ctx: { read viewport: { read w: number }? }): number
 	return if ctx.viewport and ctx.viewport.w < 720 then rows.COMPACT_ITEM_SIZE else rows.ITEM_SIZE
 end
-function rows.build(ctx: { [string]: any }, current: ReadOnlyValue<any>, options: { [string]: any }?)
+function rows.build(ctx: Context, current: ReadOnlyValue<Row>, options: { full: boolean }?): GuiObject
 	local Compose: ComposeModule, Host, UI, T = ctx.Facet.Compose, ctx.Host, ctx.UI, ctx.types
 	local D2, E = T.UDim2, T.Enum
 	local full = not options or options.full ~= false
 	local item = current:peek()
-	ctx.rowModels = ctx.rowModels or { values = {}, toggles = {} }
-	local models = ctx.rowModels
+	local models = ctx.rowModels or { values = {}, toggles = {} }
+	ctx.rowModels = models
 	models.values[item.id] = models.values[item.id] or Compose.cell(item.value or 0.5)
 	models.toggles[item.id] = models.toggles[item.id] or Compose.cell(item.enabled == true)
 	local checked, value = if full then models.toggles[item.id] else Compose.cell(false), models.values[item.id]
 	local minimum = Compose.cell(if full then rows.estimate(ctx) else rows.ITEM_SIZE)
-	local image = {
-		Name = "Portrait",
-		LayoutOrder = 1,
-		Size = D2.fromOffset(40, 40),
-		BackgroundTransparency = 1,
-	}
-	if full then
-		image.source = function(use: Use)
-			return use(current).imageKey
-		end
-		if ctx.engine then
-			image.loader = function(content, resolve)
-				resolve(content)
-			end
-		end
-	else
-		image.Image = function(use: Use)
-			return use(current).imageKey
-		end
+	local function source(use: Use): string?
+		return use(current).imageKey
 	end
-	local children: { [string | number]: unknown } = {
+	local function load(content: string, resolve: (string?) -> ()): (() -> ())?
+		resolve(content)
+		return nil
+	end
+	local children: FrameProps = {
 		Size = function(use: Use)
 			return D2.new(1, 0, 0, use(minimum))
 		end,
@@ -51,13 +41,30 @@ function rows.build(ctx: { [string]: any }, current: ReadOnlyValue<any>, options
 			Wraps = true,
 			Padding = T.UDim.new(0, 8),
 		},
-		if full then UI.AsyncImage(image) else Host.ImageLabel(image),
+		if full
+			then UI.AsyncImage {
+				Name = "Portrait",
+				LayoutOrder = 1,
+				Size = D2.fromOffset(40, 40),
+				BackgroundTransparency = 1,
+				source = source,
+				loader = if ctx.engine then load else nil,
+			}
+			else Host.ImageLabel {
+				Name = "Portrait",
+				LayoutOrder = 1,
+				Size = D2.fromOffset(40, 40),
+				BackgroundTransparency = 1,
+				Image = function(use: Use): string
+					return use(current).imageKey or ""
+				end,
+			},
 		Host.Frame "Copy" {
 			LayoutOrder = 2,
 			Size = D2.fromOffset(0, 0),
 			AutomaticSize = E.AutomaticSize.Y,
 			BackgroundTransparency = 1,
-			Host.UISizeConstraint { MinSize = T.Vector2.new(120, 40) } :: unknown,
+			Host.UISizeConstraint { MinSize = T.Vector2.new(120, 40) },
 			Host.UIFlexItem { FlexMode = E.UIFlexMode.Fill },
 			Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder, Padding = T.UDim.new(0, 2) },
 			UI.Text "Title" {
@@ -106,7 +113,7 @@ function rows.build(ctx: { [string]: any }, current: ReadOnlyValue<any>, options
 			LayoutOrder = 5,
 			label = "Open",
 			onActivate = function()
-				local onRowActivate: ((unknown) -> ())? = ctx.onRowActivate
+				local onRowActivate = ctx.onRowActivate
 				if onRowActivate then
 					onRowActivate(current:peek())
 				end

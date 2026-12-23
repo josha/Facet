@@ -1,4 +1,7 @@
 --!strict
+type MailRow = typeof(require("@repo/tools/typecheck/live").MailRow)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
+type AlertAction = typeof(require("@repo/tools/typecheck/aliases").AlertAction)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
@@ -9,48 +12,35 @@ type Child = typeof(require("@repo/tools/typecheck/aliases").Child)
 type IdReadOnlyValue = typeof(require("@repo/tools/typecheck/aliases").IdReadOnlyValue)
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
 type Rect = { x: number, y: number, w: number, h: number, r: number, b: number }
-type Mount = ((FacetControls, RobloxHost, ComposeModule) -> Instance, { frames: number }?) -> Instance
-type RunContext = {
-	Facet: { Compose: ComposeModule },
-	mount: Mount,
-	find: (Instance, string) -> GuiObject?,
-	rect: (GuiObject) -> Rect,
-	clipped: (GuiObject) -> Rect?,
-	check: (string, boolean, unknown?) -> (),
-	note: (string, unknown) -> (),
-	settle: (number) -> (),
-	device: ({ device: string, input: Enum.PreferredInput }) -> (),
-	invoke: (Instance, string, unknown?) -> { panel: string? },
-}
+type Mount = index<LiveTest, "mount">
+type RunContext = LiveTest
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((RunContext) -> ())?,
-	setup: ((RunContext) -> unknown)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(
+local function register(case: Case)
+	table.insert(cases, case)
+end
+
+local function add<V>(
 	id: string,
 	contracts: { string },
-	setup: (any) -> any,
-	steps: { [string]: (any, any) -> () },
+	setup: (LiveTest) -> V,
+	steps: { read [string]: (LiveTest, V) -> () },
 	keepGallery: boolean?
 )
 	table.insert(cases, { id = id, contracts = contracts, setup = setup, steps = steps, keepGallery = keepGallery })
 end
 
-local function watchSelection(value: any)
-	value.visited = {}
-	value.connection = GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
-		local selected = GuiService.SelectedObject
-		table.insert(value.visited, if selected then selected.Name else "nil")
-	end)
+local function watchSelection(): ({ string }, RBXScriptConnection)
+	local visited: { string } = {}
+	return visited,
+		GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
+			local selected = GuiService.SelectedObject
+			table.insert(visited, if selected then selected.Name else "nil")
+		end)
 end
 
 local function t_visible(node: Instance): boolean
@@ -98,8 +88,8 @@ add("list-keyboard-and-dpad", {}, function(t)
 			end,
 		}
 	end, { frames = 12 })
-	value.list = t.find(stage, "List")
-	GuiService.SelectedObject = t.find(stage, "Row1")
+	value.list = t.get(stage, "List", "ScrollingFrame")
+	GuiService.SelectedObject = t.get(stage, "Row1", "TextButton")
 	t.check("row 1 selected at the start", selectedName() == "Row1", selectedName())
 	return value
 end, {
@@ -109,7 +99,7 @@ end, {
 	afterDpad = function(t)
 		t.check("a second Down selects row 3", selectedName() == "Row3", selectedName())
 	end,
-	afterPast = function(t, value)
+	afterPast = function(t: LiveTest, value: { list: ScrollingFrame })
 		local name = selectedName()
 		local row = tonumber(string.match(name, "%d+")) or 0
 		t.note("selected after moving past the band", name)
@@ -143,7 +133,7 @@ add("scroll-into-view-by-gamepad", {}, function(t)
 		}
 	end, { frames = 12 })
 	value.frame = t.find(stage, "Plain")
-	GuiService.SelectedObject = t.find(stage, "Item1")
+	GuiService.SelectedObject = t.get(stage, "Item1", "TextButton")
 	return value
 end, {
 	afterDpad = function(t, value)
@@ -159,7 +149,11 @@ end, {
 			(tonumber(string.match(selected.Name, "%d+")) or 0) >= 5,
 			selected.Name
 		)
-		t.check("canvas moved", value.frame.CanvasPosition.Y > 0, value.frame.CanvasPosition)
+		t.check(
+			"canvas moved",
+			t.as(value.frame, "ScrollingFrame").CanvasPosition.Y > 0,
+			t.as(value.frame, "ScrollingFrame").CanvasPosition
+		)
 		t.check(
 			"selected item is fully visible",
 			s.y >= f.y - 0.5 and s.b <= f.b + 0.5,
@@ -175,7 +169,7 @@ add("sidebar-dpad-to-collections", {}, function(t)
 		t.invoke(api, "panel", "demos")
 	end
 	local currentReport = t.invoke(api, "report")
-	t.check("the Demos panel is open", type(currentReport) == "table" and currentReport.panel == "demos")
+	t.check("the Demos panel is open", currentReport.panel == "demos")
 	t.settle(10)
 	local gui = (Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui):WaitForChild("FacetGallery")
 	local tabs = gui:FindFirstChild("DemoList", true)
@@ -214,9 +208,9 @@ add("power-off-traversal", {}, function(t)
 	value.stage = stage
 	value.built.live:set(false)
 	t.settle(6)
-	GuiService.SelectedObject = t.find(stage, "PowerToggle")
+	GuiService.SelectedObject = t.get(stage, "PowerToggle", "GuiObject")
 	t.settle(2)
-	watchSelection(value)
+	value.visited, value.connection = watchSelection()
 	return value
 end, {
 	afterDpad = function(t, value)
@@ -229,7 +223,7 @@ end, {
 		)
 		t.check("DPadDown reaches After", table.find(visited, "After") ~= nil, visited)
 		table.clear(value.visited)
-		GuiService.SelectedObject = t.find(value.stage, "PowerToggle")
+		GuiService.SelectedObject = t.get(value.stage, "PowerToggle", "GuiObject")
 		t.settle(2)
 		table.clear(value.visited)
 	end,
@@ -269,7 +263,7 @@ add("touch-drag-scrolls-reorderable-list", {}, function(t)
 		}
 	end, { frames = 12 })
 	value.list = t.find(stage, "Sortable")
-	local cell = t.find(stage, "Cell3")
+	local cell = t.maybe(t.find(stage, "Cell3"), "GuiBase2d")
 	t.note("drag start", cell and cell.AbsolutePosition + cell.AbsoluteSize / 2)
 	t.note("touch", t.environment.touch)
 	return value
@@ -284,7 +278,7 @@ add("mail-swipe-and-tap", {}, function(t)
 	local value = {}
 	local demo = t.scenario("collection_demo")
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-		local seed = {}
+		local seed: { MailRow } = {}
 		for index = 1, 6 do
 			seed[index] = {
 				id = "m" .. index,
@@ -312,7 +306,11 @@ end, {
 	afterSwipe = function(t, value)
 		local row = t.find(value.stage, "Row_m1")
 		local tray = row and row:FindFirstChild("trailing")
-		t.check("the trailing tray of m1 opened", tray ~= nil and tray.AbsoluteSize.X > 0, tray and tray.AbsoluteSize)
+		t.check(
+			"the trailing tray of m1 opened",
+			tray ~= nil and t.as(tray, "GuiBase2d").AbsoluteSize.X > 0,
+			tray and t.as(tray, "GuiBase2d").AbsoluteSize
+		)
 	end,
 	afterTap = function(t, value)
 		local read = value.built.report().read
@@ -339,14 +337,14 @@ add("tray-grows-with-text-size", {}, function(t)
 			Size = UDim2.fromOffset(360, 56),
 		}
 	end, { frames = 12 })
-	value.tray = t.find(stage, "trailing")
-	value.before = value.tray.AbsoluteSize.X
+	value.tray = t.get(stage, "trailing", "GuiObject")
+	value.before = t.as(value.tray, "GuiBase2d").AbsoluteSize.X
 	value.size = t.environment.preferredTextSize
 	t.note("tray width before", value.before)
 	return value
 end, {
-	afterChange = function(t, value)
-		local label
+	afterChange = function(t: LiveTest, value: { tray: GuiObject, before: number, size: string })
+		local label: TextLabel | TextButton | nil = nil
 		for _, node in value.tray:GetDescendants() do
 			if (node:IsA("TextLabel") or node:IsA("TextButton")) and node.Text ~= "" then
 				label = node
@@ -377,13 +375,9 @@ type ModalState = {
 	gui: LayerCollector?,
 	connection: RBXScriptConnection?,
 }
-type StepContext = {
-	note: (string, unknown) -> (),
-	check: (string, boolean, unknown?) -> (),
-	settle: (number) -> (),
-}
+type StepContext = LiveTest
 
-local function modalFixture(mount: Mount, withSheet: boolean, actions: { any }): ModalState
+local function modalFixture(mount: Mount, withSheet: boolean, actions: { AlertAction }): ModalState
 	local sheet: BooleanCell?
 	local alert: BooleanCell?
 	local stage = mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
@@ -421,13 +415,13 @@ local function modalFixture(mount: Mount, withSheet: boolean, actions: { any }):
 		stage = stage,
 		gui = stage:FindFirstAncestorWhichIsA("LayerCollector"),
 	}
-	watchSelection(value)
+	value.visited, value.connection = watchSelection()
 	return value
 end
 
-local function panelOf(value: any): GuiObject?
+local function panelOf(value: { read gui: LayerCollector? }): GuiObject?
 	for _, name in { "AlertPanel", "SheetPanel" } do
-		for _, node in value.gui:GetDescendants() do
+		for _, node in assert(value.gui):GetDescendants() do
 			if node.Name == name and node:IsA("GuiObject") and t_visible(node) then
 				return node
 			end
@@ -436,14 +430,14 @@ local function panelOf(value: any): GuiObject?
 	return nil
 end
 
-table.insert(cases, {
+register({
 	id = "sheet-traps-and-orders-selection",
 	contracts = {},
 	setup = function(t: RunContext)
 		local value = modalFixture(t.mount, false, { { id = "ok", label = "OK" } })
 		value.alert:set(false)
 		t.settle(6)
-		GuiService.SelectedObject = t.find(value.stage, "Background")
+		GuiService.SelectedObject = t.get(value.stage, "Background", "GuiObject")
 		t.settle(4)
 		value.sheet:set(true)
 		t.settle(20)
@@ -514,7 +508,7 @@ table.insert(cases, {
 	},
 })
 
-table.insert(cases, {
+register({
 	id = "alert-selection-stays-inside",
 	contracts = {},
 	setup = function(t: RunContext)
@@ -523,7 +517,7 @@ table.insert(cases, {
 			{ id = "save", label = "Save and leave" },
 			{ id = "leave", label = "Leave without saving", role = "destructive" :: "destructive" },
 		})
-		GuiService.SelectedObject = t.find(value.stage, "Background")
+		GuiService.SelectedObject = t.get(value.stage, "Background", "TextButton")
 		t.settle(6)
 		value.alert:set(true)
 		t.settle(10)
@@ -575,16 +569,18 @@ add("confirm-dialog-left-right", {}, function(t)
 	local value = {}
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
 		local ctx = t.context(UI, Host, Compose, env)
-		ctx.load = function() end
+		ctx.load = (function() end) :: never
 		local folder = game:GetService("ReplicatedStorage"):WaitForChild("FacetExamples")
-		local built: Built = (require :: any)(folder:WaitForChild("04_confirm_dialog")).build(ctx)
+		local built: Built = (
+			require :: (Instance) -> typeof(require("@repo/examples/gallery/examples/04_confirm_dialog"))
+		)(folder:WaitForChild("04_confirm_dialog")).build(ctx)
 		value.built = built
 		return if type(built) == "function" then built() else built.screen()
 	end, { frames = 14 })
 	value.stage = stage
 	value.gui = stage:FindFirstAncestorWhichIsA("LayerCollector")
-	watchSelection(value)
-	t.note("delete button", t.find(stage, "Delete") and t.find(stage, "Delete"):GetFullName())
+	value.visited, value.connection = watchSelection()
+	t.note("delete button", t.find(stage, "Delete") and t.get(stage, "Delete", "TextButton"):GetFullName())
 	return value
 end, {
 	afterOpen = function(t, value)
@@ -632,7 +628,7 @@ add("return-and-space-activate-once", {}, function(t)
 		}
 	end, { frames = 10 })
 	value.button = t.find(stage, "Counter")
-	GuiService.SelectedObject = value.button
+	GuiService.SelectedObject = t.as(value.button, "TextButton")
 	return value
 end, {
 	afterReturn = function(t, value)
@@ -714,9 +710,9 @@ add("skinned-part-hover-state", {}, function(t)
 	end, { frames = 10 })
 	value.stage = stage
 	value.parts = {
-		Indicator = t.find(t.find(stage, "Toggle"), "Indicator"),
+		Indicator = t.find(assert(t.find(stage, "Toggle")), "Indicator"),
 		Stepper = t.find(stage, "Stepper"),
-		Thumb = t.find(t.find(stage, "Slider"), "Thumb"),
+		Thumb = t.find(assert(t.find(stage, "Slider")), "Thumb"),
 	}
 	local paths = {}
 	for name, node in value.parts :: { [string]: Instance? } do
@@ -752,7 +748,7 @@ end, {
 	end,
 })
 
-table.insert(cases, {
+register({
 	id = "sheet-native-selection-order",
 	contracts = {},
 	run = function(t: RunContext)
@@ -791,7 +787,7 @@ table.insert(cases, {
 })
 
 for _, scenario in { "replacement", "ancestor-detached", "nested" } do
-	table.insert(cases, {
+	register({
 		id = "sheet-content-" .. scenario,
 		contracts = {},
 		keepGallery = false,
@@ -858,7 +854,7 @@ for _, scenario in { "replacement", "ancestor-detached", "nested" } do
 				}
 			end)
 			local gui = assert(stage:FindFirstAncestorWhichIsA("LayerCollector"))
-			local opener = t.find(stage, "Opener")
+			local opener = t.get(stage, "Opener", "TextButton")
 			GuiService.SelectedObject = opener
 			opened:set(true)
 			t.settle(20)
@@ -874,7 +870,7 @@ for _, scenario in { "replacement", "ancestor-detached", "nested" } do
 			if not panel then
 				return
 			end
-			local removed = assert(t.find(panel, "Inspect"))
+			local removed = t.get(panel, "Inspect", "TextButton")
 			tracked = removed
 			GuiService.SelectedObject = removed
 			t.settle(2)
@@ -892,7 +888,7 @@ for _, scenario in { "replacement", "ancestor-detached", "nested" } do
 			if scenario == "nested" then
 				child:set(true)
 				t.settle(20)
-				nested = t.find(gui, "ChildAction")
+				nested = t.get(gui, "ChildAction", "TextButton")
 				t.check(
 					"the child owns selection",
 					GuiService.SelectedObject == nested and nested ~= nil,
@@ -911,7 +907,7 @@ for _, scenario in { "replacement", "ancestor-detached", "nested" } do
 				t.check("the selected branch is disposed", removed.Parent == nil)
 			end
 			t.settle(20)
-			local candidate = t.find(panel, "Equip")
+			local candidate = t.maybe(t.find(panel, "Equip"), "TextButton")
 			t.note("replacement candidate", {
 				candidate = candidate,
 				bounds = candidate and t.rect(candidate),
@@ -977,7 +973,7 @@ for _, scenario in { "replacement", "ancestor-detached", "nested" } do
 	})
 end
 
-table.insert(cases, {
+register({
 	id = "demo-strip-native-selection-axis",
 	contracts = {},
 	keepGallery = true,
@@ -1043,7 +1039,7 @@ table.insert(cases, {
 	end,
 })
 
-table.insert(cases, {
+register({
 	id = "sidebar-selection-setup-keeps-open-panel",
 	contracts = {},
 	keepGallery = true,

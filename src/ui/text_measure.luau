@@ -1,4 +1,5 @@
 --!strict
+--!native
 local Types = require("./types")
 local ComposeTypes = require("../vendor/compose/src/core")
 
@@ -159,11 +160,13 @@ local function recall(geometry: string, words: string): Vector2?
 end
 
 local function forget(geometry: string, words: string)
-	for _, generation in { recent, older } do
-		local bucket = generation[geometry]
-		if bucket then
-			bucket[words] = nil
-		end
+	local rBucket = recent[geometry]
+	if rBucket then
+		rBucket[words] = nil
+	end
+	local oBucket = older[geometry]
+	if oBucket then
+		oBucket[words] = nil
 	end
 end
 
@@ -312,6 +315,7 @@ local function createNatural(
 	local points = ctx.observeStyled.TextSize(label)
 	local words = ""
 	local style: Metrics? = nil
+	local lastRich: boolean?, lastFace: Font?, lastSize: number? = nil, nil, nil
 	local read: (string, boolean?) -> Vector2
 	read = inline(ctx, label, false, function(): Metrics
 		return assert(style)
@@ -321,12 +325,15 @@ local function createNatural(
 	Compose.watch(function(use: ComposeTypes.Use)
 		local markup, face, size = use(rich), use(font), use(points)
 		words = use(text)
-		style = {
-			face = face,
-			size = size,
-			rich = markup,
-			key = `{face.Family}|{face.Weight.Name}|{face.Style.Name}|{size}|{markup}`,
-		}
+		if style == nil or markup ~= lastRich or face ~= lastFace or size ~= lastSize then
+			lastRich, lastFace, lastSize = markup, face, size
+			style = {
+				face = face,
+				size = size,
+				rich = markup,
+				key = `{face.Family}|{face.Weight.Name}|{face.Style.Name}|{size}|{markup}`,
+			}
+		end
 		bounds:set(read(words))
 	end)
 	return bounds

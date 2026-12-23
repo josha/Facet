@@ -8,19 +8,17 @@ local Retained = require("../tools/facet/lib/perf_retained")
 local perf_runner = require("./perf_runner")
 local perf_scenes = require("./perf_scenes")
 local perf_profiles = require("./perf_profiles")
-local nativeApp = require("./native_app")
 
 type Scene = {
 	name: string,
 	samples: number,
 	warmup: number,
 	timing: () -> unknown,
-	setup: (profile: perf_profiles.Profile) -> nativeApp.State,
+	setup: (profile: perf_profiles.Profile) -> perf_scenes.SceneState,
 	run: (state: perf_scenes.SceneState) -> unknown,
 	afterRun: (state: perf_scenes.SceneState) -> (),
 	teardown: (state: perf_scenes.SceneState) -> (),
 }
-type MemoryState = { world: nativeApp.State, fixture: perf_scenes.SceneState }
 
 local function emit(fields: { [string]: json.Value })
 	print("@@" .. json.serialize(fields))
@@ -36,7 +34,6 @@ assert(memoryOnly or plantedBytes == 0, "retained allocation controls require th
 local function findScene(sceneName: string, profile: perf_profiles.Profile): Scene?
 	for _, candidate in perf_scenes do
 		if candidate.name == sceneName then
-			local source: unknown = candidate
 			local samples, warmup = candidate.samples, candidate.warmup
 			assert(
 				type(samples) == "number" and type(warmup) == "number",
@@ -47,7 +44,7 @@ local function findScene(sceneName: string, profile: perf_profiles.Profile): Sce
 				samples = samples,
 				warmup = warmup,
 				timing = function(): unknown
-					return perf_runner.runScene(source, profile)
+					return perf_runner.runScene(candidate, profile)
 				end,
 				setup = candidate.setup,
 				run = candidate.run,
@@ -82,18 +79,16 @@ local ok, problem = pcall(function()
 			if plantedBytes > 0 then
 				table.insert(planted, buffer.create(plantedBytes))
 			end
-			local fixture: perf_scenes.SceneState =
-				{ workload = state.workload, target = state.target, dispose = state.dispose }
-			return { world = state, fixture = fixture }
+			return state
 		end,
-		run = function(state: MemoryState)
-			chosen.run(state.fixture)
+		run = function(state: perf_scenes.SceneState)
+			chosen.run(state)
 		end,
-		afterRun = function(state: MemoryState)
-			chosen.afterRun(state.fixture)
+		afterRun = function(state: perf_scenes.SceneState)
+			chosen.afterRun(state)
 		end,
-		teardown = function(state: MemoryState)
-			chosen.teardown(state.fixture)
+		teardown = function(state: perf_scenes.SceneState)
+			chosen.teardown(state)
 			if plantedOnlyWhileMounted then
 				table.clear(planted)
 			end

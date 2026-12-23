@@ -1,4 +1,6 @@
 --!strict
+local Nodes = require("./lib/nodes")
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local VerifyRoblox = require("@verify/src/roblox")
 
@@ -27,9 +29,9 @@ return function(verifyHarness: Verify.Harness)
 		})
 	end
 
-	local function modalOf(w: { findAll: (string) -> { Instance } }, name: string): Frame
-		for _, modal in w.findAll("DialogModal") do
-			if modal:IsA("Frame") and overlay.find(modal, "Title").Text == name then
+	local function modalOf(w: overlay.World, name: string): Frame
+		for _, modal in w.all("DialogModal", "GuiObject") do
+			if modal:IsA("Frame") and Nodes.as(Nodes.find(modal, "Title"), "TextLabel").Text == name then
 				return modal
 			end
 		end
@@ -135,7 +137,7 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end, player)
-				local backend = VerifyRoblox.inputHost.simulated(engine.environment, {
+				local backend = VerifyRoblox.inputHost.simulated(bridge.environment, {
 					playerGui = VerifyRoblox.assertInstance(player),
 					inputService = VerifyRoblox.assertInstance(input),
 					layout = assert(bridge.layout),
@@ -228,7 +230,7 @@ return function(verifyHarness: Verify.Harness)
 			end, { motionLevel = "none" })
 			w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
 			open:set(true)
-			w.gui.SelectedObject = w.find("Next")
+			w.gui.SelectedObject = w.get("Next", "TextButton")
 			enabled:set(false)
 			Verify.expect(if w.gui.SelectedObject then w.gui.SelectedObject.Name else "nil"):toBe("Previous")
 			w.stop()
@@ -238,7 +240,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for _, preferred in { "Gamepad", "KeyboardAndMouse" } do
 					local open, detail = Compose.cell(false), Compose.cell(false)
-					local w = overlay.new(function(UI: FacetControls, Host: RobloxHost, engine)
+					local w = assert(overlay.new(function(UI: FacetControls, Host: RobloxHost, engine)
 						return Host.Frame {
 							UI.Button "Opener" { label = "Open" },
 							UI.Sheet {
@@ -262,24 +264,31 @@ return function(verifyHarness: Verify.Harness)
 								end,
 							},
 						}
-					end, { motionLevel = "none" })
-					w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput[preferred])
-					w.input.GetLastInputType = function()
+					end, { motionLevel = "none" }))
+					w.engine.environment.poke(
+						w.input,
+						"PreferredInput",
+						assert(w.Enum.PreferredInput:FromName(preferred))
+					)
+					w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
 						return w.Enum.UserInputType.Keyboard
-					end
-					w.gui.SelectedObject = w.find("Opener")
+					end)
+					w.gui.SelectedObject = w.get("Opener", "TextButton")
 					open:set(true)
 					w.advance(1 / 60, 3)
-					w.size(w.find("Close"), 44, 44)
-					local panel, removed = w.find("SheetPanel"), w.find("Inspect")
+					w.size(w.get("Close", "TextButton"), 44, 44)
+					local panel, removed = w.get("SheetPanel", "Frame"), w.get("Inspect", "TextButton")
 					w.gui.SelectedObject = removed
 					detail:set(true)
 					w.advance(1 / 60, 3)
 					Verify.expect(removed.Parent):toBe(nil)
-					Verify.expect(w.find("SheetPanel")):toBe(panel)
+					Verify.expect(w.get("SheetPanel", "Frame")):toBe(panel)
 					Verify.expect(if w.gui.SelectedObject then w.gui.SelectedObject.Name else "nil"):toBe("Equip")
-					Verify.expect(w.gui.SelectedObject:IsDescendantOf(panel)):toBe(true)
-					Verify.expect(w.gui.SelectedObject.Selectable and w.gui.SelectedObject.Interactable):toBe(true)
+					Verify.expect(assert(w.gui.SelectedObject):IsDescendantOf(panel)):toBe(true)
+					Verify.expect(
+						Nodes.as(w.gui.SelectedObject, "TextButton").Selectable and w.gui.SelectedObject.Interactable
+					)
+						:toBe(true)
 					open:set(false)
 					Verify.expect(if w.gui.SelectedObject then w.gui.SelectedObject.Name else "nil"):toBe("Opener")
 					w.stop()
@@ -306,7 +315,8 @@ return function(verifyHarness: Verify.Harness)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
 				open:set(true)
 				w.advance(1 / 60, 3)
-				local branch, removed, replacement = w.find("Branch"), w.find("Inspect"), w.find("Equip")
+				local branch, removed, replacement =
+					w.get("Branch", "Frame"), w.get("Inspect", "TextButton"), w.get("Equip", "TextButton")
 				w.size(replacement, 120, 44)
 				w.gui.SelectedObject = removed
 				branch.Parent = nil
@@ -348,15 +358,15 @@ return function(verifyHarness: Verify.Harness)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
 				open:set(true)
 				w.advance(1 / 60, 3)
-				w.size(w.find("Close"), 44, 44)
+				w.size(w.get("Close", "TextButton"), 44, 44)
 				fallback = function()
-					w.gui.SelectedObject = w.find("Close")
+					w.gui.SelectedObject = w.get("Close", "TextButton")
 				end
-				w.gui.SelectedObject = w.find("Inspect")
+				w.gui.SelectedObject = w.get("Inspect", "TextButton")
 				detail:set(true)
 				w.advance(1 / 60, 3)
 				Verify.expect(if w.gui.SelectedObject then w.gui.SelectedObject.Name else "nil"):toBe("Close")
-				w.size(w.find("Equip"), 120, 44)
+				w.size(w.get("Equip", "TextButton"), 120, 44)
 				w.advance(1 / 60, 3)
 				Verify.expect(if w.gui.SelectedObject then w.gui.SelectedObject.Name else "nil"):toBe("Equip")
 				if connection then
@@ -386,16 +396,16 @@ return function(verifyHarness: Verify.Harness)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
 				open:set(true)
 				w.advance(1 / 60, 3)
-				w.size(w.find("Close"), 44, 44)
-				w.size(w.find("Equip"), 120, 44)
-				w.gui.SelectedObject = w.find("Equip")
+				w.size(w.get("Close", "TextButton"), 44, 44)
+				w.size(w.get("Equip", "TextButton"), 120, 44)
+				w.gui.SelectedObject = w.get("Equip", "TextButton")
 				ready:set(false)
 				w.advance(1 / 60, 3)
 				Verify.expect(if w.gui.SelectedObject then w.gui.SelectedObject.Name else "nil"):toBe("Close")
 				ready:set(true)
 				w.advance(1 / 60, 3)
 				Verify.expect(if w.gui.SelectedObject then w.gui.SelectedObject.Name else "nil"):toBe("Close")
-				w.size(w.find("Equip"), 120, 44)
+				w.size(w.get("Equip", "TextButton"), 120, 44)
 				w.advance(1 / 60, 3)
 				Verify.expect(if w.gui.SelectedObject then w.gui.SelectedObject.Name else "nil"):toBe("Equip")
 				w.stop()
@@ -438,10 +448,10 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end, { motionLevel = "none" })
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-				w.gui.SelectedObject = w.find("Opener")
+				w.gui.SelectedObject = w.get("Opener", "TextButton")
 				open:set(true)
 				w.advance(1 / 60, 3)
-				w.gui.SelectedObject = w.find("Inspect")
+				w.gui.SelectedObject = w.get("Inspect", "TextButton")
 				child:set(true)
 				w.advance(1 / 60, 3)
 				Verify.expect(if w.gui.SelectedObject then w.gui.SelectedObject.Name else "nil"):toBe("ChildAction")
@@ -478,13 +488,13 @@ return function(verifyHarness: Verify.Harness)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
 				open:set(true)
 				w.advance(1 / 60, 3)
-				w.size(w.find("Equip"), 120, 44)
-				w.gui.SelectedObject = w.find("Equip")
-				w.input.LastInputTypeChanged:Fire(w.Enum.UserInputType.MouseMovement)
+				w.size(w.get("Equip", "TextButton"), 120, 44)
+				w.gui.SelectedObject = w.get("Equip", "TextButton")
+				Nodes.fire(w.input.LastInputTypeChanged, w.Enum.UserInputType.MouseMovement)
 				w.advance(1 / 60, 3)
 				Verify.expect(w.gui.SelectedObject):toBe(nil)
 				detail:set(true)
-				w.size(w.find("Inspect"), 120, 44)
+				w.size(w.get("Inspect", "TextButton"), 120, 44)
 				w.advance(1 / 60, 3)
 				Verify.expect(w.gui.SelectedObject):toBe(nil)
 				w.stop()
@@ -520,7 +530,8 @@ return function(verifyHarness: Verify.Harness)
 			resign()
 			Verify.expect(state()):toBe("passive")
 			Verify.expect(if w.gui.SelectedObject then w.gui.SelectedObject.Name else "nil"):toBe("nil")
-			w.input.InputBegan:Fire(
+			Nodes.fire(
+				w.input.InputBegan,
 				{ UserInputType = w.Enum.UserInputType.Gamepad1, KeyCode = w.Enum.KeyCode.DPadDown },
 				false
 			)
@@ -534,25 +545,25 @@ return function(verifyHarness: Verify.Harness)
 			end)
 			w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
 			open:set(true)
-			local target = w.find("DismissTarget")
+			local target = w.get("DismissTarget", "TextButton")
 			Verify.expect(target.Interactable):toBe(true)
 			Verify.expect(target.Selectable):toBe(false)
-			target.Activated:Fire({ UserInputType = w.Enum.UserInputType.Gamepad1 })
+			Nodes.fire(target.Activated, { UserInputType = w.Enum.UserInputType.Gamepad1 })
 			Verify.expect(open:peek()):toBe(true)
-			target.Activated:Fire({ UserInputType = w.Enum.UserInputType.MouseButton1 })
+			Nodes.fire(target.Activated, { UserInputType = w.Enum.UserInputType.MouseButton1 })
 			Verify.expect(open:peek()):toBe(false)
 			w.stop()
 		end)
 		verifyHarness:case("modal content mounting does not walk or mutate outside controls", function()
 			local open = Compose.cell(false)
-			local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+			local w = assert(overlay.new(function(UI: FacetControls, Host: RobloxHost)
 				local children: { Instance } = {}
 				for index = 1, 200 do
 					table.insert(children, Host.TextButton { Name = `Outside{index}`, Selectable = true })
 				end
 				table.insert(children, dialog(UI, Host, "Many controls", open))
 				return Host.Frame { table.unpack(children) }
-			end, { motionLevel = "none" })
+			end, { motionLevel = "none" }))
 			local walks, writes = 0, 0
 			local descendants = w.screen.GetDescendants
 			w.screen.GetDescendants = function(screen)
@@ -575,11 +586,11 @@ return function(verifyHarness: Verify.Harness)
 			Verify.expect(walks):toBe(0)
 			Verify.expect(writes):toBe(0)
 			for index = 1, 200 do
-				local button = w.find(`Outside{index}`)
+				local button = Nodes.as(w.find(`Outside{index}`), "TextButton")
 				Verify.expect(button.Interactable):toBe(true)
 				Verify.expect(button.Selectable):toBe(true)
 			end
-			local parent = w.find("Outside1").Parent
+			local parent = assert(w.find("Outside1")).Parent
 			local late = w.engine.new("TextButton")
 			local modal = modalOf(w, "Many controls")
 			local before = walks
@@ -593,7 +604,7 @@ return function(verifyHarness: Verify.Harness)
 			Verify.expect(walks):toBe(before)
 			open:set(false)
 			for index = 1, 200 do
-				local button = w.find(`Outside{index}`)
+				local button = Nodes.as(w.find(`Outside{index}`), "TextButton")
 				Verify.expect(button.Interactable):toBe(true)
 				Verify.expect(button.Selectable):toBe(true)
 			end
@@ -612,7 +623,7 @@ return function(verifyHarness: Verify.Harness)
 					dialog(UI, Host, "Inner", inner),
 				}
 			end, { motionLevel = "none" })
-			local enabled, disabled = w.find("Enabled"), w.find("Disabled")
+			local enabled, disabled = w.get("Enabled", "TextButton"), w.get("Disabled", "TextButton")
 			outer:set(true)
 			inner:set(true)
 			outer:set(false)
@@ -643,7 +654,7 @@ return function(verifyHarness: Verify.Harness)
 					dialog(UI, Host, "Deferred", open),
 				}
 			end, { motionLevel = "none" })
-			local button = w.find("Outside")
+			local button = w.get("Outside", "TextButton")
 			open:set(true)
 			button.Interactable = false
 			button.Selectable = false
@@ -664,7 +675,7 @@ return function(verifyHarness: Verify.Harness)
 					dialog(UI, Host, "Inner", inner),
 				}
 			end, { motionLevel = "none" })
-			local button = w.find("Move")
+			local button = w.get("Move", "TextButton")
 			local parent = button.Parent
 			w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
 			outer:set(true)
@@ -718,14 +729,14 @@ return function(verifyHarness: Verify.Harness)
 			end, { motionLevel = "none" })
 			w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
 			open:set(true)
-			local anchor, action = w.find("PortalAnchor"), w.find("PortalAction")
+			local anchor, action = w.get("PortalAnchor", "TextButton"), w.get("PortalAction", "TextButton")
 			local parent = anchor.Parent
 			Verify.expect(action ~= nil):toBe(true)
 			Verify.expect(action.Interactable):toBe(true)
 			Verify.expect(action.Selectable):toBe(true)
 			w.gui.SelectedObject = action
 			Verify.expect(w.gui.SelectedObject):toBe(action)
-			anchor.Parent = w.find("Outside")
+			anchor.Parent = w.get("Outside", "Frame")
 			Verify.expect(w.gui.SelectedObject == action):toBe(false)
 			anchor.Parent = parent
 			w.gui.SelectedObject = action
@@ -772,12 +783,12 @@ return function(verifyHarness: Verify.Harness)
 						)
 					):toBe(w.Enum.SelectionBehavior.Stop)
 				end
-				local shield = overlay.find(modal, "Scrim")
+				local shield = Nodes.as(Nodes.find(modal, "Scrim"), "ScrollingFrame")
 				Verify.expect(shield.Active):toBe(true)
 				Verify.expect(shield:IsA("ScrollingFrame")):toBe(true)
 				Verify.expect(shield.CanvasSize):toBe(w.engine.types.UDim2.new())
 				Verify.expect(shield.ScrollBarThickness):toBe(0)
-				Verify.expect(overlay.find(modal, "DismissTarget").Active):toBe(true)
+				Verify.expect(Nodes.as(Nodes.find(modal, "DismissTarget"), "TextButton").Active):toBe(true)
 				w.stop()
 			end,
 		})
@@ -786,19 +797,19 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_modal_input::native modal: the scrim sinks input::the scrim covers asymmetric core UI insets and follows top bar changes",
 			run = function()
 				local open = Compose.cell(false)
-				local near, far
+				local near: Vector2?, far: Vector2? = nil, nil
 				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost, engine, gui)
 					near, far = engine.types.Vector2.new(0, 87), engine.types.Vector2.new(0, 0)
-					gui.GetGuiInset = function()
-						return near, far
-					end
+					engine.environment.fakeOn(gui, "GetGuiInset", function(): (Vector2, Vector2)
+						return assert(near), assert(far)
+					end)
 					return Host.Frame { dialog(UI, Host, "About", open) }
 				end)
 				w.screen.ScreenInsets = w.Enum.ScreenInsets.CoreUISafeInsets
 				w.screen.IgnoreGuiInset = false
 				open:set(true)
-				local scrim = w.find("Scrim")
-				local target = w.find("DismissTarget")
+				local scrim = w.get("Scrim", "ScrollingFrame")
+				local target = w.get("DismissTarget", "TextButton")
 				Verify.expect(target.Position):toBe(w.engine.types.UDim2.new())
 				Verify.expect(target.Size):toBe(w.engine.types.UDim2.fromScale(1, 1))
 				Verify.expect(scrim.Position):toBe(w.engine.types.UDim2.fromOffset(0, -87))

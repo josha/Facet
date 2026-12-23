@@ -15,19 +15,17 @@ return function(verifyHarness: Verify.Harness)
 	local engineLib = require("./lib/native_engine")
 	local context = require("../src/ui/context")
 	local Compose: ComposeModule = Facet.Compose
-	local function world(count)
+	local function world(count: number)
 		local engine = engineLib.new()
 		local metrics = { writes = 0, creates = 0, destroys = 0, nodes = {} }
-		local make, destroy = engine.new, engine.destroy
+		local destroy = engine.destroy
 		engine.onWrite(function(self, key, value)
 			metrics.writes += 1
 			metrics.nodes[self] = true
 		end)
-		engine.new = function(className)
-			local node = make(className)
+		engine.environment.onCreate(function()
 			metrics.creates += 1
-			return node
-		end
+		end)
 		engine.destroy = function(node)
 			metrics.destroys += 1
 			destroy(node)

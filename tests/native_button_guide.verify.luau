@@ -1,4 +1,6 @@
 --!strict
+local Nodes = require("./lib/nodes")
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Facet = require("../src")
 
@@ -32,7 +34,10 @@ return function(verifyHarness: Verify.Harness)
 		for _, node in guide:GetDescendants() do
 			local entry = node :: GuiObject
 			if node.Name == "Entry" and entry.Visible then
-				table.insert(shown, { order = entry.LayoutOrder, text = overlay.find(node, "Label").Text })
+				table.insert(
+					shown,
+					{ order = entry.LayoutOrder, text = Nodes.as(Nodes.find(node, "Label"), "TextLabel").Text }
+				)
 			end
 		end
 		table.sort(shown, function(a: { order: number, text: string }, b: { order: number, text: string })
@@ -66,12 +71,13 @@ return function(verifyHarness: Verify.Harness)
 						entries = guideEntries,
 					}
 				end)
-				local guide = w.find("Guide")
+				local guide = w.get("Guide", "Frame")
 				local P = w.Enum.PreferredInput
 				w.engine.environment.poke(w.input, "PreferredInput", P.Gamepad)
 				Verify.expect(guide.Visible):toBe(true)
 				Verify.expect(labels(guide)):toBe("Buy Back")
-				Verify.expect(overlay.find(guide, "Keys"):HasTag("facet-shortcut-hint-bare")):toBe(true)
+				Verify.expect(Nodes.as(Nodes.find(guide, "Keys"), "TextLabel"):HasTag("facet-shortcut-hint-bare"))
+					:toBe(true)
 				w.engine.environment.poke(w.input, "PreferredInput", P.KeyboardAndMouse)
 				Verify.expect(guide.Visible):toBe(false)
 				w.engine.environment.poke(w.input, "PreferredInput", P.Touch)
@@ -85,15 +91,17 @@ return function(verifyHarness: Verify.Harness)
 						entries = guideEntries,
 					}
 				end)
-				local shown = both.find("Guide")
+				local shown = Nodes.as(both.find("Guide"), "Frame")
 				both.engine.environment.poke(both.input, "PreferredInput", P.KeyboardAndMouse)
 				Verify.expect(shown.Visible):toBe(true)
-				Verify.expect(overlay.find(shown, "Keys"):HasTag("facet-shortcut-hint-bare")):toBe(false)
+				Verify.expect(Nodes.as(Nodes.find(shown, "Keys"), "TextLabel"):HasTag("facet-shortcut-hint-bare"))
+					:toBe(false)
 				both.engine.environment.poke(both.input, "PreferredInput", P.Touch)
 				Verify.expect(shown.Visible):toBe(false)
 				both.engine.environment.poke(both.input, "PreferredInput", P.Gamepad)
 				Verify.expect(shown.Visible):toBe(true)
-				Verify.expect(overlay.find(shown, "Keys"):HasTag("facet-shortcut-hint-bare")):toBe(true)
+				Verify.expect(Nodes.as(Nodes.find(shown, "Keys"), "TextLabel"):HasTag("facet-shortcut-hint-bare"))
+					:toBe(true)
 				both.stop()
 			end,
 		})
@@ -110,21 +118,21 @@ return function(verifyHarness: Verify.Harness)
 				local P = w.Enum.PreferredInput
 				w.engine.environment.poke(VerifyRoblox.assertInstance(w.input), "MouseEnabled", true)
 				w.engine.environment.poke(w.input, "PreferredInput", P.Gamepad)
-				local guide = w.find("Guide")
-				local entry = overlay.find(guide, "Entry")
+				local guide = w.get("Guide", "Frame")
+				local entry = Nodes.find(guide, "Entry")
 				Verify.expect(guide.Visible):toBe(true)
 				local changes = 0
 				guide:GetPropertyChangedSignal("Visible"):Connect(function()
 					changes += 1
 				end)
 				for _ = 1, 3 do
-					w.input.InputChanged:Fire({ UserInputType = w.Enum.UserInputType.MouseMovement }, false)
-					w.input.InputBegan:Fire({ UserInputType = w.Enum.UserInputType.MouseButton1 }, false)
+					Nodes.fire(w.input.InputChanged, { UserInputType = w.Enum.UserInputType.MouseMovement }, false)
+					Nodes.fire(w.input.InputBegan, { UserInputType = w.Enum.UserInputType.MouseButton1 }, false)
 					w.advance(1 / 60)
 				end
 				Verify.expect(changes):toBe(0)
 				Verify.expect(guide.Visible):toBe(true)
-				Verify.expect(overlay.find(guide, "Entry")):toBe(entry)
+				Verify.expect(Nodes.find(guide, "Entry")):toBe(entry)
 				w.engine.environment.poke(w.input, "PreferredInput", P.KeyboardAndMouse)
 				Verify.expect(guide.Visible):toBe(false)
 				Verify.expect(changes):toBe(1)
@@ -192,7 +200,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end, { buttonGuides = setting })
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-				local guide = w.find("Guide")
+				local guide = w.get("Guide", "Frame")
 				Verify.expect(guide.Visible):toBe(true)
 				setting:set(false)
 				Verify.expect(guide.Visible):toBe(false)
@@ -207,7 +215,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end, { buttonGuides = false })
 				off.engine.environment.poke(off.input, "PreferredInput", off.Enum.PreferredInput.Gamepad)
-				Verify.expect(off.find("Guide").Visible):toBe(false)
+				Verify.expect(off.get("Guide", "Frame").Visible):toBe(false)
 				off.stop()
 			end,
 		})
@@ -228,7 +236,7 @@ return function(verifyHarness: Verify.Harness)
 					return UI.ButtonGuide "Guide" { entries = entries }
 				end)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-				local guide = w.find("Guide")
+				local guide = w.get("Guide", "Frame")
 				Verify.expect(labels(guide)):toBe("Buy Back Tabs")
 				buy.Enabled = false
 				Verify.expect(labels(guide)):toBe("Back Tabs")
@@ -267,7 +275,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end, { motionLevel = "none" })
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-				local guide = w.find("HudGuide")
+				local guide = w.get("HudGuide", "Frame")
 				Verify.expect(guide.Visible):toBe(true)
 				alert:set(true)
 				w.advance(1 / 60, 3)
@@ -294,8 +302,8 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				for _, input in { "Gamepad", "KeyboardAndMouse" } do
-					w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput[input])
-					local guide = w.find("Guide")
+					w.engine.environment.poke(w.input, "PreferredInput", assert(w.Enum.PreferredInput:FromName(input)))
+					local guide = w.get("Guide", "Frame")
 					Verify.expect(guide.Visible):toBe(true)
 					Verify.expect(guide.Active):toBe(false)
 					Verify.expect(table.concat(selectables(guide), ", ")):toBe("")
@@ -334,12 +342,12 @@ return function(verifyHarness: Verify.Harness)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
 				shown:set(true)
 				w.advance(1 / 60, 3)
-				local guide, room = w.find("ButtonGuide"), w.find("Room")
-				local region = guide.Parent
+				local guide, room = w.get("ButtonGuide", "Frame"), w.get("Room", "ScrollingFrame")
+				local region = Nodes.as(guide.Parent, "Frame")
 				Verify.expect(region.Name):toBe("Guide")
 				Verify.expect(region.Parent):toBe(room.Parent)
 				Verify.expect((region:IsDescendantOf(room))):toBe(false)
-				Verify.expect(region:FindFirstChildWhichIsA("UIListLayout").HorizontalAlignment)
+				Verify.expect(assert(region:FindFirstChildWhichIsA("UIListLayout")).HorizontalAlignment)
 					:toBe(w.Enum.HorizontalAlignment.Right)
 				Verify.expect(region.Visible):toBe(true)
 				w.size(region, 500, 40)
@@ -350,7 +358,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(table.concat(selectables(region), ", ")):toBe("")
 				Verify.expect(if w.gui.SelectedObject then w.gui.SelectedObject.Name else "nil"):toBe("Blade")
 				for _, key in { "DPadDown", "DPadDown", "DPadDown", "DPadUp", "DPadRight" } do
-					w.input.InputBegan:Fire({ KeyCode = w.Enum.KeyCode[key] })
+					Nodes.fire(w.input.InputBegan, { KeyCode = assert(w.Enum.KeyCode:FromName(key)) })
 					w.advance(1 / 10, 3)
 					local selected = w.gui.SelectedObject
 					Verify.expect(selected == nil or not selected:IsDescendantOf(region)):toBe(true)
@@ -368,7 +376,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("guideAlignment start puts the Sheet guide on the leading edge", {
 			id = "native_button_guide::sheet-alignment",
 			run = function()
-				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+				local w = assert(overlay.new(function(UI: FacetControls, Host: RobloxHost)
 					local guideEntries: { ButtonGuideEntry } = { { keys = { { "LB" } }, label = "Tabs" } }
 					return UI.Sheet "Shop" {
 						isPresented = Compose.cell(true),
@@ -379,8 +387,10 @@ return function(verifyHarness: Verify.Harness)
 						guide = { entries = guideEntries },
 						guideAlignment = "start",
 					}
-				end, { motionLevel = "none" })
-				Verify.expect(w.find("Guide"):FindFirstChildWhichIsA("UIListLayout").HorizontalAlignment)
+				end, { motionLevel = "none" }))
+				Verify.expect(
+					assert(Nodes.as(w.find("Guide"), "Frame"):FindFirstChildWhichIsA("UIListLayout")).HorizontalAlignment
+				)
 					:toBe(w.Enum.HorizontalAlignment.Left)
 				w.stop()
 				local failures: { string } = {}
@@ -419,7 +429,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-				local guide = w.find("Guide")
+				local guide = w.get("Guide", "Frame")
 				Verify.expect(guide.Visible):toBe(false)
 				Verify.expect(labels(guide)):toBe("")
 				w.engine.environment.poke(VerifyRoblox.assertInstance(buy), "PreferredBinding", binding)
@@ -458,7 +468,7 @@ return function(verifyHarness: Verify.Harness)
 					{ keyCode = { KeyCode.ButtonL1, KeyCode.ButtonR1 }, label = "Tabs" },
 				})
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-				local guide = w.find("Guide")
+				local guide = w.get("Guide", "Frame")
 				Verify.expect(labels(guide)):toBe("Buy Tabs")
 				local entryNodes: { GuiObject } = {}
 				for _, node in guide:GetDescendants() do
@@ -470,13 +480,13 @@ return function(verifyHarness: Verify.Harness)
 					return a.LayoutOrder < b.LayoutOrder
 				end)
 				local buy, tabs = entryNodes[1], entryNodes[2]
-				Verify.expect(overlay.find(buy, "Glyph").Image):toBe("rbxasset://glyph/cross.png")
-				local keys = overlay.find(tabs, "Keys")
+				Verify.expect(Nodes.as(Nodes.find(buy, "Glyph"), "ImageLabel").Image):toBe("rbxasset://glyph/cross.png")
+				local keys = Nodes.as(Nodes.find(tabs, "Keys"), "Frame")
 				Verify.expect(keys:HasTag("facet-shortcut-hint-bare")):toBe(true)
 				local names: { string } = {}
 				for _, node in keys:GetDescendants() do
 					if node.Name == "Key" then
-						table.insert(names, node.Text)
+						table.insert(names, Nodes.as(node, "TextLabel").Text)
 					end
 				end
 				table.sort(names)
@@ -501,7 +511,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-				local guide = w.find("Guide")
+				local guide = w.get("Guide", "Frame")
 				local before: { Instance } = {}
 				for _, node in guide:GetDescendants() do
 					if node.Name == "Entry" then
@@ -533,11 +543,12 @@ return function(verifyHarness: Verify.Harness)
 						guide = { entries = guideEntries },
 					}
 				end, { motionLevel = "none" })
-				w.engine.environment.poke(w.find("Modal"), "AbsoluteSize", w.Vector2.new(800, 600))
+				w.engine.environment.poke(assert(w.find("Modal")), "AbsoluteSize", w.Vector2.new(800, 600))
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
 				w.advance(1 / 300, 2)
-				local region, body = w.find("Guide"), w.find("SheetContent")
-				w.size(w.find("Header"), 500, 44)
+				local region, body =
+					Nodes.as(w.find("Guide"), "GuiObject"), Nodes.as(w.find("SheetContent"), "GuiObject")
+				w.size(assert(w.find("Header")), 500, 44)
 				w.size(region, 500, 40)
 				w.advance(1 / 60)
 				local withGuide = body.Size.Y.Offset

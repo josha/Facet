@@ -1,4 +1,11 @@
 --!strict
+type Typography = typeof(require("@repo/tools/typecheck/aliases").TypographyPatch)
+type ThemeDefinition = typeof(require("@repo/tools/typecheck/aliases").ThemeDefinition)
+type ThemeEntry = typeof(require("@repo/tools/typecheck/live").ThemeEntry)
+type DeviceOptions = typeof(require("@repo/tools/typecheck/live").DeviceOptions)
+type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
+type LiveRect = typeof(require("@repo/tools/typecheck/live").Rect)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 type Help = typeof(require("@repo/tools/typecheck/aliases").ButtonProps.help)
 type RadialItem = typeof(require("@repo/tools/typecheck/aliases").RadialItem)
 type StringRadialItem = typeof(require("@repo/tools/typecheck/aliases").StringRadialItem)
@@ -25,17 +32,14 @@ local UserInputService = game:GetService("UserInputService")
 local Verify = require(game:GetService("ReplicatedStorage").FacetVerify.core)
 local geometry = require(game:GetService("ReplicatedStorage").FacetLive.overlay_geometry)
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function register(case: Case)
+	table.insert(cases, case)
+end
+
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
@@ -62,8 +66,8 @@ add("sheet-guarded-dismissal", {}, function(t)
 		}
 	end, { frames = 30 })
 	local gui = stage:FindFirstAncestorWhichIsA("LayerCollector")
-	local close = t.find(gui, "Close")
-	local draft = t.find(gui, "DraftName")
+	local close = t.get(assert(gui), "Close", "TextButton")
+	local draft = t.find(assert(gui), "DraftName")
 	local virtual = assert(UserInputService:CreateVirtualInput(), "native virtual input is unavailable")
 	assert(virtual:IsA("VirtualInput"))
 	local point = close.AbsolutePosition + close.AbsoluteSize / 2 + GuiService:GetGuiInset()
@@ -74,7 +78,7 @@ add("sheet-guarded-dismissal", {}, function(t)
 	virtual:SendMouseButton(point, Enum.UserInputType.MouseButton1, false)
 	t.settle(12)
 	t.check("Close requests dismissal without discarding the draft", requests == 1 and shown:peek())
-	t.check("rejected Close retains the mounted field", builds == 1 and t.find(gui, "DraftName") == draft)
+	t.check("rejected Close retains the mounted field", builds == 1 and t.find(assert(gui), "DraftName") == draft)
 	local outside = Vector2.new(8, 300) + GuiService:GetGuiInset()
 	virtual:SendMousePosition(outside)
 	virtual:SendMouseButton(outside, Enum.UserInputType.MouseButton1, true)
@@ -127,7 +131,7 @@ add("sheet-placement-dismissal", {}, function(t)
 					},
 				}
 			end, { theme = theme.package, motionLevel = "normal", frames = 30 })
-			local trigger = t.find(stage, "OpenTask")
+			local trigger = t.get(stage, "OpenTask", "TextButton")
 			GuiService.SelectedObject = trigger
 			t.settle(4)
 			local virtual = assert(UserInputService:CreateVirtualInput(), "native virtual input is unavailable")
@@ -153,14 +157,17 @@ add("sheet-placement-dismissal", {}, function(t)
 			shown:set(true)
 			t.settle(70)
 			local layer = stage:FindFirstAncestorWhichIsA("LayerCollector")
-			local panel = t.find(layer, "SheetPanel")
-			local close, grabber = t.find(panel, "Close"), t.find(panel, "Grabber")
+			local panel = assert(t.find(assert(layer), "SheetPanel"))
+			local close, grabber = t.get(panel, "Close", "TextButton"), t.get(panel, "Grabber", "TextButton")
 			local command = if placement == "center" then close else grabber
 			local other = if placement == "center" then grabber else close
 			local where = theme.name .. "/" .. placement
 			t.check(where .. " has one visible exit", t.visible(command) and not t.visible(other))
 			t.check(where .. " links exit directly to content", command.NextSelectionDown == t.find(panel, "Purchase"))
-			t.check(where .. " only docked panels drag", t.find(panel, "PanelDrag").Enabled == (placement ~= "center"))
+			t.check(
+				where .. " only docked panels drag",
+				t.get(panel, "PanelDrag", "UIDragDetector").Enabled == (placement ~= "center")
+			)
 			local point = command.AbsolutePosition + command.AbsoluteSize / 2 + inset
 			local received: string? = nil
 			local input = UserInputService.InputBegan:Connect(function(event)
@@ -187,12 +194,12 @@ add("sheet-placement-dismissal", {}, function(t)
 	end
 end)
 
-local function interactive(
+local function interactive<V>(
 	id: string,
 	contracts: { string },
 	plan: string,
-	setup: (any) -> any,
-	steps: { [string]: (any, any) -> () }
+	setup: (LiveTest) -> V,
+	steps: { read [string]: (LiveTest, V) -> () }
 )
 	table.insert(cases, { id = id, contracts = contracts, plan = plan, setup = setup, steps = steps })
 end
@@ -202,7 +209,7 @@ local function selectedName(): string
 	return if selected then selected.Name else "nil"
 end
 
-local function visibleNamed(t: any, root: Instance, name: string): any
+local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
 	for _, node in root:GetDescendants() do
 		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
 			return node
@@ -211,25 +218,25 @@ local function visibleNamed(t: any, root: Instance, name: string): any
 	return nil
 end
 
-local function layerOf(stage: any): any
+local function layerOf(stage: Frame)
 	return stage:FindFirstAncestorWhichIsA("LayerCollector")
 end
 
-local function box(x: number, y: number, r: number, b: number): any
+local function box(x: number, y: number, r: number, b: number)
 	return { x = x, y = y, w = r - x, h = b - y, r = r, b = b }
 end
 
-local function shrink(rect: any, left: number, top: number, right: number, bottom: number): any
+local function shrink(rect: LiveRect, left: number, top: number, right: number, bottom: number)
 	return box(rect.x + left, rect.y + top, rect.r - right, rect.b - bottom)
 end
 
-local function overlap(a: any, b: any): boolean
+local function overlap(a: LiveRect, b: LiveRect): boolean
 	local w = math.min(a.r, b.r) - math.max(a.x, b.x)
 	local h = math.min(a.b, b.b) - math.max(a.y, b.y)
 	return w > 0.5 and h > 0.5
 end
 
-local function whole(t: any, node: any): boolean
+local function whole(t: LiveTest, node: GuiObject): boolean
 	local seen = t.clipped(node)
 	if seen == nil then
 		return false
@@ -238,14 +245,26 @@ local function whole(t: any, node: any): boolean
 	return seen.h >= full.h - 1 and seen.w >= full.w - 1
 end
 
-local function styled(node: any, property: string): any
+local function styled(node: Instance, property: string): unknown
 	local ok, value = pcall(function()
 		return node:GetStyled(property)
 	end)
 	if ok and value ~= nil then
 		return value
 	end
-	return node[property]
+	return ((node :: unknown) :: { [string]: unknown })[property]
+end
+
+local function colorOf(node: Instance, property: string): Color3
+	local value = styled(node, property)
+	assert(typeof(value) == "Color3", `{node.Name} {property} is not a colour`)
+	return value
+end
+
+local function numberOf(node: Instance, property: string): number
+	local value = styled(node, property)
+	assert(type(value) == "number", `{node.Name} {property} is not a number`)
+	return value
 end
 
 local function luminance(color: Color3): number
@@ -263,22 +282,7 @@ local function contrast(a: Color3, b: Color3): number
 	return (x + 0.05) / (y + 0.05)
 end
 
-local function scenario(t: any, name: string, size: any, theme: any?): (any, any)
-	local built: (() -> Instance) | { screen: () -> Instance }?
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-		built = t.scenario(name).build(t.context(UI, Host, Compose, env))
-		local current = assert(built)
-		if type(current) == "function" then
-			local render: () -> Instance = current
-			return render()
-		end
-		assert(type(current) == "table")
-		return current.screen()
-	end, { size = size, theme = theme, frames = 20 })
-	return stage, built
-end
-
-local function chain(node: Instance): { any }
+local function chain(node: Instance)
 	local list = {}
 	local at: Instance? = node
 	while at do
@@ -293,9 +297,9 @@ local function chain(node: Instance): { any }
 	return list
 end
 
-local function paintsAbove(a: Instance, b: Instance): (boolean?, any)
+local function paintsAbove(a: Instance, b: Instance): (boolean?, unknown)
 	local ca, cb = chain(a), chain(b)
-	local index = {}
+	local index: { [Instance]: number } = {}
 	for position, node in cb do
 		index[node] = position
 	end
@@ -320,7 +324,7 @@ local function paintsAbove(a: Instance, b: Instance): (boolean?, any)
 	return nil, "unrelated"
 end
 
-local function device(t: any, options: { [string]: any }): Vector2?
+local function device(t: LiveTest, options: DeviceOptions): Vector2?
 	local ok, result = pcall(t.device, options)
 	if not ok then
 		t.note(`device {options.device} failed`, tostring(result))
@@ -356,8 +360,8 @@ local function longContent(UI: FacetControls, Host: RobloxHost, width: number?):
 	}
 end
 
-local function copyFits(t: any, where: string, root: any)
-	local copy = root and root:FindFirstChild("Copy", true)
+local function copyFits(t: LiveTest, where: string, root: Instance?)
+	local copy = t.maybe(root and root:FindFirstChild("Copy", true), "TextLabel")
 	t.check(
 		where .. " the long wrapped copy grows to its text and is not cut",
 		copy ~= nil and copy.TextFits and copy.AbsoluteSize.Y >= copy.TextBounds.Y - 1,
@@ -392,7 +396,7 @@ local function longDialog(UI: FacetControls, Host: RobloxHost, Compose: ComposeM
 end
 
 add("callout-tour-rich-parts", {}, function(t)
-	local stage, built = scenario(t, "overlays", Vector2.new(1280, 720))
+	local stage, built = t.openScenario("overlays", { size = Vector2.new(1280, 720) })
 	built.steps.tour()
 	t.settle(30)
 	local panel = visibleNamed(t, stage, "CalloutPanel")
@@ -402,14 +406,14 @@ add("callout-tour-rich-parts", {}, function(t)
 	end
 	t.stable(panel)
 	t.inside("the coach mark sits inside the screen", panel, stage, 1)
-	local title = t.find(panel, "Title")
+	local title = t.maybe(t.find(panel, "Title"), "TextLabel")
 	t.check(
 		"the title reads Welcome to the garage",
 		title and title.ContentText == "Welcome to the garage",
 		title and title.ContentText
 	)
 	t.check("the title fits", title ~= nil and t.fits(title), title and { title.TextBounds, title.AbsoluteSize })
-	local media = t.find(panel, "Media")
+	local media = t.maybe(t.find(panel, "Media"), "Frame")
 	t.check("the media shows", media ~= nil and t.visible(media))
 	if media then
 		local size = media.AbsoluteSize
@@ -417,9 +421,9 @@ add("callout-tour-rich-parts", {}, function(t)
 		t.near("the media is 2:1", size.X / math.max(1, size.Y), 2, 0.05)
 		t.inside("the media inside the coach mark", media, panel, 1)
 	end
-	local steps = t.find(panel, "Steps")
+	local steps = t.maybe(t.find(panel, "Steps"), "TextLabel")
 	t.check("the steps read 1 of 3", steps and steps.ContentText == "1 of 3", steps and steps.ContentText)
-	local later, go = t.find(panel, "Later"), t.find(panel, "Go")
+	local later, go = t.maybe(t.find(panel, "Later"), "TextButton"), t.maybe(t.find(panel, "Go"), "TextButton")
 	t.check("both actions show", later ~= nil and go ~= nil and t.visible(later) and t.visible(go))
 	if later and go then
 		t.near("the two actions share one row", later.AbsolutePosition.Y, go.AbsolutePosition.Y, 1)
@@ -430,7 +434,7 @@ add("callout-tour-rich-parts", {}, function(t)
 		t.check("the Go label fits", t.fits(go), go.TextBounds)
 	end
 	t.check("the actions replace the bottom dismiss", t.find(panel, "Dismiss") == nil)
-	local close = t.find(panel, "Close")
+	local close = t.maybe(t.find(panel, "Close"), "TextButton")
 	t.check("the close control shows", close ~= nil and t.visible(close))
 	if close then
 		t.check(
@@ -473,10 +477,12 @@ add("callout-fixed-width-content-containment", {}, function(t)
 					else "Open the garage to choose a vehicle and review its upgrades."
 			)
 			t.settle(30)
-			local panel = t.find(layerOf(stage), "CalloutPanel")
+			local panel = t.get(assert(layerOf(stage)), "CalloutPanel", "Frame")
 			local content, body, text =
-				t.find(panel, "CalloutContent"), t.find(panel, "HelpText"), t.find(panel, "Instruction")
-			local padding = content:FindFirstChildWhichIsA("UIPadding")
+				t.get(panel, "CalloutContent", "Frame"),
+				t.get(panel, "HelpText", "Frame"),
+				t.get(panel, "Instruction", "TextLabel")
+			local padding = assert(content:FindFirstChildWhichIsA("UIPadding"))
 			local left, right = padding:GetStyled("PaddingLeft"), padding:GetStyled("PaddingRight")
 			local available = content.AbsoluteSize.X * (1 - left.Scale - right.Scale) - left.Offset - right.Offset
 			local where = theme.name .. "/" .. tostring(width)
@@ -490,30 +496,31 @@ add("callout-fixed-width-content-containment", {}, function(t)
 	end
 end)
 
+type BodyWalk = {
+	visits: { { name: string, canvas: number, limit: number } },
+	body: ScrollingFrame?,
+	connection: RBXScriptConnection?,
+}
+
 interactive(
 	"dialog-body-pad-scrolls-then-moves",
 	{},
 	"afterDown: press DPadDown once; afterDownMany: press DPadDown 15 more times",
-	function(t)
-		local value: {
-			visits: { { name: string, canvas: number, limit: number } },
-			body: ScrollingFrame?,
-			connection: RBXScriptConnection?,
-		} =
-			{ visits = {} }
+	function(t: LiveTest): BodyWalk
+		local value: BodyWalk = { visits = {} }
 		device(t, { device = "xbox" })
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 			return longDialog(UI, Host, Compose)
 		end, { frames = 30 })
 		local gui = layerOf(stage)
-		local modal = visibleNamed(t, gui, "DialogModal")
-		value.body = modal and t.find(modal, "Body")
-		t.check("the dialog body shows", value.body ~= nil)
-		if not value.body then
+		local modal = visibleNamed(t, assert(gui), "DialogModal")
+		local body = t.maybe(modal and t.find(modal, "Body"), "ScrollingFrame")
+		value.body = body
+		t.check("the dialog body shows", body ~= nil)
+		if not body then
 			return value
 		end
-		t.stable(value.body)
-		local body = value.body
+		t.stable(body)
 		t.check("the overflowing body is a selection stop", body.Selectable == true, body.Selectable)
 		t.check(
 			"the body overflows its window",
@@ -534,12 +541,12 @@ interactive(
 		return value
 	end,
 	{
-		afterDown = function(t, value)
+		afterDown = function(t: LiveTest, value: BodyWalk)
 			local body = value.body
 			t.check("Down keeps the selection on the body", GuiService.SelectedObject == body, selectedName())
 			t.check("Down scrolls the body", body and body.CanvasPosition.Y > 0.5, body and body.CanvasPosition)
 		end,
-		afterDownMany = function(t, value)
+		afterDownMany = function(t: LiveTest, value: BodyWalk)
 			if value.connection then
 				value.connection:Disconnect()
 			end
@@ -574,14 +581,15 @@ add("dialog-room-desktop-short-phone", {}, function(t)
 		return longDialog(UI, Host, Compose)
 	end, { frames = 30 })
 	local gui = layerOf(stage)
-	local layer = t.rect(gui)
-	local modal = visibleNamed(t, gui, "DialogModal")
+	local layer = t.rect(assert(gui))
+	local modal = visibleNamed(t, assert(gui), "DialogModal")
 	local panel = modal and t.find(modal, "Panel")
 	t.check("desktop: the dialog shows", panel ~= nil)
 	if panel then
-		t.stable(panel)
-		t.inside("desktop: the dialog inside the window", panel, layer, 1)
-		local room, body = t.find(panel, "Room"), t.find(panel, "Body")
+		t.stable(t.as(panel, "GuiBase2d"))
+		t.inside("desktop: the dialog inside the window", t.as(panel, "GuiBase2d"), layer, 1)
+		local room, body =
+			t.maybe(t.find(panel, "Room"), "ScrollingFrame"), t.maybe(t.find(panel, "Body"), "ScrollingFrame")
 		t.check(
 			"desktop: the room is pinned, not one scroller",
 			room and room.ScrollingEnabled == false,
@@ -594,13 +602,13 @@ add("dialog-room-desktop-short-phone", {}, function(t)
 		)
 		copyFits(t, "desktop:", body)
 		for _, name in { "Header", "ActionLabel", "Actions" } do
-			local node = t.find(panel, name)
+			local node = t.maybe(t.find(panel, name), "GuiObject")
 			t.check(`desktop: {name} shows in full`, node ~= nil and whole(t, node), node and t.rect(node))
 			if node then
 				t.inside(`desktop: {name} inside the window`, node, layer, 1)
 			end
 		end
-		local title, leave = t.find(panel, "Title"), t.find(panel, "Leave")
+		local title, leave = t.maybe(t.find(panel, "Title"), "GuiBase2d"), t.maybe(t.find(panel, "Leave"), "GuiBase2d")
 		if body and title and leave then
 			local before = { title.AbsolutePosition.Y, leave.AbsolutePosition.Y }
 			body.CanvasPosition = Vector2.new(0, 200)
@@ -613,7 +621,7 @@ add("dialog-room-desktop-short-phone", {}, function(t)
 				before[2],
 				0.5
 			)
-			t.inside("desktop: Leave stays inside the panel", leave, panel, 1)
+			t.inside("desktop: Leave stays inside the panel", leave, t.as(panel, "GuiBase2d"), 1)
 		else
 			t.check("desktop: the title and Leave are found", false)
 		end
@@ -630,14 +638,15 @@ add("dialog-room-desktop-short-phone", {}, function(t)
 		return longDialog(UI, Host, Compose)
 	end, { frames = 30 })
 	gui = layerOf(stage)
-	layer = t.rect(gui)
+	layer = t.rect(assert(gui))
 	t.note("short layer", { layer.w, layer.h })
-	modal = visibleNamed(t, gui, "DialogModal")
+	modal = visibleNamed(t, assert(gui), "DialogModal")
 	panel = modal and t.find(modal, "Panel")
 	t.check("short: the dialog shows", panel ~= nil)
 	if panel then
-		t.stable(panel)
-		local room, body = t.find(panel, "Room"), t.find(panel, "Body")
+		t.stable(t.as(panel, "GuiBase2d"))
+		local room, body =
+			t.maybe(t.find(panel, "Room"), "ScrollingFrame"), t.maybe(t.find(panel, "Body"), "ScrollingFrame")
 		t.check(
 			"short: every region moves into one scrolling room",
 			room and room.ScrollingEnabled == true,
@@ -648,7 +657,7 @@ add("dialog-room-desktop-short-phone", {}, function(t)
 			body and body.ScrollingEnabled == false,
 			body and body.ScrollingEnabled
 		)
-		t.inside("short: the dialog inside the window", panel, layer, 1)
+		t.inside("short: the dialog inside the window", t.as(panel, "GuiBase2d"), layer, 1)
 		t.check(
 			"short: the room is never a selection stop",
 			room and room.Selectable == false,
@@ -659,7 +668,7 @@ add("dialog-room-desktop-short-phone", {}, function(t)
 			t.settle(6)
 			local last
 			for _, name in { "Stay", "Leave" } do
-				local action = t.find(room, name)
+				local action = t.maybe(t.find(room, name), "GuiBase2d")
 				if action and (last == nil or action.AbsolutePosition.Y > last.AbsolutePosition.Y) then
 					last = action
 				end
@@ -667,13 +676,13 @@ add("dialog-room-desktop-short-phone", {}, function(t)
 			t.note("short room window", room.AbsoluteWindowSize)
 			t.check(
 				"short: the room is taller than its last action",
-				last ~= nil and room.AbsoluteWindowSize.Y >= last.AbsoluteSize.Y,
-				last and { room.AbsoluteWindowSize.Y, last.AbsoluteSize.Y }
+				last ~= nil and room.AbsoluteWindowSize.Y >= t.as(last, "GuiBase2d").AbsoluteSize.Y,
+				last and { room.AbsoluteWindowSize.Y, t.as(last, "GuiBase2d").AbsoluteSize.Y }
 			)
 			t.check(
 				"short: the last action is reachable at the end of the room",
-				last ~= nil and whole(t, last),
-				last and { last.Name, t.rect(last), t.clipped(last) }
+				last ~= nil and whole(t, t.as(last, "GuiObject")),
+				last and { last.Name, t.rect(t.as(last, "GuiBase2d")), t.clipped(t.as(last, "GuiObject")) }
 			)
 		end
 	end
@@ -681,18 +690,18 @@ add("dialog-room-desktop-short-phone", {}, function(t)
 	local phone = device(t, { device = "iphone_14", orientation = Enum.ScreenOrientation.Portrait })
 	t.note("phone viewport", phone)
 	local built
-	stage, built = scenario(t, "overlays", nil)
+	stage, built = t.openScenario("overlays")
 	built.steps.openDialog()
 	t.settle(30)
 	gui = layerOf(stage)
-	layer = t.rect(gui)
-	modal = visibleNamed(t, gui, "DialogModal")
+	layer = t.rect(assert(gui))
+	modal = visibleNamed(t, assert(gui), "DialogModal")
 	panel = modal and t.find(modal, "Panel")
 	t.check("phone: the dialog shows", panel ~= nil)
 	if panel then
-		t.stable(panel)
-		t.inside("phone: the dialog inside the window", panel, layer, 1)
-		local room, body = t.find(panel, "Room"), t.find(panel, "Body")
+		t.stable(t.as(panel, "GuiBase2d"))
+		t.inside("phone: the dialog inside the window", t.as(panel, "GuiBase2d"), layer, 1)
+		local room, body = t.maybe(t.find(panel, "Room"), "ScrollingFrame"), t.maybe(t.find(panel, "Body"), "GuiBase2d")
 		local content = body and body:FindFirstChild("Content")
 		t.check(
 			"phone: the room is not a scroller",
@@ -700,18 +709,23 @@ add("dialog-room-desktop-short-phone", {}, function(t)
 			room and room.ScrollingEnabled
 		)
 		if body and content then
-			t.near("phone: the body hugs its short copy", body.AbsoluteSize.Y, content.AbsoluteSize.Y, 1.5)
+			t.near(
+				"phone: the body hugs its short copy",
+				body.AbsoluteSize.Y,
+				t.as(content, "GuiBase2d").AbsoluteSize.Y,
+				1.5
+			)
 		end
 		t.check(
 			"phone: the dialog hugs its content",
-			panel.AbsoluteSize.Y < layer.h - 64,
-			{ panel.AbsoluteSize, layer.h }
+			t.as(panel, "GuiBase2d").AbsoluteSize.Y < layer.h - 64,
+			{ t.as(panel, "GuiBase2d").AbsoluteSize, layer.h }
 		)
-		local stay, leave = t.find(panel, "Stay"), t.find(panel, "Leave")
+		local stay, leave = t.maybe(t.find(panel, "Stay"), "GuiBase2d"), t.maybe(t.find(panel, "Leave"), "GuiBase2d")
 		t.check("phone: both actions show", stay ~= nil and leave ~= nil)
 		if stay and leave then
 			t.near("phone: two actions that fit share one row", stay.AbsolutePosition.Y, leave.AbsolutePosition.Y, 1)
-			local void = t.rect(panel).b - math.max(t.rect(stay).b, t.rect(leave).b)
+			local void = t.rect(t.as(panel, "GuiBase2d")).b - math.max(t.rect(stay).b, t.rect(leave).b)
 			t.check("phone: no reserved void under the actions, only the panel padding", void <= 17, void)
 		end
 	end
@@ -759,7 +773,7 @@ add("help-plate-edges-and-shrinking-window", {}, function(t)
 		}
 	end, { size = size, frames = 20 })
 	t.note("not checked", "hover with a mouse; the plate is armed through gamepad selection, the same armed path")
-	local function plateFor(name: string): any
+	local function plateFor(name: string)
 		GuiService.SelectedObject = buttons[name]
 		local started = os.clock()
 		local plate = Verify.awaitValue(
@@ -785,7 +799,9 @@ add("help-plate-edges-and-shrinking-window", {}, function(t)
 	t.check("Below: the help plate shows", plate ~= nil)
 	if plate then
 		local title, text, shortcut =
-			t.find(plate, "HelpTitle"), t.find(plate, "HelpText"), t.find(plate, "HelpShortcut")
+			t.maybe(t.find(plate, "HelpTitle"), "TextLabel"),
+			t.maybe(t.find(plate, "HelpText"), "TextLabel"),
+			t.maybe(t.find(plate, "HelpShortcut"), "TextLabel")
 		t.check(
 			"the plate shows the title",
 			title and title.ContentText == "Boost" and t.fits(title),
@@ -849,14 +865,15 @@ end)
 
 add("navbar-search-wraps-filter", {}, function(t)
 	local size = t.Facet.Compose.cell(Vector2.new(1280, 720))
-	local stage = scenario(t, "overlays", size)
+	local stage = t.openScenario("overlays", { size = size })
 	local header = visibleNamed(t, stage, "Header")
 	t.check("the search bar shows", header ~= nil)
 	if not header then
 		return
 	end
-	local primary, trailing = t.find(header, "Primary"), t.find(header, "Trailing")
-	local filter = t.find(header, "Filter")
+	local primary, trailing =
+		t.maybe(t.find(header, "Primary"), "GuiObject"), t.maybe(t.find(header, "Trailing"), "GuiObject")
+	local filter = t.maybe(t.find(header, "Filter"), "TextButton")
 	local input = header:FindFirstChildWhichIsA("TextBox", true)
 	t.check("the bar parts are found", primary ~= nil and trailing ~= nil and filter ~= nil and input ~= nil)
 	if not (primary and trailing and filter and input) then
@@ -892,18 +909,18 @@ add("navbar-search-wraps-filter", {}, function(t)
 end)
 
 add("notice-affixed-banner-moves-content", {}, function(t)
-	local stage, built = scenario(t, "status_family", Vector2.new(1280, 720))
-	local family = t.find(stage, "StatusFamily")
+	local stage, built = t.openScenario("status_family", { size = Vector2.new(1280, 720) })
+	local family = t.maybe(t.find(stage, "StatusFamily"), "Frame")
 	local content = family and family:FindFirstChild("Content")
 	t.check("the Status page is found", content ~= nil)
 	if not (family and content) then
 		return
 	end
-	t.stable(content)
-	local before = content.AbsolutePosition.Y
+	t.stable(t.as(content, "ScrollingFrame"))
+	local before = t.as(content, "ScrollingFrame").AbsolutePosition.Y
 	built.notices.banner:set(true)
 	t.settle(10)
-	local waited = t.stable(content, 6, 120)
+	local waited = t.stable(t.as(content, "ScrollingFrame"), 6, 120)
 	t.check("the page settles with the banner pinned", waited < 120, waited)
 	local banner = visibleNamed(t, stage, "Offline")
 	t.check("the offline banner shows", banner ~= nil)
@@ -921,28 +938,37 @@ add("notice-affixed-banner-moves-content", {}, function(t)
 	local top = t.rect(family).y
 	local b = t.rect(banner)
 	t.check("the banner sits at the top of the Status page", b.y >= top - 0.5 and b.y <= top + 17, { b, top })
-	t.near("the content moves down by the banner height", content.AbsolutePosition.Y - before, b.h, 2)
+	t.near(
+		"the content moves down by the banner height",
+		t.as(content, "ScrollingFrame").AbsolutePosition.Y - before,
+		b.h,
+		2
+	)
 	t.check(
 		"the content starts below the banner",
-		content.AbsolutePosition.Y >= b.b - 0.5,
-		{ content.AbsolutePosition, b }
+		t.as(content, "ScrollingFrame").AbsolutePosition.Y >= b.b - 0.5,
+		{ t.as(content, "ScrollingFrame").AbsolutePosition, b }
 	)
 	built.notices.banner:set(false)
 	t.settle(10)
-	t.stable(content, 6, 120)
-	t.near("the content moves back when the banner closes", content.AbsolutePosition.Y, before, 1)
+	t.stable(t.as(content, "ScrollingFrame"), 6, 120)
+	t.near(
+		"the content moves back when the banner closes",
+		t.as(content, "ScrollingFrame").AbsolutePosition.Y,
+		before,
+		1
+	)
 end)
 
 add("notice-layout-and-emphasis-paint", {}, function(t)
-	local colors = {}
-	for _, entry in
-		{
-			{ "desktop", Vector2.new(1280, 720), "beside" },
-			{ "phone", Vector2.new(390, 844), "below" },
-		}
-	do
-		local where, size, expected = entry[1] :: any, entry[2] :: any, entry[3] :: any
-		local stage = scenario(t, "notice", size)
+	local colors: { [string]: Color3 } = {}
+	local layouts: { { where: string, size: Vector2, expected: string } } = {
+		{ where = "desktop", size = Vector2.new(1280, 720), expected = "beside" },
+		{ where = "phone", size = Vector2.new(390, 844), expected = "below" },
+	}
+	for _, entry in layouts do
+		local where, size, expected = entry.where, entry.size, entry.expected
+		local stage = t.openScenario("notice", { size = size })
 		local update = visibleNamed(t, stage, "Update")
 		t.check(where .. " the Update notice shows", update ~= nil)
 		if update then
@@ -952,7 +978,8 @@ add("notice-layout-and-emphasis-paint", {}, function(t)
 				update:GetAttribute("NoticeAccessories") == expected,
 				update:GetAttribute("NoticeAccessories")
 			)
-			local copy, accessories = t.find(update, "Copy"), t.find(update, "Accessories")
+			local copy, accessories =
+				t.maybe(t.find(update, "Copy"), "Frame"), t.maybe(t.find(update, "Accessories"), "Frame")
 			if copy and accessories then
 				local c, a = t.rect(copy), t.rect(accessories)
 				if expected == "beside" then
@@ -964,13 +991,13 @@ add("notice-layout-and-emphasis-paint", {}, function(t)
 			local found = t.offenders(update, stage)
 			t.check(where .. " the Update notice inside the screen", #found.lateral == 0, found.lateral)
 			t.check(where .. " no Update text is clipped", #found.clipped == 0, found.clipped)
-			local fill = styled(update, "BackgroundColor3")
+			local fill = colorOf(update, "BackgroundColor3")
 			for _, name in { "Link", "Install" } do
-				local button = t.find(update, name)
+				local button = t.maybe(t.find(update, name), "TextButton")
 				if button then
-					local own = styled(button, "BackgroundTransparency")
-					local behind = if own < 0.5 then styled(button, "BackgroundColor3") else fill
-					local ratio = contrast(styled(button, "TextColor3"), behind)
+					local own = numberOf(button, "BackgroundTransparency")
+					local behind = if own < 0.5 then colorOf(button, "BackgroundColor3") else fill
+					local ratio = contrast(colorOf(button, "TextColor3"), behind)
 					t.note(`{where} {name} plate`, { transparency = own, tags = button:GetTags() })
 					t.check(`{where} the {name} label is readable on the emphasis fill`, ratio >= 4.5, ratio)
 				else
@@ -982,13 +1009,13 @@ add("notice-layout-and-emphasis-paint", {}, function(t)
 			local notice = visibleNamed(t, stage, "Severity-" .. severity)
 			local message = notice and t.find(notice, "Message")
 			if notice and message then
-				local fill = styled(notice, "BackgroundColor3")
+				local fill = colorOf(notice, "BackgroundColor3")
 				colors[severity] = fill
-				local ratio = contrast(styled(message, "TextColor3"), fill)
+				local ratio = contrast(colorOf(t.as(message, "TextLabel"), "TextColor3"), fill)
 				t.check(`{where} {severity} emphasis text is readable`, ratio >= 4.5, ratio)
 				t.check(
 					`{where} {severity} emphasis fill is opaque`,
-					styled(notice, "BackgroundTransparency") < 0.5,
+					numberOf(notice, "BackgroundTransparency") < 0.5,
 					styled(notice, "BackgroundTransparency")
 				)
 			else
@@ -1014,10 +1041,10 @@ add("notice-layout-and-emphasis-paint", {}, function(t)
 		}
 		return UI.Notice "Plain"(spec)
 	end, { size = Vector2.new(1280, 720), frames = 12 })
-	local link = t.find(stage, "Link")
+	local link = t.maybe(t.find(stage, "Link"), "TextButton")
 	t.check(
 		"the standard link wears no plate",
-		link ~= nil and styled(link, "BackgroundTransparency") >= 0.99,
+		link ~= nil and numberOf(link, "BackgroundTransparency") >= 0.99,
 		link and styled(link, "BackgroundTransparency")
 	)
 end)
@@ -1096,30 +1123,31 @@ add("popover-caps-and-side-hang", {}, function(t)
 		}
 	end, { frames = 20 })
 	local gui = layerOf(stage)
-	local safe = shrink(t.rect(gui), 8, 8, 8, 8)
+	local safe = shrink(t.rect(assert(gui)), 8, 8, 8, 8)
 	for _, name in { "TopLeft", "TopRight", "BottomLeft", "BottomRight", "Tall", "Plain" } do
 		cells[name]:set(true)
 		t.settle(20)
-		local modal = gui:FindFirstChild(name .. "Modal", true)
+		local modal = assert(gui):FindFirstChild(name .. "Modal", true)
 		local panel = modal and modal:FindFirstChild("Panel", true)
 		t.check(name .. " popover shows", panel ~= nil)
 		if panel then
-			t.stable(panel)
-			local body = panel:FindFirstChild("Body", true)
-			local p = t.rect(panel)
+			t.stable(t.as(panel, "Frame"))
+			local body = t.maybe(panel:FindFirstChild("Body", true), "ScrollingFrame")
+			local p = t.rect(t.as(panel, "Frame"))
 			t.inside(name .. " panel inside the safe box", p, safe, 1)
 			if name == "Plain" then
 				local words = body and body:FindFirstChild("Words", true)
-				if words then
-					local extra = p.w - (words.AbsoluteSize.X + 16)
+				if body and words then
+					local label = t.as(words, "TextLabel")
+					local extra = p.w - (label.AbsoluteSize.X + 16)
 					t.check(
 						"absent caps keep the plain hug: the words fit the body, and the scroll bar sits in the margin",
-						words.AbsoluteSize.X <= body.AbsoluteWindowSize.X + 1
+						label.AbsoluteSize.X <= body.AbsoluteWindowSize.X + 1
 							and math.abs(p.w - body.AbsoluteSize.X - 12) <= 1.5
 							and extra <= 1.5,
-						{ panel = p.w, body = body.AbsoluteSize.X, words = words.AbsoluteSize.X }
+						{ panel = p.w, body = body.AbsoluteSize.X, words = label.AbsoluteSize.X }
 					)
-					t.near("absent caps keep the plain hug: height", p.h, words.AbsoluteSize.Y + 16, 1.5)
+					t.near("absent caps keep the plain hug: height", p.h, label.AbsoluteSize.Y + 16, 1.5)
 				end
 				t.check(
 					"the plain body does not scroll",
@@ -1163,12 +1191,12 @@ add("popover-compact-sheet-then-anchored", {}, function(t)
 	local phone = device(t, { device = "iphone_14", orientation = Enum.ScreenOrientation.Portrait })
 	t.note("phone viewport", phone)
 	t.note("phone preferred input", tostring(UserInputService.PreferredInput))
-	local stage, built = scenario(t, "overlays", nil)
+	local stage, built = t.openScenario("overlays")
 	local gui = layerOf(stage)
 	built.steps.openAbout()
 	t.settle(30)
-	local function route(): (string?, any)
-		for _, node in gui:GetDescendants() do
+	local function route(): (unknown, Instance?)
+		for _, node in assert(gui):GetDescendants() do
 			local value = node:GetAttribute("FacetRoute")
 			if value then
 				return value, node
@@ -1233,7 +1261,7 @@ add("sheet-scroll-policy-and-detectors", {}, function(t)
 	end
 	t.note("drag detectors", detectors)
 	t.check("the panel carries native drag detectors", #detectors >= 1, detectors)
-	local body = t.find(panel, "SheetContent")
+	local body = t.maybe(t.find(panel, "SheetContent"), "ScrollingFrame")
 	t.check(
 		"below the tallest detent the body does not scroll",
 		body and body.ScrollingEnabled == false,
@@ -1257,11 +1285,13 @@ end)
 
 add("sheet-room-hug-hero-short", {}, function(t)
 	t.note("not checked", "the on-screen keyboard lift (the runner has no on-screen keyboard)")
-	for _, entry in { { "desktop", Vector2.new(1280, 720) }, { "phone", Vector2.new(390, 844) } } do
+	local rooms: { { where: string, size: Vector2 } } =
+		{ { where = "desktop", size = Vector2.new(1280, 720) }, { where = "phone", size = Vector2.new(390, 844) } }
+	for _, entry in rooms do
 		t.device({ device = "hd_1080" })
 		GuiService.SelectedObject = nil
-		local where, size = entry[1] :: any, entry[2] :: any
-		local stage, built = scenario(t, "sheet", size)
+		local where, size = entry.where, entry.size
+		local stage, built = t.openScenario("sheet", { size = size })
 		built.steps.lobby()
 		t.settle(30)
 		local panel = visibleNamed(t, stage, "SheetPanel")
@@ -1269,7 +1299,9 @@ add("sheet-room-hug-hero-short", {}, function(t)
 		if panel then
 			t.stable(panel)
 			t.inside(where .. " the sheet inside the screen", panel, stage, 1)
-			local room, body = t.find(panel, "Room"), t.find(panel, "SheetContent")
+			local room, body =
+				t.maybe(t.find(panel, "Room"), "ScrollingFrame"),
+				t.maybe(t.find(panel, "SheetContent"), "ScrollingFrame")
 			t.check(
 				where .. " the hug sheet keeps its regions pinned",
 				room and room.ScrollingEnabled == false,
@@ -1280,7 +1312,7 @@ add("sheet-room-hug-hero-short", {}, function(t)
 				body and body.AbsoluteCanvasSize.Y <= body.AbsoluteWindowSize.Y + 1,
 				body and { body.AbsoluteCanvasSize, body.AbsoluteWindowSize }
 			)
-			local text = t.find(panel, "LobbyBody")
+			local text = t.maybe(t.find(panel, "LobbyBody"), "TextLabel")
 			t.check(
 				where .. " the lobby text shows in full",
 				text ~= nil and whole(t, text) and t.fits(text),
@@ -1291,7 +1323,10 @@ add("sheet-room-hug-hero-short", {}, function(t)
 				panel.AbsoluteSize.Y < size.Y * 0.95 - 1,
 				panel.AbsoluteSize
 			)
-			local strip, banner, utilities = t.find(panel, "Strip"), t.find(panel, "Banner"), t.find(panel, "Utilities")
+			local strip, banner, utilities =
+				t.maybe(t.find(panel, "Strip"), "Frame"),
+				t.maybe(t.find(panel, "Banner"), "TextLabel"),
+				t.maybe(t.find(panel, "Utilities"), "Frame")
 			t.check(
 				where .. " the content hero has its close strip",
 				strip ~= nil and strip.AbsoluteSize.Y >= 43.5,
@@ -1312,7 +1347,7 @@ add("sheet-room-hug-hero-short", {}, function(t)
 				)
 			end
 			for _, name in { "NotNow", "Join" } do
-				local action = t.find(panel, name)
+				local action = t.maybe(t.find(panel, name), "TextButton")
 				t.check(`{where} {name} shows in full`, action ~= nil and whole(t, action), action and t.rect(action))
 			end
 		end
@@ -1320,14 +1355,15 @@ add("sheet-room-hug-hero-short", {}, function(t)
 	end
 	t.device({ device = "hd_1080" })
 	GuiService.SelectedObject = nil
-	local stage, built = scenario(t, "sheet", Vector2.new(640, 120))
+	local stage, built = t.openScenario("sheet", { size = Vector2.new(640, 120) })
 	built.steps.lobby()
 	t.settle(30)
 	local panel = visibleNamed(t, stage, "SheetPanel")
 	t.check("short: the lobby sheet shows", panel ~= nil)
 	if panel then
 		t.stable(panel)
-		local room, body = t.find(panel, "Room"), t.find(panel, "SheetContent")
+		local room, body =
+			t.maybe(t.find(panel, "Room"), "ScrollingFrame"), t.maybe(t.find(panel, "SheetContent"), "ScrollingFrame")
 		t.check(
 			"short: the regions unpin into one scroller",
 			room and room.ScrollingEnabled == true,
@@ -1342,7 +1378,7 @@ add("sheet-room-hug-hero-short", {}, function(t)
 		if room then
 			room.CanvasPosition = Vector2.new(0, math.max(0, room.AbsoluteCanvasSize.Y - room.AbsoluteWindowSize.Y))
 			t.settle(6)
-			local join = t.find(room, "Join")
+			local join = t.maybe(t.find(room, "Join"), "TextButton")
 			t.check(
 				"short: the last action is reachable at the end of the room",
 				join ~= nil and whole(t, join),
@@ -1352,7 +1388,7 @@ add("sheet-room-hug-hero-short", {}, function(t)
 	end
 end)
 
-local function themeNamed(t: any, key: string): any
+local function themeNamed(t: LiveTest, key: string): ThemeEntry?
 	for _, entry in t.themes do
 		local name = string.lower((string.gsub(entry.name, "[%s_]", "")))
 		if name == key then
@@ -1386,12 +1422,15 @@ add("snackbar-art-carve", {}, function(t)
 			}
 		end, { theme = theme.package, frames = 20 })
 		local gui = layerOf(stage)
-		local row = visibleNamed(t, gui, "Snack")
+		local row = visibleNamed(t, assert(gui), "Snack")
 		t.check(theme.name .. " the action toast shows", row ~= nil)
 		if row then
 			t.stable(row)
 			local chrome = theme.package.chrome
-			local insets = chrome and chrome.panel and chrome.panel.contentInsets or {}
+			local skin = chrome and chrome.panel
+			local insets: { left: number?, right: number?, top: number?, bottom: number? } = if skin
+				then skin.contentInsets or {}
+				else {}
 			t.note(theme.name .. " panel insets", insets)
 			local padding = row:FindFirstChildWhichIsA("UIPadding")
 			local left = math.max(8, insets.left or 0)
@@ -1409,19 +1448,19 @@ add("snackbar-art-carve", {}, function(t)
 			)
 			local inner = shrink(t.rect(row), left, top, right, bottom)
 			for _, name in { "Icon", "Message", "Action", "Close" } do
-				local node = t.find(row, name)
+				local node = t.maybe(t.find(row, name), "GuiObject")
 				t.check(`{theme.name} {name} shows`, node ~= nil and t.visible(node))
 				if node then
 					t.inside(`{theme.name} {name} inside the frame art`, node, inner, 1)
 				end
 			end
-			local message = t.find(row, "Message")
+			local message = t.maybe(t.find(row, "Message"), "TextLabel")
 			t.check(
 				theme.name .. " the message fits",
 				message ~= nil and t.fits(message),
 				message and { message.TextBounds, message.AbsoluteSize }
 			)
-			t.inside(theme.name .. " the row inside the window", row, t.rect(gui), 1)
+			t.inside(theme.name .. " the row inside the window", row, t.rect(assert(gui)), 1)
 		end
 		t.cleanup()
 	end
@@ -1483,15 +1522,15 @@ add("snackbar-paint-order", {}, function(t)
 		}
 	end, { frames = 20 })
 	local gui = layerOf(stage)
-	t.note("layer z-index behavior", tostring(gui.ZIndexBehavior))
-	local row = visibleNamed(t, gui, "Snack")
+	t.note("layer z-index behavior", tostring(assert(gui).ZIndexBehavior))
+	local row = visibleNamed(t, assert(gui), "Snack")
 	t.check("the action toast row shows", row ~= nil)
 	assert(calloutOn):set(true)
 	GuiService.SelectedObject = trigger
 	local started = os.clock()
 	local plate = Verify.awaitValue(
 		function()
-			return visibleNamed(t, gui, "Help")
+			return visibleNamed(t, assert(gui), "Help")
 		end,
 		2,
 		1 / 60,
@@ -1503,7 +1542,7 @@ add("snackbar-paint-order", {}, function(t)
 		}
 	)
 	t.note("help appearance seconds", os.clock() - started)
-	local callout = visibleNamed(t, gui, "CalloutPanel")
+	local callout = visibleNamed(t, assert(gui), "CalloutPanel")
 	t.check("the callout shows", callout ~= nil)
 	t.check("the help plate shows", plate ~= nil)
 	if row and callout then
@@ -1517,19 +1556,19 @@ add("snackbar-paint-order", {}, function(t)
 	end
 	assert(dialogOn):set(true)
 	t.settle(30)
-	local modal = visibleNamed(t, gui, "DialogModal")
+	local modal = visibleNamed(t, assert(gui), "DialogModal")
 	local panel = modal and t.find(modal, "Panel")
 	t.check("the dialog shows", panel ~= nil)
 	if not panel then
 		return
 	end
-	t.stable(panel)
+	t.stable(t.as(panel, "Frame"))
 	if row then
 		local above, detail = paintsAbove(panel, row)
 		t.check("the dialog paints above the action toast row", above == true, detail)
 	end
-	callout = visibleNamed(t, gui, "CalloutPanel")
-	plate = visibleNamed(t, gui, "Help")
+	callout = visibleNamed(t, assert(gui), "CalloutPanel")
+	plate = visibleNamed(t, assert(gui), "Help")
 	t.note("still painted under the dialog", { callout = callout ~= nil, help = plate ~= nil })
 	if callout then
 		local above, detail = paintsAbove(panel, callout)
@@ -1612,12 +1651,12 @@ add("snackbar-composition-widths", {}, function(t)
 			}
 		end, { frames = 12 })
 		local gui = layerOf(stage)
-		local layer = t.rect(gui)
-		local widths = {}
-		local function show(name: string): any
+		local layer = t.rect(assert(gui))
+		local widths: { [string]: number } = {}
+		local function show(name: string)
 			cells[name]:set(true)
 			t.settle(14)
-			local row = visibleNamed(t, gui, if string.find(name, "Plain") then "ToastRow" else "Snack")
+			local row = visibleNamed(t, assert(gui), if string.find(name, "Plain") then "ToastRow" else "Snack")
 			t.check(`{where} {name} shows`, row ~= nil)
 			if row then
 				t.stable(row)
@@ -1632,7 +1671,7 @@ add("snackbar-composition-widths", {}, function(t)
 		end
 		local row = show("Plain")
 		if row then
-			local message = t.find(row, "Message")
+			local message = t.maybe(t.find(row, "Message"), "TextLabel")
 			local padding = row:FindFirstChildWhichIsA("UIPadding")
 			local pads = if padding then padding.PaddingLeft.Offset + padding.PaddingRight.Offset else 16
 			if message then
@@ -1644,7 +1683,7 @@ add("snackbar-composition-widths", {}, function(t)
 				)
 				t.check(
 					`{where} the plain message stays on one line`,
-					message.TextBounds.Y < styled(message, "TextSize") * 1.6,
+					message.TextBounds.Y < numberOf(message, "TextSize") * 1.6,
 					message.TextBounds
 				)
 			end
@@ -1652,7 +1691,8 @@ add("snackbar-composition-widths", {}, function(t)
 		hide("Plain")
 		row = show("WithAction")
 		if row then
-			local message, action = t.find(row, "Message"), t.find(row, "Action")
+			local message, action =
+				t.maybe(t.find(row, "Message"), "GuiObject"), t.maybe(t.find(row, "Action"), "GuiObject")
 			if message and action then
 				local m, a = t.rect(message), t.rect(action)
 				t.check(
@@ -1667,8 +1707,8 @@ add("snackbar-composition-widths", {}, function(t)
 		hide("WithClose")
 		row = show("LongPlain")
 		if row then
-			local message = t.find(row, "Message")
-			local capNode = row:FindFirstChild("WidthCap")
+			local message = t.maybe(t.find(row, "Message"), "TextLabel")
+			local capNode = t.maybe(row:FindFirstChild("WidthCap"), "UISizeConstraint")
 			local first = { row.AbsoluteSize, message and message.TextBounds, capNode and capNode.MaxSize.X }
 			t.settle(60)
 			t.note(where .. " long plain row at rest and 60 frames later", {
@@ -1677,17 +1717,18 @@ add("snackbar-composition-widths", {}, function(t)
 			})
 			t.check(
 				`{where} long plain copy wraps`,
-				message ~= nil and message.TextBounds.Y > styled(message, "TextSize") * 1.6,
+				message ~= nil and message.TextBounds.Y > numberOf(message, "TextSize") * 1.6,
 				message and message.TextBounds
 			)
 		end
 		hide("LongPlain")
 		row = show("LongAction")
 		if row then
-			local message, action = t.find(row, "Message"), t.find(row, "Action")
+			local message, action =
+				t.maybe(t.find(row, "Message"), "TextLabel"), t.maybe(t.find(row, "Action"), "TextButton")
 			t.check(
 				`{where} long copy wraps`,
-				message ~= nil and message.TextBounds.Y > styled(message, "TextSize") * 1.6,
+				message ~= nil and message.TextBounds.Y > numberOf(message, "TextSize") * 1.6,
 				message and message.TextBounds
 			)
 			if message and action then
@@ -1702,12 +1743,13 @@ add("snackbar-composition-widths", {}, function(t)
 		hide("LongAction")
 		t.note(where .. " widths", widths)
 		local cap = layer.w - 32
-		if widths.WithAction and widths.WithClose then
-			t.near(`{where} action and close rows share the constrained width`, widths.WithAction, widths.WithClose, 1)
+		local withAction: number?, withClose: number? = widths.WithAction, widths.WithClose
+		if withAction and withClose then
+			t.near(`{where} action and close rows share the constrained width`, withAction, withClose, 1)
 			t.check(
 				`{where} the constrained width stays inside the strip`,
-				widths.WithAction <= cap + 0.5,
-				{ widths.WithAction, cap }
+				withAction <= cap + 0.5,
+				{ withAction, cap }
 			)
 		end
 		if widths.Plain and widths.WithAction then
@@ -1734,7 +1776,7 @@ local function mousePath(node: Instance): string
 	return full
 end
 
-local function lowestAction(root: Instance, names: { string }): any
+local function lowestAction(root: Instance, names: { string })
 	local last
 	for _, name in names do
 		local action = root:FindFirstChild(name, true) :: GuiObject?
@@ -1750,7 +1792,7 @@ interactive(
 	{},
 	"with the Options trigger selected: ButtonA, step opened; ButtonB, step closed; ButtonA, step opened; ButtonB, step closed",
 	function(t)
-		local value: { [string]: any } = {}
+		local value = {}
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 			value.presented = Compose.cell(false)
 			local items: { MenuItem } = {}
@@ -1773,7 +1815,7 @@ interactive(
 		value.gui = layerOf(stage)
 		value.trigger = t.find(stage, "Trigger")
 		t.check("the menu trigger mounts", value.trigger ~= nil)
-		GuiService.SelectedObject = value.trigger
+		GuiService.SelectedObject = t.as(value.trigger, "TextButton")
 		t.settle(6)
 		t.check("the trigger holds the selection", GuiService.SelectedObject == value.trigger, selectedName())
 		return value
@@ -1804,7 +1846,7 @@ interactive(
 	{},
 	"with Open selected: ButtonA, step opened; ButtonB, step cancelled; step reopen; click the trigger path it notes with the mouse; step clicked",
 	function(t)
-		local value: { [string]: any } = { dismissed = {}, changes = {} }
+		local value = { dismissed = {}, changes = {} }
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 			value.open = Compose.cell(false)
 			return Host.Frame "Board" {
@@ -1842,7 +1884,7 @@ interactive(
 		value.gui = layerOf(stage)
 		value.trigger = t.find(stage, "Open")
 		t.check("the popover trigger mounts", value.trigger ~= nil)
-		GuiService.SelectedObject = value.trigger
+		GuiService.SelectedObject = t.as(value.trigger, "TextButton")
 		t.settle(6)
 		t.check("the trigger holds the selection", GuiService.SelectedObject == value.trigger, selectedName())
 		return value
@@ -1897,41 +1939,41 @@ interactive(
 	{},
 	"press DPadDown until the last action is selected, then step walked",
 	function(t)
-		local value: { [string]: any } = {}
 		local short = device(t, { device = "xbox", width = 320, height = 220 })
 		t.note("short viewport", short)
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 			return longDialog(UI, Host, Compose)
 		end, { frames = 30 })
-		value.gui = layerOf(stage)
-		local modal = visibleNamed(t, value.gui, "DialogModal")
-		value.panel = modal and t.find(modal, "Panel")
-		value.room = value.panel and t.find(value.panel, "Room")
-		t.check("the short dialog shows with a scrolling room", value.room ~= nil and value.room.ScrollingEnabled)
+		local gui = assert(layerOf(stage))
+		local modal = visibleNamed(t, gui, "DialogModal")
+		local panel = t.maybe(modal and t.find(modal, "Panel"), "Frame")
+		local room = t.maybe(panel and t.find(panel, "Room"), "ScrollingFrame")
+		t.check("the short dialog shows with a scrolling room", room ~= nil and room.ScrollingEnabled)
 		t.note("first selection", selectedName())
-		return value
+		return { gui = gui, panel = panel, room = room }
 	end,
 	{
-		walked = function(t, value)
+		walked = function(t: LiveTest, value: { gui: LayerCollector, panel: GuiObject?, room: ScrollingFrame? })
+			local room = assert(value.room)
 			t.settle(10)
-			local last = lowestAction(value.panel, { "Stay", "Leave" })
+			local last = lowestAction(assert(value.panel), { "Stay", "Leave" })
 			t.note("short dialog scroll", {
-				room = t.rect(value.room),
-				window = value.room.AbsoluteWindowSize,
-				canvas = value.room.AbsoluteCanvasSize,
-				position = value.room.CanvasPosition,
-				enabled = value.room.ScrollingEnabled,
+				room = t.rect(room),
+				window = room.AbsoluteWindowSize,
+				canvas = room.AbsoluteCanvasSize,
+				position = room.CanvasPosition,
+				enabled = room.ScrollingEnabled,
 				selected = selectedName(),
 			})
 			t.check("the pad reached the last action", GuiService.SelectedObject == last, selectedName())
-			t.check("the room scrolled", value.room.CanvasPosition.Y > 0, value.room.CanvasPosition)
+			t.check("the room scrolled", room.CanvasPosition.Y > 0, room.CanvasPosition)
 			t.check(
 				"the last action is in view inside the room",
 				last ~= nil and whole(t, last),
-				last and { t.rect(last), t.clipped(last), t.rect(value.room) }
+				last and { t.rect(last), t.clipped(last), t.rect(room) }
 			)
 			if last then
-				local clearance = t.rect(value.room).b - t.rect(last).b
+				local clearance = t.rect(room).b - t.rect(last).b
 				t.check("the last action has room below its focus paint", clearance >= 10, clearance)
 			end
 		end,
@@ -1939,14 +1981,20 @@ interactive(
 )
 
 interactive("sheet-short-room-pad-walk", {}, "press DPadDown until Join is selected, then step walked", function(t)
-	local value: { [string]: any } = {}
-	local stage, built = scenario(t, "sheet", Vector2.new(640, 120))
+	local value = {}
+	local stage, built = t.openScenario("sheet", { size = Vector2.new(640, 120) })
 	built.steps.lobby()
 	t.settle(30)
 	value.panel = visibleNamed(t, stage, "SheetPanel")
 	value.room = value.panel and t.find(value.panel, "Room")
-	t.check("the short sheet shows with a scrolling room", value.room ~= nil and value.room.ScrollingEnabled)
-	t.check("the room is never a selection stop", value.room ~= nil and value.room.Selectable == false)
+	t.check(
+		"the short sheet shows with a scrolling room",
+		value.room ~= nil and t.as(value.room, "ScrollingFrame").ScrollingEnabled
+	)
+	t.check(
+		"the room is never a selection stop",
+		value.room ~= nil and t.as(value.room, "ScrollingFrame").Selectable == false
+	)
 	t.note("first selection", selectedName())
 	return value
 end, {
@@ -1954,7 +2002,11 @@ end, {
 		t.settle(10)
 		local last = lowestAction(value.panel, { "NotNow", "Join" })
 		t.check("the pad reached the last action", GuiService.SelectedObject == last, selectedName())
-		t.check("the room scrolled", value.room.CanvasPosition.Y > 0, value.room.CanvasPosition)
+		t.check(
+			"the room scrolled",
+			t.as(value.room, "ScrollingFrame").CanvasPosition.Y > 0,
+			t.as(value.room, "ScrollingFrame").CanvasPosition
+		)
 		t.check(
 			"the last action is in view inside the room",
 			last ~= nil and whole(t, last),
@@ -2009,11 +2061,11 @@ add("popover-capped-follows-a-shrinking-window", {}, function(t)
 	if not panel then
 		return
 	end
-	t.stable(panel)
-	local p = t.rect(panel)
+	t.stable(t.as(panel, "Frame"))
+	local p = t.rect(t.as(panel, "Frame"))
 	t.check("the whole panel is at most 220 wide", p.w <= 220.5, p.w)
 	t.check("the whole panel is at most 180 tall", p.h <= 180.5, p.h)
-	local body = panel:FindFirstChild("Body", true)
+	local body = t.maybe(panel:FindFirstChild("Body", true), "ScrollingFrame")
 	t.check(
 		"the capped body scrolls",
 		body ~= nil and body.ScrollingEnabled and body.AbsoluteCanvasSize.Y > body.AbsoluteWindowSize.Y + 1,
@@ -2022,33 +2074,33 @@ add("popover-capped-follows-a-shrinking-window", {}, function(t)
 	for _, width in { 600, 300 } do
 		size:set(Vector2.new(width, 720))
 		t.settle(20)
-		t.stable(panel)
+		t.stable(t.as(panel, "Frame"))
 		local safe = shrink(t.rect(stage), 8, 8, 8, 8)
 		t.check(`at {width} px the popover is still open`, assert(opened):peek() == true and panel.Parent ~= nil)
-		t.inside(`at {width} px the capped panel stays inside the new safe box`, panel, safe, 1)
+		t.inside(`at {width} px the capped panel stays inside the new safe box`, t.as(panel, "Frame"), safe, 1)
 		t.check(
 			`at {width} px the panel keeps its caps`,
-			panel.AbsoluteSize.X <= 220.5 and panel.AbsoluteSize.Y <= 180.5,
-			panel.AbsoluteSize
+			t.as(panel, "Frame").AbsoluteSize.X <= 220.5 and t.as(panel, "Frame").AbsoluteSize.Y <= 180.5,
+			t.as(panel, "Frame").AbsoluteSize
 		)
 	end
 end)
 
-local function grown(t: any, base: any, offset: number): any
-	local typography = {}
+local function grown(t: LiveTest, base: LiveTheme, offset: number): LiveTheme
+	local typography: { [string]: Typography } = {}
 	for _, role in t.Facet.themes.TYPE_ROLES do
 		local entry = base.metrics.typography[role]
 		if entry then
 			typography[role] = { size = entry.size + offset, font = entry.font, lineHeight = entry.lineHeight }
 		end
 	end
-	local package, report = t.Facet.themes.define({
+	local definition: ThemeDefinition = {
 		base = base,
 		identity = { id = `{base.identity.id}-plus-{offset}` },
 		metrics = { typography = typography },
-	})
-	assert(package, report and report.errors and report.errors[1] and report.errors[1].message)
-	return package
+	}
+	local package, report = t.Facet.themes.define(definition)
+	return assert(package, report.errors[1] and report.errors[1].message)
 end
 
 add("sheet-hug-follows-live-copy", {}, function(t)
@@ -2089,20 +2141,20 @@ add("sheet-hug-follows-live-copy", {}, function(t)
 		return
 	end
 	t.stable(panel)
-	local body = t.find(panel, "SheetContent")
+	local body = t.maybe(t.find(panel, "SheetContent"), "ScrollingFrame")
 	local function fitsWhole(where: string)
 		t.check(
 			where .. ": the body shows its whole copy without scrolling",
 			body ~= nil and body.AbsoluteCanvasSize.Y <= body.AbsoluteWindowSize.Y + 1,
 			body and { body.AbsoluteCanvasSize, body.AbsoluteWindowSize }
 		)
-		local text = t.find(panel, "Copy")
+		local text = t.maybe(t.find(panel, "Copy"), "TextLabel")
 		t.check(
 			where .. ": the copy is not cut",
 			text ~= nil and t.fits(text) and whole(t, text),
 			text and text.TextBounds
 		)
-		local go = t.find(panel, "Go")
+		local go = t.maybe(t.find(panel, "Go"), "TextButton")
 		t.check(where .. ": the action shows in full", go ~= nil and whole(t, go))
 	end
 	local short = panel.AbsoluteSize.Y
@@ -2167,10 +2219,10 @@ for _, device in { "desktop", "iphone_14", "xbox" } do
 			"RadialMenu",
 		}
 	do
-		table.insert(cases, {
+		register({
 			id = `modal-scrim-safe-insets/{device}/{kind}`,
 			contracts = {},
-			run = function(t)
+			run = function(t: LiveTest)
 				if device ~= "desktop" then
 					t.device({ device = device })
 				end
@@ -2297,31 +2349,34 @@ for _, device in { "desktop", "iphone_14", "xbox" } do
 				local full, viewport = reference("FullViewport", Enum.ScreenInsets.None)
 				local core, safe = reference("CoreSafe", Enum.ScreenInsets.CoreUISafeInsets)
 				local host = stage:FindFirstAncestorWhichIsA("ScreenGui")
-				local clipped = host.ClipToDeviceSafeArea
+				local clipped = assert(host).ClipToDeviceSafeArea
 				assert(opened):set(true)
 				t.settle(90)
 				local layer = layerOf(stage)
-				local catcher = t.find(layer, "DismissTarget")
-				local scrim = t.find(layer, "Scrim")
-				local panel = t.find(
-					layer,
-					if kind == "Alert"
-						then "AlertPanel"
-						elseif kind == "Sheet" then "SheetPanel"
-						elseif kind == "Menu" or kind == "Picker" then "MenuPanel"
-						elseif kind == "DateTimePicker" then "CalendarSurface"
-						elseif kind == "CollapsibleView" then "Expanded"
-						elseif kind == "RadialMenu" then "RadialPanel"
-						else "Panel"
+				local catcher = t.maybe(t.find(assert(layer), "DismissTarget"), "TextButton")
+				local scrim = t.maybe(t.find(assert(layer), "Scrim"), "ScrollingFrame")
+				local panel = t.maybe(
+					t.find(
+						assert(layer),
+						if kind == "Alert"
+							then "AlertPanel"
+							elseif kind == "Sheet" then "SheetPanel"
+							elseif kind == "Menu" or kind == "Picker" then "MenuPanel"
+							elseif kind == "DateTimePicker" then "CalendarSurface"
+							elseif kind == "CollapsibleView" then "Expanded"
+							elseif kind == "RadialMenu" then "RadialPanel"
+							else "Panel"
+					),
+					"GuiObject"
 				)
 				t.check(
 					"modal panel and scrim are presented",
 					catcher ~= nil and panel ~= nil and t.visible(panel) == true
 				)
 				if catcher and panel then
-					geometry.scrim(t, scrim, viewport, safe, panel, kind == "Sheet")
+					geometry.scrim(t, assert(scrim), viewport, safe, panel, kind == "Sheet")
 					if kind == "Sheet" then
-						local copy: GuiObject? = t.find(panel, "Copy")
+						local copy = t.maybe(t.find(panel, "Copy"), "TextLabel")
 						local check: (string, boolean, unknown?) -> () = t.check
 						check(
 							"bottom sheet content stays inside core and device safe insets",
@@ -2338,16 +2393,16 @@ for _, device in { "desktop", "iphone_14", "xbox" } do
 					)
 					t.check(
 						"fullscreen scrim blocks input without dismissing",
-						scrim.Active and not scrim:IsA("GuiButton")
+						scrim ~= nil and scrim.Active and not scrim:IsA("GuiButton")
 					)
 					t.check(
 						"scrim can paint into device unsafe areas",
-						host.ScreenInsets == Enum.ScreenInsets.None or not host.ClipToDeviceSafeArea
+						assert(host).ScreenInsets == Enum.ScreenInsets.None or not host.ClipToDeviceSafeArea
 					)
 				end
 				assert(opened):set(false)
 				t.settle(60)
-				t.check("closing restores device clipping policy", host.ClipToDeviceSafeArea == clipped)
+				t.check("closing restores device clipping policy", assert(host).ClipToDeviceSafeArea == clipped)
 				full:Destroy()
 				core:Destroy()
 				t.cleanup()

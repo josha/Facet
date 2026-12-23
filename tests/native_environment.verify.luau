@@ -1,4 +1,8 @@
 --!strict
+type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
+local Nodes = require("./lib/nodes")
+type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
+type ThemePackage = typeof(require("@repo/tools/typecheck/aliases").ThemePackage)
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 
@@ -15,19 +19,20 @@ return function(verifyHarness: Verify.Harness)
 	type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 	type Use = <T>(ReadOnlyValue<T>) -> T
 
-	local Facet = require("../src") :: any
+	local Facet = require("../src")
 	local engineLib = require("./lib/native_engine")
 	local Roblox = require("./lib/native_engine").types
+	local EnvironmentTypes = require("../src/ui/environment_types")
 	local Compose: ComposeModule = Facet.Compose
 	local adaptive = Facet.adaptive
 
 	local function world(
-		services: { [string]: any }?,
-		options: { [string]: any }?,
+		services: Nodes.Fields?,
+		options: Nodes.Fields?,
 		engineOptions: engineLib.Options?,
 		setup: { phases: boolean }?
 	)
-		local engine: any = engineLib.new(engineOptions)
+		local engine = engineLib.new(engineOptions)
 		if setup and not setup.phases then
 			engine.phase = nil
 		end
@@ -35,18 +40,14 @@ return function(verifyHarness: Verify.Harness)
 		local gui = engine.new("GuiService")
 		local input = engine.new("UserInputService")
 		local frames = { Heartbeat = engine.environment.newSignal() }
-		local config: { [string]: any } = {
+		local config: ControlOptions = {
 			types = engine.types,
 			guiService = gui,
 			userInputService = input,
-			services = { GuiService = gui, UserInputService = input, RunService = frames },
+			services = { GuiService = gui, UserInputService = input, RunService = Nodes.service(frames, "RunService") },
 		}
-		for key, value in (services or {} :: { [string]: any }) do
-			config.services[key] = value
-		end
-		for key, value in (options or {} :: { [string]: any }) do
-			config[key] = value
-		end
+		Nodes.merge(config.services, services)
+		Nodes.merge(config, options)
 		local UI = Facet.controls(runtime, config)
 		return {
 			engine = engine,
@@ -62,7 +63,7 @@ return function(verifyHarness: Verify.Harness)
 		}
 	end
 
-	local function owned(runtime: any, body: () -> ()): () -> ()
+	local function owned(runtime: ComposeRuntime, body: () -> ()): () -> ()
 		local owner = Compose.createRootOwner(function()
 			body()
 		end, runtime.reactor)
@@ -84,7 +85,7 @@ return function(verifyHarness: Verify.Harness)
 					first = w.UI.environment().windowFocused
 				end)
 				Verify.expect(assert(first):peek()):toBe(true)
-				lost:Fire()
+				Nodes.fire(lost)
 				Verify.expect(assert(first):peek()):toBe(false)
 				local release = owned(w.runtime, function()
 					second = w.UI.environment(w.engine.new("ScreenGui")).windowFocused
@@ -93,7 +94,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(engineLib.connections(gained)):toBe(beforeGain + 1)
 				Verify.expect(engineLib.connections(lost)):toBe(beforeLoss + 1)
 				stop()
-				gained:Fire()
+				Nodes.fire(gained)
 				Verify.expect(assert(second):peek()):toBe(true)
 				release()
 				Verify.expect(engineLib.connections(gained)):toBe(beforeGain)
@@ -112,11 +113,11 @@ return function(verifyHarness: Verify.Harness)
 				)
 				local stop = owned(w.runtime, function()
 					local focused = UI.environment().windowFocused
-					w.input.WindowFocusReleased:Fire()
+					Nodes.fire(w.input.WindowFocusReleased)
 					Verify.expect(focused:peek()):toBe(true)
 					w.engine.environment.fire(widget, "WindowFocusReleased")
 					Verify.expect(focused:peek()):toBe(false)
-					w.input.WindowFocused:Fire()
+					Nodes.fire(w.input.WindowFocused)
 					Verify.expect(focused:peek()):toBe(false)
 					w.engine.environment.fire(widget, "WindowFocused")
 					Verify.expect(focused:peek()):toBe(true)
@@ -131,7 +132,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = world()
 				local screen = w.engine.new("ScreenGui")
 				w.engine.environment.poke(screen, "AbsoluteSize", Roblox.Vector2.new(390, 844))
-				local env: any
+				local env: Facet.Environment
 				local reads = 0
 				local stop = owned(w.runtime, function()
 					env = w.UI.environment(screen)
@@ -159,7 +160,7 @@ return function(verifyHarness: Verify.Harness)
 				local before = reads
 				w.engine.environment.poke(screen, "AbsoluteSize", Roblox.Vector2.new(1300, 700))
 				Verify.expect(reads):toBe(before)
-				Verify.expect((pcall(env.atLeast, "huge"))):toBe(false)
+				Verify.expect((pcall(env.atLeast, "huge" :: never))):toBe(false)
 				stop()
 				w.stop()
 			end,
@@ -237,12 +238,12 @@ return function(verifyHarness: Verify.Harness)
 				local w = world()
 				local E = w.Enum
 				local topLeft, bottomRight = Roblox.Vector2.new(0, 58), Roblox.Vector2.new(0, 0)
-				w.gui.GetGuiInset = function()
+				w.engine.environment.fakeOn(w.gui, "GetGuiInset", function()
 					return topLeft, bottomRight
-				end
+				end)
 				local screen = w.engine.new("ScreenGui")
 				w.engine.environment.poke(screen, "AbsoluteSize", Roblox.Vector2.new(844, 390))
-				local env: any
+				local env: Facet.Environment
 				local stop = owned(w.runtime, function()
 					env = w.UI.environment(screen)
 				end)
@@ -289,13 +290,13 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = world()
 				local E = w.Enum
-				w.gui.GetGuiInset = function()
+				w.engine.environment.fakeOn(w.gui, "GetGuiInset", function()
 					return Roblox.Vector2.new(0, 36), Roblox.Vector2.new(0, 0)
-				end
+				end)
 				local full: Rect, safe: Rect = Roblox.Rect.new(0, -36, 412, 879), Roblox.Rect.new(0, 0, 412, 831)
-				w.gui.GetInsetArea = function(_, inset: Enum.ScreenInsets): Rect
+				w.engine.environment.fakeOn(w.gui, "GetInsetArea", function(_, inset: Enum.ScreenInsets): Rect
 					return (if inset == E.ScreenInsets.None then full else safe) :: Rect
-				end
+				end)
 				local screen = w.engine.new("ScreenGui")
 				w.engine.environment.poke(screen, "AbsoluteSize", Roblox.Vector2.new(412, 915))
 				local insets: () -> { top: number, left: number, bottom: number, right: number } = function()
@@ -321,13 +322,13 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_environment::environment: reactive facts from engine sources::widens safe insets with the status, bottom and side bars and the safe zone a core script reads",
 				run = function()
 					local w = world(nil, nil, { robloxScript = true })
-					w.gui.GetGuiInset = function()
+					w.engine.environment.fakeOn(w.gui, "GetGuiInset", function()
 						return Roblox.Vector2.new(0, 36), Roblox.Vector2.new(0, 0)
-					end
+					end)
 					local zone = { top = 0, left = 0, bottom = 0, right = 0 }
-					w.gui.GetSafeZoneOffsets = function()
+					w.engine.environment.fakeOn(w.gui, "GetSafeZoneOffsets", function()
 						return zone
-					end
+					end)
 					w.engine.environment.poke(w.input, "StatusBarSize", Roblox.Vector2.new(412, 40))
 					w.engine.environment.poke(w.input, "BottomBarSize", Roblox.Vector2.new(412, 24))
 					w.engine.environment.poke(w.input, "NavBarSize", Roblox.Vector2.new(412, 48))
@@ -375,7 +376,7 @@ return function(verifyHarness: Verify.Harness)
 							Workspace = scene,
 							GuiService = base.gui,
 							UserInputService = base.input,
-							RunService = base.frames,
+							RunService = Nodes.service(base.frames, "RunService"),
 						},
 					}),
 				}
@@ -405,7 +406,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(failures):toBe(0)
 				Verify.expect(widths[#widths]):toBe(1280)
 				stop()
-				Verify.expect((pcall(w.UI.environment))):toBe(false)
+				Verify.expect((pcall(w.UI.environment, nil))):toBe(false)
 				w.stop()
 			end,
 		})
@@ -414,10 +415,10 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_environment::environment: reactive facts from engine sources::requires an owner and stops observing when the owner ends",
 			run = function()
 				local w = world()
-				Verify.expect((pcall(w.UI.environment))):toBe(false)
+				Verify.expect((pcall(w.UI.environment, nil))):toBe(false)
 				local screen = w.engine.new("ScreenGui")
 				w.engine.environment.poke(screen, "AbsoluteSize", Roblox.Vector2.new(400, 800))
-				local env: any
+				local env: Facet.Environment
 				local stop = owned(w.runtime, function()
 					env = w.UI.environment(screen)
 				end)
@@ -432,7 +433,7 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("environment: viewing distance, metric scale and overscan", function()
-		local function console(options: { [string]: any }?, touch: boolean?): (any, any, any, any)
+		local function console(options: Nodes.Fields?, touch: boolean?)
 			local w = world(nil, options)
 			local E = w.Enum
 			w.engine.environment.poke(w.gui, "ViewportDisplaySize", E.DisplaySize.Large)
@@ -442,7 +443,7 @@ return function(verifyHarness: Verify.Harness)
 			w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Gamepad)
 			local screen = w.engine.new("ScreenGui")
 			w.engine.environment.poke(screen, "AbsoluteSize", Roblox.Vector2.new(1920, 1080))
-			local env: any
+			local env: Facet.Environment
 			local stop = owned(w.runtime, function()
 				env = w.UI.environment(screen)
 			end)
@@ -476,7 +477,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("overscan is a proportion of the viewport; authored margins win and none opts out", {
 			id = "native_environment::environment: viewing distance, metric scale and overscan::overscan is a proportion of the viewport; authored margins win and none opts out",
 			run = function()
-				local authored = Compose.cell(nil :: any)
+				local authored = Compose.cell<<(Facet.SafeInsets | "none")?>>(nil)
 				local _, env, stop, screen = console({ environment = { overscanInsets = authored } })
 				_.engine.environment.poke(screen, "AbsoluteSize", Roblox.Vector2.new(1280, 720))
 				Verify.expect((env.overscanInsets:peek())):toEqual({ top = 40, left = 60, bottom = 40, right = 60 })
@@ -610,33 +611,46 @@ return function(verifyHarness: Verify.Harness)
 				end))):toBe(false)
 				stop()
 				Verify.expect(
-					(pcall(Facet.controls, w.runtime, { types = w.engine.types, environment = { distance = "near" } }))
-				)
-					:toBe(false)
+					(
+						pcall(
+							Facet.controls,
+							w.runtime,
+							{ types = w.engine.types, environment = { distance = "near" } } :: never
+						)
+					)
+				):toBe(false)
 			end,
 		})
 	end)
 
-	local function renderStep(w: any): any
-		return w.engine.phase("RenderStep", w.Enum.RenderPriority.Last.Value)
+	type World = typeof(world())
+
+	local function renderStep(w: World)
+		return assert(w.engine.phase)("RenderStep", w.Enum.RenderPriority.Last.Value)
 	end
 
 	local function fixture(setup: { phases: boolean }?)
-		local scene: any = {}
-		local camera: any = { NearPlaneZ = -0.5, ViewportSize = Roblox.Vector2.new(800, 600) }
-		function camera.WorldToViewportPoint(_, p)
-			return { X = 400 + p.X * 100 / -p.Z, Y = 300 - p.Y * 100 / -p.Z, Z = -p.Z }
-		end
-		scene.CurrentCamera = camera
-		local part: any = { CFrame = Roblox.CFrame.new(0, 0, -10), Size = Roblox.Vector3.new(4, 2, 2), live = true }
-		function part.IsA(_, name)
-			return name == "BasePart"
-		end
-		function part.IsDescendantOf(self, root)
-			return root == scene and self.live
-		end
+		local state = { live = true }
+		local camera = Nodes.service({
+			NearPlaneZ = -0.5,
+			ViewportSize = Roblox.Vector2.new(800, 600),
+			WorldToViewportPoint = function(_: unknown, p: Vector3)
+				return { X = 400 + p.X * 100 / -p.Z, Y = 300 - p.Y * 100 / -p.Z, Z = -p.Z }
+			end,
+		}, "Camera")
+		local scene = Nodes.service({ CurrentCamera = camera }, "Workspace")
+		local part = Nodes.service({
+			CFrame = Roblox.CFrame.new(0, 0, -10),
+			Size = Roblox.Vector3.new(4, 2, 2),
+			IsA = function(_: unknown, name: string)
+				return name == "BasePart"
+			end,
+			IsDescendantOf = function(_: unknown, root: Instance)
+				return root == scene and state.live
+			end,
+		}, "Part")
 		local w = world({ Workspace = scene }, nil, nil, setup)
-		return w, scene, part
+		return w, scene, part, state
 	end
 
 	verifyHarness:suite("worldAnchor: proximity anchors around world objects", function()
@@ -650,10 +664,12 @@ return function(verifyHarness: Verify.Harness)
 				local second = w.UI.worldAnchor({ target = part, offscreen = "retain" })
 				Verify.expect((w.engine.environment.connectionsOf(step))):toBe(1)
 				Verify.expect((w.engine.environment.connectionsOf(w.frames.Heartbeat))):toBe(0)
-				local before = first.anchor:peek().x
-				scene.CurrentCamera.WorldToViewportPoint = function(_: unknown, p: Vector3)
-					return { X = 500 + p.X * 100 / -p.Z, Y = 300 - p.Y * 100 / -p.Z, Z = -p.Z }
-				end
+				local before = assert(first.anchor:peek().x)
+				Nodes.merge(scene.CurrentCamera, {
+					WorldToViewportPoint = function(_: unknown, p: Vector3)
+						return { X = 500 + p.X * 100 / -p.Z, Y = 300 - p.Y * 100 / -p.Z, Z = -p.Z }
+					end,
+				})
 				w.frames.Heartbeat:Fire()
 				w.engine.heartbeat:Fire(1 / 60)
 				w.engine.stepPhase("PreRender", 1 / 60)
@@ -677,12 +693,12 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w, _, part = fixture({ phases = false })
 				local binding = w.UI.worldAnchor({ target = part })
-				local before = binding.anchor:peek().x
+				local before = assert(binding.anchor:peek().x)
 				part.CFrame = Roblox.CFrame.new(2, 0, -10)
 				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().x):toBe(before)
 				w.engine.heartbeat:Fire(1 / 60)
-				Verify.expect(binding.anchor:peek().x > before):toBe(true)
+				Verify.expect(assert(binding.anchor:peek().x) > before):toBe(true)
 				local connected = w.engine.environment.connectionsOf(w.engine.heartbeat)
 				binding.dispose()
 				Verify.expect((w.engine.environment.connectionsOf(w.engine.heartbeat))):toBe(connected - 1)
@@ -693,19 +709,21 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_environment::worldAnchor: proximity anchors around world objects::retains offscreen directions for markers and can suppress occluded targets",
 			run = function()
 				local w, scene, part = fixture()
-				local hit: any = nil
-				scene.CurrentCamera.CFrame = Roblox.CFrame.new()
-				function scene.Raycast()
-					return hit
-				end
+				local hit: { Instance: unknown }? = nil
+				assert(scene.CurrentCamera).CFrame = Roblox.CFrame.new()
+				Nodes.merge(scene, {
+					Raycast = function()
+						return hit
+					end,
+				})
 				part.CFrame = Roblox.CFrame.new(100, 0, -10)
 				local binding = w.UI.worldAnchor({ target = part, offscreen = "retain", occlusion = true })
 				Verify.expect(binding.anchor:peek().visible):toBe(true)
 				Verify.expect(binding.anchor:peek().onscreen):toBe(false)
-				Verify.expect(binding.anchor:peek().x > 800):toBe(true)
+				Verify.expect(assert(binding.anchor:peek().x) > 800):toBe(true)
 				part.CFrame = Roblox.CFrame.new(100, 0, 10)
 				w.engine.stepPhase("RenderStep", 1 / 60)
-				Verify.expect(binding.anchor:peek().x > 400):toBe(true)
+				Verify.expect(assert(binding.anchor:peek().x) > 400):toBe(true)
 				hit = {
 					Instance = {
 						IsDescendantOf = function()
@@ -732,11 +750,12 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(a.visible):toBe(true)
 				Verify.expect(a.x):toBe(400)
 				Verify.expect(a.y):toBe(300)
-				Verify.expect(math.abs(a.clearance - (math.sqrt(20 * 20 + 10 * 10) / 0.9 * 1.15)) < 0.001):toBe(true)
+				Verify.expect(math.abs(assert(a.clearance) - (math.sqrt(20 * 20 + 10 * 10) / 0.9 * 1.15)) < 0.001)
+					:toBe(true)
 				part.CFrame = Roblox.CFrame.new(2, 0, -5) * Roblox.CFrame.Angles(0, 0.5, 0.3)
 				w.engine.stepPhase("RenderStep", 1 / 60)
-				Verify.expect(binding.anchor:peek().x > a.x):toBe(true)
-				Verify.expect(binding.anchor:peek().clearance > a.clearance):toBe(true)
+				Verify.expect(assert(binding.anchor:peek().x) > assert(a.x)):toBe(true)
+				Verify.expect(assert(binding.anchor:peek().clearance) > assert(a.clearance)):toBe(true)
 				binding.dispose()
 				w.stop()
 			end,
@@ -746,17 +765,18 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for _, padding in { false, 0, 0.15, 0.5, 1 } :: { false | number } do
 					local w, _, part = fixture()
-					local options: any = { target = part }
-					if padding ~= false then
-						options.padding = padding
-					end
-					local binding = w.UI.worldAnchor(options)
+					local binding = w.UI.worldAnchor({
+						target = part,
+						padding = if padding ~= false then padding else nil,
+					})
 					for _, distance in { 5, 10, 20 } do
 						part.CFrame = Roblox.CFrame.new(0, 0, -distance)
 						w.engine.stepPhase("RenderStep", 1 / 60)
 						local radius = math.sqrt(200 ^ 2 + 100 ^ 2) / (distance - 1)
 						local fraction = if type(padding) == "number" then padding else 0.15
-						Verify.expect(math.abs(binding.anchor:peek().clearance / radius - (1 + fraction)) < 0.00001)
+						Verify.expect(
+							math.abs(assert(binding.anchor:peek().clearance) / radius - (1 + fraction)) < 0.00001
+						)
 							:toBe(true)
 					end
 					binding.dispose()
@@ -768,26 +788,29 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_environment::worldAnchor: proximity anchors around world objects::tracks models, avatar respawns, camera replacement and unavailable targets",
 			run = function()
 				local w, scene, part = fixture()
-				local model: any = { live = true }
-				function model.IsA(_, name)
-					return name == "Model"
-				end
-				function model.IsDescendantOf(self, root)
-					return self.live and root == scene
-				end
-				function model.FindFirstChildWhichIsA()
-					return part
-				end
-				function model.GetBoundingBox()
-					return part.CFrame, part.Size
-				end
-				local player: any = { Character = model }
-				function player.IsA(_, name)
-					return name == "Player"
-				end
-				local target = Compose.cell(player)
+				local model = Nodes.service({
+					IsA = function(_: unknown, name: string)
+						return name == "Model"
+					end,
+					IsDescendantOf = function(_: unknown, root: Instance)
+						return root == scene
+					end,
+					FindFirstChildWhichIsA = function()
+						return part
+					end,
+					GetBoundingBox = function()
+						return part.CFrame, part.Size
+					end,
+				}, "Model")
+				local player = Nodes.service({
+					Character = model,
+					IsA = function(_: unknown, name: string)
+						return name == "Player"
+					end,
+				}, "Player")
+				local target = Compose.cell<<Player?>>(player)
 				local binding = w.UI.worldAnchor({ target = target })
-				Verify.expect(binding.anchor:peek().clearance > 0):toBe(true)
+				Verify.expect(assert(binding.anchor:peek().clearance) > 0):toBe(true)
 				player.Character = nil
 				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().visible):toBe(false)
@@ -800,7 +823,7 @@ return function(verifyHarness: Verify.Harness)
 				target:set(player)
 				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().visible):toBe(true)
-				scene.CurrentCamera = nil
+				Nodes.double(scene).CurrentCamera = nil
 				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().visible):toBe(false)
 				binding.dispose()
@@ -812,7 +835,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("rejects near-plane intersections and offscreen or removed objects", {
 			id = "native_environment::worldAnchor: proximity anchors around world objects::rejects near-plane intersections and offscreen or removed objects",
 			run = function()
-				local w, _, part = fixture()
+				local w, _, part, state = fixture()
 				local binding = w.UI.worldAnchor({ target = part })
 				for _, frame in
 					{ Roblox.CFrame.new(0, 0, -1), Roblox.CFrame.new(0, 0, 10), Roblox.CFrame.new(100, 0, -10) }
@@ -824,7 +847,7 @@ return function(verifyHarness: Verify.Harness)
 				part.CFrame = Roblox.CFrame.new(0, 0, -10)
 				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().visible):toBe(true)
-				part.live = false
+				state.live = false
 				w.engine.stepPhase("RenderStep", 1 / 60)
 				Verify.expect(binding.anchor:peek().visible):toBe(false)
 				binding.dispose()
@@ -836,7 +859,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_environment::worldAnchor: proximity anchors around world objects::feeds a RadialMenu anchor and releases with its owner",
 			run = function()
 				local w, _, part = fixture()
-				local binding: any
+				local binding: Facet.WorldAnchor
 				local stop = owned(w.runtime, function()
 					binding = w.UI.worldAnchor({ target = part })
 				end)
@@ -850,7 +873,7 @@ return function(verifyHarness: Verify.Harness)
 		})
 	end)
 
-	local function box(w: any, parent: any, position: Vector2, size: Vector2): any
+	local function box(w: World, parent: Instance, position: Vector2, size: Vector2)
 		local node = w.engine.new("Frame")
 		w.engine.environment.poke(node, "AbsolutePosition", position)
 		w.engine.environment.poke(node, "AbsoluteSize", size)
@@ -864,11 +887,11 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = world(nil, { motionLevel = "none" })
 				local UI = w.UI
-				local node: any
-				local stop, root: any = w.runtime.mount(function()
+				local node: ScrollingFrame
+				local stop, root = Nodes.mount(w.runtime, function()
 					node = UI.ScrollView "Feed" { UI.VStack "Rows" {} }
 					return node
-				end, w.engine.new("Folder"))
+				end, w.engine.new("Folder"), "ScrollingFrame")
 				w.engine.environment.poke(root, "AbsoluteWindowSize", Roblox.Vector2.new(100, 100))
 				w.engine.environment.poke(root, "AbsoluteCanvasSize", Roblox.Vector2.new(100, 500))
 				Verify.expect((UI.scrollTo(node, "bottom"))):toBe(true)
@@ -887,7 +910,7 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local w = world()
 					local screen = w.engine.new("ScreenGui")
-					local function button(name: string, parent: any): any
+					local function button(name: string, parent: Frame)
 						local node = w.engine.new("TextButton")
 						node.Name = name
 						node.Selectable = true
@@ -897,7 +920,7 @@ return function(verifyHarness: Verify.Harness)
 					local outline, detail = w.engine.new("Frame"), w.engine.new("Frame")
 					outline.Parent, detail.Parent = screen, screen
 					local rows = { button("Row1", outline), button("Row2", outline), button("Row3", outline) }
-					local field = button("Field", detail)
+					local field = Nodes.as(button("Field", detail), "TextButton")
 					local stop = owned(w.runtime, function()
 						w.UI.focusSection(outline)
 					end)
@@ -946,11 +969,11 @@ return function(verifyHarness: Verify.Harness)
 				local stop = owned(w.runtime, function()
 					w.UI.focusSection(outline)
 				end)
-				w.gui.SelectedCoreObject = rows[1]
-				w.gui.SelectedCoreObject = rows[3]
-				w.gui.SelectedCoreObject = field
-				w.gui.SelectedCoreObject = rows[1]
-				Verify.expect(w.gui.SelectedCoreObject):toBe(rows[3])
+				Nodes.double(w.gui).SelectedCoreObject = rows[1]
+				Nodes.double(w.gui).SelectedCoreObject = rows[3]
+				Nodes.double(w.gui).SelectedCoreObject = field
+				Nodes.double(w.gui).SelectedCoreObject = rows[1]
+				Verify.expect(Nodes.double(w.gui).SelectedCoreObject):toBe(rows[3])
 				Verify.expect(w.gui.SelectedObject):toBe(nil)
 				stop()
 				w.stop()
@@ -971,7 +994,7 @@ return function(verifyHarness: Verify.Harness)
 					w.gui.SelectedObject = field
 					w.gui.SelectedObject = rows[1]
 					Verify.expect(w.gui.SelectedObject):toBe(rows[3])
-					Verify.expect(w.gui.SelectedCoreObject):toBe(nil)
+					Verify.expect(Nodes.double(w.gui).SelectedCoreObject):toBe(nil)
 					stop()
 					w.stop()
 				end,
@@ -1019,8 +1042,8 @@ return function(verifyHarness: Verify.Harness)
 					Position = V3.new(10, 80, 0),
 				})
 				nativeDrag.press(card, touch)
-				card.TouchLongPress:Fire({ V2.new(10, 138) }, w.Enum.UserInputState.Begin)
-				local ghost = screen:FindFirstChild("DragGhost")
+				Nodes.fire(card.TouchLongPress, { V2.new(10, 138) }, w.Enum.UserInputState.Begin)
+				local ghost = Nodes.as(screen:FindFirstChild("DragGhost"), "TextButton")
 				Verify.expect(ghost.Position.Y.Offset):toBe(80)
 				touch.Position = V3.new(11, 81, 0)
 				nativeDrag.move(w.input, touch)
@@ -1097,7 +1120,7 @@ return function(verifyHarness: Verify.Harness)
 					Verify.expect(screen:FindFirstChild("DragGhost")):toBeNil()
 					touch.Position = if scrolling then V3.new(12, 90, 0) else V3.new(20, 81, 0)
 					nativeDrag.move(w.input, touch)
-					local ghost = screen:FindFirstChild("DragGhost")
+					local ghost = Nodes.maybe(screen:FindFirstChild("DragGhost"), "TextButton")
 					if scrolling then
 						Verify.expect(ghost):toBeNil()
 						Verify.expect(scroll.ScrollingEnabled):toBe(true)
@@ -1106,6 +1129,7 @@ return function(verifyHarness: Verify.Harness)
 						Verify.expect(screen:FindFirstChild("DragGhost")):toBeNil()
 					else
 						Verify.expect(ghost ~= nil):toBe(true)
+						assert(ghost)
 						Verify.expect(ghost.Position):toBe(w.engine.types.UDim2.fromOffset(20, 81))
 						Verify.expect(ghost.AnchorPoint.Y):toBe(0.25)
 						Verify.expect(scroll.ScrollingEnabled):toBe(false)
@@ -1122,7 +1146,7 @@ return function(verifyHarness: Verify.Harness)
 		local function stage()
 			local w = world()
 			local screen = w.engine.new("ScreenGui")
-			local function box(name: string, y: number): any
+			local function box(name: string, y: number)
 				local node = w.engine.new("TextButton")
 				node.Name, node.Selectable, node.Parent = name, true, screen
 				w.engine.environment.poke(
@@ -1137,7 +1161,10 @@ return function(verifyHarness: Verify.Harness)
 				)
 				return node
 			end
-			local card, open, closed = box("Card", 0), box("Open", 100), box("Closed", 200)
+			local card, open, closed =
+				Nodes.as(box("Card", 0), "TextButton"),
+				Nodes.as(box("Open", 100), "TextButton"),
+				Nodes.as(box("Closed", 200), "TextButton")
 			local log = {}
 			local stop = owned(w.runtime, function()
 				w.UI.draggable(card, { payload = "sponsor", armOnTap = true })
@@ -1166,24 +1193,24 @@ return function(verifyHarness: Verify.Harness)
 			end)
 			return w, screen, card, open, closed, log, stop
 		end
-		local function pointer(w: any, kind: string, y: number, held: boolean?): any
+		local function pointer(w: World, kind: string, y: number, held: boolean?): InputObject
 			if kind == "MouseMovement" then
-				return {
-					UserInputType = w.Enum.UserInputType[kind],
+				return Nodes.service({
+					UserInputType = assert(w.Enum.UserInputType:FromName(kind)),
 					UserInputState = w.Enum.UserInputState.End,
 					Position = w.engine.types.Vector3.new(50, y, 0),
-				}
+				}, "InputObject")
 			end
 			return pointerInput.object(w.engine, {
-				UserInputType = w.Enum.UserInputType[kind],
+				UserInputType = assert(w.Enum.UserInputType:FromName(kind)),
 				UserInputState = if held then w.Enum.UserInputState.Begin else w.Enum.UserInputState.End,
 				Position = w.engine.types.Vector3.new(50, y, 0),
 			})
 		end
-		local function press(screen: any, name: string): boolean
+		local function press(screen: ScreenGui, name: string): boolean
 			for _, node in screen:GetDescendants() do
 				if node:IsA("InputContext") and node.Name == "Facet" .. name and node.Enabled then
-					node:FindFirstChild(name).Pressed:Fire()
+					Nodes.fire(Nodes.as(node:FindFirstChild(name), "InputAction").Pressed)
 					return true
 				end
 			end
@@ -1203,11 +1230,15 @@ return function(verifyHarness: Verify.Harness)
 						local stop = owned(w.runtime, function()
 							w.UI.draggable(card, { payload = "tile", previewScale = 1.25 })
 						end)
-						local scaler = card:FindFirstChild("PressLift", true)
-						local paint = scaler.Parent
-						w.engine.environment.poke(card:FindFirstChild("FeedbackUnit"), "AbsoluteSize", V2.new(100, 1))
+						local scaler = Nodes.as(card:FindFirstChild("PressLift", true), "UIScale")
+						local paint = Nodes.as(scaler.Parent, "TextLabel")
+						w.engine.environment.poke(
+							Nodes.as(card:FindFirstChild("FeedbackUnit"), "Frame"),
+							"AbsoluteSize",
+							V2.new(100, 1)
+						)
 						local armed = kind == "Gamepad" or kind == "Keyboard"
-						local value = pointer(w, if armed then "Touch" else kind, 40)
+						local value = Nodes.as(pointer(w, if armed then "Touch" else kind, 40), "InputObject")
 						value.Position, value.UserInputState = V3.new(40, 40, 0), w.Enum.UserInputState.Begin
 						if armed then
 							w.engine.environment.poke(
@@ -1232,10 +1263,10 @@ return function(verifyHarness: Verify.Harness)
 						end
 						Verify.expect(card.Size):toBe(D2.fromOffset(100, 40))
 						if armed then
-							local ghost = screen:FindFirstChild("DragGhost")
-							Verify.expect(ghost:FindFirstChildWhichIsA("UIScale").Scale):toBe(scaler.Scale)
+							local ghost = Nodes.as(screen:FindFirstChild("DragGhost"), "TextButton")
+							Verify.expect(assert(ghost:FindFirstChildWhichIsA("UIScale")).Scale):toBe(scaler.Scale)
 							w.engine.environment.step(0.1)
-							Verify.expect(ghost:FindFirstChildWhichIsA("UIScale").Scale):toBe(1.25)
+							Verify.expect(assert(ghost:FindFirstChildWhichIsA("UIScale")).Scale):toBe(1.25)
 							w.engine.environment.step(1)
 							Verify.expect(scaler.Scale):toBe(1.25)
 							Verify.expect(press(screen, "DragCancel")):toBe(true)
@@ -1284,29 +1315,33 @@ return function(verifyHarness: Verify.Harness)
 						end)
 						w.UI.draggable(card, { payload = "tile", previewScale = 1.25 })
 					end)
-					w.engine.environment.poke(card:FindFirstChild("FeedbackUnit"), "AbsoluteSize", V2.new(100, 1))
-					local value = pointer(w, kind, 40)
+					w.engine.environment.poke(
+						Nodes.as(card:FindFirstChild("FeedbackUnit"), "Frame"),
+						"AbsoluteSize",
+						V2.new(100, 1)
+					)
+					local value = Nodes.as(pointer(w, kind, 40), "InputObject")
 					value.Position, value.UserInputState = V3.new(40, 40, 0), w.Enum.UserInputState.Begin
 					nativeDrag.press(card, value)
 					w.engine.environment.step(0.04)
 					w.frames.Heartbeat.Fire(0)
-					local scale = card:FindFirstChild("PressLift", true).Scale
+					local scale = Nodes.as(card:FindFirstChild("PressLift", true), "UIScale").Scale
 					Verify.expect(scale > 1 and scale < 1.25):toBe(true)
 					if kind == "Touch" then
-						card.TouchLongPress:Fire({ V2.new(40, 40) }, w.Enum.UserInputState.Begin)
+						Nodes.fire(card.TouchLongPress, { V2.new(40, 40) }, w.Enum.UserInputState.Begin)
 					else
 						local movement = pointer(w, "MouseMovement", 40)
 						movement.Position = V3.new(50, 40, 0)
 						nativeDrag.move(w.input, movement)
 					end
-					local ghost = screen:FindFirstChild("DragGhost")
-					local transform = ghost:FindFirstChildWhichIsA("UIScale")
+					local ghost = Nodes.as(screen:FindFirstChild("DragGhost"), "TextLabel")
+					local transform = assert(ghost:FindFirstChildWhichIsA("UIScale"))
 					Verify.expect(ghost.Visible):toBe(true)
 					Verify.expect(ghost.TextTransparency):toBe(0)
 					Verify.expect(card.TextTransparency):toBe(1)
 					Verify.expect(transform.Scale):toBe(scale)
 					Verify.expect(ghost.Size):toBe(D2.fromOffset(100, 40))
-					Verify.expect(card:FindFirstChild("PressLift", true).Scale):toBe(1)
+					Verify.expect(Nodes.as(card:FindFirstChild("PressLift", true), "UIScale").Scale):toBe(1)
 					local left = ghost.Position.X.Offset - ghost.AnchorPoint.X * 100 * scale
 					local top = ghost.Position.Y.Offset - ghost.AnchorPoint.Y * 40 * scale
 					Verify.expect(
@@ -1317,7 +1352,7 @@ return function(verifyHarness: Verify.Harness)
 					w.engine.environment.step(0.1)
 					Verify.expect(transform.Scale):toBe(1.25)
 					Verify.expect(card.Size):toBe(D2.fromOffset(100, 40))
-					Verify.expect(card:FindFirstChild("PressLift", true).Scale):toBe(1)
+					Verify.expect(Nodes.as(card:FindFirstChild("PressLift", true), "UIScale").Scale):toBe(1)
 					stop()
 					w.stop()
 				end,
@@ -1330,12 +1365,12 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_environment::draggable and dropTarget::picks a source up after a pointer travels, shows a ghost and drops on the target under it",
 				run = function()
 					local w, screen, card, _, _, log, stop = stage()
-					local mouse = pointer(w, "MouseButton1", 20, true)
+					local mouse = Nodes.as(pointer(w, "MouseButton1", 20, true), "InputObject")
 					nativeDrag.press(card, mouse)
 					nativeDrag.move(w.input, pointer(w, "MouseMovement", 23))
 					Verify.expect((screen:FindFirstChild("DragGhost"))):toBeNil()
 					nativeDrag.move(w.input, pointer(w, "MouseMovement", 120))
-					local ghost = screen:FindFirstChild("DragGhost")
+					local ghost = Nodes.as(screen:FindFirstChild("DragGhost"), "TextButton")
 					Verify.expect(ghost ~= nil):toBe(true)
 					Verify.expect(ghost.Position.Y.Offset):toBe(120)
 					w.engine.environment.poke(screen, "AbsolutePosition", w.engine.types.Vector2.new(0, -58))
@@ -1372,12 +1407,12 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_environment::draggable and dropTarget::a press on the source releases a mark an earlier press left, even when its object already reads End",
 				run = function()
 					local w, _, card, _, _, _, stop = stage()
-					local mouse = pointer(w, "MouseButton1", 20, false)
+					local mouse = Nodes.as(pointer(w, "MouseButton1", 20, false), "InputObject")
 					activation.consume(mouse)
 					Verify.expect(activation.consumed(mouse)):toBe(true)
 					nativeDrag.press(card, mouse)
 					Verify.expect(activation.consumed(mouse)):toBe(false)
-					local held = pointer(w, "MouseButton1", 20, true)
+					local held = Nodes.as(pointer(w, "MouseButton1", 20, true), "InputObject")
 					activation.consume(held)
 					nativeDrag.press(card, held)
 					Verify.expect(activation.consumed(held)):toBe(true)
@@ -1392,9 +1427,9 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w, screen, card, open, _, log, stop = stage()
 				local V2 = w.engine.types.Vector2
-				w.gui.GetGuiInset = function()
+				w.engine.environment.fakeOn(w.gui, "GetGuiInset", function()
 					return V2.new(0, 58), V2.zero
-				end
+				end)
 				local outer, inner = w.engine.new("ScrollingFrame"), w.engine.new("ScrollingFrame")
 				outer.Parent, inner.Parent, open.Parent = screen, outer, inner
 				for _, node in { outer, inner } do
@@ -1405,12 +1440,12 @@ return function(verifyHarness: Verify.Harness)
 						V2.new(300, 300)
 					)
 				end
-				local detector = card:FindFirstChild("FacetDragDetector")
-				detector.DragStart:Fire(V2.new(50, 20))
-				card.InputBegan:Fire(pointer(w, "MouseButton1", 20, true))
-				detector.DragContinue:Fire(V2.new(50, 120))
-				Verify.expect(screen:FindFirstChild("DragGhost").Position.Y.Offset):toBe(120)
-				detector.DragEnd:Fire(V2.new(50, 120))
+				local detector = Nodes.as(card:FindFirstChild("FacetDragDetector"), "UIDragDetector")
+				Nodes.fire(detector.DragStart, V2.new(50, 20))
+				Nodes.fire(card.InputBegan, pointer(w, "MouseButton1", 20, true))
+				Nodes.fire(detector.DragContinue, V2.new(50, 120))
+				Verify.expect(Nodes.as(screen:FindFirstChild("DragGhost"), "TextButton").Position.Y.Offset):toBe(120)
+				Nodes.fire(detector.DragEnd, V2.new(50, 120))
 				Verify.expect(table.concat(log, "; ")):toBe("enter sponsor; drop sponsor Open pointer; leave sponsor")
 				for _ = 1, 60 do
 					w.engine.heartbeat:Fire(1 / 120)
@@ -1426,13 +1461,13 @@ return function(verifyHarness: Verify.Harness)
 				for _, kind in { "MouseButton1", "Touch" } do
 					local w, screen, card, _, _, _, stop = stage()
 					local V2, V3 = w.engine.types.Vector2, w.engine.types.Vector3
-					local value = pointer(w, kind, 30)
+					local value = Nodes.as(pointer(w, kind, 30), "InputObject")
 					value.Position = V3.new(10, 30, 0)
 					value.UserInputState = w.Enum.UserInputState.Begin
 					nativeDrag.press(card, value)
 					if kind == "Touch" then
 						value.Position = V3.new(12, 31, 0)
-						card.TouchLongPress:Fire({ V2.new(12, 31) }, w.Enum.UserInputState.Begin)
+						Nodes.fire(card.TouchLongPress, { V2.new(12, 31) }, w.Enum.UserInputState.Begin)
 						value.Position = V3.new(25, 32, 0)
 					else
 						value.Position = V3.new(25, 32, 0)
@@ -1440,7 +1475,7 @@ return function(verifyHarness: Verify.Harness)
 						movement.Position = value.Position
 						nativeDrag.move(w.input, movement)
 					end
-					local ghost = screen:FindFirstChild("DragGhost")
+					local ghost = Nodes.as(screen:FindFirstChild("DragGhost"), "TextButton")
 					Verify.expect(math.abs(ghost.AnchorPoint.X - 0.1) < 0.0001):toBe(true)
 					Verify.expect(ghost.AnchorPoint.Y):toBe(0.75)
 					Verify.expect(ghost.Position):toBe(w.engine.types.UDim2.fromOffset(25, 32))
@@ -1484,7 +1519,7 @@ return function(verifyHarness: Verify.Harness)
 					local w = world()
 					local screen = w.engine.new("ScreenGui")
 					local log = {}
-					local stop, root: any = w.runtime.mount(function()
+					local stop, root = Nodes.mount(w.runtime, function()
 						local card = w.UI.Button "Card" { label = "Card" }
 						local slot = w.UI.Button "Slot" { label = "Slot" }
 						w.UI.draggable(card, { payload = "card" })
@@ -1493,16 +1528,18 @@ return function(verifyHarness: Verify.Harness)
 								table.insert(log, `{payload} {info.mode}`)
 							end,
 						})
-						return Facet.host(w.runtime).Frame({ card :: unknown, slot })
-					end, screen)
-					local card, slot = root:FindFirstChild("Card"), root:FindFirstChild("Slot")
+						return Facet.host(w.runtime).Frame({ card, slot })
+					end, screen, "Frame")
+					local card, slot =
+						Nodes.as(root:FindFirstChild("Card"), "TextButton"),
+						Nodes.as(root:FindFirstChild("Slot"), "TextButton")
 
 					local pad = { UserInputType = w.Enum.UserInputType.Gamepad1, KeyCode = w.Enum.KeyCode.ButtonA }
-					card.Activated:Fire(pad)
+					Nodes.fire(card.Activated, pad)
 					Verify.expect((card:GetAttribute("FacetDragHeld"))):toBe(true)
-					slot.Activated:Fire(pad)
+					Nodes.fire(slot.Activated, pad)
 					Verify.expect((table.concat(log, ";"))):toBe("card armed")
-					card.Activated:Fire({ UserInputType = w.Enum.UserInputType.MouseButton1 })
+					Nodes.fire(card.Activated, { UserInputType = w.Enum.UserInputType.MouseButton1 })
 					Verify.expect((card:GetAttribute("FacetDragHeld"))):toBeNil()
 					stop()
 					w.stop()
@@ -1535,15 +1572,15 @@ return function(verifyHarness: Verify.Harness)
 							})
 							return card
 						end, screen)
-						local card = screen:FindFirstChild("Card", true)
+						local card = Nodes.as(screen:FindFirstChild("Card", true), "TextButton")
 						local press = pointerInput.object(w.engine, {
-							UserInputType = w.Enum.UserInputType[kind],
+							UserInputType = assert(w.Enum.UserInputType:FromName(kind)),
 							Position = w.engine.types.Vector3.new(10, 10, 0),
 						})
 						nativeDrag.press(card, press)
 						press.UserInputState = w.Enum.UserInputState.End
-						card.Activated:Fire(press, 0)
-						card.InputEnded:Fire(press)
+						Nodes.fire(card.Activated, press, 0)
+						Nodes.fire(card.InputEnded, press)
 						if kind == "Touch" then
 							Verify.expect(`{kind}: {table.concat(log, "; ")}`):toBe("Touch: ACT Card; START armed")
 							Verify.expect((card:GetAttribute("FacetDragHeld"))):toBe(true)
@@ -1581,15 +1618,15 @@ return function(verifyHarness: Verify.Harness)
 					})
 					return card
 				end, screen)
-				local card = screen:FindFirstChild("Card", true)
+				local card = Nodes.as(screen:FindFirstChild("Card", true), "TextButton")
 				local touch = pointerInput.object(w.engine, {
 					UserInputType = w.Enum.UserInputType.Touch,
 					Position = w.engine.types.Vector3.new(10, 10, 0),
 				})
 				nativeDrag.press(card, touch)
 				touch.UserInputState = w.Enum.UserInputState.End
-				card.Activated:Fire(touch, 0)
-				card.InputEnded:Fire(touch)
+				Nodes.fire(card.Activated, touch, 0)
+				Nodes.fire(card.InputEnded, touch)
 				Verify.expect(card.Visible):toBe(false)
 				Verify.expect(starts):toBe(0)
 				Verify.expect((card:GetAttribute("FacetDragHeld"))):toBeNil()
@@ -1629,8 +1666,8 @@ return function(verifyHarness: Verify.Harness)
 							})
 							return card
 						end, screen)
-						local card = screen:FindFirstChild("Card", true)
-						local scaler = card:FindFirstChild("PressLift", true)
+						local card = Nodes.as(screen:FindFirstChild("Card", true), "TextButton")
+						local scaler = Nodes.as(card:FindFirstChild("PressLift", true), "UIScale")
 						local press = pointerInput.object(w.engine, {
 							UserInputType = w.Enum.UserInputType.Touch,
 							Position = w.engine.types.Vector3.new(10, 10, 0),
@@ -1638,9 +1675,9 @@ return function(verifyHarness: Verify.Harness)
 						nativeDrag.press(card, press)
 						Verify.expect(`{variant}: {scaler.Scale}`):toBe(`{variant}: 1.25`)
 						press.UserInputState = w.Enum.UserInputState.End
-						card.Activated:Fire(press, 0)
+						Nodes.fire(card.Activated, press, 0)
 						if variant == "withEnded" then
-							card.InputEnded:Fire(press)
+							Nodes.fire(card.InputEnded, press)
 						elseif variant == "ineligible" then
 							allowed:set(false)
 						elseif variant == "unmounted" then
@@ -1656,7 +1693,7 @@ return function(verifyHarness: Verify.Harness)
 						Verify.expect(`{variant}: {table.concat(log, "; ")}`):toBe(expected)
 						w.engine.heartbeat:Fire(1 / 60)
 						if variant == "noEnded" then
-							card.InputEnded:Fire(press)
+							Nodes.fire(card.InputEnded, press)
 						end
 						if variant == "ineligible" then
 							expected ..= "; END false The source changed"
@@ -1705,17 +1742,17 @@ return function(verifyHarness: Verify.Harness)
 					})
 					return card
 				end, screen)
-				local card = screen:FindFirstChild("Card", true)
-				local scaler = card:FindFirstChild("PressLift", true)
+				local card = Nodes.as(screen:FindFirstChild("Card", true), "TextButton")
+				local scaler = Nodes.as(card:FindFirstChild("PressLift", true), "UIScale")
 				local press = pointerInput.object(w.engine, {
 					UserInputType = w.Enum.UserInputType.Touch,
 					Position = w.engine.types.Vector3.new(10, 10, 0),
 				})
 				nativeDrag.press(card, press)
 				press.UserInputState = w.Enum.UserInputState.End
-				card.Activated:Fire(press, 0)
-				card.InputEnded:Fire(press)
-				w.input.InputEnded:Fire(press, false)
+				Nodes.fire(card.Activated, press, 0)
+				Nodes.fire(card.InputEnded, press)
+				Nodes.fire(w.input.InputEnded, press, false)
 				local atRelease = `{table.concat(log, "; ")} | {card:GetAttribute("FacetDragHeld")} | {scaler.Scale}`
 				w.engine.heartbeat:Fire(1 / 60)
 				w.engine.heartbeat:Fire(1 / 60)
@@ -1736,7 +1773,7 @@ return function(verifyHarness: Verify.Harness)
 					local screen = w.engine.new("ScreenGui")
 					local V2, V3 = w.engine.types.Vector2, w.engine.types.Vector3
 					local log, opened = {}, 0
-					local stop, root: any = w.runtime.mount(function()
+					local stop, root = Nodes.mount(w.runtime, function()
 						local card = w.UI.Button "Card" {
 							label = "Card",
 							onActivate = function()
@@ -1752,25 +1789,27 @@ return function(verifyHarness: Verify.Harness)
 						})
 						return Facet.host(w.runtime).ScrollingFrame({
 							Name = "List",
-							card :: unknown,
+							card,
 							slot,
 						})
-					end, screen)
-					local card, slot = root:FindFirstChild("Card"), root:FindFirstChild("Slot")
+					end, screen, "ScrollingFrame")
+					local card, slot =
+						Nodes.as(root:FindFirstChild("Card"), "TextButton"),
+						Nodes.as(root:FindFirstChild("Slot"), "Frame")
 					w.engine.environment.poke(root, "AbsoluteWindowSize", V2.new(100, 200))
 					w.engine.environment.poke(root, "AbsoluteSize", V2.new(100, 200))
 					w.engine.environment.poke(FixtureRoblox.assertInstance(card), "AbsolutePosition", V2.new(0, 0))
 					w.engine.environment.poke(FixtureRoblox.assertInstance(card), "AbsoluteSize", V2.new(100, 40))
 					w.engine.environment.poke(FixtureRoblox.assertInstance(slot), "AbsolutePosition", V2.new(0, 100))
 					w.engine.environment.poke(FixtureRoblox.assertInstance(slot), "AbsoluteSize", V2.new(100, 40))
-					local function finger(y: number): any
+					local function finger(y: number)
 						local value = w.engine.new("InputObject")
 						value.UserInputType = w.Enum.UserInputType.Touch
 						value.UserInputState = w.Enum.UserInputState.Begin
 						value.Position = V3.new(50, y, 0)
 						return value
 					end
-					local flick = finger(20)
+					local flick = Nodes.as(finger(20), "InputObject")
 					nativeDrag.press(card, flick)
 					flick.Position = V3.new(50, 120, 0)
 					nativeDrag.move(w.input, flick)
@@ -1778,9 +1817,9 @@ return function(verifyHarness: Verify.Harness)
 					flick.UserInputState = w.Enum.UserInputState.End
 					nativeDrag.finish(w.input, flick)
 					Verify.expect(#log):toBe(0)
-					local hold = finger(20)
+					local hold = Nodes.as(finger(20), "InputObject")
 					nativeDrag.press(card, hold)
-					card.TouchLongPress:Fire({ V2.new(50, 20) }, w.Enum.UserInputState.Begin)
+					Nodes.fire(card.TouchLongPress, { V2.new(50, 20) }, w.Enum.UserInputState.Begin)
 					Verify.expect(screen:FindFirstChild("DragGhost", true) ~= nil):toBe(true)
 					Verify.expect(root.ScrollingEnabled):toBe(false)
 					hold.Position = V3.new(50, 120, 0)
@@ -1789,9 +1828,9 @@ return function(verifyHarness: Verify.Harness)
 					nativeDrag.finish(w.input, hold)
 					Verify.expect((table.concat(log, ";"))):toBe("card pointer")
 					Verify.expect(root.ScrollingEnabled):toBe(true)
-					card.Activated:Fire(hold)
+					Nodes.fire(card.Activated, hold)
 					Verify.expect(opened):toBe(0)
-					card.Activated:Fire(finger(20))
+					Nodes.fire(card.Activated, finger(20))
 					Verify.expect(opened):toBe(1)
 
 					local mouse = w.engine.new("InputObject")
@@ -1803,10 +1842,10 @@ return function(verifyHarness: Verify.Harness)
 					})
 					mouse.UserInputState, mouse.Position = w.Enum.UserInputState.End, V3.new(50, 120, 0)
 					nativeDrag.finish(w.input, mouse)
-					card.Activated:Fire(mouse)
+					Nodes.fire(card.Activated, mouse)
 					Verify.expect(opened):toBe(1)
 					w.engine.heartbeat:Fire(1 / 60)
-					card.Activated:Fire(mouse)
+					Nodes.fire(card.Activated, mouse)
 					Verify.expect(opened):toBe(2)
 					stop()
 					w.stop()
@@ -1818,10 +1857,10 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_environment::draggable and dropTarget::arms on a tap when armOnTap is set and places on the next tapped target",
 			run = function()
 				local w, _, card, open, _, log, stop = stage()
-				local tap = pointer(w, "Touch", 20, true)
+				local tap = Nodes.as(pointer(w, "Touch", 20, true), "InputObject")
 				nativeDrag.press(card, tap)
 				nativeDrag.finish(w.input, tap)
-				card.InputEnded:Fire(tap)
+				Nodes.fire(card.InputEnded, tap)
 				Verify.expect((card:GetAttribute("FacetDragHeld"))):toBe(true)
 				nativeDrag.press(open, pointer(w, "Touch", 120))
 				Verify.expect((table.concat(log, "; "))):toBe("drop sponsor Open armed")
@@ -1832,24 +1871,25 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("focusSection focusOnAppear / returnFocus (restored from 0.11)", function()
+		type SectionOptions = EnvironmentTypes.FocusSectionOptions
 		local function scene()
 			local w = world()
 			local screen = w.engine.new("ScreenGui")
-			local function button(name: string, parent: any): any
+			local function button(name: string, parent: Frame)
 				local node = w.engine.new("TextButton")
 				node.Name = name
 				node.Selectable = true
 				node.Parent = parent
 				return node
 			end
-			w.gui.Select = function(_, parent: any)
+			w.engine.environment.fakeOn(w.gui, "Select", function(_, parent: ScreenGui)
 				for _, node in parent:GetDescendants() do
 					if node:IsA("GuiObject") and node.Selectable then
 						w.gui.SelectedObject = node
 						return
 					end
 				end
-			end
+			end)
 			local list = w.engine.new("Frame")
 			list.Parent = screen
 			local rows = { button("Row1", list), button("Row2", list), button("Row3", list) }
@@ -1857,7 +1897,7 @@ return function(verifyHarness: Verify.Harness)
 			detail.Name = "Detail"
 			button("Back", detail)
 			button("Save", detail)
-			local function open(options: any): () -> ()
+			local function open(options: SectionOptions?): () -> ()
 				return owned(w.runtime, function()
 					detail.Parent = screen
 					w.UI.focusSection(detail, options)
@@ -1897,7 +1937,7 @@ return function(verifyHarness: Verify.Harness)
 					w.UI.focusSection(detail, { focusOnAppear = true })
 				end)
 				Verify.expect(w.gui.SelectedObject):toBe(rows[1])
-				detail.Parent = rows[1].Parent.Parent
+				detail.Parent = assert(rows[1].Parent).Parent
 				Verify.expect(w.gui.SelectedObject):toBe(detail:FindFirstChild("Back"))
 				stop()
 				w.stop()
@@ -2014,7 +2054,7 @@ return function(verifyHarness: Verify.Harness)
 				local w, _, detail = scene()
 				local ok, err = pcall(function()
 					owned(w.runtime, function()
-						w.UI.focusSection(detail, { focusOnApear = true } :: any)
+						w.UI.focusSection(detail, { focusOnApear = true } :: never)
 					end)
 				end)
 				Verify.expect(ok):toBe(false)
@@ -2029,29 +2069,29 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_environment::focus ring: the engine draws the theme's focus look::owns the input subscription and keeps keyboard and pointer visibility",
 			run = function()
 				local w = world(nil, { environment = { preferredInput = "Touch" } })
-				w.input.GetLastInputType = function()
+				w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
 					return w.Enum.UserInputType.Keyboard
-				end
+				end)
 				local inputChanged = w.input.LastInputTypeChanged
 				local before = engineLib.connections(inputChanged)
 				local playerGui = w.engine.new("PlayerGui")
 				local stop = owned(w.runtime, function()
 					w.UI.focusRing(playerGui)
 				end)
-				local stroke = playerGui.SelectionImageObject:FindFirstChildWhichIsA("UIStroke")
+				local stroke = assert(playerGui.SelectionImageObject:FindFirstChildWhichIsA("UIStroke"))
 				Verify.expect(engineLib.connections(inputChanged)):toBe(before + 1)
 				Verify.expect(stroke.Transparency):toBe(0)
-				inputChanged:Fire(w.Enum.UserInputType.MouseMovement)
+				Nodes.fire(inputChanged, w.Enum.UserInputType.MouseMovement)
 				Verify.expect(stroke.Transparency):toBe(1)
-				inputChanged:Fire(w.Enum.UserInputType.Gamepad1)
+				Nodes.fire(inputChanged, w.Enum.UserInputType.Gamepad1)
 				Verify.expect(stroke.Transparency):toBe(0)
-				inputChanged:Fire(w.Enum.UserInputType.Touch)
+				Nodes.fire(inputChanged, w.Enum.UserInputType.Touch)
 				Verify.expect(stroke.Transparency):toBe(1)
-				inputChanged:Fire(w.Enum.UserInputType.Keyboard)
+				Nodes.fire(inputChanged, w.Enum.UserInputType.Keyboard)
 				Verify.expect(stroke.Transparency):toBe(0)
 				stop()
 				Verify.expect(engineLib.connections(inputChanged)):toBe(before)
-				inputChanged:Fire(w.Enum.UserInputType.MouseMovement)
+				Nodes.fire(inputChanged, w.Enum.UserInputType.MouseMovement)
 				w.stop()
 			end,
 		})
@@ -2059,27 +2099,27 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_environment::focus ring: the engine draws the theme's focus look::hides the ring after pointer input while a gamepad stays preferred",
 			run = function()
 				local w = world(nil, { environment = { preferredInput = "Gamepad" } })
-				w.input.GetLastInputType = function()
+				w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
 					return w.Enum.UserInputType.Gamepad1
-				end
+				end)
 				local inputChanged = w.input.LastInputTypeChanged
 				local playerGui = w.engine.new("PlayerGui")
 				local stop = owned(w.runtime, function()
 					w.UI.focusRing(playerGui)
 				end)
-				local stroke = playerGui.SelectionImageObject:FindFirstChildWhichIsA("UIStroke")
+				local stroke = assert(playerGui.SelectionImageObject:FindFirstChildWhichIsA("UIStroke"))
 				Verify.expect(stroke.Transparency):toBe(0)
-				inputChanged:Fire(w.Enum.UserInputType.MouseWheel)
+				Nodes.fire(inputChanged, w.Enum.UserInputType.MouseWheel)
 				Verify.expect(stroke.Transparency):toBe(1)
-				inputChanged:Fire(w.Enum.UserInputType.Gamepad1)
+				Nodes.fire(inputChanged, w.Enum.UserInputType.Gamepad1)
 				Verify.expect(stroke.Transparency):toBe(0)
-				inputChanged:Fire(w.Enum.UserInputType.Touch)
+				Nodes.fire(inputChanged, w.Enum.UserInputType.Touch)
 				Verify.expect(stroke.Transparency):toBe(1)
 				stop()
 				w.stop()
 			end,
 		})
-		local function ring(package: any?, environment: any?)
+		local function ring(package: ThemePackage?, environment: Nodes.Fields?)
 			local w = world(nil, { theme = package, environment = environment })
 			local playerGui = w.engine.new("PlayerGui")
 			local stop = owned(w.runtime, function()
@@ -2091,13 +2131,15 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end
 		end
-		local function define(focus: any, assets: any?): any
-			local package, report = Facet.themes.define({
+		type ThemeAsset = typeof(assert(Facet.themes.neutralPackage().assets).panel)
+		local function define(focus: Facet.SkinLayerPatch, assets: { [string]: ThemeAsset }?)
+			local definition: Facet.ThemeDefinition = {
 				base = Facet.themes.neutralPackage(),
 				identity = { id = "focus-test" },
 				chrome = { focus = focus },
 				assets = assets,
-			})
+			}
+			local package, report = Facet.themes.define(definition)
 			assert(package, report and report.errors[1] and report.errors[1].message)
 			return package
 		end
@@ -2108,14 +2150,14 @@ return function(verifyHarness: Verify.Harness)
 				local distance = Compose.cell("near")
 				local w, template, stop = ring(nil, { viewingDistance = distance, preferredInput = "Gamepad" })
 				Verify.expect(template.Name):toBe("FacetFocusRing")
-				local stroke = template:FindFirstChildWhichIsA("UIStroke")
+				local stroke = assert(template:FindFirstChildWhichIsA("UIStroke"))
 				Verify.expect(stroke.Enabled):toBe(true)
 				Verify.expect(stroke.Thickness):toBe(2)
 				Verify.expect(stroke.Transparency):toBe(0)
-				Verify.expect(template:FindFirstChild("Glow").Enabled):toBe(false)
-				Verify.expect(template.ImageTransparency):toBe(1)
+				Verify.expect(Nodes.as(template:FindFirstChild("Glow"), "UIShadow").Enabled):toBe(false)
+				Verify.expect(Nodes.as(template, "ImageLabel").ImageTransparency):toBe(1)
 				Verify.expect(#template:GetChildren()):toBe(4)
-				local halo = template:FindFirstChild("Halo")
+				local halo = Nodes.as(template:FindFirstChild("Halo"), "UIStroke")
 				Verify.expect(halo.Enabled):toBe(true)
 				Verify.expect(halo.Thickness):toBe(1)
 				for _, child in template:GetDescendants() do
@@ -2144,11 +2186,11 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end)
 			local template = playerGui.SelectionImageObject
-			local halo = template:FindFirstChild("Halo")
+			local halo = Nodes.as(template:FindFirstChild("Halo"), "UIStroke")
 			local C = w.engine.types.Color3
 			t:expect(halo:IsA("UIStroke")):toBe(true)
 			t:expect(halo.BorderStrokePosition):toBe(w.engine.types.Enum.BorderStrokePosition.Outer)
-			t:expect(halo.ZIndex < template:FindFirstChildWhichIsA("UIStroke").ZIndex):toBe(true)
+			t:expect(halo.ZIndex < assert(template:FindFirstChildWhichIsA("UIStroke")).ZIndex):toBe(true)
 			local probe = assert(paint)
 			probe.BackgroundColor3 = C.new(0.55, 0.85, 0.35)
 			t:expect(halo.Color):toBe(C.new(0, 0, 0))
@@ -2157,14 +2199,14 @@ return function(verifyHarness: Verify.Harness)
 			local _, chosen, stopChosen =
 				ring(define({ halo = { r = 1, g = 0.5, b = 0 } }), { preferredInput = "Gamepad" })
 			t:defer(stopChosen)
-			t:expect(chosen:FindFirstChild("Halo").Color):toBe(C.new(1, 0.5, 0))
+			t:expect(Nodes.as(chosen:FindFirstChild("Halo"), "UIStroke").Color):toBe(C.new(1, 0.5, 0))
 			local _, bare, stopBare = ring(define({ halo = false }), { preferredInput = "Gamepad" })
 			t:defer(stopBare)
-			t:expect(bare:FindFirstChild("Halo").Enabled):toBe(false)
+			t:expect(Nodes.as(bare:FindFirstChild("Halo"), "UIStroke").Enabled):toBe(false)
 			local _, brackets, stopBrackets =
 				ring(define({ kind = "brackets" :: "brackets" }), { preferredInput = "Gamepad" })
 			t:defer(stopBrackets)
-			t:expect(brackets:FindFirstChild("Halo").Enabled):toBe(false)
+			t:expect(Nodes.as(brackets:FindFirstChild("Halo"), "UIStroke").Enabled):toBe(false)
 		end)
 
 		verifyHarness:case("keeps focus glow inside the border of a control at a clipped viewport edge", {
@@ -2178,8 +2220,8 @@ return function(verifyHarness: Verify.Harness)
 				local target = w.engine.new("TextButton")
 				target.Parent = viewport
 				w.gui.SelectedObject = target
-				Verify.expect(template:FindFirstChild("Glow").Enabled):toBe(false)
-				local shadow = target:FindFirstChild("FacetFocusGlow")
+				Verify.expect(Nodes.as(template:FindFirstChild("Glow"), "UIShadow").Enabled):toBe(false)
+				local shadow = Nodes.as(target:FindFirstChild("FacetFocusGlow"), "UIStroke")
 				Verify.expect(shadow ~= nil):toBe(true)
 				Verify.expect(shadow.Enabled):toBe(true)
 				Verify.expect(shadow:IsA("UIStroke")):toBe(true)
@@ -2204,7 +2246,7 @@ return function(verifyHarness: Verify.Harness)
 			target.SelectionImageObject = custom
 			t:expect(target:FindFirstChild("FacetFocusGlow")):toBeNil()
 			t:expect(target.SelectionImageObject):toBe(custom)
-			target.SelectionImageObject = nil
+			Nodes.double(target).SelectionImageObject = nil
 			t:expect(target:FindFirstChild("FacetFocusGlow") ~= nil):toBe(true)
 		end)
 
@@ -2225,7 +2267,7 @@ return function(verifyHarness: Verify.Harness)
 				for _, node in nodes do
 					node.Parent = screen
 				end
-				local corner = template:FindFirstChildWhichIsA("UICorner")
+				local corner = assert(template:FindFirstChildWhichIsA("UICorner"))
 				w.gui.SelectedObject = round
 				Verify.expect(corner.CornerRadius):toBe(D.new(0, 7))
 				own.CornerRadius = D.new(0, 9)
@@ -2244,8 +2286,8 @@ return function(verifyHarness: Verify.Harness)
 				local square = define({ kind = "ring" :: "ring", corner = "square", thickness = 3 })
 				w, template, stop = ring(square, { preferredInput = "Gamepad" })
 				w.gui.SelectedObject = chip
-				Verify.expect(template:FindFirstChildWhichIsA("UICorner").CornerRadius):toBe(D.new(0, 0))
-				Verify.expect(template:FindFirstChildWhichIsA("UIStroke").Thickness):toBe(3)
+				Verify.expect(assert(template:FindFirstChildWhichIsA("UICorner")).CornerRadius):toBe(D.new(0, 0))
+				Verify.expect(assert(template:FindFirstChildWhichIsA("UIStroke")).Thickness):toBe(3)
 				stop()
 				Verify.expect(E ~= nil):toBe(true)
 			end,
@@ -2265,8 +2307,8 @@ return function(verifyHarness: Verify.Harness)
 					button.Parent = screen
 					w.engine.environment.poke(button, "AbsoluteSize", w.engine.types.Vector2.new(100, 44))
 					w.gui.SelectedObject = button
-					local stroke = template:FindFirstChildWhichIsA("UIStroke")
-					local mask = stroke:FindFirstChild("Brackets")
+					local stroke = assert(template:FindFirstChildWhichIsA("UIStroke"))
+					local mask = Nodes.as(stroke:FindFirstChild("Brackets"), "UIGradient")
 					Verify.expect(stroke.Enabled):toBe(true)
 					Verify.expect(stroke.Thickness):toBe(4)
 					Verify.expect(mask.Enabled):toBe(true)
@@ -2276,7 +2318,7 @@ return function(verifyHarness: Verify.Harness)
 					w.engine.environment.poke(button, "AbsoluteSize", w.engine.types.Vector2.new(200, 44))
 					Verify.expect(math.abs(mask.Transparency.Keypoints[2].Time - 12 / 212) < 0.001):toBe(true)
 					w.engine.environment.poke(button, "AbsoluteSize", w.engine.types.Vector2.new(100, 44))
-					Verify.expect(template:FindFirstChildWhichIsA("UICorner").CornerRadius)
+					Verify.expect(assert(template:FindFirstChildWhichIsA("UICorner")).CornerRadius)
 						:toBe(w.engine.types.UDim.new(0, 0))
 					Verify.expect(template.Size):toBe(U.new(1, 12, 1, 12))
 					distance:set("ten-foot")
@@ -2284,12 +2326,13 @@ return function(verifyHarness: Verify.Harness)
 					Verify.expect(template.Size):toBe(U.new(1, 24, 1, 24))
 					Verify.expect(template.Position):toBe(U.fromOffset(-12, -12))
 					stop()
-					local ornate = require("../examples/themes/fantasy_ornate").build(Facet.themes)
+					local ornate = assert((require("../examples/themes/fantasy_ornate").build(Facet.themes)))
 					local _, framed, stopFramed = ring(ornate, { preferredInput = "Gamepad" })
-					Verify.expect(framed.ImageTransparency):toBe(0)
-					Verify.expect(framed.Image):toBe(ornate.assets.ornate_panel_frame.content)
-					Verify.expect(framed.SliceScale < 1):toBe(true)
-					Verify.expect(framed:FindFirstChildWhichIsA("UICorner").CornerRadius)
+					Verify.expect(Nodes.as(framed, "ImageLabel").ImageTransparency):toBe(0)
+					Verify.expect(Nodes.as(framed, "ImageLabel").Image)
+						:toBe(assert(ornate.assets).ornate_panel_frame.content)
+					Verify.expect(Nodes.as(framed, "ImageLabel").SliceScale < 1):toBe(true)
+					Verify.expect(assert(framed:FindFirstChildWhichIsA("UICorner")).CornerRadius)
 						:toBe(w.engine.types.UDim.new(0, 0))
 					stopFramed()
 				end,
@@ -2303,17 +2346,35 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local package = define({ kind = "ring" :: "ring", pulse = true })
 					local motionOff = Compose.cell(false)
-					local created = {}
+					type Goal = { Value: number }
+					type Record = {
+						instance: NumberValue,
+						info: TweenInfo,
+						goal: Goal,
+						played: number,
+						cancelled: number,
+						Play: () -> (),
+						Cancel: () -> (),
+					}
+					local created: { Record } = {}
 					local tweens = {
-						Create = function(_, instance: any, info: TweenInfo, goal: { [string]: any })
-							local record = { instance = instance, info = info, goal = goal, played = 0, cancelled = 0 }
+						Create = function(_: unknown, instance: NumberValue, info: TweenInfo, goal: Goal): Record
+							local record: Record = {
+								instance = instance,
+								info = info,
+								goal = goal,
+								played = 0,
+								cancelled = 0,
+								Play = function() end,
+								Cancel = function() end,
+							}
 							function record.Play()
 								record.played += 1
 							end
 							function record.Cancel()
 								record.cancelled += 1
 							end
-							table.insert(created, record :: any)
+							table.insert(created, record)
 							return record
 						end,
 					}
@@ -2328,7 +2389,7 @@ return function(verifyHarness: Verify.Harness)
 					local stop = owned(w.runtime, function()
 						w.UI.focusRing(playerGui)
 					end)
-					local stroke = playerGui.SelectionImageObject:FindFirstChildWhichIsA("UIStroke")
+					local stroke = assert(playerGui.SelectionImageObject:FindFirstChildWhichIsA("UIStroke"))
 					Verify.expect(stroke.Transparency):toBe(0)
 					Verify.expect(#created):toBe(1)
 					local tween = created[1]
@@ -2355,9 +2416,9 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_environment::focus ring: the engine draws the theme's focus look::keeps the next control in reach: a keyboard or pad selection scrolls one row of room into view",
 				run = function()
 					local w, _, stop = ring(nil, { preferredInput = "Gamepad" })
-					w.input.GetLastInputType = function()
+					w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
 						return w.Enum.UserInputType.Gamepad1
-					end
+					end)
 					local V = w.engine.types.Vector2
 					local screen = w.engine.new("ScreenGui")
 					local list = w.engine.new("ScrollingFrame")
@@ -2382,9 +2443,9 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_environment::focus ring: the engine draws the theme's focus look::keeps the next segment in reach: a pad selection in a horizontal strip scrolls one segment of room into view",
 				run = function()
 					local w, _, stop = ring(nil, { preferredInput = "Gamepad" })
-					w.input.GetLastInputType = function()
+					w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
 						return w.Enum.UserInputType.Gamepad1
-					end
+					end)
 					local V = w.engine.types.Vector2
 					local screen = w.engine.new("ScreenGui")
 					local strip = w.engine.new("ScrollingFrame")
@@ -2409,9 +2470,9 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_environment::focus ring: the engine draws the theme's focus look::never scrolls a tall selection out of view to make room around it",
 			run = function()
 				local w, _, stop = ring(nil, { preferredInput = "Gamepad" })
-				w.input.GetLastInputType = function()
+				w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
 					return w.Enum.UserInputType.Gamepad1
-				end
+				end)
 				local V = w.engine.types.Vector2
 				local screen = w.engine.new("ScreenGui")
 				local list = w.engine.new("ScrollingFrame")
@@ -2435,9 +2496,9 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_environment::focus ring: the engine draws the theme's focus look::keeps native selection scrolling ahead of a reactive batch",
 			run = function()
 				local w, _, stop = ring(nil, { preferredInput = "Gamepad" })
-				w.input.GetLastInputType = function()
+				w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
 					return w.Enum.UserInputType.Gamepad1
-				end
+				end)
 				local V = w.engine.types.Vector2
 				local screen = w.engine.new("ScreenGui")
 				local list = w.engine.new("ScrollingFrame")
@@ -2486,11 +2547,11 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_environment::focus ring: the engine draws the theme's focus look::an app with focusRing = false leaves a game's own selection object alone",
 			run = function()
 				for _, wanted in { true, false } do
-					local engine: any = require("./lib/native_engine").new()
+					local engine = require("./lib/native_engine").new()
 					local gui, input = engine.new("GuiService"), engine.new("UserInputService")
-					input.GetFocusedTextBox = function()
+					engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 						return nil
-					end
+					end)
 					local playerGui = engine.new("PlayerGui")
 					local own = engine.new("Frame")
 					playerGui.SelectionImageObject = own
@@ -2501,7 +2562,7 @@ return function(verifyHarness: Verify.Harness)
 						guiService = gui,
 						services = { GuiService = gui, UserInputService = input },
 						focusRing = if wanted then nil else false,
-					} :: any)
+					})
 					local stop = app.mount(function()
 						return app.UI.Button "Play" { label = "Play" }
 					end)
@@ -2517,11 +2578,11 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("an app mounts a specimen of its theme and removes it", {
 			id = "native_environment::theme specimen::an app mounts a specimen of its theme and removes it",
 			run = function()
-				local engine: any = require("./lib/native_engine").new()
+				local engine = require("./lib/native_engine").new()
 				local gui, input = engine.new("GuiService"), engine.new("UserInputService")
-				input.GetFocusedTextBox = function()
+				engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 					return nil
-				end
+				end)
 				local playerGui = engine.new("PlayerGui")
 				local app = Facet.app({
 					runtime = Facet.Roblox.createRuntime(engine),
@@ -2529,12 +2590,12 @@ return function(verifyHarness: Verify.Harness)
 					parent = playerGui,
 					guiService = gui,
 					services = { GuiService = gui, UserInputService = input },
-				} :: any)
+				})
 				local stop, screen = app.specimen()
-				local sheet = screen:FindFirstChild("Specimen", true)
+				local sheet = Nodes.as(screen:FindFirstChild("Specimen", true), "Frame")
 				Verify.expect(sheet ~= nil):toBe(true)
 				local plates: { string } = {}
-				for _, plate in sheet:FindFirstChild("Plates"):GetChildren() do
+				for _, plate in Nodes.as(sheet:FindFirstChild("Plates"), "Frame"):GetChildren() do
 					if plate:IsA("Frame") and plate:HasTag("facet-panel") then
 						table.insert(plates, plate.Name)
 					end
@@ -2572,11 +2633,11 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local w = world()
 					local screen = w.engine.new("ScreenGui")
-					local stop, source: any = w.runtime.mount(function()
+					local stop, source = Nodes.mount(w.runtime, function()
 						local node = w.UI.Button { label = "Asset" }
 						w.UI.draggable(node, { payload = "asset" })
 						return node
-					end, screen)
+					end, screen, "TextButton")
 					w.engine.environment.poke(
 						FixtureRoblox.assertInstance(source),
 						"AbsolutePosition",
@@ -2616,15 +2677,15 @@ return function(verifyHarness: Verify.Harness)
 					Verify.expect(previous):toBe(Roblox.UDim2.fromOffset(28, 60))
 					Verify.expect(screen:FindFirstChild("DragGhost")):toBe(nil)
 					local dropped = 0
-					local stopTarget, destination: any = w.runtime.mount(function()
-						local node = w.runtime.constructors.Frame {}
+					local stopTarget, destination = Nodes.mount(w.runtime, function()
+						local node = Facet.host(w.runtime).Frame {}
 						w.UI.dropTarget(node, {
 							onDrop = function()
 								dropped += 1
 							end,
 						})
 						return node
-					end, screen)
+					end, screen, "Frame")
 					w.engine.environment.poke(destination, "AbsolutePosition", Roblox.Vector2.new(280, 380))
 					w.engine.environment.poke(destination, "AbsoluteSize", Roblox.Vector2.new(80, 80))
 					fail()

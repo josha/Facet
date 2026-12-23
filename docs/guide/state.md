@@ -1,20 +1,10 @@
 # Client and server
 
-Keep domain authority on the server. The client shows replicated facts and
-requests commands. At the server boundary, validate identity, authorization,
-prices, inventory and rate limits. Do this for every request, independent of
-the control that sent it.
+Keep domain authority on the server. Clients display replicated state and request commands; the server validates identity, authorization, prices, inventory, and rate limits on every request.
 
 ## Pending requests
 
-Keep these values separate:
-
-- the confirmed value,
-- the edit in progress,
-- the command status.
-
-A pending request is visible, but it has not succeeded. Match each response to
-the request that caused it. Then a stale response cannot overwrite a newer edit.
+Separate confirmed value, edit in progress, and command status. Match each response to its request ID so stale replies cannot overwrite newer edits.
 
 ```luau
 local balance = Compose.cell(0)
@@ -51,18 +41,14 @@ local function Purchase()
 end
 ```
 
-`request` and `reply` in this example are RemoteEvents that the game owns. The
-server finds the product id in its own catalog.
-
-Production code must also time out lost responses. If a request can survive
-navigation, keep its durable pending state outside the screen.
+`request` and `reply` are game-owned RemoteEvents; the server looks up `productId` in its own catalog. Time out lost responses, and store pending state outside the screen if it must survive navigation.
 
 ## Optimistic edits
 
-An optimistic edit needs a defined rejection path:
+Define a rejection path:
 
 1. Keep the last confirmed model.
 2. Show the pending state.
-3. Reconcile the model from the server response.
+3. Reconcile from the server response.
 
-Do not grant inventory or currency because a button animation completed.
+Never grant inventory or currency when a button animation finishes.

@@ -1,11 +1,12 @@
 --!strict
-return function(rule: any, property: string): any
-	local value = rule:GetPropertyTransitions()[property]
+local function lookup(rule: StyleRule, property: string): unknown
+	local transitions: { [string]: unknown } = rule:GetPropertyTransitions()
+	local value = transitions[property]
 	if type(value) ~= "string" then
 		return value
 	end
 	local name = string.sub(value, 2)
-	local at = rule.Parent
+	local at: Instance? = rule.Parent
 	while at do
 		local found = at:GetAttribute(name)
 		if found ~= nil then
@@ -14,4 +15,10 @@ return function(rule: any, property: string): any
 		at = at.Parent
 	end
 	return nil
+end
+
+return function(rule: StyleRule, property: string): TweenInfo?
+	local value = lookup(rule, property)
+	assert(value == nil or typeof(value) == "TweenInfo", `{property} has no TweenInfo`)
+	return value
 end

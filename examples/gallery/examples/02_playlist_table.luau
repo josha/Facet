@@ -1,7 +1,8 @@
 --!strict
 
 type ExampleContext = typeof(require("@repo/examples/types").Context)
-type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumn)
+type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumnOf<<Track, string>>())
+type TrackTableSpec = typeof(require("@repo/tools/typecheck/aliases").TableSpecOf<<Track, string>>())
 type RowAction = typeof(require("@repo/tools/typecheck/aliases").RowAction)
 type RowActionsOptions = typeof(require("@repo/tools/typecheck/aliases").RowActionsOptions)
 
@@ -233,7 +234,7 @@ function example.build(ctx: ExampleContext)
 		}
 		local noSelection: { [string]: boolean } = {}
 		local viewport = UI.environment()
-		local tableProps = {
+		local tableProps: TrackTableSpec = {
 			Size = function(use: Use): UDim2
 				return UDim2.new(1, 0, 0, math.clamp(use(viewport.viewportHeight) - 360, 328, 720))
 			end,
@@ -246,7 +247,7 @@ function example.build(ctx: ExampleContext)
 			sort = sortOrder,
 			selectionMode = "multiple",
 			selection = Compose.cell(noSelection),
-			onActivate = function(item: Track, _key, input, clickCount)
+			onActivate = function(item: Track, _key: string, input: InputObject?, clickCount: number?)
 				if input and input.UserInputType == Enum.UserInputType.MouseButton1 and (clickCount or 0) < 1 then
 					return
 				end
@@ -283,8 +284,7 @@ function example.build(ctx: ExampleContext)
 						end,
 					},
 				}
-				local actions = { leading = leading, trailing = trailing, fullSwipe = true }
-				return actions :: any
+				return { leading = leading, trailing = trailing, fullSwipe = true }
 			end,
 			onReorder = reorder,
 		}

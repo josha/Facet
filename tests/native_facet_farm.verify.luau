@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -26,9 +27,9 @@ return function(verifyHarness: Verify.Harness)
 		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local gui, input = engine.new("GuiService"), engine.new("UserInputService")
-		input.GetFocusedTextBox = function()
+		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 			return nil
-		end
+		end)
 		local clock, advance = clockAt(100)
 		local UI = Facet.controls(runtime, {
 			types = engine.types,
@@ -38,12 +39,12 @@ return function(verifyHarness: Verify.Harness)
 			services = { GuiService = gui, UserInputService = input },
 		})
 		local made: farmModel.Farm? = nil
-		local stop, screen: any = runtime.mount(function()
+		local stop, screen = Nodes.mount(runtime, function()
 			made = farmModel.new(Compose, clock)
 			return Facet.host(runtime).ScreenGui({
 				screens.farm(Facet, UI, runtime.constructors, engine.types, assert(made)),
 			})
-		end, engine.new("Folder"))
+		end, engine.new("Folder"), "ScreenGui")
 		local farm = assert(made)
 		return {
 			engine = engine,
@@ -58,7 +59,7 @@ return function(verifyHarness: Verify.Harness)
 					engine.heartbeat:Fire(1 / 60)
 				end
 			end,
-			find = function(name: string): any
+			find = function(name: string)
 				return screen:FindFirstChild(name, true)
 			end,
 			stop = function()
@@ -75,10 +76,10 @@ return function(verifyHarness: Verify.Harness)
 				for _, size in { { 389, 762 }, { 430, 932 }, { 1280, 720 } } do
 					local world = mount(size[1], size[2])
 					Verify.expect(world.find("Plot1") ~= nil):toBe(true)
-					world.find("View").Activated:Fire()
+					Nodes.fire(Nodes.as(world.find("View"), "TextButton").Activated)
 					world.step(2)
 					Verify.expect(world.find("Plot1") ~= nil):toBe(true)
-					world.find("Market").Activated:Fire()
+					Nodes.fire(Nodes.as(world.find("Market"), "TextButton").Activated)
 					world.step(40)
 					Verify.expect(world.find("Seed_wheat") ~= nil):toBe(true)
 					world.stop()
@@ -90,11 +91,13 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_facet_farm::Facet Farm::reserves both view labels before toggling the hugging controls",
 			run = function()
 				local world = mount()
-				local button = world.find("View")
-				local reserve = button:FindFirstChild("WidthReserve")
+				local button = Nodes.as(world.find("View"), "TextButton")
+				local reserve = Nodes.as(button:FindFirstChild("WidthReserve"), "Frame")
 				Verify.expect(reserve ~= nil):toBe(true)
 				Verify.expect(reserve.AutomaticSize):toBe(world.engine.types.Enum.AutomaticSize.XY)
-				local board, farm = reserve:FindFirstChild("BoardWidth"), reserve:FindFirstChild("FarmWidth")
+				local board, farm =
+					Nodes.as(reserve:FindFirstChild("BoardWidth"), "TextLabel"),
+					Nodes.as(reserve:FindFirstChild("FarmWidth"), "TextLabel")
 				Verify.expect(board.Text):toBe("2D board")
 				Verify.expect(farm.Text):toBe("3D farm")
 				local labels: { TextLabel } = { board, farm }
@@ -104,7 +107,7 @@ return function(verifyHarness: Verify.Harness)
 					Verify.expect(label:HasTag("facet-type-control")):toBe(true)
 				end
 				for _, caption in { "2D board", "3D farm", "2D board", "3D farm" } do
-					button.Activated:Fire()
+					Nodes.fire(button.Activated)
 					Verify.expect(button.Text):toBe(caption)
 					Verify.expect(board.Parent):toBe(reserve)
 					Verify.expect(farm.Parent):toBe(reserve)
@@ -117,45 +120,46 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_facet_farm::Facet Farm::mounts a field of plot buttons that play the game through Facet controls",
 			run = function()
 				local world = mount()
-				local plot = world.find("Plot1")
+				local plot = Nodes.as(world.find("Plot1"), "TextButton")
 				Verify.expect((plot:IsA("TextButton"))):toBe(true)
 				Verify.expect((plot:GetAttribute("label"))):toBe("Plot 1, grass")
-				plot.Activated:Fire()
+				Nodes.fire(plot.Activated)
 				Verify.expect((plot:GetAttribute("label"))):toBe("Plot 1, plowed")
 				world.farm.tool:set("plant")
-				plot.Activated:Fire()
+				Nodes.fire(plot.Activated)
 				Verify.expect((plot:GetAttribute("label"))):toBe("Plot 1, Wheat growing")
 				Verify.expect(world.find("Growth") ~= nil):toBe(true)
 				Verify.expect(world.find("Sprout") ~= nil):toBe(true)
 				world.advance(20)
 				Verify.expect((plot:GetAttribute("label"))):toBe("Plot 1, Wheat ready")
 				Verify.expect(world.find("Wheat") ~= nil):toBe(true)
-				world.find("HarvestAll").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("HarvestAll"), "TextButton").Activated)
 				Verify.expect((world.farm.coins:peek())):toBe(120 - farmModel.PLOW_COST - 5 + 14)
-				Verify.expect(world.find("Coins").Text):toBe(`{world.farm.coins:peek()} coins`)
+				Verify.expect(Nodes.as(world.find("Coins"), "TextLabel").Text):toBe(`{world.farm.coins:peek()} coins`)
 				local previous
 				for _ = 1, 3 do
-					world.find("Market").Activated:Fire()
+					Nodes.fire(Nodes.as(world.find("Market"), "TextButton").Activated)
 					world.step(40)
-					local row = world.find("Seed_wheat")
+					local row = Nodes.as(world.find("Seed_wheat"), "TextButton")
 					Verify.expect(row ~= nil and row ~= previous):toBe(true)
 					previous = row
-					world.find("ModalBack").Pressed:Fire()
+					Nodes.fire(Nodes.as(world.find("ModalBack"), "InputAction").Pressed)
 					world.step(40)
 					Verify.expect((world.farm.marketOpen:peek())):toBe(false)
 					Verify.expect((world.find("Seed_wheat"))):toBeNil()
 				end
-				Verify.expect((world.find("SeedMarket"):GetAttribute("FacetError"))):toBeNil()
-				world.find("Market").Activated:Fire()
-				Verify.expect(#world.screen:FindFirstChild("Field", true):GetChildren() > 20):toBe(true)
+				Verify.expect((Nodes.as(world.find("SeedMarket"), "Frame"):GetAttribute("FacetError"))):toBeNil()
+				Nodes.fire(Nodes.as(world.find("Market"), "TextButton").Activated)
+				Verify.expect(#Nodes.as(world.screen:FindFirstChild("Field", true), "Frame"):GetChildren() > 20)
+					:toBe(true)
 				world.farm.marketOpen:set(false)
 				world.step(40)
-				Verify.expect(world.find("Board").Visible):toBe(true)
-				world.find("View").Activated:Fire()
+				Verify.expect(Nodes.as(world.find("Board"), "Frame").Visible):toBe(true)
+				Nodes.fire(Nodes.as(world.find("View"), "TextButton").Activated)
 				Verify.expect((world.farm.view:peek())):toBe("3d")
-				Verify.expect(world.find("Board").Visible):toBe(false)
-				Verify.expect(world.find("View").Text):toBe("2D board")
-				world.find("View").Activated:Fire()
+				Verify.expect(Nodes.as(world.find("Board"), "Frame").Visible):toBe(false)
+				Verify.expect(Nodes.as(world.find("View"), "TextButton").Text):toBe("2D board")
+				Nodes.fire(Nodes.as(world.find("View"), "TextButton").Activated)
 				Verify.expect((world.farm.view:peek())):toBe("2d")
 				world.stop()
 			end,

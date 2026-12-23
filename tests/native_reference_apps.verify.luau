@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 
@@ -26,7 +27,7 @@ return function(verifyHarness: Verify.Harness)
 		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local built: B
-		local stop, node: any = runtime.mount(function()
+		local stop, node = Nodes.mount(runtime, function()
 			built = module.build({
 				Facet = Facet,
 				Compose = Facet.Compose,
@@ -37,24 +38,13 @@ return function(verifyHarness: Verify.Harness)
 				viewport = Facet.Compose.cell({ width = 1000, height = 720 }),
 			})
 			return screenFor(built)
-		end, engine.new("ScreenGui"))
+		end, engine.new("ScreenGui"), "Frame")
 		return built, node, function()
 			stop()
 			runtime:dispose()
 		end
 	end
-	local function find(node: any, name: string): any
-		if node.Name == name then
-			return node
-		end
-		for _, child in node:GetChildren() do
-			local found = find(child, name)
-			if found then
-				return found
-			end
-		end
-		return nil
-	end
+	local find = Nodes.find
 	describe("native reference applications", function()
 		it("keeps Glade care, inventory consumption and task completion", {
 			id = "native_reference_apps::native reference applications::keeps Glade care, inventory consumption and task completion",
@@ -72,7 +62,7 @@ return function(verifyHarness: Verify.Harness)
 					built.model.section:set(id)
 				end
 				stop()
-				expect((root:isDestroyed())):toBe(true)
+				expect((Nodes.isDestroyed(root))):toBe(true)
 			end,
 		})
 	end);
@@ -91,25 +81,25 @@ return function(verifyHarness: Verify.Harness)
 		local Compose: ComposeModule = Facet.Compose
 
 		type World = {
-			root: any,
-			screen: any,
-			engine: any,
-			input: any,
-			baseline: any,
+			root: Frame,
+			screen: ScreenGui,
+			engine: engineLib.Engine,
+			input: UserInputService,
+			baseline: { live: number, connections: number },
 			stop: () -> (),
 		}
 
 		local function world(module: { read build: (Context) -> Screened }): World
-			local engine: any = engineLib.new()
+			local engine = engineLib.new()
 			local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 			local gui = engine.new("GuiService")
 			local input = engine.new("UserInputService")
-			input.GetFocusedTextBox = function()
+			engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 				return nil
-			end
+			end)
 			local screen = engine.new("ScreenGui")
 			local baseline = engine.census()
-			local stop, root: any = runtime.mount(function()
+			local stop, root = Nodes.mount(runtime, function()
 				local built = module.build({
 					Facet = Facet,
 					Compose = Compose,
@@ -122,10 +112,10 @@ return function(verifyHarness: Verify.Harness)
 					}),
 					types = engine.types,
 					viewport = Compose.cell({ width = 1000, height = 720 }),
-					heartbeat = engine.heartbeat,
+					heartbeat = Nodes.signal(engine.heartbeat),
 				})
 				return built.screen()
-			end, screen)
+			end, screen, "Frame")
 			return {
 				root = root,
 				screen = screen,
@@ -139,21 +129,10 @@ return function(verifyHarness: Verify.Harness)
 			}
 		end
 
-		local function find(node: any, name: string): any
-			if node.Name == name then
-				return node
-			end
-			for _, child in node:GetChildren() do
-				local found = find(child, name)
-				if found then
-					return found
-				end
-			end
-			return nil
-		end
+		local find = Nodes.find
 
-		local function within(node: any, ...: string): any
-			local at = node
+		local function within(node: Instance, ...: string): Instance?
+			local at: Instance? = node
 			for _, name in { ... } do
 				at = find(at, name)
 				if at == nil then
@@ -163,12 +142,12 @@ return function(verifyHarness: Verify.Harness)
 			return at
 		end
 
-		local function press(node: any, ...: string)
+		local function press(node: Instance, ...: string)
 			local target = assert(within(node, ...), `no {table.concat({ ... }, "/")}`)
-			target.Activated:Fire()
+			Nodes.fire(Nodes.as(target, "TextButton").Activated)
 		end
 
-		local function pages(w: World): any
+		local function pages(w: World)
 			return assert(within(w.root, "Destinations", "Content"))
 		end
 
@@ -178,11 +157,11 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local w = world(foyer)
 					press(pages(w), "home", "Sections", "picked", "SeeAll")
-					local grid = assert(find(w.screen, "Worlds"))
+					local grid = Nodes.as(find(w.screen, "Worlds"), "ScrollingFrame")
 					w.engine.environment.poke(grid, "AbsoluteWindowSize", w.engine.types.Vector2.new(500, 400))
-					local items = assert(find(grid, "Items"))
+					local items = Nodes.as(find(grid, "Items"), "Frame")
 					local row: Frame?
-					for _, child in items:GetChildren() do
+					for _, child in assert(items:GetChildren()) do
 						if child:IsA("Frame") and child.Name ~= "LayoutUnit" then
 							row = child
 							break
@@ -219,20 +198,21 @@ return function(verifyHarness: Verify.Harness)
 							}
 						end,
 					})
-					local title, search = find(w.root, "Title"), find(w.root, "Search")
+					local title, search =
+						Nodes.as(find(w.root, "Title"), "TextLabel"), Nodes.as(find(w.root, "Search"), "TextButton")
 					expect(title.LayoutOrder < search.LayoutOrder):toBe(true)
-					expect(search.LayoutOrder < find(w.root, "Collection").LayoutOrder):toBe(true)
+					expect(search.LayoutOrder < Nodes.as(find(w.root, "Collection"), "Frame").LayoutOrder):toBe(true)
 					shown:set(false)
 					shown:set(true)
-					expect(search.LayoutOrder < find(w.root, "Collection").LayoutOrder):toBe(true)
+					expect(search.LayoutOrder < Nodes.as(find(w.root, "Collection"), "Frame").LayoutOrder):toBe(true)
 					w.stop()
 				end,
 			})
 		end)
 
 		describe("Documentation and tooling", function()
-			local function run(code: string, suffix: string): (any, any, any, any, any)
-				local engine: any = engineLib.new()
+			local function run(code: string, suffix: string)
+				local engine = engineLib.new()
 				local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 				local facade = table.clone(Facet)
 				facade.Roblox = table.clone(Facet.Roblox)

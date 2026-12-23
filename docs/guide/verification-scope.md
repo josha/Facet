@@ -1,120 +1,43 @@
 # Verification scope
 
-The current suite is the evidence. A passing run proves only the cases and
-producers selected. A focused run is not full evidence.
+The current suite is the evidence. A passing run proves only the selected cases and producers; a focused run is not full evidence.
 
 ## Headless
 
-`tests/plan.json` lists spec sources exactly once. Verify registers their cases
-and reports assertions, source revision, selected tier and outcomes. The plan
-producer rejects missing, duplicate or incorrectly mapped sources.
+`tests/plan.json` lists each spec once; the plan producer rejects missing, duplicate, or mis-mapped sources. Verify registers cases and reports assertions, source revision, tier, and outcomes.
 
-The native engine double checks control policy, state, bindings and resource
-ownership. Reflection metadata describes engine classes; it does not supply
-native behavior. Read the selected assertions rather than treating case count
-as coverage.
+The engine double verifies control policy, state, bindings, and resource ownership; reflection metadata does not supply native behavior. Inspect assertions rather than case counts.
 
-The unit fixture loads Verify's bundled reflection capture. The Verify pin fixes
-its version. Events and methods keep their captured class ownership. Normal
-writes keep the captured property types and access restrictions. Cases supply
-engine-owned values with `engine.environment.poke`. Unit GUI roots start with
-zero geometry until a case supplies measurements. This fixture does not run
-layout or text measurement. Input starts with no history, held keys or connected
-gamepads. Cases supply the input history that their focus assertions require.
+The unit fixture loads Verify's pinned reflection capture, preserving class ownership, property types, and access rules. Supply engine-owned values via `engine.environment.poke`. GUI roots start with zero geometry (no layout or text measurement), and input starts empty. The Facet fixture supplies zero GUI insets, maps `GetStyled` to raw properties, and maps styled signals to property-change signals—it does not prove StyleSheet resolution or safe areas.
 
-The Facet unit fixture supplies zero GUI insets. Its `GetStyled` fake reads
-the raw property, and its styled property signal uses the property change
-signal. Individual tests can supply specific styled values or inset behavior.
-These fixtures do not prove StyleSheet resolution or native safe areas.
+`native_live_primitives` (5 Studio geometry cases: Screen/VStack padding and gap, grid cells/gaps, ZStack alignment, stack distribution, weighted fill) and `native_live_contracts` (33 cases: text geometry, frame stability, lifecycle, styles, grids, content) run 38 original live cases on Verify's bounded text model (23 font faces, sizes 1–100, captured tokens; unsupported shaping/modes error; upstream checks 348 configs). Verify also models wrapped lists and fixed-size aspect constraints (1,164 configs + mutation; auto-size aspect and grid-cell aspect unsupported), hierarchy selectors, phantom modifiers, and relative sizes under auto parents (444 configs + 8-stage mutation; growing feedback, padded relative positions, and constrained auto parents with relative children unsupported).
 
-The `native_live_primitives` spec also runs five original Studio geometry
-cases with Verify's computed layout. It checks Screen/VStack padding and gap,
-grid cells and gaps, ZStack alignment, stack distribution and weighted fill.
-The `native_live_contracts` spec adds 33 original live cases for text geometry,
-frame stability, lifecycle, styles, grids and content. Together these specs
-run 38 original live cases. They use Verify's bounded text model: 23 captured
-font faces, integer sizes 1–100 and the tokens that each face captured.
-Unsupported shaping and text modes raise errors. Upstream Verify checks
-348 shared text layout configurations against Studio.
-
-The Verify pin also models wrapped lists and fixed-size GUI aspect constraints.
-Upstream checks 1,164 shared layout configurations and a mutation sequence
-against Studio and the double. Automatic-size objects with aspect constraints
-and individual aspect-constrained grid cells remain unsupported. Hierarchy selectors
-and phantom UI modifiers have shared Studio/double assertions. Relative sizes
-under automatic parents have 444 shared configurations and an eight-stage
-mutation sequence. The model supports bounded final sizes. Growing feedback,
-padded relative positions and constrained automatic parents with relative
-children remain unsupported.
-
-The primitive spec also loads every committed live source and registers its
-cases in the double.
-Registration does not prove case behavior. A planted gap regression must fail
-the original assertion. These cases prove the selected model behavior. They
-do not replace Studio evidence. Scrolling canvas/window geometry and the
-remaining input, device and style mechanisms are outside this selection.
-See [the live CI scope](../../tools/studio/CI.md).
+The primitive spec loads and registers all committed live sources, but registration does not prove behavior—planted regressions must fail original assertions. Scrolling canvas/window geometry and remaining input, device, and style mechanisms need Studio. See [the live CI scope](../../tools/studio/CI.md).
 
 ## Live
 
 ### World drag evidence
 
-`tests/world_drag.verify.luau` checks shared session policy, world pivots,
-snap, callback parity, pending completion, reduced motion, arbitration, and teardown.
-It uses Verify's block geometry for raycast checks.
-The keyboard and gamepad cases inspect native bindings and dispatch InputAction events.
-They do not prove physical input or native selection navigation.
+`tests/world_drag.verify.luau` checks session policy, world pivots, snap, callback parity, pending completion, reduced motion, arbitration, and teardown using Verify's block raycasts. Keyboard/gamepad cases dispatch InputActions and do not prove physical input or native selection navigation.
 
-Verify needs these engine capabilities for complete world pointer evidence:
+Complete world pointer evidence in Verify requires:
 
 - Camera `ScreenPointToRay` and `WorldToScreenPoint` projection.
 - DragDetector recognition and cursor rays for mouse, touch, and gamepad.
-- DragDetector `TranslatePlane`, `Custom` response, local permission, and activation distance behavior.
+- DragDetector `TranslatePlane`, `Custom` response, local permission, and activation distance.
 - Keyboard dispatch while a GuiObject is selected, with native activation and focus traversal.
-- Touch contact dispatch and gamepad dispatch with native selection.
+- Touch contact and gamepad dispatch with native selection.
 
-The simulated input backend currently rejects keyboard input while a GuiObject is selected.
-It recognizes UIDragDetector and does not recognize world DragDetector.
-Reflection metadata alone does not supply these behaviors.
-Facet tests do not add implementations for them.
+The simulated input backend currently rejects keyboard input while a GuiObject is selected and recognizes `UIDragDetector`, not world `DragDetector`. Facet tests do not polyfill these.
 
-Check the Lab's draggable page with the world tile placement state in Studio.
-Check pointer movement on horizontal and tilted planes, camera changes, UI blocking,
-part occlusion, permission, activation distance, and touch contact identity.
-Check Enter, A, Escape, B, focus navigation, target activation, pending cancellation,
-and disposal during lift, landing, and return.
-Compare wide and compact layouts with theme and device settings available.
-Check reduced motion during each phase.
-Run touch and controller checks on physical devices.
+Verify in Studio using the Lab's draggable page (world tile placement): horizontal/tilted planes, camera changes, UI blocking, part occlusion, permission, activation distance, touch contact identity, Enter/A/Escape/B, focus navigation, target activation, pending cancellation, disposal during lift/landing/return, wide/compact layouts, reduced motion, and physical touch/controller checks.
 
-Native geometry, text editing, scrolling, selection, hit testing and input need
-live Studio evidence. Record the actual build and device. Wait for viewport and
-CoreGui insets to settle before checking geometry, but do not discard later
-geometry faults as startup.
-
-Distinguish a changing content state from unstable geometry within a fixed
-state. An indeterminate fill may move while its layout box and neighbors remain
-stable. Exercise negative cases so the audit proves it detects actual faults.
-
-Studio simulation does not prove physical haptic output, thermals, battery
-or device memory pressure. See [device verification](device-verification.md).
+Native geometry, text editing, scrolling, selection, hit testing, and input need live Studio evidence. Record build and device, wait for viewport/CoreGui insets to settle (without hiding later faults), distinguish changing content from unstable layout boxes, and run negative cases. Studio does not prove haptics, thermals, battery, or device memory pressure. See [device verification](device-verification.md).
 
 ## Gate
 
-The Verify gate records selection, failure, unsupported work and deferral.
-The release tier requires complete evidence with no deferrals. Running every
-selected command does not establish fresh Studio evidence for every control.
+The Verify gate records selection, failure, unsupported work, and deferral; release tier allows no deferrals. Benchmark timing budgets require the reference host (deferred elsewhere); paired CI compares workloads per platform. See [performance](performance.md).
 
-Benchmark timing budgets require the reference host. Elsewhere that producer
-is deferred, not passed. Paired CI timing compares the same workload on each
-platform. Instrumented resource checks and native frame observations answer
-different questions. See [performance](performance.md).
+Paired CI also compares retained Luau heap per scene (mounted and post-teardown) in a separate pass after 8 GC witness cycles. Growth fails when median AND every paired round exceed 5% and 64 KiB; missing readings fail. These do not measure process RAM or Roblox engine memory.
 
-Paired CI also compares retained Luau heap for each scene while mounted and
-after teardown. A separate workload pass estimates the heap after eight
-collection witness cycles at each endpoint. This pass does not change the timed samples. Growth must exceed 5%
-and 64 KiB in the median and every paired round. Missing readings fail the
-comparison. These estimates do not measure process RAM or Roblox engine memory.
-
-Use [Contributing](../../CONTRIBUTING.md) for current commands. Report baseline
-failures separately from regressions and state any untested behavior.
+See [Contributing](../../CONTRIBUTING.md) for commands. Report baseline failures separately from regressions and state untested behavior.

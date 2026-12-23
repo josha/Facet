@@ -1,28 +1,27 @@
 --!strict
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
+type LiveModule = typeof(require("@repo/tools/studio/live"))
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local storage = game:GetService("ReplicatedStorage")
-type Live = {
-	check: (string, boolean, unknown?) -> (),
-	cleanup: () -> (),
-	find: (Instance, string) -> GuiObject,
-	mount: ((FacetControls, RobloxHost) -> unknown, { [string]: unknown }?) -> Instance,
-}
+local loadFocus: (Instance) -> typeof(require("@repo/tools/studio/live/focus")) = require
+local loadScreen: (Instance) -> typeof(require("@repo/examples/gallery/client/screen")) = require
 type PageReport = { current: string?, demo: { active: string? }? }
 type PageIdentity = (PageReport) -> string
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 local pageIdentity = (require :: (ModuleScript) -> PageIdentity)(storage.FacetLive.focus_page :: ModuleScript)
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-	input: string?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
+type Focus = typeof(require("@repo/tools/studio/live/focus"))
+local focusModule: Focus, focusRoot: Instance
+type Atlas = typeof(focusModule.atlas(focusRoot, "", {}, {}))
+type Moves = index<index<Atlas, "moves">, string>
+type Offsets = index<index<Atlas, "offsets">, string>
+type Scenes = index<index<Atlas, "scenes">, string>
+type Fixture =
+	{ read groups: { read [number]: { read id: string, read tabs: { read [number]: { read id: string } } } }? }
+local loadFixture: (Instance) -> Fixture = require
 local cases: { Case } = {}
 
 local function api(command: string, argument: unknown): PageReport
@@ -33,7 +32,7 @@ local function api(command: string, argument: unknown): PageReport
 end
 
 local function pages(): { { id: string, tab: string? } }
-	local screen = (require :: any)(storage:WaitForChild("Gallery"):WaitForChild("screen"))
+	local screen = loadScreen(storage:WaitForChild("Gallery"):WaitForChild("screen"))
 	local scenarios = storage:WaitForChild("FacetScenarios")
 	local out: { { id: string, tab: string? } } = {}
 	local listed = screen.list()
@@ -45,7 +44,7 @@ local function pages(): { { id: string, tab: string? } }
 	end
 	for _, entry in listed do
 		local module = if entry.kind == "fixture" then scenarios:FindFirstChild(entry.module) else nil
-		local fixture = if module then (require :: any)(module) else nil
+		local fixture = if module then loadFixture(module) else nil
 		if fixture and fixture.groups then
 			for _, group in fixture.groups do
 				for _, tab in group.tabs do
@@ -59,11 +58,11 @@ local function pages(): { { id: string, tab: string? } }
 	return out
 end
 
-table.insert(cases, {
+local restCase: Case = {
 	id = "focus-rest-tracks-targets-while-activity-runs",
 	contracts = {},
 	input = "pointer",
-	run = function(t: Live)
+	run = function(t: LiveTest)
 		local focus = (require :: (ModuleScript) -> typeof(require("../focus")))(storage.FacetLive.focus)
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 			return Host.Frame {
@@ -76,7 +75,7 @@ table.insert(cases, {
 				},
 			}
 		end, { motionLevel = "normal" })
-		local fill: GuiObject = t.find(stage, "Fill1")
+		local fill: GuiObject = t.get(stage, "Fill1", "GuiObject")
 		assert(fill)
 		local previous, moving = fill.AbsolutePosition, false
 		local run = game:GetService("RunService")
@@ -104,9 +103,20 @@ table.insert(cases, {
 		t.check("the restored target settles again", restored, restoredDetail)
 		t.cleanup()
 	end,
-})
+}
+table.insert(cases, restCase)
 
-local selection = shared.FacetFocusWalk or {}
+type WalkOptions = {
+	read device: string?,
+	read resumePaths: { string }?,
+	read up: number?,
+	read keys: boolean?,
+	read stick: boolean?,
+	read only: string?,
+	read pages: { string }?,
+	read start: number?,
+}
+local selection: WalkOptions = shared.FacetFocusWalk or {}
 for index, page in pages() do
 	local name = if page.tab then `{page.id}/{page.tab}` else page.id
 	if
@@ -121,15 +131,15 @@ for index, page in pages() do
 		elseif selection.stick == false then { "dpad" }
 		else { "dpad", "stick" }
 	for _, family in families do
-		table.insert(cases, {
+		local case: Case = {
 			id = if family == "stick" then `focus-walk/{name}/stick` else `focus-walk/{name}`,
 			contracts = {},
 			input = if shared.FacetFocusWalk and shared.FacetFocusWalk.keys == true then "pointer" else "gamepad",
-			run = function(t)
-				local live = (require :: any)(storage.FacetLive)
-				local focus = shared.FacetFocusRecorder or (require :: any)(storage.FacetLive.focus)
+			run = function(t: LiveTest)
+				local live = (require :: (Instance) -> LiveModule)(storage.FacetLive)
+				local focus: Focus = shared.FacetFocusRecorder or loadFocus(storage.FacetLive.focus)
 				local layer = (Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui):WaitForChild("FacetGallery")
-				local options = shared.FacetFocusWalk or {}
+				local options: WalkOptions = shared.FacetFocusWalk or {}
 				local prefix = if options.device then `{options.device}--` else ""
 				api("device", options.device or "automatic")
 				local function open()
@@ -160,7 +170,7 @@ for index, page in pages() do
 				t.check(`{name} lint`, #lint == 0, lint)
 				local stops = focus.stops(layer)
 				local paths = focus.paths(layer, stops)
-				local atlas = if options.resumePaths
+				local atlas: Atlas = if options.resumePaths
 					then shared.FacetFocusAtlas
 					else focus.atlas(layer, name, stops, paths)
 				if options.resumePaths then
@@ -168,7 +178,7 @@ for index, page in pages() do
 					focus.adopt(layer, atlas)
 				end
 				local file = prefix .. string.gsub(name, "[^%w%-]", "_")
-				local function merge(family: string, moves: any, offsets: any, scenes: any)
+				local function merge(family: string, moves: Moves, offsets: Offsets, scenes: Scenes)
 					atlas.moves[family] = atlas.moves[family] or {}
 					atlas.offsets[family] = atlas.offsets[family] or {}
 					atlas.scenes[family] = atlas.scenes[family] or {}
@@ -208,8 +218,11 @@ for index, page in pages() do
 						)
 					)
 					if options.up then
-						local moves, offsets, scenes = live.signal("focus-upstream", function()
-							return focus.walkUp(layer, stops, paths, options.up, atlas, restore)
+						local moves: { [string]: string? } = {}
+						local offsets: { [string]: index<index<Offsets, string>, string> } = {}
+						local scenes: { [string]: index<index<Scenes, string>, string> } = {}
+						live.signal("focus-upstream", function()
+							moves, offsets, scenes = focus.walkUp(layer, stops, paths, options.up, atlas, restore)
 						end)
 						for path, target in moves do
 							atlas.moves.dpad[path] = atlas.moves.dpad[path] or {}
@@ -240,7 +253,8 @@ for index, page in pages() do
 				live.save(file, HttpService:JSONEncode(atlas), "atlas")
 				t.note(`{name} stops`, #atlas.stops)
 			end,
-		})
+		}
+		table.insert(cases, case)
 	end
 end
 

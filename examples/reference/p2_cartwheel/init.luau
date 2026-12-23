@@ -36,7 +36,11 @@ function Cartwheel.build(ctx: ExampleContext)
 	local commands = commandsService.new({
 		Compose = Compose,
 		clock = clock,
-		strings = S :: any,
+		strings = {
+			t = function(key: string): string
+				return S.t(key)
+			end,
+		},
 		toast = function(_: string, message: string)
 			notice:set(message)
 		end,

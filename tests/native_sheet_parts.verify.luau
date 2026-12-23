@@ -1,4 +1,7 @@
 --!strict
+local Nodes = require("./lib/nodes")
+local Nodes = require("./lib/nodes")
+type ThemePackage = typeof(require("@repo/tools/typecheck/aliases").ThemePackage)
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -17,13 +20,29 @@ return function(verifyHarness: Verify.Harness)
 	local noop = function() end
 	local builders: { [unknown]: (Facet.Controls, Facet.Host) -> unknown } = setmetatable({}, { __mode = "k" })
 
-	local function mount(extra: { [string]: any }?, options: any?, setup: overlay.Setup?): any
-		local o = options or {}
+	type MountOptions = {
+		read detent: string?,
+		read shown: Compose.Value<boolean>?,
+		read room: Vector2?,
+		read unsettled: boolean?,
+		read motionLevel: ("normal" | "limited" | "none")?,
+		read theme: Facet.Input<Facet.ReadOnlyThemePackage>?,
+		read environment: typeof(require("@repo/tools/typecheck/aliases").ControlOptions.environment),
+	}
+
+	type Mounted = overlay.World & {
+		detent: Compose.Value<string>,
+		shown: Compose.Value<boolean>,
+		builds: () -> number,
+	}
+
+	local function mount(extra: {}?, options: MountOptions?, setup: overlay.Setup?): Mounted
+		local o: MountOptions = options or {}
 		local detent = Compose.cell(o.detent or "medium")
 		local shown = o.shown or Compose.cell(true)
 		local builds = 0
 		local w = overlay.new(function(UI, Host)
-			local spec: any = {
+			local spec: Facet.SheetSpec = {
 				isPresented = shown,
 				detent = detent,
 				title = "Race details",
@@ -32,16 +51,14 @@ return function(verifyHarness: Verify.Harness)
 					return Host.TextLabel "Copy" { Text = LONG, TextWrapped = true }
 				end,
 			}
+			local parts: { [string]: unknown } = {}
 			for key, value in extra or {} do
 				local build = builders[value]
-				spec[key] = if build then build(UI, Host) else value
+				parts[key] = if build then build(UI, Host) else value
 			end
+			Nodes.merge(spec, parts)
 			return UI.Sheet "Sheet"(spec)
-		end, o, setup)
-		w.detent, w.shown = detent, shown
-		w.builds = function()
-			return builds
-		end
+		end, { motionLevel = o.motionLevel, theme = o.theme, environment = o.environment }, setup)
 		local modal = w.find("Modal")
 		if modal then
 			w.engine.environment.poke(modal, "AbsoluteSize", o.room or Vector2.new(800, 600))
@@ -49,21 +66,25 @@ return function(verifyHarness: Verify.Harness)
 		if not o.unsettled then
 			w.advance(1 / 300, 2)
 		end
-		return w
+		return Nodes.extend(w, {
+			detent = detent,
+			shown = shown,
+			builds = function(): number
+				return builds
+			end,
+		})
 	end
 
-	local function content(w: any, height: number)
-		local flow = w.find("SheetFlow")
+	local function content(w: overlay.World, height: number)
+		local flow = w.get("SheetFlow", "Frame")
 		w.engine.environment.poke(
-			flow:FindFirstChildWhichIsA("UIListLayout"),
+			assert(flow:FindFirstChildWhichIsA("UIListLayout")),
 			"AbsoluteContentSize",
 			Vector2.new(500, height - 16)
 		)
 	end
-	local function sheetInsets(
-		w: { find: (string) -> GuiObject }
-	): { left: number, top: number, right: number, bottom: number }
-		local room, panel = w.find("Room"), w.find("SheetPanel")
+	local function sheetInsets(w: overlay.World): { left: number, top: number, right: number, bottom: number }
+		local room, panel = w.get("Room", "ScrollingFrame"), w.get("SheetPanel", "Frame")
 		return {
 			left = room.Position.X.Offset,
 			top = room.Position.Y.Offset,
@@ -71,7 +92,7 @@ return function(verifyHarness: Verify.Harness)
 			bottom = panel.Size.Y.Offset - room.Size.Y.Offset - room.Position.Y.Offset,
 		}
 	end
-	local function insetSides(w: { find: (string) -> GuiObject }): string
+	local function insetSides(w: overlay.World): string
 		local inset = sheetInsets(w)
 		return `{inset.top} {inset.right} {inset.bottom} {inset.left}`
 	end
@@ -80,6 +101,10 @@ return function(verifyHarness: Verify.Harness)
 		local token = {}
 		builders[token] = fn
 		return token
+	end
+
+	local function press(w: overlay.World, name: string)
+		Nodes.fire(w.get(name, "TextButton").Activated)
 	end
 
 	verifyHarness:suite("native Sheet: placement, width, title and close", function()
@@ -101,26 +126,27 @@ return function(verifyHarness: Verify.Harness)
 							end
 						end,
 					}, { shown = shown, motionLevel = "none" })
-					local body = w.find("Copy")
+					local body = w.get("Copy", "TextLabel")
 					local function dismiss()
 						if route == "ModalBack" then
-							w.action(route).Pressed:Fire()
+							Nodes.fire(w.action(route).Pressed)
 						elseif route == "Drag" or route == "SideDrag" then
 							w.tick(0.5)
-							local drag = w.find("Grabber"):FindFirstChildWhichIsA("UIDragDetector")
-							drag.DragStart:Fire(w.Vector2.new(0, 0))
-							drag.DragContinue:Fire(
+							local drag = assert(w.get("Grabber", "TextButton"):FindFirstChildWhichIsA("UIDragDetector"))
+							Nodes.fire(drag.DragStart, w.Vector2.new(0, 0))
+							Nodes.fire(
+								drag.DragContinue,
 								if route == "SideDrag" then w.Vector2.new(500, 0) else w.Vector2.new(0, 500)
 							)
-							drag.DragEnd:Fire()
+							Nodes.fire(drag.DragEnd)
 						else
-							w.find(route).Activated:Fire()
+							press(w, route)
 						end
 					end
 					dismiss()
 					Verify.expect(requests == 1):toBeTrueWith(route .. " should request dismissal once")
 					Verify.expect(shown:peek()):toBe(true)
-					Verify.expect(w.find("Copy")):toBe(body)
+					Verify.expect(w.get("Copy", "TextLabel")):toBe(body)
 					Verify.expect(w.builds()):toBe(1)
 					accept = true
 					dismiss()
@@ -159,17 +185,17 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				shown:set(true)
 				child:set(true)
-				w.gui.SelectedObject = w.find("HUDAction")
-				Verify.expect(w.gui.SelectedObject == w.find("HUDAction")):toBe(false)
-				w.gui.SelectedObject = w.find("ParentAction")
-				Verify.expect(w.gui.SelectedObject == w.find("ParentAction")):toBe(false)
-				Verify.expect(w.find("ChildAction").Interactable):toBe(true)
+				w.gui.SelectedObject = w.get("HUDAction", "TextButton")
+				Verify.expect(w.gui.SelectedObject == w.get("HUDAction", "TextButton")):toBe(false)
+				w.gui.SelectedObject = w.get("ParentAction", "TextButton")
+				Verify.expect(w.gui.SelectedObject == w.get("ParentAction", "TextButton")):toBe(false)
+				Verify.expect(w.get("ChildAction", "TextButton").Interactable):toBe(true)
 				child:set(false)
-				w.gui.SelectedObject = w.find("HUDAction")
-				Verify.expect(w.gui.SelectedObject == w.find("HUDAction")):toBe(false)
-				Verify.expect(w.find("ParentAction").Interactable):toBe(true)
+				w.gui.SelectedObject = w.get("HUDAction", "TextButton")
+				Verify.expect(w.gui.SelectedObject == w.get("HUDAction", "TextButton")):toBe(false)
+				Verify.expect(w.get("ParentAction", "TextButton").Interactable):toBe(true)
 				shown:set(false)
-				Verify.expect(w.find("HUDAction").Interactable):toBe(true)
+				Verify.expect(w.get("HUDAction", "TextButton").Interactable):toBe(true)
 				w.stop()
 			end,
 		})
@@ -195,17 +221,17 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return Host.Frame(props)
 				end)
-				local button = w.find("HUDAction")
+				local button = w.get("HUDAction", "TextButton")
 				for _ = 1, 2 do
 					shown:set(true)
 					w.gui.SelectedObject = button
 					Verify.expect(w.gui.SelectedObject == button):toBe(false)
-					Verify.expect(w.find("Buy").Interactable):toBe(true)
+					Verify.expect(w.get("Buy", "TextButton").Interactable):toBe(true)
 					shown:set(false)
 					Verify.expect(button.Interactable):toBe(true)
 					Verify.expect(button.Selectable):toBe(true)
-					Verify.expect(w.find("DisabledAction").Interactable):toBe(false)
-					Verify.expect(w.find("DisabledAction").Selectable):toBe(false)
+					Verify.expect(w.get("DisabledAction", "TextButton").Interactable):toBe(false)
+					Verify.expect(w.get("DisabledAction", "TextButton").Selectable):toBe(false)
 				end
 				w.stop()
 			end,
@@ -243,7 +269,7 @@ return function(verifyHarness: Verify.Harness)
 					w.advance(1 / 60, 3)
 					local selected = w.gui.SelectedObject
 					local name = if selected
-						then (if selected.Name == "Buy" then selected.Parent.Name else selected.Name)
+						then (if selected.Name == "Buy" then assert(selected.Parent).Name else selected.Name)
 						else "nil"
 					Verify.expect(name):toBe(case.expect)
 					w.stop()
@@ -336,7 +362,7 @@ return function(verifyHarness: Verify.Harness)
 				ready:set(true)
 				late.advance(1 / 60, 3)
 				Verify.expect(if late.gui.SelectedObject then late.gui.SelectedObject.Name else "nil"):toBe("Close")
-				late.size(late.find("Row"), 120, 44)
+				late.size(late.get("Row", "TextButton"), 120, 44)
 				late.advance(1 / 60, 3)
 				Verify.expect(if late.gui.SelectedObject then late.gui.SelectedObject.Name else "nil"):toBe("Row")
 				late.stop()
@@ -374,16 +400,16 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end),
 				}, { motionLevel = "none" })
-				local close = w.find("Close")
-				Verify.expect(close.NextSelectionDown):toBe(w.find("ActivatePin"))
+				local close = w.get("Close", "TextButton")
+				Verify.expect(close.NextSelectionDown):toBe(w.get("ActivatePin", "TextButton"))
 				pinned:set(false)
 				w.advance(1 / 60, 2)
-				Verify.expect(close.NextSelectionDown):toBe(w.find("Quest"))
-				Verify.expect(w.find("Quest").NextSelectionUp):toBe(close)
+				Verify.expect(close.NextSelectionDown):toBe(w.get("Quest", "TextButton"))
+				Verify.expect(w.get("Quest", "TextButton").NextSelectionUp):toBe(close)
 				grouped:set(false)
 				w.advance(1 / 60, 2)
-				Verify.expect(close.NextSelectionDown):toBe(w.find("Track"))
-				Verify.expect(close.NextSelectionRight):toBe(w.find("Track"))
+				Verify.expect(close.NextSelectionDown):toBe(w.get("Track", "TextButton"))
+				Verify.expect(close.NextSelectionRight):toBe(w.get("Track", "TextButton"))
 				w.stop()
 			end,
 		})
@@ -391,7 +417,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::close-enters-selected-segment",
 			run = function()
 				local mode = Compose.cell("hard")
-				local w = overlay.new(function(UI, _Host)
+				local w = assert(overlay.new(function(UI, _Host)
 					return UI.Sheet "Sheet" {
 						isPresented = Compose.cell(true),
 						detent = Compose.cell("medium"),
@@ -412,16 +438,16 @@ return function(verifyHarness: Verify.Harness)
 							}
 						end,
 					}
-				end, {})
-				w.engine.environment.poke(w.find("Modal"), "AbsoluteSize", Vector2.new(800, 600))
+				end, {}))
+				w.engine.environment.poke(assert(w.find("Modal")), "AbsoluteSize", Vector2.new(800, 600))
 				w.advance(1 / 300, 2)
-				local close = w.find("Close")
+				local close = Nodes.as(w.find("Close"), "TextButton")
 				Verify.expect(close.NextSelectionDown.Name):toBe("hard")
-				Verify.expect(w.find("hard").NextSelectionUp):toBe(close)
+				Verify.expect(Nodes.as(w.find("hard"), "TextButton").NextSelectionUp):toBe(close)
 				mode:set("easy")
 				w.advance(1 / 300, 2)
 				Verify.expect(close.NextSelectionDown.Name):toBe("easy")
-				Verify.expect(w.find("hard").NextSelectionUp == close):toBe(false)
+				Verify.expect(Nodes.as(w.find("hard"), "TextButton").NextSelectionUp == close):toBe(false)
 				w.stop()
 			end,
 		})
@@ -444,7 +470,7 @@ return function(verifyHarness: Verify.Harness)
 					return w.stop,
 						function(expected: string)
 							w.advance(1 / 60, 2)
-							Verify.expect(w.find("Close").NextSelectionDown.Name):toBe(expected)
+							Verify.expect(w.get("Close", "TextButton").NextSelectionDown.Name):toBe(expected)
 						end
 				end
 				for _, style in styles do
@@ -523,9 +549,9 @@ return function(verifyHarness: Verify.Harness)
 				}, { motionLevel = "none" })
 				local function enters(expected: string)
 					w.advance(1 / 60, 2)
-					local close = w.find("Close")
-					Verify.expect(close.NextSelectionDown):toBe(w.find(expected))
-					Verify.expect(w.find(expected).NextSelectionUp):toBe(close)
+					local close = w.get("Close", "TextButton")
+					Verify.expect(close.NextSelectionDown):toBe(w.get(expected, "TextButton"))
+					Verify.expect(w.get(expected, "TextButton").NextSelectionUp):toBe(close)
 				end
 				enters("Start")
 				offered:set(true)
@@ -546,11 +572,11 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w =
 					mount({ placement = "center", actions = { { id = "Buy", label = "Buy", onActivate = noop } } })
-				Verify.expect(w.find("SheetContent").Selectable):toBe(false)
-				Verify.expect(w.find("SheetContent").SelectionGroup):toBe(false)
-				Verify.expect(w.find("Room").SelectionGroup):toBe(false)
-				Verify.expect(w.find("Close").NextSelectionDown):toBe(w.find("Buy"))
-				Verify.expect(w.find("Buy").NextSelectionUp):toBe(w.find("Close"))
+				Verify.expect(w.get("SheetContent", "ScrollingFrame").Selectable):toBe(false)
+				Verify.expect(w.get("SheetContent", "ScrollingFrame").SelectionGroup):toBe(false)
+				Verify.expect(w.get("Room", "ScrollingFrame").SelectionGroup):toBe(false)
+				Verify.expect(w.get("Close", "TextButton").NextSelectionDown):toBe(w.get("Buy", "TextButton"))
+				Verify.expect(w.get("Buy", "TextButton").NextSelectionUp):toBe(w.get("Close", "TextButton"))
 				w.stop()
 			end,
 		})
@@ -566,7 +592,7 @@ return function(verifyHarness: Verify.Harness)
 					end),
 				}, { motionLevel = "none" }, { runService = true, preRender = true })
 				for _ = 1, 3 do
-					Verify.expect(w.find("OverlayArrival") ~= nil):toBe(true)
+					Verify.expect(w.get("OverlayArrival", "Frame") ~= nil):toBe(true)
 					w.shown:set(false)
 					w.advance(2, 60)
 					Verify.expect(w.find("OverlayArrival") == nil):toBe(true)
@@ -574,7 +600,7 @@ return function(verifyHarness: Verify.Harness)
 					Verify.expect(not w.engine.environment.isAlive(retained)):toBe(false)
 					w.shown:set(true)
 					w.advance(1 / 30, 2)
-					Verify.expect(assert(banner):IsDescendantOf(w.find("Hero"))):toBe(true)
+					Verify.expect(assert(banner):IsDescendantOf(w.get("Hero", "Frame"))):toBe(true)
 				end
 				w.stop()
 			end,
@@ -595,12 +621,12 @@ return function(verifyHarness: Verify.Harness)
 								else Host.TextLabel "Copy" { Text = "Lobby details" }
 						end),
 					})
-					local close, grabber = w.find("Close"), w.find("Grabber")
+					local close, grabber = w.get("Close", "TextButton"), w.get("Grabber", "TextButton")
 					Verify.expect(grabber.Visible or grabber.Selectable):toBe(false)
 					Verify.expect(close.NextSelectionUp == grabber):toBe(false)
 					Verify.expect(close.NextSelectionDown == close):toBe(false)
 					if interactiveBody then
-						Verify.expect(close.NextSelectionDown == w.find("Continue")):toBe(true)
+						Verify.expect(close.NextSelectionDown == w.get("Continue", "TextButton")):toBe(true)
 					end
 					w.stop()
 				end
@@ -610,23 +636,25 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("keeps pinned regions in layout units under an ancestor scale", {
 			id = "native_sheet_parts::native Sheet: placement, width, title and close::keeps pinned regions in layout units under an ancestor scale",
 			run = function()
-				local w = mount(
-					{ detents = { "hug", "large" }, actions = { { id = "Go", label = "Go", onActivate = noop } } },
-					{ detent = "hug", motionLevel = "none" }
+				local w = assert(
+					mount(
+						{ detents = { "hug", "large" }, actions = { { id = "Go", label = "Go", onActivate = noop } } },
+						{ detent = "hug", motionLevel = "none" }
+					)
 				)
-				w.size(w.find("Modal"), 400, 300)
-				for _, probe in w.findAll("LayoutUnit") do
+				w.size(w.get("Modal", "Frame"), 400, 300)
+				for _, probe in w.all("LayoutUnit", "GuiObject") do
 					w.size(probe, 50, 0.5)
 				end
-				w.size(w.find("Header"), 250, 22)
-				w.size(w.find("Actions"), 250, 22)
+				w.size(Nodes.as(w.find("Header"), "Frame"), 250, 22)
+				w.size(Nodes.as(w.find("Actions"), "Frame"), 250, 22)
 				w.engine.environment.poke(
-					w.find("SheetFlow"):FindFirstChildWhichIsA("UIListLayout"),
+					assert(Nodes.as(w.find("SheetFlow"), "Frame"):FindFirstChildWhichIsA("UIListLayout")),
 					"AbsoluteContentSize",
 					Vector2.new(250, 142)
 				)
-				Verify.expect(w.find("SheetPanel").Size.Y.Offset):toBe(464)
-				Verify.expect(w.find("SheetContent").Size.Y.Offset):toBe(308)
+				Verify.expect(Nodes.as(w.find("SheetPanel"), "Frame").Size.Y.Offset):toBe(464)
+				Verify.expect(Nodes.as(w.find("SheetContent"), "ScrollingFrame").Size.Y.Offset):toBe(308)
 				w.stop()
 			end,
 		})
@@ -700,11 +728,11 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 					end, nil, { size = Vector2.new(policy.width, policy.height) })
-					w.size(w.find("PolicyBody"), policy.bodyWidth, policy.bodyHeight)
-					local command = w.find("CloseCommand")
+					w.size(assert(w.find("PolicyBody")), policy.bodyWidth, policy.bodyHeight)
+					local command = Nodes.maybe(w.find("CloseCommand"), "TextButton")
 					Verify.expect(command ~= nil and command.Visible):toBe(policy.expected)
 					if policy.expected then
-						command.Activated:Fire()
+						Nodes.fire(assert(command).Activated)
 						Verify.expect(shown:peek()):toBe(false)
 					end
 					w.stop()
@@ -720,7 +748,7 @@ return function(verifyHarness: Verify.Harness)
 						return "Live title"
 					end,
 				})
-				Verify.expect(w.find("Title").Text):toBe("Live title")
+				Verify.expect(w.get("Title", "TextLabel").Text):toBe("Live title")
 				w.stop()
 			end,
 		})
@@ -729,18 +757,18 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::native Sheet: placement, width, title and close::explicit placements pin the panel to the bottom or the center",
 			run = function()
 				local w = mount({ placement = "bottom" :: "bottom" })
-				local panel = w.find("SheetPanel")
+				local panel = w.get("SheetPanel", "Frame")
 				Verify.expect(panel.AnchorPoint):toBe(w.Vector2.new(0.5, 1))
 				Verify.expect(panel.Position.Y.Scale):toBe(1)
 				Verify.expect(panel.Position.X.Scale):toBe(0.5)
 				w.stop()
 				local c = mount({ placement = "center" :: "center" })
-				local centered = c.find("SheetPanel")
+				local centered = c.get("SheetPanel", "Frame")
 				Verify.expect(centered.AnchorPoint):toBe(c.Vector2.new(0.5, 0.5))
 				Verify.expect(centered.Position.Y.Scale):toBe(0.5)
 				c.stop()
 				local a = mount({ placement = "automatic" :: "automatic" })
-				Verify.expect(a.find("SheetPanel").AnchorPoint):toBe(a.Vector2.new(0.5, 1))
+				Verify.expect(a.get("SheetPanel", "Frame").AnchorPoint):toBe(a.Vector2.new(0.5, 1))
 				a.stop()
 			end,
 		})
@@ -752,7 +780,7 @@ return function(verifyHarness: Verify.Harness)
 					{ placement = "side" :: "side" },
 					{ room = Vector2.new(1200, 800), motionLevel = "none" }
 				)
-				local panel = w.find("SheetPanel")
+				local panel = w.get("SheetPanel", "Frame")
 				Verify.expect(panel.AnchorPoint):toBe(w.Vector2.new(1, 1))
 				Verify.expect(panel.Position.X.Scale):toBe(1)
 				Verify.expect(panel.Position.X.Offset):toBe(0)
@@ -763,7 +791,7 @@ return function(verifyHarness: Verify.Harness)
 					{ placement = "side" :: "side", edge = "left" :: "left", width = "narrow" :: "narrow" },
 					{ room = Vector2.new(1200, 800), motionLevel = "none" }
 				)
-				local leftPanel = left.find("SheetPanel")
+				local leftPanel = left.get("SheetPanel", "Frame")
 				Verify.expect(leftPanel.AnchorPoint):toBe(left.Vector2.new(0, 1))
 				Verify.expect(leftPanel.Position.X.Scale):toBe(0)
 				Verify.expect(leftPanel.Size.X.Offset):toBe(360)
@@ -780,18 +808,18 @@ return function(verifyHarness: Verify.Harness)
 						{ width = preset :: "automatic" | "narrow" | "wide" },
 						{ room = Vector2.new(1200, 800) }
 					)
-					widths[preset] = w.find("SheetPanel").Size.X.Offset
+					widths[preset] = w.get("SheetPanel", "Frame").Size.X.Offset
 					w.stop()
 				end
 				Verify.expect(widths):toEqual({ narrow = 360, automatic = 560, wide = 800 })
 				local narrow = mount({ width = "wide" :: "wide" }, { room = Vector2.new(500, 800) })
-				Verify.expect(narrow.find("SheetPanel").Size.X.Offset):toBe(500)
+				Verify.expect(narrow.get("SheetPanel", "Frame").Size.X.Offset):toBe(500)
 				narrow.stop()
 				local centered = mount(
 					{ width = "wide" :: "wide", placement = "center" :: "center" },
 					{ room = Vector2.new(390, 300), detent = "large", motionLevel = "none" }
 				)
-				local floating = centered.find("SheetPanel")
+				local floating = centered.get("SheetPanel", "Frame")
 				Verify.expect(floating.Size.X.Offset):toBe(390 - 2 * 16)
 				Verify.expect(floating.Size.Y.Offset <= 300 - 2 * 8):toBe(true)
 				Verify.expect(floating.Size.Y.Offset > 300 - 2 * 16):toBe(true)
@@ -800,12 +828,12 @@ return function(verifyHarness: Verify.Harness)
 					{ width = "wide" :: "wide", placement = "center" :: "center" },
 					{ room = Vector2.new(390, 700), detent = "large", motionLevel = "none" }
 				)
-				Verify.expect(roomy.find("SheetPanel").Size.Y.Offset <= (700 - 2 * 16) * 0.95 + 1):toBe(true)
+				Verify.expect(roomy.get("SheetPanel", "Frame").Size.Y.Offset <= (700 - 2 * 16) * 0.95 + 1):toBe(true)
 				roomy.stop()
 			end,
 		})
 
-		local function marginTheme(space: { m: number, s: number }, sheet: { [string]: any }?): any
+		local function marginTheme(space: { m: number, s: number }, sheet: { [string]: number }?)
 			local definition = Facet.themes.neutralPackage()
 			definition.metrics.space.m = space.m
 			definition.metrics.space.s = space.s
@@ -815,12 +843,12 @@ return function(verifyHarness: Verify.Harness)
 			local package, report = Facet.themes.define(definition)
 			return assert(package, report and report.errors[1] and report.errors[1].message)
 		end
-		local function centeredPanel(theme: any, room: Vector2): (number, number)
+		local function centeredPanel(theme: ThemePackage, room: Vector2): (number, number)
 			local w = mount(
 				{ width = "wide" :: "wide", placement = "center" :: "center" },
 				{ room = room, detent = "large", motionLevel = "none", theme = theme }
 			)
-			local panel = w.find("SheetPanel")
+			local panel = w.get("SheetPanel", "Frame")
 			local width, height = panel.Size.X.Offset, panel.Size.Y.Offset
 			w.stop()
 			return width, height
@@ -867,9 +895,9 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::native Sheet: placement, width, title and close::define refuses a sheet edge margin that is not a number of 0 or more",
 			run = function()
 				for _, name in { "edgeMargin", "shortEdgeMargin" } do
-					for _, value in { -1, "12", 0 / 0, math.huge } :: { any } do
+					for _, value in { -1, "12", 0 / 0, math.huge } :: { number | string } do
 						local definition = Facet.themes.neutralPackage()
-						definition.metrics.controls.sheet = { [name] = value }
+						definition.metrics.controls.sheet = { [name] = value :: never }
 						local package, report = Facet.themes.define(definition)
 						Verify.expect(package == nil):toBeTrueWith(`{name} = {tostring(value)} should be refused`)
 						local field = report and report.errors[1] and report.errors[1].field or ""
@@ -890,13 +918,13 @@ return function(verifyHarness: Verify.Harness)
 					{ placement = "side" :: "side", edge = "left" :: "left" },
 					{ room = Vector2.new(1200, 800), unsettled = true }
 				)
-				local panel = w.find("SheetPanel")
+				local panel = w.get("SheetPanel", "Frame")
 				Verify.expect(panel.Position.X.Offset):toBe(-560)
 				w.advance(1 / 300, 2)
 				w.advance(0.3, 6)
 				Verify.expect(panel.Position.X.Offset):toBe(0)
 				w.shown:set(false)
-				Verify.expect((w.find("SheetPanel"))):toBe(panel)
+				Verify.expect((w.get("SheetPanel", "Frame"))):toBe(panel)
 				w.advance(0.1, 2)
 				Verify.expect(panel.Position.X.Offset < 0):toBe(true)
 				w.advance(0.3, 6)
@@ -906,10 +934,10 @@ return function(verifyHarness: Verify.Harness)
 					{ placement = "side" :: "side" },
 					{ room = Vector2.new(1200, 800), unsettled = true }
 				)
-				Verify.expect(right.find("SheetPanel").Position.X.Offset):toBe(560)
+				Verify.expect(right.get("SheetPanel", "Frame").Position.X.Offset):toBe(560)
 				right.stop()
 				local bottom = mount(nil, { room = Vector2.new(1200, 800), unsettled = true })
-				Verify.expect(bottom.find("SheetPanel").Position.X.Offset):toBe(0)
+				Verify.expect(bottom.get("SheetPanel", "Frame").Position.X.Offset):toBe(0)
 				bottom.shown:set(false)
 				Verify.expect((bottom.find("SheetPanel"))):toBeNil()
 				bottom.stop()
@@ -921,13 +949,13 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = mount({ closeButton = false })
 				Verify.expect((w.find("Close"))):toBeNil()
-				Verify.expect(w.find("Grabber").Selectable):toBe(true)
-				w.find("ModalBack").Pressed:Fire()
+				Verify.expect(w.get("Grabber", "TextButton").Selectable):toBe(true)
+				Nodes.fire(w.get("ModalBack", "InputAction").Pressed)
 				Verify.expect((w.shown:peek())):toBe(false)
 				w.stop()
 				local label = Compose.cell("Fertig")
 				local named = mount({ closeButton = label })
-				local close = named.find("Close")
+				local close = named.get("Close", "TextButton")
 				local function shown(): { string }
 					local texts: { string } = {}
 					for _, node in close:GetDescendants() do
@@ -940,7 +968,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(table.find(shown(), "Fertig") ~= nil or close.Text == "Fertig"):toBe(true)
 				label:set("Schliessen")
 				Verify.expect(table.find(shown(), "Schliessen") ~= nil or close.Text == "Schliessen"):toBe(true)
-				close.Activated:Fire()
+				Nodes.fire(close.Activated)
 				Verify.expect((named.shown:peek())):toBe(false)
 				named.stop()
 			end,
@@ -949,17 +977,16 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("refuses malformed placement, edge, width and closeButton", {
 			id = "native_sheet_parts::native Sheet: placement, width, title and close::refuses malformed placement, edge, width and closeButton",
 			run = function()
-				for _, change in
-					{
-						{ placement = "top" } :: any,
-						{ edge = "left" :: "left" },
-						{ placement = "side" :: "side", edge = "start" :: "start" },
-						{ width = "huge" :: "huge" },
-						{ closeButton = 4 },
-						{ dragIndicator = "sometimes" },
-						{ scrollPolicy = "never" },
-					}
-				do
+				local changes: { {} } = {
+					{ placement = "top" },
+					{ edge = "left" :: "left" },
+					{ placement = "side" :: "side", edge = "start" :: "start" },
+					{ width = "huge" :: "huge" },
+					{ closeButton = 4 },
+					{ dragIndicator = "sometimes" },
+					{ scrollPolicy = "never" },
+				}
+				for _, change in changes do
 					local ok = pcall(function()
 						mount(change).stop()
 					end)
@@ -974,7 +1001,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = mount({
 					detents = { "hug", "medium" } :: { SheetDetent },
 				})
-				local grabber = w.find("Grabber")
+				local grabber = w.get("Grabber", "TextButton")
 				Verify.expect((grabber:GetAttribute("AccessibleLabel"))):toBe("Close sheet")
 				w.detent:set("hug")
 				Verify.expect((grabber:GetAttribute("AccessibleLabel"))):toBe("Resize: Fit")
@@ -982,7 +1009,8 @@ return function(verifyHarness: Verify.Harness)
 				local custom = mount({
 					detents = { { id = "compact", fraction = 0.3 }, "large" } :: { SheetDetent },
 				}, { detent = "compact" })
-				Verify.expect((custom.find("Grabber"):GetAttribute("AccessibleLabel"))):toBe("Resize: Compact")
+				Verify.expect((custom.get("Grabber", "TextButton"):GetAttribute("AccessibleLabel")))
+					:toBe("Resize: Compact")
 				custom.stop()
 			end,
 		})
@@ -994,17 +1022,17 @@ return function(verifyHarness: Verify.Harness)
 			{
 				id = "native_sheet_parts::native Sheet: parts::default parts: pinned title and utilities, one body scroller (the panel no longer scrolls)",
 				run = function()
-					local w = mount({ closeButton = true })
-					local room, body = w.find("Room"), w.find("SheetContent")
-					Verify.expect(w.find("Title").Parent.Name):toBe("Header")
-					Verify.expect(w.find("Close").Parent.Name):toBe("Header")
+					local w = assert(mount({ closeButton = true }))
+					local room, body = w.get("Room", "ScrollingFrame"), w.get("SheetContent", "ScrollingFrame")
+					Verify.expect(assert(w.get("Title", "TextLabel").Parent).Name):toBe("Header")
+					Verify.expect(assert(w.get("Close", "TextButton").Parent).Name):toBe("Header")
 					Verify.expect(body.ClassName):toBe("ScrollingFrame")
 					Verify.expect(body.Parent):toBe(room)
-					Verify.expect(w.find("Header").Parent):toBe(room)
+					Verify.expect(w.get("Header", "Frame").Parent):toBe(room)
 					Verify.expect(room.ScrollingEnabled):toBe(false)
 					Verify.expect(body.ScrollingEnabled):toBe(true)
-					Verify.expect(w.find("Copy"):IsDescendantOf(w.find("SheetFlow"))):toBe(true)
-					Verify.expect((w.find("SheetFlow"):IsDescendantOf(body))):toBe(true)
+					Verify.expect(w.get("Copy", "TextLabel"):IsDescendantOf(w.get("SheetFlow", "Frame"))):toBe(true)
+					Verify.expect((w.get("SheetFlow", "Frame"):IsDescendantOf(body))):toBe(true)
 					w.stop()
 				end,
 			}
@@ -1014,14 +1042,20 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::native Sheet: parts::contentInset none drops only the body padding",
 			run = function()
 				local w = mount()
-				local padding = w.find("SheetFlow"):FindFirstChildWhichIsA("UIPadding")
+				local padding = assert(w.get("SheetFlow", "Frame"):FindFirstChildWhichIsA("UIPadding"))
 				Verify.expect(padding.PaddingLeft.Scale > 0):toBe(true)
 				Verify.expect(padding.PaddingTop.Offset):toBe(8)
 				Verify.expect(padding.PaddingBottom.Offset):toBe(8)
 				w.stop()
 				local none = mount({ contentInset = "none" })
-				Verify.expect(none.find("SheetFlow"):FindFirstChildWhichIsA("UIPadding").PaddingLeft.Offset):toBe(0)
-				Verify.expect(none.find("SheetFlow"):FindFirstChildWhichIsA("UIPadding").PaddingLeft.Scale):toBe(0)
+				Verify.expect(
+					assert(none.get("SheetFlow", "Frame"):FindFirstChildWhichIsA("UIPadding")).PaddingLeft.Offset
+				)
+					:toBe(0)
+				Verify.expect(
+					assert(none.get("SheetFlow", "Frame"):FindFirstChildWhichIsA("UIPadding")).PaddingLeft.Scale
+				)
+					:toBe(0)
 				Verify.expect(sheetInsets(none).left):toBe(16)
 				none.stop()
 			end,
@@ -1032,7 +1066,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local theme = Compose.cell(Facet.themes.neutralPackage())
 				local w = mount({ width = "wide" }, { theme = theme })
-				local padding = w.find("SheetFlow"):FindFirstChildWhichIsA("UIPadding")
+				local padding = assert(w.get("SheetFlow", "Frame"):FindFirstChildWhichIsA("UIPadding"))
 				Verify.expect(padding.PaddingLeft.Scale):toBeCloseTo(0.04, 0.0001)
 				local stronger = Facet.themes.neutralPackage()
 				assert(stronger.metrics.motion.materialize).lift = 1.12
@@ -1053,20 +1087,20 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("a header replaces the title; header=false removes it; utilities stay", {
 			id = "native_sheet_parts::native Sheet: parts::a header replaces the title; header=false removes it; utilities stay",
 			run = function()
-				local w = mount({
+				local w = assert(mount({
 					header = built(function(_: Facet.Controls, Host: Facet.Host)
 						return Host.TextLabel "Custom" { Text = "Lobby" }
 					end),
 					closeButton = true,
-				})
+				}))
 				Verify.expect((w.find("Title"))):toBeNil()
-				Verify.expect(w.find("Custom").Parent.Name):toBe("Header")
-				Verify.expect(w.find("Close").Parent.Name):toBe("Header")
-				Verify.expect(w.find("Grabber") ~= nil):toBe(true)
+				Verify.expect(assert(w.get("Custom", "TextLabel").Parent).Name):toBe("Header")
+				Verify.expect(assert(w.get("Close", "TextButton").Parent).Name):toBe("Header")
+				Verify.expect(w.get("Grabber", "TextButton") ~= nil):toBe(true)
 				w.stop()
-				local bare = mount({ header = false, closeButton = true })
+				local bare = assert(mount({ header = false, closeButton = true }))
 				Verify.expect((bare.find("Title"))):toBeNil()
-				Verify.expect(bare.find("Close").Parent.Name):toBe("Header")
+				Verify.expect(assert(bare.get("Close", "TextButton").Parent).Name):toBe("Header")
 				bare.stop()
 			end,
 		})
@@ -1080,19 +1114,19 @@ return function(verifyHarness: Verify.Harness)
 						table.insert(pressed, name)
 					end
 				end
-				local w = mount({
+				local w = assert(mount({
 					actions = {
 						{ id = "Later", label = "Later", role = "cancel" :: "cancel", onActivate = log("Later") } :: OverlayAction,
 						{ id = "Join", label = "Join race", role = "default" :: "default", onActivate = log("Join") } :: OverlayAction,
 					},
-				})
-				local actions, body = w.find("Actions"), w.find("SheetContent")
-				Verify.expect(actions.Parent):toBe(w.find("Room"))
+				}))
+				local actions, body = w.get("Actions", "Frame"), w.get("SheetContent", "ScrollingFrame")
+				Verify.expect(actions.Parent):toBe(w.get("Room", "ScrollingFrame"))
 				Verify.expect((actions:IsDescendantOf(body))):toBe(false)
-				overlay.find(actions, "Join").Activated:Fire()
+				Nodes.fire(Nodes.as(Nodes.find(actions, "Join"), "TextButton").Activated)
 				Verify.expect((table.concat(pressed, ","))):toBe("Join")
 				Verify.expect((w.shown:peek())):toBe(true)
-				w.find("ModalBack").Pressed:Fire()
+				Nodes.fire(Nodes.as(w.find("ModalBack"), "InputAction").Pressed)
 				Verify.expect((table.concat(pressed, ","))):toBe("Join,Later")
 				Verify.expect((w.shown:peek())):toBe(true)
 				w.stop()
@@ -1107,17 +1141,19 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local list = { act("Skip", "cancel"), act("Reset", "destructive"), act("Map"), act("Join", "default") }
 				local w = mount({ actions = list })
-				local actions = w.find("Actions")
+				local actions = w.get("Actions", "Frame")
 				local appearances = {}
 				for _, id in { "Skip", "Reset", "Map", "Join" } do
-					local button = overlay.find(actions, id)
+					local button = Nodes.as(Nodes.find(actions, id), "TextButton")
 					table.insert(appearances, `{id}={button:GetAttribute("appearance")}`)
 				end
 				local expected = "Skip=standard,Reset=standard,Map=standard,Join=emphasis"
 				Verify.expect((table.concat(appearances, ","))):toBe(expected)
-				Verify.expect((overlay.find(actions, "Join"):HasTag("facet-accent"))):toBe(true)
-				Verify.expect((overlay.find(actions, "Reset"):HasTag("facet-role-destructive"))):toBe(true)
-				Verify.expect((overlay.find(actions, "Skip"):HasTag("facet-role-cancel"))):toBe(true)
+				Verify.expect((Nodes.as(Nodes.find(actions, "Join"), "TextButton"):HasTag("facet-accent"))):toBe(true)
+				Verify.expect((Nodes.as(Nodes.find(actions, "Reset"), "TextButton"):HasTag("facet-role-destructive")))
+					:toBe(true)
+				Verify.expect((Nodes.as(Nodes.find(actions, "Skip"), "TextButton"):HasTag("facet-role-cancel")))
+					:toBe(true)
 				w.stop()
 			end,
 		})
@@ -1134,44 +1170,50 @@ return function(verifyHarness: Verify.Harness)
 						{ id = "Three", label = "Three", onActivate = noop } :: OverlayAction,
 					},
 				}, { room = Vector2.new(800, 400), motionLevel = "none" })
-				local room, body = w.find("Room"), w.find("SheetContent")
-				w.size(w.find("Header"), 500, 44)
-				w.size(w.find("Actions"), 500, 3 * 44 + 16)
+				local room, body = w.get("Room", "ScrollingFrame"), w.get("SheetContent", "ScrollingFrame")
+				w.size(w.get("Header", "Frame"), 500, 44)
+				w.size(w.get("Actions", "Frame"), 500, 3 * 44 + 16)
 				content(w, 900)
 				Verify.expect(room.ScrollingEnabled):toBe(true)
 				Verify.expect(body.ScrollingEnabled):toBe(false)
 				Verify.expect(body.Size.Y.Offset):toBe(900)
-				Verify.expect(body:FindFirstChildWhichIsA("UIFlexItem").FlexMode):toBe(w.Enum.UIFlexMode.None)
-				Verify.expect((overlay.find(w.find("Actions"), "Three"):IsDescendantOf(room))):toBe(true)
+				Verify.expect(assert(body:FindFirstChildWhichIsA("UIFlexItem")).FlexMode):toBe(w.Enum.UIFlexMode.None)
+				Verify.expect(
+					(Nodes.as(Nodes.find(w.get("Actions", "Frame"), "Three"), "TextButton"):IsDescendantOf(room))
+				)
+					:toBe(true)
 				Verify.expect(room.Selectable):toBe(false)
-				local one, three = overlay.find(w.find("Actions"), "One"), overlay.find(w.find("Actions"), "Three")
+				local one, three =
+					Nodes.as(Nodes.find(w.find("Actions"), "One"), "TextButton"),
+					Nodes.as(Nodes.find(w.find("Actions"), "Three"), "TextButton")
 				w.at(room, 0, 200)
 				w.size(room, 500, 150)
 				w.engine.environment.poke(room, "AbsoluteWindowSize", Vector2.new(500, 150))
 				w.engine.environment.poke(room, "AbsoluteCanvasSize", Vector2.new(500, 1200))
-				for _, node in { overlay.find(w.find("Actions"), "Two"), one, three } do
+				for _, node in { Nodes.find(w.find("Actions"), "Two"), one, three } do
 					w.size(node, 500, 44)
 				end
 				w.at(one, 0, 1100)
-				w.at(overlay.find(w.find("Actions"), "Two"), 0, 1152)
+				w.at(Nodes.as(Nodes.find(w.find("Actions"), "Two"), "TextButton"), 0, 1152)
 				w.at(three, 0, 1204)
-				local close = w.find("Close")
+				local close = Nodes.as(w.find("Close"), "TextButton")
 				w.at(close, 450, 210)
 				w.size(close, 44, 44)
-				local scrolling = w.scrolls(room, { one, overlay.find(w.find("Actions"), "Two"), three })
+				local scrolling =
+					w.scrolls(room, { one, Nodes.as(Nodes.find(w.find("Actions"), "Two"), "TextButton"), three })
 				w.gui.SelectedObject = close
 				w.advance(1 / 60)
-				w.input.InputBegan:Fire({ KeyCode = w.Enum.KeyCode.DPadDown })
+				Nodes.fire(w.input.InputBegan, { KeyCode = w.Enum.KeyCode.DPadDown })
 				w.advance(1 / 10, 6)
 				Verify.expect(w.gui.SelectedObject):toBe(one)
 				Verify.expect(room.CanvasPosition.Y):toBe(1100 + 44 - 350)
 				scrolling:Disconnect()
 				w.detent:set("large")
 				w.advance(0.5, 5)
-				w.engine.environment.poke(w.find("Modal"), "AbsoluteSize", Vector2.new(800, 900))
+				w.engine.environment.poke(Nodes.as(w.find("Modal"), "Frame"), "AbsoluteSize", Vector2.new(800, 900))
 				Verify.expect(room.ScrollingEnabled):toBe(false)
 				Verify.expect(body.ScrollingEnabled):toBe(true)
-				Verify.expect(body:FindFirstChildWhichIsA("UIFlexItem").FlexMode):toBe(w.Enum.UIFlexMode.Fill)
+				Verify.expect(assert(body:FindFirstChildWhichIsA("UIFlexItem")).FlexMode):toBe(w.Enum.UIFlexMode.Fill)
 				w.stop()
 			end,
 		})
@@ -1184,14 +1226,14 @@ return function(verifyHarness: Verify.Harness)
 					closeButton = true,
 					hero = { image = "rbxassetid://1", height = 160, sticky = true },
 				})
-				local hero = w.find("Hero")
-				Verify.expect(hero.Parent):toBe(w.find("Room"))
+				local hero = w.get("Hero", "Frame")
+				Verify.expect(hero.Parent):toBe(w.get("Room", "ScrollingFrame"))
 				Verify.expect(hero.Size.Y.Offset):toBe(160)
-				local close = w.find("Close")
+				local close = w.get("Close", "TextButton")
 				Verify.expect((close:IsDescendantOf(hero))):toBe(true)
 				Verify.expect((w.find("Header"))):toBeNil()
 				Verify.expect(close.Size.Y.Offset >= 44):toBe(true)
-				close.Activated:Fire()
+				Nodes.fire(close.Activated)
 				Verify.expect((w.shown:peek())):toBe(false)
 				w.stop()
 			end,
@@ -1207,15 +1249,17 @@ return function(verifyHarness: Verify.Harness)
 						return { height = 200, content = UI.Button "Top" { label = "Top of hero" } }
 					end),
 				})
-				local hero = w.find("Hero")
-				Verify.expect((hero:IsDescendantOf(w.find("SheetContent")))):toBe(true)
-				local strip, top = w.find("Strip"), w.find("Top")
-				Verify.expect(strip.Size.Y.Offset)
-					:toBeGreaterThanOrEqual(w.find("Utilities").Position.Y.Offset + w.find("Close").Size.Y.Offset)
+				local hero = w.get("Hero", "Frame")
+				Verify.expect((hero:IsDescendantOf(w.get("SheetContent", "ScrollingFrame")))):toBe(true)
+				local strip, top = w.get("Strip", "Frame"), w.get("Top", "TextButton")
+				Verify.expect(strip.Size.Y.Offset):toBeGreaterThanOrEqual(
+					w.get("Utilities", "Frame").Position.Y.Offset + w.get("Close", "TextButton").Size.Y.Offset
+				)
 				Verify.expect(strip.LayoutOrder < top.LayoutOrder):toBe(true)
-				Verify.expect((w.find("Close"):IsDescendantOf(w.find("Utilities")))):toBe(true)
-				Verify.expect((w.find("Close"):HasTag("facet-appearance-inverse"))):toBe(true)
-				Verify.expect(w.find("Art"):FindFirstChildWhichIsA("UIPadding").PaddingLeft.Offset):toBe(16)
+				Verify.expect((w.get("Close", "TextButton"):IsDescendantOf(w.get("Utilities", "Frame")))):toBe(true)
+				Verify.expect((w.get("Close", "TextButton"):HasTag("facet-appearance-inverse"))):toBe(true)
+				Verify.expect(assert(w.get("Art", "Frame"):FindFirstChildWhichIsA("UIPadding")).PaddingLeft.Offset)
+					:toBe(16)
 				w.stop()
 			end,
 		})
@@ -1225,7 +1269,7 @@ return function(verifyHarness: Verify.Harness)
 			{
 				id = "native_sheet_parts::native Sheet: parts::a hero given as an Instance survives a dismissal and shows again on the next presentation",
 				run = function()
-					local banner: any
+					local banner: TextLabel
 					local w = mount({
 						header = false,
 						hero = built(function(_: Facet.Controls, Host: Facet.Host)
@@ -1233,14 +1277,14 @@ return function(verifyHarness: Verify.Harness)
 							return { height = 140, content = banner }
 						end),
 					}, { motionLevel = "none" })
-					Verify.expect((banner:IsDescendantOf(w.find("Hero")))):toBe(true)
+					Verify.expect((banner:IsDescendantOf(w.get("Hero", "Frame")))):toBe(true)
 					w.shown:set(false)
 					w.advance(1 / 30, 60)
 					Verify.expect((not w.engine.environment.isAlive(banner))):toBe(false)
 					w.shown:set(true)
 					w.advance(1 / 300, 2)
 					Verify.expect((w.shown:peek())):toBe(true)
-					Verify.expect((banner:IsDescendantOf(w.find("Hero")))):toBe(true)
+					Verify.expect((banner:IsDescendantOf(w.get("Hero", "Frame")))):toBe(true)
 					w.stop()
 				end,
 			}
@@ -1249,7 +1293,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("content and a header given as Instances survive a dismissal and show again", {
 			id = "native_sheet_parts::native Sheet: parts::content and a header given as Instances survive a dismissal and show again",
 			run = function()
-				local copy: any, head: any
+				local copy: TextLabel, head: TextLabel
 				local w = mount({
 					content = built(function(_: Facet.Controls, Host: Facet.Host)
 						copy = Host.TextLabel "Body" { Text = "Body" }
@@ -1261,8 +1305,8 @@ return function(verifyHarness: Verify.Harness)
 					end),
 				}, { motionLevel = "none" })
 				for _ = 1, 2 do
-					Verify.expect((copy:IsDescendantOf(w.find("SheetFlow")))):toBe(true)
-					Verify.expect((w.find("Head"))):toBe(head)
+					Verify.expect((copy:IsDescendantOf(w.get("SheetFlow", "Frame")))):toBe(true)
+					Verify.expect((w.get("Head", "TextLabel"))):toBe(head)
 					w.shown:set(false)
 					w.advance(1 / 30, 60)
 					Verify.expect((not w.engine.environment.isAlive(copy))):toBe(false)
@@ -1279,13 +1323,14 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::native Sheet: parts::a non-sticky hero spans the panel width without the body inset",
 			run = function()
 				local w = mount({ hero = { image = "rbxassetid://1", aspectRatio = 16 / 9 } })
-				local hero, body = w.find("Hero"), w.find("SheetFlow")
+				local hero, body = w.get("Hero", "Frame"), w.get("SheetFlow", "Frame")
 				Verify.expect(hero.Parent):toBe(body)
 				Verify.expect((body:FindFirstChildWhichIsA("UIPadding"))):toBeNil()
-				Verify.expect(w.find("Copy"):IsDescendantOf(w.find("Inset"))):toBe(true)
-				Verify.expect(w.find("Inset"):FindFirstChildWhichIsA("UIPadding").PaddingLeft.Scale > 0):toBe(true)
+				Verify.expect(w.get("Copy", "TextLabel"):IsDescendantOf(w.get("Inset", "Frame"))):toBe(true)
+				Verify.expect(assert(w.get("Inset", "Frame"):FindFirstChildWhichIsA("UIPadding")).PaddingLeft.Scale > 0)
+					:toBe(true)
 				Verify.expect(hero.Size.X.Scale):toBe(1)
-				local ratio = hero:FindFirstChildWhichIsA("UIAspectRatioConstraint")
+				local ratio = assert(hero:FindFirstChildWhichIsA("UIAspectRatioConstraint"))
 				Verify.expect(ratio.AspectRatio):toBe(16 / 9)
 				Verify.expect(ratio.DominantAxis.Name):toBe("Width")
 				w.stop()
@@ -1300,14 +1345,14 @@ return function(verifyHarness: Verify.Harness)
 						{ id = "Go", label = "Go", onActivate = noop } :: OverlayAction,
 					},
 				}, { detent = "large", motionLevel = "none" })
-				local panel = w.find("SheetPanel")
+				local panel = w.get("SheetPanel", "Frame")
 				local tall = panel.Size.Y.Offset
 				w.engine.environment.poke(w.input, "OnScreenKeyboardSize", Vector2.new(800, 250))
 				w.engine.environment.poke(w.input, "OnScreenKeyboardVisible", true)
 				Verify.expect(panel.Size.Y.Offset):toBe(math.floor(350 * 0.95))
 				Verify.expect(panel.Position.Y.Offset):toBe(-250)
 				Verify.expect(panel.Size.Y.Offset < tall):toBe(true)
-				Verify.expect((w.find("Actions"):IsDescendantOf(panel))):toBe(true)
+				Verify.expect((w.get("Actions", "Frame"):IsDescendantOf(panel))):toBe(true)
 				w.engine.environment.poke(w.input, "OnScreenKeyboardVisible", false)
 				Verify.expect(panel.Size.Y.Offset):toBe(tall)
 				w.stop()
@@ -1330,14 +1375,18 @@ return function(verifyHarness: Verify.Harness)
 								return Composer
 							end),
 						}, { detent = "large", motionLevel = "none" })
-						local panel, field = w.find("SheetPanel"), w.find("Field")
+						local panel, field = w.get("SheetPanel", "Frame"), w.get("Field", "TextBox")
 						w.engine.environment.poke(w.input, "OnScreenKeyboardSize", Vector2.new(800, 250))
 						w.engine.environment.poke(w.input, "OnScreenKeyboardVisible", true)
 						local connections = w.engine.census().connections
 						local press = w.engine.new("InputObject")
-						w.engine.environment.poke(press, "UserInputType", w.engine.types.Enum.UserInputType[kind])
+						w.engine.environment.poke(
+							press,
+							"UserInputType",
+							assert(w.engine.types.Enum.UserInputType:FromName(kind))
+						)
 						w.engine.environment.poke(press, "UserInputState", w.engine.types.Enum.UserInputState.Begin)
-						field.FocusLost:Fire(false, press)
+						Nodes.fire(field.FocusLost, false, press)
 						w.engine.environment.poke(w.input, "OnScreenKeyboardSize", Vector2.new(0, 0))
 						Verify.expect(panel.Position.Y.Offset):toBe(-250)
 						w.engine.environment.poke(w.input, "OnScreenKeyboardVisible", false)
@@ -1350,7 +1399,7 @@ return function(verifyHarness: Verify.Harness)
 							w.engine.environment.poke(
 								press,
 								"UserInputState",
-								w.engine.types.Enum.UserInputState[ending]
+								assert(w.engine.types.Enum.UserInputState:FromName(ending))
 							)
 							Verify.expect(panel.Position.Y.Offset):toBe(-250)
 							w.advance(1 / 60, 2)
@@ -1381,10 +1430,10 @@ return function(verifyHarness: Verify.Harness)
 				w.engine.environment.poke(press, "UserInputType", w.engine.types.Enum.UserInputType.Keyboard)
 				w.engine.environment.poke(press, "KeyCode", w.engine.types.Enum.KeyCode.Return)
 				w.engine.environment.poke(press, "UserInputState", w.engine.types.Enum.UserInputState.End)
-				w.find("Message").FocusLost:Fire(true, press)
+				Nodes.fire(w.get("Message", "TextBox").FocusLost, true, press)
 				w.engine.environment.poke(w.input, "OnScreenKeyboardSize", Vector2.new(0, 0))
 				w.engine.environment.poke(w.input, "OnScreenKeyboardVisible", false)
-				Verify.expect(w.find("SheetPanel").Position.Y.Offset):toBe(0)
+				Verify.expect(w.get("SheetPanel", "Frame").Position.Y.Offset):toBe(0)
 				w.stop()
 			end,
 		})
@@ -1392,26 +1441,25 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("refuses malformed header, hero, actions and inset before mounting", {
 			id = "native_sheet_parts::native Sheet: parts::refuses malformed header, hero, actions and inset before mounting",
 			run = function()
-				for _, change in
+				local changes: { {} } = {
+					{ header = true },
+					{ header = "Title" },
+					{ headerVisible = "hidden" },
+					{ contentInset = "wide" },
+					{ hero = { image = "rbxassetid://1", content = function() end, height = 10 } },
+					{ hero = { height = 10 } },
+					{ hero = { content = function() end, height = 10, scaleMode = "fit" :: "fit" } },
+					{ hero = { image = "rbxassetid://1", height = 10, sticky = "yes" } },
+					{ actions = { { id = "A", label = "A" } } },
 					{
-						{ header = true } :: any,
-						{ header = "Title" },
-						{ headerVisible = "hidden" },
-						{ contentInset = "wide" },
-						{ hero = { image = "rbxassetid://1", content = function() end, height = 10 } },
-						{ hero = { height = 10 } },
-						{ hero = { content = function() end, height = 10, scaleMode = "fit" :: "fit" } },
-						{ hero = { image = "rbxassetid://1", height = 10, sticky = "yes" } },
-						{ actions = { { id = "A", label = "A" } } },
-						{
-							actions = {
-								{ id = "A", label = "A", role = "default" :: "default", onActivate = noop } :: OverlayAction,
-								{ id = "B", label = "B", role = "default" :: "default", onActivate = noop } :: OverlayAction,
-							},
+						actions = {
+							{ id = "A", label = "A", role = "default" :: "default", onActivate = noop } :: OverlayAction,
+							{ id = "B", label = "B", role = "default" :: "default", onActivate = noop } :: OverlayAction,
 						},
-						{ actionLayout = "grid" },
-					}
-				do
+					},
+					{ actionLayout = "grid" },
+				}
+				for _, change in changes do
 					local ok = pcall(function()
 						mount(change).stop()
 					end)
@@ -1430,7 +1478,8 @@ return function(verifyHarness: Verify.Harness)
 					closeButton = true,
 					detents = { { id = "fixed", height = 420 } },
 				}, { detent = "fixed", motionLevel = "none" })
-				local header, body, close = w.find("Header"), w.find("SheetContent"), w.find("Close")
+				local header, body, close =
+					w.get("Header", "Frame"), w.get("SheetContent", "ScrollingFrame"), w.get("Close", "TextButton")
 				w.size(header, 500, 44)
 				content(w, 600)
 				local original = body.Size.Y.Offset
@@ -1439,15 +1488,15 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(header.Visible):toBe(false)
 				Verify.expect(close.Visible):toBe(false)
 				Verify.expect(body.Size.Y.Offset):toBe(original + 52)
-				Verify.expect(w.find("Header")):toBe(header)
-				Verify.expect(w.find("SheetContent")):toBe(body)
+				Verify.expect(w.get("Header", "Frame")):toBe(header)
+				Verify.expect(w.get("SheetContent", "ScrollingFrame")):toBe(body)
 				Verify.expect((w.builds())):toBe(1)
 				headerVisible:set(true)
 				w.advance(1 / 60, 3)
 				Verify.expect(header.Visible):toBe(true)
 				Verify.expect(close.Visible):toBe(true)
 				Verify.expect(body.Size.Y.Offset):toBe(original)
-				close.Activated:Fire()
+				Nodes.fire(close.Activated)
 				Verify.expect(w.shown:peek()):toBe(false)
 				w.stop()
 			end,
@@ -1462,9 +1511,9 @@ return function(verifyHarness: Verify.Harness)
 						{ id = "Go", label = "Go", onActivate = noop } :: OverlayAction,
 					},
 				}, { detent = "hug", motionLevel = "none" })
-				local panel, body = w.find("SheetPanel"), w.find("SheetContent")
-				w.size(w.find("Header"), 500, 44)
-				w.size(w.find("Actions"), 500, 44)
+				local panel, body = w.get("SheetPanel", "Frame"), w.get("SheetContent", "ScrollingFrame")
+				w.size(w.get("Header", "Frame"), 500, 44)
+				w.size(w.get("Actions", "Frame"), 500, 44)
 				content(w, 120)
 				local chrome = 20 + 24 + 8 + 8
 				local pinned = 44 + 44 + 2 * 8
@@ -1487,7 +1536,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local room = Vector2.new(390, 786)
 				local w = mount({ detents = { "hug" } }, { detent = "hug", room = room }, { size = room })
-				local panel = w.find("SheetPanel")
+				local panel = w.get("SheetPanel", "Frame")
 				content(w, 370)
 				w.advance(2, 120)
 				local before = panel.Size.Y.Offset
@@ -1508,7 +1557,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = mount({
 					detents = { "hug" } :: { SheetDetent },
 				}, { detent = "hug" })
-				local panel, body = w.find("SheetPanel"), w.find("SheetContent")
+				local panel, body = w.get("SheetPanel", "Frame"), w.get("SheetContent", "ScrollingFrame")
 				content(w, 120)
 				w.advance(1, 30)
 				local settled = panel.Size.Y.Offset
@@ -1531,7 +1580,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = mount({
 					detents = { "hug" } :: { SheetDetent },
 				}, { detent = "hug", unsettled = true })
-				local panel = w.find("SheetPanel")
+				local panel = w.get("SheetPanel", "Frame")
 				content(w, 40)
 				w.advance(1 / 60)
 				Verify.expect(panel.Position.Y.Offset):toBe(panel.Size.Y.Offset)
@@ -1557,7 +1606,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local function positions(preparationDelta: number): { number }
 					local w = mount(nil, { unsettled = true })
-					local panel, title = w.find("SheetPanel"), w.find("Title")
+					local panel, title = w.get("SheetPanel", "Frame"), w.get("Title", "TextLabel")
 					for width = 1, 2 do
 						w.engine.environment.poke(title, "TextBounds", Vector2.new(width * 75, 25))
 						w.advance(preparationDelta)
@@ -1624,7 +1673,7 @@ return function(verifyHarness: Verify.Harness)
 				motionLevel = "none",
 				services = { ContentProvider = (provider :: unknown) :: ContentProvider },
 			})
-			local stop, mounted = runtime.mount(function()
+			local stop, mounted = Nodes.mount(runtime, function()
 				return Host.ScreenGui {
 					UI.Sheet {
 						isPresented = Compose.cell(true),
@@ -1635,8 +1684,8 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					},
 				}
-			end, engine.new("Folder"))
-			local screen = mounted :: ScreenGui
+			end, engine.new("Folder"), "ScreenGui")
+			local screen = mounted
 			t:defer(function()
 				stop()
 				runtime:dispose()
@@ -1646,15 +1695,15 @@ return function(verifyHarness: Verify.Harness)
 				"AbsoluteSize",
 				Vector2.new(800, 600)
 			)
-			local sheet = assert(overlay.find(screen, "Sheet"))
+			local sheet = assert(Nodes.find(screen, "Sheet"))
 			t:expect(sheet:GetAttribute("FacetError")):toBe(nil)
-			local modal = assert(overlay.find(screen, "Modal")) :: Frame
+			local modal = assert(Nodes.find(screen, "Modal")) :: Frame
 			engine.environment.poke(
 				(modal :: unknown) :: typeof(engine.new("Frame")),
 				"AbsoluteSize",
 				Vector2.new(800, 600)
 			)
-			local panel = assert(overlay.find(screen, "SheetPanel")) :: Frame
+			local panel = assert(Nodes.find(screen, "SheetPanel")) :: Frame
 			local function advance()
 				now += 1 / 60
 				engine.heartbeat:Fire(1 / 60)
@@ -1688,7 +1737,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::native Sheet: parts::a late text size change, such as a font that loads, holds the sheet off screen",
 			run = function()
 				local w = mount(nil, { unsettled = true })
-				local panel, title = w.find("SheetPanel"), w.find("Title")
+				local panel, title = w.get("SheetPanel", "Frame"), w.get("Title", "TextLabel")
 				w.engine.environment.poke(title, "TextBounds", Vector2.new(75, 12))
 				w.advance(1 / 60)
 				w.engine.environment.poke(title, "TextBounds", Vector2.new(143, 25))
@@ -1706,7 +1755,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::native Sheet: parts::reduced motion also waits for the settled layout, then appears at rest",
 			run = function()
 				local w = mount(nil, { unsettled = true, motionLevel = "none" })
-				local panel = w.find("SheetPanel")
+				local panel = w.get("SheetPanel", "Frame")
 				Verify.expect(panel.Position.Y.Offset):toBe(panel.Size.Y.Offset)
 				w.advance(1 / 300, 2)
 				Verify.expect(panel.Position.Y.Offset):toBe(0)
@@ -1721,9 +1770,9 @@ return function(verifyHarness: Verify.Harness)
 					detents = { "hug" } :: { SheetDetent },
 				}, { detent = "hug", motionLevel = "none" })
 				content(w, 5000)
-				Verify.expect(w.find("SheetPanel").Size.Y.Offset):toBe(600)
+				Verify.expect(w.get("SheetPanel", "Frame").Size.Y.Offset):toBe(600)
 				content(w, 1)
-				Verify.expect(w.find("SheetPanel").Size.Y.Offset):toBe(4 * 44 + 2 * 16)
+				Verify.expect(w.get("SheetPanel", "Frame").Size.Y.Offset):toBe(4 * 44 + 2 * 16)
 				w.stop()
 			end,
 		})
@@ -1735,16 +1784,16 @@ return function(verifyHarness: Verify.Harness)
 					detents = { { id = "a", height = 300 }, { id = "b", height = 300 }, "large" } :: { SheetDetent },
 				}, { detent = "b", motionLevel = "none" })
 				Verify.expect((w.detent:peek())):toBe("b")
-				Verify.expect(w.find("SheetPanel").Size.Y.Offset):toBe(300)
-				w.find("Grabber").Activated:Fire()
+				Verify.expect(w.get("SheetPanel", "Frame").Size.Y.Offset):toBe(300)
+				Nodes.fire(w.get("Grabber", "TextButton").Activated)
 				Verify.expect((w.detent:peek())):toBe("large")
 				w.detent:set("b")
-				local drag = w.find("UIDragDetector")
-				drag.DragStart:Fire(w.Vector2.new(0, 0))
+				local drag = w.get("UIDragDetector", "UIDragDetector")
+				Nodes.fire(drag.DragStart, w.Vector2.new(0, 0))
 				w.tick(0.5)
-				drag.DragContinue:Fire(w.Vector2.new(0, 2))
+				Nodes.fire(drag.DragContinue, w.Vector2.new(0, 2))
 				w.tick(0.5)
-				drag.DragEnd:Fire()
+				Nodes.fire(drag.DragEnd)
 				Verify.expect((w.detent:peek())):toBe("b")
 				w.stop()
 			end,
@@ -1754,7 +1803,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::native Sheet: parts::an invalid late detent keeps the last geometry and a valid one recovers",
 			run = function()
 				local w = mount(nil, { motionLevel = "none" })
-				local panel = w.find("SheetPanel")
+				local panel = w.get("SheetPanel", "Frame")
 				local before = panel.Size.Y.Offset
 				w.detent:set("bogus")
 				Verify.expect(panel.Size.Y.Offset):toBe(before)
@@ -1768,19 +1817,19 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::native Sheet: parts::a plain detent id starts the sheet there and the sheet owns later detent changes",
 			run = function()
 				local w = mount({ detent = "large" }, { motionLevel = "none" })
-				local panel = w.find("SheetPanel")
+				local panel = w.get("SheetPanel", "Frame")
 				Verify.expect(panel.Size.Y.Offset):toBe(570)
 				Verify.expect((w.detent:peek())):toBe("medium")
 				w.stop()
 				local grown = mount({ detent = "medium" }, { motionLevel = "none" })
-				local before = grown.find("SheetPanel").Size.Y.Offset
-				grown.find("Grabber").Activated:Fire()
-				Verify.expect(grown.find("SheetPanel").Size.Y.Offset):toBe(570)
+				local before = grown.get("SheetPanel", "Frame").Size.Y.Offset
+				Nodes.fire(grown.get("Grabber", "TextButton").Activated)
+				Verify.expect(grown.get("SheetPanel", "Frame").Size.Y.Offset):toBe(570)
 				Verify.expect(before < 570):toBe(true)
 				Verify.expect((grown.detent:peek())):toBe("medium")
 				grown.stop()
 				local unknown = mount({ detent = "bogus" }, { motionLevel = "none" })
-				Verify.expect(unknown.find("SheetPanel").Size.Y.Offset):toBe(before)
+				Verify.expect(unknown.get("SheetPanel", "Frame").Size.Y.Offset):toBe(before)
 				unknown.stop()
 			end,
 		})
@@ -1790,9 +1839,9 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for _, detents in
 					{
-						{ "hug", "hug" } :: { any },
-						{ { id = "hug", fraction = 0.5 }, "hug" } :: { any },
-						{ "Hug" } :: { any },
+						{ "hug", "hug" } :: { unknown },
+						{ { id = "hug", fraction = 0.5 }, "hug" } :: { unknown },
+						{ "Hug" } :: { unknown },
 					}
 				do
 					local ok = pcall(function()
@@ -1849,13 +1898,13 @@ return function(verifyHarness: Verify.Harness)
 				local baseline = w.engine.census()
 				shown:set(true)
 				Verify.expect((pcall(function()
-					overlay.find(w.find("Actions"), "Boom").Activated:Fire()
+					Nodes.fire(Nodes.as(Nodes.find(w.get("Actions", "Frame"), "Boom"), "TextButton").Activated)
 				end))):toBe(false)
-				Verify.expect(w.find("SheetPanel") ~= nil):toBe(true)
-				overlay.find(w.find("Actions"), "Finish").Activated:Fire()
+				Verify.expect(w.get("SheetPanel", "Frame") ~= nil):toBe(true)
+				Nodes.fire(Nodes.as(Nodes.find(w.get("Actions", "Frame"), "Finish"), "TextButton").Activated)
 				Verify.expect(w.find("SheetPanel") ~= nil):toBe(true)
 				Verify.expect((shown:peek())):toBe(true)
-				overlay.find(w.find("Actions"), "Drop").Activated:Fire()
+				Nodes.fire(Nodes.as(Nodes.find(w.find("Actions"), "Drop"), "TextButton").Activated)
 				Verify.expect((w.find("SheetPanel"))):toBeNil()
 				mounted:set(true)
 				shown:set(false)
@@ -1883,9 +1932,9 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect((w.find("SheetPanel"))):toBeNil()
 				Verify.expect((shown:peek())):toBe(false)
 				Verify.expect(
-					string.find(tostring(w.find("Sheet"):GetAttribute("FacetError")), "content failed", 1, true) ~= nil
-				)
-					:toBe(true)
+					string.find(tostring(w.get("Sheet", "Frame"):GetAttribute("FacetError")), "content failed", 1, true)
+						~= nil
+				):toBe(true)
 				Verify.expect(#failures):toBe(0)
 				w.stop()
 			end,
@@ -1893,17 +1942,17 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("native Sheet: gestures", function()
-		local function flick(w: any, steps: { { number } }, finish: boolean?)
-			local drag = w.find("UIDragDetector")
+		local function flick(w: overlay.World, steps: { { number } }, finish: boolean?)
+			local drag = w.get("UIDragDetector", "UIDragDetector")
 			local y = 0
-			drag.DragStart:Fire(w.Vector2.new(0, y))
+			Nodes.fire(drag.DragStart, w.Vector2.new(0, y))
 			for _, step in steps do
 				w.tick(step[2])
 				y += step[1]
-				drag.DragContinue:Fire(w.Vector2.new(0, y))
+				Nodes.fire(drag.DragContinue, w.Vector2.new(0, y))
 			end
 			if finish ~= false then
-				drag.DragEnd:Fire()
+				Nodes.fire(drag.DragEnd)
 			end
 			return drag
 		end
@@ -1929,7 +1978,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = mount(nil, { motionLevel = "none" })
 				local drag = flick(w, { { -80, 0.01 } }, false)
 				w.tick(0.6)
-				drag.DragEnd:Fire()
+				Nodes.fire(drag.DragEnd)
 				Verify.expect((w.detent:peek())):toBe("medium")
 				w.stop()
 			end,
@@ -1941,7 +1990,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = mount(nil, { motionLevel = "none" })
 				flick(w, { { -150, 0.1 } }, false)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-				Verify.expect(w.find("SheetPanel").Size.Y.Offset):toBe(450)
+				Verify.expect(w.get("SheetPanel", "Frame").Size.Y.Offset):toBe(450)
 				w.stop()
 			end,
 		})
@@ -1952,11 +2001,11 @@ return function(verifyHarness: Verify.Harness)
 				local w = mount(nil, { motionLevel = "none" })
 				local drag = flick(w, { { -100, 0.1 } }, false)
 				w.detent:set("large")
-				Verify.expect(w.find("SheetPanel").Size.Y.Offset):toBe(570)
-				drag.DragContinue:Fire(w.Vector2.new(0, -400))
-				drag.DragEnd:Fire()
+				Verify.expect(w.get("SheetPanel", "Frame").Size.Y.Offset):toBe(570)
+				Nodes.fire(drag.DragContinue, w.Vector2.new(0, -400))
+				Nodes.fire(drag.DragEnd)
 				Verify.expect((w.detent:peek())):toBe("large")
-				Verify.expect(w.find("SheetPanel").Size.Y.Offset):toBe(570)
+				Verify.expect(w.get("SheetPanel", "Frame").Size.Y.Offset):toBe(570)
 				w.stop()
 			end,
 		})
@@ -1965,24 +2014,24 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::native Sheet: gestures::the panel's native detector acquires only past the pointer slop",
 			run = function()
 				local w = mount(nil, { motionLevel = "none" })
-				local panel = w.find("SheetPanel")
-				local detector = w.find("PanelDrag")
+				local panel = w.get("SheetPanel", "Frame")
+				local detector = w.get("PanelDrag", "UIDragDetector")
 				Verify.expect(detector.Parent):toBe(panel)
-				detector.DragStart:Fire(w.Vector2.new(400, 300))
+				Nodes.fire(detector.DragStart, w.Vector2.new(400, 300))
 				w.tick(0.05)
-				detector.DragContinue:Fire(w.Vector2.new(400, 296))
+				Nodes.fire(detector.DragContinue, w.Vector2.new(400, 296))
 				Verify.expect(panel.Size.Y.Offset):toBe(300)
 				w.tick(0.5)
-				detector.DragContinue:Fire(w.Vector2.new(400, 50))
+				Nodes.fire(detector.DragContinue, w.Vector2.new(400, 50))
 				Verify.expect(panel.Size.Y.Offset):toBe(300 + 250 - 6)
 				w.tick(0.5)
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragEnd)
 				Verify.expect((w.detent:peek())):toBe("large")
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
-				detector.DragStart:Fire(w.Vector2.new(400, 300))
-				detector.DragContinue:Fire(w.Vector2.new(400, 310))
+				Nodes.fire(detector.DragStart, w.Vector2.new(400, 300))
+				Nodes.fire(detector.DragContinue, w.Vector2.new(400, 310))
 				Verify.expect(panel.Size.Y.Offset):toBe(570)
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragEnd)
 				w.stop()
 			end,
 		})
@@ -1991,30 +2040,30 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::native Sheet: gestures::a drag on the panel drives the sheet; a second stream cannot take it over",
 			run = function()
 				local w = mount(nil, { motionLevel = "none" })
-				local detector, grip = w.find("PanelDrag"), w.find("UIDragDetector")
-				detector.DragStart:Fire(w.Vector2.new(400, 300))
+				local detector, grip = w.get("PanelDrag", "UIDragDetector"), w.get("UIDragDetector", "UIDragDetector")
+				Nodes.fire(detector.DragStart, w.Vector2.new(400, 300))
 				w.tick(0.3)
-				detector.DragContinue:Fire(w.Vector2.new(400, 100))
-				local height = w.find("SheetPanel").Size.Y.Offset
+				Nodes.fire(detector.DragContinue, w.Vector2.new(400, 100))
+				local height = w.get("SheetPanel", "Frame").Size.Y.Offset
 				Verify.expect(height):toBe(300 + 200 - 6)
-				grip.DragStart:Fire(w.Vector2.new(0, 0))
-				grip.DragContinue:Fire(w.Vector2.new(0, 300))
-				grip.DragEnd:Fire()
-				Verify.expect(w.find("SheetPanel").Size.Y.Offset):toBe(height)
+				Nodes.fire(grip.DragStart, w.Vector2.new(0, 0))
+				Nodes.fire(grip.DragContinue, w.Vector2.new(0, 300))
+				Nodes.fire(grip.DragEnd)
+				Verify.expect(w.get("SheetPanel", "Frame").Size.Y.Offset):toBe(height)
 				Verify.expect((w.shown:peek())):toBe(true)
 				w.tick(0.3)
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragEnd)
 				Verify.expect((w.detent:peek())):toBe("large")
 				w.stop()
 				local touch = mount(nil, { motionLevel = "none" })
 				touch.engine.environment.poke(touch.input, "PreferredInput", touch.Enum.PreferredInput.Touch)
-				local panel = touch.find("PanelDrag")
-				panel.DragStart:Fire(touch.Vector2.new(400, 300))
-				panel.DragContinue:Fire(touch.Vector2.new(400, 290))
-				Verify.expect(touch.find("SheetPanel").Size.Y.Offset):toBe(300)
-				panel.DragContinue:Fire(touch.Vector2.new(400, 100))
-				Verify.expect(touch.find("SheetPanel").Size.Y.Offset):toBe(300 + 200 - 14)
-				panel.DragEnd:Fire()
+				local panel = touch.get("PanelDrag", "UIDragDetector")
+				Nodes.fire(panel.DragStart, touch.Vector2.new(400, 300))
+				Nodes.fire(panel.DragContinue, touch.Vector2.new(400, 290))
+				Verify.expect(touch.get("SheetPanel", "Frame").Size.Y.Offset):toBe(300)
+				Nodes.fire(panel.DragContinue, touch.Vector2.new(400, 100))
+				Verify.expect(touch.get("SheetPanel", "Frame").Size.Y.Offset):toBe(300 + 200 - 14)
+				Nodes.fire(panel.DragEnd)
 				Verify.expect(panel.Enabled):toBe(true)
 				touch.engine.environment.poke(touch.input, "PreferredInput", touch.Enum.PreferredInput.Gamepad)
 				Verify.expect(panel.Enabled):toBe(false)
@@ -2028,10 +2077,10 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_sheet_parts::native Sheet: gestures::default scrollPolicy never hands a body pan to the sheet; atLargestDetent yields below the tallest",
 				run = function()
 					local w = mount(nil, { motionLevel = "none" })
-					Verify.expect(w.find("SheetContent").ScrollingEnabled):toBe(true)
+					Verify.expect(w.get("SheetContent", "ScrollingFrame").ScrollingEnabled):toBe(true)
 					w.stop()
 					local policy = mount({ scrollPolicy = "atLargestDetent" }, { motionLevel = "none" })
-					local body = policy.find("SheetContent")
+					local body = policy.get("SheetContent", "ScrollingFrame")
 					Verify.expect(body.ScrollingEnabled):toBe(false)
 					Verify.expect(body.Active):toBe(false)
 					policy.detent:set("large")
@@ -2047,14 +2096,14 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = mount({ interactiveDismissDisabled = true }, { motionLevel = "none" })
 				local drag = flick(w, { { 400, 0.5 } }, false)
-				local panel = w.find("SheetPanel")
+				local panel = w.get("SheetPanel", "Frame")
 				Verify.expect(panel.Size.Y.Offset):toBe(300)
 				Verify.expect(panel.Position.Y.Offset > 0 and panel.Position.Y.Offset <= 44):toBe(true)
 				w.tick(0.5)
-				drag.DragEnd:Fire()
+				Nodes.fire(drag.DragEnd)
 				Verify.expect((w.shown:peek())):toBe(true)
-				Verify.expect(w.find("SheetPanel").Size.Y.Offset):toBe(300)
-				Verify.expect(w.find("SheetPanel").Position.Y.Offset):toBe(0)
+				Verify.expect(w.get("SheetPanel", "Frame").Size.Y.Offset):toBe(300)
+				Verify.expect(w.get("SheetPanel", "Frame").Position.Y.Offset):toBe(0)
 				w.stop()
 			end,
 		})
@@ -2065,22 +2114,22 @@ return function(verifyHarness: Verify.Harness)
 				local w = mount()
 				flick(w, { { -40, 0.01 }, { -40, 0.01 } })
 				Verify.expect((w.detent:peek())):toBe("large")
-				Verify.expect(w.find("SheetPanel").Size.Y.Offset):toBe(380)
+				Verify.expect(w.get("SheetPanel", "Frame").Size.Y.Offset):toBe(380)
 				w.advance(1 / 60)
-				local early = w.find("SheetPanel").Size.Y.Offset
+				local early = w.get("SheetPanel", "Frame").Size.Y.Offset
 				Verify.expect(`early {early}: {early > 380 + 40 and early < 570}`):toBe(`early {early}: true`)
 				local peak = 0
 				for _ = 1, 60 do
 					w.advance(1 / 60)
-					peak = math.max(peak, w.find("SheetPanel").Size.Y.Offset)
+					peak = math.max(peak, w.get("SheetPanel", "Frame").Size.Y.Offset)
 				end
 				Verify.expect(peak > 570 and peak <= 570 * 1.02 + 1):toBe(true)
 				w.advance(1, 30)
-				Verify.expect(w.find("SheetPanel").Size.Y.Offset):toBeCloseTo(570, 0.5)
+				Verify.expect(w.get("SheetPanel", "Frame").Size.Y.Offset):toBeCloseTo(570, 0.5)
 				w.stop()
 				local snap = mount(nil, { motionLevel = "none" })
 				flick(snap, { { -40, 0.01 }, { -40, 0.01 } })
-				Verify.expect(snap.find("SheetPanel").Size.Y.Offset):toBe(570)
+				Verify.expect(snap.get("SheetPanel", "Frame").Size.Y.Offset):toBe(570)
 				snap.stop()
 			end,
 		})
@@ -2106,7 +2155,7 @@ return function(verifyHarness: Verify.Harness)
 				local baseline = w.engine.census()
 				mounted:set(true)
 				flick(w, { { -100, 0.1 } }, false)
-				w.find("PanelDrag").DragStart:Fire(w.Vector2.new(0, 0))
+				Nodes.fire(w.get("PanelDrag", "UIDragDetector").DragStart, w.Vector2.new(0, 0))
 				mounted:set(false)
 				Verify.expect((w.find("SheetPanel"))):toBeNil()
 				local after = w.engine.census()
@@ -2122,23 +2171,23 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::docked-single-dismissal",
 			run = function()
 				local w = mount()
-				Verify.expect(w.find("Close").Visible):toBe(false)
-				local grabber = w.find("Grabber")
+				Verify.expect(w.get("Close", "TextButton").Visible):toBe(false)
+				local grabber = w.get("Grabber", "TextButton")
 				Verify.expect(grabber.Selectable):toBe(true)
 				Verify.expect((grabber:GetAttribute("AccessibleLabel"))):toBe("Resize: Medium")
-				grabber.Activated:Fire()
+				Nodes.fire(grabber.Activated)
 				Verify.expect((w.detent:peek())):toBe("large")
 				Verify.expect((grabber:GetAttribute("AccessibleLabel"))):toBe("Close sheet")
-				grabber.Activated:Fire()
+				Nodes.fire(grabber.Activated)
 				Verify.expect((w.shown:peek())):toBe(false)
 				w.stop()
 				local single = mount({
 					detents = { "medium" } :: { SheetDetent },
 				})
-				local only = single.find("Grabber")
+				local only = single.get("Grabber", "TextButton")
 				Verify.expect(only.Selectable):toBe(true)
 				Verify.expect((only:GetAttribute("AccessibleLabel"))):toBe("Close sheet")
-				only.Activated:Fire()
+				Nodes.fire(only.Activated)
 				Verify.expect((single.shown:peek())):toBe(false)
 				single.stop()
 			end,
@@ -2155,16 +2204,21 @@ return function(verifyHarness: Verify.Harness)
 					w.engine.environment.poke(w.input, "MouseEnabled", false)
 					w.engine.environment.poke(w.input, "TouchEnabled", false)
 					shown:set(true)
-					Verify.expect((w.find("SheetPanel"):GetAttribute("FacetPlacement"))):toBe("center")
-					Verify.expect(w.find("Grabber").Visible or w.find("Grabber").Selectable):toBe(false)
-					Verify.expect(w.find("Close").Visible):toBe(true)
-					Verify.expect(w.find("Grabber"):FindFirstChildWhichIsA("UIDragDetector").Enabled):toBe(false)
+					Verify.expect((w.get("SheetPanel", "Frame"):GetAttribute("FacetPlacement"))):toBe("center")
+					Verify.expect(w.get("Grabber", "TextButton").Visible or w.get("Grabber", "TextButton").Selectable)
+						:toBe(false)
+					Verify.expect(w.get("Close", "TextButton").Visible):toBe(true)
+					Verify.expect(
+						assert(w.get("Grabber", "TextButton"):FindFirstChildWhichIsA("UIDragDetector")).Enabled
+					)
+						:toBe(false)
 					local centeredInsets = sheetInsets(w)
 					Verify.expect(centeredInsets.top):toBe(centeredInsets.bottom)
 					w.engine.environment.poke(w.input, "MouseEnabled", true)
-					Verify.expect((w.find("SheetPanel"):GetAttribute("FacetPlacement"))):toBe("bottom")
-					Verify.expect(w.find("Grabber").Visible and w.find("Grabber").Selectable):toBe(true)
-					Verify.expect(w.find("Close").Visible):toBe(false)
+					Verify.expect((w.get("SheetPanel", "Frame"):GetAttribute("FacetPlacement"))):toBe("bottom")
+					Verify.expect(w.get("Grabber", "TextButton").Visible and w.get("Grabber", "TextButton").Selectable)
+						:toBe(true)
+					Verify.expect(w.get("Close", "TextButton").Visible):toBe(false)
 					w.stop()
 				end,
 			}
@@ -2176,21 +2230,21 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_sheet_parts::native Sheet: the grabber is the close and resize control::a press-drag that starts on the grabber pill drags the sheet, shows grab cursors and is not also a tap",
 				run = function()
 					local w = mount(nil, { motionLevel = "none" })
-					local grabber = w.find("Grabber")
-					local drag = grabber:FindFirstChildWhichIsA("UIDragDetector")
+					local grabber = w.get("Grabber", "TextButton")
+					local drag = assert(grabber:FindFirstChildWhichIsA("UIDragDetector"))
 					Verify.expect(drag ~= nil):toBe(true)
 					Verify.expect(drag.CursorIcon):toBe("rbxasset://SystemCursors/SizeNS")
 					Verify.expect(drag.ActivatedCursorIcon):toBe("rbxasset://SystemCursors/ClosedHand")
-					drag.DragStart:Fire(w.Vector2.new(0, 0))
-					drag.DragContinue:Fire(w.Vector2.new(0, 30))
-					drag.DragEnd:Fire()
-					grabber.Activated:Fire()
+					Nodes.fire(drag.DragStart, w.Vector2.new(0, 0))
+					Nodes.fire(drag.DragContinue, w.Vector2.new(0, 30))
+					Nodes.fire(drag.DragEnd)
+					Nodes.fire(grabber.Activated)
 					Verify.expect((w.detent:peek())):toBe("medium")
 					Verify.expect((w.shown:peek())):toBe(true)
 					w.tick(0.5)
-					drag.DragStart:Fire(w.Vector2.new(0, 0))
-					drag.DragContinue:Fire(w.Vector2.new(0, 500))
-					drag.DragEnd:Fire()
+					Nodes.fire(drag.DragStart, w.Vector2.new(0, 0))
+					Nodes.fire(drag.DragContinue, w.Vector2.new(0, 500))
+					Nodes.fire(drag.DragEnd)
 					Verify.expect((w.shown:peek())):toBe(false)
 					w.stop()
 				end,
@@ -2201,18 +2255,18 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::native Sheet: the grabber is the close and resize control::a hidden grabber gets an icon-only Close in the header's trailing corner",
 			run = function()
 				local w = mount({ dragIndicator = "hidden" })
-				local close = w.find("Close")
-				Verify.expect(close.Parent.Name):toBe("Header")
+				local close = w.get("Close", "TextButton")
+				Verify.expect(assert(close.Parent).Name):toBe("Header")
 				Verify.expect((close:GetAttribute("label"))):toBe("Close")
 				Verify.expect(close.Text):toBe("")
 				Verify.expect(close.Size.X.Offset >= 44 and close.Size.Y.Offset >= 44):toBe(true)
-				Verify.expect(close.LayoutOrder > w.find("Title").LayoutOrder):toBe(true)
-				close.Activated:Fire()
+				Verify.expect(close.LayoutOrder > w.get("Title", "TextLabel").LayoutOrder):toBe(true)
+				Nodes.fire(close.Activated)
 				Verify.expect((w.shown:peek())):toBe(false)
 				w.stop()
 				local opted = mount({ closeButton = true })
-				Verify.expect((opted.find("Close"):GetAttribute("label"))):toBe("Close")
-				Verify.expect(opted.find("Close").Text):toBe("")
+				Verify.expect((opted.get("Close", "TextButton"):GetAttribute("label"))):toBe("Close")
+				Verify.expect(opted.get("Close", "TextButton").Text):toBe("")
 				opted.stop()
 			end,
 		})
@@ -2220,9 +2274,9 @@ return function(verifyHarness: Verify.Harness)
 
 	verifyHarness:suite("native Sheet: the grabber sits on the edge the sheet came from", function()
 		local WIDE = { room = Vector2.new(1200, 800), motionLevel = "none" }
-		local function grip(w: any): (any, any, any)
-			local handle = w.find("Grabber")
-			local part = w.find("DragHandle")
+		local function grip(w: overlay.World)
+			local handle = w.get("Grabber", "TextButton")
+			local part = w.get("DragHandle", "Frame")
 			Verify.expect(part.ClassName):toBe("Frame")
 			Verify.expect(part.Selectable):toBe(false)
 			return handle, part, sheetInsets(w)
@@ -2232,10 +2286,10 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::explicit-close-replaces-grabber",
 			run = function()
 				local w = mount({ closeButton = true }, WIDE)
-				local grabber, close = w.find("Grabber"), w.find("Close")
+				local grabber, close = w.get("Grabber", "TextButton"), w.get("Close", "TextButton")
 				Verify.expect(grabber.Visible or grabber.Selectable):toBe(false)
 				Verify.expect(close.NextSelectionUp == grabber or close.NextSelectionLeft == grabber):toBe(false)
-				close.Activated:Fire()
+				Nodes.fire(close.Activated)
 				Verify.expect(w.shown:peek()):toBe(false)
 				w.stop()
 			end,
@@ -2260,8 +2314,9 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local w = mount(extra, WIDE)
-					local grabber, close, first = w.find("Grabber"), w.find("Close"), w.find("First")
-					local panel = w.find("SheetPanel")
+					local grabber, close, first =
+						w.get("Grabber", "TextButton"), w.get("Close", "TextButton"), w.get("First", "TextButton")
+					local panel = w.get("SheetPanel", "Frame")
 					local command = if grabber.Visible then grabber else close
 					Verify.expect(close.Visible ~= grabber.Visible):toBe(true)
 					Verify.expect(command.Selectable):toBe(true)
@@ -2269,12 +2324,12 @@ return function(verifyHarness: Verify.Harness)
 					Verify.expect(first.NextSelectionUp):toBe(command)
 					Verify.expect(command.SelectionOrder < first.SelectionOrder):toBe(true)
 					Verify.expect(command:IsDescendantOf(panel)):toBe(true)
-					local modal = panel.Parent
+					local modal = Nodes.as(panel.Parent, "Frame")
 					Verify.expect(modal.SelectionGroup):toBe(true)
 					for _, direction in { "Up", "Down", "Left", "Right" } do
-						Verify.expect(modal["SelectionBehavior" .. direction]):toBe(w.Enum.SelectionBehavior.Stop)
+						Verify.expect(Nodes.selectionBehavior(modal)[direction]):toBe(w.Enum.SelectionBehavior.Stop)
 					end
-					command.Activated:Fire({ UserInputType = w.Enum.UserInputType.MouseButton1 })
+					Nodes.fire(command.Activated, { UserInputType = w.Enum.UserInputType.MouseButton1 })
 					Verify.expect(w.shown:peek()):toBe(false)
 					w.stop()
 				end
@@ -2285,20 +2340,20 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::native Sheet: the grabber sits on the edge the sheet came from::the grip and content share an unpadded presentation group",
 			run = function()
 				local bindThemes = require("../src/ui/themes")
-				local fantasy = (require :: any)("../examples/themes/fantasy_ornate").build(bindThemes(Compose))
-				for _, extra in { {}, { placement = "side" :: "side" } } :: { any } do
+				local fantasy = assert((require("../examples/themes/fantasy_ornate").build(bindThemes(Compose))))
+				for _, extra in { {}, { placement = "side" } } :: { {} } do
 					local w = mount(extra, { room = WIDE.room, motionLevel = "none", theme = fantasy })
-					local panel = w.find("SheetPanel")
-					local group = panel:FindFirstChild("Fade")
+					local panel = w.get("SheetPanel", "Frame")
+					local group = Nodes.as(panel:FindFirstChild("Fade"), "CanvasGroup")
 					Verify.expect(group.ClassName):toBe("CanvasGroup")
-					Verify.expect(w.find("Grabber").Parent):toBe(group)
+					Verify.expect(w.get("Grabber", "TextButton").Parent):toBe(group)
 					Verify.expect(group:FindFirstChildWhichIsA("UIListLayout")):toBeNil()
 					Verify.expect(group:FindFirstChildWhichIsA("UIPadding")):toBeNil()
 					Verify.expect((panel:FindFirstChildWhichIsA("UIListLayout"))):toBeNil()
-					local inset = panel:FindFirstChildWhichIsA("UIPadding")
+					local inset = assert(panel:FindFirstChildWhichIsA("UIPadding"))
 					Verify.expect(inset == nil or (inset.PaddingLeft.Offset == 0 and inset.PaddingTop.Offset == 0))
 						:toBe(true)
-					Verify.expect(w.find("Room").Parent):toBe(group)
+					Verify.expect(w.get("Room", "ScrollingFrame").Parent):toBe(group)
 					w.stop()
 				end
 			end,
@@ -2313,7 +2368,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(handle.Position):toBe(w.engine.types.UDim2.new(0.5, 0, 0, 10))
 				Verify.expect(handle.AnchorPoint):toBe(w.Vector2.new(0.5, 0.5))
 				Verify.expect(pill.Size):toBe(w.engine.types.UDim2.fromOffset(36, 5))
-				Verify.expect((handle:IsDescendantOf(w.find("Room")))):toBe(false)
+				Verify.expect((handle:IsDescendantOf(w.get("Room", "ScrollingFrame")))):toBe(false)
 				Verify.expect(padding.top):toBe(40)
 				Verify.expect(padding.left):toBe(padding.right)
 				w.stop()
@@ -2360,24 +2415,24 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = mount({ placement = "side" :: "side" }, { room = Vector2.new(1200, 800) })
 				w.advance(0.5, 10)
-				local panel = w.find("SheetPanel")
-				local drag = w.find("UIDragDetector")
+				local panel = w.get("SheetPanel", "Frame")
+				local drag = w.get("UIDragDetector", "UIDragDetector")
 				Verify.expect(drag.DragAxis):toBe(w.Vector2.new(1, 0))
-				drag.DragStart:Fire(w.Vector2.new(100, 300))
+				Nodes.fire(drag.DragStart, w.Vector2.new(100, 300))
 				w.tick(0.5)
-				drag.DragContinue:Fire(w.Vector2.new(130, 300))
+				Nodes.fire(drag.DragContinue, w.Vector2.new(130, 300))
 				Verify.expect(panel.Position.X.Offset):toBe(30)
 				w.tick(0.5)
-				drag.DragEnd:Fire()
+				Nodes.fire(drag.DragEnd)
 				Verify.expect((w.shown:peek())):toBe(true)
 				w.advance(0.5, 10)
 				Verify.expect(panel.Position.X.Offset):toBe(0)
-				drag.DragStart:Fire(w.Vector2.new(100, 300))
+				Nodes.fire(drag.DragStart, w.Vector2.new(100, 300))
 				w.tick(0.5)
-				drag.DragContinue:Fire(w.Vector2.new(400, 300))
+				Nodes.fire(drag.DragContinue, w.Vector2.new(400, 300))
 				Verify.expect(panel.Position.X.Offset):toBe(300)
 				w.tick(0.5)
-				drag.DragEnd:Fire()
+				Nodes.fire(drag.DragEnd)
 				Verify.expect((w.shown:peek())):toBe(false)
 				w.advance(0.05, 1)
 				Verify.expect(panel.Position.X.Offset >= 300):toBe(true)
@@ -2398,19 +2453,19 @@ return function(verifyHarness: Verify.Harness)
 						},
 					})
 					w.advance(0.5, 10)
-					local panel = w.find("SheetPanel")
+					local panel = w.get("SheetPanel", "Frame")
 					local rest = panel.Size.Y.Offset
 					Verify.expect(rest):toBe(300)
-					local drag = w.find("UIDragDetector")
-					drag.DragStart:Fire(w.Vector2.new(0, 0))
+					local drag = w.get("UIDragDetector", "UIDragDetector")
+					Nodes.fire(drag.DragStart, w.Vector2.new(0, 0))
 					w.tick(0.5)
-					drag.DragContinue:Fire(w.Vector2.new(0, 100))
+					Nodes.fire(drag.DragContinue, w.Vector2.new(0, 100))
 					Verify.expect(panel.Size.Y.Offset):toBe(rest)
 					Verify.expect(panel.Position.Y.Offset):toBe(100)
-					Verify.expect((w.find("Actions"):IsDescendantOf(panel))):toBe(true)
-					drag.DragContinue:Fire(w.Vector2.new(0, 250))
+					Verify.expect((w.get("Actions", "Frame"):IsDescendantOf(panel))):toBe(true)
+					Nodes.fire(drag.DragContinue, w.Vector2.new(0, 250))
 					w.tick(0.5)
-					drag.DragEnd:Fire()
+					Nodes.fire(drag.DragEnd)
 					Verify.expect((w.shown:peek())):toBe(false)
 					Verify.expect(panel.Position.Y.Offset):toBe(250)
 					w.advance(0.02, 1)
@@ -2426,7 +2481,12 @@ return function(verifyHarness: Verify.Harness)
 		type Bands = { width: number, height: number, top: number, left: number, bottom: number, right: number }
 		local PORTRAIT: Bands = { width = 390, height = 844, top = 106, left = 0, bottom = 34, right = 0 }
 		local LANDSCAPE: Bands = { width = 844, height = 390, top = 58, left = 47, bottom = 21, right = 47 }
-		type GlassSpec = { width: string?, placement: string?, motionLevel: string?, unsettled: boolean? }
+		type GlassSpec = {
+			width: string?,
+			placement: string?,
+			motionLevel: ("normal" | "limited" | "none")?,
+			unsettled: boolean?,
+		}
 		local RADIUS = 12
 
 		local function glassSheet(bands: Bands, spec: GlassSpec)
@@ -2444,7 +2504,7 @@ return function(verifyHarness: Verify.Harness)
 			w.screen.ScreenInsets = T.Enum.ScreenInsets.CoreUISafeInsets
 			w.screen.ClipToDeviceSafeArea = true
 			w.shown:set(true)
-			w.engine.environment.poke(w.find("Modal"), "AbsoluteSize", safe)
+			w.engine.environment.poke(w.get("Modal", "Frame"), "AbsoluteSize", safe)
 			if not spec.unsettled then
 				w.advance(1 / 300, 2)
 			end
@@ -2460,21 +2520,21 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local safe = Vector2.new(390, 704)
 				local plain = mount(nil, { room = safe, motionLevel = "none" }, { size = safe })
-				local room = box(plain.find("Room"))
-				local grip = box(plain.find("Grabber"))
-				Verify.expect(box(plain.find("SheetPanel"))):toEqual({ 0, 0, 390, 352 })
+				local room = box(plain.get("Room", "ScrollingFrame"))
+				local grip = box(plain.get("Grabber", "TextButton"))
+				Verify.expect(box(plain.get("SheetPanel", "Frame"))):toEqual({ 0, 0, 390, 352 })
 				plain.stop()
 				local w = glassSheet(PORTRAIT, { motionLevel = "none" })
 				local band = 34 + RADIUS
-				Verify.expect(box(w.find("SheetPanel"))):toEqual({ 0, band, 390, 352 + band })
-				Verify.expect(box(w.find("Room"))):toEqual(room)
-				Verify.expect(box(w.find("Grabber"))):toEqual(grip)
-				Verify.expect((w.find("SheetPanel"):HasTag("facet-sheet"))):toBe(true)
+				Verify.expect(box(w.get("SheetPanel", "Frame"))):toEqual({ 0, band, 390, 352 + band })
+				Verify.expect(box(w.get("Room", "ScrollingFrame"))):toEqual(room)
+				Verify.expect(box(w.get("Grabber", "TextButton"))):toEqual(grip)
+				Verify.expect((w.get("SheetPanel", "Frame"):HasTag("facet-sheet"))):toBe(true)
 				w.engine.environment.poke(w.input, "OnScreenKeyboardSize", Vector2.new(390, 250))
 				w.engine.environment.poke(w.input, "OnScreenKeyboardVisible", true)
-				Verify.expect(box(w.find("SheetPanel"))):toEqual({ 0, -250, 390, 227 })
+				Verify.expect(box(w.get("SheetPanel", "Frame"))):toEqual({ 0, -250, 390, 227 })
 				w.engine.environment.poke(w.input, "OnScreenKeyboardVisible", false)
-				Verify.expect(box(w.find("SheetPanel"))):toEqual({ 0, band, 390, 352 + band })
+				Verify.expect(box(w.get("SheetPanel", "Frame"))):toEqual({ 0, band, 390, 352 + band })
 				w.stop()
 			end,
 		})
@@ -2483,13 +2543,13 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::native Sheet: a bottom sheet's plate reaches the glass::the plate shares the device clipping lease with the scrim and returns it",
 			run = function()
 				local w = glassSheet(PORTRAIT, { motionLevel = "none" })
-				local scrim = w.find("Scrim")
+				local scrim = w.get("Scrim", "ScrollingFrame")
 				Verify.expect(scrim.Position.Y.Offset):toBe(-106)
 				Verify.expect(scrim.Size.Y.Offset):toBe(106 + 34)
 				Verify.expect(w.screen.ClipToDeviceSafeArea):toBe(false)
 				w.engine.environment.poke(w.input, "OnScreenKeyboardSize", Vector2.new(390, 250))
 				w.engine.environment.poke(w.input, "OnScreenKeyboardVisible", true)
-				Verify.expect(w.find("SheetPanel").Position.Y.Offset):toBe(-250)
+				Verify.expect(w.get("SheetPanel", "Frame").Position.Y.Offset):toBe(-250)
 				Verify.expect(w.screen.ClipToDeviceSafeArea):toBe(false)
 				w.engine.environment.poke(w.input, "OnScreenKeyboardVisible", false)
 				w.shown:set(false)
@@ -2498,9 +2558,9 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect((w.find("Scrim"))):toBeNil()
 				Verify.expect(w.screen.ClipToDeviceSafeArea):toBe(true)
 				w.shown:set(true)
-				w.engine.environment.poke(w.find("Modal"), "AbsoluteSize", Vector2.new(390, 704))
+				w.engine.environment.poke(w.get("Modal", "Frame"), "AbsoluteSize", Vector2.new(390, 704))
 				w.advance(1 / 300, 2)
-				Verify.expect(w.find("SheetPanel").Position.Y.Offset):toBe(34 + RADIUS)
+				Verify.expect(w.get("SheetPanel", "Frame").Position.Y.Offset):toBe(34 + RADIUS)
 				Verify.expect(w.screen.ClipToDeviceSafeArea):toBe(false)
 				w.stop()
 			end,
@@ -2526,19 +2586,19 @@ return function(verifyHarness: Verify.Harness)
 					}
 					local band = 21 + RADIUS
 					local w = glassSheet(bands, { width = "wide", motionLevel = "none" })
-					local panel, room = w.find("SheetPanel"), w.find("Room")
+					local panel, room = w.get("SheetPanel", "Frame"), w.get("Room", "ScrollingFrame")
 					Verify.expect(panel.Size.X.Offset):toBe(844 - side.left + side.past)
 					Verify.expect(panel.Position.X.Offset):toBe((side.right - side.past) / 2)
 					Verify.expect(panel.Position.Y.Offset):toBe(band)
 					Verify.expect(room.Position.X.Offset):toBe(16 + side.past)
 					Verify.expect(room.Size.X.Offset):toBe(-32 - side.past - side.right)
-					Verify.expect(w.find("Grabber").Position.X.Offset):toBe((side.past - side.right) / 2)
+					Verify.expect(w.get("Grabber", "TextButton").Position.X.Offset):toBe((side.past - side.right) / 2)
 					w.stop()
 					local narrow = glassSheet(bands, { motionLevel = "none" })
-					Verify.expect(box(narrow.find("SheetPanel"))[1]):toBe(0)
-					Verify.expect(box(narrow.find("SheetPanel"))[2]):toBe(band)
-					Verify.expect(box(narrow.find("SheetPanel"))[3]):toBe(560)
-					Verify.expect(box(narrow.find("Room"))[1]):toBe(16)
+					Verify.expect(box(narrow.get("SheetPanel", "Frame"))[1]):toBe(0)
+					Verify.expect(box(narrow.get("SheetPanel", "Frame"))[2]):toBe(band)
+					Verify.expect(box(narrow.get("SheetPanel", "Frame"))[3]):toBe(560)
+					Verify.expect(box(narrow.get("Room", "ScrollingFrame"))[1]):toBe(16)
 					narrow.stop()
 				end
 			end,
@@ -2551,11 +2611,11 @@ return function(verifyHarness: Verify.Harness)
 				local still = { room = safe, motionLevel = "none" }
 				for _, placement in { "side", "center" } do
 					local plain = mount({ placement = placement }, still, { size = safe })
-					local panel, room = box(plain.find("SheetPanel")), box(plain.find("Room"))
+					local panel, room = box(plain.get("SheetPanel", "Frame")), box(plain.get("Room", "ScrollingFrame"))
 					plain.stop()
 					local w = glassSheet(LANDSCAPE, { placement = placement, motionLevel = "none" })
-					Verify.expect(box(w.find("SheetPanel"))):toEqual(panel)
-					Verify.expect(box(w.find("Room"))):toEqual(room)
+					Verify.expect(box(w.get("SheetPanel", "Frame"))):toEqual(panel)
+					Verify.expect(box(w.get("Room", "ScrollingFrame"))):toEqual(room)
 					Verify.expect(w.screen.ClipToDeviceSafeArea):toBe(false)
 					w.shown:set(false)
 					w.advance(0.5, 10)
@@ -2569,21 +2629,21 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::native Sheet: a bottom sheet's plate reaches the glass::the plate moves with the panel past the glass and through a drag",
 			run = function()
 				local w = glassSheet(PORTRAIT, { unsettled = true })
-				local panel = w.find("SheetPanel")
+				local panel = w.get("SheetPanel", "Frame")
 				local band = 34 + RADIUS
 				Verify.expect(panel.Size.Y.Offset):toBe(352 + band)
 				Verify.expect(panel.Position.Y.Offset - panel.Size.Y.Offset):toBe(band)
 				w.advance(1 / 300, 2)
 				w.advance(0.5, 10)
 				Verify.expect(box(panel)):toEqual({ 0, band, 390, 352 + band })
-				local drag = w.find("UIDragDetector")
-				drag.DragStart:Fire(w.Vector2.new(0, 0))
+				local drag = w.get("UIDragDetector", "UIDragDetector")
+				Nodes.fire(drag.DragStart, w.Vector2.new(0, 0))
 				w.tick(0.5)
-				drag.DragContinue:Fire(w.Vector2.new(0, 100))
+				Nodes.fire(drag.DragContinue, w.Vector2.new(0, 100))
 				Verify.expect(box(panel)):toEqual({ 0, 100 + band, 390, 352 + band })
-				drag.DragContinue:Fire(w.Vector2.new(0, 250))
+				Nodes.fire(drag.DragContinue, w.Vector2.new(0, 250))
 				w.tick(0.5)
-				drag.DragEnd:Fire()
+				Nodes.fire(drag.DragEnd)
 				Verify.expect((w.shown:peek())):toBe(false)
 				w.advance(0.02, 1)
 				Verify.expect(panel.Size.Y.Offset):toBe(352 + band)
@@ -2598,8 +2658,8 @@ return function(verifyHarness: Verify.Harness)
 
 	verifyHarness:suite("native panels: a skinned panel keeps its content inside the art carve", function()
 		local bindThemes = require("../src/ui/themes")
-		local fantasy = (require :: any)("../examples/themes/fantasy_ornate").build(bindThemes(Compose))
-		local function sides(padding: any): string
+		local fantasy = assert((require("../examples/themes/fantasy_ornate").build(bindThemes(Compose))))
+		local function sides(padding: UIPadding): string
 			return `{padding.PaddingTop.Offset} {padding.PaddingRight.Offset} {padding.PaddingBottom.Offset} {padding.PaddingLeft.Offset}`
 		end
 
@@ -2612,13 +2672,13 @@ return function(verifyHarness: Verify.Harness)
 					},
 				}, { theme = fantasy })
 				Verify.expect((insetSides(w))):toBe("70 46 42 46")
-				local bar = w.find("Grabber").Position.Y.Offset
+				local bar = w.get("Grabber", "TextButton").Position.Y.Offset
 				Verify.expect(bar - 10 >= 30 and bar + 10 <= 58):toBe(true)
-				Verify.expect((w.find("Grabber"):GetAttribute("FacetFocusPart"))):toBe("DragHandle")
+				Verify.expect((w.get("Grabber", "TextButton"):GetAttribute("FacetFocusPart"))):toBe("DragHandle")
 				w.stop()
 				local side = mount({ placement = "side" :: "side" }, { theme = fantasy, room = Vector2.new(1200, 800) })
 				Verify.expect((insetSides(side))):toBe("42 46 42 74")
-				local x = side.find("Grabber").Position.X.Offset
+				local x = side.get("Grabber", "TextButton").Position.X.Offset
 				Verify.expect(x - 10 >= 30 and x + 10 <= 58):toBe(true)
 				side.stop()
 			end,
@@ -2634,7 +2694,7 @@ return function(verifyHarness: Verify.Harness)
 					return insetSides(w)
 				end
 				Verify.expect((padding())):toBe("42 46 42 46")
-				theme:set((require :: any)("../examples/themes/fantasy_parchment").build(themes))
+				theme:set(assert((require("../examples/themes/fantasy_parchment").build(themes))))
 				Verify.expect((padding())):toBe("30 34 30 34")
 				local neutral = themes.define(themes.neutralPackage())
 				assert(neutral)
@@ -2647,7 +2707,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("stacks Sheet actions when the theme frame leaves too little width", {
 			id = "native_sheet_parts::native panels: a skinned panel keeps its content inside the art carve::stacks Sheet actions when the theme frame leaves too little width",
 			run = function()
-				local parchment = (require :: any)("../examples/themes/fantasy_parchment").build(bindThemes(Compose))
+				local parchment = assert((require("../examples/themes/fantasy_parchment").build(bindThemes(Compose))))
 				local w = mount({
 					actionLayout = "row",
 					actions = {
@@ -2655,9 +2715,9 @@ return function(verifyHarness: Verify.Harness)
 						{ id = "Apply", label = "Apply", onActivate = noop },
 					},
 				}, { theme = parchment, room = Vector2.new(390, 640) })
-				w.engine.environment.poke(w.find("Cancel"), "TextBounds", Vector2.new(150, 20))
-				w.engine.environment.poke(w.find("Apply"), "TextBounds", Vector2.new(150, 20))
-				Verify.expect(w.find("Actions"):FindFirstChildWhichIsA("UIListLayout").FillDirection)
+				w.engine.environment.poke(w.get("Cancel", "TextButton"), "TextBounds", Vector2.new(150, 20))
+				w.engine.environment.poke(w.get("Apply", "TextButton"), "TextBounds", Vector2.new(150, 20))
+				Verify.expect(assert(w.get("Actions", "Frame"):FindFirstChildWhichIsA("UIListLayout")).FillDirection)
 					:toBe(w.Enum.FillDirection.Vertical)
 				w.stop()
 			end,
@@ -2669,7 +2729,7 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_sheet_parts::native panels: a skinned panel keeps its content inside the art carve::a wrapping Sheet title takes its height at the width it gets, so it never runs into the body",
 				run = function()
 					local w = mount({ closeButton = true })
-					local title = w.find("Title")
+					local title = w.get("Title", "TextLabel")
 					Verify.expect(title.TextWrapped):toBe(true)
 					Verify.expect(title.AutomaticSize):toBe(w.Enum.AutomaticSize.Y)
 					Verify.expect(title.Size.X.Scale):toBe(1)
@@ -2702,15 +2762,15 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end, { theme = theme })
-				local dialog = w.find("Regions")
-				local popover = w.find("PopLine")
+				local dialog = w.get("Regions", "Frame")
+				local popover: Instance = w.get("PopLine", "TextLabel")
 				while popover.Name ~= "Panel" do
-					popover = popover.Parent
+					popover = assert(popover.Parent)
 				end
-				Verify.expect((sides(dialog:FindFirstChildWhichIsA("UIPadding")))):toBe("30 30 30 30")
-				Verify.expect((sides(popover:FindFirstChildWhichIsA("UIPadding")))):toBe("30 30 30 30")
+				Verify.expect((sides(assert(dialog:FindFirstChildWhichIsA("UIPadding"))))):toBe("30 30 30 30")
+				Verify.expect((sides(assert(popover:FindFirstChildWhichIsA("UIPadding"))))):toBe("30 30 30 30")
 				theme:set(bindThemes(Compose).neutralPackage())
-				Verify.expect((sides(dialog:FindFirstChildWhichIsA("UIPadding")))):toBe("16 16 16 16")
+				Verify.expect((sides(assert(dialog:FindFirstChildWhichIsA("UIPadding"))))):toBe("16 16 16 16")
 				w.stop()
 			end,
 		})
@@ -2718,10 +2778,10 @@ return function(verifyHarness: Verify.Harness)
 
 	verifyHarness:suite("native panels: the theme title plaque carries the surface title", function()
 		local bindThemes = require("../src/ui/themes")
-		local fantasy = (require :: any)("../examples/themes/fantasy_ornate").build(bindThemes(Compose))
-		local PLAQUE = fantasy.assets.ornate_plaque.content
-		local function plaque(root: any): any
-			for _, node in root:GetDescendants() do
+		local fantasy = assert((require("../examples/themes/fantasy_ornate").build(bindThemes(Compose))))
+		local PLAQUE = assert(fantasy.assets).ornate_plaque.content
+		local function plaque(root: Instance?): ImageLabel?
+			for _, node in assert(root):GetDescendants() do
 				if node:IsA("ImageLabel") and node.Image == PLAQUE then
 					return node
 				end
@@ -2732,12 +2792,12 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("a titled Sheet paints its title in the plaque, and the header title steps aside", {
 			id = "native_sheet_parts::native panels: the theme title plaque carries the surface title::a titled Sheet paints its title in the plaque, and the header title steps aside",
 			run = function()
-				local w = mount({ title = "Filters" }, { theme = fantasy })
-				local art = plaque(w.find("SheetPanel"))
+				local w = assert(mount({ title = "Filters" }, { theme = fantasy }))
+				local art = Nodes.as(plaque(w.get("SheetPanel", "Frame")), "ImageLabel")
 				Verify.expect(art.Visible):toBe(true)
-				Verify.expect(overlay.find(art, "PlaqueCaption").Text):toBe("Filters")
-				Verify.expect((w.find("SheetPanel"):HasTag("facet-skin-caption"))):toBe(true)
-				Verify.expect(w.find("Title").Visible):toBe(false)
+				Verify.expect(Nodes.as(Nodes.find(art, "PlaqueCaption"), "TextLabel").Text):toBe("Filters")
+				Verify.expect((Nodes.as(w.find("SheetPanel"), "Frame"):HasTag("facet-skin-caption"))):toBe(true)
+				Verify.expect(Nodes.as(w.find("Title"), "TextLabel").Visible):toBe(false)
 				w.stop()
 			end,
 		})
@@ -2745,7 +2805,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("a surface without a title draws no plaque", {
 			id = "native_sheet_parts::native panels: the theme title plaque carries the surface title::a surface without a title draws no plaque",
 			run = function()
-				local w = overlay.new(function(UI, Host)
+				local w = assert(overlay.new(function(UI, Host)
 					return UI.Dialog "Plain" {
 						isPresented = Compose.cell(true),
 						onPresentedChange = noop,
@@ -2753,11 +2813,11 @@ return function(verifyHarness: Verify.Harness)
 							return Host.TextLabel "Line" { Text = "Body" }
 						end,
 					}
-				end, { theme = fantasy })
-				local art = plaque(w.find("Panel"))
+				end, { theme = fantasy }))
+				local art = Nodes.as(plaque(Nodes.as(w.find("Panel"), "Frame")), "ImageLabel")
 				Verify.expect(art.Visible):toBe(false)
-				Verify.expect((overlay.find(art, "PlaqueCaption"))):toBeNil()
-				Verify.expect((w.find("Panel"):HasTag("facet-skin-caption"))):toBe(false)
+				Verify.expect((Nodes.find(art, "PlaqueCaption"))):toBeNil()
+				Verify.expect((assert(w.find("Panel")):HasTag("facet-skin-caption"))):toBe(false)
 				w.stop()
 			end,
 		})
@@ -2766,11 +2826,11 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_sheet_parts::native panels: the theme title plaque carries the surface title::the plaque grows around its title, centred on its edge, and never shrinks below its art",
 			run = function()
 				local w = mount({ title = "Filters" }, { theme = fantasy })
-				local art = plaque(w.find("SheetPanel"))
+				local art = Nodes.as(plaque(w.get("SheetPanel", "Frame")), "ImageLabel")
 				Verify.expect(art.AnchorPoint):toBe(w.Vector2.new(0.5, 0.5))
 				Verify.expect(art.Position):toBe(w.engine.types.UDim2.new(0.5, 0, 0, 0))
-				local caption = overlay.find(art, "PlaqueCaption")
-				local insets = caption:FindFirstChildWhichIsA("UIPadding")
+				local caption = Nodes.as(Nodes.find(art, "PlaqueCaption"), "TextLabel")
+				local insets = assert(caption:FindFirstChildWhichIsA("UIPadding"))
 				local across = insets.PaddingLeft.Offset + insets.PaddingRight.Offset
 				local down = insets.PaddingTop.Offset + insets.PaddingBottom.Offset
 				Verify.expect(art.ScaleType):toBe(w.Enum.ScaleType.Slice)
@@ -2796,13 +2856,13 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end, { motionLevel = "none" })
-				local modal = w.find("Modal")
+				local modal = assert(w.find("Modal"))
 				w.engine.environment.poke(modal, "AbsoluteSize", Vector2.new(1200, 800))
 				w.advance(1 / 300, 2)
-				local panel = w.find("SheetPanel")
+				local panel = Nodes.as(w.find("SheetPanel"), "Frame")
 				Verify.expect(panel.Size.Y.Offset < 650):toBe(true)
 				w.stop()
-				local explicit = overlay.new(function(UI, Host)
+				local explicit = assert(overlay.new(function(UI, Host)
 					return UI.Sheet "CenteredLarge" {
 						isPresented = Compose.cell(true),
 						placement = "center",
@@ -2812,11 +2872,11 @@ return function(verifyHarness: Verify.Harness)
 							return Host.TextLabel "Copy" { Text = LONG, TextWrapped = true }
 						end,
 					}
-				end, { motionLevel = "none" })
-				local explicitModal = explicit.find("Modal")
+				end, { motionLevel = "none" }))
+				local explicitModal = assert(explicit.find("Modal"))
 				explicit.engine.environment.poke(explicitModal, "AbsoluteSize", Vector2.new(1200, 800))
 				explicit.advance(1 / 300, 2)
-				Verify.expect(explicit.find("SheetPanel").Size.Y.Offset > 650):toBe(true)
+				Verify.expect(Nodes.as(explicit.find("SheetPanel"), "Frame").Size.Y.Offset > 650):toBe(true)
 				explicit.stop()
 			end,
 		})
@@ -2829,7 +2889,7 @@ return function(verifyHarness: Verify.Harness)
 				local presented = Compose.formula(function(use: Facet.Use)
 					return use(active) == "shop"
 				end)
-				local w = overlay.new(function(UI, Host)
+				local w = assert(overlay.new(function(UI, Host)
 					return UI.Sheet "FormulaSheet" {
 						isPresented = presented,
 						onPresentedChange = function(open: boolean)
@@ -2843,9 +2903,9 @@ return function(verifyHarness: Verify.Harness)
 							return Host.TextLabel "Copy" { Text = "Body" }
 						end,
 					}
-				end, { motionLevel = "none" })
+				end, { motionLevel = "none" }))
 				Verify.expect(w.find("SheetPanel") ~= nil):toBe(true)
-				w.find("Close").Activated:Fire()
+				Nodes.fire(Nodes.as(w.find("Close"), "TextButton").Activated)
 				Verify.expect(active:peek()):toBeNil()
 				w.stop()
 			end,

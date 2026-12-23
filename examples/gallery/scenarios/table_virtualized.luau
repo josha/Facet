@@ -1,8 +1,8 @@
 --!strict
 
-type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumn)
 type ExampleContext = typeof(require("@repo/examples/types").Context)
 local build = require("./collection_demo")
+type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumnOf<<build.Row, string>>())
 local TEAMS = { "Rustbucket", "Chrome Coyote", "Nine Volt", "Paper Lantern", "Bad Weather" }
 return {
 	title = "Virtualized table",

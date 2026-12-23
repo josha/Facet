@@ -13,7 +13,6 @@ export type MenuItem = typeof(require("@repo/tools/typecheck/aliases").MenuItem)
 export type PickerOption = typeof(require("@repo/tools/typecheck/aliases").PickerOption)
 export type OverlayAction = typeof(require("@repo/tools/typecheck/aliases").OverlayAction)
 export type DialogAction = typeof(require("@repo/tools/typecheck/aliases").DialogAction)
-export type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumn)
 export type StackProps = typeof(require("@repo/tools/typecheck/aliases").StackProps)
 export type SheetDetent = typeof(require("@repo/tools/typecheck/aliases").SheetDetent)
 export type DropInfo = typeof(require("@repo/tools/typecheck/aliases").DropInfo)
@@ -32,7 +31,17 @@ export type Context = {
 	cell: CellFactory,
 	log: (string) -> (...unknown) -> (),
 }
-export type Properties = { [any]: any }
+export type EditorContext = {
+	read UI: FacetControls,
+	read Compose: ComposeModule,
+	read Facet: FacetModule,
+	read Host: RobloxHost,
+	read types: RobloxTypes,
+	read ctx: ExampleContext?,
+	read cell: CellFactory,
+	read log: (string) -> (...unknown) -> (),
+}
+export type Properties = { [unknown]: unknown }
 export type Builder = (Context) -> Properties
 export type Source = Properties | Builder
 export type Axis = {
@@ -96,6 +105,33 @@ export type TextInputCellProps = typeof(require("@repo/tools/typecheck/aliases")
 export type ChipCellProps = typeof(require("@repo/tools/typecheck/aliases").ChipCellProps)
 export type StringSinglePickerSpec = typeof(require("@repo/tools/typecheck/aliases").StringSinglePickerSpec)
 
+export type AvatarProps = typeof(require("@repo/tools/typecheck/aliases").AvatarProps)
+export type AvatarMember = typeof(require("@repo/tools/typecheck/aliases").AvatarMember)
+export type DialogSpec = typeof(require("@repo/tools/typecheck/aliases").DialogSpec)
+export type SheetSpec = typeof(require("@repo/tools/typecheck/aliases").SheetSpec)
+export type CalloutSpec = typeof(require("@repo/tools/typecheck/aliases").CalloutSpec)
+export type DisclosureGroupSpec = typeof(require("@repo/tools/typecheck/aliases").DisclosureGroupSpec)
+export type CardSpec = typeof(require("@repo/tools/typecheck/aliases").CardSpec)
+export type GridProps = typeof(require("@repo/tools/typecheck/aliases").GridProps)
+export type ScrollViewProps = typeof(require("@repo/tools/typecheck/aliases").ScrollViewProps)
+export type ButtonProps = typeof(require("@repo/tools/typecheck/aliases").ButtonProps)
+export type ToastSpec = typeof(require("@repo/tools/typecheck/aliases").ToastSpec)
+export type HelpSpec = typeof(require("@repo/tools/typecheck/aliases").HelpSpec)
+export type HapticKind = typeof(require("@repo/tools/typecheck/aliases").HapticKind)
+export type AdjustableOptions = typeof(require("@repo/tools/typecheck/aliases").AdjustableOptions)
+export type WorldAnchorOptions = typeof(require("@repo/tools/typecheck/aliases").WorldAnchorOptions)
+export type AlertBuilder = typeof(require("@repo/tools/typecheck/aliases").AlertBuilder)
+export type RadialMenuBuilder = typeof(require("@repo/tools/typecheck/aliases").RadialMenuBuilder)
+export type DropTargetSpec = typeof(require("@repo/tools/typecheck/aliases").DropTargetSpec)
+export type CollectionBuilder = typeof(require("@repo/tools/typecheck/aliases").CollectionBuilder)
+export type TableBuilder = typeof(require("@repo/tools/typecheck/aliases").TableBuilder)
+export type NamedAlertSpec = typeof(require("@repo/tools/typecheck/aliases").NamedAlertSpec)
+export type DividerProps = typeof(require("@repo/tools/typecheck/aliases").DividerProps)
+export type SpacerProps = typeof(require("@repo/tools/typecheck/aliases").SpacerProps)
+export type ScreenProps = typeof(require("@repo/tools/typecheck/aliases").ScreenProps)
+export type CompositionProps = typeof(require("@repo/tools/typecheck/aliases").CompositionProps)
+export type Zone = typeof(require("@repo/tools/typecheck/aliases").Zone)
+export type Status = "neutral" | "info" | "success" | "warning" | "error" | "danger" | "accent" | "voice" | "contrast"
 export type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(
 	nil :: never
 ))

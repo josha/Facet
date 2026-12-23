@@ -1,4 +1,8 @@
 --!strict
+local exampleThemes = require("./lib/example_themes")
+type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
+local Nodes = require("./lib/nodes")
+type ThemePackage = typeof(require("@repo/tools/typecheck/aliases").ThemePackage)
 local Verify = require("@verify/src/core")
 local styleProperties = require("./lib/style_properties")
 
@@ -25,34 +29,30 @@ return function(verifyHarness: Verify.Harness)
 		"scifi_hud",
 	}
 
-	local function make(options: { [string]: any }?): (engineLib.Engine, ComposeRuntime, Facet.Controls)
+	local function make(options: Nodes.Fields?): (engineLib.Engine, ComposeRuntime, Facet.Controls)
 		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local gui = engine.new("GuiService")
-		local config: any = { types = engine.types, guiService = gui, services = { GuiService = gui } }
-		for key, value in options or {} do
-			config[key] = value
-		end
+		local config: ControlOptions = { types = engine.types, guiService = gui, services = { GuiService = gui } }
+		Nodes.merge(config, options)
 		local controlOptions: Facet.ControlOptions = config
 		return engine, runtime, Facet.controls(runtime, controlOptions)
 	end
 
 	local function build(
-		options: { [string]: any }?,
+		options: Nodes.Fields?,
 		body: (Facet.Controls, Facet.Host) -> Instance
-	): (any, engineLib.Engine, () -> ())
+	): (GuiObject, engineLib.Engine, () -> ())
 		local engine, runtime, UI = make(options)
-		local root: any
-		runtime.mount(function()
-			root = body(UI, Facet.host(runtime))
-			return root
-		end, engine.new("ScreenGui"))
+		local _, root = Nodes.mount(runtime, function()
+			return body(UI, Facet.host(runtime))
+		end, engine.new("ScreenGui"), "GuiObject")
 		return root, engine, function()
 			runtime:dispose()
 		end
 	end
 
-	local function refusal(body: (Facet.Controls, Facet.Host) -> Instance, options: { [string]: any }?): string?
+	local function refusal(body: (Facet.Controls, Facet.Host) -> Instance, options: Nodes.Fields?): string?
 		local engine, runtime, UI = make(options)
 		local ok, message = pcall(function()
 			runtime.mount(function()
@@ -67,36 +67,34 @@ return function(verifyHarness: Verify.Harness)
 		return message ~= nil and string.find(message, fragment, 1, true) ~= nil
 	end
 
-	local function sheetOf(package: any): (any, () -> ())
-		local engine: any = engineLib.new()
+	local function sheetOf(package: ThemePackage): (StyleSheet, () -> ())
+		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-		local _, sheet: any = runtime.mount(function()
+		local _, sheet = Nodes.mount(runtime, function()
 			return themes.createStyleSheet(
 				runtime,
 				package,
 				{ types = engine.types, preferredTransparency = 1, motionLevel = "normal" }
 			)
-		end, engine.new("Folder"))
+		end, engine.new("Folder"), "StyleSheet")
 		return sheet, function()
 			runtime:dispose()
 		end
 	end
 
-	local function style(sheet: any, selector: string): { [string]: any }
+	local function style(sheet: StyleSheet, selector: string): styleProperties.Resolved
 		for _, node in sheet:GetChildren() do
-			if table.find(string.split(node.Selector, ", "), selector) ~= nil then
-				return styleProperties(node)
+			if table.find(string.split(Nodes.as(node, "StyleRule").Selector, ", "), selector) ~= nil then
+				return styleProperties(Nodes.as(node, "StyleRule"))
 			end
 		end
 		error("No rule: " .. selector)
 	end
 
-	local function packages(): { { label: string, package: any } }
+	local function packages(): { { label: string, package: ThemePackage } }
 		local out = { { label = "Facet Neutral", package = themes.neutralPackage() } }
 		for _, name in SHIPPED do
-			local module: any = (require :: any)("../examples/themes/" .. name)
-			local package, report = module.build(themes)
-			assert(report.ok, name .. " did not build")
+			local package = exampleThemes.build(name, themes)
 			table.insert(out, { label = name, package = package })
 		end
 		return out
@@ -112,11 +110,11 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				Verify.expect(root.ClassName):toBe("TextLabel")
 				Verify.expect(root.Name):toBe("Lap")
-				Verify.expect(root.Text):toBe("Lap 1")
+				Verify.expect(Nodes.as(root, "TextLabel").Text):toBe("Lap 1")
 				Verify.expect((root:HasTag("facet-text"))):toBe(true)
 				Verify.expect((root:HasTag("facet-type-title"))):toBe(true)
 				value:set("Lap 2")
-				Verify.expect(root.Text):toBe("Lap 2")
+				Verify.expect(Nodes.as(root, "TextLabel").Text):toBe("Lap 2")
 				stop()
 				value:set("Lap 3")
 				Verify.expect((value:peek())):toBe("Lap 3")
@@ -136,17 +134,17 @@ return function(verifyHarness: Verify.Harness)
 					local builds = 0
 					local root, _, stop = build(nil, function(UI)
 						builds += 1
-						local title: any = if form == "cell"
+						local title = if form == "cell"
 							then value
 							elseif form == "formula" then Compose.formula(function(use: Use)
 								return use(value)
 							end)
-							else function(use: any)
+							else function(use: Use)
 								return use(value)
 							end
 						return UI.Label "Lap" { title = title }
 					end)
-					local before = root:FindFirstChild("Title")
+					local before = Nodes.as(root:FindFirstChild("Title"), "TextLabel")
 					Verify.expect(before.Text):toBe("Lap 1")
 					value:set("Lap 2")
 					Verify.expect((root:FindFirstChild("Title"))):toBe(before)
@@ -173,10 +171,13 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local function glyphOf(name: string, iconName: string)
-					local icon = root:FindFirstChild(name, true):FindFirstChild(iconName, true)
+					local icon = Nodes.as(
+						Nodes.as(root:FindFirstChild(name, true), "GuiObject"):FindFirstChild(iconName, true),
+						"ImageLabel"
+					)
 					Verify.expect(icon.ClassName):toBe("ImageLabel")
 					Verify.expect(icon.Image):toBe("")
-					local glyph = icon:FindFirstChild("Glyph")
+					local glyph = Nodes.as(icon:FindFirstChild("Glyph"), "TextLabel")
 					Verify.expect(glyph.ClassName):toBe("TextLabel")
 					return glyph
 				end
@@ -235,23 +236,27 @@ return function(verifyHarness: Verify.Harness)
 						return UI.VStack "Row" { sticker("Shop"), sticker("Pass") }
 					end)
 					local function parts(name: string)
-						local glyph = root:FindFirstChild(name, true):FindFirstChild("LeadingGlyph", true)
+						local glyph = Nodes.as(
+							Nodes.as(root:FindFirstChild(name, true), "TextButton"):FindFirstChild("LeadingGlyph", true),
+							"Frame"
+						)
 						return glyph, glyph:FindFirstChild("Image", true), glyph:FindFirstChild("Placeholder", true)
 					end
 					local glyph, image, placeholder = parts("Shop")
 					Verify.expect(glyph:HasTag("facet-button-glyph")):toBe(true)
-					Verify.expect(image:HasTag("facet-icon")):toBe(false)
-					Verify.expect(image.Visible):toBe(false)
-					Verify.expect(placeholder.Visible):toBe(true)
-					Verify.expect(placeholder:FindFirstChildWhichIsA("TextLabel", true).Text):toBe("🛒")
+					Verify.expect(Nodes.as(image, "ImageLabel"):HasTag("facet-icon")):toBe(false)
+					Verify.expect(Nodes.as(image, "ImageLabel").Visible):toBe(false)
+					Verify.expect(Nodes.as(placeholder, "Frame").Visible):toBe(true)
+					Verify.expect(assert(assert(placeholder):FindFirstChildWhichIsA("TextLabel", true)).Text)
+						:toBe("🛒")
 					settle[1]("rbxassetid://123")
-					Verify.expect(image.Visible):toBe(true)
-					Verify.expect(image.Image):toBe("rbxassetid://123")
-					Verify.expect(placeholder.Visible):toBe(false)
+					Verify.expect(Nodes.as(image, "ImageLabel").Visible):toBe(true)
+					Verify.expect(Nodes.as(image, "ImageLabel").Image):toBe("rbxassetid://123")
+					Verify.expect(Nodes.as(placeholder, "Frame").Visible):toBe(false)
 					local _, failedImage, failedPlaceholder = parts("Pass")
 					refuse[2]("withheld")
-					Verify.expect(failedImage.Visible):toBe(false)
-					Verify.expect(failedPlaceholder.Visible):toBe(true)
+					Verify.expect(Nodes.as(failedImage, "ImageLabel").Visible):toBe(false)
+					Verify.expect(Nodes.as(failedPlaceholder, "Frame").Visible):toBe(true)
 					stop()
 				end,
 			}
@@ -264,7 +269,7 @@ return function(verifyHarness: Verify.Harness)
 					return Host.Frame {}
 				end)
 				local failure = refusal(function(UI)
-					return UI.Button { label = "Shop", glyph = art }
+					return UI.Button({ label = "Shop", glyph = art } :: never)
 				end)
 				Verify.expect((mentions(failure, "glyph must be a function that returns a GuiObject, got Instance")))
 					:toBe(true)
@@ -280,9 +285,7 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				Verify.expect((mentions(unknownIcon, "unknown icon"))):toBe(true)
 				local plainText = refusal(function(UI)
-					local legacy: any = { text = "Saved" }
-					local props: Facet.LabelProps = legacy
-					return UI.Label(props)
+					return UI.Label({ text = "Saved" } :: never)
 				end)
 				Verify.expect((mentions(plainText, "UI.Text"))):toBe(true)
 			end,
@@ -298,7 +301,8 @@ return function(verifyHarness: Verify.Harness)
 					local root, _, stop = build({ theme = theme }, function(UI)
 						return UI.Label { title = name, icon = name }
 					end)
-					Verify.expect(root:FindFirstChild("Icon", true).Image):toBe(StandardIcons.CONTENT[name])
+					Verify.expect(Nodes.as(root:FindFirstChild("Icon", true), "ImageLabel").Image)
+						:toBe(StandardIcons.CONTENT[name])
 					Verify.expect(art.contentId == nil or art.contentId == StandardIcons.CONTENT[name]):toBe(true)
 					stop()
 				end
@@ -314,7 +318,10 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "Iconic" { label = "Harvest all", icon = "checkmark" },
 					}
 				end)
-				local title = root:FindFirstChild("Iconic"):FindFirstChild("Title", true)
+				local title = Nodes.as(
+					Nodes.as(root:FindFirstChild("Iconic"), "TextButton"):FindFirstChild("Title", true),
+					"TextLabel"
+				)
 				Verify.expect(title:HasTag("facet-type-control")):toBe(true)
 				Verify.expect(title:HasTag("facet-type-body")):toBe(false)
 				stop()
@@ -336,7 +343,7 @@ return function(verifyHarness: Verify.Harness)
 					end
 					return found
 				end
-				local icon = root:FindFirstChild("Icon", true)
+				local icon = Nodes.as(root:FindFirstChild("Icon", true), "ImageLabel")
 				Verify.expect(icon.Image):toBe("")
 				Verify.expect(#strokes(icon)):toBe(1)
 				Verify.expect(#strokes(icon)[1]:GetControlPoints()):toBe(3)
@@ -348,7 +355,7 @@ return function(verifyHarness: Verify.Harness)
 						return UI.Label { title = "Saved", icon = "checkmark" }
 					end
 				)
-				local art = themed:FindFirstChild("Icon", true)
+				local art = Nodes.as(themed:FindFirstChild("Icon", true), "ImageLabel")
 				Verify.expect(art.Image):toBe(StandardIcons.CONTENT.checkmark)
 				Verify.expect(#strokes(art)):toBe(0)
 				stopThemed()
@@ -356,7 +363,7 @@ return function(verifyHarness: Verify.Harness)
 				local live, _, stopLive = build(nil, function(UI)
 					return UI.Button { label = "More", icon = name }
 				end)
-				local liveIcon = live:FindFirstChild("LeadingIcon", true)
+				local liveIcon = Nodes.as(live:FindFirstChild("LeadingIcon", true), "ImageLabel")
 				local function tip(): number
 					return math.round(strokes(liveIcon)[1]:GetControlPoints()[2].Position.Y.Scale * 100)
 				end
@@ -418,7 +425,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("checks each geometry key against its mode in both directions", {
 			id = "native_restored_controls::native restored controls: Image::checks each geometry key against its mode in both directions",
 			run = function()
-				local cases: { { spec: any, fragment: string } } = {
+				local cases: { { spec: {}, fragment: string } } = {
 					{ spec = { scaleMode = "tile" :: "tile" }, fragment = "requires tileSize" },
 					{
 						spec = { scaleMode = "tile" :: "tile", tileSize = { width = 1.5, height = 2 } },
@@ -481,7 +488,7 @@ return function(verifyHarness: Verify.Harness)
 				for _, case in cases do
 					Verify.expect((mentions(
 						refusal(function(UI)
-							return UI.Image(case.spec)
+							return UI.Image(case.spec :: never)
 						end),
 						case.fragment
 					))):toBe(true)
@@ -495,7 +502,7 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				Verify.expect(ok):toBe(false)
 				Verify.expect((mentions(tostring(failure), "static geometry"))):toBe(true)
-				Verify.expect(root.ScaleType):toBe(engine.types.Enum.ScaleType.Fit)
+				Verify.expect(Nodes.as(root, "ImageLabel").ScaleType):toBe(engine.types.Enum.ScaleType.Fit)
 				stop()
 			end,
 		})
@@ -540,7 +547,7 @@ return function(verifyHarness: Verify.Harness)
 					return UI.Image { image = "rbxassetid://1", width = 150, aspectRatio = 0.5 }
 				end)
 				Verify.expect(card.Size):toBe(D2.new(0, 150, 0, 300))
-				local held = card:FindFirstChildWhichIsA("UIAspectRatioConstraint")
+				local held = assert(card:FindFirstChildWhichIsA("UIAspectRatioConstraint"))
 				Verify.expect(held.AspectRatio):toBe(0.5)
 				Verify.expect(held.DominantAxis):toBe(E.DominantAxis.Width)
 				Verify.expect(held.AspectType):toBe(E.AspectType.FitWithinMaxSize)
@@ -549,7 +556,7 @@ return function(verifyHarness: Verify.Harness)
 					return UI.Image { image = "rbxassetid://1", height = "fill" :: "fill", aspectRatio = 2 }
 				end)
 				Verify.expect(tall.Size):toBe(D2.new(1, 0, 1, 0))
-				local led = tall:FindFirstChildWhichIsA("UIAspectRatioConstraint")
+				local led = assert(tall:FindFirstChildWhichIsA("UIAspectRatioConstraint"))
 				Verify.expect(led.DominantAxis):toBe(E.DominantAxis.Height)
 				Verify.expect(led.AspectType):toBe(E.AspectType.ScaleWithParentSize)
 				stopTall()
@@ -568,7 +575,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(live.Size):toBe(D2.new(0, 150, 0, 300))
 				wide:set("fill")
 				Verify.expect(live.Size):toBe(D2.new(1, 0, 1, 0))
-				Verify.expect(live:FindFirstChildWhichIsA("UIAspectRatioConstraint").AspectType)
+				Verify.expect(assert(live:FindFirstChildWhichIsA("UIAspectRatioConstraint")).AspectType)
 					:toBe(E.AspectType.ScaleWithParentSize)
 				stopLive()
 			end,
@@ -614,14 +621,14 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local UDim2 = engine.types.UDim2
-				Verify.expect(root:FindFirstChild("Default").Size):toBe(UDim2.new(1, 0, 0, 1))
-				Verify.expect(root:FindFirstChild("Pixels").Size):toBe(UDim2.new(1, 0, 0, 3))
+				Verify.expect(Nodes.as(root:FindFirstChild("Default"), "Frame").Size):toBe(UDim2.new(1, 0, 0, 1))
+				Verify.expect(Nodes.as(root:FindFirstChild("Pixels"), "Frame").Size):toBe(UDim2.new(1, 0, 0, 3))
 				local xs = themes.neutralPackage().metrics.space.xs
-				Verify.expect(root:FindFirstChild("Step").Size):toBe(UDim2.new(1, 0, 0, xs))
+				Verify.expect(Nodes.as(root:FindFirstChild("Step"), "Frame").Size):toBe(UDim2.new(1, 0, 0, xs))
 				local heavy = themes.neutralPackage()
 				heavy.metrics.strokes.hairline = 2
 				theme:set(heavy)
-				Verify.expect(root:FindFirstChild("Default").Size):toBe(UDim2.new(1, 0, 0, 2))
+				Verify.expect(Nodes.as(root:FindFirstChild("Default"), "Frame").Size):toBe(UDim2.new(1, 0, 0, 2))
 				stop()
 				local zeroThickness = refusal(function(UI)
 					return UI.Divider { thickness = 0 }
@@ -641,7 +648,7 @@ return function(verifyHarness: Verify.Harness)
 				stop()
 				Verify.expect((mentions(
 					refusal(function(UI)
-						return UI.Divider({ appearance = "loud" :: "loud" } :: any)
+						return UI.Divider({ appearance = "loud" :: "loud" } :: never)
 					end),
 					"standard or strong"
 				))):toBe(true)
@@ -654,11 +661,11 @@ return function(verifyHarness: Verify.Harness)
 				local count = 0
 				for _, entry in packages() do
 					local sheet, stop = sheetOf(entry.package)
-					local extra = entry.package.style.themes[1].extra or {}
+					local extra = entry.package.style.themes[1].extra
 					local divider = style(sheet, ".facet-divider").BackgroundTransparency
 					local stroke = style(sheet, ".facet-shortcut-hint::UIStroke").Transparency
 					Verify.expect(divider):toBe(stroke)
-					Verify.expect(divider):toBe(extra.hairlineOpacity or 0.92)
+					Verify.expect(divider):toBe(if extra then extra.hairlineOpacity or 0.92 else 0.92)
 					local strong = style(sheet, ".facet-divider-strong").BackgroundTransparency
 					Verify.expect(strong < divider):toBe(true)
 					stop()
@@ -671,7 +678,8 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("composited over its surface, a washed divider is quieter than secondary content", {
 			id = "native_restored_controls::native restored controls: Divider::composited over its surface, a washed divider is quieter than secondary content",
 			run = function()
-				local function distance(a: any, b: any): number
+				type Shade = { read R: number, read G: number, read B: number }
+				local function distance(a: Shade, b: Shade): number
 					return math.max(math.abs(a.R - b.R), math.abs(a.G - b.G), math.abs(a.B - b.B))
 				end
 				local washed, bold = 0, {}
@@ -717,11 +725,12 @@ return function(verifyHarness: Verify.Harness)
 						UI.Spacer "Gap" { Size = Roblox.UDim2.fromOffset(40, 4), minLength = 8 },
 					}
 				end)
-				Verify.expect(root:FindFirstChild("Gap").Size):toBe(engine.types.UDim2.fromOffset(40, 4))
+				Verify.expect(Nodes.as(root:FindFirstChild("Gap"), "Frame").Size)
+					:toBe(engine.types.UDim2.fromOffset(40, 4))
 				stop()
-				for _, value in { -1, "huge" } :: { any } do
+				for _, value in { -1, "huge" } :: { number | string } do
 					Verify.expect(refusal(function(UI)
-						return UI.HStack { UI.Spacer { minLength = value } }
+						return UI.HStack { UI.Spacer { minLength = value :: never } }
 					end) ~= nil):toBe(true)
 				end
 			end,
@@ -739,44 +748,42 @@ return function(verifyHarness: Verify.Harness)
 		local themes = Facet.themes
 
 		type World = {
-			engine: any,
-			runtime: any,
-			gui: any,
-			input: any,
-			root: any,
+			engine: engineLib.Engine,
+			runtime: ComposeRuntime,
+			gui: GuiService,
+			input: UserInputService,
+			root: ScreenGui,
 			settle: () -> (),
 			stop: () -> (),
 		}
 
 		local function setup(
 			build: (Facet.Controls, Facet.Host, engineLib.Engine) -> Facet.Child,
-			options: { [string]: any }?
+			options: Nodes.Fields?
 		): World
-			local engine: any = engineLib.new()
+			local engine = engineLib.new()
 			local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 			local gui = engine.new("GuiService")
 			local input = engine.new("UserInputService")
-			input.GetFocusedTextBox = function()
+			engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 				return nil
-			end
-			input.IsKeyDown = function()
+			end)
+			engine.environment.fakeOn(input, "IsKeyDown", function()
 				return false
-			end
-			local config: any = {
+			end)
+			local config: ControlOptions = {
 				types = engine.types,
 				guiService = gui,
 				services = { GuiService = gui, UserInputService = input },
 				motionLevel = "none",
 			}
-			for key, value in options or {} do
-				config[key] = value
-			end
+			Nodes.merge(config, options)
 			local controlOptions: Facet.ControlOptions = config
 			local UI = Facet.controls(runtime, controlOptions)
 			local Host = Facet.host(runtime)
-			local stop, root: any = runtime.mount(function()
+			local stop, root = Nodes.mount(runtime, function()
 				return Host.ScreenGui { build(UI, Host, engine) }
-			end, engine.new("Folder"))
+			end, engine.new("Folder"), "ScreenGui")
 			return {
 				engine = engine,
 				runtime = runtime,
@@ -795,18 +802,7 @@ return function(verifyHarness: Verify.Harness)
 			}
 		end
 
-		local function find(root: any, name: string): any
-			if root.Name == name then
-				return root
-			end
-			for _, child in root:GetChildren() do
-				local found = find(child, name)
-				if found then
-					return found
-				end
-			end
-			return nil
-		end
+		local find = Nodes.find
 
 		local StandardIcons = require("../examples/standard_icons")
 		local function glyph(name: string): string?
@@ -814,8 +810,8 @@ return function(verifyHarness: Verify.Harness)
 			return if type(icon) == "string" then icon else nil
 		end
 
-		local function paintedIcon(row: any): string?
-			local icon = find(row, "LeadingIcon")
+		local function paintedIcon(row: TextButton): string?
+			local icon = Nodes.as(find(row, "LeadingIcon"), "ImageLabel")
 			return if icon and icon.Visible then icon.Image else nil
 		end
 
@@ -829,7 +825,7 @@ return function(verifyHarness: Verify.Harness)
 						return UI.CollapsibleView "Settings" {
 							label = "Race settings",
 							expanded = Compose.cell(false),
-							icon = Compose.formula(function(use: any): string
+							icon = Compose.formula(function(use: Use): string
 								return if use(club) then "check" else "flag"
 							end),
 							content = function(): Instance
@@ -837,17 +833,17 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 					end, { theme = theme })
-					local trigger = find(world.root, "Settings")
+					local trigger = Nodes.as(find(world.root, "Settings"), "TextButton")
 					Verify.expect(paintedIcon(trigger)):toBe(glyph("flag"))
-					trigger.Activated:Fire()
+					Nodes.fire(trigger.Activated)
 					world.settle()
-					local toggle = find(world.root, "Club")
+					local toggle = Nodes.as(find(world.root, "Club"), "TextButton")
 					Verify.expect(toggle ~= nil):toBe(true)
-					toggle.Activated:Fire()
+					Nodes.fire(toggle.Activated)
 					Verify.expect(paintedIcon(trigger)):toBe(glyph("checkmark"))
 					Verify.expect(find(world.root, "Settings")):toBe(trigger)
 					for _, name in { "glossy_mobile", "fantasy_parchment", "scifi_hud" } do
-						theme:set(StandardIcons.apply((require :: any)("../examples/themes/" .. name).build(themes)))
+						theme:set(StandardIcons.apply(exampleThemes.build(name, themes)))
 						Verify.expect(paintedIcon(trigger)):toBe(glyph("checkmark"))
 					end
 					world.stop()

@@ -4,25 +4,31 @@ type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRun
 
 local fs = require("@std/fs")
 local process = require("@std/process")
+local Json = require("../facet/lib/json")
 local Loader = require("../../tests/lib/loader")
 
 local loader = Loader.new()
-local Facet = loader.require("src") :: any
+local Facet = loader.require("src") :: typeof(require("../../src"))
 local engines = loader.require("tests/lib/native_engine.luau") :: typeof(require("../../tests/lib/native_engine"))
 
 local SNAPSHOT = "tools/public_surface.txt"
 local INIT = "src/init.luau"
 
-local function sortedKeys(t: { [any]: any }): { string }
+local function fields(value: unknown): Json.Object
+	local empty: Json.Object = {}
+	return Json.asObject(value) or empty
+end
+
+local function sortedKeys(value: unknown): { string }
 	local keys: { string } = {}
-	for key in t do
+	for key in fields(value) do
 		table.insert(keys, tostring(key))
 	end
 	table.sort(keys)
 	return keys
 end
 
-local function kind(value: any): string
+local function kind(value: unknown): string
 	if type(value) == "table" then
 		return if table.isfrozen(value) then "table(frozen)" else "table"
 	end
@@ -31,12 +37,13 @@ end
 
 local function surface(): { string }
 	local lines: { string } = { `VERSION {Facet.VERSION}` }
+	local exported = fields(Facet)
 	for _, key in sortedKeys(Facet) do
-		local value = Facet[key]
+		local value = exported[key]
 		table.insert(lines, `{key} : {kind(value)}`)
 		if type(value) == "table" then
 			for _, sub in sortedKeys(value) do
-				table.insert(lines, `  {key}.{sub} : {kind(value[sub])}`)
+				table.insert(lines, `  {key}.{sub} : {kind(fields(value)[sub])}`)
 			end
 		end
 	end
@@ -44,7 +51,7 @@ local function surface(): { string }
 	local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 	local controls = Facet.controls(runtime, { types = engine.types })
 	for _, key in sortedKeys(controls) do
-		table.insert(lines, `controls(runtime).{key} : {kind(controls[key])}`)
+		table.insert(lines, `controls(runtime).{key} : {kind(fields(controls)[key])}`)
 	end
 	runtime:dispose()
 	local designControls = Facet.design().controls

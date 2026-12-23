@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(harness: Verify.Harness)
@@ -297,7 +298,7 @@ return function(harness: Verify.Harness)
 			end)
 			t:expect(text(parent, "Speaker")):toBe("Guide")
 			t:expect(parent:FindFirstChild("Skip", true)):toBe(nil)
-			local replies = {}
+			local replies: { Instance } = {}
 			for _, node in parent:GetDescendants() do
 				if node.Name == "Reply" then
 					table.insert(replies, node)

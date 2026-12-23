@@ -828,8 +828,7 @@ harness:suite("Native fixture", function()
 		excluded.Parent = model
 		excluded.Archivable = false
 		local copy = assert(model:Clone())
-		local clonedPart: BasePart = copy:FindFirstChildWhichIsA("BasePart", true)
-		assert(clonedPart)
+		local clonedPart = assert(copy:FindFirstChildWhichIsA("BasePart", true))
 		context:expect(copy.PrimaryPart):toBe(clonedPart)
 		context:expect(clonedPart:FindFirstAncestorWhichIsA("Model")):toBe(copy)
 		context:expect(clonedPart:HasTag("fixture")):toBe(true)
@@ -872,7 +871,8 @@ end)
 
 local report = harness:run({ executor = "facet-lute", environment = { tier = "full" } })
 print(Verify.format(report))
-Files.write(`{directory}/selftest.json`, json.serialize(report :: any, true))
+local document: unknown = report
+Files.write(`{directory}/selftest.json`, json.serialize(document :: json.Value, true))
 if report.total == 0 or report.passed ~= report.total then
 	process.exit(1)
 end

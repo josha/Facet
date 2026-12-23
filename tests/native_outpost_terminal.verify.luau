@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local VerifyRoblox = require("@verify/src/roblox")
 
@@ -35,10 +36,10 @@ return function(verifyHarness: Verify.Harness)
 			configure(ctx)
 		end
 		local built: B
-		local stop, node: any = runtime.mount(function()
+		local stop, node = Nodes.mount(runtime, function()
 			built = build(ctx)
 			return screenOf(built)
-		end, target)
+		end, target, "GuiObject")
 		return built, node, function()
 			stop()
 			runtime:dispose()
@@ -98,7 +99,7 @@ return function(verifyHarness: Verify.Harness)
 					:toBe(false)
 				Verify.expect(built.report().exitReason):toBe("out-of-range")
 				stop()
-				Verify.expect((root:isDestroyed())):toBe(true)
+				Verify.expect((Nodes.isDestroyed(root))):toBe(true)
 			end,
 		})
 
@@ -121,7 +122,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("carries native remote verdicts and retires the surface when the console disappears", {
 			id = "native_outpost_terminal::native outpost terminal::carries native remote verdicts and retires the surface when the console disappears",
 			run = function()
-				local sent: { { [string]: any } } = {}
+				local sent: { { [string]: unknown } } = {}
 				local engine = engineLib.new()
 				local remote = engine.new("RemoteEvent")
 				local console = engine.new("Part")
@@ -144,7 +145,7 @@ return function(verifyHarness: Verify.Harness)
 					context.runService = ({ Heartbeat = heartbeat } :: unknown) :: RunService
 				end)
 				Verify.expect(sent[1].kind):toBe("open")
-				remote.OnClientEvent:Fire({
+				Nodes.fire(remote.OnClientEvent, {
 					kind = "session",
 					token = "server-session",
 					revision = 1,
@@ -157,7 +158,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(sent[#sent].kind):toBe("apply")
 				Verify.expect(sent[#sent].token):toBe("server-session")
 				Verify.expect(built.report().terminal.complete):toBe(false)
-				remote.OnClientEvent:Fire({
+				Nodes.fire(remote.OnClientEvent, {
 					kind = "verdict",
 					requestId = request.requestId,
 					ok = true,

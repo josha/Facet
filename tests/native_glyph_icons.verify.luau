@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -25,7 +26,7 @@ return function(verifyHarness: Verify.Harness)
 	}
 
 	local function glyphOf(icon: Instance): TextLabel
-		local glyph = icon:FindFirstChild("Glyph")
+		local glyph = Nodes.as(icon:FindFirstChild("Glyph"), "TextLabel")
 		assert(glyph and glyph:IsA("TextLabel"), `{icon.Name} draws no glyph`)
 		return glyph
 	end
@@ -135,15 +136,17 @@ return function(verifyHarness: Verify.Harness)
 				end, { icons = ICONS })
 				local iconSize = assert(themes.neutralPackage().metrics.controlSizes.regular).iconSize
 				for _, name in { "Buy", "Lone" } do
-					local icon = world.find("LeadingIcon", world.find(name))
+					local icon = world.get("LeadingIcon", "ImageLabel", world.get(name, "TextButton"))
 					local glyph = glyphOf(icon)
 					expect(`{name} {glyph.Text} {glyph.TextSize}`):toBe(`{name} {utf8.char(0xE001)} {iconSize}`)
 				end
-				expect(glyphOf(world.find("Icon", world.find("Wallet"))).Text):toBe(utf8.char(0xE001))
-				local badge = world.find("Owned")
+				expect(glyphOf(world.get("Icon", "ImageLabel", world.get("Wallet", "Frame"))).Text):toBe(
+					utf8.char(0xE001)
+				)
+				local badge = world.get("Owned", "Frame")
 				local drawn = false
 				for _, node in badge:GetDescendants() do
-					drawn = drawn or (node.Name == "Glyph" and node.Text == utf8.char(0xE001))
+					drawn = drawn or (node.Name == "Glyph" and Nodes.as(node, "TextLabel").Text == utf8.char(0xE001))
 				end
 				expect(drawn):toBe(true)
 				world.stop()
@@ -162,10 +165,10 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "Back" { label = "Back", icon = "chevron.leading" },
 					}
 				end, { theme = package })
-				local forward = world.find("LeadingIcon", world.find("Next"))
+				local forward = world.get("LeadingIcon", "ImageLabel", world.get("Next", "TextButton"))
 				expect(forward.Image):toBe("")
 				expect(glyphOf(forward).Text):toBe(utf8.char(0xE001))
-				local back = world.find("LeadingIcon", world.find("Back"))
+				local back = world.get("LeadingIcon", "ImageLabel", world.get("Back", "TextButton"))
 				expect(back.Image):toBe("")
 				expect(back:FindFirstChild("Glyph") == nil):toBe(true)
 				world.stop()
@@ -180,12 +183,12 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "Buy" { label = "Buy", icon = "game:coin" },
 					}
 				end, { icons = ICONS })
-				local stop, mounted = world.runtime.mount(function()
+				local stop, mounted = Nodes.mount(world.runtime, function()
 					return themes.createStyleSheet(world.runtime, nil, { types = world.engine.types })
-				end, world.engine.new("Folder"))
+				end, world.engine.new("Folder"), "StyleSheet")
 				local sheet = (assert(mounted) :: unknown) :: StyleSheet
-				local button = world.find("Buy")
-				local icon = world.find("LeadingIcon", button)
+				local button = world.get("Buy", "TextButton")
+				local icon = world.get("LeadingIcon", "ImageLabel", button)
 				local glyph = glyphOf(icon)
 				local function paint(property: string): unknown
 					local value: unknown = styleRules.resolve(sheet, icon, property)
@@ -197,6 +200,7 @@ return function(verifyHarness: Verify.Harness)
 				local function check(label: string)
 					local ink, fade = paint("ImageColor3"), paint("ImageTransparency")
 					expect(`{label} ink {typeof(ink)}`):toBe(`{label} ink Color3`)
+					assert(typeof(ink) == "Color3")
 					icon.ImageColor3 = ink
 					icon.ImageTransparency = if type(fade) == "number" then fade else 0
 					expect(`{label} {tostring(glyph.TextColor3)}`):toBe(`{label} {tostring(ink)}`)

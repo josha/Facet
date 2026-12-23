@@ -1,4 +1,5 @@
 --!strict
+--!native
 local sizeFloor = require("./size_floor")
 local sizeLimits = require("./size_limits")
 local reducedMotion = require("./motion").reduced
@@ -35,6 +36,10 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 	local roleTags: { [string]: string } = {}
 	for name in roles do
 		roleTags[name] = "facet-role-" .. name
+	end
+	local typeRoleTags: { [string]: string } = {}
+	for name in typeRoles do
+		typeRoleTags[name] = "facet-type-" .. name
 	end
 	local contentGap = 8
 	local lastHeight: number?, lastSize: UDim2?
@@ -492,11 +497,12 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			return
 		end
 		local fallback: string? = nil
-		for role in typeRoles do
-			if label:HasTag("facet-type-" .. role) then
+		for role, tagged in typeRoleTags do
+			if label:HasTag(tagged) then
 				fallback = role
 			end
 		end
+		local activeRole: string? = fallback
 		local tenFoot = ctx.tenFoot()
 		local function apply(value: (string | number)?, use: ComposeTypes.Use?)
 			assert(
@@ -506,13 +512,16 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				"Facet.Button: textSize must be a type role or a positive number"
 			)
 			local role = if type(value) == "string" then value elseif value == nil then fallback else nil
-			for name in typeRoles do
-				local tagged = "facet-type-" .. name
-				if name == role and not label:HasTag(tagged) then
-					label:AddTag(tagged)
-				elseif name ~= role and label:HasTag(tagged) then
-					label:RemoveTag(tagged)
+			if role ~= activeRole then
+				if activeRole ~= nil then
+					label:RemoveTag(typeRoleTags[activeRole])
 				end
+				if role ~= nil then
+					label:AddTag(typeRoleTags[role])
+				end
+				activeRole = role
+			elseif role ~= nil and not label:HasTag(typeRoleTags[role]) then
+				label:AddTag(typeRoleTags[role])
 			end
 			if type(value) == "number" then
 				label.TextSize = if tenFoot(use)

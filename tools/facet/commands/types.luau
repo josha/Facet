@@ -48,7 +48,8 @@ from the option tables in src/ui/*_types.luau.
 local ARTIFACTS = "artifacts/verify/types"
 local LOCK = "tools/typecheck/roblox.lock.json"
 local PLUGIN_LOCK = "tools/typecheck/roblox-plugin.lock.json"
-local DEFAULT_FLAGS = { "LuauTarjanChildLimit=100000", "LuauTypeInferIterationLimit=100000" }
+local DEFAULT_FLAGS =
+	{ "LuauTarjanChildLimit=100000", "LuauTypeInferIterationLimit=100000", "LuauSolverConstraintLimit=100000" }
 local ANALYZER_TIMEOUT = 600
 local ANALYZER_MEMORY_GIB = 2
 local ARGUMENT_BUDGET = if system.win32 then 24000 else 1000000
@@ -1244,6 +1245,7 @@ return {}
 			Verify.expect(Json.strings(report.document.flags) or {}):toEqual({
 				"LuauTarjanChildLimit=100000",
 				"LuauTypeInferIterationLimit=100000",
+				"LuauSolverConstraintLimit=100000",
 				"LuauSolverV2=true",
 			})
 		end,

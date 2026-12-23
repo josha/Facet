@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 
 local Verify = require("@verify/src/core")
 local VerifyRoblox = require("@verify/src/roblox")
@@ -222,7 +223,7 @@ return function(harness: Verify.Harness)
 					end,
 				})
 				test:defer(editor.dispose)
-				local canvas = assert(host.parent:FindFirstChild("FacetTheme", true), "missing canvas")
+				local canvas = Nodes.as(host.parent:FindFirstChild("FacetTheme", true), "Frame")
 				local overlay = assert(host.parent:FindFirstChild("OverlayArrival", true), "missing overlay")
 				Verify.expect(overlay:IsDescendantOf(canvas)):toBe(true)
 				Verify.expect(canvas.ClipsDescendants):toBe(true)
@@ -594,8 +595,9 @@ return function(harness: Verify.Harness)
 							Verify.expect(host.environments[#host.environments].preferredTextSize:peek()):toBe(choice)
 						else
 							for _, frame in editor.canvas.frames() do
-								local sheet = VerifyRoblox.assertInstance(frame.root)
-									:FindFirstChildWhichIsA("StyleSheet", true)
+								local sheet = assert(
+									VerifyRoblox.assertInstance(frame.root):FindFirstChildWhichIsA("StyleSheet", true)
+								)
 								assert(sheet)
 								local surface = assert(sheet.Parent)
 								Verify.expect(surface.Name):toBe("FacetTheme")
@@ -887,10 +889,14 @@ return function(harness: Verify.Harness)
 				Verify.expect(pcall(host.surface.composeDesign, options)):toBe(false)
 				options.textSizes = nil
 				local kit = host.surface.composeDesign(options)
-				Verify.expect(pcall(kit.edit, host.parent, "Missing")):toBe(false)
+				Verify.expect(pcall(function()
+					return kit.edit(host.parent, "Missing")
+				end)):toBe(false)
 				Verify.expect(host.created()):toBe(0)
 				options.samples[1].props.label = 42
-				Verify.expect(pcall(kit.edit, host.parent, "Emblem")):toBe(false)
+				Verify.expect(pcall(function()
+					return kit.edit(host.parent, "Emblem")
+				end)):toBe(false)
 				Verify.expect(host.created()):toBe(1)
 				Verify.expect(host.disposed()):toBe(1)
 				Verify.expect(#host.parent:GetChildren()):toBe(0)
@@ -900,7 +906,9 @@ return function(harness: Verify.Harness)
 					samples = { { design = "Text", name = "Ready", props = { label = "Ready" } } },
 				}
 				local conflicting = collision.surface.composeDesign(conflict)
-				Verify.expect(pcall(conflicting.edit, collision.parent, "Text")):toBe(false)
+				Verify.expect(pcall(function()
+					return conflicting.edit(collision.parent, "Text")
+				end)):toBe(false)
 				Verify.expect(collision.created()):toBe(1)
 				Verify.expect(collision.disposed()):toBe(1)
 				Verify.expect(#collision.parent:GetChildren()):toBe(0)

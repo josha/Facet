@@ -1,4 +1,5 @@
 --!strict
+type MotionCodecs = typeof(require("@repo/tools/typecheck/aliases").MotionCodecs)
 
 type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 type ModelProps = typeof(require("@repo/tools/typecheck/aliases").ModelProps)
@@ -90,12 +91,13 @@ local lifetime = Compose.createRootOwner(function()
 			connection:Disconnect()
 		end)
 	end
+	local codecs = (Facet.Roblox.codecs() :: unknown) :: MotionCodecs
 	local parts: { [string]: Part } = {}
 	local stopWorld = runtime.mount(function()
 		modeMotion = runtime.tween(function(use: Use)
 			return if use(mode) == "Screen" then 1 else 0
 		end, { seconds = 0.6, ease = Compose.easing.inOutCubic })
-		cameraMotion = runtime.motion(assert(Facet.Roblox.codecs().CFrame) :: any).spring(function(use: Use)
+		cameraMotion = runtime.motion(codecs.CFrame).spring(function(use: Use)
 			return use(cameraGoal)
 		end, { period = 0.65, damping = 1 })
 		local arrival = runtime.spring(function(use: Use)
@@ -106,8 +108,7 @@ local lifetime = Compose.createRootOwner(function()
 			local function goal(use: Use): Color3
 				return if use(dark) then night else day
 			end
-			local animated =
-				runtime.motion(assert(Facet.Roblox.codecs().Color3) :: any).spring(goal, { period = 0.55, damping = 1 })
+			local animated = runtime.motion(codecs.Color3).spring(goal, { period = 0.55, damping = 1 })
 			return function(use: Use): Color3
 				return if use(reducedMotion) then goal(use) else use(animated)
 			end

@@ -9,13 +9,39 @@ type InputHostModule = typeof(require("@verify/src/roblox").inputHost)
 type InputBackend = typeof(require("@verify/src/roblox").inputHost.native())
 local loadCore: (Instance?) -> VerifyCore = require
 local loadRoblox: (Instance?) -> VerifyRoblox = require
+type Point = { x: number, y: number }
+type Bucket = "faults" | "unsupported" | "disabled"
+export type Row = {
+	id: string,
+	options: number,
+	pointer: number,
+	keyboard: number,
+	fields: number,
+	drags: number,
+	faults: { string },
+	unsupported: { string },
+	disabled: { string },
+	dismissals: { { path: string, mode: string, sent: boolean, closed: boolean } },
+	step: string?,
+	reset: boolean?,
+	resetDifferences: { string }?,
+}
+export type Page = {
+	read axes: { read [number]: { read key: string, read values: { unknown } } }?,
+	read states: { read [number]: { read name: string, read matrixOnly: boolean? } }?,
+}
+export type Lab = {
+	read open: (string) -> unknown,
+	read report: () -> { read errors: { [string]: string }, read config: { [string]: boolean | string } },
+	read pages: { read [string]: { read data: Page } },
+}
 export type Dependencies = {
 	read Verify: VerifyCore?,
 	read InputHost: InputHostModule?,
 	read input: InputBackend?,
 	read wait: ((number?) -> number)?,
 	read reservedKeys: ReservedKeys?,
-	read progress: ((any, boolean) -> ())?,
+	read progress: ((Row, boolean) -> ())?,
 }
 local Sweep = {}
 
@@ -46,7 +72,7 @@ function Sweep.dismissCommand(node: Instance): boolean
 		)
 end
 
-function Sweep.dismissalResult(delivered: boolean, closed: boolean): string?
+function Sweep.dismissalResult(delivered: boolean, closed: boolean): Bucket?
 	return if closed then nil elseif delivered then "faults" else "unsupported"
 end
 
@@ -87,7 +113,7 @@ function Sweep.controlInput(
 	locate: (string) -> GuiButton?,
 	press: (GuiButton) -> boolean,
 	config: () -> { [string]: string | boolean }
-): string
+): Bucket | "passed"
 	local sign, flag = string.match(command, "^([%+%-])(.+)$")
 	local key, value = string.match(command, "^([^=]+)=(.*)$")
 	local name = if sign then `State_{flag}` else `Axis_{key}`
@@ -195,8 +221,8 @@ function Sweep.inventory(
 	return inventory
 end
 
-function Sweep.options(data: any): { string }
-	local commands = {}
+function Sweep.options(data: Page): { string }
+	local commands: { string } = {}
 	for _, axis in data.axes or {} do
 		for _, value in axis.values do
 			table.insert(commands, `{axis.key}={tostring(value)}`)
@@ -266,7 +292,7 @@ function Sweep.detached(selected: Instance?, root: Instance): boolean
 	return selected ~= nil and not selected:IsDescendantOf(root)
 end
 
-function Sweep.run(lab: any, playerGui: PlayerGui, ids: { string }, supplied: Dependencies?): any
+function Sweep.run(lab: Lab, playerGui: PlayerGui, ids: { string }, supplied: Dependencies?)
 	local deps: Dependencies = supplied or {}
 	local modules = game:GetService("ReplicatedStorage"):FindFirstChild("FacetVerify")
 	local Verify: VerifyCore = deps.Verify or loadCore(assert(modules):FindFirstChild("core"))
@@ -281,16 +307,23 @@ function Sweep.run(lab: any, playerGui: PlayerGui, ids: { string }, supplied: De
 	local touchInset: Vector2? = nil
 	local virtual = game:GetService("UserInputService"):CreateVirtualInput()
 	assert(virtual:IsA("VirtualInput"))
-	local observations = {}
-	local currentRow: any = nil
+	local observations: { [string]: Row } = {}
+	local currentRow: Row? = nil
 	local logged = game:GetService("LogService").MessageOut:Connect(function(message, kind)
-		if currentRow and Sweep.engineFault(message, kind.Name) then
+		local row = currentRow
+		if row and Sweep.engineFault(message, kind.Name) then
 			local issue = `engine error: {string.sub(message, 1, 300)}`
-			if not table.find(currentRow.faults, issue) then
-				table.insert(currentRow.faults, issue)
+			if not table.find(row.faults, issue) then
+				table.insert(row.faults, issue)
 			end
 		end
 	end)
+	local audited = {
+		open = lab.open,
+		report = function(): { errors: { [string]: string } }
+			return { errors = lab.report().errors }
+		end,
+	}
 	local harness = Verify.createHarness({ now = os.clock, source = "FacetLab/sweep" })
 	local function present(node: Instance): boolean
 		return node.Parent ~= nil and node:IsA("GuiObject") and Visible(node :: GuiObject)
@@ -305,7 +338,7 @@ function Sweep.run(lab: any, playerGui: PlayerGui, ids: { string }, supplied: De
 		end
 		return node.Parent ~= nil
 	end
-	local function pageFor(id: string): any
+	local function pageFor(id: string): Instance?
 		return playerGui:FindFirstChild(`Page_{id}`, true)
 	end
 	local function liveFor(id: string): Instance?
@@ -357,7 +390,7 @@ function Sweep.run(lab: any, playerGui: PlayerGui, ids: { string }, supplied: De
 			end
 		end
 	end
-	local function pointer(point: any, down: boolean)
+	local function pointer(point: Point, down: boolean)
 		input.pointer({ x = point.x, y = point.y, button = "left", down = down })
 	end
 	local function key(code: string): boolean
@@ -466,10 +499,10 @@ function Sweep.run(lab: any, playerGui: PlayerGui, ids: { string }, supplied: De
 		return delivered
 	end
 
-	local function surfaces(): { any }
+	local function surfaces(): { GuiObject }
 		local root = playerGui:FindFirstChild("Facet_Lab")
 		local overlays = root and root:FindFirstChild("PreviewOverlays", true)
-		local out = {}
+		local out: { GuiObject } = {}
 		for _, node in playerGui:GetDescendants() do
 			if
 				node:IsA("GuiObject")
@@ -493,8 +526,8 @@ function Sweep.run(lab: any, playerGui: PlayerGui, ids: { string }, supplied: De
 	for _, id in ids do
 		harness:case(id, {
 			id = `lab-sweep::{id}`,
-			run = function(context: any)
-				local row: any = {
+			run = function(context)
+				local row: Row = {
 					id = id,
 					options = 0,
 					pointer = 0,
@@ -511,15 +544,17 @@ function Sweep.run(lab: any, playerGui: PlayerGui, ids: { string }, supplied: De
 				if deps.progress then
 					deps.progress(row, false)
 				end
-				local seen = {}
-				local function note(bucket: string, message: string)
+				local seen: { [string]: boolean } = {}
+				local buckets: { [Bucket]: { string } } =
+					{ faults = row.faults, unsupported = row.unsupported, disabled = row.disabled }
+				local function note(bucket: Bucket, message: string)
 					local identity = `{bucket}:{message}`
 					if not seen[identity] then
 						seen[identity] = true
-						table.insert(row[bucket], message)
+						table.insert(buckets[bucket], message)
 					end
 				end
-				local function attempt(label: string, action: any): any
+				local function attempt(label: string, action: () -> ...unknown): unknown
 					local ok, answer = pcall(action)
 					if not ok then
 						note("unsupported", `{label}: {answer}`)
@@ -562,7 +597,7 @@ function Sweep.run(lab: any, playerGui: PlayerGui, ids: { string }, supplied: De
 						scope = scope.Parent
 					end
 					local page = pageFor(id)
-					local audit = Audit(lab, playerGui, { id }, {
+					local audit = Audit(audited, playerGui, { id }, {
 						current = true,
 						visibleOnly = true,
 						node = scope or (page and page:FindFirstChild("Playground")),
@@ -652,8 +687,9 @@ function Sweep.run(lab: any, playerGui: PlayerGui, ids: { string }, supplied: De
 				end
 				local function reset(): boolean
 					local page = pageFor(id)
-					local n = page and page:FindFirstChild("Controls") and page.Controls:FindFirstChild("Reset", true)
-					if n == nil then
+					local controls = page and page:FindFirstChild("Controls")
+					local n = controls and controls:FindFirstChild("Reset", true)
+					if n == nil or not n:IsA("GuiObject") then
 						return false
 					end
 					local deadline = os.clock() + 2
@@ -695,14 +731,15 @@ function Sweep.run(lab: any, playerGui: PlayerGui, ids: { string }, supplied: De
 					return
 				end
 				local baseline = settledSnapshot(id)
-				local initial = Audit(lab, playerGui, { id }, { current = true })
+				local initial = Audit(audited, playerGui, { id }, { current = true })
 				if initial ~= "audit: clean" then
 					note("faults", initial)
 				end
 				local data = lab.pages[id].data
 				for _, command in Sweep.options(data) do
-					local outcome = attempt(command, function()
-						return Sweep.controlInput(command, function(name: string): GuiButton?
+					local outcome: (Bucket | "passed")? = nil
+					attempt(command, function()
+						outcome = Sweep.controlInput(command, function(name: string): GuiButton?
 							local page = pageFor(id)
 							local controls = page and page:FindFirstChild("Controls")
 							local node = controls and controls:FindFirstChild(name, true)
@@ -738,8 +775,9 @@ function Sweep.run(lab: any, playerGui: PlayerGui, ids: { string }, supplied: De
 					end
 					wait(0.05)
 					local page = pageFor(id)
-					if page and page:FindFirstChild("Playground") then
-						reveal(page.Playground)
+					local playground = page and page:FindFirstChild("Playground")
+					if playground and playground:IsA("GuiObject") then
+						reveal(playground)
 					end
 					inspect(command)
 				end
@@ -767,11 +805,11 @@ function Sweep.run(lab: any, playerGui: PlayerGui, ids: { string }, supplied: De
 						if not group then
 							break
 						end
-						local target: any = nil
+						local target: (GuiButton | TextBox | UIDragDetector)? = nil
 						local identity = ""
 						for _, node in group:GetDescendants() do
 							if node:IsA("GuiButton") or node:IsA("TextBox") or node:IsA("UIDragDetector") then
-								local path = Sweep.identity(node, page)
+								local path = Sweep.identity(node, assert(page))
 								if
 									inventory[path]
 									and not completed[path]

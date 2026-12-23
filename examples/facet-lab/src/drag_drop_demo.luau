@@ -1,4 +1,14 @@
 --!strict
+type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
+type CollectionBuilder = typeof(require("@repo/tools/typecheck/aliases").CollectionBuilder)
+type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
+type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
+type DropInfo = typeof(require("@repo/tools/typecheck/aliases").DropInfo)
+type DropTargetSpec = typeof(require("@repo/tools/typecheck/aliases").DropTargetSpec)
+type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
+type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
+type RobloxTypes = typeof(require("@repo/tools/typecheck/aliases").RobloxTypes)
+type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
 type Value<T> = typeof(require("@repo/src/vendor/compose/src/core").cell<<T>>(nil :: never))
 type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Asset = {
@@ -11,18 +21,34 @@ type Asset = {
 	items: { Asset }?,
 }
 
-return function(ctx: any): Frame
+type Demo = {
+	read UI: FacetControls,
+	read Host: RobloxHost,
+	read Compose: ComposeModule,
+	read types: RobloxTypes,
+	read runtime: ComposeRuntime,
+	read worldTarget: Instance?,
+	read sceneVisible: BooleanCell?,
+	read runService: RunService?,
+}
+local function asset(value: unknown): Asset
+	return value :: Asset
+end
+
+type Undone = { target: Part, color: Color3, texture: string? }
+
+return function(ctx: Demo): Frame
 	local UI, Host, C = ctx.UI, ctx.Host, ctx.Compose
 	local D2, V2, V3, CF, E = ctx.types.UDim2, ctx.types.Vector2, ctx.types.Vector3, ctx.types.CFrame, ctx.types.Enum
 	local C3 = ctx.types.Color3
 	local env = UI.environment()
-	local short = C.formula(function(use)
+	local short = C.formula(function(use: Use)
 		return use(env.heightClass) == "short"
 	end)
-	local function roomy(use)
+	local function roomy(use: Use): boolean
 		return not use(short)
 	end
-	local function panelPadding(use)
+	local function panelPadding(use: Use): "xs" | "m"
 		return if use(short) then "xs" else "m"
 	end
 	local palette: { [string]: Color3 } = {
@@ -32,19 +58,21 @@ return function(ctx: any): Frame
 		Gray = C3.fromRGB(154, 155, 162),
 		None = C3.fromRGB(180, 180, 180),
 	}
-	local function assets(onStart: (Asset, string) -> (), onEnd: (boolean, string?) -> ())
+	local function assets(onStart: (unknown, string) -> (), onEnd: (boolean, string?) -> ())
 		local records: { Asset } =
 			{ { id = "portrait", kind = "image", assetId = "rbxassetid://75342910516929", name = "Portrait" } }
 		for _, name in { "Red", "Green", "Blue" } do
 			table.insert(records, { id = name, kind = "color", value = palette[name], label = name, name = name })
 		end
-		return UI.VirtualGrid "AppearanceAssets" {
+		local grid: CollectionBuilder = UI.VirtualGrid
+		return grid<<Asset, string>> {
+			Name = "AppearanceAssets",
 			from = records,
 			key = "id",
 			itemSize = 112,
 			columns = 4,
 			gap = 8,
-			Size = function(use)
+			Size = function(use: Use)
 				return D2.new(1, 0, 0, if use(short) then 96 else 120)
 			end,
 			Host.UISizeConstraint { MaxSize = ctx.types.Vector2.new(480, math.huge) },
@@ -83,40 +111,44 @@ return function(ctx: any): Frame
 	local noAsset: Asset? = nil
 	local picked: Value<Asset?> = C.cell(noAsset)
 	local keyboard: Value<boolean> = C.cell(false)
-	local texture, undo = C.cell(""), C.cell(nil)
+	local texture = C.cell("")
+	local noUndo: Undone? = nil
+	local undo = C.cell(noUndo)
 	local angle = C.cell(0)
 	local world = ctx.worldTarget
-	local camera = world and world.CurrentCamera
+	local camera = if world and world:IsA("Workspace") then world.CurrentCamera else nil
 	local bounds =
 		Host.Frame { Name = "WorldDropArea", Size = D2.fromScale(1, 1), BackgroundTransparency = 1, UI.fill() }
-	local block, canvas
+	local block: Part? = nil
+	local canvas: Part? = nil
 	if world then
-		local stop
-		stop = ctx.runtime.mount(function()
-			block = Host.Part {
+		local stop = ctx.runtime.mount(function()
+			local paint = Host.Part {
 				Name = "PaintBlock",
 				Anchored = true,
 				Size = V3.new(3, 3, 3),
 				Position = V3.new(-2.5, 6003, 0),
 				Color = palette.Gray,
 			}
-			canvas = Host.Part {
+			local board = Host.Part {
 				Name = "ImageCanvas",
 				Anchored = true,
 				Size = V3.new(4, 4, 0.1),
 				Position = V3.new(2.5, 6003, 0),
 				Color = palette.None,
-				Host.Decal { Face = E.NormalId.Front, Texture = texture },
-				Host.Decal { Face = E.NormalId.Back, Texture = texture },
+				ctx.runtime.constructors.Decal { Face = E.NormalId.Front, Texture = texture },
+				ctx.runtime.constructors.Decal { Face = E.NormalId.Back, Texture = texture },
 			}
-			return Host.Model { Name = "FacetAppearanceWorld", block, canvas }
+			block, canvas = paint, board
+			return Host.Model { Name = "FacetAppearanceWorld", paint, board }
 		end, world)
 		C.cleanup(stop)
 	end
-	if ctx.sceneVisible then
-		ctx.sceneVisible:set(true)
+	local sceneVisible = ctx.sceneVisible
+	if sceneVisible then
+		sceneVisible:set(true)
 		C.cleanup(function()
-			ctx.sceneVisible:set(false)
+			sceneVisible:set(false)
 		end)
 	end
 	if camera then
@@ -129,7 +161,7 @@ return function(ctx: any): Frame
 			camera.CameraType, camera.FieldOfView = E.CameraType.Scriptable, 55
 			local rotate = CF.Angles(0, math.rad(angle:peek()), 0)
 			camera.CFrame = CF.new(0, 6003, 20) * rotate
-			local function slope(point)
+			local function slope(point: Vector2): Vector2
 				local ray = camera:ScreenPointToRay(point.X, point.Y)
 				local direction = camera.CFrame:VectorToObjectSpace(ray.Direction)
 				return V2.new(direction.X / -direction.Z, direction.Y / -direction.Z)
@@ -139,32 +171,35 @@ return function(ctx: any): Frame
 			local middle = slope(bounds.AbsolutePosition + size / 2)
 			camera.CFrame = CF.new(0, 6003, 0) * rotate * CF.new(-middle.X * distance, -middle.Y * distance, distance)
 		end
-		if ctx.runService then
-			ctx.runService:BindToRenderStep("FacetAppearanceCamera", E.RenderPriority.Last.Value + 1, frame)
+		local runService = ctx.runService
+		if runService then
+			runService:BindToRenderStep("FacetAppearanceCamera", E.RenderPriority.Last.Value + 1, frame)
 			C.cleanup(function()
-				ctx.runService:UnbindFromRenderStep("FacetAppearanceCamera")
+				runService:UnbindFromRenderStep("FacetAppearanceCamera")
 			end)
 		end
 		C.cleanup(function()
 			camera.CameraType, camera.CFrame, camera.FieldOfView = oldType, oldFrame, oldFov
 		end)
 	end
-	local function targetSpec(target, focus)
+	local function targetSpec(target: Part, focus: GuiObject): DropTargetSpec
 		return {
 			operation = "apply",
 			focusTarget = focus,
-			accepts = function(payload: any): (boolean, string?)
-				if type(payload) ~= "table" then
+			accepts = function(value: unknown): (boolean, string?)
+				if type(value) ~= "table" then
 					return false, "Choose a color or an image"
 				end
+				local payload = asset(value)
 				if payload.kind == "color" then
 					return true, nil
 				end
+				local items: { Asset } = payload.items or {}
 				local image = payload.kind == "image"
-					or (payload.kind == "files" and #payload.items == 1 and payload.items[1].kind == "Image")
+					or (payload.kind == "files" and #items == 1 and items[1].kind == "Image")
 				return image and target == canvas, "Images need the canvas; colors can paint either object"
 			end,
-			onUpdate = function(_: unknown, info: { mode: string }, accepted: boolean, reason: string?)
+			onUpdate = function(_: unknown, info: DropInfo, accepted: boolean, reason: string?)
 				notice:set(
 					if accepted
 						then (if info.mode == "armed"
@@ -172,21 +207,22 @@ return function(ctx: any): Frame
 								then "Tap Apply here for the "
 								else "Press Enter or A to apply to the ")
 							else "Release to apply to the ") .. (if target == block then "block" else "canvas")
-						else reason
+						else reason or ""
 				)
 			end,
-			onDrop = function(payload: Asset)
+			onDrop = function(value: unknown): boolean
+				local payload = asset(value)
 				undo:set({
 					target = target,
 					color = target.Color,
 					texture = if target == canvas then texture:peek() else nil,
 				})
 				if payload.kind == "color" then
-					target.Color = payload.value
+					target.Color = assert(payload.value)
 				else
 					texture:set(
 						if payload.kind == "image"
-							then payload.assetId
+							then assert(payload.assetId)
 							else (payload.items and payload.items[1].assetId) or "rbxassetid://75342910516929"
 					)
 				end
@@ -204,17 +240,17 @@ return function(ctx: any): Frame
 			end,
 		}
 	end
-	local function showDestinations(use)
+	local function showDestinations(use: Use): boolean
 		return use(keyboard) or use(env.effectiveInput) == "Gamepad"
 	end
-	local function destination(target, name, title, hint)
+	local function destination(target: Part, name: string, title: string, hint: string): Frame
 		local choice = UI.Button {
 			Name = name,
-			label = function(use)
+			label = function(use: Use)
 				return if use(short) then "Apply to " .. string.lower(title) else "Apply here"
 			end,
 			Visible = showDestinations,
-			enabled = function(use)
+			enabled = function(use: Use)
 				return use(picked) ~= nil
 			end,
 		}
@@ -244,7 +280,7 @@ return function(ctx: any): Frame
 		width = "fill",
 		height = "fill",
 		gap = "s",
-		padding = function(use)
+		padding = function(use: Use)
 			return if use(short) then "s" else "m"
 		end,
 		UI.VStack "WorldTools" {
@@ -265,7 +301,7 @@ return function(ctx: any): Frame
 			},
 			UI.Text {
 				Visible = roomy,
-				text = function(use)
+				text = function(use: Use)
 					if use(env.effectiveInput) == "Touch" then
 						return "Drag an asset onto an object, or tap an asset then tap Apply here."
 					end
@@ -278,7 +314,8 @@ return function(ctx: any): Frame
 				Size = D2.new(1, 0, 0, 0),
 				AutomaticSize = E.AutomaticSize.Y,
 			},
-			assets(function(payload: Asset, mode: string)
+			assets(function(value: unknown, mode: string)
+				local payload = asset(value)
 				picked:set(payload)
 				keyboard:set(mode == "armed")
 				notice:set(
@@ -302,7 +339,7 @@ return function(ctx: any): Frame
 		bounds,
 		UI.HStack "WorldDestinations" {
 			padding = panelPadding,
-			Visible = function(use)
+			Visible = function(use: Use)
 				return roomy(use) or showDestinations(use)
 			end,
 			ref = function(node)
@@ -342,7 +379,7 @@ return function(ctx: any): Frame
 			},
 			UI.Button "UndoAppearance" {
 				label = "Undo",
-				enabled = function(use)
+				enabled = function(use: Use)
 					return use(undo) ~= nil
 				end,
 				onActivate = function()

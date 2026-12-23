@@ -2,7 +2,6 @@
 local CatalogTypes = require("./catalog_types")
 
 type FacetControls = CatalogTypes.FacetControls
-type StackProps = CatalogTypes.StackProps
 type AdaptiveStackProps = CatalogTypes.AdaptiveStackProps
 type Value<T> = CatalogTypes.Value<T>
 type Use = CatalogTypes.Use
@@ -10,6 +9,23 @@ type Context = CatalogTypes.Context
 type Properties = CatalogTypes.Properties
 type Axis = CatalogTypes.Axis
 type PageDefinition = CatalogTypes.PageDefinition
+
+type StackProps = CatalogTypes.StackProps
+type ScreenProps = CatalogTypes.ScreenProps
+type ScrollViewProps = CatalogTypes.ScrollViewProps
+type ErrorBoundaryLabProps = { fails: boolean?, width: (number | "fill" | "hug")?, maxWidth: number? }
+type CompositionLabProps = CatalogTypes.CompositionProps & { captions: boolean?, room: (number | "fill" | "hug")? }
+type RegionLabProps = {
+	room: (number | "fill" | "hug")?,
+	zone: CatalogTypes.Zone,
+	rank: number,
+	leading: boolean?,
+	trailing: boolean?,
+	mayDrop: boolean?,
+	reveal: boolean?,
+	label: string?,
+	icon: string?,
+}
 
 type Kit = {
 	ALIGN: Axis,
@@ -57,7 +73,7 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 				{ name = "orientation horizontal", props = properties { orientation = "horizontal" }, across = false },
 				{ name = "axis x forced", props = properties { axis = "x", Size = UDim2.fromOffset(1, 40) } },
 			},
-			make = function(UI: FacetControls, p: Properties): Instance
+			make = function(UI: FacetControls, p: CatalogTypes.DividerProps & { vertical: boolean? }): Instance
 				local vertical = p.vertical
 				p.vertical = nil
 				if vertical then
@@ -86,9 +102,9 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 			scenarios = { "container_grid" },
 			snippet = 'UI.Grid { columns = 3, gap = "s", … }',
 			base = function(c: Context)
-				local cells = { columns = 3, gap = "xs", Size = UDim2.fromOffset(300, 0) }
+				local cells: Properties = { columns = 3, gap = "xs", Size = UDim2.fromOffset(300, 0) }
 				for i = 1, 6 do
-					table.insert(cells, c.UI.Button { label = `Cell {i}`, Size = UDim2.fromScale(1, 1) })
+					cells[i] = c.UI.Button { label = `Cell {i}`, Size = UDim2.fromScale(1, 1) }
 				end
 				return cells
 			end,
@@ -253,7 +269,11 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 				{ key = "room", values = { "hug", 360 } },
 			},
 			states = {},
-			make = function(UI: FacetControls, p: Properties, c: Context): Instance
+			make = function(
+				UI: FacetControls,
+				p: CatalogTypes.SpacerProps & { room: (number | string)? },
+				c: Context
+			): Instance
 				local room = p.room
 				p.room = nil
 				return UI.HStack(stacked({
@@ -277,7 +297,7 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 			end,
 			axes = { { key = "weight", values = { DEFAULT, 1, 3 } } },
 			states = {},
-			make = function(UI: FacetControls, p: Properties, c: Context): Instance
+			make = function(UI: FacetControls, p: { weight: number? }, c: Context): Instance
 				return UI.VStack {
 					gap = "s",
 					UI.HStack {
@@ -329,7 +349,7 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 				},
 			},
 
-			make = function(UI: FacetControls, p: Properties, c: Context): Instance
+			make = function(UI: FacetControls, p: ScreenProps, c: Context): Instance
 				local env = UI.environment()
 				local facts = c.Compose.formula(function(use: Use)
 					local inset = use(env.safeInsets)
@@ -338,7 +358,7 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 						env.effectiveInput
 					)}; ` .. `safe insets top {inset.top} (the top bar) — the ScreenGui keeps the root below it`
 				end)
-				local rows: Properties = { width = "fill", gap = "xs", UI.fill() }
+				local rows: ScrollViewProps = { width = "fill", gap = "xs", UI.fill() }
 				for i = 1, 8 do
 					table.insert(
 						rows,
@@ -402,7 +422,7 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 			end,
 			axes = {},
 			states = { { name = "view fails", props = properties { fails = true } } },
-			make = function(UI: FacetControls, p: Properties, c: Context): Instance
+			make = function(UI: FacetControls, p: ErrorBoundaryLabProps, c: Context): Instance
 				local fail = c.Compose.cell(p.fails == true)
 				return UI.ErrorBoundary {
 					view = function()
@@ -459,7 +479,7 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 				local row = table.clone(p)
 				row.width = "hug"
 				row.height = "hug"
-				local window: Properties = {
+				local window: ScrollViewProps = {
 					axis = "x",
 					width = p.width or "fill",
 					height = p.height or "hug",
@@ -547,7 +567,7 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 				{ key = "topbar", values = { false, true }, matrix = false },
 			},
 			states = { { name = "captioned bottom row", props = properties { captions = true } } },
-			make = function(UI: FacetControls, p: Properties, c: Context): Instance
+			make = function(UI: FacetControls, p: CompositionLabProps, c: Context): Instance
 				local room = p.room or "fill"
 				local captions = p.captions == true
 				p.room, p.captions = nil, nil
@@ -693,7 +713,7 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 					across = false,
 				},
 			},
-			make = function(UI: FacetControls, p: Properties, c: Context): Instance
+			make = function(UI: FacetControls, p: RegionLabProps, c: Context): Instance
 				local form = c.cell("form", 1)
 				local room = p.room or "fill"
 				local composition = UI.Composition {

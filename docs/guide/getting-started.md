@@ -1,12 +1,10 @@
 # Getting started
 
-This counter checks installation and mounting. Its default theme is not a
-finished design for every product. For product UI, [choose a visual direction](../../skills/use-facet/references/game-themes.md#choose-a-direction)
-before building screens, then pass its theme to `Facet.app`.
+This counter verifies installation and mounting. For product UI, [choose a visual direction](../../skills/use-facet/references/game-themes.md#choose-a-direction) first and pass its theme to `Facet.app`.
 
 1. Put the Facet package in ReplicatedStorage.
-2. Set `Workspace.PlayerScriptsUseInputActionSystem` to true in the place.
-3. Make a LocalScript in StarterPlayerScripts with this content.
+2. Set `Workspace.PlayerScriptsUseInputActionSystem` to true.
+3. Add a LocalScript in StarterPlayerScripts with this code.
 
 ```luau
 local Facet = require(game.ReplicatedStorage:WaitForChild("Facet"))
@@ -34,38 +32,19 @@ script.Destroying:Connect(app.dispose)
 
 ## What the script does
 
-- `Facet.app()` makes a Compose Roblox runtime and the controls for it.
-  `app.UI` is the table of control constructors.
-- `app.mount(Counter)` runs the component and mounts its result into a
-  ScreenGui in PlayerGui. The ScreenGui also holds a StyleLink to the app
-  StyleSheet. The app makes that sheet one time, in PlayerGui, and all its
-  mounts share it. `app.mount` returns a stop function.
-- `UI.Screen` fills the ScreenGui and pads its content by the `m` spacing
-  step. `gap = "s"` puts the `s` step between the children. See
-  [Layout](../reference/nodes/Layout.md).
-- `app.dispose` stops the mounts and disposes the runtime.
-- To use a theme package, give it one time: `Facet.app({ theme = package })`.
-  The controls and the StyleSheet both use it. See [Styling](styling.md).
+- `Facet.app()` creates a Compose Roblox runtime and `app.UI` controls.
+- `app.mount(Counter)` mounts into a PlayerGui ScreenGui with a StyleLink to one shared app StyleSheet in PlayerGui, returning a stop function.
+- `UI.Screen` fills the ScreenGui with `m` padding and `gap = "s"`. See [Layout](../reference/nodes/Layout.md).
+- `app.dispose` stops mounts and disposes the runtime.
+- Pass a theme once via `Facet.app({ theme = package })` for controls and StyleSheet. See [Styling](styling.md).
 
-`Facet.app` uses only public pieces: `Facet.Roblox.createRuntime`,
-`Facet.controls`, `Facet.themes.createStyleSheet`, `runtime.mount` and a
-StyleLink. When you need a different root, use these pieces directly. See
-[Mounting](../reference/nodes/Mounting.md).
+`Facet.app` composes only public pieces (`Facet.Roblox.createRuntime`, `Facet.controls`, `Facet.themes.createStyleSheet`, `runtime.mount`, StyleLink). Use them directly for custom roots; see [Mounting](../reference/nodes/Mounting.md).
 
 ## Test a screen without Studio
 
-You can mount a screen headlessly with Lute, from the installed package. You
-need three packages side by side: Facet, the Compose that Facet pins, and
-[Verify](https://github.com/voidmeld/verify), which supplies the simulated
-Roblox engine. Pin Verify as a development dependency in your `pkg.luau`. You
-do not need a clone of this repository.
+Mount screens headlessly in Lute using Facet, its pinned Compose, and [Verify](https://github.com/voidmeld/verify) (pinned as a dev dependency in `pkg.luau`). `headless.luau` at the package root configures Verify with Facet's class doubles so invalid Roblox properties still error.
 
-`headless.luau` under the installed package root makes the engine and mounts
-screens. It requires no other module. It configures Verify's engine with the
-class doubles that Facet's own tests use, so a property that the Roblox class
-does not have still stops the test with an error.
-
-Save this script as `tests/counter.luau` and run `lute run tests/counter.luau`:
+Save as `tests/counter.luau` and run `lute run tests/counter.luau`:
 
 ```luau
 local fs = require("@std/fs")
@@ -73,7 +52,7 @@ local Lute = require("@verify/src/lute")
 local VerifyRoblox = require("@verify/src/roblox")
 local ComposeMount = require("@facet/compose_mount")
 
-local FACET, COMPOSE = ".lpm/facet@<commit>", ".lpm/compose@v0.9.2"
+local FACET, COMPOSE = ".lpm/facet@<commit>", ".lpm/compose@v0.10.2"
 local paths = Lute.corpus.discover({
 	listDir = fs.listDirectory,
 	rules = {
@@ -122,47 +101,23 @@ app.runtime:dispose()
 assert(#playerGui:GetChildren() == 0)
 ```
 
-- The [headless loader](../reference/api.md#headless-lute-loading) owns the
-  `ComposeMount` mapping. Verify's loader gives the loaded code the Roblox
-  globals `warn`, `getfenv` and `typeof` that Lute does not have.
-- `ComposeMount.preload` reads every source before the loader starts. Facet
-  loads some modules at their first use. A file read then would yield inside a
-  metamethod, and Lute stops with `attempt to yield across metamethod/C-call
-  boundary`. Add a rule for your own source root when a screen module must
-  load through the same loader.
-- `Headless.world(verify, options?)` makes one simulated engine. Give
-  `world.engine` to `Facet.Roblox.createRuntime`, and give that runtime to
-  `Facet.app`.
-- The app needs `types = world.types`, because Lute does not have the Roblox
-  datatypes as globals.
-- Lute has no PlayerGui. Make a `parent` with `world.new(className)`.
-- `app.mount` returns the stop function and the ScreenGui. The app StyleSheet
-  stays in the `parent` until `app.dispose()`.
-- The app does not dispose a runtime that you give. Call `runtime:dispose()`
-  after `app.dispose()`.
-- `Counter` takes `UI` as its argument. A component that closes over the
-  `UI` of one app stops working when that app is disposed.
-- `Activated:Fire()` sends the event that a click or a gamepad press sends.
-  `world.environment.poke(object, property, value)` sets a property that only
-  the engine writes, such as `AbsoluteSize`. `world.step(seconds, frames?)`
-  moves the virtual clock and runs each frame phase and the frame signal.
+- [Headless Lute loading](../reference/api.md#headless-lute-loading) owns `ComposeMount`; Verify's loader supplies `warn`, `getfenv`, and `typeof`.
+- `ComposeMount.preload` reads files upfront so lazy-loaded Facet modules do not yield across metamethod/C-call boundaries; add a rule for your own screen roots.
+- `Headless.world(verify, options?)` creates `world.engine`, `world.types` (Lute lacks Roblox datatype globals), and `world.new(className)` for `parent`.
+- `app.mount` returns `(stop, gui)`. The StyleSheet stays in `parent` until `app.dispose()`. Caller-supplied runtimes need `runtime:dispose()` after `app.dispose()`.
+- Pass `UI` into `Counter` instead of closing over an app's `UI`.
+- Drive interaction with `Activated:Fire()`, `world.environment.poke(object, property, value)`, and `world.step(seconds, frames?)`.
 
 ### Mount every screen and check teardown
 
-`Headless.mountEach(Facet, world, screens, options?)` is a smoke test for a
-whole interface. `screens` maps a name to a function
-`(UI, presented, app) -> Instance`. For each name, in name order, it:
+`Headless.mountEach(Facet, world, screens, options?)` smoke-tests `screens` (`(UI, presented, app) -> Instance`) in name order:
 
-1. makes a parent, a runtime and an app with `motionLevel = "none"`, a
-   `GuiService` and a `UserInputService`;
-2. mounts the function. `presented` is a boolean cell that starts `false`;
-3. steps the clock, sets `presented` to `true`, steps, sets it to `false`
-   and steps again, so a Sheet or a Dialog that binds `isPresented` to it
-   opens and closes;
-4. stops the mount, disposes the app and the runtime, and compares the live
-   objects and connections of the engine with the count before the mount.
+1. Creates a parent, runtime, and app (`motionLevel = "none"`, `GuiService`, `UserInputService`).
+2. Mounts the screen with `presented` starting at `false`.
+3. Steps, toggles `presented` to `true`, steps, toggles to `false`, and steps again.
+4. Stops, disposes app and runtime, and checks live object and connection counts.
 
-Add this to the end of the same script:
+Append to the same script:
 
 ```luau
 local report = Headless.mountEach(Facet, world, {
@@ -175,39 +130,13 @@ local report = Headless.mountEach(Facet, world, {
 assert(report.ok, report.text)
 ```
 
-`report.ok` is false when a screen raises an error or returns nothing, a
-Sheet, an Alert or another surface fails to build its content, a screen leaves
-an object under its parent, or it leaves an object or a connection alive. `report.text` has one line
-for each screen: `ok Name` or `FAILED Name: reason`. `report.results` has the
-`name`, `ok`, `failures` and `leaked = { live, connections }` of each screen.
-`options.settle` is the seconds of each step (default `1`), `options.frames`
-the frames in it (default `8`) and `options.app` adds or replaces `Facet.app`
-options, such as a `theme`. An `onError` in `options.app` still gets each
-build failure, after the report records it. Write each screen as a function of `UI`, as above,
-so that the same function mounts here and in the game.
+`report.ok` fails on errors, empty returns, surface build failures, or leaked objects/connections. `report.text` lists `ok Name` or `FAILED Name: reason`; `report.results` gives `{ name, ok, failures, leaked = { live, connections } }`. Options: `settle` (default `1`), `frames` (default `8`), and `app` (`Facet.app` overrides; `onError` still fires after recording).
 
-A headless test proves state, events, structure and cleanup. It does not prove
-native layout, `StyleSheet` paint, text measurement, device input or engine
-performance. Those need a Studio check; in Play,
-[`Facet.review.screens`](../reference/nodes/Review.md#review) opens each screen for a
-design review.
-
-Inside a clone of this repository, put a spec under `tests/`, add it to
-`tests/plan.json` and run it with `lute run tools/facet gate spec <name>`. The
-specs load `tests/lib/native_engine.luau`, which adds test-only probes to the
-same `Headless.world`. The [standalone consumer test](../../tests/native_gallery.verify.luau)
-mounts the screen module of `examples/consumer` in that way.
+Headless tests verify state, events, structure, and cleanup, not layout, `StyleSheet` paint, text measurement, input, or performance—check those in Studio with [`Facet.review.screens`](../reference/nodes/Review.md#review). In a repo clone, add specs under `tests/`, register in `tests/plan.json`, and run `lute run tools/facet gate spec <name>` using `tests/lib/native_engine.luau` (see [native_gallery.verify.luau](../../tests/native_gallery.verify.luau)).
 
 ## Using Facet in a game that already uses Compose
 
-`Facet.Compose` is a pinned copy of Compose. It is only the default for a game
-that does not bring its own Compose. If your game requires its own Compose, the
-game and Facet must use the same Compose instance. Two instances
-make two reactive graphs, two schedulers and two owner trees. A control then
-does not reliably update when your cell changes, and its cleanup does not
-belong to your owner.
-
-Bind Facet to your Compose one time. Use the bound table everywhere:
+`Facet.Compose` is a pinned default. Never mix two Compose instances (they split reactive graphs, schedulers, and owners). Bind Facet once to your Compose and use the bound table everywhere:
 
 ```luau
 local Compose = require(game.ReplicatedStorage.Packages.Compose.core)
@@ -224,36 +153,10 @@ app.mount(function()
 end)
 ```
 
-- Give the core module and the Roblox module from the same Compose copy.
-- If the game renders Design documents, give the third argument
-  `{ design = ComposeDesign, editor = function() return ComposeDesignEditor end }`.
-  Facet loads the editor only for Design authoring.
-- A Compose release does not need a Facet release. Pin Compose yourself.
-  Facet stops only for a Compose that is older than it needs. See the
-  [version check](../reference/nodes/Your-own-Compose.version.md).
-- `app` of the bound table makes its runtime with that Roblox module. If you
-  make the runtime yourself, use that Roblox module and give the runtime to
-  `Facet.app({ runtime = runtime })`.
-- The Facet tests use the commit in `Facet.COMPOSE_COMMIT`. Facet supports a
-  later commit when it keeps the functions that Facet uses. `bind` stops with an
-  error that names a missing function.
-- When a runtime or a cell from a different Compose instance reaches a control,
-  the control stops with an error that names the control. The error tells you
-  to use `Facet.bind`.
-
-The [API reference](../reference/nodes/Your-own-Compose.md) gives the full
-contract.
+- Pass `core` and `roblox` from the same Compose copy; for Design docs, pass `{ design = ComposeDesign, editor = function() return ComposeDesignEditor end }` as the third argument.
+- Pin Compose yourself; `bind` checks minimum compatibility ([version check](../reference/nodes/Your-own-Compose.version.md), tested against `Facet.COMPOSE_COMMIT`) and errors on missing functions.
+- Pass custom runtimes created from that same Roblox module to `Facet.app({ runtime = runtime })`. Mismatched runtimes or cells error naming the control and `Facet.bind`. See [Your own Compose](../reference/nodes/Your-own-Compose.md).
 
 ## Cleanup
 
-Use Compose cleanup for external subscriptions that a component makes. The stop
-function from `app.mount` releases its component. `app.dispose()` releases every
-mount of the app and the runtime that the app made. A runtime that you give to
-the app stays yours. Call `runtime:dispose()` on it after `app.dispose()`.
-
-The runtime methods `dispose` and `batch` use a colon: `runtime:dispose()`. The
-fields of the app use a dot: `app.mount`, `app.dispose`. See
-[Call style](../reference/nodes/Call-style.md).
-
-You can make persistent model cells outside the mounted component. See
-[Components](components.md) for state and ownership.
+Register external subscriptions with `Compose.cleanup`. `app.mount`'s stop releases one mount; `app.dispose()` releases all mounts and app-created runtimes. Dispose caller-owned runtimes after `app.dispose()`. Runtime methods use a colon (`runtime:dispose()`, `runtime:batch()`); app fields use a dot (`app.mount`, `app.dispose`). See [Call style](../reference/nodes/Call-style.md) and [Components](components.md).

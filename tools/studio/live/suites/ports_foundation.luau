@@ -1,4 +1,11 @@
 --!strict
+type PaletteExtra = typeof(require("@repo/tools/typecheck/aliases").PaletteExtra)
+type StringMenuItem = typeof(require("@repo/tools/typecheck/aliases").StringMenuItem)
+type VectorCell = typeof(require("@repo/tools/typecheck/aliases").VectorCell)
+type ThemeDefinition = typeof(require("@repo/tools/typecheck/aliases").ThemeDefinition)
+type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
+type LiveRect = typeof(require("@repo/tools/typecheck/live").Rect)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
@@ -11,26 +18,19 @@ type Tab = typeof(require("@repo/tools/typecheck/aliases").Tab)
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function interactive(
+local function interactive<V>(
 	id: string,
 	contracts: { string },
 	plan: string,
-	setup: (any) -> any,
-	steps: { [string]: (any, any) -> () }
+	setup: (LiveTest) -> V,
+	steps: { read [string]: (LiveTest, V) -> () }
 )
 	table.insert(cases, { id = id, contracts = contracts, plan = plan, setup = setup, steps = steps })
 end
@@ -42,14 +42,14 @@ local function rgb(color: Color3): { r: number, g: number, b: number }
 	return { r = color.R, g = color.G, b = color.B }
 end
 
-local function toColor(value: any): Color3
+local function toColor(value: Color3 | { read r: number, read g: number, read b: number }): Color3
 	if typeof(value) == "Color3" then
 		return value
 	end
 	return Color3.new(value.r, value.g, value.b)
 end
 
-local function sameColor(a: any, b: any): boolean
+local function sameColor(a: unknown, b: unknown): boolean
 	return typeof(a) == "Color3"
 		and typeof(b) == "Color3"
 		and math.abs(a.R - b.R) <= 2.5 / 255
@@ -74,14 +74,32 @@ local function distance(a: Color3, b: Color3): number
 	return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B)
 end
 
-local function styled(node: any, property: string): any
+local function styled(node: Instance, property: string): unknown
 	local ok, value = pcall(function()
 		return node:GetStyled(property)
 	end)
 	if ok and value ~= nil then
 		return value
 	end
-	return node[property]
+	return ((node :: unknown) :: { [string]: unknown })[property]
+end
+
+local function colorOf(node: Instance, property: string): Color3
+	local value = styled(node, property)
+	assert(typeof(value) == "Color3", `{node.Name} {property} is not a colour`)
+	return value
+end
+
+local function numberOf(node: Instance, property: string): number
+	local value = styled(node, property)
+	assert(type(value) == "number", `{node.Name} {property} is not a number`)
+	return value
+end
+
+local function paddingOf(node: Instance, property: string): UDim
+	local value = styled(node, property)
+	assert(typeof(value) == "UDim", `{node.Name} {property} is not a UDim`)
+	return value
 end
 
 local function selectedName(): string
@@ -89,7 +107,7 @@ local function selectedName(): string
 	return if selected then selected.Name else "nil"
 end
 
-local function visibleNamed(t: any, root: Instance, name: string): any
+local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
 	for _, node in root:GetDescendants() do
 		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
 			return node
@@ -98,33 +116,38 @@ local function visibleNamed(t: any, root: Instance, name: string): any
 	return nil
 end
 
-local function overlap(a: any, b: any): boolean
+local function overlap(a: LiveRect, b: LiveRect): boolean
 	local w = math.min(a.r, b.r) - math.max(a.x, b.x)
 	local h = math.min(a.b, b.b) - math.max(a.y, b.y)
 	return w > 0.5 and h > 0.5
 end
 
-local function point(node: any): { number }
+local function point(node: GuiObject): { number }
 	local inset = GuiService:GetGuiInset()
 	local at, size = node.AbsolutePosition, node.AbsoluteSize
 	return { math.floor(at.X + size.X / 2 + inset.X + 0.5), math.floor(at.Y + size.Y / 2 + inset.Y + 0.5) }
 end
 
-local function define(t: any, name: string, fields: { [string]: any }): any
+local function define(
+	t: LiveTest,
+	name: string,
+	fields: {
+		read metrics: index<ThemeDefinition, "metrics">,
+		read style: index<ThemeDefinition, "style">,
+	}
+): LiveTheme
 	local themes = t.Facet.themes
-	local spec: { [string]: any } = {
+	local spec: ThemeDefinition = {
 		base = themes.neutralPackage(),
 		identity = { id = string.lower(name), displayName = name, schemaVersion = themes.SCHEMA, version = "1.0.0" },
+		metrics = fields.metrics,
+		style = fields.style,
 	}
-	for key, value in fields do
-		spec[key] = value
-	end
 	local package, report = themes.define(spec)
-	assert(package ~= nil, `{name} theme: {report and report.errors[1] and report.errors[1].message}`)
-	return package
+	return assert(package, `{name} theme: {report.errors[1] and report.errors[1].message}`)
 end
 
-local function authored(t: any, name: string, extra: { [string]: any }, palette: string?): any
+local function authored(t: LiveTest, name: string, extra: PaletteExtra, palette: string?): LiveTheme
 	local neutral = t.Facet.themes.neutralPackage()
 	local chosen = neutral.style.themes[1]
 	for _, entry in neutral.style.themes do
@@ -132,16 +155,16 @@ local function authored(t: any, name: string, extra: { [string]: any }, palette:
 			chosen = entry
 		end
 	end
-	local merged = table.clone(chosen.extra)
-	for key, value in extra do
-		merged[key] = value
-	end
+	local merged = table.clone(assert(chosen.extra))
+	merged.selection = extra.selection or merged.selection
+	merged.onSelection = extra.onSelection or merged.onSelection
+	merged.dimDisabledPlates = extra.dimDisabledPlates or merged.dimDisabledPlates
 	return define(t, name, {
 		style = { defaultTheme = name, themes = { { name = name, colors = chosen.colors, extra = merged } } },
 	})
 end
 
-local function paletteNamed(package: any, name: string): any
+local function paletteNamed(package: LiveTheme, name: string)
 	for _, entry in package.style.themes do
 		if entry.name == name then
 			return entry
@@ -150,7 +173,7 @@ local function paletteNamed(package: any, name: string): any
 	return package.style.themes[1]
 end
 
-local function rulesOf(stage: Instance): { [string]: any }
+local function rulesOf(stage: Instance)
 	local found = {}
 	local gui = stage:FindFirstAncestorWhichIsA("LayerCollector")
 	local link: StyleLink? = if gui then gui:FindFirstChildWhichIsA("StyleLink") :: StyleLink? else nil
@@ -169,15 +192,15 @@ local function rulesOf(stage: Instance): { [string]: any }
 	return found
 end
 
-local function desktop(t: any)
-	local simulator = game:GetService("StudioDeviceSimulatorService") :: any
+local function desktop(t: LiveTest)
+	local simulator = game:GetService("StudioDeviceSimulatorService")
 	pcall(function()
 		simulator:StopSimulationAsync()
 	end)
 	t.settle(30)
 end
 
-local function inputFacts(): { [string]: any }
+local function inputFacts()
 	return {
 		touch = UserInputService.TouchEnabled,
 		gamepad = UserInputService.GamepadEnabled,
@@ -189,16 +212,34 @@ end
 local MENU_ROWS = { "a", "b", "c" }
 local PICKER_ROWS = { "slow", "normal", "fast" }
 
-local function rowRects(t: any, panel: any, ids: { string }): { any }
-	local out = {}
+type MenuValue = {
+	open: BooleanCell,
+	chosen: string?,
+	stage: Frame?,
+	panel: GuiObject?,
+	pickerPanel: GuiObject?,
+	target: { number }?,
+	trigger: { number }?,
+}
+type LinkValue = { more: TextButton, always: TextButton, target: { number } }
+type InverseValue = {
+	buttons: { [string]: GuiObject },
+	rest: { [string]: Color3 },
+	points: { [string]: { number } },
+}
+type XsmallValue = { clicks: number, chosen: BooleanCell, Tiny: { number }?, TinyChip: { number }? }
+type RowRect = { id: string, node: GuiObject?, rect: LiveRect? }
+
+local function rowRects(t: LiveTest, panel: Instance?, ids: { string }): { RowRect }
+	local out: { RowRect } = {}
 	for _, id in ids do
-		local row = panel and panel:FindFirstChild(id, true)
-		table.insert(out, if row then { id = id, node = row, rect = t.rect(row) } else { id = id })
+		local row = t.maybe(panel and panel:FindFirstChild(id, true), "GuiObject")
+		table.insert(out, { id = id, node = row, rect = if row then t.rect(row) else nil })
 	end
 	return out
 end
 
-local function checkRows(t: any, where: string, panel: any, ids: { string }, height: number)
+local function checkRows(t: LiveTest, where: string, panel: GuiObject?, ids: { string }, height: number)
 	t.check(`{where} panel is open`, panel ~= nil)
 	if not panel then
 		return
@@ -206,17 +247,19 @@ local function checkRows(t: any, where: string, panel: any, ids: { string }, hei
 	t.stable(panel)
 	local rows = rowRects(t, panel, ids)
 	for index, row in rows do
-		if not row.rect then
+		local rect = row.rect
+		if not rect then
 			t.check(`{where} row {row.id} found`, false)
 			continue
 		end
-		t.near(`{where} row {row.id} is {height} px`, row.rect.h, height, 0.5)
+		t.near(`{where} row {row.id} is {height} px`, rect.h, height, 0.5)
 		local following = rows[index + 1]
-		if following and following.rect then
-			t.check(`{where} rows {row.id} and {following.id} do not overlap`, not overlap(row.rect, following.rect), {
-				row.rect.y,
-				row.rect.b,
-				following.rect.y,
+		local below = following and following.rect
+		if following and below then
+			t.check(`{where} rows {row.id} and {following.id} do not overlap`, not overlap(rect, below), {
+				rect.y,
+				rect.b,
+				below.y,
 			})
 		end
 	end
@@ -226,13 +269,13 @@ interactive(
 	"dense-menu-and-picker-rows",
 	{},
 	"setup opens the Menu under mouse-only input; step pointer; click the middle of row b; step clicked; step touch; step gamepad; step desktop; click the Picker trigger; step picker; step pickertouch",
-	function(t: any)
+	function(t: LiveTest)
 		desktop(t)
-		local value: { [string]: any } = { chosen = nil }
+		local open: BooleanCell = t.Facet.Compose.cell(true)
+		local value: MenuValue = { open = open }
 		local dense = define(t, "Dense", { metrics = { targetSizes = { minimum = 44, pointer = 28 } } })
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
-			value.open = Compose.cell(true)
-			local function item(id: string, label: string): any
+			local function item(id: string, label: string): StringMenuItem
 				return {
 					id = id,
 					label = label,
@@ -248,7 +291,7 @@ interactive(
 					Name = "Options",
 					label = "Options",
 					items = { item("a", "Alpha"), item("b", "Beta"), item("c", "Gamma") },
-					isPresented = value.open,
+					isPresented = open,
 					Position = UDim2.fromOffset(120, 80),
 				},
 				UI.Picker {
@@ -271,7 +314,7 @@ interactive(
 		return value
 	end,
 	{
-		pointer = function(t: any, value: any)
+		pointer = function(t: LiveTest, value: MenuValue)
 			t.note("pointer input", inputFacts())
 			t.check(
 				"the input is pointer-only",
@@ -280,16 +323,16 @@ interactive(
 			)
 			checkRows(t, "pointer menu", value.panel, MENU_ROWS, 28)
 			local row = value.panel and value.panel:FindFirstChild("b", true)
-			value.target = if row then point(row) else nil
+			value.target = if row then point(t.as(row, "GuiObject")) else nil
 			t.note("row b click point", value.target)
 		end,
-		clicked = function(t: any, value: any)
+		clicked = function(t: LiveTest, value: MenuValue)
 			t.check("the click on row b chose b", value.chosen == "b", value.chosen)
 			value.open:set(true)
 			t.settle(20)
-			value.panel = visibleNamed(t, value.stage, "MenuPanel")
+			value.panel = visibleNamed(t, assert(value.stage), "MenuPanel")
 		end,
-		touch = function(t: any, value: any)
+		touch = function(t: LiveTest, value: MenuValue)
 			t.device({ device = "iphone_14", input = Enum.PreferredInput.Touch, restore = "xbox" })
 			t.note("touch input", inputFacts())
 			t.check("touch is available", UserInputService.TouchEnabled, inputFacts())
@@ -299,7 +342,7 @@ interactive(
 				value.panel ~= nil and value.panel.Parent ~= nil and t.visible(value.panel)
 			)
 		end,
-		gamepad = function(t: any, value: any)
+		gamepad = function(t: LiveTest, value: MenuValue)
 			t.device({ device = "xbox", input = Enum.PreferredInput.Gamepad })
 			t.note("gamepad input", inputFacts())
 			t.check("a gamepad is available", UserInputService.GamepadEnabled, inputFacts())
@@ -307,22 +350,22 @@ interactive(
 			t.note("ten-foot interface", tenFoot)
 			checkRows(t, "gamepad menu (same panel)", value.panel, MENU_ROWS, if tenFoot then 44 * 1.5 else 44)
 		end,
-		desktop = function(t: any, value: any)
+		desktop = function(t: LiveTest, value: MenuValue)
 			desktop(t)
 			t.note("desktop input", inputFacts())
 			checkRows(t, "back to pointer menu (same panel)", value.panel, MENU_ROWS, 28)
 			value.open:set(false)
 			t.settle(20)
-			local trigger = t.find(value.stage, "Speed")
-			trigger = trigger and trigger:FindFirstChild("Trigger", true)
+			local speed = t.find(assert(value.stage), "Speed")
+			local trigger = t.maybe(speed and speed:FindFirstChild("Trigger", true), "GuiObject")
 			value.trigger = if trigger then point(trigger) else nil
 			t.note("picker trigger point", value.trigger)
 		end,
-		picker = function(t: any, value: any)
-			value.pickerPanel = visibleNamed(t, value.stage, "MenuPanel")
+		picker = function(t: LiveTest, value: MenuValue)
+			value.pickerPanel = visibleNamed(t, assert(value.stage), "MenuPanel")
 			checkRows(t, "pointer picker", value.pickerPanel, PICKER_ROWS, 28)
 		end,
-		pickertouch = function(t: any, value: any)
+		pickertouch = function(t: LiveTest, value: MenuValue)
 			t.device({ device = "iphone_14", input = Enum.PreferredInput.Touch, restore = "xbox" })
 			checkRows(t, "touch picker (same panel)", value.pickerPanel, PICKER_ROWS, 44)
 		end,
@@ -335,7 +378,7 @@ local OPTIONS = {
 	{ value = "fast", label = "Fast" },
 }
 
-local function startPicker(t: any, size: Vector2): any
+local function startPicker(t: LiveTest, size: Vector2)
 	return t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		return Host.Frame "Toolbar" {
 			BackgroundTransparency = 1,
@@ -358,10 +401,10 @@ local function startPicker(t: any, size: Vector2): any
 	end, { size = size, frames = 20 })
 end
 
-add("picker-start-inline", {}, function(t: any)
+add("picker-start-inline", {}, function(t: LiveTest)
 	desktop(t)
 	local stage = startPicker(t, Vector2.new(1280, 700))
-	local picker = t.find(stage, "Motion")
+	local picker = t.maybe(t.find(stage, "Motion"), "Frame")
 	local label = picker and picker:FindFirstChild("Label", true)
 	local trigger = picker and picker:FindFirstChild("Trigger", true)
 	t.check("the picker has a title and a trigger", label ~= nil and trigger ~= nil)
@@ -369,20 +412,20 @@ add("picker-start-inline", {}, function(t: any)
 		return
 	end
 	t.stable(picker)
-	local l, g, p = t.rect(label), t.rect(trigger), t.rect(picker)
+	local l, g, p = t.rect(t.as(label, "GuiObject")), t.rect(t.as(trigger, "GuiObject")), t.rect(picker)
 	t.note("rects", { label = { l.x, l.y, l.w, l.h }, trigger = { g.x, g.y, g.w, g.h }, pair = { p.x, p.y, p.w, p.h } })
 	t.near("title and trigger share one midline", l.y + l.h / 2, g.y + g.h / 2, 1)
 	t.check("the trigger is right of the title", g.x >= l.r - 0.5, { l.r, g.x })
 	t.check("the gap is less than 32 px", g.x - l.r < 32, g.x - l.r)
 	t.check("the pair is less than 400 px wide", p.w < 400, p.w)
-	t.check("the title fits", t.fits(label), label.TextBounds)
+	t.check("the title fits", t.fits(t.as(label, "TextLabel")), t.as(label, "TextLabel").TextBounds)
 	t.note("preferred text size", tostring(GuiService.PreferredTextSize))
 end)
 
-add("picker-touch-row", {}, function(t: any)
+add("picker-touch-row", {}, function(t: LiveTest)
 	t.device({ device = "iphone_14", input = Enum.PreferredInput.Touch, restore = "xbox" })
 	local stage = startPicker(t, Vector2.new(390, 400))
-	local picker = t.find(stage, "Motion")
+	local picker = t.maybe(t.find(stage, "Motion"), "Frame")
 	local label = picker and picker:FindFirstChild("Label", true)
 	local trigger = picker and picker:FindFirstChild("Trigger", true)
 	t.check("touch input", UserInputService.TouchEnabled, inputFacts())
@@ -391,7 +434,7 @@ add("picker-touch-row", {}, function(t: any)
 		return
 	end
 	t.stable(picker)
-	local l, g = t.rect(label), t.rect(trigger)
+	local l, g = t.rect(t.as(label, "GuiObject")), t.rect(t.as(trigger, "GuiObject"))
 	t.note("rects", { label = { l.x, l.y, l.w, l.h }, trigger = { g.x, g.y, g.w, g.h } })
 	t.check("the trigger is wider than 48 px", g.w > 48, g.w)
 	t.check(
@@ -424,7 +467,7 @@ add("picker-touch-row", {}, function(t: any)
 	t.check("the value text is drawn", shown > 0)
 end)
 
-add("tab-rung", {}, function(t: any)
+add("tab-rung", {}, function(t: LiveTest)
 	desktop(t)
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		return UI.TabView "Pages" {
@@ -449,7 +492,7 @@ add("tab-rung", {}, function(t: any)
 			},
 		}
 	end, { size = Vector2.new(600, 400), frames = 20 })
-	local strip = t.find(stage, "Tabs")
+	local strip = t.maybe(t.find(stage, "Tabs"), "ScrollingFrame")
 	t.check("the strip exists", strip ~= nil)
 	if not strip then
 		return
@@ -459,7 +502,7 @@ add("tab-rung", {}, function(t: any)
 	t.note("input", inputFacts())
 	t.near("the strip is 44 px", s.h, 44, 0.5)
 	for _, id in { "a", "b" } do
-		local tab = strip:FindFirstChild(id, true)
+		local tab = t.maybe(strip:FindFirstChild(id, true), "TextButton")
 		t.check(`tab {id} found`, tab ~= nil)
 		if tab then
 			local r = t.rect(tab)
@@ -468,7 +511,7 @@ add("tab-rung", {}, function(t: any)
 		end
 	end
 	local indicator = visibleNamed(t, stage, "SelectionIndicator")
-	local selected = strip:FindFirstChild("a", true)
+	local selected = t.maybe(strip:FindFirstChild("a", true), "TextButton")
 	t.check("the underline exists", indicator ~= nil)
 	if indicator and selected then
 		local u, r = t.rect(indicator), t.rect(selected)
@@ -482,14 +525,12 @@ interactive(
 	"sheet-adaptive",
 	{},
 	"setup presents the adaptive Sheet at 1200x800 with the mouse and samples the slide; step phone; step narrow",
-	function(t: any)
+	function(t: LiveTest)
 		desktop(t)
-		local value: { [string]: any } = {}
+		local presented: BooleanCell = t.Facet.Compose.cell(false)
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
-			value.size = Compose.cell(Vector2.new(1200, 800))
-			value.presented = Compose.cell(false)
 			return UI.Sheet "Sheet" {
-				isPresented = value.presented,
+				isPresented = presented,
 				detent = Compose.cell("medium"),
 				placement = "adaptive" :: "adaptive",
 				title = "Inspector",
@@ -498,8 +539,8 @@ interactive(
 				end,
 			}
 		end, { size = Vector2.new(1200, 800), motionLevel = "normal", frames = 12 })
-		value.stage = stage
-		value.presented:set(true)
+		local value = { stage = stage }
+		presented:set(true)
 		local samples = {}
 		for _ = 1, 40 do
 			task.wait()
@@ -535,7 +576,7 @@ interactive(
 		return value
 	end,
 	{
-		phone = function(t: any, value: any)
+		phone = function(t: LiveTest, value: { stage: Frame })
 			t.device({ device = "iphone_14", input = Enum.PreferredInput.Touch, restore = "xbox" })
 			local panel = visibleNamed(t, value.stage, "SheetPanel")
 			t.check("the sheet is shown", panel ~= nil)
@@ -551,7 +592,7 @@ interactive(
 				t.near("the panel is centred", p.x + p.w / 2, room.x + room.w / 2, 1)
 			end
 		end,
-		narrow = function(t: any, value: any)
+		narrow = function(t: LiveTest, value: { stage: Frame })
 			desktop(t)
 			t.cleanup()
 			local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
@@ -586,7 +627,7 @@ interactive(
 	}
 )
 
-add("outline-indent", {}, function(t: any)
+add("outline-indent", {}, function(t: LiveTest)
 	desktop(t)
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		return Host.Frame "Board" {
@@ -610,9 +651,9 @@ add("outline-indent", {}, function(t: any)
 			},
 		}
 	end, { size = Vector2.new(600, 400), frames = 30 })
-	local group = t.find(stage, "G")
-	local row = t.find(stage, "Row")
-	local header = t.find(stage, "Header")
+	local group = t.maybe(t.find(stage, "G"), "Frame")
+	local row = t.maybe(t.find(stage, "Row"), "TextLabel")
+	local header = t.maybe(t.find(stage, "Header"), "TextButton")
 	t.check("the group, header and row exist", group ~= nil and row ~= nil and header ~= nil)
 	if not (group and row and header) then
 		return
@@ -624,20 +665,20 @@ add("outline-indent", {}, function(t: any)
 	t.check("the header has no selected tag", not header:HasTag("facet-selected"), header:GetTags())
 	local plate = styled(header, "BackgroundTransparency")
 	t.check("the expanded header paints no plate", plate == 1, plate)
-	local title = header:FindFirstChild("Title", true)
+	local title = t.maybe(header:FindFirstChild("Title", true), "TextLabel")
 	t.check("the header title exists", title ~= nil)
 	if title then
 		local neutral = t.Facet.themes.neutralPackage()
 		local label = neutral.metrics and neutral.metrics.typography and neutral.metrics.typography.label
 		local expected = if label then label.size else nil
-		local size = styled(title, "TextSize")
+		local size = numberOf(title, "TextSize")
 		t.note("label role", expected)
 		t.check("the neutral theme has a label type size", type(expected) == "number", expected)
 		t.near("the title is at the label type size", size, expected or 0, 0.01)
 	end
 end)
 
-add("selection-marks", {}, function(t: any)
+add("selection-marks", {}, function(t: LiveTest)
 	desktop(t)
 	local package = authored(t, "Ink", { selection = rgb(INK), onSelection = rgb(ON_INK) })
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
@@ -675,7 +716,7 @@ add("selection-marks", {}, function(t: any)
 			},
 		}
 	end, { theme = package, size = Vector2.new(800, 600), frames = 30 })
-	local function paint(where: string, node: any, property: string, want: Color3)
+	local function paint(where: string, node: Instance?, property: string, want: Color3)
 		t.check(`{where} found`, node ~= nil)
 		if node then
 			local got = styled(node, property)
@@ -710,10 +751,9 @@ interactive(
 	"selection-mark-hover",
 	{},
 	"setup mounts a chosen Chip under an authored selection; move the mouse over the chip; step hovered",
-	function(t: any)
+	function(t: LiveTest)
 		desktop(t)
 		local package = authored(t, "InkHover", { selection = rgb(INK), onSelection = rgb(ON_INK) })
-		local value: { [string]: any } = {}
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 			return Host.Frame "Board" {
 				BackgroundTransparency = 1,
@@ -725,13 +765,13 @@ interactive(
 				},
 			}
 		end, { theme = package, size = Vector2.new(800, 600), frames = 20 })
-		value.chip = t.find(stage, "Pick")
-		value.target = if value.chip then point(value.chip) else nil
+		local chip = t.maybe(t.find(stage, "Pick"), "TextButton")
+		local value = { chip = chip, target = if chip then point(chip) else nil }
 		t.note("chip point", value.target)
 		return value
 	end,
 	{
-		hovered = function(t: any, value: any)
+		hovered = function(t: LiveTest, value: { chip: TextButton?, target: { number }? })
 			local chip = value.chip
 			t.check(
 				"the chip is hovered",
@@ -748,9 +788,8 @@ interactive(
 	"underline-live",
 	{},
 	"setup mounts hover and always link Buttons; step rest; move the mouse over More; step hovered; move the mouse to 20,500; step left; step selected",
-	function(t: any)
+	function(t: LiveTest)
 		desktop(t)
-		local value: { [string]: any } = {}
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 			return Host.Frame "Board" {
 				BackgroundTransparency = 1,
@@ -769,14 +808,14 @@ interactive(
 				},
 			}
 		end, { size = Vector2.new(800, 600), frames = 20 })
-		value.more = t.find(stage, "More")
-		value.always = t.find(stage, "Always")
-		value.target = if value.more then point(value.more) else nil
+		local more = t.get(stage, "More", "TextButton")
+		local always = t.get(stage, "Always", "TextButton")
+		local value: LinkValue = { more = more, always = always, target = point(more) }
 		t.note("More point", value.target)
 		return value
 	end,
 	{
-		rest = function(t: any, value: any)
+		rest = function(t: LiveTest, value: LinkValue)
 			t.check(
 				"hover link has no underline at rest",
 				value.more and value.more.Text == "Learn more",
@@ -788,15 +827,15 @@ interactive(
 				value.always and value.always.Text
 			)
 		end,
-		hovered = function(t: any, value: any)
+		hovered = function(t: LiveTest, value: LinkValue)
 			t.check("More is hovered", value.more.GuiState == Enum.GuiState.Hover, tostring(value.more.GuiState))
 			t.check("hover underlines the label", value.more.Text == "<u>Learn more</u>", value.more.Text)
 		end,
-		left = function(t: any, value: any)
+		left = function(t: LiveTest, value: LinkValue)
 			t.check("More is idle", value.more.GuiState == Enum.GuiState.Idle, tostring(value.more.GuiState))
 			t.check("leaving clears the underline", value.more.Text == "Learn more", value.more.Text)
 		end,
-		selected = function(t: any, value: any)
+		selected = function(t: LiveTest, value: LinkValue)
 			GuiService.SelectedObject = value.more
 			t.settle(4)
 			t.check("More holds the selection", selectedName() == "More", selectedName())
@@ -812,18 +851,16 @@ interactive(
 	"inverse-paint",
 	{},
 	"setup mounts the inverse Button in Neutral Dark and Light; move the mouse over Dark; step darkhover; mouse down; step darkpress; mouse up and move over Light; step lighthover",
-	function(t: any)
+	function(t: LiveTest)
 		desktop(t)
-		local value: { [string]: any } = {}
+		local value: InverseValue = { buttons = {}, rest = {}, points = {} }
 		local neutral = t.themes[1].package
-		value.palettes = {}
+		local palettes: { string } = {}
 		for _, entry in neutral.style.themes do
-			table.insert(value.palettes, entry.name)
+			table.insert(palettes, entry.name)
 		end
-		t.note("palettes", value.palettes)
+		t.note("palettes", palettes)
 		local dark, light = "Dark", "Light"
-		value.colors = { Dark = paletteNamed(neutral, dark).colors, Light = paletteNamed(neutral, light).colors }
-		value.buttons = {}
 		for index, name in { dark, light } do
 			local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 				return Host.Frame "Board" {
@@ -836,26 +873,26 @@ interactive(
 					},
 				}
 			end, { palette = name, size = Vector2.new(800, 600), frames = 20 })
-			local button = t.find(stage, "Inv")
+			local button = t.get(stage, "Inv", "TextButton")
 			value.buttons[name] = button
-			local colors = value.colors[name]
-			local plate, text = styled(button, "BackgroundColor3"), styled(button, "TextColor3")
+			local colors = paletteNamed(neutral, name).colors
+			local plate, text = colorOf(button, "BackgroundColor3"), colorOf(button, "TextColor3")
 			t.check(`{name} plate is contentStrong`, sameColor(plate, toColor(colors.contentStrong)), tostring(plate))
 			t.check(`{name} text is surface`, sameColor(text, toColor(colors.surface)), tostring(text))
 			t.check(`{name} plate is opaque`, styled(button, "BackgroundTransparency") == 0)
-			value[name .. "Rest"] = plate
-			value[name .. "Point"] = point(button)
+			value.rest[name] = plate
+			value.points[name] = point(button)
 		end
-		t.note("points", { value.DarkPoint, value.LightPoint })
+		t.note("points", { value.points.Dark, value.points.Light })
 		return value
 	end,
-	(function(): { [string]: (any, any) -> () }
+	(function(): { [string]: (LiveTest, InverseValue) -> () }
 		local function stateCheck(name: string, state: Enum.GuiState, label: string)
-			return function(t: any, value: any)
+			return function(t: LiveTest, value: InverseValue)
 				local button = value.buttons[name]
 				t.check(`{name} is {label}`, button.GuiState == state, tostring(button.GuiState))
-				local plate, text = styled(button, "BackgroundColor3"), styled(button, "TextColor3")
-				local rest = value[name .. "Rest"]
+				local plate, text = colorOf(button, "BackgroundColor3"), colorOf(button, "TextColor3")
+				local rest = value.rest[name]
 				t.note(`{name} {label}`, { plate = tostring(plate), text = tostring(text) })
 				t.check(
 					`{name} {label} plate moves from rest toward the text colour`,
@@ -874,7 +911,7 @@ interactive(
 	end)()
 )
 
-add("strong-divider-and-pane", {}, function(t: any)
+add("strong-divider-and-pane", {}, function(t: LiveTest)
 	desktop(t)
 	local stage = t.mount(function(_, Host: RobloxHost)
 		local hairline = Host.Frame "Hairline" { Size = UDim2.fromOffset(400, 1), Position = UDim2.fromOffset(20, 40) }
@@ -892,13 +929,16 @@ add("strong-divider-and-pane", {}, function(t: any)
 			pane,
 		}
 	end, { size = Vector2.new(800, 600), frames = 20 })
-	local hairline, strong, pane = t.find(stage, "Hairline"), t.find(stage, "Strong"), t.find(stage, "Pane")
+	local hairline, strong, pane =
+		t.maybe(t.find(stage, "Hairline"), "Frame"),
+		t.maybe(t.find(stage, "Strong"), "Frame"),
+		t.maybe(t.find(stage, "Pane"), "Frame")
 	t.check("fixtures found", hairline ~= nil and strong ~= nil and pane ~= nil)
 	if not (hairline and strong and pane) then
 		return
 	end
 	t.check("the strong divider has its tag", strong:HasTag("facet-divider-strong"), strong:GetTags())
-	local a, b = styled(hairline, "BackgroundTransparency"), styled(strong, "BackgroundTransparency")
+	local a, b = numberOf(hairline, "BackgroundTransparency"), numberOf(strong, "BackgroundTransparency")
 	t.note("divider transparency", { hairline = a, strong = b })
 	t.check("the strong divider is heavier than the hairline", b < a - 0.05, { hairline = a, strong = b })
 	t.near("the strong divider is 0.76 transparent", b, 0.76, 0.005)
@@ -920,7 +960,7 @@ add("strong-divider-and-pane", {}, function(t: any)
 	)
 end)
 
-add("dim-disabled-plates", {}, function(t: any)
+add("dim-disabled-plates", {}, function(t: LiveTest)
 	desktop(t)
 	local package = authored(t, "Dim", { dimDisabledPlates = true })
 	local colors = package.style.themes[1].colors
@@ -956,12 +996,12 @@ add("dim-disabled-plates", {}, function(t: any)
 		return UI.VStack(rows)
 	end, { theme = package, size = Vector2.new(800, 900), frames = 30 })
 	local page = toColor(colors.surface)
-	local function compare(where: string, on: any, off: any)
+	local function compare(where: string, on: Instance?, off: Instance?)
 		t.check(`{where} found`, on ~= nil and off ~= nil)
 		if not (on and off) then
 			return
 		end
-		local a, b = styled(on, "BackgroundColor3"), styled(off, "BackgroundColor3")
+		local a, b = colorOf(on, "BackgroundColor3"), colorOf(off, "BackgroundColor3")
 		t.note(where, { enabled = tostring(a), disabled = tostring(b) })
 		t.check(
 			`{where} disabled plate is nearer the page`,
@@ -970,10 +1010,12 @@ add("dim-disabled-plates", {}, function(t: any)
 		)
 	end
 	for _, look in looks do
-		local on, off = t.find(stage, look.name .. "On"), t.find(stage, look.name .. "Off")
+		local on, off =
+			t.maybe(t.find(stage, look.name .. "On"), "TextButton"),
+			t.maybe(t.find(stage, look.name .. "Off"), "TextButton")
 		compare(look.name, on, off)
 		if on and off then
-			local ta, tb = styled(on, "TextTransparency"), styled(off, "TextTransparency")
+			local ta, tb = numberOf(on, "TextTransparency"), numberOf(off, "TextTransparency")
 			local ca, cb = styled(on, "TextColor3"), styled(off, "TextColor3")
 			t.check(
 				`{look.name} label fades with the plate`,
@@ -994,12 +1036,11 @@ interactive(
 	"xsmall-rung",
 	{},
 	"setup mounts an xsmall Button with an icon and an xsmall Chip; click the button; step button; click the chip; step chip",
-	function(t: any)
+	function(t: LiveTest)
 		desktop(t)
-		local value: { [string]: any } = { clicks = 0 }
-		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
-			local chosen: BooleanCell = Compose.cell(false)
-			value.chosen = chosen
+		local chosen: BooleanCell = t.Facet.Compose.cell(false)
+		local value: XsmallValue = { clicks = 0, chosen = chosen }
+		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 			return Host.Frame "Board" {
 				BackgroundTransparency = 1,
 				Size = UDim2.fromScale(1, 1),
@@ -1024,47 +1065,51 @@ interactive(
 			}
 		end, { size = Vector2.new(800, 600), frames = 20 })
 		for _, name in { "Tiny", "TinyChip" } do
-			local node = t.find(stage, name)
+			local node = t.maybe(t.find(stage, name), "TextButton")
 			t.check(`{name} found`, node ~= nil)
 			if node then
 				t.near(`{name} plate is 28 px`, node.AbsoluteSize.Y, 28, 0.5)
 				t.check(`{name} carries xsmall`, node:GetAttribute("controlSize") == "xsmall")
 				local padding = node:FindFirstChildWhichIsA("UIPadding")
-				local left = if padding
-					then styled(padding, "PaddingLeft")
+				local left: UDim? = if padding
+					then paddingOf(padding, "PaddingLeft")
 					else node:GetStyled("PaddingLeft", "::UIPadding")
-				local right = if padding
-					then styled(padding, "PaddingRight")
+				local right: UDim? = if padding
+					then paddingOf(padding, "PaddingRight")
 					else node:GetStyled("PaddingRight", "::UIPadding")
 				t.check(
 					`{name} side padding is 4 px`,
 					left ~= nil and right ~= nil and left.Offset == 4 and right.Offset == 4,
 					{ left = left and left.Offset, right = right and right.Offset }
 				)
-				value[name] = point(node)
+				if name == "Tiny" then
+					value.Tiny = point(node)
+				else
+					value.TinyChip = point(node)
+				end
 			end
 		end
 		local tiny = t.find(stage, "Tiny")
 		local icon = tiny and tiny:FindFirstChild("LeadingIcon", true)
 		t.check("the xsmall icon exists", icon ~= nil)
 		if icon then
-			t.near("the icon is 12 px", icon.AbsoluteSize.X, 12, 0.5)
-			t.near("the icon is 12 px high", icon.AbsoluteSize.Y, 12, 0.5)
+			t.near("the icon is 12 px", t.as(icon, "ImageLabel").AbsoluteSize.X, 12, 0.5)
+			t.near("the icon is 12 px high", t.as(icon, "ImageLabel").AbsoluteSize.Y, 12, 0.5)
 		end
 		t.note("points", { button = value.Tiny, chip = value.TinyChip })
 		return value
 	end,
 	{
-		button = function(t: any, value: any)
+		button = function(t: LiveTest, value: XsmallValue)
 			t.check("the mouse click activated the xsmall button", value.clicks == 1, value.clicks)
 		end,
-		chip = function(t: any, value: any)
+		chip = function(t: LiveTest, value: XsmallValue)
 			t.check("the mouse click toggled the xsmall chip", value.chosen:peek() == true, value.chosen:peek())
 		end,
 	}
 )
 
-add("utility-stroke", {}, function(t: any)
+add("utility-stroke", {}, function(t: LiveTest)
 	desktop(t)
 	local package = define(t, "Utility", { metrics = { strokes = { hairline = 1, utility = 2 } } })
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
@@ -1075,7 +1120,7 @@ add("utility-stroke", {}, function(t: any)
 			UI.Button "Plain" { label = "Standard", Position = UDim2.fromOffset(400, 200) },
 		}
 	end, { theme = package, size = Vector2.new(800, 600), frames = 20 })
-	local button = t.find(stage, "Util")
+	local button = t.maybe(t.find(stage, "Util"), "TextButton")
 	t.check("the utility button exists", button ~= nil)
 	if not button then
 		return
@@ -1094,7 +1139,7 @@ add("utility-stroke", {}, function(t: any)
 	local b = t.rect(button)
 	local label = if button:IsA("TextButton") and button.ContentText ~= ""
 		then button
-		else button:FindFirstChild("Title", true)
+		else t.maybe(button:FindFirstChild("Title", true), "TextLabel")
 	t.check("the label exists", label ~= nil)
 	if label then
 		t.check("the label fits", t.fits(label), { label.TextBounds, label.AbsoluteSize })

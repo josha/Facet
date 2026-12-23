@@ -3,9 +3,9 @@ type Context = {
 	cell: typeof(require("@repo/tools/typecheck/aliases").CellFactory),
 }
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
-type ButtonProps = typeof(require("@repo/tools/typecheck/aliases").ButtonProps)
+type Properties = { [unknown]: unknown }
 
-return function(c: Context, described: boolean): ButtonProps
+return function(c: Context, described: boolean): Properties
 	local width = c.cell(if described then "describedWidth" else "plainWidth", 140)
 	return {
 		label = "Change width",

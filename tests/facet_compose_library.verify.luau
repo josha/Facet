@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local VerifyRoblox = require("@verify/src/roblox")
 
@@ -18,9 +19,9 @@ return function(verifyHarness: Verify.Harness)
 		local engine = engines.new()
 		local gui, input = engine.new("GuiService"), engine.new("UserInputService")
 		engine.environment.poke(input, "PreferredInput", engine.types.Enum.PreferredInput.KeyboardAndMouse)
-		input.GetFocusedTextBox = function()
+		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 			return nil
-		end
+		end)
 		local runtime = Facet.Roblox.createRuntime(engine)
 		local UI = Facet.controls(runtime, {
 			types = engine.types,
@@ -961,7 +962,7 @@ return function(verifyHarness: Verify.Harness)
 						return assert(built:FindFirstChild(name), name)
 					end
 					local function limitsOf(node: Instance): UISizeConstraint?
-						local found = node:FindFirstChild("SizeLimits")
+						local found = Nodes.as(node:FindFirstChild("SizeLimits"), "UISizeConstraint")
 						return if found and found:IsA("UISizeConstraint") then found else nil
 					end
 					local function flexOf(node: Instance): UIFlexItem?
@@ -1025,7 +1026,7 @@ return function(verifyHarness: Verify.Harness)
 					})
 					assert(typeof(built) == "Instance")
 					local tiles = assert(built:FindFirstChild("Tiles"))
-					local found = tiles:FindFirstChild("SizeLimits")
+					local found = Nodes.as(tiles:FindFirstChild("SizeLimits"), "UISizeConstraint")
 					local constraint = assert(if found and found:IsA("UISizeConstraint") then found else nil)
 					Verify.expect(constraint.MaxSize.X):toBe(320)
 					Verify.expect(constraint.MaxSize.Y):toBe(180)
@@ -1250,7 +1251,7 @@ return function(verifyHarness: Verify.Harness)
 				for _ = 1, 2 do
 					shown:set(true)
 					world.advance(1 / 60, 3)
-					local chosen = world.find("Chosen")
+					local chosen = Nodes.as(world.find("Chosen"), "TextButton")
 					Verify.expect(chosen ~= nil):toBe(true)
 					Verify.expect(if world.gui.SelectedObject then world.gui.SelectedObject.Name else "nil")
 						:toBe("Chosen")
@@ -2717,7 +2718,7 @@ return function(verifyHarness: Verify.Harness)
 						for _, key in { "FlexMode", "GrowRatio", "ShrinkRatio" } do
 							Verify.expect(read(actual, key)):toBe(read(expected, key))
 						end
-						local constraint = root:FindFirstChildWhichIsA("UISizeConstraint", true)
+						local constraint = assert(root:FindFirstChildWhichIsA("UISizeConstraint", true))
 						Verify.expect(read(assert(constraint), "MaxSize")):toBe(ctx.types.Vector2.new(240, 80))
 						return root
 					end)

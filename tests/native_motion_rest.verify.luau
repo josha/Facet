@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 
@@ -25,9 +26,9 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-				w.gui.SelectedObject = w.find("Post")
+				w.gui.SelectedObject = w.get("Post", "TextButton")
 				w.advance(0.5, 10)
-				local panel, title = w.find("Help"), w.find("HelpTitle")
+				local panel, title = w.get("Help", "Frame"), w.get("HelpTitle", "TextLabel")
 				w.size(panel, 140, 60)
 				for step = 1, 5 do
 					w.at(title, 8, 6 + step)
@@ -39,14 +40,14 @@ return function(verifyHarness: Verify.Harness)
 				w.stop()
 			end,
 		})
-		local function hovered(): any
+		local function hovered()
 			local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 				return Host.Frame {
 					Name = "Screen",
 					UI.Button "Post" { label = "Post", help = "Posts this avatar to the Marketplace" },
 				}
 			end)
-			local post = w.find("Post")
+			local post = w.get("Post", "TextButton")
 			w.engine.environment.poke(FixtureRoblox.assertInstance(post), "AbsolutePosition", Vector2.new(300, 200))
 			w.engine.environment.poke(FixtureRoblox.assertInstance(post), "AbsoluteSize", Vector2.new(80, 44))
 			w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
@@ -59,7 +60,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_motion_rest::present at rest: help tooltip::keeps Help text at its rest origin through the whole entrance",
 			run = function()
 				local w = hovered()
-				local panel = w.find("Help")
+				local panel = w.get("Help", "Frame")
 				w.size(panel, 170, 64)
 				local painted = 0
 				for _ = 1, 30 do
@@ -78,7 +79,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_motion_rest::present at rest: help tooltip::holds scale 1 and stays transparent until the plate has rested one frame",
 			run = function()
 				local w = hovered()
-				local panel = w.find("Help")
+				local panel = w.get("Help", "Frame")
 				local scale = materialize.of(panel)
 				w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(120, 30))
 				Verify.expect(scale.Scale):toBe(1)
@@ -96,7 +97,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_motion_rest::present at rest: help tooltip::hidden tooltip bounds do not start its entrance",
 			run = function()
 				local w = hovered()
-				local panel = w.find("Help")
+				local panel = w.get("Help", "Frame")
 				panel.Visible = false
 				w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(120, 30))
 				w.advance(0.5, 30)
@@ -113,7 +114,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_motion_rest::present at rest: help tooltip::a scaled AbsoluteSize during the entrance does not move the plate",
 			run = function()
 				local w = hovered()
-				local panel = w.find("Help")
+				local panel = w.get("Help", "Frame")
 				local scale = materialize.of(panel)
 				w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(120, 30))
 				w.advance(FRAME, 1)
@@ -138,7 +139,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_motion_rest::present at rest: help tooltip::keeps native tooltip sizing active while opacity changes",
 			run = function()
 				local w = hovered()
-				local panel = w.find("Help")
+				local panel = w.get("Help", "Frame")
 				local scale = materialize.of(panel)
 				w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(137.5, 63.2))
 				w.advance(FRAME)
@@ -162,7 +163,7 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("present at rest: callout", function()
-		local function presented(): any
+		local function presented()
 			local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 				local anchor = UI.Button "Plus" { label = "+" }
 				return Host.Frame {
@@ -178,7 +179,7 @@ return function(verifyHarness: Verify.Harness)
 					},
 				}
 			end, nil, { runService = true })
-			local plus = w.find("Plus")
+			local plus = w.get("Plus", "TextButton")
 			w.engine.environment.poke(FixtureRoblox.assertInstance(plus), "AbsolutePosition", Vector2.new(300, 300))
 			w.engine.environment.poke(FixtureRoblox.assertInstance(plus), "AbsoluteSize", Vector2.new(44, 44))
 			return w
@@ -188,7 +189,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_motion_rest::present at rest: callout::a scaled AbsoluteSize during the entrance does not move the plate or its tail",
 			run = function()
 				local w = presented()
-				local panel, arrow = w.find("CalloutPanel"), w.find("Arrow")
+				local panel, arrow = w.get("CalloutPanel", "Frame"), w.get("Arrow", "Frame")
 				w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(280, 120))
 				w.advance(FRAME, 1)
 				w.advance(FRAME, 1)
@@ -213,8 +214,8 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_motion_rest::present at rest: callout::completion keeps the natural size until native bounds change",
 			run = function()
 				local w = presented()
-				w.at(w.find("Plus"), 10, 300)
-				local panel = w.find("CalloutPanel")
+				w.at(w.get("Plus", "TextButton"), 10, 300)
+				local panel = w.get("CalloutPanel", "Frame")
 				w.size(panel, 280, 120)
 				w.advance(FRAME, 3)
 				local scale = materialize.of(panel)
@@ -262,13 +263,14 @@ return function(verifyHarness: Verify.Harness)
 							},
 						}
 					end, nil, { runService = true })
-					w.at(w.find("Anchor"), 350, 250)
-					w.size(w.find("Anchor"), 40, 40)
-					local panel, border, tail = w.find("Panel"), w.find("OutlineBoundary"), w.find("Tail")
-					local borderFade = w.find("OutlineFade")
-					local outline = w.find("Outline")
+					w.at(w.get("Anchor", "TextButton"), 350, 250)
+					w.size(w.get("Anchor", "TextButton"), 40, 40)
+					local panel, border, tail =
+						w.get("Panel", "Frame"), w.get("OutlineBoundary", "Frame"), w.get("Tail", "Frame")
+					local borderFade = w.get("OutlineFade", "Frame")
+					local outline = w.get("Outline", "Path2D")
 					w.size(panel, 200, 100)
-					w.size(w.find("Flow"), 184, 84)
+					w.size(w.get("Flow", "Frame"), 184, 84)
 					local function check()
 						Verify.expect(outline.Parent):toBe(border)
 						Verify.expect(borderFade.Parent):toBe(panel.Parent)
@@ -315,7 +317,8 @@ return function(verifyHarness: Verify.Harness)
 						Verify.expect(panel:FindFirstChild("PresentationPaint", true)):toBeNil()
 					end
 					Verify.expect((fadeKit.of(borderFade))):toBe(1)
-					Verify.expect((outline:IsDescendantOf(borderFade:FindFirstChild("Fade")))):toBe(true)
+					Verify.expect((outline:IsDescendantOf(Nodes.as(borderFade:FindFirstChild("Fade"), "CanvasGroup"))))
+						:toBe(true)
 					w.advance(FRAME, 3)
 					check()
 					Verify.expect(materialize.of(panel).Scale):toBe(1)
@@ -324,17 +327,17 @@ return function(verifyHarness: Verify.Harness)
 						check()
 					end
 					Verify.expect(materialize.of(panel).Scale):toBe(1)
-					w.find("Save").Activated:Fire()
+					Nodes.fire(w.get("Save", "TextButton").Activated)
 					check()
 					w.advance(FRAME)
 					check()
 					Verify.expect(materialize.of(panel).Scale):toBe(1)
-					Verify.expect((panel:isDestroyed())):toBe(false)
+					Verify.expect((Nodes.isDestroyed(panel))):toBe(false)
 					Verify.expect(fadeKit.of(borderFade) > 0):toBe(true)
 					w.advance(0.2, 12)
-					Verify.expect((panel:isDestroyed())):toBe(true)
-					Verify.expect((border:isDestroyed())):toBe(true)
-					Verify.expect((tail:isDestroyed())):toBe(true)
+					Verify.expect((Nodes.isDestroyed(panel))):toBe(true)
+					Verify.expect((Nodes.isDestroyed(border))):toBe(true)
+					Verify.expect((Nodes.isDestroyed(tail))):toBe(true)
 					w.stop()
 				end,
 			})
@@ -351,10 +354,10 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				w.engine.environment.poke(w.find("Panel"), "AbsoluteSize", Vector2.new(200, 100.95))
-				w.engine.environment.poke(w.find("Flow"), "AbsoluteSize", Vector2.new(184, 84.95))
+				w.engine.environment.poke(assert(w.find("Panel")), "AbsoluteSize", Vector2.new(200, 100.95))
+				w.engine.environment.poke(assert(w.find("Flow")), "AbsoluteSize", Vector2.new(184, 84.95))
 				w.advance(FRAME, 3)
-				local panel, flow = w.find("Panel"), w.find("Flow")
+				local panel, flow = Nodes.as(w.find("Panel"), "Frame"), Nodes.as(w.find("Flow"), "GuiBase2d")
 				local position = panel.Position
 				for _ = 1, 24 do
 					w.advance(FRAME)
@@ -382,9 +385,9 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local panel = w.find("Panel")
+				local panel = w.get("Panel", "Frame")
 				w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(200, 100))
-				w.engine.environment.poke(w.find("Flow"), "AbsoluteSize", Vector2.new(184, 84))
+				w.engine.environment.poke(assert(w.find("Flow")), "AbsoluteSize", Vector2.new(184, 84))
 				w.advance(FRAME, 1)
 				w.advance(FRAME, 1)
 				w.advance(FRAME, 1)
@@ -403,7 +406,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("uses layout units for an adapted Popover", {
 			id = "native_motion_rest::present at rest: sheet::uses layout units for an adapted Popover",
 			run = function()
-				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+				local w = assert(overlay.new(function(UI: FacetControls, Host: RobloxHost)
 					return UI.Popover {
 						isPresented = Compose.cell(true),
 						onPresentedChange = function() end,
@@ -412,17 +415,17 @@ return function(verifyHarness: Verify.Harness)
 							return Host.TextLabel { Text = "Driver details" }
 						end,
 					}
-				end, { motionLevel = "none" })
+				end, { motionLevel = "none" }))
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
 				w.size(w.screen, 400 * 0.513, 800 * 0.513)
-				local modal = w.find("Modal")
+				local modal = w.get("Modal", "Frame")
 				Verify.expect(modal:GetAttribute("FacetRoute")):toBe("sheet")
 				w.size(modal, 400 * 0.513, 800 * 0.513)
-				for _, probe in w.findAll("LayoutUnit") do
+				for _, probe in w.all("LayoutUnit", "GuiObject") do
 					w.size(probe, 100 * 0.513, 0.513)
 				end
 				w.advance(0.5, 30)
-				Verify.expect(w.find("SheetPanel").Size.X.Offset):toBe(400)
+				Verify.expect(Nodes.as(w.find("SheetPanel"), "GuiObject").Size.X.Offset):toBe(400)
 				w.stop()
 			end,
 		})
@@ -440,7 +443,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				shown:set(true)
-				local panel = w.find("SheetPanel")
+				local panel = w.get("SheetPanel", "Frame")
 				Verify.expect(panel.Size.X.Offset):toBe(560)
 				Verify.expect(panel.Size.Y.Offset):toBe(300)
 				w.stop()
@@ -458,12 +461,12 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end, { motionLevel = "none" })
-				w.size(w.find("Modal"), 600 * 0.513, 800 * 0.513)
-				for _, probe in w.findAll("LayoutUnit") do
+				w.size(w.get("Modal", "Frame"), 600 * 0.513, 800 * 0.513)
+				for _, probe in w.all("LayoutUnit", "GuiObject") do
 					w.size(probe, 100 * 0.513, 0.513)
 				end
 				w.advance(0.5, 30)
-				local panel = w.find("SheetPanel")
+				local panel = Nodes.as(w.find("SheetPanel"), "GuiObject")
 				Verify.expect(panel.Size.X.Offset):toBe(560)
 				Verify.expect(panel.Size.Y.Offset):toBe(400)
 				w.stop()
@@ -481,8 +484,8 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local panel, content = w.find("SheetPanel"), w.find("LateLayout")
-				w.size(w.find("Modal"), 800, 600)
+				local panel, content = w.get("SheetPanel", "Frame"), w.get("LateLayout", "Frame")
+				w.size(w.get("Modal", "Frame"), 800, 600)
 				w.size(panel, 400, 300)
 				w.size(content, 200, 100)
 				for step = 1, 5 do
@@ -508,7 +511,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local panel = w.find("SheetPanel")
+				local panel = w.get("SheetPanel", "Frame")
 				Verify.expect(fadeKit.of(panel)):toBe(1)
 				w.size(panel, 400, 300)
 				w.advance(FRAME, 1)
@@ -530,11 +533,11 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "Post" { label = "Post", help = "Posts it" },
 					}
 				end, { motionLevel = "none" })
-				local post = w.find("Post")
+				local post = w.get("Post", "TextButton")
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
 				w.gui.SelectedObject = post
 				w.advance(0.5, 10)
-				local panel = w.find("Help")
+				local panel = w.get("Help", "Frame")
 				w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(120, 30))
 				w.advance(FRAME)
 				w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(130, 30))
@@ -560,9 +563,9 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-					w.gui.SelectedObject = w.find("Post")
+					w.gui.SelectedObject = w.get("Post", "TextButton")
 					w.advance(0.5, 10)
-					local panel = w.find("Help")
+					local panel = w.get("Help", "Frame")
 					w.advance(FRAME)
 					Verify.expect((fadeKit.of(panel))):toBe(1)
 					w.engine.environment.poke(w.gui, "ReducedMotionEnabled", true)
@@ -587,9 +590,9 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-				w.gui.SelectedObject = w.find("Post")
+				w.gui.SelectedObject = w.get("Post", "TextButton")
 				w.advance(0.5, 10)
-				local panel = w.find("Help")
+				local panel = w.get("Help", "Frame")
 				local scale = materialize.of(panel)
 				for index = 1, 5 do
 					w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(100 + index, 30))
@@ -614,9 +617,9 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-				w.gui.SelectedObject = w.find("Post")
+				w.gui.SelectedObject = w.get("Post", "TextButton")
 				w.advance(0.5, 10)
-				local panel = w.find("Help")
+				local panel = w.get("Help", "Frame")
 				for index = 1, 20 do
 					w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(100 + index, 30))
 					w.advance(FRAME)
@@ -643,24 +646,28 @@ return function(verifyHarness: Verify.Harness)
 		} :: MenuItem,
 	}
 
-	local function menu(spec: typeof(require("@repo/tools/typecheck/aliases").MenuSpec)): any
+	local function menu(spec: typeof(require("@repo/tools/typecheck/aliases").MenuSpec))
 		spec.label = spec.label or "Options"
 		return worlds.new(function(UI: FacetControls, Host: RobloxHost)
 			return Host.Frame { Name = "S", Size = UDim2.fromOffset(800, 600), UI.Menu "M"(spec) }
 		end, {})
 	end
 
-	local function lay(world: any, panel: any, size: Vector2)
-		local trigger = world.find("Trigger")
+	local function lay(world: worlds.World, panel: Frame, size: Vector2)
+		local trigger = world.get("Trigger", "TextButton")
 		world.engine.environment.poke(FixtureRoblox.assertInstance(trigger), "AbsolutePosition", Vector2.new(300, 300))
 		world.engine.environment.poke(FixtureRoblox.assertInstance(trigger), "AbsoluteSize", Vector2.new(200, 40))
-		local modal = panel.Parent
+		local modal = assert(panel.Parent)
 		while modal and modal.Parent and modal.Parent.ClassName ~= "ScreenGui" do
 			modal = modal.Parent
 		end
 		world.engine.environment.poke(modal, "AbsoluteSize", Vector2.new(800, 600))
 		world.engine.environment.poke(panel, "AbsoluteSize", size)
-		world.engine.environment.poke(world.find("MenuRows", panel), "AbsoluteSize", Vector2.new(size.X, size.Y))
+		world.engine.environment.poke(
+			world.get("MenuRows", "Frame", panel),
+			"AbsoluteSize",
+			Vector2.new(size.X, size.Y)
+		)
 	end
 
 	verifyHarness:suite("present at rest: menu", function()
@@ -668,8 +675,8 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_motion_rest::present at rest: menu::keeps the panel slot fixed while its paint appears",
 			run = function()
 				local world = menu({ items = NESTED, presentation = "menu" })
-				world.find("Trigger").Activated:Fire()
-				local panel = world.find("MenuPanel", world.screen.Parent)
+				Nodes.fire(world.get("Trigger", "TextButton").Activated)
+				local panel = world.get("MenuPanel", "Frame", world.screen.Parent)
 				lay(world, panel, Vector2.new(220, 200))
 				for _ = 1, 3 do
 					world.engine.heartbeat:Fire(FRAME)
@@ -689,8 +696,8 @@ return function(verifyHarness: Verify.Harness)
 					items = NESTED,
 					presentation = "menu" :: "menu",
 				})
-				world.find("Trigger").Activated:Fire()
-				local panel = world.find("MenuPanel", world.screen.Parent)
+				Nodes.fire(world.get("Trigger", "TextButton").Activated)
+				local panel = world.get("MenuPanel", "Frame", world.screen.Parent)
 				lay(world, panel, Vector2.new(220, 200))
 				local scale = materialize.of(panel)
 				Verify.expect(scale.Scale):toBe(1)
@@ -710,10 +717,10 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_motion_rest::present at rest: menu::opens above a low trigger from its row height before the panel height is measured",
 			run = function()
 				local world = menu({ items = NESTED, presentation = "menu" })
-				world.find("Trigger").Activated:Fire()
-				local panel = world.find("MenuPanel", world.screen.Parent)
+				Nodes.fire(world.get("Trigger", "TextButton").Activated)
+				local panel = world.get("MenuPanel", "Frame", world.screen.Parent)
 				lay(world, panel, Vector2.new(220, 200))
-				local trigger = world.find("Trigger")
+				local trigger = world.get("Trigger", "TextButton")
 				world.engine.environment.poke(
 					FixtureRoblox.assertInstance(trigger),
 					"AbsolutePosition",
@@ -734,8 +741,8 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for _, height in { 52.0000076, 52.0000153 } do
 					local world = menu({ edge = "top", align = "end", items = NESTED, presentation = "menu" })
-					world.find("Trigger").Activated:Fire()
-					local panel = world.find("MenuPanel", world.screen.Parent)
+					Nodes.fire(world.get("Trigger", "TextButton").Activated)
+					local panel = world.get("MenuPanel", "Frame", world.screen.Parent)
 					lay(world, panel, Vector2.new(220.00003, height))
 					for _ = 1, 24 do
 						world.engine.heartbeat:Fire(FRAME)
@@ -751,17 +758,21 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_motion_rest::present at rest: menu::a submenu is measured at rest before its level animates",
 			run = function()
 				local world = menu({ items = NESTED, presentation = "menu" :: "menu" })
-				world.find("Trigger").Activated:Fire()
-				local panel = world.find("MenuPanel", world.screen.Parent)
+				Nodes.fire(world.get("Trigger", "TextButton").Activated)
+				local panel = world.get("MenuPanel", "Frame", world.screen.Parent)
 				lay(world, panel, Vector2.new(220, 120))
 				for _ = 1, 40 do
 					world.engine.heartbeat:Fire(FRAME)
 				end
-				world.find("adjust", panel).Activated:Fire()
+				Nodes.fire(world.get("adjust", "TextButton", panel).Activated)
 				local scale = materialize.of(panel)
 				Verify.expect(scale.Scale):toBe(1)
-				Verify.expect((fadeKit.of(world.find("MenuGroup", panel)))):toBe(1)
-				world.engine.environment.poke(world.find("MenuRows", panel), "AbsoluteSize", Vector2.new(220, 90))
+				Verify.expect((fadeKit.of(world.get("MenuGroup", "Frame", panel)))):toBe(1)
+				world.engine.environment.poke(
+					world.get("MenuRows", "Frame", panel),
+					"AbsoluteSize",
+					Vector2.new(220, 90)
+				)
 				world.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(220, 90))
 				world.engine.heartbeat:Fire(FRAME)
 				world.engine.heartbeat:Fire(FRAME)
@@ -771,7 +782,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(panel:FindFirstChild("PresentationPaint", true)):toBeNil()
 				world.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(220 * scale.Scale, 90 * scale.Scale))
 				world.engine.environment.poke(
-					world.find("MenuRows", panel),
+					world.get("MenuRows", "Frame", panel),
 					"AbsoluteSize",
 					Vector2.new(220 * scale.Scale, 90 * scale.Scale)
 				)
@@ -794,8 +805,8 @@ return function(verifyHarness: Verify.Harness)
 				end, nil, { runService = true })
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
 				w.size(w.screen, 390, 844)
-				w.find("Well").Activated:Fire()
-				local panel, technique = w.find("Panel"), w.find("Technique")
+				Nodes.fire(w.get("Well", "TextButton").Activated)
+				local panel, technique = w.get("Panel", "Frame"), w.get("Technique", "Frame")
 				w.size(technique, 350, 220)
 				Verify.expect((fadeKit.of(panel))):toBe(1)
 				w.advance(FRAME)
@@ -804,7 +815,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect((fadeKit.of(panel))):toBe(1)
 				w.advance(FRAME)
 				Verify.expect((fadeKit.of(panel))):toBe(0)
-				Verify.expect(w.find("Scrim").BorderSizePixel):toBe(0)
+				Verify.expect(w.get("Scrim", "ScrollingFrame").BorderSizePixel):toBe(0)
 				w.stop()
 			end,
 		})

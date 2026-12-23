@@ -2,6 +2,8 @@
 local Types = require("./catalog_types")
 type Row = { id: string, name: string, laps: number }
 
+type Payload = { items: { Row }, keys: { string }, collection: unknown }
+
 return function(c: Types.Context, initial: { Row }): Types.Properties
 	local rows = c.cell("transferRows", initial)
 	local serial = 0
@@ -16,7 +18,7 @@ return function(c: Types.Context, initial: { Row }): Types.Properties
 			accepts = function(payload)
 				return type(payload) == "table" and payload.items ~= nil
 			end,
-			onDrop = function(payload: any, info: any)
+			onDrop = function(payload: Payload, info: { operation: string, insertion: { slot: number } })
 				local next = table.clone(rows:peek())
 				for index, item in payload.items do
 					serial += 1

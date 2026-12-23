@@ -1,4 +1,6 @@
 --!strict
+type LiveEnvironmentPreview = typeof(require("@repo/tools/typecheck/live").MountOptions.environment)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type UDim2Cell = typeof(require("@repo/tools/typecheck/aliases").UDim2Cell)
 type CalloutEdgeCell = typeof(require("@repo/tools/typecheck/aliases").CalloutEdgeCell)
@@ -23,17 +25,10 @@ local VerifyRoblox = (require :: (Instance) -> typeof(require("@verify/src/roblo
 local HudView = (require :: (Instance) -> typeof(require("../hud_view")))(
 	storage:WaitForChild("FacetLive"):WaitForChild("hud_view")
 )
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
@@ -94,7 +89,7 @@ add("wrapped-text-in-a-hugging-row-stays-on-screen", {}, function(t)
 			UI.Text "Menu" { text = "Menu", wrap = true },
 		}
 	end, { size = Vector2.new(390, 844), frames = 20 })
-	local hud, menu = t.find(stage, "Hud"), t.find(stage, "Menu")
+	local hud, menu = t.get(stage, "Hud", "GuiObject"), t.get(stage, "Menu", "GuiObject")
 	local s, m, h = t.rect(stage), t.rect(menu), t.rect(hud)
 	t.check("Menu keeps one line", m.h <= (menu:GetStyled("TextSize") :: number) * 1.5 + 0.5, m)
 	t.check("Menu stays inside the phone stage", m.x >= s.x - 0.5 and m.r <= s.r + 0.5, { menu = m, stage = s })
@@ -107,17 +102,18 @@ add("callout-edge-gap-shift-clamp", {}, function(t)
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 			return anchored(UI, Host, Compose, spot.at, spot.edge, spot.pivot)
 		end)
-		local anchor, panel = t.find(stage, "Anchor"), t.find(stage.Parent, "CalloutPanel")
+		local anchor, panel =
+			t.get(stage, "Anchor", "GuiObject"), t.maybe(t.find(assert(stage.Parent), "CalloutPanel"), "GuiObject")
 		if not panel then
 			t.check(spot.name .. " panel mounted", false)
 			t.cleanup()
 			continue
 		end
-		local screen = stage.Parent
+		local screen = t.as(stage.Parent, "ScreenGui")
 		local a, p, s = t.rect(anchor), t.rect(panel), t.rect(screen)
 		local above = p.b <= a.y + 0.5
 		local gap = if above then a.y - p.b else p.y - a.b
-		local arrow = t.find(screen, "Arrow")
+		local arrow = t.maybe(t.find(screen, "Arrow"), "Frame")
 		local reach = if arrow then arrow.AbsoluteSize.Y * math.sqrt(2) / 2 else 0
 		t.near(spot.name .. " gap off the anchor edge", gap - reach, 8, 1)
 		t.check(spot.name .. " panel does not cover the anchor", p.b <= a.y + 0.5 or p.y >= a.b - 0.5, {
@@ -149,8 +145,11 @@ add("callout-tail-centre-border-corners", {}, function(t)
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 			return anchored(UI, Host, Compose, spot.at, spot.edge, spot.pivot)
 		end)
-		local screen = stage.Parent
-		local anchor, panel, arrow = t.find(stage, "Anchor"), t.find(screen, "CalloutPanel"), t.find(screen, "Arrow")
+		local screen = assert(stage.Parent)
+		local anchor, panel, arrow =
+			t.get(stage, "Anchor", "TextButton"),
+			t.maybe(t.find(screen, "CalloutPanel"), "Frame"),
+			t.maybe(t.find(screen, "Arrow"), "Frame")
 		if not (panel and arrow) then
 			t.check(spot.name .. " tail mounted", false)
 			t.cleanup()
@@ -190,28 +189,36 @@ add("callout-themed-arrows-follow-edges-and-clamps", {}, function(t)
 		for _, size in { Vector2.new(1024, 768), Vector2.new(390, 844), Vector2.new(844, 390) } do
 			local edge: CalloutEdgeCell
 			local position: UDim2Cell
-			local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
-				edge, position =
-					Compose.cell("bottom" :: "top" | "bottom" | "leading" | "trailing"),
-					Compose.cell(UDim2.fromScale(0.5, 0.5))
-				local anchor =
-					UI.Button "Anchor" { label = "Anchor", Position = position, AnchorPoint = Vector2.new(0.5, 0.5) }
-				return Host.Frame {
-					BackgroundTransparency = 1,
-					Size = UDim2.fromScale(1, 1),
-					anchor,
-					UI.Callout {
-						anchor = anchor,
-						edge = edge,
-						isPresented = true,
-						title = "A themed arrow",
-						onRetire = function() end,
-					},
-				}
-			end, { theme = package, size = size, frames = 20 })
-			local panel, arrow = t.find(stage.Parent, "CalloutPanel"), t.find(stage.Parent, "Arrow")
+			local stage = t.as(
+				t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
+					edge, position =
+						Compose.cell("bottom" :: "top" | "bottom" | "leading" | "trailing"),
+						Compose.cell(UDim2.fromScale(0.5, 0.5))
+					local anchor = UI.Button "Anchor" {
+						label = "Anchor",
+						Position = position,
+						AnchorPoint = Vector2.new(0.5, 0.5),
+					}
+					return Host.Frame {
+						BackgroundTransparency = 1,
+						Size = UDim2.fromScale(1, 1),
+						anchor,
+						UI.Callout {
+							anchor = anchor,
+							edge = edge,
+							isPresented = true,
+							title = "A themed arrow",
+							onRetire = function() end,
+						},
+					}
+				end, { theme = package, size = size, frames = 20 }),
+				"GuiBase2d"
+			)
+			local panel, arrow =
+				t.maybe(t.find(assert(stage.Parent), "CalloutPanel"), "GuiBase2d"),
+				t.maybe(t.find(assert(stage.Parent), "Arrow"), "GuiObject")
 			assert(panel and arrow, "callout must mount")
-			local artwork = t.find(panel, "ArrowArtwork")
+			local artwork = t.get(panel, "ArrowArtwork", "GuiObject")
 			assert(artwork, "arrow artwork must belong to the panel")
 			local image = artwork:FindFirstChildWhichIsA("ImageLabel", true)
 			assert(image, "arrow artwork must mount")
@@ -227,8 +234,10 @@ add("callout-themed-arrows-follow-edges-and-clamps", {}, function(t)
 					local painted = t.rect(image)
 					t.near("arrow image stays centred in its rotated bounds on X", painted.x + painted.w / 2, cx, 1)
 					t.near("arrow image stays centred in its rotated bounds on Y", painted.y + painted.h / 2, cy, 1)
-					local recipe = package.chrome.panelTail
-					local inward = recipe.size.h / 2 - recipe.overhang
+					local recipe = assert(package.chrome).panelTail
+					local artSize, overhang, margin = recipe.size, assert(recipe.overhang), assert(recipe.margin)
+					assert(type(artSize) == "table")
+					local inward = artSize.h / 2 - overhang
 					local label = `{key} {size} {side} {fraction}`
 					local rotation = arrow.Rotation
 					local vertical = rotation == 0 or rotation == 180
@@ -243,13 +252,13 @@ add("callout-themed-arrows-follow-edges-and-clamps", {}, function(t)
 						if vertical then cx else cy, if vertical then p.x else p.y, if vertical then p.r else p.b
 					t.check(
 						label .. " artwork clears both corners",
-						along - a.w / 2 >= first + recipe.margin - 1 and along + a.w / 2 <= last - recipe.margin + 1
+						along - a.w / 2 >= first + margin - 1 and along + a.w / 2 <= last - margin + 1
 					)
 					t.check(
 						label .. " artwork stays beneath content",
 						artwork.ZIndex == 0 and artwork:IsDescendantOf(panel)
 					)
-					for _, node in stage.Parent:GetDescendants() do
+					for _, node in t.as(stage.Parent, "GuiBase2d"):GetDescendants() do
 						if node:IsA("Path2D") and node.Name == "Outline" then
 							t.check(label .. " has no extra native border", not node.Visible)
 						end
@@ -278,14 +287,14 @@ add("popover-themed-arrows-keep-the-frame-unclipped", {}, function(t)
 					end,
 				}
 			end, { theme = theme.package, size = Vector2.new(1024, 768), motionLevel = "normal", frames = 50 })
-			local panel, arrow = t.find(stage.Parent, "Panel"), t.find(stage.Parent, "Tail")
+			local panel, arrow = t.find(assert(stage.Parent), "Panel"), t.find(assert(stage.Parent), "Tail")
 			t.check(theme.name .. " " .. side .. " panel mounts", panel ~= nil)
 			if panel then
 				t.check("the settled frame has no clipping fade container", panel:FindFirstChild("Fade") == nil)
-				local skin = panel:FindFirstChild("SkinBoundary", true)
+				local skin = t.maybe(panel:FindFirstChild("SkinBoundary", true), "Frame")
 				t.check("the complete panel artwork remains mounted", skin ~= nil and t.visible(skin))
-				local join = panel:FindFirstChild("TailChromeBoundary")
-				local body = panel:FindFirstChild("Body", true)
+				local join = t.maybe(panel:FindFirstChild("TailChromeBoundary"), "Frame")
+				local body = t.maybe(panel:FindFirstChild("Body", true), "ScrollingFrame")
 				t.check(
 					"the arrow join paints above the frame and below text",
 					skin ~= nil
@@ -322,16 +331,19 @@ add("navigation-stack-root-box-and-back-chrome", {}, function(t)
 			},
 		}
 	end, { size = Vector2.new(480, 320) })
-	local stack = t.find(stage, "NavigationStack")
-	local rootDestination = t.find(t.find(stack, "@root") or stack, "Destination")
+	local stack = t.as(t.find(stage, "NavigationStack"), "Frame")
+	local rootDestination = t.get(t.find(stack, "@root") or stack, "Destination", "Frame")
 	local s, d = t.rect(stack), t.rect(rootDestination)
 	t.near("untitled root keeps the full width", d.w, s.w, 0.5)
 	t.near("untitled root keeps the full height", d.h, s.h, 0.5)
 	t.near("untitled root starts at the top", d.y, s.y, 0.5)
 	path:set({ { id = "detail" } })
 	t.settle(12)
-	local page = t.find(stack, "detail")
-	local destination, back, bar = t.find(page, "Destination"), t.find(page, "Back"), t.find(page, "NavigationBar")
+	local page = assert(t.find(stack, "detail"))
+	local destination, back, bar =
+		t.get(page, "Destination", "Frame"),
+		t.as(t.find(page, "Back"), "TextButton"),
+		t.as(t.find(page, "NavigationBar"), "Frame")
 	local pd, pb = t.rect(destination), t.rect(back)
 	t.near("destination box is reduced by the Back chrome", pd.h, s.h - t.rect(bar).h, 0.5)
 	t.check("destination starts below the navigation bar", pd.y >= t.rect(bar).b - 0.5, { destination = pd.y })
@@ -339,7 +351,7 @@ add("navigation-stack-root-box-and-back-chrome", {}, function(t)
 	t.inside("Back sits inside the navigation bar", pb, bar, 1)
 	t.check("Back is visible", t.visible(back))
 	t.note("navigation bar height", t.rect(bar).h)
-	local title = t.find(bar, "Title")
+	local title = t.get(bar, "Title", "TextLabel")
 	t.check("title fits its bar", title.TextFits, { bounds = title.TextBounds, size = title.AbsoluteSize })
 end)
 
@@ -412,8 +424,9 @@ add("tab-head-accessory-above-rail", {}, function(t)
 			},
 		}
 	end, { size = Vector2.new(1000, 600) })
-	local head, tabs = t.find(stage, "Accessory-head"), t.find(stage, "Tabs")
-	local foot = t.find(stage, "Accessory-foot")
+	local head, tabs =
+		t.maybe(t.find(stage, "Accessory-head"), "GuiObject"), t.maybe(t.find(stage, "Tabs"), "GuiObject")
+	local foot = t.maybe(t.find(stage, "Accessory-foot"), "Frame")
 	if not (head and tabs and foot) then
 		t.check("rail slots mounted", false, { head = head ~= nil, tabs = tabs ~= nil, foot = foot ~= nil })
 		return
@@ -421,7 +434,7 @@ add("tab-head-accessory-above-rail", {}, function(t)
 	local h, s, f, root = t.rect(head), t.rect(tabs), t.rect(foot), t.rect(stage)
 	t.check("head sits above the strip", h.b <= s.y + 0.5, { head = h.b, strip = s.y })
 	t.check("head height is measured", h.h > 0, h.h)
-	local railWidth = t.rect(t.find(stage, "Content")).x - root.x
+	local railWidth = t.rect(t.get(stage, "Content", "Frame")).x - root.x
 	t.near("head spans the rail width", h.w, railWidth, 0.5)
 	t.near("head starts at the rail edge", h.x, root.x, 0.5)
 	t.check(
@@ -462,7 +475,8 @@ add("tab-rail-items-inside-track", {}, function(t)
 					environment = { preferredTextSize = textSize },
 				})
 				local label = `{theme.name} rail {if width > 0 then width else "automatic"} text {textSize}`
-				local track, content = t.find(stage, "Track"), t.find(stage, "Content")
+				local track, content =
+					t.maybe(t.find(stage, "Track"), "Frame"), t.maybe(t.find(stage, "Content"), "Frame")
 				if not (track and content) then
 					t.check(`{label}: rail mounted`, false, { track = track ~= nil, content = content ~= nil })
 					t.cleanup()
@@ -471,7 +485,7 @@ add("tab-rail-items-inside-track", {}, function(t)
 				local rail, page = t.rect(track), t.rect(content)
 				t.check(`{label}: track ends before the page`, rail.r <= page.x + 0.5, { track = rail, page = page.x })
 				for _, id in { "home", "games", "profile" } do
-					local item = t.find(stage, id)
+					local item = t.maybe(t.find(stage, id), "TextButton")
 					if not item then
 						t.check(`{label}: {id} mounted`, false)
 						continue
@@ -532,18 +546,20 @@ add("touch-icon-buttons-keep-their-plate", {}, function(t)
 		for _, name in names do
 			local seen = sizes[name] or {}
 			sizes[name] = seen
-			local size = tostring(t.find(stage, name).AbsoluteSize)
+			local size = tostring(t.get(stage, name, "TextButton").AbsoluteSize)
 			if seen[#seen] ~= size then
 				table.insert(seen, size)
 			end
 		end
 	end
 	for _, name in names do
-		local node = t.find(stage, name)
+		local node = t.get(stage, name, "TextButton")
 		local plate = t.rect(node)
 		t.check(`{name} keeps one size in the first 30 frames`, #sizes[name] == 1, sizes[name])
 		t.near(`{name} keeps the height of a compact plate`, plate.h, 36, 0.5)
-		local top, trailing = node:FindFirstChild("HitTop", true), node:FindFirstChild("HitTrailing", true)
+		local top, trailing =
+			t.maybe(node:FindFirstChild("HitTop", true), "TextButton"),
+			t.maybe(node:FindFirstChild("HitTrailing", true), "TextButton")
 		t.check(`{name} has a hit target on touch`, top ~= nil and trailing ~= nil)
 		if top and trailing then
 			local above, beside = t.rect(top), t.rect(trailing)
@@ -572,7 +588,8 @@ add("size-signals-see-the-whole-layout", { "UI.VirtualGrid" }, function(t)
 			},
 		}
 	end, { size = Vector2.new(300, 400), frames = 6 })
-	local tile, plate, content = t.find(stage, "Tile"), t.find(stage, "Plate"), t.find(stage, "Content")
+	local tile, plate, content =
+		t.maybe(t.find(stage, "Tile"), "Frame"), t.get(stage, "Plate", "Frame"), t.get(stage, "Content", "Frame")
 	local seen: { { from: string, tile: number, plate: number } } = {}
 	local probe, immediate = Instance.new("BindableEvent"), false
 	probe.Event:Once(function()
@@ -583,7 +600,7 @@ add("size-signals-see-the-whole-layout", { "UI.VirtualGrid" }, function(t)
 	local connections: { RBXScriptConnection } = {}
 	for _, node in { tile, plate } do
 		local connection = node:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-			table.insert(seen, { from = node.Name, tile = tile.AbsoluteSize.Y, plate = plate.AbsoluteSize.Y })
+			table.insert(seen, { from = node.Name, tile = assert(tile).AbsoluteSize.Y, plate = plate.AbsoluteSize.Y })
 		end)
 		table.insert(connections, connection)
 	end
@@ -615,7 +632,7 @@ add("circle-button-authored-axes", {}, function(t)
 				controlSize = rung :: "compact" | "large" | "regular",
 			}
 		end, { size = Vector2.new(300, 200) })
-		local node = t.find(stage, "Circle")
+		local node = t.get(stage, "Circle", "TextButton")
 		local r = t.rect(node)
 		t.near(`{rung} circle is round`, r.w, r.h, 0.5)
 		t.check(`{rung} circle is not empty`, r.w > 0, r.w)
@@ -633,7 +650,7 @@ add("circle-button-authored-axes", {}, function(t)
 				Size = size,
 			}
 		end, { size = Vector2.new(300, 200) })
-		local r = t.rect(t.find(stage, "Circle"))
+		local r = t.rect(t.get(stage, "Circle", "TextButton"))
 		local expected = if axis == "width" then 32 else 72
 		t.near(`authored {axis} circle keeps its authored {axis}`, if axis == "width" then r.w else r.h, expected, 0.5)
 		t.near(`authored {axis} circle is round`, r.w, r.h, 0.5)
@@ -641,7 +658,7 @@ add("circle-button-authored-axes", {}, function(t)
 	end
 end)
 
-local HUD_DEVICES: { { name: string, size: Vector2, environment: { [string]: string } } } = {
+local HUD_DEVICES: { { name: string, size: Vector2, environment: LiveEnvironmentPreview } } = {
 	{ name = "desktop", size = Vector2.new(1542, 1009), environment = { preferredInput = "KeyboardAndMouse" } },
 	{ name = "phone-portrait", size = Vector2.new(389, 704), environment = { preferredInput = "Touch" } },
 	{ name = "phone-landscape", size = Vector2.new(800, 360), environment = { preferredInput = "Touch" } },
@@ -769,7 +786,7 @@ add("hud-goals-card-fits-every-device", {}, function(t)
 			end
 			local covered = HudView.problems(zones)
 			t.check(where .. ": no HUD zone moves into the play view", #covered == 0, covered)
-			local goals = t.find(stage, "Goals")
+			local goals = t.maybe(t.find(stage, "Goals"), "Frame")
 			t.check(where .. ": the goals card shows", goals ~= nil and t.visible(goals), goals and goals.AbsoluteSize)
 			t.note(where .. " goals form", goals and goals:GetAttribute("FacetForm"))
 			t.cleanup()
@@ -822,7 +839,7 @@ add("circular-progress-stroke-inside-box", {}, function(t)
 		local stage = t.mount(function(UI: FacetControls)
 			return UI.ProgressView "Ring" { presentation = "circular" :: "circular", value = 1 }
 		end, { theme = theme.package, size = Vector2.new(200, 200) })
-		local indicator = t.find(stage, "Indicator")
+		local indicator = t.maybe(t.find(stage, "Indicator"), "Frame")
 		local fill = indicator and indicator:FindFirstChild("RingFill")
 		if not (indicator and fill) then
 			t.check(theme.name .. " ring mounted", false)
@@ -830,9 +847,9 @@ add("circular-progress-stroke-inside-box", {}, function(t)
 			continue
 		end
 		local box = indicator.AbsoluteSize
-		local half = fill.Thickness / 2
+		local half = t.as(fill, "Path2D").Thickness / 2
 		local worst = math.huge
-		for _, point in fill:GetControlPoints() do
+		for _, point in t.as(fill, "Path2D"):GetControlPoints() do
 			local x = point.Position.X.Scale * box.X + point.Position.X.Offset
 			local y = point.Position.Y.Scale * box.Y + point.Position.Y.Offset
 			worst = math.min(worst, x - half, y - half, box.X - x - half, box.Y - y - half)
@@ -840,7 +857,7 @@ add("circular-progress-stroke-inside-box", {}, function(t)
 		t.check(
 			theme.name .. " stroke fits inside its own box",
 			worst >= -0.5,
-			{ margin = worst, thickness = fill.Thickness, box = box }
+			{ margin = worst, thickness = t.as(fill, "Path2D").Thickness, box = box }
 		)
 		t.near(theme.name .. " ring box is square", box.X, box.Y, 0.5)
 		t.cleanup()
@@ -849,7 +866,8 @@ end)
 
 local function paddingOf(node: Instance): (number, number, number, number)
 	local padding = node:FindFirstChildWhichIsA("UIPadding")
-	local size = (node :: any).AbsoluteSize
+	assert(node:IsA("GuiObject"))
+	local size = node.AbsoluteSize
 	local function px(name: string, extent: number): number
 		local value = if padding then padding:GetStyled(name) else node:GetStyled(name, "::UIPadding")
 		return value.Scale * extent + value.Offset
@@ -869,7 +887,7 @@ add("chrome-insets-reserve-native-padding", {}, function(t)
 			}
 		end, { theme = theme.package, size = Vector2.new(420, 300) })
 		for _, name in { "Plain", "Switch" } do
-			local node = t.find(stage, name)
+			local node = t.maybe(t.find(stage, name), "GuiBase2d")
 			if not node then
 				t.check(`{theme.name} {name} mounted`, false)
 				continue
@@ -878,14 +896,14 @@ add("chrome-insets-reserve-native-padding", {}, function(t)
 			local r = t.rect(node)
 			local content = { x = r.x + left, y = r.y + top, r = r.r - right, b = r.b - bottom, w = 0, h = 0 }
 			local label = node:IsA("TextButton") and node or node:FindFirstChildWhichIsA("TextLabel", true)
-			local lifted = t.find(node, "LabelBounds")
+			local lifted = t.maybe(t.find(node, "LabelBounds"), "GuiBase2d")
 			if lifted then
 				t.inside(`{theme.name} {name} lifted label inside the recipe padding`, lifted, content, 1)
 				local lb = t.rect(lifted)
 				t.near(`{theme.name} {name} lifted label starts at the left inset`, lb.x, content.x, 1)
 				t.near(`{theme.name} {name} lifted label ends at the right inset`, lb.r, content.r, 1)
-			elseif label and label:IsA("GuiObject") and (label :: any).TextBounds then
-				local bounds = (label :: any).TextBounds
+			elseif label and (label:IsA("TextLabel") or label:IsA("TextButton") or label:IsA("TextBox")) then
+				local bounds = label.TextBounds
 				t.check(
 					`{theme.name} {name} text fits inside the padded box`,
 					bounds.X <= (content.r - content.x) + 1 and bounds.Y <= (content.b - content.y) + 1,
@@ -910,7 +928,9 @@ end)
 add("panel-insets-reserve-native-padding", {}, function(t)
 	for _, theme in t.themes do
 		local recipe = theme.package.chrome and theme.package.chrome.panel
-		local inset = if recipe then recipe.contentInsets or {} else {}
+		local inset: { left: number?, right: number?, top: number?, bottom: number? } = if recipe
+			then recipe.contentInsets or {}
+			else {}
 		local spacing = theme.package.metrics.space.m
 		local stage = t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
 			return UI.Alert {
@@ -924,7 +944,7 @@ add("panel-insets-reserve-native-padding", {}, function(t)
 			}
 		end, { theme = theme.package, size = Vector2.new(800, 600) })
 		local panel: GuiObject?
-		for _, node: Instance in stage.Parent:GetDescendants() do
+		for _, node: Instance in assert(stage.Parent):GetDescendants() do
 			if node.Name == "AlertPanel" and node:IsA("GuiObject") and t.visible(node) then
 				panel = node
 			end
@@ -946,7 +966,7 @@ add("panel-insets-reserve-native-padding", {}, function(t)
 			math.max(spacing, inset.bottom or 0),
 			0.5
 		)
-		local layout = panel:FindFirstChild("AlertLayout", true)
+		local layout = t.maybe(panel:FindFirstChild("AlertLayout", true), "Frame")
 		if layout then
 			local r = t.rect(panel)
 			t.inside(
@@ -971,14 +991,15 @@ add("chrome-zero-inset-full-bleed", {}, function(t)
 			continue
 		end
 		local package = table.clone(theme.package)
-		package.chrome = table.clone(chrome)
+		local bareChrome = table.clone(assert(chrome))
+		package.chrome = bareChrome
 		local bare = table.clone(control)
 		bare.contentInsets = { left = 0, right = 0, top = 0, bottom = 0 }
-		package.chrome.control = bare
+		bareChrome.control = bare
 		local stage = t.mount(function(UI: FacetControls)
 			return UI.Button "Plain" { label = "Continue", Size = UDim2.fromOffset(240, 44) }
 		end, { theme = package, size = Vector2.new(420, 300) })
-		local node = t.find(stage, "Plain")
+		local node = t.maybe(t.find(stage, "Plain"), "TextButton")
 		local lifted = node and t.find(node, "LabelBounds")
 		if not lifted then
 			t.check(`{theme.name} lifted label found`, false)
@@ -986,9 +1007,9 @@ add("chrome-zero-inset-full-bleed", {}, function(t)
 			continue
 		end
 		tested += 1
-		t.stable(lifted)
-		local n, l = t.rect(node), t.rect(lifted)
-		local left, right, top, bottom = paddingOf(node)
+		t.stable(t.as(lifted, "Frame"))
+		local n, l = t.rect(assert(node)), t.rect(t.as(lifted, "Frame"))
+		local left, right, top, bottom = paddingOf(assert(node))
 		t.note(`{theme.name} zero inset: button padding`, { left, right, top, bottom })
 		t.near(`{theme.name} zero inset: no top padding`, top, 0, 0.5)
 		t.near(`{theme.name} zero inset: no bottom padding`, bottom, 0, 0.5)
@@ -1030,9 +1051,9 @@ add("layers-hang-outside-layout", {}, function(t)
 			t.cleanup()
 			continue
 		end
-		local p, b = t.rect(panel), t.rect(body)
+		local p, b = t.rect(panel), t.rect(t.as(body, "TextLabel"))
 		local offset = b.y - p.y
-		t.inside(theme.name .. " content inside the decorated panel", body, panel, 1)
+		t.inside(theme.name .. " content inside the decorated panel", t.as(body, "TextLabel"), panel, 1)
 		local boundary
 		for _, node in panel:GetDescendants() do
 			if node.Name == "SkinBoundary" and node.Parent and node.Parent.Parent == panel then
@@ -1041,7 +1062,7 @@ add("layers-hang-outside-layout", {}, function(t)
 		end
 		local skin = boundary and boundary:FindFirstChild("Skin", true)
 		if skin then
-			local art = t.rect(skin)
+			local art = t.rect(t.as(skin, "Frame"))
 			t.near(theme.name .. " art covers the panel width", art.w, p.w, 1.5)
 			t.near(theme.name .. " art covers the panel height", art.h, p.h, 1.5)
 			t.near(theme.name .. " art starts at the panel origin", art.x, p.x, 1.5)
@@ -1086,11 +1107,11 @@ add("grid-cell-width-arithmetic", {}, function(t)
 				end,
 			}
 		end, { size = Vector2.new(400, 300) })
-		local grid = t.find(stage, "Grid")
+		local grid = t.get(stage, "Grid", "ScrollingFrame")
 		local window = grid.AbsoluteWindowSize.X
 		local edge = math.ceil(10 / 2)
 		local expected = (window - 2 * edge - (columns - 1) * 10) / columns
-		local first, second = t.find(grid, "Cell1"), t.find(grid, "Cell2")
+		local first, second = t.maybe(t.find(grid, "Cell1"), "Frame"), t.maybe(t.find(grid, "Cell2"), "Frame")
 		if not (first and second) then
 			t.check(`{columns} columns cells mounted`, false)
 			t.cleanup()
@@ -1101,7 +1122,7 @@ add("grid-cell-width-arithmetic", {}, function(t)
 		t.near(`{columns} columns first cell keeps half a gap at the edge`, a.x - grid.AbsolutePosition.X, edge, 1)
 		t.near(`{columns} columns cross gap`, b.x - a.r, 10, 1)
 		t.near(`{columns} columns cell height`, a.h, 60, 1)
-		local below = t.find(grid, "Cell" .. tostring(columns + 1))
+		local below = t.maybe(t.find(grid, "Cell" .. tostring(columns + 1)), "Frame")
 		if below then
 			t.near(`{columns} columns line gap`, t.rect(below).y - a.b, 8, 1)
 			t.near(`{columns} columns next line starts at the first column`, t.rect(below).x, a.x, 1)
@@ -1158,8 +1179,11 @@ add("hugging-fill-stack-keeps-its-share-of-a-bounded-row", {}, function(t)
 	t.settle(2)
 	wide:set(true)
 	t.settle(4)
-	local row, right, detail = t.find(stage, "Row"), t.find(stage, "Right"), t.find(stage, "Detail")
-	local title, rarity = t.find(stage, "Title"), t.find(stage, "Rarity")
+	local row, right, detail =
+		t.maybe(t.find(stage, "Row"), "Frame"),
+		t.maybe(t.find(stage, "Right"), "Frame"),
+		t.maybe(t.find(stage, "Detail"), "Frame")
+	local title, rarity = t.maybe(t.find(stage, "Title"), "GuiObject"), t.maybe(t.find(stage, "Rarity"), "GuiObject")
 	if not (row and right and detail and title and rarity) then
 		t.check("fill row mounted", false)
 		t.cleanup()
@@ -1231,15 +1255,15 @@ add("filled-peer-buttons-wrap-instead-of-clipping", {}, function(t)
 		}
 	end, { size = Vector2.new(243, 400) })
 	t.settle(4)
-	local row = t.find(stage, "More")
+	local row = t.maybe(t.find(stage, "More"), "Frame")
 	for _, name in { "Try", "Fav", "Upgrade" } do
-		local button = t.find(stage, name)
+		local button = t.maybe(t.find(stage, name), "TextButton")
 		local label = button and t.find(button, "Title")
 		if not (row and button and label) then
 			t.check(name .. " mounted", false)
 			continue
 		end
-		local bounds, text = t.rect(button), t.rect(label)
+		local bounds, text = t.rect(button), t.rect(t.as(label, "TextLabel"))
 		t.check(name .. " label stays inside its button", text.r <= bounds.r + 0.5 and text.x >= bounds.x - 0.5, {
 			label = text.r,
 			button = bounds.r,
@@ -1261,9 +1285,10 @@ add("image-button-caption-clear-of-artwork", {}, function(t)
 					Size = UDim2.fromOffset(width, 300),
 				}
 			end, { theme = theme.package, size = Vector2.new(400, 400) })
-			local card = t.find(stage, "Card")
-			local image, title = t.find(card, "Image"), t.find(card, "Title")
-			local description = t.find(card, "Description")
+			local card = t.get(stage, "Card", "TextButton")
+			local image, title =
+				t.maybe(t.find(card, "Image"), "GuiObject"), t.maybe(t.find(card, "Title"), "GuiObject")
+			local description = t.maybe(t.find(card, "Description"), "TextLabel")
 			local where = `{theme.name} {width}px`
 			if not (image and title) then
 				t.check(where .. " card parts mounted", false)
@@ -1333,20 +1358,20 @@ add("image-button-wrapped-cells-reserve-full-height", {}, function(t)
 					Host.UIScale { Scale = scale },
 				}
 			end, { size = Vector2.new(1100, 800) })
-			local row = t.find(stage, "Cards")
+			local row = t.get(stage, "Cards", "Frame")
 			for _, width in { 1040, 280, 520 } do
 				row.Size = UDim2.fromOffset(width, 0)
 				t.settle(15)
 				local where = `{ratio} ratio {scale} scale {width}px`
 				for i = 1, 6 do
-					local cell = t.find(row, `Cell{i}`)
-					local button = cell:FindFirstChildWhichIsA("TextButton", true)
-					local media = t.find(button, "Media")
+					local cell = t.get(row, `Cell{i}`, "Frame")
+					local button = assert(cell:FindFirstChildWhichIsA("TextButton", true))
+					local media = t.get(button, "Media", "Frame")
 					t.near(where .. ` image {i} aspect`, media.AbsoluteSize.X / media.AbsoluteSize.Y, ratio, 0.02)
 					t.inside(where .. ` button {i} inside its cell`, t.rect(button), cell, 1)
 					t.inside(where .. ` cell {i} inside its row`, t.rect(cell), row, 1)
 					if i > 1 then
-						local previous = t.rect(t.find(row, `Cell{i - 1}`))
+						local previous = t.rect(t.get(row, `Cell{i - 1}`, "Frame"))
 						local current = t.rect(cell)
 						t.check(
 							where .. ` cell {i} clear of previous`,
@@ -1354,7 +1379,10 @@ add("image-button-wrapped-cells-reserve-full-height", {}, function(t)
 						)
 					end
 				end
-				t.check(where .. " next section below row", t.rect(t.find(stage, "NextSection")).y >= t.rect(row).b)
+				t.check(
+					where .. " next section below row",
+					t.rect(t.get(stage, "NextSection", "TextLabel")).y >= t.rect(row).b
+				)
 			end
 			t.cleanup()
 		end
@@ -1475,7 +1503,7 @@ add("stage-lights-the-faces-its-camera-sees", {}, function(t)
 		}
 	end, { size = Vector2.new(320, 240) })
 	t.settle(4)
-	local preview = t.find(stage, "Preview")
+	local preview = t.maybe(t.find(stage, "Preview"), "ViewportFrame")
 	if not preview then
 		t.check("stage mounted", false)
 		t.cleanup()

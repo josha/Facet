@@ -1,17 +1,23 @@
 --!strict
+type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
+type RadialMenuBuilder = typeof(require("@repo/tools/typecheck/aliases").RadialMenuBuilder)
+type StringRadialItem = typeof(require("@repo/tools/typecheck/aliases").StringRadialItem)
+type Tab = typeof(require("@repo/tools/typecheck/aliases").Tab)
+type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
+type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
+type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
+type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 type StringCell = typeof(require("@repo/tools/typecheck/aliases").StringCell)
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function themeOf(t: any): any
+local function register(case: Case)
+	table.insert(cases, case)
+end
+
+local function themeOf(t: LiveTest): LiveTheme?
 	local options = shared.FacetVisual or {}
 	for _, entry in t.themes do
 		if entry.name == options.theme then
@@ -26,12 +32,12 @@ local function sizeOf(): Vector2
 	return Vector2.new(options.width or 1200, options.height or 700)
 end
 
-table.insert(cases, {
+register({
 	id = "changed-controls-board",
 	contracts = {},
-	setup = function(t: any)
-		local stage = t.mount(function(UI: any, Host: any, Compose: any)
-			local pages = {}
+	setup = function(t: LiveTest)
+		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
+			local pages: { Tab } = {}
 			for _, id in { "one", "two", "three" } do
 				table.insert(pages, {
 					id = id,
@@ -97,7 +103,7 @@ table.insert(cases, {
 						value = Compose.cell({ lower = 4, upper = 12 }),
 						min = 1,
 						max = 20,
-						range = true,
+						range = true :: true,
 					},
 					UI.Text { text = "Stepper and PageView dots", textRole = "caption" },
 					UI.Stepper "Step" { value = Compose.cell(10), max = 10 },
@@ -112,26 +118,31 @@ table.insert(cases, {
 		return { stage = stage }
 	end,
 	steps = {
-		held = function(t: any, value: any)
+		held = function(t: LiveTest, value: { stage: Frame })
 			t.check("the board is mounted", value.stage ~= nil)
-			local scroll = t.find(value.stage, "ReviewScroll")
+			local scroll = t.get(value.stage, "ReviewScroll", "ScrollingFrame")
 			t.check("native wheel input reaches the lower controls", scroll.CanvasPosition.Y > 0, scroll.CanvasPosition)
-			t.inside("the PageView is reachable inside the review viewport", t.find(value.stage, "Courses"), scroll, 1)
+			t.inside(
+				"the PageView is reachable inside the review viewport",
+				t.get(value.stage, "Courses", "Frame"),
+				scroll,
+				1
+			)
 		end,
 	},
 })
 
-table.insert(cases, {
+register({
 	id = "radial-menu-board",
 	contracts = {},
-	setup = function(t: any)
+	setup = function(t: LiveTest)
 		local options = shared.FacetVisual or {}
-		local open: any
+		local open: BooleanCell
 		local selected: StringCell
-		local stage = t.mount(function(UI: any, _Host: any, Compose: any)
+		local stage = t.mount(function(UI: FacetControls, _Host: RobloxHost, Compose: ComposeModule)
 			open = Compose.cell(false)
 			selected = Compose.cell("")
-			local items = {}
+			local items: { StringRadialItem } = {}
 			for _, entry in
 				{
 					{ "N", "chevron.up" },
@@ -142,24 +153,25 @@ table.insert(cases, {
 			do
 				table.insert(items, {
 					id = entry[1],
-					slot = entry[1],
+					slot = entry[1] :: "N" | "E" | "S" | "W",
 					label = options.label or entry[1],
 					icon = entry[2],
-					labelStyle = if options.iconOnly then "icon" else nil,
-					completion = "stay",
+					labelStyle = if options.iconOnly then "icon" :: "icon" else nil,
+					completion = "stay" :: "stay",
 					onSelect = function()
 						selected:set(entry[1])
 					end,
 				})
 			end
-			return UI.RadialMenu "Quick" { isPresented = open, items = items, preset = options.preset }
+			local build: RadialMenuBuilder = UI.RadialMenu
+			return build<<string>>({ isPresented = open, items = items, preset = options.preset }, "Quick")
 		end, { size = sizeOf(), theme = themeOf(t), frames = 20 })
 		open:set(true)
 		t.settle(60)
 		return { stage = stage, selected = selected }
 	end,
 	steps = {
-		held = function(t: any, value: any)
+		held = function(t: LiveTest, value: { stage: Frame, selected: StringCell })
 			t.check("the board is mounted", value.stage ~= nil)
 			t.check(
 				"native pointer input activates the north command",
@@ -167,24 +179,31 @@ table.insert(cases, {
 				value.selected:peek()
 			)
 			for _, id in { "N", "E", "S", "W" } do
-				local item = t.find(value.stage, id)
+				local item = t.maybe(t.find(value.stage, id), "TextButton")
 				local caption = item and (t.find(item, "Title") or item)
 				local icon = item and t.find(item, "LeadingIcon")
 				local namedIcon = icon ~= nil
 					and t.visible(icon)
-					and icon.AbsoluteSize.X > 0
-					and icon.AbsoluteSize.Y > 0
+					and t.as(icon, "ImageLabel").AbsoluteSize.X > 0
+					and t.as(icon, "ImageLabel").AbsoluteSize.Y > 0
 				t.check(
 					id .. " keeps its command name",
 					item ~= nil and item:GetAttribute("label") == ((shared.FacetVisual or {}).label or id)
 				)
 				t.check(
 					id .. " presents a fitting caption or icon",
-					item ~= nil and t.visible(item) and ((caption ~= nil and t.fits(caption)) or namedIcon),
-					caption and { caption.ContentText, caption.TextBounds, caption.AbsoluteSize }
+					item ~= nil
+						and t.visible(item)
+						and ((caption ~= nil and t.fits(t.as(caption, "TextLabel"))) or namedIcon),
+					caption
+						and {
+							t.as(caption, "TextLabel").ContentText,
+							t.as(caption, "TextLabel").TextBounds,
+							t.as(caption, "TextLabel").AbsoluteSize,
+						}
 				)
 				if namedIcon then
-					t.inside(id .. " icon stays inside its target", icon, item, 1)
+					t.inside(id .. " icon stays inside its target", t.as(icon, "ImageLabel"), assert(item), 1)
 				end
 			end
 		end,

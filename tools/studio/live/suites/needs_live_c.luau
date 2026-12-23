@@ -1,4 +1,9 @@
 --!strict
+type TextRole = typeof(require("@repo/tools/typecheck/aliases").TextRole)
+type LiveModule = typeof(require("@repo/tools/studio/live"))
+type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
+type LiveRect = typeof(require("@repo/tools/typecheck/live").Rect)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
@@ -26,25 +31,18 @@ end
 local GuiService = game:GetService("GuiService")
 local storage = game:GetService("ReplicatedStorage")
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function interactive(
+local function interactive<V>(
 	id: string,
 	contracts: { string },
-	setup: (any) -> any,
-	steps: { [string]: (any, any) -> () }
+	setup: (LiveTest) -> V,
+	steps: { read [string]: (LiveTest, V) -> () }
 )
 	table.insert(cases, { id = id, contracts = contracts, setup = setup, steps = steps })
 end
@@ -54,7 +52,7 @@ local function selectedName(): string
 	return if selected then selected.Name else "nil"
 end
 
-local function visibleNamed(t: any, root: Instance, name: string): any
+local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
 	for _, node in root:GetDescendants() do
 		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
 			return node
@@ -63,24 +61,14 @@ local function visibleNamed(t: any, root: Instance, name: string): any
 	return nil
 end
 
-local function overlap(a: any, b: any): boolean
+local function overlap(a: LiveRect, b: LiveRect): boolean
 	local w = math.min(a.r, b.r) - math.max(a.x, b.x)
 	local h = math.min(a.b, b.b) - math.max(a.y, b.y)
 	return w > 0.5 and h > 0.5
 end
 
-local function scenario(t: any, name: string, size: Vector2?, theme: any?): (any, any)
-	local built: Built
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-		local result: Built = t.scenario(name).build(t.context(UI, Host, Compose, env))
-		built = result
-		return if type(result) == "function" then result() else result.screen()
-	end, { size = size, theme = theme, frames = 20 })
-	return stage, built
-end
-
-local function painted(entries: { any }): { any }
-	local out = {}
+local function painted(entries: { { unknown } })
+	local out: { { unknown } } = {}
 	for _, entry in entries do
 		if entry[1] ~= "OutlineFade" then
 			table.insert(out, entry)
@@ -99,7 +87,7 @@ local SWEEP = {
 add("callout-page-lateral-sweep", {}, function(t)
 	for _, size in SWEEP do
 		local where = `{size.X}x{size.Y}`
-		local stage, built = scenario(t, "callout", size)
+		local stage, built = t.openScenario("callout", { size = size })
 		built.steps.show()
 		t.settle(20)
 		local panel = visibleNamed(t, stage, "CalloutPanel")
@@ -125,12 +113,12 @@ add("consumer-parts-have-rects", {}, function(t)
 	if not module then
 		return
 	end
-	local screen = (require :: any)(module)
+	local screen = (require :: (Instance) -> typeof(require("@repo/examples/consumer/src/screen")))(module)
 	local stage = t.mount(function(UI: FacetControls)
 		return screen.build(t.Facet, UI)
 	end, { size = Vector2.new(1280, 720), frames = 1 })
 	for _, name in { "Title", "Blurb", "Count", "Sound", "Bump", "Close" } do
-		local node = t.find(stage, name)
+		local node = t.maybe(t.find(stage, name), "GuiObject")
 		t.check(
 			`{name} has an on-screen rectangle at the first frame`,
 			node ~= nil and node.AbsoluteSize.X > 0 and node.AbsoluteSize.Y > 0,
@@ -193,7 +181,7 @@ interactive("radial-list-scrolls-selection-into-view", {}, function(t)
 			items = radialItems(12, false),
 		}
 	end, { size = Vector2.new(420, 200), frames = 30 })
-	local panel: ScrollingFrame? = visibleNamed(t, stage, "RadialPanel")
+	local panel: ScrollingFrame? = t.maybe(visibleNamed(t, stage, "RadialPanel"), "ScrollingFrame")
 	value.panel = panel
 	t.check(
 		"a 420x200 space presents the list",
@@ -241,9 +229,13 @@ local QUICK = {
 add("quick-actions-ring-fits-phones", {}, function(t)
 	for _, size in QUICK do
 		local where = `{size.X}x{size.Y}`
-		local stage, built = scenario(t, "radial_menu", size)
+		local stage, built = t.openScenario("radial_menu", { size = size })
 		for _, step in { "corner", "character" } do
-			built.steps[step]()
+			if step == "corner" then
+				built.steps.corner()
+			else
+				built.steps.character()
+			end
 			t.settle(6)
 			built.steps.open()
 			t.settle(30)
@@ -308,7 +300,7 @@ add("character-commands-ring-or-list", {}, function(t)
 		}
 	do
 		local where = `{entry.size.X}x{entry.size.Y}`
-		local stage, built = scenario(t, "radial_menu", entry.size)
+		local stage, built = t.openScenario("radial_menu", { size = entry.size })
 		built.steps.character()
 		t.settle(6)
 		built.steps.open()
@@ -355,7 +347,7 @@ end, {
 })
 
 add("gallery-previews-keep-page-and-pad-routes", {}, function(t)
-	local live = (require :: any)(assert(script.Parent).Parent)
+	local live = (require :: (Instance) -> LiveModule)(assert(script.Parent).Parent)
 	local Compose: ComposeModule = t.Facet.Compose
 	local size = Compose.cell(Vector2.new(1280, 800))
 	local stage, context = t.gallery({ size = size, demo = "all-controls" })
@@ -404,7 +396,7 @@ add("card-rail-distant-and-shelves", {}, function(t)
 		end
 	end)
 	local ok, problem = xpcall(function(): boolean
-		local live = (require :: any)(assert(script.Parent).Parent)
+		local live = (require :: (Instance) -> LiveModule)(assert(script.Parent).Parent)
 		local http = game:GetService("HttpService")
 		local results = {}
 		for _, run in
@@ -427,7 +419,7 @@ add("card-rail-distant-and-shelves", {}, function(t)
 					t.settle(20)
 				end
 			end
-			local rail = visibleNamed(t, stage, "Rail")
+			local rail = t.maybe(visibleNamed(t, stage, "Rail"), "ScrollingFrame")
 			local weekend = visibleNamed(t, stage, "WeekendRail")
 			t.check(`{run.name} the Rail and WeekendRail shelves show`, rail ~= nil and weekend ~= nil)
 			if rail and weekend then
@@ -443,7 +435,7 @@ add("card-rail-distant-and-shelves", {}, function(t)
 						end
 					end
 				end
-				local first = rail:FindFirstChild("Card_c1", true)
+				local first = t.maybe(rail:FindFirstChild("Card_c1", true), "GuiObject")
 				local title = first and first:FindFirstChild("Name", true)
 				results[run.name] = {
 					perView = count,
@@ -511,7 +503,7 @@ local PICKER_SIZES = {
 }
 
 add("radial-retiring-branch-refuses-selection", {}, function(t)
-	local live = (require :: any)(assert(script.Parent).Parent)
+	local live = (require :: (Instance) -> LiveModule)(assert(script.Parent).Parent)
 	local stage = t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
 		local leaves: { StringRadialItem } = {
 			{ id = "Leaf", label = "Leaf", completion = "stay" },
@@ -526,20 +518,23 @@ add("radial-retiring-branch-refuses-selection", {}, function(t)
 		}
 	end, { size = Vector2.new(900, 700), motionLevel = "normal", frames = 30 })
 	local gui = stage:FindFirstAncestorWhichIsA("LayerCollector")
-	local retiring = visibleNamed(t, gui, "Sector-Branch")
+	local retiring = visibleNamed(t, assert(gui), "Sector-Branch")
 	local button = retiring and retiring:FindFirstChild("Branch", true)
 	if not (retiring and button) then
 		t.check("the Branch sector and its button were found", false)
 		return
 	end
-	GuiService.SelectedObject = button
+	GuiService.SelectedObject = t.as(button, "TextButton")
 	t.settle(2)
 	t.check("the Branch button holds the selection", GuiService.SelectedObject == button, selectedName())
 	local pressed = live.press({ "ButtonA" }, 2)
 	t.note("activation", pressed)
 	t.check("ButtonA keeps the retiring sector mounted while it fades", retiring.Parent ~= nil)
-	t.check("the retiring sector stops taking input", retiring.Parent and not (retiring.Parent :: any).Interactable)
-	GuiService.SelectedObject = button
+	t.check(
+		"the retiring sector stops taking input",
+		retiring.Parent and not t.as(retiring.Parent, "Frame").Interactable
+	)
+	GuiService.SelectedObject = t.as(button, "TextButton")
 	t.note("a script can still set the selection on the retiring button", selectedName())
 	local away = game:GetService("HttpService"):JSONDecode(live.press({ "DPadRight" }, 2))
 	t.check(
@@ -563,12 +558,14 @@ add("radial-retiring-branch-refuses-selection", {}, function(t)
 end)
 
 add("playlist-pad-reorder-and-tray-walk", {}, function(t)
-	local live = (require :: any)(assert(script.Parent).Parent)
+	local live = (require :: (Instance) -> LiveModule)(assert(script.Parent).Parent)
 	local built: PlaylistBuild
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
 		local ctx = t.context(UI, Host, Compose, env)
 		local folder = game:GetService("ReplicatedStorage"):WaitForChild("FacetExamples")
-		built = (require :: any)(folder:WaitForChild("02_playlist_table")).build(ctx)
+		built = (require :: (Instance) -> typeof(require("@repo/examples/gallery/examples/02_playlist_table")))(
+			folder:WaitForChild("02_playlist_table")
+		).build(ctx)
 		return built.screen()
 	end, { size = Vector2.new(1100, 700), frames = 30 })
 	local function ids(): string
@@ -578,8 +575,8 @@ add("playlist-pad-reorder-and-tray-walk", {}, function(t)
 		end
 		return table.concat(out, ",")
 	end
-	local body = t.find(stage, "Body")
-	local edit = visibleNamed(t, stage, "Edit")
+	local body = t.maybe(t.find(stage, "Body"), "GuiBase2d")
+	local edit = t.maybe(visibleNamed(t, stage, "Edit"), "TextLabel")
 	if edit then
 		GuiService.SelectedObject = edit
 		t.settle(2)
@@ -592,7 +589,7 @@ add("playlist-pad-reorder-and-tray-walk", {}, function(t)
 		t.check("the neon row Move handle was found", false)
 		return
 	end
-	GuiService.SelectedObject = handle
+	GuiService.SelectedObject = t.as(handle, "GuiObject")
 	t.settle(2)
 	local grabbed = live.press({ "ButtonA" })
 	t.note("grab", grabbed)
@@ -612,7 +609,7 @@ add("playlist-pad-reorder-and-tray-walk", {}, function(t)
 	GuiService.SelectedObject = nil
 	t.settle(6)
 	local first = built.baseRows:peek()[1].id
-	local row = body:FindFirstChild(first, true)
+	local row = t.maybe(assert(assert(body):FindFirstChild(first, true)), "GuiBase2d")
 	local hit = row and row:FindFirstChild("RowHit", true)
 	if not (row and hit) then
 		t.check("the first row and its hit were found", false)
@@ -620,7 +617,7 @@ add("playlist-pad-reorder-and-tray-walk", {}, function(t)
 	end
 	local rating = built.ratingFor(first)
 	local before = rating:peek()
-	GuiService.SelectedObject = hit
+	GuiService.SelectedObject = t.as(hit, "GuiObject")
 	t.settle(2)
 	local walk = live.press({
 		"DPadRight",
@@ -635,7 +632,7 @@ add("playlist-pad-reorder-and-tray-walk", {}, function(t)
 	t.note("walk", walk)
 	t.note("rating before and after", { before, rating:peek() })
 	t.check("the pad walk pushes the rating to its maximum", rating:peek() == 5, rating:peek())
-	GuiService.SelectedObject = hit
+	GuiService.SelectedObject = t.as(hit, "GuiObject")
 	t.settle(2)
 	t.note("reveal actions", live.press({ "ButtonX" }))
 	t.settle(20)
@@ -693,7 +690,7 @@ add("picker-style-sweep", {}, function(t)
 						UI.Text "Below" { text = "Neighbour", LayoutOrder = 2 },
 					}
 				end, { theme = theme.package, size = size, frames = 12 })
-				local picker, below = t.find(stage, "Handling"), t.find(stage, "Below")
+				local picker, below = t.as(t.find(stage, "Handling"), "GuiBase2d"), t.get(stage, "Below", "GuiBase2d")
 				t.stable(picker)
 				t.check(where .. " closed picker clear of its neighbour", not overlap(t.rect(picker), t.rect(below)), {
 					picker = t.rect(picker),
@@ -734,7 +731,7 @@ add("picker-style-sweep", {}, function(t)
 end)
 
 interactive("grabber-activation-cycles-detents", {}, function(t)
-	local value: any = {}
+	local value = {}
 	t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
 		value.detent = Compose.cell("medium")
 		value.shown = Compose.cell(true)
@@ -785,7 +782,7 @@ add("nested-tabs-fit-a-short-screen", {}, function(t)
 	t.settle(10)
 	local navigation = visibleNamed(t, stage, "navigation")
 	if navigation then
-		(navigation :: any):SetAttribute("FacetLiveProbe", true)
+		navigation:SetAttribute("FacetLiveProbe", true)
 	end
 	t.check("the Navigation category exists", navigation ~= nil)
 	local report = context.dispatch("report")
@@ -794,7 +791,7 @@ add("nested-tabs-fit-a-short-screen", {}, function(t)
 	t.check("no tab label is clipped at 640x320", #found.clipped == 0, found.clipped)
 	t.check("nothing crosses a lateral edge at 640x320", #found.lateral == 0, found.lateral)
 	local body = t.find(stage, "Page") or t.find(stage, "Content")
-	t.note("page body", body and body.AbsoluteSize)
+	t.note("page body", body and t.as(body, "Frame").AbsoluteSize)
 	t.note("preferred text size", t.environment.preferredTextSize)
 end)
 
@@ -839,7 +836,7 @@ add("virtual-list-clamps-across-tabs", {}, function(t)
 			},
 		}
 	end, { size = Vector2.new(600, 500), frames = 20 })
-	local list = visibleNamed(t, stage, "List")
+	local list = t.maybe(visibleNamed(t, stage, "List"), "ScrollingFrame")
 	if not list then
 		t.check("the list mounts", false)
 		return
@@ -858,15 +855,16 @@ add("virtual-list-clamps-across-tabs", {}, function(t)
 	selection:set("a")
 	t.settle(12)
 	list = visibleNamed(t, stage, "List")
-	local maximum = list.AbsoluteCanvasSize.Y - list.AbsoluteWindowSize.Y
-	t.near("shorter data clamps to the new maximum", list.CanvasPosition.Y, maximum, 1)
+	local maximum = t.as(list, "ScrollingFrame").AbsoluteCanvasSize.Y
+		- t.as(list, "ScrollingFrame").AbsoluteWindowSize.Y
+	t.near("shorter data clamps to the new maximum", t.as(list, "ScrollingFrame").CanvasPosition.Y, maximum, 1)
 	selection:set("b")
 	t.settle(6)
 	rows:set({})
 	t.settle(6)
 	selection:set("a")
 	t.settle(12)
-	list = visibleNamed(t, stage, "List")
+	list = t.maybe(visibleNamed(t, stage, "List"), "ScrollingFrame")
 	t.near("empty data returns to the top", list and list.CanvasPosition.Y or -1, 0, 0.5)
 end)
 
@@ -877,7 +875,8 @@ add("type-roles-compile-to-native-fonts", {}, function(t)
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 			local children: { Instance } = { Host.UIListLayout { SortOrder = Enum.SortOrder.LayoutOrder } }
 			for index, role in roles do
-				local label = UI.Text { Name = role, text = "Sample " .. role, textRole = role, LayoutOrder = index }
+				local label =
+					UI.Text { Name = role, text = "Sample " .. role, textRole = role :: TextRole, LayoutOrder = index }
 				labels[role] = label
 				table.insert(children, label)
 			end

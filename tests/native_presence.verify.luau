@@ -1,4 +1,6 @@
 --!strict
+local Nodes = require("./lib/nodes")
+type Value<T> = typeof(require("@repo/src/vendor/compose/src/core").cell<<T>>(nil :: never))
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -11,7 +13,7 @@ return function(verifyHarness: Verify.Harness)
 	local overlay = require("./lib/overlay_world")
 	local Types = require("../src/ui/types")
 
-	local function dialog(shown: any, options: Types.Config?, unsized: boolean?): any
+	local function dialog(shown: Value<boolean>, options: Types.Config?, unsized: boolean?)
 		local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 			return UI.Dialog "D" {
 				isPresented = shown,
@@ -39,7 +41,7 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local shown = Compose.cell(true)
 					local w = dialog(shown)
-					local panel = w.find("Panel")
+					local panel = w.get("Panel", "Frame")
 					local scale = materialize.of(panel)
 					local sawOpaqueEarly = false
 					for _ = 1, 30 do
@@ -70,7 +72,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local shown = Compose.cell(true)
 				local w = dialog(shown)
-				local panel = w.find("Panel")
+				local panel = w.get("Panel", "Frame")
 				local scale = materialize.of(panel)
 				local partial, elapsed = 0, 0
 				while fadeKit.of(panel) > 0 and elapsed < 1 do
@@ -102,8 +104,8 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end, { motionLevel = "limited" })
-				w.engine.environment.poke(w.find("Modal"), "AbsoluteSize", w.Vector2.new(800, 600))
-				local panel = w.find("SheetPanel")
+				w.engine.environment.poke(assert(w.find("Modal")), "AbsoluteSize", w.Vector2.new(800, 600))
+				local panel = Nodes.as(w.find("SheetPanel"), "Frame")
 				local at: UDim2? = nil
 				local sawFading = false
 				for _ = 1, 12 do
@@ -127,7 +129,7 @@ return function(verifyHarness: Verify.Harness)
 	verifyHarness:suite("presence: limited cross-fades the toast, tabs, stack and disclosure", function()
 		local LIMITED: Types.Config = { motionLevel = "limited" }
 
-		local function fadesOver(w: any, node: any, from: number, to: number): number
+		local function fadesOver(w: overlay.World, node: Frame, from: number, to: number): number
 			local frames = 0
 			while fadeKit.of(node) ~= to and frames < 30 do
 				w.advance(1 / 60)
@@ -153,7 +155,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end, LIMITED)
 				expanded:set(true)
-				local reveal, fade = w.find("Reveal"), w.find("RevealFade")
+				local reveal, fade = w.get("Reveal", "Frame"), w.get("RevealFade", "Frame")
 				w.engine.environment.poke(fade, "AbsoluteSize", w.Vector2.new(300, 120))
 				w.advance(1 / 60)
 				Verify.expect(reveal.AutomaticSize):toBe(w.Enum.AutomaticSize.Y)
@@ -178,8 +180,8 @@ return function(verifyHarness: Verify.Harness)
 					.. `a Dialog waits for its size to hold, then never grows after it shows ({level})`,
 				run = function()
 					local shown = Compose.cell(true)
-					local w = dialog(shown, config, true)
-					local panel = w.find("Panel")
+					local w = assert(dialog(shown, config, true))
+					local panel = w.get("Panel", "Frame")
 					local scale = materialize.of(panel)
 					w.engine.environment.poke(panel, "AbsoluteSize", w.Vector2.new(560, 420))
 					w.advance(1 / 60)
@@ -196,8 +198,9 @@ return function(verifyHarness: Verify.Harness)
 							if scale.Scale < 1 then
 								Verify.expect(panel.AutomaticSize):toBe(w.Enum.AutomaticSize.None)
 								Verify.expect(panel.Size.Y.Offset):toBe(441)
-								Verify.expect(w.find("PresentationPaint").Size.Y.Offset):toBe(441)
-								Verify.expect(w.find("PresentationScale").Scale):toBe(scale.Scale)
+								Verify.expect(Nodes.as(w.find("PresentationPaint"), "GuiObject").Size.Y.Offset)
+									:toBe(441)
+								Verify.expect(Nodes.as(w.find("PresentationScale"), "UIScale").Scale):toBe(scale.Scale)
 							end
 						end
 					end

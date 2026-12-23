@@ -1,26 +1,28 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
 	type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 	type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
-	local requireDynamic = require :: (any) -> any
+	type ExampleContext = typeof(require("@repo/examples/types").Context)
 
 	local Facet = require("../src")
 	local engineLib = require("./lib/native_engine")
 	local Compose: ComposeModule = Facet.Compose
 	local expect = Verify.expect
 
-	local function scenario(name: string): any
-		local engine: any = engineLib.new()
+	type Screen = { read screen: () -> Instance, read dispose: (() -> ())? }
+	local function scenario<G>(definition: { read build: (ExampleContext) -> G & Screen })
+		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local guiService = engine.new("GuiService")
 		local input = engine.new("UserInputService")
-		input.GetFocusedTextBox = function()
+		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 			return nil
-		end
-		local ctx: any = {
+		end)
+		local ctx = Nodes.context {
 			Facet = Facet,
 			Compose = Compose,
 			runtime = runtime,
@@ -30,40 +32,26 @@ return function(verifyHarness: Verify.Harness)
 			inputTarget = engine.new("Folder"),
 			worldTarget = engine.new("Folder"),
 			guiService = guiService,
-			runService = { Heartbeat = engine.heartbeat },
-			UI = Facet.controls(
-				runtime,
-				{
-					types = engine.types,
-					guiService = guiService,
-					services = { GuiService = guiService, UserInputService = input },
-				} :: any
-			),
+			runService = Nodes.service({ Heartbeat = engine.heartbeat }, "RunService"),
+			UI = Facet.controls(runtime, {
+				types = engine.types,
+				guiService = guiService,
+				services = { GuiService = guiService, UserInputService = input },
+			}),
 		}
-		local built: any
+		local build, built = Nodes.capture(definition.build)
 		local target = engine.new("ScreenGui")
-		local stop, node: any = runtime.mount(function()
-			built = requireDynamic("../examples/gallery/scenarios/" .. name).build(ctx)
-			if built.dispose then
-				Compose.cleanup(built.dispose)
+		local stop, node = Nodes.mount(runtime, function()
+			local result = build(ctx)
+			if result.dispose then
+				Compose.cleanup(result.dispose)
 			end
-			return built.screen()
-		end, target)
-		return { built = built, node = node, stop = stop, engine = engine, runtime = runtime, target = target }
+			return result.screen()
+		end, target, "Frame")
+		return { built = built(), node = node, stop = stop, engine = engine, runtime = runtime, target = target }
 	end
 
-	local function find(root: any, name: string): any
-		if root.Name == name then
-			return root
-		end
-		for _, child in root:GetChildren() do
-			local found = find(child, name)
-			if found then
-				return found
-			end
-		end
-		return nil
-	end
+	local find = Nodes.find
 
 	verifyHarness:suite("native gallery pickers and fields", function()
 		verifyHarness:case(
@@ -71,30 +59,36 @@ return function(verifyHarness: Verify.Harness)
 			{
 				id = "native_gallery_pickers::native gallery pickers and fields::the Writing tab shows the field chrome, units, arithmetic, scrub, read-only and line-count fields",
 				run = function()
-					local s = scenario("text_controls")
+					local s = scenario(require("../examples/gallery/scenarios/text_controls"))
 					local steps = s.built.steps
 					local named = steps.nameError()
 					expect(`{named.error} {named.errorMark} {named.trailing}`):toBe("That name is taken. true true")
-					expect(find(find(s.node, "Handle"), "Title").Text):toBe("Display name *")
-					find(find(s.node, "Handle"), "Paste").Activated:Fire()
+					expect(Nodes.as(find(Nodes.as(find(s.node, "Handle"), "Frame"), "Title"), "TextLabel").Text):toBe(
+						"Display name *"
+					)
+					Nodes.fire(
+						Nodes.as(find(Nodes.as(find(s.node, "Handle"), "Frame"), "Paste"), "TextButton").Activated
+					)
 					expect(s.built.report().handle):toBe("Ada Lovelace")
 					expect(s.built.report().pasted):toBe(1)
 					local lines = steps.briefLines()
 					expect(lines.before ~= nil and lines.before == lines.after):toBe(true)
 					local fee = steps.stepFee()
 					expect(`{fee.value} {fee.draft} {fee.committed} {fee.buttons}`):toBe("8 8.00 8 (submit) true")
-					local join = find(find(s.node, "JoinCode"), "Field")
+					local join = Nodes.as(find(Nodes.as(find(s.node, "JoinCode"), "Frame"), "Field"), "TextBox")
 					expect(join.TextEditable):toBe(false)
 					expect(join.Selectable):toBe(true)
-					local speed = find(find(s.node, "Speed"), "Field")
+					local speed = Nodes.as(find(Nodes.as(find(s.node, "Speed"), "Frame"), "Field"), "TextBox")
 					expect((speed:GetAttribute("selectOnFocus"))):toBe("all")
-					local laps = find(s.node, "Laps")
-					find(laps, "Increment").Activated:Fire()
+					local laps = Nodes.as(find(s.node, "Laps"), "Frame")
+					Nodes.fire(Nodes.as(find(laps, "Increment"), "TextButton").Activated)
 					expect(s.built.report().laps):toBe(4)
-					expect((find(laps, "Increment"):HasTag("facet-stepper-button"))):toBe(true)
+					expect((Nodes.as(find(laps, "Increment"), "TextButton"):HasTag("facet-stepper-button"))):toBe(true)
 					steps.disable()
-					expect(find(laps, "Increment").Interactable):toBe(false)
-					expect(find(find(s.node, "Handle"), "Label").Interactable):toBe(false)
+					expect(Nodes.as(find(laps, "Increment"), "TextButton").Interactable):toBe(false)
+					expect(
+						Nodes.as(find(Nodes.as(find(s.node, "Handle"), "Frame"), "Label"), "TextButton").Interactable
+					):toBe(false)
 					s.stop()
 					expect(#s.target:GetChildren()):toBe(0)
 				end,
@@ -104,18 +98,18 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("the Buttons tab's race tags select at rest and are removed in edit mode", {
 			id = "native_gallery_pickers::native gallery pickers and fields::the Buttons tab's race tags select at rest and are removed in edit mode",
 			run = function()
-				local s = scenario("action_controls")
-				local tokens = find(s.node, "Tokens")
-				local first = find(tokens, "Token")
-				first.Activated:Fire()
-				expect(s.built.report().tokenCount):toBe(3)
+				local s = scenario(require("../examples/gallery/scenarios/action_controls"))
+				local tokens = Nodes.as(find(s.node, "Tokens"), "ScrollingFrame")
+				local first = Nodes.as(find(tokens, "Token"), "TextButton")
+				Nodes.fire(first.Activated)
+				expect(assert(s.built.report()).tokenCount):toBe(3)
 				expect((first:HasTag("facet-selected"))):toBe(true)
-				expect(find(first, "Remove").Visible):toBe(false)
-				find(s.node, "EditTags").Activated:Fire()
-				expect(s.built.report().editingTags):toBe(true)
-				expect(find(first, "Remove").Visible):toBe(true)
-				first.Activated:Fire()
-				expect(s.built.report().tokenCount):toBe(2)
+				expect(Nodes.as(find(first, "Remove"), "TextLabel").Visible):toBe(false)
+				Nodes.fire(Nodes.as(find(s.node, "EditTags"), "TextButton").Activated)
+				expect(assert(s.built.report()).editingTags):toBe(true)
+				expect(Nodes.as(find(first, "Remove"), "TextLabel").Visible):toBe(true)
+				Nodes.fire(first.Activated)
+				expect(assert(s.built.report()).tokenCount):toBe(2)
 				s.stop()
 			end,
 		})
@@ -123,29 +117,31 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("the Choices tab shows the driver field, the race cards and the stroked lap strip", {
 			id = "native_gallery_pickers::native gallery pickers and fields::the Choices tab shows the driver field, the race cards and the stroked lap strip",
 			run = function()
-				local s = scenario("selection_controls")
-				local driver = find(s.node, "Driver")
-				expect(find(driver, "Label").Text):toBe("Driver *")
-				expect(find(driver, "Validation").Text):toBe("Who takes the wheel for this race.")
+				local s = scenario(require("../examples/gallery/scenarios/selection_controls"))
+				local driver = Nodes.as(find(s.node, "Driver"), "Frame")
+				expect(Nodes.as(find(driver, "Label"), "TextLabel").Text):toBe("Driver *")
+				expect(Nodes.as(find(driver, "Validation"), "TextLabel").Text):toBe(
+					"Who takes the wheel for this race."
+				)
 				expect(s.built.steps.driverError().error):toBe("Pick a driver to continue.")
-				expect(find(driver, "Validation").Text):toBe("Pick a driver to continue.")
-				expect(find(driver, "MessageMark").Visible):toBe(true)
-				expect(find(driver, "Trigger").Text):toBe("Cy")
-				local mode = find(s.node, "Mode")
-				find(mode, "Card-sprint").Activated:Fire()
+				expect(Nodes.as(find(driver, "Validation"), "TextLabel").Text):toBe("Pick a driver to continue.")
+				expect(Nodes.as(find(driver, "MessageMark"), "ImageLabel").Visible):toBe(true)
+				expect(Nodes.as(find(driver, "Trigger"), "TextButton").Text):toBe("Cy")
+				local mode = Nodes.as(find(s.node, "Mode"), "Frame")
+				Nodes.fire(Nodes.as(find(mode, "Card-sprint"), "TextButton").Activated)
 				expect(s.built.report().mode):toBeNil()
-				find(mode, "Card-endurance").Activated:Fire()
+				Nodes.fire(Nodes.as(find(mode, "Card-endurance"), "TextButton").Activated)
 				expect(s.built.report().mode):toBe("endurance")
-				local laps = find(s.node, "Laps")
+				local laps = Nodes.as(find(s.node, "Laps"), "ScrollingFrame")
 				expect((laps:HasTag("facet-segmented-stroke"))):toBe(true)
-				expect(find(laps, "Corners").CornerRadius.Scale):toBe(1)
-				find(laps, "10").Activated:Fire()
+				expect(Nodes.as(find(laps, "Corners"), "UICorner").CornerRadius.Scale):toBe(1)
+				Nodes.fire(Nodes.as(find(laps, "10"), "TextButton").Activated)
 				expect(s.built.report().laps):toBe("10")
-				find(driver, "Trigger").Activated:Fire()
+				Nodes.fire(Nodes.as(find(driver, "Trigger"), "TextButton").Activated)
 				local headings = {}
 				for _, node in s.target:GetDescendants() do
 					if node.Name == "SectionTitle" then
-						table.insert(headings, node.Text)
+						table.insert(headings, Nodes.as(node, "TextLabel").Text)
 					end
 				end
 				table.sort(headings)
@@ -156,8 +152,8 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("the Pickers tab commits colours and dates, and a refused proposal never paints", {
 			id = "native_gallery_pickers::native gallery pickers and fields::the Pickers tab commits colours and dates, and a refused proposal never paints",
 			run = function()
-				local s = scenario("pickers")
-				local function hex(c: any): string
+				local s = scenario(require("../examples/gallery/scenarios/pickers"))
+				local function hex(c: Color3): string
 					return string.format(
 						"#%02X%02X%02X",
 						math.floor(c.R * 255 + 0.5),
@@ -165,14 +161,14 @@ return function(verifyHarness: Verify.Harness)
 						math.floor(c.B * 255 + 0.5)
 					)
 				end
-				local function cells(): { any }
-					local out: { GuiObject } = {}
-					for _, child in find(s.target, "Swatches"):GetChildren() do
-						if child:IsA("GuiObject") then
+				local function cells(): { GuiButton }
+					local out: { GuiButton } = {}
+					for _, child in Nodes.as(find(s.target, "Swatches"), "Frame"):GetChildren() do
+						if child:IsA("GuiButton") then
 							table.insert(out, child)
 						end
 					end
-					table.sort(out, function(a: GuiObject, b: GuiObject)
+					table.sort(out, function(a: GuiButton, b: GuiButton)
 						return a.LayoutOrder < b.LayoutOrder
 					end)
 					return out
@@ -180,33 +176,33 @@ return function(verifyHarness: Verify.Harness)
 				for _, name in { "Accent", "Body", "Trim", "Livery", "Fog", "RaceDay", "Starts", "Window" } do
 					expect(`{name} {find(s.node, name) ~= nil}`):toBe(`{name} true`)
 				end
-				expect((find(find(s.node, "Accent"), "Well"))):toBeNil()
-				expect((find(find(s.node, "Fog"), "Well"))):toBeNil()
-				local kartBody = assert(find(s.node, "Pickers"):FindFirstChild("Body"))
-				expect(find(kartBody, "Title").Text):toBe("Kart body")
-				expect(find(s.node, "Committed").Text):toBe("Committed: nothing yet")
-				local trim = find(s.node, "Trim")
-				local well = find(trim, "Well")
+				expect((find(Nodes.as(find(s.node, "Accent"), "Frame"), "Well"))):toBeNil()
+				expect((find(Nodes.as(find(s.node, "Fog"), "Frame"), "Well"))):toBeNil()
+				local kartBody = assert(Nodes.as(find(s.node, "Pickers"), "Frame"):FindFirstChild("Body"))
+				expect(Nodes.as(find(kartBody, "Title"), "TextLabel").Text):toBe("Kart body")
+				expect(Nodes.as(find(s.node, "Committed"), "TextLabel").Text):toBe("Committed: nothing yet")
+				local trim = Nodes.as(find(s.node, "Trim"), "Frame")
+				local well = Nodes.as(find(trim, "Well"), "TextButton")
 				expect((well:GetAttribute("label"))):toBe("#FFC400")
-				well.Activated:Fire()
+				Nodes.fire(well.Activated)
 				local team = cells()
 				expect(`{#team} {team[#team].Name}`):toBe("5 Save")
-				local page = find(s.node, "Pickers")
-				expect(find(s.node, "Wells").Parent):toBe(page)
-				expect(find(s.node, "Committed").Parent):toBe(page)
-				expect(page:FindFirstChildWhichIsA("UIListLayout").FillDirection):toBe(
+				local page = Nodes.as(find(s.node, "Pickers"), "Frame")
+				expect(Nodes.as(find(s.node, "Wells"), "Frame").Parent):toBe(page)
+				expect(Nodes.as(find(s.node, "Committed"), "TextLabel").Parent):toBe(page)
+				expect(assert(page:FindFirstChildWhichIsA("UIListLayout")).FillDirection):toBe(
 					s.engine.types.Enum.FillDirection.Vertical
 				)
-				team[4].Activated:Fire()
+				Nodes.fire(team[4].Activated)
 				expect(s.built.report().trim):toBe("#00AA8C")
-				expect(find(s.node, "Committed").Text):toBe("Committed: #00AA8C")
-				expect((hex(find(well, "Swatch").BackgroundColor3))):toBe("#00AA8C")
+				expect(Nodes.as(find(s.node, "Committed"), "TextLabel").Text):toBe("Committed: #00AA8C")
+				expect((hex(Nodes.as(find(well, "Swatch"), "Frame").BackgroundColor3))):toBe("#00AA8C")
 				expect(s.built.steps.refuse().refuse):toBe(true)
-				cells()[2].Activated:Fire()
+				Nodes.fire(cells()[2].Activated)
 				expect(s.built.report().trim):toBe("#00AA8C")
-				expect((hex(find(well, "Swatch").BackgroundColor3))):toBe("#00AA8C")
+				expect((hex(Nodes.as(find(well, "Swatch"), "Frame").BackgroundColor3))):toBe("#00AA8C")
 				expect(s.built.report().raceDay):toBe("10/04/2026")
-				expect(find(find(s.node, "RaceDay"), "Field") ~= nil):toBe(true)
+				expect(find(Nodes.as(find(s.node, "RaceDay"), "Frame"), "Field") ~= nil):toBe(true)
 				s.stop()
 				expect(#s.target:GetChildren()):toBe(0)
 			end,
@@ -214,29 +210,44 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("the Pickers tab window applies a preset only on Apply, and a refusal changes nothing", {
 			id = "native_gallery_pickers::native gallery pickers and fields::the Pickers tab window applies a preset only on Apply, and a refusal changes nothing",
 			run = function()
-				local s = scenario("pickers")
-				local function calendar(): any
-					return find(find(s.target, "CalendarModal"), "Calendar")
+				local s = scenario(require("../examples/gallery/scenarios/pickers"))
+				local function calendar()
+					return find(Nodes.as(find(s.target, "CalendarModal"), "Frame"), "Calendar")
 				end
-				local window = find(s.node, "Window")
-				expect(find(window, "Entry").PlaceholderText):toBe("Choose a start and an end")
-				find(find(window, "Field"), "Open").Activated:Fire()
-				find(calendar(), "Preset-week").Activated:Fire()
-				expect(find(s.node, "Committed").Text):toBe("Committed: nothing yet")
+				local window = Nodes.as(find(s.node, "Window"), "Frame")
+				expect(Nodes.as(find(window, "Entry"), "TextBox").PlaceholderText):toBe("Choose a start and an end")
+				Nodes.fire(Nodes.as(find(Nodes.as(find(window, "Field"), "Frame"), "Open"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(find(Nodes.as(calendar(), "Frame"), "Preset-week"), "TextButton").Activated)
+				expect(Nodes.as(find(s.node, "Committed"), "TextLabel").Text):toBe("Committed: nothing yet")
 				expect((window:GetAttribute("text"))):toBe("09/21/2026 – 09/27/2026")
-				find(calendar(), "Apply").Activated:Fire()
-				expect(find(s.node, "Committed").Text):toBe("Committed: 09/21/2026 – 09/27/2026")
+				Nodes.fire(Nodes.as(find(Nodes.as(calendar(), "Frame"), "Apply"), "TextButton").Activated)
+				expect(Nodes.as(find(s.node, "Committed"), "TextLabel").Text):toBe(
+					"Committed: 09/21/2026 – 09/27/2026"
+				)
 				expect(s.built.steps.refuse().refuse):toBe(true)
-				local raceDay = find(s.node, "RaceDay")
-				find(find(raceDay, "Field"), "Open").Activated:Fire()
-				find(find(find(calendar(), "Pane1"), "Days"), "D20").Activated:Fire()
+				local raceDay = Nodes.as(find(s.node, "RaceDay"), "Frame")
+				Nodes.fire(Nodes.as(find(Nodes.as(find(raceDay, "Field"), "Frame"), "Open"), "TextButton").Activated)
+				Nodes.fire(
+					Nodes.as(
+						find(
+							Nodes.as(
+								find(Nodes.as(find(Nodes.as(calendar(), "Frame"), "Pane1"), "Frame"), "Days"),
+								"Frame"
+							),
+							"D20"
+						),
+						"TextButton"
+					).Activated
+				)
 				expect((raceDay:GetAttribute("text"))):toBe("10/04/2026")
 				expect(s.built.report().raceDay):toBe("10/04/2026")
-				expect(find(s.node, "Committed").Text):toBe("Committed: 09/21/2026 – 09/27/2026")
-				find(find(raceDay, "Field"), "Open").Activated:Fire()
-				find(calendar(), "Year").Activated:Fire()
+				expect(Nodes.as(find(s.node, "Committed"), "TextLabel").Text):toBe(
+					"Committed: 09/21/2026 – 09/27/2026"
+				)
+				Nodes.fire(Nodes.as(find(Nodes.as(find(raceDay, "Field"), "Frame"), "Open"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(find(Nodes.as(calendar(), "Frame"), "Year"), "TextButton").Activated)
 				local years = {}
-				for _, row in find(s.target, "MenuRows"):GetChildren() do
+				for _, row in Nodes.as(find(s.target, "MenuRows"), "Frame"):GetChildren() do
 					if tonumber(row.Name) then
 						table.insert(years, tonumber(row.Name))
 					end

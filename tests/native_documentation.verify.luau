@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local VerifyRoblox = require("@verify/src/roblox")
 
@@ -231,15 +232,15 @@ return function(verifyHarness: Verify.Harness)
 								.. "\nend",
 							{ name = entry.file }
 						)() :: (unknown) -> unknown
-						local stop, mounted = runtime.mount(function()
+						local stop, mounted = Nodes.mount(runtime, function()
 							local node = factory(env)
 							return if type(node) == "table" and (node :: { [string]: unknown }).ClassName
 								then (node :: unknown) :: Instance
 								else Host.Frame {}
-						end, engine.new("ScreenGui"))
+						end, engine.new("ScreenGui"), "Instance")
 						if entry.file == "docs/reference/nodes/adjustable.md" then
 							local row = (mounted :: unknown) :: Frame
-							local readout = row:FindFirstChild("Angle")
+							local readout = Nodes.as(row:FindFirstChild("Angle"), "Frame")
 							assert(readout and readout:IsA("GuiObject"))
 							Verify.expect(readout.Selectable):toBe(true)
 							for _, child in readout:GetDescendants() do
@@ -247,9 +248,11 @@ return function(verifyHarness: Verify.Harness)
 									Verify.expect(child.Selectable):toBe(false)
 								end
 							end
-							local left, right = row:FindFirstChild("Left"), row:FindFirstChild("Right")
+							local left, right =
+								Nodes.as(row:FindFirstChild("Left"), "TextButton"),
+								Nodes.as(row:FindFirstChild("Right"), "TextButton")
 							assert(left and left:IsA("GuiButton") and right and right:IsA("GuiButton"))
-							local text = readout:FindFirstChildWhichIsA("TextLabel", true)
+							local text = assert(readout:FindFirstChildWhichIsA("TextLabel", true))
 							assert(text)
 							Verify.expect(left.Interactable):toBe(false)
 							engine.environment.fire(VerifyRoblox.assertInstance(right), "Activated")
@@ -266,9 +269,9 @@ return function(verifyHarness: Verify.Harness)
 							assert(sheet.Parent ~= nil, "StyleSheet was referenced without parenting")
 						end
 						if string.find(entry.code, "app.mount(", 1, true) then
-							local gui = playerGui:FindFirstChildWhichIsA("ScreenGui")
+							local gui = assert(playerGui:FindFirstChildWhichIsA("ScreenGui"))
 							assert(gui ~= nil, "app.mount made no ScreenGui")
-							local link = gui:FindFirstChildWhichIsA("StyleLink")
+							local link = assert(gui:FindFirstChildWhichIsA("StyleLink"))
 							assert(
 								link ~= nil and link.StyleSheet ~= nil and link.StyleSheet.Parent ~= nil,
 								"no linked sheet"

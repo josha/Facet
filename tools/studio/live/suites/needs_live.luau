@@ -1,4 +1,7 @@
 --!strict
+type MountSize = typeof(require("@repo/tools/typecheck/live").MountSize)
+type LiveRect = typeof(require("@repo/tools/typecheck/live").Rect)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
@@ -9,21 +12,11 @@ type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type Lap = { id: string, name: string, laps: number }
 type LapsCell = typeof(require("@repo/src/vendor/compose/src/core").cell({ { id = "", name = "", laps = 0 } }))
 type ShapeOptions = { editing: boolean?, narrow: boolean?, scrolls: boolean?, reorderable: boolean?, actions: boolean? }
-type StepsBuild = {
-	screen: () -> unknown,
-	steps: { show: () -> (), use: () -> (), reset: () -> () },
-}
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type StepsBuild = typeof(require("@repo/tools/typecheck/live").ScenarioBuilds.callout)
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
@@ -39,18 +32,15 @@ local function label(size: Vector2): string
 	return `{size.X}x{size.Y}`
 end
 
-local function hud(t: any, size: any): (any, any)
-	local built
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-		built = t.scenario("hud").build(t.context(UI, Host, Compose, env))
-		return built.screen()
-	end, { size = size, frames = 12 })
-	return stage, built
+local function hud(t: LiveTest, size: MountSize)
+	return t.openScenario("hud", { size = size, frames = 12 })
 end
 
-local function snapshot(t: any, stage: any): { [string]: any }
+type ZoneRect = { x: number, y: number, w: number, h: number, visible: boolean }
+
+local function snapshot(t: LiveTest, stage: Frame): { [string]: ZoneRect }
 	local origin = stage.AbsolutePosition
-	local result = {}
+	local result: { [string]: ZoneRect } = {}
 	for _, name in ZONES do
 		local node = t.find(stage, name)
 		if node and node:IsA("GuiObject") then
@@ -66,7 +56,7 @@ local function snapshot(t: any, stage: any): { [string]: any }
 	return result
 end
 
-local function same(t: any, where: string, actual: { [string]: any }, expected: { [string]: any })
+local function same(t: LiveTest, where: string, actual: { [string]: ZoneRect }, expected: { [string]: ZoneRect })
 	local worst, missing, moved = 0, {}, {}
 	for name, want in expected do
 		local got = actual[name]
@@ -89,7 +79,7 @@ local function same(t: any, where: string, actual: { [string]: any }, expected: 
 	t.check(where, worst <= 0.5 and #missing == 0, { worstDelta = worst, missing = missing, moved = moved })
 end
 
-local function rects(t: any, stage: any, names: { string }): { [string]: any }
+local function rects(t: LiveTest, stage: Frame, names: { string })
 	local out = {}
 	for _, name in names do
 		local node = t.find(stage, name)
@@ -106,7 +96,7 @@ local function rects(t: any, stage: any, names: { string }): { [string]: any }
 	return out
 end
 
-local function overlap(a: any, b: any): number
+local function overlap(a: LiveRect, b: LiveRect): number
 	local w = math.min(a.r, b.r) - math.max(a.x, b.x)
 	local h = math.min(a.b, b.b) - math.max(a.y, b.y)
 	return if w > 0.5 and h > 0.5 then w * h else 0
@@ -146,24 +136,24 @@ end)
 add("hud-url-bar-reserves-its-height", {}, function(t)
 	for _, size in { Vector2.new(1079, 809), Vector2.new(691, 360) } do
 		local stage, built = hud(t, size)
-		local body = t.find(stage, "HudBody")
+		local body = t.get(stage, "HudBody", "Frame")
 		local before = body.AbsoluteSize.Y
 		built.steps.openUrlBar()
 		t.settle(8)
-		local chrome = t.find(stage, "BrowserChrome")
+		local chrome = t.maybe(t.find(stage, "BrowserChrome"), "Frame")
 		local after = body.AbsoluteSize.Y
 		local where = label(size)
-		local list = chrome.Parent:FindFirstChildWhichIsA("UIListLayout")
+		local list = assert(t.as(assert(chrome).Parent, "Frame"):FindFirstChildWhichIsA("UIListLayout"))
 		t.near(
 			`{where} body shrinks by the chrome and the list padding`,
 			before - after,
-			chrome.AbsoluteSize.Y + list.Padding.Offset,
+			assert(chrome).AbsoluteSize.Y + list.Padding.Offset,
 			0.5
 		)
 		t.check(`{where} list padding separates the chrome from the body`, list.Padding.Offset > 0, list.Padding)
-		t.note(`{where} chrome height`, chrome.AbsoluteSize.Y)
+		t.note(`{where} chrome height`, assert(chrome).AbsoluteSize.Y)
 		local zones = rects(t, stage, LEAF_ZONES)
-		local c = t.rect(chrome)
+		local c = t.rect(assert(chrome))
 		for name, zone in zones do
 			t.check(`{where} {name} clear of the browser chrome`, overlap(zone, c) == 0, { zone = zone, chrome = c })
 		end
@@ -225,7 +215,7 @@ add("hud-heights-keep-zones-apart", {}, function(t)
 		end
 		local outside = {}
 		for laneName, members in lanes do
-			local lane = t.find(stage, laneName)
+			local lane = t.maybe(t.find(stage, laneName), "Frame")
 			if lane then
 				local l = t.rect(lane)
 				for _, name in members do
@@ -246,7 +236,7 @@ add("hud-notice-clear-of-zones", {}, function(t)
 		local stage, built = hud(t, size)
 		built.steps.notify()
 		t.settle(8)
-		local notice = t.find(stage, "Notice")
+		local notice = t.maybe(t.find(stage, "Notice"), "Frame")
 		if not (notice and t.visible(notice)) then
 			t.check(label(size) .. " notice shown", false)
 			t.cleanup()
@@ -269,7 +259,7 @@ add("circular-value-inside-gauge", {}, function(t)
 			showValue = true,
 		}
 	end, { size = Vector2.new(300, 300) })
-	local value, gauge = t.find(stage, "Value"), t.find(stage, "Gauge")
+	local value, gauge = t.maybe(t.find(stage, "Value"), "TextLabel"), t.maybe(t.find(stage, "Gauge"), "Frame")
 	if not (value and gauge) then
 		t.check("circular value mounted", false)
 		return
@@ -298,8 +288,8 @@ add("large-text-gauge-value-below-ring", {}, function(t)
 			end,
 		}
 	end, { size = Vector2.new(400, 300) })
-	local value, gauge = t.find(stage, "Value"), t.find(stage, "Gauge")
-	local indicator = t.find(stage, "Indicator")
+	local value, gauge = t.maybe(t.find(stage, "Value"), "TextLabel"), t.maybe(t.find(stage, "Gauge"), "Frame")
+	local indicator = t.maybe(t.find(stage, "Indicator"), "Frame")
 	if not (value and gauge and indicator) then
 		t.check("gauge mounted", false)
 		return
@@ -316,7 +306,7 @@ add("large-text-gauge-value-below-ring", {}, function(t)
 	t.check("value shows below the ring", v.y >= ring.b - 0.5, { value = v.y, ring = ring.b })
 end)
 
-local function columnsMatch(t: any, where: string, grid: any, ids: { string })
+local function columnsMatch(t: LiveTest, where: string, grid: Instance, ids: { string })
 	local header = t.find(grid, "Header")
 	if not header then
 		t.check(where .. " header mounted", false)
@@ -327,7 +317,8 @@ local function columnsMatch(t: any, where: string, grid: any, ids: { string })
 		if row.Name == "Row" and row:IsA("GuiObject") and t.visible(row) then
 			rows += 1
 			for _, id in ids do
-				local head, cell = header:FindFirstChild(id), row:FindFirstChild(id, true)
+				local head, cell =
+					t.maybe(header:FindFirstChild(id), "Frame"), t.maybe(row:FindFirstChild(id, true), "Frame")
 				if head and cell and t.visible(head) and t.visible(cell) then
 					local h, c = t.rect(head), t.rect(cell)
 					t.check(
@@ -428,7 +419,7 @@ add("table-columns-follow-the-header", {}, function(t)
 				size = if shape.options.narrow then Vector2.new(260, 300) else Vector2.new(520, 320),
 				frames = 12,
 			})
-			local grid = t.find(stage, "Grid")
+			local grid = t.get(stage, "Grid", "Frame")
 			columnsMatch(t, `{theme.name} {shape.name}`, grid, { "name", "laps", "team" })
 			if shape.name == "reorderable" then
 				local body = grid:FindFirstChildWhichIsA("ScrollingFrame", true)
@@ -528,7 +519,7 @@ add("playlist-resize-grip-touch-target", {}, function(t)
 		t.check("Name column resize grip found", false)
 		return
 	end
-	local g, c = t.rect(grip), t.rect(cell)
+	local g, c = t.rect(t.as(grip, "GuiObject")), t.rect(t.as(cell, "GuiObject"))
 	t.note("touch", t.environment.touch)
 	t.check("grip is at least 44 wide on touch", g.w >= 43.5, g.w)
 	t.check("grip is at least 44 tall on touch", g.h >= 43.5, g.h)
@@ -574,9 +565,9 @@ add("gallery-current-tab-fill-at-first-frame", {}, function(t)
 			(tab :: GuiObject).AbsoluteSize.X > 0 and (tab :: GuiObject).AbsoluteSize.Y > 0,
 			(tab :: GuiObject).AbsoluteSize
 		)
-		local transparency = (tab :: any):GetStyled("BackgroundTransparency")
+		local transparency = tab:GetStyled("BackgroundTransparency")
 		t.check(where .. " tab shows its fill", transparency < 1, transparency)
-		t.note(where .. " fill", (tab :: any):GetStyled("BackgroundColor3"))
+		t.note(where .. " fill", tab:GetStyled("BackgroundColor3"))
 	end
 	t.invoke(api, "show", "all-controls")
 	t.settle(10)
@@ -594,7 +585,7 @@ add("coach-mark-clear-of-share-and-reset-floor", {}, function(t)
 		built = t.scenario("callout").build(t.context(UI, Host, Compose, env))
 		return built.screen()
 	end, { frames = 12 })
-	local share = t.find(stage, "Share")
+	local share = t.maybe(t.find(stage, "Share"), "TextButton")
 	if not share then
 		t.check("Share mounted", false)
 		return
@@ -604,11 +595,11 @@ add("coach-mark-clear-of-share-and-reset-floor", {}, function(t)
 		page.CanvasPosition = Vector2.new(0, math.max(0, share.AbsolutePosition.Y - page.AbsolutePosition.Y - 40))
 		t.settle(4)
 	end
-	game:GetService("GuiService").SelectedObject = share
+	game:GetService("GuiService").SelectedObject = t.as(share, "TextButton")
 	local function plates(where: string)
 		local s = t.rect(share)
 		local count = 0
-		for _, node in stage.Parent:GetDescendants() do
+		for _, node in t.as(stage.Parent, "ScreenGui"):GetDescendants() do
 			if node.Name == "CalloutPanel" and node:IsA("GuiObject") and t.visible(node) then
 				count += 1
 				local p = t.rect(node)
@@ -634,7 +625,7 @@ add("coach-mark-clear-of-share-and-reset-floor", {}, function(t)
 	built.steps.show()
 	t.settle(10)
 	plates("after reset and show")
-	local reset = t.find(stage, "Reset")
+	local reset = t.maybe(t.find(stage, "Reset"), "TextButton")
 	t.check("Reset meets the 44px floor", reset ~= nil and reset.AbsoluteSize.Y >= 43.5, reset and reset.AbsoluteSize)
 	game:GetService("GuiService").SelectedObject = nil
 end)

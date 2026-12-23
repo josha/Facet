@@ -24,4 +24,4 @@ The analyzer and Lute versions are pinned in `rokit.toml`. `roblox.lock.json` an
 
 Each run writes a JSON report and complete analyzer logs under `artifacts/verify/types/`. Repeated diagnostics are deduplicated in the report. The logs preserve every diagnostic.
 
-The analyzer uses `LuauTarjanChildLimit=100000` to check the full control and engine type graphs. This increases analysis capacity. It does not suppress diagnostics.
+The analyzer uses `LuauTarjanChildLimit=100000` to check the full control and engine type graphs, and `LuauSolverConstraintLimit=100000` to finish the largest specs. This increases analysis capacity. It does not suppress diagnostics.

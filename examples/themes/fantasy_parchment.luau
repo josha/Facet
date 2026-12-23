@@ -1,4 +1,10 @@
 --!strict
+type Themes<Package, Report> = {
+	read SCHEMA: string,
+	read neutralPackage: () -> Package,
+	read define: (never) -> (Package?, Report),
+}
+type Color = { r: number, g: number, b: number }
 
 local fantasy_parchment = {}
 
@@ -7,7 +13,7 @@ fantasy_parchment.displayName = "Fantasy Parchment"
 
 fantasy_parchment.themeClasses = table.freeze({ "palette", "metrics", "font", "assets" })
 
-local function rgb(r: number, g: number, b: number)
+local function rgb(r: number, g: number, b: number): Color
 	return { r = r / 255, g = g / 255, b = b / 255 }
 end
 
@@ -127,7 +133,7 @@ local ASSETS = {
 	},
 }
 
-local GENERATED: any = {
+local GENERATED = {
 	-- theme_sync:begin metrics
 	metrics = {
 		controlSizes = {
@@ -326,7 +332,7 @@ local GENERATED: any = {
 	-- theme_sync:end metrics
 }
 
-function fantasy_parchment.definition(themes: any): any
+function fantasy_parchment.definition<Package, Report>(themes: Themes<Package, Report>)
 	return {
 
 		base = themes.neutralPackage(),
@@ -412,8 +418,8 @@ function fantasy_parchment.definition(themes: any): any
 	}
 end
 
-function fantasy_parchment.build(themes: any): (any, any)
-	return themes.define(fantasy_parchment.definition(themes))
+function fantasy_parchment.build<Package, Report>(themes: Themes<Package, Report>): (Package?, Report)
+	return themes.define(fantasy_parchment.definition(themes) :: never)
 end
 
 return fantasy_parchment

@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 
@@ -47,9 +48,9 @@ return function(verifyHarness: Verify.Harness)
 		local build, built = capture(function()
 			return hud.build(ctx)
 		end)
-		local stop, root: any = runtime.mount(function()
+		local stop, root = Nodes.mount(runtime, function()
 			return build().screen()
-		end, target)
+		end, target, "Frame")
 		return built(),
 			root,
 			function()
@@ -61,7 +62,7 @@ return function(verifyHarness: Verify.Harness)
 			engine
 	end
 
-	local function find(root: any, name: string): any
+	local function find(root: Instance, name: string): Instance?
 		return root:FindFirstChild(name, true)
 	end
 
@@ -71,13 +72,15 @@ return function(verifyHarness: Verify.Harness)
 	local function sink(root)
 		return find(
 			root,
-			if find(root, "Actions"):GetAttribute("FacetForm") == 1 then "ActionMenu" else "ActionsCompact"
+			if Nodes.as(find(root, "Actions"), "Frame"):GetAttribute("FacetForm") == 1
+				then "ActionMenu"
+				else "ActionsCompact"
 		)
 	end
 
-	local function hasText(root, text)
+	local function hasText(root: Instance, text: string): boolean
 		for _, node in root:GetDescendants() do
-			if node.Text == text then
+			if (node:IsA("TextLabel") or node:IsA("TextButton") or node:IsA("TextBox")) and node.Text == text then
 				return true
 			end
 		end
@@ -89,14 +92,14 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_hud::native HUD::keeps native notification text valid while hidden shown and dismissed",
 			run = function()
 				local built, root, stop = mount()
-				local notice = find(root, "Notice")
-				local button = notice:FindFirstChildWhichIsA("TextButton")
+				local notice = Nodes.as(find(root, "Notice"), "Frame")
+				local button = assert(notice:FindFirstChildWhichIsA("TextButton"))
 				expect(notice.Visible):toBe(false)
 				expect(button.Text):toBe("")
 				built.steps.notify()
 				expect(notice.Visible):toBe(true)
 				expect(button.Text):toBe("Supplies delivered")
-				button.Activated:Fire()
+				Nodes.fire(button.Activated)
 				expect(notice.Visible):toBe(false)
 				expect(button.Text):toBe("")
 				stop()
@@ -133,11 +136,14 @@ return function(verifyHarness: Verify.Harness)
 					expect((hasText(root, text))):toBe(true)
 				end
 				for index, fraction in { 0.2, 0.4, 0.6 } do
-					expect(find(find(root, "Task" .. index), "Fill1").Size.X.Scale):toBeCloseTo(fraction, 1e-4)
+					expect(Nodes.as(find(assert(find(root, "Task" .. index)), "Fill1"), "Frame").Size.X.Scale):toBeCloseTo(
+						fraction,
+						1e-4
+					)
 				end
-				find(root, "Weapon2").Activated:Fire()
+				Nodes.fire(Nodes.as(find(root, "Weapon2"), "TextButton").Activated)
 				expect((built.model.selectedWeapon:peek())):toBe(2)
-				find(root, "Shop").Activated:Fire()
+				Nodes.fire(Nodes.as(find(root, "Shop"), "TextButton").Activated)
 				expect(built.report().notice):toBe("Shop opened")
 				stop()
 			end,
@@ -146,21 +152,21 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_hud::native HUD::updates segmented health and full, compact and tiny numeric timer formats",
 			run = function()
 				local built, root, stop, _, engine = mount()
-				expect(find(root, "TimerText").Text):toBe("2:14")
+				expect(Nodes.as(find(root, "TimerText"), "TextLabel").Text):toBe("2:14")
 				built.steps.takeDamage()
-				expect(find(root, "HealthNum").Text):toBe("59")
-				expect(find(find(root, "HealthBar"), "Fill4").Size.X.Scale):toBe(0)
-				expect(find(find(root, "HealthBar"), "Trail") ~= nil):toBe(true)
+				expect(Nodes.as(find(root, "HealthNum"), "TextLabel").Text):toBe("59")
+				expect(Nodes.as(find(assert(find(root, "HealthBar")), "Fill4"), "Frame").Size.X.Scale):toBe(0)
+				expect(find(assert(find(root, "HealthBar")), "Trail") ~= nil):toBe(true)
 				built.steps.tickRound()
-				expect(find(root, "TimerText").Text):toBe("2:04")
-				expect(find(root, "ClockCompactText").Text):toBe("2:04")
-				expect(find(root, "ClockShortText").Text):toBe("2m")
+				expect(Nodes.as(find(root, "TimerText"), "TextLabel").Text):toBe("2:04")
+				expect(Nodes.as(find(root, "ClockCompactText"), "TextLabel").Text):toBe("2:04")
+				expect(Nodes.as(find(root, "ClockShortText"), "TextLabel").Text):toBe("2m")
 				measure(root, engine, { 150, 400 })
 				expect(built.report().forms.Clock):toBe("short")
-				expect(find(root, "ClockShort").Parent.Visible):toBe(true)
-				expect(find(root, "ClockFull").Parent.Visible):toBe(false)
+				expect(Nodes.as(Nodes.as(find(root, "ClockShort"), "Frame").Parent, "Frame").Visible):toBe(true)
+				expect(Nodes.as(Nodes.as(find(root, "ClockFull"), "Frame").Parent, "Frame").Visible):toBe(false)
 				built.steps.heal()
-				expect(find(root, "HealthCompactText").Text):toBe("100")
+				expect(Nodes.as(find(root, "HealthCompactText"), "TextLabel").Text):toBe("100")
 				stop()
 			end,
 		})
@@ -169,10 +175,10 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for _, size in { { 1079, 809 }, { 390, 844 } } do
 					local _, root, stop, _, engine = mount(size[1], size[2])
-					local label = find(root, "WeaponText")
+					local label = Nodes.as(find(root, "WeaponText"), "TextLabel")
 					engine.environment.poke(label, "AbsoluteSize", engine.types.Vector2.new(52, 11))
 					engine.environment.poke(label, "TextBounds", engine.types.Vector2.new(55, 12))
-					local floor = label:FindFirstChild("TextBoundsFloor")
+					local floor = Nodes.as(label:FindFirstChild("TextBoundsFloor"), "UISizeConstraint")
 					expect(floor ~= nil):toBe(true)
 					expect(floor.MinSize):toBe(engine.types.Vector2.new(55, 12))
 					expect(floor.MaxSize):toBe(engine.types.Vector2.new(55, 12))
@@ -180,7 +186,7 @@ return function(verifyHarness: Verify.Harness)
 					expect(floor.MinSize):toBe(engine.types.Vector2.new(41, 12))
 					expect(floor.MaxSize):toBe(engine.types.Vector2.new(41, 12))
 					engine.environment.poke(
-						label:FindFirstChild("TextBoundsUnit"),
+						assert(label:FindFirstChild("TextBoundsUnit")),
 						"AbsoluteSize",
 						engine.types.Vector2.new(50, 0.5)
 					)
@@ -208,13 +214,13 @@ return function(verifyHarness: Verify.Harness)
 						built.steps.closeUrlBar()
 						measure(root, engine, box)
 						expect(built.report().forms):toEqual(expected)
-						sink(root).Activated:Fire()
+						Nodes.fire(Nodes.as(sink(root), "TextButton").Activated)
 						expect(built.report().overflowOpen):toBe(true)
 						built.steps.closeOverflow()
 					end
 				end
-				expect(find(root, "HudBody").LayoutOrder):toBe(3)
-				expect(find(root, "BrowserChrome").Size.Y.Offset):toBe(64)
+				expect(Nodes.as(find(root, "HudBody"), "Frame").LayoutOrder):toBe(3)
+				expect(Nodes.as(find(root, "BrowserChrome"), "Frame").Size.Y.Offset):toBe(64)
 				stop()
 			end,
 		})
@@ -224,8 +230,8 @@ return function(verifyHarness: Verify.Harness)
 				local built, root, stop, _, engine = mount()
 				measure(root, engine, TINY)
 				expect(#built.report().unshown > 3):toBe(true)
-				sink(root).Activated:Fire()
-				local body = find(root.Parent, "OverflowBody")
+				Nodes.fire(Nodes.as(sink(root), "TextButton").Activated)
+				local body = Nodes.as(find(assert(root.Parent), "OverflowBody"), "ScrollingFrame")
 				expect(body.ClassName):toBe("ScrollingFrame")
 				for _, id in built.report().unshown do
 					expect(`{id} {body:FindFirstChild("Rich" .. id) ~= nil}`):toBe(`{id} true`)
@@ -234,15 +240,23 @@ return function(verifyHarness: Verify.Harness)
 					expect((hasText(body, text))):toBe(true)
 				end
 				built.steps.advanceTask(2, 0.8)
-				expect(find(find(body, "Task2"), "Fill1").Size.X.Scale):toBeCloseTo(0.8, 1e-4)
-				find(body, "Weapon3").Activated:Fire()
+				expect(Nodes.as(find(assert(find(body, "Task2")), "Fill1"), "Frame").Size.X.Scale):toBeCloseTo(
+					0.8,
+					1e-4
+				)
+				Nodes.fire(Nodes.as(find(body, "Weapon3"), "TextButton").Activated)
 				expect((built.model.selectedWeapon:peek())):toBe(3)
 				measure(root, engine, { 1040, 640 })
 				expect(#built.report().unshown):toBe(0)
-				expect(find(root.Parent, "OverflowEmpty").Text):toBe(hud.copy.overflowEmpty)
-				expect(find(find(root, "Task2"), "Fill1").Size.X.Scale):toBeCloseTo(0.8, 1e-4)
+				expect(Nodes.as(find(assert(root.Parent), "OverflowEmpty"), "TextLabel").Text):toBe(
+					hud.copy.overflowEmpty
+				)
+				expect(Nodes.as(find(assert(find(root, "Task2")), "Fill1"), "Frame").Size.X.Scale):toBeCloseTo(
+					0.8,
+					1e-4
+				)
 				measure(root, engine, TINY)
-				expect((find(root.Parent, "OverflowEmpty"))):toBe(nil)
+				expect((find(assert(root.Parent), "OverflowEmpty"))):toBe(nil)
 				stop()
 			end,
 		})
@@ -252,14 +266,14 @@ return function(verifyHarness: Verify.Harness)
 				local built, root, stop, _, engine = mount()
 				measure(root, engine, PORTRAIT)
 				expect(built.report().forms.Tasks ~= "full" and built.report().forms.Tasks ~= "hidden"):toBe(true)
-				find(find(root, "Tasks"), "Expand").Activated:Fire()
+				Nodes.fire(Nodes.as(find(assert(find(root, "Tasks")), "Expand"), "TextButton").Activated)
 				expect(built.report().overflowOpen):toBe(false)
-				local modal = find(root.Parent, "ExpandModal")
-				expect((modal:GetAttribute("FacetRoute"))):toBe("popover")
+				local modal = Nodes.as(find(assert(root.Parent), "ExpandModal"), "Frame")
+				expect(modal:GetAttribute("FacetRoute")):toBe("popover")
 				expect((hasText(modal, hud.copy.tasksTitle))):toBe(true)
 				expect((hasText(modal, "+300"))):toBe(true)
 				measure(root, engine, { 1040, 640 })
-				expect((find(root.Parent, "ExpandModal"))):toBe(nil)
+				expect((find(assert(root.Parent), "ExpandModal"))):toBe(nil)
 				stop()
 			end,
 		})
@@ -274,7 +288,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(built.report().forms.Clock):toBe("timer")
 				measure(root, engine, { 1040, 640 })
 				expect(built.report().forms):toEqual(original)
-				local zones = find(root, "Zones")
+				local zones = Nodes.as(find(root, "Zones"), "Frame")
 				local signal = zones:GetPropertyChangedSignal("AbsoluteSize")
 				stop()
 				expect((engineLib.connections(signal))):toBe(0)

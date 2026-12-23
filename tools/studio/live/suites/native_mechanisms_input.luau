@@ -1,4 +1,5 @@
 --!strict
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
@@ -8,21 +9,16 @@ type StringPickerOption = typeof(require("@repo/tools/typecheck/aliases").String
 type IdReadOnlyValue = typeof(require("@repo/tools/typecheck/aliases").IdReadOnlyValue)
 local GuiService = game:GetService("GuiService")
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(
+type TrayValue = { stage: Frame, visited: { string }, connection: RBXScriptConnection }
+
+local function add<V>(
 	id: string,
 	contracts: { string },
-	setup: (any) -> any,
-	steps: { [string]: (any, any) -> () },
+	setup: (LiveTest) -> V,
+	steps: { read [string]: (LiveTest, V) -> () },
 	keepGallery: boolean?
 )
 	table.insert(cases, { id = id, contracts = contracts, setup = setup, steps = steps, keepGallery = keepGallery })
@@ -33,14 +29,15 @@ local function selectedName(): string
 	return if selected then selected.Name else "nil"
 end
 
-local function watch(value: any)
-	value.visited = {}
-	value.connection = GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
-		table.insert(value.visited, selectedName())
-	end)
+local function watch(): ({ string }, RBXScriptConnection)
+	local visited: { string } = {}
+	return visited,
+		GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
+			table.insert(visited, selectedName())
+		end)
 end
 
-local function visibleNamed(t: any, root: Instance, name: string): any
+local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
 	for _, node in root:GetDescendants() do
 		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
 			return node
@@ -90,7 +87,7 @@ add("gallery-keyboard-reaches-demos", {}, function(t)
 	t.settle(20)
 	GuiService.SelectedObject = visibleNamed(t, stage, "Demo-all-controls")
 	t.check("the sidebar demo accepts selection", selectedName() == "Demo-all-controls", selectedName())
-	watch(value)
+	value.visited, value.connection = watch()
 	return value
 end, {
 	afterDownDown = function(t, value)
@@ -131,8 +128,8 @@ add("held-arrow-repeats-and-stops", {}, function(t)
 			table.unpack(children),
 		}
 	end, { frames = 12 })
-	GuiService.SelectedObject = t.find(stage, "B1")
-	watch(value)
+	GuiService.SelectedObject = t.get(stage, "B1", "TextButton")
+	value.visited, value.connection = watch()
 	return value
 end, {
 	afterHold = function(t, value)
@@ -173,8 +170,8 @@ add("form-controls-traverse-in-document-order", {}, function(t)
 		}
 	end, { frames = 12 })
 	value.stage = stage
-	GuiService.SelectedObject = t.find(stage, "First")
-	watch(value)
+	GuiService.SelectedObject = t.get(stage, "First", "TextButton")
+	value.visited, value.connection = watch()
 	return value
 end, {
 	afterWalk = function(t, value)
@@ -189,7 +186,7 @@ end, {
 		t.check("no selection indicator is a stop", not table.find(value.visited, "SelectionIndicator"), value.visited)
 		local positions = {}
 		for _, name in order do
-			local node = t.find(value.stage, name)
+			local node = t.maybe(t.find(value.stage, name), "GuiObject")
 			if node then
 				table.insert(positions, node.AbsolutePosition.Y)
 			end
@@ -228,7 +225,7 @@ add("return-activates-the-selected-row", {}, function(t)
 			end,
 		}
 	end, { frames = 12 })
-	GuiService.SelectedObject = t.find(stage, "Row3")
+	GuiService.SelectedObject = t.get(stage, "Row3", "TextButton")
 	t.check("row 3 is selected", selectedName() == "Row3", selectedName())
 	return value
 end, {
@@ -276,11 +273,11 @@ add("open-tray-steps-sideways", {}, function(t)
 	end
 	t.check("the open tray shows its actions", first ~= nil)
 	GuiService.SelectedObject = first
-	watch(value)
+	value.visited, value.connection = watch()
 	t.note("first tray action", selectedName())
 	return value
 end, {
-	afterRight = function(t, value)
+	afterRight = function(t: LiveTest, value: TrayValue)
 		t.note("Right visits", table.clone(value.visited))
 		local tray = t.find(value.stage, "trailing")
 		local inside = GuiService.SelectedObject ~= nil
@@ -304,8 +301,8 @@ add("tab-key-traversal", {}, function(t)
 			UI.Button "C" { label = "C" },
 		}
 	end, { frames = 10 })
-	GuiService.SelectedObject = t.find(stage, "A")
-	watch(value)
+	GuiService.SelectedObject = t.get(stage, "A", "TextButton")
+	value.visited, value.connection = watch()
 	return value
 end, {
 	afterTab = function(t, value)

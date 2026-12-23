@@ -1,34 +1,29 @@
 --!strict
+type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
+type LiveContext = typeof(require("@repo/tools/typecheck/live").Context)
+type LiveRect = typeof(require("@repo/tools/typecheck/live").Rect)
+type TextNode = typeof(require("@repo/tools/typecheck/live").TextNode)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 type Built = (() -> unknown) | { screen: () -> unknown }
-type OutpostBuild = {
-	screen: () -> unknown,
-	steps: {
-		engage: (unknown) -> (),
-		snapshot: () -> { outpost: unknown, message: string },
-		setValue: (string, number) -> (),
-	},
-}
+type OutpostContext = typeof(require("@repo/examples/types").Context)
+local outpostContext: OutpostContext
+type OutpostBuild = typeof(require("@repo/examples/gallery/examples/outpost_terminal").build(outpostContext))
 local storage = game:GetService("ReplicatedStorage")
+local loadOutpost: (Instance) -> typeof(require("@repo/examples/gallery/examples/outpost_terminal")) = require
+local loadConsumer: (Instance) -> typeof(require("@repo/examples/consumer/src/screen")) = require
 type KeyInput = {
 	SendKey: (KeyInput, boolean, Enum.KeyCode, boolean) -> (),
 	SendTextInput: (KeyInput, string) -> (),
 }
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
@@ -40,8 +35,8 @@ end
 
 local function grow(root: Instance, offset: number, base: { [Instance]: number })
 	for _, node in root:GetDescendants() do
-		if isText(node) and not (node :: any).TextScaled then
-			local label = node :: any
+		if (node:IsA("TextLabel") or node:IsA("TextButton") or node:IsA("TextBox")) and not node.TextScaled then
+			local label = node
 			if base[node] == nil then
 				base[node] = label:GetStyled("TextSize")
 			end
@@ -50,36 +45,7 @@ local function grow(root: Instance, offset: number, base: { [Instance]: number }
 	end
 end
 
-local function example(t: any, name: string, size: Vector2, patch: ((any) -> ())?, theme: any?): (any, any)
-	local built: Built
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-		local ctx = t.context(UI, Host, Compose, env)
-		if patch then
-			patch(ctx)
-		end
-		local module = storage:WaitForChild("FacetExamples"):WaitForChild(name)
-		local result: Built = (require :: any)(module).build(ctx)
-		built = result
-		return if type(result) == "function" then result() else result.screen()
-	end, { size = size, frames = 20, theme = theme })
-	return stage, built
-end
-
-local function scenario(t: any, name: string, size: Vector2, patch: ((any) -> ())?): (any, any)
-	local built: Built
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-		local ctx = t.context(UI, Host, Compose, env)
-		if patch then
-			patch(ctx)
-		end
-		local result: Built = t.scenario(name).build(ctx)
-		built = result
-		return if type(result) == "function" then result() else result.screen()
-	end, { size = size, frames = 20 })
-	return stage, built
-end
-
-local function visibleNamed(t: any, root: Instance, name: string): any
+local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
 	for _, node in root:GetDescendants() do
 		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
 			return node
@@ -96,11 +62,11 @@ end
 
 add("consumer-blurb-grows-with-text-size", {}, function(t)
 	local module = storage:WaitForChild("FacetConsumerScreen")
-	local screen = (require :: any)(module)
+	local screen = loadConsumer(module)
 	local stage = t.mount(function(UI: FacetControls)
 		return screen.build(t.Facet, UI)
 	end, { size = Vector2.new(390, 844), frames = 20 })
-	local blurb, count = t.find(stage, "Blurb"), t.find(stage, "Count")
+	local blurb, count = t.maybe(t.find(stage, "Blurb"), "TextLabel"), t.maybe(t.find(stage, "Count"), "TextLabel")
 	t.check("the blurb and the count mount", blurb ~= nil and count ~= nil)
 	if not (blurb and count) then
 		return
@@ -128,7 +94,7 @@ add("consumer-blurb-grows-with-text-size", {}, function(t)
 	end
 end)
 
-local function overlap(a: any, b: any): boolean
+local function overlap(a: LiveRect, b: LiveRect): boolean
 	local w = math.min(a.r, b.r) - math.max(a.x, b.x)
 	local h = math.min(a.b, b.b) - math.max(a.y, b.y)
 	return w > 0.5 and h > 0.5
@@ -137,7 +103,7 @@ end
 add("word-board-holds-glyphs-at-every-text-size", {}, function(t)
 	local phone = Vector2.new(390, 844)
 	for _, theme in t.themes do
-		local stage, built = example(t, "05_word_game", phone, nil, theme.package)
+		local stage, built = t.openExample("05_word_game", { size = phone, theme = theme.package })
 		t.settle(4)
 		for _, letter in { "R", "U", "L", "E", "R", "S" } do
 			built.press(letter)
@@ -147,7 +113,7 @@ add("word-board-holds-glyphs-at-every-text-size", {}, function(t)
 			built.press(letter)
 		end
 		t.settle(10)
-		local board = t.find(stage, "board")
+		local board = t.maybe(t.find(stage, "board"), "Frame")
 		t.check(`{theme.name} the board mounts`, board ~= nil)
 		if not board then
 			t.cleanup()
@@ -158,14 +124,14 @@ add("word-board-holds-glyphs-at-every-text-size", {}, function(t)
 			grow(stage, offset, base)
 			t.settle(10)
 			local where = `{theme.name} +{offset}`
-			local bad, seen = {}, 0
+			local bad: { { unknown } }, seen = {}, 0
 			for _, tile in board:GetChildren() do
 				if not (tile:IsA("GuiObject") and string.match(tile.Name, "^tile%d+_%d+$")) then
 					continue
 				end
 				local cell = t.rect(tile)
-				local ch, mark = t.find(tile, "ch"), t.find(tile, "mark")
-				local drawn = {}
+				local ch, mark = t.maybe(t.find(tile, "ch"), "TextLabel"), t.maybe(t.find(tile, "mark"), "TextLabel")
+				local drawn: { TextLabel } = {}
 				for _, node in { ch, mark } do
 					if node and node.ContentText ~= "" then
 						seen += 1
@@ -201,7 +167,7 @@ end)
 
 add("settings-sync-compact-phone-every-text-size", {}, function(t)
 	for _, size in { Vector2.new(360, 633), Vector2.new(667, 317) } do
-		local stage = example(t, "03_settings_sync", size)
+		local stage = t.openExample("03_settings_sync", { size = size })
 		local base = {}
 		for _, offset in OFFSETS do
 			grow(stage, offset, base)
@@ -210,8 +176,8 @@ add("settings-sync-compact-phone-every-text-size", {}, function(t)
 			local found = t.offenders(stage, stage)
 			t.check(where .. " no text is clipped", #found.clipped == 0, found.clipped)
 			t.check(where .. " nothing crosses a lateral edge", #found.lateral == 0, found.lateral)
-			local page = t.find(stage, "SettingsSync")
-			local history = t.find(stage, "History")
+			local page = t.maybe(t.find(stage, "SettingsSync"), "ScrollingFrame")
+			local history = t.maybe(t.find(stage, "History"), "TextLabel")
 			local volume = t.find(stage, "Volume")
 			local value = volume and visibleNamed(t, volume, "Value")
 			t.check(
@@ -233,7 +199,7 @@ add("settings-sync-compact-phone-every-text-size", {}, function(t)
 				t.check(where .. " the page and history mount", false)
 			end
 			for _, name in { "Music", "Volume", "Invalid", "Deliver", "Reset" } do
-				local node = t.find(stage, name)
+				local node = t.maybe(t.find(stage, name), "GuiObject")
 				t.check(
 					where .. ` {name} has a box`,
 					node ~= nil and node.AbsoluteSize.X >= 20 and node.AbsoluteSize.Y >= 20,
@@ -248,12 +214,12 @@ end)
 add("confirm-dialog-card-centred", {}, function(t)
 	for _, size in { Vector2.new(390, 844), Vector2.new(1280, 720), Vector2.new(1920, 1080) } do
 		local where = `{size.X}x{size.Y}`
-		local stage, built = example(t, "04_confirm_dialog", size)
+		local stage, built = t.openExample("04_confirm_dialog", { size = size })
 		built.openDialog()
 		t.settle(40)
 		local gui = stage:FindFirstAncestorWhichIsA("LayerCollector")
-		local card = visibleNamed(t, gui, "AlertPanel") or visibleNamed(t, gui, "Card")
-		local confirm, cancel = visibleNamed(t, gui, "Confirm"), visibleNamed(t, gui, "Cancel")
+		local card = visibleNamed(t, assert(gui), "AlertPanel") or visibleNamed(t, assert(gui), "Card")
+		local confirm, cancel = visibleNamed(t, assert(gui), "Confirm"), visibleNamed(t, assert(gui), "Cancel")
 		t.check(
 			where .. " the dialog shows its card and both actions",
 			card ~= nil and confirm ~= nil and cancel ~= nil
@@ -278,9 +244,9 @@ end)
 add("card-rail-height-includes-scrollbar-band", {}, function(t)
 	for _, size in { Vector2.new(320, 640), Vector2.new(1232, 1067) } do
 		local where = `{size.X}x{size.Y}`
-		local stage = scenario(t, "card_rail", size)
+		local stage = t.openScenario("card_rail", { size = size })
 		t.settle(10)
-		local rail = t.find(stage, "Rail")
+		local rail = t.maybe(t.find(stage, "Rail"), "ScrollingFrame")
 		t.check(where .. " the rail mounts", rail ~= nil and rail:IsA("ScrollingFrame"))
 		if rail then
 			local card = visibleNamed(t, rail, "Card_c1")
@@ -312,7 +278,7 @@ add("card-rail-height-includes-scrollbar-band", {}, function(t)
 					0.5
 				)
 				for _, name in { "Name", "Badge" } do
-					local label = inner:FindFirstChild(name)
+					local label = t.maybe(inner:FindFirstChild(name), "TextLabel")
 					t.check(
 						where .. ` card {name} fits`,
 						label ~= nil and t.fits(label),
@@ -334,18 +300,23 @@ add("card-rail-height-includes-scrollbar-band", {}, function(t)
 end)
 
 add("card-rail-pseudo-localized-chrome", {}, function(t)
-	local copy = {}
-	for key, value in t.scenario("card_rail").copy do
-		copy[key] = pseudo(value)
+	local copy: { [string]: string } = {}
+	local source: unknown = t.scenario("card_rail").copy
+	assert(type(source) == "table")
+	for key, value in source do
+		copy[tostring(key)] = pseudo(tostring(value))
 	end
 	for _, size in { Vector2.new(320, 640), Vector2.new(640, 320) } do
 		local where = `{size.X}x{size.Y}`
-		local stage = scenario(t, "card_rail", size, function(ctx)
-			ctx.copy = copy
-		end)
+		local stage = t.openScenario("card_rail", {
+			size = size,
+			patch = function(ctx)
+				ctx.copy = copy
+			end,
+		})
 		t.settle(10)
 		for _, name in { "Title", "Hint", "Selected" } do
-			local label = t.find(stage, name)
+			local label = t.maybe(t.find(stage, name), "TextLabel")
 			t.check(
 				where .. ` {name} shows the pseudo-localized copy`,
 				label ~= nil and string.find(label.ContentText, "~", 1, true) ~= nil,
@@ -375,17 +346,17 @@ end)
 add("with-animation-pseudo-localized", {}, function(t)
 	for _, size in { Vector2.new(320, 640), Vector2.new(640, 320) } do
 		local where = `{size.X}x{size.Y}`
-		local stage, built = scenario(t, "with_animation", size)
+		local stage, built = t.openScenario("with_animation", { size = size })
 		built.steps.run()
 		t.settle(90)
 		local changed = 0
 		for _, node in stage:GetDescendants() do
 			if
-				isText(node)
-				and (node :: any).Text ~= ""
-				and not string.find((node :: any).Text, "Animations:", 1, true)
+				(node:IsA("TextLabel") or node:IsA("TextButton") or node:IsA("TextBox"))
+				and node.Text ~= ""
+				and not string.find(node.Text, "Animations:", 1, true)
 			then
-				(node :: any).Text = pseudo((node :: any).Text)
+				node.Text = pseudo(node.Text)
 				changed += 1
 			end
 		end
@@ -405,7 +376,7 @@ add("outpost-terminal-holds-canvas-every-text-size", {}, function(t)
 		local built: OutpostBuild
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
 			local ctx = t.context(UI, Host, Compose, env)
-			built = ctx.load("example", "outpost_terminal").build(ctx)
+			built = loadOutpost(assert(ctx.find)("example", "outpost_terminal")).build(ctx)
 			return built.screen()
 		end, { size = Vector2.new(640, 480), frames = 20 })
 		built.steps.engage(built.steps.snapshot().outpost)
@@ -416,15 +387,19 @@ add("outpost-terminal-holds-canvas-every-text-size", {}, function(t)
 		grow(stage, offset, {})
 		t.settle(10)
 		local where = `+{offset}`
-		local terminal = t.find(stage, "OutpostTerminal")
+		local terminal = t.get(stage, "OutpostTerminal", "ScrollingFrame")
 		t.note(where .. " message", built.steps.snapshot().message)
 		local found = t.offenders(stage, stage)
 		t.check(where .. " no text is clipped", #found.clipped == 0, found.clipped)
 		t.check(where .. " nothing crosses a lateral edge", #found.lateral == 0, found.lateral)
 		t.check(where .. " nothing leaves the 640x480 canvas", #found.vertical == 0, found.vertical)
-		local texts = {}
+		local texts: { TextNode } = {}
 		for _, node in terminal:GetDescendants() do
-			if isText(node) and node.ContentText ~= "" and t.visible(node) then
+			if
+				(node:IsA("TextLabel") or node:IsA("TextButton") or node:IsA("TextBox"))
+				and node.ContentText ~= ""
+				and t.visible(node)
+			then
 				table.insert(texts, node)
 			end
 		end
@@ -449,15 +424,15 @@ add("outpost-terminal-holds-canvas-every-text-size", {}, function(t)
 	end
 end)
 
-local function tableHead(t: any, stage: any): any
+local function tableHead(t: LiveTest, stage: Frame): Instance?
 	local tracks = t.find(stage, "Tracks")
 	return tracks and t.find(tracks, "Header")
 end
 
 add("playlist-header-titles-and-pinned-column", {}, function(t)
-	local stage, built = example(t, "02_playlist_table", Vector2.new(900, 640))
+	local stage, built = t.openExample("02_playlist_table", { size = Vector2.new(900, 640) })
 	t.settle(10)
-	local header = tableHead(t, stage)
+	local header = t.maybe(tableHead(t, stage), "ScrollingFrame")
 	t.check("the header mounts", header ~= nil)
 	if not header then
 		return
@@ -469,24 +444,31 @@ add("playlist-header-titles-and-pinned-column", {}, function(t)
 		local title = nil
 		if sort then
 			for _, node in sort:GetDescendants() do
-				if isText(node) and node.ContentText ~= "" then
+				if isText(node) and t.as(node, "TextLabel").ContentText ~= "" then
 					title = node
 				end
 			end
-			if title == nil and isText(sort) then
+			if title == nil and (sort:IsA("TextLabel") or sort:IsA("TextButton") or sort:IsA("TextBox")) then
 				title = sort
 			end
 		end
 		t.check(
 			`{id} title has real area`,
-			title ~= nil and title.AbsoluteSize.X > 0 and title.AbsoluteSize.Y > 0 and t.visible(title),
-			title and title.AbsoluteSize
+			title ~= nil
+				and t.as(title, "TextButton").AbsoluteSize.X > 0
+				and t.as(title, "TextButton").AbsoluteSize.Y > 0
+				and t.visible(title),
+			title and t.as(title, "TextButton").AbsoluteSize
 		)
 		if title then
-			t.check(`{id} title text fits`, t.fits(title), { title.TextBounds, title.AbsoluteSize })
+			t.check(
+				`{id} title text fits`,
+				t.fits(t.as(title, "TextButton")),
+				{ t.as(title, "TextButton").TextBounds, t.as(title, "TextButton").AbsoluteSize }
+			)
 		end
 	end
-	local body = t.find(t.find(stage, "Tracks"), "Body")
+	local body = t.get(assert(t.find(stage, "Tracks")), "Body", "ScrollingFrame")
 	local band = t.rect(header)
 	for _, node in body:GetDescendants() do
 		if node.Name == "Row" and node:IsA("GuiObject") and t.visible(node) then
@@ -501,7 +483,7 @@ add("playlist-header-titles-and-pinned-column", {}, function(t)
 	)
 	local before = {}
 	for _, id in { "name", "artist", "rating" } do
-		before[id] = t.rect(header:FindFirstChild(id))
+		before[id] = t.rect(t.as(header:FindFirstChild(id), "Frame"))
 	end
 	t.note(
 		"widths before",
@@ -509,8 +491,9 @@ add("playlist-header-titles-and-pinned-column", {}, function(t)
 	)
 	built.columnWidths:set({ name = 200 })
 	t.settle(10)
-	local name, rating = t.rect(header:FindFirstChild("name")), t.rect(header:FindFirstChild("rating"))
-	local artist = t.rect(header:FindFirstChild("artist"))
+	local name, rating =
+		t.rect(t.as(header:FindFirstChild("name"), "Frame")), t.rect(t.as(header:FindFirstChild("rating"), "Frame"))
+	local artist = t.rect(t.as(header:FindFirstChild("artist"), "Frame"))
 	t.note("widths after pinning name", { name = name.w, artist = artist.w, rating = rating.w })
 	t.near("the pinned column is 200 wide", name.w, 200, 0.5)
 	t.check(
@@ -521,11 +504,11 @@ add("playlist-header-titles-and-pinned-column", {}, function(t)
 end)
 
 add("playlist-filter-clears-with-native-keyboard", {}, function(t)
-	local stage = example(t, "02_playlist_table", Vector2.new(900, 640))
+	local stage = t.openExample("02_playlist_table", { size = Vector2.new(900, 640) })
 	local filter = assert(stage:FindFirstChild("Filter", true))
 	local field = if filter:IsA("TextBox") then filter else filter:FindFirstChildWhichIsA("TextBox", true)
 	assert(field)
-	local tracks: Instance = stage:FindFirstChild("Tracks", true)
+	local tracks: Instance = assert(stage:FindFirstChild("Tracks", true))
 	assert(tracks)
 	local body = assert(tracks:FindFirstChild("Body", true))
 	local empty = assert(stage:FindFirstChild("EmptyResult", true)) :: GuiObject
@@ -576,16 +559,20 @@ add("playlist-filter-clears-with-native-keyboard", {}, function(t)
 end)
 
 add("playlist-320x640-edit-mode-cells", {}, function(t)
-	local stage = example(t, "02_playlist_table", Vector2.new(320, 640), function(ctx)
-		local base = ctx.UI
-		ctx.UI = setmetatable({
-			Table = function(spec, name)
-				local copy = table.clone(spec)
-				copy.editing = ctx.Compose.cell(true)
-				return base.Table(copy, name)
-			end,
-		}, { __index = base })
-	end)
+	local stage = t.openExample("02_playlist_table", {
+		size = Vector2.new(320, 640),
+		patch = function(ctx)
+			local base = ctx.UI
+			local proxy: unknown = setmetatable({
+				Table = function(spec, name)
+					local copy = table.clone(spec)
+					copy.editing = ctx.Compose.cell(true)
+					return base.Table(copy, name)
+				end,
+			}, { __index = base })
+			ctx.UI = proxy :: FacetControls
+		end,
+	})
 	t.settle(20)
 	local tracks = t.find(stage, "Tracks")
 	local header = tableHead(t, stage)
@@ -613,7 +600,7 @@ add("playlist-320x640-edit-mode-cells", {}, function(t)
 	end
 	local measures = {}
 	for _, id in { "name", "artist", "rating" } do
-		local cell = row:FindFirstChild(id, true)
+		local cell = t.maybe(row:FindFirstChild(id, true), "Frame")
 		local visible = cell ~= nil and t.visible(cell)
 		t.check(
 			`{id} shows in the row exactly when it shows in the header`,
@@ -621,7 +608,7 @@ add("playlist-320x640-edit-mode-cells", {}, function(t)
 			{ row = visible, header = shown[id] }
 		)
 		if cell and visible then
-			local head = t.rect(header:FindFirstChild(id))
+			local head = t.rect(t.as(header:FindFirstChild(id), "Frame"))
 			local box = t.rect(cell)
 			t.near(`{id} cell starts under its header`, box.x, head.x, 0.5)
 			t.near(`{id} cell is as wide as its header`, box.w, head.w, 0.5)
@@ -666,12 +653,12 @@ end)
 
 add("word-keyboard-large-text-fits", {}, function(t)
 	for _, theme in t.themes do
-		local stage = example(t, "05_word_game", Vector2.new(390, 844), nil, theme.package)
+		local stage = t.openExample("05_word_game", { size = Vector2.new(390, 844), theme = theme.package })
 		grow(stage, 14, {})
 		t.settle(20)
 		local total = 0
 		for index = 1, 3 do
-			local row = t.find(stage, "kbrow" .. index)
+			local row = t.maybe(t.find(stage, "kbrow" .. index), "Frame")
 			t.check(`{theme.name} keyboard row {index} exists`, row ~= nil)
 			if row then
 				local bad = t.offenders(row, t.rect(row))

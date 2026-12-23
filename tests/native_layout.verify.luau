@@ -1,4 +1,6 @@
 --!strict
+type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
+local Nodes = require("./lib/nodes")
 type Sides = typeof(require("@repo/tools/typecheck/aliases").Sides)
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
@@ -24,41 +26,38 @@ return function(verifyHarness: Verify.Harness)
 	local cells = require("./lib/cells")
 	local Compose: ComposeModule = Facet.Compose
 
-	local function make(options: { [string]: any }?, engineOptions: engineLib.Options?)
+	local function make(options: Nodes.Fields?, engineOptions: engineLib.Options?)
 		local engine, fixture = engineLib.new(engineOptions)
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-		local gui = (engine.new("GuiService") :: unknown) :: GuiService
+		local gui = engine.new("GuiService")
 		engine.environment.fakeOn(VerifyRoblox.assertInstance(gui), "GetGuiInset", function()
 			return engine.types.Vector2.zero, engine.types.Vector2.zero
 		end)
-		local config: { [string]: any } = { types = engine.types, guiService = gui, services = { GuiService = gui } }
+		local config: ControlOptions = { types = engine.types, guiService = gui, services = { GuiService = gui } }
 		if engineOptions then
-			config.services = { GuiService = gui, RunService = { Heartbeat = engine.heartbeat } }
+			config.services =
+				{ GuiService = gui, RunService = Nodes.service({ Heartbeat = engine.heartbeat }, "RunService") }
 		end
-		for key, value in (options or {}) :: { [string]: any } do
-			config[key] = value
-		end
-		return engine, runtime, Facet.controls(runtime, config :: any), fixture
+		Nodes.merge(config, options)
+		return engine, runtime, Facet.controls(runtime, config), fixture
 	end
 
 	local function build(
-		options: { [string]: any }?,
-		body: (FacetControls, RobloxHost) -> ComposeTypes.Child,
+		options: Nodes.Fields?,
+		body: (FacetControls, RobloxHost) -> Instance,
 		engineOptions: engineLib.Options?
-	): (any, any, () -> (), any)
+	): (GuiObject, engineLib.Engine, () -> (), ComposeRuntime)
 		local engine, runtime, UI = make(options, engineOptions)
-		local root: any
-		local unmount = runtime.mount(function()
-			root = body(UI, Facet.host(runtime))
-			return root
-		end, engine.new("ScreenGui"))
+		local unmount, root = Nodes.mount(runtime, function()
+			return body(UI, Facet.host(runtime))
+		end, engine.new("ScreenGui"), "GuiObject")
 		return root, engine, function()
 			unmount()
 			runtime:dispose()
 		end, runtime
 	end
 
-	local function child(node: any, className: string): any
+	local function child(node: Instance, className: string)
 		return node:FindFirstChildWhichIsA(className)
 	end
 
@@ -73,11 +72,11 @@ return function(verifyHarness: Verify.Harness)
 		return if ok then nil else tostring(message)
 	end
 
-	local function painted(root: any): string
+	local function painted(root: GuiObject): string
 		local nodes: { TextLabel } = {}
 		for _, node in root:GetChildren() do
 			if node:IsA("GuiObject") then
-				table.insert(nodes, node)
+				table.insert(nodes, Nodes.as(node, "TextLabel"))
 			end
 		end
 		table.sort(nodes, function(a: TextLabel, b: TextLabel)
@@ -111,20 +110,22 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				local region = root:FindFirstChild("Health", true)
-				local full, compact = region:FindFirstChild("Full", true), region:FindFirstChild("Compact", true)
+				local region = Nodes.as(root:FindFirstChild("Health", true), "Frame")
+				local full, compact =
+					Nodes.as(region:FindFirstChild("Full", true), "Frame"),
+					Nodes.as(region:FindFirstChild("Compact", true), "Frame")
 				local V2 = engine.types.Vector2
 				engine.environment.poke(full, "AbsoluteSize", V2.new(147, 26))
 				engine.environment.poke(compact, "AbsoluteSize", V2.new(32, 20))
-				engine.environment.poke(root:FindFirstChild("Zones"), "AbsoluteSize", V2.new(80, 200))
+				engine.environment.poke(assert(root:FindFirstChild("Zones")), "AbsoluteSize", V2.new(80, 200))
 				expect(region:GetAttribute("FacetForm")):toBe(2)
 				engine.environment.poke(compact, "AbsoluteSize", V2.new(39, 26))
 				expect(region.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.None)
 				expect(region.Size):toBe(engine.types.UDim2.fromOffset(44, 44))
-				local trigger = region:FindFirstChildWhichIsA("TextButton", true)
+				local trigger = assert(region:FindFirstChildWhichIsA("TextButton", true))
 				expect(trigger.Size):toBe(engine.types.UDim2.fromScale(1, 1))
-				engine.environment.poke(root:FindFirstChild("Zones"), "AbsoluteSize", V2.new(1079, 745))
-				engine.environment.poke(root:FindFirstChild("Zones"), "AbsoluteSize", V2.new(80, 200))
+				engine.environment.poke(assert(root:FindFirstChild("Zones")), "AbsoluteSize", V2.new(1079, 745))
+				engine.environment.poke(assert(root:FindFirstChild("Zones")), "AbsoluteSize", V2.new(80, 200))
 				expect(region.Size):toBe(engine.types.UDim2.fromOffset(44, 44))
 				stop()
 			end,
@@ -139,8 +140,8 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local E, D2 = engine.types.Enum, engine.types.UDim2
-				local menu = root:FindFirstChild("Menu", true)
-				local copy = root:FindFirstChild("Copy", true)
+				local menu = Nodes.as(root:FindFirstChild("Menu", true), "TextLabel")
+				local copy = Nodes.as(root:FindFirstChild("Copy", true), "TextLabel")
 				expect(menu.Size):toBe(D2.fromScale(0, 0))
 				expect(menu.AutomaticSize):toBe(E.AutomaticSize.XY)
 				expect(menu.TextWrapped):toBe(true)
@@ -164,18 +165,18 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local E, D2 = engine.types.Enum, engine.types.UDim2
-				local name = root:FindFirstChild("Name", true)
-				local bend = name:FindFirstChildWhichIsA("UIFlexItem")
+				local name = Nodes.as(root:FindFirstChild("Name", true), "TextLabel")
+				local bend = assert(name:FindFirstChildWhichIsA("UIFlexItem"))
 				expect(name.Size):toBe(D2.fromScale(0, 0))
 				expect(name.AutomaticSize):toBe(E.AutomaticSize.XY)
 				expect(name.TextWrapped):toBe(true)
 				expect(bend ~= nil):toBe(true)
 				expect(bend.FlexMode):toBe(E.UIFlexMode.Shrink)
-				local filler = root:FindFirstChild("Filler", true)
+				local filler = Nodes.as(root:FindFirstChild("Filler", true), "TextLabel")
 				expect(filler.Size):toBe(D2.fromScale(1, 0))
 				expect(filler.AutomaticSize):toBe(E.AutomaticSize.Y)
-				expect(filler:FindFirstChildWhichIsA("UIFlexItem").FlexMode):toBe(E.UIFlexMode.Fill)
-				local value = root:FindFirstChild("Value", true)
+				expect(assert(filler:FindFirstChildWhichIsA("UIFlexItem")).FlexMode):toBe(E.UIFlexMode.Fill)
+				local value = Nodes.as(root:FindFirstChild("Value", true), "TextLabel")
 				expect(value:FindFirstChildWhichIsA("UIFlexItem")):toBe(nil)
 				stop()
 			end,
@@ -189,10 +190,10 @@ return function(verifyHarness: Verify.Harness)
 						UI.HStack "Row" { width = "fill" },
 					}
 				end)
-				local note = root:FindFirstChild("Note", true)
+				local note = Nodes.as(root:FindFirstChild("Note", true), "TextLabel")
 				expect(note:FindFirstChildWhichIsA("UIFlexItem")):toBe(nil)
 				note.Parent = root:FindFirstChild("Row", true)
-				local bend = note:FindFirstChildWhichIsA("UIFlexItem")
+				local bend = assert(note:FindFirstChildWhichIsA("UIFlexItem"))
 				expect(bend ~= nil):toBe(true)
 				expect(bend.Name):toBe("Bend")
 				stop()
@@ -221,11 +222,12 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local V2 = engine.types.Vector2
-				local row, kept = root:FindFirstChild("Row"), root:FindFirstChild("Kept")
-				local list = row:FindFirstChildWhichIsA("UIListLayout")
+				local row, kept =
+					Nodes.as(root:FindFirstChild("Row"), "Frame"), Nodes.as(root:FindFirstChild("Kept"), "Frame")
+				local list = assert(row:FindFirstChildWhichIsA("UIListLayout"))
 				engine.environment.poke(list, "AbsoluteContentSize", V2.new(200, 20))
 				for _, name in { "A", "B", "C", "D" } do
-					engine.environment.poke(root:FindFirstChild(name, true), "AbsoluteSize", V2.new(100, 20))
+					engine.environment.poke(assert(root:FindFirstChild(name, true)), "AbsoluteSize", V2.new(100, 20))
 				end
 				engine.environment.poke(row, "AbsoluteSize", V2.new(250, 20))
 				expect(list.Wraps):toBe(false)
@@ -234,8 +236,11 @@ return function(verifyHarness: Verify.Harness)
 				engine.environment.poke(row, "AbsoluteSize", V2.new(250, 40))
 				expect(list.Wraps):toBe(false)
 				engine.environment.poke(kept, "AbsoluteSize", V2.new(150, 20))
-				expect(kept:FindFirstChildWhichIsA("UIListLayout").Wraps):toBe(false)
-				expect(root:FindFirstChild("Hug"):FindFirstChildWhichIsA("UIListLayout").Wraps == true):toBe(false)
+				expect(assert(kept:FindFirstChildWhichIsA("UIListLayout")).Wraps):toBe(false)
+				expect(
+					assert(Nodes.as(root:FindFirstChild("Hug"), "Frame"):FindFirstChildWhichIsA("UIListLayout")).Wraps
+						== true
+				):toBe(false)
 				stop()
 			end,
 		})
@@ -322,12 +327,10 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local body = assert(root:FindFirstChild("Body"))
-				local flex = body:FindFirstChildWhichIsA("UIFlexItem")
+				local flex = assert(body:FindFirstChildWhichIsA("UIFlexItem"))
 				expect(flex ~= nil):toBe(true)
-				if flex then
-					expect(flex.Name):toBe("RowFill")
-					expect(flex.FlexMode.Name):toBe("Fill")
-				end
+				expect(flex.Name):toBe("RowFill")
+				expect(flex.FlexMode.Name):toBe("Fill")
 				stop()
 			end,
 		})
@@ -376,17 +379,20 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				local V2 = engine.types.Vector2
 				local function wraps(name: string): boolean
-					return root:FindFirstChild(name):FindFirstChildWhichIsA("UIListLayout").Wraps
+					return assert(Nodes.as(root:FindFirstChild(name), "Frame"):FindFirstChildWhichIsA("UIListLayout")).Wraps
 				end
 				local function size(name: string, width: number)
-					engine.environment.poke(root:FindFirstChild(name, true), "AbsoluteSize", V2.new(width, 20))
+					engine.environment.poke(assert(root:FindFirstChild(name, true)), "AbsoluteSize", V2.new(width, 20))
 				end
 				size("Stamp", 115)
 				size("Row", 400)
 				expect(wraps("Row")):toBe(false)
 				size("Row", 273)
 				expect(wraps("Row")):toBe(true)
-				local floor = root:FindFirstChild("Terms", true):FindFirstChild("Lift")
+				local floor = Nodes.as(
+					Nodes.as(root:FindFirstChild("Terms", true), "Frame"):FindFirstChild("Lift"),
+					"UISizeConstraint"
+				)
 				expect(floor ~= nil and floor.MinSize.X):toBe(260)
 				size("Row", 200)
 				expect(floor.MinSize.X):toBe(200)
@@ -402,8 +408,8 @@ return function(verifyHarness: Verify.Harness)
 				size("Derived", 273)
 				expect(wraps("Derived")):toBe(false)
 				size("Action", 115)
-				engine.environment.poke(root:FindFirstChild("Title", true), "TextBounds", V2.new(300, 20))
-				engine.environment.poke(root:FindFirstChild("Body", true), "TextBounds", V2.new(900, 20))
+				engine.environment.poke(assert(root:FindFirstChild("Title", true)), "TextBounds", V2.new(300, 20))
+				engine.environment.poke(assert(root:FindFirstChild("Body", true)), "TextBounds", V2.new(900, 20))
 				size("Titled", 500)
 				expect(wraps("Titled")):toBe(false)
 				size("Titled", 400)
@@ -424,14 +430,14 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local V2 = engine.types.Vector2
-				local row = root:FindFirstChild("Header")
-				local list = row:FindFirstChildWhichIsA("UIListLayout")
+				local row = Nodes.as(root:FindFirstChild("Header"), "Frame")
+				local list = assert(row:FindFirstChildWhichIsA("UIListLayout"))
 				local pad = engine.new("UIPadding")
 				pad.PaddingLeft = engine.types.UDim.new(0, 8)
 				pad.PaddingRight = engine.types.UDim.new(0, 8)
 				pad.Parent = row
 				for _, name in { "Title", "Balance" } do
-					engine.environment.poke(root:FindFirstChild(name, true), "AbsoluteSize", V2.new(100, 20))
+					engine.environment.poke(assert(root:FindFirstChild(name, true)), "AbsoluteSize", V2.new(100, 20))
 				end
 				engine.environment.poke(list, "AbsoluteContentSize", V2.new(250, 20))
 				engine.environment.poke(row, "AbsoluteSize", V2.new(250, 20))
@@ -454,22 +460,26 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				local region = root:FindFirstChild("Health", true)
-				local full, compact = region:FindFirstChild("Full", true), region:FindFirstChild("Compact", true)
+				local region = Nodes.as(root:FindFirstChild("Health", true), "Frame")
+				local full, compact =
+					Nodes.as(region:FindFirstChild("Full", true), "Frame"),
+					Nodes.as(region:FindFirstChild("Compact", true), "Frame")
 				local V2 = engine.types.Vector2
 				engine.environment.poke(
-					root:FindFirstChild("Zones"):FindFirstChild("LayoutUnit"),
+					assert(Nodes.as(root:FindFirstChild("Zones"), "Frame"):FindFirstChild("LayoutUnit")),
 					"AbsoluteSize",
 					V2.new(100, 1)
 				)
 				engine.environment.poke(full, "AbsoluteSize", V2.new(90, 35))
 				engine.environment.poke(compact, "AbsoluteSize", V2.new(41.5, 35))
-				engine.environment.poke(root:FindFirstChild("Zones"), "AbsoluteSize", V2.new(80, 200))
+				engine.environment.poke(assert(root:FindFirstChild("Zones")), "AbsoluteSize", V2.new(80, 200))
 				expect(region:GetAttribute("FacetForm")):toBe(2)
-				local trigger = region:FindFirstChildWhichIsA("TextButton", true)
+				local trigger = assert(region:FindFirstChildWhichIsA("TextButton", true))
 				local initial = trigger.Size
 				for _, unit in { 0.94, 0.5, 1 } do
-					local a, b = full:FindFirstChild("LayoutUnit"), compact:FindFirstChild("LayoutUnit")
+					local a, b =
+						Nodes.as(full:FindFirstChild("LayoutUnit"), "Frame"),
+						Nodes.as(compact:FindFirstChild("LayoutUnit"), "Frame")
 					if a then
 						engine.environment.poke(a, "AbsoluteSize", V2.new(100 * unit, unit))
 					end
@@ -503,7 +513,7 @@ return function(verifyHarness: Verify.Harness)
 				local ok, problem = true, ""
 				local _, _, stopBad = build(nil, function(UI)
 					ok, problem = pcall(function()
-						UI.VStack { surface = "glass" :: any }
+						UI.VStack { surface = "glass" :: never }
 					end)
 					return UI.VStack {}
 				end)
@@ -528,13 +538,13 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				expect(table.find(root:GetTags(), "facet-panel") ~= nil):toBe(true)
 				expect(table.find(root:GetTags(), "facet-plate-row") ~= nil):toBe(true)
-				expect(root:FindFirstChild("ChromeShadow").Offset.Y.Offset):toBe(3)
+				expect(Nodes.as(root:FindFirstChild("ChromeShadow"), "UIShadow").Offset.Y.Offset):toBe(3)
 				stop()
 				local plain, _, stopPlain = build({ theme = package }, function(UI)
 					return UI.VStack "Menu" { surface = "panel", padding = "s" }
 				end)
 				expect(table.find(plain:GetTags(), "facet-plate-row")):toBe(nil)
-				expect(plain:FindFirstChild("ChromeShadow").Offset.Y.Offset):toBe(6)
+				expect(Nodes.as(plain:FindFirstChild("ChromeShadow"), "UIShadow").Offset.Y.Offset):toBe(6)
 				stopPlain()
 				for _, case in
 					{
@@ -550,7 +560,7 @@ return function(verifyHarness: Verify.Harness)
 					local ok, problem = true, ""
 					local _, _, stopBad = build({ theme = package }, function(UI)
 						ok, problem = pcall(function()
-							UI.VStack(case.options :: any)
+							UI.VStack(case.options :: never)
 						end)
 						return UI.VStack {}
 					end)
@@ -564,13 +574,13 @@ return function(verifyHarness: Verify.Harness)
 				local live, _, stopLive = build({ theme = selected }, function(UI)
 					return UI.VStack "Drink" { surface = "panel", plate = "row", padding = "s" }
 				end)
-				expect(live:FindFirstChild("ChromeShadow").Offset.Y.Offset):toBe(3)
+				expect(Nodes.as(live:FindFirstChild("ChromeShadow"), "UIShadow").Offset.Y.Offset):toBe(3)
 				selected:set(assert((Facet.themes.define(other))))
-				local swapped = live:FindFirstChild("ChromeShadow")
+				local swapped = Nodes.as(live:FindFirstChild("ChromeShadow"), "UIShadow")
 				expect(swapped.Enabled):toBe(true)
 				expect(swapped.Offset.Y.Offset):toBe(8)
 				selected:set(package)
-				expect(live:FindFirstChild("ChromeShadow").Offset.Y.Offset):toBe(3)
+				expect(Nodes.as(live:FindFirstChild("ChromeShadow"), "UIShadow").Offset.Y.Offset):toBe(3)
 				stopLive()
 			end,
 		})
@@ -586,7 +596,7 @@ return function(verifyHarness: Verify.Harness)
 				local button, engine, stop = build({ theme = package }, function(UI)
 					return UI.Button "Buy" { label = "Buy", onActivate = function() end }
 				end)
-				local shadow = button:FindFirstChild("ChromeShadow")
+				local shadow = Nodes.as(button:FindFirstChild("ChromeShadow"), "UIShadow")
 				local black = engine.types.Color3.new(0, 0, 0)
 				local wanted = (button:GetStyled("BackgroundColor3") :: Color3):Lerp(black, 0.4)
 				expect(wanted.R > 0):toBe(true)
@@ -599,7 +609,7 @@ return function(verifyHarness: Verify.Harness)
 				local unshaded, _, stopPlain = build({ theme = assert((Facet.themes.define(plain))) }, function(UI)
 					return UI.Button "Buy" { label = "Buy", onActivate = function() end }
 				end)
-				expect(unshaded:FindFirstChild("ChromeShadow").Color.R):toBe(0)
+				expect(Nodes.as(unshaded:FindFirstChild("ChromeShadow"), "UIShadow").Color.R):toBe(0)
 				stopPlain()
 			end,
 		})
@@ -617,8 +627,9 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end, {})
 				local E, V = engine.types.Enum, engine.types.Vector2
-				local list = child(root, "UIListLayout")
-				local row, other = root:FindFirstChild("Row"), root:FindFirstChild("Other")
+				local list = Nodes.as(child(root, "UIListLayout"), "UIListLayout")
+				local row, other =
+					Nodes.as(root:FindFirstChild("Row"), "Frame"), Nodes.as(root:FindFirstChild("Other"), "Frame")
 				row.AutomaticSize, other.AutomaticSize = E.AutomaticSize.XY, E.AutomaticSize.XY
 				local function floor(node: Instance): number
 					local match = node:FindFirstChild("Lift") :: UISizeConstraint?
@@ -744,7 +755,9 @@ return function(verifyHarness: Verify.Harness)
 				local root, engine, stop = build(nil, function(UI, Host)
 					return UI.VStack { align = "stretch", width = 200, Host.Frame { Name = "Row" } }
 				end, {})
-				expect(child(root, "UIListLayout").HorizontalFlex):toBe(engine.types.Enum.UIFlexAlignment.Fill)
+				expect(Nodes.as(child(root, "UIListLayout"), "UIListLayout").HorizontalFlex):toBe(
+					engine.types.Enum.UIFlexAlignment.Fill
+				)
 				stop()
 			end,
 		})
@@ -755,7 +768,7 @@ return function(verifyHarness: Verify.Harness)
 			local root, _, stop = build(nil, function(UI)
 				return make(UI)
 			end)
-			local padding = child(root, "UIPadding")
+			local padding = Nodes.maybe(child(root, "UIPadding"), "UIPadding")
 			local function side(value: UDim): string
 				return if value.Scale ~= 0 then tostring(value.Scale) else tostring(value.Offset)
 			end
@@ -838,11 +851,11 @@ return function(verifyHarness: Verify.Harness)
 	describe("stack corners option", function()
 		type Corners = number | "pill" | "square" | "control" | "panel"
 		local function measure(root: Instance): string
-			local found = child(root, "UICorner")
-			local padding = child(root, "UIPadding")
+			local found = Nodes.maybe(child(Nodes.as(root, "Frame"), "UICorner"), "UICorner")
+			local padding = Nodes.maybe(child(Nodes.as(root, "Frame"), "UIPadding"), "UIPadding")
 			local parts = { if found then `{found.CornerRadius.Scale},{found.CornerRadius.Offset}` else "theme" }
-			for _, side in { "PaddingTop", "PaddingRight", "PaddingBottom", "PaddingLeft" } do
-				table.insert(parts, if padding then tostring(padding[side].Offset) else "-")
+			for _, side in { "Top", "Right", "Bottom", "Left" } do
+				table.insert(parts, if padding then tostring(Nodes.insets(padding)[side].Offset) else "-")
 			end
 			return table.concat(parts, " ")
 		end
@@ -888,8 +901,8 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "Boost" { label = "Boost", corners = "pill" },
 					}
 				end)
-				local plate = child(root, "UICorner")
-				local button = child(root:FindFirstChild("Boost"), "UICorner")
+				local plate = Nodes.as(child(root, "UICorner"), "UICorner")
+				local button = Nodes.as(child(assert(root:FindFirstChild("Boost")), "UICorner"), "UICorner")
 				expect(plate.CornerRadius):toBe(engine.types.UDim.new(1, 0))
 				expect(plate.CornerRadius):toBe(button.CornerRadius)
 				stop()
@@ -1108,15 +1121,15 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				local _, sheet = runtime.mount(function()
+				local _, sheet = Nodes.mount(runtime, function()
 					return Facet.themes.createStyleSheet(
 						runtime,
 						Facet.themes.neutralPackage(),
 						{ types = engine.types }
 					)
-				end, engine.new("Folder"))
-				local count = root:FindFirstChild("Count", true)
-				local fill = root:FindFirstChild("Fill1", true)
+				end, engine.new("Folder"), "StyleSheet")
+				local count = Nodes.as(root:FindFirstChild("Count", true), "TextLabel")
+				local fill = Nodes.as(root:FindFirstChild("Fill1", true), "Frame")
 				expect(root:HasTag("facet-status-surface")):toBe(true)
 				expect(root:HasTag("facet-status-warning")):toBe(true)
 				expect(styleRules.resolve(sheet, root, "BackgroundColor3")):toBe("$FacetColor_warning")
@@ -1136,8 +1149,8 @@ return function(verifyHarness: Verify.Harness)
 
 	describe("stack ground", function()
 		local cardPaint = { x0 = 16, y0 = 16, x1 = 376, y1 = 166, width = 392, height = 182 }
-		local function sides(root: Frame): { number }
-			local pad = child(root, "UIPadding")
+		local function sides(root: GuiObject): { number }
+			local pad = Nodes.as(child(root, "UIPadding"), "UIPadding")
 			return { pad.PaddingTop.Offset, pad.PaddingRight.Offset, pad.PaddingBottom.Offset, pad.PaddingLeft.Offset }
 		end
 
@@ -1150,7 +1163,7 @@ return function(verifyHarness: Verify.Harness)
 					art = made
 					return UI.VStack "WordCard" { ground = made, UI.Text "Word" { text = "LIGHTHOUSE" } }
 				end)
-				local bed = root:FindFirstChild("Ground", true)
+				local bed = Nodes.as(root:FindFirstChild("Ground", true), "Frame")
 				local drawn = assert(art)
 				expect(bed ~= nil):toBe(true)
 				expect((bed:HasTag("facet-art-ground"))):toBe(true)
@@ -1160,10 +1173,10 @@ return function(verifyHarness: Verify.Harness)
 				drawn.Size = engine.types.UDim2.fromOffset(66, 66)
 				expect(drawn.Size):toBe(engine.types.UDim2.fromScale(1, 1))
 				expect(drawn.ZIndex):toBe(0)
-				expect(bed:FindFirstAncestorWhichIsA("Folder").Parent):toBe(root)
+				expect(assert(bed:FindFirstAncestorWhichIsA("Folder")).Parent):toBe(root)
 				expect(root:FindFirstChild("Word") ~= nil):toBe(true)
 				expect(root:FindFirstChild("CardArt")):toBe(nil)
-				expect(sides(root)):toEqual({ 0, 0, 0, 0 })
+				expect(sides(Nodes.as(root, "Frame"))):toEqual({ 0, 0, 0, 0 })
 				stop()
 				local refused = refusal(function(UI)
 					local art = ("rbxassetid://1" :: unknown) :: GuiObject
@@ -1196,9 +1209,9 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				local V2 = engine.types.Vector2
 				engine.environment.poke(root, "AbsoluteSize", V2.new(392, 182))
-				expect(sides(root)):toEqual({ 24, 24, 24, 24 })
+				expect(sides(Nodes.as(root, "Frame"))):toEqual({ 24, 24, 24, 24 })
 				engine.environment.poke(root, "AbsoluteSize", V2.new(196, 91))
-				expect(sides(root)):toEqual({ 16, 16, 16, 16 })
+				expect(sides(Nodes.as(root, "Frame"))):toEqual({ 16, 16, 16, 16 })
 				stop()
 			end,
 		})
@@ -1218,9 +1231,9 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				local V2 = engine.types.Vector2
 				engine.environment.poke(root, "AbsoluteSize", V2.new(160, 80))
-				expect(sides(root)):toEqual({ 10, 20, 10, 20 })
+				expect(sides(Nodes.as(root, "Frame"))):toEqual({ 10, 20, 10, 20 })
 				engine.environment.poke(root, "AbsoluteSize", V2.new(200, 100))
-				expect(sides(root)):toEqual({ 10, 20, 10, 20 })
+				expect(sides(Nodes.as(root, "Frame"))):toEqual({ 10, 20, 10, 20 })
 				stop()
 			end,
 		})
@@ -1242,9 +1255,9 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				local V2 = engine.types.Vector2
 				engine.environment.poke(root, "AbsoluteSize", V2.new(300, 90))
-				expect(sides(root)):toEqual({ 12, 16, 20, 12 })
+				expect(sides(Nodes.as(root, "Frame"))):toEqual({ 12, 16, 20, 12 })
 				engine.environment.poke(root, "AbsoluteSize", V2.new(120, 60))
-				expect(sides(root)):toEqual({ 12, 16, 20, 12 })
+				expect(sides(Nodes.as(root, "Frame"))):toEqual({ 12, 16, 20, 12 })
 				stop()
 				local plain, plainEngine, stopPlain = build(nil, function(UI)
 					return UI.ZStack "Stamp" {
@@ -1254,7 +1267,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				plainEngine.environment.poke(plain, "AbsoluteSize", plainEngine.types.Vector2.new(120, 60))
-				expect(sides(plain)):toEqual({ 6, 6, 6, 6 })
+				expect(sides(Nodes.as(plain, "Frame"))):toEqual({ 6, 6, 6, 6 })
 				stopPlain()
 			end,
 		})
@@ -1275,7 +1288,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				engine.environment.poke(root, "AbsoluteSize", engine.types.Vector2.new(392, 182))
-				expect(sides(root)):toEqual({ 16, 16, 16, 16 })
+				expect(sides(Nodes.as(root, "Frame"))):toEqual({ 16, 16, 16, 16 })
 				local snapshot = Facet.review.collect({ root = root })
 				local card, image, word
 				for _, element in snapshot.elements do
@@ -1311,16 +1324,18 @@ return function(verifyHarness: Verify.Harness)
 					end)
 					engine.environment.poke(root, "AbsoluteWindowSize", engine.types.Vector2.new(width, 36))
 					engine.environment.poke(
-						root:FindFirstChildWhichIsA("UIListLayout"),
+						assert(root:FindFirstChildWhichIsA("UIListLayout")),
 						"AbsoluteContentSize",
 						engine.types.Vector2.new(750, 36)
 					)
-					local hint = root:FindFirstChild("ScrollBarRoom")
+					local hint = Nodes.as(root:FindFirstChild("ScrollBarRoom"), "UISizeConstraint")
 					expect(hint ~= nil):toBe(true)
 					expect(hint.MinSize.Y):toBe(38)
-					expect(root.HorizontalScrollBarInset):toBe(engine.types.Enum.ScrollBarInset.ScrollBar)
-					expect(root.CanvasSize.X.Offset):toBe(750)
-					expect(root.ScrollBarThickness):toBe(2)
+					expect(Nodes.as(root, "ScrollingFrame").HorizontalScrollBarInset):toBe(
+						engine.types.Enum.ScrollBarInset.ScrollBar
+					)
+					expect(Nodes.as(root, "ScrollingFrame").CanvasSize.X.Offset):toBe(750)
+					expect(Nodes.as(root, "ScrollingFrame").ScrollBarThickness):toBe(2)
 					stop()
 				end
 			end,
@@ -1386,7 +1401,7 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					engine.environment.poke(root, "AbsoluteSize", engine.types.Vector2.new(width, 44))
-					local candidate = root:FindFirstChildWhichIsA("Frame")
+					local candidate = assert(root:FindFirstChildWhichIsA("Frame"))
 					local initiallyHidden = candidate.Visible == false
 					visible:set(true)
 					expect(candidate.Visible):toBe(true)
@@ -1425,8 +1440,8 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				local V = engine.types.Vector2
 				engine.environment.poke(holder, "AbsoluteSize", V.new(800, 600))
-				local marker = holder:FindFirstChild("Marker")
-				local arrow = marker:FindFirstChild("Arrow", true)
+				local marker = Nodes.as(holder:FindFirstChild("Marker"), "Frame")
+				local arrow = Nodes.as(marker:FindFirstChild("Arrow", true), "Frame")
 				engine.environment.poke(marker, "AbsoluteSize", V.new(40, 20))
 				local function at(): (number, number)
 					return marker.Position.X.Offset, marker.Position.Y.Offset
@@ -1488,13 +1503,17 @@ return function(verifyHarness: Verify.Harness)
 				expect(root:FindFirstChild("TextBoundsFloor")):toBe(nil)
 				expect(root:FindFirstChild("TextBoundsUnit")):toBe(nil)
 				engine.environment.poke(root, "TextBounds", engine.types.Vector2.new(80, 20))
-				root.TextWrapped = false
-				expect(root:FindFirstChild("TextBoundsFloor").MinSize):toBe(engine.types.Vector2.new(80, 20))
-				root.TextTruncate = engine.types.Enum.TextTruncate.AtEnd
+				Nodes.as(root, "TextLabel").TextWrapped = false
+				expect(Nodes.as(root:FindFirstChild("TextBoundsFloor"), "UISizeConstraint").MinSize):toBe(
+					engine.types.Vector2.new(80, 20)
+				)
+				Nodes.as(root, "TextLabel").TextTruncate = engine.types.Enum.TextTruncate.AtEnd
 				expect(root:FindFirstChild("TextBoundsFloor")):toBe(nil)
 				expect(root:FindFirstChild("TextBoundsUnit")):toBe(nil)
-				root.TextTruncate = engine.types.Enum.TextTruncate.None
-				expect(root:FindFirstChild("TextBoundsFloor").MinSize):toBe(engine.types.Vector2.new(80, 20))
+				Nodes.as(root, "TextLabel").TextTruncate = engine.types.Enum.TextTruncate.None
+				expect(Nodes.as(root:FindFirstChild("TextBoundsFloor"), "UISizeConstraint").MinSize):toBe(
+					engine.types.Vector2.new(80, 20)
+				)
 				stop()
 				expect(engine.census().connections):toBe(0)
 			end,
@@ -1514,7 +1533,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(root:FindFirstChild("TextBoundsUnit")):toBe(nil)
 				engine.environment.poke(root, "TextBounds", engine.types.Vector2.new(60, 20))
 				mode:set(engine.types.Enum.AutomaticSize.XY)
-				local floor = root:FindFirstChild("TextBoundsFloor")
+				local floor = Nodes.as(root:FindFirstChild("TextBoundsFloor"), "UISizeConstraint")
 				expect(floor ~= nil):toBe(true)
 				expect(floor.MinSize):toBe(engine.types.Vector2.new(60, 20))
 				mode:set(engine.types.Enum.AutomaticSize.None)
@@ -1533,8 +1552,8 @@ return function(verifyHarness: Verify.Harness)
 					local slider: Facet.SliderCellProps = { value = value, min = 0, max = 100 }
 					return UI.Slider(slider)
 				end)
-				local label = root:FindFirstChild("Value", true)
-				local floor = label:FindFirstChild("TextBoundsFloor")
+				local label = Nodes.as(root:FindFirstChild("Value", true), "TextLabel")
+				local floor = Nodes.as(label:FindFirstChild("TextBoundsFloor"), "UISizeConstraint")
 				for _, sample in { { 0, 8 }, { 50, 16 }, { 55.08, 36 }, { 100, 24 } } do
 					value:set(sample[1])
 					engine.environment.poke(label, "TextBounds", engine.types.Vector2.new(sample[2], 16))
@@ -1555,8 +1574,8 @@ return function(verifyHarness: Verify.Harness)
 					local stepper: Facet.StepperCellProps = { value = value, max = 100 }
 					return UI.Stepper(stepper)
 				end)
-				local label = root:FindFirstChild("Value", true)
-				local floor = label:FindFirstChild("TextBoundsFloor")
+				local label = Nodes.as(root:FindFirstChild("Value", true), "TextLabel")
+				local floor = Nodes.as(label:FindFirstChild("TextBoundsFloor"), "UISizeConstraint")
 				engine.environment.poke(label, "TextBounds", engine.types.Vector2.new(8, 16))
 				expect(floor.MaxSize.X):toBe(40)
 				value:set(10)
@@ -1572,7 +1591,7 @@ return function(verifyHarness: Verify.Harness)
 				local root, engine, stop = build(nil, function(UI)
 					return UI.Text { text = text }
 				end)
-				local floor = root:FindFirstChild("TextBoundsFloor")
+				local floor = Nodes.as(root:FindFirstChild("TextBoundsFloor"), "UISizeConstraint")
 				engine.environment.poke(root, "TextBounds", engine.types.Vector2.new(100, 20))
 				expect(floor.MinSize.X):toBe(100)
 				text:set("1,000,001")
@@ -1602,12 +1621,12 @@ return function(verifyHarness: Verify.Harness)
 				expect(root.Size.Y.Offset >= 34):toBe(true)
 				expect(root.Size.Y.Offset < 44):toBe(true)
 				engine.environment.poke(
-					root:FindFirstChild("TextBoundsUnit"),
+					assert(root:FindFirstChild("TextBoundsUnit")),
 					"AbsoluteSize",
 					engine.types.Vector2.new(50, 0.5)
 				)
 				engine.environment.poke(
-					root:FindFirstChild("CapUnit"),
+					assert(root:FindFirstChild("CapUnit")),
 					"AbsoluteSize",
 					engine.types.Vector2.new(50, 0.5)
 				)
@@ -1623,13 +1642,13 @@ return function(verifyHarness: Verify.Harness)
 					local hint: Facet.ShortcutHintKeysProps = { keys = { { "K" } } }
 					return UI.ShortcutHint(hint)
 				end)
-				local floor = root:FindFirstChild("TextBoundsFloor")
+				local floor = Nodes.as(root:FindFirstChild("TextBoundsFloor"), "UISizeConstraint")
 				engine.environment.poke(root, "TextBounds", engine.types.Vector2.new(6, 12))
 				expect(floor.MaxSize):toBe(engine.types.Vector2.new(root.Size.X.Offset, root.Size.Y.Offset))
 				engine.environment.poke(root, "TextBounds", engine.types.Vector2.new(60, 26))
 				expect(floor.MaxSize.X):toBe(60)
 				expect(floor.MaxSize.Y):toBe(math.max(26, root.Size.Y.Offset))
-				local padding = root:FindFirstChildWhichIsA("UIPadding")
+				local padding = assert(root:FindFirstChildWhichIsA("UIPadding"))
 				padding.PaddingLeft = engine.types.UDim.new(0, 8)
 				padding.PaddingRight = engine.types.UDim.new(0, 8)
 				expect(floor.MaxSize.X):toBe(76)
@@ -1645,11 +1664,11 @@ return function(verifyHarness: Verify.Harness)
 					return UI.Text { text = "A long label" }
 				end)
 				engine.environment.poke(root, "TextBounds", engine.types.Vector2.new(300, 18))
-				expect(root:FindFirstChild("TextBoundsFloor").MinSize.X):toBe(300)
+				expect(Nodes.as(root:FindFirstChild("TextBoundsFloor"), "UISizeConstraint").MinSize.X):toBe(300)
 				local cap = engine.new("UISizeConstraint")
 				cap.MaxSize = engine.types.Vector2.new(100, math.huge)
 				cap.Parent = root
-				root.TextWrapped = true
+				Nodes.as(root, "TextLabel").TextWrapped = true
 				expect(root:FindFirstChild("TextBoundsFloor")):toBeNil()
 				expect(root:FindFirstChildWhichIsA("UISizeConstraint")):toBe(cap)
 				expect(cap.MaxSize.X):toBe(100)
@@ -1660,19 +1679,16 @@ return function(verifyHarness: Verify.Harness)
 		it("reflows a late clipped automatic box after styled metrics have settled", {
 			id = "native_layout::native text layout::reflows a late clipped automatic box after styled metrics have settled",
 			run = function()
-				local engine: any = engineLib.new()
+				local engine = engineLib.new()
 				local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-				local UI = Facet.controls(
-					runtime,
-					{
-						types = engine.types,
-						services = { RunService = { Heartbeat = engine.heartbeat } },
-					} :: any
-				)
-				local stop, result = runtime.mount(function()
+				local UI = Facet.controls(runtime, {
+					types = engine.types,
+					services = { RunService = Nodes.service({ Heartbeat = engine.heartbeat }, "RunService") },
+				})
+				local stop, result = Nodes.mount(runtime, function()
 					return UI.Text "Value" { text = "50%" }
-				end, engine.new("ScreenGui"))
-				local label: any = result
+				end, engine.new("ScreenGui"), "TextLabel")
+				local label = assert(result)
 				engine.heartbeat:Fire(1 / 60)
 				expect(engineLib.connections(engine.heartbeat)):toBe(0)
 				local pulse = 0
@@ -1706,32 +1722,30 @@ return function(verifyHarness: Verify.Harness)
 		it("leaves the first layout to the engine and reflows styled metric changes without local font overrides", {
 			id = "native_layout::native text layout::leaves the first layout to the engine and reflows styled metric changes without local font overrides",
 			run = function()
-				local engine: any = engineLib.new()
+				local engine = engineLib.new()
 				local points = 13
 				local face = engine.types.Font.new("rbxasset://fonts/families/BuilderSans.json")
-				local original = engine.new
-				engine.new = function(className)
-					local node = original(className)
-					if className == "TextLabel" then
-						engine.environment.fakeOn(node, "GetStyled", function(self, property)
-							if property == "FontFace" then
-								return face
-							elseif property == "TextSize" then
-								return points
+				engine.environment.onCreate(function(node)
+					if node:IsA("TextLabel") then
+						engine.environment.fakeOn(
+							Nodes.as(node, "TextLabel"),
+							"GetStyled",
+							function(self: TextLabel, property: string): unknown
+								if property == "FontFace" then
+									return face
+								elseif property == "TextSize" then
+									return points
+								end
+								return Nodes.double(self)[property]
 							end
-							return self[property]
-						end)
+						)
 					end
-					return node
-				end
+				end)
 				local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-				local UI = Facet.controls(
-					runtime,
-					{
-						types = engine.types,
-						services = { RunService = { Heartbeat = engine.heartbeat } },
-					} :: any
-				)
+				local UI = Facet.controls(runtime, {
+					types = engine.types,
+					services = { RunService = Nodes.service({ Heartbeat = engine.heartbeat }, "RunService") },
+				})
 				local nativeMetrics = {}
 				engine.onWrite(function(node, property, value)
 					if
@@ -1739,13 +1753,16 @@ return function(verifyHarness: Verify.Harness)
 						and property == "AutomaticSize"
 						and value == engine.types.Enum.AutomaticSize.XY
 					then
-						table.insert(nativeMetrics, { node.FontFace, node.TextSize })
+						table.insert(
+							nativeMetrics,
+							{ Nodes.as(node, "TextLabel").FontFace, Nodes.as(node, "TextLabel").TextSize }
+						)
 					end
 				end)
-				local stop, result = runtime.mount(function()
+				local stop, result = Nodes.mount(runtime, function()
 					return UI.Text "Summary" { text = "Page 1 of 3" }
-				end, engine.new("ScreenGui"))
-				local root: any = result
+				end, engine.new("ScreenGui"), "TextLabel")
+				local root = result
 				local initialFace, initialSize = root.FontFace, root.TextSize
 				local mounted = #nativeMetrics
 				engine.heartbeat:Fire(1 / 60)
@@ -1753,14 +1770,14 @@ return function(verifyHarness: Verify.Harness)
 				expect(root.FontFace):toBe(initialFace)
 				expect(root.TextSize):toBe(initialSize)
 				points = 17
-				root.StyledPropertiesChanged:Fire()
+				Nodes.fire(root.StyledPropertiesChanged)
 				engine.heartbeat:Fire(1 / 60)
 				expect(nativeMetrics[#nativeMetrics][1]):toBe(face)
 				expect(nativeMetrics[#nativeMetrics][2]):toBe(17)
 				expect(root.TextSize):toBe(initialSize)
 				expect(engineLib.connections(engine.heartbeat)):toBe(0)
 				points = 19
-				root.StyledPropertiesChanged:Fire()
+				Nodes.fire(root.StyledPropertiesChanged)
 				stop()
 				runtime:dispose()
 				local count = #nativeMetrics
@@ -1788,12 +1805,12 @@ return function(verifyHarness: Verify.Harness)
 						if property == "TextSize" and node.ClassName == "TextLabel" then
 							return points
 						end
-						return node[property]
+						return Nodes.double(node)[property]
 					end,
 				})
 				engine.onWrite(function(node, property, value)
 					if node.Name == "Line" and property == "AutomaticSize" and value == Enum.AutomaticSize.Y then
-						table.insert(measured, node.TextSize)
+						table.insert(measured, Nodes.as(node, "TextLabel").TextSize)
 					end
 				end)
 				line:set("Short, then longer.")
@@ -1805,7 +1822,7 @@ return function(verifyHarness: Verify.Harness)
 				engine.heartbeat:Fire(1 / 60)
 				expect(#measured > settled):toBe(true)
 				expect(measured[#measured]):toBe(16)
-				expect(label.TextSize == 16):toBe(false)
+				expect(Nodes.as(label, "TextLabel").TextSize == 16):toBe(false)
 				engine.environment.poke(label, "AbsoluteSize", Vector2.new(168, 19))
 				local before = #measured
 				engine.environment.poke(label, "TextBounds", Vector2.new(160, 38))
@@ -1833,7 +1850,7 @@ return function(verifyHarness: Verify.Harness)
 						if property == "TextSize" and node.ClassName == "TextLabel" then
 							return 16
 						end
-						return node[property]
+						return Nodes.double(node)[property]
 					end,
 				})
 				local writes = 0
@@ -1842,13 +1859,13 @@ return function(verifyHarness: Verify.Harness)
 						writes += 1
 					end
 				end)
-				local clamp = assert(label:FindFirstChild("LineClamp"))
+				local clamp = Nodes.as(label:FindFirstChild("LineClamp"), "UISizeConstraint")
 				local limit = clamp.MaxSize.Y
 				expect(limit >= 32):toBe(true)
 				line:set("Short, then longer.")
 				engine.heartbeat:Fire(1 / 60)
 				expect(writes > 0):toBe(true)
-				expect(label.TextSize == 16):toBe(false)
+				expect(Nodes.as(label, "TextLabel").TextSize == 16):toBe(false)
 				expect(clamp.MaxSize.Y):toBe(limit)
 				stop()
 			end,
@@ -1875,20 +1892,20 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end, {
 					getStyled = function(node, property)
-						return node[property]
+						return Nodes.double(node)[property]
 					end,
 				})
 				engine.environment.poke(label, "AbsoluteSize", Vector2.new(300, 27))
-				local floor = label:FindFirstChild("TextBoundsFloor")
+				local floor = Nodes.as(label:FindFirstChild("TextBoundsFloor"), "UISizeConstraint")
 				expect(#asked > 0):toBe(true)
 				expect(asked[#asked]):toBe(300)
 				for _, sample in { { 1, 2, 1 }, { 2, 1.25, 2.25 }, { 3, 2, 5 } } do
 					lines = sample[1]
-					label.LineHeight = sample[2]
+					Nodes.as(label, "TextLabel").LineHeight = sample[2]
 					line:set(string.rep("Line ", lines))
-					expect(floor.MinSize.Y):toBe(math.ceil(sample[3] * label.TextSize))
+					expect(floor.MinSize.Y):toBe(math.ceil(sample[3] * Nodes.as(label, "TextLabel").TextSize))
 				end
-				label.TextWrapped = false
+				Nodes.as(label, "TextLabel").TextWrapped = false
 				expect(floor.MinSize.Y):toBe(0)
 				stop()
 			end,
@@ -1899,7 +1916,7 @@ return function(verifyHarness: Verify.Harness)
 				local Enum = require("./lib/native_engine").types.Enum
 				local frames = engineLib.new()
 				local root, engine, stop = build(
-					{ services = { RunService = { Heartbeat = frames.heartbeat } } },
+					{ services = { RunService = Nodes.service({ Heartbeat = frames.heartbeat }, "RunService") } },
 					function(UI, Host)
 						return Host.Frame {
 							UI.Text "Automatic" { text = "Ranger rifle" },
@@ -1908,8 +1925,9 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end
 				)
-				local automatic, fixed = root.Automatic, root.Fixed
-				local states = {}
+				local automatic = Nodes.as(root:FindFirstChild("Automatic"), "TextLabel")
+				local fixed = Nodes.as(root:FindFirstChild("Fixed"), "TextLabel")
+				local states: { Enum.AutomaticSize } = {}
 				local connection = automatic:GetPropertyChangedSignal("AutomaticSize"):Connect(function()
 					table.insert(states, automatic.AutomaticSize)
 				end)
@@ -1919,8 +1937,9 @@ return function(verifyHarness: Verify.Harness)
 				expect(states):toHaveLength(0)
 				fixed.TextSize = 12
 				expect(fixed.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.None)
-				local readout = root.Slider:FindFirstChild("Value", true)
-				local internal = {}
+				local readout =
+					Nodes.as(assert(root:FindFirstChild("Slider")):FindFirstChild("Value", true), "TextLabel")
+				local internal: { Enum.AutomaticSize } = {}
 				local internalConnection = readout:GetPropertyChangedSignal("AutomaticSize"):Connect(function()
 					table.insert(internal, readout.AutomaticSize)
 				end)
@@ -1958,12 +1977,16 @@ return function(verifyHarness: Verify.Harness)
 					local root, engine, stop = build(nil, function(UI)
 						return UI.HStack { gap = -30, UI.Text { text = "A" }, UI.Text { text = "B" } }
 					end)
-					expect(child(root, "UIListLayout").Padding):toBe(engine.types.UDim.new(0, -30))
+					expect(Nodes.as(child(root, "UIListLayout"), "UIListLayout").Padding):toBe(
+						engine.types.UDim.new(0, -30)
+					)
 					stop()
 					local column, _, stopColumn = build(nil, function(UI)
 						return UI.VStack { gap = "s", UI.Text { text = "A" }, UI.Text { text = "B" } }
 					end)
-					expect(child(column, "UIListLayout").Padding):toBe(engine.types.UDim.new(0, 8))
+					expect(Nodes.as(child(column, "UIListLayout"), "UIListLayout").Padding):toBe(
+						engine.types.UDim.new(0, 8)
+					)
 					stopColumn()
 				end,
 			})
@@ -1981,7 +2004,7 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local E = engine.types.Enum
-					local layout = child(root, "UIListLayout")
+					local layout = Nodes.as(child(root, "UIListLayout"), "UIListLayout")
 					expect(layout.VerticalAlignment):toBe(E.VerticalAlignment.Center)
 					expect(layout.ItemLineAlignment):toBe(E.ItemLineAlignment.Automatic)
 					expect(layout.HorizontalFlex):toBe(E.UIFlexAlignment.SpaceBetween)
@@ -1999,7 +2022,7 @@ return function(verifyHarness: Verify.Harness)
 					local column = build(nil, function(UI)
 						return UI.VStack { align = "end" :: "end", distribute = "center" :: "center" }
 					end)
-					local list = child(column, "UIListLayout")
+					local list = Nodes.as(child(column, "UIListLayout"), "UIListLayout")
 					expect(list.HorizontalAlignment):toBe(E.HorizontalAlignment.Right)
 					expect(list.VerticalAlignment):toBe(E.VerticalAlignment.Center)
 					expect(list.VerticalFlex):toBe(E.UIFlexAlignment.None)
@@ -2076,15 +2099,15 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				t:defer(stop)
-				local filters = root.Filters
-				local list = filters:FindFirstChildWhichIsA("UIListLayout")
+				local filters = assert(root:FindFirstChild("Filters"))
+				local list = assert(filters:FindFirstChildWhichIsA("UIListLayout"))
 				for _, height in { 44, 96, 44 } do
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(list),
 						"AbsoluteContentSize",
 						engine.types.Vector2.new(320, height)
 					)
-					t:expect(filters.Lift.MinSize.Y):toBe(height)
+					t:expect(Nodes.as(filters:FindFirstChild("Lift"), "UISizeConstraint").MinSize.Y):toBe(height)
 				end
 			end)
 
@@ -2112,12 +2135,15 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local AutomaticSize = engine.types.Enum.AutomaticSize
-					local row = root:FindFirstChild("Row")
-					local detail = row:FindFirstChild("Detail")
+					local row = Nodes.as(root:FindFirstChild("Row"), "Frame")
+					local detail = Nodes.as(row:FindFirstChild("Detail"), "Frame")
 					expect(detail.AutomaticSize):toBe(AutomaticSize.Y)
-					expect(row:FindFirstChild("Authored").AutomaticSize):toBe(AutomaticSize.XY)
-					expect(root:FindFirstChild("Hug"):FindFirstChild("Grown").AutomaticSize):toBe(AutomaticSize.XY)
-					row:FindFirstChildWhichIsA("UIListLayout").FillDirection = engine.types.Enum.FillDirection.Vertical
+					expect(Nodes.as(row:FindFirstChild("Authored"), "Frame").AutomaticSize):toBe(AutomaticSize.XY)
+					expect(
+						Nodes.as(Nodes.as(root:FindFirstChild("Hug"), "Frame"):FindFirstChild("Grown"), "Frame").AutomaticSize
+					):toBe(AutomaticSize.XY)
+					assert(row:FindFirstChildWhichIsA("UIListLayout")).FillDirection =
+						engine.types.Enum.FillDirection.Vertical
 					expect(detail.AutomaticSize):toBe(AutomaticSize.XY)
 					stop()
 				end,
@@ -2155,11 +2181,11 @@ return function(verifyHarness: Verify.Harness)
 							UI.Text { text = "End" },
 						}
 					end)
-					expect((painted(root))):toBe("Top A B C a b c End")
+					expect((painted(Nodes.as(root, "Frame")))):toBe("Top A B C a b c End")
 					items:set({ "B", "C", "A" })
-					expect((painted(root))):toBe("Top B C A b c a End")
+					expect((painted(Nodes.as(root, "Frame")))):toBe("Top B C A b c a End")
 					items:set({ "C", "D", "B" })
-					expect((painted(root))):toBe("Top C D B c d b End")
+					expect((painted(Nodes.as(root, "Frame")))):toBe("Top C D B c d b End")
 					stop()
 				end,
 			})
@@ -2173,9 +2199,9 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local T = engine.types
-					local padding = child(root, "UIPadding")
+					local padding = Nodes.as(child(root, "UIPadding"), "UIPadding")
 					expect(padding.PaddingBottom):toBe(T.UDim.new(0, 3))
-					local plated = root:FindFirstChild("Plated")
+					local plated = Nodes.as(root:FindFirstChild("Plated"), "Frame")
 					local plate = engine.new("UIShadow")
 					plate.Offset = T.UDim2.new(0, 0, 0, 5)
 					plate.Parent = plated
@@ -2209,7 +2235,7 @@ return function(verifyHarness: Verify.Harness)
 							(C.Frame :: FrameConstructor) { Name = "Plated" },
 						}
 					end)
-					local padding = child(root, "UIPadding")
+					local padding = Nodes.as(child(root, "UIPadding"), "UIPadding")
 					local plate = engine.new("UIShadow")
 					plate.Offset = engine.types.UDim2.new(0, 0, 0, 5)
 					plate.Parent = root:FindFirstChild("Plated")
@@ -2259,26 +2285,37 @@ return function(verifyHarness: Verify.Harness)
 					expect(root.Size):toBe(engine.types.UDim2.fromScale(1, 1))
 					expect(root.AutomaticSize):toBe(E.AutomaticSize.None)
 					expect((root:HasTag("facet-layout"))):toBe(true)
-					expect(child(root, "UIPadding").PaddingTop):toBe(engine.types.UDim.new(0, 16))
-					expect(child(root, "UIListLayout").FillDirection):toBe(E.FillDirection.Vertical)
-					expect(child(root, "UIListLayout").Padding):toBe(engine.types.UDim.new(0, 8))
+					expect(Nodes.as(child(root, "UIPadding"), "UIPadding").PaddingTop):toBe(
+						engine.types.UDim.new(0, 16)
+					)
+					expect(Nodes.as(child(root, "UIListLayout"), "UIListLayout").FillDirection):toBe(
+						E.FillDirection.Vertical
+					)
+					expect(Nodes.as(child(root, "UIListLayout"), "UIListLayout").Padding):toBe(
+						engine.types.UDim.new(0, 8)
+					)
 					stop()
 					local bare = build(nil, function(UI)
 						return UI.Screen { padding = 0 }
 					end)
-					expect(child(bare, "UIPadding").PaddingLeft):toBe(engine.types.UDim.new(0, 0))
+					expect(Nodes.as(child(bare, "UIPadding"), "UIPadding").PaddingLeft):toBe(
+						engine.types.UDim.new(0, 0)
+					)
 				end,
 			})
 
 			it("draws a ground behind its content and keeps it out of the stack", {
 				id = "native_layout::Screen::draws a ground behind its content and keeps it out of the stack",
 				run = function()
-					local art: any
+					local art: ImageLabel
 					local root, engine, stop = build(nil, function(UI)
-						art = UI.Image "Backdrop" { image = "rbxassetid://1", scaleMode = "crop" :: "crop" }
+						art = Nodes.as(
+							UI.Image "Backdrop" { image = "rbxassetid://1", scaleMode = "crop" :: "crop" },
+							"ImageLabel"
+						)
 						return UI.Screen "Home" { ground = art, UI.Text "Title" { text = "A" } }
 					end)
-					local bed = root:FindFirstChild("Ground", true)
+					local bed = Nodes.as(root:FindFirstChild("Ground", true), "Frame")
 					expect(bed ~= nil):toBe(true)
 					expect((bed:HasTag("facet-ground"))):toBe(true)
 					expect(bed.ClipsDescendants):toBe(true)
@@ -2289,8 +2326,7 @@ return function(verifyHarness: Verify.Harness)
 					expect(root:FindFirstChild("Title", true) ~= nil):toBe(true)
 					stop()
 					local refused = refusal(function(UI)
-						local options: any = { ground = "rbxassetid://1" }
-						return UI.Screen(options)
+						return UI.Screen({ ground = "rbxassetid://1" } :: never)
 					end)
 					expect((mentions(refused, "ground must be one GuiObject"))):toBe(true)
 				end,
@@ -2300,22 +2336,20 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_layout::Screen::keeps its content below the engine top bar, the background still fills",
 				run = function()
 					for _, ignoresInset in { true, false } do
-						local engine: any = engineLib.new()
+						local engine = engineLib.new()
 						local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-						local gui = (engine.new("GuiService") :: unknown) :: GuiService
+						local gui = engine.new("GuiService")
 						local T = engine.types
 						local insetTop = if ignoresInset then 58 else 36
 						engine.environment.fakeOn(VerifyRoblox.assertInstance(gui), "GetGuiInset", function()
 							return T.Vector2.new(0, insetTop), T.Vector2.zero
 						end)
 						engine.environment.poke(gui, "TopbarInset", T.Rect.new(104, 0, 1000, 58))
-						local UI = Facet.controls(
-							runtime,
-							{ types = T, guiService = gui, services = { GuiService = gui } } :: any
-						)
+						local UI =
+							Facet.controls(runtime, { types = T, guiService = gui, services = { GuiService = gui } })
 						local layer = engine.new("ScreenGui")
 						layer.IgnoreGuiInset = ignoresInset
-						local root: any
+						local root: Frame
 						runtime.mount(function()
 							root = UI.Screen { UI.Text { text = "A" } }
 							return root
@@ -2325,7 +2359,7 @@ return function(verifyHarness: Verify.Harness)
 							"AbsolutePosition",
 							T.Vector2.new(0, if ignoresInset then -58 else 0)
 						)
-						local padding = child(root, "UIPadding")
+						local padding = Nodes.as(child(root, "UIPadding"), "UIPadding")
 						expect(padding.PaddingTop):toBe(T.UDim.new(0, 16 + 58 - insetTop - root.AbsolutePosition.Y))
 						expect(padding.PaddingLeft):toBe(T.UDim.new(0, 16))
 						expect(root.Size):toBe(T.UDim2.fromScale(1, 1))
@@ -2342,29 +2376,29 @@ return function(verifyHarness: Verify.Harness)
 			it("refreshes top-bar clearance when the native inset changes without a property event", {
 				id = "native_layout::Screen::refreshes top-bar clearance when the native inset changes without a property event",
 				run = function()
-					local engine: any = engineLib.new()
+					local engine = engineLib.new()
 					local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-					local gui = (engine.new("GuiService") :: unknown) :: GuiService
+					local gui = engine.new("GuiService")
 					local T = engine.types
 					local inset = 30
 					engine.environment.fakeOn(VerifyRoblox.assertInstance(gui), "GetGuiInset", function()
 						return T.Vector2.new(0, inset), T.Vector2.zero
 					end)
 					engine.environment.poke(gui, "TopbarInset", T.Rect.new(104, 0, 1000, 58))
-					local UI = Facet.controls(
-						runtime,
-						{
-							types = T,
-							guiService = gui,
-							services = { GuiService = gui, RunService = { Heartbeat = engine.heartbeat } },
-						} :: any
-					)
-					local root: any
+					local UI = Facet.controls(runtime, {
+						types = T,
+						guiService = gui,
+						services = {
+							GuiService = gui,
+							RunService = Nodes.service({ Heartbeat = engine.heartbeat }, "RunService"),
+						},
+					})
+					local root: Frame
 					runtime.mount(function()
 						root = UI.Screen { UI.Text { text = "Clock" } }
 						return root
 					end, engine.new("ScreenGui"))
-					local padding = child(root, "UIPadding")
+					local padding = Nodes.as(child(root, "UIPadding"), "UIPadding")
 					expect(padding.PaddingTop):toBe(T.UDim.new(0, 44))
 					inset = 58
 					engine.heartbeat:Fire(1 / 60)
@@ -2379,10 +2413,10 @@ return function(verifyHarness: Verify.Harness)
 			it("chrome band rides the free top-bar band, and edge also drops the overscan", {
 				id = "native_layout::Screen::chrome band rides the free top-bar band, and edge also drops the overscan",
 				run = function()
-					local engine: any = engineLib.new()
+					local engine = engineLib.new()
 					local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-					local gui = (engine.new("GuiService") :: unknown) :: GuiService
-					local input = (engine.new("UserInputService") :: unknown) :: UserInputService
+					local gui = engine.new("GuiService")
+					local input = engine.new("UserInputService")
 					local T = engine.types
 					engine.environment.fakeOn(VerifyRoblox.assertInstance(gui), "GetGuiInset", function()
 						return T.Vector2.new(0, 58), T.Vector2.zero
@@ -2392,15 +2426,12 @@ return function(verifyHarness: Verify.Harness)
 					end)
 					engine.environment.poke(gui, "TopbarInset", T.Rect.new(104, 0, 1000, 58))
 					engine.environment.poke(gui, "ViewportDisplaySize", T.Enum.DisplaySize.Large)
-					local UI = Facet.controls(
-						runtime,
-						{
-							types = T,
-							guiService = gui,
-							userInputService = input,
-							services = { GuiService = gui, UserInputService = input },
-						} :: any
-					)
+					local UI = Facet.controls(runtime, {
+						types = T,
+						guiService = gui,
+						userInputService = input,
+						services = { GuiService = gui, UserInputService = input },
+					})
 					local layer = engine.new("ScreenGui")
 					layer.IgnoreGuiInset = true
 					local roots = {}
@@ -2411,16 +2442,16 @@ return function(verifyHarness: Verify.Harness)
 						end, layer)
 						engine.environment.poke(roots[chrome], "AbsolutePosition", T.Vector2.new(0, -58))
 					end
-					local function top(chrome: string): any
-						return child(roots[chrome], "UIPadding").PaddingTop
+					local function top(chrome: string)
+						return Nodes.as(child(roots[chrome], "UIPadding"), "UIPadding").PaddingTop
 					end
 					expect((top("device"))):toBe(T.UDim.new(60 / 1080, 24 + 58))
 					expect((top("band"))):toBe(T.UDim.new(60 / 1080, 24))
 					expect((top("edge"))):toBe(T.UDim.new(0, 24))
-					expect(child(roots.edge, "UIPadding").PaddingLeft):toBe(T.UDim.new(0, 24))
+					expect(Nodes.as(child(roots.edge, "UIPadding"), "UIPadding").PaddingLeft):toBe(T.UDim.new(0, 24))
 					expect((pcall(function()
 						runtime.mount(function()
-							return UI.Screen({ chrome = "glass" } :: any)
+							return UI.Screen({ chrome = "glass" } :: never)
 						end, layer)
 					end))):toBe(false)
 					runtime:dispose()
@@ -2441,11 +2472,12 @@ return function(verifyHarness: Verify.Harness)
 					})
 					local layer = engine.new("ScreenGui")
 					engine.environment.poke(layer, "AbsoluteSize", T.Vector2.new(1920, 1080))
-					local nested
-					local stop, root: any = runtime.mount(function()
-						nested = UI.Screen { padding = 0 }
-						return UI.Screen { padding = 0, nested }
-					end, layer)
+					local nested: Instance? = nil
+					local stop, root = Nodes.mount(runtime, function()
+						local inner = UI.Screen { padding = 0 }
+						nested = inner
+						return UI.Screen { padding = 0, inner }
+					end, layer, "Frame")
 					engine.environment.poke(root, "AbsoluteSize", layer.AbsoluteSize)
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(nested),
@@ -2457,7 +2489,9 @@ return function(verifyHarness: Verify.Harness)
 						"AbsolutePosition",
 						T.Vector2.new(100, 100)
 					)
-					local outer, inner = child(root, "UIPadding"), child(nested, "UIPadding")
+					local outer, inner =
+						Nodes.as(child(root, "UIPadding"), "UIPadding"),
+						Nodes.as(child(assert(nested), "UIPadding"), "UIPadding")
 					expect(outer.PaddingTop):toBe(T.UDim.new(0, 60))
 					expect(outer.PaddingLeft):toBe(T.UDim.new(0, 90))
 					expect(inner.PaddingTop):toBe(T.UDim.new(0, 0))
@@ -2672,7 +2706,7 @@ return function(verifyHarness: Verify.Harness)
 					end)
 					local V2 = engine.types.Vector2
 					engine.environment.poke(root, "AbsoluteSize", V2.new(200, 200))
-					local tail = assert(root:FindFirstChild("Tail", true))
+					local tail = Nodes.as(root:FindFirstChild("Tail", true), "Frame")
 					expect(root:HasTag("facet-outlined")):toBe(true)
 					expect(tail:HasTag("facet-tail")):toBe(true)
 					expect(tail:HasTag("facet-tail-edge-top")):toBe(true)
@@ -2690,7 +2724,7 @@ return function(verifyHarness: Verify.Harness)
 			it("keeps the tail art of a theme out of the list of the stack", {
 				id = "native_layout::stack tail::keeps the tail art of a theme out of the list of the stack",
 				run = function()
-					local ornate = assert(require("../examples/themes/fantasy_ornate").build(Facet.themes))
+					local ornate = assert((require("../examples/themes/fantasy_ornate").build(Facet.themes)))
 					local root, _, stop = build({ theme = ornate }, function(UI)
 						return UI.VStack "Bubble" {
 							surface = "panel",
@@ -2717,7 +2751,7 @@ return function(verifyHarness: Verify.Harness)
 						return UI.VStack { surface = "panel", width = 200, height = 200, tail = where }
 					end)
 					engine.environment.poke(root, "AbsoluteSize", engine.types.Vector2.new(200, 200))
-					local tail = assert(root:FindFirstChild("Tail", true))
+					local tail = Nodes.as(root:FindFirstChild("Tail", true), "Frame")
 					expect(tail.Size.X.Offset > 0):toBe(true)
 					local unknown: unknown = "under"
 					local ok = pcall(function()
@@ -2763,20 +2797,20 @@ return function(verifyHarness: Verify.Harness)
 						return UI.VStack { gap = 4, UI.Button "A" { label = "Buy" }, UI.Button "B" { label = "Sell" } }
 					end)
 					local T = engine.types
-					local list = child(root, "UIListLayout")
+					local list = Nodes.as(child(root, "UIListLayout"), "UIListLayout")
 					expect(list.Padding):toBe(T.UDim.new(0, 10))
 					stop()
 					root, engine, stop = build(nil, function(UI)
 						return UI.VStack { gap = 4, UI.Button "A" { label = "Buy" }, UI.Button "B" { label = "Sell" } }
 					end)
 					T = engine.types
-					expect(child(root, "UIListLayout").Padding):toBe(T.UDim.new(0, 4))
+					expect(Nodes.as(child(root, "UIListLayout"), "UIListLayout").Padding):toBe(T.UDim.new(0, 4))
 					stop()
 					root, engine, stop = build({ theme = lifted }, function(UI)
 						return UI.HStack { gap = -6, UI.Button "A" { label = "Buy" }, UI.Button "B" { label = "Sell" } }
 					end)
 					T = engine.types
-					expect(child(root, "UIListLayout").Padding):toBe(T.UDim.new(0, -6))
+					expect(Nodes.as(child(root, "UIListLayout"), "UIListLayout").Padding):toBe(T.UDim.new(0, -6))
 					stop()
 				end,
 			})
@@ -2798,8 +2832,8 @@ return function(verifyHarness: Verify.Harness)
 						return UI.Stepper "Quantity" { value = Compose.cell(1), max = 9 }
 					end)
 					local T = engine.types
-					local content = assert(root:FindFirstChild("Content"))
-					local padding = child(content, "UIPadding")
+					local content = Nodes.as(root:FindFirstChild("Content"), "Frame")
+					local padding = Nodes.as(child(content, "UIPadding"), "UIPadding")
 					expect(content.Size):toBe(T.UDim2.fromOffset(0, 50))
 					expect(padding.PaddingBottom):toBe(T.UDim.new(0, 6))
 					expect(padding.PaddingRight):toBe(T.UDim.new(0, 4))
@@ -2814,8 +2848,8 @@ return function(verifyHarness: Verify.Harness)
 						return UI.Stepper "Quantity" { value = Compose.cell(1), max = 9, label = "Jars" }
 					end)
 					T = engine.types
-					content = assert(root:FindFirstChild("Content"))
-					padding = child(content, "UIPadding")
+					content = Nodes.as(root:FindFirstChild("Content"), "Frame")
+					padding = Nodes.as(child(content, "UIPadding"), "UIPadding")
 					expect(content.Size):toBe(T.UDim2.new(1, 0, 0, 50))
 					expect(padding.PaddingBottom):toBe(T.UDim.new(0, 6))
 					expect(padding.PaddingLeft):toBe(T.UDim.new(0, 0))
@@ -2825,9 +2859,9 @@ return function(verifyHarness: Verify.Harness)
 						return UI.Stepper "Quantity" { value = Compose.cell(1), max = 9, label = "Jars" }
 					end)
 					T = engine.types
-					content = assert(root:FindFirstChild("Content"))
+					content = Nodes.as(root:FindFirstChild("Content"), "Frame")
 					expect(content.Size):toBe(T.UDim2.new(1, 0, 0, 44))
-					expect(child(content, "UIPadding").PaddingBottom):toBe(T.UDim.new(0, 0))
+					expect(Nodes.as(child(content, "UIPadding"), "UIPadding").PaddingBottom):toBe(T.UDim.new(0, 0))
 					stop()
 				end,
 			})
@@ -2847,7 +2881,8 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local V2, D2 = engine.types.Vector2, engine.types.UDim2
-					local card, dot = root:FindFirstChild("Card"), root:FindFirstChild("Dot")
+					local card, dot =
+						Nodes.as(root:FindFirstChild("Card"), "Frame"), Nodes.as(root:FindFirstChild("Dot"), "Frame")
 					engine.environment.poke(card, "AbsoluteSize", V2.new(60, 40))
 					engine.environment.poke(dot, "AbsoluteSize", V2.new(16, 16))
 					expect(dot.AnchorPoint):toBe(V2.new(1, 0))
@@ -2900,7 +2935,7 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end, {
 						getStyled = function(node, property)
-							return node[property]
+							return Nodes.double(node)[property]
 						end,
 					})
 					local V2 = engine.types.Vector2
@@ -2929,7 +2964,7 @@ return function(verifyHarness: Verify.Harness)
 						return UI.VStack { width = 80, UI.Text "Caption" { text = "Ready to race", textSize = 15 } }
 					end, {
 						getStyled = function(node, property)
-							return node[property]
+							return Nodes.double(node)[property]
 						end,
 					})
 					local label = assert(root:FindFirstChild("Caption"))
@@ -2967,7 +3002,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 						{
 							getStyled = function(node, property)
-								return node[property]
+								return Nodes.double(node)[property]
 							end,
 						}
 					)
@@ -2997,7 +3032,7 @@ return function(verifyHarness: Verify.Harness)
 					end)
 					local V2, D2 = engine.types.Vector2, engine.types.UDim2
 					local ring = root
-					local chip = assert(ring:FindFirstChild("Chip"))
+					local chip = Nodes.as(ring:FindFirstChild("Chip"), "Frame")
 					engine.environment.poke(chip, "AbsoluteSize", V2.new(82, 82))
 					engine.environment.poke(ring, "AbsoluteSize", V2.new(100, 100))
 					expect(chip.AnchorPoint):toBe(V2.new(0.5, 0.5))
@@ -3032,7 +3067,7 @@ return function(verifyHarness: Verify.Harness)
 					local root, _, stop = build({ theme = glowing }, function(UI)
 						return UI.ScrollView { UI.VStack { width = "fill", surface = "panel" } }
 					end)
-					local padding = child(root, "UIPadding")
+					local padding = Nodes.as(child(root, "UIPadding"), "UIPadding")
 					expect(padding ~= nil):toBe(true)
 					expect(padding.PaddingLeft.Offset):toBe(22)
 					expect(padding.PaddingTop.Offset):toBe(22)
@@ -3040,7 +3075,7 @@ return function(verifyHarness: Verify.Harness)
 					root, _, stop = build({ theme = glowing }, function(UI)
 						return UI.ScrollView { padding = 8 }
 					end)
-					expect(child(root, "UIPadding").PaddingRight.Offset):toBe(30)
+					expect(Nodes.as(child(root, "UIPadding"), "UIPadding").PaddingRight.Offset):toBe(30)
 					stop()
 					root, _, stop = build(nil, function(UI)
 						return UI.ScrollView {}
@@ -3058,16 +3093,24 @@ return function(verifyHarness: Verify.Harness)
 					end)
 					local V2 = engine.types.Vector2
 					engine.environment.poke(root, "AbsoluteWindowSize", V2.new(353, 44))
-					engine.environment.poke(child(root, "UIListLayout"), "AbsoluteContentSize", V2.new(376, 40))
-					expect(root.AutomaticCanvasSize):toBe(engine.types.Enum.AutomaticSize.X)
-					expect(root.CanvasSize.X.Offset):toBe(386)
-					engine.environment.poke(root:FindFirstChild("LayoutUnit", true), "AbsoluteSize", V2.new(200, 2))
+					engine.environment.poke(assert(child(root, "UIListLayout")), "AbsoluteContentSize", V2.new(376, 40))
+					expect(Nodes.as(root, "ScrollingFrame").AutomaticCanvasSize):toBe(engine.types.Enum.AutomaticSize.X)
+					expect(Nodes.as(root, "ScrollingFrame").CanvasSize.X.Offset):toBe(386)
+					engine.environment.poke(
+						assert(root:FindFirstChild("LayoutUnit", true)),
+						"AbsoluteSize",
+						V2.new(200, 2)
+					)
 					engine.environment.poke(root, "AbsoluteWindowSize", V2.new(706, 88))
-					engine.environment.poke(child(root, "UIListLayout"), "AbsoluteContentSize", V2.new(752, 80))
-					expect(root.CanvasSize.X.Offset):toBe(386)
-					engine.environment.poke(root:FindFirstChild("LayoutUnit", true), "AbsoluteSize", V2.new(100, 1))
-					engine.environment.poke(child(root, "UIListLayout"), "AbsoluteContentSize", V2.new(250, 40))
-					expect(root.CanvasSize.X.Offset):toBe(260)
+					engine.environment.poke(assert(child(root, "UIListLayout")), "AbsoluteContentSize", V2.new(752, 80))
+					expect(Nodes.as(root, "ScrollingFrame").CanvasSize.X.Offset):toBe(386)
+					engine.environment.poke(
+						assert(root:FindFirstChild("LayoutUnit", true)),
+						"AbsoluteSize",
+						V2.new(100, 1)
+					)
+					engine.environment.poke(assert(child(root, "UIListLayout")), "AbsoluteContentSize", V2.new(250, 40))
+					expect(Nodes.as(root, "ScrollingFrame").CanvasSize.X.Offset):toBe(260)
 					stop()
 					root, engine, stop = build(nil, function(UI)
 						return UI.ScrollView {
@@ -3076,11 +3119,11 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					engine.environment.poke(
-						child(root, "UIListLayout"),
+						assert(child(root, "UIListLayout")),
 						"AbsoluteContentSize",
 						engine.types.Vector2.new(700, 40)
 					)
-					expect(root.CanvasSize.X.Offset):toBe(500)
+					expect(Nodes.as(root, "ScrollingFrame").CanvasSize.X.Offset):toBe(500)
 					stop()
 				end,
 			})
@@ -3095,23 +3138,23 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local V2 = engine.types.Vector2
-					frame.CanvasPosition = V2.zero
+					Nodes.as(frame, "ScrollingFrame").CanvasPosition = V2.zero
 					engine.environment.poke(frame, "AbsoluteWindowSize", V2.new(365, 220))
-					expect(frame.CanvasPosition):toBe(V2.zero)
+					expect(Nodes.as(frame, "ScrollingFrame").CanvasPosition):toBe(V2.zero)
 					engine.environment.poke(frame, "AbsoluteCanvasSize", V2.new(624, 220))
-					expect(frame.CanvasPosition):toBe(V2.new(130, 0))
-					frame.CanvasPosition = V2.new(20, 0)
+					expect(Nodes.as(frame, "ScrollingFrame").CanvasPosition):toBe(V2.new(130, 0))
+					Nodes.as(frame, "ScrollingFrame").CanvasPosition = V2.new(20, 0)
 					engine.environment.poke(frame, "AbsoluteCanvasSize", V2.new(800, 220))
-					expect(frame.CanvasPosition):toBe(V2.new(20, 0))
+					expect(Nodes.as(frame, "ScrollingFrame").CanvasPosition):toBe(V2.new(20, 0))
 					stop()
 					frame, engine, stop = build(nil, function(UI)
 						return UI.ScrollView { CanvasPosition = V2.new(130, 0), axis = "x" }
 					end)
-					frame.CanvasPosition = V2.zero
-					frame.InputBegan:Fire({ UserInputType = engine.types.Enum.UserInputType.Touch })
+					Nodes.as(frame, "ScrollingFrame").CanvasPosition = V2.zero
+					Nodes.fire(frame.InputBegan, { UserInputType = engine.types.Enum.UserInputType.Touch })
 					engine.environment.poke(frame, "AbsoluteWindowSize", V2.new(365, 220))
 					engine.environment.poke(frame, "AbsoluteCanvasSize", V2.new(624, 220))
-					expect(frame.CanvasPosition):toBe(V2.zero)
+					expect(Nodes.as(frame, "ScrollingFrame").CanvasPosition):toBe(V2.zero)
 					stop()
 				end,
 			})
@@ -3131,10 +3174,10 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local V2 = engine.types.Vector2
-					local body = root:FindFirstChild("Body")
+					local body = Nodes.as(root:FindFirstChild("Body"), "Frame")
 					expect(body.Size):toBe(engine.types.UDim2.new(1, 0, 0, 0))
 					engine.environment.poke(root, "AbsoluteSize", V2.new(389, 648))
-					expect(child(body, "UISizeConstraint").MinSize):toBe(V2.new(0, 616))
+					expect(Nodes.as(child(body, "UISizeConstraint"), "UISizeConstraint").MinSize):toBe(V2.new(0, 616))
 					stop()
 				end,
 			})
@@ -3161,11 +3204,13 @@ return function(verifyHarness: Verify.Harness)
 							},
 						}
 					end)
-					local page = root:FindFirstChild("Page")
+					local page = Nodes.as(root:FindFirstChild("Page"), "Frame")
 					expect(page.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.Y)
-					expect(page:FindFirstChildWhichIsA("UIFlexItem").FlexMode):toBe(engine.types.Enum.UIFlexMode.Grow)
+					expect(assert(page:FindFirstChildWhichIsA("UIFlexItem")).FlexMode):toBe(
+						engine.types.Enum.UIFlexMode.Grow
+					)
 					engine.environment.poke(root, "AbsoluteSize", engine.types.Vector2.new(390, 600))
-					expect(page:FindFirstChildWhichIsA("UISizeConstraint").MinSize.Y):toBe(600)
+					expect(assert(page:FindFirstChildWhichIsA("UISizeConstraint")).MinSize.Y):toBe(600)
 					stop()
 				end,
 			})
@@ -3174,18 +3219,18 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_layout::ScrollView::lets a grown fill-height child shrink back when the padded window shrinks",
 				run = function()
 					local roblox = require("./lib/native_engine").types
-					local engine: any = engineLib.new()
+					local engine = engineLib.new()
 					local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-					local gui = (engine.new("GuiService") :: unknown) :: GuiService
-					local UI = Facet.controls(
-						runtime,
-						{
-							types = engine.types,
-							guiService = gui,
-							services = { GuiService = gui, RunService = { Heartbeat = engine.heartbeat } },
-						} :: any
-					)
-					local root: any
+					local gui = engine.new("GuiService")
+					local UI = Facet.controls(runtime, {
+						types = engine.types,
+						guiService = gui,
+						services = {
+							GuiService = gui,
+							RunService = Nodes.service({ Heartbeat = engine.heartbeat }, "RunService"),
+						},
+					})
+					local root: ScrollingFrame
 					runtime.mount(function()
 						root = UI.ScrollView "Page" {
 							padding = 16,
@@ -3198,11 +3243,11 @@ return function(verifyHarness: Verify.Harness)
 						return root
 					end, engine.new("ScreenGui"))
 					local V2, E = engine.types.Vector2, engine.types.Enum
-					local body = root:FindFirstChild("Body")
+					local body = Nodes.as(root:FindFirstChild("Body"), "Frame")
 					engine.environment.poke(root, "AbsoluteSize", V2.new(389, 648))
-					expect(child(body, "UISizeConstraint").MinSize):toBe(V2.new(0, 616))
+					expect(Nodes.as(child(body, "UISizeConstraint"), "UISizeConstraint").MinSize):toBe(V2.new(0, 616))
 					engine.environment.poke(root, "AbsoluteSize", V2.new(749, 300))
-					expect(child(body, "UISizeConstraint").MinSize):toBe(V2.new(0, 268))
+					expect(Nodes.as(child(body, "UISizeConstraint"), "UISizeConstraint").MinSize):toBe(V2.new(0, 268))
 					expect(body.AutomaticSize):toBe(E.AutomaticSize.None)
 					expect(body.Size.Y.Offset):toBe(268)
 					engine.heartbeat:Fire(1 / 60)
@@ -3238,7 +3283,8 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local V2, E = engine.types.Vector2, engine.types.Enum
-					local body, bound = root:FindFirstChild("Body"), root:FindFirstChild("Bound")
+					local body, bound =
+						Nodes.as(root:FindFirstChild("Body"), "Frame"), Nodes.as(root:FindFirstChild("Bound"), "Frame")
 					local constraints = 0
 					for _, node in body:GetChildren() do
 						if node:IsA("UISizeConstraint") then
@@ -3247,20 +3293,20 @@ return function(verifyHarness: Verify.Harness)
 					end
 					expect(constraints):toBe(1)
 					engine.environment.poke(root, "AbsoluteSize", V2.new(389, 648))
-					expect(child(body, "UISizeConstraint").MinSize):toBe(V2.new(10, 700))
+					expect(Nodes.as(child(body, "UISizeConstraint"), "UISizeConstraint").MinSize):toBe(V2.new(10, 700))
 					engine.environment.poke(root, "AbsoluteSize", V2.new(389, 1000))
-					expect(child(body, "UISizeConstraint").MinSize):toBe(V2.new(10, 968))
+					expect(Nodes.as(child(body, "UISizeConstraint"), "UISizeConstraint").MinSize):toBe(V2.new(10, 968))
 					height:set(120)
-					root.CanvasPosition = V2.new(0, 200)
+					Nodes.as(root, "ScrollingFrame").CanvasPosition = V2.new(0, 200)
 					engine.environment.poke(root, "AbsoluteSize", V2.new(749, 300))
 					expect(bound.AutomaticSize):toBe(E.AutomaticSize.Y)
 					expect(bound.Size.Y.Offset):toBe(120)
 					expect(body.AutomaticSize):toBe(E.AutomaticSize.None)
-					root.CanvasPosition = V2.new(0, 0)
+					Nodes.as(root, "ScrollingFrame").CanvasPosition = V2.new(0, 0)
 					engine.heartbeat:Fire(1 / 60)
 					expect(body.AutomaticSize):toBe(E.AutomaticSize.Y)
 					engine.heartbeat:Fire(1 / 60)
-					expect(root.CanvasPosition):toBe(V2.new(0, 200))
+					expect(Nodes.as(root, "ScrollingFrame").CanvasPosition):toBe(V2.new(0, 200))
 					stop()
 				end,
 			})
@@ -3272,10 +3318,12 @@ return function(verifyHarness: Verify.Harness)
 						return UI.ScrollView { axis = "x" :: "x" }
 					end)
 					local E = engine.types.Enum
-					expect(child(root, "UIListLayout").FillDirection):toBe(E.FillDirection.Horizontal)
-					expect(root.AutomaticCanvasSize):toBe(E.AutomaticSize.X)
-					expect(root.ScrollingDirection):toBe(E.ScrollingDirection.X)
-					expect(root.HorizontalScrollBarInset):toBe(E.ScrollBarInset.ScrollBar)
+					expect(Nodes.as(child(root, "UIListLayout"), "UIListLayout").FillDirection):toBe(
+						E.FillDirection.Horizontal
+					)
+					expect(Nodes.as(root, "ScrollingFrame").AutomaticCanvasSize):toBe(E.AutomaticSize.X)
+					expect(Nodes.as(root, "ScrollingFrame").ScrollingDirection):toBe(E.ScrollingDirection.X)
+					expect(Nodes.as(root, "ScrollingFrame").HorizontalScrollBarInset):toBe(E.ScrollBarInset.ScrollBar)
 					expect(root.AutomaticSize):toBe(E.AutomaticSize.Y)
 					expect(root.Size.Y.Scale == 0 and root.Size.X.Scale == 1):toBe(true)
 					stop()
@@ -3287,9 +3335,12 @@ return function(verifyHarness: Verify.Harness)
 					end)
 					expect(filled.AutomaticSize):toBe(E.AutomaticSize.None)
 					expect(filled.Size.Y.Scale):toBe(1)
-					local both = build(nil, function(UI)
-						return UI.ScrollView { axis = "xy" :: "xy" }
-					end)
+					local both = Nodes.as(
+						build(nil, function(UI)
+							return UI.ScrollView { axis = "xy" :: "xy" }
+						end),
+						"ScrollingFrame"
+					)
 					expect(both.AutomaticCanvasSize):toBe(E.AutomaticSize.XY)
 					expect(both.ScrollingDirection):toBe(E.ScrollingDirection.XY)
 				end,
@@ -3303,7 +3354,7 @@ return function(verifyHarness: Verify.Harness)
 					local root, engine, stop = build(nil, function(UI, Host)
 						return UI.Grid "Board" { columns = 4, aspectRatio = 1.5, Host.Frame { Name = "A" } }
 					end)
-					local grid = child(root, "UIGridLayout")
+					local grid = Nodes.as(child(root, "UIGridLayout"), "UIGridLayout")
 					expect(grid:FindFirstChildWhichIsA("UIAspectRatioConstraint")):toBe(nil)
 					engine.environment.poke(
 						grid,
@@ -3327,18 +3378,18 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local V2 = engine.types.Vector2
-					local grid = child(root, "UIGridLayout")
-					local tall = root:FindFirstChild("Tall")
-					local short = root:FindFirstChild("Short")
+					local grid = Nodes.as(child(root, "UIGridLayout"), "UIGridLayout")
+					local tall = Nodes.as(root:FindFirstChild("Tall"), "Frame")
+					local short = Nodes.as(root:FindFirstChild("Short"), "Frame")
 					local function settle()
 						engine.environment.poke(grid, "AbsoluteCellSize", V2.new(100, grid.CellSize.Y.Offset))
 					end
 					settle()
-					engine.environment.poke(tall:FindFirstChild("Body"), "AbsoluteSize", V2.new(120, 80))
+					engine.environment.poke(assert(tall:FindFirstChild("Body")), "AbsoluteSize", V2.new(120, 80))
 					settle()
-					engine.environment.poke(short:FindFirstChild("Body"), "AbsoluteSize", V2.new(120, 50))
+					engine.environment.poke(assert(short:FindFirstChild("Body")), "AbsoluteSize", V2.new(120, 50))
 					expect(grid.CellSize.Y.Offset):toBe(80)
-					engine.environment.poke(tall:FindFirstChild("Body"), "AbsoluteSize", V2.new(120, 66))
+					engine.environment.poke(assert(tall:FindFirstChild("Body")), "AbsoluteSize", V2.new(120, 66))
 					settle()
 					expect(grid.CellSize.Y.Offset):toBe(66)
 					local row = engine.new("Frame")
@@ -3351,10 +3402,10 @@ return function(verifyHarness: Verify.Harness)
 					row.Parent = nil
 					tall.Parent = nil
 					settle()
-					engine.environment.poke(short:FindFirstChild("Body"), "AbsoluteSize", V2.new(120, 50))
+					engine.environment.poke(assert(short:FindFirstChild("Body")), "AbsoluteSize", V2.new(120, 50))
 					expect(grid.CellSize.Y.Offset):toBe(50)
-					engine.environment.poke(short:FindFirstChild("Body"), "AbsoluteSize", V2.new(120, 70))
-					engine.environment.poke(short:FindFirstChild("Body"), "AbsoluteSize", V2.new(120, 60))
+					engine.environment.poke(assert(short:FindFirstChild("Body")), "AbsoluteSize", V2.new(120, 70))
+					engine.environment.poke(assert(short:FindFirstChild("Body")), "AbsoluteSize", V2.new(120, 60))
 					expect(grid.CellSize.Y.Offset):toBe(60)
 					short.Visible = false
 					expect(grid.CellSize.Y.Offset < 60):toBe(true)
@@ -3370,7 +3421,7 @@ return function(verifyHarness: Verify.Harness)
 							return UI.Grid "Shop" { columns = 2 }
 						end)
 						local V2 = engine.types.Vector2
-						local grid = child(root, "UIGridLayout")
+						local grid = Nodes.as(child(root, "UIGridLayout"), "UIGridLayout")
 						local rest = grid.CellSize.Y.Offset
 						engine.environment.poke(grid, "AbsoluteCellSize", V2.new(100, rest))
 						local slot = engine.new("Frame")
@@ -3387,25 +3438,25 @@ return function(verifyHarness: Verify.Harness)
 						wide.Parent = root
 						expect(wide.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.Y)
 						wide.Parent = nil
-						engine.environment.poke(slot:FindFirstChild("Inner"), "AbsoluteSize", V2.new(100, 104))
+						engine.environment.poke(assert(slot:FindFirstChild("Inner")), "AbsoluteSize", V2.new(100, 104))
 						expect(grid.CellSize.Y.Offset):toBe(104)
 						engine.environment.poke(grid, "AbsoluteCellSize", V2.new(100, 104))
 						local padding = engine.new("UIPadding")
 						padding.PaddingBottom = engine.types.UDim.new(0, 8)
 						padding.Parent = slot
-						engine.environment.poke(slot:FindFirstChild("Inner"), "AbsoluteSize", V2.new(100, 100))
+						engine.environment.poke(assert(slot:FindFirstChild("Inner")), "AbsoluteSize", V2.new(100, 100))
 						for _ = 1, 4 do
 							engine.environment.poke(grid, "AbsoluteCellSize", V2.new(100, grid.CellSize.Y.Offset))
 						end
 						expect(grid.CellSize.Y.Offset):toBe(108)
 						padding.Parent = nil
-						engine.environment.poke(slot:FindFirstChild("Inner"), "AbsoluteSize", V2.new(100, 10))
+						engine.environment.poke(assert(slot:FindFirstChild("Inner")), "AbsoluteSize", V2.new(100, 10))
 						expect(grid.CellSize.Y.Offset):toBe(rest)
 						stop()
 						local buttons, engine2, stop2 = build(nil, function(UI)
 							return UI.Grid "Keys" { columns = 2, UI.Button { label = "A" }, UI.Button { label = "B" } }
 						end)
-						local keys = child(buttons, "UIGridLayout")
+						local keys = Nodes.as(child(buttons, "UIGridLayout"), "UIGridLayout")
 						local before = keys.CellSize.Y.Offset
 						for _, button in buttons:GetChildren() do
 							if button:IsA("GuiButton") then
@@ -3438,7 +3489,7 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local V2 = engine.types.Vector2
-					local grid = child(root, "UIGridLayout")
+					local grid = Nodes.as(child(root, "UIGridLayout"), "UIGridLayout")
 					engine.environment.poke(grid, "AbsoluteCellSize", V2.new(100, 40))
 					engine.environment.poke(root, "AbsoluteSize", V2.new(430, 40))
 					expect(grid.FillDirectionMaxCells):toBe(4)
@@ -3455,7 +3506,7 @@ return function(verifyHarness: Verify.Harness)
 							Host.Frame { Name = "A" },
 						}
 					end)
-					local layout = child(capped, "UIGridLayout")
+					local layout = Nodes.as(child(capped, "UIGridLayout"), "UIGridLayout")
 					engine2.environment.poke(layout, "AbsoluteCellSize", engine2.types.Vector2.new(100, 40))
 					engine2.environment.poke(capped, "AbsoluteSize", engine2.types.Vector2.new(900, 40))
 					expect(layout.FillDirectionMaxCells):toBe(3)
@@ -3483,7 +3534,7 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local E = engine.types.Enum
-					local grid = child(root, "UIGridLayout")
+					local grid = Nodes.as(child(root, "UIGridLayout"), "UIGridLayout")
 					expect(grid.FillDirection):toBe(E.FillDirection.Vertical)
 					expect(grid.FillDirectionMaxCells):toBe(3)
 					expect(grid.CellSize.X.Scale):toBeCloseTo(1 / 2, 1e-4)
@@ -3498,71 +3549,13 @@ return function(verifyHarness: Verify.Harness)
 					stop()
 					expect((mentions(
 						refusal(function(UI: FacetControls)
-							local grid: Facet.GridProps = { columns = 2, flow = "diagonal" :: any }
+							local grid: Facet.GridProps = { columns = 2, flow = "diagonal" :: never }
 							return UI.Grid(grid)
 						end),
 						"flow must be row or column"
 					))):toBe(true)
 				end,
 			})
-		end)
-
-		describe("layout paint belongs to the StyleSheet", function()
-			local styleRules = require("./lib/style_rules")
-
-			local function painted(engine: any, sheet: any, node: any, property: string): any
-				local default = engine.new(node.ClassName)[property]
-				if node[property] ~= default then
-					return node[property]
-				end
-				local ruled = styleRules.resolve(sheet, node, property)
-				return if ruled == nil then default else ruled
-			end
-			local primitives: { [string]: (any, any) -> any } = {
-				VStack = function(UI)
-					return UI.VStack { UI.Text { text = "A" } }
-				end,
-				HStack = function(UI)
-					return UI.HStack { UI.Text { text = "A" } }
-				end,
-				ZStack = function(UI)
-					return UI.ZStack { UI.Text { text = "A" } }
-				end,
-				Screen = function(UI)
-					return UI.Screen { UI.Text { text = "A" } }
-				end,
-				ScrollView = function(UI)
-					return UI.ScrollView { UI.Text { text = "A" } }
-				end,
-				Grid = function(UI)
-					return UI.Grid { columns = 2, UI.Text { text = "A" } }
-				end,
-				AdaptiveStack = function(UI)
-					return UI.AdaptiveStack { UI.Text { text = "A" } }
-				end,
-				ViewThatFits = function(UI)
-					return UI.ViewThatFits { UI.Text { text = "A" } }
-				end,
-				Spacer = function(UI)
-					return UI.Spacer {}
-				end,
-				ErrorBoundary = function(UI)
-					return UI.ErrorBoundary {
-						view = function()
-							return UI.Text { text = "A" }
-						end,
-						fallback = function()
-							return UI.Text { text = "B" }
-						end,
-					}
-				end,
-				Region = function(UI)
-					return UI.Region { zone = "center" :: "center", rank = 1, UI.Text { text = "A" } }
-				end,
-				Composition = function(UI)
-					return UI.Composition { UI.Region { zone = "center" :: "center", rank = 1, UI.Text { text = "A" } } }
-				end,
-			}
 		end)
 	end)
 end

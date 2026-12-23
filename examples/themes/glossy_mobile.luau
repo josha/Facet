@@ -1,4 +1,13 @@
 --!strict
+type Themes<Package, Report> = {
+	read SCHEMA: string,
+	read neutralPackage: () -> Package,
+	read define: (never) -> (Package?, Report),
+}
+type Color = { r: number, g: number, b: number }
+type Typography = {
+	[string]: { font: { family: string, weight: string? }, size: number, lineHeight: number },
+}
 
 local glossy_mobile = {}
 
@@ -6,15 +15,15 @@ glossy_mobile.id = "glossy-mobile"
 glossy_mobile.displayName = "Glossy Mobile"
 glossy_mobile.themeClasses = table.freeze({ "palette", "metrics", "font" })
 
-local function rgb(r: number, g: number, b: number)
+local function rgb(r: number, g: number, b: number): Color
 	return { r = r / 255, g = g / 255, b = b / 255 }
 end
 
 local FAMILY = "rbxasset://fonts/families/Nunito.json"
 local SIZES: { [string]: number } = { caption = 13, label = 15, body = 17, control = 18, heading = 24, title = 30 }
 
-local function typography(): { [string]: { [string]: unknown } }
-	local out: { [string]: { [string]: unknown } } = {}
+local function typography(): Typography
+	local out: Typography = {}
 	for role, size in SIZES do
 		out[role] = { font = { family = FAMILY, weight = "Medium" }, size = size, lineHeight = 1.3 }
 	end
@@ -76,7 +85,7 @@ local DAYLIGHT = {
 	},
 }
 
-function glossy_mobile.definition(themes: any): any
+function glossy_mobile.definition<Package, Report>(themes: Themes<Package, Report>)
 	return {
 		base = themes.neutralPackage(),
 		identity = {
@@ -131,8 +140,8 @@ function glossy_mobile.definition(themes: any): any
 	}
 end
 
-function glossy_mobile.build(themes: any): (any, any)
-	return themes.define(glossy_mobile.definition(themes))
+function glossy_mobile.build<Package, Report>(themes: Themes<Package, Report>): (Package?, Report)
+	return themes.define(glossy_mobile.definition(themes) :: never)
 end
 
 return glossy_mobile

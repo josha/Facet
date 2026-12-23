@@ -1,4 +1,7 @@
 --!strict
+type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
+local exampleThemes = require("./lib/example_themes")
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local NativeTypes = require("../src/ui/types")
 
@@ -48,7 +51,7 @@ return function(verifyHarness: Verify.Harness)
 		{ id = "skin", label = "Skin", onSelect = function() end } :: MenuItem,
 	}
 
-	local function labelled(spec: { [any]: any }, options: { [string]: any }?): worlds.World
+	local function labelled(spec: Facet.MenuSpec, options: ControlOptions?): worlds.World
 		local fields = table.clone(spec)
 		if fields.trigger == nil and fields.label == nil then
 			fields.label = "Options"
@@ -58,11 +61,11 @@ return function(verifyHarness: Verify.Harness)
 		end, options or { motionLevel = "none" })
 	end
 
-	local function panelOf(world: worlds.World): any
-		return world.find("MenuPanel", world.screen.Parent)
+	local function panelOf(world: worlds.World)
+		return world.get("MenuPanel", "Frame", world.screen.Parent)
 	end
 
-	local function modalOf(world: worlds.World, panel: any): any
+	local function modalOf(world: worlds.World, panel: Frame)
 		local modal = panel.Parent
 		while modal and modal.Parent and modal.Parent ~= world.screen and modal.Parent.ClassName ~= "ScreenGui" do
 			modal = modal.Parent
@@ -70,16 +73,16 @@ return function(verifyHarness: Verify.Harness)
 		return modal
 	end
 
-	local function lay(world: worlds.World, panel: any, at: Vector2, size: Vector2, panelSize: Vector2)
-		local trigger = world.find("Trigger")
+	local function lay(world: worlds.World, panel: Frame, at: Vector2, size: Vector2, panelSize: Vector2)
+		local trigger = world.get("Trigger", "TextButton")
 		world.engine.environment.poke(trigger, "AbsolutePosition", at)
 		world.engine.environment.poke(trigger, "AbsoluteSize", size)
-		world.engine.environment.poke(modalOf(world, panel), "AbsoluteSize", Vector2.new(800, 600))
+		world.engine.environment.poke(Nodes.as(modalOf(world, panel), "Frame"), "AbsoluteSize", Vector2.new(800, 600))
 		world.engine.environment.poke(panel, "AbsoluteSize", panelSize)
 	end
 
-	local function open(world: worlds.World): any
-		world.find("Trigger").Activated:Fire()
+	local function open(world: worlds.World)
+		Nodes.fire(world.get("Trigger", "TextButton").Activated)
 		return panelOf(world)
 	end
 
@@ -139,7 +142,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local shown = Compose.cell(false)
 				local world = labelled({ items = items(2), isPresented = shown })
-				local root = world.find("M")
+				local root = world.get("M", "Frame")
 				local count = world.engine.environment.connectionsOfInstance
 				local closed = count(root)
 				shown:set(true)
@@ -158,10 +161,10 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local world =
 					labelled({ items = { { id = "edit", label = "Edit", icon = "edit", onSelect = function() end } } })
-				local panel = open(world)
-				local content = world.find("edit", panel):FindFirstChild("Content")
-				local layout = content:FindFirstChildWhichIsA("UIListLayout")
-				local title = content:FindFirstChild("Title")
+				local panel = Nodes.as(open(world), "Frame")
+				local content = Nodes.as(world.get("edit", "TextButton", panel):FindFirstChild("Content"), "Frame")
+				local layout = assert(content:FindFirstChildWhichIsA("UIListLayout"))
+				local title = Nodes.as(content:FindFirstChild("Title"), "TextLabel")
 				world.engine.environment.poke(content, "AbsoluteSize", Vector2.new(360, 24))
 				world.engine.environment.poke(title, "AbsoluteSize", Vector2.new(22, 16))
 				world.engine.environment.poke(title, "TextBounds", Vector2.new(22, 16))
@@ -190,11 +193,11 @@ return function(verifyHarness: Verify.Harness)
 						},
 					},
 				})
-				local row = world.find("checked", open(world))
-				local mark = row:FindFirstChild("TrailingIcon")
+				local row = world.get("checked", "TextButton", open(world))
+				local mark = Nodes.as(row:FindFirstChild("TrailingIcon"), "ImageLabel")
 				Verify.expect(row.Text):toBe("Checked")
 				Verify.expect(mark.Visible):toBe(false)
-				row.Activated:Fire()
+				Nodes.fire(row.Activated)
 				Verify.expect(checked:peek()):toBe(true)
 				Verify.expect(mark.Visible):toBe(true)
 				Verify.expect(mark.Image):toBe("rbxassetid://4")
@@ -204,7 +207,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(mark.Image):toBe("rbxassetid://3")
 				enabled:set(false)
 				Verify.expect(mark.Image):toBe("rbxassetid://5")
-				row.Activated:Fire()
+				Nodes.fire(row.Activated)
 				Verify.expect(checked:peek()):toBe(true)
 				checked:set(false)
 				Verify.expect(mark.Visible):toBe(false)
@@ -225,14 +228,15 @@ return function(verifyHarness: Verify.Harness)
 						count += 1
 					end,
 				}
-				local source = Compose.cell({ action })
+				local actions: { Facet.MenuItem<string> } = { action }
+				local source = Compose.cell(actions)
 				local world = labelled({ items = source })
-				local panel = open(world)
-				local row = world.find("save", panel)
+				local panel = Nodes.as(open(world), "Frame")
+				local row = world.get("save", "TextButton", panel)
 				Verify.expect(row:FindFirstChild("Content")):toBe(nil)
 				label:set("Save race")
 				Verify.expect(row.Text):toBe("Save race")
-				row.Activated:Fire()
+				Nodes.fire(row.Activated)
 				local described: Facet.MenuCommand = {
 					id = action.id,
 					label = label,
@@ -241,12 +245,12 @@ return function(verifyHarness: Verify.Harness)
 					onSelect = action.onSelect,
 				}
 				source:set({ described })
-				Verify.expect(world.find("Description", panel).Text):toBe("Keep this lap")
-				world.find("save", panel).Activated:Fire()
+				Verify.expect(world.get("Description", "TextLabel", panel).Text):toBe("Keep this lap")
+				Nodes.fire(world.get("save", "TextButton", panel).Activated)
 				source:set({ action })
-				Verify.expect(world.find("save", panel).Text):toBe("Save race")
+				Verify.expect(world.get("save", "TextButton", panel).Text):toBe("Save race")
 				Verify.expect(world.find("Description", panel)):toBe(nil)
-				world.find("save", panel).Activated:Fire()
+				Nodes.fire(world.get("save", "TextButton", panel).Activated)
 				Verify.expect(count):toBe(3)
 				world.stop()
 			end,
@@ -255,13 +259,13 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_menu::native menu parity with main::keeps the stationary panel mask synchronized with its persistent child group",
 			run = function()
 				local world = labelled({ items = items(3), presentation = "menu" }, {})
-				local panel = open(world)
+				local panel = Nodes.as(open(world), "Frame")
 				lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 140))
 				world.engine.heartbeat:Fire(FRAME)
 				world.engine.heartbeat:Fire(FRAME)
-				local group = world.find("MenuGroup", panel)
-				local held = group:FindFirstChild("Fade")
-				local rootMask = panel:FindFirstChild("PresentationFade")
+				local group = world.get("MenuGroup", "Frame", panel)
+				local held = Nodes.as(group:FindFirstChild("Fade"), "CanvasGroup")
+				local rootMask = Nodes.as(panel:FindFirstChild("PresentationFade"), "UIGradient")
 				Verify.expect(panel:FindFirstChild("PresentationPaint", true)):toBeNil()
 				for _ = 1, 34 do
 					world.engine.heartbeat:Fire(FRAME)
@@ -279,10 +283,10 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local world = labelled({ items = items(3), presentation = "sheet" }, {})
 				for _ = 1, 2 do
-					local panel = open(world)
+					local panel = Nodes.as(open(world), "Frame")
 					lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 140))
-					local scrim = world.find("Scrim", world.screen.Parent)
-					local mask = panel:FindFirstChild("PresentationFade")
+					local scrim = world.get("Scrim", "ScrollingFrame", world.screen.Parent)
+					local mask = Nodes.as(panel:FindFirstChild("PresentationFade"), "UIGradient")
 					Verify.expect(scrim.BackgroundTransparency):toBe(1)
 					local faded = false
 					for _ = 1, 30 do
@@ -293,7 +297,7 @@ return function(verifyHarness: Verify.Harness)
 					end
 					Verify.expect(faded):toBe(true)
 					Verify.expect(scrim.BackgroundTransparency):toBe(0.5)
-					world.find("DismissTarget", world.screen.Parent).Activated:Fire()
+					Nodes.fire(world.get("DismissTarget", "TextButton", world.screen.Parent).Activated)
 					world.engine.heartbeat:Fire(FRAME)
 					Verify.expect(scrim.BackgroundTransparency > 0.5):toBe(true)
 					for _ = 1, 30 do
@@ -316,9 +320,13 @@ return function(verifyHarness: Verify.Harness)
 					end
 					return Rect.new(0, 0, 389, 843)
 				end)
-				local panel = open(world)
+				local panel = Nodes.as(open(world), "Frame")
 				lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(365, 433))
-				world.engine.environment.poke(modalOf(world, panel), "AbsoluteSize", Vector2.new(389, 843))
+				world.engine.environment.poke(
+					Nodes.as(modalOf(world, panel), "Frame"),
+					"AbsoluteSize",
+					Vector2.new(389, 843)
+				)
 				for _ = 1, 30 do
 					world.engine.heartbeat:Fire(FRAME)
 				end
@@ -333,8 +341,12 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_menu::native menu parity with main::fits a content-sized menu inside a narrow viewport",
 			run = function()
 				local world = labelled({ items = items(3), presentation = "menu" }, { motionLevel = "none" })
-				local panel = open(world)
-				world.engine.environment.poke(modalOf(world, panel), "AbsoluteSize", Vector2.new(200, 600))
+				local panel = Nodes.as(open(world), "Frame")
+				world.engine.environment.poke(
+					Nodes.as(modalOf(world, panel), "Frame"),
+					"AbsoluteSize",
+					Vector2.new(200, 600)
+				)
 				for _ = 1, 10 do
 					world.engine.heartbeat:Fire(FRAME)
 				end
@@ -357,9 +369,9 @@ return function(verifyHarness: Verify.Harness)
 						},
 					},
 				})
-				local row = world.find("cost", open(world))
-				local accessories = row:FindFirstChild("Accessories")
-				local content = row:FindFirstChild("Content")
+				local row = world.get("cost", "TextButton", open(world))
+				local accessories = Nodes.as(row:FindFirstChild("Accessories"), "Frame")
+				local content = Nodes.as(row:FindFirstChild("Content"), "Frame")
 				world.engine.environment.poke(accessories, "AbsoluteSize", Vector2.new(126, 24))
 				world.engine.heartbeat:Fire(FRAME)
 				Verify.expect(content.Size.X.Scale):toBe(1)
@@ -373,12 +385,12 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local shown = Compose.cell(false)
 				local world = labelled({ items = items(2), isPresented = shown, presentation = "menu" }, {})
-				local trigger = world.find("Trigger")
-				trigger.InputBegan:Fire({
+				local trigger = world.get("Trigger", "TextButton")
+				Nodes.fire(trigger.InputBegan, {
 					UserInputType = world.engine.types.Enum.UserInputType.MouseButton2,
 					Position = world.engine.types.Vector3.new(240, 180, 0),
 				})
-				local panel = panelOf(world)
+				local panel = Nodes.as(panelOf(world), "Frame")
 				lay(world, panel, Vector2.new(20, 30), Vector2.new(500, 40), Vector2.new(280, 100))
 				for _ = 1, 30 do
 					world.engine.heartbeat:Fire(FRAME)
@@ -406,27 +418,27 @@ return function(verifyHarness: Verify.Harness)
 						enabled = enabled,
 						presentation = "menu" :: "menu",
 					}, {})
-					world.find("Trigger").InputBegan:Fire({
+					Nodes.fire(world.get("Trigger", "TextButton").InputBegan, {
 						UserInputType = world.engine.types.Enum.UserInputType.MouseButton2,
 						Position = world.engine.types.Vector3.new(240, 180, 0),
 					})
-					local panel = panelOf(world)
+					local panel = Nodes.as(panelOf(world), "Frame")
 					lay(world, panel, Vector2.new(20, 30), Vector2.new(500, 40), Vector2.new(280, 100))
 					for _ = 1, 30 do
 						world.engine.heartbeat:Fire(FRAME)
 					end
 					Verify.expect(materialize.position(panel)):toBe(UDim2.fromOffset(240, 180))
 					if route == "action" then
-						world.find("row1", panel).Activated:Fire()
+						Nodes.fire(world.get("row1", "TextButton", panel).Activated)
 						Verify.expect(ran):toEqual({ "row1" })
 					elseif route == "outside" then
-						world.find("DismissTarget", world.screen.Parent).Activated:Fire()
+						Nodes.fire(world.get("DismissTarget", "TextButton", world.screen.Parent).Activated)
 					elseif route == "model" then
 						shown:set(false)
 					elseif route == "disabled" then
 						enabled:set(false)
 					else
-						world.action("ModalBack").Pressed:Fire()
+						Nodes.fire(world.action("ModalBack").Pressed)
 					end
 					Verify.expect(shown:peek()):toBe(false)
 					Verify.expect(not world.engine.environment.isAlive(panel)):toBe(false)
@@ -456,20 +468,20 @@ return function(verifyHarness: Verify.Harness)
 				local enabled = Compose.cell(true)
 				local world =
 					labelled({ items = items(2), isPresented = shown, enabled = enabled, presentation = "menu" })
-				local trigger = world.find("Trigger")
+				local trigger = world.get("Trigger", "TextButton")
 				local caption = world.engine.new("TextLabel")
 				caption.Parent = trigger
-				caption.InputBegan:Fire({
+				Nodes.fire(caption.InputBegan, {
 					UserInputType = world.engine.types.Enum.UserInputType.MouseButton2,
 					Position = world.engine.types.Vector3.new(240, 180, 0),
 				})
-				local panel = panelOf(world)
+				local panel = Nodes.as(panelOf(world), "Frame")
 				lay(world, panel, Vector2.new(20, 30), Vector2.new(500, 40), Vector2.new(280, 100))
 				Verify.expect(panel.Position.X.Offset):toBe(240)
 				Verify.expect(panel.Position.Y.Offset):toBe(180)
 				shown:set(false)
 				enabled:set(false)
-				caption.InputBegan:Fire({
+				Nodes.fire(caption.InputBegan, {
 					UserInputType = world.engine.types.Enum.UserInputType.MouseButton2,
 					Position = world.engine.types.Vector3.new(300, 220, 0),
 				})
@@ -503,11 +515,11 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(returned):toBe(opener)
 				Verify.expect(assert(opener.Parent).Name):toBe("S")
 				Verify.expect(opener.Name):toBe("Opener")
-				Verify.expect(world.find("Opener").LayoutOrder):toBe(3)
-				world.find("Opener").Activated:Fire()
-				local panel = panelOf(world)
+				Verify.expect(world.get("Opener", "TextButton").LayoutOrder):toBe(3)
+				Nodes.fire(world.get("Opener", "TextButton").Activated)
+				local panel = Nodes.as(panelOf(world), "Frame")
 				Verify.expect(panel ~= nil):toBe(true)
-				world.find("row2", panel).Activated:Fire()
+				Nodes.fire(world.get("row2", "TextButton", panel).Activated)
 				Verify.expect(ran):toEqual({ "row2" })
 				world.stop()
 				local named = worlds.new(function(UI, Host)
@@ -518,7 +530,7 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end, { motionLevel = "none" })
-				Verify.expect(named.find("Actions").ClassName):toBe("TextButton")
+				Verify.expect(named.get("Actions", "TextButton").ClassName):toBe("TextButton")
 				Verify.expect((named.find("Opener"))):toBeNil()
 				named.stop()
 			end,
@@ -538,11 +550,11 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return Host.Frame { Name = "S", Size = UDim2.fromOffset(800, 600), UI.Menu(spec) }
 				end, { motionLevel = "none" })
-				world.find("Opener").Activated:Fire()
-				local panel = panelOf(world)
+				Nodes.fire(world.get("Opener", "TextButton").Activated)
+				local panel = Nodes.as(panelOf(world), "Frame")
 				for _, id in { "plain", "deeper" } do
-					local row = world.find(id, panel)
-					local content = row:FindFirstChild("Content")
+					local row = world.get(id, "TextButton", panel)
+					local content = Nodes.maybe(row:FindFirstChild("Content"), "GuiObject")
 					if content then
 						local words = content:FindFirstChild("Captions") or content:FindFirstChild("Title")
 						Verify.expect(words ~= nil and words:FindFirstChildWhichIsA("UIFlexItem") ~= nil):toBe(true)
@@ -552,11 +564,11 @@ return function(verifyHarness: Verify.Harness)
 						Verify.expect(row.TextXAlignment):toBe(world.engine.types.Enum.TextXAlignment.Left)
 						Verify.expect(row.Size.X.Scale):toBe(1)
 						if id == "deeper" then
-							local mark = row:FindFirstChild("TrailingIcon")
+							local mark = Nodes.as(row:FindFirstChild("TrailingIcon"), "ImageLabel")
 							Verify.expect(mark.AnchorPoint):toBe(Vector2.new(1, 0.5))
 							Verify.expect(mark.Position.X.Scale):toBe(1)
 							Verify.expect(mark.Position.X.Offset)
-								:toBe(row:FindFirstChildWhichIsA("UIPadding").PaddingRight.Offset)
+								:toBe(assert(row:FindFirstChildWhichIsA("UIPadding")).PaddingRight.Offset)
 						end
 					end
 				end
@@ -581,15 +593,27 @@ return function(verifyHarness: Verify.Harness)
 						}
 						return Host.Frame { Name = "S", Size = UDim2.fromOffset(800, 600), UI.Menu(spec) }
 					end, { motionLevel = "none" })
-					world.find("Opener").Activated:Fire()
-					local panel = panelOf(world)
-					world.engine.environment.poke(world.find("Opener"), "AbsolutePosition", Vector2.new(100, 100))
-					world.engine.environment.poke(world.find("Opener"), "AbsoluteSize", Vector2.new(200, 40))
-					world.engine.environment.poke(modalOf(world, panel), "AbsoluteSize", Vector2.new(800, 600))
+					Nodes.fire(world.get("Opener", "TextButton").Activated)
+					local panel = Nodes.as(panelOf(world), "Frame")
+					world.engine.environment.poke(
+						world.get("Opener", "TextButton"),
+						"AbsolutePosition",
+						Vector2.new(100, 100)
+					)
+					world.engine.environment.poke(
+						world.get("Opener", "TextButton"),
+						"AbsoluteSize",
+						Vector2.new(200, 40)
+					)
+					world.engine.environment.poke(
+						Nodes.as(modalOf(world, panel), "Frame"),
+						"AbsoluteSize",
+						Vector2.new(800, 600)
+					)
 					world.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(220, 140))
 					world.engine.heartbeat:Fire(FRAME)
 					world.engine.heartbeat:Fire(FRAME)
-					local catcher = world.find("Scrim")
+					local catcher = world.get("Scrim", "ScrollingFrame")
 					Verify.expect(`{case.presentation}: {catcher.BackgroundTransparency < 1}`)
 						:toBe(`{case.presentation}: {case.dims}`)
 					world.stop()
@@ -615,17 +639,17 @@ return function(verifyHarness: Verify.Harness)
 				})
 				Verify.expect(log):toEqual({})
 				open(world)
-				world.find("skin", panelOf(world)).Activated:Fire()
+				Nodes.fire(world.get("skin", "TextButton", panelOf(world)).Activated)
 				Verify.expect(log):toEqual({ "open", "close" })
 				open(world)
-				world.find("DismissTarget", world.screen.Parent).Activated:Fire()
+				Nodes.fire(world.get("DismissTarget", "TextButton", world.screen.Parent).Activated)
 				Verify.expect(log):toEqual({ "open", "close", "open", "close" })
 				presented:set(true)
 				Verify.expect(log):toEqual({ "open", "close", "open", "close", "open" })
-				world.find("Trigger").Activated:Fire()
+				Nodes.fire(world.get("Trigger", "TextButton").Activated)
 				Verify.expect(#log):toBe(5)
-				world.gui.SelectedObject = world.find("adjust", panelOf(world))
-				world.action("ModalBack").Pressed:Fire()
+				world.gui.SelectedObject = world.get("adjust", "TextButton", panelOf(world))
+				Nodes.fire(world.action("ModalBack").Pressed)
 				Verify.expect(log):toEqual({ "open", "close", "open", "close", "open", "close" })
 				Verify.expect((presented:peek())):toBe(false)
 				presented:set(true)
@@ -640,21 +664,24 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for _, presentation in { "menu", "sheet" } :: { "menu" | "sheet" } do
 					local world = labelled({ presentation = presentation :: "menu" | "sheet", items = NESTED })
-					local panel = open(world)
-					world.find("adjust", panel).Activated:Fire()
+					local panel = Nodes.as(open(world), "Frame")
+					Nodes.fire(world.get("adjust", "TextButton", panel).Activated)
 					Verify.expect(`{presentation} {world.find("Back", panel) ~= nil}`)
 						:toBe(`{presentation} {presentation == "sheet"}`)
 					if presentation == "menu" then
-						local parent = world.find("AncestorMenu", world.screen.Parent)
-						local row = world.find("adjust", parent)
+						local parent = world.get("AncestorMenu", "ScrollingFrame", world.screen.Parent)
+						local row = world.get("adjust", "TextButton", parent)
 						Verify.expect((row:HasTag("facet-selected"))):toBe(true)
-						Verify.expect((world.find("skin", parent):HasTag("facet-selected"))):toBe(false)
-						Verify.expect(world.find("skin", parent):FindFirstChild("Hairline").Visible):toBe(true)
+						Verify.expect((world.get("skin", "TextButton", parent):HasTag("facet-selected"))):toBe(false)
+						Verify.expect(
+							Nodes.as(world.get("skin", "TextButton", parent):FindFirstChild("Hairline"), "Frame").Visible
+						)
+							:toBe(true)
 						for _, id in { "plain", "adjust", "skin" } do
-							local button = world.find(id, parent)
+							local button = world.get(id, "TextButton", parent)
 							local content = button:FindFirstChild("Content")
 							local alignment = if content
-								then content:FindFirstChildWhichIsA("UIListLayout").HorizontalAlignment
+								then assert(content:FindFirstChildWhichIsA("UIListLayout")).HorizontalAlignment
 								else button.TextXAlignment
 							Verify.expect(`{id} {alignment.Name}`):toBe(`{id} Left`)
 						end
@@ -672,10 +699,10 @@ return function(verifyHarness: Verify.Harness)
 					{ presentation = "menu" :: "menu", items = NESTED },
 					{ motionLevel = "none", theme = theme }
 				)
-				local panel = open(world)
-				world.find("adjust", panel).Activated:Fire()
-				local parent = world.find("AncestorMenu", world.screen.Parent)
-				local padding = parent:FindFirstChildWhichIsA("UIPadding")
+				local panel = Nodes.as(open(world), "Frame")
+				Nodes.fire(world.get("adjust", "TextButton", panel).Activated)
+				local parent = world.get("AncestorMenu", "ScrollingFrame", world.screen.Parent)
+				local padding = assert(parent:FindFirstChildWhichIsA("UIPadding"))
 				Verify.expect(padding.PaddingLeft.Offset):toBe(theme:peek().metrics.space.xs)
 				local roomy = themes.neutralPackage()
 				roomy.metrics.space.xs = 10
@@ -689,28 +716,34 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_menu::native menu parity with main::a skinned panel sizes to its rows plus the art carve and keeps them in its content box",
 			run = function()
 				for _, name in { "pixel_quest", "fantasy_ornate" } do
-					local package = (require :: any)("../examples/themes/" .. name).build(Facet.themes)
-					local carve = package.chrome.panel.contentInsets
+					local package = exampleThemes.build(name, Facet.themes)
+					local insets = assert(assert(package.chrome).panel.contentInsets)
+					local carve = {
+						left = assert(insets.left),
+						right = assert(insets.right),
+						top = assert(insets.top),
+						bottom = assert(insets.bottom),
+					}
 					for _, count in { 3, 30 } do
 						local world = labelled(
 							{ items = items(count), presentation = "menu" :: "menu" },
 							{ theme = package }
 						)
-						local panel = open(world)
+						local panel = Nodes.as(open(world), "Frame")
 						lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 200))
-						local rows = panel:FindFirstChild("MenuRows", true)
+						local rows = Nodes.as(panel:FindFirstChild("MenuRows", true), "Frame")
 						world.engine.environment.poke(rows, "AbsoluteSize", Vector2.new(220, count * 44))
-						local padding = panel:FindFirstChildWhichIsA("UIPadding")
+						local padding = assert(panel:FindFirstChildWhichIsA("UIPadding"))
 						Verify.expect(
 							`{padding.PaddingLeft.Offset} {padding.PaddingTop.Offset} {padding.PaddingRight.Offset} {padding.PaddingBottom.Offset}`
 						):toBe(`{carve.left} {carve.top} {carve.right} {carve.bottom}`)
-						local at = rows.Parent
+						local at: GuiObject = Nodes.as(rows.Parent, "ScrollingFrame")
 						while at ~= panel do
 							if at ~= rows.Parent or at:IsA("ScrollingFrame") then
 								Verify.expect(`{at.Name} {at.Size} {at.Position}`)
 									:toBe(`{at.Name} {UDim2.fromScale(1, 1)} {UDim2.new()}`)
 							end
-							at = at.Parent
+							at = Nodes.as(at.Parent, "GuiObject")
 						end
 						local want = math.min(count * 44 + carve.top + carve.bottom, 600 - 24)
 						Verify.expect(`{name} {count} {panel.Size.Y.Offset}`):toBe(`{name} {count} {want}`)
@@ -730,11 +763,11 @@ return function(verifyHarness: Verify.Harness)
 							{ items = items(count), presentation = presentation },
 							{ theme = Compose.cell(themes.neutralPackage()), motionLevel = "none" }
 						)
-						local panel = open(world)
+						local panel = Nodes.as(open(world), "Frame")
 						lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 200))
-						local rows = panel:FindFirstChild("MenuRows", true)
+						local rows = Nodes.as(panel:FindFirstChild("MenuRows", true), "Frame")
 						world.engine.environment.poke(rows, "AbsoluteSize", Vector2.new(220, count * 44 + 16))
-						local padding = panel:FindFirstChildWhichIsA("UIPadding")
+						local padding = assert(panel:FindFirstChildWhichIsA("UIPadding"))
 						local vertical = if padding then padding.PaddingTop.Offset + padding.PaddingBottom.Offset else 0
 						local horizontal = if padding
 							then padding.PaddingLeft.Offset + padding.PaddingRight.Offset
@@ -758,17 +791,17 @@ return function(verifyHarness: Verify.Harness)
 						items = { { id = "big", label = "Big", children = items(300) } },
 						presentation = "sheet" :: "sheet",
 					}, {})
-					local panel = open(world)
+					local panel = Nodes.as(open(world), "Frame")
 					lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(776, 200))
 					for _ = 1, 40 do
 						world.engine.heartbeat:Fire(FRAME)
 					end
-					world.find("big", panel).Activated:Fire()
+					Nodes.fire(world.get("big", "TextButton", panel).Activated)
 					for _ = 1, 3 do
 						world.engine.heartbeat:Fire(FRAME)
 					end
-					local rows = panel:FindFirstChild("MenuRows", true)
-					local scroller = panel:FindFirstChild("MenuScroll", true)
+					local rows = Nodes.as(panel:FindFirstChild("MenuRows", true), "Frame")
+					local scroller = Nodes.as(panel:FindFirstChild("MenuScroll", true), "ScrollingFrame")
 					local fading = 0
 					for _, node in panel:GetDescendants() do
 						if node:IsA("CanvasGroup") then
@@ -793,10 +826,10 @@ return function(verifyHarness: Verify.Harness)
 					{ edge = "top" :: "top", align = "end" :: "end", items = NESTED, presentation = "menu" :: "menu" },
 					{}
 				)
-				local panel = open(world)
+				local panel = Nodes.as(open(world), "Frame")
 				lay(world, panel, Vector2.new(300, 300), Vector2.new(200, 40), Vector2.new(220, 200))
 				local scale = materialize.of(panel)
-				local group = world.find("MenuGroup", panel)
+				local group = world.get("MenuGroup", "Frame", panel)
 				Verify.expect(scale.Scale):toBe(1)
 				Verify.expect((fadeKit.of(group))):toBe(1)
 				world.engine.heartbeat:Fire(FRAME)
@@ -816,7 +849,7 @@ return function(verifyHarness: Verify.Harness)
 				end
 				Verify.expect(scale.Scale):toBe(1)
 				Verify.expect((materialize.position(panel))):toBe(UDim2.fromOffset(280, 96))
-				world.find("adjust", panel).Activated:Fire()
+				Nodes.fire(world.get("adjust", "TextButton", panel).Activated)
 				Verify.expect(scale.Scale):toBe(1)
 				Verify.expect((fadeKit.of(group))):toBe(1)
 				world.engine.heartbeat:Fire(FRAME)
@@ -827,7 +860,7 @@ return function(verifyHarness: Verify.Harness)
 					world.engine.heartbeat:Fire(FRAME)
 				end
 				Verify.expect(scale.Scale):toBe(1)
-				world.find("DismissTarget", world.screen.Parent).Activated:Fire()
+				Nodes.fire(world.get("DismissTarget", "TextButton", world.screen.Parent).Activated)
 				local exit, cleared = 0, 0
 				while world.engine.environment.isAlive(panel) and exit < 60 do
 					world.engine.heartbeat:Fire(FRAME)
@@ -888,7 +921,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				do
 					local world = labelled({ edge = case.edge, align = case.align, items = items(3) }, {})
-					local panel = open(world)
+					local panel = Nodes.as(open(world), "Frame")
 					lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 200))
 					world.engine.heartbeat:Fire(FRAME)
 					world.engine.heartbeat:Fire(FRAME)
@@ -907,18 +940,18 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_menu::native menu parity with main::removes the travel under reduced motion for the panel and each submenu level",
 			run = function()
 				local world = labelled({ items = NESTED, presentation = "menu" :: "menu" })
-				local panel = open(world)
+				local panel = Nodes.as(open(world), "Frame")
 				lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 200))
 				world.engine.heartbeat:Fire(FRAME)
 				world.engine.heartbeat:Fire(FRAME)
 				Verify.expect(materialize.of(panel).Scale):toBe(1)
-				Verify.expect((fadeKit.of(world.find("MenuGroup", panel)))):toBe(0)
-				world.find("adjust", panel).Activated:Fire()
+				Verify.expect((fadeKit.of(world.get("MenuGroup", "Frame", panel)))):toBe(0)
+				Nodes.fire(world.get("adjust", "TextButton", panel).Activated)
 				Verify.expect(materialize.of(panel).Scale):toBe(1)
 				world.engine.heartbeat:Fire(FRAME)
 				world.engine.heartbeat:Fire(FRAME)
 				Verify.expect(materialize.of(panel).Scale):toBe(1)
-				Verify.expect((fadeKit.of(world.find("MenuGroup", panel)))):toBe(0)
+				Verify.expect((fadeKit.of(world.get("MenuGroup", "Frame", panel)))):toBe(0)
 				world.stop()
 			end,
 		})
@@ -927,12 +960,20 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_menu::native menu parity with main::follows a trigger that moves while the menu is open",
 			run = function()
 				local world = labelled({ items = items(3) })
-				local panel = open(world)
+				local panel = Nodes.as(open(world), "Frame")
 				lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 200))
 				Verify.expect((materialize.position(panel))):toBe(UDim2.fromOffset(100, 144))
-				world.engine.environment.poke(world.find("Trigger"), "AbsolutePosition", Vector2.new(260, 180))
+				world.engine.environment.poke(
+					world.get("Trigger", "TextButton"),
+					"AbsolutePosition",
+					Vector2.new(260, 180)
+				)
 				Verify.expect((materialize.position(panel))):toBe(UDim2.fromOffset(260, 224))
-				world.engine.environment.poke(world.find("Trigger"), "AbsolutePosition", Vector2.new(260, 500))
+				world.engine.environment.poke(
+					world.get("Trigger", "TextButton"),
+					"AbsolutePosition",
+					Vector2.new(260, 500)
+				)
 				Verify.expect((materialize.position(panel))):toBe(UDim2.fromOffset(260, 296))
 				world.stop()
 			end,
@@ -943,9 +984,13 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for _, align in { "center", "end" } do
 					local world = labelled({ edge = "bottom", align = align, items = items(12) })
-					local panel = open(world)
+					local panel = Nodes.as(open(world), "Frame")
 					lay(world, panel, Vector2.new(496, 187), Vector2.new(220, 40), Vector2.new(220, 536))
-					world.engine.environment.poke(modalOf(world, panel), "AbsoluteSize", Vector2.new(1914, 701))
+					world.engine.environment.poke(
+						Nodes.as(modalOf(world, panel), "Frame"),
+						"AbsoluteSize",
+						Vector2.new(1914, 701)
+					)
 					local position = materialize.position(panel)
 					Verify.expect(position.Y.Offset >= 8):toBe(true)
 					Verify.expect(position.Y.Offset + 536 <= 701 - 8):toBe(true)
@@ -963,19 +1008,23 @@ return function(verifyHarness: Verify.Harness)
 				world.engine.environment.fakeOn(world.gui, "GetGuiInset", function()
 					return Vector2.new(40, 58), Vector2.new(24, 34)
 				end)
-				local panel = open(world)
+				local panel = Nodes.as(open(world), "Frame")
 				lay(world, panel, Vector2.new(10, 20), Vector2.new(60, 40), Vector2.new(220, 200))
 				Verify.expect((materialize.position(panel))):toBe(UDim2.fromOffset(48, 66))
 				lay(world, panel, Vector2.new(700, 400), Vector2.new(60, 40), Vector2.new(220, 200))
 				Verify.expect((materialize.position(panel))):toBe(UDim2.fromOffset(800 - 24 - 8 - 220, 196))
-				world.engine.environment.poke(world.find("Trigger"), "AbsolutePosition", Vector2.new(300, 560))
+				world.engine.environment.poke(
+					world.get("Trigger", "TextButton"),
+					"AbsolutePosition",
+					Vector2.new(300, 560)
+				)
 				Verify.expect(materialize.position(panel).Y.Offset + 200 <= 600 - 34 - 8):toBe(true)
 				world.stop()
 				local plain = labelled({ edge = "top" :: "top", items = items(3) })
 				plain.engine.environment.fakeOn(plain.gui, "GetGuiInset", function()
 					return Vector2.new(40, 58), Vector2.new(24, 34)
 				end)
-				local inside = open(plain)
+				local inside = Nodes.as(open(plain), "Frame")
 				lay(plain, inside, Vector2.new(10, 20), Vector2.new(60, 40), Vector2.new(220, 200))
 				Verify.expect((materialize.position(inside))):toBe(UDim2.fromOffset(10, 64))
 				plain.stop()
@@ -986,7 +1035,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_menu::native menu parity with main::a menu shown as a sheet slides up from below the layer and never scales",
 			run = function()
 				local world = labelled({ items = items(3), presentation = "sheet" :: "sheet" }, {})
-				local panel = open(world)
+				local panel = Nodes.as(open(world), "Frame")
 				lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(776, 200))
 				for _ = 1, 3 do
 					world.engine.heartbeat:Fire(FRAME)
@@ -1009,16 +1058,16 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_menu::native menu parity with main::a sheet menu level change cross-fades its rows while they slide",
 			run = function()
 				local world = labelled({ items = NESTED, presentation = "sheet" :: "sheet" }, {})
-				local panel = open(world)
+				local panel = Nodes.as(open(world), "Frame")
 				lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(776, 200))
 				for _ = 1, 40 do
 					world.engine.heartbeat:Fire(FRAME)
 				end
-				world.find("adjust", panel).Activated:Fire()
+				Nodes.fire(world.get("adjust", "TextButton", panel).Activated)
 				for _ = 1, 3 do
 					world.engine.heartbeat:Fire(FRAME)
 				end
-				local rows = world.find("MenuLevel", panel)
+				local rows = world.get("MenuLevel", "Frame", panel)
 				Verify.expect(fadeKit.of(rows) > 0):toBe(true)
 				for _ = 1, 30 do
 					world.engine.heartbeat:Fire(FRAME)
@@ -1032,18 +1081,18 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_menu::native menu parity with main::a pointer submenu and its parent keep their final anchor while fading",
 			run = function()
 				local world = labelled({ items = NESTED, presentation = "menu" :: "menu" }, {})
-				local panel = open(world)
+				local panel = Nodes.as(open(world), "Frame")
 				lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 132))
 				for _ = 1, 40 do
 					world.engine.heartbeat:Fire(FRAME)
 				end
-				local adjust = world.find("adjust", panel)
+				local adjust = world.get("adjust", "TextButton", panel)
 				world.engine.environment.poke(
 					adjust,
 					"AbsolutePosition",
 					Vector2.new(panel.AbsolutePosition.X, panel.AbsolutePosition.Y + 44)
 				)
-				adjust.Activated:Fire()
+				Nodes.fire(adjust.Activated)
 				for _ = 1, 3 do
 					world.engine.heartbeat:Fire(FRAME)
 				end
@@ -1055,8 +1104,8 @@ return function(verifyHarness: Verify.Harness)
 				for _ = 1, 40 do
 					world.engine.heartbeat:Fire(FRAME)
 				end
-				world.action("MenuLeft").Pressed:Fire()
-				Verify.expect(world.find("adjust", panel) ~= nil):toBe(true)
+				Nodes.fire(world.action("MenuLeft").Pressed)
+				Verify.expect(world.get("adjust", "TextButton", panel) ~= nil):toBe(true)
 				for _ = 1, 3 do
 					world.engine.heartbeat:Fire(FRAME)
 				end
@@ -1071,10 +1120,12 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("each level keeps its final anchor through Back and the root departure", {
 			id = "native_menu::native menu parity with main::each level keeps its final anchor through Back and the root departure",
 			run = function()
-				local function leaf(id: string): any
+				type Item = Facet.MenuItem<string>
+				local function leaf(id: string): Item
 					return { id = id, label = id, onSelect = function() end }
 				end
-				local deep = {
+				local inner: Item = { id = "b", label = "B", children = { leaf("p"), leaf("q") } }
+				local deep: { Item } = {
 					leaf("plain"),
 					{ divider = true },
 					{
@@ -1083,12 +1134,12 @@ return function(verifyHarness: Verify.Harness)
 						children = {
 							leaf("x"),
 							leaf("y"),
-							{ id = "b", label = "B", children = { leaf("p"), leaf("q") } },
+							inner,
 						},
 					},
 				}
 				local world = labelled({ items = deep, presentation = "menu" :: "menu" }, {})
-				local panel = open(world)
+				local panel = Nodes.as(open(world), "Frame")
 				lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 132))
 				local function settle()
 					for _ = 1, 40 do
@@ -1097,7 +1148,7 @@ return function(verifyHarness: Verify.Harness)
 				end
 				settle()
 				local scale = materialize.of(panel)
-				local more = world.find("Divider", panel)
+				local more = world.get("Divider", "Frame", panel)
 				for _, node in panel:GetDescendants() do
 					if node.Name == "Divider" and node:IsA("GuiButton") then
 						more = node
@@ -1108,17 +1159,17 @@ return function(verifyHarness: Verify.Harness)
 					"AbsolutePosition",
 					Vector2.new(panel.AbsolutePosition.X, panel.AbsolutePosition.Y + 10)
 				)
-				more.Activated:Fire()
+				Nodes.fire(more.Activated)
 				settle()
-				local b = world.find("b", panel)
+				local b = world.get("b", "TextButton", panel)
 				world.engine.environment.poke(
 					b,
 					"AbsolutePosition",
 					Vector2.new(panel.AbsolutePosition.X, panel.AbsolutePosition.Y + 120)
 				)
-				b.Activated:Fire()
+				Nodes.fire(b.Activated)
 				settle()
-				world.action("MenuLeft").Pressed:Fire()
+				Nodes.fire(world.action("MenuLeft").Pressed)
 				for _ = 1, 2 do
 					world.engine.heartbeat:Fire(FRAME)
 				end
@@ -1127,7 +1178,7 @@ return function(verifyHarness: Verify.Harness)
 				local top = materialize.position(panel).Y.Offset
 				settle()
 				Verify.expect(math.abs(top - (materialize.position(panel).Y.Offset + 120 * shrink)) < 1.5):toBe(true)
-				world.action("MenuLeft").Pressed:Fire()
+				Nodes.fire(world.action("MenuLeft").Pressed)
 				for _ = 1, 3 do
 					world.engine.heartbeat:Fire(FRAME)
 				end
@@ -1137,7 +1188,7 @@ return function(verifyHarness: Verify.Harness)
 				settle()
 				Verify.expect(math.abs(top - (materialize.position(panel).Y.Offset + 10 * shrink)) < 1.5):toBe(true)
 				local rest = materialize.position(panel).X.Offset
-				world.find("DismissTarget", world.screen.Parent).Activated:Fire()
+				Nodes.fire(world.get("DismissTarget", "TextButton", world.screen.Parent).Activated)
 				world.engine.heartbeat:Fire(FRAME)
 				world.engine.heartbeat:Fire(FRAME)
 				Verify.expect(scale.Scale):toBe(1)
@@ -1153,19 +1204,19 @@ return function(verifyHarness: Verify.Harness)
 				local theme = themes.neutralPackage()
 				theme.metrics.motion.menu = { enter = 0.15, exit = 0.1 }
 				local world = labelled({ items = list, presentation = "menu" :: "menu" }, { theme = theme })
-				local panel = open(world)
+				local panel = Nodes.as(open(world), "Frame")
 				lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 132))
 				for _ = 1, 40 do
 					world.engine.heartbeat:Fire(FRAME)
 				end
-				world.find("adjust", panel).Activated:Fire()
+				Nodes.fire(world.get("adjust", "TextButton", panel).Activated)
 				for _ = 1, 40 do
 					world.engine.heartbeat:Fire(FRAME)
 				end
 				local scale = materialize.of(panel)
-				world.find("DismissTarget", world.screen.Parent).Activated:Fire()
+				Nodes.fire(world.get("DismissTarget", "TextButton", world.screen.Parent).Activated)
 				world.engine.heartbeat:Fire(FRAME)
-				local group = world.find("MenuGroup", panel)
+				local group = world.get("MenuGroup", "Frame", panel)
 				local leaving = fadeKit.of(group)
 				local size, position = panel.Size, panel.Position
 				Verify.expect(leaving > 0):toBe(true)
@@ -1187,7 +1238,7 @@ return function(verifyHarness: Verify.Harness)
 				world.engine.environment.fakeOn(world.gui, "GetGuiInset", function()
 					return Vector2.new(40, 58), Vector2.new(24, 34)
 				end)
-				local panel = open(world)
+				local panel = Nodes.as(open(world), "Frame")
 				lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(736, 200))
 				world.engine.heartbeat:Fire(FRAME)
 				world.engine.heartbeat:Fire(FRAME)
@@ -1208,14 +1259,14 @@ return function(verifyHarness: Verify.Harness)
 						{ presentation = "sheet" :: "sheet", items = NESTED },
 						{ motionLevel = if reduced then "none" else "normal" }
 					)
-					local panel = open(world)
+					local panel = Nodes.as(open(world), "Frame")
 					lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(776, 200))
 					for _ = 1, 30 do
 						world.engine.heartbeat:Fire(FRAME)
 					end
-					local rows = panel:FindFirstChild("MenuRows", true)
+					local rows = Nodes.as(panel:FindFirstChild("MenuRows", true), "Frame")
 					Verify.expect(rows.Position.X.Offset):toBe(0)
-					world.find("adjust", panel).Activated:Fire()
+					Nodes.fire(world.get("adjust", "TextButton", panel).Activated)
 					world.engine.heartbeat:Fire(FRAME)
 					world.engine.heartbeat:Fire(FRAME)
 					local forward = rows.Position.X.Offset
@@ -1226,14 +1277,14 @@ return function(verifyHarness: Verify.Harness)
 						world.engine.heartbeat:Fire(FRAME)
 					end
 					Verify.expect(rows.Position.X.Offset):toBe(0)
-					world.find("Back", panel).Activated:Fire()
+					Nodes.fire(world.get("Back", "TextButton", panel).Activated)
 					local backward = rows.Position.X.Offset
 					Verify.expect(if reduced then backward == 0 else backward < 0):toBe(true)
 					for _ = 1, 30 do
 						world.engine.heartbeat:Fire(FRAME)
 					end
 					Verify.expect(rows.Position.X.Offset):toBe(0)
-					Verify.expect(world.find("adjust", panel) ~= nil):toBe(true)
+					Verify.expect(world.get("adjust", "TextButton", panel) ~= nil):toBe(true)
 					world.stop()
 				end,
 			})

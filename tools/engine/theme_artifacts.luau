@@ -4,7 +4,8 @@ local fs = require("@std/fs")
 local process = require("@std/process")
 local json = require("@std/json")
 
-local Facet = require("../../src") :: any
+local Json = require("../facet/lib/json")
+local Facet = require("../../src")
 local theme_packages = require("./theme_packages")
 local themes = Facet.themes
 
@@ -41,7 +42,12 @@ if mode ~= "manifest" then
 	fail("unknown mode")
 end
 
-local MODULES: { [string]: any } = {
+type Report = { read errors: { { field: string, message: string } } }
+type ThemeModule = {
+	read build: (typeof(Facet.themes)) -> (Facet.ThemePackage?, Report),
+	read themeClasses: { string },
+}
+local MODULES: { [string]: ThemeModule } = {
 	classic_desktop = require("../../examples/themes/classic_desktop"),
 	glossy_mobile = require("../../examples/themes/glossy_mobile"),
 	scifi_hud = require("../../examples/themes/scifi_hud"),
@@ -75,20 +81,21 @@ for name in MODULES do
 	end
 end
 
-local function countKeys(value: any): number
+local function countKeys(value: unknown): number
 	local n = 0
-	for _ in value or {} do
+	local empty: Json.Object = {}
+	for _ in Json.asObject(value) or empty do
 		n += 1
 	end
 	return n
 end
 
-local entries: { any } = {}
+local entries: { { [string]: unknown } } = {}
 for _, name in shippable do
 	local module = MODULES[name]
-	local pkg, report = module.build(themes)
-	if pkg == nil then
-		local first = report and report.errors and report.errors[1]
+	local built, report = module.build(themes)
+	if built == nil then
+		local first = report.errors[1]
 		fail(
 			`{name} failed its own package gate: {first and first.field} — {first and first.message}`,
 			artifactPath(name),
@@ -96,6 +103,7 @@ for _, name in shippable do
 		)
 	end
 
+	local pkg = assert(built)
 	local themeNames: { string } = {}
 	for _, theme in pkg.style.themes do
 		table.insert(themeNames, theme.name)
@@ -110,7 +118,7 @@ for _, name in shippable do
 	local file = `{outDir}/{artifact}.rbxm`
 	local bytes = if fs.exists(file) then #fs.readFileToString(file) else 0
 
-	table.insert(entries, {
+	local entry: { [string]: unknown } = {
 		module = name,
 		artifact = artifact,
 		file = file,
@@ -125,8 +133,9 @@ for _, name in shippable do
 		assetCount = countKeys(pkg.assets),
 		chrome = chromeKinds,
 
-		tenFootOverrides = countKeys(pkg.metrics and (pkg.metrics :: any).tenFoot),
-	})
+		tenFootOverrides = countKeys(Json.field(pkg.metrics, "tenFoot")),
+	}
+	table.insert(entries, entry)
 
 	if pkg.identity.version == nil or pkg.identity.schemaVersion == nil then
 		fail(
@@ -140,14 +149,12 @@ end
 if not fs.exists(outDir) then
 	fs.createDirectory(outDir, { makeParents = true })
 end
-fs.writeStringToFile(
-	manifestPath,
-	json.serialize({
-		schema = "facet-theme-artifacts/1",
-		facetVersion = Facet.VERSION,
-		themeSchema = themes.SCHEMA,
-		packages = entries,
-	}, true)
-)
+local manifest: unknown = {
+	schema = "facet-theme-artifacts/1",
+	facetVersion = Facet.VERSION,
+	themeSchema = themes.SCHEMA,
+	packages = entries,
+}
+fs.writeStringToFile(manifestPath, json.serialize(manifest :: json.Value, true))
 print(`wrote {manifestPath} ({#entries} packages, theme schema {themes.SCHEMA})`)
 return nil

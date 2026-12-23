@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 local VerifyRoblox = require("@verify/src/roblox")
@@ -10,23 +11,21 @@ return function(verifyHarness: Verify.Harness)
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 	local engineLib = require("./lib/native_engine")
 
-	local function build(): (any, any, () -> ())
+	local function build(): (ScrollingFrame, engineLib.Engine, () -> ())
 		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-		local gui = (engine.new("GuiService") :: unknown) :: GuiService
+		local gui = engine.new("GuiService")
 		engine.environment.fakeOn(VerifyRoblox.assertInstance(gui), "GetGuiInset", function()
 			return engine.types.Vector2.zero, engine.types.Vector2.zero
 		end)
 		local UI = Facet.controls(runtime, { types = engine.types, guiService = gui, services = { GuiService = gui } })
 		local Host = Facet.host(runtime)
-		local root: any
-		local unmount = runtime.mount(function()
-			root = UI.ScrollView "Page" {
+		local unmount, root = Nodes.mount(runtime, function()
+			return UI.ScrollView "Page" {
 				Host.Frame "Log" {},
 				Host.Frame "Rows" {},
 			}
-			return root
-		end, engine.new("ScreenGui"))
+		end, engine.new("ScreenGui"), "ScrollingFrame")
 		return root, engine, function()
 			unmount()
 			runtime:dispose()
@@ -40,8 +39,12 @@ return function(verifyHarness: Verify.Harness)
 				local frame, engine, stop = build()
 				local V2 = engine.types.Vector2
 				local poke = engine.environment.poke
-				local origin = frame:FindFirstChild("LayoutUnitContainer"):FindFirstChild("LayoutUnit")
-				local log, rows = frame:FindFirstChild("Log"), frame:FindFirstChild("Rows")
+				local origin = Nodes.as(
+					Nodes.as(frame:FindFirstChild("LayoutUnitContainer"), "Folder"):FindFirstChild("LayoutUnit"),
+					"Frame"
+				)
+				local log, rows =
+					Nodes.as(frame:FindFirstChild("Log"), "Frame"), Nodes.as(frame:FindFirstChild("Rows"), "Frame")
 				poke(origin, "AbsoluteSize", V2.new(100, 1))
 				poke(frame, "AbsolutePosition", V2.new(0, 0))
 				poke(frame, "AbsoluteWindowSize", V2.new(400, 300))

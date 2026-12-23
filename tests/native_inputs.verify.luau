@@ -1,4 +1,6 @@
 --!strict
+type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 local ThemeTypes = require("../src/ui/theme_types")
@@ -57,7 +59,7 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	local function world(
-		build: (SharedTypes.Controls, engineLib.Engine, Compose.Runtime) -> Compose.Node,
+		build: (SharedTypes.Controls, engineLib.Engine, Compose.Runtime) -> Instance,
 		configure: ((engineLib.Engine, FixtureBridge.Bridge) -> SharedTypes.Config)?
 	)
 		local engine, fixture = engineLib.new()
@@ -69,24 +71,13 @@ return function(verifyHarness: Verify.Harness)
 		register(ctx, UI)
 		local screen = engine.new("ScreenGui")
 		screen.Parent = engine.new("DataModel")
-		local stop, node: any = runtime.mount(function()
+		local stop, node = Nodes.mount(runtime, function()
 			return build(UI, engine, runtime)
-		end, screen)
+		end, screen, "GuiObject")
 		return node, stop, engine, runtime, ctx
 	end
 
-	local function find(root: any, name: string): any
-		if root.Name == name then
-			return root
-		end
-		for _, child in root:GetChildren() do
-			local found = find(child, name)
-			if found then
-				return found
-			end
-		end
-		return nil
-	end
+	local find = Nodes.find
 
 	local function enabledAction(root: Instance, name: string): InputAction?
 		local found: InputAction? = nil
@@ -163,7 +154,7 @@ return function(verifyHarness: Verify.Harness)
 		it("icon Buttons in one row share a single layout unit probe on touch", function()
 			local cells = Compose.cell(3)
 			local row, stop = world(function(UI, engine, runtime)
-				local Host = runtime.constructors :: any
+				local Host = Facet.host(runtime)
 				return Host.Frame {
 					Name = "Row",
 					Size = engine.types.UDim2.fromOffset(200, 30),
@@ -202,7 +193,7 @@ return function(verifyHarness: Verify.Harness)
 					end),
 				}
 			end, function(engine)
-				local input = (engine.new("UserInputService") :: unknown) :: UserInputService
+				local input = engine.new("UserInputService")
 				engine.environment.poke(VerifyRoblox.assertInstance(input), "TouchEnabled", true)
 				engine.environment.poke(VerifyRoblox.assertInstance(input), "GamepadEnabled", false)
 				return { services = { UserInputService = input } }
@@ -234,7 +225,7 @@ return function(verifyHarness: Verify.Harness)
 					AutomaticSize = engine.types.Enum.AutomaticSize.None,
 				}
 			end, function(engine)
-				input = (engine.new("UserInputService") :: unknown) :: UserInputService
+				input = engine.new("UserInputService")
 				engine.environment.poke(VerifyRoblox.assertInstance(input), "TouchEnabled", true)
 				engine.environment.poke(VerifyRoblox.assertInstance(input), "GamepadEnabled", false)
 				return { services = { UserInputService = input } }
@@ -242,10 +233,10 @@ return function(verifyHarness: Verify.Harness)
 			engine.environment.poke(node, "AbsoluteSize", engine.types.Vector2.new(24, 28))
 			expect(node:FindFirstChild("TargetFloor")):toBe(nil)
 			local hit = node
-			expect(find(hit, "HitTop").Size.X.Offset):toBe(24)
-			expect(find(hit, "HitTop").Size.Y.Offset):toBe(8)
-			expect(find(hit, "HitLeading").Visible):toBe(false)
-			expect(find(hit, "HitTrailing").Visible):toBe(false)
+			expect(Nodes.as(find(hit, "HitTop"), "TextButton").Size.X.Offset):toBe(24)
+			expect(Nodes.as(find(hit, "HitTop"), "TextButton").Size.Y.Offset):toBe(8)
+			expect(Nodes.as(find(hit, "HitLeading"), "TextButton").Visible):toBe(false)
+			expect(Nodes.as(find(hit, "HitTrailing"), "TextButton").Visible):toBe(false)
 			engine.environment.poke(VerifyRoblox.assertInstance(input), "TouchEnabled", false)
 			expect(find(node, "HitTop")):toBe(nil)
 			engine.environment.poke(VerifyRoblox.assertInstance(input), "GamepadEnabled", true)
@@ -267,13 +258,13 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				}
 			end, function(engine)
-				input = (engine.new("UserInputService") :: unknown) :: UserInputService
+				input = engine.new("UserInputService")
 				return { services = { UserInputService = input } }
 			end)
-			node.Activated:Fire(press)
+			Nodes.fire(Nodes.as(node, "TextButton").Activated, press)
 			expect(calls):toBe(0)
 			engine.environment.fire(VerifyRoblox.assertInstance(input), "InputBegan", press)
-			node.Activated:Fire(press)
+			Nodes.fire(Nodes.as(node, "TextButton").Activated, press)
 			expect(calls):toBe(1)
 			activation.release(press)
 			stop()
@@ -297,18 +288,18 @@ return function(verifyHarness: Verify.Harness)
 			local ended = pointerInput.object(engine, { UserInputType = E.UserInputType.MouseButton1 })
 			activation.consume(ended)
 			ended.UserInputState = E.UserInputState.End
-			node.Activated:Fire(ended, 0)
+			Nodes.fire(Nodes.as(node, "TextButton").Activated, ended, 0)
 			expect(calls):toBe(0)
 			engine.environment.fire(VerifyRoblox.assertInstance(input), "InputBegan", ended, false)
-			node.Activated:Fire(ended, 0)
+			Nodes.fire(Nodes.as(node, "TextButton").Activated, ended, 0)
 			expect(calls):toBe(1)
 			local stuck = pointerInput.object(engine, { UserInputType = E.UserInputType.MouseButton1 })
 			activation.consume(stuck)
-			node.Activated:Fire(stuck, 0)
+			Nodes.fire(Nodes.as(node, "TextButton").Activated, stuck, 0)
 			expect(calls):toBe(1)
 			engine.environment.fire(VerifyRoblox.assertInstance(input), "InputBegan", stuck, false)
 			expect(stuck.UserInputState):toBe(E.UserInputState.Begin)
-			node.Activated:Fire(stuck, 0)
+			Nodes.fire(Nodes.as(node, "TextButton").Activated, stuck, 0)
 			expect(calls):toBe(2)
 			stop()
 		end)
@@ -319,19 +310,19 @@ return function(verifyHarness: Verify.Harness)
 				local node, stop, engine = world(function(UI: FacetControls)
 					return UI.Button { label = "All" }
 				end, function(engine)
-					input = (engine.new("UserInputService") :: unknown) :: UserInputService
+					input = engine.new("UserInputService")
 					engine.environment.poke(VerifyRoblox.assertInstance(input), "TouchEnabled", false)
 					engine.environment.poke(VerifyRoblox.assertInstance(input), "GamepadEnabled", false)
 					return { services = { UserInputService = input } }
 				end)
 				expect(node:FindFirstChild("TargetFloor")):toBe(nil)
 				engine.environment.poke(VerifyRoblox.assertInstance(input), "TouchEnabled", true)
-				expect(node:FindFirstChild("TargetFloor").MinSize.X):toBe(44)
-				expect(node:FindFirstChild("TargetFloor").MinSize.Y):toBe(44)
+				expect(Nodes.as(node:FindFirstChild("TargetFloor"), "UISizeConstraint").MinSize.X):toBe(44)
+				expect(Nodes.as(node:FindFirstChild("TargetFloor"), "UISizeConstraint").MinSize.Y):toBe(44)
 				engine.environment.poke(VerifyRoblox.assertInstance(input), "TouchEnabled", false)
 				expect(node:FindFirstChild("TargetFloor")):toBe(nil)
 				engine.environment.poke(VerifyRoblox.assertInstance(input), "GamepadEnabled", true)
-				expect(node:FindFirstChild("TargetFloor").MinSize.X):toBe(44)
+				expect(Nodes.as(node:FindFirstChild("TargetFloor"), "UISizeConstraint").MinSize.X):toBe(44)
 				stop()
 			end,
 		})
@@ -352,7 +343,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end, function(engine)
-					input = (engine.new("UserInputService") :: unknown) :: UserInputService
+					input = engine.new("UserInputService")
 					engine.environment.poke(VerifyRoblox.assertInstance(input), "TouchEnabled", true)
 					engine.environment.poke(VerifyRoblox.assertInstance(input), "GamepadEnabled", false)
 					return { services = { UserInputService = input } }
@@ -361,28 +352,29 @@ return function(verifyHarness: Verify.Harness)
 				local P = engine.types.Enum.PreferredInput
 				engine.environment.poke(node, "AbsoluteSize", engine.types.Vector2.new(32, 36))
 				expect(node:FindFirstChild("TargetFloor")):toBe(nil)
-				local hit = find(node, "HitTarget")
+				local hit = Nodes.as(find(node, "HitTarget"), "Frame")
 				expect(hit.Parent):toBe(node)
 				expect(hit.Size):toBe(engine.types.UDim2.new())
 				expect(hit.Position):toBe(engine.types.UDim2.fromScale(0.5, 0.5))
-				expect(hit:FindFirstChildWhichIsA("UISizeConstraint").MaxSize):toBe(engine.types.Vector2.zero)
+				expect(assert(hit:FindFirstChildWhichIsA("UISizeConstraint")).MaxSize):toBe(engine.types.Vector2.zero)
 				expect(hit.Active or hit.Selectable):toBe(false)
 				for _, name in { "HitTop", "HitBottom", "HitLeading", "HitTrailing" } do
-					expect(find(node, name).Parent):toBe(hit)
+					expect(Nodes.as(find(node, name), "TextButton").Parent):toBe(hit)
 				end
 				expect(node:FindFirstChildWhichIsA("UIPadding")):toBe(nil)
-				local top, leading = find(hit, "HitTop"), find(hit, "HitLeading")
+				local top, leading =
+					Nodes.as(find(hit, "HitTop"), "TextButton"), Nodes.as(find(hit, "HitLeading"), "TextButton")
 				expect(top.Size):toBe(engine.types.UDim2.fromOffset(44, 4))
 				expect(top.Position):toBe(engine.types.UDim2.fromOffset(0, -18))
 				expect(leading.Size):toBe(engine.types.UDim2.fromOffset(6, 36))
 				expect(leading.Position):toBe(engine.types.UDim2.fromOffset(-16, 0))
 				expect(top.Visible and leading.Visible):toBe(true)
 				expect(leading.Selectable):toBe(false)
-				leading.Activated:Fire()
+				Nodes.fire(leading.Activated)
 				expect(calls):toBe(1)
 				label:set("Close panel")
 				expect(find(node, "HitTop")):toBe(nil)
-				expect(node:FindFirstChild("TargetFloor").MinSize.Y):toBe(44)
+				expect(Nodes.as(node:FindFirstChild("TargetFloor"), "UISizeConstraint").MinSize.Y):toBe(44)
 				label:set("")
 				expect(node:FindFirstChild("TargetFloor")):toBe(nil)
 				expect(find(node, "HitTop") ~= nil):toBe(true)
@@ -392,7 +384,7 @@ return function(verifyHarness: Verify.Harness)
 				label:set("Close panel")
 				expect(node:FindFirstChild("TargetFloor")):toBe(nil)
 				engine.environment.poke(service, "PreferredInput", P.Touch)
-				expect(node:FindFirstChild("TargetFloor").MinSize.Y):toBe(44)
+				expect(Nodes.as(node:FindFirstChild("TargetFloor"), "UISizeConstraint").MinSize.Y):toBe(44)
 				label:set("")
 				expect(node:FindFirstChild("TargetFloor")):toBe(nil)
 				expect(find(node, "HitTop") ~= nil):toBe(true)
@@ -412,12 +404,12 @@ return function(verifyHarness: Verify.Harness)
 						Size = engine.types.UDim2.fromOffset(32, 0),
 					}
 				end, function(engine)
-					local input = (engine.new("UserInputService") :: unknown) :: UserInputService
+					local input = engine.new("UserInputService")
 					engine.environment.poke(VerifyRoblox.assertInstance(input), "TouchEnabled", true)
 					engine.environment.poke(VerifyRoblox.assertInstance(input), "GamepadEnabled", false)
 					return { services = { UserInputService = input } }
 				end)
-				local constraint = node:FindFirstChild("UISizeConstraint")
+				local constraint = Nodes.as(node:FindFirstChild("UISizeConstraint"), "UISizeConstraint")
 				expect(constraint.MinSize.X):toBe(32)
 				expect(constraint.MinSize.Y):toBe(0)
 				label:set("Close")
@@ -482,12 +474,12 @@ return function(verifyHarness: Verify.Harness)
 					return count
 				end
 				expect(contexts()):toBe(0)
-				node:CaptureFocus()
+				Nodes.as(node, "TextBox"):CaptureFocus()
 				expect(contexts()):toBe(2)
-				node:ReleaseFocus(false)
-				node:CaptureFocus()
+				Nodes.as(node, "TextBox"):ReleaseFocus(false)
+				Nodes.as(node, "TextBox"):CaptureFocus()
 				expect(contexts()):toBe(2)
-				node:ReleaseFocus(false)
+				Nodes.as(node, "TextBox"):ReleaseFocus(false)
 				stop()
 				tracking.stop()
 				expect(engine.census().connections):toBe(0)
@@ -498,31 +490,31 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_inputs::native input controls::shares native property observations until the last owner releases them",
 			run = function()
 				local node, stop, engine, runtime, ctx = world(function(_UI: FacetControls, _engine, runtime)
-					return runtime.constructors.TextButton { Text = "Save" }
+					return Facet.host(runtime).TextButton { Text = "Save" }
 				end)
 				local firstOwner, secondOwner =
 					Compose.createOwner(runtime.reactor), Compose.createOwner(runtime.reactor)
 				local before = engine.census().connections
 				local first = Compose.withOwner(firstOwner, function()
-					return ctx.observe.Text(node)
+					return ctx.observe.Text(Nodes.as(node, "TextButton"))
 				end)
 				local second = Compose.withOwner(secondOwner, function()
-					return ctx.observe.Text(node)
+					return ctx.observe.Text(Nodes.as(node, "TextButton"))
 				end)
 				expect(first):toBe(second)
 				expect(engine.census().connections):toBe(before + 1)
-				node.Text = "First"
+				Nodes.as(node, "TextButton").Text = "First"
 				expect(first:peek()):toBe("First")
 				Compose.owner.dispose(firstOwner)
-				node.Text = "Second"
+				Nodes.as(node, "TextButton").Text = "Second"
 				expect(second:peek()):toBe("Second")
 				expect(engine.census().connections):toBe(before + 1)
 				Compose.owner.dispose(secondOwner)
 				expect(engine.census().connections):toBe(before)
-				node.Text = "Released"
+				Nodes.as(node, "TextButton").Text = "Released"
 				expect(second:peek()):toBe("Second")
 				for _, property in { "AbsoluteSize", "SelectedObject" } do
-					local gui = (engine.new("GuiService") :: unknown) :: GuiService
+					local gui = engine.new("GuiService")
 					local target: Instance = if property == "AbsoluteSize" then node else gui
 					local function observe(): Compose.ReadOnlyValue<unknown>
 						return if property == "AbsoluteSize"
@@ -550,7 +542,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_inputs::native input controls::shares styled observations without ending another owners subscription",
 			run = function()
 				local node, stop, engine, runtime, ctx = world(function(_UI: FacetControls, _engine, runtime)
-					return runtime.constructors.TextLabel { Text = "Shared" }
+					return Facet.host(runtime).TextLabel { Text = "Shared" }
 				end)
 				local size = 14
 				engine.environment.fakeOn(node, "GetStyled", function(_object, property)
@@ -561,7 +553,7 @@ return function(verifyHarness: Verify.Harness)
 					Compose.createOwner(runtime.reactor), Compose.createOwner(runtime.reactor)
 				local before = engine.census().connections
 				local function observe()
-					return ctx.observeStyled.TextSize(node)
+					return ctx.observeStyled.TextSize(Nodes.as(node, "TextLabel"))
 				end
 				local first, second = Compose.withOwner(firstOwner, observe), Compose.withOwner(secondOwner, observe)
 				expect(first):toBe(second)
@@ -635,12 +627,13 @@ return function(verifyHarness: Verify.Harness)
 						},
 					})
 					t:defer(w.stop)
-					table.insert(roots, w.screen)
+					table.insert(roots, VerifyRoblox.assertInstance(w.screen))
 					local layout = assert(w.layout)
 					layout.step()
-					local row, first, second = w.find("Row"), w.find("First"), w.find("Second")
-					local label = w.find("Label")
-					local labelPadding = label:FindFirstChildWhichIsA("UIPadding")
+					local row, first, second =
+						w.get("Row", "TextButton"), w.get("First", "Frame"), w.get("Second", "Frame")
+					local label = w.get("Label", "TextButton")
+					local labelPadding = assert(label:FindFirstChildWhichIsA("UIPadding"))
 					local firstPosition, secondPosition = first.AbsolutePosition, second.AbsolutePosition
 					local labelInset = if themed then 45 else 32
 					t:expect(row.AbsoluteSize.X):toBe(320)
@@ -651,11 +644,11 @@ return function(verifyHarness: Verify.Harness)
 						t:expect(first.AbsolutePosition):toBe(firstPosition)
 						t:expect(second.AbsolutePosition):toBe(secondPosition)
 						t:expect(labelPadding.PaddingRight.Offset):toBe(if active then labelInset else 0)
-						local dots = w.find("Busy", row)
+						local dots = Nodes.maybe(w.find("Busy", row), "Frame")
 						if active then
-							t:expect(w.find("Busy", label).AbsolutePosition.X):toBe(320 - labelInset + 5)
+							t:expect(w.get("Busy", "Frame", label).AbsolutePosition.X):toBe(320 - labelInset + 5)
 							local rightEdge = row.AbsolutePosition.X + row.AbsoluteSize.X
-							t:expect(dots.AbsolutePosition.X + dots.AbsoluteSize.X):toBe(rightEdge - 5)
+							t:expect(assert(dots).AbsolutePosition.X + assert(dots).AbsoluteSize.X):toBe(rightEdge - 5)
 						else
 							t:expect(dots):toBeNil()
 						end
@@ -676,9 +669,9 @@ return function(verifyHarness: Verify.Harness)
 				engine.environment.poke(node, "AbsoluteSize", engine.types.Vector2.new(44, 44))
 				engine.environment.poke(node, "TextFits", false)
 				expect(node:HasTag("facet-button-tight")):toBe(false)
-				node.Text = "Saved"
+				Nodes.as(node, "TextButton").Text = "Saved"
 				expect(node:HasTag("facet-button-tight")):toBe(true)
-				node.Text = ""
+				Nodes.as(node, "TextButton").Text = ""
 				expect(node:HasTag("facet-button-tight")):toBe(false)
 				stop()
 			end,
@@ -695,20 +688,21 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				local environment, V2 = engine.environment, engine.types.Vector2
 				local function fontConnections(): number
-					return environment.connectionsOf(node:GetPropertyChangedSignal("FontFace"))
-						+ environment.connectionsOf(node:GetPropertyChangedSignal("TextSize"))
+					return environment.connectionsOf(Nodes.as(node, "TextButton"):GetPropertyChangedSignal("FontFace"))
+						+ environment.connectionsOf(Nodes.as(node, "TextButton"):GetPropertyChangedSignal("TextSize"))
 				end
 				environment.poke(node, "TextFits", false)
 				expect(fontConnections()):toBe(0)
-				node.Text = "Saved"
+				Nodes.as(node, "TextButton").Text = "Saved"
 				expect(fontConnections()):toBe(0)
 				expect(node:HasTag("facet-button-tight")):toBe(false)
 				environment.poke(node, "AbsoluteSize", V2.new(44, 44))
 				expect(node:HasTag("facet-button-tight")):toBe(true)
 				expect(fontConnections()):toBe(2)
-				local style = { size = node.TextSize, face = node.FontFace }
+				local style =
+					{ size = Nodes.as(node, "TextButton").TextSize, face = Nodes.as(node, "TextButton").FontFace }
 				local reads = 0
-				environment.fakeOn(node, "GetStyled", function(object, property)
+				environment.fakeOn(node, "GetStyled", function(object: Instance, property: string): unknown
 					if property == "TextSize" then
 						reads += 1
 						return style.size
@@ -728,9 +722,9 @@ return function(verifyHarness: Verify.Harness)
 				environment.poke(node, "TextFits", true)
 				environment.poke(node, "AbsoluteSize", V2.new(300, 44))
 				expect(node:HasTag("facet-button-tight")):toBe(false)
-				node.Text = ""
+				Nodes.as(node, "TextButton").Text = ""
 				expect(fontConnections()):toBe(0)
-				node.Text = "Again"
+				Nodes.as(node, "TextButton").Text = "Again"
 				expect(fontConnections()):toBe(0)
 				environment.poke(node, "TextFits", false)
 				expect(node:HasTag("facet-button-tight")):toBe(true)
@@ -750,7 +744,7 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				expect(find(node, "Description")):toBe(nil)
 				subtitle:set("Details")
-				local caption = find(node, "Description")
+				local caption = Nodes.as(find(node, "Description"), "TextLabel")
 				expect(caption.Text):toBe("Details")
 				expect(caption.Visible):toBe(true)
 				subtitle:set("")
@@ -775,9 +769,9 @@ return function(verifyHarness: Verify.Harness)
 				end, function()
 					return { theme = theme }
 				end)
-				local mark = find(node, "Check")
+				local mark = Nodes.as(find(node, "Check"), "ImageLabel")
 				expect(mark.Image):toBe(Facet.themes.resolveIcon(theme:peek(), "checkmark"))
-				node.Activated:Fire()
+				Nodes.fire(Nodes.as(node, "TextButton").Activated)
 				expect(value:peek()):toBe(true)
 				expect(mark.Visible):toBe(true)
 				for _, themeModule in
@@ -787,12 +781,12 @@ return function(verifyHarness: Verify.Harness)
 						require("../examples/themes/scifi_hud"),
 					}
 				do
-					local package = StandardIcons.apply(themeModule.build(Facet.themes))
+					local package = StandardIcons.apply(assert((themeModule.build(Facet.themes))))
 					theme:set(package)
 					expect(mark.Image):toBe(Facet.themes.resolveIcon(theme:peek(), "checkmark"))
 					expect(mark.Image ~= ""):toBe(true)
-					node.Activated:Fire()
-					node.Activated:Fire()
+					Nodes.fire(Nodes.as(node, "TextButton").Activated)
+					Nodes.fire(Nodes.as(node, "TextButton").Activated)
 					expect(mark.Visible):toBe(true)
 				end
 				stop()
@@ -821,8 +815,8 @@ return function(verifyHarness: Verify.Harness)
 						end),
 					})
 				end)
-				local button = find(node, "Dismiss")
-				button.Activated:Fire()
+				local button = Nodes.as(find(node, "Dismiss"), "TextButton")
+				Nodes.fire(button.Activated)
 				expect(presses):toBe(1)
 				expect((find(node, "Dismiss"))):toBe(nil)
 				stop()
@@ -847,22 +841,22 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				expect(node.Text):toBe("Before")
+				expect(Nodes.as(node, "TextButton").Text):toBe("Before")
 				expect((node:GetAttribute("task"))):toBe("continue")
 				value:set("After")
-				expect(node.Text):toBe("After")
+				expect(Nodes.as(node, "TextButton").Text):toBe("After")
 				expect((find(node, "Label"))):toBe(nil)
-				node.Text = "Native text"
-				expect(node.Text):toBe("Native text")
-				node.Activated:Fire()
-				node.MouseEnter:Fire()
+				Nodes.as(node, "TextButton").Text = "Native text"
+				expect(Nodes.as(node, "TextButton").Text):toBe("Native text")
+				Nodes.fire(Nodes.as(node, "TextButton").Activated)
+				Nodes.fire(node.MouseEnter)
 				enabled:set(false)
-				node.Activated:Fire()
+				Nodes.fire(Nodes.as(node, "TextButton").Activated)
 				expect(activated):toBe(1)
 				expect(nativeEvent):toBe(1)
 				expect(node.Interactable):toBe(false)
 				stop()
-				expect((engineLib.connections(node.Activated))):toBe(0)
+				expect((engineLib.connections(Nodes.as(node, "TextButton").Activated))):toBe(0)
 				expect((engineLib.connections(node.MouseEnter))):toBe(0)
 			end,
 		})
@@ -880,7 +874,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.Toggle(props)
 				end)
-				node.Activated:Fire()
+				Nodes.fire(Nodes.as(node, "TextButton").Activated)
 				expect((value:peek())):toBe(true)
 				expect((mixed:peek())):toBe(false)
 				stop()
@@ -895,7 +889,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.Toggle(props)
 				end)
-				node.Activated:Fire()
+				Nodes.fire(Nodes.as(node, "TextButton").Activated)
 				expect(request):toBe(false)
 				expect((value:peek())):toBe(true)
 				stop()
@@ -949,20 +943,20 @@ return function(verifyHarness: Verify.Harness)
 				expect(node.Interactable):toBe(false)
 				expect((node:HasTag("facet-busy"))):toBe(true)
 				expect((node:HasTag("facet-disabled"))):toBe(true)
-				node.Activated:Fire()
+				Nodes.fire(Nodes.as(node, "TextButton").Activated)
 				expect(changes):toBe(0)
 				busy:set(false)
-				node.Activated:Fire()
+				Nodes.fire(Nodes.as(node, "TextButton").Activated)
 				expect(changes):toBe(1)
 				expect((node:GetAttribute("selected"))):toBe(false)
 				expect((node:HasTag("facet-selected"))):toBe(false)
 				for _ = 1, 60 do
 					engine.heartbeat:Fire(1 / 60)
 				end
-				expect(find(node, "Mark").Position.X.Scale):toBeCloseTo(0.3, 1e-4)
+				expect(Nodes.as(find(node, "Mark"), "Frame").Position.X.Scale):toBeCloseTo(0.3, 1e-4)
 				enabled:set(false)
 				expect(node.Selectable):toBe(false)
-				node.Activated:Fire()
+				Nodes.fire(Nodes.as(node, "TextButton").Activated)
 				expect(changes):toBe(1)
 				stop()
 			end,
@@ -988,20 +982,20 @@ return function(verifyHarness: Verify.Harness)
 					return UI.TextInput(props)
 				end)
 				value:set("External")
-				expect(node.Text):toBe("External")
+				expect(Nodes.as(node, "TextBox").Text):toBe("External")
 				expect(#edits):toBe(0)
-				node:CaptureFocus()
-				node.Text = "User"
+				Nodes.as(node, "TextBox"):CaptureFocus()
+				Nodes.as(node, "TextBox").Text = "User"
 				expect((value:peek())):toBe("User")
 				expect(#edits):toBe(1)
 				value:set("Model while focused")
-				expect(node.Text):toBe("Model while focused")
+				expect(Nodes.as(node, "TextBox").Text):toBe("Model while focused")
 				expect(#edits):toBe(1)
-				node:ReleaseFocus(true)
+				Nodes.as(node, "TextBox"):ReleaseFocus(true)
 				expect(commits[1][1]):toBe("Model while focused")
 				expect(commits[1][2]):toBe("submit")
 				stop()
-				expect((engineLib.connections(node:GetPropertyChangedSignal("Text")))):toBe(0)
+				expect((engineLib.connections(Nodes.as(node, "TextBox"):GetPropertyChangedSignal("Text")))):toBe(0)
 			end,
 		})
 
@@ -1026,19 +1020,19 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.TextInput(props)
 				end)
-				node:CaptureFocus()
-				node.Text = "é🙂好x"
+				Nodes.as(node, "TextBox"):CaptureFocus()
+				Nodes.as(node, "TextBox").Text = "é🙂好x"
 				expect((value:peek())):toBe("é🙂好")
-				expect(node.Text):toBe("é🙂好")
-				node.Text = "bad"
+				expect(Nodes.as(node, "TextBox").Text):toBe("é🙂好")
+				Nodes.as(node, "TextBox").Text = "bad"
 				expect((value:peek())):toBe("é🙂好")
-				expect(node.Text):toBe("é🙂好")
+				expect(Nodes.as(node, "TextBox").Text):toBe("é🙂好")
 				expect(edits):toBe(1)
-				find(node.Parent, "Cancel").Pressed:Fire()
+				Nodes.fire(Nodes.as(find(assert(node.Parent), "Cancel"), "InputAction").Pressed)
 				expect((value:peek())):toBe("old")
-				expect(node.Text):toBe("old")
+				expect(Nodes.as(node, "TextBox").Text):toBe("old")
 				expect(canceled):toBe(1)
-				expect((node:IsFocused())):toBe(false)
+				expect((Nodes.as(node, "TextBox"):IsFocused())):toBe(false)
 				stop()
 			end,
 		})
@@ -1067,22 +1061,22 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.TextInput(props)
 				end)
-				node:CaptureFocus()
-				node.Text = "7"
-				node:ReleaseFocus(true)
+				Nodes.as(node, "TextBox"):CaptureFocus()
+				Nodes.as(node, "TextBox").Text = "7"
+				Nodes.as(node, "TextBox"):ReleaseFocus(true)
 				expect((number:peek())):toBe(7)
 				expect((value:peek())):toBe("7.0")
-				expect(node.Text):toBe("7.0")
+				expect(Nodes.as(node, "TextBox").Text):toBe("7.0")
 				expect(commits):toBe(1)
-				node:CaptureFocus()
-				node.Text = "11"
-				node:ReleaseFocus(true)
+				Nodes.as(node, "TextBox"):CaptureFocus()
+				Nodes.as(node, "TextBox").Text = "11"
+				Nodes.as(node, "TextBox"):ReleaseFocus(true)
 				expect((number:peek())):toBe(10)
 				expect((value:peek())):toBe("10.0")
 				expect((invalid:peek())):toBe(false)
-				node:CaptureFocus()
-				node.Text = "1e1"
-				node:ReleaseFocus(true)
+				Nodes.as(node, "TextBox"):CaptureFocus()
+				Nodes.as(node, "TextBox").Text = "1e1"
+				Nodes.as(node, "TextBox"):ReleaseFocus(true)
 				expect((number:peek())):toBe(10)
 				expect(commits):toBe(2)
 				expect((invalid:peek())):toBe(true)
@@ -1099,9 +1093,9 @@ return function(verifyHarness: Verify.Harness)
 						{ label = "Blast door", value = Compose.cell(1), max = 3 }
 					return UI.Stepper(props)
 				end)
-				local label = node:FindFirstChild("Label", true)
+				local label = Nodes.as(node:FindFirstChild("Label", true), "TextLabel")
 				expect(label.AutomaticSize.Name):toBe("Y")
-				expect(label:FindFirstChildWhichIsA("UIFlexItem").FlexMode.Name):toBe("Fill")
+				expect(assert(label:FindFirstChildWhichIsA("UIFlexItem")).FlexMode.Name):toBe("Fill")
 				stop()
 			end,
 		})
@@ -1125,18 +1119,23 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.Stepper(props)
 				end)
-				expect(find(node, "Increase"):FindFirstChild("LeadingIcon", true) ~= nil):toBe(true)
-				expect(find(node, "Increase").Text):toBe("")
-				expect((find(node, "Decrease"):GetAttribute("label"))):toBe("Decrease")
-				local decreaseTitle = find(node, "Decrease"):FindFirstChild("Title", true)
+				expect(Nodes.as(find(node, "Increase"), "TextButton"):FindFirstChild("LeadingIcon", true) ~= nil):toBe(
+					true
+				)
+				expect(Nodes.as(find(node, "Increase"), "TextButton").Text):toBe("")
+				expect((Nodes.as(find(node, "Decrease"), "TextButton"):GetAttribute("label"))):toBe("Decrease")
+				local decreaseTitle = Nodes.maybe(
+					Nodes.as(find(node, "Decrease"), "TextButton"):FindFirstChild("Title", true),
+					"TextLabel"
+				)
 				expect(decreaseTitle == nil or decreaseTitle.Text == ""):toBe(true)
-				find(node, "Increase").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "Increase"), "TextButton").Activated)
 				expect((value:peek())):toBe(10)
 				step:set(2)
-				find(node, "Increase").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "Increase"), "TextButton").Activated)
 				expect((value:peek())):toBe(13)
 				enabled:set(false)
-				find(node, "Increase").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "Increase"), "TextButton").Activated)
 				expect((value:peek())):toBe(13)
 				expect(changes):toBe(2)
 				stop()
@@ -1159,19 +1158,20 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.Slider(props)
 				end)
-				local track, drag = find(node, "Track"), find(node, "Drag")
-				node.SelectionGained:Fire()
+				local track, drag =
+					Nodes.as(find(node, "Track"), "Frame"), Nodes.as(find(node, "Drag"), "UIDragDetector")
+				Nodes.fire(node.SelectionGained)
 				engine.environment.poke(track, "AbsoluteSize", engine.types.Vector2.new(200, 44))
 				engine.environment.poke(track, "AbsolutePosition", engine.types.Vector2.new(20, 0))
-				drag.DragStart:Fire(engine.types.Vector2.new(164, 0))
+				Nodes.fire(drag.DragStart, engine.types.Vector2.new(164, 0))
 				expect((value:peek())):toBe(75)
-				drag.DragContinue:Fire(engine.types.Vector2.new(500, 0))
+				Nodes.fire(drag.DragContinue, engine.types.Vector2.new(500, 0))
 				expect((value:peek())):toBe(100)
-				find(node.Parent, "Cancel").Pressed:Fire()
+				Nodes.fire(Nodes.as(find(assert(node.Parent), "Cancel"), "InputAction").Pressed)
 				expect((value:peek())):toBe(25)
 				expect(commits):toBe(0)
-				drag.DragStart:Fire(engine.types.Vector2.new(120, 0))
-				drag.DragEnd:Fire()
+				Nodes.fire(drag.DragStart, engine.types.Vector2.new(120, 0))
+				Nodes.fire(drag.DragEnd)
 				expect((value:peek())):toBe(50)
 				expect(commits):toBe(1)
 				stop()
@@ -1187,16 +1187,16 @@ return function(verifyHarness: Verify.Harness)
 					return UI.Rating(props)
 				end)
 				engine.environment.poke(node, "AbsoluteSize", engine.types.Vector2.new(100, 44))
-				node.Activated:Fire({ Position = engine.types.Vector2.new(50, 0) })
+				Nodes.fire(Nodes.as(node, "TextButton").Activated, { Position = engine.types.Vector2.new(50, 0) })
 				expect((value:peek())):toBe(0)
-				node.Activated:Fire({ Position = engine.types.Vector2.new(90, 0) })
+				Nodes.fire(Nodes.as(node, "TextButton").Activated, { Position = engine.types.Vector2.new(90, 0) })
 				expect((value:peek())):toBe(5)
 				stop()
 				node, stop = world(function(UI: FacetControls)
 					local props: InputProps.LevelPickerReadOnlyProps = { value = value, readOnly = true }
 					return UI.LevelPicker(props)
 				end)
-				node.Activated:Fire({ Position = engine.types.Vector2.new(10, 0) })
+				Nodes.fire(Nodes.as(node, "TextButton").Activated, { Position = engine.types.Vector2.new(10, 0) })
 				expect((value:peek())):toBe(5)
 				stop()
 			end,
@@ -1219,7 +1219,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.TextInput(props)
 				end)
-				local clear = find(node, "Clear")
+				local clear = Nodes.as(find(node, "Clear"), "TextButton")
 				expect(clear.Visible):toBe(true)
 				expect((clear:GetAttribute("label"))):toBe("Clear")
 				expect(clear:FindFirstChild("LeadingIcon", true) ~= nil):toBe(true)
@@ -1227,14 +1227,14 @@ return function(verifyHarness: Verify.Harness)
 				expect(clear.Text):toBe("")
 				expect(clear.Size.Y.Offset > 0 and clear.Size.Y.Offset < 36):toBe(true)
 				expect((clear:HasTag("facet-shape-circle"))):toBe(true)
-				clear.Activated:Fire()
+				Nodes.fire(clear.Activated)
 				expect((value:peek())):toBe("")
 				expect(clear.Visible):toBe(false)
 				expect(changes):toBe(1)
-				local field = find(node, "Field")
+				local field = Nodes.as(find(node, "Field"), "TextBox")
 				field:CaptureFocus()
 				field.Text = "find"
-				field.ReturnPressedFromOnScreenKeyboard:Fire()
+				Nodes.fire(field.ReturnPressedFromOnScreenKeyboard)
 				expect(commits):toBe(1)
 				expect((field:IsFocused())):toBe(false)
 				stop()
@@ -1259,12 +1259,12 @@ return function(verifyHarness: Verify.Harness)
 					UserInputType = engine.types.Enum.UserInputType.MouseButton1,
 					KeyCode = engine.types.Enum.KeyCode:FromValue(0),
 				}
-				node.InputBegan:Fire(input)
+				Nodes.fire(node.InputBegan, input)
 				engine.heartbeat:Fire(0.4)
 				engine.heartbeat:Fire(0.1)
 				expect(activated):toBe(2)
-				node.InputEnded:Fire(input)
-				node.Activated:Fire()
+				Nodes.fire(node.InputEnded, input)
+				Nodes.fire(Nodes.as(node, "TextButton").Activated)
 				expect(activated):toBe(2)
 				stop()
 				engine.heartbeat:Fire(1)
@@ -1289,7 +1289,7 @@ return function(verifyHarness: Verify.Harness)
 								end,
 							}
 						end)
-						node.InputBegan:Fire({
+						Nodes.fire(node.InputBegan, {
 							UserInputType = engine.types.Enum.UserInputType:FromName(kind),
 							KeyCode = engine.types.Enum.KeyCode:FromName("Unknown"),
 						})
@@ -1319,13 +1319,13 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				node.InputBegan:Fire({
+				Nodes.fire(node.InputBegan, {
 					UserInputType = engine.types.Enum.UserInputType.MouseButton1,
 					KeyCode = engine.types.Enum.KeyCode:FromValue(0),
 				})
-				node.MouseLeave:Fire()
+				Nodes.fire(node.MouseLeave)
 				expect(cancels):toBe(1)
-				node.MouseLeave:Fire()
+				Nodes.fire(node.MouseLeave)
 				expect(cancels):toBe(1)
 				stop()
 			end,
@@ -1348,26 +1348,27 @@ return function(verifyHarness: Verify.Harness)
 						UI.TextInput "Amount"(amount),
 					})
 				end, function(engine)
-					gui = (engine.new("GuiService") :: unknown) :: GuiService
+					gui = engine.new("GuiService")
 					engine.environment.poke(VerifyRoblox.assertInstance(gui), "ReducedMotionEnabled", true)
 					return { guiService = gui, services = { GuiService = gui } }
 				end)
-				local button, field = find(root, "Pop"), find(root, "Amount")
-				local scale = button:FindFirstChildWhichIsA("UIScale", true)
-				button.Activated:Fire()
+				local button, field =
+					Nodes.as(find(root, "Pop"), "TextButton"), Nodes.as(find(root, "Amount"), "TextBox")
+				local scale = assert(button:FindFirstChildWhichIsA("UIScale", true))
+				Nodes.fire(button.Activated)
 				engine.heartbeat:Fire(0.1)
 				expect(scale.Scale):toBe(1)
 				field:CaptureFocus()
 				field.Text = "11"
 				field:ReleaseFocus(true)
 				engine.heartbeat:Fire(0.08)
-				expect(find(field, "ValidationPulse").Scale):toBe(1)
+				expect(Nodes.as(find(field, "ValidationPulse"), "UIScale").Scale):toBe(1)
 				busy:set(true)
 				engine.heartbeat:Fire(0.3)
-				expect(find(button, "Dot1").BackgroundTransparency):toBe(0)
+				expect(Nodes.as(find(button, "Dot1"), "Frame").BackgroundTransparency):toBe(0)
 				busy:set(false)
 				engine.environment.poke(VerifyRoblox.assertInstance(gui), "ReducedMotionEnabled", false)
-				button.Activated:Fire()
+				Nodes.fire(button.Activated)
 				engine.heartbeat:Fire(0.1)
 				expect(scale.Scale > 1):toBe(true)
 				stop()
@@ -1394,9 +1395,9 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.TextInput "Amount"(props)
 				end)
-				node:CaptureFocus()
-				node.Text = "5"
-				node:ReleaseFocus(true)
+				Nodes.as(node, "TextBox"):CaptureFocus()
+				Nodes.as(node, "TextBox").Text = "5"
+				Nodes.as(node, "TextBox"):ReleaseFocus(true)
 				expect(commits):toBe(0)
 				expect((number:peek())):toBe(2)
 				stop()
@@ -1410,14 +1411,14 @@ return function(verifyHarness: Verify.Harness)
 				local node, stop = world(function(UI: FacetControls)
 					return UI.Button "Corners" { label = "Corners", corners = corners }
 				end)
-				local corner = node:FindFirstChildWhichIsA("UICorner")
+				local corner = assert(node:FindFirstChildWhichIsA("UICorner"))
 				expect(corner.CornerRadius.Scale):toBe(0)
 				corners:set("pill")
 				expect(corner.CornerRadius.Scale):toBe(1)
 				stop()
 				expect(function()
 					world(function(UI: FacetControls)
-						return UI.Button({ Name = "Corners", label = "Corners", corners = "round" } :: any)
+						return UI.Button({ Name = "Corners", label = "Corners", corners = "round" } :: never)
 					end)
 				end):toThrow()
 			end,
@@ -1442,16 +1443,16 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.TextInput(props)
 				end)
-				node:CaptureFocus()
-				node.Text = "updated"
+				Nodes.as(node, "TextBox"):CaptureFocus()
+				Nodes.as(node, "TextBox").Text = "updated"
 				expect(notes:peek().item):toBe("updated")
 				expect(requests):toBe(1)
-				node.Text = "rejected"
-				expect(node.Text):toBe("updated")
+				Nodes.as(node, "TextBox").Text = "rejected"
+				expect(Nodes.as(node, "TextBox").Text):toBe("updated")
 				notes:set({ item = "external" })
 				expect(requests):toBe(2)
-				expect(node.Text):toBe("external")
-				find(node.Parent, "Cancel").Pressed:Fire()
+				expect(Nodes.as(node, "TextBox").Text):toBe("external")
+				Nodes.fire(Nodes.as(find(assert(node.Parent), "Cancel"), "InputAction").Pressed)
 				expect(notes:peek().item):toBe("saved")
 				expect(requests):toBe(3)
 				stop()
@@ -1473,7 +1474,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.Stepper(props)
 				end)
-				find(node, "Increase").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "Increase"), "TextButton").Activated)
 				expect(requested):toBe(4)
 				expect((value:peek())):toBe(3)
 				stop()
@@ -1487,11 +1488,11 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.TextInput(props)
 				end)
-				node:CaptureFocus()
-				node.Text = "rejected"
+				Nodes.as(node, "TextBox"):CaptureFocus()
+				Nodes.as(node, "TextBox").Text = "rejected"
 				expect(requested):toBe("rejected")
 				expect((text:peek())):toBe("accepted")
-				expect(node.Text):toBe("accepted")
+				expect(Nodes.as(node, "TextBox").Text):toBe("accepted")
 				stop()
 			end,
 		})
@@ -1514,14 +1515,14 @@ return function(verifyHarness: Verify.Harness)
 					busy:set(true)
 					expect(find(node, "Busy") ~= nil):toBe(true)
 					expect((engineLib.connections(engine.heartbeat))):toBe(1)
-					node.Activated:Fire()
+					Nodes.fire(Nodes.as(node, "TextButton").Activated)
 					expect(node.Selectable):toBe(false)
 					busy:set(false)
 					expect((find(node, "Busy"))):toBe(nil)
 					expect((engineLib.connections(engine.heartbeat))):toBe(0)
 				end
 				expect(actions):toBe(0)
-				node.Activated:Fire()
+				Nodes.fire(Nodes.as(node, "TextButton").Activated)
 				expect(actions):toBe(1)
 				stop()
 			end,
@@ -1539,21 +1540,30 @@ return function(verifyHarness: Verify.Harness)
 						UI.TextInput "Field" { value = Compose.cell("abc"), invalid = invalid },
 					}
 				end, function(engine)
-					gui = (engine.new("GuiService") :: unknown) :: GuiService
+					gui = engine.new("GuiService")
 					return { services = { GuiService = gui } }
 				end)
-				local button, field = find(node, "Pop"), find(node, "Field")
+				local button, field =
+					Nodes.as(find(node, "Pop"), "TextButton"), Nodes.as(find(node, "Field"), "TextBox")
 				engine.environment.poke(button, "AbsoluteSize", engine.types.Vector2.new(80, 44))
 				engine.environment.poke(field, "AbsoluteSize", engine.types.Vector2.new(120, 44))
 				local beforeButton, beforeField = button.Size, field.Size
 				gui.SelectedObject = button
-				button.Activated:Fire()
+				Nodes.fire(button.Activated)
 				invalid:set(true)
 				engine.heartbeat:Fire(0.08)
 				expect(button:FindFirstChildWhichIsA("UIScale")):toBe(nil)
 				expect(field:FindFirstChildWhichIsA("UIScale")):toBe(nil)
-				expect(find(button, "FeedbackPaint"):FindFirstChild("Pop").Scale > 1):toBe(true)
-				expect(find(field, "FeedbackPaint"):FindFirstChild("ValidationPulse").Scale < 1):toBe(true)
+				expect(
+					Nodes.as(Nodes.as(find(button, "FeedbackPaint"), "TextLabel"):FindFirstChild("Pop"), "UIScale").Scale
+						> 1
+				):toBe(true)
+				expect(
+					Nodes.as(
+						Nodes.as(find(field, "FeedbackPaint"), "TextLabel"):FindFirstChild("ValidationPulse"),
+						"UIScale"
+					).Scale < 1
+				):toBe(true)
 				expect(button.Size):toBe(engine.types.UDim2.fromOffset(80, 44))
 				expect(field.Size):toBe(engine.types.UDim2.fromOffset(120, 44))
 				gui.SelectedObject = nil
@@ -1575,15 +1585,15 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "Pop" { label = "Pop", pop = true, onActivate = function() end },
 					}
 				end)
-				local button = find(node, "Pop")
+				local button = Nodes.as(find(node, "Pop"), "TextButton")
 				engine.environment.poke(button, "AbsoluteSize", engine.types.Vector2.new(80, 44))
 				button:AddTag("game-round")
-				local paint = find(button, "FeedbackPaint")
+				local paint = Nodes.as(find(button, "FeedbackPaint"), "TextLabel")
 				expect(paint:HasTag("facet-button")):toBe(false)
-				button.Activated:Fire()
+				Nodes.fire(button.Activated)
 				engine.heartbeat:Fire(0.06)
 				engine.heartbeat:Fire(0.02)
-				expect(paint:FindFirstChild("Pop").Scale > 1):toBe(true)
+				expect(Nodes.as(paint:FindFirstChild("Pop"), "UIScale").Scale > 1):toBe(true)
 				local function sorted(tags: { string }): string
 					table.sort(tags)
 					return table.concat(tags, ",")
@@ -1613,17 +1623,17 @@ return function(verifyHarness: Verify.Harness)
 						end) :: unknown) :: MotionLevel,
 					}
 				end)
-				local scale = find(node, "Pop")
+				local scale = Nodes.as(find(node, "Pop"), "UIScale")
 				expect(scale.Scale):toBe(1)
-				node.Activated:Fire()
+				Nodes.fire(Nodes.as(node, "TextButton").Activated)
 				engine.heartbeat:Fire(0.1)
 				expect(scale.Scale > 1):toBe(true)
 				local current = scale.Scale
-				node.Activated:Fire()
+				Nodes.fire(Nodes.as(node, "TextButton").Activated)
 				expect(scale.Scale):toBeCloseTo(current, 1e-4)
 				reduced:set(true)
 				expect(scale.Scale):toBe(1)
-				node.Activated:Fire()
+				Nodes.fire(Nodes.as(node, "TextButton").Activated)
 				engine.heartbeat:Fire(1)
 				expect(scale.Scale):toBe(1)
 				stop()
@@ -1635,13 +1645,13 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_inputs::native input controls::recovers an automatic compact caption when its parent width returns",
 			run = function()
 				local node, stop, engine = world(function(UI: FacetControls, engine, runtime)
-					return runtime.constructors.Frame {
+					return Facet.host(runtime).Frame {
 						Name = "Row",
 						UI.Button "Sort" { label = "Sorting", compactLabel = "Srt" },
 					}
 				end)
-				local sort = find(node, "Sort")
-				local measure = find(sort, "FullLabelMeasure")
+				local sort = Nodes.as(find(node, "Sort"), "TextButton")
+				local measure = Nodes.as(find(sort, "FullLabelMeasure"), "TextLabel")
 				engine.environment.poke(measure, "TextBounds", engine.types.Vector2.new(45, 18))
 				engine.environment.poke(sort, "AbsoluteSize", engine.types.Vector2.new(43, 44))
 				for _ = 1, 3 do
@@ -1660,13 +1670,13 @@ return function(verifyHarness: Verify.Harness)
 				local node, stop, engine = world(function(UI: FacetControls)
 					return UI.Button { label = "Continue to checkout", compactLabel = "Continue" }
 				end)
-				local measure = find(node, "FullLabelMeasure")
-				engine.environment.poke(node.Parent, "AbsoluteSize", engine.types.Vector2.zero)
+				local measure = Nodes.as(find(node, "FullLabelMeasure"), "TextLabel")
+				engine.environment.poke(assert(node.Parent), "AbsoluteSize", engine.types.Vector2.zero)
 				engine.environment.poke(measure, "TextBounds", engine.types.Vector2.new(180, 20))
 				engine.environment.poke(node, "AbsoluteSize", engine.types.Vector2.new(110, 44))
-				expect(node.Text):toBe("Continue")
+				expect(Nodes.as(node, "TextButton").Text):toBe("Continue")
 				engine.environment.poke(node, "AbsoluteSize", engine.types.Vector2.new(240, 44))
-				expect(node.Text):toBe("Continue to checkout")
+				expect(Nodes.as(node, "TextButton").Text):toBe("Continue to checkout")
 				stop()
 			end,
 		})
@@ -1733,7 +1743,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end, function(engine)
-					local input = (engine.new("UserInputService") :: unknown) :: UserInputService
+					local input = engine.new("UserInputService")
 					engine.environment.fakeOn(input, "GetLastInputType", function()
 						return engine.types.Enum.UserInputType.MouseMovement
 					end)
@@ -1755,7 +1765,7 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				local action = find(node.Parent, "Shortcut")
+				local action = Nodes.as(find(assert(node.Parent), "Shortcut"), "InputAction")
 				expect(#action:GetChildren()):toBe(1)
 				engine.environment.fire(VerifyRoblox.assertInstance(action), "Pressed")
 				expect(actions):toBe(1)
@@ -1781,16 +1791,16 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local action = find(node.Parent, "Shortcut")
+				local action = Nodes.as(find(assert(node.Parent), "Shortcut"), "InputAction")
 				local keys = {}
 				for _, binding in action:GetChildren() do
-					table.insert(keys, binding.KeyCode.Name)
+					table.insert(keys, Nodes.as(binding, "InputBinding").KeyCode.Name)
 				end
 				table.sort(keys)
 				expect((table.concat(keys, ","))):toBe("ButtonB,K")
 				engine.environment.fire(VerifyRoblox.assertInstance(action), "Pressed")
 				expect(actions):toBe(1)
-				node.Activated:Fire()
+				Nodes.fire(Nodes.as(node, "TextButton").Activated)
 				expect(actions):toBe(2)
 				stop()
 			end,
@@ -1809,12 +1819,12 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "Free" { icon = "rbxassetid://1", label = "Free" },
 					})
 				end)
-				local tight = find(node, "Tight")
-				local content = find(tight, "Content")
-				local glyph = find(tight, "LeadingIcon")
-				local limit = glyph:FindFirstChildWhichIsA("UISizeConstraint")
+				local tight = Nodes.as(find(node, "Tight"), "TextButton")
+				local content = Nodes.as(find(tight, "Content"), "Frame")
+				local glyph = Nodes.as(find(tight, "LeadingIcon"), "ImageLabel")
+				local limit = assert(glyph:FindFirstChildWhichIsA("UISizeConstraint"))
 				expect(limit ~= nil):toBe(true)
-				local aspect = glyph:FindFirstChildWhichIsA("UIAspectRatioConstraint")
+				local aspect = assert(glyph:FindFirstChildWhichIsA("UIAspectRatioConstraint"))
 				expect(aspect.AspectRatio):toBe(1)
 				expect(aspect.AspectType):toBe(engine.types.Enum.AspectType.ScaleWithParentSize)
 				engine.environment.poke(content, "AbsoluteSize", engine.types.Vector2.new(4, 6))
@@ -1823,7 +1833,12 @@ return function(verifyHarness: Verify.Harness)
 				engine.environment.poke(content, "AbsoluteSize", engine.types.Vector2.new(0, 0))
 				expect(limit.MinSize.X):toBe(1)
 				expect(content.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.None)
-				expect((find(find(node, "Free"), "LeadingIcon"):FindFirstChildWhichIsA("UISizeConstraint"))):toBe(nil)
+				expect(
+					(
+						Nodes.as(find(Nodes.as(find(node, "Free"), "TextButton"), "LeadingIcon"), "ImageLabel")
+							:FindFirstChildWhichIsA("UISizeConstraint")
+					)
+				):toBe(nil)
 				stop()
 			end,
 		})
@@ -1850,7 +1865,7 @@ return function(verifyHarness: Verify.Harness)
 						}),
 					}
 				end)
-				local floor = node:FindFirstChild("ContentFloor")
+				local floor = Nodes.as(node:FindFirstChild("ContentFloor"), "UISizeConstraint")
 				expect(floor.MinSize):toBe(engine.types.Vector2.new(26, 30))
 				stop()
 			end,
@@ -1869,7 +1884,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				node.InputBegan:Fire({
+				Nodes.fire(node.InputBegan, {
 					UserInputType = engine.types.Enum.UserInputType.MouseButton1,
 					KeyCode = engine.types.Enum.KeyCode:FromValue(0),
 				})
@@ -1899,19 +1914,19 @@ return function(verifyHarness: Verify.Harness)
 				local V = engine.types.Vector2
 				engine.environment.poke(node, "AbsolutePosition", V.new(709, 0))
 				engine.environment.poke(node, "AbsoluteSize", V.new(156, 44))
-				local marks = find(node, "Marks")
+				local marks = Nodes.as(find(node, "Marks"), "Frame")
 				engine.environment.poke(marks, "AbsolutePosition", V.new(755, 0))
 				engine.environment.poke(marks, "AbsoluteSize", V.new(64, 20))
-				local detector = find(node, "Scrub")
-				detector.DragStart:Fire(V.new(765, 0))
-				detector.DragEnd:Fire(V.new(765, 0))
-				node.Activated:Fire({ Position = engine.types.Vector3.new(765, 0, 0) })
+				local detector = Nodes.as(find(node, "Scrub"), "UIDragDetector")
+				Nodes.fire(detector.DragStart, V.new(765, 0))
+				Nodes.fire(detector.DragEnd, V.new(765, 0))
+				Nodes.fire(Nodes.as(node, "TextButton").Activated, { Position = engine.types.Vector3.new(765, 0, 0) })
 				expect(value:peek()):toBe(0)
 				for i, x in { 765, 787, 809 } do
-					detector.DragStart:Fire(V.new(x, 0))
+					Nodes.fire(detector.DragStart, V.new(x, 0))
 					expect(value:peek()):toBe(i)
-					detector.DragContinue:Fire(V.new(810, 0))
-					detector.DragEnd:Fire(V.new(809, 0))
+					Nodes.fire(detector.DragContinue, V.new(810, 0))
+					Nodes.fire(detector.DragEnd, V.new(809, 0))
 					expect(value:peek()):toBe(3)
 				end
 				stop()
@@ -1934,15 +1949,18 @@ return function(verifyHarness: Verify.Harness)
 					end
 				end
 				expect(selectable):toBe(1)
-				expect(find(node, "Level3").ClassName):toBe("Frame")
-				expect((find(node.Parent, "FacetIncrease"))):toBe(nil)
-				node.SelectionGained:Fire()
-				expect(find(node.Parent, "FacetIncrease").Enabled):toBe(true)
-				find(node, "Scrub").DragStart:Fire(engine.types.Vector2.new(90, 0))
+				expect(Nodes.as(find(node, "Level3"), "Frame").ClassName):toBe("Frame")
+				expect((find(assert(node.Parent), "FacetIncrease"))):toBe(nil)
+				Nodes.fire(node.SelectionGained)
+				expect(Nodes.as(find(assert(node.Parent), "FacetIncrease"), "InputContext").Enabled):toBe(true)
+				Nodes.fire(Nodes.as(find(node, "Scrub"), "UIDragDetector").DragStart, engine.types.Vector2.new(90, 0))
 				expect((value:peek())):toBe(5)
-				find(node, "Scrub").DragContinue:Fire(engine.types.Vector2.new(10, 0))
+				Nodes.fire(
+					Nodes.as(find(node, "Scrub"), "UIDragDetector").DragContinue,
+					engine.types.Vector2.new(10, 0)
+				)
 				expect((value:peek())):toBe(1)
-				find(node.Parent, "Cancel").Pressed:Fire()
+				Nodes.fire(Nodes.as(find(assert(node.Parent), "Cancel"), "InputAction").Pressed)
 				expect((value:peek())):toBe(2)
 				stop()
 			end,
@@ -1960,12 +1978,12 @@ return function(verifyHarness: Verify.Harness)
 					tracking = fixture.track()
 					return {}
 				end)
-				expect(node.Text):toBe("Ctrl+K or F1")
+				expect(Nodes.as(node, "TextLabel").Text):toBe("Ctrl+K or F1")
 				separator:set("ou")
-				expect(node.Text):toBe("Ctrl+K ou F1")
+				expect(Nodes.as(node, "TextLabel").Text):toBe("Ctrl+K ou F1")
 				separator:set(" / ")
 				chords:set({ { "Shift", "P" } })
-				expect(node.Text):toBe("Shift+P")
+				expect(Nodes.as(node, "TextLabel").Text):toBe("Shift+P")
 				for _, instance in tracking.created do
 					expect(instance.ClassName == "InputAction" or instance.ClassName == "InputContext"):toBe(false)
 				end
@@ -1995,11 +2013,11 @@ return function(verifyHarness: Verify.Harness)
 					local props: InputProps.ShortcutHintActionProps = { action = action }
 					return UI.ShortcutHint(props)
 				end)
-				expect(find(node, "Key").Text):toBe("F")
+				expect(Nodes.as(find(node, "Key"), "TextLabel").Text):toBe("F")
 				first.DisplayName = "Use"
-				expect(find(node, "Key").Text):toBe("Use")
+				expect(Nodes.as(find(node, "Key"), "TextLabel").Text):toBe("Use")
 				engine.environment.poke(VerifyRoblox.assertInstance(action), "PreferredBinding", second)
-				expect(find(node, "Key").Text):toBe("Interact")
+				expect(Nodes.as(find(node, "Key"), "TextLabel").Text):toBe("Interact")
 				expect((engineLib.connections(first:GetPropertyChangedSignal("DisplayName")))):toBe(0)
 				engine.environment.poke(VerifyRoblox.assertInstance(action), "PreferredBinding", nil)
 				expect((find(node, "Key"))):toBe(nil)
@@ -2026,7 +2044,7 @@ return function(verifyHarness: Verify.Harness)
 					local props: InputProps.ShortcutHintActionProps = { action = action }
 					return UI.ShortcutHint(props)
 				end, function(engine)
-					input = (engine.new("UserInputService") :: unknown) :: UserInputService
+					input = engine.new("UserInputService")
 					local service = VerifyRoblox.assertInstance(input)
 					engine.environment.poke(service, "PreferredInput", engine.types.Enum.PreferredInput.Gamepad)
 					engine.environment.poke(service, "GamepadEnabled", true)
@@ -2035,13 +2053,13 @@ return function(verifyHarness: Verify.Harness)
 				expect((find(node, "Key"))):toBe(nil)
 				expect(node.BackgroundTransparency):toBe(1)
 				engine.environment.poke(VerifyRoblox.assertInstance(action), "PreferredBinding", pad)
-				expect(find(node, "Key").Text):toBe("Search")
+				expect(Nodes.as(find(node, "Key"), "TextLabel").Text):toBe("Search")
 				expect(node.BackgroundTransparency):toBe(0)
 				local service = VerifyRoblox.assertInstance(input)
 				engine.environment.poke(service, "PreferredInput", engine.types.Enum.PreferredInput.KeyboardAndMouse)
 				engine.environment.poke(service, "GamepadEnabled", false)
 				engine.environment.poke(VerifyRoblox.assertInstance(action), "PreferredBinding", keyboard)
-				expect(find(node, "Key").Text):toBe("/")
+				expect(Nodes.as(find(node, "Key"), "TextLabel").Text):toBe("/")
 				stop()
 			end,
 		})
@@ -2060,7 +2078,7 @@ return function(verifyHarness: Verify.Harness)
 					local props: InputProps.ShortcutHintActionProps = { action = action }
 					return UI.ShortcutHint(props)
 				end, function(engine)
-					local input = (engine.new("UserInputService") :: unknown) :: UserInputService
+					local input = engine.new("UserInputService")
 					engine.environment.fakeOn(input, "GetImageForKeyCode", function()
 						return ""
 					end)
@@ -2073,11 +2091,11 @@ return function(verifyHarness: Verify.Harness)
 					)
 					return { services = { UserInputService = input } }
 				end)
-				expect(find(node, "Key").Text):toBe("Space")
+				expect(Nodes.as(find(node, "Key"), "TextLabel").Text):toBe("Space")
 				binding.KeyCode = keyCodes.LeftShift
-				expect(find(node, "Key").Text):toBe("Shift")
+				expect(Nodes.as(find(node, "Key"), "TextLabel").Text):toBe("Shift")
 				binding.KeyCode = keyCodes.Q
-				expect(find(node, "Key").Text):toBe("A")
+				expect(Nodes.as(find(node, "Key"), "TextLabel").Text):toBe("A")
 				stop()
 			end,
 		})
@@ -2107,7 +2125,7 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				local glyph = find(node, "Glyph")
+				local glyph = Nodes.as(find(node, "Glyph"), "ImageLabel")
 				expect(glyph.Size.X.Offset >= ctx.metric("typography.control.size")):toBe(true)
 				expect(ctx.metric("typography.caption.size") >= 24):toBe(true)
 				expect(ctx.metric("typography.body.size") >= 28):toBe(true)
@@ -2115,7 +2133,7 @@ return function(verifyHarness: Verify.Harness)
 				assert(binding).DisplayImage = (
 					VerifyRoblox.datatypes.Content.fromUri("rbxassetid://123") :: unknown
 				) :: Content
-				glyph = find(node, "Glyph")
+				glyph = Nodes.as(find(node, "Glyph"), "ImageLabel")
 				expect(glyph:HasTag("facet-shortcut-glyph")):toBe(true)
 				expect(glyph.Size.X.Offset >= ctx.metric("typography.control.size")):toBe(true)
 				distance:set("near")
@@ -2142,7 +2160,7 @@ return function(verifyHarness: Verify.Harness)
 					end
 					return { services = { UserInputService = input } }
 				end)
-				local glyph = find(node, "Glyph")
+				local glyph = Nodes.as(find(node, "Glyph"), "ImageLabel")
 				expect(glyph.Image):toBe("rbxasset://textures/ui/Controls/XboxController/ButtonY@2x.png")
 				expect(glyph:HasTag("facet-shortcut-glyph")):toBe(true)
 				stop()
@@ -2193,7 +2211,7 @@ return function(verifyHarness: Verify.Harness)
 							Size = engine.types.UDim2.fromOffset(case.x, case.y),
 						}
 					end)
-					local aspect = node:FindFirstChildWhichIsA("UIAspectRatioConstraint")
+					local aspect = assert(node:FindFirstChildWhichIsA("UIAspectRatioConstraint"))
 					expect(aspect.AspectRatio):toBe(1)
 					expect(aspect.AspectType):toBe(engine.types.Enum.AspectType.ScaleWithParentSize)
 					expect(aspect.DominantAxis):toBe(assert(engine.types.Enum.DominantAxis:FromName(case.axis)))
@@ -2208,7 +2226,7 @@ return function(verifyHarness: Verify.Harness)
 						Size = engine.types.UDim2.fromOffset(40, 40),
 					}
 				end)
-				expect(node:FindFirstChildWhichIsA("UIAspectRatioConstraint").AspectType):toBe(
+				expect(assert(node:FindFirstChildWhichIsA("UIAspectRatioConstraint")).AspectType):toBe(
 					engine.types.Enum.AspectType.FitWithinMaxSize
 				)
 				stop()
@@ -2230,15 +2248,15 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local caption = find(node, "Caption")
+				local caption = Nodes.as(find(node, "Caption"), "TextLabel")
 				expect(caption.Text):toBe("Shop")
 				expect(caption.ClassName):toBe("TextLabel")
 				expect(caption.Parent):toBe(node)
 				expect(node.ClipsDescendants):toBe(false)
-				node.Activated:Fire()
+				Nodes.fire(Nodes.as(node, "TextButton").Activated)
 				expect(count):toBe(1)
 				enabled:set(false)
-				node.Activated:Fire()
+				Nodes.fire(Nodes.as(node, "TextButton").Activated)
 				expect(count):toBe(1)
 				stop()
 			end,
@@ -2256,10 +2274,10 @@ return function(verifyHarness: Verify.Harness)
 					return if code.Name == "B" then "B" else ""
 				end
 				local node, stop, engine = world(function(UI: FacetControls, engine)
-					action = (engine.new("InputAction") :: unknown) :: InputAction
+					action = engine.new("InputAction")
 					return UI.Button { label = "Boost", icon = "flag", shortcutHint = action }
 				end, function(engine)
-					input = (engine.new("UserInputService") :: unknown) :: UserInputService
+					input = engine.new("UserInputService")
 					engine.environment.fakeOn(input, "GetImageForKeyCode", image)
 					engine.environment.fakeOn(input, "GetStringForKeyCode", text)
 					return { services = { UserInputService = input } }
@@ -2274,12 +2292,12 @@ return function(verifyHarness: Verify.Harness)
 				local binding = engine.new("InputBinding")
 				binding.KeyCode = engine.types.Enum.KeyCode.ButtonX
 				bind(binding)
-				local content = find(node, "Content")
-				local hint = find(node, "ShortcutHint")
+				local content = Nodes.as(find(node, "Content"), "Frame")
+				local hint = Nodes.as(find(node, "ShortcutHint"), "Frame")
 				expect(hint.Parent):toBe(content)
 				expect(hint:HasTag("facet-shortcut-hint-bare")):toBe(true)
 				expect(find(content, "LeadingIcon") ~= nil):toBe(true)
-				expect(find(content, "Title").Text):toBe("Boost")
+				expect(Nodes.as(find(content, "Title"), "TextLabel").Text):toBe("Boost")
 				for _, child in content:GetChildren() do
 					if child:IsA("GuiObject") and child ~= hint then
 						expect(child.LayoutOrder < hint.LayoutOrder):toBe(true)
@@ -2287,20 +2305,26 @@ return function(verifyHarness: Verify.Harness)
 				end
 				prefer(P.Gamepad)
 				expect(hint.Visible):toBe(true)
-				expect(find(hint, "Glyph").Image):toBe(PAD)
+				expect(Nodes.as(find(hint, "Glyph"), "ImageLabel").Image):toBe(PAD)
 				local key = engine.new("InputBinding")
 				key.KeyCode = engine.types.Enum.KeyCode.B
 				prefer(P.KeyboardAndMouse)
 				bind(key)
 				expect(hint.Visible):toBe(true)
-				expect(find(hint, "Key").Text):toBe("B")
+				expect(Nodes.as(find(hint, "Key"), "TextLabel").Text):toBe("B")
 				expect(find(hint, "Glyph")):toBeNil()
 				local K = engine.types.Enum.KeyCode
-				for _, arrow in { { K.Left, "←" }, { K.Right, "→" }, { K.Up, "↑" }, { K.Down, "↓" } } do
+				local arrows: { { key: Enum.KeyCode, text: string } } = {
+					{ key = K.Left, text = "←" },
+					{ key = K.Right, text = "→" },
+					{ key = K.Up, text = "↑" },
+					{ key = K.Down, text = "↓" },
+				}
+				for _, arrow in arrows do
 					local arrowKey = engine.new("InputBinding")
-					arrowKey.KeyCode = arrow[1]
+					arrowKey.KeyCode = arrow.key
 					bind(arrowKey)
-					expect(find(hint, "Key").Text):toBe(arrow[2])
+					expect(Nodes.as(find(hint, "Key"), "TextLabel").Text):toBe(arrow.text)
 				end
 				bind(key)
 				bind(binding)
@@ -2320,7 +2344,7 @@ return function(verifyHarness: Verify.Harness)
 				local plain, stopPlain = world(function(UI: FacetControls)
 					return UI.Button { label = "Boost" }
 				end)
-				expect(plain.Text):toBe("Boost")
+				expect(Nodes.as(plain, "TextButton").Text):toBe("Boost")
 				expect(find(plain, "ShortcutHint")):toBeNil()
 				expect(find(plain, "Content")):toBeNil()
 				stopPlain()
@@ -2339,7 +2363,7 @@ return function(verifyHarness: Verify.Harness)
 				local standalone: GuiObject
 				local node, stop, engine = world(function(UI: FacetControls, _engine, runtime)
 					standalone = UI.ShortcutHint "Standalone" { action = slot, cap = false }
-					return runtime.constructors.Frame "Row" {
+					return Facet.host(runtime).Frame "Row" {
 						UI.Button "Boost" {
 							label = "Boost",
 							shortcutHint = function(use: Use): InputAction?
@@ -2350,25 +2374,25 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local K = engine.types.Enum.KeyCode
-				local function action(code: EnumItem): InputAction
+				local function action(code: Enum.KeyCode): InputAction
 					local made = engine.new("InputAction")
 					local binding = engine.new("InputBinding")
 					binding.KeyCode = code
 					engine.environment.poke(made, "PreferredBinding", binding)
 					return made
 				end
-				local hint = find(find(node, "Content"), "ShortcutHint")
+				local hint = Nodes.as(find(Nodes.as(find(node, "Content"), "Frame"), "ShortcutHint"), "Frame")
 				expect(hint.Visible):toBe(false)
 				expect(find(standalone, "Key")):toBeNil()
-				local boost = action(K.B)
+				local boost = Nodes.as(action(K.B), "InputAction")
 				slot:set(boost)
 				expect(hint.Visible):toBe(true)
-				expect(find(hint, "Key").Text):toBe("B")
-				expect(find(standalone, "Key").Text):toBe("B")
-				local nitro = action(K.N)
+				expect(Nodes.as(find(hint, "Key"), "TextLabel").Text):toBe("B")
+				expect(Nodes.as(find(standalone, "Key"), "TextLabel").Text):toBe("B")
+				local nitro = Nodes.as(action(K.N), "InputAction")
 				slot:set(nitro)
-				expect(find(hint, "Key").Text):toBe("N")
-				expect(find(standalone, "Key").Text):toBe("N")
+				expect(Nodes.as(find(hint, "Key"), "TextLabel").Text):toBe("N")
+				expect(Nodes.as(find(standalone, "Key"), "TextLabel").Text):toBe("N")
 				boost.Enabled = false
 				expect(hint.Visible):toBe(true)
 				nitro.Enabled = false
@@ -2390,10 +2414,10 @@ return function(verifyHarness: Verify.Harness)
 						icon = "flag",
 						shape = "circle" :: "circle",
 						caption = "Boost",
-						shortcutHint = (engine.new("InputAction") :: unknown) :: InputAction,
+						shortcutHint = engine.new("InputAction"),
 					}
 				end)
-				local hint = find(node, "ShortcutHint")
+				local hint = Nodes.as(find(node, "ShortcutHint"), "Frame")
 				local rim = 0.5 + 0.5 * math.sqrt(0.5)
 				expect(hint.Parent):toBe(node)
 				expect(hint:HasTag("facet-button-outside")):toBe(true)
@@ -2401,9 +2425,9 @@ return function(verifyHarness: Verify.Harness)
 				expect(hint.AnchorPoint):toBe(engine.types.Vector2.new(0.5, 0.5))
 				expect(math.abs(hint.Position.X.Scale - rim) < 1e-6):toBe(true)
 				expect(math.abs(hint.Position.Y.Scale - rim) < 1e-6):toBe(true)
-				expect(find(find(node, "Content"), "ShortcutHint")):toBeNil()
-				expect(find(find(node, "Content"), "LeadingIcon") ~= nil):toBe(true)
-				expect(find(node, "Caption"):HasTag("facet-button-outside")):toBe(true)
+				expect(find(Nodes.as(find(node, "Content"), "Frame"), "ShortcutHint")):toBeNil()
+				expect(find(Nodes.as(find(node, "Content"), "Frame"), "LeadingIcon") ~= nil):toBe(true)
+				expect(Nodes.as(find(node, "Caption"), "TextLabel"):HasTag("facet-button-outside")):toBe(true)
 				expect(node.ClipsDescendants):toBe(false)
 				stop()
 			end,
@@ -2429,21 +2453,21 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				engine.environment.poke(node, "TextBounds", engine.types.Vector2.new(20, 20))
-				local label = find(node, "ValidationMessage")
+				local label = Nodes.as(find(node, "ValidationMessage"), "TextLabel")
 				engine.environment.poke(label, "TextBounds", engine.types.Vector2.new(200, 18))
-				node:CaptureFocus()
-				node.Text = "1.2.3"
-				node:ReleaseFocus(true)
+				Nodes.as(node, "TextBox"):CaptureFocus()
+				Nodes.as(node, "TextBox").Text = "1.2.3"
+				Nodes.as(node, "TextBox"):ReleaseFocus(true)
 				expect(label.Text):toBe("Enter a valid number.")
 				expect(label.Visible):toBe(true)
 				expect(node.Size.Y.Offset >= 54):toBe(true)
 				engine.heartbeat:Fire(0.08)
-				expect(find(node, "ValidationPulse").Scale < 1):toBe(true)
+				expect(Nodes.as(find(node, "ValidationPulse"), "UIScale").Scale < 1):toBe(true)
 				reduced:set(true)
-				expect(find(node, "ValidationPulse").Scale):toBe(1)
-				node:CaptureFocus()
-				node.Text = "3"
-				node:ReleaseFocus(true)
+				expect(Nodes.as(find(node, "ValidationPulse"), "UIScale").Scale):toBe(1)
+				Nodes.as(node, "TextBox"):CaptureFocus()
+				Nodes.as(node, "TextBox").Text = "3"
+				Nodes.as(node, "TextBox"):ReleaseFocus(true)
 				expect((number:peek())):toBe(3)
 				expect(label.Visible):toBe(false)
 				stop()
@@ -2460,20 +2484,20 @@ return function(verifyHarness: Verify.Harness)
 					return UI.TextInput(props)
 				end)
 				invalid:set(true)
-				expect(find(node, "ValidationMessage").Visible):toBe(true)
+				expect(Nodes.as(find(node, "ValidationMessage"), "TextLabel").Visible):toBe(true)
 				invalid:set(false)
-				expect(find(node, "ValidationMessage").Visible):toBe(false)
+				expect(Nodes.as(find(node, "ValidationMessage"), "TextLabel").Visible):toBe(false)
 				stop()
 				expect(function()
 					world(function(UI: FacetControls)
 						local construct = UI.TextInput
-						return construct({ value = value, invalid = true } :: any)
+						return construct({ value = value, invalid = true } :: never)
 					end)
 				end):toThrow()
 				expect(function()
 					world(function(UI: FacetControls)
 						local construct = UI.TextInput
-						return construct({ value = value, presentation = "number" } :: any)
+						return construct({ value = value, presentation = "number" } :: never)
 					end)
 				end):toThrow()
 			end,
@@ -2497,21 +2521,21 @@ return function(verifyHarness: Verify.Harness)
 						}
 						return UI.TextInput(props)
 					end)
-					local clear = find(node, "Clear")
+					local clear = Nodes.maybe(find(node, "Clear"), "TextButton")
 					if mode == "never" then
 						expect(clear):toBe(nil)
 					else
-						expect(clear.Visible):toBe(mode ~= "whileEditing")
+						expect(assert(clear).Visible):toBe(mode ~= "whileEditing")
 					end
-					node:CaptureFocus()
+					Nodes.as(node, "TextBox"):CaptureFocus()
 					if clear then
 						expect(clear.Visible):toBe(mode ~= "unlessEditing")
 					end
-					expect(find(node.Parent, "FacetTextEditing").Enabled):toBe(true)
+					expect(Nodes.as(find(assert(node.Parent), "FacetTextEditing"), "InputContext").Enabled):toBe(true)
 					enabled:set(false)
-					expect((node:IsFocused())):toBe(false)
+					expect((Nodes.as(node, "TextBox"):IsFocused())):toBe(false)
 					expect(node.Selectable):toBe(false)
-					expect(find(node.Parent, "FacetTextEditing").Enabled):toBe(false)
+					expect(Nodes.as(find(assert(node.Parent), "FacetTextEditing"), "InputContext").Enabled):toBe(false)
 					expect(commits):toBe(0)
 					if clear then
 						expect(clear.Visible):toBe(false)
@@ -2556,13 +2580,13 @@ return function(verifyHarness: Verify.Harness)
 						}),
 					})
 				end, function(engine)
-					gui = (engine.new("GuiService") :: unknown) :: GuiService
+					gui = engine.new("GuiService")
 					return { services = { GuiService = gui } }
 				end)
-				local function remove(id)
-					local target = find(node, id)
+				local function remove(id: string)
+					local target = Nodes.as(find(node, id), "TextButton")
 					gui.SelectedObject = target
-					target.Activated:Fire()
+					Nodes.fire(target.Activated)
 				end
 				remove("B")
 				expect(gui.SelectedObject):toBe(find(node, "C"))
@@ -2597,12 +2621,12 @@ return function(verifyHarness: Verify.Harness)
 						end),
 					})
 				end, function(engine)
-					gui = (engine.new("GuiService") :: unknown) :: GuiService
+					gui = engine.new("GuiService")
 					return { services = { GuiService = gui } }
 				end)
-				local remove = find(node, "Delayed")
+				local remove = Nodes.as(find(node, "Delayed"), "TextButton")
 				gui.SelectedObject = remove
-				remove.Activated:Fire()
+				Nodes.fire(remove.Activated)
 				expect(gui.SelectedObject):toBe(remove)
 				gui.SelectedObject = other
 				show:set(false)
@@ -2625,15 +2649,15 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.Toggle(props)
 				end)
-				expect(find(node, "Mark").Size.Y.Offset):toBe(4)
-				expect(find(node, "Mark").Visible):toBe(true)
-				expect(find(node, "Check").Visible):toBe(false)
+				expect(Nodes.as(find(node, "Mark"), "Frame").Size.Y.Offset):toBe(4)
+				expect(Nodes.as(find(node, "Mark"), "Frame").Visible):toBe(true)
+				expect(Nodes.as(find(node, "Check"), "ImageLabel").Visible):toBe(false)
 				mixed:set(false)
-				expect(find(node, "Mark").Visible):toBe(false)
-				expect(find(node, "Check").Visible):toBe(false)
+				expect(Nodes.as(find(node, "Mark"), "Frame").Visible):toBe(false)
+				expect(Nodes.as(find(node, "Check"), "ImageLabel").Visible):toBe(false)
 				value:set(true)
-				expect(find(node, "Mark").Visible):toBe(false)
-				expect(find(node, "Check").Visible):toBe(true)
+				expect(Nodes.as(find(node, "Mark"), "Frame").Visible):toBe(false)
+				expect(Nodes.as(find(node, "Check"), "ImageLabel").Visible):toBe(true)
 				stop()
 				expect(function()
 					world(function(UI: FacetControls)
@@ -2653,7 +2677,7 @@ return function(verifyHarness: Verify.Harness)
 						{ label = "Music", value = value, presentation = "switch" :: "switch" }
 					return UI.Toggle(props)
 				end)
-				local mark = find(node, "Mark")
+				local mark = Nodes.as(find(node, "Mark"), "Frame")
 				expect(mark.Position.X.Scale):toBeCloseTo(0.3, 1e-3)
 				value:set(true)
 				engine.heartbeat:Fire(1 / 60)
@@ -2685,7 +2709,7 @@ return function(verifyHarness: Verify.Harness)
 					return { motionLevel = "none" }
 				end)
 				snapped:set(true)
-				expect(find(snapNode, "Mark").Position.X.Scale):toBeCloseTo(0.7, 1e-3)
+				expect(Nodes.as(find(snapNode, "Mark"), "Frame").Position.X.Scale):toBeCloseTo(0.7, 1e-3)
 				stopSnap()
 			end,
 		})
@@ -2717,44 +2741,48 @@ return function(verifyHarness: Verify.Harness)
 					return { pressHaptic = "selection" }
 				end)
 				local E = engine.types.Enum
-				local saved = find(node, "Saved").PressHapticEffect
+				local saved = Nodes.as(find(node, "Saved"), "TextButton").PressHapticEffect
 				local plays = 0
 				engine.environment.fakeOn(saved, "Play", function()
 					plays += 1
 				end)
 				expect(saved.ClassName):toBe("HapticEffect")
 				expect(saved.Type):toBe(E.HapticEffectType.UINotification)
-				expect(find(node, "Again").PressHapticEffect):toBe(saved)
-				local warning = find(node, "Careful").PressHapticEffect
+				expect(Nodes.as(find(node, "Again"), "TextButton").PressHapticEffect):toBe(saved)
+				local warning = Nodes.as(find(node, "Careful"), "TextButton").PressHapticEffect
 				expect(warning.Type):toBe(E.HapticEffectType.Custom)
 				expect(#waveforms[warning] >= 4):toBe(true)
 				for _, key in waveforms[warning] do
 					expect(key.Value == 0 or key.Value >= 0.3):toBe(true)
 				end
-				local live = find(node, "Live")
+				local live = Nodes.as(find(node, "Live"), "TextButton")
 				expect(live.PressHapticEffect.Type):toBe(E.HapticEffectType.Custom)
 				expect(live.PressHapticEffect == warning):toBe(false)
 				kind:set("impact")
 				expect(live.PressHapticEffect.Type):toBe(E.HapticEffectType.GameplayCollision)
 				kind:set(false)
 				expect(live.PressHapticEffect):toBe(nil)
-				expect(find(node, "Plain").PressHapticEffect.Type):toBe(E.HapticEffectType.UIClick)
-				expect(find(node, "Sound").PressHapticEffect):toBe(find(node, "Plain").PressHapticEffect)
+				expect(Nodes.as(find(node, "Plain"), "TextButton").PressHapticEffect.Type):toBe(
+					E.HapticEffectType.UIClick
+				)
+				expect(Nodes.as(find(node, "Sound"), "TextButton").PressHapticEffect):toBe(
+					Nodes.as(find(node, "Plain"), "TextButton").PressHapticEffect
+				)
 				UIref.feedback("success")
 				expect(plays):toBe(1)
 				expect(function()
-					UIref.feedback("boom" :: any)
+					UIref.feedback("boom" :: never)
 				end):toThrow()
 				expect(function()
 					world(function(UI: FacetControls)
-						return UI.Button({ label = "Bad", haptic = "boom" } :: any)
+						return UI.Button({ label = "Bad", haptic = "boom" } :: never)
 					end)
 				end):toThrow()
 				stop()
 				node, stop = world(function(UI: FacetControls)
 					return UI.Button "Bare" { label = "Go", haptic = true }
 				end)
-				expect(node.PressHapticEffect):toBe(nil)
+				expect(Nodes.as(node, "TextButton").PressHapticEffect):toBe(nil)
 				stop()
 			end,
 		})
@@ -2766,15 +2794,15 @@ return function(verifyHarness: Verify.Harness)
 				local node, stop = world(function(UI: FacetControls)
 					return UI.Slider "Volume" { row = { title = "Volume", icon = "volume" }, value = volume }
 				end)
-				local header = find(node, "Header")
-				local icon = find(header, "LeadingIcon")
+				local header = Nodes.as(find(node, "Header"), "Frame")
+				local icon = Nodes.as(find(header, "LeadingIcon"), "ImageLabel")
 				expect(icon.Parent):toBe(header)
 				expect(header:FindFirstChild("Title") ~= nil):toBe(true)
 				local captions = assert(header.Parent)
 				expect(captions.Name):toBe("Captions")
 				expect((assert(captions.Parent):FindFirstChild("LeadingIcon"))):toBe(nil)
-				expect(find(node, "Track"):IsDescendantOf(captions)):toBe(true)
-				expect(find(node, "Track"):IsDescendantOf(header)):toBe(false)
+				expect(Nodes.as(find(node, "Track"), "Frame"):IsDescendantOf(captions)):toBe(true)
+				expect(Nodes.as(find(node, "Track"), "Frame"):IsDescendantOf(header)):toBe(false)
 				stop()
 			end,
 		})
@@ -2797,26 +2825,30 @@ return function(verifyHarness: Verify.Harness)
 					return { pressHaptic = effect }
 				end)
 				local V = engine.types.Vector2
-				local track, drag = find(find(node, "Stepped"), "Track"), find(find(node, "Stepped"), "Drag")
+				local track, drag =
+					Nodes.as(find(Nodes.as(find(node, "Stepped"), "Frame"), "Track"), "Frame"),
+					Nodes.as(find(Nodes.as(find(node, "Stepped"), "Frame"), "Drag"), "UIDragDetector")
 				engine.environment.poke(track, "AbsoluteSize", V.new(200, 44))
 				engine.environment.poke(track, "AbsolutePosition", V.new(0, 0))
-				drag.DragStart:Fire(V.new(50, 0))
+				Nodes.fire(drag.DragStart, V.new(50, 0))
 				expect((stepped:peek())):toBe(25)
 				expect(plays):toBe(0)
 				for x = 51, 150 do
-					drag.DragContinue:Fire(V.new(x, 0))
+					Nodes.fire(drag.DragContinue, V.new(x, 0))
 				end
 				expect((stepped:peek())):toBe(75)
 				expect(plays):toBe(2)
-				drag.DragEnd:Fire()
-				local free, freeDrag = find(find(node, "Continuous"), "Track"), find(find(node, "Continuous"), "Drag")
+				Nodes.fire(drag.DragEnd)
+				local free, freeDrag =
+					Nodes.as(find(Nodes.as(find(node, "Continuous"), "Frame"), "Track"), "Frame"),
+					Nodes.as(find(Nodes.as(find(node, "Continuous"), "Frame"), "Drag"), "UIDragDetector")
 				engine.environment.poke(free, "AbsoluteSize", V.new(200, 44))
 				engine.environment.poke(free, "AbsolutePosition", V.new(0, 0))
-				freeDrag.DragStart:Fire(V.new(10, 0))
+				Nodes.fire(freeDrag.DragStart, V.new(10, 0))
 				for x = 11, 190 do
-					freeDrag.DragContinue:Fire(V.new(x, 0))
+					Nodes.fire(freeDrag.DragContinue, V.new(x, 0))
 				end
-				freeDrag.DragEnd:Fire()
+				Nodes.fire(freeDrag.DragEnd)
 				expect(continuous:peek() > 0.9):toBe(true)
 				expect(plays):toBe(2)
 				stop()
@@ -2837,16 +2869,22 @@ return function(verifyHarness: Verify.Harness)
 						}),
 					}
 				end)
-				local caption = find(node, "Label")
-				expect(caption.TextXAlignment):toBe(node.TextXAlignment)
-				expect(caption.TextYAlignment):toBe(node.TextYAlignment)
+				local caption = Nodes.as(find(node, "Label"), "TextLabel")
+				expect(caption.TextXAlignment):toBe(Nodes.as(node, "TextButton").TextXAlignment)
+				expect(caption.TextYAlignment):toBe(Nodes.as(node, "TextButton").TextYAlignment)
 				engine.environment.poke(node, "AbsoluteSize", engine.types.Vector2.new(67, 44))
-				engine.environment.poke(caption.Parent.Parent, "AbsoluteSize", engine.types.Vector2.new(1, 1))
-				expect(caption.Parent.Size):toBe(engine.types.UDim2.fromOffset(67, 44))
-				expect(caption.Parent.Parent.Size):toBe(engine.types.UDim2.fromOffset(1, 1))
-				expect(caption.Parent.Parent.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.None)
-				node.TextSize = 44
-				node.TextXAlignment = engine.types.Enum.TextXAlignment.Right
+				engine.environment.poke(
+					assert(assert(caption.Parent).Parent),
+					"AbsoluteSize",
+					engine.types.Vector2.new(1, 1)
+				)
+				expect(Nodes.as(caption.Parent, "Frame").Size):toBe(engine.types.UDim2.fromOffset(67, 44))
+				expect(Nodes.as(assert(caption.Parent).Parent, "Frame").Size):toBe(engine.types.UDim2.fromOffset(1, 1))
+				expect(Nodes.as(assert(caption.Parent).Parent, "Frame").AutomaticSize):toBe(
+					engine.types.Enum.AutomaticSize.None
+				)
+				Nodes.as(node, "TextButton").TextSize = 44
+				Nodes.as(node, "TextButton").TextXAlignment = engine.types.Enum.TextXAlignment.Right
 				expect(caption.TextSize):toBe(44)
 				expect(caption.TextXAlignment):toBe(engine.types.Enum.TextXAlignment.Right)
 				expect(node.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.XY)
@@ -2867,11 +2905,11 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				expect(node.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.Y)
-				expect(node.TextWrapped):toBe(true)
+				expect(Nodes.as(node, "TextButton").TextWrapped):toBe(true)
 				expect(node.Size.X.Offset):toBe(103)
 				width:set(0)
 				expect(node.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.XY)
-				expect(node.TextWrapped):toBe(false)
+				expect(Nodes.as(node, "TextButton").TextWrapped):toBe(false)
 				width:set(120)
 				expect(node.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.Y)
 				stop()
@@ -2893,8 +2931,10 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				expect(node.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.Y)
 				expect(node.Size.X.Offset):toBe(103)
-				local content, captions = find(node, "Content"), find(node, "Captions")
-				local title, description = find(node, "Title"), find(node, "Description")
+				local content, captions =
+					Nodes.as(find(node, "Content"), "Frame"), Nodes.as(find(node, "Captions"), "Frame")
+				local title, description =
+					Nodes.as(find(node, "Title"), "TextLabel"), Nodes.as(find(node, "Description"), "TextLabel")
 				width:set(0)
 				expect(node.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.XY)
 				local children: { GuiObject } = { content, captions, title, description }
@@ -2905,13 +2945,17 @@ return function(verifyHarness: Verify.Harness)
 				expect(title.TextWrapped):toBe(false)
 				expect(description.TextWrapped):toBe(false)
 				expect(title.TextTruncate):toBe(engine.types.Enum.TextTruncate.None)
-				expect(captions:FindFirstChildWhichIsA("UIFlexItem").FlexMode):toBe(engine.types.Enum.UIFlexMode.None)
+				expect(assert(captions:FindFirstChildWhichIsA("UIFlexItem")).FlexMode):toBe(
+					engine.types.Enum.UIFlexMode.None
+				)
 				width:set(120)
 				expect(content.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.Y)
 				expect(content.Size.X.Scale):toBe(1)
 				expect(title.TextWrapped):toBe(true)
 				expect(description.TextWrapped):toBe(true)
-				expect(captions:FindFirstChildWhichIsA("UIFlexItem").FlexMode):toBe(engine.types.Enum.UIFlexMode.Fill)
+				expect(assert(captions:FindFirstChildWhichIsA("UIFlexItem")).FlexMode):toBe(
+					engine.types.Enum.UIFlexMode.Fill
+				)
 				stop()
 			end,
 		})
@@ -2948,7 +2992,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(engine.environment.propertyOf(contexts[2], "Enabled")):toBe(true)
 				firstEnabled:set(true)
 				expect(engine.environment.propertyOf(contexts[1], "Enabled")):toBe(true)
-				find(node, "First").Visible = false
+				Nodes.as(find(node, "First"), "TextButton").Visible = false
 				expect(engine.environment.propertyOf(contexts[1], "Enabled")):toBe(false)
 				stop()
 				expect(engine.environment.isAlive(contexts[1])):toBe(false)
@@ -2963,11 +3007,11 @@ return function(verifyHarness: Verify.Harness)
 					local props: InputProps.SliderCellProps = { value = value, min = 0, max = 100, step = 1 }
 					return UI.Slider(props)
 				end, function(engine)
-					gui = (engine.new("GuiService") :: unknown) :: GuiService
+					gui = engine.new("GuiService")
 					return { services = { GuiService = gui }, guiService = gui }
 				end)
 				gui.SelectedObject = node
-				local increase = assert(enabledAction(node.Parent, "IncreaseArrow"))
+				local increase = assert(enabledAction(assert(node.Parent), "IncreaseArrow"))
 				increase:Fire(true)
 				for _ = 1, 20 do
 					engine.heartbeat:Fire(0.1)
@@ -2977,7 +3021,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(increase:GetState()):toBe(false)
 				increase:Fire(false)
 				expect(actionContext(increase).Enabled):toBe(false)
-				expect(actionContext(assert(enabledAction(node.Parent, "DecreaseArrow"))).Enabled):toBe(true)
+				expect(actionContext(assert(enabledAction(assert(node.Parent), "DecreaseArrow"))).Enabled):toBe(true)
 				value:set(99)
 				expect(actionContext(increase).Enabled):toBe(true)
 				expect(increase:GetState()):toBe(false)
@@ -2996,11 +3040,11 @@ return function(verifyHarness: Verify.Harness)
 					local props: InputProps.RatingCellProps = { value = value }
 					return UI.Rating(props)
 				end)
-				expect((find(node.Parent, "IncreaseArrow"))):toBe(nil)
-				node.SelectionGained:Fire()
-				local increase = find(node.Parent, "IncreaseArrow")
-				local decrease = find(node.Parent, "DecreaseArrow")
-				local bumper = find(node.Parent, "Increase")
+				expect((find(assert(node.Parent), "IncreaseArrow"))):toBe(nil)
+				Nodes.fire(node.SelectionGained)
+				local increase = Nodes.as(find(assert(node.Parent), "IncreaseArrow"), "InputAction")
+				local decrease = Nodes.as(find(assert(node.Parent), "DecreaseArrow"), "InputAction")
+				local bumper = Nodes.as(find(assert(node.Parent), "Increase"), "InputAction")
 				expect(actionContext(increase).Enabled):toBe(true)
 				increase:Fire(true)
 				expect((value:peek())):toBe(5)
@@ -3008,18 +3052,18 @@ return function(verifyHarness: Verify.Harness)
 				expect(increase:GetState()):toBe(false)
 				increase:Fire(false)
 				expect(actionContext(increase).Enabled):toBe(false)
-				expect(bumper.Parent.Enabled):toBe(true)
+				expect(Nodes.as(bumper.Parent, "InputContext").Enabled):toBe(true)
 				expect(actionContext(decrease).Enabled):toBe(true)
 				decrease:Fire(true)
 				expect((value:peek())):toBe(4)
 				expect(actionContext(increase).Enabled):toBe(true)
-				node.SelectionLost:Fire()
+				Nodes.fire(node.SelectionLost)
 				expect(engine.environment.isAlive(increase)):toBe(false)
-				expect((find(node.Parent, "IncreaseArrow"))):toBe(nil)
-				node.SelectionGained:Fire()
-				local rearmed = find(node.Parent, "IncreaseArrow")
+				expect((find(assert(node.Parent), "IncreaseArrow"))):toBe(nil)
+				Nodes.fire(node.SelectionGained)
+				local rearmed = Nodes.as(find(assert(node.Parent), "IncreaseArrow"), "InputAction")
 				expect(rearmed ~= increase):toBe(true)
-				expect(rearmed.Parent.Enabled):toBe(true)
+				expect(Nodes.as(rearmed.Parent, "InputContext").Enabled):toBe(true)
 				rearmed:Fire(true)
 				expect((value:peek())):toBe(5)
 				stop()
@@ -3041,17 +3085,18 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.Slider(props)
 				end, function(engine)
-					input = (engine.new("UserInputService") :: unknown) :: UserInputService
+					input = engine.new("UserInputService")
 					engine.environment.fakeOn(input, "GetLastInputType", function()
 						return engine.types.Enum.UserInputType.MouseMovement
 					end)
 					return { services = { UserInputService = input } }
 				end)
-				local track, detector = find(node, "Track"), find(node, "Drag")
+				local track, detector =
+					Nodes.as(find(node, "Track"), "Frame"), Nodes.as(find(node, "Drag"), "UIDragDetector")
 				engine.environment.poke(track, "AbsoluteSize", engine.types.Vector2.new(100, 44))
-				detector.DragStart:Fire(engine.types.Vector2.new(80, 0))
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(80, 0))
 				expect((value:peek())):toBe(0.5)
-				detector.DragContinue:Fire(engine.types.Vector2.new(80.4, 0))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(80.4, 0))
 				expect((value:peek())):toBeCloseTo(0.9, 1e-4)
 				expect((node:GetAttribute("semanticValue"))):toBe("0.9 of 0 to 1")
 				engine.environment.poke(
@@ -3060,7 +3105,7 @@ return function(verifyHarness: Verify.Harness)
 					engine.types.Enum.PreferredInput.Gamepad
 				)
 				expect((value:peek())):toBe(0.5)
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragEnd)
 				expect(commits):toBe(0)
 				value:set(4)
 				expect((node:GetAttribute("value"))):toBe(1)
@@ -3083,18 +3128,18 @@ return function(verifyHarness: Verify.Harness)
 						},
 					})
 				end)
-				local editor = find(node, "Editor")
+				local editor = Nodes.as(find(node, "Editor"), "TextBox")
 				expect(editor.MultiLine):toBe(true)
 				editor:CaptureFocus()
 				editor.Text = "first\nsecond\n"
 				expect((value:peek())):toBe("first\nsecond\n")
-				editor.ReturnPressedFromOnScreenKeyboard:Fire()
+				Nodes.fire(editor.ReturnPressedFromOnScreenKeyboard)
 				expect(commits):toBe(0)
 				expect((editor:IsFocused())):toBe(true)
 				node.Interactable = false
 				expect((editor:IsFocused())):toBe(false)
 				editor.Text = "late mutation"
-				editor.FocusLost:Fire(true)
+				Nodes.fire(editor.FocusLost, true)
 				expect((value:peek())):toBe("first\nsecond\n")
 				expect(commits):toBe(0)
 				node.Interactable = true
@@ -3118,8 +3163,8 @@ return function(verifyHarness: Verify.Harness)
 						},
 					})
 				end)
-				local field = find(node, "Notes")
-				local measure = find(field, "Measure")
+				local field = Nodes.as(find(node, "Notes"), "TextBox")
+				local measure = Nodes.as(find(field, "Measure"), "TextLabel")
 				expect(measure ~= nil):toBe(true)
 				expect((measure:IsA("TextLabel"))):toBe(true)
 				expect(measure.TextTransparency):toBe(1)
@@ -3146,7 +3191,7 @@ return function(verifyHarness: Verify.Harness)
 						},
 					})
 				end, function(engine)
-					input = (engine.new("UserInputService") :: unknown) :: UserInputService
+					input = engine.new("UserInputService")
 					engine.environment.fakeOn(input, "GetLastInputType", function()
 						return engine.types.Enum.UserInputType.MouseMovement
 					end)
@@ -3163,7 +3208,7 @@ return function(verifyHarness: Verify.Harness)
 					end)
 					return { services = { UserInputService = input } }
 				end)
-				local field = find(node, "Name")
+				local field = Nodes.as(find(node, "Name"), "TextBox")
 				field:CaptureFocus()
 				field.Text = "hi"
 				engine.environment.poke(VerifyRoblox.assertInstance(input), "GamepadEnabled", true)
@@ -3205,21 +3250,22 @@ return function(verifyHarness: Verify.Harness)
 						},
 					})
 				end)
-				local first, second = find(node, "First"), find(node, "Second")
-				expect((find(node.Parent, "Activate"))):toBe(nil)
-				first.SelectionGained:Fire()
-				local action = assert(enabledAction(node.Parent, "Activate"))
+				local first, second =
+					Nodes.as(find(node, "First"), "TextButton"), Nodes.as(find(node, "Second"), "TextButton")
+				expect((find(assert(node.Parent), "Activate"))):toBe(nil)
+				Nodes.fire(first.SelectionGained)
+				local action = assert(enabledAction(assert(node.Parent), "Activate"))
 				expect(action ~= nil):toBe(true)
 				expect(actionContext(action).Parent):toBe(node.Parent)
 				engine.environment.fire(VerifyRoblox.assertInstance(action), "Pressed")
 				expect(activated):toBe(1)
-				first.SelectionLost:Fire()
+				Nodes.fire(first.SelectionLost)
 				expect(engine.environment.isAlive(VerifyRoblox.assertInstance(action))):toBe(true)
 				expect(actionContext(action).Enabled):toBe(false)
 				engine.environment.fire(VerifyRoblox.assertInstance(action), "Pressed")
 				expect(activated):toBe(1)
-				first.SelectionGained:Fire()
-				expect((enabledAction(node.Parent, "Activate"))):toBe(action)
+				Nodes.fire(first.SelectionGained)
+				expect((enabledAction(assert(node.Parent), "Activate"))):toBe(action)
 				engine.environment.fire(VerifyRoblox.assertInstance(action), "Pressed")
 				expect(activated):toBe(2)
 				first.Visible = false
@@ -3232,10 +3278,10 @@ return function(verifyHarness: Verify.Harness)
 				engine.environment.fire(VerifyRoblox.assertInstance(action), "Pressed")
 				expect(activated):toBe(2)
 				firstEnabled:set(true)
-				expect((enabledAction(node.Parent, "Activate"))):toBe(action)
-				first.SelectionLost:Fire()
-				second.SelectionGained:Fire()
-				local secondAction = assert(enabledAction(node.Parent, "Activate"))
+				expect((enabledAction(assert(node.Parent), "Activate"))):toBe(action)
+				Nodes.fire(first.SelectionLost)
+				Nodes.fire(second.SelectionGained)
+				local secondAction = assert(enabledAction(assert(node.Parent), "Activate"))
 				expect(secondAction ~= action):toBe(true)
 				engine.environment.fire(VerifyRoblox.assertInstance(action), "Pressed")
 				expect(activated):toBe(2)
@@ -3271,13 +3317,14 @@ return function(verifyHarness: Verify.Harness)
 						},
 					})
 				end, function(engine)
-					gui = (engine.new("GuiService") :: unknown) :: GuiService
+					gui = engine.new("GuiService")
 					return { services = { GuiService = gui } }
 				end)
-				local first, second = find(node, "First"), find(node, "Second")
-				expect((find(node.Parent, "Activate"))):toBe(nil)
+				local first, second =
+					Nodes.as(find(node, "First"), "TextButton"), Nodes.as(find(node, "Second"), "TextButton")
+				expect((find(assert(node.Parent), "Activate"))):toBe(nil)
 				gui.SelectedObject = first
-				local action = assert(enabledAction(node.Parent, "Activate"))
+				local action = assert(enabledAction(assert(node.Parent), "Activate"))
 				expect(action ~= nil):toBe(true)
 				expect(actionContext(action).Enabled):toBe(true)
 				engine.environment.fire(VerifyRoblox.assertInstance(action), "Pressed")
@@ -3285,20 +3332,20 @@ return function(verifyHarness: Verify.Harness)
 				gui.SelectedObject = second
 				expect(engine.environment.isAlive(VerifyRoblox.assertInstance(action))):toBe(true)
 				expect(actionContext(action).Enabled):toBe(false)
-				local secondAction = assert(enabledAction(node.Parent, "Activate"))
+				local secondAction = assert(enabledAction(assert(node.Parent), "Activate"))
 				expect(secondAction ~= action):toBe(true)
 				engine.environment.fire(VerifyRoblox.assertInstance(action), "Pressed")
 				engine.environment.fire(VerifyRoblox.assertInstance(secondAction), "Pressed")
 				expect(firstCalls):toBe(1)
 				expect(secondCalls):toBe(1)
 				gui.SelectedObject = nil
-				expect((enabledAction(node.Parent, "Activate"))):toBe(nil)
+				expect((enabledAction(assert(node.Parent), "Activate"))):toBe(nil)
 				engine.environment.fire(VerifyRoblox.assertInstance(action), "Pressed")
 				engine.environment.fire(VerifyRoblox.assertInstance(secondAction), "Pressed")
 				expect(firstCalls):toBe(1)
 				expect(secondCalls):toBe(1)
 				gui.SelectedObject = first
-				expect((enabledAction(node.Parent, "Activate"))):toBe(action)
+				expect((enabledAction(assert(node.Parent), "Activate"))):toBe(action)
 				expect(actionContext(secondAction).Enabled):toBe(false)
 				engine.environment.fire(VerifyRoblox.assertInstance(action), "Pressed")
 				expect(firstCalls):toBe(2)
@@ -3328,18 +3375,20 @@ return function(verifyHarness: Verify.Harness)
 					return { theme = theme }
 				end)
 				expect((find(node, "Label"))):toBe(nil)
-				expect((engineLib.connections(node:GetPropertyChangedSignal("FontFace")))):toBe(0)
+				expect((engineLib.connections(Nodes.as(node, "TextButton"):GetPropertyChangedSignal("FontFace")))):toBe(
+					0
+				)
 				theme:set(artwork)
-				local label = find(node, "Label")
-				local bounds, boundary = label.Parent, label.Parent.Parent
+				local label = Nodes.as(find(node, "Label"), "TextLabel")
+				local bounds, boundary = Nodes.as(label.Parent, "Frame"), Nodes.as(assert(label.Parent).Parent, "Frame")
 				expect(label.Text):toBe("Caption")
 				expect((node:HasTag("facet-button-captioned"))):toBe(true)
 				theme:set(neutral)
 				expect(engine.environment.isAlive(label)):toBe(true)
 				expect(boundary.Visible):toBe(false)
 				expect((node:HasTag("facet-button-captioned"))):toBe(false)
-				node.Text = "Retained caption"
-				node.TextSize = 22
+				Nodes.as(node, "TextButton").Text = "Retained caption"
+				Nodes.as(node, "TextButton").TextSize = 22
 				engine.environment.poke(node, "AbsoluteSize", engine.types.Vector2.new(80, 44))
 				engine.environment.poke(boundary, "AbsoluteSize", engine.types.Vector2.new(2, 2))
 				for _ = 1, 100 do
@@ -3368,7 +3417,9 @@ return function(verifyHarness: Verify.Harness)
 				expect(engine.environment.isAlive(label)):toBe(false)
 				expect(engine.environment.isAlive(bounds)):toBe(false)
 				expect(engine.environment.isAlive(boundary)):toBe(false)
-				expect((engineLib.connections(node:GetPropertyChangedSignal("FontFace")))):toBe(0)
+				expect((engineLib.connections(Nodes.as(node, "TextButton"):GetPropertyChangedSignal("FontFace")))):toBe(
+					0
+				)
 			end,
 		})
 
@@ -3384,30 +3435,36 @@ return function(verifyHarness: Verify.Harness)
 						UI.Slider "Slider" { value = sliderValue },
 					})
 				end, function(engine)
-					gui = (engine.new("GuiService") :: unknown) :: GuiService
+					gui = engine.new("GuiService")
 					return { services = { GuiService = gui } }
 				end)
 				local function activeContextCount()
 					local count = 0
-					for _, object in node.Parent:GetDescendants() do
-						if object.ClassName == "InputContext" and object.Enabled then
+					for _, object in assert(node.Parent):GetDescendants() do
+						if object.ClassName == "InputContext" and Nodes.as(object, "InputContext").Enabled then
 							count += 1
 						end
 					end
 					return count
 				end
 				expect((activeContextCount())):toBe(0)
-				gui.SelectedObject = find(node, "Slider")
+				gui.SelectedObject = Nodes.as(find(node, "Slider"), "Frame")
 				expect((activeContextCount())):toBe(5)
-				local sliderAction = find(node.Parent, "FacetIncrease"):FindFirstChild("Increase")
+				local sliderAction = Nodes.as(
+					Nodes.as(find(assert(node.Parent), "FacetIncrease"), "InputContext"):FindFirstChild("Increase"),
+					"InputAction"
+				)
 				sliderAction:Fire(true)
 				expect((sliderValue:peek())):toBe(0.51)
-				local stepper = find(node, "Stepper")
+				local stepper = Nodes.as(find(node, "Stepper"), "Frame")
 				gui.SelectedObject = stepper
 				expect((activeContextCount())):toBe(4)
 				expect(engine.environment.isAlive(sliderAction)):toBe(false)
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
-				local action = find(node.Parent, "FacetIncrease"):FindFirstChild("Increase")
+				local action = Nodes.as(
+					Nodes.as(find(assert(node.Parent), "FacetIncrease"), "InputContext"):FindFirstChild("Increase"),
+					"InputAction"
+				)
 				action:Fire(true)
 				expect((stepperValue:peek())):toBe(4)
 				enabled:set(false)
@@ -3429,11 +3486,14 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.Stepper(props)
 				end, function(engine)
-					gui = (engine.new("GuiService") :: unknown) :: GuiService
+					gui = engine.new("GuiService")
 					return { services = { GuiService = gui } }
 				end)
-				local initialAction = find(initial.Parent, "FacetIncrease"):FindFirstChild("Increase")
-				expect(initialAction.Parent.Enabled):toBe(true)
+				local initialAction = Nodes.as(
+					Nodes.as(find(assert(initial.Parent), "FacetIncrease"), "InputContext"):FindFirstChild("Increase"),
+					"InputAction"
+				)
+				expect(Nodes.as(initialAction.Parent, "InputContext").Enabled):toBe(true)
 				initialAction:Fire(true)
 				expect((stepperValue:peek())):toBe(5)
 				initialStop()
@@ -3453,14 +3513,14 @@ return function(verifyHarness: Verify.Harness)
 					UserInputType = engine.types.Enum.UserInputType.Touch,
 					KeyCode = engine.types.Enum.KeyCode:FromValue(0),
 				}
-				local increase = find(node, "Increase")
+				local increase = Nodes.as(find(node, "Increase"), "TextButton")
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
-				increase.InputBegan:Fire(held)
+				Nodes.fire(increase.InputBegan, held)
 				expect((engineLib.connections(engine.heartbeat))):toBe(1)
 				engine.heartbeat:Fire(0.4)
 				engine.heartbeat:Fire(0.1)
 				expect((value:peek())):toBe(2)
-				increase.InputEnded:Fire(held)
+				Nodes.fire(increase.InputEnded, held)
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
 				stop()
 			end,
@@ -3497,10 +3557,13 @@ return function(verifyHarness: Verify.Harness)
 					})
 					return Facet.host(runtime).Frame({ dial, knob })
 				end, function(engine)
-					gui = (engine.new("GuiService") :: unknown) :: GuiService
+					gui = engine.new("GuiService")
 					return { services = { GuiService = gui }, guiService = gui }
 				end)
-				local dial, knob, screen = find(node, "Dial"), find(node, "Knob"), node.Parent
+				local dial, knob, screen =
+					Nodes.as(find(node, "Dial"), "TextButton"),
+					Nodes.as(find(node, "Knob"), "TextButton"),
+					assert(node.Parent)
 				expect((enabledAction(screen, "IncreaseArrow"))):toBe(nil)
 				gui.SelectedObject = dial
 				local up = assert(enabledAction(screen, "IncreaseArrow"))
@@ -3541,19 +3604,20 @@ return function(verifyHarness: Verify.Harness)
 						UI.Slider "Hidden" { value = Compose.cell(0.5), thumb = "auto" :: "auto" },
 					})
 				end, function(engine)
-					gui = (engine.new("GuiService") :: unknown) :: GuiService
+					gui = engine.new("GuiService")
 					return { services = { GuiService = gui }, guiService = gui }
 				end)
-				local volume = find(node, "Volume")
-				local thumb, track = find(volume, "ThumbStop"), find(volume, "Track")
+				local volume = Nodes.as(find(node, "Volume"), "Frame")
+				local thumb, track =
+					Nodes.as(find(volume, "ThumbStop"), "Frame"), Nodes.as(find(volume, "Track"), "Frame")
 				expect(volume.Selectable):toBe(true)
 				expect(thumb.Selectable):toBe(false)
 				expect(track.Selectable):toBe(false)
 				expect((volume:GetAttribute("FacetFocusPart"))):toBe("Track/ThumbStop")
-				expect(find(find(node, "Hidden"), "Track").Selectable):toBe(false)
-				expect((find(node, "Hidden"):GetAttribute("FacetFocusPart"))):toBe("Track")
+				expect(Nodes.as(find(Nodes.as(find(node, "Hidden"), "Frame"), "Track"), "Frame").Selectable):toBe(false)
+				expect((Nodes.as(find(node, "Hidden"), "Frame"):GetAttribute("FacetFocusPart"))):toBe("Track")
 				gui.SelectedObject = volume
-				local increase = assert(enabledAction(node.Parent, "IncreaseArrow"))
+				local increase = assert(enabledAction(assert(node.Parent), "IncreaseArrow"))
 				increase:Fire(true)
 				expect(math.abs(value:peek() - 0.6) < 1e-9):toBe(true)
 				stop()
@@ -3569,8 +3633,11 @@ return function(verifyHarness: Verify.Harness)
 					return UI.Stepper(props)
 				end)
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
-				node.SelectionGained:Fire()
-				local increase = find(node.Parent, "FacetIncrease"):FindFirstChild("Increase")
+				Nodes.fire(node.SelectionGained)
+				local increase = Nodes.as(
+					Nodes.as(find(assert(node.Parent), "FacetIncrease"), "InputContext"):FindFirstChild("Increase"),
+					"InputAction"
+				)
 				increase:Fire(true)
 				expect((value:peek())):toBe(1)
 				expect((engineLib.connections(engine.heartbeat))):toBe(1)
@@ -3583,7 +3650,7 @@ return function(verifyHarness: Verify.Harness)
 				increase:Fire(false)
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
 				increase:Fire(true)
-				node.SelectionLost:Fire()
+				Nodes.fire(node.SelectionLost)
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
 				stop()
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
@@ -3598,8 +3665,11 @@ return function(verifyHarness: Verify.Harness)
 						{ value = value, max = 100, repeatDelay = 1, repeatInterval = 0.5 }
 					return UI.Stepper(props)
 				end)
-				node.SelectionGained:Fire()
-				local increase = find(node.Parent, "FacetIncrease"):FindFirstChild("Increase")
+				Nodes.fire(node.SelectionGained)
+				local increase = Nodes.as(
+					Nodes.as(find(assert(node.Parent), "FacetIncrease"), "InputContext"):FindFirstChild("Increase"),
+					"InputAction"
+				)
 				increase:Fire(true)
 				engine.heartbeat:Fire(0.9)
 				expect((value:peek())):toBe(1)
@@ -3614,7 +3684,7 @@ return function(verifyHarness: Verify.Harness)
 						button = child
 					end
 				end
-				button.InputBegan:Fire({
+				Nodes.fire(Nodes.as(button, "TextButton").InputBegan, {
 					UserInputType = engine.types.Enum.UserInputType.MouseButton1,
 					KeyCode = engine.types.Enum.KeyCode:FromValue(0),
 				})
@@ -3643,8 +3713,9 @@ return function(verifyHarness: Verify.Harness)
 					chrome = { control = { kind = "nineSlice" :: "nineSlice", asset = "control" } },
 					assets = { control = { content = "rbxassetid://123" } },
 				}))
-				local skin, label = find(node, "SkinBounds"), find(node, "LabelBounds")
-				local skinHost = find(node, "SkinHost")
+				local skin, label =
+					Nodes.as(find(node, "SkinBounds"), "Frame"), Nodes.as(find(node, "LabelBounds"), "Frame")
+				local skinHost = Nodes.as(find(node, "SkinHost"), "Frame")
 				expect(skinHost.Parent):toBe(node)
 				expect(skinHost.Size):toBe(engine.types.UDim2.fromOffset(0, 0))
 				expect(skinHost.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.None)
@@ -3662,14 +3733,14 @@ return function(verifyHarness: Verify.Harness)
 					expect(bounds.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.None)
 					expect(bounds.ClipsDescendants):toBe(false)
 				end
-				local padding = node:FindFirstChildWhichIsA("UIPadding")
+				local padding = assert(node:FindFirstChildWhichIsA("UIPadding"))
 				padding.PaddingLeft = engine.types.UDim.new(0.1, 2)
 				padding.PaddingRight = engine.types.UDim.new(0, 5)
 				padding.PaddingTop = engine.types.UDim.new(0, 3)
 				padding.PaddingBottom = engine.types.UDim.new(0, 4)
 				padding.Parent = node
-				engine.environment.poke(skin.Parent, "AbsolutePosition", engine.types.Vector2.new(61, 39))
-				engine.environment.poke(label.Parent, "AbsolutePosition", engine.types.Vector2.new(61, 39))
+				engine.environment.poke(assert(skin.Parent), "AbsolutePosition", engine.types.Vector2.new(61, 39))
+				engine.environment.poke(assert(label.Parent), "AbsolutePosition", engine.types.Vector2.new(61, 39))
 				expect(skin.Size):toBe(engine.types.UDim2.fromOffset(67, 44))
 				expect(skin.Position):toBe(engine.types.UDim2.fromOffset(6, 5))
 				expect(skin.AnchorPoint):toBe(engine.types.Vector2.new(1, 1))
@@ -3686,7 +3757,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(node.Size):toBe(nativeSize)
 				expect(node.AutomaticSize):toBe(automaticSize)
 				padding.Parent = nil
-				engine.environment.poke(skin.Parent, "AbsolutePosition", engine.types.Vector2.new(79, 49))
+				engine.environment.poke(assert(skin.Parent), "AbsolutePosition", engine.types.Vector2.new(79, 49))
 				expect(skin.Position):toBe(engine.types.UDim2.fromOffset(1, 1))
 				expect(label.Size):toBe(engine.types.UDim2.fromOffset(80, 50))
 				expect((engineLib.connections(padding:GetPropertyChangedSignal("PaddingLeft")))):toBe(0)
@@ -3711,7 +3782,8 @@ return function(verifyHarness: Verify.Harness)
 						}),
 					}
 				end)
-				local skin, label = find(node, "SkinBounds"), find(node, "LabelBounds")
+				local skin, label =
+					Nodes.as(find(node, "SkinBounds"), "Frame"), Nodes.as(find(node, "LabelBounds"), "Frame")
 				engine.environment.poke(node, "AbsoluteSize", engine.types.Vector2.new(100, 55))
 				expect(skin.Size):toBe(engine.types.UDim2.fromOffset(0, 0))
 				expect(label.Size):toBe(engine.types.UDim2.fromOffset(0, 0))
@@ -3734,19 +3806,23 @@ return function(verifyHarness: Verify.Harness)
 						expect(bounds.Size):toBe(engine.types.UDim2.fromOffset(1, 1))
 					end
 				end
-				local padding = node:FindFirstChildWhichIsA("UIPadding")
+				local padding = assert(node:FindFirstChildWhichIsA("UIPadding"))
 				padding.PaddingLeft = engine.types.UDim.new(0, 12)
 				padding.PaddingRight = engine.types.UDim.new(0, 8)
 				padding.Parent = node
 				engine.environment.poke(node, "AbsoluteSize", engine.types.Vector2.new(100, 55))
-				engine.environment.poke(skin.Parent, "AbsoluteSize", engine.types.Vector2.new(1.25, 1.25))
-				engine.environment.poke(label.Parent, "AbsoluteSize", engine.types.Vector2.new(1.25, 1.25))
-				engine.environment.poke(skin.Parent, "AbsolutePosition", engine.types.Vector2.new(88.75, 53.75))
-				engine.environment.poke(label.Parent, "AbsolutePosition", engine.types.Vector2.new(88.75, 53.75))
+				engine.environment.poke(assert(skin.Parent), "AbsoluteSize", engine.types.Vector2.new(1.25, 1.25))
+				engine.environment.poke(assert(label.Parent), "AbsoluteSize", engine.types.Vector2.new(1.25, 1.25))
+				engine.environment.poke(assert(skin.Parent), "AbsolutePosition", engine.types.Vector2.new(88.75, 53.75))
+				engine.environment.poke(
+					assert(label.Parent),
+					"AbsolutePosition",
+					engine.types.Vector2.new(88.75, 53.75)
+				)
 				expect(skin.Size):toBe(engine.types.UDim2.fromOffset(80, 44))
 				expect(skin.Position):toBe(engine.types.UDim2.fromOffset(9, 1))
 				expect(label.Size):toBe(engine.types.UDim2.fromOffset(60, 44))
-				local skinBoundary, captionBoundary = skin.Parent, label.Parent
+				local skinBoundary, captionBoundary = Nodes.as(skin.Parent, "Frame"), Nodes.as(label.Parent, "Frame")
 				stop()
 				expect((engineLib.connections(skinBoundary:GetPropertyChangedSignal("AbsoluteSize")))):toBe(0)
 				expect((engineLib.connections(captionBoundary:GetPropertyChangedSignal("AbsoluteSize")))):toBe(0)
@@ -3765,12 +3841,12 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				local V = engine.types.Vector2
 				engine.environment.poke(root, "AbsoluteSize", V.new(353, 44))
-				local node, marks = find(root, "Stars"), find(root, "Marks")
+				local node, marks = Nodes.as(find(root, "Stars"), "TextButton"), Nodes.as(find(root, "Marks"), "Frame")
 				engine.environment.poke(node, "AbsoluteSize", V.new(353, 44))
-				local spacing = marks:FindFirstChildWhichIsA("UIListLayout").Padding.Offset
+				local spacing = assert(marks:FindFirstChildWhichIsA("UIListLayout")).Padding.Offset
 				local width = 0
 				for index = 1, 10 do
-					local mark = find(marks, "Level" .. index)
+					local mark = Nodes.as(find(marks, "Level" .. index), "TextLabel")
 					expect(mark.Visible):toBe(true)
 					expect(mark.Size.X.Offset > 0):toBe(true)
 					expect(mark.TextSize <= mark.Size.X.Offset):toBe(true)
@@ -3780,9 +3856,9 @@ return function(verifyHarness: Verify.Harness)
 				expect(width <= 353):toBe(true)
 				engine.environment.poke(marks, "AbsolutePosition", V.new(10, 10))
 				engine.environment.poke(marks, "AbsoluteSize", V.new(width, 36))
-				local detector = find(node, "Scrub")
-				detector.DragStart:Fire(V.new(10 + width - 1, 20))
-				detector.DragEnd:Fire()
+				local detector = Nodes.as(find(node, "Scrub"), "UIDragDetector")
+				Nodes.fire(detector.DragStart, V.new(10 + width - 1, 20))
+				Nodes.fire(detector.DragEnd)
 				expect(value:peek()):toBe(10)
 				stop()
 			end,
@@ -3799,19 +3875,19 @@ return function(verifyHarness: Verify.Harness)
 						UI.Rating "Stars" { value = Compose.cell(3) },
 					})
 				end, function(engine)
-					input = (engine.new("UserInputService") :: unknown) :: UserInputService
+					input = engine.new("UserInputService")
 					engine.environment.poke(VerifyRoblox.assertInstance(input), "TouchEnabled", true)
 					return { services = { UserInputService = input } }
 				end)
 				local V = engine.types.Vector2
-				local node = find(root, "Stars")
+				local node = Nodes.as(find(root, "Stars"), "TextButton")
 				expect(node.Size.X.Offset):toBe(5 * 20 + 4 * 24)
-				local mark = find(node, "Marks"):FindFirstChildWhichIsA("GuiObject")
+				local mark = assert(Nodes.as(find(node, "Marks"), "Frame"):FindFirstChildWhichIsA("GuiObject"))
 				engine.environment.poke(mark, "AbsoluteSize", V.new(20, 20))
 				engine.environment.poke(root, "AbsoluteSize", V.new(144, 44))
 				expect(node.Size.X.Offset):toBe(5 * 20 + 4 * 11)
 				engine.environment.poke(mark, "AbsoluteSize", V.new(40, 40))
-				engine.environment.poke(find(node, "LayoutUnit"), "AbsoluteSize", V.new(200, 2))
+				engine.environment.poke(Nodes.as(find(node, "LayoutUnit"), "Frame"), "AbsoluteSize", V.new(200, 2))
 				expect(node.Size.X.Offset):toBe(5 * 20 + 4 * 2)
 				engine.environment.poke(root, "AbsoluteSize", V.new(800, 88))
 				expect(node.Size.X.Offset):toBe(5 * 20 + 4 * 24)
@@ -3830,16 +3906,16 @@ return function(verifyHarness: Verify.Harness)
 						UI.LevelPicker "Bars" { value = Compose.cell(2), count = 10 },
 					})
 				end, function(engine)
-					input = (engine.new("UserInputService") :: unknown) :: UserInputService
+					input = engine.new("UserInputService")
 					engine.environment.poke(VerifyRoblox.assertInstance(input), "TouchEnabled", true)
 					return { services = { UserInputService = input } }
 				end)
 				local V = engine.types.Vector2
-				local node = find(root, "Bars")
-				local flex = node:FindFirstChildWhichIsA("UIFlexItem")
+				local node = Nodes.as(find(root, "Bars"), "TextButton")
+				local flex = assert(node:FindFirstChildWhichIsA("UIFlexItem"))
 				expect(flex and flex.FlexMode):toBe(engine.types.Enum.UIFlexMode.Shrink)
-				local mark = find(node, "Marks"):FindFirstChildWhichIsA("GuiObject")
-				local spacing = find(node, "Marks"):FindFirstChildWhichIsA("UIListLayout")
+				local mark = assert(Nodes.as(find(node, "Marks"), "Frame"):FindFirstChildWhichIsA("GuiObject"))
+				local spacing = assert(Nodes.as(find(node, "Marks"), "Frame"):FindFirstChildWhichIsA("UIListLayout"))
 				engine.environment.poke(mark, "AbsoluteSize", V.new(20, 20))
 				engine.environment.poke(root, "AbsoluteSize", V.new(337, 44))
 				expect(node.Size.X.Offset):toBe(10 * 20 + 9 * 15)
@@ -3863,29 +3939,27 @@ return function(verifyHarness: Verify.Harness)
 		local themes = Facet.themes
 
 		type Harness = {
-			engine: any,
-			runtime: any,
-			UI: any,
-			Host: any,
-			gui: any,
-			input: any,
+			engine: engineLib.Engine,
+			runtime: ComposeRuntime,
+			UI: FacetControls,
+			Host: RobloxHost,
+			gui: GuiService,
+			input: UserInputService,
 			dispose: () -> (),
 		}
 
-		local function harness(options: { [string]: any }?): Harness
-			local engine: any = engineLib.new()
+		local function harness(options: Nodes.Fields?): Harness
+			local engine = engineLib.new()
 			local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-			local gui = (engine.new("GuiService") :: unknown) :: GuiService
-			local input = (engine.new("UserInputService") :: unknown) :: UserInputService
+			local gui = engine.new("GuiService")
+			local input = engine.new("UserInputService")
 			engine.environment.fakeOn(input, "GetLastInputType", function()
 				return engine.types.Enum.UserInputType.MouseMovement
 			end)
-			local config: { [string]: any } =
+			local config: ControlOptions =
 				{ types = engine.types, guiService = gui, services = { GuiService = gui, UserInputService = input } }
-			for key, value in (options or {}) :: { [string]: any } do
-				config[key] = value
-			end
-			local UI: FacetControls = Facet.controls(runtime, config :: any)
+			Nodes.merge(config, options)
+			local UI: FacetControls = Facet.controls(runtime, config)
 			return {
 				engine = engine,
 				runtime = runtime,
@@ -3899,25 +3973,14 @@ return function(verifyHarness: Verify.Harness)
 			}
 		end
 
-		local function mount(h: Harness, build: () -> any): (any, () -> ())
-			local stop, root = h.runtime.mount(function()
+		local function mount(h: Harness, build: () -> Instance): (Frame, () -> ())
+			local stop, root = Nodes.mount(h.runtime, function()
 				return h.Host.Frame { build() }
-			end, h.engine.new("ScreenGui"))
+			end, h.engine.new("ScreenGui"), "Frame")
 			return root, stop
 		end
 
-		local function find(root: any, name: string): any
-			if root.Name == name then
-				return root
-			end
-			for _, child in root:GetChildren() do
-				local found = find(child, name)
-				if found then
-					return found
-				end
-			end
-			return nil
-		end
+		local find = Nodes.find
 
 		it("keeps a thumb-target Button at the thumb size of the screen's short edge on touch", {
 			id = "native_inputs::native input controls::keeps a thumb-target Button at the thumb size of the screen's short edge on touch",
@@ -3934,7 +3997,10 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local V2 = h.engine.types.Vector2
-				local floor = find(root, "Drift"):FindFirstChild("TargetFloor")
+				local floor = Nodes.as(
+					Nodes.as(find(root, "Drift"), "TextButton"):FindFirstChild("TargetFloor"),
+					"UISizeConstraint"
+				)
 				expect(floor.MinSize):toBe(V2.new(70, 70))
 				viewport:set(V2.new(718, 359))
 				expect(floor.MinSize):toBe(V2.new(70, 70))
@@ -3942,7 +4008,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(floor.MinSize):toBe(V2.new(120, 120))
 				h.engine.environment.poke(h.input, "TouchEnabled", false)
 				h.engine.environment.poke(h.input, "KeyboardEnabled", true)
-				expect(find(root, "Drift"):FindFirstChild("TargetFloor")):toBe(nil)
+				expect(Nodes.as(find(root, "Drift"), "TextButton"):FindFirstChild("TargetFloor")):toBe(nil)
 				stop()
 				h.dispose()
 			end,
@@ -3989,7 +4055,7 @@ return function(verifyHarness: Verify.Harness)
 			return result
 		end
 
-		local function skinPackage(slots: { [string]: any }): any
+		local function skinPackage(slots: { [string]: string })
 			local package = themes.neutralPackage()
 			package.assets = package.assets or {}
 			for slot, asset in slots do
@@ -4008,22 +4074,27 @@ return function(verifyHarness: Verify.Harness)
 					local root, stop = mount(h, function()
 						return h.UI.Button { Name = "Plate", label = "Mark read" }
 					end)
-					local plate = find(root, "Plate")
-					local skin, label = find(plate, "SkinBounds"), find(plate, "LabelBounds")
+					local plate = Nodes.as(find(root, "Plate"), "TextButton")
+					local skin, label =
+						Nodes.as(find(plate, "SkinBounds"), "Frame"), Nodes.as(find(plate, "LabelBounds"), "Frame")
 					local UDim = h.engine.types.UDim
 					local hostX, hostWidth = 10, 83
 					h.engine.environment.poke(plate, "AbsoluteSize", h.engine.types.Vector2.new(hostWidth, 28))
 					h.engine.environment.poke(plate, "AbsolutePosition", h.engine.types.Vector2.new(hostX, 0))
 					local boundsList: { GuiObject } = { skin, label }
 					for _, bounds in boundsList do
-						h.engine.environment.poke(bounds.Parent, "AbsoluteSize", h.engine.types.Vector2.new(1, 1))
+						h.engine.environment.poke(
+							assert(bounds.Parent),
+							"AbsoluteSize",
+							h.engine.types.Vector2.new(1, 1)
+						)
 					end
-					local padding = plate:FindFirstChildWhichIsA("UIPadding")
-					local function painted(bounds: any): (number, number)
+					local padding = assert(plate:FindFirstChildWhichIsA("UIPadding"))
+					local function painted(bounds: Frame): (number, number)
 						local right = padding.PaddingRight.Offset
 						local boundaryLeft = hostX + hostWidth - right - 1
 						h.engine.environment.poke(
-							bounds.Parent,
+							assert(bounds.Parent),
 							"AbsolutePosition",
 							h.engine.types.Vector2.new(boundaryLeft, 28 - padding.PaddingBottom.Offset - 1)
 						)
@@ -4062,14 +4133,14 @@ return function(verifyHarness: Verify.Harness)
 		local Compose: ComposeModule = Facet.Compose
 
 		type World = {
-			engine: any,
-			runtime: any,
-			UI: any,
-			Host: any,
-			gui: any,
-			input: any,
-			root: any,
-			node: any,
+			engine: engineLib.Engine,
+			runtime: ComposeRuntime,
+			UI: FacetControls,
+			Host: RobloxHost,
+			gui: GuiService,
+			input: UserInputService,
+			root: ScreenGui,
+			node: Frame,
 			stop: () -> (),
 		}
 
@@ -4079,13 +4150,13 @@ return function(verifyHarness: Verify.Harness)
 				RobloxHost,
 				engineLib.Engine,
 				ComposeTypes.Runtime
-			) -> ComposeTypes.Node,
+			) -> Instance,
 			options: SharedTypes.Config?
 		): World
 			local engine = engineLib.new()
 			local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-			local gui = (engine.new("GuiService") :: unknown) :: GuiService
-			local input = (engine.new("UserInputService") :: unknown) :: UserInputService
+			local gui = engine.new("GuiService")
+			local input = engine.new("UserInputService")
 			engine.environment.fakeOn(input, "GetLastInputType", function()
 				return engine.types.Enum.UserInputType.MouseMovement
 			end)
@@ -4101,9 +4172,9 @@ return function(verifyHarness: Verify.Harness)
 			config.motionLevel = config.motionLevel or "none"
 			local UI: FacetControls = Facet.controls(runtime, config)
 			local Host = Facet.host(runtime)
-			local stop, node: any = runtime.mount(function()
+			local stop, node = Nodes.mount(runtime, function()
 				return build(UI, Host, engine, runtime)
-			end, root)
+			end, root, "Frame")
 			return {
 				engine = engine,
 				runtime = runtime,
@@ -4120,27 +4191,9 @@ return function(verifyHarness: Verify.Harness)
 			}
 		end
 
-		local function find(root: any, name: string): any
-			if root.Name == name then
-				return root
-			end
-			for _, child in root:GetChildren() do
-				local found = find(child, name)
-				if found then
-					return found
-				end
-			end
-			return nil
-		end
+		local find = Nodes.find
 
-		local function action(root: any, name: string): any
-			for _, child in root:GetDescendants() do
-				if child:IsA("InputContext") and child.Name == "Facet" .. name and child.Enabled then
-					return child:FindFirstChild(name)
-				end
-			end
-			return nil
-		end
+		local action = Nodes.action
 
 		describe("native parity weaker actions", function()
 			it("returns a pressed pop to its rest under an authored scale and keeps the native shadow", {
@@ -4155,15 +4208,15 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end, { motionLevel = "normal", theme = package })
 					local E = world.engine.types.Enum
-					local node = find(world.node, "Pop")
-					local authored = find(world.node, "Authored")
-					local pop = node:FindFirstChildWhichIsA("UIScale", true)
-					local shadow = find(node, "ChromeShadow")
+					local node = Nodes.as(find(world.node, "Pop"), "TextButton")
+					local authored = Nodes.as(find(world.node, "Authored"), "UIScale")
+					local pop = assert(node:FindFirstChildWhichIsA("UIScale", true))
+					local shadow = Nodes.as(find(node, "ChromeShadow"), "UIShadow")
 					expect(shadow.ClassName):toBe("UIShadow")
 					expect(shadow.Enabled):toBe(true)
 					expect(pop.Scale):toBe(1)
 					world.engine.environment.poke(node, "GuiState", E.GuiState.Press)
-					node.Activated:Fire()
+					Nodes.fire(node.Activated)
 					world.engine.heartbeat:Fire(0.1)
 					expect(pop.Scale > 1):toBe(true)
 					expect((find(node, "ChromeShadow"))):toBe(shadow)
@@ -4190,8 +4243,8 @@ return function(verifyHarness: Verify.Harness)
 								UI.Button "Plain" { label = "Plain", onActivate = function() end },
 							}
 						end, { theme = if live then Facet.Compose.cell(package) else package })
-						local node = find(world.node, "Plain")
-						expect(find(node, "ChromeShadow").ClassName):toBe("UIShadow")
+						local node = Nodes.as(find(world.node, "Plain"), "TextButton")
+						expect(Nodes.as(find(node, "ChromeShadow"), "UIShadow").ClassName):toBe("UIShadow")
 						local boundary = node:FindFirstChild("SkinBoundary", true) :: Frame?
 						if boundary then
 							expect(boundary.Visible):toBe(false)
@@ -4210,8 +4263,8 @@ return function(verifyHarness: Verify.Harness)
 							UI.Button "Tint" { label = "Tint", onActivate = function() end },
 						}
 					end, { theme = package })
-					local node = find(world.node, "Tint")
-					local shadow = find(node, "ChromeShadow")
+					local node = Nodes.as(find(world.node, "Tint"), "TextButton")
+					local shadow = Nodes.as(find(node, "ChromeShadow"), "UIShadow")
 					node.BackgroundTransparency = 0
 					expect(shadow.Transparency):toBeCloseTo(0.35, 5)
 					node.BackgroundTransparency = 0.8

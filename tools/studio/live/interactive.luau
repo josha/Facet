@@ -1,4 +1,5 @@
 --!strict
+type ReadCell = { read peek: (ReadCell) -> unknown }
 
 local Players = game:GetService("Players")
 local GuiService = game:GetService("GuiService")
@@ -7,6 +8,34 @@ local UserInputService = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
 local Verify: typeof(require("@verify/src/core")) =
 	require(game.ReplicatedStorage:WaitForChild("FacetVerify"):WaitForChild("core"))
+
+type LiveModule = typeof(require("@repo/tools/studio/live"))
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
+type VerifyReport = typeof(require("@repo/tools/typecheck/live").VerifyReport)
+type PointerHost = { read note: (string, unknown) -> () }
+type Pointer = {
+	move: (Vector2) -> (),
+	down: (Vector2) -> (),
+	up: (Vector2) -> (),
+	heldDrag: (Vector2, Vector2) -> (),
+	cleanup: () -> (),
+	drag: (Vector2, Vector2, number?) -> (),
+	click: (Vector2) -> (),
+	hold: (Enum.KeyCode, number) -> (),
+	text: (string) -> (),
+	doubleClick: (Vector2) -> (),
+	pointerAction: (Vector2, { [string]: number | Vector2 }) -> (),
+	controlWheel: (Vector2, number) -> (),
+	shiftReturn: () -> (),
+}
+
+type Drivers = { [string]: (LiveTest, never, Pointer) -> () }
+type Session = { t: LiveTest, value: never }
+type Registry = {
+	drivers: Drivers,
+	requirements: { [string]: string },
+	pointer: (PointerHost) -> Pointer,
+}
 
 type Options = {
 	complete: boolean?,
@@ -23,8 +52,8 @@ local function textBoxText(instance: Instance): string
 	return if instance:IsA("TextBox") then instance.Text else ""
 end
 
-return function(live: any, suite: string, options: Options): any
-	local automaticReport = nil
+return function(live: LiveModule, suite: string, options: Options): VerifyReport | Registry
+	local automaticReport: VerifyReport? = nil
 	if options.complete and suite ~= "haptics_pair" then
 		local ids = {}
 		local hasInteractive = false
@@ -79,7 +108,7 @@ return function(live: any, suite: string, options: Options): any
 		local node = gui(value)
 		return node.AbsolutePosition + node.AbsoluteSize / 2
 	end
-	local function pointer(t: any): any
+	local function pointer(t: PointerHost): Pointer
 		local virtual = assert(UserInputService:CreateVirtualInput(), "native virtual input is unavailable")
 		assert(virtual:IsA("VirtualInput"))
 		local inset = GuiService:GetGuiInset()
@@ -120,7 +149,7 @@ return function(live: any, suite: string, options: Options): any
 			virtual:SendMousePosition(screenPoint(at))
 			last = at
 		end
-		local io: any = {}
+		local io = {}
 		function io.move(at: Vector2)
 			moveTo(at)
 			settle(2)
@@ -198,7 +227,7 @@ return function(live: any, suite: string, options: Options): any
 		end
 		return io
 	end
-	local function press(t: any, names: { string }, frames: number?)
+	local function press(t: LiveTest, names: { string }, frames: number?)
 		local hold = if frames == nil and (table.find(names, "ButtonR2") or table.find(names, "ButtonL2"))
 			then 30
 			else frames
@@ -220,12 +249,13 @@ return function(live: any, suite: string, options: Options): any
 			end
 		end
 	end
-	local function point(values: any, name: string): Vector2
-		local at = assert(values[name], "missing native point " .. name)
+	local function point(values: { read [string]: unknown }, name: string): Vector2
+		local at = values[name] :: { number }?
+		assert(at, "missing native point " .. name)
 		return Vector2.new(at[1], at[2])
 	end
-	local drivers: { [string]: (any, any, any) -> () } = {}
-	drivers["tray-keys-and-hover"] = function(t, value, io)
+	local drivers: Drivers = {}
+	drivers["tray-keys-and-hover"] = function(t: LiveTest, value: { read tray: Instance }, io: Pointer)
 		press(t, { "Right" })
 		live.step("afterRight")
 		press(t, { "Return" })
@@ -233,7 +263,7 @@ return function(live: any, suite: string, options: Options): any
 		io.move(centre(assert(value.tray:FindFirstChild("flag"))))
 		live.step("afterHover")
 	end
-	drivers["header-sort-keys"] = function(t)
+	drivers["header-sort-keys"] = function(t: LiveTest)
 		for _, action in
 			{
 				{ "Return", "afterReturn" },
@@ -248,19 +278,19 @@ return function(live: any, suite: string, options: Options): any
 			live.step(action[2])
 		end
 	end
-	drivers["left-reaches-this-rows-minus"] = function(t)
+	drivers["left-reaches-this-rows-minus"] = function(t: LiveTest)
 		press(t, { "Left" })
 		live.step("afterLeft")
 		press(t, { "Return" })
 		live.step("afterReturn")
 	end
-	drivers["collapsed-column-leaves-the-ring"] = function(t)
+	drivers["collapsed-column-leaves-the-ring"] = function(t: LiveTest)
 		press(t, { "Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "Tab" })
 		live.step("afterWalk")
 		press(t, { "Return" })
 		live.step("afterReturn")
 	end
-	drivers["return-toggles-multi-selection"] = function(t)
+	drivers["return-toggles-multi-selection"] = function(t: LiveTest)
 		for _, action in
 			{
 				{ "Return", "afterReturn" },
@@ -273,13 +303,17 @@ return function(live: any, suite: string, options: Options): any
 			live.step(action[2])
 		end
 	end
-	drivers["horizontal-list-keys"] = function(t)
+	drivers["horizontal-list-keys"] = function(t: LiveTest)
 		press(t, { "Right" })
 		live.step("afterRight")
 		press(t, { "Return" })
 		live.step("afterReturn")
 	end
-	drivers["drag-across-rows-after-page-scroll"] = function(_, value, io)
+	drivers["drag-across-rows-after-page-scroll"] = function(
+		_: LiveTest,
+		value: { read height: number, read start: { number } },
+		io: Pointer
+	)
 		local start = Vector2.new(value.start[1], value.start[2]) - GuiService:GetGuiInset()
 		io.down(start)
 		io.move(start + Vector2.new(0, math.floor(value.height)))
@@ -288,19 +322,23 @@ return function(live: any, suite: string, options: Options): any
 		io.up(finish)
 		live.step("afterDrag")
 	end
-	drivers["segment-fill-follows-track"] = function()
+	drivers["segment-fill-follows-track"] = function(_: LiveTest)
 		live.step("capture")
 	end
-	drivers["navigation-back-pointer"] = function(_, value, io)
+	drivers["navigation-back-pointer"] = function(_: LiveTest, value: { read back: unknown }, io: Pointer)
 		io.move(centre(value.back))
 		live.step("hovered")
 		io.click(centre(value.back))
 		live.step("clicked")
 	end
-	drivers["path-clipped-in-scroll"] = function()
+	drivers["path-clipped-in-scroll"] = function(_: LiveTest)
 		live.step("scrolled")
 	end
-	drivers["files-linked-input"] = function(t, value, io)
+	drivers["files-linked-input"] = function(
+		t: LiveTest,
+		value: { read layer: Instance, read root: GuiObject },
+		io: Pointer
+	)
 		local api = assert(workspace:WaitForChild("FacetShowcaseAPI"))
 		live.invoke(api, "device", "desktop")
 		settle(20)
@@ -315,7 +353,7 @@ return function(live: any, suite: string, options: Options): any
 			settle(20)
 		end
 		live.step("wide")
-		local dividerPoint = centre(value.root.Resize)
+		local dividerPoint = centre(gui(value.root:FindFirstChild("Resize")))
 		io.drag(dividerPoint, dividerPoint + Vector2.new(32, 0))
 		live.step("resized")
 		local function firstStop(root: Instance): GuiObject
@@ -326,9 +364,9 @@ return function(live: any, suite: string, options: Options): any
 			end
 			error("split pane has no selection stop")
 		end
-		GuiService.SelectedObject = firstStop(value.root.Sidebar)
+		GuiService.SelectedObject = firstStop(gui(value.root:FindFirstChild("Sidebar")))
 		settle(4)
-		GuiService.SelectedObject = firstStop(value.root.Detail)
+		GuiService.SelectedObject = firstStop(gui(value.root:FindFirstChild("Detail")))
 		settle(4)
 		t.note(
 			"pane crossing",
@@ -337,18 +375,18 @@ return function(live: any, suite: string, options: Options): any
 		live.step("divider")
 		live.invoke(api, "device", "phone")
 		settle(20)
-		if not gui(value.root.Detail).Visible then
-			io.click(centre(assert(value.root.NavigationBar:FindFirstChild("ShowDetail"))))
+		if not gui(value.root:FindFirstChild("Detail")).Visible then
+			io.click(centre(assert(assert(value.root:FindFirstChild("NavigationBar")):FindFirstChild("ShowDetail"))))
 			settle(12)
 		end
 		live.step("compact")
-		local back = gui(t.find(value.root.NavigationBar, "Back"))
+		local back = gui(t.find(assert(value.root:FindFirstChild("NavigationBar")), "Back"))
 		io.click(centre(back))
 		settle(12)
 		live.step("back")
 		live.invoke(api, "device", "automatic")
 	end
-	drivers["files-nested-touch-handoff"] = function(t, value, io)
+	drivers["files-nested-touch-handoff"] = function(t: LiveTest, value: { read inner: GuiObject }, io: Pointer)
 		live.invoke(assert(workspace:WaitForChild("FacetShowcaseAPI")), "device", "phone")
 		settle(30)
 		local function swipe(direction: number)
@@ -366,7 +404,7 @@ return function(live: any, suite: string, options: Options): any
 		swipe(-1)
 		live.step("downstream")
 	end
-	drivers["chrome-strips-dpad"] = function(t)
+	drivers["chrome-strips-dpad"] = function(t: LiveTest)
 		for _, action in
 			{
 				{ "Up", "afterUp" },
@@ -382,13 +420,13 @@ return function(live: any, suite: string, options: Options): any
 			live.step(action[2])
 		end
 	end
-	drivers["form-controls-reach-by-arrows"] = function(t)
+	drivers["form-controls-reach-by-arrows"] = function(t: LiveTest)
 		for _ = 1, 30 do
 			press(t, { "Down" })
 		end
 		live.step("afterDowns")
 	end
-	drivers["slider-between-controls-by-arrows"] = function(t)
+	drivers["slider-between-controls-by-arrows"] = function(t: LiveTest)
 		press(t, { "Down" })
 		live.step("afterDown")
 		press(t, { "Up" })
@@ -397,7 +435,7 @@ return function(live: any, suite: string, options: Options): any
 		live.step("afterVolumeDown")
 	end
 	for _, width in { 390, 1920 } do
-		drivers["hud-dpad-reaches-actions-" .. width] = function(t, value)
+		drivers["hud-dpad-reaches-actions-" .. width] = function(t: LiveTest, value: { read vertical: boolean })
 			press(t, { if value.vertical then "Up" else "Left" })
 			live.step("afterWalk")
 			press(t, { "Return" })
@@ -406,7 +444,7 @@ return function(live: any, suite: string, options: Options): any
 			live.step("afterPick")
 		end
 	end
-	drivers["recipe-rail-tab-scrolls-tail"] = function(t)
+	drivers["recipe-rail-tab-scrolls-tail"] = function(t: LiveTest)
 		press(t, { "Right" })
 		live.step("afterRight")
 		for _ = 1, 40 do
@@ -424,7 +462,7 @@ return function(live: any, suite: string, options: Options): any
 		end
 		live.step("afterAccordion")
 	end
-	drivers["showcase-rail-tail-inside-clips"] = function(t)
+	drivers["showcase-rail-tail-inside-clips"] = function(t: LiveTest)
 		for _, action in
 			{
 				{ "Return", "afterReturnActions" },
@@ -437,13 +475,13 @@ return function(live: any, suite: string, options: Options): any
 			live.step(action[2])
 		end
 	end
-	drivers["inner-tabs-widen-to-engine-words"] = function(t)
+	drivers["inner-tabs-widen-to-engine-words"] = function(t: LiveTest)
 		press(t, { "Return" })
 		live.step("afterReturn")
 	end
-	drivers["dense-menu-and-picker-rows"] = function(_, value, io)
+	drivers["dense-menu-and-picker-rows"] = function(_: LiveTest, value: { read [string]: unknown }, io: Pointer)
 		live.step("pointer")
-		io.click(centre(assert(value.panel:FindFirstChild("b", true))))
+		io.click(centre(assert((value.panel :: Instance):FindFirstChild("b", true))))
 		live.step("clicked")
 		live.step("touch")
 		live.step("gamepad")
@@ -452,15 +490,15 @@ return function(live: any, suite: string, options: Options): any
 		live.step("picker")
 		live.step("pickertouch")
 	end
-	drivers["sheet-adaptive"] = function()
+	drivers["sheet-adaptive"] = function(_: LiveTest)
 		live.step("phone")
 		live.step("narrow")
 	end
-	drivers["selection-mark-hover"] = function(_, value, io)
+	drivers["selection-mark-hover"] = function(_: LiveTest, value: { read chip: unknown }, io: Pointer)
 		io.move(centre(value.chip))
 		live.step("hovered")
 	end
-	drivers["underline-live"] = function(_, value, io)
+	drivers["underline-live"] = function(_: LiveTest, value: { read more: unknown }, io: Pointer)
 		live.step("rest")
 		io.move(centre(value.more))
 		live.step("hovered")
@@ -468,7 +506,7 @@ return function(live: any, suite: string, options: Options): any
 		live.step("left")
 		live.step("selected")
 	end
-	drivers["inverse-paint"] = function(_, value, io)
+	drivers["inverse-paint"] = function(_: LiveTest, value: { read buttons: { read [string]: unknown } }, io: Pointer)
 		local dark, light = centre(value.buttons.Dark), centre(value.buttons.Light)
 		io.move(dark)
 		live.step("darkhover")
@@ -481,21 +519,21 @@ return function(live: any, suite: string, options: Options): any
 		live.step("lightpress")
 		io.up(light)
 	end
-	drivers["xsmall-rung"] = function(_, value, io)
+	drivers["xsmall-rung"] = function(_: LiveTest, value: { read [string]: unknown }, io: Pointer)
 		io.click(point(value, "Tiny") - GuiService:GetGuiInset())
 		live.step("button")
 		io.click(point(value, "TinyChip") - GuiService:GetGuiInset())
 		live.step("chip")
 	end
-	drivers["pagination-neighbours-arrive-and-land"] = function(t)
+	drivers["pagination-neighbours-arrive-and-land"] = function(t: LiveTest)
 		press(t, { "Down" })
 		live.step("afterDown")
 	end
-	drivers["card-hover-reveals-inside-the-envelope"] = function(_, _, io)
+	drivers["card-hover-reveals-inside-the-envelope"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		io.move(point(shared.FacetLiveSession.record.notes, "hover point"))
 		live.step("afterHover")
 	end
-	drivers["card-keys-enter-and-stay-inside"] = function(t)
+	drivers["card-keys-enter-and-stay-inside"] = function(t: LiveTest)
 		for _, action in
 			{
 				{ "ButtonA", "afterReturn" },
@@ -513,17 +551,17 @@ return function(live: any, suite: string, options: Options): any
 		press(t, { "ButtonB" })
 		live.step("afterMenuBack")
 	end
-	drivers["menu-lands-on-selected-and-walks-bounded"] = function(t)
+	drivers["menu-lands-on-selected-and-walks-bounded"] = function(t: LiveTest)
 		for _ = 1, 11 do
 			press(t, { "Down" })
 		end
 		live.step("afterDown")
 	end
-	drivers["choices-vote-row-inside-the-page"] = function(t)
+	drivers["choices-vote-row-inside-the-page"] = function(t: LiveTest)
 		press(t, { "Return" })
 		live.step("afterReturn")
 	end
-	drivers["badge-seal-sits-on-the-corner"] = function(_, _, io)
+	drivers["badge-seal-sits-on-the-corner"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		local notes = shared.FacetLiveSession.record.notes
 		io.click(point(notes, "Inbox seal point"))
 		live.step("afterInbox")
@@ -536,34 +574,34 @@ return function(live: any, suite: string, options: Options): any
 		["plain-checkbox-row-tap"] = { "click", "click" },
 	}
 	for id, action in clickCases do
-		drivers[id] = function(_, _, io)
+		drivers[id] = function(_: LiveTest, _value: unknown, io: Pointer)
 			io.click(point(shared.FacetLiveSession.record.notes, action[1]))
 			live.step(action[2])
 		end
 	end
-	drivers["fields-visible-lines"] = function(_, _, io)
+	drivers["fields-visible-lines"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		io.text("x")
 		live.step("afterType")
 	end
-	drivers["fields-select-on-focus"] = function(_, _, io)
+	drivers["fields-select-on-focus"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		for _, action in { { "clickAll", "afterAll" }, { "clickEnd", "afterEnd" }, { "clickNone", "afterNone" } } do
 			io.click(point(shared.FacetLiveSession.record.notes, action[1]))
 			live.step(action[2])
 		end
 	end
-	drivers["number-step-buttons"] = function(t)
+	drivers["number-step-buttons"] = function(t: LiveTest)
 		press(t, { "Right" })
 		live.step("afterRight")
 		press(t, { "Right" })
 		live.step("afterRightAgain")
 	end
-	drivers["slider-landing-live"] = function(t)
+	drivers["slider-landing-live"] = function(t: LiveTest)
 		press(t, { "Up" })
 		live.step("afterUp")
 		press(t, { "Up" })
 		live.step("afterSecondUp")
 	end
-	drivers["slider-rotation-live"] = function(_, _, io)
+	drivers["slider-rotation-live"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		for _, action in
 			{
 				{ "click0", "afterTurn0" },
@@ -575,19 +613,19 @@ return function(live: any, suite: string, options: Options): any
 			live.step(action[2])
 		end
 	end
-	drivers["slider-thumb-auto-live"] = function(_, _, io)
+	drivers["slider-thumb-auto-live"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		io.move(point(shared.FacetLiveSession.record.notes, "hover"))
 		live.step("afterHover")
 		io.move(point(shared.FacetLiveSession.record.notes, "away"))
 		live.step("afterLeave")
 	end
-	drivers["dtp-icon-toggle"] = function(_, _, io)
+	drivers["dtp-icon-toggle"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		for _, step in { "afterOpen", "afterClose", "afterReopen" } do
 			io.click(point(shared.FacetLiveSession.record.notes, "icon"))
 			live.step(step)
 		end
 	end
-	drivers["dtp-native-navigation"] = function(t)
+	drivers["dtp-native-navigation"] = function(t: LiveTest)
 		for _, action in
 			{
 				{ "Up", "afterUpWalk" },
@@ -600,29 +638,29 @@ return function(live: any, suite: string, options: Options): any
 			live.step(action[2])
 		end
 	end
-	drivers["dtp-menu-centred"] = function(t)
+	drivers["dtp-menu-centred"] = function(t: LiveTest)
 		press(t, { "Return" })
 		live.step("afterReturn")
 	end
-	drivers["chip-edit-live"] = function(t)
+	drivers["chip-edit-live"] = function(t: LiveTest)
 		press(t, { "Delete" })
 		live.step("afterDelete")
 	end
-	drivers["color-grid-wraps-two-dimensions"] = function(t)
+	drivers["color-grid-wraps-two-dimensions"] = function(t: LiveTest)
 		press(t, { "DPadDown" })
 		live.step("afterDown")
 		press(t, { "DPadRight" })
 		live.step("afterRight")
 	end
 	for _, id in { "dtp-ten-foot-pad-open-and-back", "color-ten-foot-pad-open-and-back" } do
-		drivers[id] = function(t)
+		drivers[id] = function(t: LiveTest)
 			press(t, { "ButtonA" })
 			live.step("afterOpen")
 			press(t, { "ButtonB" })
 			live.step("afterBack")
 		end
 	end
-	drivers["color-ten-foot-center"] = function(t)
+	drivers["color-ten-foot-center"] = function(t: LiveTest)
 		for _ = 1, 8 do
 			press(t, { "DPadDown" })
 		end
@@ -632,7 +670,7 @@ return function(live: any, suite: string, options: Options): any
 		end
 		live.step("afterUp")
 	end
-	drivers["dialog-body-pad-scrolls-then-moves"] = function(t)
+	drivers["dialog-body-pad-scrolls-then-moves"] = function(t: LiveTest)
 		press(t, { "DPadDown" })
 		live.step("afterDown")
 		for _ = 1, 15 do
@@ -640,7 +678,7 @@ return function(live: any, suite: string, options: Options): any
 		end
 		live.step("afterDownMany")
 	end
-	drivers["menu-real-pad-opens-and-closes"] = function(t)
+	drivers["menu-real-pad-opens-and-closes"] = function(t: LiveTest)
 		for _ = 1, 2 do
 			press(t, { "ButtonA" })
 			live.step("opened")
@@ -648,7 +686,7 @@ return function(live: any, suite: string, options: Options): any
 			live.step("closed")
 		end
 	end
-	drivers["popover-real-pad-and-trigger-click"] = function(t, value, io)
+	drivers["popover-real-pad-and-trigger-click"] = function(t: LiveTest, value: { read trigger: unknown }, io: Pointer)
 		press(t, { "ButtonA" })
 		live.step("opened")
 		press(t, { "ButtonB" })
@@ -660,7 +698,7 @@ return function(live: any, suite: string, options: Options): any
 	local shortRooms: { [string]: string } =
 		{ ["dialog-short-room-pad-walk"] = "Leave", ["sheet-short-room-pad-walk"] = "Join" }
 	for id, _last in shortRooms do
-		drivers[id] = function(t, value)
+		drivers[id] = function(t: LiveTest, value: { read panel: Instance })
 			local last: GuiObject? = nil
 			for _, node in value.panel:GetDescendants() do
 				if node:IsA("GuiButton") and (last == nil or node.AbsolutePosition.Y > last.AbsolutePosition.Y) then
@@ -676,16 +714,24 @@ return function(live: any, suite: string, options: Options): any
 			live.step("walked")
 		end
 	end
-	drivers["changed-controls-board"] = function(t, value, io)
+	drivers["changed-controls-board"] = function(t: LiveTest, value: { read stage: GuiObject }, io: Pointer)
 		io.pointerAction(centre(t.find(value.stage, "ReviewScroll")), { Wheel = -40 })
 		live.step("held")
 	end
-	drivers["radial-menu-board"] = function(t, value, io)
+	drivers["radial-menu-board"] = function(t: LiveTest, value: { read stage: GuiObject }, io: Pointer)
 		io.click(centre(t.find(value.stage, "N")))
 		live.step("held")
 	end
 	for _, width in { 390, 1280 } do
-		drivers["hud-settings-nonmodal-" .. width] = function(_, value, io)
+		drivers["hud-settings-nonmodal-" .. width] = function(
+			_: LiveTest,
+			value: {
+				read close: unknown,
+				read outside: unknown,
+				read trigger: unknown,
+			},
+			io: Pointer
+		)
 			io.click(centre(value.trigger))
 			settle(30)
 			live.step("afterOpen")
@@ -697,14 +743,14 @@ return function(live: any, suite: string, options: Options): any
 			live.step("afterClose")
 		end
 	end
-	drivers["held-button-destruction-cancels"] = function(_, value, io)
+	drivers["held-button-destruction-cancels"] = function(_: LiveTest, value: { read button: unknown }, io: Pointer)
 		local at = centre(value.button)
 		io.down(at)
 		live.step("whileHeld")
 		io.up(at)
 		live.step("afterRelease")
 	end
-	drivers["gallery-keyboard-reaches-demos"] = function(t)
+	drivers["gallery-keyboard-reaches-demos"] = function(t: LiveTest)
 		press(t, { "Down", "Down" })
 		live.step("afterDownDown")
 		press(t, { "Return" })
@@ -712,11 +758,11 @@ return function(live: any, suite: string, options: Options): any
 		press(t, { "Return" })
 		live.step("afterReturnAgain")
 	end
-	drivers["held-arrow-repeats-and-stops"] = function(_, _, io)
+	drivers["held-arrow-repeats-and-stops"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		io.hold(Enum.KeyCode.Down, 150)
 		live.step("afterHold")
 	end
-	drivers["form-controls-traverse-in-document-order"] = function(t)
+	drivers["form-controls-traverse-in-document-order"] = function(t: LiveTest)
 		local keys = {}
 		for _ = 1, 20 do
 			table.insert(keys, "Down")
@@ -724,43 +770,43 @@ return function(live: any, suite: string, options: Options): any
 		press(t, keys)
 		live.step("afterWalk")
 	end
-	drivers["return-activates-the-selected-row"] = function(t)
+	drivers["return-activates-the-selected-row"] = function(t: LiveTest)
 		press(t, { "Return" })
 		live.step("afterReturn")
 	end
-	drivers["open-tray-steps-sideways"] = function(t)
+	drivers["open-tray-steps-sideways"] = function(t: LiveTest)
 		press(t, { "Right", "Right" })
 		live.step("afterRight")
 	end
-	drivers["tab-key-traversal"] = function(t)
+	drivers["tab-key-traversal"] = function(t: LiveTest)
 		press(t, { "Tab" })
 		live.step("afterTab")
 	end
-	drivers["range-slider-drag"] = function(_, _, io)
+	drivers["range-slider-drag"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		local points = shared.FacetLiveSession.record.notes.points
 		io.drag(point(points, "gapLower"), point(points, "gapPast"))
 		live.step("dragGap")
 		io.drag(point(points, "pileUpper"), point(points, "pileLeft"))
 		live.step("dragPile")
 	end
-	drivers["drag-moves-a-layer-below-its-siblings"] = function(_, _, io)
+	drivers["drag-moves-a-layer-below-its-siblings"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		local points = shared.FacetLiveSession.record.notes.points
 		io.drag(point(points, "first"), point(points, "below"))
 		live.step("drag")
 	end
-	drivers["resize-handle-drag-sets-the-layer-width"] = function(_, _, io)
+	drivers["resize-handle-drag-sets-the-layer-width"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		local points = shared.FacetLiveSession.record.notes.points
 		io.drag(point(points, "east"), point(points, "past"))
 		live.step("drag")
 	end
-	drivers["held-tile-opens-its-slot-and-settles-on-drop"] = function(_, _, io)
+	drivers["held-tile-opens-its-slot-and-settles-on-drop"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		local points = shared.FacetLiveSession.record.notes.points
 		io.heldDrag(point(points, "from"), point(points, "to"))
 		live.step("held")
 		io.up(point(points, "to"))
 		live.step("dropped")
 	end
-	drivers["double-tap-over-cell-buttons-toggles-zoom"] = function(_, _, io)
+	drivers["double-tap-over-cell-buttons-toggles-zoom"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		local at = point(shared.FacetLiveSession.record.notes.points, "cell")
 		io.click(at)
 		live.step("single")
@@ -771,7 +817,7 @@ return function(live: any, suite: string, options: Options): any
 		io.click(at)
 		live.step("fitted")
 	end
-	drivers["color-plane-drag"] = function(_, _, io)
+	drivers["color-plane-drag"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		local points = shared.FacetLiveSession.record.notes.points
 		io.heldDrag(point(points, "down"), point(points, "to"))
 		live.step("hold")
@@ -780,14 +826,14 @@ return function(live: any, suite: string, options: Options): any
 		io.click(point(points, "corner"))
 		live.step("corner")
 	end
-	drivers["underline-hover"] = function(_, _, io)
+	drivers["underline-hover"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		local points = shared.FacetLiveSession.record.notes.points
 		io.move(point(points, "hover"))
 		live.step("hover")
 		io.move(point(points, "away"))
 		live.step("away")
 	end
-	drivers["skinned-part-press-state"] = function(_, _, io)
+	drivers["skinned-part-press-state"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		local points = shared.FacetLiveSession.record.notes.points
 		io.down(point(points, "toggle"))
 		live.step("pressToggle")
@@ -798,7 +844,7 @@ return function(live: any, suite: string, options: Options): any
 		io.up(point(points, "stepper"))
 		live.step("releaseStepper")
 	end
-	drivers["return-and-space-activate-once"] = function(t)
+	drivers["return-and-space-activate-once"] = function(t: LiveTest)
 		press(t, { "Return" })
 		live.step("afterReturn")
 		press(t, { "Space" })
@@ -806,7 +852,11 @@ return function(live: any, suite: string, options: Options): any
 		press(t, { "Return", "Space" })
 		live.step("afterDisabled")
 	end
-	drivers["skinned-part-hover-state"] = function(_, value, io)
+	drivers["skinned-part-hover-state"] = function(
+		_: LiveTest,
+		value: { read parts: { read [string]: unknown } },
+		io: Pointer
+	)
 		io.move(centre(value.parts.Indicator))
 		live.step("hoverIndicator")
 		io.move(centre(value.parts.Stepper))
@@ -814,14 +864,14 @@ return function(live: any, suite: string, options: Options): any
 		io.move(centre(value.parts.Thumb))
 		live.step("hoverThumb")
 	end
-	drivers["shift-return-opens-row-menu"] = function(t, value, io)
+	drivers["shift-return-opens-row-menu"] = function(t: LiveTest, value: unknown, io: Pointer)
 		io.shiftReturn()
 		live.step("afterShiftReturn")
 		io.click(Vector2.new(800, 600))
 		press(t, { "Return" })
 		live.step("afterReturn")
 	end
-	drivers["touch-drag-scrolls-reorderable-list"] = function(t, value, io)
+	drivers["touch-drag-scrolls-reorderable-list"] = function(t: LiveTest, value: { read list: Instance }, io: Pointer)
 		local cell = t.find(value.list, "Cell3")
 		local from = centre(cell)
 		local distance = math.min(160, from.Y - gui(value.list).AbsolutePosition.Y - 8)
@@ -829,7 +879,7 @@ return function(live: any, suite: string, options: Options): any
 		io.drag(from, from - Vector2.new(0, distance))
 		live.step("afterDrag")
 	end
-	drivers["mail-swipe-and-tap"] = function(t, value, io)
+	drivers["mail-swipe-and-tap"] = function(t: LiveTest, value: { read stage: GuiObject }, io: Pointer)
 		local row = gui(t.find(value.stage, "Row_m1"))
 		local from = row.AbsolutePosition + Vector2.new(row.AbsoluteSize.X * 0.8, row.AbsoluteSize.Y / 2)
 		io.drag(from, from - Vector2.new(row.AbsoluteSize.X * 0.4, 0), 20)
@@ -852,7 +902,7 @@ return function(live: any, suite: string, options: Options): any
 		io.click(centre(fifth))
 		live.step("afterTap")
 	end
-	drivers["list-keyboard-and-dpad"] = function(t)
+	drivers["list-keyboard-and-dpad"] = function(t: LiveTest)
 		press(t, { "DPadDown" })
 		live.step("afterDown")
 		press(t, { "DPadDown" })
@@ -860,15 +910,15 @@ return function(live: any, suite: string, options: Options): any
 		press(t, { "DPadDown", "DPadDown", "DPadDown", "DPadDown", "DPadDown", "DPadDown" })
 		live.step("afterPast")
 	end
-	drivers["scroll-into-view-by-gamepad"] = function(t)
+	drivers["scroll-into-view-by-gamepad"] = function(t: LiveTest)
 		press(t, { "DPadDown", "DPadDown", "DPadDown", "DPadDown", "DPadDown", "DPadDown" })
 		live.step("afterDpad")
 	end
-	drivers["sidebar-dpad-to-collections"] = function(t, value)
+	drivers["sidebar-dpad-to-collections"] = function(t: LiveTest, value: { read across: boolean })
 		press(t, { if value.across then "DPadRight" else "DPadDown" })
 		live.step(if value.across then "afterRight" else "afterDown")
 	end
-	drivers["power-off-traversal"] = function(t, value)
+	drivers["power-off-traversal"] = function(t: LiveTest, value: { read connection: RBXScriptConnection })
 		press(t, { "DPadDown", "DPadDown", "DPadDown", "DPadDown", "DPadDown", "DPadDown" })
 		live.step("afterDpad")
 		if not keyboardInput then
@@ -883,7 +933,7 @@ return function(live: any, suite: string, options: Options): any
 		press(t, { "Tab", "Tab", "Tab", "Tab", "Tab", "Tab" })
 		live.step("afterTab")
 	end
-	drivers["sheet-traps-and-orders-selection"] = function(t)
+	drivers["sheet-traps-and-orders-selection"] = function(t: LiveTest)
 		t.note("up input", "StickUp delivers native Gamepad1 Thumbstick1; VirtualInput rejects the emulator DPadUp key")
 		press(t, { "DPadDown", "DPadDown", "DPadDown", "DPadDown", "DPadDown", "DPadDown" })
 		live.step("afterDown")
@@ -892,7 +942,7 @@ return function(live: any, suite: string, options: Options): any
 		press(t, { "ButtonB" })
 		live.step("afterBack")
 	end
-	drivers["alert-selection-stays-inside"] = function(t)
+	drivers["alert-selection-stays-inside"] = function(t: LiveTest)
 		t.note("up input", "StickUp delivers native Gamepad1 Thumbstick1; VirtualInput rejects the emulator DPadUp key")
 		press(t, { "DPadDown", "DPadDown", "DPadDown", "DPadDown" })
 		live.step("afterDown")
@@ -901,7 +951,7 @@ return function(live: any, suite: string, options: Options): any
 		press(t, { "ButtonA" })
 		live.step("afterActivate")
 	end
-	drivers["confirm-dialog-left-right"] = function(t, value)
+	drivers["confirm-dialog-left-right"] = function(t: LiveTest, value: { read stage: GuiObject })
 		GuiService.SelectedObject = gui(value.stage:FindFirstChild("Delete", true))
 		settle(2)
 		press(t, { "ButtonA" })
@@ -913,25 +963,25 @@ return function(live: any, suite: string, options: Options): any
 		press(t, { "ButtonB" })
 		live.step("afterBack")
 	end
-	drivers["vote-pad-reaches-and-proposes"] = function(t)
+	drivers["vote-pad-reaches-and-proposes"] = function(t: LiveTest)
 		press(t, { "DPadRight" })
 		live.step("afterRight")
 		press(t, { "ButtonA" })
 		live.step("afterReturn")
 	end
-	drivers["radial-list-scrolls-selection-into-view"] = function(t)
+	drivers["radial-list-scrolls-selection-into-view"] = function(t: LiveTest)
 		for _ = 1, 12 do
 			press(t, { "DPadDown" })
 		end
 		live.step("afterDown")
 	end
-	drivers["category-strip-dpad-keeps-page"] = function(t)
+	drivers["category-strip-dpad-keeps-page"] = function(t: LiveTest)
 		press(t, { "DPadRight" })
 		live.step("afterBasicsRight")
 		press(t, { "DPadRight" })
 		live.step("afterInputsRight")
 	end
-	drivers["grabber-activation-cycles-detents"] = function(t)
+	drivers["grabber-activation-cycles-detents"] = function(t: LiveTest)
 		press(t, { "ButtonA" })
 		live.step("afterFirst")
 		press(t, { "DPadLeft" })
@@ -943,7 +993,15 @@ return function(live: any, suite: string, options: Options): any
 			live.step(step)
 		end
 	end
-	drivers["reserved-slots-pointer-recall"] = function(_, value, io)
+	drivers["reserved-slots-pointer-recall"] = function(
+		_: LiveTest,
+		value: {
+			read source: unknown,
+			read stage: GuiObject,
+			read target: unknown,
+		},
+		io: Pointer
+	)
 		io.drag(centre(value.source), centre(value.target))
 		live.step("afterStage")
 		local slot: GuiObject = value.stage
@@ -956,7 +1014,11 @@ return function(live: any, suite: string, options: Options): any
 		live.step("afterRecall")
 		live.step("afterRelease")
 	end
-	drivers["collection-immediate-touch-transfer"] = function(_, value, io)
+	drivers["collection-immediate-touch-transfer"] = function(
+		_: LiveTest,
+		value: { read source: unknown, read target: unknown },
+		io: Pointer
+	)
 		local from, to = centre(value.source), centre(value.target)
 		io.down(from)
 		io.move(from + Vector2.new(8, 0))
@@ -968,7 +1030,15 @@ return function(live: any, suite: string, options: Options): any
 		io.up(to)
 		live.step("afterDrop")
 	end
-	drivers["travel-recycled-destination"] = function(_, value)
+	drivers["travel-recycled-destination"] = function(
+		_: LiveTest,
+		value: {
+			read destination: { read set: (unknown, unknown) -> () },
+			read remove: () -> (),
+			read replace: () -> (),
+			read targets: { unknown },
+		}
+	)
 		value.destination:set(assert(value.targets[1]))
 		settle(2)
 		value.replace()
@@ -979,7 +1049,7 @@ return function(live: any, suite: string, options: Options): any
 		live.step("afterRemove")
 	end
 	for _, id in { "zoom-capture-camera", "zoom-collection-capture-camera" } do
-		drivers[id] = function(_, value, io)
+		drivers[id] = function(_: LiveTest, value: { read tile: unknown }, io: Pointer)
 			local at = centre(value.tile)
 			io.heldDrag(at, at + Vector2.new(20, 20))
 			settle(120)
@@ -989,8 +1059,8 @@ return function(live: any, suite: string, options: Options): any
 			live.step("afterRelease")
 		end
 	end
-	drivers["shuffle-pointer"] = function(t, value, io)
-		local button = gui(value.row.Parent:FindFirstChild("Shuffle", true))
+	drivers["shuffle-pointer"] = function(t: LiveTest, value: { read row: Instance }, io: Pointer)
+		local button = gui(assert(value.row.Parent):FindFirstChild("Shuffle", true))
 		assert(button:IsA("GuiButton"))
 		local activated = 0
 		local watch = button.Activated:Connect(function()
@@ -1008,8 +1078,8 @@ return function(live: any, suite: string, options: Options): any
 		live.step("afterInterrupt")
 		watch:Disconnect()
 	end
-	drivers["shuffle-gamepad"] = function(t, value)
-		GuiService.SelectedObject = gui(value.row.Parent:FindFirstChild("Shuffle", true))
+	drivers["shuffle-gamepad"] = function(t: LiveTest, value: { read row: Instance })
+		GuiService.SelectedObject = gui(assert(value.row.Parent):FindFirstChild("Shuffle", true))
 		press(t, { "ButtonA" })
 		settle(240)
 		live.step("afterShuffle")
@@ -1019,7 +1089,11 @@ return function(live: any, suite: string, options: Options): any
 		settle(240)
 		live.step("afterInterrupt")
 	end
-	drivers["hover-slot-reflow"] = function(_, value, io)
+	drivers["hover-slot-reflow"] = function(
+		_: LiveTest,
+		value: { read source: unknown, read stage: GuiObject },
+		io: Pointer
+	)
 		local source = centre(value.source)
 		local node = gui(value.stage:FindFirstChild("B", true))
 		local slot = node.AbsolutePosition + node.AbsoluteSize * Vector2.new(0.25, 0.5)
@@ -1029,7 +1103,11 @@ return function(live: any, suite: string, options: Options): any
 		live.step("afterLeave")
 		io.up(source)
 	end
-	drivers["pointer-contact-scroll-and-travel"] = function(_, value, io)
+	drivers["pointer-contact-scroll-and-travel"] = function(
+		_: LiveTest,
+		value: { read source: unknown, read target: unknown },
+		io: Pointer
+	)
 		local source, target = centre(value.source), centre(value.target)
 		io.click(source)
 		live.step("afterTap")
@@ -1038,7 +1116,7 @@ return function(live: any, suite: string, options: Options): any
 		io.up(target)
 		live.step("afterDrop")
 	end
-	drivers["keyboard-gamepad-place-and-cancel"] = function(t, _, io)
+	drivers["keyboard-gamepad-place-and-cancel"] = function(t: LiveTest, _: unknown, io: Pointer)
 		if keyboardInput then
 			io.hold(Enum.KeyCode.Return, 3)
 			live.step("afterPickUp")
@@ -1061,7 +1139,7 @@ return function(live: any, suite: string, options: Options): any
 			live.step("afterCancel")
 		end
 	end
-	drivers["travel-pointer"] = function(_, value, io)
+	drivers["travel-pointer"] = function(_: LiveTest, value: { read source: unknown }, io: Pointer)
 		local stage = assert(gui(value.source).Parent)
 		io.click(centre(assert(stage:FindFirstChild("Send", true))))
 		settle(120)
@@ -1070,7 +1148,7 @@ return function(live: any, suite: string, options: Options): any
 		settle(120)
 		live.step("afterReverse")
 	end
-	drivers["zoom-pointer"] = function(_, value, io)
+	drivers["zoom-pointer"] = function(_: LiveTest, value: { read tile: unknown, read view: unknown }, io: Pointer)
 		local view = gui(value.view)
 		local at = view.AbsolutePosition + Vector2.new(view.AbsoluteSize.X - 80, 80)
 		io.controlWheel(at, 1)
@@ -1099,12 +1177,12 @@ return function(live: any, suite: string, options: Options): any
 			end
 		)
 		for id, driver in travelDrivers do
-			drivers[id] = function(t, value, _io)
+			drivers[id] = function(t: LiveTest, value: never, _io: Pointer)
 				driver(t, value)
 			end
 		end
 	end
-	drivers["board-typing-advances-native-selection"] = function(_, _, io)
+	drivers["board-typing-advances-native-selection"] = function(_: LiveTest, _value: unknown, io: Pointer)
 		io.hold(Enum.KeyCode.A, 3)
 		live.step("afterFirst")
 		io.hold(Enum.KeyCode.A, 3)
@@ -1112,7 +1190,15 @@ return function(live: any, suite: string, options: Options): any
 		io.hold(Enum.KeyCode.Left, 3)
 		live.step("afterNavigation")
 	end
-	drivers["board-typing-pointer-and-text-entry"] = function(t, value, io)
+	drivers["board-typing-pointer-and-text-entry"] = function(
+		t: LiveTest,
+		value: {
+			read chat: unknown,
+			read counts: () -> ...unknown,
+			read scope: { current: ReadCell, actions: { Letter: InputAction } },
+		},
+		io: Pointer
+	)
 		local received: { string } = {}
 		local connection = UserInputService.InputBegan:Connect(function(event)
 			table.insert(received, event.KeyCode.Name)
@@ -1139,7 +1225,7 @@ return function(live: any, suite: string, options: Options): any
 		connection:Disconnect()
 		live.step("afterRecall")
 	end
-	drivers["reward-pointer"] = function(_, value, io)
+	drivers["reward-pointer"] = function(_: LiveTest, value: { read target: unknown }, io: Pointer)
 		local root = assert(gui(value.target).Parent)
 		local play = gui(root:FindFirstChild("Play", true))
 		local finish = gui(root:FindFirstChild("Finish", true))
@@ -1151,7 +1237,7 @@ return function(live: any, suite: string, options: Options): any
 		settle(60)
 		live.step("afterFinish")
 	end
-	drivers["board-command-gamepad"] = function(t, value)
+	drivers["board-command-gamepad"] = function(t: LiveTest, value: { read first: GuiObject })
 		GuiService.SelectedObject = value.first
 		press(t, { "ButtonX" })
 		live.step("afterPlace")
@@ -1159,7 +1245,7 @@ return function(live: any, suite: string, options: Options): any
 		press(t, { "ButtonY" })
 		live.step("afterRecall")
 	end
-	drivers["reward-gamepad"] = function(t, value)
+	drivers["reward-gamepad"] = function(t: LiveTest, value: { read target: unknown })
 		local root = assert(gui(value.target).Parent)
 		local play = gui(root:FindFirstChild("Play", true))
 		local finish = gui(root:FindFirstChild("Finish", true))
@@ -1174,7 +1260,7 @@ return function(live: any, suite: string, options: Options): any
 		settle(60)
 		live.step("afterFinish")
 	end
-	drivers["tray-grows-with-text-size"] = function()
+	drivers["tray-grows-with-text-size"] = function(_: LiveTest)
 		assert(type(options.changeNativeTextSize) == "function", "native text-size setting requires an external driver")
 		options.changeNativeTextSize()
 		settle(60)
@@ -1255,23 +1341,23 @@ return function(live: any, suite: string, options: Options): any
 	requirements["slider-rotation-live"] = "input-mouse"
 	requirements["zoom-pointer"] = "input-mouse"
 	requirements["zoom-collection-capture-camera"] = "input-mouse"
-	drivers["text-edit-carries-gamepad-connect"] = function()
+	drivers["text-edit-carries-gamepad-connect"] = function(_: LiveTest)
 		assert(options.connectGamepad)()
 		live.step("afterConnect")
 		assert(options.disconnectGamepad)()
 	end
-	drivers["radial-hot-switch-keeps-open"] = function()
+	drivers["radial-hot-switch-keeps-open"] = function(_: LiveTest)
 		assert(options.connectGamepad)()
 		live.step("afterPlug")
 		assert(options.disconnectGamepad)()
 		live.step("afterUnplug")
 	end
-	drivers["input-fact-follows-device"] = function()
+	drivers["input-fact-follows-device"] = function(_: LiveTest)
 		assert(options.connectGamepad)()
 		live.step("afterPlug")
 		assert(options.disconnectGamepad)()
 	end
-	drivers["hover-arrives-with-a-mouse"] = function()
+	drivers["hover-arrives-with-a-mouse"] = function(_: LiveTest)
 		game:GetService("StudioDeviceSimulatorService"):StopSimulationAsync()
 		settle(60)
 		live.step("afterDesktop")
@@ -1310,7 +1396,7 @@ return function(live: any, suite: string, options: Options): any
 		table.insert(reports, Verify.decode(live.report("haptics_setup", { device = options.device or "none" })))
 		local fixture =
 			assert(Players.LocalPlayer.PlayerGui:FindFirstChild("FacetLive"), "haptics fixture did not mount")
-		local io = pointer({ note = function() end })
+		local io = pointer({ note = function(_name: string, _value: unknown) end })
 		for _, name in { "Press", "Release", "Selection", "Custom" } do
 			local button = gui(fixture:FindFirstChild(name, true))
 			local parent = button.Parent
@@ -1390,7 +1476,7 @@ return function(live: any, suite: string, options: Options): any
 			)
 			continue
 		end
-		local session = shared.FacetLiveSession
+		local session: Session = shared.FacetLiveSession
 		local cleanInput: (() -> ())? = nil
 		local ran, errorMessage = xpcall(function(): boolean
 			local driver = assert(drivers[case.id], "no native input driver for " .. case.id)

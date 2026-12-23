@@ -1,7 +1,16 @@
 --!strict
 
-type LiveModule = typeof(require("@repo/tools/studio/live"))
+type LiveModule = {
+	case: (string, string, () -> ()) -> string,
+	signal: (string, () -> ()) -> ...unknown,
+	save: (string, string, string?) -> number,
+}
 type FocusModule = typeof(require("@repo/tools/studio/live/focus"))
+local focusRoot: Instance
+type Atlas = typeof(require("@repo/tools/studio/live/focus").atlas(focusRoot, "", {}, {}))
+type Moves = index<index<Atlas, "moves">, string>
+type Offsets = index<index<Atlas, "offsets">, string>
+type Scenes = index<index<Atlas, "scenes">, string>
 local HttpService = game:GetService("HttpService")
 local liveModule = game:GetService("ReplicatedStorage"):WaitForChild("FacetLive")
 assert(liveModule:IsA("ModuleScript"), "FacetLive is not a ModuleScript")
@@ -35,12 +44,7 @@ local report = L.case("facet-lab", "focus-walk", function()
 		local paths = focus.paths(root, stops)
 		local atlas = focus.atlas(root, "lab/" .. id, stops, paths)
 		atlas.lint = lint
-		local function merge(
-			family: string,
-			moves: { [string]: { [string]: string? } },
-			offsets: { [string]: { [string]: unknown } },
-			scenes: { [string]: { [string]: unknown } }
-		)
+		local function merge(family: string, moves: Moves, offsets: Offsets, scenes: Scenes)
 			atlas.moves[family] = atlas.moves[family] or {}
 			atlas.offsets[family] = atlas.offsets[family] or {}
 			atlas.scenes[family] = atlas.scenes[family] or {}
@@ -57,8 +61,8 @@ local report = L.case("facet-lab", "focus-walk", function()
 		local upTimeout = options.up
 		if upTimeout then
 			local moves: { [string]: string? } = {}
-			local offsets: { [string]: unknown } = {}
-			local scenes: { [string]: unknown } = {}
+			local offsets: { [string]: index<index<Offsets, string>, string> } = {}
+			local scenes: { [string]: index<index<Scenes, string>, string> } = {}
 			L.signal("focus-upstream", function()
 				moves, offsets, scenes = focus.walkUp(root, stops, paths, upTimeout, atlas)
 			end)

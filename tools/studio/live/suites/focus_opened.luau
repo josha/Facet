@@ -1,7 +1,10 @@
 --!strict
+type LiveModule = typeof(require("@repo/tools/studio/live"))
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local storage = game:GetService("ReplicatedStorage")
+local loadFocus: (Instance) -> typeof(require("@repo/tools/studio/live/focus")) = require
 local pageIdentity = require(storage.FacetLive.focus_page)
 
 local PAD: Keys = {
@@ -13,7 +16,7 @@ type Keys = {
 	open: string,
 	close: string,
 	moves: { string },
-	up: string?,
+	up: number?,
 	closeFrom: string?,
 	onPage: (() -> boolean)?,
 	restorePage: (() -> ())?,
@@ -64,24 +67,18 @@ local CASES: {
 		},
 	}
 
-local function api(command: string, argument: any): any
-	local live = (require :: any)(game:GetService("ReplicatedStorage"):WaitForChild("FacetLive"))
+local function api(command: string, argument: unknown?): ShowcaseReport
+	local live = (require :: (Instance) -> { invoke: (Instance, string, unknown?) -> ShowcaseReport })(
+		game:GetService("ReplicatedStorage"):WaitForChild("FacetLive")
+	)
 	return live.invoke(workspace:WaitForChild("FacetShowcaseAPI"), command, argument)
 end
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-	input: string?,
-	requires: { string }?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
+type ShowcaseReport = typeof(require("@repo/tools/typecheck/live").ShowcaseReport)
 local cases: { Case } = {}
 for _, spec in CASES do
-	table.insert(cases, {
+	local case: Case = {
 		id = "opened-" .. spec.id,
 		contracts = {},
 		input = if shared.FacetFocusOpened and shared.FacetFocusOpened.keys == true then "pointer" else "gamepad",
@@ -90,9 +87,9 @@ for _, spec in CASES do
 				and not spec.inline
 			then { "native-escape-key" }
 			else nil,
-		run = function(t: any)
-			local live = (require :: any)(storage.FacetLive)
-			local focus = (require :: any)(storage.FacetLive.focus)
+		run = function(t: LiveTest)
+			local live = (require :: (Instance) -> LiveModule)(storage.FacetLive)
+			local focus = loadFocus(storage.FacetLive.focus)
 			local root = Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
 			local options = shared.FacetFocusOpened or {}
 			local keys: Keys = table.clone(if options.keys then KEYS else PAD)
@@ -110,12 +107,16 @@ for _, spec in CASES do
 				t.settle(30)
 			end
 			local scope = if spec.tab then "Content." .. string.split(spec.tab, "/")[2] else spec.show
+			local owner = spec.owner
+			local function under(node: Instance, name: string?): boolean
+				return name == nil or node:FindFirstAncestor(name :: string) ~= nil
+			end
 			local function find(name: string?): GuiObject?
 				for _, node in focus.stops(root) do
 					if
 						(name == nil or node.Name == name)
 						and (spec.anywhere or string.find(node:GetFullName(), scope, 1, true))
-						and (spec.owner == nil or node:FindFirstAncestor(spec.owner) ~= nil)
+						and under(node, owner)
 					then
 						return node
 					end
@@ -206,7 +207,8 @@ for _, spec in CASES do
 				"live"
 			)
 		end,
-	})
+	}
+	table.insert(cases, case)
 end
 
 return cases

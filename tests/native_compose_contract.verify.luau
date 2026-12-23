@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 
@@ -122,7 +123,7 @@ return function(verifyHarness: Verify.Harness)
 			local ready = Compose.cell(false)
 			local progress = 0
 			local held: ReadOnlyValue<Vector2>? = nil
-			local stop, mounted = runtime.mount(function()
+			local stop, mounted = Nodes.mount(runtime, function()
 				local ctx = context(Compose, runtime, { types = engine.types })
 				local panel = ctx.Host.Frame {}
 				ctx.observe.AbsoluteSize = function()
@@ -133,7 +134,7 @@ return function(verifyHarness: Verify.Harness)
 				end, ready, { panel })
 				held = sizes[1]
 				return panel
-			end, engine.new("ScreenGui"))
+			end, engine.new("ScreenGui"), "Frame")
 			local geometry = (mounted :: unknown) :: { AbsoluteSize: Vector2 }
 			engine.environment.poke(
 				FixtureRoblox.assertInstance(geometry),
@@ -170,7 +171,7 @@ return function(verifyHarness: Verify.Harness)
 			local engine = engineLib.new()
 			local runtime: ComposeRuntime = Roblox.createRuntime((engine :: unknown) :: Roblox.Engine)
 			local scale = Compose.cell(1)
-			local stop, mounted = runtime.mount(function()
+			local stop, mounted = Nodes.mount(runtime, function()
 				local ctx = context(Compose, runtime, { types = engine.types })
 				local Host = Facet.host(runtime)
 				local panel = Host.Frame { Host.Frame "Copy" {} }
@@ -181,7 +182,7 @@ return function(verifyHarness: Verify.Harness)
 					return use(scale)
 				end, nil, false, Compose.cell(engine.types.Vector2.new(280, 120)))
 				return panel
-			end, engine.new("ScreenGui"))
+			end, engine.new("ScreenGui"), "Frame")
 			local panel = (mounted :: unknown) :: Frame
 			local padding = assert(panel:FindFirstChildWhichIsA("UIPadding")) :: UIPadding
 			padding.PaddingLeft, padding.PaddingRight = engine.types.UDim.new(0, 16), engine.types.UDim.new(0, 16)

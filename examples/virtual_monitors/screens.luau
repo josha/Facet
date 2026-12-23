@@ -8,8 +8,9 @@ type MenuItem = typeof(require("@repo/tools/typecheck/aliases").StringMenuItem)
 type MenuSpec = typeof(require("@repo/tools/typecheck/aliases").MenuSpec)
 type StringPickerOption = typeof(require("@repo/tools/typecheck/aliases").StringPickerOption)
 type PickerOption = typeof(require("@repo/tools/typecheck/aliases").PickerOption)
+type MonitorPresenceOption = typeof(require("@repo/tools/typecheck/aliases").MonitorPresenceOption)
 type OverlayAction = typeof(require("@repo/tools/typecheck/aliases").OverlayAction)
-type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumn)
+type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumnOf<<Game, string>>())
 type AlertAction = typeof(require("@repo/tools/typecheck/aliases").AlertAction)
 type RowAction = typeof(require("@repo/tools/typecheck/aliases").RowAction)
 type Step = typeof(require("@repo/tools/typecheck/aliases").Step)
@@ -333,7 +334,7 @@ function screens.create(Facet: FacetModule, runtime: Runtime, actions: Actions)
 			}
 			table.insert(menuItems, focusItem)
 		end
-		local presenceOptions: { PickerOption } = {
+		local presenceOptions: { MonitorPresenceOption } = {
 			{ value = "online", label = "Online" },
 			{ value = "away", label = "Away" },
 			{ value = "busy", label = "Busy" },

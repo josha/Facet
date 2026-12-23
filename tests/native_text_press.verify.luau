@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -13,8 +14,11 @@ return function(verifyHarness: Verify.Harness)
 	local actions = require("./lib/actions")
 	local pointerInput = require("./lib/pointer_input")
 
-	local function probe(text: string?, policy: string?, handlers: any?)
-		local engine: any = engineLib.new()
+	type Handlers = { onScrub: ((phase: string, arg: unknown?) -> boolean)? }
+	type Policy = "none" | "all" | "end"
+
+	local function probe(text: string?, policy: Policy?, handlers: Handlers?)
+		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
 		local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
 		local gui, uis = engine.new("GuiService"), engine.new("UserInputService")
@@ -34,9 +38,9 @@ return function(verifyHarness: Verify.Harness)
 		instance.Parent = screen
 		local writes: { string } = {}
 		local quiet = false
-		engine.onWrite(function(object: any, member: string, value: any)
+		engine.onWrite(function(object: Instance, member: string, value: unknown)
 			if object == instance and not quiet and (member == "CursorPosition" or member == "SelectionStart") then
-				table.insert(writes, `{member}={value}`)
+				table.insert(writes, `{member}={tostring(value)}`)
 			end
 		end)
 		local function engineWrite(cursor: number, selection: number)
@@ -45,8 +49,11 @@ return function(verifyHarness: Verify.Harness)
 			quiet = false
 		end
 		engineWrite(-1, -1)
-		local handle: any = { instance = instance, selectOnFocus = policy }
-		local p: any = {
+		local handle: { instance: TextBox, selectOnFocus: Policy?, disabledState: boolean? } =
+			{ instance = instance, selectOnFocus = policy }
+		local mouse =
+			pointerInput.object(engine, { UserInputType = E.UserInputType.MouseButton1, Position = V3.new(100, 30, 0) })
+		local p = {
 			engine = engine,
 			ctx = ctx,
 			E = E,
@@ -55,18 +62,19 @@ return function(verifyHarness: Verify.Harness)
 			instance = instance,
 			handle = handle,
 			writes = writes,
+			mouse = mouse,
 		}
 		local root = Compose.createOwner()
-		local wired: any = nil
+		local wired: Compose.Owner? = nil
 		local reset: (() -> ())? = nil
-		function p.wire(h: any?)
+		function p.wire(h: Handlers?)
 			if reset then
 				reset()
 			end
 			if wired then
 				Compose.owner.dispose(wired)
 			end
-			local chosen = h or handlers or {}
+			local chosen: Handlers = h or handlers or {}
 			local scope = Compose.owner.createChild(root)
 			wired = scope
 			reset = Compose.withOwner(scope, function()
@@ -83,8 +91,6 @@ return function(verifyHarness: Verify.Harness)
 				})
 			end)
 		end
-		p.mouse =
-			pointerInput.object(engine, { UserInputType = E.UserInputType.MouseButton1, Position = V3.new(100, 30, 0) })
 		function p.focus()
 			quiet = true
 			instance:CaptureFocus()
@@ -93,7 +99,7 @@ return function(verifyHarness: Verify.Harness)
 		function p.mouseDown()
 			p.mouse.UserInputState = E.UserInputState.Begin
 			local focusing = not instance:IsFocused()
-			instance.InputBegan:Fire(p.mouse)
+			Nodes.fire(instance.InputBegan, p.mouse)
 			if focusing then
 				p.focus()
 				engineWrite(5, -1)
@@ -103,9 +109,9 @@ return function(verifyHarness: Verify.Harness)
 			pointerInput.mouse(host, V2.new(100 + dx, 30 + dy))
 		end
 		function p.key(code: string)
-			uis.InputBegan:Fire({
+			Nodes.fire(uis.InputBegan, {
 				UserInputType = E.UserInputType.Keyboard,
-				KeyCode = if code == "Unknown" then nil else E.KeyCode[code],
+				KeyCode = if code == "Unknown" then nil else assert(E.KeyCode:FromName(code)),
 			})
 		end
 		function p.buttonB()
@@ -148,16 +154,22 @@ return function(verifyHarness: Verify.Harness)
 		return p
 	end
 
+	type Probe = typeof(probe())
+
 	verifyHarness:suite("native text press selectOnFocus", function()
 		verifyHarness:case("a pointer focus selects at its own release, after the engine's release writes", {
 			id = "native_text_press::native text press selectOnFocus::a pointer focus selects at its own release, after the engine's release writes",
 			run = function()
-				for _, case in { { "all", "8 1" }, { "end", "8 -1" } } do
-					local p = probe("12.5 km", case[1])
+				local cases: { { policy: Policy, caret: string } } = {
+					{ policy = "all", caret = "8 1" },
+					{ policy = "end", caret = "8 -1" },
+				}
+				for _, case in cases do
+					local p = probe("12.5 km", case.policy)
 					p.mouseDown()
-					expect(`{case[1]} held: {p.caret()} {#p.writes}`):toBe(`{case[1]} held: 5 -1 0`)
+					expect(`{case.policy} held: {p.caret()} {#p.writes}`):toBe(`{case.policy} held: 5 -1 0`)
 					p.mouseUp()
-					expect(`{case[1]} released: {p.caret()}`):toBe(`{case[1]} released: {case[2]}`)
+					expect(`{case.policy} released: {p.caret()}`):toBe(`{case.policy} released: {case.caret}`)
 					p.mouseDown()
 					p.mouseUp()
 					expect((p.caret())):toBe("5 -1")
@@ -168,16 +180,20 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("a first click whose focus lands before the box's own press still selects at its release", {
 			id = "native_text_press::native text press selectOnFocus::a first click whose focus lands before the box's own press still selects at its release",
 			run = function()
-				for _, case in { { "all", "8 1" }, { "end", "8 -1" } } do
-					local p = probe("12.5 km", case[1])
+				local cases: { { policy: Policy, caret: string } } = {
+					{ policy = "all", caret = "8 1" },
+					{ policy = "end", caret = "8 -1" },
+				}
+				for _, case in cases do
+					local p = probe("12.5 km", case.policy)
 					p.focus()
-					p.instance.InputBegan:Fire(p.mouse)
+					Nodes.fire(p.instance.InputBegan, p.mouse)
 					p.mouseUp()
-					expect(`{case[1]} released: {p.caret()}`):toBe(`{case[1]} released: {case[2]}`)
+					expect(`{case.policy} released: {p.caret()}`):toBe(`{case.policy} released: {case.caret}`)
 					p.capture()
 					p.mouseDown()
 					p.mouseUp()
-					expect(`{case[1]} later click: {p.caret()}`):toBe(`{case[1]} later click: 5 -1`)
+					expect(`{case.policy} later click: {p.caret()}`):toBe(`{case.policy} later click: 5 -1`)
 					p.stop()
 				end
 			end,
@@ -198,11 +214,11 @@ return function(verifyHarness: Verify.Harness)
 						local p = probe("12.5 km", "all")
 						p.mouse.UserInputState = p.E.UserInputState.Begin
 						if order == "press first" then
-							p.instance.InputBegan:Fire(p.mouse)
+							Nodes.fire(p.instance.InputBegan, p.mouse)
 							p.focus()
 						else
 							p.focus()
-							p.instance.InputBegan:Fire(p.mouse)
+							Nodes.fire(p.instance.InputBegan, p.mouse)
 						end
 						p.engine.heartbeat:Fire(1 / 60)
 						expect(`{order} held: {#p.writes}`):toBe(`{order} held: 0`)
@@ -217,11 +233,11 @@ return function(verifyHarness: Verify.Harness)
 							Position = p.engine.types.Vector3.new(50, 20, 0),
 						})
 						if order == "press first" then
-							p.instance.InputBegan:Fire(tap)
+							Nodes.fire(p.instance.InputBegan, tap)
 							p.focus()
 						else
 							p.focus()
-							p.instance.InputBegan:Fire(tap)
+							Nodes.fire(p.instance.InputBegan, tap)
 						end
 						p.engine.heartbeat:Fire(1 / 60)
 						expect(`touch {order} held: {#p.writes}`):toBe(`touch {order} held: 0`)
@@ -264,7 +280,7 @@ return function(verifyHarness: Verify.Harness)
 					p.engine,
 					{ UserInputType = p.E.UserInputType.Touch, Position = p.engine.types.Vector3.new(50, 20, 0) }
 				)
-				p.instance.InputBegan:Fire(touch)
+				Nodes.fire(p.instance.InputBegan, touch)
 				expect(`{p.census() - before} {p.following(touch)}`):toBe("0 0")
 				p.stop()
 			end,
@@ -272,11 +288,11 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("native text press scrub", function()
-		local function scrubProbe(refuse: string?): (any, { string })
+		local function scrubProbe(refuse: string?): (Probe, { string })
 			local log: { string } = {}
 			local p = probe("10", nil, {
-				onScrub = function(phase: string, arg: any?): boolean
-					table.insert(log, if arg ~= nil then `{phase}:{arg}` else phase)
+				onScrub = function(phase: string, arg: unknown?): boolean
+					table.insert(log, if arg ~= nil then `{phase}:{tostring(arg)}` else phase)
 					return phase ~= refuse
 				end,
 			})
@@ -361,8 +377,8 @@ return function(verifyHarness: Verify.Harness)
 				local finger = pointerInput.object(t2.engine, { UserInputType = Touch, Position = V3.new(50, 20, 0) })
 				local other = pointerInput.object(t2.engine, { UserInputType = Touch, Position = V3.new(90, 20, 0) })
 				local stray = pointerInput.object(t2.engine, { UserInputType = Touch, Position = V3.new(70, 20, 0) })
-				t2.instance.InputBegan:Fire(finger)
-				t2.instance.InputBegan:Fire(other)
+				Nodes.fire(t2.instance.InputBegan, finger)
+				Nodes.fire(t2.instance.InputBegan, other)
 				stray.Position = V3.new(80, 20, 0)
 				finger.Position = V3.new(63, 20, 0)
 				other.Position = V3.new(120, 20, 0)
@@ -459,7 +475,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local p, log = scrubProbe()
 				p.mouseDown()
-				p.instance.InputBegan:Fire(p.mouse)
+				Nodes.fire(p.instance.InputBegan, p.mouse)
 				p.mouseMove(8, 0)
 				p.mouseUp()
 				expect((table.concat(log, " "))):toBe("press:pointer press:pointer begin move:8 end")

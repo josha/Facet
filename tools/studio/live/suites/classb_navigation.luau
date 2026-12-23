@@ -1,4 +1,7 @@
 --!strict
+type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
+type LiveRect = typeof(require("@repo/tools/typecheck/live").Rect)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type StringCell = typeof(require("@repo/tools/typecheck/aliases").StringCell)
 type NumberCell = typeof(require("@repo/tools/typecheck/aliases").NumberCell)
@@ -22,31 +25,27 @@ type ProgressViewProps = typeof(require("@repo/tools/typecheck/aliases").Progres
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
+type MountSize = typeof(require("@repo/tools/typecheck/live").MountOptions.size)
+type Pager = { pageNodes: { [string]: GuiObject }, selection: StringCell }
+type ThemeDefinition = typeof(require("@repo/tools/typecheck/aliases").ThemeDefinition)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function interactive(
+local function interactive<V>(
 	id: string,
 	contracts: { string },
-	setup: (any) -> any,
-	steps: { [string]: (any, any) -> () }
+	setup: (LiveTest) -> V,
+	steps: { read [string]: (LiveTest, V) -> () }
 )
 	table.insert(cases, { id = id, contracts = contracts, setup = setup, steps = steps })
 end
 
-local function tagged(root: Instance, tag: string): { any }
-	local out = {}
+local function tagged(root: Instance, tag: string): { Instance }
+	local out: { Instance } = {}
 	for _, node in root:GetDescendants() do
 		if node:HasTag(tag) then
 			table.insert(out, node)
@@ -55,7 +54,7 @@ local function tagged(root: Instance, tag: string): { any }
 	return out
 end
 
-local function sheetRule(stage: Instance, selector: string): { [string]: any }?
+local function sheetRule(stage: Instance, selector: string): { [string]: unknown }?
 	local gui = stage:FindFirstAncestorWhichIsA("ScreenGui")
 	local link: StyleLink? = if gui then gui:FindFirstChildWhichIsA("StyleLink") :: StyleLink? else nil
 	local sheet: Instance? = if link and link.StyleSheet
@@ -65,7 +64,7 @@ local function sheetRule(stage: Instance, selector: string): { [string]: any }?
 	if not sheet then
 		return nil
 	end
-	local found
+	local found: { [string]: unknown }? = nil
 	for _, node in sheet:GetDescendants() do
 		local matches = false
 		if node:IsA("StyleRule") then
@@ -74,12 +73,13 @@ local function sheetRule(stage: Instance, selector: string): { [string]: any }?
 			end
 		end
 		if node:IsA("StyleRule") and matches then
-			found = {}
+			local properties: { [string]: unknown } = {}
+			found = properties
 			for key, value in node:GetProperties() do
 				local token = if type(value) == "string" and string.sub(value, 1, 1) == "$"
 					then sheet:GetAttribute(string.sub(value, 2))
 					else nil
-				found[key] = if token ~= nil then token else value
+				properties[key] = if token ~= nil then token else value
 			end
 		end
 	end
@@ -97,7 +97,7 @@ local function shown(node: Instance): boolean
 	return true
 end
 
-local function themed(t: any, name: string): any
+local function themed(t: LiveTest, name: string): LiveTheme?
 	for _, entry in t.themes do
 		if entry.name == name then
 			return entry.package
@@ -192,12 +192,13 @@ add("billboard-nameplate", {}, function(t)
 	part:Destroy()
 end)
 
-local function strip(t: any, control: number, corners: ("pill" | "square")?): (any, any)
+local function strip(t: LiveTest, control: number, corners: ("pill" | "square")?): (Frame, Instance?)
 	local Facet = t.Facet
-	local package = assert(Facet.themes.define({
+	local definition: ThemeDefinition = {
 		identity = { id = `classb-radius-{control}` },
 		metrics = { radii = { control = control, panel = 12, pill = 999 } },
-	} :: any))
+	}
+	local package = assert((Facet.themes.define(definition)))
 	local stage = t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
 		local props: StringPickerSpec = {
 			selected = Compose.cell("a"),
@@ -221,16 +222,16 @@ interactive("segment-fill-follows-track", {}, function(t)
 	value.stage, value.track = stage, track
 	t.check("the pill strip mounts", track ~= nil)
 	if track then
-		t.stable(track)
+		t.stable(t.as(track, "ScrollingFrame"))
 		local current = tagged(track, "facet-segment-current")[1]
 		value.current = current
 		t.check("one segment is current", current ~= nil)
 		if current then
-			local a, b = t.rect(current), t.rect(track)
+			local a, b = t.rect(t.as(current, "GuiObject")), t.rect(t.as(track, "GuiObject"))
 			t.near("the fill is inset 3 px from the track top", a.y - b.y, 3, 0.5)
 			t.near("the fill is inset 3 px from the track bottom", b.b - a.b, 3, 0.5)
 			t.near("the fill is inset 3 px from the track leading edge", a.x - b.x, 3, 0.5)
-			local corner = track:FindFirstChild("Corners")
+			local corner = t.maybe(track:FindFirstChild("Corners"), "UICorner")
 			t.check(
 				"the track wears the pill corner",
 				corner ~= nil and corner.CornerRadius.Scale == 1,
@@ -273,14 +274,12 @@ add("segment-corner-concentric", {}, function(t)
 				inner.CornerRadius == UDim.new(0, math.max(0, trackRadius - 3)),
 				inner.CornerRadius
 			)
-			local a, b = t.rect(current), t.rect(track)
+			local a, b = t.rect(t.as(current, "GuiObject")), t.rect(t.as(track, "GuiObject"))
 			t.near(`control {control}: the fill floats 3 px inside the track`, a.y - b.y, 3, 0.5)
 			if control == 999 then
-				t.check(
-					"a fully round track keeps a capsule fill",
-					inner.CornerRadius.Offset >= a.h / 2,
-					{ inner.CornerRadius.Offset, a.h }
-				)
+				local corner = inner.CornerRadius
+				assert(typeof(corner) == "UDim")
+				t.check("a fully round track keeps a capsule fill", corner.Offset >= a.h / 2, { corner.Offset, a.h })
 			end
 			t.check(`control {control}: the strip names no container tag`, not track:HasTag("facet-segmented-pill"))
 		end
@@ -326,11 +325,16 @@ add("collapsible-safe-edges", {}, function(t)
 		local presentation = t.find(stage, "Expanded") or (gui and t.find(gui, "Expanded"))
 		t.check(where .. " the expanded view presents", presentation ~= nil)
 		if presentation then
-			t.stable(presentation)
-			t.inside(where .. " the expanded view stays inside the screen", presentation, stage, 1)
-			local safe = if size then stage:FindFirstChild("Screen") else gui
-			t.inside(where .. " the expanded view stays inside the screen safe area", presentation, safe, 1)
-			local box, screen = t.rect(presentation), t.rect(stage)
+			t.stable(t.as(presentation, "Frame"))
+			t.inside(where .. " the expanded view stays inside the screen", t.as(presentation, "Frame"), stage, 1)
+			local safe = t.as(if size then stage:FindFirstChild("Screen") else gui, "GuiBase2d")
+			t.inside(
+				where .. " the expanded view stays inside the screen safe area",
+				t.as(presentation, "Frame"),
+				safe,
+				1
+			)
+			local box, screen = t.rect(t.as(presentation, "Frame")), t.rect(stage)
 			local margin = t.themes[1].package.metrics.space.s
 			t.check(
 				where .. " the expanded view keeps the theme's small space as its side margin",
@@ -475,14 +479,14 @@ end, {
 		)
 	end,
 	clicked = function(t, value)
-		t.check("a click on Back pops the page", #value.path:peek() == 0, #value.path:peek())
+		local path: { unknown } = value.path:peek()
+		t.check("a click on Back pops the page", #path == 0, #path)
 	end,
 })
 
-local function pager(t: any, size: any, reduced: boolean): (any, any)
-	local value = { pageNodes = {} :: { [string]: GuiObject } }
+local function pager(t: LiveTest, size: MountSize, reduced: boolean): (Frame, Pager)
+	local value: Pager = { pageNodes = {}, selection = t.Facet.Compose.cell("one") }
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
-		value.selection = Compose.cell("one")
 		local pages: { Tab } = {}
 		for _, id in { "one", "two", "three" } do
 			local page = Host.Frame(id)({
@@ -505,7 +509,7 @@ end
 add("pageview-resize-during-travel", {}, function(t)
 	local size = t.Facet.Compose.cell(Vector2.new(600, 400))
 	local stage, value = pager(t, size, false)
-	local pages = t.find(stage, "Pages")
+	local pages = t.get(stage, "Pages", "ScrollingFrame")
 	local three = value.pageNodes.three
 	local before = pages.CanvasPosition.X
 	value.selection:set("three")
@@ -558,10 +562,10 @@ add("pageview-fixed-in-scroller", {}, function(t)
 			},
 		}
 	end, { size = Vector2.new(600, 400), frames = 12 })
-	local outer = t.find(stage, "Outer")
-	local pagerNode = t.find(stage, "Pager")
-	local pages = t.find(pagerNode, "Pages")
-	local one = t.find(pages, "one")
+	local outer = t.get(stage, "Outer", "ScrollingFrame")
+	local pagerNode = t.get(stage, "Pager", "Frame")
+	local pages = t.get(pagerNode, "Pages", "ScrollingFrame")
+	local one = t.get(pages, "one", "Frame")
 	t.near("the pager keeps its fixed 360 px height", pagerNode.AbsoluteSize.Y, 360, 0.5)
 	t.check(
 		"the page viewport is bounded and positive",
@@ -577,8 +581,9 @@ add("pageview-fixed-in-scroller", {}, function(t)
 	)
 end)
 
-local function selectedArt(package: any): boolean
-	local plate = package.chrome and package.chrome.control
+local function selectedArt(package: LiveTheme): boolean
+	local chrome = package.chrome
+	local plate = chrome and chrome.control
 	if not plate then
 		return false
 	end
@@ -612,8 +617,8 @@ add("segment-accent-plate-image-themes", {}, function(t)
 		t.check(`{entry.name}: one segment is current`, #current == 1, #current)
 		local captioned = current[1] ~= nil and tagged(current[1], "facet-button-caption")[1] ~= nil
 		if current[1] and plate and (ink or not captioned) then
-			local segment = current[1]
-			local fill = t.find(stage, "SelectionFill")
+			local segment = t.as(current[1], "TextButton")
+			local fill = t.maybe(t.find(stage, "SelectionFill"), "Frame")
 			local covering = {}
 			for _, node in segment:GetDescendants() do
 				if
@@ -732,7 +737,7 @@ add("underline-follows-rehomed-strip", {}, function(t)
 			end, strip),
 		}
 	end, { size = Vector2.new(600, 400), frames = 12 })
-	local function bar(): any
+	local function bar(): Instance?
 		for _, node in stage:GetDescendants() do
 			if node.Name == "SelectionIndicator" and t.visible(node) then
 				return node
@@ -741,10 +746,10 @@ add("underline-follows-rehomed-strip", {}, function(t)
 		return nil
 	end
 	local function check(label: string, id: string)
-		local line = bar()
+		local line = t.maybe(bar(), "Frame")
 		t.check(label .. ": one underline shows", line ~= nil)
 		if line then
-			local button = line.Parent
+			local button = t.as(line.Parent, "TextButton")
 			t.check(label .. ": the underline is inside the chosen option", button.Name == id, button.Name)
 			local a, b = t.rect(line), t.rect(button)
 			local pad = button:FindFirstChildWhichIsA("UIPadding")
@@ -762,11 +767,11 @@ add("underline-follows-rehomed-strip", {}, function(t)
 		end
 		return line
 	end
-	local first = check("top home", "a")
+	local first = t.maybe(check("top home", "a"), "Frame")
 	local topY = first and first.AbsolutePosition.Y
 	atTop:set(false)
 	t.settle(10)
-	local moved = check("bottom home", "a")
+	local moved = t.maybe(check("bottom home", "a"), "Frame")
 	t.check(
 		"the underline moved down with the strip",
 		moved ~= nil and topY ~= nil and moved.AbsolutePosition.Y > topY + 99,
@@ -819,13 +824,16 @@ add("tab-reorder-keeps-page-geometry", {}, function(t)
 			},
 		}
 	end, { size = Vector2.new(390, 700), frames = 15 })
-	local strip = t.find(stage, "TabsFixture"):FindFirstChild("Strip", true)
-	local body = t.find(stage, "HomeBody")
-	local content = t.find(stage, "Content")
-	local buttons =
-		{ home = strip:FindFirstChild("home"), feed = strip:FindFirstChild("feed"), me = strip:FindFirstChild("me") }
-	local function snapshot(): { [string]: any }
-		local out = {}
+	local strip = t.as(t.get(stage, "TabsFixture", "Frame"):FindFirstChild("Strip", true), "Frame")
+	local body = t.get(stage, "HomeBody", "Frame")
+	local content = t.get(stage, "Content", "Frame")
+	local buttons = {
+		home = assert(strip:FindFirstChild("home")),
+		feed = assert(strip:FindFirstChild("feed")),
+		me = assert(strip:FindFirstChild("me")),
+	}
+	local function snapshot(): { [string]: LiveRect }
+		local out: { [string]: LiveRect } = {}
 		for _, node in body:GetDescendants() do
 			if node:IsA("GuiObject") then
 				out[node:GetFullName()] = t.rect(node)
@@ -836,7 +844,10 @@ add("tab-reorder-keeps-page-geometry", {}, function(t)
 		return out
 	end
 	local before = snapshot()
-	local xs = { home = buttons.home.AbsolutePosition.X, me = buttons.me.AbsolutePosition.X }
+	local xs = {
+		home = t.as(buttons.home, "TextButton").AbsolutePosition.X,
+		me = t.as(buttons.me, "TextButton").AbsolutePosition.X,
+	}
 	order:set({ "me", "feed", "home" })
 	t.settle(10)
 	t.check(
@@ -845,12 +856,17 @@ add("tab-reorder-keeps-page-geometry", {}, function(t)
 	)
 	t.check(
 		"the reordered strip puts Me first",
-		buttons.me.AbsolutePosition.X < buttons.feed.AbsolutePosition.X
-			and buttons.feed.AbsolutePosition.X < buttons.home.AbsolutePosition.X,
-		{ buttons.me.AbsolutePosition.X, buttons.feed.AbsolutePosition.X, buttons.home.AbsolutePosition.X }
+		t.as(buttons.me, "TextButton").AbsolutePosition.X < t.as(buttons.feed, "TextButton").AbsolutePosition.X
+			and t.as(buttons.feed, "TextButton").AbsolutePosition.X
+				< t.as(buttons.home, "TextButton").AbsolutePosition.X,
+		{
+			t.as(buttons.me, "TextButton").AbsolutePosition.X,
+			t.as(buttons.feed, "TextButton").AbsolutePosition.X,
+			t.as(buttons.home, "TextButton").AbsolutePosition.X,
+		}
 	)
-	t.near("Me takes the leading slot", buttons.me.AbsolutePosition.X, xs.home, 0.5)
-	t.near("Home takes the trailing slot", buttons.home.AbsolutePosition.X, xs.me, 0.5)
+	t.near("Me takes the leading slot", t.as(buttons.me, "TextButton").AbsolutePosition.X, xs.home, 0.5)
+	t.near("Home takes the trailing slot", t.as(buttons.home, "TextButton").AbsolutePosition.X, xs.me, 0.5)
 	t.check("the page was built once", builds == 1, builds)
 	local after = snapshot()
 	local moved = {}
@@ -867,7 +883,7 @@ add("tab-reorder-keeps-page-geometry", {}, function(t)
 		end
 	end
 	t.check("no page geometry changes outside the strip", #moved == 0, moved)
-	t.inside("the strip stays inside the TabView", strip, t.find(stage, "Tabs"), 0.5)
+	t.inside("the strip stays inside the TabView", strip, t.get(stage, "Tabs", "ScrollingFrame"), 0.5)
 end)
 
 add("tab-content-stretches-page", {}, function(t)
@@ -898,25 +914,25 @@ add("tab-content-stretches-page", {}, function(t)
 				},
 			}
 		end, { size = size, frames = 15 })
-		local root = t.find(stage, "TabsFixture")
-		local content = root:FindFirstChild("Content")
+		local root = t.get(stage, "TabsFixture", "Frame")
+		local content = t.maybe(root:FindFirstChild("Content"), "Frame")
 		local layer = content and content:FindFirstChild("home")
 		t.check(where .. " the page layer mounts", layer ~= nil)
 		if content and layer then
-			local c, l = t.rect(content), t.rect(layer)
+			local c, l = t.rect(content), t.rect(t.as(layer, "Frame"))
 			t.near(where .. " the page layer is as wide as the content region", l.w, c.w, 0.5)
 			t.near(where .. " the page layer is as tall as the content region", l.h, c.h, 0.5)
 			t.near(where .. " the page layer starts at the region", l.x, c.x, 0.5)
 			t.inside(where .. " the content region stays inside the TabView", content, root, 0.5)
 			t.check(where .. " the region clips a wider page", content.ClipsDescendants == true)
-			local body = t.find(layer, "HomeBody")
+			local body = t.get(layer, "HomeBody", "Frame")
 			local seen = t.clipped(body)
 			t.check(
 				where .. " the visible part of the page stays inside the region",
 				seen ~= nil and seen.x >= c.x - 0.5 and seen.r <= c.r + 0.5,
 				seen
 			)
-			local strip = root:FindFirstChild("Tabs", true)
+			local strip = t.maybe(root:FindFirstChild("Tabs", true), "ScrollingFrame")
 			t.check(
 				where .. " the page does not cover the strip",
 				strip ~= nil
@@ -925,7 +941,7 @@ add("tab-content-stretches-page", {}, function(t)
 						or strip.AbsolutePosition.X + strip.AbsoluteSize.X <= c.x + 0.5
 						or strip.AbsolutePosition.Y + strip.AbsoluteSize.Y <= c.y + 0.5
 					),
-				{ t.rect(strip), c }
+				{ t.rect(assert(strip)), c }
 			)
 		end
 		t.cleanup()
@@ -941,13 +957,13 @@ add("progress-track-centring", {}, function(t)
 			UI.Text "Cap" { text = "Save changes", AutomaticSize = Enum.AutomaticSize.XY },
 		}
 	end, { size = Vector2.new(400, 400), frames = 12 })
-	local root = t.find(stage, "Down")
+	local root = t.get(stage, "Down", "Frame")
 	local track = tagged(root, "facet-track")[1]
 	local header = t.find(root, "Header")
-	local value = t.find(root, "Value")
+	local value = t.maybe(t.find(root, "Value"), "TextLabel")
 	t.check("the bar has a track and a header", track ~= nil and header ~= nil and value ~= nil)
 	if track and header and value then
-		local r, tr = t.rect(root), t.rect(track)
+		local r, tr = t.rect(root), t.rect(t.as(track, "Frame"))
 		t.near("the track starts at the row's leading edge", tr.x, r.x, 0.5)
 		t.near("the track ends at the row's trailing edge", tr.r, r.r, 0.5)
 		t.check("the track lies on whole pixels", tr.y % 1 == 0 and tr.h % 1 == 0, { tr.y, tr.h })
@@ -962,7 +978,7 @@ add("progress-track-centring", {}, function(t)
 			t.near("the value centres on the label's midline", b.y + b.h / 2, a.y + a.h / 2, 0.5)
 		end
 	end
-	local cap = t.find(stage, "Cap")
+	local cap = t.get(stage, "Cap", "TextLabel")
 	local box = t.rect(cap)
 	local bounds = cap.TextBounds
 	t.check("the label title has glyphs", bounds.X > 0)
@@ -1020,14 +1036,14 @@ add("progress-track-beside-trailing-copy", {}, function(t)
 				}
 				return UI.VStack "Column" { width = "fill" :: "fill", UI.ProgressView "Progress"(props) }
 			end, { size = Vector2.new(width, 500), theme = package, frames = 12 })
-			local root = t.find(stage, "Progress")
+			local root = assert(t.find(stage, "Progress"))
 			local track = tagged(root, "facet-track")[1]
-			local fill = t.find(root, "Fill1")
-			local ending = t.find(root, "EndLabel")
+			local fill = t.maybe(t.find(root, "Fill1"), "Frame")
+			local ending = t.maybe(t.find(root, "EndLabel"), "TextLabel")
 			t.check(
 				where .. " the track is visible and at least 4 px wide",
-				track ~= nil and t.visible(track) and track.AbsoluteSize.X >= 4,
-				track and track.AbsoluteSize
+				track ~= nil and t.visible(track) and t.as(track, "Frame").AbsoluteSize.X >= 4,
+				track and t.as(track, "Frame").AbsoluteSize
 			)
 			local samples = if spec.value == nil then 10 else 1
 			local blank = {}
@@ -1055,7 +1071,7 @@ add("progress-track-beside-trailing-copy", {}, function(t)
 				)
 			end
 			if spec.segments then
-				local first = t.find(root, "Fill1")
+				local first = t.maybe(t.find(root, "Fill1"), "Frame")
 				t.check(
 					where .. " the first segment has width",
 					first ~= nil and first.AbsoluteSize.X > 0,
@@ -1102,15 +1118,15 @@ add("icon-inside-content-box", {}, function(t)
 					AutomaticSize = Enum.AutomaticSize.None,
 				}
 			end, { size = Vector2.new(400, 200), theme = entry.package, frames = 8 })
-			local button = t.find(stage, "Back")
-			local icon = t.find(button, "LeadingIcon")
+			local button = t.get(stage, "Back", "TextButton")
+			local icon = t.maybe(t.find(button, "LeadingIcon"), "ImageLabel")
 			if icon then
 				local ib = t.rect(icon)
 				t.check(where .. " the picture is never zero", ib.w >= 1 and ib.h >= 1, { ib.w, ib.h })
 				if case.key == "icon-only" then
 					t.note(where .. " icon in a 20 px button", { ib.x, ib.y, ib.w, ib.h })
 				else
-					local pad = button:FindFirstChildWhichIsA("UIPadding")
+					local pad = t.maybe(button:FindFirstChildWhichIsA("UIPadding"), "UIPadding")
 					local box = t.rect(button)
 					local left = if pad then pad:GetStyled("PaddingLeft").Offset else 0
 					local right = if pad then pad:GetStyled("PaddingRight").Offset else 0
@@ -1127,7 +1143,8 @@ add("icon-inside-content-box", {}, function(t)
 				end
 				if case.key == "room" then
 					local metric = entry.package.metrics.controls
-					local rung = metric and metric.regular and metric.regular.iconSize
+					local regular = metric and metric.regular
+					local rung = if regular then regular.iconSize else nil
 					t.note(where .. " icon", { ib.w, ib.h, rung })
 					if rung then
 						t.near(where .. " a button with room draws the rung untouched", ib.w, rung, 0.5)
@@ -1169,11 +1186,11 @@ interactive("path-clipped-in-scroll", {}, function(t)
 	local function report(label: string)
 		local shown = {}
 		for index = 1, 6 do
-			local ring = t.find(t.find(value.list, "Row" .. index), "RingFill")
-			local seen = ring and t.clipped(ring.Parent)
+			local ring = t.maybe(t.find(assert(t.find(assert(value.list), "Row" .. index)), "RingFill"), "Path2D")
+			local seen = ring and t.clipped(t.as(ring.Parent, "Frame"))
 			shown[index] = if seen == nil
 				then "none"
-				elseif seen.h >= ring.Parent.AbsoluteSize.Y - 0.5 then "whole"
+				elseif seen.h >= t.as(assert(ring).Parent, "Frame").AbsoluteSize.Y - 0.5 then "whole"
 				else "part"
 		end
 		t.note(label, shown)
@@ -1183,19 +1200,19 @@ interactive("path-clipped-in-scroll", {}, function(t)
 	t.check("rows 1 and 2 are whole in the viewport", shown[1] == "whole" and shown[2] == "whole", shown)
 	t.check("row 3 crosses the viewport edge", shown[3] == "part", shown)
 	t.check("rows 4 to 6 are outside the viewport", shown[4] == "none" and shown[6] == "none", shown)
-	t.check("the viewport clips its descendants", value.list:IsA("ScrollingFrame"))
+	t.check("the viewport clips its descendants", t.as(value.list, "ScrollingFrame"):IsA("ScrollingFrame"))
 	return value
 end, {
 	scrolled = function(t, value)
-		value.list.CanvasPosition = Vector2.new(0, 120)
+		t.as(value.list, "ScrollingFrame").CanvasPosition = Vector2.new(0, 120)
 		t.settle(4)
 		local shown = {}
 		for index = 1, 6 do
-			local ring = t.find(t.find(value.list, "Row" .. index), "RingFill")
-			local seen = ring and t.clipped(ring.Parent)
+			local ring = t.maybe(t.find(assert(t.find(value.list, "Row" .. index)), "RingFill"), "Path2D")
+			local seen = ring and t.clipped(t.as(ring.Parent, "Frame"))
 			shown[index] = if seen == nil
 				then "none"
-				elseif seen.h >= ring.Parent.AbsoluteSize.Y - 0.5 then "whole"
+				elseif seen.h >= t.as(assert(ring).Parent, "Frame").AbsoluteSize.Y - 0.5 then "whole"
 				else "part"
 		end
 		t.note("after scroll", shown)

@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 local Facet = require("../src")
@@ -81,21 +82,21 @@ return function(harness: Verify.Harness)
 			}
 		end)
 		local E, V2, V3 = w.engine.types.Enum, w.engine.types.Vector2, w.engine.types.Vector3
-		local source = w.find("EmptySlot")
+		local source = w.get("EmptySlot", "Frame")
 		w.engine.environment.poke(FixtureRoblox.assertInstance(source), "AbsolutePosition", V2.new(20, 200))
 		w.engine.environment.poke(FixtureRoblox.assertInstance(source), "AbsoluteSize", V2.new(52, 52))
-		local body = w.find("Rack")
+		local body = w.get("Rack", "ScrollingFrame")
 		w.engine.environment.poke(FixtureRoblox.assertInstance(body), "AbsoluteWindowSize", V2.new(390, 52))
 		w.engine.environment.poke(FixtureRoblox.assertInstance(body), "AbsoluteSize", V2.new(390, 52))
 		local pointer = w.engine.new("InputObject")
-		local painted = w.find("PaintedTile")
+		local painted = w.get("PaintedTile", "TextLabel")
 		pointer.UserInputType, pointer.UserInputState = E.UserInputType.Touch, E.UserInputState.Begin
 		pointer.Position = V3.new(46, 226, 0)
-		source.InputBegan:Fire(pointer)
+		Nodes.fire(source.InputBegan, pointer)
 		pointer.Position = V3.new(46, 206, 0)
-		local ghost = assert(w.find("DragGhost"))
+		local ghost = assert(w.get("DragGhost", "Frame"))
 		Verify.expect(painted.Visible):toBe(false)
-		local painted: Instance? = ghost:FindFirstChild("Reorderable", true)
+		local painted: Instance? = Nodes.as(ghost:FindFirstChild("Reorderable", true), "TextLabel")
 		local reorderable = assert(painted)
 		assert(reorderable:IsA("GuiObject"))
 		Verify.expect(reorderable.Visible):toBe(true)
@@ -106,7 +107,7 @@ return function(harness: Verify.Harness)
 			end
 		end
 		Verify.expect(readable):toBe(true)
-		Verify.expect(w.find("PaintedTile").Parent ~= ghost):toBe(true)
+		Verify.expect(w.get("PaintedTile", "TextLabel").Parent ~= ghost):toBe(true)
 		pointer.UserInputState = E.UserInputState.End
 		Verify.expect(reorderable.Visible):toBe(true)
 		w.stop()
@@ -139,17 +140,17 @@ return function(harness: Verify.Harness)
 			}
 			return UI.VirtualList(rack)
 		end)
-		local tile = w.find("Tile")
+		local tile = w.get("Tile", "TextButton")
 		local E, V2, V3 = w.engine.types.Enum, w.engine.types.Vector2, w.engine.types.Vector3
 		w.engine.environment.poke(FixtureRoblox.assertInstance(tile), "AbsolutePosition", V2.new(20, 200))
 		w.engine.environment.poke(FixtureRoblox.assertInstance(tile), "AbsoluteSize", V2.new(52, 52))
-		local detector = tile:FindFirstChildWhichIsA("UIDragDetector")
+		local detector = assert(tile:FindFirstChildWhichIsA("UIDragDetector"))
 		local pointer = w.engine.new("InputObject")
 		pointer.UserInputType, pointer.UserInputState = E.UserInputType.MouseButton1, E.UserInputState.Begin
 		pointer.Position = V3.new(46, 226, 0)
-		tile.InputBegan:Fire(pointer)
-		detector.DragStart:Fire(V2.new(46, 226))
-		detector.DragContinue:Fire(V2.new(46, 206))
+		Nodes.fire(tile.InputBegan, pointer)
+		Nodes.fire(detector.DragStart, V2.new(46, 226))
+		Nodes.fire(detector.DragContinue, V2.new(46, 206))
 		Verify.expect(started):toBe(1)
 		w.stop()
 	end)
@@ -175,9 +176,9 @@ return function(harness: Verify.Harness)
 		)
 		engine.environment.poke(FixtureRoblox.assertInstance(target), "AbsoluteSize", engine.types.Vector2.new(60, 60))
 		local hits = { target }
-		playerGui.GetGuiObjectsAtPosition = function()
+		engine.environment.fakeOn(playerGui, "GetGuiObjectsAtPosition", function()
 			return hits
-		end
+		end)
 		local input = engine.new("UserInputService")
 		local ctx = context(Facet.Compose, runtime, {
 			types = engine.types,
@@ -205,16 +206,20 @@ return function(harness: Verify.Harness)
 			end,
 			arbiter = gestureOf(ctx),
 			useMeasuredHits = function(nodes: { GuiObject })
-				playerGui.GetGuiObjectsAtPosition = function(_playerGui: PlayerGui, x: number, y: number)
-					local measured: { GuiObject } = {}
-					for _, node in nodes do
-						local at, size = node.AbsolutePosition, node.AbsoluteSize
-						if x >= at.X and y >= at.Y and x < at.X + size.X and y < at.Y + size.Y then
-							table.insert(measured, node)
+				engine.environment.fakeOn(
+					playerGui,
+					"GetGuiObjectsAtPosition",
+					function(_playerGui: PlayerGui, x: number, y: number)
+						local measured: { GuiObject } = {}
+						for _, node in nodes do
+							local at, size = node.AbsolutePosition, node.AbsoluteSize
+							if x >= at.X and y >= at.Y and x < at.X + size.X and y < at.Y + size.Y then
+								table.insert(measured, node)
+							end
 						end
+						return measured
 					end
-					return measured
-				end
+				)
 			end,
 			registerAt = function(node: GuiObject, spec: Facet.DropTargetSpec)
 				Facet.Compose.withOwner(owner.owner, function()
@@ -255,13 +260,13 @@ return function(harness: Verify.Harness)
 		local input = engine.new("UserInputService")
 		local playerGui, screen = engine.new("PlayerGui"), engine.new("ScreenGui")
 		screen.Parent = playerGui
-		playerGui.GetGuiObjectsAtPosition = function()
+		engine.environment.fakeOn(playerGui, "GetGuiObjectsAtPosition", function()
 			return {}
-		end
+		end)
 		local host = pointerInput.parent(engine)
 		local UI = Facet.controls(runtime, { types = engine.types, userInputService = input, inputParent = host })
 		local starts = 0
-		local stop, mounted = runtime.mount(function()
+		local stop, mounted = Nodes.mount(runtime, function()
 			return list(UI, {
 				from = C.cell({ "A", "B", "C" }),
 				key = function(item: string): string
@@ -288,7 +293,7 @@ return function(harness: Verify.Harness)
 					return UI.Button "Tile" { label = current:peek() }
 				end,
 			}, "Rack")
-		end, screen)
+		end, screen, "ScrollingFrame")
 		local body = mounted :: ScrollingFrame
 		engine.environment.poke(FixtureRoblox.assertInstance(body), "AbsoluteWindowSize", V2.new(200, 40))
 		engine.environment.poke(FixtureRoblox.assertInstance(body), "AbsoluteSize", V2.new(200, 40))
@@ -408,7 +413,7 @@ return function(harness: Verify.Harness)
 		local ctx = context(C, runtime, { types = engine.types })
 		require("../src/ui/collections")(ctx, UI)
 		local proposals: { number } = {}
-		local stop, mounted = runtime.mount(function()
+		local stop, mounted = Nodes.mount(runtime, function()
 			return list(UI, {
 				from = { "1", "2", "3" },
 				key = function(item: string): string
@@ -447,7 +452,7 @@ return function(harness: Verify.Harness)
 					return UI.Button { label = current:peek() }
 				end,
 			})
-		end, screen)
+		end, screen, "ScrollingFrame")
 		local rack = mounted :: ScrollingFrame
 		engine.environment.poke(FixtureRoblox.assertInstance(rack), "AbsoluteSize", V2.new(300, 40))
 		engine.environment.poke(FixtureRoblox.assertInstance(rack), "AbsoluteWindowSize", V2.new(300, 40))
@@ -481,16 +486,16 @@ return function(harness: Verify.Harness)
 					nil,
 					{ position = V2.new(420, 120), source = source }
 				)
-				playerGui.GetGuiObjectsAtPosition = function()
+				engine.environment.fakeOn(playerGui, "GetGuiObjectsAtPosition", function()
 					return { rack }
-				end
+				end)
 				session.update(V2.new(assert(controls.placementOf)(index).offset + 1, 20))
 				session.hover(rack, nil)
 			end,
 			leave = function()
-				playerGui.GetGuiObjectsAtPosition = function()
+				engine.environment.fakeOn(playerGui, "GetGuiObjectsAtPosition", function()
 					return {}
-				end
+				end)
 				session.update(V2.new(420, 120))
 				session.hover(nil, nil)
 			end,
@@ -564,7 +569,7 @@ return function(harness: Verify.Harness)
 			local ctx = context(C, runtime, { types = engine.types })
 			require("../src/ui/collections")(ctx, UI)
 			local dropped: { Facet.DropInsertion } = {}
-			local stop, mounted = runtime.mount(function()
+			local stop, mounted = Nodes.mount(runtime, function()
 				return list(UI, {
 					from = { "1", "2", "4", "5" },
 					key = function(item: string): string
@@ -601,7 +606,7 @@ return function(harness: Verify.Harness)
 						return UI.ZStack("RackSlot" .. current:peek())({ width = "fill", height = "fill" })
 					end,
 				})
-			end, screen)
+			end, screen, "ScrollingFrame")
 			t:defer(stop)
 			local rack = mounted :: ScrollingFrame
 			engine.environment.poke(FixtureRoblox.assertInstance(rack), "AbsoluteSize", V2.new(300, 40))
@@ -633,9 +638,9 @@ return function(harness: Verify.Harness)
 					nil,
 					{ position = V2.new(420, 120), source = source }
 				)
-				playerGui.GetGuiObjectsAtPosition = function()
+				engine.environment.fakeOn(playerGui, "GetGuiObjectsAtPosition", function()
 					return { rack }
-				end
+				end)
 				session.update(V2.new(slot(2) + 1, 20))
 				session.hover(rack, nil)
 			end
@@ -654,9 +659,9 @@ return function(harness: Verify.Harness)
 			t:expect(math.abs(anchor("2") - slot(3)) < 0.5):toBe(true)
 			t:expect(anchor("4")):toBe(rest[3])
 			t:expect(anchor("5")):toBe(rest[4])
-			playerGui.GetGuiObjectsAtPosition = function()
+			engine.environment.fakeOn(playerGui, "GetGuiObjectsAtPosition", function()
 				return {}
-			end
+			end)
 			session.update(V2.new(420, 120))
 			session.hover(nil, nil)
 			settle()
@@ -701,7 +706,7 @@ return function(harness: Verify.Harness)
 			end)
 			local faces: { [string]: GuiObject } = {}
 			local travels: { [string]: GuiObject } = {}
-			local stop, mounted = runtime.mount(function()
+			local stop, mounted = Nodes.mount(runtime, function()
 				local list = list(UI, {
 					from = rack,
 					key = function(id: string): string
@@ -745,7 +750,7 @@ return function(harness: Verify.Harness)
 					end,
 				})
 				return list
-			end, screen)
+			end, screen, "ScrollingFrame")
 			t:defer(stop)
 			local body = mounted :: ScrollingFrame
 			engine.environment.poke(FixtureRoblox.assertInstance(body), "AbsoluteSize", V2.new(300, 40))
@@ -847,9 +852,9 @@ return function(harness: Verify.Harness)
 				nil,
 				{ position = V2.new(420, 120), source = source }
 			)
-			playerGui.GetGuiObjectsAtPosition = function()
+			engine.environment.fakeOn(playerGui, "GetGuiObjectsAtPosition", function()
 				return { body }
-			end
+			end)
 			session.update(V2.new(slot(5) + 1, 20))
 			session.hover(body, nil)
 			settle()
@@ -878,7 +883,7 @@ return function(harness: Verify.Harness)
 			local UI = table.clone(Facet.controls(runtime, { types = engine.types }))
 			local ctx = context(C, runtime, { types = engine.types })
 			require("../src/ui/collections")(ctx, UI)
-			local stop, mounted = runtime.mount(function()
+			local stop, mounted = Nodes.mount(runtime, function()
 				return grid(UI, {
 					from = rows,
 					key = function(item: { id: number }): number
@@ -897,7 +902,7 @@ return function(harness: Verify.Harness)
 						return UI.Button { label = tostring(current:peek().id) }
 					end,
 				})
-			end, screen)
+			end, screen, "ScrollingFrame")
 			local rack = mounted :: ScrollingFrame
 			engine.environment.poke(FixtureRoblox.assertInstance(rack), "AbsoluteSize", V2.new(300, 80))
 			engine.environment.poke(FixtureRoblox.assertInstance(rack), "AbsoluteWindowSize", V2.new(300, 80))
@@ -910,9 +915,9 @@ return function(harness: Verify.Harness)
 			source.Parent = screen
 			engine.environment.poke(FixtureRoblox.assertInstance(source), "AbsolutePosition", V2.new(400, 100))
 			engine.environment.poke(FixtureRoblox.assertInstance(source), "AbsoluteSize", V2.new(40, 40))
-			playerGui.GetGuiObjectsAtPosition = function()
+			engine.environment.fakeOn(playerGui, "GetGuiObjectsAtPosition", function()
 				return { rack }
-			end
+			end)
 			local session = sessionOf(ctx)
 			session.begin(
 				source,
@@ -936,9 +941,9 @@ return function(harness: Verify.Harness)
 			assert(moved, "hover neighbour did not move: " .. tostring(initial) .. " -> " .. tostring(samples[30]))
 			assert(samples[1] ~= samples[30], "hover must move over multiple frames")
 			Verify.expect(#rows:peek()):toBe(3)
-			playerGui.GetGuiObjectsAtPosition = function()
+			engine.environment.fakeOn(playerGui, "GetGuiObjectsAtPosition", function()
 				return {}
-			end
+			end)
 			session.update(V2.new(420, 120))
 			session.hover(nil, nil)
 			for _ = 1, 240 do
@@ -1062,7 +1067,7 @@ return function(harness: Verify.Harness)
 				t:expect(calls < #initial * 10):toBe(true)
 				table.remove(updated, 64)
 				rows:set(table.clone(updated))
-				local recess = assert(anchor):FindFirstChild("ReservedSlot")
+				local recess = Nodes.as(assert(anchor):FindFirstChild("ReservedSlot"), "Frame")
 				assert(recess ~= nil and recess:IsA("Frame"))
 				t:expect(recess.Visible):toBe(true)
 				table.insert(updated, 1, { id = 64, name = "Recalled" })
@@ -1133,7 +1138,7 @@ return function(harness: Verify.Harness)
 			local anchors: Facet.SlotControls<number> = {}
 			local controls: { indexOfKey: ((number) -> number?)?, placementOf: ((number) -> ComposeTypes.Placement)? } =
 				{}
-			local stop, rack = runtime.mount(function()
+			local stop, rack = Nodes.mount(runtime, function()
 				local spec = {
 					from = rows,
 					key = function(item: { id: number }): number
@@ -1150,12 +1155,12 @@ return function(harness: Verify.Harness)
 					end,
 				}
 				return UI.VirtualGrid((spec) :: Facet.KeyedCollectionSpec<{ id: number }, number>)
-			end, engine.new("ScreenGui"))
+			end, engine.new("ScreenGui"), "ScrollingFrame")
 			local body = rack :: ScrollingFrame
 			local function recessFor(key: number): GuiObject
 				for _, child in body:GetDescendants() do
 					if child:GetAttribute("FacetReservedKey") == tostring(key) then
-						local paint = child:FindFirstChild("ReservedSlot")
+						local paint = Nodes.as(child:FindFirstChild("ReservedSlot"), "Frame")
 						assert(paint and paint:IsA("GuiObject"))
 						return paint
 					end
@@ -1193,7 +1198,7 @@ return function(harness: Verify.Harness)
 			local anchors: Facet.SlotControls<number> = {}
 			local rows = C.cell({ { id = 1 } })
 			local screen = engine.new("ScreenGui")
-			local stop, rack = runtime.mount(function()
+			local stop, rack = Nodes.mount(runtime, function()
 				local spec: Facet.KeyedCollectionSpec<{ id: number }, number> = {
 					from = rows,
 					key = "id",
@@ -1206,7 +1211,7 @@ return function(harness: Verify.Harness)
 					end,
 				}
 				return UI.VirtualList(spec)
-			end, screen)
+			end, screen, "ScrollingFrame")
 			local anchor = assert((assert(anchors.nodeOfKey)(1)))
 			engine.environment.poke(FixtureRoblox.assertInstance(anchor), "AbsolutePosition", V2.new(20, 20))
 			engine.environment.poke(FixtureRoblox.assertInstance(anchor), "AbsoluteSize", V2.new(40, 40))
@@ -1249,7 +1254,7 @@ return function(harness: Verify.Harness)
 			local ctx = context(C, runtime, { types = engine.types })
 			require("../src/ui/collections")(ctx, UI)
 			local commits = 0
-			local stop, mounted = runtime.mount(function()
+			local stop, mounted = Nodes.mount(runtime, function()
 				return grid(UI, {
 					from = rows,
 					key = function(item: { id: number }): number
@@ -1272,7 +1277,7 @@ return function(harness: Verify.Harness)
 						return UI.Button { label = tostring(current:peek().id) }
 					end,
 				})
-			end, screen)
+			end, screen, "ScrollingFrame")
 			local rack = mounted :: ScrollingFrame
 			engine.environment.poke(FixtureRoblox.assertInstance(rack), "AbsoluteSize", V2.new(300, 80))
 			engine.environment.poke(FixtureRoblox.assertInstance(rack), "AbsoluteWindowSize", V2.new(300, 80))
@@ -1339,7 +1344,7 @@ return function(harness: Verify.Harness)
 				table.insert(slots, index)
 			end
 			local rendered = 0
-			local stop, mounted = runtime.mount(function()
+			local stop, mounted = Nodes.mount(runtime, function()
 				local spec: Facet.KeyedCollectionSpec<{ id: number }, number> = {
 					from = {},
 					slots = slots,
@@ -1354,7 +1359,7 @@ return function(harness: Verify.Harness)
 					end,
 				}
 				return UI.VirtualList(spec)
-			end, engine.new("ScreenGui"))
+			end, engine.new("ScreenGui"), "ScrollingFrame")
 			local list = mounted :: ScrollingFrame
 			engine.environment.poke(
 				FixtureRoblox.assertInstance(list),
@@ -1383,9 +1388,9 @@ return function(harness: Verify.Harness)
 			screen.Parent = playerGui
 			screen.Enabled = true
 			local hits: { GuiObject } = {}
-			playerGui.GetGuiObjectsAtPosition = function()
+			engine.environment.fakeOn(playerGui, "GetGuiObjectsAtPosition", function()
 				return hits
-			end
+			end)
 			local UI = Facet.controls(runtime, {
 				types = engine.types,
 				overlayParent = screen,
@@ -1403,9 +1408,9 @@ return function(harness: Verify.Harness)
 				typeof(engine.types),
 				{ reserveSlots: boolean, touchPickup: string }
 			) -> GuiObject
-			local stop, mounted = runtime.mount(function()
+			local stop, mounted = Nodes.mount(runtime, function()
 				return demo(UI, Host, C, engine.types, { reserveSlots = true, touchPickup = "immediate" })
-			end, screen)
+			end, screen, "Frame")
 			local root = mounted :: GuiObject
 			local board = assert(root:FindFirstChild("BoardSlot1", true)) :: GuiObject
 			engine.environment.poke(FixtureRoblox.assertInstance(board), "AbsolutePosition", V2.new(240, 50))
@@ -1469,7 +1474,7 @@ return function(harness: Verify.Harness)
 				engine.heartbeat:Fire(1 / 60)
 			end
 			Verify.expect(assert(recess).Visible):toBe(true)
-			local paint = assert(recess):FindFirstChild("ReservedSlot")
+			local paint = Nodes.as(assert(recess):FindFirstChild("ReservedSlot"), "Frame")
 			assert(paint and paint:IsA("GuiObject"))
 			Verify.expect(paint.Visible):toBe(false)
 			stop()
@@ -1484,16 +1489,16 @@ return function(harness: Verify.Harness)
 			local playerGui, screen = engine.new("PlayerGui"), engine.new("ScreenGui")
 			screen.Parent = playerGui
 			local rack: ScrollingFrame?
-			playerGui.GetGuiObjectsAtPosition = function()
+			engine.environment.fakeOn(playerGui, "GetGuiObjectsAtPosition", function()
 				return { assert(rack) :: GuiObject }
-			end
+			end)
 			local host = pointerInput.parent(engine)
 			local UI = Facet.controls(
 				runtime,
 				{ types = engine.types, userInputService = input, motionLevel = "none", inputParent = host }
 			)
 			local reorders, accepted = 0, 0
-			local stop, mounted = runtime.mount(function()
+			local stop, mounted = Nodes.mount(runtime, function()
 				return grid(UI, {
 					from = { { id = 1 }, { id = 2 }, { id = 3 } },
 					key = function(item: { id: number }): number
@@ -1523,7 +1528,7 @@ return function(harness: Verify.Harness)
 						return UI.Button "Tile" { label = "Tile" }
 					end,
 				})
-			end, screen)
+			end, screen, "ScrollingFrame")
 			rack = mounted :: ScrollingFrame
 			local body = assert(rack)
 			engine.environment.poke(FixtureRoblox.assertInstance(body), "AbsoluteSize", V2.new(120, 60))
@@ -1567,14 +1572,14 @@ return function(harness: Verify.Harness)
 			local playerGui, screen = engine.new("PlayerGui"), engine.new("ScreenGui")
 			screen.Parent = playerGui
 			local hits: { GuiObject } = {}
-			playerGui.GetGuiObjectsAtPosition = function()
+			engine.environment.fakeOn(playerGui, "GetGuiObjectsAtPosition", function()
 				return hits
-			end
+			end)
 			local UI = Facet.controls(runtime, { types = engine.types, userInputService = input, motionLevel = "none" })
 			local rows = C.cell({ { id = 1 }, { id = 2 } })
 			local results: { boolean } = {}
 			local drops = 0
-			local stop, rack = runtime.mount(function()
+			local stop, rack = Nodes.mount(runtime, function()
 				return grid(UI, {
 					from = rows,
 					key = function(item: { id: number }): number
@@ -1599,8 +1604,8 @@ return function(harness: Verify.Harness)
 						return UI.Button "Tile" { label = "A" }
 					end,
 				})
-			end, screen)
-			local stopTarget, target = runtime.mount(function()
+			end, screen, "ScrollingFrame")
+			local stopTarget, target = Nodes.mount(runtime, function()
 				local node = UI.Button "Target" { label = "Place" }
 				UI.dropTarget(node, {
 					onDrop = function()
@@ -1610,7 +1615,7 @@ return function(harness: Verify.Harness)
 					end,
 				})
 				return node
-			end, screen)
+			end, screen, "TextButton")
 			local body = rack :: ScrollingFrame
 			local row = assert(body:FindFirstChild("Reorderable", true)) :: Frame
 			engine.environment.poke(FixtureRoblox.assertInstance(row), "AbsoluteSize", V2.new(40, 40))
@@ -1643,9 +1648,9 @@ return function(harness: Verify.Harness)
 			local playerGui, screen = engine.new("PlayerGui"), engine.new("ScreenGui")
 			screen.Parent = playerGui
 			local hits: { GuiObject } = {}
-			playerGui.GetGuiObjectsAtPosition = function()
+			engine.environment.fakeOn(playerGui, "GetGuiObjectsAtPosition", function()
 				return hits
-			end
+			end)
 			local UI = Facet.controls(runtime, { types = engine.types, userInputService = input, motionLevel = "none" })
 			local starts, ends, factories, drops = 0, 0, 0, 0
 			local touchAxis: "X" | "Y" | "XY" = "XY"
@@ -1653,7 +1658,7 @@ return function(harness: Verify.Harness)
 				return touchAxis
 			end
 			local carried: unknown = nil
-			local stop, rack = runtime.mount(function()
+			local stop, rack = Nodes.mount(runtime, function()
 				return grid(UI, {
 					from = { { id = 1 }, { id = 2 }, { id = 3 } },
 					key = function(item: { id: number }): number
@@ -1687,7 +1692,7 @@ return function(harness: Verify.Harness)
 						}
 					end,
 				})
-			end, screen)
+			end, screen, "ScrollingFrame")
 			local body = rack :: ScrollingFrame
 			engine.environment.poke(FixtureRoblox.assertInstance(body), "AbsoluteWindowSize", V2.new(120, 80))
 			engine.environment.poke(FixtureRoblox.assertInstance(body), "AbsoluteSize", V2.new(120, 80))
@@ -1743,7 +1748,7 @@ return function(harness: Verify.Harness)
 			Verify.expect(starts):toBe(1)
 			scrollPointer.UserInputState = E.UserInputState.End
 			touchAxis = "XY"
-			local stopTarget, target = runtime.mount(function()
+			local stopTarget, target = Nodes.mount(runtime, function()
 				local target = UI.Button "Destination" { label = "Place here" }
 				UI.dropTarget(target, {
 					onDrop = function(value)
@@ -1752,7 +1757,7 @@ return function(harness: Verify.Harness)
 					end,
 				})
 				return target
-			end, screen)
+			end, screen, "TextButton")
 			hits = { target :: GuiObject }
 			local dropPointer = inputObject(engine, {
 				UserInputType = E.UserInputType.Touch,
@@ -1798,7 +1803,7 @@ return function(harness: Verify.Harness)
 			ghost = assert(w.screen:FindFirstChild("DragGhost")) :: GuiObject
 			w.service.commit(w.target)
 			Verify.expect(commits):toBe(1)
-			local candidate: Instance? = ghost:FindFirstChildWhichIsA("UIScale")
+			local candidate: Instance? = assert(ghost:FindFirstChildWhichIsA("UIScale"))
 			local scale = assert(candidate)
 			assert(scale:IsA("UIScale"))
 			local previousScale = scale.Scale
@@ -1861,7 +1866,7 @@ return function(harness: Verify.Harness)
 			local w = fixture()
 			w.register({ onDrop = function() end })
 			w.begin()
-			local ghost = assert(w.screen:FindFirstChild("DragGhost"))
+			local ghost = Nodes.as(w.screen:FindFirstChild("DragGhost"), "TextButton")
 			for frame = 1, 120 do
 				local point = w.engine.types.Vector2.new(30 + frame * 1.3, 100 + math.sin(frame) * 10)
 				w.service.update(point)
@@ -1885,7 +1890,7 @@ return function(harness: Verify.Harness)
 			})
 			w.begin()
 			w.service.update(w.engine.types.Vector2.new(200, 120))
-			local ghost = assert(w.screen:FindFirstChild("DragGhost"))
+			local ghost = Nodes.as(w.screen:FindFirstChild("DragGhost"), "TextButton")
 			Verify.expect(w.service.commit(w.target)):toBe(true)
 			Verify.expect(commits):toBe(0)
 			local previous = ghost.Position.X.Offset
@@ -1917,14 +1922,15 @@ return function(harness: Verify.Harness)
 					UserInputType = w.engine.types.Enum.UserInputType.Touch,
 					UserInputState = w.engine.types.Enum.UserInputState.Begin,
 				})
-				w.source.InputBegan:Fire(event)
+				Nodes.fire(w.source.InputBegan, event)
 				event.Position = w.engine.types.Vector3.new(36, 95, 0)
 				if pickup == "immediate" then
 					Verify.expect(assert(w.service.state:peek()).source):toBe(w.source)
 					Verify.expect(outer.ScrollingEnabled):toBe(false)
 					Verify.expect(inner.ScrollingEnabled):toBe(false)
 				else
-					w.source.TouchLongPress:Fire(
+					Nodes.fire(
+						w.source.TouchLongPress,
 						{ w.engine.types.Vector2.new(36, 95) },
 						w.engine.types.Enum.UserInputState.Begin
 					)
@@ -1945,7 +1951,7 @@ return function(harness: Verify.Harness)
 					UserInputType = w.engine.types.Enum.UserInputType.Touch,
 					UserInputState = w.engine.types.Enum.UserInputState.Begin,
 				})
-				w.source.InputBegan:Fire(event)
+				Nodes.fire(w.source.InputBegan, event)
 				event.Position = w.engine.types.Vector3.new(36, 95, 0)
 				Verify.expect(assert(w.service.state:peek()).source):toBe(w.source)
 				Verify.expect(w.source:HasTag("facet-drag-held")):toBe(mark)
@@ -1960,14 +1966,14 @@ return function(harness: Verify.Harness)
 			w.engine.environment.poke(hit, "AbsoluteSize", w.engine.types.Vector2.new(40, 60))
 			w.bind({ payload = "tile", hitArea = hit })
 			local at = w.engine.types.Vector2.new(60, 95)
-			w.source.InputBegan:Fire({
+			Nodes.fire(w.source.InputBegan, {
 				Position = w.engine.types.Vector3.new(at.X, at.Y, 0),
 				UserInputType = w.engine.types.Enum.UserInputType.MouseButton1,
 				UserInputState = w.engine.types.Enum.UserInputState.Begin,
 			})
 			local detector = assert(w.source:FindFirstChildWhichIsA("UIDragDetector"))
-			detector.DragStart:Fire(at)
-			detector.DragContinue:Fire(at + w.engine.types.Vector2.new(30, 0))
+			Nodes.fire(detector.DragStart, at)
+			Nodes.fire(detector.DragContinue, at + w.engine.types.Vector2.new(30, 0))
 			Verify.expect(w.service.state:peek()):toBeNil()
 			w.stop()
 		end)
@@ -2036,14 +2042,17 @@ return function(harness: Verify.Harness)
 			end)
 			w.bind({ payload = "tile" })
 			local at = w.engine.types.Vector2.new(28, 95)
-			w.source.InputBegan:Fire(inputObject(w.engine, {
-				Position = w.engine.types.Vector3.new(at.X, at.Y, 0),
-				UserInputType = w.engine.types.Enum.UserInputType.MouseButton1,
-				UserInputState = w.engine.types.Enum.UserInputState.Begin,
-			}))
+			Nodes.fire(
+				w.source.InputBegan,
+				inputObject(w.engine, {
+					Position = w.engine.types.Vector3.new(at.X, at.Y, 0),
+					UserInputType = w.engine.types.Enum.UserInputType.MouseButton1,
+					UserInputState = w.engine.types.Enum.UserInputState.Begin,
+				})
+			)
 			local detector = assert(w.source:FindFirstChildWhichIsA("UIDragDetector"))
-			detector.DragStart:Fire(at)
-			detector.DragEnd:Fire(at)
+			Nodes.fire(detector.DragStart, at)
+			Nodes.fire(detector.DragEnd, at)
 			Verify.expect(presses):toBe(1)
 			Verify.expect(w.service.state:peek()):toBeNil()
 			disconnect()
@@ -2076,12 +2085,12 @@ return function(harness: Verify.Harness)
 					Position = V3.new(30, 70, 0),
 				})
 				w.mouse(30, 70)
-				w.source.InputBegan:Fire(pointer)
+				Nodes.fire(w.source.InputBegan, pointer)
 				w.mouse(42, 70)
 				local session = assert(w.service.state:peek())
 				Verify.expect(session.source):toBe(w.source)
 				w.mouse(600, 500)
-				local ghost = assert(w.screen:FindFirstChild("DragGhost"))
+				local ghost = Nodes.as(w.screen:FindFirstChild("DragGhost"), "TextButton")
 				Verify.expect(ghost.Position.X.Offset):toBe(600)
 				Verify.expect(ghost.Position.Y.Offset):toBe(500)
 				Verify.expect(assert(w.service.state:peek()).target):toBeNil()
@@ -2116,10 +2125,10 @@ return function(harness: Verify.Harness)
 				UserInputState = E.UserInputState.Begin,
 				Position = V3.new(28, 95, 0),
 			})
-			w.source.InputBegan:Fire(touch)
+			Nodes.fire(w.source.InputBegan, touch)
 			touch.Position = V3.new(40, 95, 0)
 			Verify.expect(assert(w.service.state:peek()).source):toBe(w.source)
-			w.source.InputEnded:Fire(touch)
+			Nodes.fire(w.source.InputEnded, touch)
 			touch.Position = V3.new(260, 180, 0)
 			Verify.expect(assert(w.service.state:peek()).target):toBe(w.target)
 			touch.UserInputState = E.UserInputState.End
@@ -2147,10 +2156,10 @@ return function(harness: Verify.Harness)
 				Position = V3.new(30, 70, 0),
 			})
 			w.mouse(30, 70)
-			w.source.InputBegan:Fire(pointer)
+			Nodes.fire(w.source.InputBegan, pointer)
 			w.mouse(42, 70)
 			Verify.expect(w.service.state:peek() ~= nil):toBe(true)
-			w.input.WindowFocusReleased:Fire()
+			Nodes.fire(w.input.WindowFocusReleased)
 			Verify.expect(w.service.state:peek()):toBeNil()
 			Verify.expect(table.concat(results, ";")):toBe("false Window lost focus")
 			w.mouse(200, 200)
@@ -2172,7 +2181,7 @@ return function(harness: Verify.Harness)
 			local w = fixture()
 			w.begin()
 			w.service.update(w.engine.types.Vector2.new(200, 120))
-			local ghost = assert(w.screen:FindFirstChild("DragGhost"))
+			local ghost = Nodes.as(w.screen:FindFirstChild("DragGhost"), "TextButton")
 			w.service.finish(false, "Cancelled")
 			Verify.expect(w.source:GetAttribute("FacetDragHeld")):toBe(true)
 			local previous = ghost.Position.X.Offset
@@ -2200,7 +2209,7 @@ return function(harness: Verify.Harness)
 			local scroll = w.engine.new("ScrollingFrame")
 			scroll.Parent, w.source.Parent = w.screen, scroll
 			w.begin()
-			local ghost = assert(w.screen:FindFirstChild("DragGhost"))
+			local ghost = Nodes.as(w.screen:FindFirstChild("DragGhost"), "TextButton")
 			for frame = 1, 120 do
 				local point = w.engine.types.Vector2.new(30 + frame, 95 + frame * 0.5)
 				scroll.CanvasPosition = w.engine.types.Vector2.new(frame, frame * 2)
@@ -2228,8 +2237,8 @@ return function(harness: Verify.Harness)
 			})
 			w.begin()
 			w.service.update(w.engine.types.Vector2.new(200, 120))
-			local ghost = assert(w.screen:FindFirstChild("DragGhost"))
-			local candidate: Instance? = ghost:FindFirstChildWhichIsA("UIScale")
+			local ghost = Nodes.as(w.screen:FindFirstChild("DragGhost"), "TextButton")
+			local candidate: Instance? = assert(ghost:FindFirstChildWhichIsA("UIScale"))
 			local scale = assert(candidate)
 			assert(scale:IsA("UIScale"))
 			Verify.expect(scale.Scale):toBe(3)

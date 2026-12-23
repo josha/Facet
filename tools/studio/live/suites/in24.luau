@@ -1,4 +1,6 @@
 --!strict
+type LiveContext = typeof(require("@repo/tools/typecheck/live").Context)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type StringCell = typeof(require("@repo/tools/typecheck/aliases").StringCell)
 type Tab = typeof(require("@repo/tools/typecheck/aliases").Tab)
@@ -27,17 +29,10 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local storage = game:GetService("ReplicatedStorage")
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run, keepGallery = false })
 end
 
@@ -76,8 +71,9 @@ local function gamepadWatch(): () -> { string }
 	end
 end
 
-local function device(t: any): any
-	local virtual = (UserInputService :: any):CreateVirtualInput()
+local function device(t: LiveTest)
+	local virtual = UserInputService:CreateVirtualInput()
+	assert(virtual:IsA("VirtualInput"))
 	t.check("virtual input is available", virtual ~= nil)
 	local inset = GuiService:GetGuiInset()
 	if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then
@@ -236,7 +232,7 @@ local function textBox(root: Instance?): TextBox?
 	return root:FindFirstChildWhichIsA("TextBox", true)
 end
 
-local function visibleNamed(t: any, root: Instance, name: string): any
+local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
 	for _, node in root:GetDescendants() do
 		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
 			return node
@@ -245,35 +241,7 @@ local function visibleNamed(t: any, root: Instance, name: string): any
 	return nil
 end
 
-local function example(t: any, name: string, patch: ((any) -> ())?, size: Vector2?): (any, any)
-	local built: Built
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-		local ctx = t.context(UI, Host, Compose, env)
-		if patch then
-			patch(ctx)
-		end
-		local current: Built = (require :: any)(storage:WaitForChild("FacetExamples"):WaitForChild(name)).build(ctx)
-		built = current
-		return if type(current) == "function" then current() else current.screen()
-	end, { frames = 20, size = size })
-	return stage, built
-end
-
-local function scenario(t: any, name: string, patch: ((any) -> ())?, size: Vector2?): (any, any)
-	local built: Built
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-		local ctx = t.context(UI, Host, Compose, env)
-		if patch then
-			patch(ctx)
-		end
-		local current: Built = t.scenario(name).build(ctx)
-		built = current
-		return if type(current) == "function" then current() else current.screen()
-	end, { frames = 20, size = size })
-	return stage, built
-end
-
-local function touch(t: any)
+local function touch(t: LiveTest)
 	t.device({
 		device = "iphone_14",
 		input = Enum.PreferredInput.Touch,
@@ -289,14 +257,14 @@ local function touch(t: any)
 	t.settle(10)
 end
 
-local function onPhone(run: (any) -> ()): (any) -> ()
-	return function(t: any)
+local function onPhone(run: (LiveTest) -> ()): (LiveTest) -> ()
+	return function(t: LiveTest)
 		touch(t)
 		run(t)
 	end
 end
 
-local function fill(node: any): string
+local function fill(node: GuiObject): string
 	return `{node:GetStyled("BackgroundColor3")}|{node:GetStyled("BackgroundTransparency")}`
 end
 
@@ -345,8 +313,8 @@ local function total(counts: { [string]: number }): number
 	return sum
 end
 
-local function stackProbe(t: any): any
-	local value: any = {}
+local function stackProbe(t: LiveTest)
+	local value = {}
 	value.stage = t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
 		value.path = Compose.cell({})
 		local props: NavigationStackSpec = {
@@ -381,7 +349,7 @@ local function stackProbe(t: any): any
 	return value
 end
 
-local function backButton(t: any, gui: Instance): any
+local function backButton(t: LiveTest, gui: Instance)
 	local back = visibleNamed(t, gui, "Back")
 	if back and not back:IsA("GuiButton") then
 		back = back:FindFirstChildWhichIsA("GuiButton", true)
@@ -392,7 +360,7 @@ end
 add("stack-keyboard-activate-and-back", {}, function(t)
 	local io = device(t)
 	local value = stackProbe(t)
-	local nextButton = visibleNamed(t, value.gui, "Next")
+	local nextButton = visibleNamed(t, assert(value.gui), "Next")
 	t.check("the root shows Next", nextButton ~= nil)
 	if not nextButton then
 		return
@@ -402,7 +370,7 @@ add("stack-keyboard-activate-and-back", {}, function(t)
 	io.key(Enum.KeyCode.Return)
 	t.settle(40)
 	t.check("Return on Next pushes the destination", #value.path:peek() == 1, #value.path:peek())
-	local back = backButton(t, value.gui)
+	local back = backButton(t, assert(value.gui))
 	t.check("the destination shows the Back chrome", back ~= nil)
 	if back then
 		GuiService.SelectedObject = back
@@ -413,12 +381,12 @@ add("stack-keyboard-activate-and-back", {}, function(t)
 	end
 	io.key(Enum.KeyCode.Return)
 	t.settle(40)
-	GuiService.SelectedObject = visibleNamed(t, value.gui, "Next")
+	GuiService.SelectedObject = visibleNamed(t, assert(value.gui), "Next")
 	t.settle(3)
 	io.key(Enum.KeyCode.Return)
 	t.settle(40)
 	t.check("Return pushes again", #value.path:peek() == 1, #value.path:peek())
-	local inner = visibleNamed(t, value.gui, "Inner")
+	local inner = visibleNamed(t, assert(value.gui), "Inner")
 	t.check("the destination's content mounts", inner ~= nil)
 	GuiService.SelectedObject = nil
 end)
@@ -426,7 +394,7 @@ end)
 add("pad-stack-activate-and-back", {}, function(t)
 	local io = device(t)
 	local value = stackProbe(t)
-	local nextButton = visibleNamed(t, value.gui, "Next")
+	local nextButton = visibleNamed(t, assert(value.gui), "Next")
 	if not nextButton then
 		t.check("the root shows Next", false)
 		return
@@ -455,8 +423,10 @@ add("pad-stack-activate-and-back", {}, function(t)
 	GuiService.SelectedObject = nil
 end)
 
-local function pagesProbe(t: any): any
-	local value: any = { played = {}, pageNodes = {} }
+local function pagesProbe(t: LiveTest)
+	local played: { string } = {}
+	local pageNodes: { [string]: Frame } = {}
+	local value = { played = played, pageNodes = pageNodes }
 	value.stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		value.selection = Compose.cell("one")
 		local pages: { Tab } = {}
@@ -490,9 +460,10 @@ local function pagesProbe(t: any): any
 	return value
 end
 
-local function playOf(value: any, id: string): any
+local function playOf(value: { read pageNodes: { [string]: Frame } }, id: string): GuiObject?
 	local page = value.pageNodes[id]
-	return page and page:FindFirstChild("Play", true)
+	local play = page and page:FindFirstChild("Play", true)
+	return if play and play:IsA("GuiObject") then play else nil
 end
 
 add("page-view-keyboard-pages-and-activates", {}, function(t)
@@ -521,7 +492,7 @@ add("page-view-keyboard-pages-and-activates", {}, function(t)
 		t.note(`{id} Down lands`, selected and selected:GetFullName())
 		t.check(
 			`{id}: one Down leaves the pages`,
-			selected ~= nil and not selected:IsDescendantOf(value.pages),
+			selected ~= nil and not selected:IsDescendantOf(assert(value.pages)),
 			selected and selected:GetFullName()
 		)
 	end
@@ -549,7 +520,7 @@ add("pad-page-view-pages-and-activates", {}, function(t)
 	local selected = GuiService.SelectedObject
 	t.check(
 		"one DPadDown leaves the pages",
-		selected ~= nil and not selected:IsDescendantOf(value.pages),
+		selected ~= nil and not selected:IsDescendantOf(assert(value.pages)),
 		selected and selected:GetFullName()
 	)
 	GuiService.SelectedObject = nil
@@ -558,7 +529,7 @@ end)
 add(
 	"touch-page-view-swipes-one-page",
 	{},
-	onPhone(function(t)
+	onPhone(function(t: LiveTest)
 		local io = device(t)
 		local value = pagesProbe(t)
 		if not (value.pages and value.pages:IsA("ScrollingFrame")) then
@@ -657,7 +628,7 @@ add("page-view-affordances", {}, function(t)
 			GuiService.SelectedObject = nil
 		end
 	end
-	local nextButton = t.find(value.stage, "Next")
+	local nextButton = t.maybe(t.find(value.stage, "Next"), "TextButton")
 	if nextButton then
 		io.move(Vector2.new(5, 5))
 		t.settle(6)
@@ -678,7 +649,7 @@ end)
 add(
 	"touch-page-view-dots",
 	{},
-	onPhone(function(t)
+	onPhone(function(t: LiveTest)
 		local io = device(t)
 		local value = pagesProbe(t)
 		local indicators = t.find(value.stage, "Indicators")
@@ -912,7 +883,7 @@ add("image-tile-slice-resample", {}, function(t)
 			local stop = runtime.mount(function()
 				local UI = Facet.controls(runtime, {})
 				return ((runtime.constructors.ScreenGui :: unknown) :: ScreenGuiConstructor)(
-					{ UI.Image(spec) },
+					{ UI.Image(spec :: never) },
 					"Refusal"
 				)
 			end, Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui)
@@ -941,7 +912,7 @@ add("image-scale-mode-renders", {}, function(t)
 		}
 	end, { frames = 30 })
 	for _, name in { "Fit", "Crop", "Stretch" } do
-		local node = t.find(stage, name)
+		local node = t.maybe(t.find(stage, name), "ImageLabel")
 		t.check(
 			`{name} mounts with its own box`,
 			node ~= nil and node.AbsoluteSize == Vector2.new(120, 40),
@@ -969,23 +940,28 @@ add("icon-clamped-to-content-box", {}, function(t)
 					AutomaticSize = Enum.AutomaticSize.None,
 				}
 			end, { size = Vector2.new(400, 200), theme = entry.package, frames = 8 })
-			local button = t.find(stage, "Back")
+			local button = t.maybe(t.find(stage, "Back"), "TextButton")
 			local icon = button and t.find(button, "LeadingIcon")
 			local content = button and t.find(button, "Content")
 			t.check(`{where} the icon and content box mount`, icon ~= nil and content ~= nil)
 			if icon and content then
-				local ib = t.rect(icon)
+				local ib = t.rect(t.as(icon, "ImageLabel"))
 				t.check(`{where} the picture is never zero`, ib.w >= 1 and ib.h >= 1, { ib.w, ib.h })
 				if case.key == "icon-only" then
-					t.inside(`{where} the picture stays inside the content box`, icon, content, 0.5)
+					t.inside(
+						`{where} the picture stays inside the content box`,
+						t.as(icon, "ImageLabel"),
+						t.as(content, "Frame"),
+						0.5
+					)
 				else
-					local pad = button:FindFirstChildWhichIsA("UIPadding")
-					local box = t.rect(button)
+					local pad = t.maybe(assert(assert(button):FindFirstChildWhichIsA("UIPadding")), "UIPadding")
+					local box = t.rect(assert(button))
 					local left = if pad then pad:GetStyled("PaddingLeft").Offset else 0
 					local right = if pad then pad:GetStyled("PaddingRight").Offset else 0
 					local top = if pad then pad:GetStyled("PaddingTop").Offset else 0
 					local bottom = if pad then pad:GetStyled("PaddingBottom").Offset else 0
-					t.inside(`{where} the picture stays inside the button's content box`, icon, {
+					t.inside(`{where} the picture stays inside the button's content box`, t.as(icon, "ImageLabel"), {
 						x = box.x + left,
 						y = box.y + top,
 						w = box.w - left - right,
@@ -994,11 +970,15 @@ add("icon-clamped-to-content-box", {}, function(t)
 						b = box.b - bottom,
 					}, 0.5)
 				end
-				t.inside(`{where} the picture stays inside the button`, icon, button, 0.5)
-				t.note(`{where} icon`, { ib.w, ib.h, t.rect(content).w, t.rect(content).h })
+				t.inside(`{where} the picture stays inside the button`, t.as(icon, "ImageLabel"), assert(button), 0.5)
+				t.note(
+					`{where} icon`,
+					{ ib.w, ib.h, t.rect(t.as(content, "Frame")).w, t.rect(t.as(content, "Frame")).h }
+				)
 				if case.key == "room" then
 					local metric = entry.package.metrics.controls
-					local rung = metric and metric.regular and metric.regular.iconSize
+					local regular = metric and metric.regular
+					local rung = if regular then regular.iconSize else nil
 					if rung then
 						t.near(`{where} a button with room draws the rung untouched`, ib.w, rung, 0.5)
 					end
@@ -1009,8 +989,10 @@ add("icon-clamped-to-content-box", {}, function(t)
 	end
 end)
 
-local function sortable(t: any, count: number, editing: boolean?): any
-	local value: any = { reorders = {}, activated = {} }
+local function sortable(t: LiveTest, count: number, editing: boolean?)
+	local reorders: { { keys: { string }, slot: number } } = {}
+	local activated: { string } = {}
+	local value = { reorders = reorders, activated = activated }
 	value.stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		local items: { { id: string } } = {}
 		for index = 1, count do
@@ -1028,14 +1010,15 @@ local function sortable(t: any, count: number, editing: boolean?): any
 				itemSize = 44,
 				reorderable = true,
 				editing = editing,
-				onReorder = function(keys, slot)
+				onReorder = function(keys: { string }, slot: number)
 					table.insert(value.reorders, { keys = keys, slot = slot })
 				end,
 				Size = UDim2.fromScale(1, 1),
 				render = function(current): GuiObject
+					local item: { id: string } = current:peek()
 					return UI.Button {
-						Name = "Row" .. current:peek().id,
-						label = "Row " .. current:peek().id,
+						Name = "Row" .. item.id,
+						label = "Row " .. item.id,
 						Size = UDim2.fromScale(1, 1),
 						onActivate = function()
 							table.insert(value.activated, current:peek().id)
@@ -1055,13 +1038,14 @@ local function sortable(t: any, count: number, editing: boolean?): any
 	return value
 end
 
-local function handleOf(value: any, id: string): (any, any)
+local function handleOf(value: { read stage: Frame }, id: string): (GuiObject?, GuiObject?)
 	local row = value.stage:FindFirstChild("Row" .. id, true)
 	local wrapper = row and row:FindFirstAncestor("Reorderable")
-	return wrapper and wrapper:FindFirstChild("Move"), row
+	local handle = wrapper and wrapper:FindFirstChild("Move")
+	return if handle and handle:IsA("GuiObject") then handle else nil, if row and row:IsA("GuiObject") then row else nil
 end
 
-local function dragging(value: any): number
+local function dragging(value: { read stage: Frame }): number
 	local count = 0
 	for _, node in value.stage:GetDescendants() do
 		if node.Name == "Reorderable" and node:GetAttribute("FacetDragging") == true then
@@ -1091,7 +1075,7 @@ add("reorder-mouse-thresholds", {}, function(t)
 	t.note("reorders after the armed tap pair", value.reorders)
 	table.clear(value.reorders)
 	handle = handleOf(value, "2")
-	io.drag(centre(handle), centre(handle) + Vector2.new(0, 44 * 2 + 4), 16)
+	io.drag(centre(assert(handle)), centre(assert(handle)) + Vector2.new(0, 44 * 2 + 4), 16)
 	t.settle(20)
 	t.note("drag reorder", value.reorders)
 	t.check("a drag past the threshold reorders once", #value.reorders == 1, value.reorders)
@@ -1111,7 +1095,7 @@ end)
 add(
 	"touch-reorder-arms-and-pans",
 	{},
-	onPhone(function(t)
+	onPhone(function(t: LiveTest)
 		local io = device(t)
 		local value = sortable(t, 30, true)
 		local handle, row = handleOf(value, "2")
@@ -1144,7 +1128,7 @@ add(
 		local watch = value.body:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
 			table.insert(canvasDuring, value.body.CanvasPosition.Y)
 		end)
-		io.drag(centre(handle), centre(handle) + Vector2.new(0, 90), 14, 20)
+		io.drag(centre(assert(handle)), centre(assert(handle)) + Vector2.new(0, 90), 14, 20)
 		t.settle(30)
 		watch:Disconnect()
 		t.note("handle drag", { reorders = value.reorders, canvas = canvasDuring })
@@ -1209,7 +1193,7 @@ add("reorder-capture-released-on-teardown", {}, function(t)
 	t.check("tearing the list down mid-drag raises no error", #errors == 0, errors)
 	local fresh = sortable(t, 12, true)
 	local second = handleOf(fresh, "2")
-	io.drag(centre(second), centre(second) + Vector2.new(0, 48), 12)
+	io.drag(centre(assert(second)), centre(assert(second)) + Vector2.new(0, 48), 12)
 	t.settle(20)
 	watch:Disconnect()
 	t.check("a fresh list's press is not blocked by the torn-down capture", #fresh.reorders == 1, fresh.reorders)
@@ -1218,9 +1202,11 @@ end)
 
 add("match3-detector-tap-selects-once", {}, function(t)
 	local io = device(t)
-	local stage, built = example(t, "07_match3", function(ctx)
-		ctx.reducedMotion = ctx.Compose.cell(true)
-	end)
+	local stage, built = t.openExample("07_match3", {
+		patch = function(ctx)
+			ctx.reducedMotion = ctx.Compose.cell(true)
+		end,
+	})
 	t.settle(30)
 	local tile = stage:FindFirstChild("tile" .. tostring(built.tileIdAt(4, 4)), true)
 	local hit = tile and tile:FindFirstChild("hit", true)
@@ -1228,11 +1214,11 @@ add("match3-detector-tap-selects-once", {}, function(t)
 	if not hit then
 		return
 	end
-	local stroke = hit:FindFirstChild("Selection")
-	io.click(centre(hit))
+	local stroke = t.maybe(hit:FindFirstChild("Selection"), "UIStroke")
+	io.click(centre(t.as(hit, "TextButton")))
 	t.settle(10)
 	t.check("one tap on a tile selects it once", stroke and stroke.Transparency == 0, stroke and stroke.Transparency)
-	io.click(centre(hit))
+	io.click(centre(t.as(hit, "TextButton")))
 	t.settle(10)
 	t.check(
 		"a second tap deselects: each tap counted exactly once",
@@ -1245,11 +1231,13 @@ end)
 add(
 	"touch-match3-detector-tap-selects-once",
 	{},
-	onPhone(function(t)
+	onPhone(function(t: LiveTest)
 		local io = device(t)
-		local stage, built = example(t, "07_match3", function(ctx)
-			ctx.reducedMotion = ctx.Compose.cell(true)
-		end)
+		local stage, built = t.openExample("07_match3", {
+			patch = function(ctx)
+				ctx.reducedMotion = ctx.Compose.cell(true)
+			end,
+		})
 		t.settle(30)
 		local tile = stage:FindFirstChild("tile" .. tostring(built.tileIdAt(4, 4)), true)
 		local hit = tile and tile:FindFirstChild("hit", true)
@@ -1257,15 +1245,15 @@ add(
 			t.check("a board tile mounts", false)
 			return
 		end
-		local stroke = hit:FindFirstChild("Selection")
-		io.click(centre(hit))
+		local stroke = t.maybe(hit:FindFirstChild("Selection"), "UIStroke")
+		io.click(centre(t.as(hit, "TextButton")))
 		t.settle(10)
 		t.check(
 			"one touch tap on a tile selects it once",
 			stroke and stroke.Transparency == 0,
 			stroke and stroke.Transparency
 		)
-		io.click(centre(hit))
+		io.click(centre(t.as(hit, "TextButton")))
 		t.settle(10)
 		t.check("a second touch tap deselects", stroke and stroke.Transparency == 1, stroke and stroke.Transparency)
 	end)
@@ -1294,7 +1282,7 @@ end
 
 add("feedback-motion-is-paint-only", {}, function(t)
 	local io = device(t)
-	local value: any = {}
+	local value = {}
 	local stage = t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
 		local invalid: BooleanCell = Compose.cell(false)
 		value.invalid = invalid
@@ -1322,9 +1310,9 @@ add("feedback-motion-is-paint-only", {}, function(t)
 	end, { frames = 20, motionLevel = "normal" })
 	local above, pop, middle, field, lower, group =
 		t.find(stage, "Above"),
-		t.find(stage, "Pop"),
+		t.maybe(t.find(stage, "Pop"), "TextButton"),
 		t.find(stage, "Middle"),
-		t.find(stage, "Field"),
+		t.maybe(t.find(stage, "Field"), "Frame"),
 		t.find(stage, "Lower"),
 		t.find(stage, "Group")
 	t.check("the column mounts", above and pop and middle and field and lower and group and true or false)
@@ -1332,7 +1320,7 @@ add("feedback-motion-is-paint-only", {}, function(t)
 		return
 	end
 	local stopNeighbours = geometryWatch({ above, middle, lower })
-	local scale = pop:FindFirstChild("Pop", true)
+	local scale = t.maybe(pop:FindFirstChild("Pop", true), "UIScale")
 	local scales = {}
 	local samples = {}
 	local samplePhase = "pop"
@@ -1341,10 +1329,10 @@ add("feedback-motion-is-paint-only", {}, function(t)
 		for _, node in { above, pop, middle, field, lower } do
 			table.insert(frame.nodes, {
 				node.Name,
-				node.AbsolutePosition.X,
-				node.AbsolutePosition.Y,
-				node.AbsoluteSize.X,
-				node.AbsoluteSize.Y,
+				t.as(node, "GuiObject").AbsolutePosition.X,
+				t.as(node, "GuiObject").AbsolutePosition.Y,
+				t.as(node, "GuiObject").AbsoluteSize.X,
+				t.as(node, "GuiObject").AbsoluteSize.Y,
 			})
 		end
 		table.insert(samples, frame)
@@ -1386,26 +1374,31 @@ add("feedback-motion-is-paint-only", {}, function(t)
 		{ t.rect(field), fieldRest }
 	)
 	local header = group:FindFirstChild("Header", true) or group
-	local caret = header:FindFirstChild("LeadingIcon", true) or header:FindFirstChild("TrailingIcon", true)
+	local caret =
+		t.maybe(header:FindFirstChild("LeadingIcon", true) or header:FindFirstChild("TrailingIcon", true), "ImageLabel")
 	local title = header:FindFirstChild("Title", true)
 	t.check("the group has a caret and a title", caret ~= nil and title ~= nil)
 	if caret and title then
 		local turns = {}
 		local turnWatch = caret:GetPropertyChangedSignal("Rotation"):Connect(function()
-			table.insert(turns, caret.Rotation)
+			table.insert(turns, t.as(caret, "ImageLabel").Rotation)
 		end)
 		local stopHeader = geometryWatch({ title, caret, above, middle })
 		value.expanded:set(true)
 		t.settle(40)
 		turnWatch:Disconnect()
-		t.note("caret turn", { samples = #turns, final = caret.Rotation })
+		t.note("caret turn", { samples = #turns, final = t.as(caret, "ImageLabel").Rotation })
 		t.check("the caret turns", #turns > 1, #turns)
 		t.check("the caret turn moves no header text and resizes nothing above", stopHeader() == 0)
 		local deadline = os.clock() + 2
-		while caret.Rotation ~= 0 and os.clock() < deadline do
+		while t.as(caret, "ImageLabel").Rotation ~= 0 and os.clock() < deadline do
 			t.settle(1)
 		end
-		t.check("the expanded disclosure reaches its resting angle", caret.Rotation == 0, caret.Rotation)
+		t.check(
+			"the expanded disclosure reaches its resting angle",
+			t.as(caret, "ImageLabel").Rotation == 0,
+			t.as(caret, "ImageLabel").Rotation
+		)
 	end
 	t.settle(20)
 	local stopIdle = churnWatch(stage, {
@@ -1525,10 +1518,10 @@ add("sheet-reserves-card-feedback-clearance", {}, function(t)
 		}
 	end, { size = size, theme = package(1.04), frames = 60, motionLevel = "normal" })
 	local gui = stage:FindFirstAncestorWhichIsA("LayerCollector")
-	local body = t.find(gui, "SheetContent") :: ScrollingFrame
+	local body = t.find(assert(gui), "SheetContent") :: ScrollingFrame
 	local cards: { GuiObject } = {}
 	for _, id in { "Cyan", "Violet", "Amber" } do
-		local card = t.find(gui, id)
+		local card = t.find(assert(gui), id)
 		assert(card and card:IsA("GuiObject"))
 		table.insert(cards, card)
 	end
@@ -1604,7 +1597,7 @@ add("sheet-reserves-card-feedback-clearance", {}, function(t)
 		t.note(`{mode} peak scale`, peak)
 	end
 	phase = "active resize"
-	GuiService.SelectedObject = t.find(cards[3], "Primary")
+	GuiService.SelectedObject = t.get(cards[3], "Primary", "TextButton")
 	io.move(Vector2.new(1, 1))
 	for _, viewport in { Vector2.new(360, 700), Vector2.new(1024, 900) } do
 		size:set(viewport)
@@ -1624,7 +1617,7 @@ add("sheet-reserves-card-feedback-clearance", {}, function(t)
 end)
 
 add("radial-lift-is-paint-only", {}, function(t)
-	local value: any = {}
+	local value = {}
 	local stage = t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
 		local open: BooleanCell = Compose.cell(true)
 		value.open = open
@@ -1642,7 +1635,7 @@ add("radial-lift-is-paint-only", {}, function(t)
 		return UI.RadialMenu "Quick" { isPresented = open, items = items }
 	end, { size = Vector2.new(800, 600), frames = 60, motionLevel = "normal" })
 	local gui = stage:FindFirstAncestorWhichIsA("LayerCollector")
-	local panel = visibleNamed(t, gui, "RadialPanel")
+	local panel = visibleNamed(t, assert(gui), "RadialPanel")
 	t.check("the ring presents", panel ~= nil)
 	if not panel then
 		return
@@ -1678,9 +1671,9 @@ end)
 
 add("fade-group-uses-group-transparency", {}, function(t)
 	local io = device(t)
-	local stage, built = scenario(t, "with_animation")
+	local stage, built = t.openScenario("with_animation")
 	t.settle(10)
-	local animate = t.find(stage, "Animate")
+	local animate = t.maybe(t.find(stage, "Animate"), "TextButton")
 	if not animate then
 		t.check("the Animate button mounts", false)
 		return
@@ -1689,7 +1682,7 @@ add("fade-group-uses-group-transparency", {}, function(t)
 	local childFades: { number } = {}
 	local group: CanvasGroup?
 	local watcher = game:GetService("RunService").RenderStepped:Connect(function()
-		group = group or stage:FindFirstChild("DetailArrival", true)
+		group = group or t.maybe(stage:FindFirstChild("DetailArrival", true), "CanvasGroup")
 		if group then
 			table.insert(samples, group.GroupTransparency)
 			local label = group:FindFirstChild("DetailPanel", true)
@@ -1733,7 +1726,7 @@ add("fade-group-uses-group-transparency", {}, function(t)
 end)
 
 add("ring-geometry-only-on-real-change", {}, function(t)
-	local value: any = {}
+	local value = {}
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		value.progress = Compose.cell(0.25)
 		value.width = Compose.cell(300)
@@ -1745,7 +1738,7 @@ add("ring-geometry-only-on-real-change", {}, function(t)
 			UI.ProgressView "Ring" { value = value.progress, presentation = "circular" :: "circular", diameter = 96 },
 		}
 	end, { frames = 20 })
-	local fillPath = t.find(stage, "RingFill")
+	local fillPath = t.maybe(t.find(stage, "RingFill"), "Path2D")
 	t.check("the ring fill is a Path2D", fillPath ~= nil and fillPath:IsA("Path2D"))
 	if not fillPath then
 		return
@@ -1758,7 +1751,7 @@ add("ring-geometry-only-on-real-change", {}, function(t)
 		return table.concat(out, ";")
 	end
 	local before = points()
-	local host = fillPath.Parent
+	local host = t.maybe(fillPath.Parent, "Frame")
 	local rects = {}
 	for _, width in { 320, 480, 260, 600, 300 } do
 		value.width:set(width)
@@ -1799,7 +1792,7 @@ add("press-feedback-reaches-the-device", {}, function(t)
 			Host.Frame "Demo" { Size = UDim2.new(0, 560, 1, 0), BackgroundTransparency = 1, built.screen() },
 		}
 	end, { frames = 20 })
-	local saves, quiet = t.find(stage, "Saves"), t.find(stage, "Quiet")
+	local saves, quiet = t.maybe(t.find(stage, "Saves"), "TextButton"), t.maybe(t.find(stage, "Quiet"), "TextButton")
 	t.check(
 		"a haptic Button carries the application press effect",
 		saves and saves.PressHapticEffect == effect,
@@ -1810,7 +1803,7 @@ add("press-feedback-reaches-the-device", {}, function(t)
 		quiet and quiet.PressHapticEffect == nil,
 		quiet and quiet.PressHapticEffect
 	)
-	local press = t.find(stage, "Press")
+	local press = t.maybe(t.find(stage, "Press"), "TextButton")
 	t.check(
 		"the demo's press button carries its native PressHapticEffect",
 		press and press.PressHapticEffect == built.effects.press
@@ -1836,7 +1829,7 @@ end)
 add("presence-retires-until-exit", {}, function(t)
 	local io = device(t)
 	local Compose: ComposeModule = t.Facet.Compose
-	local value: any = { built = 0, cleaned = 0 }
+	local value = { built = 0, cleaned = 0 }
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 		value.shown = Compose.cell(true)
 		value.done = Compose.cell(false)
@@ -1869,7 +1862,7 @@ add("presence-retires-until-exit", {}, function(t)
 			},
 		}
 	end, { frames = 12 })
-	local toggle = t.find(stage, "Toggle")
+	local toggle = t.get(stage, "Toggle", "TextButton")
 	local first = t.find(stage, "Panel")
 	t.check("the region shows its panel once", first ~= nil and value.built == 1, value.built)
 	io.click(centre(toggle))
@@ -1926,7 +1919,7 @@ end)
 
 add("stack-pop-retires-until-motion-ends", {}, function(t)
 	local io = device(t)
-	local value: any = {}
+	local value = {}
 	local stage = t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
 		value.path = Compose.cell({})
 		local props: NavigationStackSpec = {
@@ -1953,8 +1946,8 @@ add("stack-pop-retires-until-motion-ends", {}, function(t)
 		}
 		return UI.NavigationStack "Journey"(props)
 	end, { size = Vector2.new(900, 600), frames = 20, motionLevel = "normal" })
-	local gui = stage:FindFirstAncestorWhichIsA("LayerCollector")
-	io.click(centre(visibleNamed(t, gui, "Next")))
+	local gui = assert(stage:FindFirstAncestorWhichIsA("LayerCollector"))
+	io.click(centre(t.as(visibleNamed(t, gui, "Next"), "TextButton")))
 	t.settle(60)
 	local inner = visibleNamed(t, gui, "Inner")
 	t.check("the destination is pushed", inner ~= nil and #value.path:peek() == 1)
@@ -2037,7 +2030,7 @@ add("stack-rebuilt-prefix-enters-without-reversal", {}, function(t)
 		motionLevel = "normal",
 	})
 	local gui = stage:FindFirstAncestorWhichIsA("LayerCollector")
-	local inspect = visibleNamed(t, gui, "Inspect")
+	local inspect = visibleNamed(t, assert(gui), "Inspect")
 	t.check("the original equipment page is actionable", inspect ~= nil and #equipmentBodies == 1)
 	if not inspect then
 		return
@@ -2076,14 +2069,14 @@ add("stack-rebuilt-prefix-enters-without-reversal", {}, function(t)
 	end
 	t.check("the last thirty frames stay settled", idleSpread <= 0.5, idleSpread)
 	local retained = equipmentBodies[2]
-	local back = backButton(t, gui)
+	local back = backButton(t, assert(gui))
 	t.check("the detail exposes native Back", back ~= nil)
 	if back then
 		io.click(centre(back))
 		t.settle(120)
 		t.check(
 			"native Back returns to the replacement equipment entry",
-			#path:peek() == 1 and visibleNamed(t, gui, "Inspect") == retained
+			#path:peek() == 1 and visibleNamed(t, assert(gui), "Inspect") == retained
 		)
 		t.check("Back reuses the replacement page instance", #equipmentBodies == 2, #equipmentBodies)
 		t.check("the retired detail is disposed", detailBody ~= nil and detailBody.Parent == nil)
@@ -2127,7 +2120,7 @@ add("stack-push-during-pop-keeps-incoming-in-front", {}, function(t)
 		}
 		return UI.NavigationStack "Journey"(props)
 	end, { size = Vector2.new(600, 300), frames = 90, motionLevel = "normal" })
-	local journey = t.find(stage, "Journey")
+	local journey = t.get(stage, "Journey", "Frame")
 	local menu = journey:FindFirstChild("menu") :: GuiObject
 	local root = journey:FindFirstChild("@root") :: GuiObject
 	local samples: { number } = {}
@@ -2144,7 +2137,7 @@ add("stack-push-during-pop-keeps-incoming-in-front", {}, function(t)
 			end
 		end
 	end)
-	io.click(centre(t.find(stage, "Garage")))
+	io.click(centre(t.get(stage, "Garage", "TextButton")))
 	t.settle(120)
 	watch:Disconnect()
 	t.note("interrupted pop entry positions", samples)
@@ -2163,8 +2156,8 @@ add("stack-push-during-pop-keeps-incoming-in-front", {}, function(t)
 	end
 end)
 
-local function hintProbe(t: any): any
-	local value: any = {}
+local function hintProbe(t: LiveTest)
+	local value = {}
 	value.stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 		value.action = Host.InputAction "Go" {
 			Type = Enum.InputActionType.Bool,
@@ -2207,7 +2200,12 @@ local function hintText(root: Instance?): string
 	return table.concat(out, " ")
 end
 
-local function readHints(t: any, value: any, where: string, key: string)
+local function readHints(
+	t: LiveTest,
+	value: { read stage: Frame, read action: InputAction },
+	where: string,
+	key: string
+)
 	t.settle(10)
 	local preferred = value.action.PreferredBinding
 	t.note(`{where} preferred`, preferred and preferred.KeyCode)
@@ -2259,7 +2257,7 @@ end)
 add(
 	"touch-hint-with-no-touch-binding",
 	{},
-	onPhone(function(t)
+	onPhone(function(t: LiveTest)
 		local value = hintProbe(t)
 		t.settle(10)
 		local preferred = value.action.PreferredBinding
@@ -2273,9 +2271,9 @@ add(
 add(
 	"split-long-press-vs-tap",
 	{},
-	onPhone(function(t)
+	onPhone(function(t: LiveTest)
 		local io = device(t)
-		local value: any = { primary = 0, alternative = 0 }
+		local value = { primary = 0, alternative = 0 }
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 			return Host.Frame "Holder" {
 				Position = UDim2.fromOffset(40, 240),
@@ -2300,7 +2298,7 @@ add(
 				},
 			}
 		end, { frames = 16 })
-		local primary = t.find(stage, "Primary")
+		local primary = t.maybe(t.find(stage, "Primary"), "GuiObject")
 		t.check("the split primary mounts", primary ~= nil)
 		if not primary then
 			return
@@ -2320,9 +2318,9 @@ add(
 		watch:Disconnect()
 		t.note("long press states", presses)
 		t.check("the engine reports a touch long press", table.find(presses, "Begin") ~= nil, presses)
-		t.check("the long press opens the alternatives", visibleNamed(t, gui, "Alternate") ~= nil)
+		t.check("the long press opens the alternatives", visibleNamed(t, assert(gui), "Alternate") ~= nil)
 		t.check("the long press does not run the primary", value.primary == 1, value.primary)
-		local alternate = visibleNamed(t, gui, "Alternate")
+		local alternate = visibleNamed(t, assert(gui), "Alternate")
 		if alternate then
 			io.click(centre(alternate))
 			t.settle(20)
@@ -2356,11 +2354,11 @@ add("pinch-is-not-a-pan", {}, function(t)
 	t.check("the wheel still scrolls it afterwards", value.body.CanvasPosition.Y > before, value.body.CanvasPosition.Y)
 end)
 
-local function multiline(t: any, touchDevice: boolean?): any
+local function multiline(t: LiveTest, touchDevice: boolean?)
 	if touchDevice then
 		touch(t)
 	end
-	local value: any = { commits = 0 }
+	local value = { commits = 0 }
 	value.io = device(t)
 	value.stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		local text: StringCell = Compose.cell("")
@@ -2407,7 +2405,7 @@ add("multiline-editing-scroll-and-reveal", {}, function(t)
 	t.check("the editor sits in a native scrolling viewport", value.scroller ~= nil)
 	t.check(
 		"the field frame stays outside the scrolling viewport",
-		value.scroller ~= nil and not value.root:IsDescendantOf(value.scroller)
+		value.scroller ~= nil and not t.as(value.root, "Frame"):IsDescendantOf(value.scroller)
 	)
 	io.click(centre(field))
 	t.check("a click starts editing", field:IsFocused())
@@ -2426,7 +2424,7 @@ add("multiline-editing-scroll-and-reveal", {}, function(t)
 		io.text("line " .. index)
 	end
 	t.settle(10)
-	local scroller = value.scroller
+	local scroller = t.maybe(value.scroller, "ScrollingFrame")
 	if scroller then
 		t.note("scroll", {
 			window = scroller.AbsoluteWindowSize,
@@ -2457,8 +2455,8 @@ add("multiline-editing-scroll-and-reveal", {}, function(t)
 	end
 	t.check(
 		"the frame keeps the Below label in place outside the editor",
-		t.find(value.stage, "Below").AbsolutePosition.Y
-			>= value.root.AbsolutePosition.Y + value.root.AbsoluteSize.Y - 0.5
+		t.get(value.stage, "Below", "TextLabel").AbsolutePosition.Y
+			>= t.as(value.root, "Frame").AbsolutePosition.Y + t.as(value.root, "Frame").AbsoluteSize.Y - 0.5
 	)
 	field:ReleaseFocus()
 	t.settle(4)
@@ -2468,7 +2466,7 @@ end)
 
 add("multiline-grows-with-hard-breaks", {}, function(t)
 	local io = device(t)
-	local value: any = { commits = 0 }
+	local value = { commits = 0 }
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		local text: StringCell = Compose.cell("")
 		value.text = text
@@ -2514,7 +2512,7 @@ add("multiline-grows-with-hard-breaks", {}, function(t)
 		measure ~= nil and measure.Visible == false,
 		measure and measure.Visible
 	)
-	local below = t.find(stage, "Below")
+	local below = t.get(stage, "Below", "TextLabel")
 	t.check(
 		"the label below moves down with the editor",
 		below.AbsolutePosition.Y >= field.AbsolutePosition.Y + field.AbsoluteSize.Y - 0.5
@@ -2522,24 +2520,42 @@ add("multiline-grows-with-hard-breaks", {}, function(t)
 	field:ReleaseFocus()
 end)
 
-local function touchDragFixture(t: any, pickup: string?, axis: string?): any
-	local value: any = { starts = 0, taps = 0, touches = 0, contact = nil }
-	value.stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
+type DraggableOptions = typeof(require("@repo/tools/typecheck/aliases").DraggableSpec)
+type Pickup = index<DraggableOptions, "touchPickup">
+type DragAxis = index<DraggableOptions, "touchDragAxis">
+local liveTest: LiveTest
+type Io = typeof(device(liveTest))
+type TouchDrag = {
+	starts: number,
+	taps: number,
+	touches: number,
+	contact: Vector2,
+	watches: { RBXScriptConnection },
+	stage: Frame,
+	scroll: ScrollingFrame,
+	source: GuiObject,
+	io: Io,
+	at: Vector2,
+}
+
+local function touchDragFixture(t: LiveTest, pickup: Pickup, axis: DragAxis): TouchDrag
+	local watches: { RBXScriptConnection } = {}
+	local value: TouchDrag
+	local scroll: ScrollingFrame, source: GuiObject
+	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
 		Compose.cleanup(function()
-			for _, name in { "began", "changed", "frames" } do
-				if value[name] then
-					value[name]:Disconnect()
-				end
+			for _, watch in watches do
+				watch:Disconnect()
 			end
 		end)
-		value.scroll = Host.ScrollingFrame "TouchDragScroll" {
+		scroll = Host.ScrollingFrame "TouchDragScroll" {
 			Size = UDim2.fromOffset(340, 360),
 			Position = UDim2.fromOffset(12, 60),
 			CanvasSize = if axis == "Y" then UDim2.fromOffset(1000, 360) else UDim2.fromOffset(340, 1000),
 			ScrollingDirection = if axis == "Y" then Enum.ScrollingDirection.X else Enum.ScrollingDirection.Y,
 			BackgroundTransparency = 1,
 		}
-		value.source = UI.Button "TouchDragSource" {
+		source = UI.Button "TouchDragSource" {
 			label = "Pick up",
 			Size = UDim2.fromOffset(220, 90),
 			Position = UDim2.fromOffset(40, 100),
@@ -2547,17 +2563,17 @@ local function touchDragFixture(t: any, pickup: string?, axis: string?): any
 				value.taps += 1
 			end,
 		}
-		value.source.Parent = value.scroll
-		UI.draggable(value.source, {
+		source.Parent = scroll
+		UI.draggable(source, {
 			payload = "touch-live",
-			touchPickup = pickup :: any,
-			touchDragAxis = axis :: any,
+			touchPickup = pickup,
+			touchDragAxis = axis,
 			statusLabels = false,
 			onStart = function()
 				value.starts += 1
 			end,
 		})
-		return value.scroll
+		return scroll
 	end, { size = Vector2.new(390, 700), frames = 20 })
 	local function contact(input: InputObject)
 		if input.UserInputType == Enum.UserInputType.Touch then
@@ -2565,24 +2581,41 @@ local function touchDragFixture(t: any, pickup: string?, axis: string?): any
 			value.contact = Vector2.new(input.Position.X, input.Position.Y)
 		end
 	end
-	value.began = UserInputService.InputBegan:Connect(contact)
-	value.changed = UserInputService.InputChanged:Connect(contact)
-	value.io = device(t)
-	value.touches, value.contact = 0, nil
-	for _, name in { "down", "move", "up" } do
-		local send = value.io[name]
-		value.io[name] = function(at: Vector2)
-			send(at)
-			t.settle(if name == "up" then 4 else 2)
-		end
+	local io = device(t)
+	value = {
+		starts = 0,
+		taps = 0,
+		touches = 0,
+		contact = Vector2.zero,
+		watches = watches,
+		stage = stage,
+		scroll = scroll,
+		source = source,
+		io = io,
+		at = source.AbsolutePosition + source.AbsoluteSize * Vector2.new(0.1, 0.75),
+	}
+	table.insert(watches, UserInputService.InputBegan:Connect(contact))
+	table.insert(watches, UserInputService.InputChanged:Connect(contact))
+	local down, move, up = io.down, io.move, io.up
+	io.down = function(at: Vector2)
+		down(at)
+		t.settle(2)
 	end
-	value.at = value.source.AbsolutePosition + value.source.AbsoluteSize * Vector2.new(0.1, 0.75)
+	io.move = function(at: Vector2)
+		move(at)
+		t.settle(2)
+	end
+	io.up = function(at: Vector2)
+		up(at)
+		t.settle(4)
+	end
 	return value
 end
 
-local function touchDragFinish(t: any, value: any)
-	value.began:Disconnect()
-	value.changed:Disconnect()
+local function touchDragFinish(t: LiveTest, value: TouchDrag)
+	for _, watch in value.watches do
+		watch:Disconnect()
+	end
 	t.note("touch drag input", {
 		touchEvents = value.touches,
 		preferredInput = tostring(UserInputService.PreferredInput),
@@ -2592,14 +2625,14 @@ local function touchDragFinish(t: any, value: any)
 		canvasPosition = value.scroll.CanvasPosition,
 	})
 	t.check("the engine delivered Touch input", value.touches > 0, value.touches)
-	t.check("release removes the drag preview", t.find(value.stage.Parent, "DragGhost") == nil)
+	t.check("release removes the drag preview", t.find(assert(value.stage.Parent), "DragGhost") == nil)
 	t.check("release restores native scrolling", value.scroll.ScrollingEnabled)
 end
 
 add(
 	"draggable-immediate-touch-contact",
 	{},
-	onPhone(function(t)
+	onPhone(function(t: LiveTest)
 		local value = touchDragFixture(t, "immediate", "XY")
 		value.io.down(value.at)
 		local contact = assert(value.contact)
@@ -2612,7 +2645,7 @@ add(
 		t.check("pickup disables the enclosing scroller", not value.scroll.ScrollingEnabled)
 		local samples, missing, worst = 0, 0, 0
 		local function sample()
-			local ghost = t.find(value.stage.Parent, "DragGhost")
+			local ghost = t.maybe(t.find(assert(value.stage.Parent), "DragGhost"), "GuiObject")
 			if ghost and t.visible(ghost) and value.contact then
 				local point = ghost.AbsolutePosition + ghost.AbsoluteSize * ghost.AnchorPoint
 				worst = math.max(worst, (point - value.contact).Magnitude)
@@ -2622,11 +2655,12 @@ add(
 			end
 		end
 		sample()
-		value.frames = game:GetService("RunService").RenderStepped:Connect(sample)
+		local frames = game:GetService("RunService").RenderStepped:Connect(sample)
+		table.insert(value.watches, frames)
 		for index = 1, 18 do
 			value.io.move(value.at + Vector2.new(6 + index * 3, index * 2))
 		end
-		value.frames:Disconnect()
+		frames:Disconnect()
 		t.note("preview contact", { samples = samples, missing = missing, worst = worst })
 		t.check("every sampled frame has a visible preview", missing == 0, missing)
 		t.check("the preview was sampled through the drag", samples >= 18, samples)
@@ -2640,7 +2674,7 @@ add(
 add(
 	"draggable-immediate-short-touch-is-tap",
 	{},
-	onPhone(function(t)
+	onPhone(function(t: LiveTest)
 		local value = touchDragFixture(t, "immediate", "XY")
 		value.io.down(value.at)
 		value.io.move(value.at + Vector2.new(3, 0))
@@ -2656,7 +2690,7 @@ for _, axis in { "X", "Y" } do
 	add(
 		"draggable-immediate-cross-axis-" .. axis,
 		{},
-		onPhone(function(t)
+		onPhone(function(t: LiveTest)
 			local value = touchDragFixture(t, "immediate", axis)
 			local delta = if axis == "X" then Vector2.new(0, -80) else Vector2.new(-80, 0)
 			value.io.down(value.at)
@@ -2681,7 +2715,7 @@ end
 add(
 	"draggable-default-touch-long-press",
 	{},
-	onPhone(function(t)
+	onPhone(function(t: LiveTest)
 		local value = touchDragFixture(t, nil, nil)
 		value.io.drag(value.at, value.at - Vector2.new(0, 60), 10)
 		t.check("default early travel does not pick up", value.starts == 0, value.starts)

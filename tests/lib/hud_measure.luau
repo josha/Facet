@@ -23,7 +23,9 @@ local MEASURED: { [string]: { number } } = {
 }
 local LANDSCAPE, PORTRAIT, TINY = { 828, 256 }, { 374, 560 }, { 300, 140 }
 
-local function measure(root: any, engine: any, box: { number })
+local engineLib = require("./native_engine")
+
+local function measure(root: Instance, engine: engineLib.Engine, box: { number })
 	local V2 = engine.types.Vector2
 	for name, size in MEASURED do
 		for _, node in root:GetDescendants() do
@@ -37,7 +39,7 @@ local function measure(root: any, engine: any, box: { number })
 			end
 		end
 	end
-	engine.environment.poke(root:FindFirstChild("Zones", true), "AbsoluteSize", V2.new(box[1], box[2]))
+	engine.environment.poke(assert(root:FindFirstChild("Zones", true)), "AbsoluteSize", V2.new(box[1], box[2]))
 end
 
 return { MEASURED = MEASURED, LANDSCAPE = LANDSCAPE, PORTRAIT = PORTRAIT, TINY = TINY, measure = measure }

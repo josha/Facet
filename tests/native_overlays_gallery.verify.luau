@@ -1,63 +1,79 @@
 --!strict
+local Nodes = require("./lib/nodes")
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
 	type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 	type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
-	local requireDynamic = require :: (any) -> any
+	type ExampleContext = typeof(require("@repo/examples/types").Context)
+	type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
 
 	local Compose = require("../src/vendor/compose/src/core")
 	local overlay = require("./lib/overlay_world")
 	local Vector2 = require("./lib/native_engine").types.Vector2
 
-	local function scenario(name: string, options: any?): (any, any)
-		local built: any
+	type Screen = { read screen: () -> Instance }
+	local function scenario<G>(definition: { read build: (ExampleContext) -> G & Screen }, options: ControlOptions?)
+		local build, built = Nodes.capture(definition.build)
 		local w = overlay.new(function(UI: FacetControls, Host: RobloxHost, engine, _, runtime)
-			local ctx = { UI = UI, Host = Host, Compose = Compose, types = engine.types, runtime = runtime }
-			built = requireDynamic("../examples/gallery/scenarios/" .. name).build(ctx)
-			return built.screen()
+			local ctx =
+				Nodes.context { UI = UI, Host = Host, Compose = Compose, types = engine.types, runtime = runtime }
+			return build(ctx).screen()
 		end, options)
-		return w, built
+		return w, built()
 	end
 
 	verifyHarness:suite("native gallery: the Overlays tab", function()
 		verifyHarness:case("opens the about and source popovers from its steps, shows the rich tour, and resets", {
 			id = "native_overlays_gallery::native gallery: the Overlays tab::opens the about and source popovers from its steps, shows the rich tour, and resets",
 			run = function()
-				local w, built = scenario("overlays", { motionLevel = "none" })
-				Verify.expect(w.find("Header") ~= nil and w.find("Search") ~= nil):toBe(true)
+				local w, built = scenario(require("../examples/gallery/scenarios/overlays"), { motionLevel = "none" })
+				Verify.expect(w.get("Header", "Frame") ~= nil and w.get("Search", "TextBox") ~= nil):toBe(true)
 				built.steps.openAbout()
-				Verify.expect(w.find("AboutModal") ~= nil):toBe(true)
-				Verify.expect(overlay.find(w.find("AboutModal"), "Body").ClassName):toBe("ScrollingFrame")
-				w.find("ModalBack").Pressed:Fire()
+				Verify.expect(w.get("AboutModal", "Frame") ~= nil):toBe(true)
+				Verify.expect(Nodes.as(Nodes.find(w.get("AboutModal", "Frame"), "Body"), "ScrollingFrame").ClassName)
+					:toBe("ScrollingFrame")
+				Nodes.fire(Nodes.as(w.find("ModalBack"), "InputAction").Pressed)
 				Verify.expect(built.report().about):toBe(false)
 				Verify.expect(built.report().status):toBe("Last: about closed (cancel)")
 				built.steps.openSource()
 				Verify.expect(w.find("SourceModal") ~= nil):toBe(true)
-				w.engine.environment.poke(w.find("SourceRow"), "AbsolutePosition", Vector2.new(16, 300))
-				w.engine.environment.poke(w.find("SourceRow"), "AbsoluteSize", Vector2.new(400, 20))
-				w.engine.environment.poke(w.find("Panel"), "AbsoluteSize", Vector2.new(200, 60))
-				Verify.expect(w.find("Tail").Visible):toBe(true)
-				w.find("DismissTarget").Activated:Fire({ Position = Vector2.new(790, 590) })
+				w.engine.environment.poke(
+					Nodes.as(w.find("SourceRow"), "TextLabel"),
+					"AbsolutePosition",
+					Vector2.new(16, 300)
+				)
+				w.engine.environment.poke(
+					Nodes.as(w.find("SourceRow"), "TextLabel"),
+					"AbsoluteSize",
+					Vector2.new(400, 20)
+				)
+				w.engine.environment.poke(Nodes.as(w.find("Panel"), "Frame"), "AbsoluteSize", Vector2.new(200, 60))
+				Verify.expect(Nodes.as(w.find("Tail"), "Frame").Visible):toBe(true)
+				Nodes.fire(
+					Nodes.as(w.find("DismissTarget"), "TextButton").Activated,
+					{ Position = Vector2.new(790, 590) }
+				)
 				Verify.expect(built.report().source):toBe(false)
 				built.steps.tour()
 				local plate = w.find("CalloutPanel")
-				Verify.expect(overlay.find(plate, "Steps").Text):toBe("1 of 3")
-				overlay.find(plate, "Go").Activated:Fire()
+				Verify.expect(Nodes.as(Nodes.find(plate, "Steps"), "TextLabel").Text):toBe("1 of 3")
+				Nodes.fire(Nodes.as(Nodes.find(plate, "Go"), "TextButton").Activated)
 				Verify.expect(built.report().step):toBe(2)
-				Verify.expect(overlay.find(w.find("CalloutPanel"), "Steps").Text):toBe("2 of 3")
-				overlay.find(w.find("CalloutPanel"), "Later").Activated:Fire()
+				Verify.expect(Nodes.as(Nodes.find(w.find("CalloutPanel"), "Steps"), "TextLabel").Text):toBe("2 of 3")
+				Nodes.fire(Nodes.as(Nodes.find(w.find("CalloutPanel"), "Later"), "TextButton").Activated)
 				Verify.expect((w.find("CalloutPanel"))):toBeNil()
 				built.steps.openDialog()
 				Verify.expect(w.find("DialogModal") ~= nil):toBe(true)
 				Verify.expect(w.find("Hero") ~= nil):toBe(true)
-				overlay.find(w.find("Actions"), "Stay").Activated:Fire()
+				Nodes.fire(Nodes.as(Nodes.find(w.find("Actions"), "Stay"), "TextButton").Activated)
 				Verify.expect(built.report().dialog):toBe(false)
 				built.steps.reset()
 				Verify.expect(built.report().status):toBe("Last: nothing yet")
 				Verify.expect(built.report().step):toBe(1)
 				built.steps.tour()
-				Verify.expect(overlay.find(w.find("CalloutPanel"), "Steps").Text):toBe("1 of 3")
+				Verify.expect(Nodes.as(Nodes.find(w.find("CalloutPanel"), "Steps"), "TextLabel").Text):toBe("1 of 3")
 				w.stop()
 			end,
 		})
@@ -65,20 +81,20 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("the locked popover and the terms dialog refuse their close until the screen allows it", {
 			id = "native_overlays_gallery::native gallery: the Overlays tab::the locked popover and the terms dialog refuse their close until the screen allows it",
 			run = function()
-				local w, built = scenario("overlays", { motionLevel = "none" })
-				w.find("LockedButton").Activated:Fire()
+				local w, built = scenario(require("../examples/gallery/scenarios/overlays"), { motionLevel = "none" })
+				Nodes.fire(w.get("LockedButton", "TextButton").Activated)
 				Verify.expect(built.report().locked):toBe(true)
-				w.find("ModalBack").Pressed:Fire()
+				Nodes.fire(w.get("ModalBack", "InputAction").Pressed)
 				Verify.expect(built.report().locked):toBe(true)
 				Verify.expect(built.report().status):toBe("Last: close refused")
-				w.find("Allow").Activated:Fire()
-				w.find("ModalBack").Pressed:Fire()
+				Nodes.fire(w.get("Allow", "TextButton").Activated)
+				Nodes.fire(w.get("ModalBack", "InputAction").Pressed)
 				Verify.expect(built.report().locked):toBe(false)
-				w.find("TermsButton").Activated:Fire()
-				w.find("Close").Activated:Fire()
+				Nodes.fire(w.get("TermsButton", "TextButton").Activated)
+				Nodes.fire(w.get("Close", "TextButton").Activated)
 				Verify.expect(built.report().terms):toBe(true)
-				w.find("Read").Activated:Fire()
-				w.find("Close").Activated:Fire()
+				Nodes.fire(w.get("Read", "TextButton").Activated)
+				Nodes.fire(w.get("Close", "TextButton").Activated)
 				Verify.expect(built.report().terms):toBe(false)
 				Verify.expect(built.report().status):toBe("Last: terms closed (close)")
 				w.stop()
@@ -90,12 +106,13 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("the banner pins to the tab's top and its content moves out of the way, then back", {
 			id = "native_overlays_gallery::native gallery: the Status tab notices and toasts::the banner pins to the tab's top and its content moves out of the way, then back",
 			run = function()
-				local w, built = scenario("status_family", { motionLevel = "none" })
-				local frame = w.find("StatusFamily")
-				local padding = frame:FindFirstChildWhichIsA("UIPadding")
+				local w, built =
+					scenario(require("../examples/gallery/scenarios/status_family"), { motionLevel = "none" })
+				local frame = w.get("StatusFamily", "Frame")
+				local padding = assert(frame:FindFirstChildWhichIsA("UIPadding"))
 				Verify.expect(padding.PaddingTop.Offset):toBe(16)
 				built.notices.banner:set(true)
-				local banner = w.find("Offline")
+				local banner = w.get("Offline", "Frame")
 				Verify.expect((banner:IsDescendantOf(frame))):toBe(false)
 				w.engine.environment.poke(banner, "AbsolutePosition", Vector2.new(0, 0))
 				w.engine.environment.poke(banner, "AbsoluteSize", Vector2.new(800, 48))
@@ -111,20 +128,22 @@ return function(verifyHarness: Verify.Harness)
 			{
 				id = "native_overlays_gallery::native gallery: the Status tab notices and toasts::the showcase buttons present through one schedule; a burst is capped, never dropped silently",
 				run = function()
-					local w, built = scenario("status_family", { motionLevel = "none" })
-					w.find("SnackMessage").Activated:Fire()
-					Verify.expect(#w.findAll("ToastRow")):toBe(1)
-					Verify.expect(overlay.find(w.find("ToastRow"), "Message").Text):toBe("Saved to your garage.")
-					w.find("SnackAction").Activated:Fire()
-					Verify.expect(#w.findAll("Snack")):toBe(1)
-					w.find("SnackBurst").Activated:Fire()
+					local w, built =
+						scenario(require("../examples/gallery/scenarios/status_family"), { motionLevel = "none" })
+					Nodes.fire(w.get("SnackMessage", "TextButton").Activated)
+					Verify.expect(#w.all("ToastRow", "GuiObject")):toBe(1)
+					Verify.expect(Nodes.as(Nodes.find(w.find("ToastRow"), "Message"), "TextLabel").Text)
+						:toBe("Saved to your garage.")
+					Nodes.fire(Nodes.as(w.find("SnackAction"), "TextButton").Activated)
+					Verify.expect(#w.all("Snack", "GuiObject")):toBe(1)
+					Nodes.fire(Nodes.as(w.find("SnackBurst"), "TextButton").Activated)
 					Verify.expect((built.notices.last:peek())):toBe("Last: toast capacity")
-					Verify.expect(#w.findAll("ToastRow")):toBe(3)
+					Verify.expect(#w.all("ToastRow", "GuiObject")):toBe(3)
 					w.advance(4.2, 42)
 					Verify.expect((built.notices.last:peek())):toBe("Last: toast timeout")
 					built.steps.reset()
-					Verify.expect(#w.findAll("Snack")):toBe(0)
-					Verify.expect(#w.findAll("ToastRow")):toBe(0)
+					Verify.expect(#w.all("Snack", "GuiObject")):toBe(0)
+					Verify.expect(#w.all("ToastRow", "GuiObject")):toBe(0)
 					w.stop()
 				end,
 			}

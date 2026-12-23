@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -18,10 +19,10 @@ return function(verifyHarness: Verify.Harness)
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local gui, input = engine.new("GuiService"), engine.new("UserInputService")
 		engine.environment.poke(input, "PreferredInput", engine.types.Enum.PreferredInput.KeyboardAndMouse)
-		input.GetFocusedTextBox = function()
+		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 			return nil
-		end
-		local ctx: any = {
+		end)
+		local ctx = Nodes.context {
 			Compose = C,
 			Facet = Facet,
 			runtime = runtime,
@@ -32,12 +33,12 @@ return function(verifyHarness: Verify.Harness)
 		}
 		local made: labSettings.Settings? = nil
 		local controls: Facet.Controls? = nil
-		local stop, root: any = runtime.mount(function()
+		local stop, root = Nodes.mount(runtime, function()
 			local scope: ExampleContext = ctx
 			gallery.configure(scope)
-			local settings = labSettings.new(ctx, input)
+			local settings = labSettings.new((ctx :: unknown) :: labSettings.Context, input)
 			made = settings
-			local overlay: Instance = ctx.overlayParent
+			local overlay = assert(ctx.overlayParent)
 			local UI = Facet.controls(runtime, {
 				types = engine.types,
 				services = { GuiService = gui, UserInputService = input },
@@ -48,10 +49,10 @@ return function(verifyHarness: Verify.Harness)
 			controls = UI
 			local Host = Facet.host(runtime)
 			return Host.ScreenGui { overlay, build(UI, Host, engine.types) }
-		end, engine.new("Folder"))
+		end, engine.new("Folder"), "ScreenGui")
 		engine.environment.poke(root, "AbsoluteSize", engine.types.Vector2.new(1440, 900))
-		engine.environment.poke(ctx.overlayParent, "AbsoluteSize", engine.types.Vector2.new(389, 762))
-		engine.environment.poke(ctx.overlayParent, "AbsolutePosition", engine.types.Vector2.new(400, 50))
+		engine.environment.poke(assert(ctx.overlayParent), "AbsoluteSize", engine.types.Vector2.new(389, 762))
+		engine.environment.poke(assert(ctx.overlayParent), "AbsolutePosition", engine.types.Vector2.new(400, 50))
 		return {
 			engine = engine,
 			ctx = ctx,
@@ -96,15 +97,15 @@ return function(verifyHarness: Verify.Harness)
 						end)
 						w.settings.set("platform", "phone")
 						opened:set(true)
-						local root = w.find("Picker")
+						local root = Nodes.as(w.find("Picker"), "Frame")
 						local panelName = if kind == "color" then "Panel" else "CalendarSurface"
-						local panel = w.find(panelName)
+						local panel = Nodes.as(w.find(panelName), "Frame")
 						local key = if kind == "color" then "placement" else "route"
 						Verify.expect((root:GetAttribute(key))):toBe("sheet")
 						Verify.expect((panel:IsDescendantOf(w.ctx.overlayParent))):toBe(true)
 						if kind == "color" then
 							Verify.expect(panel.Size.X.Offset):toBe(365)
-							Verify.expect(w.find("Readout").LayoutOrder):toBe(2)
+							Verify.expect(Nodes.as(w.find("Readout"), "Frame").LayoutOrder):toBe(2)
 						end
 						w.settings.set("input", "pointer")
 						if kind == "date" then
@@ -113,7 +114,7 @@ return function(verifyHarness: Verify.Harness)
 							Verify.expect(root:GetAttribute(key) ~= "sheet"):toBe(true)
 						end
 						if kind == "color" then
-							Verify.expect(w.find("Readout").LayoutOrder):toBe(5)
+							Verify.expect(Nodes.as(w.find("Readout"), "Frame").LayoutOrder):toBe(5)
 						end
 						w.settings.set("input", "automatic")
 						Verify.expect((root:GetAttribute(key))):toBe("sheet")
@@ -123,15 +124,23 @@ return function(verifyHarness: Verify.Harness)
 						Verify.expect((opened:peek())):toBe(true)
 						w.settings.set("platform", "phone")
 						local T = w.ctx.types
-						local anchor = w.find(if kind == "color" then "Well" else "Field")
+						local anchor = Nodes.as(w.find(if kind == "color" then "Well" else "Field"), "GuiObject")
 						w.engine.environment.poke(anchor, "AbsolutePosition", T.Vector2.new(430, 800))
 						w.engine.environment.poke(anchor, "AbsoluteSize", T.Vector2.new(300, 44))
 						if kind == "color" then
-							w.engine.environment.poke(w.find("ShowSpectrum"), "AbsoluteSize", T.Vector2.new(340, 500))
+							w.engine.environment.poke(
+								Nodes.as(w.find("ShowSpectrum"), "Frame"),
+								"AbsoluteSize",
+								T.Vector2.new(340, 500)
+							)
 						else
-							w.engine.environment.poke(w.find("Calendar"), "AbsoluteSize", T.Vector2.new(340, 500))
+							w.engine.environment.poke(
+								Nodes.as(w.find("Calendar"), "Frame"),
+								"AbsoluteSize",
+								T.Vector2.new(340, 500)
+							)
 						end
-						w.engine.environment.poke(w.ctx.overlayParent, "AbsoluteSize", T.Vector2.new(844, 390))
+						w.engine.environment.poke(assert(w.ctx.overlayParent), "AbsoluteSize", T.Vector2.new(844, 390))
 						w.engine.environment.poke(
 							panel,
 							"AbsoluteSize",
@@ -163,10 +172,14 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				opened:set(true)
-				local panel = w.find("Panel")
+				local panel = Nodes.as(w.find("Panel"), "Frame")
 				Verify.expect((panel:IsDescendantOf(w.ctx.overlayParent))):toBe(true)
 				Verify.expect(panel.Size.X.Offset <= 389):toBe(true)
-				w.engine.environment.poke(w.ctx.overlayParent, "AbsoluteSize", w.ctx.types.Vector2.new(300, 500))
+				w.engine.environment.poke(
+					assert(w.ctx.overlayParent),
+					"AbsoluteSize",
+					w.ctx.types.Vector2.new(300, 500)
+				)
 				Verify.expect(panel.Size.X.Offset <= 300):toBe(true)
 				Verify.expect((w.find("Panel"))):toBe(panel)
 				w.stop()

@@ -1,7 +1,6 @@
 # Performance
 
-Measure the same workload on the same host with no competing build, test or
-Studio work. Headless CPU timing does not measure engine layout or paint.
+Measure identical workloads on the same host with no competing build, test, or Studio activity. Headless CPU timing does not measure engine layout or paint.
 
 ## Local checks
 
@@ -10,91 +9,37 @@ lute run tools/facet bench
 lute run tools/facet perf footprint
 ```
 
-The benchmark covers binding, collection, mutation and lifecycle workloads.
-The footprint check counts Instances, connections and Compose resources through
-mount, interaction and teardown. Preserve workload intent when implementation
-changes. All owned resources must be released.
+`bench` covers binding, collection, mutation, and lifecycle workloads. `perf footprint` counts Instances, connections, and Compose resources through mount, interaction, and teardown; all owned resources must release. Preserve workload intent across refactors.
 
-For native frame and memory behavior, use the performance lab and Studio
-capture commands documented by `lute run tools/facet perf --help`. Compare
-settled idle, an active task, repeated navigation and successful return.
-Keep viewport, frame cap, graphics settings, warm-up and sample count equal.
-A failed return is not a low-memory result.
+For native frame and memory behavior, see `lute run tools/facet perf --help`. Compare settled idle, active task, repeated navigation, and successful return with identical viewport, frame cap, graphics settings, warm-up, and sample count. A failed return is not a low-memory result.
 
 ## Paired source comparison
 
-Prepare isolated source trees using the same toolchain and engine fixture:
+Run isolated source trees with the same toolchain and engine fixture:
 
 ```sh
 lute run tools/facet perf paired run --out artifacts/paired --rounds 5 base=<base-tree> candidate=<candidate-tree>
 lute run tools/facet perf paired report artifacts/paired base candidate --rounds 5 --gate
 ```
 
-The runner interleaves arms and reverses order between rounds. Both trees use
-the same measurement code while loading their own source. CI supplies the
-candidate engine reflection fixture to both temporary trees; source remains
-at each recorded revision.
+The runner interleaves arms and reverses order each round, sharing measurement code while loading each tree's own source. CI supplies the candidate reflection fixture to both trees.
 
-Missing rounds, failed commands, unstable calibration and unavailable samples
-fail as incomplete evidence. A consistent slowdown is a separate failure.
-The report requires the median ratio and every paired ratio to be above 1.05
-to flag a slowdown. p50 and p95 are medians of per-run percentiles. A round
-within the 5% tolerance does not confirm a regression. This rule rejects a
-stable slowdown above 5%; a variable slowdown can remain unflagged. Inspect
-the full measurements when investigating such a change.
+Missing rounds, command failures, unstable calibration, and missing samples fail as incomplete evidence. A slowdown fails only when the median ratio AND every paired ratio exceed 1.05 (p50/p95 are medians of per-run percentiles). Rounds within 5% do not flag a regression, so inspect full measurements for variable slowdowns.
 
-CI compares complete scenes and microbenchmarks on Linux. A release also runs
-the full suite on macOS and Windows before it publishes.
-The required Verify check rolls them up. A statistical slowdown gets a complete
-six-round recheck. A slowdown that remains after six rounds gets one fresh
-complete confirmation run, and the gate fails only for a scene or measurement
-that is slower in both runs. An execution failure cannot become a narrowed
-passing run.
-CPU calibration compares median yardstick rate before and after the run with
-a 25% drift limit. CI permits one complete calibration retry, preserving the
-failed attempt. A second calibration failure fails the job.
-
-Use the current workflow and producer catalog for exact CI commands and
-required scenes. A selected local run is not complete CI evidence.
+CI compares scenes and microbenchmarks on Linux; releases also run macOS and Windows under the required Verify check. A statistical slowdown triggers a 6-round recheck, then one fresh confirmation run; the gate fails only if slower in both. Execution failures cannot narrow to a pass. CPU calibration checks median yardstick drift (25% limit) with one full retry preserving the failed attempt; a second failure fails the job. Check the workflow and producer catalog for exact CI commands.
 
 ## Published results
 
-Each push to `main` publishes the pr arm of its paired performance shards to
-the `perf-results` branch. `lute run tools/facet perf publish` keeps one file
-for each commit under `results/`. It writes `README.md` with the p50, p95 and
-retained heap of every scene, the p50 and p95 of every microbenchmark, the
-change from the previous commit and scene trend charts. The values come from
-the CI Ubuntu runner, so compare them only within that history.
+Each push to `main` publishes the PR arm of paired shards to `perf-results` via `lute run tools/facet perf publish`, writing one file per commit in `results/` and a `README.md` with scene p50, p95, retained heap, microbenchmark p50/p95, commit deltas, and trend charts. Compare values only within the CI Ubuntu runner history.
 
 ## Measure runner noise
 
-Run the CI workflow manually with `diagnostic` set to `true`. Set `base` and
-`candidate` to the same full commit SHA. This runs three independent A/A samples
-on Linux, even when the source trees match. Each sample uses the normal
-complete performance gate, including its three-round checkpoint and six-round
-continuation. The diagnostic does not retry failed samples or replace the
-required Verify check.
+Run the CI workflow manually with `diagnostic = true` and `base` = `candidate` (same full commit SHA). This runs three independent A/A Linux samples using the full gate (3-round checkpoint, 6-round continuation, no retries, does not replace Verify).
 
-Keep every sample and its exit status. Exit 0 is a valid pass. Exit 1 is a
-complete false positive because both arms contain the same source. Exit 75
-means invalid CPU calibration; exit 2 or a setup failure means unusable evidence.
-Count false positives over valid samples and report unusable samples separately.
-Keep platforms separate. Three samples per platform are a pilot, not a precise
-estimate of the failure rate.
+Track every sample's exit status: `0` = valid pass, `1` = false positive, `75` = invalid CPU calibration, `2`/setup = unusable. Count false positives over valid samples, report unusable separately, and keep platforms separate (three samples is a pilot, not a precise rate).
 
-Inspect absolute times and p50 and p95 separately before changing the gate.
-The median CPU calibration does not prove stable tail latency. Do not infer
-an absolute timing floor from one noisy run. Any proposed threshold must also
-reject a planted slowdown in the affected workload. Retain the first failure;
-a passing rerun alone does not prove that a slowdown was noise.
+Inspect absolute times, p50, and p95 before tuning the gate—median calibration does not prove tail stability. Any threshold must catch a planted slowdown. Retain the first failure; a passing rerun alone does not prove noise.
 
 ## Interpret results
 
-A ratio below 1 means the candidate takes less time. Keep workload differences,
-host load and measurement limits visible. Headless results require separate
-Studio evidence for native behavior; whole-client frame cadence includes the
-authored world and can hide UI cost. Do not claim library savings from omitted
-features or an easier scene.
-
-Keep run data under artifacts. The current reports are evidence; old guide
-narratives are not performance baselines.
+Ratios below 1 mean the candidate is faster. Note workload differences, host load, and limits. Headless timings need Studio evidence for native behavior; whole-client frame cadence includes the 3D world and can mask UI cost. Do not claim savings from omitted features. Keep run data in artifacts.

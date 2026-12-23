@@ -7,7 +7,8 @@ type DraggableSpec = typeof(require("@repo/tools/typecheck/aliases").DraggableSp
 type DropTargetSpec = typeof(require("@repo/tools/typecheck/aliases").DropTargetSpec)
 type RowActionsOptions = typeof(require("@repo/tools/typecheck/aliases").RowActionsOptions)
 type RowAction = typeof(require("@repo/tools/typecheck/aliases").RowAction)
-type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumn)
+type TableBuilder = typeof(require("@repo/tools/typecheck/aliases").TableBuilder)
+type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumnOf<<File, string>>())
 type MenuItem = typeof(require("@repo/tools/typecheck/aliases").MenuItem)
 type StringPickerOption = typeof(require("@repo/tools/typecheck/aliases").StringPickerOption)
 type SheetDetent = typeof(require("@repo/tools/typecheck/aliases").SheetDetent)
@@ -898,7 +899,8 @@ return {
 						end,
 					},
 				}
-				return (UI.Table :: any) {
+				local buildTable: TableBuilder = UI.Table
+				return buildTable<<File, string>> {
 					Name = id,
 					collectionId = "library",
 					drag = function(items, keys)
@@ -938,7 +940,7 @@ return {
 				}
 			end
 			if kind == "icons" then
-				return (UI.VirtualGrid :: any) {
+				return UI.VirtualGrid {
 					Name = id,
 					collectionId = "library",
 					drag = function(items, keys)
@@ -980,7 +982,7 @@ return {
 					minColumnWidth = gridSize,
 				}
 			end
-			return (UI.Outline :: any) {
+			return UI.Outline {
 				Name = id,
 				collectionId = "library",
 				drag = drag,

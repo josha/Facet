@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 local Facet = require("../src")
@@ -43,10 +44,10 @@ return function(verifyHarness: Verify.Harness)
 		open: Compose.Value<boolean>,
 		log: Log,
 		change: (boolean) -> (),
-		extra: { [string]: any }?
+		extra: Nodes.Fields?
 	): Builder
 		return function(UI: FacetControls, Host: RobloxHost)
-			local spec: any = {
+			local spec: OverlayProps.DialogSpec = {
 				isPresented = open,
 				onPresentedChange = change,
 				onDismiss = function(reason: string)
@@ -75,14 +76,12 @@ return function(verifyHarness: Verify.Harness)
 					} :: DialogAction,
 				},
 			}
-			for key, value in (extra or {} :: { [string]: any }) do
-				spec[key] = value
-			end
+			Nodes.merge(spec, extra)
 			return spec
 		end
 	end
 
-	local function mount(specOf: Builder, options: Types.Config?, setup: overlay.Setup?): any
+	local function mount(specOf: Builder, options: Types.Config?, setup: overlay.Setup?)
 		return overlay.new(function(UI: FacetControls, Host: RobloxHost, _, gui)
 			local opener = UI.Button "Opener" { label = "Open" }
 			gui.SelectedObject = opener
@@ -90,8 +89,8 @@ return function(verifyHarness: Verify.Harness)
 		end, options, setup)
 	end
 
-	local function actionButton(w: any, id: string): any
-		return overlay.find(w.find("Actions"), id)
+	local function actionButton(w: overlay.World, id: string)
+		return Nodes.find(w.get("Actions", "Frame"), id)
 	end
 
 	describe("native Dialog: one Back press closes one modal", function()
@@ -100,11 +99,11 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local shown, log, change = caller()
 				local w = mount(standard(shown, log, change), nil, { runService = true })
-				local panel, line = w.find("Panel"), w.find("Line")
+				local panel, line = w.get("Panel", "Frame"), w.get("Line", "TextLabel")
 				w.size(panel, 560, 200)
 				w.advance(1, 60)
 				expect(line:IsDescendantOf(panel)):toBe(true)
-				expect(w.find("Line")):toBe(line)
+				expect(w.get("Line", "TextLabel")):toBe(line)
 				w.stop()
 			end,
 		})
@@ -113,13 +112,13 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local shown, log, change = caller()
 				local w = mount(standard(shown, log, change), nil, { runService = true })
-				expect(w.find("Fade").GroupTransparency):toBe(1)
-				w.size(w.find("Panel"), 560, 200)
+				expect(w.get("Fade", "CanvasGroup").GroupTransparency):toBe(1)
+				w.size(w.get("Panel", "Frame"), 560, 200)
 				w.advance(1, 60)
-				expect(w.find("Line") ~= nil):toBe(true)
-				expect(fadeKit.of(w.find("Panel"))):toBe(0)
-				expect(w.find("Panel"):FindFirstChild("FadeStroke")):toBe(nil)
-				expect(w.find("Panel"):HasTag("facet-fading")):toBe(false)
+				expect(w.get("Line", "TextLabel") ~= nil):toBe(true)
+				expect(fadeKit.of(w.get("Panel", "Frame"))):toBe(0)
+				expect(w.get("Panel", "Frame"):FindFirstChild("FadeStroke")):toBe(nil)
+				expect(w.get("Panel", "Frame"):HasTag("facet-fading")):toBe(false)
 				w.stop()
 			end,
 		})
@@ -129,7 +128,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local shown, log, change = caller()
 				local w = mount(standard(shown, log, change))
-				local panel = w.find("Panel")
+				local panel = w.get("Panel", "Frame")
 				w.size(panel, 560, 200)
 				w.advance(1 / 60, 3)
 				expect(panel.Size.X.Offset):toBe(560)
@@ -143,9 +142,9 @@ return function(verifyHarness: Verify.Harness)
 				local shown, log, change = caller()
 				local w = mount(standard(shown, log, change))
 				w.size(w.screen, 400 * 0.513, 600 * 0.513)
-				local panel = w.find("Panel")
+				local panel = w.get("Panel", "Frame")
 				w.size(panel, 368 * 0.513, 200 * 0.513)
-				for _, probe in w.findAll("LayoutUnit") do
+				for _, probe in w.all("LayoutUnit", "GuiObject") do
 					w.size(probe, 100 * 0.513, 0.513)
 				end
 				w.advance(0.5, 30)
@@ -159,7 +158,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local open, log, change = caller()
 				open:set(false)
-				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost, _, gui)
+				local w = assert(overlay.new(function(UI: FacetControls, Host: RobloxHost, _, gui)
 					local opener = UI.Button "Opener" { label = "Open" }
 					local destination = UI.Button "Home" { label = "Home" }
 					gui.SelectedObject = opener
@@ -174,12 +173,12 @@ return function(verifyHarness: Verify.Harness)
 						destination,
 						UI.Dialog(standard(open, log, change)(UI, Host), "Confirm"),
 					}
-				end, { motionLevel = "none" })
-				w.gui.SelectedObject = w.find("Opener")
+				end, { motionLevel = "none" }))
+				w.gui.SelectedObject = w.get("Opener", "TextButton")
 				open:set(true)
 				w.advance(0.1)
-				w.gui.SelectedObject = actionButton(w, "Stay")
-				expect(w.gui.SelectedObject:IsDescendantOf(w.find("Panel"))):toBe(true)
+				w.gui.SelectedObject = Nodes.as(actionButton(w, "Stay"), "TextButton")
+				expect(assert(w.gui.SelectedObject):IsDescendantOf(Nodes.as(w.find("Panel"), "Frame"))):toBe(true)
 				open:set(false)
 				w.advance(0.1)
 				expect(w.gui.SelectedObject == w.find("Home")):toBe(true)
@@ -219,7 +218,7 @@ return function(verifyHarness: Verify.Harness)
 				open:set(true)
 				w.advance(0.1)
 				expect(w.gui.SelectedObject ~= opener):toBe(true)
-				w.action("ModalBack").Pressed:Fire()
+				Nodes.fire(w.action("ModalBack").Pressed)
 				w.advance(0.1)
 				expect((open:peek())):toBe(false)
 				expect(w.gui.SelectedObject):toBe(opener)
@@ -231,7 +230,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local outerOpen, outerLog, outerChange = caller()
 				local innerOpen, innerLog, innerChange = caller()
-				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost, _, gui)
+				local w = assert(overlay.new(function(UI: FacetControls, Host: RobloxHost, _, gui)
 					local opener = UI.Button "Opener" { label = "Open" }
 					gui.SelectedObject = opener
 					return Host.Frame {
@@ -239,8 +238,8 @@ return function(verifyHarness: Verify.Harness)
 						UI.Dialog(standard(outerOpen, outerLog, outerChange)(UI, Host), "Outer"),
 						UI.Dialog(standard(innerOpen, innerLog, innerChange)(UI, Host), "Inner"),
 					}
-				end, { motionLevel = "none" })
-				w.screen.Parent.Parent = w.engine.new("DataModel")
+				end, { motionLevel = "none" }))
+				assert(w.screen.Parent).Parent = w.engine.new("DataModel")
 				w.advance(0.1)
 				local closing = w.action("ModalBack")
 				closing:Fire(true)
@@ -261,24 +260,25 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	describe("native Dialog: Tab and Escape arrive through UserInputService", function()
-		local function key(w: any, name: string, began: boolean, modifier: string?)
-			local held: { [string]: boolean } = w.heldKeys or {}
-			w.heldKeys = held
+		local heldKeys: { [overlay.World]: { [string]: boolean } } = {}
+		local function key(w: overlay.World, name: string, began: boolean, modifier: string?)
+			local held: { [string]: boolean } = heldKeys[w] or {}
+			heldKeys[w] = held
 			held[name] = if began then true else nil
-			w.input.IsKeyDown = function(_: unknown, code: Enum.KeyCode): boolean
+			w.engine.environment.fakeOn(w.input, "IsKeyDown", function(_: unknown, code: Enum.KeyCode): boolean
 				return held[code.Name] == true
-			end
+			end)
 			local event = {
-				KeyCode = (w.Enum.KeyCode :: any)[name],
+				KeyCode = assert(w.Enum.KeyCode:FromName(name)),
 				UserInputType = w.Enum.UserInputType.Keyboard,
 				IsModifierKeyDown = function(_: unknown, held: Enum.ModifierKey): boolean
 					return held.Name == modifier
 				end,
 			}
 			if began then
-				w.input.InputBegan:Fire(event, true)
+				Nodes.fire(w.input.InputBegan, event, true)
 			else
-				w.input.InputEnded:Fire(event, true)
+				Nodes.fire(w.input.InputEnded, event, true)
 			end
 		end
 
@@ -286,8 +286,9 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_dialog::native Dialog: Tab and Escape arrive through UserInputService::a Tab the engine keeps from input actions still walks the dialog, one step per press",
 			run = function()
 				local open, log, change = caller()
-				local w =
+				local w = assert(
 					mount(standard(open, log, change), nil, { inputs = true, lastInputType = UserInputType.Keyboard })
+				)
 				w.engine.environment.poke(w.input, "KeyboardEnabled", true)
 				local first = w.gui.SelectedObject
 				expect(first ~= nil):toBe(true)
@@ -295,18 +296,18 @@ return function(verifyHarness: Verify.Harness)
 				local second = w.gui.SelectedObject
 				expect(second ~= first):toBe(true)
 				local traverse
-				for _, node in w.screen.Parent:GetDescendants() do
+				for _, node in assert(w.screen.Parent):GetDescendants() do
 					if node:IsA("InputAction") and node.Name == "Traverse" then
 						traverse = node
 					end
 				end
-				traverse.Pressed:Fire()
+				Nodes.fire(Nodes.as(traverse, "InputAction").Pressed)
 				expect(w.gui.SelectedObject):toBe(second)
 				key(w, "Tab", false)
-				traverse.Released:Fire()
-				traverse.Pressed:Fire()
+				Nodes.fire(Nodes.as(traverse, "InputAction").Released)
+				Nodes.fire(Nodes.as(traverse, "InputAction").Pressed)
 				expect(w.gui.SelectedObject ~= second):toBe(true)
-				traverse.Released:Fire()
+				Nodes.fire(Nodes.as(traverse, "InputAction").Released)
 				w.stop()
 			end,
 		})
@@ -367,14 +368,14 @@ return function(verifyHarness: Verify.Harness)
 				local stop = w.runtime.mount(function()
 					return Facet.host(w.runtime).ScreenGui({
 						other.Dialog(
-							standard(secondOpen, secondLog, secondChange)(other, w.runtime.constructors),
+							standard(secondOpen, secondLog, secondChange)(other, Facet.host(w.runtime)),
 							"Second"
 						),
 					})
 				end, target)
 				w.advance(0.1)
-				local panel = overlay.find(target, "Actions")
-				w.gui.SelectedObject = overlay.find(panel, "Stay")
+				local panel = Nodes.find(target, "Actions")
+				w.gui.SelectedObject = Nodes.as(Nodes.find(panel, "Stay"), "TextButton")
 				key(w, "Escape", true)
 				key(w, "Escape", false)
 				expect(`{firstOpen:peek()} {secondOpen:peek()}`):toBe("true false")
@@ -391,15 +392,15 @@ return function(verifyHarness: Verify.Harness)
 				w.engine.environment.poke(w.input, "KeyboardEnabled", true)
 				local start = w.gui.SelectedObject
 				local foreign = w.engine.new("TextBox")
-				w.input.GetFocusedTextBox = function()
+				w.engine.environment.fakeOn(w.input, "GetFocusedTextBox", function()
 					return foreign
-				end
+				end)
 				key(w, "Tab", true)
 				key(w, "Tab", false)
 				expect(w.gui.SelectedObject):toBe(start)
-				w.input.GetFocusedTextBox = function()
+				w.engine.environment.fakeOn(w.input, "GetFocusedTextBox", function()
 					return nil
-				end
+				end)
 				for _, modifier in { "Ctrl", "Alt", "Meta" } do
 					key(w, "Tab", true, modifier)
 					key(w, "Tab", false, modifier)
@@ -422,19 +423,19 @@ return function(verifyHarness: Verify.Harness)
 				local open, log, change = caller()
 				local w = mount(standard(open, log, change), { motionLevel = "none" }, { inputs = true })
 				w.advance(0.1)
-				w.input.GetFocusedTextBox = function()
+				w.engine.environment.fakeOn(w.input, "GetFocusedTextBox", function()
 					return w.engine.new("TextBox")
-				end
+				end)
 				key(w, "Escape", true)
 				key(w, "Escape", false)
 				expect((open:peek())):toBe(true)
-				w.input.GetFocusedTextBox = function()
+				w.engine.environment.fakeOn(w.input, "GetFocusedTextBox", function()
 					return nil
-				end
+				end)
 				key(w, "Escape", true)
-				local back = w.action("ModalBack")
+				local back = w.findAction("ModalBack")
 				if back then
-					back.Pressed:Fire()
+					Nodes.fire(back.Pressed)
 				end
 				key(w, "Escape", false)
 				expect((open:peek())):toBe(false)
@@ -485,9 +486,9 @@ return function(verifyHarness: Verify.Harness)
 					w.advance(0.1)
 					expect(w.gui.SelectedObject ~= opener):toBe(true)
 					key(w, "Escape", true)
-					local back = w.action("ModalBack")
+					local back = w.findAction("ModalBack")
 					if back then
-						back.Pressed:Fire()
+						Nodes.fire(back.Pressed)
 					end
 					key(w, "Escape", false)
 					w.advance(0.5)
@@ -539,9 +540,11 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_dialog::native Dialog: the caller's fact decides::keeps the claimed selection and parent when the entry fade completes",
 			run = function()
 				local open, log, change = caller()
-				local w = mount(standard(open, log, change), nil, { lastInputType = UserInputType.Keyboard })
-				local stay = actionButton(w, "Leave")
-				expect(w.find("Fade") ~= nil and stay:IsDescendantOf(w.find("Fade"))):toBe(true)
+				local w = assert(mount(standard(open, log, change), nil, { lastInputType = UserInputType.Keyboard }))
+				local stay = Nodes.as(actionButton(w, "Leave"), "TextButton")
+				expect(w.find("Fade") ~= nil and stay:IsDescendantOf(Nodes.as(w.find("Fade"), "CanvasGroup"))):toBe(
+					true
+				)
 				expect(w.gui.SelectedObject):toBe(stay)
 				stay.AncestryChanged:Connect(function()
 					if w.gui.SelectedObject == stay then
@@ -549,7 +552,7 @@ return function(verifyHarness: Verify.Harness)
 					end
 				end)
 				w.advance(1, 60)
-				expect(w.find("Fade").GroupTransparency):toBe(0)
+				expect(Nodes.as(w.find("Fade"), "CanvasGroup").GroupTransparency):toBe(0)
 				expect(w.gui.SelectedObject):toBe(stay)
 				w.stop()
 			end,
@@ -560,7 +563,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local open, log, change = caller()
 				local w = mount(standard(open, log, change))
-				local fade = w.find("Fade")
+				local fade = w.get("Fade", "CanvasGroup")
 				expect(fade ~= nil):toBe(true)
 				local late = w.engine.new("Frame")
 				late.Name = "Late"
@@ -568,7 +571,7 @@ return function(verifyHarness: Verify.Harness)
 				w.advance(1 / 60)
 				expect(late.Parent):toBe(fade)
 				w.advance(1, 60)
-				expect(w.find("Fade").GroupTransparency):toBe(0)
+				expect(w.get("Fade", "CanvasGroup").GroupTransparency):toBe(0)
 				expect(late.Parent):toBe(fade)
 				w.stop()
 			end,
@@ -579,10 +582,10 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local open, log, change = caller()
 				local w = mount(standard(open, log, change, { closeButton = true }))
-				expect((w.find("Close"):IsDescendantOf(w.find("Header")))):toBe(true)
+				expect((w.get("Close", "TextButton"):IsDescendantOf(w.get("Header", "Frame")))):toBe(true)
 				w.stop()
 				local bare = mount(standard(open, log, change, { actions = {} }))
-				expect(bare.find("Close") ~= nil):toBe(true)
+				expect(bare.get("Close", "TextButton") ~= nil):toBe(true)
 				bare.stop()
 			end,
 		})
@@ -597,7 +600,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(minimum > 44):toBe(true)
 				local options: Types.Config = { theme = far }
 				local w = mount(standard(open, log, change, { closeButton = true }), options)
-				local close = w.find("Close")
+				local close = w.get("Close", "TextButton")
 				expect(close.Size.X.Offset):toBe(minimum)
 				expect(close.Size.Y.Offset):toBe(minimum)
 				w.stop()
@@ -613,23 +616,25 @@ return function(verifyHarness: Verify.Harness)
 					nil,
 					{ lastInputType = UserInputType.Keyboard }
 				)
-				local panel = w.find("Panel")
-				local close = w.find("Close")
+				local panel = w.get("Panel", "Frame")
+				local close = w.get("Close", "TextButton")
 				w.gui.SelectedObject = close
-				close.Activated:Fire()
-				expect((w.find("Panel"))):toBe(panel)
+				Nodes.fire(close.Activated)
+				expect((w.get("Panel", "Frame"))):toBe(panel)
 				expect(w.gui.SelectedObject):toBe(close)
 				expect(log.changes[#log.changes]):toBe(false)
 				expect(#log.dismissed):toBe(0)
 				w.stop()
 				local open2, log2, change2 = caller()
-				local w2 = mount(
-					standard(open2, log2, change2, { closeButton = true }),
-					nil,
-					{ lastInputType = UserInputType.Keyboard }
+				local w2 = assert(
+					mount(
+						standard(open2, log2, change2, { closeButton = true }),
+						nil,
+						{ lastInputType = UserInputType.Keyboard }
+					)
 				)
 				expect(w2.gui.SelectedObject):toBe(actionButton(w2, "Leave"))
-				w2.find("Close").Activated:Fire()
+				Nodes.fire(Nodes.as(w2.find("Close"), "TextButton").Activated)
 				expect((w2.find("Panel"))):toBe(nil)
 				expect((table.concat(log2.dismissed, ","))):toBe("close")
 				expect(w2.gui.SelectedObject):toBe(w2.find("Opener"))
@@ -642,7 +647,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local open, log, change = caller()
 				local w = mount(standard(open, log, change))
-				w.find("ModalBack").Pressed:Fire()
+				Nodes.fire(w.get("ModalBack", "InputAction").Pressed)
 				expect((table.concat(log.pressed, ","))):toBe("Stay")
 				expect((w.find("Panel"))):toBe(nil)
 				expect((table.concat(log.dismissed, ","))):toBe("action")
@@ -660,7 +665,7 @@ return function(verifyHarness: Verify.Harness)
 						{ id = "Leave", label = "Leave", onActivate = function() end } :: DialogAction,
 					},
 				}))
-				w2.find("ModalBack").Pressed:Fire()
+				Nodes.fire(w2.get("ModalBack", "InputAction").Pressed)
 				expect((w2.find("Panel"))):toBe(nil)
 				expect((table.concat(log2.dismissed, ","))):toBe("cancel")
 				w2.stop()
@@ -683,7 +688,7 @@ return function(verifyHarness: Verify.Harness)
 						} :: DialogAction,
 					},
 				}))
-				actionButton(w, "Leave").Activated:Fire()
+				Nodes.fire(Nodes.as(actionButton(w, "Leave"), "TextButton").Activated)
 				expect((w.find("Panel"))):toBe(nil)
 				expect((table.concat(log.dismissed, ","))):toBe("action")
 				w.stop()
@@ -713,24 +718,24 @@ return function(verifyHarness: Verify.Harness)
 						} :: DialogAction,
 					},
 				}))
-				actionButton(w, "Apply").Activated:Fire()
+				Nodes.fire(Nodes.as(actionButton(w, "Apply"), "TextButton").Activated)
 				expect(#log.changes):toBe(0)
 				expect(w.find("Panel") ~= nil):toBe(true)
-				actionButton(w, "Leave").Activated:Fire()
+				Nodes.fire(Nodes.as(actionButton(w, "Leave"), "TextButton").Activated)
 				expect((table.concat(log.pressed, ","))):toBe("Apply,Leave")
 				expect(#log.changes == 1 and log.changes[1] == false):toBe(true)
 				expect((table.concat(log.dismissed, ","))):toBe("action")
 				w.stop()
 				local refused, refusedLog, refuse = caller(false)
 				local kept = mount(standard(refused, refusedLog, refuse))
-				actionButton(kept, "Leave").Activated:Fire()
+				Nodes.fire(Nodes.as(actionButton(kept, "Leave"), "TextButton").Activated)
 				expect(#refusedLog.changes == 1 and refusedLog.changes[1] == false):toBe(true)
 				expect(kept.find("Panel") ~= nil):toBe(true)
 				expect((table.concat(refusedLog.dismissed, ","))):toBe("")
 				kept.stop()
 				expect(function()
 					parts.checkActions(
-						{} :: any,
+						{} :: never,
 						"UI.Sheet",
 						{ { id = "A", label = "A", keepOpen = true, onActivate = print } },
 						2
@@ -755,7 +760,7 @@ return function(verifyHarness: Verify.Harness)
 					},
 				}))
 				local ok, failure = pcall(function()
-					actionButton(w, "Boom").Activated:Fire()
+					Nodes.fire(Nodes.as(actionButton(w, "Boom"), "TextButton").Activated)
 				end)
 				expect(ok):toBe(false)
 				expect(string.find(tostring(failure), "caller bug", 1, true) ~= nil):toBe(true)
@@ -774,11 +779,11 @@ return function(verifyHarness: Verify.Harness)
 					error("proposal bug")
 				end, { closeButton = true }))
 				local ok, failure = pcall(function()
-					w.find("Close").Activated:Fire()
+					Nodes.fire(w.get("Close", "TextButton").Activated)
 				end)
 				expect(ok):toBe(false)
 				expect(string.find(tostring(failure), "proposal bug", 1, true) ~= nil):toBe(true)
-				expect(w.find("Panel") ~= nil):toBe(true)
+				expect(w.get("Panel", "Frame") ~= nil):toBe(true)
 				open:set(false)
 				expect((table.concat(log.dismissed, ","))):toBe("cancel")
 				w.stop()
@@ -790,7 +795,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local open, log, change = caller()
 				local w = mount(standard(open, log, change))
-				w.find("DismissTarget").Activated:Fire()
+				Nodes.fire(w.get("DismissTarget", "TextButton").Activated)
 				expect((table.concat(log.dismissed, ","))):toBe("outside")
 				w.stop()
 				local fact = Compose.cell(true)
@@ -805,9 +810,9 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				expect((w2.find("Close"))):toBe(nil)
-				w2.find("DismissTarget").Activated:Fire()
-				w2.find("ModalBack").Pressed:Fire()
-				expect(w2.find("Panel") ~= nil):toBe(true)
+				Nodes.fire(w2.get("DismissTarget", "TextButton").Activated)
+				Nodes.fire(w2.get("ModalBack", "InputAction").Pressed)
+				expect(w2.get("Panel", "Frame") ~= nil):toBe(true)
 				fact:set(false)
 				expect((w2.find("Panel"))):toBe(nil)
 				w2.stop()
@@ -819,11 +824,11 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local open, log, change = caller()
 				local w = mount(standard(open, log, change))
-				w.action("Shortcut").Pressed:Fire()
+				Nodes.fire(w.action("Shortcut").Pressed)
 				expect((table.concat(log.pressed, ","))):toBe("Leave")
 				w.stop()
 				local open2, log2, change2 = caller()
-				local w2 = mount(standard(open2, log2, change2, {
+				local w2 = assert(mount(standard(open2, log2, change2, {
 					closeButton = false,
 					actions = {
 						{
@@ -845,11 +850,11 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						} :: DialogAction,
 					},
-				}))
-				expect((w2.action("Shortcut"))):toBe(nil)
-				actionButton(w2, "Go").Activated:Fire()
+				})))
+				expect((w2.findAction("Shortcut"))):toBe(nil)
+				Nodes.fire(Nodes.as(actionButton(w2, "Go"), "TextButton").Activated)
 				expect(#log2.pressed):toBe(0)
-				w2.find("ModalBack").Pressed:Fire()
+				Nodes.fire(Nodes.as(w2.find("ModalBack"), "InputAction").Pressed)
 				expect(#log2.pressed):toBe(0)
 				expect((table.concat(log2.dismissed, ","))):toBe("cancel")
 				w2.stop()
@@ -865,8 +870,10 @@ return function(verifyHarness: Verify.Harness)
 				local open, log, change = caller()
 				local list = { act("Stay", "cancel"), act("Sell", "destructive"), act("Later"), act("Buy", "default") }
 				local w = mount(standard(open, log, change, { actions = list }))
-				local buy, stay = actionButton(w, "Buy"), actionButton(w, "Stay")
-				local sell, later = actionButton(w, "Sell"), actionButton(w, "Later")
+				local buy, stay =
+					Nodes.as(actionButton(w, "Buy"), "TextButton"), Nodes.as(actionButton(w, "Stay"), "TextButton")
+				local sell, later =
+					Nodes.as(actionButton(w, "Sell"), "TextButton"), Nodes.as(actionButton(w, "Later"), "TextButton")
 				expect((buy:GetAttribute("appearance"))):toBe("emphasis")
 				expect((buy:HasTag("facet-accent"))):toBe(true)
 				expect((buy:HasTag("facet-role-default"))):toBe(true)
@@ -878,14 +885,18 @@ return function(verifyHarness: Verify.Harness)
 				expect((sell:HasTag("facet-role-destructive"))):toBe(true)
 				expect((later:GetAttribute("appearance"))):toBe("standard")
 				expect((later:HasTag("facet-accent"))):toBe(false)
-				w.action("Shortcut").Pressed:Fire()
+				Nodes.fire(w.action("Shortcut").Pressed)
 				expect((open:peek())):toBe(false)
 				w.stop()
 				local plainOpen, plainLog, plainChange = caller()
 				local unranked = { act("Retry"), act("Leave") }
 				local plain = mount(standard(plainOpen, plainLog, plainChange, { actions = unranked }))
-				expect((actionButton(plain, "Retry"):GetAttribute("appearance"))):toBe("standard")
-				expect((actionButton(plain, "Leave"):GetAttribute("appearance"))):toBe("standard")
+				expect((Nodes.as(actionButton(plain, "Retry"), "TextButton"):GetAttribute("appearance"))):toBe(
+					"standard"
+				)
+				expect((Nodes.as(actionButton(plain, "Leave"), "TextButton"):GetAttribute("appearance"))):toBe(
+					"standard"
+				)
 				plain.stop()
 			end,
 		})
@@ -895,10 +906,10 @@ return function(verifyHarness: Verify.Harness)
 		it("the spec is closed and malformed compositions are refused by name", {
 			id = "native_dialog::native Dialog: composition, layout and the height budget::the spec is closed and malformed compositions are refused by name",
 			run = function()
-				local function refuses(spec: any, fragment: string)
+				local function refuses(spec: Nodes.Fields, fragment: string)
 					local ok, failure = pcall(function()
 						local build: Builder = function(): OverlayProps.DialogSpec
-							return spec
+							return (spec :: unknown) :: OverlayProps.DialogSpec
 						end
 						local w = mount(build)
 						w.stop()
@@ -946,13 +957,13 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
-		local function sized(w: any, bodyHeight: number)
-			w.size(w.find("Header"), 400, 44)
+		local function sized(w: overlay.World, bodyHeight: number)
+			w.size(w.get("Header", "Frame"), 400, 44)
 			if w.find("ActionLabel") then
-				w.size(w.find("ActionLabel"), 400, 20)
+				w.size(w.get("ActionLabel", "TextLabel"), 400, 20)
 			end
-			w.size(w.find("Actions"), 400, 44)
-			w.size(overlay.find(w.find("Body"), "Content"), 400, bodyHeight)
+			w.size(w.get("Actions", "Frame"), 400, 44)
+			w.size(Nodes.as(Nodes.find(w.get("Body", "ScrollingFrame"), "Content"), "Frame"), 400, bodyHeight)
 		end
 
 		it("a tiny room unpins every region into one scroller: the last action is reachable", {
@@ -965,14 +976,16 @@ return function(verifyHarness: Verify.Harness)
 					{ size = Vector2.new(320, 160) }
 				)
 				sized(w, 400)
-				local body, room = w.find("Body"), w.find("Room")
+				local body, room =
+					Nodes.as(w.find("Body"), "ScrollingFrame"), Nodes.as(w.find("Room"), "ScrollingFrame")
 				expect(room.ScrollingEnabled):toBe(true)
 				expect(room.Size.Y.Offset):toBe(160)
 				expect(body.ScrollingEnabled):toBe(false)
 				expect(body.Size.Y.Offset):toBe(400)
-				expect((actionButton(w, "Leave"):IsDescendantOf(room))):toBe(true)
+				expect((Nodes.as(actionButton(w, "Leave"), "TextButton"):IsDescendantOf(room))):toBe(true)
 				expect(room.Selectable):toBe(false)
-				local stay, leave = actionButton(w, "Stay"), actionButton(w, "Leave")
+				local stay, leave =
+					Nodes.as(actionButton(w, "Stay"), "TextButton"), Nodes.as(actionButton(w, "Leave"), "TextButton")
 				w.at(room, 16, 32)
 				w.size(room, 288, 96)
 				w.engine.environment.poke(room, "AbsoluteWindowSize", Vector2.new(288, 96))
@@ -984,7 +997,7 @@ return function(verifyHarness: Verify.Harness)
 				local scrolling = w.scrolls(room, { stay, leave })
 				w.gui.SelectedObject = stay
 				w.advance(1 / 60)
-				w.input.InputBegan:Fire({ KeyCode = w.Enum.KeyCode.DPadDown })
+				Nodes.fire(w.input.InputBegan, { KeyCode = w.Enum.KeyCode.DPadDown })
 				w.advance(1 / 10, 6)
 				expect(w.gui.SelectedObject):toBe(leave)
 				expect(room.CanvasPosition.Y):toBe(520 + 44 - (32 + 96 - 16))
@@ -993,19 +1006,19 @@ return function(verifyHarness: Verify.Harness)
 				w.at(leave, 16, 84)
 				w.at(stay, 16, -376)
 				w.advance(1 / 60)
-				w.input.InputBegan:Fire({ KeyCode = w.Enum.KeyCode.DPadUp })
+				Nodes.fire(w.input.InputBegan, { KeyCode = w.Enum.KeyCode.DPadUp })
 				w.advance(1 / 10, 6)
 				expect(w.gui.SelectedObject):toBe(stay)
 				w.advance(1 / 60)
 				w.gui.SelectedObject = leave
-				w.input.InputBegan:Fire({ KeyCode = w.Enum.KeyCode.DPadUp })
+				Nodes.fire(w.input.InputBegan, { KeyCode = w.Enum.KeyCode.DPadUp })
 				w.advance(1 / 10, 6)
 				expect(w.gui.SelectedObject):toBe(leave)
 				w.engine.environment.poke(w.screen, "AbsoluteSize", Vector2.new(320, 900))
 				expect(room.ScrollingEnabled):toBe(false)
 				w.gui.SelectedObject = stay
 				w.advance(1 / 60)
-				w.input.InputBegan:Fire({ KeyCode = w.Enum.KeyCode.DPadDown })
+				Nodes.fire(w.input.InputBegan, { KeyCode = w.Enum.KeyCode.DPadDown })
 				w.advance(1 / 10, 6)
 				expect(w.gui.SelectedObject):toBe(stay)
 				expect(room.ScrollingEnabled):toBe(false)
@@ -1020,16 +1033,27 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_dialog::native Dialog: composition, layout and the height budget::a phone dialog hugs its content and rows two actions that fit",
 			run = function()
 				local open, log, change = caller()
-				local w = mount(standard(open, log, change), nil, { size = Vector2.new(390, 844) })
+				local w = assert(mount(standard(open, log, change), nil, { size = Vector2.new(390, 844) }))
 				sized(w, 60)
-				expect(w.find("Body").Size.Y.Offset):toBe(60)
-				expect(w.find("Panel").Size.X.Offset):toBe(390 - 32)
-				expect(w.find("Panel").AutomaticSize):toBe(w.Enum.AutomaticSize.Y)
-				w.engine.environment.poke(actionButton(w, "Stay"), "TextBounds", Vector2.new(40, 20))
-				w.engine.environment.poke(actionButton(w, "Leave"), "TextBounds", Vector2.new(48, 20))
-				local list = w.find("Actions"):FindFirstChildWhichIsA("UIListLayout")
+				expect(Nodes.as(w.find("Body"), "ScrollingFrame").Size.Y.Offset):toBe(60)
+				expect(Nodes.as(w.find("Panel"), "Frame").Size.X.Offset):toBe(390 - 32)
+				expect(Nodes.as(w.find("Panel"), "Frame").AutomaticSize):toBe(w.Enum.AutomaticSize.Y)
+				w.engine.environment.poke(
+					Nodes.as(actionButton(w, "Stay"), "TextButton"),
+					"TextBounds",
+					Vector2.new(40, 20)
+				)
+				w.engine.environment.poke(
+					Nodes.as(actionButton(w, "Leave"), "TextButton"),
+					"TextBounds",
+					Vector2.new(48, 20)
+				)
+				local list = assert(Nodes.as(w.find("Actions"), "Frame"):FindFirstChildWhichIsA("UIListLayout"))
 				expect(list.FillDirection):toBe(w.Enum.FillDirection.Horizontal)
-				expect(actionButton(w, "Stay").LayoutOrder < actionButton(w, "Leave").LayoutOrder):toBe(true)
+				expect(
+					Nodes.as(actionButton(w, "Stay"), "TextButton").LayoutOrder
+						< Nodes.as(actionButton(w, "Leave"), "TextButton").LayoutOrder
+				):toBe(true)
 				w.stop()
 			end,
 		})
@@ -1038,10 +1062,11 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_dialog::native Dialog: composition, layout and the height budget::a dialog that cannot keep clear margins covers the safe area so page chrome cannot read as its own",
 			run = function()
 				local open, log, change = caller()
-				local w = mount(standard(open, log, change), nil, { size = Vector2.new(749, 323) })
+				local w = assert(mount(standard(open, log, change), nil, { size = Vector2.new(749, 323) }))
 				sized(w, 40)
-				local panel, room = w.find("Panel"), w.find("Room")
-				local padding = room:FindFirstChild("Regions"):FindFirstChildWhichIsA("UIPadding")
+				local panel, room = Nodes.as(w.find("Panel"), "Frame"), Nodes.as(w.find("Room"), "ScrollingFrame")
+				local padding =
+					assert(Nodes.as(room:FindFirstChild("Regions"), "Frame"):FindFirstChildWhichIsA("UIPadding"))
 				local card = panel.Size.X.Offset
 				expect(card < 749):toBe(true)
 				expect(panel.AutomaticSize):toBe(w.Enum.AutomaticSize.Y)
@@ -1053,7 +1078,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(room.Size.Y.Offset):toBe(323)
 				expect(padding.PaddingLeft.Offset):toBe(16 + math.floor((749 - card) / 2))
 				expect(padding.PaddingRight.Offset):toBe(16 + (749 - card) - math.floor((749 - card) / 2))
-				expect(w.find("Body").Size.Y.Offset > 180):toBe(true)
+				expect(Nodes.as(w.find("Body"), "ScrollingFrame").Size.Y.Offset > 180):toBe(true)
 				sized(w, 40)
 				expect(panel.AutomaticSize):toBe(w.Enum.AutomaticSize.Y)
 				expect(panel.Size.X.Offset):toBe(card)
@@ -1073,8 +1098,9 @@ return function(verifyHarness: Verify.Harness)
 				local options: Types.Config = { theme = assert(defined) }
 				local w = mount(standard(open, log, change), options, { size = Vector2.new(749, 323) })
 				sized(w, 180)
-				local panel, room = w.find("Panel"), w.find("Room")
-				local padding = room:FindFirstChild("Regions"):FindFirstChildWhichIsA("UIPadding")
+				local panel, room = Nodes.as(w.find("Panel"), "Frame"), Nodes.as(w.find("Room"), "ScrollingFrame")
+				local padding =
+					assert(Nodes.as(room:FindFirstChild("Regions"), "Frame"):FindFirstChildWhichIsA("UIPadding"))
 				expect(panel.Size.Y.Offset):toBe(323)
 				expect(padding.PaddingTop.Offset):toBe(24)
 				expect(padding.PaddingBottom.Offset):toBe(24)
@@ -1088,13 +1114,25 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_dialog::native Dialog: composition, layout and the height budget::stacks two actions when the longer label does not fit its equal share of the row",
 			run = function()
 				local open, log, change = caller()
-				local w = mount(standard(open, log, change), nil, { size = Vector2.new(390, 844) })
+				local w = assert(mount(standard(open, log, change), nil, { size = Vector2.new(390, 844) }))
 				sized(w, 60)
-				local list = w.find("Actions"):FindFirstChildWhichIsA("UIListLayout")
-				w.engine.environment.poke(actionButton(w, "Stay"), "TextBounds", Vector2.new(40, 20))
-				w.engine.environment.poke(actionButton(w, "Leave"), "TextBounds", Vector2.new(200, 20))
+				local list = assert(Nodes.as(w.find("Actions"), "Frame"):FindFirstChildWhichIsA("UIListLayout"))
+				w.engine.environment.poke(
+					Nodes.as(actionButton(w, "Stay"), "TextButton"),
+					"TextBounds",
+					Vector2.new(40, 20)
+				)
+				w.engine.environment.poke(
+					Nodes.as(actionButton(w, "Leave"), "TextButton"),
+					"TextBounds",
+					Vector2.new(200, 20)
+				)
 				expect(list.FillDirection):toBe(w.Enum.FillDirection.Vertical)
-				w.engine.environment.poke(actionButton(w, "Leave"), "TextBounds", Vector2.new(48, 20))
+				w.engine.environment.poke(
+					Nodes.as(actionButton(w, "Leave"), "TextButton"),
+					"TextBounds",
+					Vector2.new(48, 20)
+				)
 				expect(list.FillDirection):toBe(w.Enum.FillDirection.Horizontal)
 				w.stop()
 			end,
@@ -1103,7 +1141,7 @@ return function(verifyHarness: Verify.Harness)
 		it("automatic actions stack for three; an explicit row that cannot fit falls to the safe stack", {
 			id = "native_dialog::native Dialog: composition, layout and the height budget::automatic actions stack for three; an explicit row that cannot fit falls to the safe stack",
 			run = function()
-				local function three(): any
+				local function three()
 					local list = {}
 					for _, id in { "A", "B", "C" } do
 						table.insert(list, { id = id, label = id, onActivate = function() end })
@@ -1112,40 +1150,55 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local open, log, change = caller()
 				local w = mount(standard(open, log, change, { actions = three() }))
-				local list = w.find("Actions"):FindFirstChildWhichIsA("UIListLayout")
+				local list = assert(w.get("Actions", "Frame"):FindFirstChildWhichIsA("UIListLayout"))
 				expect(list.FillDirection):toBe(w.Enum.FillDirection.Vertical)
-				expect(actionButton(w, "A").Size.X.Scale):toBe(1)
+				expect(Nodes.as(actionButton(w, "A"), "TextButton").Size.X.Scale):toBe(1)
 				w.stop()
 				local open2, log2, change2 = caller()
-				local w2 = mount(
-					standard(open2, log2, change2, { actionLayout = "row" }),
-					nil,
-					{ size = Vector2.new(390, 844) }
+				local w2 = assert(
+					mount(
+						standard(open2, log2, change2, { actionLayout = "row" }),
+						nil,
+						{ size = Vector2.new(390, 844) }
+					)
 				)
-				local list2 = w2.find("Actions"):FindFirstChildWhichIsA("UIListLayout")
+				local list2 = assert(Nodes.as(w2.find("Actions"), "Frame"):FindFirstChildWhichIsA("UIListLayout"))
 				expect(list2.FillDirection):toBe(w2.Enum.FillDirection.Horizontal)
-				expect(actionButton(w2, "Stay").TextTruncate):toBe(w2.Enum.TextTruncate.None)
-				w2.engine.environment.poke(actionButton(w2, "Stay"), "TextBounds", Vector2.new(200, 20))
-				w2.engine.environment.poke(actionButton(w2, "Leave"), "TextBounds", Vector2.new(200, 20))
+				expect(Nodes.as(actionButton(w2, "Stay"), "TextButton").TextTruncate):toBe(w2.Enum.TextTruncate.None)
+				w2.engine.environment.poke(
+					Nodes.as(actionButton(w2, "Stay"), "TextButton"),
+					"TextBounds",
+					Vector2.new(200, 20)
+				)
+				w2.engine.environment.poke(
+					Nodes.as(actionButton(w2, "Leave"), "TextButton"),
+					"TextBounds",
+					Vector2.new(200, 20)
+				)
 				expect(list2.FillDirection):toBe(w2.Enum.FillDirection.Vertical)
-				expect(actionButton(w2, "Stay").TextTruncate):toBe(w2.Enum.TextTruncate.AtEnd)
+				expect(Nodes.as(actionButton(w2, "Stay"), "TextButton").TextTruncate):toBe(w2.Enum.TextTruncate.AtEnd)
 				w2.stop()
 				local open3, log3, change3 = caller()
 				local open4, log4, change4 = caller()
-				local w4 = mount(
-					standard(open4, log4, change4, { actions = three(), actionLayout = "row", width = "wide" }),
-					nil,
-					{ size = Vector2.new(844, 390) }
+				local w4 = assert(
+					mount(
+						standard(open4, log4, change4, { actions = three(), actionLayout = "row", width = "wide" }),
+						nil,
+						{ size = Vector2.new(844, 390) }
+					)
 				)
-				expect(w4.find("Actions"):FindFirstChildWhichIsA("UIListLayout").FillDirection):toBe(
-					w4.Enum.FillDirection.Horizontal
-				)
+				expect(
+					assert(Nodes.as(w4.find("Actions"), "Frame"):FindFirstChildWhichIsA("UIListLayout")).FillDirection
+				):toBe(w4.Enum.FillDirection.Horizontal)
 				w4.stop()
-				local w3 = mount(standard(open3, log3, change3, { actionLayout = "stacked" }))
-				expect(w3.find("Actions"):FindFirstChildWhichIsA("UIListLayout").FillDirection):toBe(
-					w3.Enum.FillDirection.Vertical
-				)
-				expect(actionButton(w3, "Stay").LayoutOrder > actionButton(w3, "Leave").LayoutOrder):toBe(true)
+				local w3 = assert(mount(standard(open3, log3, change3, { actionLayout = "stacked" })))
+				expect(
+					assert(Nodes.as(w3.find("Actions"), "Frame"):FindFirstChildWhichIsA("UIListLayout")).FillDirection
+				):toBe(w3.Enum.FillDirection.Vertical)
+				expect(
+					Nodes.as(actionButton(w3, "Stay"), "TextButton").LayoutOrder
+						> Nodes.as(actionButton(w3, "Leave"), "TextButton").LayoutOrder
+				):toBe(true)
 				w3.stop()
 			end,
 		})
@@ -1159,11 +1212,11 @@ return function(verifyHarness: Verify.Harness)
 				local layout = Compose.cell("row")
 				local open, log, change = caller()
 				local w = mount(standard(open, log, change, { width = width, actionLayout = layout }))
-				local panel = w.find("Panel")
+				local panel = w.get("Panel", "Frame")
 				local narrow = panel.Size.X.Offset
 				width:set("wide")
 				expect(panel.Size.X.Offset > narrow):toBe(true)
-				local list = w.find("Actions"):FindFirstChildWhichIsA("UIListLayout")
+				local list = assert(w.get("Actions", "Frame"):FindFirstChildWhichIsA("UIListLayout"))
 				expect(list.FillDirection):toBe(w.Enum.FillDirection.Horizontal)
 				layout:set("stacked")
 				expect(list.FillDirection):toBe(w.Enum.FillDirection.Vertical)
@@ -1180,29 +1233,29 @@ return function(verifyHarness: Verify.Harness)
 				local w = mount(standard(open, log, change))
 				expect(w.screen:FindFirstChild("FacetDialogBodyDown")):toBe(nil)
 				expect(w.screen:FindFirstChild("FacetDialogBodyUp")):toBe(nil)
-				w.size(w.find("Header"), 400, 44)
-				w.size(w.find("Actions"), 400, 44)
-				local body = w.find("Body")
-				w.size(overlay.find(body, "Content"), 400, 1500)
+				w.size(w.get("Header", "Frame"), 400, 44)
+				w.size(w.get("Actions", "Frame"), 400, 44)
+				local body = w.get("Body", "ScrollingFrame")
+				w.size(Nodes.as(Nodes.find(body, "Content"), "Frame"), 400, 1500)
 				w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(400, 400))
 				w.engine.environment.poke(body, "AbsoluteCanvasSize", Vector2.new(400, 1500))
 				expect(body.Selectable):toBe(true)
 				w.gui.SelectedObject = body
 				local down = w.action("DialogBodyDown")
 				expect(down ~= nil):toBe(true)
-				expect((w.action("DialogBodyUp"))):toBe(nil)
-				down.Pressed:Fire()
+				expect((w.findAction("DialogBodyUp"))):toBe(nil)
+				Nodes.fire(down.Pressed)
 				expect(body.CanvasPosition.Y):toBe(320)
 				for _ = 1, 5 do
-					local again = w.action("DialogBodyDown")
+					local again = w.findAction("DialogBodyDown")
 					if again then
-						again.Pressed:Fire()
+						Nodes.fire(again.Pressed)
 					end
 				end
 				expect(body.CanvasPosition.Y):toBe(1100)
-				expect((w.action("DialogBodyDown"))):toBe(nil)
-				expect(w.action("DialogBodyUp") ~= nil):toBe(true)
-				w.size(overlay.find(body, "Content"), 400, 40)
+				expect((w.findAction("DialogBodyDown"))):toBe(nil)
+				expect(w.findAction("DialogBodyUp") ~= nil):toBe(true)
+				w.size(Nodes.as(Nodes.find(body, "Content"), "Frame"), 400, 40)
 				expect(w.screen:FindFirstChild("FacetDialogBodyDown")):toBe(nil)
 				expect(w.screen:FindFirstChild("FacetDialogBodyUp")):toBe(nil)
 				w.stop()
@@ -1213,16 +1266,16 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_dialog::native Dialog: a plain overflowing body is one pad stop that scrolls::Tab and Shift+Tab stop on the overflowing body",
 			run = function()
 				local open, log, change = caller()
-				local w = mount(standard(open, log, change), nil, { inputs = true })
-				w.size(w.find("Header"), 400, 44)
-				w.size(w.find("Actions"), 400, 44)
-				local body = w.find("Body")
-				w.size(overlay.find(body, "Content"), 400, 1500)
+				local w = assert(mount(standard(open, log, change), nil, { inputs = true }))
+				w.size(w.get("Header", "Frame"), 400, 44)
+				w.size(w.get("Actions", "Frame"), 400, 44)
+				local body = w.get("Body", "ScrollingFrame")
+				w.size(Nodes.as(Nodes.find(body, "Content"), "Frame"), 400, 1500)
 				w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(400, 400))
 				w.engine.environment.poke(body, "AbsoluteCanvasSize", Vector2.new(400, 1500))
 				w.engine.environment.poke(w.input, "KeyboardEnabled", true)
 				local traverse
-				for _, node in w.screen.Parent:GetDescendants() do
+				for _, node in assert(w.screen.Parent):GetDescendants() do
 					if node:IsA("InputAction") and node.Name == "Traverse" then
 						traverse = node
 					end
@@ -1230,8 +1283,8 @@ return function(verifyHarness: Verify.Harness)
 				expect(traverse ~= nil):toBe(true)
 				local visited = {}
 				for _ = 1, 8 do
-					traverse.Pressed:Fire()
-					traverse.Released:Fire()
+					Nodes.fire(Nodes.as(traverse, "InputAction").Pressed)
+					Nodes.fire(Nodes.as(traverse, "InputAction").Released)
 					visited[w.gui.SelectedObject] = true
 				end
 				expect(visited[body]):toBe(true)
@@ -1243,16 +1296,16 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_dialog::native Dialog: a plain overflowing body is one pad stop that scrolls::a body that fits offers no stop, and contentSelectable = false never does",
 			run = function()
 				local open, log, change = caller()
-				local w = mount(standard(open, log, change))
-				w.size(overlay.find(w.find("Body"), "Content"), 400, 40)
-				expect(w.find("Body").Selectable):toBe(false)
+				local w = assert(mount(standard(open, log, change)))
+				w.size(Nodes.as(Nodes.find(w.get("Body", "ScrollingFrame"), "Content"), "Frame"), 400, 40)
+				expect(Nodes.as(w.find("Body"), "ScrollingFrame").Selectable):toBe(false)
 				w.stop()
 				local open2, log2, change2 = caller()
-				local w2 = mount(standard(open2, log2, change2, { contentSelectable = false }))
-				w2.size(overlay.find(w2.find("Body"), "Content"), 400, 3000)
-				expect(w2.find("Body").Selectable):toBe(false)
-				w2.gui.SelectedObject = w2.find("Body")
-				expect((w2.action("DialogBodyDown"))):toBe(nil)
+				local w2 = assert(mount(standard(open2, log2, change2, { contentSelectable = false })))
+				w2.size(Nodes.as(Nodes.find(w2.find("Body"), "Content"), "Frame"), 400, 3000)
+				expect(Nodes.as(w2.find("Body"), "ScrollingFrame").Selectable):toBe(false)
+				w2.gui.SelectedObject = Nodes.as(w2.find("Body"), "ScrollingFrame")
+				expect((w2.findAction("DialogBodyDown"))):toBe(nil)
 				w2.stop()
 			end,
 		})
@@ -1282,11 +1335,11 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				expect(built):toBe(0)
 				open:set(true)
-				local panel, body = w.find("Panel"), w.find("RetainedBody")
+				local panel, body = w.get("Panel", "Frame"), w.get("RetainedBody", "TextLabel")
 				open:set(false)
 				expect(w.find("Panel")):toBe(nil)
 				expect(panel.Parent):toBe(nil)
-				expect(w.action("ModalBack")):toBe(nil)
+				expect(w.findAction("ModalBack")):toBe(nil)
 				expect(released):toBe(0)
 				message:set("Changed while closed")
 				open:set(true)
@@ -1312,7 +1365,7 @@ return function(verifyHarness: Verify.Harness)
 						end),
 					}
 				end)
-				expect(w.find("Panel") ~= nil):toBe(true)
+				expect(w.get("Panel", "Frame") ~= nil):toBe(true)
 				shown:set(false)
 				expect((w.find("Panel"))):toBe(nil)
 				expect((table.concat(log.dismissed, ","))):toBe("cancel")
@@ -1322,7 +1375,7 @@ return function(verifyHarness: Verify.Harness)
 				local baseline = w.engine.census()
 				for _ = 1, 3 do
 					open:set(true)
-					w.find("Close").Activated:Fire()
+					Nodes.fire(w.get("Close", "TextButton").Activated)
 				end
 				local after = w.engine.census()
 				expect(after.live):toBe(baseline.live)

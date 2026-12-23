@@ -1,4 +1,6 @@
 --!strict
+type LiveModule = typeof(require("@repo/tools/studio/live"))
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
@@ -7,23 +9,20 @@ local GuiService = game:GetService("GuiService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local storage = game:GetService("ReplicatedStorage")
+local loadScreen: (Instance) -> typeof(require("@repo/examples/gallery/client/screen")) = require
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
+type ShowcaseReport = typeof(require("@repo/tools/typecheck/live").ShowcaseReport)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function api(command: string, argument: any): any
-	local live = (require :: any)(game:GetService("ReplicatedStorage"):WaitForChild("FacetLive"))
+local function api(command: string, argument: unknown?): ShowcaseReport
+	local live = (require :: (Instance) -> { invoke: (Instance, string, unknown?) -> ShowcaseReport })(
+		game:GetService("ReplicatedStorage"):WaitForChild("FacetLive")
+	)
 	return live.invoke(workspace:WaitForChild("FacetShowcaseAPI"), command, argument)
 end
 
@@ -32,7 +31,7 @@ local function gallery(): ScreenGui
 end
 
 local function demos(): { string }
-	local screen = (require :: any)(storage:WaitForChild("Gallery"):WaitForChild("screen"))
+	local screen = loadScreen(storage:WaitForChild("Gallery"):WaitForChild("screen"))
 	local out = {}
 	for _, entry in screen.list() do
 		table.insert(out, if type(entry) == "table" then entry.id else entry)
@@ -57,7 +56,7 @@ local function blocked(node: Instance): boolean
 	return false
 end
 
-local function sweep(t: any, where: string)
+local function sweep(t: LiveTest, where: string)
 	local layer = gallery()
 	local bounds = t.rect(layer)
 	local totals = { demos = 0, selectable = 0, accepted = 0, refused = 0, clipped = 0, lateral = 0 }
@@ -126,16 +125,16 @@ local function sweep(t: any, where: string)
 	t.check(`{where} swept every demo`, totals.demos >= 10, totals.demos)
 end
 
-add("demo-sweep-desktop", {}, function(t: any)
+add("demo-sweep-desktop", {}, function(t: LiveTest)
 	sweep(t, "desktop")
 end)
 
-add("demo-sweep-phone", {}, function(t: any)
+add("demo-sweep-phone", {}, function(t: LiveTest)
 	t.device({ device = "iphone_14", orientation = Enum.ScreenOrientation.Portrait, restore = "xbox" })
 	sweep(t, "phone")
 end)
 
-add("disabled-subtree", {}, function(t: any)
+add("disabled-subtree", {}, function(t: LiveTest)
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 		local option: BooleanCell = t.Facet.Compose.cell(false)
 		return Host.Frame "Area" {
@@ -147,7 +146,7 @@ add("disabled-subtree", {}, function(t: any)
 	end)
 	t.settle(10)
 	for _, name in { "Inner", "Check" } do
-		local node: GuiObject? = t.find(stage, name)
+		local node: GuiObject? = t.maybe(t.find(stage, name), "TextButton")
 		local target = if node and node:IsA("GuiButton")
 			then node
 			else node and node:FindFirstChildWhichIsA("GuiButton", true)
@@ -175,7 +174,7 @@ local function contentEnd(frame: ScrollingFrame): number
 	return extent
 end
 
-local function scrollers(t: any, where: string)
+local function scrollers(t: LiveTest, where: string)
 	local layer = gallery()
 	local count = 0
 	for _, id in demos() do
@@ -224,11 +223,11 @@ local function scrollers(t: any, where: string)
 	t.check(`{where} found scrollers`, count > 0, count)
 end
 
-add("scroll-sweep-desktop", {}, function(t: any)
+add("scroll-sweep-desktop", {}, function(t: LiveTest)
 	scrollers(t, "desktop")
 end)
 
-add("theme-sweep", {}, function(t: any)
+add("theme-sweep", {}, function(t: LiveTest)
 	local layer = gallery()
 	local bounds = t.rect(layer)
 	local count = 0
@@ -262,11 +261,11 @@ local function owningButton(node: Instance?): Instance?
 	return nil
 end
 
-local function clicks(t: any, where: string)
+local function clicks(t: LiveTest, where: string)
 	local input = game:GetService("UserInputService")
-	local virtual = (input :: any):CreateVirtualInput()
+	local virtual = input:CreateVirtualInput()
 	t.check(`{where} virtual input is available`, virtual ~= nil)
-	if not virtual then
+	if not (virtual and virtual:IsA("VirtualInput")) then
 		return
 	end
 	local LogService = game:GetService("LogService")
@@ -285,7 +284,7 @@ local function clicks(t: any, where: string)
 		api("show", id)
 		t.settle(30)
 		local visited: { [GuiObject]: boolean } = {}
-		local function reveal(node: any)
+		local function reveal(node: GuiObject)
 			local at = node.Parent
 			while at and at ~= layer do
 				if at:IsA("ScrollingFrame") then
@@ -306,15 +305,12 @@ local function clicks(t: any, where: string)
 				at = at.Parent
 			end
 		end
-		local function hittable(node: any): Vector2?
+		local function hittable(node: GuiObject): Vector2?
 			if not node.Parent or not t.visible(node) or node.AbsoluteSize.X < 1 then
 				return nil
 			end
-			if
-				not t.clipped(node)
-				or t.clipped(node).w < node.AbsoluteSize.X - 1
-				or t.clipped(node).h < node.AbsoluteSize.Y - 1
-			then
+			local shown = t.clipped(node)
+			if not shown or shown.w < node.AbsoluteSize.X - 1 or shown.h < node.AbsoluteSize.Y - 1 then
 				reveal(node)
 				t.settle(2)
 			end
@@ -385,11 +381,11 @@ local function clicks(t: any, where: string)
 	t.check(`{where} raised no script error while clicking`, #errors == 0, errors)
 end
 
-add("click-sweep-desktop", {}, function(t: any)
+add("click-sweep-desktop", {}, function(t: LiveTest)
 	clicks(t, "desktop")
 end)
 
-add("click-sweep-phone", {}, function(t: any)
+add("click-sweep-phone", {}, function(t: LiveTest)
 	t.device({ device = "iphone_14", orientation = Enum.ScreenOrientation.Portrait, restore = "xbox" })
 	clicks(t, "phone")
 end)

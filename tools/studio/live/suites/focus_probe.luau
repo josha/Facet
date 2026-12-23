@@ -1,25 +1,20 @@
 --!strict
+type LiveModule = typeof(require("@repo/tools/studio/live"))
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 local GuiService = game:GetService("GuiService")
 local storage = game:GetService("ReplicatedStorage")
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-	probe: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
-local function add(id: string, run: (any) -> ())
-	table.insert(cases, { id = id, contracts = {}, run = run, probe = true })
+local function add(id: string, run: (LiveTest) -> ())
+	local case: Case = { id = id, contracts = {}, run = run, probe = true }
+	table.insert(cases, case)
 end
 
-local function live(): any
-	return (require :: any)(storage:WaitForChild("FacetLive"))
+local function live(): LiveModule
+	return (require :: (Instance) -> LiveModule)(storage:WaitForChild("FacetLive"))
 end
 
 local function box(
@@ -40,7 +35,7 @@ local function box(
 	}
 end
 
-local function move(t: any, from: GuiObject, key: string): string
+local function move(t: LiveTest, from: GuiObject, key: string): string
 	GuiService.SelectedObject = from
 	t.settle(3)
 	live().press({ key })
@@ -48,7 +43,7 @@ local function move(t: any, from: GuiObject, key: string): string
 	return if now then now.Name else "nil"
 end
 
-local function each(t: any, from: GuiObject, keys: { string }, label: string)
+local function each(t: LiveTest, from: GuiObject, keys: { string }, label: string)
 	for _, key in keys do
 		t.note(`{label} {key}`, move(t, from, key))
 	end
@@ -64,7 +59,7 @@ add("F1-overlap-vs-near", function(t)
 			box(Host, "FarInSpan", 500, 200, 300, 44),
 		}
 	end, { size = Vector2.new(1200, 800) })
-	local source = t.find(world, "Source")
+	local source = t.get(world, "Source", "Frame")
 	each(t, source, { "StickUp" }, "stick from Source")
 	GuiService.SelectedObject = nil
 end)
@@ -80,8 +75,8 @@ add("F2-m2-with-control-frames", function(t)
 			box(Host, "Boost", 17, 700, 687, 44),
 		}
 	end, { size = Vector2.new(1542, 900) })
-	each(t, t.find(world, "Boost"), { "StickUp", "Up" }, "from Boost")
-	each(t, t.find(world, "Rear"), { "StickUp", "StickDown", "StickRight", "DPadRight", "Down" }, "from Rear")
+	each(t, t.get(world, "Boost", "Frame"), { "StickUp", "Up" }, "from Boost")
+	each(t, t.get(world, "Rear", "Frame"), { "StickUp", "StickDown", "StickRight", "DPadRight", "Down" }, "from Rear")
 	GuiService.SelectedObject = nil
 end)
 
@@ -95,12 +90,12 @@ add("F3-stick-honours-links", function(t)
 			box(Host, "C", 100, 300, 100, 44),
 		}
 	end, { size = Vector2.new(800, 600) })
-	local a, c = t.find(world, "A"), t.find(world, "C")
+	local a, c = t.get(world, "A", "Frame"), t.get(world, "C", "Frame")
 	a.NextSelectionRight = a
 	each(t, a, { "StickRight", "DPadRight", "Right" }, "A self-linked right")
 	a.NextSelectionRight = c
 	each(t, a, { "StickRight", "DPadRight", "Right" }, "A linked right to C")
-	a.NextSelectionRight = nil
+	a.NextSelectionRight = nil :: never
 	GuiService.SelectedObject = nil
 end)
 
@@ -120,9 +115,9 @@ add("F4-drag-detector-phantom", function(t)
 			box(Host, "Bottom", 100, 400, 300, 44),
 		}
 	end, { size = Vector2.new(800, 600) })
-	local top = t.find(world, "Top")
+	local top = t.get(world, "Top", "Frame")
 	t.note("detector enabled: Down from Top", move(t, top, "DPadDown"))
-	t.find(world, "Drag").Enabled = false
+	t.get(world, "Drag", "UIDragDetector").Enabled = false
 	t.settle(3)
 	t.note("detector disabled: Down from Top", move(t, top, "DPadDown"))
 	GuiService.SelectedObject = nil
@@ -145,13 +140,13 @@ add("F5-selection-group-column", function(t)
 			},
 		}
 	end, { size = Vector2.new(1542, 900) })
-	local boost = t.find(world, "Boost")
+	local boost = t.get(world, "Boost", "Frame")
 	t.note("group Escape: Up from Boost", move(t, boost, "StickUp"))
 	t.note("group Escape: DPad Up from Boost (send pad_key 18 now)", "manual")
-	t.find(world, "Column").SelectionBehaviorUp = Enum.SelectionBehavior.Stop
-	t.note("group Stop: Up from Rear", move(t, t.find(world, "Rear"), "StickUp"))
-	t.find(world, "Column").NextSelectionUp = t.find(world, "Tilt")
-	t.note("NextSelectionUp on the group frame: Up from Rear", move(t, t.find(world, "Rear"), "StickUp"))
+	t.get(world, "Column", "Frame").SelectionBehaviorUp = Enum.SelectionBehavior.Stop
+	t.note("group Stop: Up from Rear", move(t, t.get(world, "Rear", "Frame"), "StickUp"))
+	t.get(world, "Column", "Frame").NextSelectionUp = t.get(world, "Tilt", "Frame")
+	t.note("NextSelectionUp on the group frame: Up from Rear", move(t, t.get(world, "Rear", "Frame"), "StickUp"))
 	GuiService.SelectedObject = nil
 end)
 
@@ -168,10 +163,10 @@ add("F6-offscreen-scroll-child", function(t)
 			table.unpack(rows),
 		}
 	end, { size = Vector2.new(800, 600) })
-	local scroller = t.find(world, "Scroller")
-	t.note("Down from Row3 (Row4 partly clipped)", move(t, t.find(world, "Row3"), "DPadDown"))
+	local scroller = t.get(world, "Scroller", "ScrollingFrame")
+	t.note("Down from Row3 (Row4 partly clipped)", move(t, t.get(world, "Row3", "Frame"), "DPadDown"))
 	t.note("CanvasPosition after", scroller.CanvasPosition.Y)
-	GuiService.SelectedObject = t.find(world, "Row12")
+	GuiService.SelectedObject = t.get(world, "Row12", "Frame")
 	t.settle(5)
 	t.note(
 		"select off-screen Row12 -> SelectedObject",
@@ -202,9 +197,9 @@ add("F7-rotated-and-canvasgroup", function(t)
 			},
 		}
 	end, { size = Vector2.new(800, 600) })
-	local top = t.find(world, "Top")
+	local top = t.get(world, "Top", "Frame")
 	t.note("Down from Top", move(t, top, "DPadDown"))
-	t.note("Down from Rotated", move(t, t.find(world, "Rotated"), "DPadDown"))
+	t.note("Down from Rotated", move(t, t.get(world, "Rotated", "Frame"), "DPadDown"))
 	GuiService.SelectedObject = nil
 end)
 
@@ -231,11 +226,11 @@ add("F8-sink-context-on-dpad-and-stick", function(t)
 		heard += 1
 	end)
 	context.Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
-	t.note("Sink=false stick right from A", move(t, t.find(world, "A"), "StickRight"))
+	t.note("Sink=false stick right from A", move(t, t.get(world, "A", "Frame"), "StickRight"))
 	t.note("Sink=false Direction2D events", heard)
 	context.Sink = true
 	heard = 0
-	t.note("Sink=true stick right from A", move(t, t.find(world, "A"), "StickRight"))
+	t.note("Sink=true stick right from A", move(t, t.get(world, "A", "Frame"), "StickRight"))
 	t.note("Sink=true Direction2D events", heard)
 	context:Destroy()
 	GuiService.SelectedObject = nil
@@ -250,7 +245,7 @@ add("F9-arrow-keys-drive-engine", function(t)
 			box(Host, "B", 300, 100, 100, 44),
 		}
 	end, { size = Vector2.new(800, 600) })
-	t.note("Right arrow from A", move(t, t.find(world, "A"), "Right"))
+	t.note("Right arrow from A", move(t, t.get(world, "A", "Frame"), "Right"))
 	GuiService.SelectedObject = nil
 end)
 
@@ -274,7 +269,7 @@ add("F10-l1-r1-with-selection", function(t)
 			},
 		}
 	end, { size = Vector2.new(800, 600) })
-	t.note("ButtonL1 from A", move(t, t.find(world, "A"), "ButtonL1"))
+	t.note("ButtonL1 from A", move(t, t.get(world, "A", "Frame"), "ButtonL1"))
 	GuiService.SelectedObject = nil
 end)
 
@@ -286,7 +281,7 @@ add("E1-input-actions-while-selected", function(t)
 			box(Host, "A", 300, 100, 100, 44),
 		}
 	end, { size = Vector2.new(800, 600) })
-	local a = t.find(world, "A")
+	local a = t.get(world, "A", "Frame")
 	a.NextSelectionLeft = a
 	local heard: { [string]: number } = {}
 	local context = Instance.new("InputContext")
@@ -329,10 +324,16 @@ add("E2-wired-candidates-first", function(t)
 			box(Host, "X", 1100, 242, 62, 50),
 		}
 	end, { size = Vector2.new(1200, 800) })
-	local a, x = t.find(world, "A"), t.find(world, "X")
+	local a, x = t.get(world, "A", "Frame"), t.get(world, "X", "Frame")
 	t.note("plain: Down from A", move(t, a, "DPadDown"))
+	local signals: { [string]: RBXScriptSignal } = {
+		SelectionGained = x.SelectionGained,
+		SelectionLost = x.SelectionLost,
+		SelectionChanged = x.SelectionChanged,
+		InputBegan = x.InputBegan,
+	}
 	for _, signal in { "SelectionGained", "SelectionLost", "SelectionChanged", "InputBegan" } do
-		local connection = (x :: any)[signal]:Connect(function() end)
+		local connection = signals[signal]:Connect(function() end)
 		t.note(`X has {signal}: Down from A`, move(t, a, "DPadDown"))
 		t.note(`X has {signal}: stick Down from A`, move(t, a, "StickDown"))
 		connection:Disconnect()
@@ -350,7 +351,7 @@ add("F12-out-of-beam-alignment", function(t)
 			box(Host, "Aligned", 1030, 200, 40, 44),
 		}
 	end, { size = Vector2.new(1200, 800) })
-	t.note("Right from S: Near (40 deg) or Aligned (18 deg)", move(t, t.find(world, "S"), "DPadRight"))
+	t.note("Right from S: Near (40 deg) or Aligned (18 deg)", move(t, t.get(world, "S", "Frame"), "DPadRight"))
 	GuiService.SelectedObject = nil
 end)
 
@@ -365,10 +366,10 @@ add("F12-sweep", function(t)
 			box(Host, "C", 0, 0, 10, 10),
 		}
 	end, { size = Vector2.new(1400, 900) })
-	local source = t.find(world, "S")
+	local source = t.get(world, "S", "Frame")
 	local frames = { t.find(world, "A"), t.find(world, "B"), t.find(world, "C") }
 	for _, node in { source, table.unpack(frames) } do
-		node.SelectionGained:Connect(function() end)
+		t.as(node, "Frame").SelectionGained:Connect(function() end)
 	end
 	local options: {
 		view: string?,
@@ -394,7 +395,8 @@ add("F12-sweep", function(t)
 	local trials: { { [string]: { number } | string } } = {}
 	local count = options.count or 90
 	local used = options.pairs and 2 or 3
-	frames[3].Visible = used == 3
+	local third = t.as(frames[3], "Frame")
+	third.Visible = used == 3
 	for trial = 1, count do
 		local rects: { [string]: { number } | string } = {}
 		for index = 1, used do
@@ -409,8 +411,8 @@ add("F12-sweep", function(t)
 					y = random:NextInteger(10, 880 - h)
 				until y + h <= 400 or y >= 444
 			end
-			place(node, x, y, w, h)
-			rects[node.Name] = { x, y, w, h }
+			place(t.as(node, "Frame"), x, y, w, h)
+			rects[t.as(node, "Frame").Name] = { x, y, w, h }
 		end
 		t.settle(2)
 		rects.pick = move(t, source, key)
@@ -419,11 +421,11 @@ add("F12-sweep", function(t)
 	local grid = options.grid
 	if grid then
 		table.clear(trials)
-		frames[3].Visible = false
-		place(frames[2], table.unpack(grid.b))
+		third.Visible = false
+		place(t.as(frames[2], "GuiObject"), table.unpack(grid.b))
 		for y = grid.ys[1], grid.ys[2], grid.ys[3] do
 			for x = grid.xs[1], grid.xs[2], grid.xs[3] do
-				place(frames[1], x, y, grid.size[1], grid.size[2])
+				place(t.as(frames[1], "GuiObject"), x, y, grid.size[1], grid.size[2])
 				t.settle(2)
 				local trial: { [string]: { number } | string } =
 					{ A = { x, y, grid.size[1], grid.size[2] }, B = grid.b, pick = move(t, source, key) }
@@ -455,7 +457,7 @@ add("F14-scroll-strip-vs-its-tabs", function(t)
 			},
 		}
 	end, { size = Vector2.new(1000, 700) })
-	local strip = t.find(world, "Strip")
+	local strip = t.get(world, "Strip", "ScrollingFrame")
 	local seen: { string } = {}
 	local watch = GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
 		local now = GuiService.SelectedObject
@@ -464,17 +466,17 @@ add("F14-scroll-strip-vs-its-tabs", function(t)
 	local function run(label: string)
 		for _, spec in { { "Above", "DPadDown" }, { "Left", "DPadRight" }, { "Side", "DPadRight" } } do
 			table.clear(seen)
-			local landed = move(t, t.find(world, spec[1]), spec[2])
+			local landed = move(t, t.get(world, spec[1], "Frame"), spec[2])
 			t.note(`{label}: {spec[2]} from {spec[1]}`, { landed = landed, sequence = table.clone(seen) })
 		end
 	end
 	run("strip unwired, tabs unwired, tabs inset 3")
 	for _, name in { "T1", "T2", "T3" } do
-		t.find(world, name).SelectionGained:Connect(function() end)
+		t.get(world, name, "Frame").SelectionGained:Connect(function() end)
 	end
 	run("strip unwired, tabs wired, tabs inset 3")
 	for _, name in { "T1", "T2", "T3" } do
-		local tab = t.find(world, name)
+		local tab = t.get(world, name, "Frame")
 		tab.Position = UDim2.fromOffset(tab.Position.X.Offset, 0)
 		tab.Size = UDim2.fromOffset(80, 50)
 	end
@@ -497,11 +499,11 @@ add("F15-lane-is-span-or-centre-line", function(t)
 		}
 	end, { size = Vector2.new(1200, 800) })
 	for _, name in { "S", "EdgeOverlap", "CentreLine", "OutNear" } do
-		t.find(world, name).SelectionGained:Connect(function() end)
+		t.get(world, name, "Frame").SelectionGained:Connect(function() end)
 	end
-	local source = t.find(world, "S")
+	local source = t.get(world, "S", "Frame")
 	t.note("Right: EdgeOverlap (span only, near) vs CentreLine (far) vs OutNear", move(t, source, "DPadRight"))
-	t.find(world, "EdgeOverlap").Visible = false
+	t.get(world, "EdgeOverlap", "Frame").Visible = false
 	t.settle(2)
 	t.note("Right without EdgeOverlap: CentreLine (far, in lane) vs OutNear", move(t, source, "DPadRight"))
 	GuiService.SelectedObject = nil
@@ -526,17 +528,17 @@ add("F16-scroll-container-in-lane-vs-control-out-of-lane", function(t)
 		}
 	end, { size = Vector2.new(1000, 800) })
 	for _, name in { "Above", "Right", "Clipped", "Shown" } do
-		t.find(world, name).SelectionGained:Connect(function() end)
+		t.get(world, name, "Frame").SelectionGained:Connect(function() end)
 	end
 	local seen: { string } = {}
 	local watch = GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
 		local now = GuiService.SelectedObject
 		table.insert(seen, if now then now.Name else "nil")
 	end)
-	local above = t.find(world, "Above")
+	local above = t.get(world, "Above", "Frame")
 	local landed = move(t, above, "DPadDown")
 	t.note("Down from Above, scroller holds a visible child", { landed = landed, sequence = table.clone(seen) })
-	t.find(world, "Shown").Visible = false
+	t.get(world, "Shown", "Frame").Visible = false
 	t.settle(2)
 	table.clear(seen)
 	landed = move(t, above, "DPadDown")
@@ -562,7 +564,10 @@ add("F6b-clipped-scroll-child-from-outside", function(t)
 			box(Host, "Far", 100, 700, 300, 44),
 		}
 	end, { size = Vector2.new(800, 800) })
-	t.note("Down from Above (Clipped below the window, Far visible)", move(t, t.find(world, "Above"), "DPadDown"))
+	t.note(
+		"Down from Above (Clipped below the window, Far visible)",
+		move(t, t.get(world, "Above", "Frame"), "DPadDown")
+	)
 	GuiService.SelectedObject = nil
 end)
 
@@ -576,18 +581,18 @@ add("F11-selection-image-part", function(t)
 			Host.Frame { Name = "Part", Position = UDim2.fromOffset(300, 8), Size = UDim2.fromOffset(44, 44) },
 		}
 	end, { size = Vector2.new(800, 600) })
-	GuiService.SelectedObject = t.find(world, "Row")
+	GuiService.SelectedObject = t.get(world, "Row", "Frame")
 	t.settle(5)
+	local playerGui = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
 	t.note("ring (PlayerGui.SelectionImageObject) abs rect", {
-		((game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui) :: any).SelectionImageObject
-			and ((game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui) :: any).SelectionImageObject.AbsolutePosition,
+		playerGui.SelectionImageObject and playerGui.SelectionImageObject.AbsolutePosition,
 	})
 	GuiService.SelectedObject = nil
 end)
 
 local ALL = { "DPadDown", "DPadLeft", "DPadRight", "StickUp", "StickDown", "StickLeft", "StickRight" }
 
-local function rowScene(t: any, inner: { { string | number } }, sibling: boolean): Instance
+local function rowScene(t: LiveTest, inner: { { string | number } }, sibling: boolean): Instance
 	return t.mount(function(_, Host: RobloxHost)
 		local children: { Frame } = {}
 		local nested: { Frame } = {}
@@ -653,14 +658,14 @@ for _, sibling in { true, false } do
 				end
 			end
 			t.note("rects", rects)
-			each(t, t.find(world, "Row"), ALL, "from Row")
+			each(t, t.get(world, "Row", "Frame"), ALL, "from Row")
 			for _, item in scene.inner do
-				each(t, t.find(world, item[1] :: string), ALL, `from {item[1]}`)
+				each(t, t.get(world, item[1] :: string, "Frame"), ALL, `from {item[1]}`)
 			end
-			each(t, t.find(world, "Above"), { "DPadDown", "StickDown" }, "from Above")
-			each(t, t.find(world, "Below"), { "StickUp" }, "from Below")
-			each(t, t.find(world, "LeftOut"), { "DPadRight", "StickRight" }, "from LeftOut")
-			each(t, t.find(world, "RightOut"), { "DPadLeft", "StickLeft" }, "from RightOut")
+			each(t, t.get(world, "Above", "Frame"), { "DPadDown", "StickDown" }, "from Above")
+			each(t, t.get(world, "Below", "Frame"), { "StickUp" }, "from Below")
+			each(t, t.get(world, "LeftOut", "Frame"), { "DPadRight", "StickRight" }, "from LeftOut")
+			each(t, t.get(world, "RightOut", "Frame"), { "DPadLeft", "StickLeft" }, "from RightOut")
 			GuiService.SelectedObject = nil
 		end)
 	end

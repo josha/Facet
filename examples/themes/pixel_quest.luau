@@ -1,4 +1,13 @@
 --!strict
+type Themes<Package, Report> = {
+	read SCHEMA: string,
+	read neutralPackage: () -> Package,
+	read define: (never) -> (Package?, Report),
+}
+type Color = { r: number, g: number, b: number }
+type Typography = {
+	[string]: { font: { family: string, weight: string? }, size: number, lineHeight: number },
+}
 
 local pixel_quest = {}
 
@@ -6,7 +15,7 @@ pixel_quest.id = "pixel-quest"
 pixel_quest.displayName = "Pixel Quest"
 pixel_quest.themeClasses = table.freeze({ "palette", "metrics", "assets" })
 
-local function rgb(r: number, g: number, b: number)
+local function rgb(r: number, g: number, b: number): Color
 	return { r = r / 255, g = g / 255, b = b / 255 }
 end
 
@@ -25,8 +34,8 @@ local UNIT = 4
 local FAMILY = "rbxasset://fonts/families/BuilderSans.json"
 local SIZES: { [string]: number } = { caption = 12, label = 12, body = 16, control = 16, heading = 20, title = 28 }
 
-local function typography(): { [string]: { [string]: unknown } }
-	local out: { [string]: { [string]: unknown } } = {}
+local function typography(): Typography
+	local out: Typography = {}
 	for role, size in SIZES do
 		out[role] = { font = { family = FAMILY }, size = size, lineHeight = 1.25 }
 	end
@@ -173,7 +182,7 @@ local QUEST = {
 	},
 }
 
-function pixel_quest.definition(themes: any): any
+function pixel_quest.definition<Package, Report>(themes: Themes<Package, Report>)
 	local assets = table.clone(ASSETS)
 
 	assets.search = { content = "rbxassetid://85188541706347", tintRole = "content" }
@@ -358,16 +367,17 @@ function pixel_quest.definition(themes: any): any
 	}
 end
 
-function pixel_quest.build(themes: any): (any, any)
-	return themes.define(pixel_quest.definition(themes))
+function pixel_quest.build<Package, Report>(themes: Themes<Package, Report>): (Package?, Report)
+	return themes.define(pixel_quest.definition(themes) :: never)
 end
 
-function pixel_quest.buildWithoutIcons(themes: any): (any, any)
+function pixel_quest.buildWithoutIcons<Package, Report>(themes: Themes<Package, Report>): (Package?, Report)
 	local def = pixel_quest.definition(themes)
 	def.identity.id = pixel_quest.id .. "-noicons"
 	def.identity.standardIcons = false
-	def.icons = nil
-	return themes.define(def)
+	local bare = (def :: unknown) :: { icons: unknown }
+	bare.icons = nil
+	return themes.define(def :: never)
 end
 
 return pixel_quest

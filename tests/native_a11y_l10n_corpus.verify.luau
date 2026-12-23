@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -58,9 +59,9 @@ return function(verifyHarness: Verify.Harness)
 					local fieldRef: TextBox?
 					local limitedRef: TextBox?
 					local stop = runtime.mount(function()
-						local first = UI.TextInput { value = open }
-						local second = UI.TextInput { value = bounded, maxLength = 3 }
-						fieldRef, limitedRef = first :: any, second :: any
+						local first = Nodes.as(UI.TextInput { value = open }, "TextBox")
+						local second = Nodes.as(UI.TextInput { value = bounded, maxLength = 3 }, "TextBox")
+						fieldRef, limitedRef = first, second
 						return Facet.host(runtime).Frame({
 							first,
 							second,

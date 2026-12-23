@@ -358,63 +358,242 @@ end
 
 type Derived = { fields: { [string]: Field }, children: boolean }
 
-local function renderSection(lines: { string }, title: string, kinds: { [string]: Derived })
-	local names: { string } = {}
-	for kind in kinds do
-		table.insert(names, kind)
+local function formatField(field: Field): string
+	local parts = { `type = "{field.type}"` }
+	if field.datatype then
+		table.insert(parts, `datatype = "{field.datatype}"`)
 	end
-	table.sort(names)
-	table.insert(lines, "\t" .. title .. " = {")
-	for _, kind in names do
-		local entry = kinds[kind]
-		table.insert(lines, "\t\t" .. kind .. " = {")
-		table.insert(lines, `\t\t\tchildren = {tostring(entry.children)},`)
-		table.insert(lines, "\t\t\tfields = {")
-		local keys: { string } = {}
-		for key in entry.fields do
+	local also = field.also
+	if also then
+		local quoted: { string } = {}
+		for _, kind in also do
+			table.insert(quoted, string.format("%q", kind))
+		end
+		table.insert(parts, "also = { " .. table.concat(quoted, ", ") .. " }")
+	end
+	local options = field.options
+	if options then
+		local quoted: { string } = {}
+		for _, option in options do
+			table.insert(quoted, string.format("%q", option))
+		end
+		table.insert(parts, "options = { " .. table.concat(quoted, ", ") .. " }")
+	end
+	return "{ " .. table.concat(parts, ", ") .. " }"
+end
+
+local function isSubset(base: { [string]: Field }, target: { [string]: Field }): boolean
+	for key, field in base do
+		local found = target[key]
+		if found == nil or formatField(found) ~= formatField(field) then
+			return false
+		end
+	end
+	return true
+end
+
+local function fieldCount(fields: { [string]: Field }): number
+	local count = 0
+	for _ in fields do
+		count += 1
+	end
+	return count
+end
+
+local function bestBase(
+	target: { [string]: Field },
+	candidates: { [string]: Derived },
+	exclude: string?
+): (string?, number)
+	local bestName: string? = nil
+	local bestSize = 0
+	for name, entry in candidates do
+		if name ~= exclude then
+			local size = fieldCount(entry.fields)
+			if size > bestSize and isSubset(entry.fields, target) then
+				bestName = name
+				bestSize = size
+			elseif size == bestSize and bestName ~= nil and name < bestName and isSubset(entry.fields, target) then
+				bestName = name
+			end
+		end
+	end
+	return bestName, bestSize
+end
+
+local function renderFieldMap(
+	lines: { string },
+	indent: string,
+	fields: { [string]: Field },
+	base: { [string]: Field }?,
+	shared: { [string]: string }
+)
+	local keys: { string } = {}
+	for key in fields do
+		if base == nil or base[key] == nil then
 			table.insert(keys, key)
 		end
-		table.sort(keys)
-		for _, key in keys do
-			local field = entry.fields[key]
-			local parts = { `type = "{field.type}"` }
-			if field.datatype then
-				table.insert(parts, `datatype = "{field.datatype}"`)
-			end
-			local also = field.also
-			if also then
-				local quoted: { string } = {}
-				for _, kind in also do
-					table.insert(quoted, string.format("%q", kind))
-				end
-				table.insert(parts, "also = { " .. table.concat(quoted, ", ") .. " }")
-			end
-			local options = field.options
-			if options then
-				local quoted: { string } = {}
-				for _, option in options do
-					table.insert(quoted, string.format("%q", option))
-				end
-				table.insert(parts, "options = { " .. table.concat(quoted, ", ") .. " }")
-			end
-			table.insert(lines, "\t\t\t\t" .. key .. " = { " .. table.concat(parts, ", ") .. " },")
-		end
-		table.insert(lines, "\t\t\t},")
-		table.insert(lines, "\t\t},")
 	end
-	table.insert(lines, "\t},")
+	table.sort(keys)
+	for _, key in keys do
+		local rendered = formatField(fields[key])
+		local ref = shared[rendered]
+		table.insert(lines, indent .. key .. " = " .. (ref or rendered) .. ",")
+	end
 end
 
 local function render(controls: { [string]: Derived }, host: { [string]: Derived }): string
+	local counts: { [string]: number } = {}
+	local function tally(section: { [string]: Derived })
+		for _, entry in section do
+			for _, field in entry.fields do
+				local rendered = formatField(field)
+				counts[rendered] = (counts[rendered] or 0) + 1
+			end
+		end
+	end
+	tally(host)
+	tally(controls)
+
+	local sharedList: { string } = {}
+	for rendered, count in counts do
+		if count >= 4 then
+			table.insert(sharedList, rendered)
+		end
+	end
+	table.sort(sharedList)
+	local shared: { [string]: string } = {}
+	for index, rendered in sharedList do
+		shared[rendered] = `F[{index}]`
+	end
+
 	local lines = {
 		"--!strict",
 		"",
 		'local Types = require("./types")',
 		"",
-		"local derived: Types.Derived = {",
+		"local F: { Types.DerivedField } = {",
 	}
-	renderSection(lines, "controls", controls)
-	renderSection(lines, "host", host)
+	for _, rendered in sharedList do
+		table.insert(lines, "\t" .. rendered .. ",")
+	end
+	table.insert(lines, "}")
+	table.insert(lines, "")
+	table.insert(
+		lines,
+		"local function extend(base: { [string]: Types.DerivedField }, extra: { [string]: Types.DerivedField }): { [string]: Types.DerivedField }"
+	)
+	table.insert(lines, "\tlocal out = table.clone(base)")
+	table.insert(lines, "\tfor key, value in extra do")
+	table.insert(lines, "\t\tout[key] = value")
+	table.insert(lines, "\tend")
+	table.insert(lines, "\treturn out")
+	table.insert(lines, "end")
+	table.insert(lines, "")
+
+	local hostNames: { string } = {}
+	for kind in host do
+		table.insert(hostNames, kind)
+	end
+	table.sort(hostNames)
+
+	local bases: { [string]: Derived } = {}
+	for kind, entry in host do
+		bases[kind] = entry
+	end
+	local guiBase: { [string]: Field } = {}
+	local frameEntry, labelEntry = host.Frame, host.TextLabel
+	if frameEntry and labelEntry then
+		for key, field in frameEntry.fields do
+			local other = labelEntry.fields[key]
+			if other ~= nil and formatField(other) == formatField(field) then
+				guiBase[key] = field
+			end
+		end
+	end
+	local hasGuiBase = fieldCount(guiBase) >= 10
+	if hasGuiBase then
+		bases._Gui = { children = true, fields = guiBase }
+	end
+
+	local hostBases: { [string]: string? } = {}
+	for _, kind in hostNames do
+		local baseName, size = bestBase(host[kind].fields, bases, kind)
+		if baseName and size >= 5 then
+			hostBases[kind] = baseName
+		end
+	end
+	local orderedHosts: { string } = {}
+	local placed: { [string]: boolean } = {}
+	if hasGuiBase then
+		placed._Gui = true
+	end
+	local function placeHost(kind: string)
+		if placed[kind] then
+			return
+		end
+		local base = hostBases[kind]
+		if base and not placed[base] then
+			placeHost(base)
+		end
+		placed[kind] = true
+		table.insert(orderedHosts, kind)
+	end
+	for _, kind in hostNames do
+		placeHost(kind)
+	end
+
+	table.insert(lines, "local H: { [string]: { [string]: Types.DerivedField } } = {}")
+	if hasGuiBase then
+		table.insert(lines, "H._Gui = {")
+		renderFieldMap(lines, "\t", guiBase, nil, shared)
+		table.insert(lines, "}")
+	end
+	for _, kind in orderedHosts do
+		local entry = host[kind]
+		local baseName = hostBases[kind]
+		if baseName then
+			table.insert(lines, `H.{kind} = extend(H.{baseName}, \{`)
+			renderFieldMap(lines, "\t", entry.fields, bases[baseName].fields, shared)
+			table.insert(lines, "})")
+		else
+			table.insert(lines, `H.{kind} = \{`)
+			renderFieldMap(lines, "\t", entry.fields, nil, shared)
+			table.insert(lines, "}")
+		end
+	end
+	table.insert(lines, "")
+
+	local controlNames: { string } = {}
+	for kind in controls do
+		table.insert(controlNames, kind)
+	end
+	table.sort(controlNames)
+
+	table.insert(lines, "local derived: Types.Derived = {")
+	table.insert(lines, "\tcontrols = {")
+	for _, kind in controlNames do
+		local entry = controls[kind]
+		local baseName, size = bestBase(entry.fields, bases, nil)
+		table.insert(lines, "\t\t" .. kind .. " = {")
+		table.insert(lines, `\t\t\tchildren = {tostring(entry.children)},`)
+		if baseName and size >= 5 then
+			table.insert(lines, `\t\t\tfields = extend(H.{baseName}, \{`)
+			renderFieldMap(lines, "\t\t\t\t", entry.fields, bases[baseName].fields, shared)
+			table.insert(lines, "\t\t\t}),")
+		else
+			table.insert(lines, "\t\t\tfields = {")
+			renderFieldMap(lines, "\t\t\t\t", entry.fields, nil, shared)
+			table.insert(lines, "\t\t\t},")
+		end
+		table.insert(lines, "\t\t},")
+	end
+	table.insert(lines, "\t},")
+	table.insert(lines, "\thost = {")
+	for _, kind in hostNames do
+		table.insert(lines, `\t\t{kind} = \{ children = {tostring(host[kind].children)}, fields = H.{kind} },`)
+	end
+	table.insert(lines, "\t},")
 	table.insert(lines, "}")
 	table.insert(lines, "")
 	table.insert(lines, "return derived")

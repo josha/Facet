@@ -1,4 +1,5 @@
 --!strict
+type LiveModule = typeof(require("@repo/tools/studio/live"))
 type Controls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type Host = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 type Compose = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
@@ -24,7 +25,7 @@ local function named(node: Instance?): string
 end
 
 local function press(keys: { string }): unknown
-	return (require :: any)(storage:WaitForChild("FacetLive")).press(keys)
+	return (require :: (Instance) -> LiveModule)(storage:WaitForChild("FacetLive")).press(keys)
 end
 
 local function build(UI: Controls, page: StringCell, height: number | "fill"): Instance

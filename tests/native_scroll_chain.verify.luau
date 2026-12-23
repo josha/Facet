@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -21,13 +22,13 @@ return function(verifyHarness: Verify.Harness)
 		local screen = engine.new("ScreenGui")
 		local playerGui = engine.new("PlayerGui")
 		screen.Parent = playerGui
-		local root: any
+		local root: ScrollingFrame
 		local stop = runtime.mount(function()
 			root = UI.ScrollView { Name = "Outer", UI.ScrollView { Name = "Middle", UI.ScrollView { Name = "Inner" } } }
 			return root
 		end, screen)
-		local middle = root:FindFirstChild("Middle")
-		local inner = middle:FindFirstChild("Inner")
+		local middle = Nodes.as(root:FindFirstChild("Middle"), "ScrollingFrame")
+		local inner = Nodes.as(middle:FindFirstChild("Inner"), "ScrollingFrame")
 		for _, frame in { root, middle, inner } do
 			engine.environment.poke(frame, "AbsoluteWindowSize", engine.types.Vector2.new(100, 100))
 			engine.environment.poke(frame, "AbsoluteCanvasSize", engine.types.Vector2.new(100, 300))
@@ -36,9 +37,9 @@ return function(verifyHarness: Verify.Harness)
 		local tile = engine.new("TextButton")
 		tile.Parent = inner
 		local hits: { Instance } = { tile, inner, middle, root }
-		playerGui.GetGuiObjectsAtPosition = function()
+		engine.environment.fakeOn(playerGui, "GetGuiObjectsAtPosition", function()
 			return hits
-		end
+		end)
 		local function begin(under: { Instance }?, panes: { GuiObject }?): InputObject
 			local touch = pointerInput.object(engine, {
 				UserInputType = engine.types.Enum.UserInputType.Touch,
@@ -46,9 +47,9 @@ return function(verifyHarness: Verify.Harness)
 				Position = Vector3.new(50, 50, 0),
 			})
 			hits = under or { tile, inner, middle, root }
-			input.InputBegan:Fire(touch, true)
+			Nodes.fire(input.InputBegan, touch, true)
 			for _, pane in panes or {} do
-				pane.InputBegan:Fire(touch)
+				Nodes.fire(pane.InputBegan, touch)
 			end
 			return touch
 		end
@@ -303,7 +304,7 @@ return function(verifyHarness: Verify.Harness)
 					if reason == "cancel" then
 						touch.UserInputState = w.engine.types.Enum.UserInputState.Cancel
 					elseif reason == "blur" then
-						w.input.WindowFocusReleased:Fire()
+						Nodes.fire(w.input.WindowFocusReleased)
 					else
 						w.stop()
 					end

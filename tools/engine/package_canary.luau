@@ -150,7 +150,8 @@ Files.makeDirectory(EXTRACT_ROOT)
 
 local extracted: { string } = {}
 
-local function isScript(instance: any): boolean
+type ModelNode = typeof(modelRoot)
+local function isScript(instance: ModelNode): boolean
 	local class = instance.ClassName
 	return class == "ModuleScript" or class == "Script" or class == "LocalScript"
 end
@@ -188,7 +189,7 @@ local function claim(target: string, instancePath: string): boolean
 	return true
 end
 
-local function extract(instance: any, dir: string, instancePath: string)
+local function extract(instance: ModelNode, dir: string, instancePath: string)
 	if isScript(instance) then
 		local target = if #instance:GetChildren() > 0 then `{dir}/init.luau` else `{dir}.luau`
 		if claim(target, instancePath) then
@@ -263,14 +264,15 @@ check(
 for _, name in { "LICENSE", "THIRD_PARTY_NOTICES" } do
 	local value = distribution:FindFirstChild(name)
 	check(
-		value ~= nil and value.ClassName == "StringValue" and #tostring((value :: any).Value) > 0,
+		value ~= nil and value.ClassName == "StringValue" and #tostring(value.Value) > 0,
 		`Facet.Distribution.{name} is a non-empty StringValue`
 	)
 end
 
 local loader = Loader.new(EXTRACT_ROOT)
-local Facet = loader.require("build/.canary/Facet") :: any
+local Facet = loader.require("build/.canary/Facet") :: typeof(require("../../src"))
 local engines = loader.require("tests/lib/native_engine.luau") :: typeof(require("../../tests/lib/native_engine"))
+local nodes = engines.nodes
 local engine = engines.new()
 local Compose: ComposeModule = Facet.Compose
 local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
@@ -296,11 +298,11 @@ local function screen()
 	})
 end
 for lap = 1, 3 do
-	local close, node: any = runtime.mount(screen, target)
-	local label = node:FindFirstChild("Title")
-	local button = node:FindFirstChild("Go")
+	local close, node = nodes.mount(runtime, screen, target, "Frame")
+	local label = nodes.as(node:FindFirstChild("Title"), "TextLabel")
+	local button = nodes.as(node:FindFirstChild("Go"), "TextButton")
 	check(label ~= nil and button ~= nil, `lap {lap}: native control tree mounts`)
-	button.Activated:Fire()
+	nodes.fire(button.Activated)
 	check(taps == lap, `lap {lap}: native activation reaches the callback`)
 	title:set(`Changed {lap}`)
 	check(label.Text == `Changed {lap}`, `lap {lap}: Compose updates native text`)

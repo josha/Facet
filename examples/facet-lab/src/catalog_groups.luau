@@ -68,7 +68,7 @@ return function(
 		alternatives = "HStack for an unfaded row; a native CanvasGroup when no Facet sizing is needed.",
 		scenarios = { "canvas_group" },
 		snippet = "UI.Group { groupTransparency = dim, width = 360, height = 80, strip }",
-		base = function(c: Context)
+		base = function(c: Context): Types.Properties
 			return {
 				width = 360,
 				height = 80,
@@ -94,7 +94,7 @@ return function(
 		alternatives = "A stack when the children should not overlap.",
 		scenarios = { "containers" },
 		snippet = 'UI.ZStack { alignH = "end", alignV = "start", plate, badge }',
-		base = function(c: Context)
+		base = function(c: Context): Types.Properties
 			return {
 				width = 140,
 				height = 96,

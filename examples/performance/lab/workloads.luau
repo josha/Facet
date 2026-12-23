@@ -60,7 +60,7 @@ workloads.ORDER = {
 	"picker-segmented-textsize",
 	"radial-menu-open-close",
 }
-workloads.DATASETS = {
+local datasets: { [string]: string } = {
 	["hud-binding-storm"] = "HUD Text and Button; 50 unbatched speed writes per iteration",
 	["settings-churn"] = "Base HUD plus six-row settings mount and unmount per iteration",
 	["scroll-focus-traversal"] = "16 native selectable Buttons; 16 native selection changes per iteration",
@@ -89,6 +89,7 @@ workloads.DATASETS = {
 	["picker-segmented-textsize"] = "Easy/Normal/Hard Picker, title18 and note14; preferred text scale1/1.3",
 	["radial-menu-open-close"] = "Six-action radial menu; open and close",
 }
+workloads.DATASETS = datasets
 
 local function createStandard(ctx: Context, name: string, dataset: DatasetModule)
 	local poke = if ctx.engine
@@ -104,16 +105,8 @@ local function createStandard(ctx: Context, name: string, dataset: DatasetModule
 	local Slider: (SliderCellProps, string?) -> Frame = UI.Slider
 	local Stepper: (NumberStepperCellProps, string?) -> Frame = UI.Stepper
 	local Toggle: (ToggleCellProps, string?) -> TextButton = UI.Toggle
-	type Row = {
-		id: string,
-		name: string,
-		detail: string?,
-		imageKey: string?,
-		enabled: boolean?,
-		rank: number?,
-		team: string?,
-		value: number?,
-	}
+	type Row = typeof(require("@repo/examples/performance/lab/workload_types").Row)
+	type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumnOf<<Row, string>>())
 	local initialDragMoves: number? = nil
 	local initialDrops: number? = nil
 	local initialDropTarget: string? = nil
@@ -159,7 +152,7 @@ local function createStandard(ctx: Context, name: string, dataset: DatasetModule
 	ctx.rowModels = ctx.rowModels or { values = {}, toggles = {} }
 	state.rowModels = ctx.rowModels
 	local opened, detailShown = Compose.cell(nil :: Row?), Compose.cell(false)
-	ctx.onRowActivate = function(item)
+	ctx.onRowActivate = function(item: Row)
 		opened:set(item)
 		detailShown:set(true)
 	end
@@ -207,7 +200,7 @@ local function createStandard(ctx: Context, name: string, dataset: DatasetModule
 		table.insert(state.observed, (cell :: unknown) :: ObservedCell)
 		return cell
 	end
-	local function viewport<T>(node: T & { read ClassName: string }): T & { read ClassName: string }
+	local function viewport<T>(node: T & Instance): T & Instance
 		if poke then
 			poke(node, "AbsoluteSize", V2.new(ctx.viewport.w, ctx.viewport.h))
 			if node.ClassName == "ScrollingFrame" then
@@ -483,8 +476,8 @@ local function createStandard(ctx: Context, name: string, dataset: DatasetModule
 					return item.id
 				end,
 				columns = {
-					{ id = "name", minWidth = 80, render = cell } :: typeof(require("@repo/tools/typecheck/aliases").TableColumn),
-					{ id = "n", width = 48, render = cell } :: typeof(require("@repo/tools/typecheck/aliases").TableColumn),
+					{ id = "name", minWidth = 80, render = cell } :: TableColumn,
+					{ id = "n", width = 48, render = cell } :: TableColumn,
 				},
 				itemSize = 40,
 				header = false,
@@ -622,7 +615,7 @@ local function createStandard(ctx: Context, name: string, dataset: DatasetModule
 				end
 				children[#children + 1] = node
 			end
-			state.list = viewport(Host.ScrollingFrame(children) :: any)
+			state.list = viewport(Host.ScrollingFrame(children))
 			return state.list
 		elseif name == "adaptive-navigation-images" or name == "navigation-customization" then
 			local selected = Compose.cell("garage")
@@ -693,11 +686,11 @@ local function createStandard(ctx: Context, name: string, dataset: DatasetModule
 			state.packages = assert(ctx.themePackages, "theme workload requires original package fixtures")
 			state.palette = Compose.cell(state.packages[1])
 			local themeName: string? = if ctx.themeNames then ctx.themeNames[1] else nil
-			state.themeName = Compose.cell(themeName)
+			state.themeName = if themeName then Compose.cell(themeName) else nil
 			local themed = ctx.Facet.controls(runtime, { types = types, theme = state.palette })
 			local sheet = ctx.Facet.themes.createStyleSheet(runtime, state.palette, {
 				types = types,
-				theme = state.themeName :: any,
+				theme = state.themeName,
 			})
 			state.themeControls = {
 				themed.Text "Head" { text = "Garage", TextSize = 20 },
@@ -798,7 +791,7 @@ local function createStandard(ctx: Context, name: string, dataset: DatasetModule
 			return stack(children)
 		end
 	end
-	function state.step()
+	function state.step(): { [string]: number }?
 		state.n += 1
 		local phases: { [string]: number }?
 		if name == "hud-binding-storm" then
@@ -1001,7 +994,7 @@ local function createStandard(ctx: Context, name: string, dataset: DatasetModule
 			phases = { customization = os.clock() - started }
 		elseif string.sub(name, 1, 11) == "theme-swap-" then
 			state.palette:set(state.packages[state.n % 2 + 1])
-			if ctx.themeNames then
+			if ctx.themeNames and state.themeName then
 				state.themeName:set(ctx.themeNames[state.n % 2 + 1])
 			end
 		elseif name == "scroll-focus-traversal" then

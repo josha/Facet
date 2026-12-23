@@ -1,4 +1,7 @@
 --!strict
+type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
+type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 local Roblox = require("@verify/src/roblox")
@@ -24,44 +27,32 @@ return function(verifyHarness: Verify.Harness)
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local gui = engine.new("GuiService")
 		local input = engine.new("UserInputService")
-		input.GetFocusedTextBox = function()
+		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 			return nil
-		end
-		input.IsKeyDown = function()
+		end)
+		engine.environment.fakeOn(input, "IsKeyDown", function()
 			return false
-		end
+		end)
 		engine.environment.poke(input, "KeyboardEnabled", true)
 		local parent = engine.new("Folder")
-		local config: { [string]: any } = {
+		local config: ControlOptions = {
 			types = engine.types,
 			guiService = gui,
 			inputParent = parent,
 			services = { GuiService = gui, UserInputService = input },
 		}
-		for key, value in (options or {} :: { [string]: any }) do
-			config[key] = value
-		end
+		Nodes.merge(config, options)
 		if withoutInputParent then
 			config.inputParent = nil
 		end
 		local UI = Facet.controls(runtime, config)
 		local Host = Facet.host(runtime)
-		local stop, screen: any = runtime.mount(function()
+		local stop, screen = Nodes.mount(runtime, function()
 			return Host.ScreenGui { build(UI, Host) }
-		end, parent)
+		end, parent, "ScreenGui")
 		local world = { engine = engine, runtime = runtime, gui = gui, input = input, screen = screen, parent = parent }
-		function world.find(name: string, root: any?): any
-			local at = root or screen
-			if at.Name == name then
-				return at
-			end
-			for _, child in at:GetChildren() do
-				local found = world.find(name, child)
-				if found then
-					return found
-				end
-			end
-			return nil
+		function world.find(name: string, root: Instance?): Instance?
+			return Nodes.find(root or screen, name)
 		end
 		function world.tab(shift: boolean?)
 			local E = engine.types.Enum
@@ -72,11 +63,14 @@ return function(verifyHarness: Verify.Harness)
 					return shift == true and modifier == E.ModifierKey.Shift
 				end,
 			}
-			input.InputBegan:Fire(event, false)
-			input.InputEnded:Fire(event, false)
+			Nodes.fire(input.InputBegan, event, false)
+			Nodes.fire(input.InputEnded, event, false)
 		end
 		function world.stick(x: number, y: number)
-			world.find("Enter", world.find("FacetEntry", parent)).StateChanged:Fire(engine.types.Vector2.new(x, y))
+			Nodes.fire(
+				Nodes.as(world.find("Enter", world.find("FacetEntry", parent)), "InputAction").StateChanged,
+				engine.types.Vector2.new(x, y)
+			)
 		end
 		function world.press(key: Enum.KeyCode): { string }
 			local contexts = {}
@@ -129,10 +123,10 @@ return function(verifyHarness: Verify.Harness)
 		end
 		function world.activateKeys(): { string }
 			local keys = {}
-			local context = world.find("FacetActivate", parent)
+			local context = Nodes.as(world.find("FacetActivate", parent), "InputContext")
 			if context and context.Enabled then
-				for _, binding in context:FindFirstChild("Activate"):GetChildren() do
-					table.insert(keys, binding.KeyCode.Name)
+				for _, binding in Nodes.as(context:FindFirstChild("Activate"), "InputAction"):GetChildren() do
+					table.insert(keys, Nodes.as(binding, "InputBinding").KeyCode.Name)
 				end
 			end
 			table.sort(keys)
@@ -155,7 +149,7 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "OldB" { label = "Old B" },
 					}
 				end)
-				local first = w.find("FacetTraversal", w.parent)
+				local first = Nodes.as(w.find("FacetTraversal", w.parent), "InputContext")
 				local runtime: ComposeRuntime = Facet.Roblox.createRuntime(w.engine)
 				local UI = Facet.controls(runtime, {
 					types = w.engine.types,
@@ -164,13 +158,13 @@ return function(verifyHarness: Verify.Harness)
 					services = { GuiService = w.gui, UserInputService = w.input },
 				})
 				local Host = Facet.host(runtime)
-				local stop, screen: any = runtime.mount(function()
+				local stop, screen = Nodes.mount(runtime, function()
 					return Host.ScreenGui {
 						UI.Button "A" { label = "A" },
 						UI.Button "B" { label = "B" },
 						UI.Button "C" { label = "C" },
 					}
-				end, w.parent)
+				end, w.parent, "ScreenGui")
 				local contexts = {}
 				for _, node in w.parent:GetChildren() do
 					if node.Name == "FacetTraversal" then
@@ -178,11 +172,11 @@ return function(verifyHarness: Verify.Harness)
 					end
 				end
 				expect(contexts):toHaveLength(2)
-				w.gui.SelectedObject = w.find("A", screen)
+				w.gui.SelectedObject = Nodes.as(w.find("A", screen), "TextButton")
 				expect(first.Enabled):toBe(false)
 				w.tab()
 				expect(w.selected()):toBe("B")
-				w.gui.SelectedObject = w.find("OldA")
+				w.gui.SelectedObject = Nodes.as(w.find("OldA"), "TextButton")
 				expect(first.Enabled):toBe(true)
 				w.tab()
 				expect(w.selected()):toBe("OldB")
@@ -205,8 +199,8 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "Outside" { label = "Outside" },
 					}
 				end)
-				w.gui.SelectedObject = w.find("NativeA")
-				expect(w.find("FacetTraversal", w.parent).Enabled):toBe(true)
+				w.gui.SelectedObject = Nodes.as(w.find("NativeA"), "TextButton")
+				expect(Nodes.as(w.find("FacetTraversal", w.parent), "InputContext").Enabled):toBe(true)
 				w.tab()
 				expect(w.selected()):toBe("NativeB")
 				w.stop()
@@ -248,52 +242,52 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local E = w.engine.types.Enum
-				local context = w.find("FacetTraversal", w.parent)
+				local context = Nodes.as(w.find("FacetTraversal", w.parent), "InputContext")
 				expect(`{context.Priority} {context.Sink}`):toBe("1500 true")
-				local traverse = w.find("Traverse", context)
+				local traverse = Nodes.as(w.find("Traverse", context), "InputAction")
 				local keys = {}
 				for _, binding in traverse:GetChildren() do
-					table.insert(keys, binding.KeyCode.Name)
+					table.insert(keys, Nodes.as(binding, "InputBinding").KeyCode.Name)
 				end
 				expect(table.concat(keys, ",")):toBe("Tab")
 				local held = false
 				local modifier: Enum.KeyCode? = nil
-				w.input.IsKeyDown = function(_: unknown, code: Enum.KeyCode): boolean
+				w.engine.environment.fakeOn(w.input, "IsKeyDown", function(_: unknown, code: Enum.KeyCode): boolean
 					return held and code == E.KeyCode.Tab or code == modifier
-				end
+				end)
 				local event = { KeyCode = E.KeyCode.Tab, UserInputType = E.UserInputType.Keyboard }
 				local function down()
 					held = true
-					w.input.InputBegan:Fire(event, false)
+					Nodes.fire(w.input.InputBegan, event, false)
 				end
 				local function up()
 					held = false
-					w.input.InputEnded:Fire(event, false)
+					Nodes.fire(w.input.InputEnded, event, false)
 				end
-				traverse.Pressed:Fire()
-				traverse.Released:Fire()
+				Nodes.fire(traverse.Pressed)
+				Nodes.fire(traverse.Released)
 				expect((w.selected())):toBe("A")
 				down()
-				traverse.Pressed:Fire()
-				traverse.Released:Fire()
+				Nodes.fire(traverse.Pressed)
+				Nodes.fire(traverse.Released)
 				up()
 				expect((w.selected())):toBe("B")
 				held = true
-				traverse.Pressed:Fire()
-				w.input.InputBegan:Fire(event, false)
+				Nodes.fire(traverse.Pressed)
+				Nodes.fire(w.input.InputBegan, event, false)
 				up()
-				traverse.Released:Fire()
+				Nodes.fire(traverse.Released)
 				expect((w.selected())):toBe("C")
 				down()
 				held = false
 				expect((w.selected())):toBe("D")
-				traverse.Pressed:Fire()
-				traverse.Released:Fire()
+				Nodes.fire(traverse.Pressed)
+				Nodes.fire(traverse.Released)
 				expect((w.selected())):toBe("F")
 				for _, name in { "LeftControl", "RightAlt", "LeftMeta" } do
 					modifier = E.KeyCode:FromName(name)
-					traverse.Pressed:Fire()
-					traverse.Released:Fire()
+					Nodes.fire(traverse.Pressed)
+					Nodes.fire(traverse.Released)
 					expect(`{name} {w.selected()}`):toBe(`{name} F`)
 				end
 				w.stop()
@@ -309,16 +303,16 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "C" { label = "C" },
 					}
 				end)
-				w.input.IsKeyDown = function()
+				w.engine.environment.fakeOn(w.input, "IsKeyDown", function()
 					return true
-				end
+				end)
 				w.tab()
 				expect((w.selected())):toBe("A")
 				w.tab()
 				expect((w.selected())):toBe("B")
-				w.input.IsKeyDown = function()
+				w.engine.environment.fakeOn(w.input, "IsKeyDown", function()
 					return false
-				end
+				end)
 				w.tab(true)
 				expect((w.selected())):toBe("A")
 				w.tab(true)
@@ -332,7 +326,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = setup(function(UI)
 					return UI.Button "A" { label = "A" }
 				end)
-				local context = w.find("FacetTraversal", w.parent)
+				local context = Nodes.as(w.find("FacetTraversal", w.parent), "InputContext")
 				expect(context.Enabled):toBe(true)
 				w.engine.environment.poke(w.input, "KeyboardEnabled", false)
 				expect(context.Enabled):toBe(false)
@@ -342,7 +336,7 @@ return function(verifyHarness: Verify.Harness)
 				local off = setup(function(UI)
 					return UI.Button "A" { label = "A" }
 				end, { keyboardNavigation = false })
-				expect(off.find("FacetTraversal", off.parent).Enabled):toBe(false)
+				expect(Nodes.as(off.find("FacetTraversal", off.parent), "InputContext").Enabled):toBe(false)
 				off.stop()
 			end,
 		})
@@ -377,13 +371,13 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local E = w.engine.types.Enum
-					local entry = w.find("FacetEntry", w.parent)
+					local entry = Nodes.as(w.find("FacetEntry", w.parent), "InputContext")
 					expect(`{entry.Priority} {entry.Sink}`):toBe("30 false")
-					local enter = w.find("Enter", entry)
+					local enter = Nodes.as(w.find("Enter", entry), "InputAction")
 					expect(enter.Type):toBe(E.InputActionType.Direction2D)
 					local bound = {}
 					for _, binding in enter:GetChildren() do
-						table.insert(bound, binding.KeyCode.Name)
+						table.insert(bound, Nodes.as(binding, "InputBinding").KeyCode.Name)
 					end
 					expect(table.concat(bound, ",")):toBe("Thumbstick1")
 					local code = if direction == "Up"
@@ -392,11 +386,11 @@ return function(verifyHarness: Verify.Harness)
 						elseif direction == "Left" then E.KeyCode.DPadLeft
 						else E.KeyCode.DPadRight
 					local event = { UserInputType = E.UserInputType.Gamepad1, KeyCode = code }
-					w.input.InputBegan:Fire(event, false)
-					w.input.InputEnded:Fire(event, false)
+					Nodes.fire(w.input.InputBegan, event, false)
+					Nodes.fire(w.input.InputEnded, event, false)
 					expect((w.selected())):toBe("A")
-					w.input.InputBegan:Fire(event, true)
-					w.input.InputEnded:Fire(event, true)
+					Nodes.fire(w.input.InputBegan, event, true)
+					Nodes.fire(w.input.InputEnded, event, true)
 					expect((w.selected())):toBe("A")
 					w.stop()
 				end
@@ -417,12 +411,13 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local E = w.engine.types.Enum
-				local old = w.find("Old")
+				local old = Nodes.as(w.find("Old"), "TextButton")
 				w.gui.SelectedObject = old
-				w.find("Gone").Enabled = false
+				Nodes.as(w.find("Gone"), "ScreenGui").Enabled = false
 				w.engine.environment.poke(w.gui, "SelectedObject", old)
 				expect((w.selected())):toBe("Old")
-				w.input.InputBegan:Fire(
+				Nodes.fire(
+					w.input.InputBegan,
 					{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.DPadDown },
 					true
 				)
@@ -440,7 +435,8 @@ return function(verifyHarness: Verify.Harness)
 				end, nil, true)
 				local E = w.engine.types.Enum
 				expect(w.find("FacetEntry", w.parent)):toBeNil()
-				w.input.InputBegan:Fire(
+				Nodes.fire(
+					w.input.InputBegan,
 					{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.DPadDown },
 					false
 				)
@@ -518,8 +514,8 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				w.engine.environment.poke(w.input, "PreferredInput", w.engine.types.Enum.PreferredInput.Gamepad)
-				w.gui.SelectedObject = w.find("Before")
-				w.gui.SelectedObject = w.find("Pages")
+				w.gui.SelectedObject = Nodes.as(w.find("Before"), "TextButton")
+				w.gui.SelectedObject = Nodes.as(w.find("Pages"), "ScrollingFrame")
 				expect((w.selected())):toBe("Empty")
 				w.stop()
 			end,
@@ -608,8 +604,8 @@ return function(verifyHarness: Verify.Harness)
 								then E.PreferredInput.Gamepad
 								else E.PreferredInput.KeyboardAndMouse
 						)
-						w.gui.SelectedObject = w.find("Before")
-						w.gui.SelectedObject = w.find("Pages")
+						w.gui.SelectedObject = Nodes.as(w.find("Before"), "TextButton")
+						w.gui.SelectedObject = Nodes.as(w.find("Pages"), "ScrollingFrame")
 						expect((w.selected())):toBe(kind.lands)
 						expect(
 							table.concat(
@@ -620,7 +616,7 @@ return function(verifyHarness: Verify.Harness)
 						expect(page:peek() == "two"):toBeTrueWith(
 							`{kind.name}, {input.preferred}: {input.turn} did not turn the page`
 						)
-						w.gui.SelectedObject = w.find("Before")
+						w.gui.SelectedObject = Nodes.as(w.find("Before"), "TextButton")
 						expect(w.selected() == "Before"):toBeTrueWith(
 							`{kind.name}, {input.preferred}: the selection did not stay outside`
 						)
@@ -650,7 +646,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local E = w.engine.types.Enum
-				w.gui.SelectedObject = w.find("Before")
+				w.gui.SelectedObject = Nodes.as(w.find("Before"), "TextButton")
 				local visited: { string } = {}
 				for _ = 1, 6 do
 					w.tab()
@@ -683,10 +679,10 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				local strip = w.find("Strip")
+				local strip = Nodes.as(w.find("Strip"), "ScrollingFrame")
 				w.gui.SelectedObject = strip
 				expect((w.selected())):toBe("Strip")
-				w.find("Presenting").Interactable = true
+				Nodes.as(w.find("Presenting"), "Frame").Interactable = true
 				expect((w.selected())):toBe("First")
 				w.stop()
 			end,
@@ -705,9 +701,9 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				local E = w.engine.types.Enum
 				local last = E.UserInputType.Gamepad1
-				w.input.GetLastInputType = function()
+				w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
 					return last
-				end
+				end)
 				w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Gamepad)
 				w.stick(0, -1)
 				expect((w.selected())):toBe("Q")
@@ -733,9 +729,9 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local E = w.engine.types.Enum
-				w.input.GetLastInputType = function()
+				w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
 					return E.UserInputType.Keyboard
-				end
+				end)
 				w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Gamepad)
 				w.tab()
 				expect((w.selected())):toBe("Q")
@@ -748,7 +744,7 @@ return function(verifyHarness: Verify.Harness)
 		it("leaves a game's own pad selection outside Facet alone", {
 			id = "native_focus_model::leaving the gamepad::leaves a game's own pad selection outside Facet alone",
 			run = function()
-				local own: any
+				local own: TextButton
 				local w = setup(function(UI, Host)
 					own = Host.TextButton { Name = "GameMenu", Selectable = true }
 					return Host.Frame {
@@ -758,9 +754,9 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local E = w.engine.types.Enum
-				w.input.GetLastInputType = function()
+				w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
 					return E.UserInputType.Gamepad1
-				end
+				end)
 				w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Gamepad)
 				w.gui.SelectedObject = own
 				w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.KeyboardAndMouse)
@@ -789,16 +785,19 @@ return function(verifyHarness: Verify.Harness)
 					})
 					return Host.Frame "Page" { panel, outside }
 				end)
-				local row, action, outside = w.find("Row"), w.find("Action"), w.find("Outside")
+				local row, action, outside =
+					Nodes.as(w.find("Row"), "TextButton"),
+					Nodes.as(w.find("Action"), "TextButton"),
+					Nodes.as(w.find("Outside"), "TextButton")
 				expect(row.NextSelectionRight == action):toBe(true)
 				expanded:set(false)
 				expect(row.NextSelectionRight == outside):toBe(true)
 				expect(action.NextSelectionLeft == nil):toBe(true)
 				expanded:set(true)
 				expect(row.NextSelectionRight == action):toBe(true)
-				w.find("Panel").Visible = false
+				Nodes.as(w.find("Panel"), "Frame").Visible = false
 				expect(row.NextSelectionRight == outside):toBe(true)
-				w.find("Panel").Visible = true
+				Nodes.as(w.find("Panel"), "Frame").Visible = true
 				expect(row.NextSelectionRight == action):toBe(true)
 				action.NextSelectionLeft = outside
 				expanded:set(false)
@@ -821,7 +820,11 @@ return function(verifyHarness: Verify.Harness)
 					})
 					return panel
 				end)
-				local first, second, open, more = w.find("First"), w.find("Second"), w.find("Open"), w.find("More")
+				local first, second, open, more =
+					Nodes.as(w.find("First"), "TextButton"),
+					Nodes.as(w.find("Second"), "TextButton"),
+					Nodes.as(w.find("Open"), "TextButton"),
+					Nodes.as(w.find("More"), "TextButton")
 				expect(first.NextSelectionRight == open):toBe(true)
 				expect(second.NextSelectionRight == open):toBe(true)
 				expect(open.NextSelectionLeft == second):toBe(true)
@@ -856,12 +859,12 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_focus_model::focusSection entry rules::restores the remembered item, and a preferred item wins the first entry",
 			run = function()
 				local w = sections({ preferred = "Two" })
-				w.gui.SelectedObject = w.find("Outside")
-				w.gui.SelectedObject = w.find("Three")
+				w.gui.SelectedObject = Nodes.as(w.find("Outside"), "TextButton")
+				w.gui.SelectedObject = Nodes.as(w.find("Three"), "TextButton")
 				expect((w.selected())):toBe("Two")
-				w.gui.SelectedObject = w.find("One")
-				w.gui.SelectedObject = w.find("Outside")
-				w.gui.SelectedObject = w.find("Three")
+				w.gui.SelectedObject = Nodes.as(w.find("One"), "TextButton")
+				w.gui.SelectedObject = Nodes.as(w.find("Outside"), "TextButton")
+				w.gui.SelectedObject = Nodes.as(w.find("Three"), "TextButton")
 				expect((w.selected())):toBe("One")
 				w.stop()
 			end,
@@ -870,18 +873,18 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_focus_model::focusSection entry rules::entry first lands on the first item every time; nearest leaves the engine's choice",
 			run = function()
 				local first = sections({ entry = "first" })
-				first.gui.SelectedObject = first.find("Outside")
-				first.gui.SelectedObject = first.find("Three")
+				first.gui.SelectedObject = Nodes.as(first.find("Outside"), "TextButton")
+				first.gui.SelectedObject = Nodes.as(first.find("Three"), "TextButton")
 				expect((first.selected())):toBe("One")
-				first.gui.SelectedObject = first.find("Two")
-				first.gui.SelectedObject = first.find("Outside")
-				first.gui.SelectedObject = first.find("Three")
+				first.gui.SelectedObject = Nodes.as(first.find("Two"), "TextButton")
+				first.gui.SelectedObject = Nodes.as(first.find("Outside"), "TextButton")
+				first.gui.SelectedObject = Nodes.as(first.find("Three"), "TextButton")
 				expect((first.selected())):toBe("One")
 				first.stop()
 				local nearest = sections({ entry = "nearest", preferred = "Two" })
-				nearest.gui.SelectedObject = nearest.find("One")
-				nearest.gui.SelectedObject = nearest.find("Outside")
-				nearest.gui.SelectedObject = nearest.find("Three")
+				nearest.gui.SelectedObject = Nodes.as(nearest.find("One"), "TextButton")
+				nearest.gui.SelectedObject = Nodes.as(nearest.find("Outside"), "TextButton")
+				nearest.gui.SelectedObject = Nodes.as(nearest.find("Three"), "TextButton")
 				expect((nearest.selected())):toBe("Three")
 				nearest.stop()
 			end,
@@ -906,7 +909,7 @@ return function(verifyHarness: Verify.Harness)
 						end),
 					}
 				end)
-				w.gui.SelectedObject = w.find("Row")
+				w.gui.SelectedObject = Nodes.as(w.find("Row"), "TextButton")
 				open:set(true)
 				expect((w.selected())):toBe("Back")
 				open:set(false)
@@ -949,7 +952,7 @@ return function(verifyHarness: Verify.Harness)
 						end),
 					}
 				end)
-				w.gui.SelectedObject = w.find("Row")
+				w.gui.SelectedObject = Nodes.as(w.find("Row"), "TextButton")
 				open:set(true)
 				expect((w.selected())):toBe("Row")
 				w.stop()
@@ -958,8 +961,9 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	describe("responder: engage, resign and the gameplay guard (DK-13/DK-15)", function()
+		type Responder = typeof(((nil :: never) :: FacetControls).responder(nil :: never))
 		local function form(options: EnvironmentTypes.ResponderOptions?)
-			local responder: any
+			local responder: Responder? = nil
 			local presses: { [string]: number } = {}
 			local w = setup(function(UI)
 				local hud = UI.Screen "Hud" {
@@ -981,24 +985,25 @@ return function(verifyHarness: Verify.Harness)
 				return hud
 			end)
 			local function traversal(): boolean
-				return w.find("FacetTraversal", w.parent).Enabled
+				return Nodes.as(w.find("FacetTraversal", w.parent), "InputContext").Enabled
 			end
 			local function guard(): boolean
-				local guard = w.find("FacetGameplayGuard", w.parent)
+				local guard = Nodes.maybe(w.find("FacetGameplayGuard", w.parent), "InputContext")
 				return guard ~= nil and guard.Enabled
 			end
-			local function tap(hits: { any }, kind: string?)
-				w.parent.GetGuiObjectsAtPosition = function()
+			local function tap(hits: { Instance }, kind: string?)
+				w.engine.environment.fakeOn(w.parent, "GetGuiObjectsAtPosition", function()
 					return hits
-				end
+				end)
 				local E = w.engine.types.Enum
-				w.input.InputBegan:Fire({
+				Nodes.fire(w.input.InputBegan, {
 					UserInputType = if kind == "touch" then E.UserInputType.Touch else E.UserInputType.MouseButton1,
 					KeyCode = E.KeyCode:FromValue(0),
 					Position = w.engine.types.Vector3.new(10, 10, 0),
 				}, true)
 			end
-			return w, { responder = responder, presses = presses, traversal = traversal, guard = guard, tap = tap }
+			return w,
+				{ responder = assert(responder), presses = presses, traversal = traversal, guard = guard, tap = tap }
 		end
 		it("a passive surface at rest binds no Tab and no guard: the game keeps the keys", {
 			id = "native_focus_model::responder: engage, resign and the gameplay guard (DK-13/DK-15)::a passive surface at rest binds no Tab and no guard: the game keeps the keys",
@@ -1008,7 +1013,8 @@ return function(verifyHarness: Verify.Harness)
 				expect((formState.traversal())):toBe(false)
 				expect((formState.guard())):toBe(false)
 				local E = w.engine.types.Enum
-				w.input.InputBegan:Fire(
+				Nodes.fire(
+					w.input.InputBegan,
 					{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.DPadDown },
 					false
 				)
@@ -1040,7 +1046,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_focus_model::responder: engage, resign and the gameplay guard (DK-13/DK-15)::a tap on the surface engages on the tapped control; a tap outside resigns",
 			run = function()
 				local w, formState = form()
-				formState.tap({ w.find("One") })
+				formState.tap({ assert(w.find("One")) })
 				expect((formState.responder.state:peek())):toBe("engaged")
 				expect((w.selected())):toBe("One")
 				w.tab()
@@ -1056,7 +1062,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_focus_model::responder: engage, resign and the gameplay guard (DK-13/DK-15)::a press outside the surface over another control resigns it through the outside-press fallback",
 			run = function()
 				local w, formState = form()
-				formState.tap({ w.find("Two") })
+				formState.tap({ assert(w.find("Two")) })
 				expect((formState.responder.state:peek())):toBe("engaged")
 				expect((w.selected())):toBe("Two")
 				local other = w.engine.new("TextButton")
@@ -1071,7 +1077,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_focus_model::responder: engage, resign and the gameplay guard (DK-13/DK-15)::the selection entering the surface engages it; Cancel resigns it",
 			run = function()
 				local w, formState = form()
-				w.gui.SelectedObject = w.find("Two")
+				w.gui.SelectedObject = Nodes.as(w.find("Two"), "TextButton")
 				expect((formState.responder.state:peek())):toBe("engaged")
 				local E = w.engine.types.Enum
 				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("FacetResponderCancel")
@@ -1085,28 +1091,36 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w, formState = form()
 				local E = w.engine.types.Enum
-				local cancel = w.find("FacetResponderCancel", w.parent)
+				local cancel = Nodes.as(w.find("FacetResponderCancel", w.parent), "InputContext")
 				expect(`{cancel.Priority} {cancel.Sink}`):toBe("30 false")
 				local keys = {}
-				for _, binding in w.find("Cancel", cancel):GetChildren() do
-					table.insert(keys, binding.KeyCode.Name)
+				for _, binding in Nodes.as(w.find("Cancel", cancel), "InputAction"):GetChildren() do
+					table.insert(keys, Nodes.as(binding, "InputBinding").KeyCode.Name)
 				end
 				table.sort(keys)
 				expect(table.concat(keys, ",")):toBe("ButtonB")
 				expect(cancel.Enabled):toBe(false)
 				expect(#w.press(E.KeyCode.ButtonB)):toBe(0)
 				expect((formState.responder.state:peek())):toBe("passive")
-				w.gui.SelectedObject = w.find("One")
+				w.gui.SelectedObject = Nodes.as(w.find("One"), "TextButton")
 				expect((formState.responder.state:peek())):toBe("engaged")
 				expect(cancel.Enabled):toBe(true)
 				w.press(E.KeyCode.ButtonA)
 				expect((w.selected())):toBe("One")
-				w.input.InputBegan:Fire({ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Escape }, false)
+				Nodes.fire(
+					w.input.InputBegan,
+					{ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Escape },
+					false
+				)
 				expect((formState.responder.state:peek())):toBe("passive")
 				expect((w.selected())):toBe("nil")
 				expect(cancel.Enabled):toBe(false)
-				w.input.InputEnded:Fire({ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Escape }, false)
-				w.gui.SelectedObject = w.find("Two")
+				Nodes.fire(
+					w.input.InputEnded,
+					{ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Escape },
+					false
+				)
+				w.gui.SelectedObject = Nodes.as(w.find("Two"), "TextButton")
 				w.press(E.KeyCode.ButtonB)
 				expect((formState.responder.state:peek())):toBe("passive")
 				expect((w.selected())):toBe("nil")
@@ -1118,9 +1132,9 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w, formState = form()
 				local E = w.engine.types.Enum
-				w.gui.SelectedObject = w.find("One")
+				w.gui.SelectedObject = Nodes.as(w.find("One"), "TextButton")
 				expect((formState.responder.state:peek())):toBe("engaged")
-				w.find("Hud").Visible = false
+				Nodes.as(w.find("Hud"), "Frame").Visible = false
 				w.gui.SelectedObject = nil
 				expect((formState.responder.state:peek())):toBe("engaged")
 				expect((formState.guard())):toBe(true)
@@ -1129,8 +1143,16 @@ return function(verifyHarness: Verify.Harness)
 				expect((formState.guard())):toBe(false)
 				formState.responder.engage()
 				expect((formState.guard())):toBe(true)
-				w.input.InputBegan:Fire({ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Escape }, false)
-				w.input.InputEnded:Fire({ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Escape }, false)
+				Nodes.fire(
+					w.input.InputBegan,
+					{ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Escape },
+					false
+				)
+				Nodes.fire(
+					w.input.InputEnded,
+					{ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Escape },
+					false
+				)
 				expect((formState.responder.state:peek())):toBe("passive")
 				expect((formState.guard())):toBe(false)
 				w.stop()
@@ -1141,7 +1163,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w, formState = form()
 				local E = w.engine.types.Enum
-				w.gui.SelectedObject = w.find("Two")
+				w.gui.SelectedObject = Nodes.as(w.find("Two"), "TextButton")
 				expect((formState.responder.state:peek())):toBe("engaged")
 				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("FacetResponderCancel")
 				expect((formState.responder.state:peek())):toBe("passive")
@@ -1172,13 +1194,13 @@ return function(verifyHarness: Verify.Harness)
 				while slider and not slider:GetAttribute("axis") do
 					slider = slider:FindFirstChild("Volume", true)
 				end
-				w.gui.SelectedObject = slider
+				w.gui.SelectedObject = Nodes.as(slider, "Frame")
 				local surface = assert(responder)
 				expect((surface.state:peek())):toBe("engaged")
 				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("FacetCancel")
 				expect((surface.state:peek())):toBe("engaged")
 				expect(w.gui.SelectedObject):toBe(slider)
-				w.gui.SelectedObject = w.find("Done")
+				w.gui.SelectedObject = Nodes.as(w.find("Done"), "TextButton")
 				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("FacetResponderCancel")
 				expect((surface.state:peek())):toBe("passive")
 				expect((w.selected())):toBe("nil")
@@ -1193,14 +1215,14 @@ return function(verifyHarness: Verify.Harness)
 				for _, wanted in { false, true } do
 					local w, formState = form(if wanted then { resignOnActivate = true } else nil)
 					E = w.engine.types.Enum
-					w.gui.SelectedObject = w.find("Two")
-					w.find("Two").Activated:Fire({
+					w.gui.SelectedObject = Nodes.as(w.find("Two"), "TextButton")
+					Nodes.fire(Nodes.as(w.find("Two"), "TextButton").Activated, {
 						UserInputType = E.UserInputType.Gamepad1,
 						KeyCode = E.KeyCode.ButtonX,
 						UserInputState = E.UserInputState.End,
 					}, 0)
 					expect((w.selected())):toBe("Two")
-					w.find("Two").Activated:Fire({
+					Nodes.fire(Nodes.as(w.find("Two"), "TextButton").Activated, {
 						UserInputType = E.UserInputType.Gamepad1,
 						KeyCode = E.KeyCode.ButtonA,
 						UserInputState = E.UserInputState.End,
@@ -1227,15 +1249,15 @@ return function(verifyHarness: Verify.Harness)
 				late.Parent = w.find("Hud")
 				w.gui.SelectedObject = late
 				expect((formState.responder.state:peek())):toBe("engaged")
-				w.find("One").Activated:Fire(pad, 0)
+				Nodes.fire(Nodes.as(w.find("One"), "TextButton").Activated, pad, 0)
 				expect((w.selected())):toBe("Late")
-				late.Activated:Fire({
+				Nodes.fire(late.Activated, {
 					UserInputType = E.UserInputType.MouseButton1,
 					KeyCode = E.KeyCode:FromValue(0),
 					UserInputState = E.UserInputState.End,
 				}, 0)
 				expect((w.selected())):toBe("Late")
-				late.Activated:Fire(pad, 0)
+				Nodes.fire(late.Activated, pad, 0)
 				expect((w.selected())):toBe("nil")
 				expect((formState.responder.state:peek())):toBe("passive")
 				w.stop()
@@ -1260,12 +1282,13 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local E = w.engine.types.Enum
-				local boost = w.find("Boost", w.find("Hud"))
-				while boost and not boost:IsA("GuiButton") do
-					boost = boost:FindFirstChild("Boost", true)
+				local at = w.find("Boost", w.find("Hud"))
+				while at and not at:IsA("GuiButton") do
+					at = at:FindFirstChild("Boost", true)
 				end
+				local boost = Nodes.as(at, "TextButton")
 				w.gui.SelectedObject = boost
-				boost.Activated:Fire({
+				Nodes.fire(boost.Activated, {
 					UserInputType = E.UserInputType.Gamepad1,
 					KeyCode = E.KeyCode.ButtonA,
 					UserInputState = E.UserInputState.End,
@@ -1281,7 +1304,7 @@ return function(verifyHarness: Verify.Harness)
 				local w, formState = form({ gameplayGuard = false })
 				formState.responder.engage()
 				expect((formState.guard())):toBe(false)
-				w.gui.SelectedObject = w.find("One")
+				w.gui.SelectedObject = Nodes.as(w.find("One"), "TextButton")
 				expect((w.activateKeys())):toEqual({ "Return" })
 				w.stop()
 			end,
@@ -1320,23 +1343,23 @@ return function(verifyHarness: Verify.Harness)
 					end
 					return surface
 				end)
-				w.parent.GetGuiObjectsAtPosition = function()
+				w.engine.environment.fakeOn(w.parent, "GetGuiObjectsAtPosition", function()
 					return { w.find("One") }
-				end
+				end)
 				local E = w.engine.types.Enum
-				w.input.InputBegan:Fire({
+				Nodes.fire(w.input.InputBegan, {
 					UserInputType = E.UserInputType.MouseButton1,
 					KeyCode = E.KeyCode:FromValue(0),
 					Position = w.engine.types.Vector3.new(10, 10, 0),
 				}, true)
 				expect(state()):toBe("passive")
 				expect((w.selected())):toBe("nil")
-				w.gui.SelectedObject = w.find("One")
+				w.gui.SelectedObject = Nodes.as(w.find("One"), "TextButton")
 				expect(state()):toBe("engaged")
-				w.parent.GetGuiObjectsAtPosition = function()
+				w.engine.environment.fakeOn(w.parent, "GetGuiObjectsAtPosition", function()
 					return { w.find("Two") }
-				end
-				w.input.InputBegan:Fire({
+				end)
+				Nodes.fire(w.input.InputBegan, {
 					UserInputType = E.UserInputType.MouseButton1,
 					KeyCode = E.KeyCode:FromValue(0),
 					Position = w.engine.types.Vector3.new(10, 10, 0),
@@ -1350,14 +1373,15 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = hud()
 				local E = w.engine.types.Enum
-				w.input.InputBegan:Fire(
+				Nodes.fire(
+					w.input.InputBegan,
 					{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.DPadDown },
 					false
 				)
 				expect((w.selected())):toBe("nil")
 				w.stick(0, -1)
 				expect((w.selected())):toBe("nil")
-				expect(w.find("FacetTraversal", w.parent).Enabled):toBe(false)
+				expect(Nodes.as(w.find("FacetTraversal", w.parent), "InputContext").Enabled):toBe(false)
 				w.stop()
 			end,
 		})
@@ -1366,7 +1390,8 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = hud(false)
 				local E = w.engine.types.Enum
-				w.input.InputBegan:Fire(
+				Nodes.fire(
+					w.input.InputBegan,
 					{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.DPadDown },
 					false
 				)
@@ -1387,9 +1412,10 @@ return function(verifyHarness: Verify.Harness)
 					UI.responder(page, { passive = false })
 					return page
 				end)
-				expect(w.find("FacetTraversal", w.parent).Enabled):toBe(true)
+				expect(Nodes.as(w.find("FacetTraversal", w.parent), "InputContext").Enabled):toBe(true)
 				local E = w.engine.types.Enum
-				w.input.InputBegan:Fire(
+				Nodes.fire(
+					w.input.InputBegan,
 					{ UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.DPadDown },
 					false
 				)
@@ -1401,10 +1427,10 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_focus_model::a passive HUD (Composition)::the game puts the selection in a Composition HUD; Space still reaches the game",
 			run = function()
 				local w = hud()
-				w.gui.SelectedObject = w.find("Shop")
-				expect(w.find("FacetTraversal", w.parent).Enabled):toBe(true)
+				w.gui.SelectedObject = Nodes.as(w.find("Shop"), "TextButton")
+				expect(Nodes.as(w.find("FacetTraversal", w.parent), "InputContext").Enabled):toBe(true)
 				expect((w.activateKeys())):toEqual({ "Return" })
-				local guard = w.find("FacetGameplayGuard", w.parent)
+				local guard = Nodes.maybe(w.find("FacetGameplayGuard", w.parent), "UIStroke")
 				expect(guard == nil or not guard.Enabled):toBe(true)
 				w.stop()
 			end,
@@ -1444,8 +1470,8 @@ return function(verifyHarness: Verify.Harness)
 				local w = setup(function(UI)
 					return UI.Screen "Page" { UI.Button "A" { label = "A" } }
 				end, { keyboardNavigation = false })
-				w.gui.SelectedObject = w.find("A")
-				expect(w.find("FacetTraversal", w.parent).Enabled):toBe(false)
+				w.gui.SelectedObject = Nodes.as(w.find("A"), "TextButton")
+				expect(Nodes.as(w.find("FacetTraversal", w.parent), "InputContext").Enabled):toBe(false)
 				expect((w.activateKeys())):toEqual({ "Return" })
 				w.stop()
 			end,
@@ -1458,8 +1484,8 @@ return function(verifyHarness: Verify.Harness)
 					local w = setup(function(UI)
 						return UI.Screen "Page" { UI.Button "A" { label = "A" } }
 					end, options)
-					expect(w.find("FacetTraversal", w.parent).Enabled):toBe(true)
-					w.gui.SelectedObject = w.find("A")
+					expect(Nodes.as(w.find("FacetTraversal", w.parent), "InputContext").Enabled):toBe(true)
+					w.gui.SelectedObject = Nodes.as(w.find("A"), "TextButton")
 					expect((w.activateKeys())):toEqual({ "Return", "Space" })
 					w.stop()
 				end

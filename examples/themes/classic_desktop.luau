@@ -1,4 +1,13 @@
 --!strict
+type Themes<Package, Report> = {
+	read SCHEMA: string,
+	read neutralPackage: () -> Package,
+	read define: (never) -> (Package?, Report),
+}
+type Color = { r: number, g: number, b: number }
+type Typography = {
+	[string]: { font: { family: string, weight: string? }, size: number, lineHeight: number },
+}
 
 local classic_desktop = {}
 
@@ -7,7 +16,7 @@ classic_desktop.displayName = "Classic Desktop"
 
 classic_desktop.themeClasses = table.freeze({ "palette", "metrics" })
 
-local function rgb(r: number, g: number, b: number)
+local function rgb(r: number, g: number, b: number): Color
 	return { r = r / 255, g = g / 255, b = b / 255 }
 end
 
@@ -15,8 +24,8 @@ local FAMILY = "rbxasset://fonts/families/BuilderSans.json"
 local LINE_HEIGHT = 1.15
 local SIZES: { [string]: number } = { caption = 11, label = 12, body = 13, control = 13, heading = 15, title = 18 }
 
-local function typography(): { [string]: { [string]: unknown } }
-	local out: { [string]: { [string]: unknown } } = {}
+local function typography(): Typography
+	local out: Typography = {}
 	for role, size in SIZES do
 		out[role] = { font = { family = FAMILY }, size = size, lineHeight = LINE_HEIGHT }
 	end
@@ -81,7 +90,7 @@ local NIGHT = {
 	},
 }
 
-function classic_desktop.definition(themes: any): any
+function classic_desktop.definition<Package, Report>(themes: Themes<Package, Report>)
 	return {
 		base = themes.neutralPackage(),
 		identity = {
@@ -141,8 +150,8 @@ function classic_desktop.definition(themes: any): any
 	}
 end
 
-function classic_desktop.build(themes: any): (any, any)
-	return themes.define(classic_desktop.definition(themes))
+function classic_desktop.build<Package, Report>(themes: Themes<Package, Report>): (Package?, Report)
+	return themes.define(classic_desktop.definition(themes) :: never)
 end
 
 return classic_desktop

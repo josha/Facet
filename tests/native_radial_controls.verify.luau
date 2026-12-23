@@ -1,4 +1,6 @@
 --!strict
+type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 local VerifyRoblox = require("@verify/src/roblox")
@@ -30,16 +32,20 @@ return function(verifyHarness: Verify.Harness)
 	end
 	type World = {
 		engine: engines.Engine,
-		gui: any,
-		input: any,
-		screen: any,
+		gui: GuiService,
+		input: UserInputService,
+		screen: ScreenGui,
 		opened: Compose.Value<boolean>,
-		find: (string) -> any,
+		find: (string) -> Instance?,
 		step: (number) -> (),
 		stop: () -> (),
 		layout: VerifyRoblox.UiLayoutController?,
 		pointerHost: Instance?,
 	}
+	local function buildRadial(UI: FacetControls, spec: RadialProps.RadialMenuSpec<string>): Instance
+		local build: Facet.RadialMenuBuilder = UI.RadialMenu
+		return build<<string>>(spec)
+	end
 	local function setup(
 		spec: RadialProps.RadialMenuSpec<string> | ((engines.Engine) -> RadialProps.RadialMenuSpec<string>),
 		animated: boolean?,
@@ -100,9 +106,9 @@ return function(verifyHarness: Verify.Harness)
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", engine.types.Vector2.zero)
 			end
 		end)
-		local stop, screen: any = runtime.mount(function()
-			return Facet.host(runtime).ScreenGui({ (UI.RadialMenu :: any)(actual) })
-		end, engine.new("Folder"))
+		local stop, screen = Nodes.mount(runtime, function()
+			return Facet.host(runtime).ScreenGui({ buildRadial(UI, actual) })
+		end, engine.new("Folder"), "ScreenGui")
 		stopInitialBounds:Disconnect()
 		return {
 			engine = engine,
@@ -196,9 +202,9 @@ return function(verifyHarness: Verify.Harness)
 					},
 				})
 				for _, name in { "look", "Center", "Launcher" } do
-					local button = world.find(name)
-					local skin = assert(button:FindFirstChild("RadialSkin"))
-					local content = assert(button:FindFirstChild("Content"))
+					local button = Nodes.as(world.find(name), "TextButton")
+					local skin = Nodes.as(button:FindFirstChild("RadialSkin"), "ImageLabel")
+					local content = Nodes.as(button:FindFirstChild("Content"), "Frame")
 					expect(skin.ZIndex < content.ZIndex):toBe(true)
 				end
 				world.stop()
@@ -216,29 +222,31 @@ return function(verifyHarness: Verify.Harness)
 					},
 				})
 				world.engine.environment.poke(
-					world.find("Modal"),
+					assert(world.find("Modal")),
 					"AbsoluteSize",
 					world.engine.types.Vector2.new(180, 180)
 				)
-				expect(world.find("RadialPanel"):GetAttribute("Presentation")):toBe("list")
+				expect(Nodes.as(world.find("RadialPanel"), "ScrollingFrame"):GetAttribute("Presentation")):toBe("list")
 				for _, name in { "plow", "plant", "harvest" } do
-					expect(world.find(name).BackgroundTransparency):toBe(0)
-					expect(world.find(name):HasTag("facet-radial-row")):toBe(true)
+					expect(Nodes.as(world.find(name), "TextButton").BackgroundTransparency):toBe(0)
+					expect(Nodes.as(world.find(name), "TextButton"):HasTag("facet-radial-row")):toBe(true)
 				end
-				world.find("plow").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("plow"), "TextButton").Activated)
 				expect(selected:peek()):toBe("plow")
 				for _ = 1, 10 do
 					world.step(1 / 60)
-					expect(world.find("plow").BackgroundTransparency):toBe(0)
+					expect(Nodes.as(world.find("plow"), "TextButton").BackgroundTransparency):toBe(0)
 				end
 				world.engine.environment.poke(
-					world.find("Modal"),
+					assert(world.find("Modal")),
 					"AbsoluteSize",
 					world.engine.types.Vector2.new(1280, 720)
 				)
-				expect(world.find("RadialPanel"):GetAttribute("Presentation")):toBe("radial")
-				expect(world.find("plow").BackgroundTransparency):toBe(1)
-				expect(world.find("plow"):HasTag("facet-radial-row")):toBe(false)
+				expect(Nodes.as(world.find("RadialPanel"), "ScrollingFrame"):GetAttribute("Presentation")):toBe(
+					"radial"
+				)
+				expect(Nodes.as(world.find("plow"), "TextButton").BackgroundTransparency):toBe(1)
+				expect(Nodes.as(world.find("plow"), "TextButton"):HasTag("facet-radial-row")):toBe(false)
 				world.stop()
 			end,
 		})
@@ -259,7 +267,7 @@ return function(verifyHarness: Verify.Harness)
 						nil,
 						if measure
 							then {
-								measureText = function(node: any): any
+								measureText = function(node: engines.TextNode)
 									local text = node.Text or ""
 									return engines.types.Vector2.new(#text * 9, if #text > 0 then 18 else 0)
 								end,
@@ -268,19 +276,19 @@ return function(verifyHarness: Verify.Harness)
 						true
 					)
 					world.engine.environment.poke(
-						world.find("Modal"),
+						assert(world.find("Modal")),
 						"AbsoluteSize",
 						world.engine.types.Vector2.new(180, 180)
 					)
 					return world
 				end
 				local measured = open(true)
-				local panel = measured.find("RadialPanel")
+				local panel = Nodes.as(measured.find("RadialPanel"), "ScrollingFrame")
 				expect(panel:GetAttribute("Presentation")):toBe("list")
 				expect(panel.Visible):toBe(true)
 				measured.stop()
 				local unmeasured = open(false)
-				panel = unmeasured.find("RadialPanel")
+				panel = Nodes.as(unmeasured.find("RadialPanel"), "ScrollingFrame")
 				expect(panel:GetAttribute("Presentation")):toBe("list")
 				expect(panel.Visible):toBe(false)
 				for _ = 1, 10 do
@@ -302,9 +310,11 @@ return function(verifyHarness: Verify.Harness)
 						items = { look },
 					}
 					local w = setup(spec)
-					local caption = w.find("look"):FindFirstChild("ItemCaption")
+					local caption =
+						Nodes.maybe(Nodes.as(w.find("look"), "TextButton"):FindFirstChild("ItemCaption"), "Frame")
 					if captions then
-						expect(caption:FindFirstChild("Text").Text):toBe("Look")
+						assert(caption)
+						expect(Nodes.as(caption:FindFirstChild("Text"), "TextLabel").Text):toBe("Look")
 						expect(caption.Visible):toBe(true)
 						expect(caption.Position.Y.Scale):toBe(1)
 					else
@@ -326,7 +336,7 @@ return function(verifyHarness: Verify.Harness)
 					items = { look },
 				}
 				local w = setup(spec)
-				local caption = w.find("look"):FindFirstChild("ItemCaption")
+				local caption = Nodes.as(Nodes.as(w.find("look"), "TextButton"):FindFirstChild("ItemCaption"), "Frame")
 				expect(caption.AnchorPoint.X):toBe(1)
 				expect(caption.AnchorPoint.Y):toBe(1)
 				expect(caption.Position.X.Scale):toBe(0)
@@ -354,14 +364,18 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local world = setup(names())
 				local V2 = world.engine.types.Vector2
-				world.engine.environment.poke(world.find("Modal"), "AbsoluteSize", V2.new(320, 568))
-				expect(world.find("RadialPanel"):GetAttribute("Presentation")):toBe("list")
-				world.engine.environment.poke(world.find("Modal"), "AbsoluteSize", V2.new(1280, 720))
-				expect(world.find("RadialPanel"):GetAttribute("Presentation")):toBe("radial")
+				world.engine.environment.poke(assert(world.find("Modal")), "AbsoluteSize", V2.new(320, 568))
+				expect(Nodes.as(world.find("RadialPanel"), "ScrollingFrame"):GetAttribute("Presentation")):toBe("list")
+				world.engine.environment.poke(assert(world.find("Modal")), "AbsoluteSize", V2.new(1280, 720))
+				expect(Nodes.as(world.find("RadialPanel"), "ScrollingFrame"):GetAttribute("Presentation")):toBe(
+					"radial"
+				)
 				world.stop()
 				local iconic = setup(names({ "flag", "menu", "settings", "star" }))
-				iconic.engine.environment.poke(iconic.find("Modal"), "AbsoluteSize", V2.new(320, 568))
-				expect(iconic.find("RadialPanel"):GetAttribute("Presentation")):toBe("radial")
+				iconic.engine.environment.poke(assert(iconic.find("Modal")), "AbsoluteSize", V2.new(320, 568))
+				expect(Nodes.as(iconic.find("RadialPanel"), "ScrollingFrame"):GetAttribute("Presentation")):toBe(
+					"radial"
+				)
 				iconic.stop()
 			end,
 		})
@@ -381,13 +395,17 @@ return function(verifyHarness: Verify.Harness)
 				local function edges(): (number, number, number)
 					local least: number, most: number, moved: number = math.huge, -math.huge, 0
 					for index = 1, #items do
-						local button = world.find("item" .. index)
-						local caption = button:FindFirstChild("ItemCaption")
-						world.engine.environment.poke(caption:FindFirstChild("Text"), "TextBounds", V2.new(WORDS, 12))
+						local button = Nodes.as(world.find("item" .. index), "TextButton")
+						local caption = Nodes.as(button:FindFirstChild("ItemCaption"), "Frame")
+						world.engine.environment.poke(
+							Nodes.as(caption:FindFirstChild("Text"), "TextLabel"),
+							"TextBounds",
+							V2.new(WORDS, 12)
+						)
 					end
 					for index = 1, #items do
-						local button = world.find("item" .. index)
-						local caption = button:FindFirstChild("ItemCaption")
+						local button = Nodes.as(world.find("item" .. index), "TextButton")
+						local caption = Nodes.as(button:FindFirstChild("ItemCaption"), "Frame")
 						local width = button.Size.X.Offset
 						local left: number = button.Position.X.Offset
 							+ (caption.Position.X.Scale - 0.5) * width
@@ -401,13 +419,15 @@ return function(verifyHarness: Verify.Harness)
 					end
 					return least, most, moved
 				end
-				world.engine.environment.poke(world.find("Modal"), "AbsoluteSize", V2.new(320, 568))
-				expect(world.find("RadialPanel"):GetAttribute("Presentation")):toBe("radial")
+				world.engine.environment.poke(assert(world.find("Modal")), "AbsoluteSize", V2.new(320, 568))
+				expect(Nodes.as(world.find("RadialPanel"), "ScrollingFrame"):GetAttribute("Presentation")):toBe(
+					"radial"
+				)
 				local least, most, moved = edges()
 				expect(least >= 0):toBeTrueWith(`a caption starts at {least}`)
 				expect(most <= 320):toBeTrueWith(`a caption ends at {most}`)
 				expect(moved > 0):toBeTrueWith("no caption moved at 320 pixels wide")
-				world.engine.environment.poke(world.find("Modal"), "AbsoluteSize", V2.new(1280, 720))
+				world.engine.environment.poke(assert(world.find("Modal")), "AbsoluteSize", V2.new(1280, 720))
 				local _, _, wide = edges()
 				expect(wide):toBe(0)
 				world.stop()
@@ -425,9 +445,9 @@ return function(verifyHarness: Verify.Harness)
 				}
 				local w = setup(spec)
 				for _, name in { "sage", "clay" } do
-					local button = w.find(name)
+					local button = Nodes.as(w.find(name), "TextButton")
 					w.engine.environment.poke(
-						button:FindFirstChild("CaptionMeasure"),
+						Nodes.as(button:FindFirstChild("CaptionMeasure"), "TextLabel"),
 						"TextBounds",
 						w.engine.types.Vector2.new(36, 16)
 					)
@@ -451,17 +471,17 @@ return function(verifyHarness: Verify.Harness)
 						isPresented = Compose.cell(false),
 						items = { action({ id = "sage", label = "Sage", onSelect = function() end }) },
 					})
-					local launcher = world.find("Launcher")
-					local root = launcher.Parent
+					local launcher = Nodes.as(world.find("Launcher"), "TextButton")
+					local root = Nodes.as(launcher.Parent, "Frame")
 					world.engine.environment.poke(root, "AbsoluteSize", world.engine.types.Vector2.new(140, 44))
 					local size, automatic = root.Size, root.AutomaticSize
 					for _ = 1, 3 do
-						launcher.Activated:Fire()
+						Nodes.fire(launcher.Activated)
 						expect(world.opened:peek()):toBe(true)
 						expect(launcher.Visible):toBe(false)
 						expect(root.Size):toBe(world.engine.types.UDim2.fromOffset(140, 44))
 						expect(root.AutomaticSize):toBe(world.engine.types.Enum.AutomaticSize.None)
-						world.find("Center").Activated:Fire()
+						Nodes.fire(Nodes.as(world.find("Center"), "TextButton").Activated)
 						expect(world.opened:peek()):toBe(false)
 						expect(launcher.Visible):toBe(true)
 						expect(root.Size):toBe(size)
@@ -484,14 +504,14 @@ return function(verifyHarness: Verify.Harness)
 				})
 				for _, id in { "plant", "harvest", "plow" } do
 					world.engine.environment.poke(
-						world.find(id):FindFirstChild("CaptionMeasure"),
+						Nodes.as(Nodes.as(world.find(id), "TextButton"):FindFirstChild("CaptionMeasure"), "TextLabel"),
 						"TextBounds",
 						world.engine.types.Vector2.new(36, 16)
 					)
 				end
 				world.step(1)
 				for _, id in { "plant", "harvest", "plow" } do
-					local button = world.find(id)
+					local button = Nodes.as(world.find(id), "TextButton")
 					expect(button.Size.X.Offset >= 36 + 24):toBe(true)
 					expect(button.TextWrapped):toBe(false)
 				end
@@ -512,19 +532,19 @@ return function(verifyHarness: Verify.Harness)
 				})
 				local V2 = world.engine.types.Vector2
 				world.engine.environment.poke(world.screen, "AbsoluteSize", V2.new(390, 844))
-				local launcher = world.find("Launcher")
+				local launcher = Nodes.as(world.find("Launcher"), "TextButton")
 				world.engine.environment.poke(launcher, "AbsolutePosition", V2.new(16, 350))
 				world.engine.environment.poke(launcher, "AbsoluteSize", V2.new(50, 44))
 				for _, id in { "plant", "harvest", "plow" } do
 					world.engine.environment.poke(
-						world.find(id):FindFirstChild("CaptionMeasure"),
+						Nodes.as(Nodes.as(world.find(id), "TextButton"):FindFirstChild("CaptionMeasure"), "TextLabel"),
 						"TextBounds",
 						V2.new(60, 16)
 					)
 				end
 				world.step(1)
 				for _, id in { "plant", "harvest", "plow" } do
-					local button = world.find(id)
+					local button = Nodes.as(world.find(id), "TextButton")
 					expect(button.Size.X.Scale == 1 or button.Size.X.Offset >= 60 + 24):toBeTrueWith(id)
 					expect(button.Text):toBe(
 						if id == "plant" then "Plant" elseif id == "harvest" then "Harvest" else "Plow"
@@ -545,22 +565,23 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local world = setup({ distribution = "compass" :: "compass", items = items })
 				for _, id in { "N", "E", "S", "W" } do
-					local button = world.find(id)
+					local button = Nodes.as(world.find(id), "TextButton")
 					local padding = button:FindFirstChildWhichIsA("UIPadding", true) or world.engine.new("UIPadding")
 					padding.Parent = button
 					padding.PaddingLeft, padding.PaddingRight =
 						world.engine.types.UDim.new(0, 0), world.engine.types.UDim.new(0, 0)
 					world.engine.environment.poke(
-						button:FindFirstChild("CaptionMeasure"),
+						Nodes.as(button:FindFirstChild("CaptionMeasure"), "TextLabel"),
 						"TextBounds",
 						world.engine.types.Vector2.new(12, 16)
 					)
 				end
 				world.step(1)
 				for _, id in { "N", "E", "S", "W" } do
-					local button = world.find(id)
-					expect((button:FindFirstChild("Title", true) or button).Text):toBe(id)
-					expect(button:FindFirstChild("LeadingIcon", true).Visible):toBe(false)
+					local button = Nodes.as(world.find(id), "TextButton")
+					local title = Nodes.maybe(button:FindFirstChild("Title", true), "TextLabel")
+					expect(if title then title.Text else Nodes.as(button, "TextButton").Text):toBe(id)
+					expect(Nodes.as(button:FindFirstChild("LeadingIcon", true), "ImageLabel").Visible):toBe(false)
 				end
 				world.stop()
 			end,
@@ -576,19 +597,24 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local world = setup({ items = items, launcher = false })
 				world.engine.environment.poke(
-					world.find("Modal"),
+					assert(world.find("Modal")),
 					"AbsoluteSize",
 					world.engine.types.Vector2.new(1542, 969)
 				)
 				for index, label in labels do
 					world.engine.environment.poke(
-						world.find("m" .. index):FindFirstChild("CaptionMeasure"),
+						Nodes.as(
+							Nodes.as(world.find("m" .. index), "TextButton"):FindFirstChild("CaptionMeasure"),
+							"TextLabel"
+						),
 						"TextBounds",
 						world.engine.types.Vector2.new(9 * #label, 16)
 					)
 				end
 				world.step(1)
-				expect(world.find("RadialPanel"):GetAttribute("Presentation")):toBe("radial")
+				expect(Nodes.as(world.find("RadialPanel"), "ScrollingFrame"):GetAttribute("Presentation")):toBe(
+					"radial"
+				)
 				world.stop()
 			end,
 		})
@@ -613,18 +639,23 @@ return function(verifyHarness: Verify.Harness)
 					end
 					local world = setup({ items = items, launcher = false })
 					local V2 = world.engine.types.Vector2
-					world.engine.environment.poke(world.find("Modal"), "AbsoluteSize", V2.new(1542, 969))
+					world.engine.environment.poke(assert(world.find("Modal")), "AbsoluteSize", V2.new(1542, 969))
 					for index, label in labels do
 						world.engine.environment.poke(
-							world.find("m" .. index):FindFirstChild("CaptionMeasure"),
+							Nodes.as(
+								Nodes.as(world.find("m" .. index), "TextButton"):FindFirstChild("CaptionMeasure"),
+								"TextLabel"
+							),
 							"TextBounds",
 							V2.new(perCharacter * #label, 16)
 						)
 					end
 					world.step(1)
-					if world.find("RadialPanel"):GetAttribute("Presentation") == "radial" then
+					if
+						Nodes.as(world.find("RadialPanel"), "ScrollingFrame"):GetAttribute("Presentation") == "radial"
+					then
 						for index, label in labels do
-							local button = world.find("m" .. index)
+							local button = Nodes.as(world.find("m" .. index), "GuiObject")
 							expect(button.Size.X.Offset >= perCharacter * #label):toBeTrueWith(
 								`{label}: a {button.Size.X.Offset} px box for a {perCharacter * #label} px caption`
 							)
@@ -658,10 +689,13 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local world = setup({ items = items, launcher = false })
 				local V2 = world.engine.types.Vector2
-				world.engine.environment.poke(world.find("Modal"), "AbsoluteSize", V2.new(1542, 969))
+				world.engine.environment.poke(assert(world.find("Modal")), "AbsoluteSize", V2.new(1542, 969))
 				for index, label in labels do
 					world.engine.environment.poke(
-						world.find("m" .. index):FindFirstChild("CaptionMeasure"),
+						Nodes.as(
+							Nodes.as(world.find("m" .. index), "TextButton"):FindFirstChild("CaptionMeasure"),
+							"TextLabel"
+						),
 						"TextBounds",
 						V2.new(9 * #label, 16)
 					)
@@ -704,22 +738,26 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local world = setup({ items = items })
 				world.engine.environment.poke(
-					world.find("Modal"),
+					assert(world.find("Modal")),
 					"AbsoluteSize",
 					world.engine.types.Vector2.new(390, 760)
 				)
 				for index, label in labels do
 					world.engine.environment.poke(
-						world.find("m" .. index):FindFirstChild("CaptionMeasure"),
+						Nodes.as(
+							Nodes.as(world.find("m" .. index), "TextButton"):FindFirstChild("CaptionMeasure"),
+							"TextLabel"
+						),
 						"TextBounds",
 						world.engine.types.Vector2.new(9 * #label, 16)
 					)
 				end
 				world.step(1)
-				local list = world.find("RadialPanel"):GetAttribute("Presentation") == "list"
+				local list = Nodes.as(world.find("RadialPanel"), "ScrollingFrame"):GetAttribute("Presentation")
+					== "list"
 				for index in labels do
-					local button = world.find("m" .. index)
-					local glyph = button:FindFirstChild("LeadingIcon", true)
+					local button = Nodes.as(world.find("m" .. index), "TextButton")
+					local glyph = Nodes.as(button:FindFirstChild("LeadingIcon", true), "ImageLabel")
 					local iconOnly = not list and glyph ~= nil and glyph.Visible
 					expect(iconOnly):toBe(false)
 				end
@@ -736,40 +774,40 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local world = setup({ items = items })
 				world.engine.environment.poke(
-					world.find("Modal"),
+					assert(world.find("Modal")),
 					"AbsoluteSize",
 					world.engine.types.Vector2.new(390, 760)
 				)
-				local button = world.find("settings")
+				local button = Nodes.as(world.find("settings"), "TextButton")
 				local title = button:FindFirstChild("Title", true) or button
 				world.engine.environment.poke(title, "TextBounds", world.engine.types.Vector2.new(32, 16))
-				local measure = assert(button:FindFirstChild("CaptionMeasure"))
-				local points = title.TextSize
-				title.TextSize = points + 2
+				local measure = Nodes.as(button:FindFirstChild("CaptionMeasure"), "TextLabel")
+				local points = Nodes.as(title, "TextLabel").TextSize
+				Nodes.as(title, "TextLabel").TextSize = points + 2
 				expect(measure.TextSize):toBe(points + 2)
-				title.TextSize = points
+				Nodes.as(title, "TextLabel").TextSize = points
 				world.engine.environment.poke(measure, "TextBounds", world.engine.types.Vector2.new(48, 16))
 				expect(measure.Text):toBe("settings")
 				expect(measure.TextTruncate.Name):toBe("None")
 				expect(measure.TextTransparency):toBe(1)
 				expect(measure.Interactable):toBe(false)
-				expect(title.Text):toBe("settings")
+				expect(Nodes.as(title, "TextLabel").Text):toBe("settings")
 				expect(button.Size.X.Offset >= 48 + 24):toBe(true)
 				world.engine.environment.poke(measure, "TextBounds", world.engine.types.Vector2.new(104, 16))
-				expect(title.Text):toBe("")
-				expect(button:FindFirstChild("LeadingIcon", true).Visible):toBe(true)
+				expect(Nodes.as(title, "TextLabel").Text):toBe("")
+				expect(Nodes.as(button:FindFirstChild("LeadingIcon", true), "ImageLabel").Visible):toBe(true)
 				world.step(1)
 				expect(measure.Text):toBe("settings")
-				expect(title.Text):toBe("")
-				local person = world.find("person")
+				expect(Nodes.as(title, "TextLabel").Text):toBe("")
+				local person = Nodes.as(world.find("person"), "TextButton")
 				local personTitle = person:FindFirstChild("Title", true) or person
 				world.engine.environment.poke(personTitle, "TextBounds", world.engine.types.Vector2.new(36, 16))
 				world.engine.environment.poke(
-					person:FindFirstChild("CaptionMeasure"),
+					Nodes.as(person:FindFirstChild("CaptionMeasure"), "TextLabel"),
 					"TextBounds",
 					world.engine.types.Vector2.new(43, 16)
 				)
-				expect(personTitle.Text == "" or person.Size.X.Offset >= 43):toBe(true)
+				expect(Nodes.as(personTitle, "TextLabel").Text == "" or person.Size.X.Offset >= 43):toBe(true)
 				world.stop()
 			end,
 		})
@@ -781,14 +819,14 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local world = setup({ distribution = "compass" :: "compass", items = compass(function() end) })
 				for _, id in { "N", "E", "S", "W" } do
-					local button = world.find(id)
+					local button = Nodes.as(world.find(id), "TextButton")
 					local title = button:FindFirstChild("Title", true) or button
 					world.engine.environment.poke(title, "TextBounds", world.engine.types.Vector2.new(8, 16))
 				end
 				world.step(1)
 				for _, id in { "N", "E", "S", "W" } do
-					local button = world.find(id)
-					local paint = button.Parent:FindFirstChild("Paint")
+					local button = Nodes.as(world.find(id), "TextButton")
+					local paint = Nodes.as(Nodes.as(assert(button.Parent):FindFirstChild("Paint"), "Frame"), "Frame")
 					local x = button.Position.X.Offset - button.Size.X.Offset / 2
 					local y = button.Position.Y.Offset - button.Size.Y.Offset / 2
 					expect(x >= paint.Position.X.Offset - 1):toBe(true)
@@ -807,15 +845,15 @@ return function(verifyHarness: Verify.Harness)
 				local V2 = world.engine.types.Vector2
 				world.engine.environment.poke(world.screen, "AbsolutePosition", V2.new(0, 60))
 				world.engine.environment.poke(world.screen, "AbsoluteSize", V2.new(390, 780))
-				local launcher = world.find("Launcher")
+				local launcher = Nodes.as(world.find("Launcher"), "TextButton")
 				world.engine.environment.poke(launcher, "AbsolutePosition", V2.new(24, 360))
 				world.engine.environment.poke(launcher, "AbsoluteSize", V2.new(120, 44))
 				local touch = pointer(world, 80, 380)
-				launcher.InputBegan:Fire(touch)
-				local center = world.find("Center")
+				Nodes.fire(launcher.InputBegan, touch)
+				local center = Nodes.as(world.find("Center"), "TextButton")
 				local original = center.Position
 				expect(original.Y.Offset):toBe(322)
-				local modal = center.Parent
+				local modal = assert(center.Parent)
 				world.engine.environment.poke(modal, "AbsolutePosition", world.screen.AbsolutePosition)
 				world.engine.environment.poke(modal, "AbsoluteSize", world.screen.AbsoluteSize)
 				world.step(0.25)
@@ -843,16 +881,16 @@ return function(verifyHarness: Verify.Harness)
 				})
 				world.step(0.5)
 				local function navigation()
-					local button = world.find("$navigation")
-					return button.Text, button:FindFirstChild("LeadingIcon", true).Visible
+					local button = Nodes.as(world.find("$navigation"), "TextButton")
+					return button.Text, Nodes.as(button:FindFirstChild("LeadingIcon", true), "ImageLabel").Visible
 				end
 				local text, glyph = navigation()
 				expect(`{text}|{glyph}`):toBe("|true")
-				world.find("gear").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("gear"), "TextButton").Activated)
 				world.step(0.5)
 				text, glyph = navigation()
 				expect(`{text}|{glyph}`):toBe("|true")
-				expect(world.find("$navigation"):GetAttribute("label") or "Back"):toBe("Back")
+				expect(Nodes.as(world.find("$navigation"), "TextButton"):GetAttribute("label") or "Back"):toBe("Back")
 				world.stop()
 			end,
 		})
@@ -875,13 +913,14 @@ return function(verifyHarness: Verify.Harness)
 					world.engine.environment.fakeOn(world.input, "GetLastInputType", function()
 						return assert(E.UserInputType:FromName(last))
 					end)
-					world.gui.SelectedObject = world.find("Launcher")
+					world.gui.SelectedObject = Nodes.as(world.find("Launcher"), "TextButton")
 					world.opened:set(true)
 					world.step(0.5)
 					local tagged =
-						world.find("Sector-gear"):FindFirstChild("Sector", true):HasTag("facet-radial-candidate")
+						Nodes.as(Nodes.as(world.find("Sector-gear"), "Frame"):FindFirstChild("Sector", true), "Path2D")
+							:HasTag("facet-radial-candidate")
 					local inside = world.gui.SelectedObject ~= nil
-						and world.gui.SelectedObject:IsDescendantOf(world.find("RadialPanel"))
+						and world.gui.SelectedObject:IsDescendantOf(assert(world.find("RadialPanel")))
 					expect(`{last}:{tagged}:{inside}`):toBe(
 						if last == "Keyboard" then `{last}:true:true` else `{last}:false:false`
 					)
@@ -902,8 +941,8 @@ return function(verifyHarness: Verify.Harness)
 					},
 				}, true)
 				world.step(1)
-				local gear = world.find("gear")
-				local glyph = assert(gear:FindFirstChild("LeadingIcon", true))
+				local gear = Nodes.as(world.find("gear"), "TextButton")
+				local glyph = Nodes.as(gear:FindFirstChild("LeadingIcon", true), "ImageLabel")
 				local room = math.min(gear.Size.X.Offset, gear.Size.Y.Offset)
 				expect(glyph.Size.X.Offset):toBe(40)
 				expect(room >= 44):toBe(true)
@@ -932,17 +971,21 @@ return function(verifyHarness: Verify.Harness)
 					},
 				}, true)
 				world.step(1)
-				local wave = world.find("Sector-wave")
-				local paint = wave:FindFirstChild("Paint", true)
-				local before =
-					`{paint.Position.X.Offset},{paint.Position.Y.Offset},{paint:FindFirstChild("Sector").Thickness}`
-				world.find("gear").Activated:Fire()
+				local wave = Nodes.as(world.find("Sector-wave"), "Frame")
+				local paint = Nodes.as(wave:FindFirstChild("Paint", true), "Frame")
+				local before = `{paint.Position.X.Offset},{paint.Position.Y.Offset},{Nodes.as(
+					paint:FindFirstChild("Sector"),
+					"Path2D"
+				).Thickness}`
+				Nodes.fire(Nodes.as(world.find("gear"), "TextButton").Activated)
 				world.step(1 / 60)
 				expect(wave.Parent ~= nil):toBe(true)
-				local after =
-					`{paint.Position.X.Offset},{paint.Position.Y.Offset},{paint:FindFirstChild("Sector").Thickness}`
+				local after = `{paint.Position.X.Offset},{paint.Position.Y.Offset},{Nodes.as(
+					paint:FindFirstChild("Sector"),
+					"Path2D"
+				).Thickness}`
 				expect(after):toBe(before)
-				local arriving = world.find("Sector-wear")
+				local arriving = Nodes.as(world.find("Sector-wear"), "Frame")
 				local fade = fadeKit.of(arriving)
 				expect(fade > 0.5):toBe(true)
 				world.step(0.5)
@@ -961,12 +1004,12 @@ return function(verifyHarness: Verify.Harness)
 					centerPassThrough = true,
 					items = compass(function() end),
 				})
-				expect(world.find("Center").Visible):toBe(false)
-				expect(world.find("CenterHit").Visible):toBe(false)
-				expect(world.find("Modal").Active):toBe(false)
-				expect(world.find("DismissTarget").Visible):toBe(false)
-				expect(world.find("DismissTop").Visible):toBe(true)
-				world.find("DismissTop").Activated:Fire()
+				expect(Nodes.as(world.find("Center"), "TextButton").Visible):toBe(false)
+				expect(Nodes.as(world.find("CenterHit"), "TextButton").Visible):toBe(false)
+				expect(Nodes.as(world.find("Modal"), "Frame").Active):toBe(false)
+				expect(Nodes.as(world.find("DismissTarget"), "TextButton").Visible):toBe(false)
+				expect(Nodes.as(world.find("DismissTop"), "TextButton").Visible):toBe(true)
+				Nodes.fire(Nodes.as(world.find("DismissTop"), "TextButton").Activated)
 				expect(world.opened:peek()):toBe(false)
 				world.stop()
 			end,
@@ -980,7 +1023,7 @@ return function(verifyHarness: Verify.Harness)
 				local opened = Compose.cell(false)
 				local activations = 0
 				local backgroundPresses = 0
-				local stop, screen = runtime.mount(function()
+				local stop, screen = Nodes.mount(runtime, function()
 					local anchor = UI.Button "Toggle" {
 						label = "Toggle actions",
 						onActivate = function()
@@ -1011,10 +1054,10 @@ return function(verifyHarness: Verify.Harness)
 						},
 						RadialMenu<<string>>(options),
 					}
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "ScreenGui")
 				local screenGui = VerifyRoblox.assertInstance(screen)
-				local anchor = screenGui:FindFirstChild("Toggle", true)
-				local unrelated = screenGui:FindFirstChild("Unrelated", true)
+				local anchor = Nodes.as(screenGui:FindFirstChild("Toggle", true), "TextButton")
+				local unrelated = Nodes.as(screenGui:FindFirstChild("Unrelated", true), "TextButton")
 				assert(anchor and anchor:IsA("TextButton") and unrelated and unrelated:IsA("TextButton"))
 				local container = anchor.Parent
 				assert(container and container:IsA("ScrollingFrame"))
@@ -1049,8 +1092,8 @@ return function(verifyHarness: Verify.Harness)
 					appearance = "buttons" :: "buttons",
 					items = { { id = "look", label = "Look", icon = "facet:search" } :: Radial.RadialItem<string> },
 				})
-				local launcher = world.find("Launcher")
-				local root = launcher.Parent
+				local launcher = Nodes.as(world.find("Launcher"), "TextButton")
+				local root = Nodes.as(launcher.Parent, "Frame")
 				world.engine.environment.poke(launcher, "AbsoluteSize", world.engine.types.Vector2.new(44, 44))
 				world.engine.environment.poke(root, "AbsoluteSize", world.engine.types.Vector2.new(44, 44))
 				world.opened:set(true)
@@ -1078,9 +1121,13 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local V2 = world.engine.types.Vector2
-				local launcher = world.find("Launcher")
-				local root = launcher.Parent
-				world.engine.environment.poke(root:FindFirstChild("LayoutUnit"), "AbsoluteSize", V2.new(62, 0.62))
+				local launcher = Nodes.as(world.find("Launcher"), "TextButton")
+				local root = Nodes.as(launcher.Parent, "Frame")
+				world.engine.environment.poke(
+					Nodes.as(root:FindFirstChild("LayoutUnit"), "Frame"),
+					"AbsoluteSize",
+					V2.new(62, 0.62)
+				)
 				world.engine.environment.poke(launcher, "AbsoluteSize", V2.new(27.28, 27.28))
 				world.engine.environment.poke(root, "AbsoluteSize", V2.new(37.2, 27.28))
 				world.opened:set(true)
@@ -1109,15 +1156,15 @@ return function(verifyHarness: Verify.Harness)
 					return world.engine.types.Enum.UserInputType.MouseMovement
 				end)
 				for _, id in { "look", "wave" } do
-					local button = world.find(id)
-					button.MouseEnter:Fire()
-					local preview = world.find("SelectionPreview")
+					local button = Nodes.as(world.find(id), "TextButton")
+					Nodes.fire(button.MouseEnter)
+					local preview = Nodes.as(world.find("SelectionPreview"), "TextLabel")
 					expect(preview.Text):toBe(if id == "look" then "Look" else "Wave")
 					local dx = preview.Position.X.Offset - button.Position.X.Offset
 					local dy = preview.Position.Y.Offset - button.Position.Y.Offset
 					local gap = math.sqrt(dx * dx + dy * dy) - button.Size.X.Offset / 2
 					expect(gap >= 0 and gap <= 8):toBe(true)
-					button.MouseLeave:Fire()
+					Nodes.fire(button.MouseLeave)
 				end
 				world.stop()
 			end,
@@ -1134,12 +1181,20 @@ return function(verifyHarness: Verify.Harness)
 				})
 				world.step(0.5)
 				local function shown(id: string)
-					return world.find("Sector-" .. id):FindFirstChild("Paint").Visible
+					return Nodes.as(Nodes.as(world.find("Sector-" .. id), "Frame"):FindFirstChild("Paint"), "Frame").Visible
 				end
 				expect(`{shown("wear")} {shown("tools")}`):toBe("false false")
-				world.engine.environment.poke(world.find("wear"), "TextBounds", world.engine.types.Vector2.new(34, 16))
+				world.engine.environment.poke(
+					assert(world.find("wear")),
+					"TextBounds",
+					world.engine.types.Vector2.new(34, 16)
+				)
 				expect(`{shown("wear")} {shown("tools")}`):toBe("false false")
-				world.engine.environment.poke(world.find("tools"), "TextBounds", world.engine.types.Vector2.new(38, 16))
+				world.engine.environment.poke(
+					assert(world.find("tools")),
+					"TextBounds",
+					world.engine.types.Vector2.new(38, 16)
+				)
 				expect(`{shown("wear")} {shown("tools")}`):toBe("true true")
 				world.stop()
 			end,
@@ -1157,17 +1212,17 @@ return function(verifyHarness: Verify.Harness)
 						table.insert(picked, id)
 					end),
 				})
-				hold.Pressed:Fire()
-				local axis = world.find("RadialAim")
+				Nodes.fire(hold.Pressed)
+				local axis = Nodes.as(world.find("RadialAim"), "InputAction")
 				expect(axis.Type):toBe(world.engine.types.Enum.InputActionType.Direction2D)
-				axis.StateChanged:Fire(world.engine.types.Vector2.new(0, 0.3))
-				hold.Released:Fire()
+				Nodes.fire(axis.StateChanged, world.engine.types.Vector2.new(0, 0.3))
+				Nodes.fire(hold.Released)
 				expect(#picked):toBe(0)
-				hold.Pressed:Fire()
-				axis.StateChanged:Fire(world.engine.types.Vector2.new(0, 0.8))
-				axis.StateChanged:Fire(world.engine.types.Vector2.new(0, 0.3))
-				hold.Released:Fire()
-				hold.Released:Fire()
+				Nodes.fire(hold.Pressed)
+				Nodes.fire(axis.StateChanged, world.engine.types.Vector2.new(0, 0.8))
+				Nodes.fire(axis.StateChanged, world.engine.types.Vector2.new(0, 0.3))
+				Nodes.fire(hold.Released)
+				Nodes.fire(hold.Released)
 				expect((table.concat(picked, ","))):toBe("N")
 				world.stop()
 				expect((engines.connections(hold.Pressed))):toBe(0)
@@ -1194,8 +1249,11 @@ return function(verifyHarness: Verify.Harness)
 				end
 				open:set(true)
 				world.step(0.5)
-				world.find("RadialAim").StateChanged:Fire(world.engine.types.Vector2.new(0, 0.8))
-				world.find("RadialCommit").Pressed:Fire()
+				Nodes.fire(
+					Nodes.as(world.find("RadialAim"), "InputAction").StateChanged,
+					world.engine.types.Vector2.new(0, 0.8)
+				)
+				Nodes.fire(Nodes.as(world.find("RadialCommit"), "InputAction").Pressed)
 				expect((table.concat(picked, ","))):toBe("N")
 				world.stop()
 			end,
@@ -1210,8 +1268,8 @@ return function(verifyHarness: Verify.Harness)
 						count += 1
 					end),
 				})
-				local panel, touch = world.find("RadialPanel"), pointer(world, 320, 110)
-				panel.InputBegan:Fire(touch)
+				local panel, touch = Nodes.as(world.find("RadialPanel"), "ScrollingFrame"), pointer(world, 320, 110)
+				Nodes.fire(panel.InputBegan, touch)
 				lift(world, pointer(world, 320, 110))
 				expect(count):toBe(0)
 				touch.UserInputState = world.engine.types.Enum.UserInputState.Cancel
@@ -1231,11 +1289,11 @@ return function(verifyHarness: Verify.Harness)
 					end),
 				})
 				local touch = pointer(world, 320, 110)
-				world.find("N").InputBegan:Fire(touch)
+				Nodes.fire(Nodes.as(world.find("N"), "TextButton").InputBegan, touch)
 				lift(world, touch)
-				world.find("N").Activated:Fire(touch)
+				Nodes.fire(Nodes.as(world.find("N"), "TextButton").Activated, touch)
 				expect(count):toBe(1)
-				world.find("N").InputBegan:Fire(touch)
+				Nodes.fire(Nodes.as(world.find("N"), "TextButton").InputBegan, touch)
 				lift(world, touch)
 				expect(count):toBe(2)
 				world.stop()
@@ -1254,7 +1312,7 @@ return function(verifyHarness: Verify.Harness)
 						end),
 					})
 					local touch = pointer(world, 320, 110)
-					world.find("RadialPanel").InputBegan:Fire(touch)
+					Nodes.fire(Nodes.as(world.find("RadialPanel"), "ScrollingFrame").InputBegan, touch)
 					touch.Position = world.engine.types.Vector3.new(320, -600, 0)
 					lift(world, touch)
 					expect(count):toBe(if mode == "direction" then 1 else 0)
@@ -1269,13 +1327,13 @@ return function(verifyHarness: Verify.Harness)
 				local anchor = Compose.cell(start)
 				local world =
 					setup({ anchor = anchor, distribution = "compass" :: "compass", items = compass(function() end) })
-				local north = world.find("N").Position
+				local north = Nodes.as(world.find("N"), "TextButton").Position
 				local touch = pointer(world, north.X.Offset, north.Y.Offset)
-				world.find("RadialPanel").InputBegan:Fire(touch)
+				Nodes.fire(Nodes.as(world.find("RadialPanel"), "ScrollingFrame").InputBegan, touch)
 				anchor:set({ x = 400, y = 240 })
-				expect(world.find("N").Position.X.Offset):toBe(320)
+				expect(Nodes.as(world.find("N"), "TextButton").Position.X.Offset):toBe(320)
 				lift(world, touch)
-				expect(world.find("N").Position.X.Offset):toBe(400)
+				expect(Nodes.as(world.find("N"), "TextButton").Position.X.Offset):toBe(400)
 				anchor:set({ x = 400, y = 240, visible = false })
 				expect((world.opened:peek())):toBe(false)
 				world.stop()
@@ -1297,11 +1355,11 @@ return function(verifyHarness: Verify.Harness)
 					world.opened:set(false)
 					anchor:set({ x = x, y = 240 })
 					world.opened:set(true)
-					local north = world.find("N")
+					local north = Nodes.as(world.find("N"), "TextButton")
 					local position = north.Position
 					expect(position.X.Offset):toBe(x)
 					local touch = pointer(world, position.X.Offset, position.Y.Offset)
-					world.find("RadialPanel").InputBegan:Fire(touch)
+					Nodes.fire(Nodes.as(world.find("RadialPanel"), "ScrollingFrame").InputBegan, touch)
 					expect(north.Position.X.Offset):toBe(x)
 					anchor:set({ x = x + 20, y = 240 })
 					expect(north.Position.X.Offset):toBe(x)
@@ -1334,20 +1392,20 @@ return function(verifyHarness: Verify.Harness)
 						} :: Radial.RadialItem<string>,
 					},
 				})
-				world.find("Branch").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("Branch"), "TextButton").Activated)
 				world.engine.environment.poke(
-					world.find("Modal"),
+					assert(world.find("Modal")),
 					"AbsoluteSize",
 					world.engine.types.Vector2.new(180, 180)
 				)
-				local panel = world.find("RadialPanel")
+				local panel = Nodes.as(world.find("RadialPanel"), "ScrollingFrame")
 				expect((panel:GetAttribute("Presentation"))):toBe("list")
 				expect(panel.ScrollingEnabled):toBe(true)
 				expect(panel:FindFirstChildWhichIsA("UIListLayout") ~= nil):toBe(true)
-				expect(world.find("Child").Size.Y.Offset):toBe(44)
+				expect(Nodes.as(world.find("Child"), "TextButton").Size.Y.Offset):toBe(44)
 
-				expect(world.find("SelectionPreview").Text):toBe("Branch")
-				world.find("Child").Activated:Fire()
+				expect(Nodes.as(world.find("SelectionPreview"), "TextLabel").Text):toBe("Branch")
+				Nodes.fire(Nodes.as(world.find("Child"), "TextButton").Activated)
 				expect(count):toBe(1)
 				world.stop()
 			end,
@@ -1365,39 +1423,44 @@ return function(verifyHarness: Verify.Harness)
 					end),
 				})
 				local V2 = world.engine.types.Vector2
-				world.engine.environment.poke(world.find("Modal"), "AbsoluteSize", V2.new(1600, 300))
-				local panel = world.find("RadialPanel")
+				world.engine.environment.poke(assert(world.find("Modal")), "AbsoluteSize", V2.new(1600, 300))
+				local panel = Nodes.as(world.find("RadialPanel"), "ScrollingFrame")
 				expect(panel:GetAttribute("Presentation")):toBe("list")
 				expect(panel.Size.X.Scale):toBe(0)
 				expect(panel.Size.X.Offset < 800):toBe(true)
 				expect(panel.Position.X.Offset + panel.Size.X.Offset / 2):toBe(0)
 				expect(panel.ScrollingEnabled):toBe(true)
-				local title = world.find("SelectionPreview")
+				local title = Nodes.as(world.find("SelectionPreview"), "TextLabel")
 				expect(title.AnchorPoint.Y):toBe(0)
 				expect(title.Position.Y.Offset >= 0):toBe(true)
 				expect(title.Parent):toBe(world.find("ListHeader"))
 				world.engine.environment.poke(title, "AbsoluteSize", V2.new(312, 96))
-				expect(world.find("ListHeader").Size.Y.Offset):toBe(104)
+				expect(Nodes.as(world.find("ListHeader"), "Frame").Size.Y.Offset):toBe(104)
 				expect(panel.Position.Y.Offset):toBe(16)
 				expect(panel.Size.Y.Offset):toBe(268)
 				world.engine.environment.poke(title, "AbsoluteSize", V2.new(312, 59.6))
-				expect(world.find("ListHeader").Size.Y.Offset):toBe(68)
+				expect(Nodes.as(world.find("ListHeader"), "Frame").Size.Y.Offset):toBe(68)
 				expect(panel.Size.Y.Offset):toBe(268)
 				world.engine.environment.poke(title, "AbsoluteSize", V2.new(312, 24))
-				expect(world.find("ListHeader").Size.Y.Offset):toBe(44)
+				expect(Nodes.as(world.find("ListHeader"), "Frame").Size.Y.Offset):toBe(44)
 				expect(panel.Size.Y.Offset):toBe(252)
 				local previous = panel.Size.X.Offset
-				local measure = world.find("N"):FindFirstChild("CaptionMeasure", true)
+				local measure = Nodes.as(
+					Nodes.as(world.find("N"), "TextButton"):FindFirstChild("CaptionMeasure", true),
+					"TextLabel"
+				)
 				world.engine.environment.poke(measure, "TextBounds", V2.new(620, 20))
 				expect(panel.Size.X.Offset > previous):toBe(true)
 				expect(panel.Size.X.Offset >= 620):toBe(true)
-				world.engine.environment.poke(world.find("Modal"), "AbsoluteSize", V2.new(240, 300))
+				world.engine.environment.poke(assert(world.find("Modal")), "AbsoluteSize", V2.new(240, 300))
 				expect(panel.Size.X.Offset <= 208):toBe(true)
-				expect(world.find("SelectionPreview").Size.X.Offset < panel.Size.X.Offset):toBe(true)
-				world.find("N").Activated:Fire()
+				expect(Nodes.as(world.find("SelectionPreview"), "TextLabel").Size.X.Offset < panel.Size.X.Offset):toBe(
+					true
+				)
+				Nodes.fire(Nodes.as(world.find("N"), "TextButton").Activated)
 				expect(selected):toBe("N")
 				expect(world.opened:peek()):toBe(true)
-				world.find("CenterHit").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("CenterHit"), "TextButton").Activated)
 				expect(world.opened:peek()):toBe(false)
 				world.stop()
 			end,
@@ -1422,10 +1485,14 @@ return function(verifyHarness: Verify.Harness)
 					layout.step()
 				end
 				local panel, title, close, last =
-					world.find("RadialPanel"), world.find("SelectionPreview"), world.find("CenterHit"), world.find("W")
+					Nodes.as(world.find("RadialPanel"), "ScrollingFrame"),
+					Nodes.as(world.find("SelectionPreview"), "TextLabel"),
+					Nodes.as(world.find("CenterHit"), "TextButton"),
+					Nodes.as(world.find("W"), "TextButton")
 				expect(panel:GetAttribute("Presentation")):toBe("list")
 				expect(title.Text):toBe("Tools")
-				for _, child: GuiObject in { title, close, last } do
+				local shown: { GuiObject } = { title, close, last }
+				for _, child in shown do
 					expect(child:IsDescendantOf(panel)):toBe(true)
 					expect(child.AbsoluteSize.X > 0 and child.AbsoluteSize.Y > 0):toBe(true)
 					expect(child.AbsolutePosition.X >= panel.AbsolutePosition.X):toBe(true)
@@ -1473,13 +1540,13 @@ return function(verifyHarness: Verify.Harness)
 						} :: Radial.RadialItem<string>,
 					},
 				})
-				world.find("Check").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("Check"), "TextButton").Activated)
 				expect((checked:peek())):toBe(true)
 				expect((opened:peek())):toBe(true)
-				world.find("Radio").Activated:Fire()
-				world.find("Radio").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("Radio"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(world.find("Radio"), "TextButton").Activated)
 				expect(count):toBe(1)
-				world.find("Done").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("Done"), "TextButton").Activated)
 				expect(during):toBe(false)
 				world.stop()
 			end,
@@ -1500,10 +1567,10 @@ return function(verifyHarness: Verify.Harness)
 						} :: Radial.RadialItem<string>,
 					},
 				})
-				world.find("Branch").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("Branch"), "TextButton").Activated)
 				expect(world.find("Branch") ~= nil):toBe(true)
 				expect(world.find("Child") ~= nil):toBe(true)
-				world.find("Child").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("Child"), "TextButton").Activated)
 				expect(world.find("Branch") ~= nil):toBe(true)
 				expect((world.find("Child"))):toBe(nil)
 				world.stop()
@@ -1514,8 +1581,8 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local world = setup({ items = compass(function() end) }, true)
 				world.step(0.3)
-				local panel = world.find("RadialPanel")
-				local modal = world.find("Modal")
+				local panel = Nodes.as(world.find("RadialPanel"), "ScrollingFrame")
+				local modal = Nodes.as(world.find("Modal"), "Frame")
 				world.opened:set(false)
 				expect((world.find("RadialPanel"))):toBe(panel)
 				expect(panel.Interactable):toBe(false)
@@ -1568,9 +1635,9 @@ return function(verifyHarness: Verify.Harness)
 				end
 				expect(`{pointerContexts()} {uis()}`):toBe(`0 {closed}`)
 				world.opened:set(true)
-				local north = world.find("N")
+				local north = Nodes.as(world.find("N"), "TextButton")
 				local touch = pointer(world, north.Position.X.Offset, north.Position.Y.Offset)
-				world.find("RadialPanel").InputBegan:Fire(touch)
+				Nodes.fire(Nodes.as(world.find("RadialPanel"), "ScrollingFrame").InputBegan, touch)
 				expect(engines.connections(touch:GetPropertyChangedSignal("UserInputState")) > 0):toBe(true)
 				lift(world, touch)
 				expect((engines.connections(touch:GetPropertyChangedSignal("UserInputState")))):toBe(0)
@@ -1596,13 +1663,13 @@ return function(verifyHarness: Verify.Harness)
 				local closed = engines.connections(world.input.InputEnded)
 				expect(closed):toBe(foundationEnded())
 				world.opened:set(true)
-				local north = world.find("N")
+				local north = Nodes.as(world.find("N"), "TextButton")
 				local touch = pointer(world, north.Position.X.Offset, north.Position.Y.Offset)
 				local function following(): number
 					return engines.connections(touch:GetPropertyChangedSignal("Position"))
 						+ engines.connections(touch:GetPropertyChangedSignal("UserInputState"))
 				end
-				world.find("RadialPanel").InputBegan:Fire(touch)
+				Nodes.fire(Nodes.as(world.find("RadialPanel"), "ScrollingFrame").InputBegan, touch)
 				expect(following() > 0):toBe(true)
 				world.opened:set(false)
 				expect((world.find("RadialPanel"))):toBe(nil)
@@ -1635,13 +1702,13 @@ return function(verifyHarness: Verify.Harness)
 						} :: Radial.RadialItem<string>,
 					},
 				})
-				world.find("Branch").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("Branch"), "TextButton").Activated)
 				world.engine.environment.fakeOn(world.input, "GetLastInputType", function()
 					return world.engine.types.Enum.UserInputType.MouseMovement
 				end)
-				world.find("Action").MouseEnter:Fire()
-				expect(world.find("SelectionPreview").Text):toBe("Long readable action")
-				world.find("$navigation").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("Action"), "TextButton").MouseEnter)
+				expect(Nodes.as(world.find("SelectionPreview"), "TextLabel").Text):toBe("Long readable action")
+				Nodes.fire(Nodes.as(world.find("$navigation"), "TextButton").Activated)
 				expect(world.find("Branch") ~= nil):toBe(true)
 				world.stop()
 			end,
@@ -1679,20 +1746,20 @@ return function(verifyHarness: Verify.Harness)
 				}
 				local radialScenario = require("../examples/gallery/scenarios/radial_menu")
 				local built: typeof(radialScenario.build(ctx))? = nil
-				local stop, screen: any = runtime.mount(function()
+				local stop, screen = Nodes.mount(runtime, function()
 					local scenario = radialScenario.build(ctx)
 					built = scenario
 					return Facet.host(runtime).ScreenGui({ scenario.screen() })
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "ScreenGui")
 				assert(built).steps.world()
-				local stage = screen:FindFirstChild("TrailPack", true)
+				local stage = Nodes.as(screen:FindFirstChild("TrailPack", true), "ViewportFrame")
 				expect((stage:IsA("ViewportFrame"))):toBe(true)
-				screen:FindFirstChild("Launcher", true).Activated:Fire()
-				screen:FindFirstChild("inspect", true).Activated:Fire()
+				Nodes.fire(Nodes.as(screen:FindFirstChild("Launcher", true), "TextButton").Activated)
+				Nodes.fire(Nodes.as(screen:FindFirstChild("inspect", true), "TextButton").Activated)
 				expect(assert(assert(built).report().world).angle):toBe(45)
-				screen:FindFirstChild("resize", true).Activated:Fire()
+				Nodes.fire(Nodes.as(screen:FindFirstChild("resize", true), "TextButton").Activated)
 				expect(assert(assert(built).report().world).unpacked):toBe(true)
-				screen:FindFirstChild("take", true).Activated:Fire()
+				Nodes.fire(Nodes.as(screen:FindFirstChild("take", true), "TextButton").Activated)
 				expect(assert(assert(built).report().world).taken):toBe(true)
 				expect(stage.Visible):toBe(false)
 				stop()
@@ -1711,18 +1778,18 @@ return function(verifyHarness: Verify.Harness)
 						count += 1
 					end),
 				})
-				local launcher, touch = world.find("Launcher"), pointer(world, 320, 110)
+				local launcher, touch = Nodes.as(world.find("Launcher"), "TextButton"), pointer(world, 320, 110)
 				world.engine.environment.poke(
 					world.input,
 					"PreferredInput",
 					world.engine.types.Enum.PreferredInput.Touch
 				)
-				launcher.InputBegan:Fire(touch)
+				Nodes.fire(launcher.InputBegan, touch)
 				local function unselected()
 					for _, node in world.screen:GetDescendants() do
 						expect((node:HasTag("facet-radial-candidate"))):toBe(false)
 					end
-					expect(world.find("SelectionPlate").Visible):toBe(false)
+					expect(Nodes.as(world.find("SelectionPlate"), "Frame").Visible):toBe(false)
 				end
 				unselected()
 				touch.Position = world.engine.types.Vector3.new(321, 111, 0)
@@ -1732,12 +1799,12 @@ return function(verifyHarness: Verify.Harness)
 				unselected()
 				touch.UserInputState = world.engine.types.Enum.UserInputState.End
 				lift(world, touch)
-				launcher.Activated:Fire(touch)
+				Nodes.fire(launcher.Activated, touch)
 				expect(count):toBe(0)
 				expect((world.opened:peek())):toBe(true)
-				world.find("N").MouseEnter:Fire()
+				Nodes.fire(Nodes.as(world.find("N"), "TextButton").MouseEnter)
 				unselected()
-				world.find("N").Activated:Fire(pointer(world, 320, 110))
+				Nodes.fire(Nodes.as(world.find("N"), "TextButton").Activated, pointer(world, 320, 110))
 				expect(count):toBe(1)
 				world.stop()
 			end,
@@ -1753,12 +1820,12 @@ return function(verifyHarness: Verify.Harness)
 						count += 1
 					end),
 				})
-				local launcher, touch = world.find("Launcher"), pointer(world, 0, 0)
-				launcher.InputBegan:Fire(touch)
+				local launcher, touch = Nodes.as(world.find("Launcher"), "TextButton"), pointer(world, 0, 0)
+				Nodes.fire(launcher.InputBegan, touch)
 				expect((world.opened:peek())):toBe(true)
 				touch.Position = world.engine.types.Vector3.new(320, 110, 0)
 				lift(world, touch)
-				launcher.Activated:Fire(touch)
+				Nodes.fire(launcher.Activated, touch)
 				expect(count):toBe(1)
 				expect((world.opened:peek())):toBe(true)
 				world.stop()
@@ -1778,20 +1845,20 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}, animated)
 					world.step(0.3)
-					local parent = world.find("Sector-Branch")
-					local position = parent:FindFirstChild("Paint", true).Position
-					world.find("Branch").Activated:Fire()
-					local child = world.find("Sector-Leaf")
+					local parent = Nodes.as(world.find("Sector-Branch"), "Frame")
+					local position = Nodes.as(parent:FindFirstChild("Paint", true), "Frame").Position
+					Nodes.fire(Nodes.as(world.find("Branch"), "TextButton").Activated)
+					local child = Nodes.as(world.find("Sector-Leaf"), "Frame")
 					expect(child ~= nil):toBe(true)
 					if animated then
 						expect((not world.engine.environment.isAlive(parent))):toBe(false)
-						expect(parent.Parent.Interactable):toBe(false)
+						expect(Nodes.as(parent.Parent, "Frame").Interactable):toBe(false)
 						world.step(0.04)
 						expect(fadeKit.of(parent) > 0 and fadeKit.of(parent) < 1):toBe(true)
-						expect(parent:FindFirstChild("Paint", true).Position):toBe(position)
-						world.find("Center").Activated:Fire()
+						expect(Nodes.as(parent:FindFirstChild("Paint", true), "Frame").Position):toBe(position)
+						Nodes.fire(Nodes.as(world.find("Center"), "TextButton").Activated)
 						expect((world.find("Sector-Branch"))):toBe(parent)
-						world.find("Branch").Activated:Fire()
+						Nodes.fire(Nodes.as(world.find("Branch"), "TextButton").Activated)
 						world.step(0.3)
 					end
 					expect((not world.engine.environment.isAlive(parent))):toBe(true)
@@ -1812,10 +1879,11 @@ return function(verifyHarness: Verify.Harness)
 						{ id = "iris", label = "Iris", selected = selected, value = "iris" } :: Radial.RadialItem<string>,
 					},
 				})
-				local modal, panel = world.find("Modal"), world.find("RadialPanel")
+				local modal, panel =
+					Nodes.as(world.find("Modal"), "Frame"), Nodes.as(world.find("RadialPanel"), "ScrollingFrame")
 				world.engine.environment.poke(modal, "AbsoluteSize", world.engine.types.Vector2.new(920, 640))
-				local button = world.find("iris")
-				local corner = button:FindFirstChildWhichIsA("UICorner")
+				local button = Nodes.as(world.find("iris"), "TextButton")
+				local corner = assert(button:FindFirstChildWhichIsA("UICorner"))
 				expect((panel:GetAttribute("Presentation"))):toBe("radial")
 				expect(button.Size.X.Scale):toBe(0)
 				expect(button.Size.Y.Scale):toBe(0)
@@ -1823,7 +1891,9 @@ return function(verifyHarness: Verify.Harness)
 				expect(button.Size.X.Offset >= 44):toBe(true)
 				expect(corner.CornerRadius.Scale):toBe(1)
 				expect(corner.CornerRadius.Offset):toBe(0)
-				expect(world.find("Sector-iris"):FindFirstChild("Paint").Visible):toBe(false)
+				expect(Nodes.as(Nodes.as(world.find("Sector-iris"), "Frame"):FindFirstChild("Paint"), "Frame").Visible):toBe(
+					false
+				)
 				world.engine.environment.poke(modal, "AbsoluteSize", world.engine.types.Vector2.new(180, 180))
 				expect((world.find("iris"))):toBe(button)
 				expect((panel:GetAttribute("Presentation"))):toBe("list")
@@ -1831,7 +1901,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(button.Size.X.Offset):toBe(-8)
 				expect(button.Size.Y.Offset):toBe(44)
 				expect((button:FindFirstChildWhichIsA("UIAspectRatioConstraint"))):toBe(nil)
-				button.Activated:Fire()
+				Nodes.fire(button.Activated)
 				expect((selected:peek())):toBe("iris")
 				world.engine.environment.poke(modal, "AbsoluteSize", world.engine.types.Vector2.new(920, 640))
 				expect((world.find("iris"))):toBe(button)
@@ -1848,21 +1918,21 @@ return function(verifyHarness: Verify.Harness)
 					scrim = "dark" :: "dark",
 					items = compass(function() end),
 				})
-				local modal = world.find("Modal")
+				local modal = Nodes.as(world.find("Modal"), "Frame")
 				expect(modal.Parent):toBe(world.screen)
 				expect(modal.ZIndex >= 100):toBe(true)
-				expect((world.find("Scrim"):HasTag("facet-scrim"))):toBe(true)
+				expect((Nodes.as(world.find("Scrim"), "ScrollingFrame"):HasTag("facet-scrim"))):toBe(true)
 				local near = pointer(world, 330, 250)
-				world.find("RadialPanel").InputBegan:Fire(near)
+				Nodes.fire(Nodes.as(world.find("RadialPanel"), "ScrollingFrame").InputBegan, near)
 				lift(world, near)
 				expect((world.opened:peek())):toBe(true)
 				local slide = pointer(world, 630, 10)
-				world.find("RadialPanel").InputBegan:Fire(slide)
+				Nodes.fire(Nodes.as(world.find("RadialPanel"), "ScrollingFrame").InputBegan, slide)
 				slide.Position = world.engine.types.Vector3.new(600, 40, 0)
 				lift(world, slide)
 				expect((world.opened:peek())):toBe(true)
 				local outside = pointer(world, 630, 10)
-				world.find("RadialPanel").InputBegan:Fire(outside)
+				Nodes.fire(Nodes.as(world.find("RadialPanel"), "ScrollingFrame").InputBegan, outside)
 				lift(world, outside)
 				expect((world.opened:peek())):toBe(false)
 				world.stop()
@@ -1879,12 +1949,12 @@ return function(verifyHarness: Verify.Harness)
 					items = compass(function() end),
 				})
 				local V2 = world.engine.types.Vector2
-				local launcher = world.find("Launcher")
-				local function centre(x, y)
+				local launcher = Nodes.as(world.find("Launcher"), "TextButton")
+				local function centre(x: number, y: number)
 					world.engine.environment.poke(launcher, "AbsolutePosition", V2.new(x, y))
 					world.engine.environment.poke(launcher, "AbsoluteSize", V2.new(40, 40))
 					world.opened:set(true)
-					local at = world.find("Center").Position
+					local at = Nodes.as(world.find("Center"), "TextButton").Position
 					world.opened:set(false)
 					return at.X.Offset, at.Y.Offset
 				end
@@ -1912,14 +1982,17 @@ return function(verifyHarness: Verify.Harness)
 				local wide = 60
 				for index = 1, 4 do
 					world.engine.environment.poke(
-						world.find("item" .. index):FindFirstChild("CaptionMeasure"),
+						Nodes.as(
+							Nodes.as(world.find("item" .. index), "TextButton"):FindFirstChild("CaptionMeasure"),
+							"TextLabel"
+						),
 						"TextBounds",
 						V2.new(wide, 16)
 					)
 				end
 				local expected = 40 + (wide + 2 * 12 + 2 * 8) / 2
 				local function reach()
-					return 240 - world.find("item1").Position.Y.Offset
+					return 240 - Nodes.as(world.find("item1"), "TextButton").Position.Y.Offset
 				end
 				expect(math.abs(reach() - expected) <= 1):toBeTrueWith(`reach {reach()} expected {expected}`)
 				for round = 1, 3 do
@@ -1951,7 +2024,7 @@ return function(verifyHarness: Verify.Harness)
 							scrim = case.scrim,
 							items = compass(function() end),
 						})
-						local scrim = world.find("Scrim")
+						local scrim = Nodes.as(world.find("Scrim"), "ScrollingFrame")
 						expect(`{case.scrim}:{scrim:HasTag("facet-scrim")}:{scrim:HasTag("facet-radial-scrim")}`):toBe(
 							`{case.scrim}:{case.base}:{case.ring}`
 						)
@@ -1961,7 +2034,9 @@ return function(verifyHarness: Verify.Harness)
 						end
 						world.stop()
 					end
-					local ok, message = pcall(setup, { scrim = "heavy", items = compass(function() end) } :: any)
+					local ok, message = pcall(function()
+						return setup({ scrim = "heavy" :: never, items = compass(function() end) })
+					end)
 					expect(ok):toBe(false)
 					expect(string.find(tostring(message), "scrim", 1, true) ~= nil):toBe(true)
 				end,
@@ -1978,20 +2053,20 @@ return function(verifyHarness: Verify.Harness)
 						centerLabel = if type(label) == "string" then label else nil,
 						items = compass(function() end),
 					})
-					local scrim = world.find("Scrim")
+					local scrim = Nodes.as(world.find("Scrim"), "ScrollingFrame")
 					expect(scrim:HasTag("facet-scrim") and scrim:HasTag("facet-radial-scrim") and scrim.Visible):toBe(
 						true
 					)
 					expect(scrim.Position.X.Offset < 0 and scrim.Position.Y.Offset < 0):toBe(true)
 					expect(scrim.Size.X.Scale >= 1 and scrim.Size.X.Offset >= -2 * scrim.Position.X.Offset):toBe(true)
 					expect(scrim.Size.Y.Scale >= 1 and scrim.Size.Y.Offset >= -2 * scrim.Position.Y.Offset):toBe(true)
-					local centre = world.find("Center")
+					local centre = Nodes.as(world.find("Center"), "TextButton")
 					local w: number, h: number = centre.Size.X.Offset, centre.Size.Y.Offset
 					expect(w):toBe(h)
 					expect(w):toBe(32)
 					expect(centre.AutomaticSize):toBe(world.engine.types.Enum.AutomaticSize.None)
 					expect((centre:HasTag("facet-appearance-utility"))):toBe(true)
-					local hit = world.find("CenterHit")
+					local hit = Nodes.as(world.find("CenterHit"), "TextButton")
 					expect(hit.Size.X.Offset == 44 and hit.Size.Y.Offset == 44):toBe(true)
 					expect(hit.Selectable):toBe(false)
 					expect(hit.AnchorPoint):toBe(world.engine.types.Vector2.new(0.5, 0.5))
@@ -2010,11 +2085,11 @@ return function(verifyHarness: Verify.Harness)
 					expect(centre.Text):toBe("")
 					expect(centre:FindFirstChild("LeadingIcon", true) ~= nil):toBe(true)
 					expect((centre:GetAttribute("label"))):toBe(if label then label else "Close")
-					local preview = world.find("SelectionPreview")
+					local preview = Nodes.as(world.find("SelectionPreview"), "TextLabel")
 					world.engine.environment.fakeOn(world.input, "GetLastInputType", function()
 						return world.engine.types.Enum.UserInputType.MouseMovement
 					end)
-					world.find("N").MouseEnter:Fire()
+					Nodes.fire(Nodes.as(world.find("N"), "TextButton").MouseEnter)
 					expect(preview.Text):toBe("")
 					world.stop()
 				end
@@ -2027,15 +2102,20 @@ return function(verifyHarness: Verify.Harness)
 				for _, node in world.screen:GetDescendants() do
 					expect((node:HasTag("facet-radial-candidate"))):toBe(false)
 					if node:IsA("TextButton") and node.Name ~= "Center" then
-						expect(node.Parent.Name .. ":" .. tostring(node.Selected == true)):toBe(
-							node.Parent.Name .. ":false"
-						)
+						expect(
+							Nodes.as(Nodes.as(node, "GuiObject").Parent, "GuiObject").Name
+								.. ":"
+								.. tostring(node.Selected == true)
+						):toBe(Nodes.as(Nodes.as(node, "GuiObject").Parent, "GuiObject").Name .. ":false")
 					end
 				end
-				world.find("E").MouseEnter:Fire()
-				expect((world.find("Sector-E"):FindFirstChild("Sector", true):HasTag("facet-radial-candidate"))):toBe(
-					true
-				)
+				Nodes.fire(Nodes.as(world.find("E"), "TextButton").MouseEnter)
+				expect(
+					(
+						Nodes.as(Nodes.as(world.find("Sector-E"), "Frame"):FindFirstChild("Sector", true), "Path2D")
+							:HasTag("facet-radial-candidate")
+					)
+				):toBe(true)
 				world.stop()
 			end,
 		})
@@ -2054,30 +2134,30 @@ return function(verifyHarness: Verify.Harness)
 					items = items,
 				})
 				local V2 = world.engine.types.Vector2
-				local launcher = world.find("Launcher")
+				local launcher = Nodes.as(world.find("Launcher"), "TextButton")
 				world.engine.environment.poke(launcher, "AbsolutePosition", V2.new(20, 420))
 				world.engine.environment.poke(launcher, "AbsoluteSize", V2.new(40, 40))
 				world.opened:set(true)
 				expect((world.find("Sector-$navigation"))):toBeNil()
-				local centre = world.find("Center")
+				local centre = Nodes.as(world.find("Center"), "TextButton")
 				expect(centre.Position.X.Offset):toBe(40)
 				expect(centre.Position.Y.Offset):toBe(440)
 				expect(centre.Visible):toBe(true)
 				world.engine.environment.fakeOn(world.input, "GetLastInputType", function()
 					return world.engine.types.Enum.UserInputType.MouseMovement
 				end)
-				world.find("pack").MouseEnter:Fire()
-				local preview = world.find("SelectionPreview")
+				Nodes.fire(Nodes.as(world.find("pack"), "TextButton").MouseEnter)
+				local preview = Nodes.as(world.find("SelectionPreview"), "TextLabel")
 				expect(preview.Text):toBe("pack")
 				local reach = 0
 				for _, id in { "look", "pack", "wave" } do
-					local at = world.find(id).Position
+					local at = Nodes.as(world.find(id), "TextButton").Position
 					reach = math.max(reach, math.sqrt((at.X.Offset - 40) ^ 2 + (at.Y.Offset - 440) ^ 2))
 				end
 				expect(preview.Position.X.Offset > 40 + reach * 0.7):toBe(true)
 				expect(preview.Position.Y.Offset < 440 - reach * 0.7):toBe(true)
 				expect(preview.AnchorPoint):toBe(V2.new(0, 1))
-				centre.Activated:Fire()
+				Nodes.fire(centre.Activated)
 				expect((world.opened:peek())):toBe(false)
 				world.stop()
 			end,
@@ -2092,12 +2172,12 @@ return function(verifyHarness: Verify.Harness)
 				}, true)
 				local V2 = world.engine.types.Vector2
 				world.engine.environment.poke(world.screen, "AbsoluteSize", V2.new(1600, 900))
-				local launcher = world.find("Launcher")
+				local launcher = Nodes.as(world.find("Launcher"), "TextButton")
 				world.engine.environment.poke(launcher, "AbsolutePosition", V2.new(1380, 680))
 				world.engine.environment.poke(launcher, "AbsoluteSize", V2.new(40, 40))
 				world.opened:set(true)
-				local function offset(name)
-					local at = world.find(name).Position
+				local function offset(name: string)
+					local at = Nodes.as(world.find(name), "TextButton").Position
 					return at.X.Offset - 1400, at.Y.Offset - 700
 				end
 				local _, early = offset("N")
@@ -2121,7 +2201,7 @@ return function(verifyHarness: Verify.Harness)
 							{ id = "c", label = "C", onSelect = function() end } :: Radial.RadialItem<string>,
 						},
 					})
-					local reach = 240 - world.find("a").Position.Y.Offset
+					local reach = 240 - Nodes.as(world.find("a"), "TextButton").Position.Y.Offset
 					world.stop()
 					return reach
 				end
@@ -2129,7 +2209,7 @@ return function(verifyHarness: Verify.Harness)
 				expect((band("narrow", "A"))):toBe(band(48, "A"))
 				expect(band("wide", "A") > band("narrow", "A")):toBe(true)
 				expect(band(48, "Wear the lantern") > band(48, "A")):toBe(true)
-				local ok, message = pcall(band, "huge" :: any, "A")
+				local ok, message = pcall(band, "huge" :: never, "A")
 				expect(ok):toBe(false)
 				expect(string.find(tostring(message), "ringWidth", 1, true) ~= nil):toBe(true)
 			end,
@@ -2144,19 +2224,22 @@ return function(verifyHarness: Verify.Harness)
 						{ id = "wave", label = "Wave", icon = "flag", onSelect = function() end } :: Radial.RadialItem<string>,
 					},
 				})
-				local function shown(button: TextButton)
-					local words: string = button.Text
-					for _, node in button:GetDescendants() do
+				local function shown(button: Instance?)
+					local words: string = Nodes.as(button, "TextButton").Text
+					for _, node in assert(Nodes.as(button, "TextButton"):GetDescendants()) do
 						if node:IsA("TextLabel") and node.Visible and node.TextTransparency < 1 then
 							words ..= node.Text
 						end
 					end
-					local icon = button:FindFirstChild("LeadingIcon", true)
+					local icon = Nodes.as(
+						assert(Nodes.as(button, "TextButton"):FindFirstChild("LeadingIcon", true)),
+						"ImageLabel"
+					)
 					assert(icon and icon:IsA("GuiObject"))
 					return words .. "|" .. tostring(icon.Visible)
 				end
-				expect((shown(world.find("map")))):toBe("|true")
-				expect((shown(world.find("wave")))):toBe("|true")
+				expect((shown(Nodes.as(world.find("map"), "TextButton")))):toBe("|true")
+				expect((shown(Nodes.as(world.find("wave"), "TextButton")))):toBe("|true")
 				world.stop()
 			end,
 		})
@@ -2178,8 +2261,8 @@ return function(verifyHarness: Verify.Harness)
 				local V2 = world.engine.types.Vector2
 				world.engine.environment.poke(VerifyRoblox.assertInstance(anchor), "AbsolutePosition", V2.new(300, 200))
 				world.engine.environment.poke(VerifyRoblox.assertInstance(anchor), "AbsoluteSize", V2.new(80, 120))
-				world.engine.environment.poke(world.find("RadialMenu"), "AbsolutePosition", V2.new(20, 400))
-				local launcher = world.find("Launcher")
+				world.engine.environment.poke(assert(world.find("RadialMenu")), "AbsolutePosition", V2.new(20, 400))
+				local launcher = Nodes.as(world.find("Launcher"), "TextButton")
 				expect(launcher.AnchorPoint):toBe(V2.new(0.5, 0.5))
 				expect(launcher.Position.X.Offset):toBe(320)
 				expect(launcher.Position.Y.Offset):toBe(-140)
@@ -2198,8 +2281,8 @@ return function(verifyHarness: Verify.Harness)
 				action({ id = "wave", label = "Wave", onSelect = function() end }),
 			}
 		end
-		local function visibleCenter(world: World): any
-			local centre = world.find("Center")
+		local function visibleCenter(world: World)
+			local centre = Nodes.as(world.find("Center"), "TextButton")
 			return if centre and centre.Visible then centre else nil
 		end
 
@@ -2208,14 +2291,14 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local world = setup({ items = nested() })
 				expect((world.find("$navigation"))):toBeNil()
-				local centre = visibleCenter(world)
+				local centre = Nodes.as(visibleCenter(world), "TextButton")
 				expect((centre:GetAttribute("label"))):toBe("Close")
-				world.find("gear").Activated:Fire()
-				expect((visibleCenter(world):GetAttribute("label"))):toBe("Back")
-				visibleCenter(world).Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("gear"), "TextButton").Activated)
+				expect((Nodes.as(visibleCenter(world), "TextButton"):GetAttribute("label"))):toBe("Back")
+				Nodes.fire(Nodes.as(visibleCenter(world), "TextButton").Activated)
 				expect(world.find("wave") ~= nil):toBe(true)
 				expect((world.opened:peek())):toBe(true)
-				visibleCenter(world).Activated:Fire()
+				Nodes.fire(Nodes.as(visibleCenter(world), "TextButton").Activated)
 				expect((world.opened:peek())):toBe(false)
 				world.stop()
 			end,
@@ -2232,11 +2315,11 @@ return function(verifyHarness: Verify.Harness)
 				local world =
 					setup({ center = "empty" :: "empty", distribution = "compass" :: "compass", items = items })
 				expect((world.find("$navigation"))):toBeNil()
-				local centre = visibleCenter(world)
+				local centre = Nodes.as(visibleCenter(world), "TextButton")
 				expect(centre ~= nil):toBe(true)
 				expect(centre.Position.X.Offset):toBe(320)
 				expect((centre:GetAttribute("label"))):toBe("Close")
-				centre.Activated:Fire()
+				Nodes.fire(centre.Activated)
 				expect((world.opened:peek())):toBe(false)
 				world.stop()
 			end,
@@ -2254,19 +2337,21 @@ return function(verifyHarness: Verify.Harness)
 						items = nested(),
 					})
 					local V2 = world.engine.types.Vector2
-					local launcher = world.find("Launcher")
+					local launcher = Nodes.as(world.find("Launcher"), "TextButton")
 					world.engine.environment.poke(launcher, "AbsolutePosition", V2.new(20, 420))
 					world.engine.environment.poke(launcher, "AbsoluteSize", V2.new(40, 40))
 					world.opened:set(true)
 					expect((world.find("$navigation"))):toBeNil()
-					local centre = visibleCenter(world)
+					local centre = Nodes.as(visibleCenter(world), "TextButton")
 					expect(`{center}: {centre.Position.X.Offset},{centre.Position.Y.Offset}`):toBe(`{center}: 40,440`)
 					expect(`{center}: {centre:GetAttribute("label")}`):toBe(`{center}: Close`)
-					world.find("gear").Activated:Fire()
-					expect(`{center}: {visibleCenter(world):GetAttribute("label")}`):toBe(`{center}: Back`)
-					visibleCenter(world).Activated:Fire()
+					Nodes.fire(Nodes.as(world.find("gear"), "TextButton").Activated)
+					expect(`{center}: {Nodes.as(visibleCenter(world), "TextButton"):GetAttribute("label")}`):toBe(
+						`{center}: Back`
+					)
+					Nodes.fire(Nodes.as(visibleCenter(world), "TextButton").Activated)
 					expect(`{center}: {world.find("wave") ~= nil and world.opened:peek()}`):toBe(`{center}: true`)
-					visibleCenter(world).Activated:Fire()
+					Nodes.fire(Nodes.as(visibleCenter(world), "TextButton").Activated)
 					expect(`{center}: {world.opened:peek()}`):toBe(`{center}: false`)
 					world.stop()
 				end
@@ -2279,13 +2364,15 @@ return function(verifyHarness: Verify.Harness)
 				for _, center in { "empty", "back", "root", "close", "content" } do
 					local world = setup({ center = center :: "empty" | "content" | "root" | "close", items = nested() })
 					world.engine.environment.poke(
-						world.find("Modal"),
+						assert(world.find("Modal")),
 						"AbsoluteSize",
 						world.engine.types.Vector2.new(180, 180)
 					)
-					expect((world.find("RadialPanel"):GetAttribute("Presentation"))):toBe("list")
+					expect((Nodes.as(world.find("RadialPanel"), "ScrollingFrame"):GetAttribute("Presentation"))):toBe(
+						"list"
+					)
 					expect(`{center}: {world.find("$navigation") == nil}`):toBe(`{center}: true`)
-					local centre = visibleCenter(world)
+					local centre = Nodes.as(visibleCenter(world), "TextButton")
 					expect(`{center}: {centre ~= nil}`):toBe(`{center}: true`)
 					expect(centre.Parent):toBe(world.find("ListHeader"))
 					expect(centre.Position.X.Scale):toBe(1)
@@ -2293,7 +2380,7 @@ return function(verifyHarness: Verify.Harness)
 					expect(centre.Position.Y.Scale):toBe(0)
 					expect(centre.Size.X.Offset):toBe(centre.Size.Y.Offset)
 					expect(`{center}: {centre:GetAttribute("label")}`):toBe(`{center}: Close`)
-					centre.Activated:Fire()
+					Nodes.fire(centre.Activated)
 					expect(`{center}: {world.opened:peek()}`):toBe(`{center}: false`)
 					world.stop()
 				end
@@ -2317,10 +2404,10 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_radial_controls::RadialMenu centre and corner controls (restored from 0.11)::the 44 px hit area around the 32 px centre control does what the control does",
 			run = function()
 				local world = setup({ items = nested() })
-				world.find("gear").Activated:Fire()
-				world.find("CenterHit").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("gear"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(world.find("CenterHit"), "TextButton").Activated)
 				expect(world.find("wave") ~= nil and world.opened:peek()):toBe(true)
-				world.find("CenterHit").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("CenterHit"), "TextButton").Activated)
 				expect((world.opened:peek())):toBe(false)
 				world.stop()
 			end,
@@ -2331,11 +2418,11 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local world = setup({ items = nested() })
 				world.engine.environment.poke(
-					world.find("Modal"),
+					assert(world.find("Modal")),
 					"AbsoluteSize",
 					world.engine.types.Vector2.new(800, 600)
 				)
-				local panel = world.find("RadialPanel")
+				local panel = Nodes.as(world.find("RadialPanel"), "ScrollingFrame")
 				expect((panel:GetAttribute("Presentation"))):toBe("radial")
 				expect((panel:HasTag("facet-panel"))):toBe(false)
 				world.stop()
@@ -2346,16 +2433,16 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local world = setup({ items = nested() })
 				world.engine.environment.poke(
-					world.find("Modal"),
+					assert(world.find("Modal")),
 					"AbsoluteSize",
 					world.engine.types.Vector2.new(180, 180)
 				)
-				local preview = world.find("SelectionPreview")
+				local preview = Nodes.as(world.find("SelectionPreview"), "TextLabel")
 				expect(preview.AnchorPoint):toBe(world.engine.types.Vector2.zero)
 				expect(preview.Position.Y.Scale):toBe(0)
 				expect(preview.TextXAlignment):toBe(world.engine.types.Enum.TextXAlignment.Left)
-				expect((preview:IsDescendantOf(world.find("RadialPanel")))):toBe(true)
-				local panel = world.find("RadialPanel")
+				expect((preview:IsDescendantOf(assert(world.find("RadialPanel"))))):toBe(true)
+				local panel = Nodes.as(world.find("RadialPanel"), "ScrollingFrame")
 				expect(preview.Position.Y.Offset <= panel.Position.Y.Offset):toBe(true)
 				expect(panel.BackgroundTransparency):toBe(0)
 				expect((panel:HasTag("facet-panel"))):toBe(true)
@@ -2370,7 +2457,7 @@ return function(verifyHarness: Verify.Harness)
 					preset = "bottom-left" :: "bottom-left",
 					items = nested(),
 				}, true)
-				local launcher = world.find("Launcher")
+				local launcher = Nodes.as(world.find("Launcher"), "TextButton")
 				world.gui.SelectedObject = launcher
 
 				launcher:GetPropertyChangedSignal("Visible"):Connect(function()
@@ -2399,17 +2486,17 @@ return function(verifyHarness: Verify.Harness)
 				}, true)
 				local V2 = world.engine.types.Vector2
 				world.engine.environment.poke(world.screen, "AbsoluteSize", V2.new(640, 480))
-				local launcher = world.find("Launcher")
+				local launcher = Nodes.as(world.find("Launcher"), "TextButton")
 				world.engine.environment.poke(launcher, "AbsolutePosition", V2.new(20, 420))
 				world.engine.environment.poke(launcher, "AbsoluteSize", V2.new(40, 40))
 				world.opened:set(true)
-				local function state(): (any, any, any, any)
-					local centre = world.find("Center")
+				local function state(): (number?, number?, number?, number?)
+					local centre = Nodes.maybe(world.find("Center"), "TextButton")
 					if not centre then
 						return nil, nil, nil, nil
 					end
-					local back = centre:FindFirstChild("LeadingIcon", true)
-					local own = centre:FindFirstChild("LauncherIcon", true)
+					local back = Nodes.as(centre:FindFirstChild("LeadingIcon", true), "ImageLabel")
+					local own = Nodes.as(centre:FindFirstChild("LauncherIcon", true), "ImageLabel")
 					return centre.Size.X.Offset,
 						centre.Size.Y.Offset,
 						1 - back.ImageTransparency,
@@ -2419,10 +2506,14 @@ return function(verifyHarness: Verify.Harness)
 				expect(w == 40 and h == 40):toBe(true)
 				expect(launcher.Visible):toBe(false)
 				expect(back == 0 and own == 1):toBe(true)
-				local glyph = world.find("Center"):FindFirstChild("LauncherIcon", true)
+				local glyph = Nodes.as(
+					Nodes.as(world.find("Center"), "TextButton"):FindFirstChild("LauncherIcon", true),
+					"ImageLabel"
+				)
 				expect(glyph.Image):toBe(StandardIcons.CONTENT.more)
 				world.step(0.1)
 				w, h, back, own = state()
+				assert(w and back and own)
 				expect(w > 32 and w < 40 and w == h):toBe(true)
 				expect(math.abs(back + own - 1) < 0.001 and back > 0 and own > 0):toBe(true)
 				world.step(0.3)
@@ -2436,6 +2527,7 @@ return function(verifyHarness: Verify.Harness)
 					if size == nil then
 						break
 					end
+					assert(b and o)
 					frames += 1
 					grew = grew or size > 32
 					expect(math.abs(b + o - 1) < 0.001):toBe(true)
@@ -2450,8 +2542,8 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_radial_controls::RadialMenu centre and corner controls (restored from 0.11)::a gamepad replacing a level lands on the new level's first item",
 			run = function()
 				local world = setup({ items = nested() })
-				world.gui.SelectedObject = world.find("gear")
-				world.find("gear").Activated:Fire()
+				world.gui.SelectedObject = Nodes.as(world.find("gear"), "TextButton")
+				Nodes.fire(Nodes.as(world.find("gear"), "TextButton").Activated)
 				expect(world.gui.SelectedObject):toBe(world.find("tool"))
 				world.stop()
 			end,
@@ -2459,7 +2551,7 @@ return function(verifyHarness: Verify.Harness)
 		it("names an icon item only while a finger holds it, never on a tap or a level change", {
 			id = "native_radial_controls::RadialMenu centre and corner controls (restored from 0.11)::names an icon item only while a finger holds it, never on a tap or a level change",
 			run = function()
-				local function leaf(id: string, label: string): any
+				local function leaf(id: string, label: string)
 					return {
 						id = id,
 						slot = "N" :: Radial.CompassSlot,
@@ -2484,24 +2576,26 @@ return function(verifyHarness: Verify.Harness)
 						} :: Radial.RadialItem<string>,
 					},
 				})
-				local preview, panel = world.find("SelectionPreview"), world.find("RadialPanel")
-				local north = world.find("N")
+				local preview, panel =
+					Nodes.as(world.find("SelectionPreview"), "TextLabel"),
+					Nodes.as(world.find("RadialPanel"), "ScrollingFrame")
+				local north = Nodes.as(world.find("N"), "TextButton")
 				local x, y = north.Position.X.Offset, north.Position.Y.Offset
 				local tap = pointer(world, x, y)
-				panel.InputBegan:Fire(tap)
+				Nodes.fire(panel.InputBegan, tap)
 				lift(world, tap)
 				expect(preview.Text):toBe("")
 				local hold = pointer(world, x, y)
-				panel.InputBegan:Fire(hold)
+				Nodes.fire(panel.InputBegan, hold)
 				expect(preview.Text):toBe("")
 				world.step(0.5)
 				expect(preview.Text):toBe("Lantern")
 				lift(world, hold)
 				expect(preview.Text):toBe("")
-				world.find("E").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("E"), "TextButton").Activated)
 				expect(world.find("stow") ~= nil):toBe(true)
 				expect(preview.Text):toBe("")
-				world.find("stow").MouseEnter:Fire()
+				Nodes.fire(Nodes.as(world.find("stow"), "TextButton").MouseEnter)
 				expect(preview.Text):toBe("")
 				world.stop()
 			end,
@@ -2509,7 +2603,7 @@ return function(verifyHarness: Verify.Harness)
 		it("a submenu's ring unfolds along the ring from the chosen item, not out of the centre", {
 			id = "native_radial_controls::RadialMenu centre and corner controls (restored from 0.11)::a submenu's ring unfolds along the ring from the chosen item, not out of the centre",
 			run = function()
-				local function leaf(id: string): any
+				local function leaf(id: string)
 					return { id = id, label = id, onSelect = function() end }
 				end
 				local world = setup({
@@ -2525,10 +2619,10 @@ return function(verifyHarness: Verify.Harness)
 					},
 				}, true)
 				world.step(0.5)
-				world.find("gear").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("gear"), "TextButton").Activated)
 				world.step(1 / 60)
-				local function at(id: string): any
-					local node = world.find(id)
+				local function at(id: string)
+					local node = Nodes.as(world.find(id), "TextButton")
 					return world.engine.types.Vector2.new(node.Position.X.Offset, node.Position.Y.Offset)
 				end
 				local early = at("c")
@@ -2546,10 +2640,10 @@ return function(verifyHarness: Verify.Harness)
 		it("Back folds the submenu into its item and re-opens the parent ring around it", {
 			id = "native_radial_controls::RadialMenu centre and corner controls (restored from 0.11)::Back folds the submenu into its item and re-opens the parent ring around it",
 			run = function()
-				local function leaf(id: string): any
+				local function leaf(id: string)
 					return { id = id, label = id, onSelect = function() end }
 				end
-				local function ring(): any
+				local function ring()
 					return setup({
 						distribution = "compass" :: "compass",
 						items = {
@@ -2564,11 +2658,11 @@ return function(verifyHarness: Verify.Harness)
 					}, true)
 				end
 				local world = ring()
-				local function at(id: string, other: any?): any
-					local node = (other or world).find(id)
+				local function at(id: string, other: World?)
+					local node = Nodes.as((other or world).find(id), "TextButton")
 					return world.engine.types.Vector2.new(node.Position.X.Offset, node.Position.Y.Offset)
 				end
-				local function reopen(target: any): any
+				local function reopen(target: World)
 					target.opened:set(false)
 					target.step(0.5)
 					target.opened:set(true)
@@ -2577,15 +2671,15 @@ return function(verifyHarness: Verify.Harness)
 				end
 				world.step(0.5)
 				local gear, restE = at("gear"), at("E")
-				world.find("gear").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("gear"), "TextButton").Activated)
 				world.step(0.5)
 				local restC = at("c")
 				local nav = world.find("$navigation")
-				local centre = world.find("Center")
-				assert(nav or centre).Activated:Fire()
+				local centre = Nodes.as(world.find("Center"), "TextButton")
+				Nodes.fire(Nodes.as(nav or centre, "TextButton").Activated)
 				world.step(1 / 60)
 				world.step(1 / 60)
-				local child = world.find("c")
+				local child = Nodes.as(world.find("c"), "TextButton")
 				expect(child ~= nil):toBe(true)
 				expect((at("c") - gear).Magnitude < (restC - gear).Magnitude):toBe(true)
 				expect((at("E") - gear).Magnitude < (restE - gear).Magnitude):toBe(true)
@@ -2602,25 +2696,27 @@ return function(verifyHarness: Verify.Harness)
 		it("Back re-opens the parent around the item's current place after the ring re-lays out", {
 			id = "native_radial_controls::RadialMenu centre and corner controls (restored from 0.11)::Back re-opens the parent around the item's current place after the ring re-lays out",
 			run = function()
-				local function leaf(id: string): any
+				local function leaf(id: string): Radial.RadialItem<string>
 					return { id = id, label = id, onSelect = function() end }
 				end
-				local gear = { id = "gear", label = "Gear", children = { leaf("x"), leaf("y") } }
-				local items = Compose.cell({ leaf("a"), gear })
+				local gear: Radial.RadialItem<string> =
+					{ id = "gear", label = "Gear", children = { leaf("x"), leaf("y") } }
+				local children: { Radial.RadialItem<string> } = { leaf("a"), gear }
+				local items = Compose.cell(children)
 				local world = setup({ distribution = "even" :: "even", items = items }, true)
-				local function at(id: string): any
-					local node = world.find(id)
+				local function at(id: string)
+					local node = Nodes.as(world.find(id), "TextButton")
 					return world.engine.types.Vector2.new(node.Position.X.Offset, node.Position.Y.Offset)
 				end
 				world.step(0.5)
 				local before = at("gear")
-				world.find("gear").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("gear"), "TextButton").Activated)
 				world.step(0.5)
 				items:set({ leaf("a"), gear, leaf("c"), leaf("d") })
 				world.step(0.2)
 				local nav = world.find("$navigation")
-				local centre = world.find("Center")
-				assert(nav or centre).Activated:Fire()
+				local centre = Nodes.as(world.find("Center"), "TextButton")
+				Nodes.fire(Nodes.as(nav or centre, "TextButton").Activated)
 				world.step(1 / 60)
 				local early = at("a")
 				world.step(0.5)
@@ -2650,24 +2746,27 @@ return function(verifyHarness: Verify.Harness)
 						} :: Radial.RadialItem<string>,
 					},
 				})
-				local preview, panel, north = world.find("SelectionPreview"), world.find("RadialPanel"), world.find("N")
+				local preview, panel, north =
+					Nodes.as(world.find("SelectionPreview"), "TextLabel"),
+					Nodes.as(world.find("RadialPanel"), "ScrollingFrame"),
+					Nodes.as(world.find("N"), "TextButton")
 				local x, y = north.Position.X.Offset, north.Position.Y.Offset
 				local hold = pointer(world, x, y)
-				north.InputBegan:Fire(hold)
+				Nodes.fire(north.InputBegan, hold)
 				world.step(0.5)
 				expect(preview.Text):toBe("Lantern")
 				hold.UserInputState = world.engine.types.Enum.UserInputState.End
 				lift(world, hold)
-				north.Activated:Fire(hold)
+				Nodes.fire(north.Activated, hold)
 				expect(picked):toBe(0)
 				local tap = pointer(world, x, y)
-				north.InputBegan:Fire(tap)
+				Nodes.fire(north.InputBegan, tap)
 				tap.UserInputState = world.engine.types.Enum.UserInputState.End
 				lift(world, tap)
-				north.Activated:Fire(tap)
+				Nodes.fire(north.Activated, tap)
 				expect(picked):toBe(1)
 				local slide = pointer(world, x, y)
-				panel.InputBegan:Fire(slide)
+				Nodes.fire(panel.InputBegan, slide)
 				slide.Position = world.engine.types.Vector3.new(x + 30, y, 0)
 				slide.Position = world.engine.types.Vector3.new(x, y, 0)
 				world.step(0.5)
@@ -2701,14 +2800,17 @@ return function(verifyHarness: Verify.Harness)
 				local world = setup(spec, nil, nil, nil, nil, true)
 				local root = assert(world.pointerHost)
 				local E, V2, V3 = world.engine.types.Enum, world.engine.types.Vector2, world.engine.types.Vector3
-				local panel, north, east = world.find("RadialPanel"), world.find("N"), world.find("E")
+				local panel, north, east =
+					Nodes.as(world.find("RadialPanel"), "ScrollingFrame"),
+					Nodes.as(world.find("N"), "TextButton"),
+					Nodes.as(world.find("E"), "TextButton")
 				local n = V2.new(north.Position.X.Offset, north.Position.Y.Offset)
 				local e = V2.new(east.Position.X.Offset, east.Position.Y.Offset)
 				local press = pointerInput.object(world.engine, {
 					UserInputType = E.UserInputType.MouseButton1,
 					Position = V3.new(n.X, n.Y, 0),
 				})
-				panel.InputBegan:Fire(press)
+				Nodes.fire(panel.InputBegan, press)
 				pointerInput.mouse(root, e)
 				expect(`{east:HasTag("facet-radial-candidate")} {north:HasTag("facet-radial-candidate")}`):toBe(
 					"true false"
@@ -2719,7 +2821,7 @@ return function(verifyHarness: Verify.Harness)
 				press.Position = V3.new(n.X, n.Y, 0)
 				press.UserInputState = E.UserInputState.Begin
 				pointerInput.mouse(root, n)
-				panel.InputBegan:Fire(press)
+				Nodes.fire(panel.InputBegan, press)
 				press.UserInputState = E.UserInputState.End
 				expect((table.concat(picks, ","))):toBe("E,N")
 				world.stop()
@@ -2749,29 +2851,32 @@ return function(verifyHarness: Verify.Harness)
 					}
 					local world = setup(spec, nil, nil, nil, nil, nil, host == "plugin", host == "bare")
 					local E, V3 = world.engine.types.Enum, world.engine.types.Vector3
-					local panel, north, east = world.find("RadialPanel"), world.find("N"), world.find("E")
+					local panel, north, east =
+						Nodes.as(world.find("RadialPanel"), "ScrollingFrame"),
+						Nodes.as(world.find("N"), "TextButton"),
+						Nodes.as(world.find("E"), "TextButton")
 					local n = V3.new(north.Position.X.Offset, north.Position.Y.Offset, 0)
 					local e = V3.new(east.Position.X.Offset, east.Position.Y.Offset, 0)
 					local press = pointerInput.object(
 						world.engine,
 						{ UserInputType = E.UserInputType.MouseButton1, Position = n }
 					)
-					panel.InputBegan:Fire(press)
+					Nodes.fire(panel.InputBegan, press)
 					local movement = pointerInput.object(
 						world.engine,
 						{ UserInputType = E.UserInputType.MouseMovement, Position = e }
 					)
 					if host == "plugin" then
-						world.input.InputChanged:Fire(movement, false)
+						Nodes.fire(world.input.InputChanged, movement, false)
 					else
-						panel.InputChanged:Fire(movement)
+						Nodes.fire(panel.InputChanged, movement)
 					end
 					expect(`{host} {east:HasTag("facet-radial-candidate")} {north:HasTag("facet-radial-candidate")}`):toBe(
 						`{host} true false`
 					)
 					press.Position = e
 					if host == "bare" then
-						panel.InputEnded:Fire(press)
+						Nodes.fire(panel.InputEnded, press)
 						expect(`{host} {table.concat(picks, ",")}`):toBe(`{host} E`)
 					end
 					press.UserInputState = E.UserInputState.End
@@ -2785,7 +2890,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_radial_controls::RadialMenu centre and corner controls (restored from 0.11)::a hold that then slides to another item picks the item under the finger on release",
 			run = function()
 				local picks = {}
-				local function item(id: string): any
+				local function item(id: string)
 					return {
 						id = id,
 						slot = id :: Radial.CompassSlot,
@@ -2802,9 +2907,12 @@ return function(verifyHarness: Verify.Harness)
 					completion = "stay" :: "stay",
 					items = { item("N"), item("E") },
 				})
-				local panel, north, east = world.find("RadialPanel"), world.find("N"), world.find("E")
+				local panel, north, east =
+					Nodes.as(world.find("RadialPanel"), "ScrollingFrame"),
+					Nodes.as(world.find("N"), "TextButton"),
+					Nodes.as(world.find("E"), "TextButton")
 				local hold = pointer(world, north.Position.X.Offset, north.Position.Y.Offset)
-				panel.InputBegan:Fire(hold)
+				Nodes.fire(panel.InputBegan, hold)
 				world.step(0.5)
 				hold.Position = world.engine.types.Vector3.new(east.Position.X.Offset, east.Position.Y.Offset, 0)
 				hold.UserInputState = world.engine.types.Enum.UserInputState.End
@@ -2831,16 +2939,17 @@ return function(verifyHarness: Verify.Harness)
 					},
 				})
 				world.engine.environment.poke(
-					world.find("Modal"),
+					assert(world.find("Modal")),
 					"AbsoluteSize",
 					world.engine.types.Vector2.new(390, 760)
 				)
-				local preview, east = world.find("SelectionPreview"), world.find("E")
+				local preview, east =
+					Nodes.as(world.find("SelectionPreview"), "TextLabel"), Nodes.as(world.find("E"), "TextButton")
 				local hold = pointer(world, east.Position.X.Offset, east.Position.Y.Offset)
-				world.find("RadialPanel").InputBegan:Fire(hold)
+				Nodes.fire(Nodes.as(world.find("RadialPanel"), "ScrollingFrame").InputBegan, hold)
 				world.step(0.5)
 				expect(preview.Text):toBe("Lantern")
-				local width = world.find("SelectionPlate").Size.X.Offset
+				local width = Nodes.as(world.find("SelectionPlate"), "Frame").Size.X.Offset
 				local left = preview.Position.X.Offset - preview.AnchorPoint.X * width
 				expect(left >= 8 and left + width <= 382):toBe(true)
 				lift(world, hold)
@@ -2850,7 +2959,7 @@ return function(verifyHarness: Verify.Harness)
 		it("keeps a nested level on the ring by replacing its parent before it falls back to a list", {
 			id = "native_radial_controls::RadialMenu centre and corner controls (restored from 0.11)::keeps a nested level on the ring by replacing its parent before it falls back to a list",
 			run = function()
-				local function leaf(id: string): any
+				local function leaf(id: string)
 					return {
 						id = id,
 						label = id,
@@ -2883,13 +2992,15 @@ return function(verifyHarness: Verify.Harness)
 					},
 				})
 				world.engine.environment.poke(
-					world.find("Modal"),
+					assert(world.find("Modal")),
 					"AbsoluteSize",
 					world.engine.types.Vector2.new(360, 240)
 				)
-				world.find("gear").Activated:Fire()
-				world.find("tools").Activated:Fire()
-				expect((world.find("RadialPanel"):GetAttribute("Presentation"))):toBe("radial")
+				Nodes.fire(Nodes.as(world.find("gear"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(world.find("tools"), "TextButton").Activated)
+				expect((Nodes.as(world.find("RadialPanel"), "ScrollingFrame"):GetAttribute("Presentation"))):toBe(
+					"radial"
+				)
 				expect(world.find("x") ~= nil):toBe(true)
 				world.stop()
 			end,
@@ -2944,21 +3055,28 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				local scene, anchor = assert(madeScene), assert(madeAnchor)
 				local V2 = world.engine.types.Vector2
-				world.engine.environment.poke(world.find("Modal"), "AbsoluteSize", V2.new(390, 760))
+				world.engine.environment.poke(assert(world.find("Modal")), "AbsoluteSize", V2.new(390, 760))
 				world.engine.environment.poke(VerifyRoblox.assertInstance(scene), "AbsolutePosition", V2.new(16, 200))
 				world.engine.environment.poke(VerifyRoblox.assertInstance(scene), "AbsoluteSize", V2.new(358, 260))
 				world.engine.environment.poke(VerifyRoblox.assertInstance(anchor), "AbsolutePosition", V2.new(157, 275))
 				world.engine.environment.poke(VerifyRoblox.assertInstance(anchor), "AbsoluteSize", V2.new(76, 110))
-				world.find("gear").Activated:Fire()
-				world.find("tools").Activated:Fire()
-				expect((world.find("RadialPanel"):GetAttribute("Presentation"))):toBe("radial")
+				Nodes.fire(Nodes.as(world.find("gear"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(world.find("tools"), "TextButton").Activated)
+				expect((Nodes.as(world.find("RadialPanel"), "ScrollingFrame"):GetAttribute("Presentation"))):toBe(
+					"radial"
+				)
 				local painted = 0
 				for _, node in world.screen:GetDescendants() do
-					if node.Name == "Paint" and node.Visible and node.Parent.Parent.Interactable then
+					if
+						node.Name == "Paint"
+						and Nodes.as(node, "Frame").Visible
+						and Nodes.as(Nodes.as(Nodes.as(node, "Frame").Parent, "Frame").Parent, "Frame").Interactable
+					then
 						painted += 1
-						local x, y = node.Position.X.Offset, node.Position.Y.Offset
-						expect(x >= 16 and x + node.Size.X.Offset <= 374):toBe(true)
-						expect(y >= 200 and y + node.Size.Y.Offset <= 460):toBe(true)
+						local x, y =
+							Nodes.as(node, "Frame").Position.X.Offset, Nodes.as(node, "Frame").Position.Y.Offset
+						expect(x >= 16 and x + Nodes.as(node, "Frame").Size.X.Offset <= 374):toBe(true)
+						expect(y >= 200 and y + Nodes.as(node, "Frame").Size.Y.Offset <= 460):toBe(true)
 					end
 				end
 				expect(painted):toBe(4)
@@ -2981,18 +3099,23 @@ return function(verifyHarness: Verify.Harness)
 					},
 				})
 				local V2 = world.engine.types.Vector2
-				world.engine.environment.poke(world.find("Modal"), "AbsoluteSize", V2.new(390, 760))
-				local function title(id: string): any
-					local button = world.find(id)
+				world.engine.environment.poke(assert(world.find("Modal")), "AbsoluteSize", V2.new(390, 760))
+				local function title(id: string)
+					local button = Nodes.as(world.find(id), "TextButton")
 					return button:FindFirstChild("Title", true) or button
 				end
 				for _, id in { "lantern", "stow", "go" } do
 					world.engine.environment.poke(title(id), "TextBounds", V2.new(400, 16))
 				end
-				expect(title("lantern").Text):toBe("")
-				expect(world.find("lantern"):FindFirstChild("LeadingIcon", true).Visible):toBe(true)
-				expect(title("stow").Text):toBe("")
-				expect(title("go").Text):toBe("Go")
+				expect(Nodes.as(title("lantern"), "TextLabel").Text):toBe("")
+				expect(
+					Nodes.as(
+						Nodes.as(world.find("lantern"), "TextButton"):FindFirstChild("LeadingIcon", true),
+						"ImageLabel"
+					).Visible
+				):toBe(true)
+				expect(Nodes.as(title("stow"), "TextLabel").Text):toBe("")
+				expect(Nodes.as(title("go"), "TextButton").Text):toBe("Go")
 				world.stop()
 			end,
 		})
@@ -3017,14 +3140,16 @@ return function(verifyHarness: Verify.Harness)
 					},
 				})
 				local V2, V3, E = world.engine.types.Vector2, world.engine.types.Vector3, world.engine.types.Enum
-				local modal = world.find("Modal")
+				local modal = Nodes.as(world.find("Modal"), "Frame")
 				world.engine.environment.poke(modal, "AbsoluteSize", V2.new(390, 760))
 				world.engine.environment.poke(modal, "AbsolutePosition", V2.new(50, 80))
 				local item, preview, plate =
-					world.find("S"), world.find("SelectionPreview"), world.find("SelectionPlate")
+					Nodes.as(world.find("S"), "TextButton"),
+					Nodes.as(world.find("SelectionPreview"), "TextLabel"),
+					Nodes.as(world.find("SelectionPlate"), "Frame")
 				expect(plate.Visible):toBe(false)
 				local held = pointer(world, 50 + item.Position.X.Offset, 80 + item.Position.Y.Offset)
-				world.find("RadialPanel").InputBegan:Fire(held)
+				Nodes.fire(Nodes.as(world.find("RadialPanel"), "ScrollingFrame").InputBegan, held)
 				world.step(0.5)
 				world.engine.environment.poke(preview, "AbsoluteSize", V2.new(236, 60))
 				expect(preview.Text):toBe("Workshop · Restore power")
@@ -3037,7 +3162,7 @@ return function(verifyHarness: Verify.Harness)
 					held.Position = V3.new(245, y, 0)
 					local bottom = preview.Position.Y.Offset
 					expect(bottom <= y - 80 - 44):toBe(true)
-					expect(bottom >= world.find("SelectionPlate").Size.Y.Offset + 8):toBe(true)
+					expect(bottom >= Nodes.as(world.find("SelectionPlate"), "Frame").Size.Y.Offset + 8):toBe(true)
 					expect(plate.Position):toBe(preview.Position)
 				end
 				held.UserInputState = E.UserInputState.Cancel
@@ -3065,24 +3190,28 @@ return function(verifyHarness: Verify.Harness)
 						},
 					})
 					local V2 = world.engine.types.Vector2
-					world.engine.environment.poke(world.find("Modal"), "AbsoluteSize", V2.new(390, 760))
+					world.engine.environment.poke(assert(world.find("Modal")), "AbsoluteSize", V2.new(390, 760))
 					world.engine.environment.poke(
 						world.input,
 						"PreferredInput",
 						world.engine.types.Enum.PreferredInput.Touch
 					)
-					local item, preview = world.find(slot), world.find("SelectionPreview")
+					local item, preview =
+						Nodes.as(world.find(slot), "TextButton"), Nodes.as(world.find("SelectionPreview"), "TextLabel")
 					local x, y = item.Position.X.Offset, item.Position.Y.Offset
 					local held = pointer(world, x, y)
-					world.find("RadialPanel").InputBegan:Fire(held)
+					Nodes.fire(Nodes.as(world.find("RadialPanel"), "ScrollingFrame").InputBegan, held)
 					world.step(0.5)
 					expect(preview.Text):toBe("Workshop")
 					local bottom = preview.Position.Y.Offset
-						+ (1 - preview.AnchorPoint.Y) * world.find("SelectionPlate").Size.Y.Offset
+						+ (1 - preview.AnchorPoint.Y)
+							* Nodes.as(world.find("SelectionPlate"), "Frame").Size.Y.Offset
 					expect(bottom < y - 22):toBe(true)
 					local left = preview.Position.X.Offset
-						- preview.AnchorPoint.X * world.find("SelectionPlate").Size.X.Offset
-					expect(left >= 8 and left + world.find("SelectionPlate").Size.X.Offset <= 382):toBe(true)
+						- preview.AnchorPoint.X * Nodes.as(world.find("SelectionPlate"), "Frame").Size.X.Offset
+					expect(left >= 8 and left + Nodes.as(world.find("SelectionPlate"), "Frame").Size.X.Offset <= 382):toBe(
+						true
+					)
 					lift(world, held)
 					world.engine.environment.poke(
 						world.input,
@@ -3092,7 +3221,7 @@ return function(verifyHarness: Verify.Harness)
 					world.engine.environment.fakeOn(world.input, "GetLastInputType", function()
 						return world.engine.types.Enum.UserInputType.MouseMovement
 					end)
-					item.MouseEnter:Fire()
+					Nodes.fire(item.MouseEnter)
 					if slot == "S" then
 						expect(preview.Position.Y.Offset > y):toBe(true)
 					end
@@ -3117,17 +3246,17 @@ return function(verifyHarness: Verify.Harness)
 				}, false, { preferredInput = "Touch" } :: Shared.EnvironmentPreview)
 				local V2 = world.engine.types.Vector2
 				world.engine.environment.poke(world.screen, "AbsoluteSize", V2.new(390, 740))
-				world.engine.environment.poke(world.find("Modal"), "AbsoluteSize", V2.new(390, 740))
-				expect(world.find("gear").Size.X.Scale):toBe(1)
-				local before = world.find("Center").Position
+				world.engine.environment.poke(assert(world.find("Modal")), "AbsoluteSize", V2.new(390, 740))
+				expect(Nodes.as(world.find("gear"), "TextButton").Size.X.Scale):toBe(1)
+				local before = Nodes.as(world.find("Center"), "TextButton").Position
 				for _, id in { "gear", "edit", "flag", "trash" } do
 					world.engine.environment.poke(
-						world.find(id):FindFirstChild("CaptionMeasure"),
+						Nodes.as(Nodes.as(world.find(id), "TextButton"):FindFirstChild("CaptionMeasure"), "TextLabel"),
 						"TextBounds",
 						V2.new(60, 16)
 					)
-					expect(world.find("gear").Size.X.Scale):toBe(1)
-					expect(world.find("Center").Position):toBe(before)
+					expect(Nodes.as(world.find("gear"), "TextButton").Size.X.Scale):toBe(1)
+					expect(Nodes.as(world.find("Center"), "TextButton").Position):toBe(before)
 				end
 				world.stop()
 			end,
@@ -3151,7 +3280,7 @@ return function(verifyHarness: Verify.Harness)
 					},
 				})
 				world.engine.environment.poke(
-					world.find("Modal"),
+					assert(world.find("Modal")),
 					"AbsoluteSize",
 					world.engine.types.Vector2.new(390, 760)
 				)
@@ -3160,15 +3289,18 @@ return function(verifyHarness: Verify.Harness)
 					"PreferredInput",
 					world.engine.types.Enum.PreferredInput.Touch
 				)
-				local item, preview = world.find("N"), world.find("SelectionPreview")
+				local item, preview =
+					Nodes.as(world.find("N"), "TextButton"), Nodes.as(world.find("SelectionPreview"), "TextLabel")
 				local held = pointer(world, item.Position.X.Offset, item.Position.Y.Offset)
-				world.find("RadialPanel").InputBegan:Fire(held)
+				Nodes.fire(Nodes.as(world.find("RadialPanel"), "ScrollingFrame").InputBegan, held)
 				world.step(0.5)
 				expect(preview.Text):toBe("Beacon")
 				local top = preview.Position.Y.Offset
-					- preview.AnchorPoint.Y * world.find("SelectionPlate").Size.Y.Offset
+					- preview.AnchorPoint.Y * Nodes.as(world.find("SelectionPlate"), "Frame").Size.Y.Offset
 				expect(top > item.Position.Y.Offset):toBe(true)
-				expect(top >= 8 and top + world.find("SelectionPlate").Size.Y.Offset <= 752):toBe(true)
+				expect(top >= 8 and top + Nodes.as(world.find("SelectionPlate"), "Frame").Size.Y.Offset <= 752):toBe(
+					true
+				)
 				world.stop()
 			end,
 		})

@@ -88,7 +88,7 @@ local function fixture(inertia: boolean?, smoothing: boolean?, initial: CameraRi
 		return Host.ScreenGui "Application" { assert(button), backdrop }
 	end
 	local stop = runtime.mount(App, player)
-	local backend = Roblox.inputHost.simulated(engine.environment, {
+	local backend = Roblox.inputHost.simulated(bridge.environment, {
 		playerGui = Roblox.assertInstance(player),
 		inputService = Roblox.assertInstance(input),
 		layout = assert(bridge.layout),

@@ -1,4 +1,13 @@
 --!strict
+type Themes<Package, Report> = {
+	read SCHEMA: string,
+	read neutralPackage: () -> Package,
+	read define: (never) -> (Package?, Report),
+}
+type Color = { r: number, g: number, b: number }
+type Typography = {
+	[string]: { font: { family: string, weight: string? }, size: number, lineHeight: number },
+}
 
 local compact_pointer = {}
 
@@ -7,7 +16,7 @@ compact_pointer.displayName = "Compact Pointer"
 compact_pointer.themeClasses = table.freeze({ "palette", "metrics", "font", "assets" })
 compact_pointer.pairRole = "pointer"
 
-local function rgb(r: number, g: number, b: number)
+local function rgb(r: number, g: number, b: number): Color
 	return { r = r / 255, g = g / 255, b = b / 255 }
 end
 
@@ -16,8 +25,8 @@ local SELECTED_TINT = { r = 0.68, g = 0.78, b = 0.9 }
 local FAMILY = "rbxasset://fonts/families/BuilderSans.json"
 local SIZES: { [string]: number } = { caption = 11, label = 12, body = 13, control = 13, heading = 17, title = 22 }
 
-local function typography(): { [string]: { [string]: unknown } }
-	local out: { [string]: { [string]: unknown } } = {}
+local function typography(): Typography
+	local out: Typography = {}
 	for role, size in SIZES do
 		out[role] = { font = { family = FAMILY }, size = size, lineHeight = 1.25 }
 	end
@@ -136,7 +145,7 @@ local ASSETS = {
 	},
 }
 
-function compact_pointer.definition(themes: any): any
+function compact_pointer.definition<Package, Report>(themes: Themes<Package, Report>)
 	local assets = table.clone(ASSETS)
 
 	assets.search = { content = "rbxassetid://85188541706347", tintRole = "content" }
@@ -261,8 +270,8 @@ function compact_pointer.definition(themes: any): any
 	}
 end
 
-function compact_pointer.build(themes: any): (any, any)
-	return themes.define(compact_pointer.definition(themes))
+function compact_pointer.build<Package, Report>(themes: Themes<Package, Report>): (Package?, Report)
+	return themes.define(compact_pointer.definition(themes) :: never)
 end
 
 return compact_pointer

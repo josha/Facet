@@ -1,11 +1,13 @@
 --!strict
 
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
-type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumn)
+type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumnOf<<Row, string>>())
 type RowActions = typeof(require("@repo/tools/typecheck/aliases").RowActions)
 type RowAction = typeof(require("@repo/tools/typecheck/aliases").RowAction)
 type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
+type Row = { id: string, nameKey: string, lock: string? }
+type TableBuilder = typeof(require("@repo/tools/typecheck/aliases").TableBuilder)
 type ExampleContext = typeof(require("@repo/examples/types").Context)
 local COPY = {
 	title = "Rows that say no",
@@ -114,6 +116,7 @@ return {
 						end,
 					},
 				}
+				local buildTable: TableBuilder = UI.Table
 				return Host.Frame "RowCapabilities" {
 					Size = UDim2.fromScale(1, 1),
 					BackgroundTransparency = 1,
@@ -130,7 +133,7 @@ return {
 						Size = UDim2.new(1, 0, 0, 56),
 						BackgroundTransparency = 1,
 					},
-					UI.Table({
+					buildTable<<Row, string>>({
 						Position = UDim2.fromOffset(0, 100),
 						Size = UDim2.new(1, 0, 1, -192),
 						from = rows,
@@ -148,14 +151,14 @@ return {
 						reorderable = true,
 						onReorder = reorder,
 						columns = columns,
-						rowActions = function(current, key): RowActions
+						rowActions = function(current: ReadOnlyValue<Row>, key: string): RowActions
 							local trailing: { RowAction } = {
 								{
 									id = "delete",
 									label = "Delete",
 									role = "destructive",
 									enabled = function(use: Use)
-										return use(current :: any).lock ~= "delete"
+										return use(current).lock ~= "delete"
 									end,
 									onActivate = function()
 										remove(key)

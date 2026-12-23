@@ -14,7 +14,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("keeps dense table rows flat while selection follows the model on skinned themes", {
 			id = "native_themed_edges::themed edges, plates and gutters::keeps dense table rows flat while selection follows the model on skinned themes",
 			run = function()
-				local parchment = (require :: any)("../examples/themes/fantasy_parchment").build(themes)
+				local parchment = assert((require("../examples/themes/fantasy_parchment").build(themes)))
 				local selection = Facet.Compose.cell({ a = true } :: { [string]: boolean })
 				local world = worlds.new(function(UI: FacetControls, Host: RobloxHost)
 					local spec: Facet.KeyedTableSpec<Row, string> = {
@@ -33,10 +33,14 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.Table(spec)
 				end, { motionLevel = "none", theme = parchment })
-				world.engine.environment.poke(world.find("Body"), "AbsoluteWindowSize", world.V2(400, 300))
-				local rows = {}
+				world.engine.environment.poke(
+					world.get("Body", "ScrollingFrame"),
+					"AbsoluteWindowSize",
+					world.V2(400, 300)
+				)
+				local rows: { GuiObject } = {}
 				for _, node in world.screen:GetDescendants() do
-					if node:HasTag("facet-tablerow") then
+					if node:IsA("GuiObject") and node:HasTag("facet-tablerow") then
 						table.insert(rows, node)
 					end
 				end

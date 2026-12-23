@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -85,8 +86,8 @@ return function(verifyHarness: Verify.Harness)
 						if
 							node.ClassName == "TextLabel"
 							and node.Name == "CaptionMeasure"
-							and node.TextTransparency == 1
-							and not node.Interactable
+							and Nodes.as(node, "TextLabel").TextTransparency == 1
+							and not Nodes.as(node, "GuiObject").Interactable
 						then
 							hidden += 1
 						end
@@ -118,41 +119,40 @@ return function(verifyHarness: Verify.Harness)
 				end
 				check("hud-binding-storm", function(w, step, state)
 					local writes = 0
-					local connection = state.target
-						:FindFirstChildWhichIsA("TextLabel", true)
+					local connection = assert(state.target:FindFirstChildWhichIsA("TextLabel", true))
 						:GetPropertyChangedSignal("Text")
 						:Connect(function()
 							writes += 1
 						end)
 					step()
-					Verify.expect((w.speed:peek())):toBe(100)
+					Verify.expect((assert(w.speed):peek())):toBe(100)
 					Verify.expect(writes):toBe(50)
 					connection:Disconnect()
 				end)
 				check("stylesheet-state-churn", function(w, step)
-					Verify.expect(#w.observed):toBe(40)
-					Verify.expect((w.observed[1]:peek())):toBe(true)
+					Verify.expect(#assert(w.observed)):toBe(40)
+					Verify.expect((assert(w.observed)[1]:peek())):toBe(true)
 					step()
-					for index, cell in w.observed do
+					for index, cell in assert(w.observed) do
 						Verify.expect((cell:peek())):toBe(index == 2)
 					end
-					Verify.expect(w.tagCount > 0):toBe(true)
+					Verify.expect(assert(w.tagCount) > 0):toBe(true)
 				end)
 				check("collection-mutation", function(w, step)
-					Verify.expect(#w.rows:peek()):toBe(8)
+					Verify.expect(#assert(w.rows):peek()):toBe(8)
 					step()
-					Verify.expect(w.rows:peek()[1].id):toBe("r9")
-					Verify.expect(w.rows:peek()[1].name):toBe("Racer 9")
-					Verify.expect(w.selected:peek().r9):toBe(true)
+					Verify.expect(assert(w.rows):peek()[1].id):toBe("r9")
+					Verify.expect(assert(w.rows):peek()[1].name):toBe("Racer 9")
+					Verify.expect(assert(w.selected):peek().r9):toBe(true)
 					step()
-					Verify.expect(w.rows:peek()[2].id):toBe("r10")
-					Verify.expect(w.selected:peek().r9):toBe(true)
+					Verify.expect(assert(w.rows):peek()[2].id):toBe("r10")
+					Verify.expect(assert(w.selected):peek().r9):toBe(true)
 				end)
 				check("animation-interruption", function(w, step, state)
 					step()
 					step()
-					Verify.expect((w.value:peek())):toBeCloseTo(1 - 0.65 ^ 6, 1e-4)
-					Verify.expect(((state :: any).engine.clock())):toBeCloseTo(12 / 60, 1e-4)
+					Verify.expect((assert(w.value):peek())):toBeCloseTo(1 - 0.65 ^ 6, 1e-4)
+					Verify.expect(state.engine.clock()):toBeCloseTo(12 / 60, 1e-4)
 				end)
 			end,
 		})
@@ -165,14 +165,14 @@ return function(verifyHarness: Verify.Harness)
 					local state = scene.setup(profiles.get("floorAndroid"))
 					local w = state.workload
 					scene.run(state)
-					Verify.expect(#w.images):toBe(12)
-					Verify.expect(w.async.completed):toBe(4)
+					Verify.expect(#assert(w.images)):toBe(12)
+					Verify.expect(assert(w.async).completed):toBe(4)
 					if name == "async-image-grid" then
 						Verify.expect(w.close ~= nil):toBe(true)
-						Verify.expect(#w.requests):toBe(8)
-						Verify.expect((w.images[1]:peek())):toBe("rbxthumb://gen=1&id=1")
+						Verify.expect(#assert(w.requests)):toBe(8)
+						Verify.expect((assert(w.images)[1]:peek())):toBe("rbxthumb://gen=1&id=1")
 					else
-						Verify.expect((w.images[12]:peek())):toBe("rbxassetid://112")
+						Verify.expect((assert(w.images)[12]:peek())):toBe("rbxassetid://112")
 						local count = 0
 						for _, node in state.target:GetDescendants() do
 							if node.ClassName == "ImageLabel" then
@@ -182,10 +182,10 @@ return function(verifyHarness: Verify.Harness)
 						Verify.expect(count):toBe(12)
 					end
 					scene.run(state)
-					Verify.expect(w.async.completed):toBe(8)
-					Verify.expect(w.async.dropped):toBe(8)
+					Verify.expect(assert(w.async).completed):toBe(8)
+					Verify.expect(assert(w.async).dropped):toBe(8)
 					if name == "async-image-burst" then
-						Verify.expect(w.async.stale):toBe(8)
+						Verify.expect(assert(w.async).stale):toBe(8)
 					end
 					scene.teardown(state)
 				end
@@ -196,16 +196,16 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_perf::native benchmark workload contract::measures a dense HUD activation through its committed native text",
 			run = function()
 				local scene = registered["dense-hud"]
-				local state = scene.setup(profiles.get("floorAndroid"))
-				Verify.expect(#state.workload.observed):toBe(8)
-				local phases = scene.run(state)
+				local state = assert(scene.setup(profiles.get("floorAndroid")))
+				Verify.expect(#assert(state.workload.observed)):toBe(8)
+				local phases = assert(scene.run(state))
 				Verify.expect(phases.inputToVisible > 0):toBe(true)
-				Verify.expect(state.workload.boostText.Text):toBe("Boost x1")
-				for _, button in state.workload.nodes do
-					button.Activated:Fire()
+				Verify.expect(assert(state.workload.boostText).Text):toBe("Boost x1")
+				for _, button in assert(state.workload.nodes) do
+					Nodes.fire(Nodes.as(button, "TextButton").Activated)
 				end
-				Verify.expect((state.workload.boosts:peek())):toBe(5)
-				Verify.expect(state.workload.boostText.Text):toBe("Boost x5")
+				Verify.expect((assert(state.workload.boosts):peek())):toBe(5)
+				Verify.expect(assert(state.workload.boostText).Text):toBe("Boost x5")
 				local extras = scene.extras(state)
 				Verify.expect(extras.activationCount):toBe(5)
 				Verify.expect(extras.activationText):toBe("Boost x5")
@@ -225,10 +225,12 @@ return function(verifyHarness: Verify.Harness)
 					requests[content] = { resolve = resolve, reject = reject }
 					return nil
 				end
-				local _, root: any = world.runtime.mount(function()
+				local _, root = Nodes.mount(world.runtime, function()
 					return world.UI.AsyncImage { source = source, loader = loader, failureLabel = "Unavailable" }
-				end, world.target)
-				local placeholder, image = root:FindFirstChild("Placeholder"), root:FindFirstChild("Image")
+				end, world.target, "Frame")
+				local placeholder, image =
+					Nodes.as(root:FindFirstChild("Placeholder"), "Frame"),
+					Nodes.as(root:FindFirstChild("Image"), "ImageLabel")
 				Verify.expect((placeholder:HasTag("facet-skeleton"))):toBe(true)
 				requests.one.resolve("one")
 				Verify.expect(placeholder.Visible):toBe(false)
@@ -237,7 +239,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(placeholder.Visible):toBe(true)
 				Verify.expect(image.Visible):toBe(false)
 				requests.two.reject("missing")
-				Verify.expect(placeholder:FindFirstChildWhichIsA("TextLabel").Text):toBe("Unavailable")
+				Verify.expect(assert(placeholder:FindFirstChildWhichIsA("TextLabel")).Text):toBe("Unavailable")
 				source:set("three")
 				requests.three.resolve("three")
 				Verify.expect((root:FindFirstChild("Placeholder"))):toBe(placeholder)
@@ -264,7 +266,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(built):toBe(2)
 				world.dispose()
 				Verify.expect(disposed):toBe(2)
-				Verify.expect((placeholder:isDestroyed())):toBe(true)
+				Verify.expect((Nodes.isDestroyed(placeholder))):toBe(true)
 			end,
 		})
 
@@ -272,10 +274,10 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_perf::native benchmark workload contract::retains one hundred idle native shadows and still applies direct mutations",
 			run = function()
 				local scene = registered["shadow-storm"]
-				local state = scene.setup(profiles.get("floorAndroid"))
-				local shadows = {}
+				local state = assert(scene.setup(profiles.get("floorAndroid")))
+				local shadows: { UIShadow } = {}
 				for _, node in state.target:GetDescendants() do
-					if node.ClassName == "UIShadow" then
+					if node:IsA("UIShadow") then
 						table.insert(shadows, node)
 					end
 				end
@@ -287,20 +289,20 @@ return function(verifyHarness: Verify.Harness)
 				for _ = 1, 3 do
 					scene.run(state)
 				end
-				Verify.expect(((state :: any).engine.clock())):toBeCloseTo(3 / 60, 1e-4)
+				Verify.expect(state.engine.clock()):toBeCloseTo(3 / 60, 1e-4)
 				Verify.expect(changes):toBe(0)
-				for _, value in state.workload.observed do
+				for _, value in assert(state.workload.observed) do
 					value:set(0.25)
 				end
 				Verify.expect(changes):toBe(1)
 				for _, shadow in shadows do
 					Verify.expect(shadow.Transparency):toBe(0.25)
-					Verify.expect(shadow.Parent.BackgroundTransparency):toBe(0.25)
+					Verify.expect(Nodes.as(shadow.Parent, "Frame").BackgroundTransparency):toBe(0.25)
 				end
 				connection:Disconnect()
 				scene.teardown(state)
 				for _, shadow in shadows do
-					Verify.expect((shadow:isDestroyed())):toBe(true)
+					Verify.expect((Nodes.isDestroyed(shadow))):toBe(true)
 				end
 			end,
 		})
@@ -311,7 +313,7 @@ return function(verifyHarness: Verify.Harness)
 				for _, recordCreated in { false, true } do
 					local engine, fixture = require("./lib/native_engine").new()
 					local tracking = if recordCreated then fixture.track() else nil
-					local first, second, root: any, child, leaf =
+					local first, second, root, child, leaf =
 						engine.new("Folder"),
 						engine.new("Folder"),
 						engine.new("Frame"),
@@ -333,7 +335,8 @@ return function(verifyHarness: Verify.Harness)
 						Verify.expect(node.Parent):toBe(second)
 						table.insert(childEvents, "added")
 					end)
-					for _, node: Instance in { root, child, leaf } do
+					local moved: { Instance } = { root, child, leaf }
+					for _, node in moved do
 						table.insert(
 							connections,
 							node.AncestryChanged:Connect(function(changed, parent)
@@ -366,8 +369,8 @@ return function(verifyHarness: Verify.Harness)
 					for _, node in { root, child, leaf } do
 						Verify.expect((require("./lib/native_engine").connections(node.AncestryChanged))):toBe(0)
 						Verify.expect((require("./lib/native_engine").connections(node.Destroying))):toBe(0)
-						node.AncestryChanged:Fire(node, nil)
-						node.Destroying:Fire()
+						Nodes.fire(node.AncestryChanged, node, nil)
+						Nodes.fire(node.Destroying)
 					end
 					Verify.expect(#log):toBe(0)
 					first:Destroy()
@@ -393,7 +396,7 @@ return function(verifyHarness: Verify.Harness)
 				local third = engine.new("TextLabel")
 				Verify.expect(third.Text):toBe(initial)
 				Verify.expect((third:IsA("GuiObject"))):toBe(true)
-				Verify.expect((second:isDestroyed())):toBe(false)
+				Verify.expect((Nodes.isDestroyed(second))):toBe(false)
 				second:Destroy()
 				third:Destroy()
 				Verify.expect(engine.census().live):toBe(0)

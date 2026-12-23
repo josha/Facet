@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -15,9 +16,10 @@ return function(verifyHarness: Verify.Harness)
 	local Facet = require("../src")
 	local controls = require("../src/ui")
 	local themes = require("../src/ui/themes")
-	local civil: any = require("../src/ui/civil_date")
+	local civil = require("../src/ui/civil_date")
 	local engines = require("./lib/native_engine")
 	local pointerInput = require("./lib/pointer_input")
+	local styleProperties = require("./lib/style_properties")
 	local expect = Verify.expect
 
 	local TODAY: CivilDate = { year = 2026, month = 9, day = 23 }
@@ -27,40 +29,29 @@ return function(verifyHarness: Verify.Harness)
 	local function D(y: number, m: number, d: number): CivilDate
 		return { year = y, month = m, day = d }
 	end
-	local function iso(d: any): string
+	local function iso(d: CivilDate?): string
 		if d == nil then
 			return "nil"
 		end
 		local out = string.format("%04d-%02d-%02d", d.year, d.month, d.day)
 		if d.hour ~= nil then
-			out ..= string.format(" %02d:%02d", d.hour, d.minute)
+			out ..= string.format(" %02d:%02d", d.hour, assert(d.minute))
 		end
 		return out
 	end
-	local function span(cell: any): string
+	local function span(cell: Facet.Value<Facet.CivilRange>): string
 		local r = cell:peek()
 		return `{iso(r.start)}..{iso(r.finish)}`
 	end
 
-	local function find(root: any, name: string): any
-		if root.Name == name then
-			return root
-		end
-		for _, child in root:GetChildren() do
-			local found = find(child, name)
-			if found then
-				return found
-			end
-		end
-		return nil
-	end
-	local function must(root: any, name: string): any
+	local find = Nodes.find
+	local function must(root: Instance, name: string): Instance
 		local found = find(root, name)
 		assert(found ~= nil, `nothing named {name}`)
 		return found
 	end
-	local function shown(node: any): boolean
-		local at = node
+	local function shown(node: GuiObject): boolean
+		local at: Instance? = node
 		while at do
 			if at:IsA("GuiObject") and at.Visible == false then
 				return false
@@ -70,12 +61,12 @@ return function(verifyHarness: Verify.Harness)
 		return true
 	end
 
-	local function caller(initial: any, accept: boolean?): (any, { any }, (any) -> ())
+	local function recorder<T>(initial: T, accept: boolean?): (Facet.Value<T>, { T }, (T) -> ())
 		local cell = Compose.cell(initial)
-		local seen: { any } = {}
+		local seen: { T } = {}
 		return cell,
 			seen,
-			function(next: any)
+			function(next: T)
 				table.insert(seen, next)
 				if accept ~= false then
 					cell:set(next)
@@ -83,48 +74,70 @@ return function(verifyHarness: Verify.Harness)
 			end
 	end
 
-	local PREFERRED = { pointer = "KeyboardAndMouse", touch = "Touch", pad = "Gamepad" }
+	local function caller(
+		initial: CivilDate?,
+		accept: boolean?
+	): (Facet.Value<CivilDate?>, { CivilDate? }, (CivilDate?) -> ())
+		return recorder(initial, accept)
+	end
 
-	local function world(build: (FacetControls, RobloxHost) -> Instance, options: any?): any
-		local o = options or {}
-		local engine: any = engines.new()
+	local function rangeCaller(
+		initial: Facet.CivilRange,
+		accept: boolean?
+	): (Facet.Value<Facet.CivilRange>, { Facet.CivilRange }, (Facet.CivilRange) -> ())
+		return recorder(initial, accept)
+	end
+
+	local PREFERRED: { [string]: string } = { pointer = "KeyboardAndMouse", touch = "Touch", pad = "Gamepad" }
+
+	type WorldOptions = {
+		read input: string?,
+		read tenFoot: boolean?,
+		read pointer: boolean?,
+		read theme: Facet.Input<Facet.ReadOnlyThemePackage>?,
+		read viewport: { read w: number, read h: number }?,
+	}
+
+	local function world(build: (FacetControls, RobloxHost) -> Instance, options: WorldOptions?)
+		local o: WorldOptions = options or {}
+		local engine = engines.new()
 		local gui = engine.new("GuiService")
 		local input = engine.new("UserInputService")
 		local E = engine.types.Enum
-		engine.environment.poke(input, "PreferredInput", E.PreferredInput[PREFERRED[o.input or "pointer"]])
-		input.GetFocusedTextBox = function()
+		engine.environment.poke(
+			input,
+			"PreferredInput",
+			assert(E.PreferredInput:FromName(PREFERRED[o.input or "pointer"]))
+		)
+		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 			return nil
-		end
+		end)
 		if o.tenFoot then
-			gui.IsTenFootInterface = function()
+			engine.environment.fakeOn(gui, "IsTenFootInterface", function()
 				return true
-			end
+			end)
 		end
 		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
-		local errors: { any } = {}
+		local errors: { unknown } = {}
 		local inputParent = if o.pointer then pointerInput.parent(engine) else nil
-		local UI: FacetControls = controls(
-			Compose,
-			runtime,
-			{
-				types = engine.types,
-				theme = o.theme,
-				services = { GuiService = gui, UserInputService = input },
-				inputParent = inputParent,
-				onError = function(message)
-					table.insert(errors, message)
-				end,
-			} :: any
-		)
+		local UI: FacetControls = controls(Compose, runtime, {
+			types = engine.types,
+			theme = o.theme,
+			services = { GuiService = gui, UserInputService = input },
+			inputParent = inputParent,
+			onError = function(message: unknown)
+				table.insert(errors, message)
+			end,
+		})
 		local target = engine.new("Folder")
 		local view = o.viewport or { w = 600, h = 900 }
 		local Host = Facet.host(runtime)
-		local stop, screen: any = runtime.mount(function()
+		local stop, screen = Nodes.mount(runtime, function()
 			local content: Instance = build(UI, Host)
 			return Host.ScreenGui { content }
-		end, target)
+		end, target, "ScreenGui")
 		engine.environment.poke(screen, "AbsoluteSize", engine.types.Vector2.new(view.w, view.h))
-		local w: any = {
+		local w = {
 			engine = engine,
 			gui = gui,
 			input = input,
@@ -141,31 +154,31 @@ return function(verifyHarness: Verify.Harness)
 			stop()
 			runtime:dispose()
 		end
-		function w.picker(name: string?): any
-			return must(screen, name or "P")
+		function w.picker(name: string?): Frame
+			return Nodes.as(must(screen, name or "P"), "Frame")
 		end
-		function w.attr(key: string, name: string?): any
+		function w.attr(key: string, name: string?): unknown
 			return w.picker(name):GetAttribute(key)
 		end
 		function w.month(name: string?): string
-			return w.attr("month", name)
+			return tostring(w.attr("month", name))
 		end
-		function w.opener(name: string?): any
-			return must(must(w.picker(name), "Field"), "Open")
+		function w.opener(name: string?): TextButton
+			return Nodes.as(must(must(w.picker(name), "Field"), "Open"), "TextButton")
 		end
 		function w.open(name: string?)
-			w.opener(name).Activated:Fire()
+			Nodes.fire(w.opener(name).Activated)
 		end
-		function w.panel(name: string?): any
+		function w.panel(name: string?): GuiObject
 			if w.attr("route", name) == "inline" then
-				return must(w.picker(name), "Calendar")
+				return Nodes.as(must(w.picker(name), "Calendar"), "Frame")
 			end
-			return must(must(screen, "CalendarModal"), "Calendar")
+			return Nodes.as(must(must(screen, "CalendarModal"), "Calendar"), "Frame")
 		end
-		function w.cellAt(i: number, k: number?, name: string?): any
-			return must(must(must(w.panel(name), `Pane{k or 1}`), "Days"), `D{i}`)
+		function w.cellAt(i: number, k: number?, name: string?): TextButton
+			return Nodes.as(must(must(must(w.panel(name), `Pane{k or 1}`), "Days"), `D{i}`), "TextButton")
 		end
-		function w.cellOf(d: any, k: number?, name: string?): any
+		function w.cellOf(d: CivilDate, k: number?, name: string?): TextButton
 			local y, m = string.match(w.month(name), "^(%d+)%-(%d+)$")
 			local first = civil.addMonths(D(tonumber(y) :: number, tonumber(m) :: number, 1), (k or 1) - 1)
 			for i, day in civil.monthGrid(first.year, first.month, w.weekStart) do
@@ -175,22 +188,27 @@ return function(verifyHarness: Verify.Harness)
 			end
 			error(`{iso(d)} is not on pane {k or 1}`)
 		end
-		function w.press(name: string, within: any?)
-			must(within or screen, name).Pressed:Fire()
+		function w.press(name: string, within: Instance?)
+			Nodes.fire(Nodes.as(must(within or screen, name), "InputAction").Pressed)
 		end
-		function w.enabled(name: string, within: any?): boolean
-			return must(within or screen, "Facet" .. name).Enabled
+		function w.enabled(name: string, within: Instance?): boolean
+			return Nodes.as(must(within or screen, "Facet" .. name), "InputContext").Enabled
 		end
-		function w.selected(): any
+		function w.selected(): GuiObject?
 			return gui.SelectedObject
 		end
-		function w.select(node: any)
+		function w.select(node: GuiObject?)
 			gui.SelectedObject = node
 		end
 		return w
 	end
 
-	local function mount(spec: typeof(require("@repo/tools/typecheck/aliases").DateTimePickerProps), options: any?): any
+	type World = typeof(world(nil :: never))
+
+	local function mount(
+		spec: typeof(require("@repo/tools/typecheck/aliases").DateTimePickerProps),
+		options: WorldOptions?
+	): World
 		local full: typeof(require("@repo/tools/typecheck/aliases").DateTimePickerProps) = table.clone(spec)
 		full.clock = full.clock or clock
 		local w = world(function(UI: FacetControls, Host: RobloxHost)
@@ -205,11 +223,11 @@ return function(verifyHarness: Verify.Harness)
 		return w
 	end
 
-	local function disc(cell: any): boolean
-		return shown(must(cell, "Disc"))
+	local function disc(cell: TextButton): boolean
+		return shown(Nodes.as(must(cell, "Disc"), "Frame"))
 	end
 
-	local function typeInto(w: any, box: any, text: string)
+	local function typeInto(w: World, box: TextBox, text: string)
 		box:CaptureFocus()
 		box.Text = text
 		box:ReleaseFocus(true)
@@ -224,7 +242,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = mount({
 					value = cell,
 					onChange = change,
-					onCommit = function(v: any)
+					onCommit = function(v: CivilDate?)
 						table.insert(commits, iso(v))
 					end,
 				}, { input = "pad" })
@@ -235,7 +253,7 @@ return function(verifyHarness: Verify.Harness)
 				expect((w.month())):toBe("2026-02")
 				expect((disc(w.cellOf(D(2026, 2, 14))))):toBe(true)
 				expect((w.selected())):toBe(w.cellOf(D(2026, 2, 14)))
-				w.cellOf(D(2026, 2, 20)).Activated:Fire()
+				Nodes.fire(w.cellOf(D(2026, 2, 20)).Activated)
 				expect((iso(cell:peek()))):toBe("2026-02-20")
 				expect((table.concat(commits, ","))):toBe("2026-02-20")
 				expect((w.attr("presented"))):toBe(false)
@@ -255,20 +273,22 @@ return function(verifyHarness: Verify.Harness)
 					min = D(2020, 3, 10),
 					max = D(2030, 6, 1),
 				}, { input = "pad" })
-				must(w.picker(), "Year").Activated:Fire()
-				local rows = must(w.screen, "MenuRows")
+				Nodes.fire(Nodes.as(must(w.picker(), "Year"), "TextButton").Activated)
+				local rows = Nodes.as(must(w.screen, "MenuRows"), "Frame")
 				expect((w.selected())):toBe(must(rows, "2026"))
-				expect((must(rows, "2026"):GetAttribute("selected"))):toBe(true)
+				expect((Nodes.as(must(rows, "2026"), "TextButton"):GetAttribute("selected"))):toBe(true)
 				local listed = `{find(rows, "2019") ~= nil} {find(rows, "2020") ~= nil} `
 					.. `{find(rows, "2030") ~= nil} {find(rows, "2031") ~= nil}`
 				expect(listed):toBe("false true true false")
-				must(rows, "2030").Activated:Fire()
+				Nodes.fire(Nodes.as(must(rows, "2030"), "TextButton").Activated)
 				expect((w.month())):toBe("2030-06")
 				expect((find(w.screen, "MenuRows"))):toBeNil()
-				must(w.picker(), "Month").Activated:Fire()
+				Nodes.fire(Nodes.as(must(w.picker(), "Month"), "TextButton").Activated)
 				rows = must(w.screen, "MenuRows")
 				expect((w.selected())):toBe(must(rows, "6"))
-				expect(`{must(rows, "6").Interactable} {must(rows, "7").Interactable}`):toBe("true false")
+				expect(
+					`{Nodes.as(must(rows, "6"), "TextButton").Interactable} {Nodes.as(must(rows, "7"), "TextButton").Interactable}`
+				):toBe("true false")
 				w.stop()
 			end,
 		})
@@ -283,8 +303,8 @@ return function(verifyHarness: Verify.Harness)
 						{ value = cell, onChange = change, style = "inline" :: "inline", min = D(1, 1, 1) },
 						{ input = "pad" }
 					)
-					must(w.picker(), "Year").Activated:Fire()
-					local rows = must(w.screen, "MenuRows")
+					Nodes.fire(Nodes.as(must(w.picker(), "Year"), "TextButton").Activated)
+					local rows = Nodes.as(must(w.screen, "MenuRows"), "Frame")
 					local years = {}
 					for _, row in rows:GetChildren() do
 						if tonumber(row.Name) then
@@ -296,10 +316,10 @@ return function(verifyHarness: Verify.Harness)
 					local V2 = w.engine.types.Vector2
 					w.engine.environment.poke(rows, "AbsoluteSize", V2.new(200, 101 * 44))
 					w.engine.environment.poke(must(w.screen, "Modal"), "AbsoluteSize", V2.new(900, 900))
-					expect(must(w.screen, "MenuPanel").Size.Y.Offset <= 5 * 44):toBe(true)
+					expect(Nodes.as(must(w.screen, "MenuPanel"), "Frame").Size.Y.Offset <= 5 * 44):toBe(true)
 					expect((w.selected())):toBe(must(rows, "2026"))
-					must(rows, "1976").Activated:Fire()
-					must(w.picker(), "Year").Activated:Fire()
+					Nodes.fire(Nodes.as(must(rows, "1976"), "TextButton").Activated)
+					Nodes.fire(Nodes.as(must(w.picker(), "Year"), "TextButton").Activated)
 					rows = must(w.screen, "MenuRows")
 					expect(`{find(rows, "1926") ~= nil} {find(rows, "1925") ~= nil} {find(rows, "2026") ~= nil}`):toBe(
 						"true false true"
@@ -312,20 +332,21 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("a skinned panel's calendar surface adds the art carve around the calendar", {
 			id = "native_date_time_picker::DateTimePicker: a single date::a skinned panel's calendar surface adds the art carve around the calendar",
 			run = function()
-				local themeKit: any = require("../src/ui/themes")(Compose)
-				local module: any = (require :: any)("../examples/themes/pixel_quest")
-				local package = module.build(themeKit)
+				local themeKit = require("../src/ui/themes")(Compose)
+				local package = assert((require("../examples/themes/pixel_quest").build(themeKit)))
 				local cell, _, change = caller(D(2026, 9, 5))
 				local w = mount({ value = cell, onChange = change }, { theme = package })
-				local plate = must(w.picker(), "Field")
+				local plate = Nodes.as(must(w.picker(), "Field"), "Frame")
 				w.engine.environment.poke(plate, "AbsolutePosition", w.V2.new(100, 700))
 				w.engine.environment.poke(plate, "AbsoluteSize", w.V2.new(400, 44))
 				w.open()
 				local panel = w.panel()
-				local surface = must(w.screen, "CalendarSurface")
+				local surface = Nodes.as(must(w.screen, "CalendarSurface"), "Frame")
 				w.engine.environment.poke(panel, "AbsoluteSize", w.V2.new(340, 413))
 				expect(surface.Size):toBe(w.engine.types.UDim2.fromOffset(7 * 44 + 32 + 48, 413 + 48))
-				local carved = must(surface, "CalendarScroll"):FindFirstChildWhichIsA("UIPadding")
+				local carved = assert(
+					Nodes.as(must(surface, "CalendarScroll"), "ScrollingFrame"):FindFirstChildWhichIsA("UIPadding")
+				)
 				expect(
 					`{carved.PaddingLeft.Offset} {carved.PaddingRight.Offset} {carved.PaddingTop.Offset} {carved.PaddingBottom.Offset}`
 				):toBe("24 24 24 24")
@@ -343,15 +364,17 @@ return function(verifyHarness: Verify.Harness)
 					{ value = cell, onChange = change },
 					{ theme = StandardIcons.apply(Facet.themes.neutralPackage()) }
 				)
-				local plate = must(w.picker(), "Field")
+				local plate = Nodes.as(must(w.picker(), "Field"), "Frame")
 				w.engine.environment.poke(plate, "AbsolutePosition", w.V2.new(100, 100))
 				w.engine.environment.poke(plate, "AbsoluteSize", w.V2.new(400, 44))
 				w.open()
 				local panel = w.panel()
-				local surface = must(w.screen, "CalendarSurface")
+				local surface = Nodes.as(must(w.screen, "CalendarSurface"), "Frame")
 				w.engine.environment.poke(panel, "AbsoluteSize", w.V2.new(340, 413))
 				expect(surface.Size):toBe(w.engine.types.UDim2.fromOffset(7 * 44 + 32, 413))
-				local padding = must(surface, "CalendarScroll"):FindFirstChildWhichIsA("UIPadding")
+				local padding = assert(
+					Nodes.as(must(surface, "CalendarScroll"), "ScrollingFrame"):FindFirstChildWhichIsA("UIPadding")
+				)
 				expect(
 					`{padding.PaddingLeft.Offset} {padding.PaddingRight.Offset} {padding.PaddingTop.Offset} {padding.PaddingBottom.Offset}`
 				):toBe("0 0 0 0")
@@ -369,12 +392,12 @@ return function(verifyHarness: Verify.Harness)
 						value = cell,
 						onChange = change,
 						min = D(2026, 9, 5),
-						isDateDisabled = function(d: any)
+						isDateDisabled = function(d: CivilDate)
 							return d.day == 15
 						end,
 					})
 					w.open()
-					w.cellOf(D(2026, 9, 12)).Activated:Fire()
+					Nodes.fire(w.cellOf(D(2026, 9, 12)).Activated)
 					expect(#seen):toBe(1)
 					expect((disc(w.cellOf(D(2026, 9, 12))))):toBe(false)
 					expect((disc(w.cellOf(D(2026, 9, 10))))):toBe(true)
@@ -383,12 +406,14 @@ return function(verifyHarness: Verify.Harness)
 						expect(node.Selectable):toBe(true)
 						w.select(node)
 						expect((w.selected())):toBe(node)
-						expect((shown(must(node, "Strike")))):toBe(true)
-						expect(string.find(node:GetAttribute("label"), "unavailable", 1, true) ~= nil):toBe(true)
-						node.Activated:Fire()
+						expect((shown(Nodes.as(must(node, "Strike"), "Frame")))):toBe(true)
+						expect(string.find(tostring(node:GetAttribute("label")), "unavailable", 1, true) ~= nil):toBe(
+							true
+						)
+						Nodes.fire(node.Activated)
 					end
 					expect(#seen):toBe(1)
-					expect((shown(must(w.cellOf(D(2026, 9, 12)), "Strike")))):toBe(false)
+					expect((shown(Nodes.as(must(w.cellOf(D(2026, 9, 12)), "Strike"), "Frame")))):toBe(false)
 					w.stop()
 				end,
 			}
@@ -408,12 +433,12 @@ return function(verifyHarness: Verify.Harness)
 					onChange = change,
 					label = "Race day",
 					max = D(2026, 12, 31),
-					onCommit = function(v: any)
+					onCommit = function(v: CivilDate?)
 						table.insert(commits, iso(v))
 					end,
 				})
-				local plate = must(w.picker(), "Field")
-				local entry = must(plate, "Entry")
+				local plate = Nodes.as(must(w.picker(), "Field"), "Frame")
+				local entry = Nodes.as(must(plate, "Entry"), "TextBox")
 				expect(entry.ClassName):toBe("TextBox")
 				expect((plate:HasTag("facet-field"))):toBe(true)
 				expect(entry:HasTag("facet-field") or entry:HasTag("facet-text-input")):toBe(false)
@@ -423,9 +448,11 @@ return function(verifyHarness: Verify.Harness)
 				w.engine.environment.poke(plate, "AbsoluteSize", w.V2.new(400, 44))
 				w.open()
 				local panel = w.panel()
-				local surface = must(w.screen, "CalendarSurface")
-				expect((must(surface, "CalendarScroll"):HasTag("facet-panel"))):toBe(true)
-				expect((must(surface, "CalendarScroll"):HasTag("facet-floating"))):toBe(true)
+				local surface = Nodes.as(must(w.screen, "CalendarSurface"), "Frame")
+				expect((Nodes.as(must(surface, "CalendarScroll"), "ScrollingFrame"):HasTag("facet-panel"))):toBe(true)
+				expect((Nodes.as(must(surface, "CalendarScroll"), "ScrollingFrame"):HasTag("facet-floating"))):toBe(
+					true
+				)
 				w.engine.environment.poke(panel, "AbsoluteSize", w.V2.new(340, 380))
 				expect(surface.Size):toBe(w.engine.types.UDim2.fromOffset(7 * 44 + 32, 380))
 				w.engine.environment.poke(surface, "AbsoluteSize", w.V2.new(340, 380))
@@ -434,19 +461,24 @@ return function(verifyHarness: Verify.Harness)
 				expect(surface.Position):toBe(w.engine.types.UDim2.fromOffset(100, 316))
 				w.engine.environment.poke(panel, "AbsoluteSize", w.V2.new(340, 1200))
 				expect(surface.Size):toBe(w.engine.types.UDim2.fromOffset(7 * 44 + 32, 900 - 16))
-				expect(must(surface, "CalendarScroll").AutomaticCanvasSize):toBe(w.E.AutomaticSize.Y)
+				expect(Nodes.as(must(surface, "CalendarScroll"), "ScrollingFrame").AutomaticCanvasSize):toBe(
+					w.E.AutomaticSize.Y
+				)
 				w.engine.environment.poke(surface, "AbsoluteSize", w.V2.new(340, 884))
 				expect(surface.Position):toBe(w.engine.types.UDim2.fromOffset(100, 8))
 				w.engine.environment.poke(surface, "AbsoluteSize", w.V2.new(340, 380))
 				w.engine.environment.poke(surface, "AbsolutePosition", w.V2.new(100, 316))
-				must(w.screen, "DismissTarget").Activated:Fire({ Position = w.V3.new(480, 722, 0) })
+				Nodes.fire(
+					Nodes.as(must(w.screen, "DismissTarget"), "TextButton").Activated,
+					{ Position = w.V3.new(480, 722, 0) }
+				)
 				expect((w.attr("presented"))):toBe(false)
 				expect((table.concat(reasons, ","))):toBe("outside")
 				typeInto(w, entry, "02/30/2026")
 				expect(#seen):toBe(0)
 				expect(w.attr("typedError") ~= ""):toBe(true)
 				expect((plate:HasTag("facet-invalid"))):toBe(true)
-				expect(must(w.picker(), "Validation").Text):toBe(w.attr("typedError"))
+				expect(Nodes.as(must(w.picker(), "Validation"), "TextLabel").Text):toBe(w.attr("typedError"))
 				expect(entry.Text):toBe("02/30/2026")
 				typeInto(w, entry, "01/05/2027")
 				expect(#seen):toBe(0)
@@ -487,8 +519,8 @@ return function(verifyHarness: Verify.Harness)
 					w.press("CalendarPreviousMonth")
 					w.press("CalendarPreviousMonth")
 					expect((w.month())):toBe("2026-08")
-					w.selected().Activated:Fire()
-					expect(cell:peek().month):toBe(8)
+					Nodes.fire(Nodes.as(w.selected(), "TextButton").Activated)
+					expect(assert(cell:peek()).month):toBe(8)
 					expect((w.attr("presented"))):toBe(false)
 					expect((w.selected())):toBe(w.opener())
 					w.stop()
@@ -507,9 +539,9 @@ return function(verifyHarness: Verify.Harness)
 						{ input = "pad" }
 					)
 					w.engine.environment.poke(w.input, "PreferredInput", w.E.PreferredInput.KeyboardAndMouse)
-					w.input.GetLastInputType = function()
+					w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
 						return w.E.UserInputType.Keyboard
-					end
+					end)
 					w.select(w.opener())
 					w.open()
 					expect((w.selected())):toBe(w.cellOf(D(2026, 9, 16)))
@@ -526,24 +558,24 @@ return function(verifyHarness: Verify.Harness)
 					w.press("CalendarUp")
 					expect((w.selected())):toBe(w.cellOf(D(2026, 9, 2)))
 					expect((w.enabled("CalendarUp"))):toBe(false)
-					local month = must(w.panel(), "Month")
-					expect(w.selected().NextSelectionUp):toBe(month)
+					local month = Nodes.as(must(w.panel(), "Month"), "TextButton")
+					expect(Nodes.as(w.selected(), "TextButton").NextSelectionUp):toBe(month)
 					expect(w.cellOf(D(2026, 9, 9)).NextSelectionUp):toBeNil()
 					expect((w.month())):toBe("2026-09")
 					local grey = w.cellAt(1)
-					expect((must(grey, "Day"):HasTag("facet-calendar-dim"))):toBe(true)
+					expect((Nodes.as(must(grey, "Day"), "TextLabel"):HasTag("facet-calendar-dim"))):toBe(true)
 					expect(grey.Selectable):toBe(false)
 					expect(grey.Interactable):toBe(true)
-					expect(must(w.screen, "CalendarSurface").SelectionGroup):toBe(true)
-					must(w.panel(), "Next").Activated:Fire()
+					expect(Nodes.as(must(w.screen, "CalendarSurface"), "Frame").SelectionGroup):toBe(true)
+					Nodes.fire(Nodes.as(must(w.panel(), "Next"), "TextButton").Activated)
 					expect((w.month())):toBe("2026-10")
-					expect(must(w.panel(), "Next").Interactable):toBe(false)
+					expect(Nodes.as(must(w.panel(), "Next"), "TextButton").Interactable):toBe(false)
 					w.select(w.cellOf(D(2026, 10, 28)))
 					expect((w.enabled("CalendarNextMonth"))):toBe(false)
 					w.press("CalendarNextMonth")
 					expect((w.month())):toBe("2026-10")
 					expect((w.enabled("CalendarDown"))):toBe(false)
-					expect(w.selected().NextSelectionDown):toBe(must(w.panel(), "ResetAll"))
+					expect(Nodes.as(w.selected(), "TextButton").NextSelectionDown):toBe(must(w.panel(), "ResetAll"))
 					expect((w.month())):toBe("2026-10")
 					w.stop()
 				end,
@@ -555,9 +587,9 @@ return function(verifyHarness: Verify.Harness)
 			{
 				id = "native_date_time_picker::DateTimePicker: a single date::a draft on a TV: Down from any day leaves the months below; Up from the first row reaches the header",
 				run = function()
-					local function walkDown(w: any)
+					local function walkDown(w: World)
 						for _ = 1, 12 do
-							local here = w.selected()
+							local here = Nodes.as(w.selected(), "GuiObject")
 							if w.enabled("CalendarDown") then
 								w.press("CalendarDown")
 							elseif here.NextSelectionDown then
@@ -570,7 +602,7 @@ return function(verifyHarness: Verify.Harness)
 					end
 					for _, withTime in { true, false } do
 						for _, start in { D(2026, 9, 1), D(2026, 9, 16), D(2026, 9, 24), D(2026, 9, 30) } do
-							local initial = if withTime
+							local initial: CivilDate = if withTime
 								then { year = 2026, month = 9, day = 16, hour = 9, minute = 30 }
 								else D(2026, 9, 16)
 							local cell, _, change = caller(initial)
@@ -587,17 +619,17 @@ return function(verifyHarness: Verify.Harness)
 							w.select(w.opener())
 							w.open()
 							expect((w.attr("route"))):toBe("sheet")
-							expect((shown(must(w.panel(), "PageHint")))):toBe(true)
+							expect((shown(Nodes.as(must(w.panel(), "PageHint"), "Frame")))):toBe(true)
 							w.select(w.cellOf(start))
 							walkDown(w)
 							local landed = w.selected()
 							if withTime then
-								expect(landed):toBe(must(must(w.panel(), "Hour"), "Field"))
+								expect(landed):toBe(must(Nodes.as(must(w.panel(), "Hour"), "Frame"), "Field"))
 							else
 								expect(landed):toBe(must(w.panel(), "ResetAll"))
 							end
 							expect((w.month())):toBe("2026-09")
-							must(w.panel(), "Apply").Activated:Fire()
+							Nodes.fire(Nodes.as(must(w.panel(), "Apply"), "TextButton").Activated)
 							expect(commits):toBe(1)
 							w.stop()
 						end
@@ -611,7 +643,7 @@ return function(verifyHarness: Verify.Harness)
 					w.open()
 					w.select(w.cellOf(D(2026, 9, 3)))
 					expect((w.enabled("CalendarUp"))):toBe(false)
-					expect(w.selected().NextSelectionUp):toBe(must(w.panel(), "Month"))
+					expect(Nodes.as(w.selected(), "TextButton").NextSelectionUp):toBe(must(w.panel(), "Month"))
 					expect((w.month())):toBe("2026-09")
 					w.stop()
 				end,
@@ -631,7 +663,7 @@ return function(verifyHarness: Verify.Harness)
 							onChange = change,
 							time = true,
 							draft = draft,
-							onCommit = function(v: any)
+							onCommit = function(v: CivilDate?)
 								table.insert(commits, iso(v))
 							end,
 						}, { input = "pad" })
@@ -639,7 +671,7 @@ return function(verifyHarness: Verify.Harness)
 						w.select(button)
 						w.open()
 						w.select(w.cellOf(D(2026, 9, 18)))
-						w.selected().Activated:Fire()
+						Nodes.fire(Nodes.as(w.selected(), "TextButton").Activated)
 						expect((iso(cell:peek()))):toBe("2026-09-18 09:30")
 						expect((w.attr("presented"))):toBe(true)
 						w.press("ModalBack")
@@ -671,26 +703,30 @@ return function(verifyHarness: Verify.Harness)
 						minuteStep = 15,
 						style = "inline" :: "inline",
 					})
-					must(must(w.picker(), "Half"), "PM").Activated:Fire()
+					Nodes.fire(
+						Nodes.as(must(Nodes.as(must(w.picker(), "Half"), "ScrollingFrame"), "PM"), "TextButton").Activated
+					)
 					expect((iso(cell:peek()))):toBe("2026-09-16 21:30")
-					local minute = must(w.picker(), "Minute")
-					must(minute, "Increment").Activated:Fire()
+					local minute = Nodes.as(must(w.picker(), "Minute"), "Frame")
+					Nodes.fire(Nodes.as(must(minute, "Increment"), "TextButton").Activated)
 					expect((iso(cell:peek()))):toBe("2026-09-16 21:45")
-					expect(must(minute, "Increment").Interactable):toBe(false)
-					must(minute, "Increment").Activated:Fire()
+					expect(Nodes.as(must(minute, "Increment"), "TextButton").Interactable):toBe(false)
+					Nodes.fire(Nodes.as(must(minute, "Increment"), "TextButton").Activated)
 					expect((iso(cell:peek()))):toBe("2026-09-16 21:45")
-					expect(must(must(w.picker(), "Hour"), "Field").Text):toBe("09")
+					expect(Nodes.as(must(Nodes.as(must(w.picker(), "Hour"), "Frame"), "Field"), "TextBox").Text):toBe(
+						"09"
+					)
 					expect((find(w.picker(), "Times"))):toBeNil()
 					w.stop()
 					local touch = mount(
 						{ value = cell, onChange = change, time = true, minuteStep = 30, style = "inline" :: "inline" },
 						{ input = "touch" }
 					)
-					local times = must(touch.picker(), "Times")
+					local times = Nodes.as(must(touch.picker(), "Times"), "ScrollingFrame")
 					touch.engine.environment.poke(times, "AbsoluteWindowSize", touch.V2.new(300, 176))
 					expect(times.CanvasPosition.Y):toBe(43 * 44)
 					expect((find(times, "0:0"))):toBeNil()
-					must(must(times, "22:0"), "Time").Activated:Fire()
+					Nodes.fire(Nodes.as(must(Nodes.as(must(times, "22:0"), "Frame"), "Time"), "TextButton").Activated)
 					expect((iso(cell:peek()))):toBe("2026-09-16 22:00")
 					touch.stop()
 				end,
@@ -699,12 +735,12 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("DateTimePicker: ranges, presets and drafts", function()
-		local function presets(): { any }
+		local function presets(): { DateRangePreset }
 			return {
 				{
 					id = "week",
 					label = "This week",
-					range = function(today: any)
+					range = function(today: CivilDate)
 						local start = civil.addDays(today, -(civil.weekday(today) - 1))
 						return { start = start, finish = civil.addDays(start, 6) }
 					end,
@@ -712,14 +748,14 @@ return function(verifyHarness: Verify.Harness)
 				{
 					id = "lastYear",
 					label = "Last year",
-					range = function(today: any)
+					range = function(today: CivilDate)
 						return { start = D(today.year - 1, 1, 1), finish = D(today.year - 1, 12, 31) }
 					end,
 				},
 				{
 					id = "month",
 					label = "This month",
-					range = function(today: any)
+					range = function(today: CivilDate)
 						return { start = D(today.year, today.month, 1), finish = D(today.year, today.month, 30) }
 					end,
 				},
@@ -731,67 +767,71 @@ return function(verifyHarness: Verify.Harness)
 			{
 				id = "native_date_time_picker::DateTimePicker: ranges, presets and drafts::the first pick anchors, an earlier second pick swaps, and onRangeCommit waits for both ends",
 				run = function()
-					local cell, seen, change = caller({})
+					local cell, seen, change = rangeCaller({})
 					local commits = {}
 					local w = mount({
 						selection = "range" :: "range",
 						range = cell,
 						onRangeChange = change,
-						onRangeCommit = function(r: any)
+						onRangeCommit = function(r: Facet.CivilRange)
 							table.insert(commits, `{iso(r.start)}..{iso(r.finish)}`)
 						end,
 						referenceDate = D(2026, 12, 1),
 					})
 					w.open()
-					w.cellOf(D(2026, 12, 20)).Activated:Fire()
+					Nodes.fire(w.cellOf(D(2026, 12, 20)).Activated)
 					expect(#commits):toBe(0)
 					expect((iso(cell:peek().start))):toBe("2026-12-20")
-					w.cellOf(D(2026, 12, 5)).Activated:Fire()
+					Nodes.fire(w.cellOf(D(2026, 12, 5)).Activated)
 					expect((span(cell))):toBe("2026-12-05..2026-12-20")
 					expect((table.concat(commits, ","))):toBe("2026-12-05..2026-12-20")
 					expect(#seen):toBe(2)
 					expect((w.attr("presented"))):toBe(false)
 					w.open()
-					expect((shown(must(w.cellOf(D(2026, 12, 12)), "Band")))):toBe(true)
-					expect((shown(must(w.cellOf(D(2026, 12, 21)), "Band")))):toBe(false)
-					local function parts(d: any): string
+					expect((shown(Nodes.as(must(w.cellOf(D(2026, 12, 12)), "Band"), "Frame")))):toBe(true)
+					expect((shown(Nodes.as(must(w.cellOf(D(2026, 12, 21)), "Band"), "Frame")))):toBe(false)
+					local function parts(d: CivilDate): string
 						local function v(name: string): string
-							return if shown(must(w.cellOf(d), name)) then "1" else "0"
+							return if shown(Nodes.as(must(w.cellOf(d), name), "Frame")) then "1" else "0"
 						end
 						return v("Leading") .. v("Trailing") .. v("Cap")
 					end
 					expect(
 						`{parts(D(2026, 12, 9))} {parts(D(2026, 12, 6))} {parts(D(2026, 12, 12))} {parts(D(2026, 12, 5))}`
 					):toBe("110 011 101 000")
-					local ends = must(w.cellOf(D(2026, 12, 20)), "Disc")
+					local ends = Nodes.as(must(w.cellOf(D(2026, 12, 20)), "Disc"), "Frame")
 					expect(ends:HasTag("facet-calendar-disc") and ends:HasTag("facet-calendar-end")):toBe(true)
-					expect((must(w.cellOf(D(2026, 12, 20)), "Day"):HasTag("facet-calendar-chosen-end"))):toBe(true)
-					local inMonth = must(w.cellOf(D(2026, 12, 9)), "Day")
-					local neighbour = must(w.cellAt(1), "Day")
+					expect(
+						(
+							Nodes.as(must(w.cellOf(D(2026, 12, 20)), "Day"), "TextLabel")
+								:HasTag("facet-calendar-chosen-end")
+						)
+					):toBe(true)
+					local inMonth = Nodes.as(must(w.cellOf(D(2026, 12, 9)), "Day"), "TextLabel")
+					local neighbour = Nodes.as(must(w.cellAt(1), "Day"), "TextLabel")
 					expect(`{inMonth:HasTag("facet-calendar-dim")} {neighbour:HasTag("facet-calendar-dim")}`):toBe(
 						"false true"
 					)
-					local engine: any = engines.new()
+					local engine = engines.new()
 					local runtime: ComposeRuntime = Roblox.createRuntime(engine)
-					local sheet: any = nil
-					local stop = runtime.mount(function()
-						sheet = themes(Compose).createStyleSheet(runtime, nil, { types = engine.types })
-						return sheet
-					end, engine.new("Folder"))
-					local rules: { [string]: any } = {}
-					for _, rule in sheet:GetChildren() do
-						rules[rule.Selector] = rule:GetProperties()
+					local stop, sheet = Nodes.mount(runtime, function()
+						return themes(Compose).createStyleSheet(runtime, nil, { types = engine.types })
+					end, engine.new("Folder"), "StyleSheet")
+					local rules: { [string]: styleProperties.Resolved } = {}
+					for _, child in sheet:GetChildren() do
+						local rule = Nodes.as(child, "StyleRule")
+						rules[rule.Selector] = styleProperties(rule)
 					end
 					expect(rules[".facet-calendar-end"].BackgroundColor3):toBe(rules[".facet-text"].TextColor3)
 					expect(rules[".facet-calendar-number"].FontFace.Weight):toBe(engine.types.Enum.FontWeight.SemiBold)
 					expect(rules[".facet-calendar-dim"].FontFace.Weight):toBe(engine.types.Enum.FontWeight.Regular)
 					expect(rules[".facet-calendar-dim"].TextColor3):toBe(rules[".facet-secondary"].TextColor3)
 					stop()
-					must(w.panel(), "Previous").Activated:Fire()
+					Nodes.fire(Nodes.as(must(w.panel(), "Previous"), "TextButton").Activated)
 					local grey = w.cellAt(35)
-					expect(must(grey, "Day").Text):toBe("5")
-					expect((shown(must(grey, "Disc")))):toBe(false)
-					expect((shown(must(grey, "Band")))):toBe(false)
+					expect(Nodes.as(must(grey, "Day"), "TextLabel").Text):toBe("5")
+					expect((shown(Nodes.as(must(grey, "Disc"), "Frame")))):toBe(false)
+					expect((shown(Nodes.as(must(grey, "Band"), "Frame")))):toBe(false)
 					w.stop()
 				end,
 			}
@@ -802,7 +842,7 @@ return function(verifyHarness: Verify.Harness)
 			{
 				id = "native_date_time_picker::DateTimePicker: ranges, presets and drafts::presets clip to the bounds: outside is shown disabled, overlapping is clamped and enabled",
 				run = function()
-					local cell, _, change = caller({})
+					local cell, _, change = rangeCaller({})
 					local w = mount({
 						selection = "range" :: "range",
 						range = cell,
@@ -812,9 +852,9 @@ return function(verifyHarness: Verify.Harness)
 						max = D(2026, 12, 31),
 					})
 					w.open()
-					expect(must(w.panel(), "Preset-lastYear").Interactable):toBe(false)
-					expect(must(w.panel(), "Preset-month").Interactable):toBe(true)
-					must(w.panel(), "Preset-month").Activated:Fire()
+					expect(Nodes.as(must(w.panel(), "Preset-lastYear"), "TextButton").Interactable):toBe(false)
+					expect(Nodes.as(must(w.panel(), "Preset-month"), "TextButton").Interactable):toBe(true)
+					Nodes.fire(Nodes.as(must(w.panel(), "Preset-month"), "TextButton").Activated)
 					expect((span(cell))):toBe("2026-09-10..2026-09-30")
 					w.stop()
 				end,
@@ -826,7 +866,7 @@ return function(verifyHarness: Verify.Harness)
 			{
 				id = "native_date_time_picker::DateTimePicker: ranges, presets and drafts::draft: picks and presets propose live, only Apply commits, Cancel restores, Reset all clears",
 				run = function()
-					local cell, _, change = caller({ start = D(2026, 9, 1), finish = D(2026, 9, 3) })
+					local cell, _, change = rangeCaller({ start = D(2026, 9, 1), finish = D(2026, 9, 3) })
 					local commits = {}
 					local w = mount({
 						selection = "range" :: "range",
@@ -834,15 +874,18 @@ return function(verifyHarness: Verify.Harness)
 						onRangeChange = change,
 						presets = presets(),
 						draft = true,
-						onRangeCommit = function(r: any)
+						onRangeCommit = function(r: Facet.CivilRange)
 							table.insert(commits, `{iso(r.start)}..{iso(r.finish)}`)
 						end,
 					})
 					w.open()
 					local panel = w.panel()
-					local actions = must(panel, "Actions")
-					local reset, commitRow = must(actions, "ResetAll"), must(actions, "Commit")
-					local cancel, apply = must(commitRow, "Cancel"), must(commitRow, "Apply")
+					local actions = Nodes.as(must(panel, "Actions"), "Frame")
+					local reset, commitRow =
+						Nodes.as(must(actions, "ResetAll"), "TextButton"), Nodes.as(must(actions, "Commit"), "Frame")
+					local cancel, apply =
+						Nodes.as(must(commitRow, "Cancel"), "TextButton"),
+						Nodes.as(must(commitRow, "Apply"), "TextButton")
 					expect(
 						`{reset:HasTag("facet-accent")} {reset:HasTag("facet-appearance-link")} {apply:HasTag(
 							"facet-accent"
@@ -852,24 +895,26 @@ return function(verifyHarness: Verify.Harness)
 					expect(reset.LayoutOrder < commitRow.LayoutOrder and cancel.LayoutOrder < apply.LayoutOrder):toBe(
 						true
 					)
-					expect(actions:FindFirstChildWhichIsA("UIListLayout").HorizontalFlex):toBe(
+					expect(assert(actions:FindFirstChildWhichIsA("UIListLayout")).HorizontalFlex):toBe(
 						w.E.UIFlexAlignment.SpaceBetween
 					)
 					expect(find(panel, "FooterRule") ~= nil and find(panel, "HeaderRule") ~= nil):toBe(true)
-					expect((must(panel, "Preset-week"):GetAttribute("controlSize"))):toBe("compact")
-					must(panel, "Preset-week").Activated:Fire()
+					expect((Nodes.as(must(panel, "Preset-week"), "TextButton"):GetAttribute("controlSize"))):toBe(
+						"compact"
+					)
+					Nodes.fire(Nodes.as(must(panel, "Preset-week"), "TextButton").Activated)
 					expect((span(cell))):toBe("2026-09-20..2026-09-26")
 					expect(#commits):toBe(0)
-					cancel.Activated:Fire()
+					Nodes.fire(cancel.Activated)
 					expect((span(cell))):toBe("2026-09-01..2026-09-03")
 					expect((w.attr("presented"))):toBe(false)
 					w.open()
-					must(w.panel(), "ResetAll").Activated:Fire()
+					Nodes.fire(Nodes.as(must(w.panel(), "ResetAll"), "TextButton").Activated)
 					expect(cell:peek().start):toBeNil()
-					w.cellOf(D(2026, 9, 7)).Activated:Fire()
-					w.cellOf(D(2026, 9, 9)).Activated:Fire()
+					Nodes.fire(w.cellOf(D(2026, 9, 7)).Activated)
+					Nodes.fire(w.cellOf(D(2026, 9, 9)).Activated)
 					expect(#commits):toBe(0)
-					must(w.panel(), "Apply").Activated:Fire()
+					Nodes.fire(Nodes.as(must(w.panel(), "Apply"), "TextButton").Activated)
 					expect((table.concat(commits, ","))):toBe("2026-09-07..2026-09-09")
 					expect((w.attr("presented"))):toBe(false)
 					w.stop()
@@ -880,18 +925,18 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("a caller write during an open draft re-bases what Cancel restores", {
 			id = "native_date_time_picker::DateTimePicker: ranges, presets and drafts::a caller write during an open draft re-bases what Cancel restores",
 			run = function()
-				local cell, _, change = caller({ start = D(2026, 9, 1), finish = D(2026, 9, 3) })
+				local cell, _, change = rangeCaller({ start = D(2026, 9, 1), finish = D(2026, 9, 3) })
 				local w = mount({ selection = "range" :: "range", range = cell, onRangeChange = change, draft = true })
 				w.open()
 				cell:set({ start = D(2026, 10, 1), finish = D(2026, 10, 2) })
-				w.cellOf(D(2026, 9, 14)).Activated:Fire()
-				must(w.panel(), "Cancel").Activated:Fire()
+				Nodes.fire(w.cellOf(D(2026, 9, 14)).Activated)
+				Nodes.fire(Nodes.as(must(w.panel(), "Cancel"), "TextButton").Activated)
 				expect((span(cell))):toBe("2026-10-01..2026-10-02")
 				w.stop()
 			end,
 		})
 
-		local function layout(w: any, panes: number)
+		local function layout(w: World, panes: number)
 			for k = 1, panes do
 				for i = 1, 42 do
 					local node = w.cellAt(i, k)
@@ -904,19 +949,20 @@ return function(verifyHarness: Verify.Harness)
 				end
 			end
 		end
-		local function centre(w: any, d: any, k: number?): any
+		local function centre(w: World, d: CivilDate, k: number?)
 			local node = w.cellOf(d, k)
 			return w.V3.new(node.AbsolutePosition.X + 22, node.AbsolutePosition.Y + 22, 0)
 		end
-		local function drag(w: any, from: any, to: { any }, finish: string?, fromPane: number?)
+		type Stop = { day: CivilDate, pane: number? }
+		local function drag(w: World, from: CivilDate, to: { Stop }, finish: string?, fromPane: number?)
 			local touch = pointerInput.object(
 				w.engine,
 				{ UserInputType = w.E.UserInputType.Touch, Position = centre(w, from, fromPane) }
 			)
-			w.cellOf(from, fromPane).InputBegan:Fire(touch)
+			Nodes.fire(w.cellOf(from, fromPane).InputBegan, touch)
 			for _, step in to do
 				touch.UserInputState = w.E.UserInputState.Change
-				touch.Position = centre(w, step[1], step[2])
+				touch.Position = centre(w, step.day, step.pane)
 			end
 			touch.UserInputState = if finish == "cancel" then w.E.UserInputState.Cancel else w.E.UserInputState.End
 		end
@@ -924,13 +970,13 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("a range's end drags across days and panes, crossing swaps, release commits once", {
 			id = "native_date_time_picker::DateTimePicker: ranges, presets and drafts::a range's end drags across days and panes, crossing swaps, release commits once",
 			run = function()
-				local cell, _, change = caller({ start = D(2026, 9, 10), finish = D(2026, 9, 15) })
+				local cell, _, change = rangeCaller({ start = D(2026, 9, 10), finish = D(2026, 9, 15) })
 				local commits: { string } = {}
 				local w = mount({
 					selection = "range" :: "range",
 					range = cell,
 					onRangeChange = change,
-					onRangeCommit = function(r: any)
+					onRangeCommit = function(r: Facet.CivilRange)
 						table.insert(commits, `{iso(r.start)}..{iso(r.finish)}`)
 					end,
 					style = "inline" :: "inline",
@@ -938,40 +984,41 @@ return function(verifyHarness: Verify.Harness)
 				w.engine.environment.poke(w.picker(), "AbsoluteSize", w.V2.new(900, 700))
 				expect((w.attr("dual"))):toBe(true)
 				layout(w, 2)
-				drag(w, D(2026, 9, 15), { { D(2026, 9, 22), 1 }, { D(2026, 10, 6), 2 } })
+				drag(w, D(2026, 9, 15), { { day = D(2026, 9, 22), pane = 1 }, { day = D(2026, 10, 6), pane = 2 } })
 				expect((span(cell))):toBe("2026-09-10..2026-10-06")
 				expect((table.concat(commits, ","))):toBe("2026-09-10..2026-10-06")
-				w.cellOf(D(2026, 10, 6), 2).Activated:Fire()
+				Nodes.fire(w.cellOf(D(2026, 10, 6), 2).Activated)
 				expect((span(cell))):toBe("2026-09-10..2026-10-06")
-				drag(w, D(2026, 9, 10), { { D(2026, 10, 8), 2 } })
+				drag(w, D(2026, 9, 10), { { day = D(2026, 10, 8), pane = 2 } })
 				expect((span(cell))):toBe("2026-10-06..2026-10-08")
-				drag(w, D(2026, 10, 8), { { D(2026, 10, 20), 2 } }, "cancel", 2)
+				drag(w, D(2026, 10, 8), { { day = D(2026, 10, 20), pane = 2 } }, "cancel", 2)
 				expect((span(cell))):toBe("2026-10-06..2026-10-08")
 				expect(#commits):toBe(2)
-				local cancel = must(w.screen, "CalendarDragCancel")
-				expect(cancel.Parent.Enabled):toBe(false)
+				local cancel = Nodes.as(must(w.screen, "CalendarDragCancel"), "InputAction")
+				local cancelContext = Nodes.as(cancel.Parent, "InputContext")
+				expect(cancelContext.Enabled):toBe(false)
 				local held = pointerInput.object(
 					w.engine,
 					{ UserInputType = w.E.UserInputType.Touch, Position = centre(w, D(2026, 10, 8), 2) }
 				)
-				w.cellOf(D(2026, 10, 8), 2).InputBegan:Fire(held)
+				Nodes.fire(w.cellOf(D(2026, 10, 8), 2).InputBegan, held)
 				held.UserInputState = w.E.UserInputState.Change
 				held.Position = centre(w, D(2026, 10, 20), 2)
 				expect((span(cell))):toBe("2026-10-06..2026-10-20")
-				cancel.Pressed:Fire()
+				Nodes.fire(cancel.Pressed)
 				expect((span(cell))):toBe("2026-10-06..2026-10-08")
 				held.UserInputState = w.E.UserInputState.End
 				expect((span(cell))):toBe("2026-10-06..2026-10-08")
 				expect(#commits):toBe(2)
-				expect(cancel.Parent.Enabled):toBe(false)
+				expect(cancelContext.Enabled):toBe(false)
 				local between = w.cellOf(D(2026, 10, 7), 2)
 				local tap = pointerInput.object(w.engine, {
 					UserInputType = w.E.UserInputType.Touch,
 					Position = centre(w, D(2026, 10, 7), 2),
 				})
-				between.InputBegan:Fire(tap)
+				Nodes.fire(between.InputBegan, tap)
 				tap.UserInputState = w.E.UserInputState.End
-				between.Activated:Fire()
+				Nodes.fire(between.Activated)
 				expect((span(cell))):toBe("2026-10-07..nil")
 				w.stop()
 			end,
@@ -980,7 +1027,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("a drafted range drags live but commits only on Apply", {
 			id = "native_date_time_picker::DateTimePicker: ranges, presets and drafts::a drafted range drags live but commits only on Apply",
 			run = function()
-				local cell, _, change = caller({ start = D(2026, 9, 10), finish = D(2026, 9, 15) })
+				local cell, _, change = rangeCaller({ start = D(2026, 9, 10), finish = D(2026, 9, 15) })
 				local commits = 0
 				local w = mount({
 					selection = "range" :: "range",
@@ -993,10 +1040,10 @@ return function(verifyHarness: Verify.Harness)
 					style = "inline" :: "inline",
 				})
 				layout(w, 1)
-				drag(w, D(2026, 9, 15), { { D(2026, 9, 18) } })
+				drag(w, D(2026, 9, 15), { { day = D(2026, 9, 18) } })
 				expect((span(cell))):toBe("2026-09-10..2026-09-18")
 				expect(commits):toBe(0)
-				must(w.picker(), "Apply").Activated:Fire()
+				Nodes.fire(Nodes.as(must(w.picker(), "Apply"), "TextButton").Activated)
 				expect(commits):toBe(1)
 				w.stop()
 			end,
@@ -1005,7 +1052,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("a mouse drag follows the pointer off the cell and commits at a release over the world", {
 			id = "native_date_time_picker::DateTimePicker: ranges, presets and drafts::a mouse drag follows the pointer off the cell and commits at a release over the world",
 			run = function()
-				local cell, _, change = caller({ start = D(2026, 9, 10), finish = D(2026, 9, 15) })
+				local cell, _, change = rangeCaller({ start = D(2026, 9, 10), finish = D(2026, 9, 15) })
 				local commits = 0
 				local props: typeof(require("@repo/tools/typecheck/aliases").DateTimePickerProps) = {
 					selection = "range",
@@ -1022,16 +1069,16 @@ return function(verifyHarness: Verify.Harness)
 					UserInputType = w.E.UserInputType.MouseButton1,
 					Position = centre(w, D(2026, 9, 15)),
 				})
-				w.cellOf(D(2026, 9, 15)).InputBegan:Fire(press)
+				Nodes.fire(w.cellOf(D(2026, 9, 15)).InputBegan, press)
 				local target = centre(w, D(2026, 9, 18))
-				pointerInput.mouse(w.inputParent, w.V2.new(target.X, target.Y))
+				pointerInput.mouse(assert(w.inputParent), w.V2.new(target.X, target.Y))
 				expect((span(cell))):toBe("2026-09-10..2026-09-18")
-				pointerInput.mouse(w.inputParent, w.V2.new(2000, 2000))
+				pointerInput.mouse(assert(w.inputParent), w.V2.new(2000, 2000))
 				press.Position = w.V3.new(2000, 2000, 0)
 				press.UserInputState = w.E.UserInputState.End
 				expect(`{span(cell)} {commits}`):toBe("2026-09-10..2026-09-18 1")
 				press.UserInputState = w.E.UserInputState.Begin
-				pointerInput.mouse(w.inputParent, w.V2.new(target.X + 44, target.Y))
+				pointerInput.mouse(assert(w.inputParent), w.V2.new(target.X + 44, target.Y))
 				press.UserInputState = w.E.UserInputState.End
 				expect(`{span(cell)} {commits}`):toBe("2026-09-10..2026-09-18 1")
 				w.stop()
@@ -1041,7 +1088,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("window focus loss cancels a range drag and its later release changes nothing", {
 			id = "native_date_time_picker::DateTimePicker: ranges, presets and drafts::window focus loss cancels a range drag and its later release changes nothing",
 			run = function()
-				local cell, _, change = caller({ start = D(2026, 9, 10), finish = D(2026, 9, 15) })
+				local cell, _, change = rangeCaller({ start = D(2026, 9, 10), finish = D(2026, 9, 15) })
 				local commits = 0
 				local props: typeof(require("@repo/tools/typecheck/aliases").DateTimePickerProps) = {
 					selection = "range",
@@ -1058,10 +1105,10 @@ return function(verifyHarness: Verify.Harness)
 					UserInputType = w.E.UserInputType.Touch,
 					Position = centre(w, D(2026, 9, 15)),
 				})
-				w.cellOf(D(2026, 9, 15)).InputBegan:Fire(touch)
+				Nodes.fire(w.cellOf(D(2026, 9, 15)).InputBegan, touch)
 				touch.Position = centre(w, D(2026, 9, 18))
 				expect((span(cell))):toBe("2026-09-10..2026-09-18")
-				w.input.WindowFocusReleased:Fire()
+				Nodes.fire(w.input.WindowFocusReleased)
 				expect((span(cell))):toBe("2026-09-10..2026-09-15")
 				touch.Position = centre(w, D(2026, 9, 22))
 				touch.UserInputState = w.E.UserInputState.End
@@ -1079,11 +1126,11 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local refuse = Compose.cell(false)
 					local committed = Compose.cell("nothing yet")
-					local raceDay = Compose.cell(D(2026, 10, 4))
+					local raceDay = Compose.cell<<CivilDate?>>(D(2026, 10, 4))
 					local initialRange: Facet.CivilRange = {}
 					local window = Compose.cell(initialRange)
-					local function accept(cell: any): (any) -> ()
-						return function(next: any)
+					local function accept<T>(cell: Facet.Value<T>): (T) -> ()
+						return function(next: T)
 							if not refuse:peek() then
 								cell:set(next)
 							end
@@ -1105,7 +1152,7 @@ return function(verifyHarness: Verify.Harness)
 							Host.UIListLayout {},
 							UI.Toggle "Refuse" { label = "Refuse changes", value = refuse },
 							UI.Text "Committed" {
-								text = function(use: any): string
+								text = function(use: Facet.Use): string
 									return `Committed: {use(committed)}`
 								end,
 							},
@@ -1120,8 +1167,10 @@ return function(verifyHarness: Verify.Harness)
 								selection = "range" :: "range",
 								range = window,
 								onRangeChange = accept(window),
-								onRangeCommit = function(r: any)
-									committed:set(`{civil.format(r.start)} – {civil.format(r.finish)}`)
+								onRangeCommit = function(r: Facet.CivilRange)
+									committed:set(
+										`{civil.format(assert(r.start))} – {civil.format(assert(r.finish))}`
+									)
 								end,
 								draft = true,
 								weekStart = 2,
@@ -1131,19 +1180,21 @@ return function(verifyHarness: Verify.Harness)
 							},
 						}
 					end, { input = "touch" })
-					local line = must(w.screen, "Committed")
+					local line = Nodes.as(must(w.screen, "Committed"), "TextLabel")
 					local text = if line:IsA("TextLabel") then line else line:FindFirstChildWhichIsA("TextLabel", true)
-					expect(must(w.picker("Window"), "Show").Text):toBe("Choose a start and an end")
+					expect(Nodes.as(must(w.picker("Window"), "Show"), "TextButton").Text):toBe(
+						"Choose a start and an end"
+					)
 					w.open("Window")
-					must(w.panel("Window"), "Preset-week").Activated:Fire()
+					Nodes.fire(Nodes.as(must(w.panel("Window"), "Preset-week"), "TextButton").Activated)
 					expect(text.Text):toBe("Committed: nothing yet")
 					expect((w.attr("text", "Window"))):toBe("09/21/2026 – 09/27/2026")
-					must(w.panel("Window"), "Apply").Activated:Fire()
+					Nodes.fire(Nodes.as(must(w.panel("Window"), "Apply"), "TextButton").Activated)
 					expect(text.Text):toBe("Committed: 09/21/2026 – 09/27/2026")
-					must(w.screen, "Refuse").Activated:Fire()
+					Nodes.fire(Nodes.as(must(w.screen, "Refuse"), "TextButton").Activated)
 					expect((refuse:peek())):toBe(true)
 					w.open("RaceDay")
-					w.cellAt(20, 1, "RaceDay").Activated:Fire()
+					Nodes.fire(w.cellAt(20, 1, "RaceDay").Activated)
 					expect((w.attr("text", "RaceDay"))):toBe("10/04/2026")
 					w.stop()
 				end,
@@ -1168,7 +1219,7 @@ return function(verifyHarness: Verify.Harness)
 				w.engine.environment.poke(w.input, "PreferredInput", w.E.PreferredInput.KeyboardAndMouse)
 				expect(w.attr("route")):toBe("sheet")
 				expect(w.panel()):toBe(panel)
-				must(panel, "Cancel").Activated:Fire()
+				Nodes.fire(Nodes.as(must(panel, "Cancel"), "TextButton").Activated)
 				w.open()
 				expect(w.attr("route")):toBe("popover")
 				w.stop()
@@ -1185,14 +1236,14 @@ return function(verifyHarness: Verify.Harness)
 					one.engine.environment.poke(one.picker(), "AbsoluteSize", one.V2.new(1000, 700))
 					expect((one.attr("dual"))):toBe(false)
 					one.stop()
-					local cell, _, change = caller({ start = D(2026, 12, 5) })
-					local bound = Compose.cell(nil :: any)
+					local cell, _, change = rangeCaller({ start = D(2026, 12, 5) })
+					local bound = Compose.cell<<CivilDate?>>(nil)
 					local w = mount({
 						selection = "range" :: "range",
 						range = cell,
 						onRangeChange = change,
 						style = "inline" :: "inline",
-						min = function(use: any)
+						min = function(use: Facet.Use): CivilDate?
 							return use(bound)
 						end,
 					}, { input = "pad" })
@@ -1200,22 +1251,27 @@ return function(verifyHarness: Verify.Harness)
 					expect((w.attr("dual"))):toBe(true)
 					local function titles(): string
 						local panel = w.panel()
-						return `{must(must(panel, "Pane1"), "Title").Text} | {must(must(panel, "Pane2"), "Title").Text}`
+						return `{Nodes.as(must(Nodes.as(must(panel, "Pane1"), "Frame"), "Title"), "TextLabel").Text} | {Nodes.as(
+							must(Nodes.as(must(panel, "Pane2"), "Frame"), "Title"),
+							"TextLabel"
+						).Text}`
 					end
 					expect((titles())):toBe("December 2026 | January 2027")
-					expect((shown(must(must(w.panel(), "Pane1"), "Title")))):toBe(true)
+					expect((shown(Nodes.as(must(Nodes.as(must(w.panel(), "Pane1"), "Frame"), "Title"), "TextLabel")))):toBe(
+						true
+					)
 					w.select(w.cellOf(D(2026, 12, 30)))
 					w.press("CalendarDown")
 					expect((w.selected())):toBe(w.cellOf(D(2027, 1, 6), 2))
 					w.select(w.cellOf(D(2027, 1, 27), 2))
 					expect((w.enabled("CalendarDown"))):toBe(false)
-					expect(w.selected().NextSelectionDown):toBeNil()
+					expect(Nodes.as(w.selected(), "TextButton").NextSelectionDown):toBeNil()
 					expect((titles())):toBe("December 2026 | January 2027")
-					must(w.panel(), "Next").Activated:Fire()
+					Nodes.fire(Nodes.as(must(w.panel(), "Next"), "TextButton").Activated)
 					expect((titles())):toBe("January 2027 | February 2027")
 					bound:set(D(2027, 3, 1))
 					expect((titles())):toBe("January 2027 | February 2027")
-					expect(must(w.panel(), "Previous").Interactable):toBe(false)
+					expect(Nodes.as(must(w.panel(), "Previous"), "TextButton").Interactable):toBe(false)
 					w.stop()
 					local narrow = mount({
 						selection = "range" :: "range",
@@ -1226,7 +1282,9 @@ return function(verifyHarness: Verify.Harness)
 					narrow.engine.environment.poke(narrow.picker(), "AbsoluteSize", narrow.V2.new(390, 700))
 					expect((narrow.attr("dual"))):toBe(false)
 					expect((find(narrow.picker(), "Pane2"))):toBeNil()
-					expect((shown(must(must(narrow.panel(), "Pane1"), "Title")))):toBe(false)
+					expect(
+						(shown(Nodes.as(must(Nodes.as(must(narrow.panel(), "Pane1"), "Frame"), "Title"), "TextLabel")))
+					):toBe(false)
 					narrow.stop()
 				end,
 			}
@@ -1236,7 +1294,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_date_time_picker::DateTimePicker: layout, routes and refusals::two time pickers on one page: Down from a picker's last week reaches ITS OWN hour field",
 			run = function()
 				local w = world(function(UI: FacetControls, Host: RobloxHost)
-					local function picker(id: string): any
+					local function picker(id: string)
 						local cell, _, change = caller({ year = 2026, month = 9, day = 16, hour = 9, minute = 30 })
 						return UI.DateTimePicker(id)({
 							value = cell,
@@ -1257,7 +1315,7 @@ return function(verifyHarness: Verify.Harness)
 					end
 					local cell = w.cellAt(last, 1, id)
 					w.select(cell)
-					expect(cell.NextSelectionDown):toBe(must(must(w.picker(id), "Hour"), "Field"))
+					expect(cell.NextSelectionDown):toBe(must(Nodes.as(must(w.picker(id), "Hour"), "Frame"), "Field"))
 					expect(w.cellAt(last - 7, 1, id).NextSelectionDown):toBeNil()
 				end
 				w.stop()
@@ -1272,9 +1330,9 @@ return function(verifyHarness: Verify.Harness)
 					input = "touch",
 					viewport = { w = 390, h = 844 },
 				})
-				must(w.picker(), "Show").Activated:Fire()
-				local surface = must(w.screen, "CalendarSurface")
-				local scroll = must(surface, "CalendarScroll")
+				Nodes.fire(Nodes.as(must(w.picker(), "Show"), "TextButton").Activated)
+				local surface = Nodes.as(must(w.screen, "CalendarSurface"), "Frame")
+				local scroll = Nodes.as(must(surface, "CalendarScroll"), "ScrollingFrame")
 				local panel = w.panel()
 				w.engine.environment.poke(panel, "AbsoluteSize", w.V2.new(366, 600))
 				expect(surface.Size):toBe(w.engine.types.UDim2.new(1, -24, 0, 600))
@@ -1285,8 +1343,8 @@ return function(verifyHarness: Verify.Harness)
 				expect(scroll.Size):toBe(w.engine.types.UDim2.fromScale(1, 1))
 				expect(panel.Size.X.Scale):toBe(1)
 				expect(panel.Size.X.Offset):toBe(0)
-				expect(must(panel, "Actions").Size.X.Scale):toBe(1)
-				expect(must(panel, "Apply").Size.Y.Offset):toBe(44)
+				expect(Nodes.as(must(panel, "Actions"), "Frame").Size.X.Scale):toBe(1)
+				expect(Nodes.as(must(panel, "Apply"), "TextButton").Size.Y.Offset):toBe(44)
 				w.stop()
 			end,
 		})
@@ -1298,27 +1356,32 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					for _, view in { { w = 390, h = 844 }, { w = 844, h = 390 } } do
 						for _, range in { false, true } do
-							local cell, _, change = caller(if range then { start = D(2026, 9, 1) } else D(2026, 9, 16))
-							local spec: any = if range
-								then {
-									selection = "range" :: "range",
-									range = cell,
-									onRangeChange = change,
-									draft = true,
-									presets = {
-										{
-											id = "week",
-											label = "This week",
-											range = function(today: any)
-												return { start = today, finish = civil.addDays(today, 6) }
-											end,
-										},
-									},
-								}
-								else { value = cell, onChange = change, draft = true }
-							local w = mount(spec, { input = "touch", viewport = view })
+							local presets: { DateRangePreset } = {
+								{
+									id = "week",
+									label = "This week",
+									range = function(today: CivilDate)
+										return { start = today, finish = civil.addDays(today, 6) }
+									end,
+								},
+							}
+							local function picker(): Facet.DateTimePickerProps
+								if range then
+									local cell, _, change = rangeCaller({ start = D(2026, 9, 1) })
+									return {
+										selection = "range",
+										range = cell,
+										onRangeChange = change,
+										draft = true,
+										presets = presets,
+									}
+								end
+								local cell, _, change = caller(D(2026, 9, 16))
+								return { value = cell, onChange = change, draft = true }
+							end
+							local w = mount(picker(), { input = "touch", viewport = view })
 							local where = `{view.w}x{view.h} {if range then "range" else "single"}`
-							must(w.picker(), "Show").Activated:Fire()
+							Nodes.fire(Nodes.as(must(w.picker(), "Show"), "TextButton").Activated)
 							local compact = view.w < 600
 							expect(`{where} {w.attr("route")}`):toBe(`{where} {if compact then "sheet" else "popover"}`)
 							for i = 1, 42 do
@@ -1327,7 +1390,7 @@ return function(verifyHarness: Verify.Harness)
 							end
 							expect(`{where} {w.attr("dual")}`):toBe(`{where} {range and not compact}`)
 							local panel = w.panel()
-							local surface = must(w.screen, "CalendarSurface")
+							local surface = Nodes.as(must(w.screen, "CalendarSurface"), "Frame")
 							w.engine.environment.poke(panel, "AbsoluteSize", w.V2.new(340, 900))
 							local height = view.h - 16
 							expect(`{where} {surface.Size}`):toBe(
@@ -1356,16 +1419,18 @@ return function(verifyHarness: Verify.Harness)
 						{ value = cell, onChange = change, weekStart = 2 },
 						{ input = "touch", viewport = { w = 390, h = 844 } }
 					)
-					local show = must(w.picker(), "Show")
+					local show = Nodes.as(must(w.picker(), "Show"), "TextButton")
 					expect((find(w.picker(), "Entry"))):toBeNil()
 					expect(show.TextXAlignment):toBe(w.E.TextXAlignment.Left)
-					show.Activated:Fire()
+					Nodes.fire(show.Activated)
 					expect((w.attr("route"))):toBe("sheet")
-					expect(must(must(w.panel(), "Weekdays"), "W1").Text):toBe("Mo")
-					local done = must(must(w.panel(), "Actions"), "Done")
+					expect(Nodes.as(must(Nodes.as(must(w.panel(), "Weekdays"), "Frame"), "W1"), "TextLabel").Text):toBe(
+						"Mo"
+					)
+					local done = Nodes.as(must(Nodes.as(must(w.panel(), "Actions"), "Frame"), "Done"), "TextButton")
 					expect((shown(done))):toBe(true)
-					expect((find(must(w.panel(), "Header"), "Close"))):toBeNil()
-					done.Activated:Fire()
+					expect((find(Nodes.as(must(w.panel(), "Header"), "Frame"), "Close"))):toBeNil()
+					Nodes.fire(done.Activated)
 					expect((w.attr("presented"))):toBe(false)
 					w.stop()
 					local tv = mount({ value = cell, onChange = change }, {
@@ -1376,20 +1441,20 @@ return function(verifyHarness: Verify.Harness)
 					tv.select(tv.opener())
 					tv.open()
 					expect((tv.attr("route"))):toBe("sheet")
-					local surface = must(tv.screen, "CalendarSurface")
+					local surface = Nodes.as(must(tv.screen, "CalendarSurface"), "Frame")
 					tv.engine.environment.poke(tv.panel(), "AbsoluteSize", tv.V2.new(340, 400))
 					expect(surface.Size):toBe(tv.engine.types.UDim2.fromOffset(340, 400))
 					expect(surface.Position):toBe(tv.engine.types.UDim2.fromOffset(130, 250))
 					tv.engine.environment.poke(surface, "AbsoluteSize", tv.V2.new(340, 200))
 					expect(surface.Position):toBe(tv.engine.types.UDim2.fromOffset(130, 250))
-					local icon = must(tv.opener(), "LeadingIcon")
+					local icon = Nodes.as(must(tv.opener(), "LeadingIcon"), "ImageLabel")
 					expect(icon.Image):toBe(StandardIcons.CONTENT.calendar)
 					tv.stop()
 					local lounge = mount({ value = cell, onChange = change }, { input = "pad" })
 					lounge.engine.environment.poke(lounge.gui, "ViewportDisplaySize", lounge.E.DisplaySize.Large)
 					lounge.select(lounge.opener())
 					lounge.open()
-					local centred = must(lounge.screen, "CalendarSurface")
+					local centred = Nodes.as(must(lounge.screen, "CalendarSurface"), "Frame")
 					lounge.engine.environment.poke(lounge.panel(), "AbsoluteSize", lounge.V2.new(340, 400))
 					expect(centred.Size):toBe(lounge.engine.types.UDim2.fromOffset(340, 400))
 					expect(centred.Position):toBe(lounge.engine.types.UDim2.fromOffset(130, 250))

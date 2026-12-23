@@ -1,4 +1,13 @@
 --!strict
+type Themes<Package, Report> = {
+	read SCHEMA: string,
+	read neutralPackage: () -> Package,
+	read define: (never) -> (Package?, Report),
+}
+type Color = { r: number, g: number, b: number }
+type Typography = {
+	[string]: { font: { family: string, weight: string? }, size: number, lineHeight: number },
+}
 type BarLayer = {
 	kind: "fill" | "tile",
 	asset: string,
@@ -25,15 +34,15 @@ glossy_touch.themeClasses = table.freeze({ "palette", "metrics", "font", "assets
 
 glossy_touch.pairRole = "touch"
 
-local function rgb(r: number, g: number, b: number)
+local function rgb(r: number, g: number, b: number): Color
 	return { r = r / 255, g = g / 255, b = b / 255 }
 end
 
 local FAMILY = "rbxasset://fonts/families/Nunito.json"
 local SIZES: { [string]: number } = { caption = 13, label = 15, body = 17, control = 17, heading = 24, title = 30 }
 
-local function typography(): { [string]: { [string]: unknown } }
-	local out: { [string]: { [string]: unknown } } = {}
+local function typography(): Typography
+	local out: Typography = {}
 	for role, size in SIZES do
 		out[role] = { font = { family = FAMILY, weight = "Medium" }, size = size, lineHeight = 1.3 }
 	end
@@ -166,7 +175,7 @@ local ASSETS = {
 	},
 }
 
-function glossy_touch.definition(themes: any): any
+function glossy_touch.definition<Package, Report>(themes: Themes<Package, Report>)
 	local assets = table.clone(ASSETS)
 
 	assets.search = { content = "rbxassetid://85188541706347", tintRole = "content" }
@@ -295,8 +304,8 @@ function glossy_touch.definition(themes: any): any
 	}
 end
 
-function glossy_touch.build(themes: any): (any, any)
-	return themes.define(glossy_touch.definition(themes))
+function glossy_touch.build<Package, Report>(themes: Themes<Package, Report>): (Package?, Report)
+	return themes.define(glossy_touch.definition(themes) :: never)
 end
 
 return glossy_touch

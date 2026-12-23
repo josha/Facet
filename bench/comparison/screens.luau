@@ -3,6 +3,7 @@
 local Facet = require("../../src")
 local Types = require("./types")
 local S = require("./support")
+local nodes = require("../../tests/lib/nodes")
 type FrameProps = typeof(require("@repo/tools/typecheck/aliases").FrameNativeProps)
 type FolderProps = typeof(require("@repo/tools/typecheck/aliases").FolderNativeProps)
 
@@ -249,7 +250,7 @@ table.insert(workloads, {
 					return made
 				end, screen)
 			end
-			local made: S.Node = world.engine.new("StyleLink")
+			local made = nodes.double(world.engine.new("StyleLink"))
 			made.StyleSheet = sheets[1]
 			made.Parent = screen
 			link = made

@@ -19,7 +19,6 @@ type MenuItem = CatalogTypes.MenuItem
 type PickerOption = CatalogTypes.PickerOption
 type OverlayAction = CatalogTypes.OverlayAction
 type DialogAction = CatalogTypes.DialogAction
-type TableColumn = CatalogTypes.TableColumn
 type StackProps = CatalogTypes.StackProps
 type SheetDetent = CatalogTypes.SheetDetent
 type DropInfo = CatalogTypes.DropInfo
@@ -41,6 +40,81 @@ type SliderCellProps = CatalogTypes.SliderCellProps
 type TextInputCellProps = CatalogTypes.TextInputCellProps
 type ChipCellProps = CatalogTypes.ChipCellProps
 type StringSinglePickerSpec = CatalogTypes.StringSinglePickerSpec
+type AvatarProps = CatalogTypes.AvatarProps
+type AvatarMember = CatalogTypes.AvatarMember
+type DialogSpec = CatalogTypes.DialogSpec
+type SheetSpec = CatalogTypes.SheetSpec
+type CalloutSpec = CatalogTypes.CalloutSpec
+type DisclosureGroupSpec = CatalogTypes.DisclosureGroupSpec
+type CardSpec = CatalogTypes.CardSpec
+type GridProps = CatalogTypes.GridProps
+type ScrollViewProps = CatalogTypes.ScrollViewProps
+type ButtonProps = CatalogTypes.ButtonProps
+type ToastSpec = CatalogTypes.ToastSpec
+type HelpSpec = CatalogTypes.HelpSpec
+type HapticKind = CatalogTypes.HapticKind
+type AdjustableOptions = CatalogTypes.AdjustableOptions
+type WorldAnchorOptions = CatalogTypes.WorldAnchorOptions
+type ControlStateProps = { controlSize: ControlSize?, enabled: boolean? }
+type SearchLabProps = ControlStateProps & { appearance: string?, corners: ("pill" | "square")? }
+type Presented = { isPresented: CatalogTypes.BooleanCell, onPresentedChange: (boolean) -> () }
+type NamedAlertSpec = CatalogTypes.NamedAlertSpec
+type AlertLabProps = NamedAlertSpec & {
+	form: string?,
+	item: Value<{ name: string }?>?,
+	title: ((data: { name: string }) -> string)?,
+	isPresented: CatalogTypes.BooleanCell?,
+	presenting: { name: string }?,
+}
+type DisclosureLabProps = DisclosureGroupSpec & {
+	singleOpen: boolean?,
+	label: string,
+	expanded: CatalogTypes.BooleanCell?,
+	onToggle: ((boolean) -> ())?,
+}
+type CardLabProps = CardSpec & {
+	row: boolean?,
+	title: string,
+	onActivate: ((...unknown) -> ())?,
+	primaryAction: { label: string, onActivate: (...unknown) -> () }?,
+}
+type PickerValidity = {
+	style: string?,
+	appearance: string?,
+	iconOnly: boolean?,
+	options: { { icon: string? } }?,
+	maxHeight: number?,
+	required: boolean?,
+	indicatorPosition: string?,
+	valueAlignment: string?,
+}
+type HelpLabProps = {
+	plain: boolean?,
+	edge: ("top" | "bottom" | "leading" | "trailing")?,
+	align: ("start" | "center" | "end")?,
+}
+type BadgedLabProps = {
+	host: string?,
+	value: (string | number | boolean)?,
+	direction: ("ltr" | "rtl")?,
+	status: CatalogTypes.Status?,
+}
+type FocusSectionLabProps = {
+	entry: ("first" | "nearest" | "restore")?,
+	preferred: string?,
+	focusOnAppear: (boolean | string)?,
+	returnFocus: boolean?,
+}
+type TransferLabProps = {
+	worldDrag: boolean?,
+	transferScale: number?,
+	rejectTransfer: boolean?,
+	transferScrolled: boolean?,
+	touchPickup: ("immediate" | "longPress")?,
+	touchDragAxis: ("X" | "XY" | "Y")?,
+	statusLabels: boolean?,
+	reserveSlots: boolean?,
+}
 export type Context = CatalogTypes.Context
 export type Properties = CatalogTypes.Properties
 export type Builder = CatalogTypes.Builder
@@ -162,6 +236,7 @@ local function dialogActions(actions: { DialogAction }): { DialogAction }
 	return actions
 end
 
+type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumnOf<<Row, string>>())
 local function columnList(columns: { TableColumn }): { TableColumn }
 	return columns
 end
@@ -725,7 +800,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		base = function(c: Context)
 			local items: Properties = {}
 			for _, name in { "settings", "edit", "flag", "trash", "person", "calendar" } do
-				table.insert(items, { id = name, label = name, icon = name, onSelect = c.log(`onSelect {name}`) })
+				items[#items + 1] = { id = name, label = name, icon = name, onSelect = c.log(`onSelect {name}`) }
 			end
 
 			items[1] = {
@@ -753,7 +828,8 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				end
 				p.items = items
 			end
-			return (UI.RadialMenu :: any)(p)
+			local radial: CatalogTypes.RadialMenuBuilder = UI.RadialMenu
+			return radial<<string>>(p)
 		end,
 		demonstrates = { "labelStyle" },
 		axes = {
@@ -772,13 +848,13 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 						local items: Properties = {}
 						for i, slot in { "N", "E", "S", "W", "NE", "SW" } do
 							local name = ({ "settings", "edit", "flag", "trash", "person", "calendar" })[i]
-							table.insert(items, {
+							items[i] = {
 								id = name,
 								label = name,
 								icon = name,
 								slot = slot,
 								onSelect = c.log(`onSelect {name}`),
-							})
+							}
 						end
 						return { items = items }
 					end,
@@ -808,10 +884,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				props = function(c: Context)
 					local items: Properties = {}
 					for i = 1, 20 do
-						table.insert(
-							items,
-							{ id = `emote{i}`, label = `Emote {i}`, onSelect = c.log(`onSelect emote{i}`) }
-						)
+						items[i] = { id = `emote{i}`, label = `Emote {i}`, onSelect = c.log(`onSelect emote{i}`) }
 					end
 					return { items = items }
 				end,
@@ -1541,7 +1614,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			{ name = "icon", props = properties { icon = "settings" } },
 			{ name = "long text", props = properties { label = LONG, Size = UDim2.fromScale(1, 0) } },
 		},
-		valid = function(p: Properties)
+		valid = function(p: { presentation: string?, mixed: boolean?, appearance: string? })
 			local shape: string = p.presentation or "switch"
 			local mixed = p.mixed == nil or shape == "checkbox"
 			local plainButton = shape == "button" and p.appearance == "plain"
@@ -1651,7 +1724,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				},
 			},
 		},
-		valid = function(p: Properties)
+		valid = function(p: PickerValidity)
 			local style: string, word = p.style or "automatic", p.appearance
 			if p.iconOnly then
 				for _, option in p.options or {} do
@@ -1973,7 +2046,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			{ name = "right to left", props = properties { direction = "rtl" } },
 			{ name = "accent status", props = properties { status = "accent" } },
 		},
-		make = function(UI: FacetControls, p: Properties): Instance
+		make = function(UI: FacetControls, p: BadgedLabProps): Instance
 			local host = if p.host == "button"
 				then UI.Button { label = "Inbox" }
 				elseif p.host == "avatar" then UI.Avatar { name = "Ada Quill" }
@@ -2139,7 +2212,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			{ key = "form", values = { "standard", "icon" } },
 			{ key = "presence", values = { DEFAULT, "online", "away", "busy", "offline", "inExperience" } },
 		},
-		make = function(UI: FacetControls, p: Properties): Instance
+		make = function(UI: FacetControls, p: AvatarProps & { content: string? }): Instance
 			local content = p.content
 			p.content = nil
 			if content == "image" then
@@ -2200,7 +2273,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		scenarios = { "avatar_group" },
 		snippet = "UI.AvatarGroup { items = members, max = 3 }",
 		base = function()
-			local items: Properties = {}
+			local items: { AvatarMember } = {}
 			for i, name in { "Ada", "Grace", "Linus", "Margaret", "Alan", "Barbara" } do
 				table.insert(items, { id = tostring(i), name = name })
 			end
@@ -2556,13 +2629,14 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			},
 		},
 		demonstrates = { "isPresented", "item", "presenting" },
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: AlertLabProps, c: Context): Instance
+			local alert: CatalogTypes.AlertBuilder = UI.Alert
 			local form = p.form or "isPresented"
 			p.form = nil
 			if form == "item" then
 				local item = c.Compose.cell(nil :: { name: string }?)
 				p.item = item
-				p.title = function(data)
+				p.title = function(data: { name: string }): string
 					return `Delete {data.name}?`
 				end
 				return UI.VStack(stacked({
@@ -2573,19 +2647,19 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 							item:set({ name = "Coastal Circuit" })
 						end,
 					},
-					(UI.Alert :: any)(p),
+					alert<<{ name: string }>>(p),
 				}))
 			end
 			return trigger(c, "Show alert", function(open)
 				p.isPresented = open
 				if form == "presenting" then
 					p.presenting = { name = "Canyon Run" }
-					p.title = function(data)
+					p.title = function(data: { name: string }): string
 						return `Start {data.name}?`
 					end
 				end
 
-				return (UI.Alert :: any)(p)
+				return alert<<{ name: string }>>(p)
 			end)
 		end,
 	},
@@ -2661,7 +2735,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 						presentation = "inset",
 						bodyHeight = 160,
 						content = function(): Instance
-							local rows: Properties = { width = "fill", height = "fill", gap = "xs" }
+							local rows: ScrollViewProps = { width = "fill", height = "fill", gap = "xs" }
 							for index = 1, 12 do
 								table.insert(rows, c.UI.Text { text = `Player {index} is in the lobby` })
 							end
@@ -2688,7 +2762,11 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				end,
 			},
 		},
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(
+			UI: FacetControls,
+			p: DialogSpec & Presented & { onDismiss: ((...unknown) -> ())? },
+			c: Context
+		): Instance
 			return trigger(c, "Show dialog", function(open)
 				p.isPresented = open
 				p.onPresentedChange = function(v)
@@ -2807,7 +2885,11 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		valid = function(p: Properties)
 			return p.edge == nil or p.placement == "side" or p.placement == "adaptive"
 		end,
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(
+			UI: FacetControls,
+			p: SheetSpec & Presented & { edge: string?, placement: string? },
+			c: Context
+		): Instance
 			local shown = trigger(c, "Show sheet", function(open)
 				p.isPresented = open
 				p.onPresentedChange = function(nextValue: boolean)
@@ -2937,7 +3019,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			}
 		end,
 
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: CalloutSpec & { anchor: GuiObject }, c: Context): Instance
 			local anchor = UI.Button { label = "Plus", onActivate = c.log("plus") }
 			p.anchor = anchor
 			return UI.VStack(stacked({
@@ -3321,7 +3403,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Pagination for result pages.",
 		scenarios = { "page_view" },
 		snippet = 'UI.PageView { selection = page, pages = { { id = "a", label = "A", content = view } } }',
-		base = require("./page_view_demo") :: any,
+		base = require("./page_view_demo"),
 		axes = {},
 		states = {
 			{
@@ -3452,7 +3534,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 
 			{ name = "single-open group", props = properties { singleOpen = true }, across = false },
 		},
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: DisclosureLabProps, c: Context): Instance
 			if not p.singleOpen then
 				return UI.DisclosureGroup(p)
 			end
@@ -3462,7 +3544,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			for _, name in sections do
 				cells[name] = c.cell(`open{name}`, name == "Rules")
 			end
-			local list: Properties = { width = "fill", gap = "xs" }
+			local list: StackProps = { width = "fill", gap = "xs" }
 			for _, name in sections do
 				local spec = table.clone(p)
 				spec.label = name
@@ -3589,13 +3671,13 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			{ name = "row of cards", props = properties { row = true }, across = false, cellWidth = 740 },
 		},
 		demonstrates = { "browseTarget" },
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: CardLabProps, c: Context): Instance
 			if not p.row then
 				return UI.Card(p)
 			end
 			p.row = nil
 			local width = 720
-			local cards: Properties = {
+			local cards: GridProps = {
 				gap = "m",
 				columns = c.Facet.adaptive.columnsFor(width, 200, 16),
 				cellHeight = 240,
@@ -4299,9 +4381,9 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		scenarios = { "containers" },
 		snippet = 'UI.ScrollView { axis = "y", gap = "s", … }',
 		base = function(c: Context)
-			local rows = {}
+			local rows: Properties = {}
 			for i = 1, 12 do
-				table.insert(rows, c.UI.Button { label = `Row {i}`, appearance = "utility" })
+				rows[i] = c.UI.Button { label = `Row {i}`, appearance = "utility" }
 			end
 			rows.width = 240
 			rows.height = 180
@@ -4353,8 +4435,8 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				props = properties { focusOnAppear = true, returnFocus = true },
 			},
 		},
-		make = function(UI: FacetControls, p: Properties): Instance
-			local rows: Properties = { Name = "Sidebar", gap = "xs", width = 140, align = "stretch" }
+		make = function(UI: FacetControls, p: FocusSectionLabProps): Instance
+			local rows: StackProps = { Name = "Sidebar", gap = "xs", width = 140, align = "stretch" }
 			for index = 1, 4 do
 				table.insert(
 					rows,
@@ -4410,11 +4492,11 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			return {}
 		end,
 		make = function(UI: FacetControls, _: Properties, c: Context): Instance
-			local shown = c.Compose.cell({} :: { { n: number, spec: Properties } })
+			local shown = c.Compose.cell({} :: { { n: number, spec: ToastSpec } })
 			local count = 0
-			local function add(spec: Properties)
+			local onDismiss = c.log("onDismiss")
+			local function add(spec: ToastSpec)
 				count += 1
-				spec.onDismiss = c.log("onDismiss")
 				local list = table.clone(shown:peek())
 				table.insert(list, { n = count, spec = spec })
 				shown:set(list)
@@ -4424,13 +4506,14 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				UI.Button {
 					label = "Toast (top, 3 s)",
 					onActivate = function()
-						add({ message = `Saved ({count + 1})`, duration = 3, readFloor = 1 })
+						add({ message = `Saved ({count + 1})`, duration = 3, readFloor = 1, onDismiss = onDismiss })
 					end,
 				},
 				UI.Button {
 					label = "Priority toast (bottom, hug, fade)",
 					onActivate = function()
 						add({
+							onDismiss = onDismiss,
 							message = "Level up",
 							priority = 2,
 							position = "bottom",
@@ -4443,6 +4526,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 					label = "Toast with an action (Undo)",
 					onActivate = function()
 						add({
+							onDismiss = onDismiss,
 							message = `Kart sold ({count + 1})`,
 							icon = "checkmark",
 							duration = 6,
@@ -4455,6 +4539,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 					onActivate = function()
 						local shown = c.Compose.cell(true)
 						add({
+							onDismiss = onDismiss,
 							message = "Offline: times upload when you reconnect",
 							isPresented = shown,
 							onPresentedChange = function(v)
@@ -4469,6 +4554,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 					label = "Keyed toast (replaces)",
 					onActivate = function()
 						add({
+							onDismiss = onDismiss,
 							key = "sync",
 							content = function(): Instance
 								return UI.Text { text = `Syncing… ({count + 1})` }
@@ -4478,10 +4564,10 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				},
 				c.Compose.keyed({
 					from = shown,
-					key = function(entry: { n: number, spec: Properties }, _index: number): number
+					key = function(entry: { n: number, spec: ToastSpec }, _index: number): number
 						return entry.n
 					end,
-					render = function(entry: ReadOnlyValue<{ n: number, spec: Properties }>): GuiObject
+					render = function(entry: ReadOnlyValue<{ n: number, spec: ToastSpec }>): GuiObject
 						return UI.Toast(entry:peek().spec)
 					end,
 				}),
@@ -4524,7 +4610,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		base = function()
 			return { touchPickup = "longPress", touchDragAxis = "XY" }
 		end,
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: TransferLabProps, c: Context): Instance
 			if p.worldDrag then
 				return require("./world_drag_demo")(c)
 			end
@@ -4571,7 +4657,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		base = function()
 			return { typingEnabled = true }
 		end,
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: { typingEnabled: boolean? }, c: Context): Instance
 			return require("./container_transfer_demo")(UI, c.Host, c.Compose, c.types, {
 				commandTyping = true,
 				typingEnabled = p.typingEnabled,
@@ -4655,7 +4741,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		end,
 		axes = { { key = "axis", values = { "horizontal", "vertical", "none" } } },
 		states = { { name = "repeats when held", props = properties { repeats = true } } },
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: AdjustableOptions, c: Context): Instance
 			local angle = 0
 			local readout = UI.Text { text = "0°" } :: TextLabel
 			local row = UI.HStack(stacked({
@@ -4685,7 +4771,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			return {}
 		end,
 		axes = { { key = "kind", values = { "selection", "impact", "success", "warning", "error" } } },
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: { kind: HapticKind? }, c: Context): Instance
 			local kind = p.kind or "success"
 			return UI.VStack {
 				gap = "xs",
@@ -4742,8 +4828,8 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		end,
 		axes = { { key = "position", values = { "top", "bottom" } } },
 		states = { { name = "instant", props = properties { animated = false } } },
-		make = function(UI: FacetControls, p: Properties): Instance
-			local list: Properties = { Name = "List", width = 220, height = 140, gap = "xs" }
+		make = function(UI: FacetControls, p: { position: ("top" | "bottom")?, animated: boolean? }): Instance
+			local list: ScrollViewProps = { Name = "List", width = 220, height = 140, gap = "xs" }
 			for i = 1, 20 do
 				table.insert(list, UI.Text { text = `Line {i}` })
 			end
@@ -4772,9 +4858,9 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		end,
 		axes = { { key = "target", values = { 5, 15, 20 } } },
 		states = { { name = "instant", props = properties { animated = false } } },
-		make = function(UI: FacetControls, p: Properties): Instance
+		make = function(UI: FacetControls, p: { target: number?, animated: boolean? }): Instance
 			local target
-			local list: Properties = { width = 220, height = 140, gap = "xs" }
+			local list: ScrollViewProps = { width = 220, height = 140, gap = "xs" }
 			for i = 1, 20 do
 				local line = UI.Text { text = `Line {i}` }
 				if i == (p.target or 5) then
@@ -4897,7 +4983,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			{ name = "occlusion ray", props = properties { occlusion = true } },
 			{ name = "padding 0.5", props = properties { padding = 0.5 } },
 		},
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: WorldAnchorOptions, c: Context): Instance
 			local part: Part? = workspace:FindFirstChild("LabAnchorPart") :: Part?
 			if part == nil then
 				part = Instance.new("Part")
@@ -5143,7 +5229,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		end,
 		axes = { { key = "width", values = { 360, 700, 1200 } } },
 		states = {},
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: { width: number? }, c: Context): Instance
 			local a = c.Facet.adaptive
 			local w = p.width or 360
 			return UI.Text {
@@ -5173,7 +5259,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		end,
 		axes = { { key = "order", values = { "mdy", "dmy", "ymd" } } },
 		states = {},
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: { order: ("mdy" | "dmy" | "ymd")? }, c: Context): Instance
 			local civil = c.Facet.civilDate
 			local d: CivilDate = { year = 2026, month = 2, day = 27 }
 			local locale: CivilLocale = { order = p.order or "mdy", separator = "/" }
@@ -5218,15 +5304,15 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			{ key = "count", values = { 2, 3 } },
 		},
 		states = {},
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: { sizing: string?, axis: string?, count: number? }, c: Context): Instance
 			local grow = p.sizing == "fill"
-			local function button(spec: Properties)
+			local function button(spec: ButtonProps)
 				if grow then
 					table.insert(spec, UI.fill())
 				end
 				return UI.Button(spec)
 			end
-			local group: Properties = {
+			local group: StackProps = {
 				gap = "s",
 				width = if grow then 320 else "hug",
 				align = if grow and p.axis == "y" then "stretch" else nil,
@@ -5263,7 +5349,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			{ key = "layout", values = { "column", "wrap" } },
 		},
 		states = { DISABLED, { name = "hints", props = properties { hints = true } } },
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: FieldGroupProps, c: Context): Instance
 			return fieldGroup(UI, p, c, "checkbox")
 		end,
 	},
@@ -5283,7 +5369,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			{ key = "layout", values = { "column", "wrap" } },
 		},
 		states = { DISABLED, { name = "hints", props = properties { hints = true } } },
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: FieldGroupProps, c: Context): Instance
 			return fieldGroup(UI, p, c, "switch")
 		end,
 	},
@@ -5299,8 +5385,8 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		end,
 		axes = { { key = "layout", values = { "wrap", "scroll" } }, SIZES },
 		states = { DISABLED },
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
-			local chips: { [any]: any } = { gap = "s" }
+		make = function(UI: FacetControls, p: ControlStateProps & { layout: string? }, c: Context): Instance
+			local chips: { GuiObject } = {}
 			for _, tag in { "Rain", "Night", "Mirror", "Reverse", "Traffic", "Fog" } do
 				table.insert(
 					chips,
@@ -5313,14 +5399,9 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				)
 			end
 			if p.layout == "scroll" then
-				chips.axis = "x"
-				chips.width = 240
-				chips.height = 56
-				return UI.ScrollView(chips)
+				return UI.ScrollView { axis = "x", gap = "s", width = 240, height = 56, table.unpack(chips) }
 			end
-			chips.wrap = true
-			chips.width = 240
-			return UI.HStack(chips)
+			return UI.HStack { wrap = true, gap = "s", width = 240, table.unpack(chips) }
 		end,
 	},
 	HeaderBarActions = {
@@ -5337,8 +5418,8 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		end,
 		axes = { { key = "count", values = { 1, 2, 3 } } },
 		states = {},
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
-			local row: Properties = { gap = "xs" }
+		make = function(UI: FacetControls, p: { count: number? }, c: Context): Instance
+			local row: StackProps = { gap = "xs" }
 			for i, icon in { "settings", "edit", "flag" } do
 				if i <= (p.count or 1) then
 					table.insert(
@@ -5409,7 +5490,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			{ key = "align", values = { "start", "center", "end" } },
 		},
 		states = { { name = "one sentence", props = properties { plain = true }, across = false } },
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: HelpLabProps, c: Context): Instance
 			if p.plain then
 				return UI.Button { label = "Plus", help = "Adds a lap", onActivate = c.log("plus") }
 			end
@@ -5441,14 +5522,14 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		end,
 		axes = { FIELD_APPEARANCE, SIZES, CORNERS },
 		states = { DISABLED },
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: SearchLabProps, c: Context): Instance
 			local query = c.cell("query", "")
 			local function matches(use: Use, row): boolean
 				local q = string.lower(use(query))
 				return q == "" or string.find(string.lower(row.name), q, 1, true) ~= nil
 			end
 
-			local list: Properties = { width = "fill", gap = "xs" }
+			local list: StackProps = { width = "fill", gap = "xs" }
 			for _, row in ROWS do
 				table.insert(
 					list,
@@ -5503,7 +5584,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		end,
 		axes = { SIZES },
 		states = { DISABLED },
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: FacetControls, p: ControlStateProps, c: Context): Instance
 			return UI.VStack(stacked({
 				width = "fill",
 				gap = 0,
@@ -5765,7 +5846,7 @@ PAGE_DATA.Typewriter = {
 	end,
 }
 
-local function kindOf(id: string, data: PageDefinition?, UI: any): string
+local function kindOf(id: string, data: PageDefinition?, UI: { read [string]: unknown }): string
 	if UI[id] ~= nil then
 		return "control"
 	end
@@ -5774,7 +5855,7 @@ end
 
 export type Page = { id: string, title: string, family: string, kind: string, data: PageDefinition, helpers: { Page }? }
 
-function catalog.build(UI: any)
+function catalog.build(UI: { read [string]: unknown })
 	local pages: { [string]: Page } = {}
 	local missing: { string } = {}
 	local stale: { string } = {}

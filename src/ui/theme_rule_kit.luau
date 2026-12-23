@@ -1,4 +1,5 @@
 --!strict
+--!native
 local ThemeTypes = require("./theme_types")
 local Engine = require("./engine_types")
 local support = require("./theme_support")

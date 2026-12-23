@@ -1,4 +1,13 @@
 --!strict
+type Themes<Package, Report> = {
+	read SCHEMA: string,
+	read neutralPackage: () -> Package,
+	read define: (never) -> (Package?, Report),
+}
+type Color = { r: number, g: number, b: number }
+type Typography = {
+	[string]: { font: { family: string, weight: string? }, size: number, lineHeight: number },
+}
 type SkinLayer = {
 	kind: string,
 	asset: (string | { [string]: string | { asset: string, rotation: number? } })?,
@@ -25,15 +34,15 @@ fantasy_ornate.displayName = "Fantasy Ornate"
 
 fantasy_ornate.themeClasses = table.freeze({ "palette", "metrics", "font", "assets" })
 
-local function rgb(r: number, g: number, b: number)
+local function rgb(r: number, g: number, b: number): Color
 	return { r = r / 255, g = g / 255, b = b / 255 }
 end
 
 local FAMILY = "rbxasset://fonts/families/Fondamento.json"
 local SIZES: { [string]: number } = { caption = 12, label = 14, body = 16, control = 17, heading = 22, title = 28 }
 
-local function typography(): { [string]: { [string]: unknown } }
-	local out: { [string]: { [string]: unknown } } = {}
+local function typography(): Typography
+	local out: Typography = {}
 	for role, size in SIZES do
 		out[role] = { font = { family = FAMILY }, size = size, lineHeight = 1.35 }
 	end
@@ -329,18 +338,22 @@ local CONTROL_LAYERS: { SkinLayer } = {
 local FIELD_LAYERS: { SkinLayer } = { { kind = "fill", asset = "ornate_field" } }
 local SELECTION_LAYERS: { SkinLayer } = { { kind = "fill", asset = SELECTION_ASSETS } }
 
-local function copy(v: any): any
-	if type(v) ~= "table" then
-		return v
+local function clone(value: unknown): unknown
+	if type(value) ~= "table" then
+		return value
 	end
-	local out: any = {}
-	for k, inner in v do
-		out[k] = copy(inner)
+	local out: { [unknown]: unknown } = {}
+	for key, inner in value do
+		out[key] = clone(inner)
 	end
 	return out
 end
 
-function fantasy_ornate.definition(themes: any): any
+local function copy<T>(value: T): T
+	return clone(value) :: T
+end
+
+function fantasy_ornate.definition<Package, Report>(themes: Themes<Package, Report>)
 	return {
 
 		base = themes.neutralPackage(),
@@ -537,19 +550,19 @@ function fantasy_ornate.definition(themes: any): any
 	}
 end
 
-function fantasy_ornate.build(themes: any): (any, any)
-	return themes.define(fantasy_ornate.definition(themes))
+function fantasy_ornate.build<Package, Report>(themes: Themes<Package, Report>): (Package?, Report)
+	return themes.define(fantasy_ornate.definition(themes) :: never)
 end
 
 fantasy_ornate.BOGUS_CONTENT_ID = "rbxassetid://1"
 fantasy_ornate.BROKEN_ASSET = "ornate_panel_frame"
 
-function fantasy_ornate.buildBadLayer(themes: any): (any, any)
+function fantasy_ornate.buildBadLayer<Package, Report>(themes: Themes<Package, Report>): (Package?, Report)
 	local def = fantasy_ornate.definition(themes)
 	def.identity.id = fantasy_ornate.id .. "-badlayer"
 	def.identity.displayName = fantasy_ornate.displayName .. " — broken layer"
 	def.assets[fantasy_ornate.BROKEN_ASSET].content = fantasy_ornate.BOGUS_CONTENT_ID
-	return themes.define(def)
+	return themes.define(def :: never)
 end
 
 return fantasy_ornate

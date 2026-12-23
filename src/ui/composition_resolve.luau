@@ -1,4 +1,5 @@
 --!strict
+--!native
 export type Zone =
 	"topLeft"
 	| "top"
@@ -63,6 +64,9 @@ local function cellOf(zone: string, riding: boolean, trailing: boolean?): (numbe
 	return cell[1], cell[2]
 end
 
+local DEFAULT_STACKED: Stacked = { top = false, bottom = false }
+local DEFAULT_LEANING: { [string]: number } = { top = 0, bottom = 0 }
+
 local function resolve(
 	width: number,
 	height: number,
@@ -80,9 +84,9 @@ local function resolve(
 	if width <= 0 or height <= 0 then
 		return forms, landed, shift, {}, { top = 0, bottom = 0 }, {}
 	end
-	local stack: Stacked = stacked or { top = false, bottom = false }
+	local stack: Stacked = stacked or DEFAULT_STACKED
 	local lane = (width - 2 * gap) / 3
-	local lean: { [string]: number } = leaning or { top = 0, bottom = 0 }
+	local lean: { [string]: number } = leaning or DEFAULT_LEANING
 	while true do
 		local zoneW: { [number]: number }, zoneH: { [number]: number }, members: { [number]: { number } } = {}, {}, {}
 		local flowItems: { [number]: { Extent } }, landedBlock: { [number]: Extent } = {}, {}

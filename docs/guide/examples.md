@@ -1,89 +1,41 @@
 # Maintained examples
 
-All maintained examples use the same entry path:
-
-- a Compose Roblox runtime,
-- `Host = runtime.constructors`,
-- `UI = Facet.controls(runtime)`.
-
-Example components return native Instances. The caller mounts them. Read the
-[working screen](getting-started.md) before you examine a larger application.
+All examples share one entry path: a Compose Roblox runtime, `Host = runtime.constructors`, and `UI = Facet.controls(runtime)`. Components return native Instances for the caller to mount. Read [Getting started](getting-started.md) first.
 
 ## Gallery
 
-The showcase is a collection of five interactive demos: Garage, Sipworks,
-Screen-anchored HUD, Playlist and Arcade. Arcade contains the
-three existing games and the Outpost power puzzle. Each demo gives the player a small task with a visible
-result. The Facet Lab is the control-by-control browser.
+The showcase has five interactive demos: Garage, Sipworks, Screen-anchored HUD, Playlist, and Arcade (three games plus the Outpost power puzzle). Facet Lab browses controls individually.
 
-The showcase retains its theme, device, input and motion settings. Its larger
-Sipworks and Arcade use adaptive sidebar or top-bar navigation. Sipworks
-also preserves its recipe history between wide and compact
-navigation stacks. See the [demo map](../../examples/README.md#showcase) for the source and
-a short interaction to try in each one.
+The showcase retains theme, device, input, and motion settings. Sipworks and Arcade adapt between sidebar and top-bar navigation; Sipworks preserves recipe history across wide and compact stacks. See the [demo map](../../examples/README.md#showcase) for sources and interactions.
 
-Examine the native tree together with the visual result. Parentage and sizes
-are engine properties. They are not a dump from a Facet solver.
+Inspect the native Instance tree alongside visuals; parentage and sizes are engine properties. Scenarios receive runtime, controls, and Host from their caller—no app facade, private requires, or separate render target.
 
-A scenario gets the runtime, controls and Host constructors from its caller. It
-does not make an application facade. It does not require a private Facet
-implementation. A nested native Frame or layout is ordinary composition. It is
-not a different render target.
-
-To build and start the gallery, run these commands from the repository root:
+Build and run from the repo root:
 
 ```sh
 rojo build examples/showcase.project.json -o artifacts/gallery.rbxl
 open -a RobloxStudio artifacts/gallery.rbxl
 ```
 
-Press Play. The gallery settings select the theme, the palette, the motion
-preference and the viewing-distance preview. The preview scales the controls.
-Use the Studio emulators to check the actual viewport and input.
+Press Play. Gallery settings switch theme, palette, motion, and viewing-distance preview (which scales controls). Use Studio emulators for real viewport and input checks.
 
 ## Minimap
 
-For a race course HUD, proximity radar and full map, use the
-[minimap example](minimaps.md#try-the-example). Its standalone project and the
-Lab's Minimap patterns page share the same component and replaceable drawing.
+See the [minimap example](minimaps.md#try-the-example) for a race course HUD, proximity radar, and full map. Its standalone project and Lab's Minimap patterns page share the same component and replaceable drawing.
 
 ## Virtual monitors
 
-The virtual monitors showcase uses the same composition path for its UI and
-its embedded scenes.
+Uses the same composition path for UI and 3D scenes:
+- Discover: filterable, sortable catalog and saved state.
+- Avatar: controls and 3D content.
+- Assistant: streaming conversation and end-following.
 
-- Discover exercises a catalog that you can filter and sort, and saved state.
-- Avatar exercises controls and 3D content.
-- Assistant exercises a streaming conversation and end-following.
-
-Spatial mode and flat mode rearrange the native targets. The durable state
-stays in the model.
-
-The [Virtual Monitors README](../../examples/virtual_monitors/README.md) has
-the build command and the application map. Use the actual showcase for
-regression work. Verify these behaviors:
-
-- filtering and sorting after scrolling,
-- switching modes,
-- continued scene rendering,
-- streamed replies,
-- keyboard and gamepad access,
-- teardown.
+Spatial and flat modes rearrange native targets while durable state stays in the model. See the [Virtual Monitors README](../../examples/virtual_monitors/README.md) for build commands and map. Verify filtering/sorting after scroll, mode switching, scene rendering, streamed replies, keyboard/gamepad access, and teardown.
 
 ## Made with Facet
 
-[Made with Facet](made-with-facet.md) shows how two public games use Facet.
-[Word Amigos](made-with-facet.md#word-amigos) is a two-player word game and
-[Realms of Artinel](made-with-facet.md#realms-of-artinel) is an online
-role-playing game. Both build their screens as Facet designs over the stock
-controls and keep their look in a Facet theme. The page lists each control and
-mechanism that each game uses, and the task that each one does.
+[Made with Facet](made-with-facet.md) catalogs how [Word Amigos](made-with-facet.md#word-amigos) (two-player word game) and [Realms of Artinel](made-with-facet.md#realms-of-artinel) (online RPG) build screens as Facet designs over stock controls with Facet themes.
 
 ## What to copy
 
-Copy the state flow and the native composition of a component. Keep the keys
-stable. Use current-item readables. Register external subscriptions with
-Compose cleanup. Do not copy test drivers into the UI of a game.
-
-A live visual check and a headless behavior check give different evidence. For
-a visible change, do both.
+Copy state flow, native composition, stable keys, current-item readables, and Compose cleanup. Never copy test drivers into game UI. Pair live visual checks with headless behavior checks for visible changes.

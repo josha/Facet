@@ -1,4 +1,5 @@
 --!strict
+--!native
 local robloxTypes = require("./roblox_types")
 local ComposeTypes = require("../vendor/compose/src/core")
 local ThemeTypes = require("./theme_types")
@@ -41,7 +42,7 @@ end
 
 local function copy<T>(value: T): T
 	local source: unknown = value
-	if type(source) ~= "table" then
+	if typeof(source) ~= "table" then
 		return value
 	end
 	local out: { [unknown]: unknown } = {}
@@ -53,7 +54,7 @@ end
 
 local skinStates = { default = true, hover = true, pressed = true, selected = true, disabled = true }
 local function stateMap(value: unknown): boolean
-	if type(value) ~= "table" or next(value :: { [unknown]: unknown }) == nil then
+	if typeof(value) ~= "table" or next(value :: { [unknown]: unknown }) == nil then
 		return false
 	end
 	for key in value :: { [unknown]: unknown } do

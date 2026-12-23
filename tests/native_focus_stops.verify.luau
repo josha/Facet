@@ -1,4 +1,6 @@
 --!strict
+type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
+local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
@@ -13,74 +15,63 @@ return function(verifyHarness: Verify.Harness)
 	type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 	type Attributes = typeof(require("@repo/tools/typecheck/aliases").Attributes)
 	local FixtureCollectionTypes = require("../src/ui/collection_types")
-	local requireDynamic = require :: (any) -> any
+	type ExampleContext = typeof(require("@repo/examples/types").Context)
+	local galleryModules = require("./lib/gallery_modules")
 
 	local Facet = require("../src")
 	local engineLib = require("./lib/native_engine")
 	local Compose = require("../src/vendor/compose/src/core")
 
-	local function setup(build: (FacetControls, RobloxHost) -> Compose.Node, options: { [string]: any }?): any
-		local engine: any = engineLib.new()
+	local function setup(build: (FacetControls, RobloxHost) -> Compose.Node, options: Nodes.Fields?)
+		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local gui = engine.new("GuiService")
 		local input = engine.new("UserInputService")
-		input.GetFocusedTextBox = function()
+		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 			return nil
-		end
-		input.IsKeyDown = function()
+		end)
+		engine.environment.fakeOn(input, "IsKeyDown", function()
 			return false
-		end
+		end)
 		local parent = engine.new("Folder")
-		local config: { [string]: any } = {
+		local config: ControlOptions = {
 			types = engine.types,
 			guiService = gui,
 			inputParent = parent,
 			motionLevel = "none",
 			services = { GuiService = gui, UserInputService = input },
 		}
-		for key, value in (options or {} :: { [string]: any }) do
-			config[key] = value
-		end
+		Nodes.merge(config, options)
 		local UI = Facet.controls(runtime, config)
 		local Host = Facet.host(runtime)
-		local stop, screen: any = runtime.mount(function()
+		local stop, screen = Nodes.mount(runtime, function()
 			return Host.ScreenGui {
 				build(UI, Host),
 			}
-		end, parent)
+		end, parent, "ScreenGui")
 		local world = { engine = engine, gui = gui, input = input, screen = screen, parent = parent, UI = UI }
-		function world.find(name: string, root: any?): any
-			local at = root or screen
-			if at.Name == name then
-				return at
-			end
-			for _, child in at:GetChildren() do
-				local found = world.find(name, child)
-				if found then
-					return found
-				end
-			end
-			return nil
+		function world.find(name: string, root: Instance?): Instance?
+			return Nodes.find(root or screen, name)
 		end
 		function world.press(key: string)
-			input.InputBegan:Fire({
-				KeyCode = (engine.types.Enum.KeyCode :: any)[key],
+			Nodes.fire(input.InputBegan, {
+				KeyCode = assert(engine.types.Enum.KeyCode:FromName(key)),
 				UserInputType = engine.types.Enum.UserInputType.Gamepad1,
 			}, true)
-			input.InputEnded:Fire({
-				KeyCode = (engine.types.Enum.KeyCode :: any)[key],
+			Nodes.fire(input.InputEnded, {
+				KeyCode = assert(engine.types.Enum.KeyCode:FromName(key)),
 				UserInputType = engine.types.Enum.UserInputType.Gamepad1,
 			}, true)
 		end
 		function world.stick(x: number, y: number, key: string?)
-			input.InputChanged:Fire({
-				KeyCode = (engine.types.Enum.KeyCode :: any)[key or "Thumbstick1"],
+			Nodes.fire(input.InputChanged, {
+				KeyCode = assert(engine.types.Enum.KeyCode:FromName(key or "Thumbstick1")),
 				UserInputType = engine.types.Enum.UserInputType.Gamepad1,
 				Position = engine.types.Vector3.new(x, y, 0),
 			}, true)
 		end
 		function world.stickEnded()
-			input.InputEnded:Fire({
+			Nodes.fire(input.InputEnded, {
 				KeyCode = engine.types.Enum.KeyCode.Thumbstick1,
 				UserInputType = engine.types.Enum.UserInputType.Gamepad1,
 				Position = engine.types.Vector3.new(0, 0, 0),
@@ -89,7 +80,7 @@ return function(verifyHarness: Verify.Harness)
 		function world.action(name: string)
 			for _, node in parent:GetDescendants() do
 				if node:IsA("InputContext") and node.Name == "Facet" .. name and node.Enabled then
-					node:FindFirstChild(name).Pressed:Fire()
+					Nodes.fire(Nodes.as(node:FindFirstChild(name), "InputAction").Pressed)
 					return true
 				end
 			end
@@ -102,7 +93,7 @@ return function(verifyHarness: Verify.Harness)
 		return world
 	end
 
-	local function selectableInside(root: any): { string }
+	local function selectableInside(root: GuiObject): { string }
 		local found = {}
 		for _, node in root:GetDescendants() do
 			if node:IsA("GuiObject") and node.Selectable then
@@ -120,9 +111,9 @@ return function(verifyHarness: Verify.Harness)
 				local w = setup(function(UI: FacetControls, Host: RobloxHost)
 					return Host.Frame { UI.Stepper "Volume" { value = value, max = 10 } }
 				end)
-				local stepper = w.find("Volume")
+				local stepper = Nodes.as(w.find("Volume"), "Frame")
 				expect((stepper:HasTag("facet-adjustable"))):toBe(true)
-				local plus = w.find("Increase", stepper)
+				local plus = Nodes.as(w.find("Increase", stepper), "TextButton")
 				w.gui.SelectedObject = plus
 				expect(plus.NextSelectionLeft):toBe(nil)
 				expect(plus.NextSelectionRight):toBe(nil)
@@ -143,7 +134,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local V = w.engine.types.Vector2
-				local a, b = w.find("A"), w.find("B")
+				local a, b = Nodes.as(w.find("A"), "Frame"), Nodes.as(w.find("B"), "Frame")
 				w.engine.environment.poke(FixtureRoblox.assertInstance(a), "AbsolutePosition", V.new(0, 0))
 				w.engine.environment.poke(FixtureRoblox.assertInstance(a), "AbsoluteSize", V.new(200, 44))
 				w.engine.environment.poke(FixtureRoblox.assertInstance(b), "AbsolutePosition", V.new(220, 0))
@@ -175,9 +166,11 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
-		local function pair(w: any, extra: any?): (any, any)
+		local function pair(
+			w: { read engine: engineLib.Engine, read find: (string, Instance?) -> Instance? }
+		): (Frame, Frame)
 			local V = w.engine.types.Vector2
-			local a, b = w.find("A"), w.find("B")
+			local a, b = Nodes.as(w.find("A"), "Frame"), Nodes.as(w.find("B"), "Frame")
 			w.engine.environment.poke(FixtureRoblox.assertInstance(a), "AbsolutePosition", V.new(0, 0))
 			w.engine.environment.poke(FixtureRoblox.assertInstance(a), "AbsoluteSize", V.new(200, 44))
 			w.engine.environment.poke(FixtureRoblox.assertInstance(b), "AbsolutePosition", V.new(220, 0))
@@ -216,7 +209,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local a = pair(w)
-				local c = w.find("C")
+				local c = Nodes.as(w.find("C"), "TextButton")
 				w.engine.environment.poke(
 					FixtureRoblox.assertInstance(c),
 					"AbsolutePosition",
@@ -255,10 +248,10 @@ return function(verifyHarness: Verify.Harness)
 						UI.Stepper "Loose" { value = outside, max = 10 },
 					}
 				end)
-				w.gui.SelectedObject = w.find("Stars")
+				w.gui.SelectedObject = Nodes.as(w.find("Stars"), "TextButton")
 				w.press("DPadRight")
 				expect((inside:peek())):toBe(3)
-				w.gui.SelectedObject = w.find("Loose")
+				w.gui.SelectedObject = Nodes.as(w.find("Loose"), "Frame")
 				w.press("DPadRight")
 				expect((outside:peek())):toBe(4)
 				w.stop()
@@ -272,8 +265,8 @@ return function(verifyHarness: Verify.Harness)
 				local w = setup(function(UI: FacetControls, Host: RobloxHost)
 					return Host.Frame "Holder" { UI.Stepper "A" { value = value, max = 10 } }
 				end)
-				w.gui.SelectedObject = w.find("A")
-				w.find("Holder").Interactable = false
+				w.gui.SelectedObject = Nodes.as(w.find("A"), "Frame")
+				Nodes.as(w.find("Holder"), "Frame").Interactable = false
 				w.press("DPadRight")
 				w.stick(1, 0)
 				expect((value:peek())):toBe(3)
@@ -288,11 +281,11 @@ return function(verifyHarness: Verify.Harness)
 				local w = setup(function(UI: FacetControls, Host: RobloxHost)
 					return Host.Frame "Holder" { UI.Stepper "A" { value = value, max = 10 } }
 				end)
-				w.gui.SelectedObject = w.find("A")
+				w.gui.SelectedObject = Nodes.as(w.find("A"), "Frame")
 				expect((w.action("IncreaseArrow"))):toBe(true)
 				expect((value:peek())):toBe(4)
-				w.find("Holder").Interactable = false
-				w.find("Holder").Interactable = true
+				Nodes.as(w.find("Holder"), "Frame").Interactable = false
+				Nodes.as(w.find("Holder"), "Frame").Interactable = true
 				w.press("DPadRight")
 				expect((value:peek())):toBe(5)
 				w.stop()
@@ -307,34 +300,34 @@ return function(verifyHarness: Verify.Harness)
 					return Host.Frame { UI.Stepper "A" { value = value, max = 10 } }
 				end)
 				local E = w.engine.types.Enum
-				local function push(pad: any, x: number)
-					w.input.InputChanged:Fire({
+				local function push(pad: Enum.UserInputType, x: number)
+					Nodes.fire(w.input.InputChanged, {
 						KeyCode = E.KeyCode.Thumbstick1,
 						UserInputType = pad,
 						Position = w.engine.types.Vector3.new(x, 0, 0),
 					}, true)
 				end
-				w.gui.SelectedObject = w.find("A")
+				w.gui.SelectedObject = Nodes.as(w.find("A"), "Frame")
 				push(E.UserInputType.Gamepad2, 1)
 				expect((value:peek())):toBe(3)
 				w.stick(1, 0)
 				expect((value:peek())):toBe(4)
 				w.stickEnded()
-				w.input.GetNavigationGamepads = function()
+				w.engine.environment.fakeOn(w.input, "GetNavigationGamepads", function()
 					return { E.UserInputType.Gamepad2 }
-				end
+				end)
 				w.stick(1, 0)
 				expect((value:peek())):toBe(4)
 				push(E.UserInputType.Gamepad2, 0)
 				push(E.UserInputType.Gamepad2, 1)
 				expect((value:peek())):toBe(5)
 				push(E.UserInputType.Gamepad2, 0)
-				w.input.GetNavigationGamepads = function()
+				w.engine.environment.fakeOn(w.input, "GetNavigationGamepads", function()
 					return {}
-				end
-				w.input.GetLastInputType = function()
+				end)
+				w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
 					return E.UserInputType.Gamepad2
-				end
+				end)
 				push(E.UserInputType.Gamepad2, 1)
 				expect((value:peek())):toBe(6)
 				w.stop()
@@ -348,7 +341,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = setup(function(UI: FacetControls, Host: RobloxHost)
 					return Host.Frame { UI.Stepper "Volume" { value = value, max = 10 } }
 				end)
-				local stepper = w.find("Volume")
+				local stepper = Nodes.as(w.find("Volume"), "Frame")
 				w.gui.SelectedObject = stepper
 				expect(stepper.NextSelectionLeft):toBe(nil)
 				expect(stepper.NextSelectionRight):toBe(stepper)
@@ -370,7 +363,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = setup(function(UI: FacetControls, Host: RobloxHost)
 					return Host.Frame { UI.Stepper "Volume" { value = value, max = 10 } }
 				end)
-				w.gui.SelectedObject = w.find("Volume")
+				w.gui.SelectedObject = Nodes.as(w.find("Volume"), "Frame")
 				w.stick(-0.9, 0.1)
 				expect((value:peek())):toBe(4)
 				w.stick(-0.95, 0)
@@ -396,7 +389,7 @@ return function(verifyHarness: Verify.Harness)
 						UI.Slider "Rear" { value = value, min = 0, max = 100, step = 10, axis = "y" :: "y" },
 					}
 				end)
-				w.gui.SelectedObject = w.find("Rear")
+				w.gui.SelectedObject = Nodes.as(w.find("Rear"), "Frame")
 				w.stick(0, 0.9)
 				expect((value:peek())):toBe(60)
 				w.stop()
@@ -410,7 +403,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = setup(function(UI: FacetControls, Host: RobloxHost)
 					return Host.Frame { UI.Stepper "Volume" { value = value, max = 20 } }
 				end)
-				w.gui.SelectedObject = w.find("Volume")
+				w.gui.SelectedObject = Nodes.as(w.find("Volume"), "Frame")
 				for _, x in { 0.51, 0.49, 0.51, 0.45, 0.52, 0.4, 0.51 } do
 					w.stick(x, 0.01)
 				end
@@ -438,10 +431,10 @@ return function(verifyHarness: Verify.Harness)
 					return Host.Frame { UI.Stepper "Volume" { value = value, max = 20 } }
 				end)
 				local E = w.engine.types.Enum
-				w.input.GetGamepadState = function()
+				w.engine.environment.fakeOn(w.input, "GetGamepadState", function()
 					return { { KeyCode = E.KeyCode.Thumbstick1, Position = w.engine.types.Vector3.new(0.9, 0, 0) } }
-				end
-				w.gui.SelectedObject = w.find("Volume")
+				end)
+				w.gui.SelectedObject = Nodes.as(w.find("Volume"), "Frame")
 				w.stick(0.9, 0)
 				w.stick(0.8, 0)
 				expect((value:peek())):toBe(5)
@@ -460,10 +453,10 @@ return function(verifyHarness: Verify.Harness)
 					return Host.Frame { UI.Stepper "Volume" { value = value, max = 20 } }
 				end)
 				local E = w.engine.types.Enum
-				w.input.GetGamepadState = function()
+				w.engine.environment.fakeOn(w.input, "GetGamepadState", function()
 					return { { KeyCode = E.KeyCode.Thumbstick1, Position = w.engine.types.Vector3.new(0.4, 0.9, 0) } }
-				end
-				w.gui.SelectedObject = w.find("Volume")
+				end)
+				w.gui.SelectedObject = Nodes.as(w.find("Volume"), "Frame")
 				for _, push in { { 0.4, 0.9 }, { 0.7, 0.6 }, { 0.95, 0.1 } } do
 					w.stick(push[1], push[2])
 				end
@@ -486,7 +479,7 @@ return function(verifyHarness: Verify.Harness)
 					})
 					return dial
 				end)
-				local dial = w.find("Dial")
+				local dial = Nodes.as(w.find("Dial"), "Frame")
 				w.gui.SelectedObject = dial
 				busy:set(true)
 				expect(`{dial.Selectable} {dial:GetAttribute("disabled")}`):toBe("true false")
@@ -509,7 +502,7 @@ return function(verifyHarness: Verify.Harness)
 				w.stick(-1, 0)
 				w.stickEnded()
 				expect((value:peek())):toBe(5)
-				w.gui.SelectedObject = w.find("Volume")
+				w.gui.SelectedObject = Nodes.as(w.find("Volume"), "Frame")
 				expect((w.find("FacetStickAdjust", w.parent))):toBe(nil)
 				w.stick(-1, 0, "Thumbstick2")
 				expect((value:peek())):toBe(5)
@@ -537,12 +530,15 @@ return function(verifyHarness: Verify.Harness)
 				local E, V = w.engine.types.Enum, w.engine.types.Vector2
 				w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.KeyboardAndMouse)
 				w.engine.environment.poke(w.screen:GetChildren()[1], "AbsoluteSize", V.new(400, 44))
-				local detector = w.screen:FindFirstChild("SwipeGrip", true):FindFirstChildWhichIsA("UIDragDetector")
-				detector.DragStart:Fire(V.new(300, 10))
-				detector.DragContinue:Fire(V.new(100, 10))
+				local detector = assert(
+					Nodes.as(w.screen:FindFirstChild("SwipeGrip", true), "TextButton")
+						:FindFirstChildWhichIsA("UIDragDetector")
+				)
+				Nodes.fire(detector.DragStart, V.new(300, 10))
+				Nodes.fire(detector.DragContinue, V.new(100, 10))
 				w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Gamepad)
-				detector.DragEnd:Fire()
-				expect(w.find("DismissTray").Visible):toBe(false)
+				Nodes.fire(detector.DragEnd)
+				expect(Nodes.as(w.find("DismissTray"), "TextButton").Visible):toBe(false)
 				w.stop()
 			end,
 		})
@@ -570,7 +566,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w, playerGui, stopRing = ringWorld(false)
 				local V2 = w.engine.types.Vector2
-				local row, knob = w.find("Row"), w.find("Knob")
+				local row, knob = Nodes.as(w.find("Row"), "Frame"), Nodes.as(w.find("Knob"), "Frame")
 				w.engine.environment.poke(row, "AbsolutePosition", V2.new(100, 100))
 				w.engine.environment.poke(row, "AbsoluteSize", V2.new(600, 60))
 				w.engine.environment.poke(knob, "AbsolutePosition", V2.new(300, 110))
@@ -594,7 +590,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w, playerGui, stopRing = ringWorld(false)
 				local V2 = w.engine.types.Vector2
-				local row, knob = w.find("Row"), w.find("Knob")
+				local row, knob = Nodes.as(w.find("Row"), "Frame"), Nodes.as(w.find("Knob"), "Frame")
 				w.engine.environment.poke(row, "AbsolutePosition", V2.new(100, 100))
 				w.engine.environment.poke(row, "AbsoluteSize", V2.new(600, 60))
 				w.engine.environment.poke(knob, "AbsolutePosition", V2.new(300, 110))
@@ -623,13 +619,13 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.TextInput(fieldProps)
 				end)
-				local input = w.find("Input")
-				local box = input:FindFirstChildWhichIsA("TextBox", true)
+				local input = Nodes.as(w.find("Input"), "Frame")
+				local box = assert(input:FindFirstChildWhichIsA("TextBox", true))
 				local path = box:GetAttribute("FacetFocusPart")
 				expect((type(path))):toBe("string")
-				local at = box
-				for name in string.gmatch(path, "[^/]+") do
-					at = if name == ".." then at.Parent else at:FindFirstChild(name)
+				local at: Instance? = box
+				for name in string.gmatch(tostring(path), "[^/]+") do
+					at = if at == nil then nil elseif name == ".." then at.Parent else at:FindFirstChild(name)
 				end
 				expect(at):toBe(input)
 				expect(input:FindFirstChild("SearchIcon", true) ~= nil):toBe(true)
@@ -642,7 +638,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w, playerGui, stopRing = ringWorld(true)
 				local V2 = w.engine.types.Vector2
-				local row, knob = w.find("Row"), w.find("Knob")
+				local row, knob = Nodes.as(w.find("Row"), "Frame"), Nodes.as(w.find("Knob"), "Frame")
 				w.engine.environment.poke(row, "AbsolutePosition", V2.new(50, 50))
 				w.engine.environment.poke(row, "AbsoluteSize", V2.new(300, 30))
 				w.engine.environment.poke(knob, "AbsolutePosition", V2.new(150, 55))
@@ -693,7 +689,7 @@ return function(verifyHarness: Verify.Harness)
 						local w = setup(function(UI: FacetControls, Host: RobloxHost)
 							return Host.Frame { UI.Slider "S"(spec) }
 						end)
-						local slider = w.find("S")
+						local slider = Nodes.as(w.find("S"), "Frame")
 						expect(slider.Selectable):toBe(true)
 						expect((selectableInside(slider))):toEqual({})
 						expect((slider:HasTag("facet-adjustable"))):toBe(true)
@@ -720,7 +716,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = setup(function(UI: FacetControls, Host: RobloxHost)
 					return Host.Frame { UI.Stepper "Volume" { value = value, max = 10 } }
 				end)
-				local stepper = w.find("Volume")
+				local stepper = Nodes.as(w.find("Volume"), "Frame")
 				expect((selectableInside(stepper))):toEqual({})
 				expect(stepper.Selectable):toBe(true)
 				w.gui.SelectedObject = stepper
@@ -731,7 +727,7 @@ return function(verifyHarness: Verify.Harness)
 				expect((value:peek())):toBe(4)
 				expect(stepper.NextSelectionUp):toBe(nil)
 				expect(stepper.NextSelectionDown):toBe(nil)
-				w.find("Increase", stepper).Activated:Fire()
+				Nodes.fire(Nodes.as(w.find("Increase", stepper), "TextButton").Activated)
 				expect((value:peek())):toBe(5)
 				w.stop()
 			end,
@@ -753,17 +749,17 @@ return function(verifyHarness: Verify.Harness)
 						UI.Slider "Tilt"(rangeProps),
 					}
 				end)
-				local slider = w.find("Tilt")
+				local slider = Nodes.as(w.find("Tilt"), "Frame")
 				w.gui.SelectedObject = slider
 				local box = w.engine.new("TextBox")
-				w.input.GetFocusedTextBox = function()
+				w.engine.environment.fakeOn(w.input, "GetFocusedTextBox", function()
 					return box
-				end
+				end)
 				w.action("SwitchThumb")
 				expect((slider:GetAttribute("adjusting"))):toBe("lower")
-				w.input.GetFocusedTextBox = function()
+				w.engine.environment.fakeOn(w.input, "GetFocusedTextBox", function()
 					return nil
-				end
+				end)
 				w.action("SwitchThumb")
 				expect((slider:GetAttribute("adjusting"))):toBe("upper")
 				w.stop()
@@ -789,14 +785,14 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				w.gui.SelectedObject = w.find("Tilt")
+				w.gui.SelectedObject = Nodes.as(w.find("Tilt"), "Frame")
 				local best, bestPriority = nil, -math.huge
 				for _, context in w.parent:GetDescendants() do
 					if context:IsA("InputContext") and context.Enabled then
 						for _, action in context:GetChildren() do
 							for _, binding in action:GetChildren() do
 								if
-									binding.KeyCode == w.engine.types.Enum.KeyCode.Return
+									Nodes.as(binding, "InputBinding").KeyCode == w.engine.types.Enum.KeyCode.Return
 									and context.Priority > bestPriority
 								then
 									best, bestPriority = action.Name, context.Priority
@@ -821,23 +817,32 @@ return function(verifyHarness: Verify.Harness)
 						UI.Slider "Tilt"(rangeProps),
 					}
 				end)
-				local slider = w.find("Tilt")
+				local slider = Nodes.as(w.find("Tilt"), "Frame")
 				expect(slider.Selectable):toBe(true)
 				expect((selectableInside(slider))):toEqual({})
 				w.gui.SelectedObject = slider
 				expect((slider:GetAttribute("adjusting"))):toBe("lower")
-				expect(string.find(slider:GetAttribute("FacetFocusPart"), "HandleLower", 1, true) ~= nil):toBe(true)
+				expect(string.find(tostring(slider:GetAttribute("FacetFocusPart")), "HandleLower", 1, true) ~= nil):toBe(
+					true
+				)
 				w.press("DPadRight")
 				expect(value:peek().lower):toBe(25)
 				local names = {}
-				for _, binding in w.find("FacetSwitchThumb", w.parent):FindFirstChild("SwitchThumb"):GetChildren() do
-					table.insert(names, binding.KeyCode.Name)
+				for _, binding in
+					Nodes.as(
+						Nodes.as(w.find("FacetSwitchThumb", w.parent), "InputContext"):FindFirstChild("SwitchThumb"),
+						"InputAction"
+					):GetChildren()
+				do
+					table.insert(names, Nodes.as(binding, "InputBinding").KeyCode.Name)
 				end
 				table.sort(names)
 				expect(names):toEqual({ "ButtonA", "Return" })
 				expect((w.action("SwitchThumb"))):toBe(true)
 				expect((slider:GetAttribute("adjusting"))):toBe("upper")
-				expect(string.find(slider:GetAttribute("FacetFocusPart"), "HandleUpper", 1, true) ~= nil):toBe(true)
+				expect(string.find(tostring(slider:GetAttribute("FacetFocusPart")), "HandleUpper", 1, true) ~= nil):toBe(
+					true
+				)
 				w.stick(1, 0)
 				w.stick(0, 0)
 				expect(value:peek().upper):toBe(65)
@@ -863,7 +868,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				for _, name in { "Stars", "Level" } do
-					local root = w.find(name)
+					local root = Nodes.as(w.find(name), "TextButton")
 					expect(root.Selectable):toBe(true)
 					expect((selectableInside(root))):toEqual({})
 				end
@@ -884,7 +889,7 @@ return function(verifyHarness: Verify.Harness)
 					})
 					return node
 				end)
-				local dial = w.find("Dial")
+				local dial = Nodes.as(w.find("Dial"), "Frame")
 				expect(dial.Selectable):toBe(true)
 				w.gui.SelectedObject = dial
 				w.press("DPadLeft")
@@ -896,24 +901,18 @@ return function(verifyHarness: Verify.Harness)
 		})
 	end)
 
-	local function load(kind, name: string)
-		return requireDynamic(
-			"../examples/gallery/" .. (if kind == "example" then "examples/" else "scenarios/") .. name
-		)
-	end
-
 	local catalogue = require("../examples/gallery/client/demo_picker")
 	local gallery = require("../examples/gallery/client/screen")
 
 	describe("every Showcase value control is one stop", function()
-		local function check(label: string, build: (any) -> any) end
+		local function check(label: string, build: (ExampleContext) -> unknown) end
 		for _, demo in catalogue.list() do
 			check("lint " .. demo.id, function(ctx)
-				return load(demo.kind, demo.module).build(ctx)
+				return galleryModules.load(demo.kind, demo.module).build(ctx)
 			end)
 		end
 		for _, groupName in { "all_controls", "collections", "motion_layout" } do
-			for _, section in load("fixture", groupName).groups do
+			for _, section in galleryModules.groups(groupName) do
 				for _, tab in section.tabs do
 					check(`lint {groupName}/{section.id}/{tab.id}`, function(ctx)
 						return tab.scenario.build(ctx)

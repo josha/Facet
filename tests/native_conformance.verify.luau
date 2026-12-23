@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -11,7 +12,7 @@ return function(verifyHarness: Verify.Harness)
 	local engineLib = require("./lib/native_engine")
 	local Compose: ComposeModule = Facet.Compose
 	type Host = Facet.Host
-	local fixtures: { [string]: (Host) -> { [any]: any } } = {
+	local fixtures: { [string]: (Host) -> { [unknown]: unknown } } = {
 		Screen = function()
 			return {}
 		end,
@@ -318,12 +319,12 @@ return function(verifyHarness: Verify.Harness)
 				key = function(item)
 					return item.id
 				end,
-				columns = { { id = "label", title = "Label" } :: FixtureCollectionTypes.TableColumn<any, any> },
+				columns = { { id = "label", title = "Label" } },
 			}
 		end,
 	}
 	for _, name in { "VirtualList", "VirtualGrid", "Outline" } do
-		fixtures[name] = function(Host: Host): { [any]: any }
+		fixtures[name] = function(Host: Host): { [unknown]: unknown }
 			return {
 				children = if name == "Outline" then "children" else nil,
 				from = { { id = "a" } },
@@ -358,7 +359,7 @@ return function(verifyHarness: Verify.Harness)
 						local root = engine.new("ScreenGui")
 						local baseline = engine.census()
 						local zIndex, calls, reference, refCalls = Compose.cell(7), 0, nil, 0
-						local stop, node: any = runtime.mount(function()
+						local stop, node = Nodes.mount(runtime, function()
 							local props = fixtures[name](Facet.host(runtime))
 							props.ZIndex = zIndex
 							props.Attributes = { Conformance = name }
@@ -372,9 +373,9 @@ return function(verifyHarness: Verify.Harness)
 							if not named then
 								props.Name = "Caller"
 							end
-							local dynamic: any = UI
-							return if named then dynamic[name](props, "Caller") else dynamic[name](props)
-						end, root)
+							local build = Nodes.method(UI, name)
+							return if named then build(props, "Caller") else build(props)
+						end, root, "GuiObject")
 						assert(reference == node, "ref must identify returned root")
 						assert(refCalls == 1, `ref ran {refCalls} times for one build`)
 						assert(node.Name == "Caller", "caller Name was lost")
@@ -383,11 +384,11 @@ return function(verifyHarness: Verify.Harness)
 						zIndex:set(9)
 						assert(node.ZIndex == 9, "native property stopped subscribing")
 						assert(refCalls == 1, "a property update ran ref again")
-						node.MouseEnter:Fire()
+						Nodes.fire(node.MouseEnter)
 						assert(calls == 1, "native event was not forwarded")
 						stop()
 						runtime:dispose()
-						node.MouseEnter:Fire()
+						Nodes.fire(node.MouseEnter)
 						assert(calls == 1, "event survived disposal")
 						assert(not engine.environment.isAlive(node), "root survived disposal")
 						local after = engine.census()

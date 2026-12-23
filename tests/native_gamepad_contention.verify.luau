@@ -2,7 +2,7 @@
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
-	local Facet = require("../src") :: any
+	local Facet = require("../src")
 	verifyHarness:suite("gamepad_contention (client module, headless structural spec)", function()
 		local LIVE_BOUND_ACTIONS = {
 			RbxCameraKeypress = {
@@ -47,7 +47,7 @@ return function(verifyHarness: Verify.Harness)
 						withoutCamera[name] = info
 					end
 				end
-				Verify.expect((mod.cameraKeysContended(withoutCamera))):toBe(false)
+				Verify.expect((mod.cameraKeysContended(withoutCamera :: never))):toBe(false)
 			end,
 		})
 

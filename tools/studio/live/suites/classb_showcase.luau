@@ -1,4 +1,7 @@
 --!strict
+type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
+type MonitorActions = typeof(require("@repo/tools/typecheck/live").MonitorActions)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
@@ -6,26 +9,23 @@ type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 type Built = (() -> unknown) | { screen: () -> unknown }
 local GuiService = game:GetService("GuiService")
 local storage = game:GetService("ReplicatedStorage")
+local loadModel: (Instance) -> typeof(require("@repo/examples/virtual_monitors/model")) = require
+local loadDesktop: (Instance) -> typeof(require("@repo/examples/virtual_monitors/desktop")) = require
+local loadTheme: (Instance) -> typeof(require("@repo/examples/virtual_monitors/theme")) = require
+local loadScreens: (Instance) -> typeof(require("@repo/examples/virtual_monitors/screens")) = require
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function interactive(
+local function interactive<V>(
 	id: string,
 	contracts: { string },
-	setup: (any) -> any,
-	steps: { [string]: (any, any) -> () }
+	setup: (LiveTest) -> V,
+	steps: { read [string]: (LiveTest, V) -> () }
 )
 	table.insert(cases, { id = id, contracts = contracts, setup = setup, steps = steps })
 end
@@ -49,56 +49,65 @@ local function selectedPath(root: Instance?): string
 	return table.concat(parts, "/")
 end
 
-local function watch(value: any, root: Instance?)
-	value.visited = {}
-	value.paths = {}
-	value.connection = GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
-		table.insert(value.visited, selectedName())
-		table.insert(value.paths, selectedPath(root))
-	end)
+type Watch = { visited: { string }, paths: { string }, connection: RBXScriptConnection }
+
+local function watch(root: Instance?): Watch
+	local visited: { string }, paths: { string } = {}, {}
+	return {
+		visited = visited,
+		paths = paths,
+		connection = GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
+			table.insert(visited, selectedName())
+			table.insert(paths, selectedPath(root))
+		end),
+	}
 end
 
-local function stop(value: any)
-	if value.connection then
-		value.connection:Disconnect()
-		value.connection = nil
-	end
+local function stop(value: { read watch: Watch })
+	value.watch.connection:Disconnect()
 	GuiService.SelectedObject = nil
 end
 
-local function monitors(t: any, size: Vector2?, app: string, options: { [string]: any }?): any
-	local config = options or {}
-	local motionLevel = if options then options.motionLevel else nil
+type MonitorOptions = {
+	read motionLevel: ("normal" | "limited" | "none")?,
+	read progress: number?,
+	read tab: string?,
+}
+
+local function monitors(t: LiveTest, size: Vector2?, app: string, options: MonitorOptions?)
+	local config: MonitorOptions = options or {}
+	local motionLevel = config.motionLevel
 	local folder = storage:WaitForChild("VirtualMonitors")
-	local screens = (require :: any)(folder:WaitForChild("screens"))
-	local theme = (require :: any)(folder:WaitForChild("theme"))
-	local desktop = (require :: any)(folder:WaitForChild("desktop"))
-	local modelModule = (require :: any)(folder:WaitForChild("model"))
+	local screens = loadScreens(folder:WaitForChild("screens"))
+	local theme = loadTheme(folder:WaitForChild("theme"))
+	local desktop = loadDesktop(folder:WaitForChild("desktop"))
+	local modelModule = loadModel(folder:WaitForChild("model"))
 	local package = theme.create(t.Facet, if app == "Desktop" then "Discover" else app)
-	local value: any = {}
+	local value = {}
 	value.stage = t.mount(function(_, _, Compose: ComposeModule, env)
 		local model = modelModule.new(Compose)
 		Compose.cleanup(model.dispose)
 		value.model = model
-		local actions = {
+		local reducedMotion: BooleanCell = Compose.cell(motionLevel ~= "normal")
+		local actions: MonitorActions = {
 			model = model,
 			spatial = false,
 			theme = package,
-			reducedMotion = Compose.cell(motionLevel ~= "normal"),
+			reducedMotion = reducedMotion,
 			motionLevel = motionLevel or "none",
 		}
 		local views = screens.create(t.Facet, env.runtime, actions)
 		if app == "Desktop" then
-			value.progress = Compose.cell((config :: any).progress or 1)
+			value.progress = Compose.cell(config.progress or 1)
 			model.mode:set("Screen")
-			model.selectedTab:set((config :: any).tab or "Discover")
+			model.selectedTab:set(config.tab or "Discover")
 			return desktop.create(
 				t.Facet,
 				env.runtime,
 				views,
 				model,
 				value.progress,
-				{ theme = package, reducedMotion = actions.reducedMotion }
+				{ theme = package, reducedMotion = reducedMotion }
 			)()
 		end
 		model.selectedTab:set(app)
@@ -108,14 +117,14 @@ local function monitors(t: any, size: Vector2?, app: string, options: { [string]
 	return value
 end
 
-local function endDevice(t: any)
+local function endDevice(t: LiveTest)
 	pcall(function()
-		(game:GetService("StudioDeviceSimulatorService") :: any):StopSimulationAsync()
+		game:GetService("StudioDeviceSimulatorService"):StopSimulationAsync()
 	end)
 	t.settle(30)
 end
 
-local function selectables(t: any, root: Instance): { any }
+local function selectables(t: LiveTest, root: Instance)
 	local out = {}
 	for _, node in root:GetDescendants() do
 		if node:IsA("GuiObject") and node.Selectable and t.visible(node) and t.clipped(node) ~= nil then
@@ -125,7 +134,7 @@ local function selectables(t: any, root: Instance): { any }
 	return out
 end
 
-local function buttonNamed(root: Instance, name: string): any
+local function buttonNamed(root: Instance, name: string): GuiButton?
 	for _, node in root:GetDescendants() do
 		if node.Name == name and node:IsA("GuiButton") then
 			return node
@@ -143,17 +152,7 @@ local function reached(paths: { string }, fragment: string): boolean
 	return false
 end
 
-local function scenario(t: any, name: string, size: any, frames: number?): (any, any)
-	local built: Built
-	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env)
-		local result: Built = t.scenario(name).build(t.context(UI, Host, Compose, env))
-		built = result
-		return if type(result) == "function" then result() else result.screen()
-	end, { size = size, frames = frames or 20 })
-	return stage, built
-end
-
-local function visibleNamed(t: any, root: Instance, name: string): any
+local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
 	for _, node in root:GetDescendants() do
 		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
 			return node
@@ -162,7 +161,7 @@ local function visibleNamed(t: any, root: Instance, name: string): any
 	return nil
 end
 
-local function selectableIn(node: Instance): any
+local function selectableIn(node: Instance): GuiObject?
 	if node:IsA("GuiObject") and node.Selectable then
 		return node
 	end
@@ -174,25 +173,32 @@ local function selectableIn(node: Instance): any
 	return nil
 end
 
-interactive("recipe-rail-tab-scrolls-tail", {}, function(t)
-	local value = {}
-	local stage, built = scenario(t, "recipes_common", Vector2.new(320, 700))
-	value.stage, value.built = stage, built
-	value.rail = t.find(stage, "RailChips")
-	local start = value.rail and t.find(value.rail, "Wet Weather")
-	value.tail = value.rail and t.find(value.rail, "Ghost Lap")
-	t.check("the rail and its two chips mount", value.rail ~= nil and start ~= nil and value.tail ~= nil)
-	GuiService.SelectedObject = selectableIn(start)
+type RecipesBuilt = typeof(require("@repo/tools/typecheck/live").ScenarioBuilds.recipes_common)
+type RailValue = {
+	stage: Frame,
+	built: RecipesBuilt,
+	rail: ScrollingFrame,
+	tail: GuiObject,
+	before: number,
+	watch: Watch,
+}
+
+interactive("recipe-rail-tab-scrolls-tail", {}, function(t): RailValue
+	local stage, built = t.openScenario("recipes_common", { size = Vector2.new(320, 700) })
+	local rail = t.get(stage, "RailChips", "ScrollingFrame")
+	local start = t.find(rail, "Wet Weather")
+	local tail = t.get(rail, "Ghost Lap", "TextButton")
+	t.check("the rail and its two chips mount", rail ~= nil and start ~= nil and tail ~= nil)
+	GuiService.SelectedObject = selectableIn(assert(start))
 	t.settle(10)
-	value.before = value.rail.CanvasPosition.X
-	t.note("rail canvas before", value.before)
+	local before = rail.CanvasPosition.X
+	t.note("rail canvas before", before)
 	t.check("Wet Weather takes the selection", selectedName() == "Wet Weather", selectedPath(stage))
-	watch(value, stage)
-	return value
+	return { stage = stage, built = built, rail = rail, tail = tail, before = before, watch = watch(stage) }
 end, {
-	afterRight = function(t, value)
+	afterRight = function(t: LiveTest, value: RailValue)
 		t.settle(10)
-		t.note("Right visits", table.clone(value.paths))
+		t.note("Right visits", table.clone(value.watch.paths))
 		t.check("one Right selects Ghost Lap", selectedName() == "Ghost Lap", selectedPath(value.stage))
 		local after = value.rail.CanvasPosition.X
 		t.check(
@@ -202,7 +208,7 @@ end, {
 		)
 		t.inside("Ghost Lap is whole inside the rail window", value.tail, value.rail)
 		local first
-		for _, node in t.find(value.stage, "Page"):GetDescendants() do
+		for _, node in t.get(value.stage, "Page", "Frame"):GetDescendants() do
 			if
 				node:IsA("GuiObject")
 				and node.Selectable
@@ -215,10 +221,10 @@ end, {
 		GuiService.SelectedObject = first
 		t.settle(6)
 		t.note("walk starts at", selectedPath(value.stage))
-		table.clear(value.visited)
-		table.clear(value.paths)
+		table.clear(value.watch.visited)
+		table.clear(value.watch.paths)
 	end,
-	afterWrapRight = function(t, value)
+	afterWrapRight = function(t: LiveTest, value: RailValue)
 		local selected = GuiService.SelectedObject
 		local wrapped = t.find(value.stage, "WrapChecks")
 		t.check(
@@ -226,31 +232,31 @@ end, {
 			selected ~= nil and selected.Name == "fuel" and selected.Parent == wrapped
 		)
 	end,
-	afterWalk = function(t, value)
-		t.note("collection walk visits", table.clone(value.paths))
+	afterWalk = function(t: LiveTest, value: RailValue)
+		t.note("collection walk visits", table.clone(value.watch.paths))
 		for _, fragment in { "CheckboxGroup/fuel", "WrapChecks/fuel", "WrapChips/", "RailChips/Row/" } do
-			t.check(`the collection walk reaches {fragment}`, reached(value.paths, fragment), fragment)
+			t.check(`the collection walk reaches {fragment}`, reached(value.watch.paths, fragment), fragment)
 		end
 		t.note("Down walk stops at", selectedPath(value.stage))
-		local action = t.find(t.find(value.stage, "EmptyCollection"), "Action")
+		local action = t.get(assert(t.find(value.stage, "EmptyCollection")), "Action", "TextButton")
 		GuiService.SelectedObject = action
 		t.settle(10)
-		table.clear(value.visited)
-		table.clear(value.paths)
+		table.clear(value.watch.visited)
+		table.clear(value.watch.paths)
 	end,
-	afterAccordion = function(t, value)
-		t.note("second Down walk visits", table.clone(value.paths))
+	afterAccordion = function(t: LiveTest, value: RailValue)
+		t.note("second Down walk visits", table.clone(value.watch.paths))
 		for _, fragment in { "NoResults/Action", "Accordion/Rules", "Accordion/Setup", "Accordion/Rewards" } do
-			t.check(`the second Down walk reaches {fragment}`, reached(value.paths, fragment), fragment)
+			t.check(`the second Down walk reaches {fragment}`, reached(value.watch.paths, fragment), fragment)
 		end
-		local content = t.find(value.stage, "Content")
+		local content = t.get(value.stage, "Content", "ScrollingFrame")
 		local selected = GuiService.SelectedObject
 		if selected then
 			t.note("last header and page scroller", {
 				header = t.rect(selected),
 				scroller = t.rect(content),
 				canvas = content.AbsoluteCanvasSize,
-				page = t.find(value.stage, "Page").AbsoluteSize,
+				page = t.get(value.stage, "Page", "Frame").AbsoluteSize,
 				position = content.CanvasPosition,
 			})
 		end
@@ -277,6 +283,7 @@ add("vm-phone-avatar-and-assistant", {}, function(t)
 		local cut = {}
 		for _, entry in found.clipped do
 			local bounds, box = entry[3], entry[4]
+			assert(typeof(bounds) == "Vector2" and typeof(box) == "Vector2")
 			if bounds.X > box.X + 0.5 or bounds.Y > box.Y + 0.5 then
 				table.insert(cut, entry)
 			end
@@ -291,8 +298,8 @@ add("vm-saved-shelf-takes-the-column", {}, function(t)
 		local where = `{size.X}x{size.Y}`
 		local value = monitors(t, size, "Discover")
 		local stage, model = value.stage, value.model
-		local body = t.find(stage, "DiscoverBody")
-		local games = t.find(stage, "Games")
+		local body = t.maybe(t.find(stage, "DiscoverBody"), "Frame")
+		local games = t.maybe(t.find(stage, "Games"), "ScrollingFrame")
 		t.check(`{where} the Discover body and the Games grid mount`, body ~= nil and games ~= nil)
 		if not (body and games) then
 			t.cleanup()
@@ -305,7 +312,7 @@ add("vm-saved-shelf-takes-the-column", {}, function(t)
 		model.toggleSaved(items[2].id)
 		model.shelf:set("saved")
 		t.settle(30)
-		local saved = t.find(stage, "SavedGames")
+		local saved = t.maybe(t.find(stage, "SavedGames"), "Frame")
 		t.check(`{where} the Games grid unmounts on the Saved shelf`, t.find(stage, "Games") == nil)
 		t.check(`{where} the Saved table mounts`, saved ~= nil)
 		if saved then
@@ -329,8 +336,8 @@ end)
 add("vm-card-expansion-paints-before-it-finishes", {}, function(t)
 	endDevice(t)
 	local value = monitors(t, nil, "Discover", { motionLevel = "normal" })
-	local card = assert(t.find(value.stage, "Game_1"))
-	local body = assert(t.find(card, "Body"))
+	local card = t.as(t.find(value.stage, "Game_1"), "Frame")
+	local body = t.as(t.find(card, "Body"), "TextButton")
 	local gui = assert(value.stage:FindFirstAncestorWhichIsA("LayerCollector"))
 	local samples = {}
 	local closing = false
@@ -411,7 +418,7 @@ add("vm-detail-information-scrolls", {}, function(t)
 			then workspace.CurrentCamera.ViewportSize
 			else t.device({ device = "generic_handheld_720", width = size.X, height = size.Y })
 		t.note(`{where} viewport`, viewport)
-		local value = monitors(t, nil :: any, "Discover")
+		local value = monitors(t, nil, "Discover")
 		local item = value.model.catalog.items:peek()[1]
 		value.model.selectGame(item)
 		t.settle(40)
@@ -419,11 +426,11 @@ add("vm-detail-information-scrolls", {}, function(t)
 		local details = gui and visibleNamed(t, gui, "GameDetails")
 		t.check(`{where} the detail opens`, details ~= nil)
 		if details then
-			local panel = details:FindFirstAncestor("AlertPanel")
-			local scroller = details:FindFirstAncestorWhichIsA("ScrollingFrame")
+			local panel = t.maybe(details:FindFirstAncestor("AlertPanel"), "Frame")
+			local scroller = t.maybe(details:FindFirstAncestorWhichIsA("ScrollingFrame"), "ScrollingFrame")
 			t.check(`{where} the detail content is in a scroller in the panel`, scroller ~= nil and panel ~= nil)
 			if scroller and panel then
-				t.inside(`{where} the panel is inside the screen`, panel, gui, 1)
+				t.inside(`{where} the panel is inside the screen`, panel, assert(gui), 1)
 				t.inside(`{where} the scroller is inside the panel`, scroller, panel, 1)
 				local window = scroller.AbsoluteWindowSize
 				local canvas = scroller.AbsoluteCanvasSize
@@ -457,7 +464,7 @@ add("vm-detail-information-scrolls", {}, function(t)
 	end
 end)
 
-local function tabButton(t: any, root: Instance, id: string): any
+local function tabButton(t: LiveTest, root: Instance, id: string): GuiButton?
 	for _, node in root:GetDescendants() do
 		if node.Name == id and node:IsA("GuiButton") and t.visible(node) and t.clipped(node) ~= nil then
 			return node
@@ -466,7 +473,7 @@ local function tabButton(t: any, root: Instance, id: string): any
 	return nil
 end
 
-local function clipCheck(t: any, name: string, node: any, stage: any): number
+local function clipCheck(t: LiveTest, name: string, node: GuiObject, stage: Frame): number
 	local hosts = 0
 	local at = node.Parent
 	local seen = t.rect(node)
@@ -485,7 +492,7 @@ end
 
 interactive("showcase-rail-tail-inside-clips", {}, function(t)
 	local value = {}
-	local stage, built = scenario(t, "all_controls", Vector2.new(390, 700), 30)
+	local stage, built = t.openScenario("all_controls", { size = Vector2.new(390, 700), frames = 30 })
 	value.stage, value.built = stage, built
 	local actions = tabButton(t, stage, "actions")
 	t.check("the Actions category is a selection stop", actions ~= nil)
@@ -509,7 +516,7 @@ end, {
 		t.check("Return opens Recipes", value.built.report().active == "recipes", value.built.report().active)
 		local rail = visibleNamed(t, value.stage, "RailChips")
 		value.rail = rail
-		GuiService.SelectedObject = rail and selectableIn(t.find(rail, "Ghost Lap"))
+		GuiService.SelectedObject = rail and selectableIn(assert(t.find(rail, "Ghost Lap")))
 		t.settle(10)
 		t.check("Ghost Lap takes the selection", selectedName() == "Ghost Lap", selectedName())
 	end,
@@ -538,7 +545,7 @@ end, {
 
 interactive("inner-tabs-widen-to-engine-words", {}, function(t)
 	local value = {}
-	local stage, built = scenario(t, "all_controls", Vector2.new(1500, 740), 30)
+	local stage, built = t.openScenario("all_controls", { size = Vector2.new(1500, 740), frames = 30 })
 	value.stage, value.built = stage, built
 	GuiService.SelectedObject = tabButton(t, stage, "actions")
 	t.settle(4)
@@ -576,80 +583,85 @@ end, {
 	end,
 })
 
-add("showcase-outside-dismiss", {}, function(t)
-	local api = assert(workspace:WaitForChild("FacetShowcaseAPI"))
-	local playerGui = game:GetService("Players").LocalPlayer.PlayerGui
-	local input = game:GetService("UserInputService")
-	local virtual = input:CreateVirtualInput()
-	assert(virtual:IsA("VirtualInput"))
-	local inset = GuiService:GetGuiInset()
-	if input.TouchEnabled and not input.MouseEnabled then
-		local shield = Instance.new("ScreenGui")
-		shield.DisplayOrder, shield.IgnoreGuiInset = 10000, true
-		local pad = Instance.new("TextButton")
-		pad.Size, pad.BackgroundTransparency, pad.Text = UDim2.fromScale(1, 1), 1, ""
-		pad.Parent, shield.Parent = shield, playerGui
-		t.settle(2)
-		local seen: Vector3? = nil
-		local connection = input.InputBegan:Connect(function(event)
-			if event.UserInputType == Enum.UserInputType.Touch then
-				seen = event.Position
+local overlayCase: Case = {
+	id = "showcase-outside-dismiss",
+	contracts = {},
+	keepGallery = true,
+	run = function(t: LiveTest)
+		local api = assert(workspace:WaitForChild("FacetShowcaseAPI"))
+		local playerGui = game:GetService("Players").LocalPlayer.PlayerGui
+		local input = game:GetService("UserInputService")
+		local virtual = input:CreateVirtualInput()
+		assert(virtual:IsA("VirtualInput"))
+		local inset = GuiService:GetGuiInset()
+		if input.TouchEnabled and not input.MouseEnabled then
+			local shield = Instance.new("ScreenGui")
+			shield.DisplayOrder, shield.IgnoreGuiInset = 10000, true
+			local pad = Instance.new("TextButton")
+			pad.Size, pad.BackgroundTransparency, pad.Text = UDim2.fromScale(1, 1), 1, ""
+			pad.Parent, shield.Parent = shield, playerGui
+			t.settle(2)
+			local seen: Vector3? = nil
+			local connection = input.InputBegan:Connect(function(event)
+				if event.UserInputType == Enum.UserInputType.Touch then
+					seen = event.Position
+				end
+			end)
+			local probe = workspace.CurrentCamera.ViewportSize / 2 + inset
+			virtual:SendMousePosition(probe)
+			virtual:SendMouseButton(probe, Enum.UserInputType.MouseButton1, true)
+			t.settle(2)
+			virtual:SendMouseButton(probe, Enum.UserInputType.MouseButton1, false)
+			t.settle(2)
+			connection:Disconnect()
+			shield:Destroy()
+			local observed = assert(seen, "Touch calibration needs a native Touch event")
+			inset = probe - Vector2.new(observed.X, observed.Y)
+			t.note("touch calibration inset", inset)
+		end
+		local function click(point: Vector2)
+			local at = point + inset
+			local delivered = ""
+			local connection = input.InputBegan:Connect(function(event)
+				delivered = event.UserInputType.Name
+			end)
+			virtual:SendMousePosition(at)
+			t.settle(2)
+			virtual:SendMouseButton(at, Enum.UserInputType.MouseButton1, true)
+			t.settle(2)
+			virtual:SendMouseButton(at, Enum.UserInputType.MouseButton1, false)
+			t.settle(30)
+			connection:Disconnect()
+			t.note("delivered input", delivered)
+		end
+		for _, section in { "demos", "settings" } do
+			t.invoke(api, "panel", section)
+			t.settle(40)
+			local panel = t.maybe(t.find(playerGui, "Expanded"), "Frame")
+			t.check(section .. " opens", panel ~= nil)
+			if not panel then
+				continue
 			end
-		end)
-		local probe = workspace.CurrentCamera.ViewportSize / 2 + inset
-		virtual:SendMousePosition(probe)
-		virtual:SendMouseButton(probe, Enum.UserInputType.MouseButton1, true)
-		t.settle(2)
-		virtual:SendMouseButton(probe, Enum.UserInputType.MouseButton1, false)
-		t.settle(2)
-		connection:Disconnect()
-		shield:Destroy()
-		local observed = assert(seen, "Touch calibration needs a native Touch event")
-		inset = probe - Vector2.new(observed.X, observed.Y)
-		t.note("touch calibration inset", inset)
-	end
-	local function click(point: Vector2)
-		local at = point + inset
-		local delivered = ""
-		local connection = input.InputBegan:Connect(function(event)
-			delivered = event.UserInputType.Name
-		end)
-		virtual:SendMousePosition(at)
-		t.settle(2)
-		virtual:SendMouseButton(at, Enum.UserInputType.MouseButton1, true)
-		t.settle(2)
-		virtual:SendMouseButton(at, Enum.UserInputType.MouseButton1, false)
-		t.settle(30)
-		connection:Disconnect()
-		t.note("delivered input", delivered)
-	end
-	for _, section in { "demos", "settings" } do
-		t.invoke(api, "panel", section)
-		t.settle(40)
-		local panel = t.find(playerGui, "Expanded")
-		t.check(section .. " opens", panel ~= nil)
-		if not panel then
-			continue
+			local at, size = panel.AbsolutePosition, panel.AbsoluteSize
+			click(Vector2.new(at.X + size.X - 4, at.Y + size.Y / 2))
+			t.check(section .. " stays open inside", t.find(playerGui, "Expanded") == panel)
+			local outside = Vector2.new(at.X + size.X + 1, at.Y + math.min(100, size.Y / 2))
+			local hits = playerGui:GetGuiObjectsAtPosition(outside.X, outside.Y)
+			local names = {}
+			for _, hit in hits do
+				table.insert(names, hit:GetFullName())
+			end
+			t.note(section .. " outside hit targets", names)
+			click(outside)
+			t.check(section .. " closes outside", t.find(playerGui, "Expanded") == nil)
+			local state = t.invoke(api, "report")
+			if type(state) == "table" and state.panel then
+				t.invoke(api, "panel")
+			end
+			t.settle(30)
 		end
-		local at, size = panel.AbsolutePosition, panel.AbsoluteSize
-		click(Vector2.new(at.X + size.X - 4, at.Y + size.Y / 2))
-		t.check(section .. " stays open inside", t.find(playerGui, "Expanded") == panel)
-		local outside = Vector2.new(at.X + size.X + 1, at.Y + math.min(100, size.Y / 2))
-		local hits = playerGui:GetGuiObjectsAtPosition(outside.X, outside.Y)
-		local names = {}
-		for _, hit in hits do
-			table.insert(names, hit:GetFullName())
-		end
-		t.note(section .. " outside hit targets", names)
-		click(outside)
-		t.check(section .. " closes outside", t.find(playerGui, "Expanded") == nil)
-		local state = t.invoke(api, "report")
-		if type(state) == "table" and state.panel then
-			t.invoke(api, "panel")
-		end
-		t.settle(30)
-	end
-end)
-cases[#cases].keepGallery = true
+	end,
+}
+table.insert(cases, overlayCase)
 
 return cases

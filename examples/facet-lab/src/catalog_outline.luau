@@ -6,6 +6,7 @@ type Properties = CatalogTypes.Properties
 type FacetControls = CatalogTypes.FacetControls
 type Source = CatalogTypes.Source
 
+type OutlineRow = { id: string, name: string, laps: number, children: { OutlineRow }? }
 return function(PAGE_DATA: { [string]: PageDefinition }, NONE: unknown, properties: (Properties) -> Source)
 	local function hierarchyState(c: Context): Properties
 		local rows = c.cell(
@@ -29,7 +30,7 @@ return function(PAGE_DATA: { [string]: PageDefinition }, NONE: unknown, properti
 				},
 				{ id = "empty", name = "Community races", laps = 0, children = {} },
 				{ id = "readme", name = "Practice loop", laps = 1 },
-			} :: { any }
+			} :: { OutlineRow }
 		)
 		local expanded = c.cell("expanded", {})
 		return {

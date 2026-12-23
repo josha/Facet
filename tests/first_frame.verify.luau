@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 local Facet = require("../src")
@@ -14,7 +15,7 @@ local function world()
 			if property == "BackgroundTransparency" and styled.value and object.Name == "FacetFirstFrame" then
 				return firstFrame.STYLED
 			end
-			return object[property]
+			return Nodes.double(object)[property]
 		end,
 	})
 	local runtime = Facet.Roblox.createRuntime(engine)
@@ -67,7 +68,7 @@ local function hud()
 			if property == "BackgroundTransparency" and styled.value and object.Name == "FacetFirstFrame" then
 				return firstFrame.STYLED
 			end
-			return object[property]
+			return Nodes.double(object)[property]
 		end,
 	})
 	local runtime = Facet.Roblox.createRuntime(engine)
@@ -136,7 +137,7 @@ local function zones()
 			if property == "BackgroundTransparency" and styled.value and object.Name == "FacetFirstFrame" then
 				return firstFrame.STYLED
 			end
-			return object[property]
+			return Nodes.double(object)[property]
 		end,
 	})
 	local runtime = Facet.Roblox.createRuntime(engine)
@@ -198,14 +199,14 @@ local function zones()
 	sized("Pads", 120, 60)
 	local stopWatch = firstFrame.watch(runtime, layer)
 	local function region(name: string): Frame
-		local found = hudRoot:FindFirstChild(name, true)
+		local found = Nodes.as(hudRoot:FindFirstChild(name, true), "Frame")
 		assert(found ~= nil and found:IsA("Frame"))
 		return found
 	end
 	return {
 		region = region,
 		zone = function(name: string): Frame
-			local found = assert(hudRoot:FindFirstChild("Zones")):FindFirstChild(name)
+			local found = Nodes.as(assert(hudRoot:FindFirstChild("Zones")):FindFirstChild(name), "Frame")
 			assert(found ~= nil and found:IsA("Frame"))
 			return found
 		end,
@@ -286,7 +287,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "first_frame::first frame::does not hold a subtree mounted before the screen is watched or one already hidden",
 			run = function()
 				local w = world()
-				local live = w.screen:FindFirstChild("Live")
+				local live = Nodes.as(w.screen:FindFirstChild("Live"), "Frame")
 				expect(live.Visible):toBe(true)
 				w.on:set(true)
 				w.styled.value = true

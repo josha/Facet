@@ -1,25 +1,19 @@
 --!strict
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 type ThemeDefinition = typeof(require("@repo/tools/typecheck/aliases").ThemeDefinition)
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function drawn(root: Instance, text: string): TextLabel?
-	local best: any = nil
+local function drawn(root: Instance, text: string): (TextLabel | TextButton)?
+	local best: (TextLabel | TextButton)? = nil
 	for _, node in root:GetDescendants() do
 		if
 			(node:IsA("TextLabel") or node:IsA("TextButton"))
@@ -33,7 +27,7 @@ local function drawn(root: Instance, text: string): TextLabel?
 	return best
 end
 
-local function glyphCentre(label: any): number
+local function glyphCentre(label: TextLabel | TextButton): number
 	local top = label.AbsolutePosition.Y
 	local padding = label:FindFirstChildWhichIsA("UIPadding")
 	local inner = label.AbsoluteSize.Y
@@ -51,7 +45,7 @@ local function glyphCentre(label: any): number
 	return top + inner / 2
 end
 
-add("button-labels-centred-in-every-package", {}, function(t: any)
+add("button-labels-centred-in-every-package", {}, function(t: LiveTest)
 	for _, theme in t.themes do
 		local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 			return Host.Frame "Row" {
@@ -64,8 +58,8 @@ add("button-labels-centred-in-every-package", {}, function(t: any)
 		end, { theme = theme.package, size = Vector2.new(600, 200) })
 		t.settle(10)
 		for name, text in { Word = "Play", Marked = "Next" } :: { [string]: string } do
-			local button = t.find(stage, name)
-			local label = button and drawn(button.Parent, text)
+			local button = t.maybe(t.find(stage, name), "TextButton")
+			local label = button and drawn(assert(button.Parent), text)
 			if not (button and label) then
 				t.check(`{theme.name} {name} label drawn`, false)
 				continue
@@ -77,7 +71,7 @@ add("button-labels-centred-in-every-package", {}, function(t: any)
 	end
 end)
 
-add("described-toggle-fits-a-narrow-row", {}, function(t: any)
+add("described-toggle-fits-a-narrow-row", {}, function(t: LiveTest)
 	local chosen = t.themes[1]
 	for _, theme in t.themes do
 		if theme.name == "classic_desktop" then
@@ -102,14 +96,14 @@ add("described-toggle-fits-a-narrow-row", {}, function(t: any)
 		}
 	end, { theme = chosen.package, size = Vector2.new(320, 400) })
 	t.settle(15)
-	local root = t.find(stage, "Hints")
+	local root = t.maybe(t.find(stage, "Hints"), "TextButton")
 	local hint = root and drawn(root, "Adds a short line of help under each control in this panel")
 	local indicator = root and t.find(root, "Indicator")
 	t.check(`{chosen.name} described toggle mounted`, hint ~= nil and indicator ~= nil)
 	if not (root and hint and indicator) then
 		return
 	end
-	local box, words, mark = t.rect(root), t.rect(hint), t.rect(indicator)
+	local box, words, mark = t.rect(root), t.rect(hint), t.rect(t.as(indicator, "Frame"))
 	t.check("the row keeps its 320 px width", math.abs(box.w - 320) <= 1, box.w)
 	t.check(
 		"the description stays inside the row",
@@ -138,8 +132,8 @@ add("described-toggle-fits-a-narrow-row", {}, function(t: any)
 			environment = { preferredTextSize = "Largest" },
 		})
 		local label = assert(drawn(hinted, copy))
-		local switch = assert(t.find(hinted, "Indicator"))
-		local toggle = assert(t.find(hinted, "Hinted"))
+		local switch = t.as(t.find(hinted, "Indicator"), "Frame")
+		local toggle = t.as(t.find(hinted, "Hinted"), "TextButton")
 		local bounds, text, indicator = t.rect(toggle), t.rect(label), t.rect(switch)
 		t.check(`the {side} hinted toggle keeps its width`, math.abs(bounds.w - 280) <= 1, bounds)
 		t.check(`the {side} hint draws all text`, label.TextFits, { label.TextBounds, label.AbsoluteSize })
@@ -153,7 +147,7 @@ add("described-toggle-fits-a-narrow-row", {}, function(t: any)
 	end
 end)
 
-add("padded-text-draws-inside-its-inset", {}, function(t: any)
+add("padded-text-draws-inside-its-inset", {}, function(t: LiveTest)
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
 		return UI.Text "Padded" {
 			text = "A padded paragraph that wraps across several lines inside its box",
@@ -169,7 +163,7 @@ add("padded-text-draws-inside-its-inset", {}, function(t: any)
 		}
 	end, { size = Vector2.new(400, 400) })
 	t.settle(10)
-	local label = t.find(stage, "Padded")
+	local label = t.maybe(t.find(stage, "Padded"), "TextLabel")
 	t.check("the padded text mounted", label ~= nil)
 	if label == nil then
 		return

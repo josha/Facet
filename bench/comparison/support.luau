@@ -2,19 +2,11 @@
 
 local Types = require("./types")
 local Roblox = require("@verify/src/roblox")
+local nodes = require("../../tests/lib/nodes")
 local Facet = require("../../src")
 type ScreenProps = typeof(require("@repo/tools/typecheck/aliases").ScreenGuiNativeProps)
 
-export type Node = Roblox.Instance & {
-	Activated: Roblox.Signal<>,
-	DragEnd: Roblox.Signal<>,
-	Completed: Roblox.Signal<unknown>,
-	Pressed: Roblox.Signal<>,
-	StateChanged: Roblox.Signal<unknown>,
-	MouseEnter: Roblox.Signal<>,
-	MouseLeave: Roblox.Signal<>,
-	SelectionGained: Roblox.Signal<>,
-}
+export type Node = nodes.Double
 export type Motion = {
 	dialog: { enter: number, exit: number },
 	toast: { enter: number, exit: number },
@@ -69,7 +61,7 @@ local function create(
 	parent: Roblox.Instance?,
 	props: Properties?
 ): Node
-	local node: Node = world.engine.new(class)
+	local node = nodes.double(world.engine.new(class))
 	node.Name = name
 	if props then
 		if props.Text ~= nil then
@@ -162,9 +154,7 @@ local function create(
 end
 
 local function find(world: Types.World, name: string): Node
-	local node: Node? = world.target:FindFirstChild(name, true)
-	assert(node, "missing node " .. name)
-	return node
+	return nodes.double(assert(world.target:FindFirstChild(name, true), "missing node " .. name))
 end
 
 local function tag(node: Node, ...: string)
@@ -233,6 +223,7 @@ local function widthOf(world: Types.World, node: Node, value: string, ready: (nu
 	if known ~= nil then
 		return known
 	end
+	assert(typeof(face) == "Font" and type(size) == "number", "a measured node needs a font and a size")
 	local params = world.engine.new("GetTextBoundsParams")
 	params.Text, params.Font, params.Size, params.Width = value, face, size, 0
 	local function measure()
@@ -357,7 +348,7 @@ local function tweensFor(world: Types.World): Tweens
 	if existing then
 		return existing
 	end
-	local service: Node = world.engine.new("TweenService")
+	local service = nodes.double(world.engine.new("TweenService"))
 	local live: { [Node]: boolean } = {}
 	local created: Tweens = {
 		service = service,
@@ -443,7 +434,7 @@ local function trap(world: Types.World, panel: Node)
 end
 
 local function focus(world: Types.World, target: Node): () -> ()
-	local gui: Node? = world.guiService
+	local gui = if world.guiService then nodes.double(world.guiService) else nil
 	if gui == nil then
 		return function() end
 	end
@@ -525,10 +516,10 @@ local function themed(world: Types.World, screen: Node): () -> ()
 		return Facet.themes.createStyleSheet(world.runtime, Facet.themes.neutralPackage(), { types = world.types })
 	end, screen)
 	local sheet = screen:FindFirstChildWhichIsA("StyleSheet")
-	local link: Node = world.engine.new("StyleLink")
+	local link = nodes.double(world.engine.new("StyleLink"))
 	link.StyleSheet = sheet
 	link.Parent = screen
-	local warm: Node = world.engine.new("Folder")
+	local warm = nodes.double(world.engine.new("Folder"))
 	warm.Name = "StateTags"
 	for _, name in { "facet-selected", "facet-disabled", "facet-busy" } do
 		warm:AddTag(name)
@@ -555,7 +546,7 @@ local function mount(
 				return made
 			end)
 		end, world.target)
-		local unstyle = if unthemed then nil else themed(world, (assert(screen) :: unknown) :: Node)
+		local unstyle = if unthemed then nil else themed(world, nodes.double(assert(screen)))
 		return function()
 			if unstyle then
 				unstyle()
@@ -563,7 +554,7 @@ local function mount(
 			stop()
 		end
 	end
-	local screen = create(world, "ScreenGui", "Comparison", world.target, {
+	local screen = create(world, "ScreenGui", "Comparison", nodes.double(world.target), {
 		ZIndexBehavior = world.types.Enum.ZIndexBehavior.Sibling,
 	})
 	plain(screen)

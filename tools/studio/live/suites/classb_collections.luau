@@ -1,4 +1,11 @@
 --!strict
+type RacerValue = typeof(require("@repo/tools/typecheck/live").RacerValue)
+type Racer = typeof(require("@repo/tools/typecheck/live").Racer)
+type ThemeEntry = typeof(require("@repo/tools/typecheck/live").ThemeEntry)
+type RacerTableSpec = typeof(require("@repo/tools/typecheck/live").RacerTableSpec)
+type RacerColumn = typeof(require("@repo/tools/typecheck/live").RacerColumn)
+type SelectionCell = typeof(require("@repo/src/vendor/compose/src/core").cell<<{ [string]: boolean }>>({}))
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
@@ -11,7 +18,6 @@ type RowAction = typeof(require("@repo/tools/typecheck/aliases").RowAction)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
 type NumberMapCell = typeof(require("@repo/tools/typecheck/aliases").NumberMapCell)
-type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumn)
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -19,38 +25,35 @@ local VerifyRoblox = (require :: (Instance) -> typeof(require("@verify/src/roblo
 	game:GetService("ReplicatedStorage"):WaitForChild("FacetVerify"):WaitForChild("roblox")
 )
 
-type Case = {
-	id: string,
-	contracts: { string },
-	run: ((any) -> ())?,
-	setup: ((any) -> any)?,
-	steps: { [string]: (any, any) -> () }?,
-	keepGallery: boolean?,
-}
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (any) -> ())
+local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
 	table.insert(cases, { id = id, contracts = contracts, run = run })
 end
 
-local function interactive(
+local function interactive<V>(
 	id: string,
 	contracts: { string },
-	setup: (any) -> any,
-	steps: { [string]: (any, any) -> () }
+	setup: (LiveTest) -> V,
+	steps: { read [string]: (LiveTest, V) -> () }
 )
 	table.insert(cases, { id = id, contracts = contracts, setup = setup, steps = steps })
 end
 
-local function rows(count: number): { any }
-	local out = {}
+local function rows(count: number): { Racer }
+	local out: { Racer } = {}
 	for index = 1, count do
 		out[index] = { id = "r" .. index, name = "Row " .. index, artist = "Artist " .. index, laps = index }
 	end
 	return out
 end
 
-local function rowOf(root: Instance, key: string): any
+local function racers(UI: FacetControls, name: string?, spec: RacerTableSpec): Frame
+	return if name then UI.Table(name)(spec) else UI.Table(spec)
+end
+
+local function rowOf(root: Instance, key: string)
 	local items = root:FindFirstChild("Items", true)
 	return if items then items:FindFirstChild(key) else nil
 end
@@ -71,21 +74,22 @@ local function selectedRow(): string
 	return "nil"
 end
 
-local function watchSelection(value: any)
-	value.visited = {}
-	value.connection = GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
-		local node: Instance? = GuiService.SelectedObject
-		if node then
-			table.insert(value.visited, node)
-		end
-	end)
+local function watchSelection(): ({ Instance }, RBXScriptConnection)
+	local visited: { Instance } = {}
+	return visited,
+		GuiService:GetPropertyChangedSignal("SelectedObject"):Connect(function()
+			local node: Instance? = GuiService.SelectedObject
+			if node then
+				table.insert(visited, node)
+			end
+		end)
 end
 
 local function hitOrder(at: Vector2): { GuiObject }
 	return (Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui):GetGuiObjectsAtPosition(at.X, at.Y)
 end
 
-local function theme(t: any, pattern: string): any
+local function theme(t: LiveTest, pattern: string): ThemeEntry?
 	for _, entry in t.themes do
 		if string.find(string.lower(entry.name), pattern, 1, true) then
 			return entry
@@ -150,7 +154,7 @@ end)
 
 type PurchaseConfig = {
 	name: string,
-	motion: string,
+	motion: "normal" | "none",
 	width: number,
 	height: number,
 	wrapped: boolean?,
@@ -159,12 +163,19 @@ type PurchaseConfig = {
 
 add("purchase-card-keeps-its-paint-inside-the-row", {}, function(t)
 	local configs: { PurchaseConfig } = {
-		{ name = "desktop/normal", motion = "normal", width = 600, height = 400 },
-		{ name = "desktop/none", motion = "none", width = 600, height = 400 },
-		{ name = "portrait/normal", motion = "normal", width = 320, height = 600 },
-		{ name = "portrait/none", motion = "none", width = 320, height = 600 },
-		{ name = "wrapped/estimated", motion = "normal", width = 600, height = 900, wrapped = true },
-		{ name = "wrapped/measured", motion = "normal", width = 600, height = 900, wrapped = true, measure = true },
+		{ name = "desktop/normal", motion = "normal" :: "normal", width = 600, height = 400 },
+		{ name = "desktop/none", motion = "none" :: "none", width = 600, height = 400 },
+		{ name = "portrait/normal", motion = "normal" :: "normal", width = 320, height = 600 },
+		{ name = "portrait/none", motion = "none" :: "none", width = 320, height = 600 },
+		{ name = "wrapped/estimated", motion = "normal" :: "normal", width = 600, height = 900, wrapped = true },
+		{
+			name = "wrapped/measured",
+			motion = "normal" :: "normal",
+			width = 600,
+			height = 900,
+			wrapped = true,
+			measure = true,
+		},
 	}
 	for _, config in configs do
 		local motion = config.name
@@ -373,10 +384,10 @@ add("cross-axis-fills-the-window", {}, function(t)
 			},
 		}
 	end, { size = Vector2.new(1000, 500), frames = 20 })
-	local horizontal = t.find(stage, "Horizontal")
-	local vertical = t.find(stage, "Vertical")
-	local card = rowOf(horizontal, "r2")
-	local line = rowOf(vertical, "r2")
+	local horizontal = t.get(stage, "Horizontal", "ScrollingFrame")
+	local vertical = t.get(stage, "Vertical", "ScrollingFrame")
+	local card = t.maybe(rowOf(horizontal, "r2"), "Frame")
+	local line = t.maybe(rowOf(vertical, "r2"), "Frame")
 	t.check("the horizontal list mounted r2", card ~= nil)
 	t.check("the vertical list mounted r2", line ~= nil)
 	if not card or not line then
@@ -398,22 +409,22 @@ add("cross-axis-fills-the-window", {}, function(t)
 end)
 
 add("fill-column-floors-and-hit-order", {}, function(t)
-	local function mount(width: number, columns: { TableColumn }, widths: any?): any
+	local function mount(width: number, columns: { RacerColumn }, widths: NumberMapCell?)
 		t.cleanup()
 		return t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
-			return UI.Table "Racers" {
+			return racers(UI, "Racers", {
 				from = rows(6),
 				key = "id",
 				selectionMode = "single" :: "single",
 				widths = widths or Compose.cell({}),
 				columns = columns,
-			}
+			})
 		end, { size = Vector2.new(width, 400), frames = 20 })
 	end
-	local function width(stage: any, id: string): number
+	local function width(stage: Frame, id: string): number
 		local header = t.find(stage, "Header")
 		local node = header and header:FindFirstChild(id)
-		return if node then node.AbsoluteSize.X else -1
+		return if node then t.as(node, "Frame").AbsoluteSize.X else -1
 	end
 	local narrow = mount(300, {
 		{ id = "name", label = "Name", minWidth = 120, priority = "always" },
@@ -428,7 +439,7 @@ add("fill-column-floors-and-hit-order", {}, function(t)
 		{ id = "name", label = "Name", priority = "always" },
 		{ id = "artist", label = "Artist", minWidth = 200, priority = "always" },
 	})
-	local header = t.find(mixed, "Header")
+	local header = t.get(mixed, "Header", "ScrollingFrame")
 	t.note("mixed widths", { width(mixed, "name"), width(mixed, "artist"), header.AbsoluteSize.X })
 	t.check("the floored fill never goes below its floor", width(mixed, "artist") >= 199.5, width(mixed, "artist"))
 	t.near(
@@ -438,10 +449,10 @@ add("fill-column-floors-and-hit-order", {}, function(t)
 		0.5
 	)
 	local primaryFloor = 48
-	local textInsets = t.find(mixed, "CellTextInsets")
+	local textInsets = t.maybe(t.find(mixed, "CellTextInsets"), "TextLabel")
 	t.check("the primary column has its native inset probe", textInsets ~= nil)
 	local firstRow = nil
-	for _, node in t.find(mixed, "Body"):GetDescendants() do
+	for _, node in t.get(mixed, "Body", "ScrollingFrame"):GetDescendants() do
 		if node.Name == "Row" and node:IsA("GuiObject") and t.visible(node) then
 			local cell = node:FindFirstChild("name", true)
 			local natural = cell and cell:FindFirstChild("Undisclosed", true)
@@ -451,8 +462,8 @@ add("fill-column-floors-and-hit-order", {}, function(t)
 				local inset = if padding
 					then padding:GetStyled("PaddingLeft").Offset + padding:GetStyled("PaddingRight").Offset
 					else math.max(16, if textInsets then textInsets.AbsoluteSize.X else 0)
-				primaryFloor = math.max(primaryFloor, math.ceil(natural.TextBounds.X) + inset)
-				t.check("primary row text fits before the remaining width is shared", value.TextFits)
+				primaryFloor = math.max(primaryFloor, math.ceil(t.as(natural, "TextLabel").TextBounds.X) + inset)
+				t.check("primary row text fits before the remaining width is shared", t.as(value, "TextLabel").TextFits)
 				firstRow = node
 			end
 		end
@@ -470,7 +481,7 @@ add("fill-column-floors-and-hit-order", {}, function(t)
 		{ id = "artist", label = "Artist", minWidth = 100, priority = "always" },
 		{ id = "laps", label = "Laps", width = 96, priority = "always" },
 	})
-	header = t.find(wide, "Header")
+	header = t.get(wide, "Header", "ScrollingFrame")
 	t.note("wide widths", { width(wide, "name"), width(wide, "artist"), header.AbsoluteSize.X })
 	t.near(
 		"wide, the fills and the fixed column fill the header",
@@ -482,18 +493,18 @@ add("fill-column-floors-and-hit-order", {}, function(t)
 	t.check("wide, both fills are above their floors", width(wide, "artist") > 150, width(wide, "artist"))
 	local widths: NumberMapCell
 	local sorted = t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
-		local columns430: { TableColumn } = {
+		local columns430: { RacerColumn } = {
 			{ id = "name", label = "Name" },
 			{ id = "laps", label = "Laps", width = 96 },
 		}
 		widths = Compose.cell({})
-		return UI.Table "Hits" {
+		return racers(UI, "Hits", {
 			from = rows(6),
 			key = "id",
 			selectionMode = "single" :: "single",
 			widths = widths,
 			columns = columns430,
-		}
+		})
 	end, { size = Vector2.new(600, 400), frames = 20 })
 	widths:set({ name = 220 })
 	t.settle(8)
@@ -504,10 +515,16 @@ add("fill-column-floors-and-hit-order", {}, function(t)
 		local hit = row and row:FindFirstChild("RowHit", true)
 		t.check(`{key} has a value and a hit`, value ~= nil and hit ~= nil)
 		if value and hit then
-			t.near(`{key} resized name column is 220`, value.Parent.AbsoluteSize.X, 220, 0.5)
-			local center = value.AbsolutePosition + value.AbsoluteSize / 2
+			t.near(
+				`{key} resized name column is 220`,
+				t.as(t.as(value, "GuiObject").Parent, "GuiObject").AbsoluteSize.X,
+				220,
+				0.5
+			)
+			local center = t.as(value, "TextLabel").AbsolutePosition + t.as(value, "TextLabel").AbsoluteSize / 2
 			local order = hitOrder(center)
-			local valueAt, hitAt = table.find(order, value), table.find(order, hit)
+			local valueAt, hitAt =
+				table.find(order, t.as(value, "GuiObject")), table.find(order, t.as(hit, "GuiObject"))
 			t.check(
 				`{key} the cell value is above the row hit`,
 				valueAt ~= nil and hitAt ~= nil and valueAt < hitAt,
@@ -519,21 +536,22 @@ end)
 
 add("cell-insets-and-header-contrast", {}, function(t)
 	local stage = t.mount(function(UI: FacetControls)
-		local columns465: { TableColumn } = {
+		local columns465: { RacerColumn } = {
 			{ id = "name", label = "Name" },
 			{ id = "laps", label = "Laps", width = 120 },
 		}
-		return UI.Table "Racers" {
+		return racers(UI, "Racers", {
 			from = rows(4),
 			key = "id",
 			columns = columns465,
-		}
+		})
 	end, { size = Vector2.new(600, 400), frames = 20 })
-	local header = t.find(stage, "Header")
+	local header = t.get(stage, "Header", "ScrollingFrame")
+	local nameHeader = t.as(header:FindFirstChild("name"), "Frame")
 	local row = rowOf(stage, "r1")
 	local cell = row and row:FindFirstChild("name", true)
 	local value = cell and cell:FindFirstChild("Value")
-	local sort = header and header:FindFirstChild("name") and header.name:FindFirstChild("Sort")
+	local sort = nameHeader:FindFirstChild("Sort")
 	t.check("the cell and header title exist", value ~= nil and sort ~= nil)
 	if not value or not sort then
 		return
@@ -544,7 +562,7 @@ add("cell-insets-and-header-contrast", {}, function(t)
 		then link.StyleSheet
 		elseif gui then gui:FindFirstChildWhichIsA("StyleSheet")
 		else nil
-	local function rulePadding(node: any): UDim?
+	local function rulePadding(node: Instance): UDim?
 		local found: UDim? = nil
 		for _, rule in if sheet then (sheet :: Instance):GetChildren() else {} do
 			if rule:IsA("StyleRule") then
@@ -559,7 +577,8 @@ add("cell-insets-and-header-contrast", {}, function(t)
 		end
 		return found
 	end
-	local function textLeft(node: any): number
+	local function textLeft(node: Instance): number
+		assert(node:IsA("GuiObject"))
 		local left = node.AbsolutePosition.X
 		local component = node:FindFirstChildWhichIsA("UIPadding")
 		local padding = if component then component:GetStyled("PaddingLeft") else rulePadding(node)
@@ -575,13 +594,21 @@ add("cell-insets-and-header-contrast", {}, function(t)
 		end
 	end
 	local titleNode = caption or sort
-	t.note("value", { x = value.AbsolutePosition.X, w = value.AbsoluteSize.X, padded = textLeft(value) })
+	t.note("value", {
+		x = t.as(value, "TextLabel").AbsolutePosition.X,
+		w = t.as(value, "TextLabel").AbsoluteSize.X,
+		padded = textLeft(value),
+	})
 	t.check(
 		"the cell value takes its inset from a UIPadding component or a UIPadding style rule",
 		value:FindFirstChildWhichIsA("UIPadding") ~= nil or rulePadding(value) ~= nil,
 		value:GetTags()
 	)
-	t.note("cell", { x = cell.AbsolutePosition.X, y = cell.AbsolutePosition.Y, h = cell.AbsoluteSize.Y })
+	t.note("cell", {
+		x = t.as(cell, "Frame").AbsolutePosition.X,
+		y = t.as(cell, "Frame").AbsolutePosition.Y,
+		h = t.as(cell, "Frame").AbsoluteSize.Y,
+	})
 	t.note("title", { x = titleNode.AbsolutePosition.X, padded = textLeft(titleNode), name = titleNode.Name })
 	t.note(
 		"sort children",
@@ -593,17 +620,20 @@ add("cell-insets-and-header-contrast", {}, function(t)
 			return names
 		end)()
 	)
-	local inset = textLeft(value) - cell.AbsolutePosition.X
+	local inset = textLeft(value) - t.as(cell, "Frame").AbsolutePosition.X
 	t.check("cell text is inset from the cell left edge", inset >= 8, inset)
 	t.near(
 		"cell text starts where the header title starts",
-		textLeft(value) - cell.AbsolutePosition.X,
-		textLeft(titleNode) - header.name.AbsolutePosition.X,
+		textLeft(value) - t.as(cell, "Frame").AbsolutePosition.X,
+		textLeft(titleNode) - nameHeader.AbsolutePosition.X,
 		0.5
 	)
-	local top = value.AbsolutePosition.Y + (value.AbsoluteSize.Y - value.TextBounds.Y) / 2
-	local bottom = cell.AbsolutePosition.Y + cell.AbsoluteSize.Y - (top + value.TextBounds.Y)
-	t.near("cell text is centred vertically", top - cell.AbsolutePosition.Y, bottom, 1)
+	local top = t.as(value, "TextLabel").AbsolutePosition.Y
+		+ (t.as(value, "TextLabel").AbsoluteSize.Y - t.as(value, "TextLabel").TextBounds.Y) / 2
+	local bottom = t.as(cell, "Frame").AbsolutePosition.Y
+		+ t.as(cell, "Frame").AbsoluteSize.Y
+		- (top + t.as(value, "TextLabel").TextBounds.Y)
+	t.near("cell text is centred vertically", top - t.as(cell, "Frame").AbsolutePosition.Y, bottom, 1)
 	local content = value:GetStyled("TextColor3")
 	local title = titleNode:GetStyled("TextColor3")
 	t.note("colors", { value = tostring(content), title = tostring(title) })
@@ -616,7 +646,7 @@ end)
 
 add("page-scroll-moves-the-table-body", {}, function(t)
 	local stage = t.mount(function(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule)
-		local columns566: { TableColumn } = { { id = "name", label = "Name" } }
+		local columns566: { RacerColumn } = { { id = "name", label = "Name" } }
 		return Host.ScrollingFrame "Page" {
 			Size = UDim2.fromScale(1, 1),
 			CanvasSize = UDim2.fromOffset(0, 1600),
@@ -626,7 +656,7 @@ add("page-scroll-moves-the-table-body", {}, function(t)
 				Position = UDim2.fromOffset(0, 200),
 				Size = UDim2.fromOffset(500, 600),
 				BackgroundTransparency = 1,
-				UI.Table "Racers" {
+				racers(UI, "Racers", {
 					from = rows(12),
 					key = "id",
 					scrolls = false,
@@ -634,27 +664,33 @@ add("page-scroll-moves-the-table-body", {}, function(t)
 					editing = Compose.cell(true),
 					onReorder = function() end,
 					columns = columns566,
-				},
+				}),
 			},
 		}
 	end, { size = Vector2.new(600, 500), frames = 20 })
-	local page = t.find(stage, "Page")
-	local body = t.find(stage, "Body")
-	local handle = rowOf(body, "r1") and rowOf(body, "r1"):FindFirstChild("Move", true)
+	local page = t.get(stage, "Page", "ScrollingFrame")
+	local body = t.maybe(t.find(stage, "Body"), "ScrollingFrame")
+	local handle = rowOf(assert(body), "r1")
+		and assert(t.as(rowOf(assert(body), "r1"), "Frame"):FindFirstChild("Move", true))
 	t.check("the body and a handle mounted", body ~= nil and handle ~= nil)
 	if not body or not handle then
 		return
 	end
-	local before, handleBefore = body.AbsolutePosition, handle.AbsolutePosition
+	local before, handleBefore = body.AbsolutePosition, t.as(handle, "TextButton").AbsolutePosition
 	page.CanvasPosition = Vector2.new(0, 120)
 	t.settle(4)
 	t.near("the page scrolled 120", page.CanvasPosition.Y, 120, 0.01)
 	t.near("the body moved up by exactly the page scroll", body.AbsolutePosition.Y, before.Y - 120, 0.01)
-	t.near("the handle moved up by exactly the page scroll", handle.AbsolutePosition.Y, handleBefore.Y - 120, 0.01)
+	t.near(
+		"the handle moved up by exactly the page scroll",
+		t.as(handle, "TextButton").AbsolutePosition.Y,
+		handleBefore.Y - 120,
+		0.01
+	)
 	t.near("the body kept its canvas offset", body.CanvasPosition.Y, 0, 0.01)
 end)
 
-local function clampCase(t: any, direction: "horizontal" | "vertical", kind: string)
+local function clampCase(t: LiveTest, direction: "horizontal" | "vertical", kind: string)
 	local stage = t.mount(function(UI: FacetControls)
 		local spec = {
 			from = rows(200),
@@ -675,7 +711,7 @@ local function clampCase(t: any, direction: "horizontal" | "vertical", kind: str
 		end
 		return UI.VirtualList(spec)
 	end, { size = Vector2.new(800, 600), frames = 20 })
-	local root = stage:FindFirstChildWhichIsA("ScrollingFrame", true)
+	local root = assert(stage:FindFirstChildWhichIsA("ScrollingFrame", true))
 	local horizontal = direction == "horizontal"
 	local where = `{kind} {direction}`
 	t.note(where .. " window", root.AbsoluteWindowSize)
@@ -684,7 +720,7 @@ local function clampCase(t: any, direction: "horizontal" | "vertical", kind: str
 	local window_main = if horizontal then root.AbsoluteWindowSize.X else root.AbsoluteWindowSize.Y
 	local lastIndex = math.floor(window_main / extent) + 1
 	local partialKey = if kind == "grid" then "r" .. ((lastIndex - 1) * 4 + 1) else "r" .. lastIndex
-	local partial = rowOf(root, partialKey)
+	local partial = t.maybe(rowOf(root, partialKey), "Frame")
 	t.check(where .. " the partial line is mounted", partial ~= nil, partialKey)
 	if partial then
 		local seen = t.clipped(partial)
@@ -716,7 +752,7 @@ local function clampCase(t: any, direction: "horizontal" | "vertical", kind: str
 		0.01
 	)
 	t.check(where .. " the first line stays mounted", rowOf(root, "r1") ~= nil)
-	local first = rowOf(root, "r1")
+	local first = t.maybe(rowOf(root, "r1"), "Frame")
 	if first then
 		t.near(
 			where .. " the first line sits at the window start",
@@ -764,12 +800,12 @@ add("tray-actions-meet-the-touch-floor", {}, function(t)
 	end, { size = Vector2.new(600, 300), frames = 30 })
 	local row = t.find(stage, "Row")
 	local tray = row and row:FindFirstChild("trailing")
-	t.check("the tray is open", tray ~= nil and tray.Visible and tray.AbsoluteSize.X > 0)
+	t.check("the tray is open", tray ~= nil and t.as(tray, "Frame").Visible and t.as(tray, "Frame").AbsoluteSize.X > 0)
 	if not tray then
 		return
 	end
 	for _, id in { "flag", "delete" } do
-		local button = tray:FindFirstChild(id)
+		local button = t.maybe(tray:FindFirstChild(id), "TextButton")
 		t.check(`{id} is a selectable button`, button ~= nil and button:IsA("GuiButton") and button.Selectable)
 		if button then
 			t.check(`{id} is at least 44 px tall`, button.AbsoluteSize.Y >= 43.5, button.AbsoluteSize)
@@ -783,7 +819,8 @@ add("tray-actions-meet-the-touch-floor", {}, function(t)
 			end)())
 		end
 	end
-	local delete, flag = tray:FindFirstChild("delete"), tray:FindFirstChild("flag")
+	local delete, flag =
+		t.maybe(tray:FindFirstChild("delete"), "TextButton"), t.maybe(tray:FindFirstChild("flag"), "TextButton")
 	if delete and flag then
 		local danger, plain = delete:GetStyled("BackgroundColor3"), flag:GetStyled("BackgroundColor3")
 		t.note("plates", {
@@ -798,7 +835,7 @@ add("tray-actions-meet-the-touch-floor", {}, function(t)
 	end
 end)
 
-local function departureCase(t: any, entry: any, edge: string, scroll: boolean)
+local function departureCase(t: LiveTest, entry: ThemeEntry, edge: string, scroll: boolean)
 	local fired = 0
 	local departing: GuiObject? = nil
 	local actionSize: UDim2? = nil
@@ -811,7 +848,7 @@ local function departureCase(t: any, entry: any, edge: string, scroll: boolean)
 			onActivate = function()
 				fired += 1
 				if departing then
-					actionSize = departing.Size
+					actionSize = t.as(departing, "Frame").Size
 					local content = departing:FindFirstChild("Content")
 					if content and content:IsA("GuiObject") then
 						actionVisible = content.Visible
@@ -856,10 +893,10 @@ local function departureCase(t: any, entry: any, edge: string, scroll: boolean)
 		return host
 	end, { size = Vector2.new(900, 400), theme = entry.package, motionLevel = "normal", frames = 30 })
 	local where = `{entry.name} {edge} scroll={scroll}`
-	local row = t.find(stage, "Row")
+	local row = t.maybe(t.find(stage, "Row"), "Frame")
 	departing = row
-	local nextFrame = t.find(stage, "Next")
-	local body = t.find(stage, "Body")
+	local nextFrame = t.maybe(t.find(stage, "Next"), "Frame")
+	local body = t.maybe(t.find(stage, "Body"), "TextButton")
 	local content = row and row:FindFirstChild("Content")
 	t.check(where .. " the row mounted", row ~= nil and nextFrame ~= nil and body ~= nil and content ~= nil)
 	if not row or not nextFrame or not body or not content then
@@ -880,8 +917,8 @@ local function departureCase(t: any, entry: any, edge: string, scroll: boolean)
 		GuiService.SelectedObject = nil
 		return
 	end
-	inputAction:Fire(true)
-	inputAction:Fire(false)
+	t.as(inputAction, "InputAction"):Fire(true)
+	t.as(inputAction, "InputAction"):Fire(false)
 	GuiService.SelectedObject = nil
 	local collapsedFrames, leaks, frames = 0, {}, 0
 	for _ = 1, 120 do
@@ -900,7 +937,7 @@ local function departureCase(t: any, entry: any, edge: string, scroll: boolean)
 					end
 				end
 			end
-			local seen = t.clipped(content)
+			local seen = t.clipped(t.as(content, "Frame"))
 			if seen then
 				table.insert(leaks, { "Content", seen.x, seen.w })
 			end
@@ -968,16 +1005,16 @@ add("plate-decoration-stays-inside-the-band", {}, function(t)
 				trailing = trailingActions,
 			}
 		end, { size = Vector2.new(700, 300), theme = entry.package, motionLevel = "normal", frames = 20 })
-		local row = t.find(stage, "Row")
+		local row = t.get(stage, "Row", "Frame")
 		local worst, narrowest, sampled, overhang, plateWidth = 0, math.huge, 0, 0, math.huge
 		local function sample()
-			local found = row:FindFirstChild("trailing")
+			local found = t.maybe(row:FindFirstChild("trailing"), "Frame")
 			if not found or not found.Visible or found.AbsoluteSize.X < 0.5 then
 				return
 			end
 			local band = t.rect(found)
 			for _, id in { "flag", "delete" } do
-				local plate = found:FindFirstChild(id)
+				local plate = t.maybe(found:FindFirstChild(id), "TextButton")
 				if plate and plate.AbsoluteSize.X > 0 then
 					sampled += 1
 					narrowest = math.min(narrowest, band.w)
@@ -1024,7 +1061,7 @@ add("plate-decoration-stays-inside-the-band", {}, function(t)
 	end
 end)
 
-local function screenCenter(node: any): { number }
+local function screenCenter(node: GuiObject): { number }
 	local inset = GuiService:GetGuiInset()
 	local center = node.AbsolutePosition + node.AbsoluteSize / 2
 	return { math.floor(center.X + 0.5), math.floor(center.Y + inset.Y + 0.5) }
@@ -1059,12 +1096,12 @@ interactive("tray-keys-and-hover", {}, function(t)
 			trailing = trailingActions,
 		}
 	end, { size = Vector2.new(700, 300), frames = 20 })
-	local row = t.find(value.stage, "Row")
-	GuiService.SelectedObject = t.find(row, "Body")
+	local row = t.get(assert(value.stage), "Row", "Frame")
+	GuiService.SelectedObject = t.get(row, "Body", "TextButton")
 	t.settle(2)
 	assert(value.open):set("trailing")
 	t.settle(10)
-	value.tray = row:FindFirstChild("trailing")
+	value.tray = assert(row:FindFirstChild("trailing"))
 	t.check("opening the tray selects its first action", selectedName() == "flag", selectedName())
 	return value
 end, {
@@ -1101,24 +1138,24 @@ end, {
 interactive("header-sort-keys", {}, function(t)
 	local value = {}
 	value.stage = t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
-		local columns1045: { TableColumn } = {
+		local columns1045: { RacerColumn } = {
 			{ id = "name", label = "Name", resizable = false },
 			{ id = "laps", label = "Laps", width = 140, resizable = false },
 		}
 		value.sort = (function(value: { column: string, direction: "ascending" | "descending" }?): SortCell
 			return Compose.cell(value)
 		end)(nil)
-		return UI.Table "Racers" {
+		return racers(UI, "Racers", {
 			from = rows(8),
 			key = "id",
 			sort = value.sort,
 			selectionMode = "single" :: "single",
 			columns = columns1045,
-		}
+		})
 	end, { size = Vector2.new(600, 500), frames = 20 })
-	local header = t.find(value.stage, "Header")
-	value.nameSort = header.name.Sort
-	value.lapsSort = header.laps.Sort
+	local header = t.get(value.stage, "Header", "ScrollingFrame")
+	value.nameSort = t.as(t.as(header:FindFirstChild("name"), "GuiObject"):FindFirstChild("Sort"), "GuiObject")
+	value.lapsSort = t.as(t.as(header:FindFirstChild("laps"), "GuiObject"):FindFirstChild("Sort"), "GuiObject")
 	GuiService.SelectedObject = value.nameSort
 	t.settle(2)
 	t.check("the name sort button holds the selection", GuiService.SelectedObject == value.nameSort)
@@ -1169,9 +1206,9 @@ end, {
 interactive("left-reaches-this-rows-minus", {}, function(t)
 	local value: { fired: { string }, stage: Instance? } = { fired = {} }
 	value.stage = t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
-		local columns1109: { TableColumn } =
+		local columns1109: { RacerColumn } =
 			{ { id = "name", label = "Name" }, { id = "laps", label = "Laps", width = 120 } }
-		return UI.Table "Racers" {
+		return racers(UI, "Racers", {
 			from = rows(6),
 			key = "id",
 			selectionMode = "single" :: "single",
@@ -1193,9 +1230,9 @@ interactive("left-reaches-this-rows-minus", {}, function(t)
 					trailing = trailingActions,
 				}
 			end,
-		}
+		})
 	end, { size = Vector2.new(700, 500), frames = 24 })
-	local hit = rowOf(assert(value.stage), "r2"):FindFirstChild("RowHit", true)
+	local hit = t.as(t.as(rowOf(assert(value.stage), "r2"), "Frame"):FindFirstChild("RowHit", true), "TextButton")
 	GuiService.SelectedObject = hit
 	t.settle(2)
 	t.check("r2 holds the selection", GuiService.SelectedObject == hit, selectedName())
@@ -1215,24 +1252,29 @@ end, {
 interactive("collapsed-column-leaves-the-ring", {}, function(t)
 	local value = {}
 	value.stage = t.mount(function(UI: FacetControls)
-		local columns1152: { TableColumn } = {
+		local columns1152: { RacerColumn } = {
 			{ id = "name", label = "Name", minWidth = 200 },
 			{ id = "laps", label = "Laps", width = 120, minWidth = 120, priority = 1 },
 		}
-		return UI.Table "Racers" {
+		return racers(UI, "Racers", {
 			from = rows(6),
 			key = "id",
 			selectionMode = "single" :: "single",
 			columns = columns1152,
-		}
+		})
 	end, { size = Vector2.new(280, 500), frames = 24 })
-	local header = t.find(value.stage, "Header")
-	value.hidden = header.laps
-	t.check("the laps column is collapsed", header.laps.Visible == false)
-	t.check("a More button shows on the rows", rowOf(value.stage, "r1"):FindFirstChild("Details", true) ~= nil)
-	GuiService.SelectedObject = header.name.Sort
+	local header = t.get(value.stage, "Header", "ScrollingFrame")
+	local hidden = t.as(header:FindFirstChild("laps"), "Frame")
+	value.hidden = hidden
+	t.check("the laps column is collapsed", hidden.Visible == false)
+	t.check(
+		"a More button shows on the rows",
+		t.as(rowOf(value.stage, "r1"), "Frame"):FindFirstChild("Details", true) ~= nil
+	)
+	GuiService.SelectedObject =
+		t.as(t.as(header:FindFirstChild("name"), "GuiObject"):FindFirstChild("Sort"), "GuiObject")
 	t.settle(2)
-	watchSelection(value)
+	value.visited, value.connection = watchSelection()
 	return value
 end, {
 	afterWalk = function(t, value)
@@ -1248,7 +1290,7 @@ end, {
 		t.note("visited", names)
 		t.check("the walk visited several stops", #names >= 3, names)
 		t.check("no hidden node was ever selected", #hidden == 0, hidden)
-		local details = rowOf(value.stage, "r1"):FindFirstChild("Details", true)
+		local details = t.as(t.as(rowOf(value.stage, "r1"), "Frame"):FindFirstChild("Details", true), "TextButton")
 		GuiService.SelectedObject = details
 		t.settle(2)
 	end,
@@ -1269,13 +1311,13 @@ end, {
 })
 
 interactive("return-toggles-multi-selection", {}, function(t)
-	local value: { stage: Instance?, selection: unknown? } = {}
+	local value = {}
 	value.stage = t.mount(function(UI: FacetControls, _, Compose: ComposeModule)
-		local selection = Compose.cell({})
+		local selection: SelectionCell = Compose.cell({})
 		value.selection = selection
-		local columns: { TableColumn } = { { id = "name", label = "Name" } }
+		local columns: { RacerColumn } = { { id = "name", label = "Name" } }
 		local editing: BooleanCell = Compose.cell(true)
-		return UI.Table {
+		return racers(UI, nil, {
 			Name = "Racers",
 			from = rows(6),
 			key = "id",
@@ -1283,9 +1325,10 @@ interactive("return-toggles-multi-selection", {}, function(t)
 			selectionMode = "multiple" :: "multiple",
 			editing = editing,
 			columns = columns,
-		}
+		})
 	end, { size = Vector2.new(500, 400), frames = 20 })
-	GuiService.SelectedObject = rowOf(assert(value.stage), "r1"):FindFirstChild("RowHit", true)
+	GuiService.SelectedObject =
+		t.as(t.as(rowOf(assert(value.stage), "r1"), "Frame"):FindFirstChild("RowHit", true), "TextButton")
 	t.settle(2)
 	return value
 end, {
@@ -1311,8 +1354,11 @@ end, {
 	end,
 })
 
-interactive("horizontal-list-keys", {}, function(t)
-	local value = { activations = {} }
+type StripValue = { activations: { { string } }, stage: Frame, strip: Instance? }
+
+interactive("horizontal-list-keys", {}, function(t: LiveTest): StripValue
+	local activations: { { string } } = {}
+	local value = { activations = activations }
 	value.stage = t.mount(function(UI: FacetControls)
 		return UI.VirtualList "Strip" {
 			from = rows(40),
@@ -1320,30 +1366,31 @@ interactive("horizontal-list-keys", {}, function(t)
 			itemSize = 140,
 			direction = "horizontal" :: "horizontal",
 			Size = UDim2.fromOffset(600, 120),
-			onActivate = function(item: any, _, input: InputObject?)
-				table.insert(value.activations, { item.id, if input then assert(input).KeyCode.Name else "nil" })
+			onActivate = function(item: Racer, _: number, input: InputObject?)
+				table.insert(activations, { item.id, if input then assert(input).KeyCode.Name else "nil" })
 			end,
-			render = function(current)
+			render = function(current: RacerValue)
 				return UI.Text { text = current:peek().name }
 			end,
 		}
 	end, { size = Vector2.new(800, 400), frames = 20 })
 	value.strip = t.find(value.stage, "Strip")
-	GuiService.SelectedObject = rowOf(value.strip, "r1"):FindFirstChild("RowHit", true)
+	GuiService.SelectedObject =
+		t.as(t.as(rowOf(assert(value.strip), "r1"), "Frame"):FindFirstChild("RowHit", true), "TextButton")
 	t.settle(2)
 	return value
 end, {
-	afterRight = function(t, value)
+	afterRight = function(t: LiveTest, value: StripValue)
 		t.check("Right moves along the strip", selectedRow() == "r2", selectedRow())
 		t.check("moving activates nothing", #value.activations == 0, value.activations)
 	end,
-	afterReturn = function(t, value)
+	afterReturn = function(t: LiveTest, value: StripValue)
 		t.check(
 			"Return activates the selected item once",
 			#value.activations == 1 and value.activations[1][1] == "r2",
 			value.activations
 		)
-		value.strip.CanvasPosition = Vector2.new(700, 0)
+		t.as(value.strip, "ScrollingFrame").CanvasPosition = Vector2.new(700, 0)
 		t.settle(6)
 		t.check("an engine scroll activates nothing", #value.activations == 1, value.activations)
 		GuiService.SelectedObject = nil
@@ -1353,7 +1400,7 @@ end, {
 interactive("drag-across-rows-after-page-scroll", {}, function(t)
 	local value = { reorders = {} }
 	value.stage = t.mount(function(UI: FacetControls, Host: RobloxHost)
-		local columns1293: { TableColumn } = { { id = "name", label = "Name" } }
+		local columns1293: { RacerColumn } = { { id = "name", label = "Name" } }
 		return Host.ScrollingFrame "Page" {
 			Size = UDim2.fromScale(1, 1),
 			CanvasSize = UDim2.fromOffset(0, 1400),
@@ -1362,7 +1409,7 @@ interactive("drag-across-rows-after-page-scroll", {}, function(t)
 				Position = UDim2.fromOffset(0, 200),
 				Size = UDim2.fromOffset(500, 700),
 				BackgroundTransparency = 1,
-				UI.Table "Racers" {
+				racers(UI, "Racers", {
 					from = rows(10),
 					key = "id",
 					scrolls = false,
@@ -1372,16 +1419,16 @@ interactive("drag-across-rows-after-page-scroll", {}, function(t)
 						table.insert(value.reorders, { keys = keys, slot = slot })
 					end,
 					columns = columns1293,
-				},
+				}),
 			},
 		}
 	end, { size = Vector2.new(600, 600), frames = 20 })
-	local page = t.find(value.stage, "Page")
+	local page = t.get(value.stage, "Page", "ScrollingFrame")
 	page.CanvasPosition = Vector2.new(0, 120)
 	t.settle(4)
 	value.body = t.find(value.stage, "Body")
-	local handle = rowOf(value.body, "r1"):FindFirstChild("RowHit", true)
-	value.height = rowOf(value.body, "r1").AbsoluteSize.Y
+	local handle = t.as(t.as(rowOf(assert(value.body), "r1"), "Frame"):FindFirstChild("RowHit", true), "TextButton")
+	value.height = t.as(rowOf(assert(value.body), "r1"), "Frame").AbsoluteSize.Y
 	local start = screenCenter(handle)
 	value.start = start
 	t.note("handle start", start)

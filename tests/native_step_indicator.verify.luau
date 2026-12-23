@@ -1,4 +1,6 @@
 --!strict
+type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -11,7 +13,7 @@ return function(verifyHarness: Verify.Harness)
 	local worlds = require("./lib/content_world")
 	local Compose: ComposeModule = Facet.Compose
 
-	local function workflow(): { any }
+	local function workflow(): { Facet.Step }
 		return {
 			{ id = "cart", label = "Cart", state = "complete", navigable = true },
 			{ id = "ship", label = "Shipping", description = "Address and speed", navigable = true },
@@ -20,16 +22,16 @@ return function(verifyHarness: Verify.Harness)
 		}
 	end
 
-	local function mount(spec: any, width: number?, options: { [string]: any }?): (any, any)
+	local function mount(spec: Facet.StepIndicatorSpec, width: number?, options: ControlOptions?)
 		local world = worlds.new(function(UI: FacetControls)
 			return UI.StepIndicator "Steps"(spec)
 		end, options)
-		local root = world.find("Steps")
+		local root = world.get("Steps", "Frame")
 		world.resize(root, width or 900, 80)
 		return world, root
 	end
 
-	local function measureAll(world: any, root: any, width: number)
+	local function measureAll(world: worlds.World, root: Frame, width: number)
 		for _, node in root:GetDescendants() do
 			if node.Name == "Measure" then
 				world.bounds(node, width)
@@ -37,12 +39,12 @@ return function(verifyHarness: Verify.Harness)
 		end
 	end
 
-	local function cell(world: any, id: string): any
-		return world.find(`Step-{id}`)
+	local function cell(world: worlds.World, id: string)
+		return world.get(`Step-{id}`, "GuiObject")
 	end
 
-	local function drawn(world: any, scale: number): string
-		local strip, underline = world.find("Strip"), world.find("Underline")
+	local function drawn(world: worlds.World, scale: number): string
+		local strip, underline = world.get("Strip", "Frame"), world.get("Underline", "Frame")
 		local left = strip.AbsolutePosition.X
 			+ underline.Position.X.Scale * strip.AbsoluteSize.X
 			+ underline.Position.X.Offset * scale
@@ -55,18 +57,18 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_step_indicator::native StepIndicator::makes only navigable, enabled steps with onSelect into Buttons and the rest into content",
 			run = function()
 				local world = mount({ steps = workflow(), current = "ship", onSelect = function() end })
-				Verify.expect((cell(world, "ship"):IsA("TextButton"))):toBe(true)
-				Verify.expect((cell(world, "done"):IsA("TextButton"))):toBe(false)
-				Verify.expect((cell(world, "done"):IsA("GuiButton"))):toBe(false)
+				Verify.expect((Nodes.as(cell(world, "ship"), "TextButton"):IsA("TextButton"))):toBe(true)
+				Verify.expect((Nodes.as(cell(world, "done"), "Frame"):IsA("TextButton"))):toBe(false)
+				Verify.expect((Nodes.as(cell(world, "done"), "Frame"):IsA("GuiButton"))):toBe(false)
 				world.stop()
 				local plain = mount({ steps = workflow(), current = "ship" })
-				Verify.expect((cell(plain, "ship"):IsA("GuiButton"))):toBe(false)
+				Verify.expect((Nodes.as(cell(plain, "ship"), "Frame"):IsA("GuiButton"))):toBe(false)
 				plain.stop()
 				local disabledSteps = workflow()
-				disabledSteps[3].enabled = false
+				Nodes.merge(disabledSteps[3], { enabled = false })
 				local disabled = mount({ steps = disabledSteps, current = "ship", onSelect = function() end })
-				Verify.expect((cell(disabled, "pay"):IsA("GuiButton"))):toBe(false)
-				Verify.expect((cell(disabled, "pay"):HasTag("facet-disabled"))):toBe(true)
+				Verify.expect((Nodes.as(cell(disabled, "pay"), "Frame"):IsA("GuiButton"))):toBe(false)
+				Verify.expect((Nodes.as(cell(disabled, "pay"), "Frame"):HasTag("facet-disabled"))):toBe(true)
 				disabled.stop()
 			end,
 		})
@@ -89,7 +91,7 @@ return function(verifyHarness: Verify.Harness)
 							end
 						end,
 					}, 900, { motionLevel = "none" })
-					local strip = world.find("Strip")
+					local strip = world.get("Strip", "Frame")
 					world.engine.environment.poke(strip, "AbsolutePosition", world.V2(10, 0))
 					world.resize(strip, 900, 80)
 					local positions: { [string]: number } = { cart = 10, ship = 200, pay = 400, done = 600 }
@@ -103,16 +105,16 @@ return function(verifyHarness: Verify.Harness)
 					Verify.expect((under("ship"))):toBe(true)
 					Verify.expect((root:GetAttribute("FacetSummary"))):toBe("Step 2 of 4 — Shipping")
 					accept = false
-					cell(world, "pay").Activated:Fire()
+					Nodes.fire(Nodes.as(cell(world, "pay"), "TextButton").Activated)
 					Verify.expect((table.concat(asked, ","))):toBe("pay")
 					Verify.expect((root:GetAttribute("FacetCurrent"))):toBe("ship")
 					Verify.expect((under("ship"))):toBe(true)
 					accept = true
-					cell(world, "pay").Activated:Fire()
+					Nodes.fire(Nodes.as(cell(world, "pay"), "TextButton").Activated)
 					Verify.expect((root:GetAttribute("FacetCurrent"))):toBe("pay")
 					Verify.expect((root:GetAttribute("FacetSummary"))):toBe("Step 3 of 4 — Payment")
 					Verify.expect((under("pay"))):toBe(true)
-					cell(world, "pay").Activated:Fire()
+					Nodes.fire(Nodes.as(cell(world, "pay"), "TextButton").Activated)
 					Verify.expect(#asked):toBe(2)
 					world.stop()
 				end,
@@ -123,7 +125,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_step_indicator::native StepIndicator::draws the underline on its step under an ancestor UIScale",
 			run = function()
 				local world = mount({ steps = workflow(), current = "ship" }, 1200, { motionLevel = "none" })
-				local strip = world.find("Strip")
+				local strip = world.get("Strip", "Frame")
 				world.engine.environment.poke(strip, "AbsolutePosition", world.V2(12, 0))
 				world.resize(strip, 1204.7, 96)
 				world.engine.environment.poke(cell(world, "ship"), "AbsolutePosition", world.V2(695.1, 0))
@@ -152,21 +154,21 @@ return function(verifyHarness: Verify.Harness)
 				}, 300)
 				measureAll(world, root, 90)
 				Verify.expect((root:GetAttribute("FacetForm"))):toBe("summary")
-				Verify.expect(world.find("Strip").Visible):toBe(false)
-				Verify.expect(world.find("SummaryRow").Visible):toBe(true)
-				Verify.expect(world.find("Summary").Text):toBe("Step 2 of 4 — Shipping")
-				world.find("ShowSteps"):FindFirstChild("Trigger").Activated:Fire()
+				Verify.expect(world.get("Strip", "Frame").Visible):toBe(false)
+				Verify.expect(world.get("SummaryRow", "Frame").Visible):toBe(true)
+				Verify.expect(world.get("Summary", "TextLabel").Text):toBe("Step 2 of 4 — Shipping")
+				Nodes.fire(Nodes.as(world.get("ShowSteps", "Frame"):FindFirstChild("Trigger"), "TextButton").Activated)
 				Verify.expect((root:GetAttribute("FacetListOpen"))):toBe(true)
 				Verify.expect(#asked):toBe(0)
 				refuse = true
-				world.find("Item-cart", world.screen.Parent).Activated:Fire()
+				Nodes.fire(world.get("Item-cart", "TextButton", world.screen.Parent).Activated)
 				Verify.expect((root:GetAttribute("FacetListOpen"))):toBe(true)
-				Verify.expect(world.find("Item-done", world.screen.Parent).Selectable):toBe(false)
+				Verify.expect(world.get("Item-done", "TextButton", world.screen.Parent).Selectable):toBe(false)
 				refuse = false
-				world.find("Item-pay", world.screen.Parent).Activated:Fire()
+				Nodes.fire(world.get("Item-pay", "TextButton", world.screen.Parent).Activated)
 				Verify.expect((table.concat(asked, ","))):toBe("pay")
 				Verify.expect((root:GetAttribute("FacetListOpen"))):toBe(false)
-				Verify.expect(world.find("Summary").Text):toBe("Step 3 of 4 — Payment")
+				Verify.expect(world.get("Summary", "TextLabel").Text):toBe("Step 3 of 4 — Payment")
 				world.stop()
 			end,
 		})
@@ -178,7 +180,7 @@ return function(verifyHarness: Verify.Harness)
 					local world, root = mount({ steps = workflow(), current = "ship", sizing = sizing }, 150)
 					measureAll(world, root, 60)
 					world.engine.environment.poke(
-						world.find("Row"):FindFirstChildWhichIsA("UIListLayout"),
+						assert(world.get("Row", "Frame"):FindFirstChildWhichIsA("UIListLayout")),
 						"AbsoluteContentSize",
 						world.V2(600, 60)
 					)
@@ -188,18 +190,18 @@ return function(verifyHarness: Verify.Harness)
 					world.stop()
 				end
 				local steps = workflow()
-				steps[2].label = "A much longer shipping label"
+				Nodes.merge(steps[2], { label = "A much longer shipping label" })
 				local fill, fillRoot = mount({ steps = steps, current = "ship", sizing = "fill" :: "fill" }, 640)
 				local hug, hugRoot = mount({ steps = steps, current = "ship", sizing = "hug" :: "hug" }, 640)
-				for _, pair in { { fill, fillRoot }, { hug, hugRoot } } do
-					for _, node in pair[2]:GetDescendants() do
-						if node.Name == "Measure" then
-							pair[1].bounds(node, if node.Text == steps[2].label then 220 else 50)
+				for _, pair in { { world = fill, root = fillRoot }, { world = hug, root = hugRoot } } do
+					for _, node in pair.root:GetDescendants() do
+						if node:IsA("TextLabel") and node.Name == "Measure" then
+							pair.world.bounds(node, if node.Text == steps[2].label then 220 else 50)
 						end
 					end
 				end
 				hug.engine.environment.poke(
-					hug.find("Row"):FindFirstChildWhichIsA("UIListLayout"),
+					assert(hug.get("Row", "Frame"):FindFirstChildWhichIsA("UIListLayout")),
 					"AbsoluteContentSize",
 					hug.V2(600, 60)
 				)
@@ -218,7 +220,7 @@ return function(verifyHarness: Verify.Harness)
 					400
 				)
 				measureAll(world, root, 10)
-				local layout = world.find("Row"):FindFirstChildWhichIsA("UIListLayout")
+				local layout = assert(world.get("Row", "Frame"):FindFirstChildWhichIsA("UIListLayout"))
 				world.engine.environment.poke(layout, "AbsoluteContentSize", world.V2(520, 60))
 				Verify.expect((root:GetAttribute("FacetForm"))):toBe("summary")
 				world.engine.environment.poke(layout, "AbsoluteContentSize", world.V2(380, 60))
@@ -243,7 +245,7 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 				end)
-				world.find("Step-pay").Activated:Fire()
+				Nodes.fire(world.get("Step-pay", "TextButton").Activated)
 				Verify.expect((world.find("Steps"))):toBeNil()
 				world.stop()
 			end,
@@ -252,20 +254,24 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("moves the narrow summary with a row selection in the Steps scenario and refuses both", {
 			id = "native_step_indicator::native StepIndicator::moves the narrow summary with a row selection in the Steps scenario and refuses both",
 			run = function()
-				local scenario = require("../examples/gallery/scenarios/steps") :: any
+				local scenario = require("../examples/gallery/scenarios/steps")
 				local world = worlds.new(function(UI: FacetControls, Host: RobloxHost, engine)
-					return scenario.build({ UI = UI, Compose = Compose, Host = Host, types = engine.types }).screen()
+					return scenario
+						.build(Nodes.context { UI = UI, Compose = Compose, Host = Host, types = engine.types })
+						.screen()
 				end)
-				local checkout, compact = world.find("Checkout"), world.find("Compact")
-				local compactSummary = world.find("Summary", compact)
+				local checkout, compact = world.get("Checkout", "Frame"), world.get("Compact", "Frame")
+				local compactSummary = world.get("Summary", "TextLabel", compact)
 				Verify.expect((compact:GetAttribute("FacetSummary"))):toBe("Step 2 of 4 — Shipping")
-				world.find("Step-pay", checkout).Activated:Fire()
+				Nodes.fire(world.get("Step-pay", "TextButton", checkout).Activated)
 				Verify.expect((compact:GetAttribute("FacetSummary"))):toBe("Step 3 of 4 — Payment")
 				Verify.expect(compactSummary.Text):toBe("Step 3 of 4 — Payment")
-				world.find("Refuse").Activated:Fire()
-				world.find("Step-cart", checkout).Activated:Fire()
+				Nodes.fire(world.get("Refuse", "TextButton").Activated)
+				Nodes.fire(world.get("Step-cart", "TextButton", checkout).Activated)
 				Verify.expect((compact:GetAttribute("FacetSummary"))):toBe("Step 3 of 4 — Payment")
-				Verify.expect(world.find("Step-pay", checkout):FindFirstChild("State", true).Text):toBe("Error")
+				Verify.expect(
+					Nodes.as(world.get("Step-pay", "TextButton", checkout):FindFirstChild("State", true), "TextLabel").Text
+				):toBe("Error")
 				world.stop()
 			end,
 		})

@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -35,7 +36,7 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end, { motionLevel = "normal" })
-				local image, stage = w.find("Picture"), w.find("Scene")
+				local image, stage = w.get("Picture", "ImageLabel"), w.get("Scene", "ViewportFrame")
 				w.engine.environment.poke(image, "IsLoaded", false)
 				Verify.expect(image.ImageTransparency):toBe(1)
 				Verify.expect(image.BackgroundTransparency):toBe(0)
@@ -90,7 +91,7 @@ return function(verifyHarness: Verify.Harness)
 						end),
 					}
 				end, { motionLevel = "normal" })
-				local image = w.find("Picture")
+				local image = w.get("Picture", "ImageLabel")
 				w.engine.environment.poke(image, "IsLoaded", false)
 				w.size(image, 120, 80)
 				w.advance(0.05, 3)
@@ -108,7 +109,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(image:GetAttribute("FacetMediaReady")):toBe(true)
 				Verify.expect(image.ImageTransparency):toBe(0)
 				remount:set(true)
-				local again = w.find("Again")
+				local again = w.get("Again", "ImageLabel")
 				w.engine.environment.poke(again, "IsLoaded", false)
 				w.size(again, 120, 80)
 				Verify.expect(again:GetAttribute("FacetMediaReady")):toBe(true)
@@ -125,7 +126,7 @@ return function(verifyHarness: Verify.Harness)
 		})
 	end)
 
-	local function scene(options: { lazy: boolean?, count: number? }?): any
+	local function scene(options: { lazy: boolean?, count: number? }?)
 		local o: { lazy: boolean?, count: number? } = options or {}
 		local log: { builds: number, writes: number, lives: { Facet.ReadOnlyValue<boolean> } } =
 			{ builds = 0, writes = 0, lives = {} }
@@ -170,16 +171,15 @@ return function(verifyHarness: Verify.Harness)
 			return Host.ScrollingFrame { Name = "Feed", table.unpack(stages) }
 		end)
 		local V = w.Vector2
-		local feed = w.find("Feed")
+		local feed = w.get("Feed", "ScrollingFrame")
 		w.engine.environment.poke(feed, "AbsolutePosition", V.new(0, 0))
 		w.engine.environment.poke(feed, "AbsoluteWindowSize", V.new(400, 300))
 		for index = 1, o.count or 1 do
-			local stage = w.find("Stage" .. index)
+			local stage = w.get("Stage" .. index, "ViewportFrame")
 			w.engine.environment.poke(stage, "AbsoluteSize", V.new(200, 100))
 			w.engine.environment.poke(stage, "AbsolutePosition", V.new(0, (index - 1) * 110))
 		end
-		w.log = log
-		return w
+		return Nodes.extend(w, { log = log })
 	end
 
 	verifyHarness:suite("native Stage presence", function()
@@ -187,7 +187,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_stage_presence::native Stage presence::releases the camera while an ancestor is hidden and restores the retained scene",
 			run = function()
 				local w = scene({ lazy = true })
-				local stage, feed = w.find("Stage1"), w.find("Feed")
+				local stage, feed = w.get("Stage1", "ViewportFrame"), w.get("Feed", "ScrollingFrame")
 				local camera = stage.CurrentCamera
 				feed.Visible = false
 				w.advance(0.3, 18)
@@ -199,7 +199,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(stage.CurrentCamera):toBe(camera)
 				Verify.expect(w.log.builds):toBe(1)
 				local part = w.find("Spinner")
-				local screen = feed.Parent
+				local screen = Nodes.as(feed.Parent, "ScreenGui")
 				local hidden = w.engine.new("Frame")
 				hidden.Visible = false
 				hidden.Parent = screen
@@ -222,7 +222,7 @@ return function(verifyHarness: Verify.Harness)
 					w.advance(0.3, 18)
 					Verify.expect(stage.CurrentCamera):toBe(camera)
 					Verify.expect(stage:GetAttribute("FacetLive")):toBe(true)
-					Verify.expect(w.find("Spinner")):toBe(part)
+					Verify.expect(w.get("Spinner", "Part")):toBe(part)
 					Verify.expect(w.log.builds):toBe(1)
 				end
 				w.stop()
@@ -238,7 +238,7 @@ return function(verifyHarness: Verify.Harness)
 						UI.Stage "Authored" { LightDirection = T.Vector3.new(1, 0, 0) },
 					}
 				end)
-				local front, authored = w.find("Front"), w.find("Authored")
+				local front, authored = w.get("Front", "ViewportFrame"), w.get("Authored", "ViewportFrame")
 				local look = front.CurrentCamera.CFrame.LookVector
 				Verify.expect(front.LightDirection:Dot(look) > 0.7):toBe(true)
 				Verify.expect(front.LightDirection.Y < 0):toBe(true)
@@ -255,8 +255,8 @@ return function(verifyHarness: Verify.Harness)
 					camera.Name = "ExternalCamera"
 					return Host.Frame "Holder" { camera, UI.Stage "ExternalStage" { camera = camera } }
 				end)
-				local stage, camera = w.find("ExternalStage"), w.find("ExternalCamera")
-				local holder = w.find("Holder")
+				local stage, camera = w.get("ExternalStage", "ViewportFrame"), w.get("ExternalCamera", "Camera")
+				local holder = w.get("Holder", "Frame")
 				holder.Visible = false
 				Verify.expect(stage.CurrentCamera):toBe(nil)
 				Verify.expect(camera.Parent):toBe(holder)
@@ -281,8 +281,8 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return Host.Frame "Holder"(properties)
 				end)
-				local holder, camera = w.find("Holder"), w.find("NativeCamera")
-				local bound, static = w.find("BoundCamera"), w.find("StaticCamera")
+				local holder, camera = w.get("Holder", "Frame"), w.get("NativeCamera", "Camera")
+				local bound, static = w.get("BoundCamera", "ViewportFrame"), w.get("StaticCamera", "ViewportFrame")
 				Verify.expect(bound.CurrentCamera):toBe(camera)
 				Verify.expect(static.CurrentCamera):toBe(camera)
 				holder.Visible = false
@@ -342,7 +342,7 @@ return function(verifyHarness: Verify.Harness)
 				w.advance(1 / 60)
 				Verify.expect(retired):toBe(0)
 				Verify.expect(replacement):toBe(1)
-				Verify.expect(w.find("Replacement"):GetAttribute("FacetBuilt")):toBe(true)
+				Verify.expect(w.get("Replacement", "ViewportFrame"):GetAttribute("FacetBuilt")):toBe(true)
 				w.stop()
 			end,
 		})
@@ -351,7 +351,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_stage_presence::native Stage presence::is not live while less than half of it shows in the scroll window",
 			run = function()
 				local w = scene()
-				local stage = w.find("Stage1")
+				local stage = w.get("Stage1", "ViewportFrame")
 				w.engine.environment.poke(stage, "AbsolutePosition", w.Vector2.new(0, 260))
 				Verify.expect((w.log.lives[1]:peek())):toBe(false)
 				w.engine.environment.poke(stage, "AbsolutePosition", w.Vector2.new(0, 220))
@@ -369,7 +369,7 @@ return function(verifyHarness: Verify.Harness)
 				w.advance(0.5, 30)
 				local playing = w.log.writes
 				Verify.expect(playing > 20):toBe(true)
-				local feed = w.find("Feed")
+				local feed = w.get("Feed", "ScrollingFrame")
 				local before = w.log.writes
 				for frame = 1, 30 do
 					feed.CanvasPosition = w.Vector2.new(0, frame * 4)
@@ -379,7 +379,7 @@ return function(verifyHarness: Verify.Harness)
 				w.advance(0.3, 18)
 				local rested = w.log.writes
 				Verify.expect(rested > before + 1):toBe(true)
-				w.engine.environment.poke(w.find("Stage1"), "AbsolutePosition", w.Vector2.new(0, 500))
+				w.engine.environment.poke(w.get("Stage1", "ViewportFrame"), "AbsolutePosition", w.Vector2.new(0, 500))
 				local hidden = w.log.writes
 				w.advance(0.5, 30)
 				Verify.expect(w.log.writes - hidden <= 1):toBe(true)
@@ -391,10 +391,10 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_stage_presence::native Stage presence::builds lazy content ahead of the scroll window so a card never scrolls in blank",
 			run = function()
 				local w = scene({ lazy = true })
-				w.engine.environment.poke(w.find("Stage1"), "AbsolutePosition", w.Vector2.new(0, 360))
+				w.engine.environment.poke(w.get("Stage1", "ViewportFrame"), "AbsolutePosition", w.Vector2.new(0, 360))
 				w.advance(1 / 60)
 				Verify.expect(w.log.builds):toBe(1)
-				Verify.expect((w.find("Stage1"):GetAttribute("FacetLive"))):toBe(false)
+				Verify.expect((w.get("Stage1", "ViewportFrame"):GetAttribute("FacetLive"))):toBe(false)
 				w.stop()
 			end,
 		})
@@ -403,10 +403,10 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_stage_presence::native Stage presence::does not build lazy content that stays out of the scroll window",
 			run = function()
 				local w = scene({ lazy = true })
-				w.engine.environment.poke(w.find("Stage1"), "AbsolutePosition", w.Vector2.new(0, 500))
+				w.engine.environment.poke(w.get("Stage1", "ViewportFrame"), "AbsolutePosition", w.Vector2.new(0, 500))
 				w.advance(0.3, 18)
 				Verify.expect(w.log.builds):toBe(0)
-				w.engine.environment.poke(w.find("Stage1"), "AbsolutePosition", w.Vector2.new(0, 100))
+				w.engine.environment.poke(w.get("Stage1", "ViewportFrame"), "AbsolutePosition", w.Vector2.new(0, 100))
 				w.advance(1 / 60)
 				Verify.expect(w.log.builds):toBe(1)
 				w.stop()
@@ -441,11 +441,11 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local V = w.Vector2
-				local feed = w.find("Feed")
+				local feed = w.get("Feed", "ScrollingFrame")
 				w.engine.environment.poke(feed, "AbsolutePosition", V.new(0, 0))
 				w.engine.environment.poke(feed, "AbsoluteWindowSize", V.new(400, 300))
 				for index = 1, 3 do
-					local stage = w.find("Stage" .. index)
+					local stage = w.get("Stage" .. index, "ViewportFrame")
 					w.engine.environment.poke(stage, "AbsoluteSize", V.new(200, 100))
 					w.engine.environment.poke(stage, "AbsolutePosition", V.new(0, (index - 1) * 110))
 				end

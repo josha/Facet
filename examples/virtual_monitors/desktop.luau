@@ -13,13 +13,13 @@ type Stack = typeof(require("@repo/tools/typecheck/aliases").FacetControls.VStac
 local desktop = {}
 local screens = require("./screens")
 local modelModule = require("./model")
-type Model = modelModule.Model
+type SceneModel = modelModule.Model
 type Launch = modelModule.Launch
 function desktop.create(
 	Facet: FacetModule,
 	runtime: Runtime,
 	views: { [string]: () -> Instance },
-	model: Model,
+	model: SceneModel,
 	progress: ReadOnlyValue<number>,
 	options: ControlOptions?,
 	player: (BasePart | Model | Player)?
@@ -34,7 +34,8 @@ function desktop.create(
 	local adaptive = Facet.adaptive
 	return function(): CanvasGroup
 		local env = UI.environment()
-		local target: WorldTargetCell = (Compose.cell :: any)(player)
+		local watched: (BasePart | Model | Player)? = player
+		local target: WorldTargetCell = Compose.cell(watched)
 		local you = UI.worldAnchor({ target = target, offscreen = "retain" })
 		local tabs: { Tab } = {}
 		local icons: { [string]: string } =

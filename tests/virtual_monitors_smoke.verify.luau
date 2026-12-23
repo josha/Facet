@@ -1,4 +1,6 @@
 --!strict
+local Nodes = require("./lib/nodes")
+local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 local Compose = require("../src/vendor/compose/src/core")
@@ -32,7 +34,7 @@ return function(harness: Verify.Harness)
 			local world = overlay.new(function(UI)
 				return UI.ScrollView { Name = "MonitorViewport" }
 			end)
-			Verify.expect(overlay.find(world.screen, "MonitorViewport").Active):toBe(true)
+			Verify.expect(Nodes.as(Nodes.find(world.screen, "MonitorViewport"), "ScrollingFrame").Active):toBe(true)
 			world.stop()
 		end,
 	})
@@ -57,13 +59,13 @@ return function(harness: Verify.Harness)
 				}
 				return UI.VirtualList(spec)
 			end)
-			local feed = overlay.find(world.screen, "Feed")
+			local feed = Nodes.as(Nodes.find(world.screen, "Feed"), "ScrollingFrame")
 			world.engine.environment.poke(feed, "AbsoluteWindowSize", world.Vector2.new(389, 100))
 			world.advance(0.1, 6)
 			rows:set({ "h", "g", "f", "e", "d", "c", "b", "a" })
 			world.advance(0.1, 6)
 			local visible = false
-			for _, slot in overlay.find(feed, "Items"):GetChildren() do
+			for _, slot in assert(Nodes.get(feed, "Items", "Frame"):GetChildren()) do
 				if slot:IsA("Frame") then
 					local offset = slot.Position.Y.Offset - feed.CanvasPosition.Y
 					visible = visible or (offset < 100 and offset + slot.Size.Y.Offset > 0)
@@ -87,7 +89,7 @@ return function(harness: Verify.Harness)
 					runtime,
 					{ model = model, types = engine.types, spatial = true, motionLevel = "none" }
 				)
-				local stop, mounted = runtime.mount(views.Discover, target)
+				local stop, mounted = Nodes.mount(runtime, views.Discover, target, "Frame")
 				local node = mounted :: Frame
 				engine.environment.poke(
 					FixtureRoblox.assertInstance(node),
@@ -122,7 +124,7 @@ return function(harness: Verify.Harness)
 				}
 				return UI.VirtualList(spec)
 			end)
-			local feed = overlay.find(world.screen, "Feed")
+			local feed = Nodes.as(Nodes.find(world.screen, "Feed"), "ScrollingFrame")
 			world.engine.environment.poke(feed, "AbsoluteWindowSize", world.Vector2.new(389, 200))
 			world.advance(0.1, 6)
 			feed.CanvasPosition = world.Vector2.new(0, 200)
@@ -139,9 +141,9 @@ return function(harness: Verify.Harness)
 			local world = overlay.new(function(UI)
 				return UI.badged(UI.Button { Name = "Saved", label = "Saved" }, 1)
 			end)
-			local seal = overlay.find(world.screen, "CornerBadge")
+			local seal = Nodes.as(Nodes.find(world.screen, "CornerBadge"), "TextLabel")
 			Verify.expect(seal.AnchorPoint):toBe(world.engine.types.Vector2.new(0.5, 0.5))
-			Verify.expect(seal.Parent.Position.Y.Scale):toBe(0)
+			Verify.expect(Nodes.as(seal.Parent, "Frame").Position.Y.Scale):toBe(0)
 			world.stop()
 		end,
 	})
@@ -162,7 +164,8 @@ return function(harness: Verify.Harness)
 					end,
 				}
 			end)
-			local artwork = overlay.find(world.screen, "FacetDragDetector").Parent
+			local artwork =
+				Nodes.as(Nodes.as(Nodes.find(world.screen, "FacetDragDetector"), "UIDragDetector").Parent, "Frame")
 			world.engine.environment.poke(artwork, "AbsolutePosition", world.Vector2.zero)
 			world.engine.environment.poke(artwork, "AbsoluteSize", world.Vector2.new(100, 100))
 			nativeDrag.measure(artwork, world.engine.environment)
@@ -175,11 +178,11 @@ return function(harness: Verify.Harness)
 			press.UserInputState = world.Enum.UserInputState.End
 			nativeDrag.finish(world.input, press)
 			Verify.expect(activations):toBe(1)
-			overlay.find(world.screen, "Body").Activated:Fire(press, 1)
+			Nodes.fire(Nodes.as(Nodes.find(world.screen, "Body"), "TextButton").Activated, press, 1)
 			Verify.expect(activations):toBe(1)
 			press.UserInputState = world.Enum.UserInputState.Begin
 			press.UserInputState = world.Enum.UserInputState.End
-			overlay.find(world.screen, "Body").Activated:Fire(press, 1)
+			Nodes.fire(Nodes.as(Nodes.find(world.screen, "Body"), "TextButton").Activated, press, 1)
 			Verify.expect(activations):toBe(2)
 			world.stop()
 		end,
@@ -212,7 +215,7 @@ return function(harness: Verify.Harness)
 				model.mode:set("Screen")
 				local views =
 					screens.create(Facet, runtime, { model = model, types = engine.types, motionLevel = "none" })
-				local stop, node = runtime.mount(views.Discover, target)
+				local stop, node = Nodes.mount(runtime, views.Discover, target, "Frame")
 				local grid = (node :: Instance):FindFirstChild("Games", true) :: ScrollingFrame
 				engine.environment.poke(
 					FixtureRoblox.assertInstance(grid),

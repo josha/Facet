@@ -37,7 +37,7 @@ type UnknownCell = typeof(require("@repo/tools/typecheck/aliases").UnknownCell)
 type NavigationPathCell = typeof(require("@repo/tools/typecheck/aliases").NavigationPathCell)
 type Value<T> = typeof(require("@repo/src/vendor/compose/src/core").cell<<T>>(nil :: never))
 type Settings = typeof(require("@repo/examples/facet-lab/src/lab_settings").new(nil :: never, nil :: never))
-type Props = { width: unknown?, label: unknown?, Size: unknown?, AutomaticSize: unknown?, [unknown]: unknown }
+type Props = catalog.Properties
 type Source = Props | (catalog.Context) -> Props
 type Page =
 	{ id: string, title: string, family: string, kind: string, data: catalog.PageDefinition, helpers: { Page }? }

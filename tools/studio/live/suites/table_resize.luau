@@ -1,4 +1,6 @@
 --!strict
+type LiveRect = typeof(require("@repo/tools/typecheck/live").Rect)
+type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
@@ -9,7 +11,9 @@ type LapRowTableColumn = typeof(require("@repo/tools/typecheck/aliases").LapRowT
 type LapRowReadOnlyValue = typeof(require("@repo/tools/typecheck/aliases").LapRowReadOnlyValue)
 type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
 type Use = <T>(ReadOnlyValue<T>) -> T
-type Case = { id: string, contracts: { string }, keepGallery: boolean?, run: (any) -> () }
+type Case = typeof(require("@repo/tools/typecheck/live").Case)
+type ColumnRects = { header: LiveRect, cell: LiveRect }
+type TransitionFrame = { frame: number, mode: string, revision: number, columns: { [string]: ColumnRects } }
 local cases: { Case } = {
 	{
 		id = "table-scrollbar-and-large-heading-resize",
@@ -77,11 +81,13 @@ local cases: { Case } = {
 							preferredTextSize = "Largest",
 						},
 					})
-					local tableNode = t.find(stage, "Results")
-					local body, header = tableNode.Body, tableNode.Header
+					local tableNode = t.get(stage, "Results", "Frame")
+					local body, header =
+						t.get(tableNode, "Body", "ScrollingFrame"), t.get(tableNode, "Header", "ScrollingFrame")
 					body.VerticalScrollBarInset = Enum.ScrollBarInset.Always
 					body.ScrollBarThickness = 12
-					local heading = header.laps.Sort :: TextButton
+					local laps = t.get(header, "laps", "Frame")
+					local heading = t.as(laps:FindFirstChild("Sort"), "TextButton")
 					heading.TextSize = 48
 					for _, width in { 72, 230, 90, 520, 300 } do
 						widths:set({ name = 140, laps = width })
@@ -102,21 +108,16 @@ local cases: { Case } = {
 						if cell then
 							t.near(
 								label .. " scrolled heading aligns with its column",
-								header.laps.AbsolutePosition.X,
-								cell.AbsolutePosition.X,
+								laps.AbsolutePosition.X,
+								t.as(cell, "Frame").AbsolutePosition.X,
 								1
 							)
 						end
-						t.near(label .. " column accepts logical width", header.laps.AbsoluteSize.X, width * scale, 1)
-						t.near(
-							label .. " heading follows resized cell",
-							heading.AbsoluteSize.X,
-							header.laps.AbsoluteSize.X,
-							1
-						)
+						t.near(label .. " column accepts logical width", laps.AbsoluteSize.X, width * scale, 1)
+						t.near(label .. " heading follows resized cell", heading.AbsoluteSize.X, laps.AbsoluteSize.X, 1)
 						t.near(
 							label .. " header band covers scrollbar",
-							t.rect(tableNode.HeaderBand).r,
+							t.rect(t.as(tableNode:FindFirstChild("HeaderBand"), "Frame")).r,
 							t.rect(body).r,
 							1
 						)
@@ -165,8 +166,8 @@ local cases: { Case } = {
 		id = "playlist-edit-done-frame-rects-390",
 		contracts = {},
 		keepGallery = false,
-		run = function(t: any)
-			t.device({ device = "iphone_14", orientation = "Portrait", frames = 30 })
+		run = function(t: LiveTest)
+			t.device({ device = "iphone_14", orientation = Enum.ScreenOrientation.Portrait, frames = 30 })
 			local input = game:GetService("UserInputService")
 			local virtual = input:CreateVirtualInput()
 			assert(virtual:IsA("VirtualInput"))
@@ -176,7 +177,9 @@ local cases: { Case } = {
 			end
 			local stage = t.mount(function(UI: FacetControls, Host, Compose: ComposeModule, env)
 				local ctx = t.context(UI, Host, Compose, env)
-				return ctx.load("example", "02_playlist_table").build(ctx).screen()
+				local built = assert(ctx.load)("example", "02_playlist_table").build(ctx)
+				assert(type(built) == "table")
+				return built.screen()
 			end, { size = Vector2.new(390, 844), motionLevel = "normal", environment = { preferredInput = "Touch" } })
 			local inset = game:GetService("GuiService"):GetGuiInset()
 			local shield = Instance.new("TextButton")
@@ -209,16 +212,17 @@ local cases: { Case } = {
 			t.check("phone calibration delivers real touch", delivered == Enum.UserInputType.Touch)
 			t.note("delivered input", tostring(delivered))
 			inset = probe - Vector2.new(seen.X, seen.Y)
-			local tableNode = t.find(stage, "Tracks")
-			local edit: any = tableNode:FindFirstChild("Edit", true)
-			local samples: { any }, faults: { any } = {}, {}
+			local tableNode = t.get(stage, "Tracks", "Frame")
+			local edit = t.as(tableNode:FindFirstChild("Edit", true), "TextButton")
+			local samples: { TransitionFrame } = {}
+			local faults: { { frame: number, mode: string, message: string } } = {}
 			local mode, revision = "Done", 0
 			local function sample()
-				local header, body = tableNode.Header, tableNode.Body
+				local header, body =
+					t.get(tableNode, "Header", "ScrollingFrame"), t.get(tableNode, "Body", "ScrollingFrame")
 				local row = body:FindFirstChild("neon", true)
-				local entry: { [string]: any } =
-					{ frame = #samples + 1, mode = mode, revision = revision, columns = {} }
-				local function fault(message)
+				local entry: TransitionFrame = { frame = #samples + 1, mode = mode, revision = revision, columns = {} }
+				local function fault(message: string)
 					if #faults < 20 then
 						table.insert(faults, { frame = entry.frame, mode = mode, message = message })
 					end
@@ -226,16 +230,17 @@ local cases: { Case } = {
 				if row == nil then
 					fault("the first row is absent")
 				else
-					local bodyRect: any = t.rect(body)
+					local bodyRect = t.rect(body)
 					local lastRight = bodyRect.x
 					for _, id in { "name", "artist", "rating" } do
-						local heading, cell = header:FindFirstChild(id), row:FindFirstChild(id, true)
+						local heading = t.maybe(header:FindFirstChild(id), "Frame")
+						local cell = t.maybe(row:FindFirstChild(id, true), "Frame")
 						if heading == nil or cell == nil then
 							fault(id .. " is absent")
 						elseif heading.Visible ~= cell.Visible then
 							fault(id .. " header and cell visibility differ")
 						elseif heading.Visible then
-							local top: any, value: any = t.rect(heading), t.rect(cell)
+							local top, value = t.rect(heading), t.rect(cell)
 							entry.columns[id] = { header = top, cell = value }
 							if math.abs(top.x - value.x) > 1 or math.abs(top.w - value.w) > 1 then
 								fault(id .. " header and cell rectangles differ")
@@ -246,8 +251,8 @@ local cases: { Case } = {
 							lastRight = value.r
 						end
 					end
-					local name = row:FindFirstChild("name", true)
-					local mark = row:FindFirstChild("SelectMark", true)
+					local name = t.maybe(row:FindFirstChild("name", true), "Frame")
+					local mark = t.maybe(row:FindFirstChild("SelectMark", true), "Frame")
 					if name and mark and mark.Visible and t.rect(mark).r > t.rect(name).x + 1 then
 						fault("the selection mark overlaps Name")
 					end

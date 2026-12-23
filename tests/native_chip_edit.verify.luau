@@ -1,4 +1,6 @@
 --!strict
+type ThemePackage = typeof(require("@repo/tools/typecheck/aliases").ThemePackage)
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -10,21 +12,10 @@ return function(verifyHarness: Verify.Harness)
 	local engineLib = require("./lib/native_engine")
 	local expect = Verify.expect
 
-	local function find(root: any, name: string): any
-		if root.Name == name then
-			return root
-		end
-		for _, child in root:GetChildren() do
-			local found = find(child, name)
-			if found then
-				return found
-			end
-		end
-		return nil
-	end
+	local find = Nodes.find
 
-	local function world(build: (Facet.Controls, Facet.Host) -> Compose.Node, theme: any?): any
-		local engine: any = engineLib.new()
+	local function world(build: (Facet.Controls, Facet.Host) -> Compose.Node, theme: ThemePackage?)
+		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
 		local gui = engine.new("GuiService")
 		local input = engine.new("UserInputService")
@@ -44,19 +35,21 @@ return function(verifyHarness: Verify.Harness)
 		return { engine = engine, gui = gui, input = input, screen = screen, stop = stop, E = engine.types.Enum }
 	end
 
-	local function action(w: any, name: string): any
+	type World = typeof(world(nil :: never))
+
+	local function action(w: World, name: string): InputAction?
 		for _, child in w.screen:GetChildren() do
 			if child:IsA("InputContext") and child.Enabled then
 				local found = child:FindFirstChild(name)
 				if found then
-					return found
+					return Nodes.as(found, "InputAction")
 				end
 			end
 		end
 		return nil
 	end
 
-	local function tagWorld(theme: any?, rung: ("xsmall" | "compact" | "regular" | "large")?): any
+	local function tagWorld(theme: ThemePackage?, rung: ("xsmall" | "compact" | "regular" | "large")?)
 		local state = { selected = Compose.cell(false), editing = Compose.cell(false), removes = 0 }
 		local w = world(function(UI)
 			return UI.Chip "Tag" {
@@ -69,21 +62,21 @@ return function(verifyHarness: Verify.Harness)
 				end,
 			}
 		end, theme)
-		w.state = state
-		w.tag = find(w.screen, "Tag")
-		return w
+		return Nodes.extend(w, { state = state, tag = Nodes.get(w.screen, "Tag", "TextButton") })
 	end
 
-	local function activate(w: any, input: string)
+	type TagWorld = typeof(tagWorld())
+
+	local function activate(w: TagWorld, input: string)
 		if input == "pointer" or input == "touch" then
-			w.tag.Activated:Fire({
+			Nodes.fire(w.tag.Activated, {
 				UserInputType = if input == "pointer" then w.E.UserInputType.MouseButton1 else w.E.UserInputType.Touch,
 			}, 1)
 		else
 			w.gui.SelectedObject = w.tag
-			local found = action(w, "Activate")
-			found.Pressed:Fire()
-			found.Released:Fire()
+			local found = Nodes.as(action(w, "Activate"), "InputAction")
+			Nodes.fire(found.Pressed)
+			Nodes.fire(found.Released)
 		end
 	end
 
@@ -99,7 +92,7 @@ return function(verifyHarness: Verify.Harness)
 						.. input,
 					run = function()
 						local w = tagWorld()
-						local mark = find(w.tag, "Remove")
+						local mark = Nodes.as(find(w.tag, "Remove"), "TextLabel")
 						expect(mark.Visible):toBe(false)
 						activate(w, input)
 						expect(`{w.state.selected:peek()} {w.state.removes}`):toBe("true 0")
@@ -124,15 +117,15 @@ return function(verifyHarness: Verify.Harness)
 					w.gui.SelectedObject = w.tag
 					expect(`{key} resting {action(w, "RemoveChip") == nil}`):toBe(`{key} resting true`)
 					w.state.editing:set(true)
-					local remove = action(w, "RemoveChip")
+					local remove = Nodes.as(action(w, "RemoveChip"), "InputAction")
 					local keys = {}
 					for _, binding in remove:GetChildren() do
-						table.insert(keys, binding.KeyCode.Name)
+						table.insert(keys, Nodes.as(binding, "InputBinding").KeyCode.Name)
 					end
 					table.sort(keys)
 					expect((table.concat(keys, " "))):toBe("Backspace ButtonX Delete")
-					remove.Pressed:Fire()
-					remove.Released:Fire()
+					Nodes.fire(remove.Pressed)
+					Nodes.fire(remove.Released)
 					expect(`{key} editing {w.state.removes}`):toBe(`{key} editing 1`)
 					w.stop()
 				end
@@ -168,11 +161,11 @@ return function(verifyHarness: Verify.Harness)
 							}
 						end)
 						w.screen.Parent = w.engine.new("DataModel")
-						w.gui.SelectedObject = find(w.screen, all[n])
-						local remove = action(w, "RemoveChip")
+						w.gui.SelectedObject = Nodes.as(find(w.screen, all[n]), "TextButton")
+						local remove = Nodes.as(action(w, "RemoveChip"), "InputAction")
 						remove:Fire(true)
 						local landed = w.gui.SelectedObject
-						local again = action(w, "RemoveChip")
+						local again = Nodes.as(action(w, "RemoveChip"), "InputAction")
 						expect(again ~= remove):toBe(true)
 						expect((again:GetState())):toBe(false)
 						again:Fire(false)
@@ -193,7 +186,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_chip_edit::native Chip edit mode::a removal key that is still down does not remove the next tag too",
 			run = function()
 				local items = Compose.cell({ "A", "B", "C" })
-				local w = world(function(UI, Host)
+				local w = assert(world(function(UI, Host)
 					return Host.Frame {
 						Name = "Tokens",
 						Compose.keyed({
@@ -213,21 +206,21 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}),
 					}
-				end)
+				end))
 				local down = false
 				w.engine.environment.fakeOn(w.input, "IsKeyDown", function(_: unknown, code: Enum.KeyCode): boolean
 					return down and code == w.E.KeyCode.Delete
 				end)
 				w.screen.Parent = w.engine.new("DataModel")
-				w.gui.SelectedObject = find(w.screen, "C")
+				w.gui.SelectedObject = Nodes.as(find(w.screen, "C"), "TextButton")
 				down = true
-				action(w, "RemoveChip"):Fire(true)
-				expect(w.gui.SelectedObject.Name):toBe("B")
-				action(w, "RemoveChip"):Fire(true)
+				Nodes.as(action(w, "RemoveChip"), "InputAction"):Fire(true)
+				expect(assert(w.gui.SelectedObject).Name):toBe("B")
+				assert(action(w, "RemoveChip")):Fire(true)
 				expect(#items:peek()):toBe(2)
 				down = false
-				action(w, "RemoveChip"):Fire(false)
-				action(w, "RemoveChip"):Fire(true)
+				assert(action(w, "RemoveChip")):Fire(false)
+				assert(action(w, "RemoveChip")):Fire(true)
 				expect(#items:peek()):toBe(1)
 				w.stop()
 			end,
@@ -261,17 +254,18 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				w.screen.Parent = w.engine.new("DataModel")
-				local other, chip = find(w.screen, "Other"), find(w.screen, "B")
+				local other = Nodes.as(find(w.screen, "Other"), "TextButton")
+				local chip = Nodes.as(find(w.screen, "B"), "TextButton")
 				w.gui.SelectedObject = chip
 				chip.AncestryChanged:Connect(function()
 					if chip.Parent == nil then
 						w.gui.SelectedObject = other
 					end
 				end)
-				local remove = action(w, "RemoveChip")
+				local remove = Nodes.as(action(w, "RemoveChip"), "InputAction")
 				remove:Fire(true)
 				remove:Fire(false)
-				expect(w.gui.SelectedObject.Name):toBe("C")
+				expect(assert(w.gui.SelectedObject).Name):toBe("C")
 				w.gui.SelectedObject = other
 				items:set({ "A" })
 				expect(w.gui.SelectedObject):toBe(other)
@@ -295,23 +289,23 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				local token = find(w.screen, "Token")
-				local content = find(token, "Content")
+				local token = Nodes.as(find(w.screen, "Token"), "TextButton")
+				local content = Nodes.as(find(token, "Content"), "Frame")
 				expect(content.AnchorPoint.Y):toBe(0.5)
 				expect(content.Position.Y.Scale):toBe(0.5)
 				w.gui.SelectedObject = token
-				local remove = action(w, "RemoveChip")
-				remove.Pressed:Fire()
+				local remove = Nodes.as(action(w, "RemoveChip"), "InputAction")
+				Nodes.fire(remove.Pressed)
 				expect(calls):toBe(1)
 				w.engine.heartbeat:Fire(1)
 				expect(calls):toBe(1)
-				remove.Released:Fire()
-				find(w.screen, "Holder").Interactable = false
-				token.Activated:Fire()
+				Nodes.fire(remove.Released)
+				Nodes.as(find(w.screen, "Holder"), "Frame").Interactable = false
+				Nodes.fire(token.Activated)
 				expect(calls):toBe(1)
-				find(w.screen, "Holder").Interactable = true
+				Nodes.as(find(w.screen, "Holder"), "Frame").Interactable = true
 				enabled:set(false)
-				token.Activated:Fire()
+				Nodes.fire(token.Activated)
 				expect((action(w, "RemoveChip"))):toBeNil()
 				expect(calls):toBe(1)
 				w.stop()

@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -11,23 +12,25 @@ return function(verifyHarness: Verify.Harness)
 	local window = require("../src/ui/pagination_window")
 	local Compose: ComposeModule = Facet.Compose
 
-	local function controlled(initial: number, extra: { [string]: any }?): (any, any, { number })
+	local function controlled(
+		initial: number,
+		extra: Nodes.Fields?
+	): (Facet.PaginationSpec, Facet.Value<number>, { number })
 		local page = Compose.cell(initial)
 		local asked: { number } = {}
-		local spec: { [string]: any } = {
+		local spec: Facet.PaginationSpec = {
+			pageCount = nil :: never,
 			page = page,
 			onChange = function(nextPage: number)
 				table.insert(asked, nextPage)
 				page:set(nextPage)
 			end,
 		}
-		for key, value in (extra or {}) :: { [string]: any } do
-			spec[key] = value
-		end
+		Nodes.merge(spec, extra)
 		return spec, page, asked
 	end
 
-	local function mount(spec: any, width: number?, digit: number?): (any, any)
+	local function mount(spec: Facet.PaginationSpec, width: number?, digit: number?)
 		local world = worlds.new(function(UI: FacetControls, Host: RobloxHost)
 			return Host.Frame {
 				Name = "Page",
@@ -36,40 +39,40 @@ return function(verifyHarness: Verify.Harness)
 				UI.Button { Name = "After", label = "After" },
 			}
 		end)
-		local root = world.find("P")
+		local root = world.get("P", "Frame")
 		if digit then
-			world.bounds(root:FindFirstChild("DigitMeasure"), digit * 10)
-			world.bounds(root:FindFirstChild("EllipsisMeasure"), digit)
+			world.bounds(Nodes.as(root:FindFirstChild("DigitMeasure"), "TextLabel"), digit * 10)
+			world.bounds(Nodes.as(root:FindFirstChild("EllipsisMeasure"), "TextLabel"), digit)
 		end
 		world.resize(root, width or 800, 44)
 		return world, root
 	end
 
-	local function mounted(root: any): { any }
-		local items = {}
-		for _, child in root:FindFirstChild("Row"):GetChildren() do
+	local function mounted(root: Frame): { GuiObject }
+		local items: { GuiObject } = {}
+		for _, child in Nodes.as(root:FindFirstChild("Row"), "ScrollingFrame"):GetChildren() do
 			if child:IsA("GuiObject") then
 				table.insert(items, child)
 			end
 		end
-		table.sort(items, function(a: any, b: any): boolean
+		table.sort(items, function(a: GuiObject, b: GuiObject): boolean
 			return a.LayoutOrder < b.LayoutOrder
 		end)
 		return items
 	end
 
-	local function text(root: any): string
+	local function text(root: Frame): string
 		local out = {}
 		for _, item in mounted(root) do
 			local name = item.Name
 			local page = string.match(name, "^Slot%-(%d+)$")
 			if page then
-				local button = item:FindFirstChild("Page-" .. page)
+				local button = Nodes.as(item:FindFirstChild("Page-" .. page), "TextButton")
 				table.insert(out, if button:GetAttribute("selected") then `[{page}]` else page)
 			elseif string.match(name, "^gap%-") then
-				table.insert(out, item.Text)
+				table.insert(out, Nodes.as(item, "TextLabel").Text)
 			elseif name == "Label" then
-				table.insert(out, item.Text)
+				table.insert(out, Nodes.as(item, "TextLabel").Text)
 			else
 				table.insert(out, string.lower(name))
 			end
@@ -104,13 +107,13 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				})
 				Verify.expect((text(root))):toBe("previous 1 … 4 [5] 6 … 10 next")
-				world.find("Page-6").Activated:Fire()
-				world.find("Next").Activated:Fire()
-				world.find("Page-5").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("Page-6"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(world.find("Next"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(world.find("Page-5"), "TextButton").Activated)
 				Verify.expect((table.concat(asked, ","))):toBe("6,6")
 				Verify.expect((page:peek())):toBe(5)
 				Verify.expect((text(root))):toBe("previous 1 … 4 [5] 6 … 10 next")
-				Verify.expect((world.find("Page-5"):GetAttribute("selected"))):toBe(true)
+				Verify.expect((Nodes.as(world.find("Page-5"), "TextButton"):GetAttribute("selected"))):toBe(true)
 				Verify.expect((root:GetAttribute("FacetCurrent"))):toBe(5)
 				world.stop()
 			end,
@@ -136,26 +139,28 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local root = world.find("Cars")
-				local label = root:FindFirstChild("Label", true)
-				local measure = root:FindFirstChild("LabelMeasure", true)
+				local root = world.get("Cars", "Frame")
+				local label = Nodes.as(root:FindFirstChild("Label", true), "TextLabel")
+				local measure = Nodes.as(root:FindFirstChild("LabelMeasure", true), "TextLabel")
 				local lines = "Comet GT 1 / 3\nDune Runner 2 / 3\nAtlas 3 / 3"
 				Verify.expect(label.Text):toBe("Comet GT 1 / 3")
 				Verify.expect(measure.Text):toBe(lines)
 				world.bounds(measure, 90)
-				local arrow = world.find("Previous").Size.X.Offset
-				local gap = root:FindFirstChild("Row"):FindFirstChildWhichIsA("UIListLayout").Padding.Offset
+				local arrow = world.get("Previous", "TextButton").Size.X.Offset
+				local gap = assert(
+					Nodes.as(root:FindFirstChild("Row"), "ScrollingFrame"):FindFirstChildWhichIsA("UIListLayout")
+				).Padding.Offset
 				Verify.expect(root.Size.X.Scale):toBe(0)
 				Verify.expect(root.Size.X.Offset):toBe(2 * arrow + 2 * gap + 90)
 				Verify.expect(label.Size.X.Offset):toBe(90)
 				Verify.expect(root:FindFirstChild("Page-1", true)):toBe(nil)
 				local before = calls
-				world.find("Next").Activated:Fire()
+				Nodes.fire(world.get("Next", "TextButton").Activated)
 				Verify.expect(label.Text):toBe("Dune Runner 2 / 3")
 				Verify.expect(measure.Text):toBe(lines)
 				Verify.expect(root.Size.X.Offset):toBe(2 * arrow + 2 * gap + 90)
 				Verify.expect(calls - before <= 2):toBe(true)
-				world.find("Previous").Activated:Fire()
+				Nodes.fire(world.get("Previous", "TextButton").Activated)
 				Verify.expect((page:peek())):toBe(1)
 				world.stop()
 				local plain = worlds.new(function(UI: FacetControls)
@@ -167,9 +172,9 @@ return function(verifyHarness: Verify.Harness)
 						onChange = function() end,
 					}
 				end)
-				local wide = plain.find("Plain")
-				Verify.expect(wide:FindFirstChild("Label", true).Text):toBe("2 / 6")
-				plain.bounds(wide:FindFirstChild("LabelMeasure", true), 40)
+				local wide = plain.get("Plain", "Frame")
+				Verify.expect(Nodes.as(wide:FindFirstChild("Label", true), "TextLabel").Text):toBe("2 / 6")
+				plain.bounds(Nodes.as(wide:FindFirstChild("LabelMeasure", true), "TextLabel"), 40)
 				Verify.expect(wide.Size.X.Offset):toBe(4 * arrow + 4 * gap + 40)
 				plain.stop()
 				local open = worlds.new(function(UI: FacetControls)
@@ -180,8 +185,12 @@ return function(verifyHarness: Verify.Harness)
 						onChange = function() end,
 					}
 				end)
-				Verify.expect(open.find("Open"):FindFirstChild("Label", true).Text):toBe("12")
-				Verify.expect(open.find("Open"):FindFirstChild("LabelMeasure", true).Text):toBe("0000")
+				Verify.expect(Nodes.as(open.get("Open", "Frame"):FindFirstChild("Label", true), "TextLabel").Text)
+					:toBe("12")
+				Verify.expect(
+					Nodes.as(open.get("Open", "Frame"):FindFirstChild("LabelMeasure", true), "TextLabel").Text
+				)
+					:toBe("0000")
 				open.stop()
 				local empty = worlds.new(function(UI: FacetControls)
 					return UI.Pagination "Empty" {
@@ -191,7 +200,8 @@ return function(verifyHarness: Verify.Harness)
 						onChange = function() end,
 					}
 				end)
-				Verify.expect(empty.find("Empty"):FindFirstChild("Label", true).Text):toBe("No pages")
+				Verify.expect(Nodes.as(empty.get("Empty", "Frame"):FindFirstChild("Label", true), "TextLabel").Text)
+					:toBe("No pages")
 				empty.stop()
 				local full = worlds.new(function(UI: FacetControls)
 					return UI.Pagination "Full" {
@@ -199,13 +209,14 @@ return function(verifyHarness: Verify.Harness)
 						pageCount = 6,
 						form = "label" :: "label",
 						label = function(current: number): string
-							return if current == 2 then nil :: any else `Rank {current}`
+							return if current == 2 then nil :: never else `Rank {current}`
 						end,
 						onChange = function() end,
 					}
 				end)
-				Verify.expect(full.find("Full").Size.X.Scale):toBe(1)
-				Verify.expect(full.find("Full"):FindFirstChild("Label", true).Text):toBe("2")
+				Verify.expect(full.get("Full", "Frame").Size.X.Scale):toBe(1)
+				Verify.expect(Nodes.as(full.get("Full", "Frame"):FindFirstChild("Label", true), "TextLabel").Text)
+					:toBe("2")
 				full.stop()
 			end,
 		})
@@ -225,7 +236,7 @@ return function(verifyHarness: Verify.Harness)
 							error("missing key")
 						end,
 					}
-					local translator = Compose.cell(spanish :: typeof(spanish)?)
+					local translator = Compose.cell((spanish :: unknown) :: Translator?)
 					local world = worlds.new(function(UI: FacetControls)
 						return UI.Pagination "P" {
 							page = 3,
@@ -234,7 +245,7 @@ return function(verifyHarness: Verify.Harness)
 							onChange = function() end,
 						}
 					end, { translator = translator })
-					local label = world.find("P"):FindFirstChild("Label", true)
+					local label = Nodes.as(world.get("P", "Frame"):FindFirstChild("Label", true), "TextLabel")
 					Verify.expect(label.Text):toBe("Página 3 de 12")
 					Verify.expect(table.find(asked, "Facet.PageOf") ~= nil):toBe(true)
 					translator:set(nil)
@@ -256,11 +267,11 @@ return function(verifyHarness: Verify.Harness)
 				end
 				count:set(1)
 				Verify.expect((text(root))):toBe("previous [1] next")
-				world.find("Previous").Activated:Fire()
-				world.find("Next").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("Previous"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(world.find("Next"), "TextButton").Activated)
 				Verify.expect(#asked):toBe(0)
-				Verify.expect(world.find("Next").Selectable):toBe(false)
-				Verify.expect(world.find("Previous").Selectable):toBe(false)
+				Verify.expect(Nodes.as(world.find("Next"), "TextButton").Selectable):toBe(false)
+				Verify.expect(Nodes.as(world.find("Previous"), "TextButton").Selectable):toBe(false)
 				world.stop()
 			end,
 		})
@@ -272,11 +283,11 @@ return function(verifyHarness: Verify.Harness)
 				local spec, _, asked = controlled(3, { hasNext = more, hasPrevious = true, showFirstLast = true })
 				local world, root = mount(spec)
 				Verify.expect((text(root))):toBe("first previous Page 3 next")
-				world.find("Next").Activated:Fire()
-				world.find("First").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("Next"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(world.find("First"), "TextButton").Activated)
 				Verify.expect((table.concat(asked, ","))):toBe("4,1")
 				more:set(false)
-				world.find("Next").Activated:Fire()
+				Nodes.fire(Nodes.as(world.find("Next"), "TextButton").Activated)
 				Verify.expect(#asked):toBe(2)
 				Verify.expect((world.find("Last"))):toBeNil()
 				world.stop()
@@ -290,12 +301,12 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local wide, wideRoot = mount((controlled(5000, { pageCount = 9999 })), 800, 10)
 					Verify.expect((text(wideRoot))):toBe("previous 1 … 4999 [5000] 5001 … 9999 next")
-					Verify.expect(wide.find("Slot-5000").Size.X.Offset >= 44):toBe(true)
-					Verify.expect(wide.find("Slot-5000").Size.X.Offset):toBe(56)
-					Verify.expect(wide.find("Page-5000").Size.X.Offset):toBe(56)
-					Verify.expect(wide.find("Page-5000").AutomaticSize.Name):toBe("None")
+					Verify.expect(Nodes.as(wide.find("Slot-5000"), "Frame").Size.X.Offset >= 44):toBe(true)
+					Verify.expect(Nodes.as(wide.find("Slot-5000"), "Frame").Size.X.Offset):toBe(56)
+					Verify.expect(Nodes.as(wide.find("Page-5000"), "TextButton").Size.X.Offset):toBe(56)
+					Verify.expect(Nodes.as(wide.find("Page-5000"), "TextButton").AutomaticSize.Name):toBe("None")
 					local compact = require("../src").themes.neutralPackage().metrics.controlSizes.compact.height
-					Verify.expect(wide.find("Page-1").Size.X.Offset):toBe(compact)
+					Verify.expect(Nodes.as(wide.find("Page-1"), "TextButton").Size.X.Offset):toBe(compact)
 					wide.stop()
 					local expected = {
 						[360] = "previous 1 … 4999 [5000] 5001 next",
@@ -331,8 +342,11 @@ return function(verifyHarness: Verify.Harness)
 				local spec, _, asked = controlled(5, { pageCount = 10, direction = "rtl" :: "rtl" })
 				local world, root = mount(spec)
 				Verify.expect((text(root))):toBe("next 10 … 6 [5] 4 … 1 previous")
-				Verify.expect(world.find("Next").LayoutOrder < world.find("Previous").LayoutOrder):toBe(true)
-				world.find("Next").Activated:Fire()
+				Verify.expect(
+					Nodes.as(world.find("Next"), "TextButton").LayoutOrder
+						< Nodes.as(world.find("Previous"), "TextButton").LayoutOrder
+				):toBe(true)
+				Nodes.fire(Nodes.as(world.find("Next"), "TextButton").Activated)
 				Verify.expect(asked[1]):toBe(6)
 				world.stop()
 			end,
@@ -343,9 +357,9 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local spec, page = controlled(5, { pageCount = 20 })
 				local world = mount(spec)
-				world.gui.SelectedObject = world.find("Page-4")
+				world.gui.SelectedObject = world.get("Page-4", "TextButton")
 				page:set(9)
-				Verify.expect(world.gui.SelectedObject):toBe(world.find("Page-9"))
+				Verify.expect(world.gui.SelectedObject):toBe(world.get("Page-9", "TextButton"))
 				world.stop()
 			end,
 		})
@@ -356,17 +370,20 @@ return function(verifyHarness: Verify.Harness)
 				for _, target in { "outside", "Page-20" } do
 					local spec, page = controlled(5, { pageCount = 20 })
 					local world = mount(spec)
-					local four = world.find("Page-4")
+					local four = world.get("Page-4", "TextButton")
 					local outside = world.engine.new("TextButton")
 					world.gui.SelectedObject = four
 					four.AncestryChanged:Connect(function()
 						if four.Parent == nil and world.gui.SelectedObject == four then
-							world.gui.SelectedObject = if target == "outside" then outside else world.find("Page-20")
+							world.gui.SelectedObject = if target == "outside"
+								then outside
+								else world.get("Page-20", "TextButton")
 						end
 					end)
 					page:set(9)
-					world.resize(world.find("Page-9"), 44, 44)
-					Verify.expect(`{target} {world.gui.SelectedObject == world.find("Page-9")}`):toBe(`{target} true`)
+					world.resize(world.get("Page-9", "TextButton"), 44, 44)
+					Verify.expect(`{target} {world.gui.SelectedObject == world.get("Page-9", "TextButton")}`)
+						:toBe(`{target} true`)
 					world.stop()
 				end
 			end,
@@ -377,16 +394,16 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local spec, page = controlled(5, { pageCount = 20 })
 				local world = mount(spec)
-				world.gui.SelectedObject = world.find("Page-4")
+				world.gui.SelectedObject = world.get("Page-4", "TextButton")
 				page:set(9)
-				local nine = world.find("Page-9")
+				local nine = world.get("Page-9", "TextButton")
 				local outside = world.engine.new("TextButton")
 				world.gui.SelectedObject = outside
 				world.resize(nine, 44, 44)
 				Verify.expect(world.gui.SelectedObject):toBe(nine)
-				world.gui.SelectedObject = world.find("Page-20")
+				world.gui.SelectedObject = world.get("Page-20", "TextButton")
 				world.resize(nine, 45, 44)
-				Verify.expect(world.gui.SelectedObject):toBe(world.find("Page-20"))
+				Verify.expect(world.gui.SelectedObject):toBe(world.get("Page-20", "TextButton"))
 				world.stop()
 			end,
 		})
@@ -396,18 +413,18 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local spec, page = controlled(5, { pageCount = 20, showFirstLast = true })
 				local world = mount(spec)
-				local row = world.find("P"):FindFirstChild("Row")
-				world.gui.SelectedObject = world.find("Before")
+				local row = Nodes.as(world.get("P", "Frame"):FindFirstChild("Row"), "ScrollingFrame")
+				world.gui.SelectedObject = world.get("Before", "TextButton")
 				Verify.expect(row.Selectable):toBe(true)
 				Verify.expect((row:GetAttribute("FacetEntry"))):toBe("Page-5")
 				world.gui.SelectedObject = row
-				Verify.expect(world.gui.SelectedObject):toBe(world.find("Page-5"))
+				Verify.expect(world.gui.SelectedObject):toBe(world.get("Page-5", "TextButton"))
 				Verify.expect(row.Selectable):toBe(false)
-				world.gui.SelectedObject = world.find("First")
+				world.gui.SelectedObject = world.get("First", "TextButton")
 				Verify.expect(row.Selectable):toBe(false)
 				page:set(7)
 				Verify.expect((row:GetAttribute("FacetEntry"))):toBe("Page-7")
-				world.gui.SelectedObject = world.find("After")
+				world.gui.SelectedObject = world.get("After", "TextButton")
 				Verify.expect(row.Selectable):toBe(true)
 				world.stop()
 			end,
@@ -426,9 +443,9 @@ return function(verifyHarness: Verify.Harness)
 				do
 					local spec = controlled(case.from, { pageCount = 10, showFirstLast = true })
 					local world = mount(spec)
-					local arrow = world.find(case.arrow)
+					local arrow = world.get(case.arrow, "TextButton")
 					world.gui.SelectedObject = arrow
-					arrow.Activated:Fire()
+					Nodes.fire(arrow.Activated)
 					Verify.expect(`{case.arrow}: {world.gui.SelectedObject and world.gui.SelectedObject.Name}`)
 						:toBe(`{case.arrow}: {case.lands}`)
 					world.stop()
@@ -439,17 +456,17 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("reserves control skin insets when fitting numbered pages", {
 			id = "native_pagination::native Pagination::reserves control skin insets when fitting numbered pages",
 			run = function()
-				local package = require("../examples/themes/fantasy_ornate").build(Facet.themes)
+				local package = assert((require("../examples/themes/fantasy_ornate").build(Facet.themes)))
 				local world = worlds.new(function(UI: FacetControls)
 					return UI.Pagination((controlled(5, { pageCount = 200 })), "P")
 				end, { theme = package })
-				local root = world.find("P")
-				world.bounds(root:FindFirstChild("DigitMeasure"), 80)
+				local root = world.get("P", "Frame")
+				world.bounds(Nodes.as(root:FindFirstChild("DigitMeasure"), "TextLabel"), 80)
 				world.resize(root, 800, 60)
-				local carve = package.chrome.control.contentInsets
+				local carve = assert(assert(package.chrome).control.contentInsets)
 				local padding = 2 * package.metrics.controlSizes.compact.paddingX
-				local page = world.find("Page-200")
-				local available = page.Size.X.Offset - padding - carve.left - carve.right
+				local page = world.get("Page-200", "TextButton")
+				local available = page.Size.X.Offset - padding - assert(carve.left) - assert(carve.right)
 				Verify.expect(available >= 24):toBe(true)
 				world.resize(root, 350, 60)
 				local reserved = 0
@@ -466,9 +483,9 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local count = Compose.cell(3)
 				local world, root = mount((controlled(2, { pageCount = count })))
-				world.resize(world.find("Before"), 80, 44)
-				world.resize(world.find("After"), 80, 44)
-				world.gui.SelectedObject = world.find("Page-3")
+				world.resize(world.get("Before", "TextButton"), 80, 44)
+				world.resize(world.get("After", "TextButton"), 80, 44)
+				world.gui.SelectedObject = world.get("Page-3", "TextButton")
 				count:set(0)
 				Verify.expect((text(root))):toBe("No pages")
 				for _, node in root:GetDescendants() do
@@ -501,7 +518,7 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 				end)
-				world.find("Next").Activated:Fire()
+				Nodes.fire(world.get("Next", "TextButton").Activated)
 				Verify.expect(asked):toBe(1)
 				Verify.expect((world.find("P"))):toBeNil()
 				world.stop()
@@ -511,21 +528,23 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("follows an accepted page in the Paging scenario context and changes nothing on a refusal", {
 			id = "native_pagination::native Pagination::follows an accepted page in the Paging scenario context and changes nothing on a refusal",
 			run = function()
-				local scenario = require("../examples/gallery/scenarios/paging") :: any
+				local scenario = require("../examples/gallery/scenarios/paging")
 				local world = worlds.new(function(UI: FacetControls, Host: RobloxHost, engine)
-					return scenario.build({ UI = UI, Compose = Compose, Host = Host, types = engine.types }).screen()
+					return scenario
+						.build(Nodes.context { UI = UI, Compose = Compose, Host = Host, types = engine.types })
+						.screen()
 				end)
-				local context = world.find("ResultsContext")
+				local context = world.get("ResultsContext", "TextLabel")
 				Verify.expect(context.Text):toBe("Showing results 81–100 of 4000")
-				local results = world.find("Results")
-				world.find("Next", results).Activated:Fire()
+				local results = world.get("Results", "Frame")
+				Nodes.fire(world.get("Next", "TextButton", results).Activated)
 				Verify.expect(context.Text):toBe("Showing results 101–120 of 4000")
-				world.find("Refuse").Activated:Fire()
-				world.find("Next", results).Activated:Fire()
+				Nodes.fire(world.get("Refuse", "TextButton").Activated)
+				Nodes.fire(world.get("Next", "TextButton", results).Activated)
 				Verify.expect(context.Text):toBe("Showing results 101–120 of 4000")
-				Verify.expect((world.find("Rtl"):GetAttribute("FacetDirection"))):toBe("rtl")
+				Verify.expect((world.get("Rtl", "Frame"):GetAttribute("FacetDirection"))):toBe("rtl")
 				local forms = {}
-				for _, node in world.findAll("Label") do
+				for _, node in world.all("Label", "GuiObject") do
 					table.insert(forms, tostring(node:GetAttribute("FacetForm")))
 				end
 				Verify.expect(table.find(forms, "label") ~= nil):toBe(true)

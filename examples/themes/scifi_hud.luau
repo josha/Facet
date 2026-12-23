@@ -1,4 +1,13 @@
 --!strict
+type Themes<Package, Report> = {
+	read SCHEMA: string,
+	read neutralPackage: () -> Package,
+	read define: (never) -> (Package?, Report),
+}
+type Color = { r: number, g: number, b: number }
+type Typography = {
+	[string]: { font: { family: string, weight: string? }, size: number, lineHeight: number },
+}
 
 local scifi_hud = {}
 
@@ -6,15 +15,15 @@ scifi_hud.id = "scifi-hud"
 scifi_hud.displayName = "Sci-Fi HUD"
 scifi_hud.themeClasses = table.freeze({ "palette", "metrics", "font" })
 
-local function rgb(r: number, g: number, b: number)
+local function rgb(r: number, g: number, b: number): Color
 	return { r = r / 255, g = g / 255, b = b / 255 }
 end
 
 local FAMILY = "rbxasset://fonts/families/Michroma.json"
 local SIZES: { [string]: number } = { caption = 11, label = 12, body = 14, control = 14, heading = 18, title = 22 }
 
-local function typography(): { [string]: { [string]: unknown } }
-	local out: { [string]: { [string]: unknown } } = {}
+local function typography(): Typography
+	local out: Typography = {}
 	for role, size in SIZES do
 		out[role] = { font = { family = FAMILY }, size = size, lineHeight = 1.45 }
 	end
@@ -86,7 +95,7 @@ local NIGHTWATCH = {
 	},
 }
 
-function scifi_hud.definition(themes: any): any
+function scifi_hud.definition<Package, Report>(themes: Themes<Package, Report>)
 	return {
 		base = themes.neutralPackage(),
 		identity = {
@@ -166,8 +175,8 @@ function scifi_hud.definition(themes: any): any
 	}
 end
 
-function scifi_hud.build(themes: any): (any, any)
-	return themes.define(scifi_hud.definition(themes))
+function scifi_hud.build<Package, Report>(themes: Themes<Package, Report>): (Package?, Report)
+	return themes.define(scifi_hud.definition(themes) :: never)
 end
 
 return scifi_hud
