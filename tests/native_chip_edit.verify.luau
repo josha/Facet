@@ -254,17 +254,18 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				w.screen.Parent = w.engine.new("DataModel")
-				local other, chip = find(w.screen, "Other"), find(w.screen, "B")
+				local other = Nodes.as(find(w.screen, "Other"), "TextButton")
+				local chip = Nodes.as(find(w.screen, "B"), "TextButton")
 				w.gui.SelectedObject = chip
 				chip.AncestryChanged:Connect(function()
 					if chip.Parent == nil then
 						w.gui.SelectedObject = other
 					end
 				end)
-				local remove = action(w, "RemoveChip")
+				local remove = Nodes.as(action(w, "RemoveChip"), "InputAction")
 				remove:Fire(true)
 				remove:Fire(false)
-				expect(w.gui.SelectedObject.Name):toBe("C")
+				expect(assert(w.gui.SelectedObject).Name):toBe("C")
 				w.gui.SelectedObject = other
 				items:set({ "A" })
 				expect(w.gui.SelectedObject):toBe(other)

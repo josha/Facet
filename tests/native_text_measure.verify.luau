@@ -883,8 +883,8 @@ return function(harness: Verify.Harness)
 	do
 		harness:case(`{sample.name} measured before its glyphs load is measured again when it does not fit`, function(t)
 			local engine = engineLib.new({
-				getStyled = function(node: { [string]: unknown }, property: string): unknown
-					return if property == "TextSize" then 24 else node[property]
+				getStyled = function(node: Instance, property: string): unknown
+					return if property == "TextSize" then 24 else Nodes.double(node)[property]
 				end,
 			})
 			local environment: { [string]: unknown } = assert(getmetatable(getfenv(0))).__index
