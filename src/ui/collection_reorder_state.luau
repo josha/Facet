@@ -240,7 +240,7 @@ return function<V, K>(
 		releaseScrollers = nil,
 		gestureOwner = nil,
 	}
-	local rowKeys: { [Instance]: K } = setmetatable({}, { __mode = "k" })
+	local rowKeys: { [Instance]: K } = setmetatable({}, { __mode = "ks" })
 	local gui = ctx.config.guiService
 	local focus: ComposeTypes.ReadOnlyValue<GuiObject?> = if gui and gui.GetPropertyChangedSignal
 		then ctx.selection.observe()
@@ -740,7 +740,7 @@ return function<V, K>(
 		place(nil)
 	end)
 	local leadCells: { [K]: ComposeTypes.Value<boolean> } = {}
-	setmetatable(leadCells, { __mode = "v" })
+	setmetatable(leadCells, { __mode = "vs" })
 	local function leads(key: K): ComposeTypes.ReadOnlyValue<boolean>
 		local entry = leadCells[key]
 		if entry == nil then

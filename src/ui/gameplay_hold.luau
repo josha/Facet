@@ -36,7 +36,7 @@ type Lease = {
 	restores: { () -> () },
 }
 
-local leases: { [GuiService]: Lease } = setmetatable({}, { __mode = "k" })
+local leases: { [GuiService]: Lease } = setmetatable({}, { __mode = "ks" })
 
 local function leaseFor(ctx: Types.Context, gui: GuiService): Lease
 	local lease = leases[gui]

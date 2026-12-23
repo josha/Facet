@@ -11,7 +11,7 @@ local HubTypes = require("./nav_radial_center")
 local pointerFollow = require("./pointer_follow")
 
 type NavigationHold = { count: number, saved: boolean, changed: boolean, watch: RBXScriptConnection? }
-local navigationHolds: { [Instance]: NavigationHold } = setmetatable({}, { __mode = "k" })
+local navigationHolds: { [Instance]: NavigationHold } = setmetatable({}, { __mode = "ks" })
 local function holdNavigation(gui: GuiService): () -> ()
 	local hold = navigationHolds[gui]
 	if hold == nil then

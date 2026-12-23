@@ -1,8 +1,8 @@
 --!strict
 local ComposeTypes = require("../vendor/compose/src/core")
 
-local readiness: { [unknown]: ComposeTypes.ReadOnlyValue<boolean> } = setmetatable({}, { __mode = "k" })
-local preparation: { [unknown]: ComposeTypes.ReadOnlyValue<boolean> } = setmetatable({}, { __mode = "k" })
+local readiness: { [unknown]: ComposeTypes.ReadOnlyValue<boolean> } = setmetatable({}, { __mode = "ks" })
+local preparation: { [unknown]: ComposeTypes.ReadOnlyValue<boolean> } = setmetatable({}, { __mode = "ks" })
 
 return {
 	bind = function(phase: unknown, ready: ComposeTypes.ReadOnlyValue<boolean>)

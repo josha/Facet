@@ -15,7 +15,7 @@ type Dispatcher = {
 local keyNames: { [string]: boolean } = { Tab = true, Escape = true }
 local KEYS = table.freeze(keyNames)
 
-local dispatchers: { [UserInputService]: Dispatcher } = setmetatable({}, { __mode = "k" })
+local dispatchers: { [UserInputService]: Dispatcher } = setmetatable({}, { __mode = "ks" })
 
 local function holds(handler: Handler, selected: Instance?): boolean
 	local node = handler.node

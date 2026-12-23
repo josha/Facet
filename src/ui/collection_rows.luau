@@ -82,7 +82,7 @@ return function<V, K>(
 	local preparing, waiting = view.preparing, view.waiting
 	local crossEdge, fullSizes = view.crossEdge, view.fullSizes
 	local fill, middle, centre = D2.fromScale(1, 1), D2.fromScale(0.5, 0.5), V2.new(0.5, 0.5)
-	local keyedRows: { [{ V }]: { keys: { K }, index: { [K]: number } } } = setmetatable({}, { __mode = "k" })
+	local keyedRows: { [{ V }]: { keys: { K }, index: { [K]: number } } } = setmetatable({}, { __mode = "ks" })
 	local function keysOf(rows: { V }): { keys: { K }, index: { [K]: number } }
 		local cached = keyedRows[rows]
 		if cached == nil then

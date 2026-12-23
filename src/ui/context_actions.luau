@@ -15,7 +15,7 @@ type ActionSettings = {
 	direction2D: ((Vector2) -> ())?,
 }
 
-local inputRoots: { [Instance]: Instance } = setmetatable({}, { __mode = "k" })
+local inputRoots: { [Instance]: Instance } = setmetatable({}, { __mode = "ks" })
 
 return function(ctx: Shared.Context, config: Shared.Config)
 	local Compose, runtime, Host, Enum = ctx.Compose, ctx.runtime, ctx.Host, ctx.types.Enum
@@ -118,7 +118,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			callback()
 		end
 	end
-	local shiftRoutes: { [Instance]: () -> () } = setmetatable({}, { __mode = "k" })
+	local shiftRoutes: { [Instance]: () -> () } = setmetatable({}, { __mode = "ks" })
 	function ctx.shiftRoute(root: Instance, handler: () -> ()): ()
 		shiftRoutes[root] = handler
 		Compose.cleanup(function()
@@ -188,9 +188,9 @@ return function(ctx: Shared.Context, config: Shared.Config)
 		return inside(node, {})
 	end
 	ctx.withinModal = withinModal
-	local guiGates: { [Instance]: GuiObject } = setmetatable({}, { __mode = "kv" })
-	local layerGates: { [Instance]: LayerCollector } = setmetatable({}, { __mode = "kv" })
-	local openGates: { [Instance]: boolean } = setmetatable({}, { __mode = "k" })
+	local guiGates: { [Instance]: GuiObject } = setmetatable({}, { __mode = "kvs" })
+	local layerGates: { [Instance]: LayerCollector } = setmetatable({}, { __mode = "kvs" })
+	local openGates: { [Instance]: boolean } = setmetatable({}, { __mode = "ks" })
 	function ctx.available(node: Instance, use: ComposeTypes.Use?): boolean
 		local at: Instance? = node
 		while at do
@@ -247,7 +247,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 		end
 		return { Enum.UserInputType.Gamepad1 }
 	end
-	local actionScopes: { [ComposeTypes.Owner]: { [Instance]: ActionScope } } = setmetatable({}, { __mode = "k" })
+	local actionScopes: { [ComposeTypes.Owner]: { [Instance]: ActionScope } } = setmetatable({}, { __mode = "ks" })
 	function ctx.action(
 		node: Instance,
 		name: string,
@@ -260,7 +260,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 		local owner = assert(Compose.currentOwner(), "Facet action requires a Compose owner")
 		local byNode = actionScopes[owner]
 		if byNode == nil then
-			local nodes: { [Instance]: ActionScope } = setmetatable({}, { __mode = "k" })
+			local nodes: { [Instance]: ActionScope } = setmetatable({}, { __mode = "ks" })
 			actionScopes[owner] = nodes
 			byNode = nodes
 		end

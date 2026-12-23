@@ -28,6 +28,16 @@ Missing rounds, command failures, unstable calibration, and missing samples fail
 
 CI compares scenes and microbenchmarks on Linux; releases also run macOS and Windows under the required Verify check. A statistical slowdown triggers a 6-round recheck, then one fresh confirmation run; the gate fails only if slower in both. Execution failures cannot narrow to a pass. CPU calibration checks median yardstick drift (25% limit) with one full retry preserving the failed attempt; a second failure fails the job. Check the workflow and producer catalog for exact CI commands.
 
+## Library benchmarks
+
+The required Verify check also runs the `Library benchmarks` job. It checks out [luau-library-benchmarks](https://github.com/voidmeld/luau-library-benchmarks) at a pinned commit and puts the base and the candidate `src` in place of its Facet package. `.github/library-benchmarks/check.luau` runs in that checkout:
+
+- `parity` runs every `ui-components` workload in the plain and Facet lanes. It fails when a snapshot differs or when a lane leaves instances or connections.
+- `measure OUT` records, for each gated workload, the Facet time per plain time and the median mounted and after-teardown heap of the Facet lane.
+- `compare BASE[,...] CANDIDATE[,...]` reads three alternating base and candidate rounds. It fails when the median time ratio grows by more than 10%, or a median heap grows by more than 5% plus 16 KiB, and the candidate is also above every base round.
+
+To run it locally, link the benchmark's `.lpm/facet@<commit>` to a Facet `src` tree and copy the script to `.scratch/ci/check.luau` in the benchmark checkout.
+
 ## Published results
 
 Each push to `main` publishes the PR arm of paired shards to `perf-results` via `lute run tools/facet perf publish`, writing one file per commit in `results/` and a `README.md` with scene p50, p95, retained heap, microbenchmark p50/p95, commit deltas, and trend charts. Compare values only within the CI Ubuntu runner history.

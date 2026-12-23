@@ -553,12 +553,19 @@ local function buildFloor(
 	end
 	local constraint = Host.UISizeConstraint "TextBoundsFloor" {}
 	local appliedMinimum, appliedMaximum = constraint.MinSize, constraint.MaxSize
+	local lowX, lowY, highX, highY = appliedMinimum.X, appliedMinimum.Y, appliedMaximum.X, appliedMaximum.Y
 	local appliedBounds: Vector2?, appliedRevision = nil, -1
 	local widest, tallest, metrics = 0, 0, ""
 	local previousText, updated = self.currentText, false
 	local previousLength = utf8.len(previousText) or #previousText
 	local lastX, lastY = 0, 0
 	local insetX, insetY, shareX, shareY = 0, 0, 1, 1
+	local AUTO_X, AUTO_Y, AUTO_XY = E.AutomaticSize.X, E.AutomaticSize.Y, E.AutomaticSize.XY
+	local TRUNCATE_NONE = E.TextTruncate.None
+	local sizeSeen: UDim2? = nil
+	local offsetX: number?, offsetY: number? = nil, nil
+	local modeSeen: Enum.AutomaticSize? = nil
+	local modeX, modeY = false, false
 	local function readInsets()
 		insetX, insetY, shareX, shareY = 0, 0, 1, 1
 		local padding = self.cachedPadding
@@ -597,7 +604,7 @@ local function buildFloor(
 		local mode, authoredSize = self.snapMode, self.snapSize
 		local measured = nativeBounds or (if use then use(ensureBounds(self)) else self.lastBounds)
 		local rev = self.revisionNumber or 0
-		if nativeBounds and measured == appliedBounds and rev == appliedRevision then
+		if nativeBounds and rawequal(measured, appliedBounds) and rev == appliedRevision then
 			return
 		end
 		if self.cachedPadding ~= nil or appliedRevision ~= rev then
@@ -605,12 +612,15 @@ local function buildFloor(
 		end
 		appliedBounds, appliedRevision = nativeBounds, rev
 		local scale = if nativeBounds then 1 else (if use then use(unit()) else unit():peek())
-		local glyphX, glyphY = measured.X / scale, measured.Y / scale
+		local measuredX, measuredY = measured.X, measured.Y
+		local glyphX, glyphY = measuredX / scale, measuredY / scale
 		local style = self.styling or textStyle(self)
-		local free = not style.wrapped and style.truncate == E.TextTruncate.None
-		local freeX = mode == E.AutomaticSize.X or mode == E.AutomaticSize.XY
-		local freeY = mode == E.AutomaticSize.Y or mode == E.AutomaticSize.XY
-		freeX, freeY = freeX and free, freeY and free
+		local free = not style.wrapped and style.truncate == TRUNCATE_NONE
+		if not rawequal(mode, modeSeen) then
+			modeSeen = mode
+			modeX, modeY = mode == AUTO_X or mode == AUTO_XY, mode == AUTO_Y or mode == AUTO_XY
+		end
+		local freeX, freeY = modeX and free, modeY and free
 		freeY = freeY and (nativeBounds == nil or style.lineHeight == 1)
 		local known = glyphX < math.huge
 		freeX, freeY = freeX and known, freeY and known
@@ -644,45 +654,45 @@ local function buildFloor(
 			end
 		end
 		x, y = (x + insetX) / shareX, (y + insetY) / shareY
-		local maximumX = if freeX
-				and glyphX > 0
-				and authoredSize.X.Scale == 0
-			then math.max(x, authoredSize.X.Offset)
-			else math.huge
-		local maximumY = if freeY
-				and glyphY > 0
-				and authoredSize.Y.Scale == 0
-			then math.max(y, authoredSize.Y.Offset)
-			else math.huge
+		if sizeSeen ~= authoredSize then
+			local width, height = authoredSize.X, authoredSize.Y
+			sizeSeen = authoredSize
+			offsetX = if width.Scale == 0 then width.Offset else nil
+			offsetY = if height.Scale == 0 then height.Offset else nil
+		end
+		local maximumX = if freeX and glyphX > 0 and offsetX ~= nil then math.max(x, offsetX) else math.huge
+		local maximumY = if freeY and glyphY > 0 and offsetY ~= nil then math.max(y, offsetY) else math.huge
 		local minimumX = if freeX then x else 0
 		local minimumY = if freeY
 			then y
 			elseif wrappedHeight then (if use then use(wrappedHeight) else wrappedHeight:peek())
 			else 0
-		local maximum = if appliedMaximum.X == maximumX and appliedMaximum.Y == maximumY
+		local sameHigh = highX == maximumX and highY == maximumY
+		local maximum = if sameHigh
 			then appliedMaximum
-			elseif maximumX == measured.X and maximumY == measured.Y then measured
+			elseif maximumX == measuredX and maximumY == measuredY then measured
 			else types.Vector2.new(maximumX, maximumY)
-		local minimum = if appliedMinimum.X == minimumX and appliedMinimum.Y == minimumY
+		local sameLow = lowX == minimumX and lowY == minimumY
+		local minimum = if sameLow
 			then appliedMinimum
 			elseif maximumX == minimumX and maximumY == minimumY then maximum
-			elseif minimumX == measured.X and minimumY == measured.Y then measured
+			elseif minimumX == measuredX and minimumY == measuredY then measured
 			else types.Vector2.new(minimumX, minimumY)
-		local lower = appliedMinimum
-		if maximum.X >= lower.X and maximum.Y >= lower.Y then
-			if appliedMaximum ~= maximum then
+		if maximumX >= lowX and maximumY >= lowY then
+			if not sameHigh then
 				constraint.MaxSize = maximum
 			end
-			if lower ~= minimum then
+			if not sameLow then
 				constraint.MinSize = minimum
 			end
 		else
 			constraint.MinSize = minimum
-			if appliedMaximum ~= maximum then
+			if not sameHigh then
 				constraint.MaxSize = maximum
 			end
 		end
 		appliedMinimum, appliedMaximum = minimum, maximum
+		lowX, lowY, highX, highY = minimumX, minimumY, maximumX, maximumY
 	end
 	if services.TextService then
 		self.floorApply = apply

@@ -689,6 +689,11 @@ return function(ctx: Shared.Context): Selection
 			return
 		end
 		registry[node] = true
+		if Compose.currentOwner() ~= nil then
+			Compose.cleanup(function()
+				registry[node] = nil
+			end)
+		end
 		acquire()
 	end
 
@@ -801,7 +806,7 @@ return function(ctx: Shared.Context): Selection
 				end))
 			end
 			if settings.resignOnActivate then
-				local listening: { [Instance]: boolean } = setmetatable({}, { __mode = "k" })
+				local listening: { [Instance]: boolean } = setmetatable({}, { __mode = "ks" })
 				local function listen(node: Instance): ()
 					if not node:IsA("GuiButton") or listening[node] then
 						return

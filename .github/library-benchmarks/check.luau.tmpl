@@ -1,0 +1,229 @@
+--!strict
+
+local fs = require("@std/fs")
+local process = require("@lute/process")
+local Lute = require("@verify/src/lute")
+local Headless = require("../../comparisons/ui-components/headless")
+local Parity = require("../../comparisons/ui-components/parity")
+local Settings = require("../../comparisons/memory-settings")
+local Types = require("../../comparisons/ui-components/types")
+local Workloads = require("../../comparisons/ui-components/workloads")
+
+type Gate = { id: string, samples: number }
+type Sample = { world: Headless.Headless, scene: Types.Scene }
+type Measurement = { time: number, mounted: number, teardown: number }
+type Gathered = { time: { number }, mounted: { number }, teardown: { number } }
+
+local GATED: { Gate } = {
+	{ id = "localized-text-swap-50", samples = 11 },
+	{ id = "heavy-screen-20-cycles", samples = 3 },
+	{ id = "theme-swap-200", samples = 11 },
+	{ id = "tile-transfer-10", samples = 9 },
+	{ id = "card-collection-60", samples = 5 },
+	{ id = "inventory-500", samples = 7 },
+	{ id = "input-type-switch-20", samples = 9 },
+	{ id = "text-size-preference-50", samples = 9 },
+}
+local WARMUP = 1
+local TIME_TOLERANCE = 1.10
+local HEAP_TOLERANCE = 1.05
+local KIB_SLACK = 16
+
+local function median(values: { number }): number
+	local sorted = table.clone(values)
+	table.sort(sorted)
+	local middle = #sorted // 2
+	return if #sorted % 2 == 1 then sorted[middle + 1] else (sorted[middle] + sorted[middle + 1]) / 2
+end
+
+local function find(id: string): Types.Workload
+	for _, workload in Workloads.all do
+		if workload.id == id then
+			return workload
+		end
+	end
+	error("unknown ui-components workload " .. id, 0)
+end
+
+local function settingsFor(workload: Types.Workload, lane: Types.Lane): Headless.Options
+	local native = workload.nativeSelection == true
+	return { native = native, gamepad = native, lane = lane }
+end
+
+local function prepare(workload: Types.Workload, lane: Types.Lane): Sample
+	local world = Headless.create(settingsFor(workload, lane))
+	local scene = workload.prepare(world, lane)
+	for _ = 1, Headless.SETTLE_FRAMES do
+		world.frame()
+	end
+	return { world = world, scene = scene }
+end
+
+local function exercise(workload: Types.Workload, sample: Sample)
+	for index = 1, workload.iterations do
+		sample.scene.step(index)
+	end
+end
+
+local function sampleTime(workload: Types.Workload, lane: Types.Lane): number
+	local sample = prepare(workload, lane)
+	Lute.memory.settle({ cycles = 2 })
+	local started = os.clock()
+	exercise(workload, sample)
+	local elapsed = os.clock() - started
+	sample.scene.stop()
+	sample.world.dispose()
+	return elapsed
+end
+
+local function heap(workload: Types.Workload): (number, number)
+	local mounted: { number }, teardown: { number } = {}, {}
+	for _ = 1, 3 do
+		local world = Headless.create(settingsFor(workload, "facet"))
+		local measured = Lute.memory.measure({
+			setup = function(): Sample
+				local scene = workload.prepare(world, "facet")
+				for _ = 1, Headless.SETTLE_FRAMES do
+					world.frame()
+				end
+				return { world = world, scene = scene }
+			end,
+			run = function(sample: Sample)
+				exercise(workload, sample)
+			end,
+			teardown = function(sample: Sample)
+				sample.scene.stop()
+			end,
+			iterations = 1,
+		}, { cycles = Settings.cycles, maxAllocations = Settings.maxAllocations, deadlineSeconds = 60 })
+		world.dispose()
+		table.insert(mounted, measured.mountedKb)
+		table.insert(teardown, measured.teardownRetainedKb)
+	end
+	return median(mounted), median(teardown)
+end
+
+local function measure(gate: Gate): Measurement
+	local workload = find(gate.id)
+	local times: { [Types.Lane]: { number } } = { plain = {}, facet = {} }
+	for index = 1, gate.samples + WARMUP do
+		local order: { Types.Lane } = if index % 2 == 0 then { "plain", "facet" } else { "facet", "plain" }
+		for _, lane in order do
+			local elapsed = sampleTime(workload, lane)
+			if index > WARMUP then
+				table.insert(times[lane], elapsed)
+			end
+		end
+	end
+	local mounted, teardown = heap(workload)
+	return {
+		time = median(times.facet) / math.max(median(times.plain), 1e-7),
+		mounted = mounted,
+		teardown = teardown,
+	}
+end
+
+local function parity(): number
+	local failures: { string } = {}
+	for _, workload in Workloads.all do
+		local ok, problem = pcall(Parity, workload)
+		if not ok then
+			table.insert(failures, workload.id .. ": " .. tostring(problem))
+		end
+	end
+	print(("library-benchmarks parity: %d workloads, %d failures"):format(#Workloads.all, #failures))
+	for _, failure in failures do
+		print("  " .. failure)
+	end
+	return if #failures == 0 and #Workloads.all > 0 then 0 else 1
+end
+
+local function record(out: string): number
+	local lines: { string } = {}
+	for _, gate in GATED do
+		local started = os.clock()
+		local result = measure(gate)
+		table.insert(lines, ("%s %.6f %d %d"):format(gate.id, result.time, result.mounted, result.teardown))
+		print(
+			("%-26s facet %.3fx plain time, %d KiB mounted, %d KiB after teardown (%.1f s)"):format(
+				gate.id,
+				result.time,
+				result.mounted,
+				result.teardown,
+				os.clock() - started
+			)
+		)
+	end
+	fs.writeStringToFile(out, table.concat(lines, "\n") .. "\n")
+	return 0
+end
+
+local function load(list: string): { [string]: Gathered }
+	local gathered: { [string]: Gathered } = {}
+	for _, path in string.split(list, ",") do
+		for _, line in string.split(fs.readFileToString(path), "\n") do
+			local id, time, mounted, teardown = string.match(line, "^(%S+) (%S+) (%S+) (%S+)$")
+			if id ~= nil and time ~= nil and mounted ~= nil and teardown ~= nil then
+				local entry = gathered[id] or { time = {}, mounted = {}, teardown = {} }
+				gathered[id] = entry
+				table.insert(entry.time, assert(tonumber(time)))
+				table.insert(entry.mounted, assert(tonumber(mounted)))
+				table.insert(entry.teardown, assert(tonumber(teardown)))
+			end
+		end
+	end
+	return gathered
+end
+
+local function heapGrew(name: string, before: { number }, now: { number }, findings: { string }, id: string)
+	local was, is = median(before), median(now)
+	if is > was * HEAP_TOLERANCE + KIB_SLACK and is > math.max(table.unpack(before)) then
+		table.insert(findings, ("%s: %s heap %d -> %d KiB"):format(id, name, was, is))
+	end
+end
+
+local function compare(baseList: string, candidateList: string): number
+	local base, candidate = load(baseList), load(candidateList)
+	local findings: { string } = {}
+	for _, gate in GATED do
+		local id = gate.id
+		local before, now = base[id], candidate[id]
+		if before == nil or now == nil then
+			table.insert(findings, id .. ": missing measurement")
+			continue
+		end
+		local time, beforeTime = median(now.time), median(before.time)
+		print(
+			("%-26s time %.3fx -> %.3fx, mounted %d -> %d KiB, teardown %d -> %d KiB"):format(
+				id,
+				beforeTime,
+				time,
+				median(before.mounted),
+				median(now.mounted),
+				median(before.teardown),
+				median(now.teardown)
+			)
+		)
+		if time > beforeTime * TIME_TOLERANCE and time > math.max(table.unpack(before.time)) then
+			table.insert(findings, ("%s: time per plain %.3fx -> %.3fx"):format(id, beforeTime, time))
+		end
+		heapGrew("mounted", before.mounted, now.mounted, findings, id)
+		heapGrew("teardown", before.teardown, now.teardown, findings, id)
+	end
+	print(("library-benchmarks regression: %d workloads, %d findings"):format(#GATED, #findings))
+	for _, finding in findings do
+		print("  " .. finding)
+	end
+	return if #findings == 0 then 0 else 1
+end
+
+local command = process.args[2]
+local status = if command == "parity"
+	then parity()
+	elseif command == "measure" then record(assert(process.args[3], "measure needs an output path"))
+	elseif command == "compare" then compare(
+		assert(process.args[3], "compare needs base results"),
+		assert(process.args[4], "compare needs candidate results")
+	)
+	else error("usage: check.luau parity | measure OUT | compare BASE[,...] CANDIDATE[,...]", 0)
+process.exit(status)

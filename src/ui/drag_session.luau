@@ -9,7 +9,7 @@ local motion = require("./motion")
 local travel = require("./drag_travel")
 local gestureOf = require("./gesture_service")
 local worldVisual = require("./drag_world_visual")
-local services: { [Types.Context]: Drag.Service } = setmetatable({}, { __mode = "kv" })
+local services: { [Types.Context]: Drag.Service } = setmetatable({}, { __mode = "kvs" })
 type StatusPanel = {
 	frame: GuiObject,
 	label: TextLabel,
@@ -91,7 +91,7 @@ return function(ctx: Types.Context): Drag.Service
 		end
 		return nil
 	end
-	local visibilityKinds: { [Instance]: number } = setmetatable({}, { __mode = "k" })
+	local visibilityKinds: { [Instance]: number } = setmetatable({}, { __mode = "ks" })
 	local readProperty = assert(ctx.runtime.host.observation).readProperty
 	local function available(node: Instance): boolean
 		local parent = node.Parent

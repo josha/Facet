@@ -103,7 +103,7 @@ return function(ctx: Shared.Context, config: Shared.Config, services: Shared.Ser
 		[Instance]: { [string]: ComposeTypes.AcquireSharedResource<ComposeTypes.ReadOnlyValue<unknown>> },
 	} = setmetatable(
 		{},
-		{ __mode = "k" }
+		{ __mode = "ks" }
 	)
 	local preview: Shared.EnvironmentPreview = config.environment or {}
 	validatePreview(config.environment)

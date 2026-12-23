@@ -1737,7 +1737,7 @@ local function paletteOnlyTokens(
 end
 
 local bound: { [typeof(ComposeTypes)]: ThemeTypes.Themes } = {}
-setmetatable(bound, { __mode = "k" })
+setmetatable(bound, { __mode = "ks" })
 
 return function(Compose: typeof(ComposeTypes)): ThemeTypes.Themes
 	local cached = bound[Compose]

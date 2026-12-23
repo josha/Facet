@@ -4,7 +4,7 @@ local ComposeTypes = require("../vendor/compose/src/core")
 
 type Held = { box: TextBox, height: ComposeTypes.Value<number>, stop: () -> () }
 local held: { [ComposeTypes.Runtime]: Held } = {}
-setmetatable(held, { __mode = "k" })
+setmetatable(held, { __mode = "ks" })
 local keyboard = {}
 
 local function release(runtime: ComposeTypes.Runtime, current: Held)

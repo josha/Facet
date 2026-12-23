@@ -2,7 +2,7 @@
 local Types = require("./types")
 local Nav = require("./navigation_types")
 local motion = require("./motion")
-local completions: { [Nav.PresencePhase]: Types.ReadOnlyValue<boolean> } = setmetatable({}, { __mode = "k" })
+local completions: { [Nav.PresencePhase]: Types.ReadOnlyValue<boolean> } = setmetatable({}, { __mode = "ks" })
 
 export type Motion = {
 	progress: Types.ReadOnlyValue<number>,

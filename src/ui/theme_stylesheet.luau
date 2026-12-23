@@ -399,7 +399,7 @@ return function(
 			end)
 		end
 	end
-	local hoverless: { [{ NativeRule }]: { NativeRule } } = setmetatable({}, { __mode = "k" })
+	local hoverless: { [{ NativeRule }]: { NativeRule } } = setmetatable({}, { __mode = "ks" })
 	local function withoutHover(rules: { NativeRule }): { NativeRule }
 		local cached = hoverless[rules]
 		if cached then
@@ -420,7 +420,7 @@ return function(
 	end
 	local motionCache = timingsFor[types]
 	if motionCache == nil then
-		local fresh: MotionCache = { defaults = {}, packages = setmetatable({}, { __mode = "k" }) }
+		local fresh: MotionCache = { defaults = {}, packages = setmetatable({}, { __mode = "ks" }) }
 		motionCache = fresh
 		timingsFor[types] = motionCache
 	end
@@ -687,7 +687,7 @@ return function(
 	end
 	local scaled: { [NativeRule]: { preference: number, properties: ThemeTypes.RuleProperties } } = setmetatable(
 		{},
-		{ __mode = "k" }
+		{ __mode = "ks" }
 	)
 	local function withPreference(definition: NativeRule, preference: number): NativeRule
 		local translucent = definition.properties.BackgroundTransparency
@@ -784,7 +784,7 @@ return function(
 	local applied: { NativeRule }? = nil
 	local appliedArrivals = 0
 	local initialIds: { [string]: boolean }? = nil
-	local warmed: { [ThemeTypes.ReadOnlyThemePackage]: boolean } = setmetatable({}, { __mode = "k" })
+	local warmed: { [ThemeTypes.ReadOnlyThemePackage]: boolean } = setmetatable({}, { __mode = "ks" })
 	local sheet = Host.StyleSheet(settings.name or "FacetTheme")({})
 	local createNode = runtime.host.render.createNode
 	do

@@ -133,9 +133,137 @@ jobs:
         if: matrix.shard == 1
         run: lute run tools/facet check library-purity
 
+  library-benchmarks:
+    if: ${{ !inputs.diagnostic }}
+    name: Library benchmarks (${{ matrix.check }})
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [parity, regression]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BENCHMARKS_REPOSITORY: voidmeld/luau-library-benchmarks
+      BENCHMARKS_REF: 9b7b9bb67a70a838a1ae3c425a421c2213ee386d
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Check out Facet
+        uses: actions/checkout@v4
+        with:
+          path: facet
+          fetch-depth: 0
+          ref: ${{ inputs.candidate || github.sha }}
+          persist-credentials: false
+
+      - name: Check out the pinned benchmarks
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.BENCHMARKS_REPOSITORY }}
+          ref: ${{ env.BENCHMARKS_REF }}
+          path: benchmarks
+          persist-credentials: false
+
+      - name: Install Rokit
+        env:
+          GITHUB_PAT: ${{ github.token }}
+        run: |
+          curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+
+      - name: Install the benchmark toolchain
+        working-directory: benchmarks
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          rokit authenticate github --token "$GITHUB_TOKEN"
+          for attempt in 1 2 3; do
+            if rokit install --no-trust-check; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Toolchain download failed; retrying in 10 seconds ($attempt/3)."
+              sleep 10
+            fi
+          done
+          exit 1
+
+      - name: Install the benchmark packages
+        working-directory: benchmarks
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          lute setup
+          lute pkg install --vendor --locked
+
+      - name: Stage the base and candidate Facet trees
+        env:
+          COMPARE_BASE: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ -z "$COMPARE_BASE" ] || [ "$COMPARE_BASE" = "0000000000000000000000000000000000000000" ]; then
+            COMPARE_BASE=HEAD^
+          fi
+          if ! git -C facet cat-file -e "$COMPARE_BASE^{commit}" 2>/dev/null; then
+            git -C facet fetch --no-tags origin "$COMPARE_BASE"
+          fi
+          base_sha=$(git -C facet rev-parse --verify "$COMPARE_BASE^{commit}")
+          echo "Comparing $(git -C facet rev-parse HEAD) with base $base_sha." | tee -a "$GITHUB_STEP_SUMMARY"
+          key=$(sed -n 's/^    facet = "\(facet@[^"]*\)",$/\1/p' benchmarks/pkg.lock.luau)
+          test -n "$key"
+          echo "FACET_PACKAGE=benchmarks/.lpm/$key" >> "$GITHUB_ENV"
+          for tree in base candidate; do
+            mkdir -p "$RUNNER_TEMP/facet-$tree"
+          done
+          git -C facet archive "$base_sha" src | tar -x -C "$RUNNER_TEMP/facet-base"
+          git -C facet archive HEAD src | tar -x -C "$RUNNER_TEMP/facet-candidate"
+          rm -rf "benchmarks/.lpm/$key"
+          mkdir -p benchmarks/.scratch/ci
+          cp facet/.github/library-benchmarks/check.luau.tmpl benchmarks/.scratch/ci/check.luau
+
+      - name: Check plain and Facet parity on every UI component workload
+        if: matrix.check == 'parity'
+        working-directory: benchmarks
+        run: |
+          ln -sfn "$RUNNER_TEMP/facet-candidate/src" "$GITHUB_WORKSPACE/$FACET_PACKAGE"
+          lute run .scratch/ci/check.luau parity
+
+      - name: Check Facet for regressions against the base
+        if: matrix.check == 'regression'
+        working-directory: benchmarks
+        run: |
+          set -euo pipefail
+          mkdir -p build/library-benchmarks
+          for round in 1 2 3; do
+            for tree in base candidate; do
+              ln -sfn "$RUNNER_TEMP/facet-$tree/src" "$GITHUB_WORKSPACE/$FACET_PACKAGE"
+              lute run .scratch/ci/check.luau measure "build/library-benchmarks/$tree-$round.txt"
+            done
+          done
+          lute run .scratch/ci/check.luau compare \
+            build/library-benchmarks/base-1.txt,build/library-benchmarks/base-2.txt,build/library-benchmarks/base-3.txt \
+            build/library-benchmarks/candidate-1.txt,build/library-benchmarks/candidate-2.txt,build/library-benchmarks/candidate-3.txt \
+            | tee build/library-benchmarks/compare.txt
+          {
+            echo '```'
+            cat build/library-benchmarks/compare.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the benchmark evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: library-benchmarks-${{ matrix.check }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: benchmarks/build/library-benchmarks/
+          if-no-files-found: ignore
+          retention-days: 3
+
   verify:
     name: ${{ inputs.diagnostic && 'A/A diagnostic' || 'Verify' }}
-    needs: [platform, paired-perf]
+    needs: [platform, paired-perf, library-benchmarks]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -143,13 +271,17 @@ jobs:
         env:
           PLATFORM_RESULT: ${{ needs.platform.result }}
           PERFORMANCE_RESULT: ${{ needs.paired-perf.result }}
+          BENCHMARKS_RESULT: ${{ needs.library-benchmarks.result }}
           DIAGNOSTIC: ${{ inputs.diagnostic || false }}
         run: |
           if [ "$DIAGNOSTIC" = "true" ] && [ "$PLATFORM_RESULT" = "skipped" ]; then
             PLATFORM_RESULT=success
           fi
-          if [ "$PLATFORM_RESULT" != "success" ] || [ "$PERFORMANCE_RESULT" != "success" ]; then
-            echo "Platform: $PLATFORM_RESULT; paired performance: $PERFORMANCE_RESULT"
+          if [ "$DIAGNOSTIC" = "true" ] && [ "$BENCHMARKS_RESULT" = "skipped" ]; then
+            BENCHMARKS_RESULT=success
+          fi
+          if [ "$PLATFORM_RESULT" != "success" ] || [ "$PERFORMANCE_RESULT" != "success" ] || [ "$BENCHMARKS_RESULT" != "success" ]; then
+            echo "Platform: $PLATFORM_RESULT; paired performance: $PERFORMANCE_RESULT; library benchmarks: $BENCHMARKS_RESULT"
             exit 1
           fi
 

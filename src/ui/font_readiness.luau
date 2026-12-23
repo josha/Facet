@@ -4,7 +4,7 @@ local Types = require("./types")
 
 export type TextNode = TextLabel | TextButton | TextBox
 
-local prepared: { [TextService]: { [string]: boolean } } = setmetatable({}, { __mode = "k" })
+local prepared: { [TextService]: { [string]: boolean } } = setmetatable({}, { __mode = "ks" })
 
 local function fontOf(node: TextNode): Font
 	local font: unknown = node:GetStyled("FontFace")

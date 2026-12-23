@@ -232,7 +232,7 @@ return function<V, K>(
 			if effect then
 				handle.PressHapticEffect = effect
 			end
-			activation.mark(handle)
+			Compose.cleanup(activation.mark(handle))
 			Compose.cleanup(activation.provide(handle, activate))
 			handleNode = handle
 			rowKeys[handle] = key

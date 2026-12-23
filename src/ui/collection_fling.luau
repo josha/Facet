@@ -148,7 +148,7 @@ return function<V, K>(ctx: Types.Context, view: State.View<V, K>, root: Scrollin
 				stopFollow = stop
 			end
 		end
-		local listening: { [GuiObject]: boolean } = setmetatable({}, { __mode = "k" })
+		local listening: { [GuiObject]: boolean } = setmetatable({}, { __mode = "ks" })
 		local function listen(node: Instance)
 			if node:IsA("GuiObject") and not listening[node] then
 				listening[node] = true

@@ -26,7 +26,7 @@ export type Handle = {
 }
 type Entry = { tick: (number) -> (), active: boolean, depth: number }
 type Service = { entries: { Entry }, carriers: { [GuiObject]: Entry }, disconnect: (() -> ())? }
-local services: { [Shared.Runtime]: Service } = setmetatable({}, { __mode = "k" })
+local services: { [Shared.Runtime]: Service } = setmetatable({}, { __mode = "ks" })
 
 return function(ctx: Shared.Context, options: Options): Handle
 	local service = services[ctx.runtime]

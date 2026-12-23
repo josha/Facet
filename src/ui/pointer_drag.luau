@@ -6,7 +6,7 @@ type Pointer = {
 	allowed: (ComposeTypes.Use) -> boolean,
 	preferred: ComposeTypes.ReadOnlyValue<Enum.PreferredInput?>,
 }
-local resources: { [Types.Context]: ComposeTypes.AcquireSharedResource<Pointer> } = setmetatable({}, { __mode = "k" })
+local resources: { [Types.Context]: ComposeTypes.AcquireSharedResource<Pointer> } = setmetatable({}, { __mode = "ks" })
 
 return function(ctx: Types.Context): ((ComposeTypes.Use) -> boolean, ComposeTypes.ReadOnlyValue<Enum.PreferredInput?>)
 	local acquire = resources[ctx]

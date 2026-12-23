@@ -5,7 +5,7 @@ type Generation = { [string]: true }
 type Memo = { current: Generation, previous: Generation, count: number }
 
 local LIMIT = 256
-local memos: { [unknown]: Memo } = setmetatable({}, { __mode = "k" })
+local memos: { [unknown]: Memo } = setmetatable({}, { __mode = "ks" })
 
 local function keyOf(ctx: Types.Context): unknown
 	local services = ctx.config.services

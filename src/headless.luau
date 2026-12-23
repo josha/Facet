@@ -150,7 +150,7 @@ local function classDoubles(
 ): { [string]: ClassDouble }
 	local Vector2 = library.Vector2
 	type Entry = { Key: string, Source: string, Values: { [string]: string } }
-	local localization: { [unknown]: { Entry } } = setmetatable({}, { __mode = "k" })
+	local localization: { [unknown]: { Entry } } = setmetatable({}, { __mode = "ks" })
 	local inputMethods: { [string]: unknown } = {
 		GetMouseLocation = function(): unknown
 			return Vector2.new(-1, -1)

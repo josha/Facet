@@ -13,7 +13,7 @@ export type EditAction = {
 	onActivate: () -> (),
 }
 
-local editors: { [Instance]: EditAction } = setmetatable({}, { __mode = "k" })
+local editors: { [Instance]: EditAction } = setmetatable({}, { __mode = "ks" })
 
 function activation.provideEdit(node: Instance, action: EditAction): () -> ()
 	editors[node] = action
@@ -37,11 +37,14 @@ end
 
 type Listener = (InputObject?, number?) -> ()
 
-local owned: { [Instance]: { Listener } } = setmetatable({}, { __mode = "k" })
+local owned: { [Instance]: { Listener } } = setmetatable({}, { __mode = "ks" })
 
-function activation.mark(node: Instance)
+function activation.mark(node: Instance): () -> ()
 	if owned[node] == nil then
 		owned[node] = {}
+	end
+	return function()
+		owned[node] = nil
 	end
 end
 
@@ -67,7 +70,7 @@ function activation.listen(node: Instance, listener: Listener): () -> ()
 	end
 end
 
-local interceptors: { [Instance]: { (unknown) -> boolean } } = setmetatable({}, { __mode = "k" })
+local interceptors: { [Instance]: { (unknown) -> boolean } } = setmetatable({}, { __mode = "ks" })
 
 function activation.intercept(node: Instance, listener: (unknown) -> boolean): () -> ()
 	local listeners = interceptors[node] or {}
@@ -93,7 +96,7 @@ function activation.intercepted(node: Instance, input: unknown): boolean
 	return false
 end
 
-local activators: { [Instance]: Listener } = setmetatable({}, { __mode = "k" })
+local activators: { [Instance]: Listener } = setmetatable({}, { __mode = "ks" })
 
 function activation.offer(node: Instance, activate: Listener)
 	activators[node] = activate
@@ -132,8 +135,8 @@ function activation.notify(node: Instance, input: InputObject?, clicks: number?)
 end
 
 type Mark = "waiting" | "armed"
-local consumed: { [unknown]: Mark } = setmetatable({}, { __mode = "k" })
-local watched: { [InputObject]: RBXScriptConnection } = setmetatable({}, { __mode = "k" })
+local consumed: { [unknown]: Mark } = setmetatable({}, { __mode = "ks" })
+local watched: { [InputObject]: RBXScriptConnection } = setmetatable({}, { __mode = "ks" })
 
 local function stateful(input: unknown): InputObject?
 	if typeof(input) == "Instance" and input:IsA("InputObject") and input.UserInputState ~= nil then
@@ -167,7 +170,7 @@ local function watch(input: InputObject)
 	if watched[input] then
 		return
 	end
-	local reference: { InputObject } = setmetatable({ input }, { __mode = "v" })
+	local reference: { InputObject } = setmetatable({ input }, { __mode = "vs" })
 	watched[input] = input:GetPropertyChangedSignal("UserInputState"):Connect(function()
 		local current = reference[1]
 		if current then
@@ -210,7 +213,7 @@ function activation.install(ctx: Types.Context): ()
 	ctx.Compose.cleanup(outsidePress.began(ctx, activation.release))
 end
 
-local pressers: { [Instance]: (InputObject) -> () } = setmetatable({}, { __mode = "k" })
+local pressers: { [Instance]: (InputObject) -> () } = setmetatable({}, { __mode = "ks" })
 
 function activation.providePress(node: Instance, press: (InputObject) -> ()): () -> ()
 	pressers[node] = press
@@ -232,7 +235,7 @@ function activation.press(node: Instance, input: InputObject)
 	end
 end
 
-local drags: { [Instance]: (string, Vector2?) -> boolean } = setmetatable({}, { __mode = "k" })
+local drags: { [Instance]: (string, Vector2?) -> boolean } = setmetatable({}, { __mode = "ks" })
 
 function activation.provideDrag(node: Instance, listener: (string, Vector2?) -> boolean): () -> ()
 	drags[node] = listener

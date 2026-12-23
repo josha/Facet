@@ -70,7 +70,7 @@ return function(ctx: Shared.Context): Kit
 	local read = ctx.read
 	local D2, E = ctx.types.UDim2, ctx.types.Enum
 	local noKey: Enum.KeyCode = assert(E.KeyCode:FromValue(0))
-	local unskinned: Unskinned = setmetatable({}, { __mode = "k" })
+	local unskinned: Unskinned = setmetatable({}, { __mode = "ks" })
 	local typeRoles: { [string]: boolean } = {
 		caption = true,
 		label = true,

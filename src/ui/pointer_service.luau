@@ -24,7 +24,7 @@ export type Pointer = {
 local INPUT_OBSERVER_PRIORITY = 1000000
 local BUTTONS: { Button } = { "Primary", "Secondary" }
 
-local resources: { [Types.Context]: ComposeTypes.AcquireSharedResource<Pointer> } = setmetatable({}, { __mode = "k" })
+local resources: { [Types.Context]: ComposeTypes.AcquireSharedResource<Pointer> } = setmetatable({}, { __mode = "ks" })
 
 local function subscribe<T...>(list: { (T...) -> () }, listener: (T...) -> ()): () -> ()
 	table.insert(list, listener)

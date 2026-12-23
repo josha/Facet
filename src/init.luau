@@ -443,10 +443,10 @@ export type Facet = {
 	bind: (ComposeModule, ComposeRobloxModule, DesignModules?) -> Facet,
 }
 
-local VERSION = "0.24.0"
+local VERSION = "0.25.0"
 local INPUT_PRIORITY = table.freeze({ belowControls = 25, aboveFacet = 12000 })
-local COMPOSE_COMMIT = "514fe5f76ba9e3133707976071f31a6dd8be5c8d"
-local COMPOSE_VERSION = "0.10.2"
+local COMPOSE_COMMIT = "92884bcc3ccb9aa2ac170207664956acebc91e5b"
+local COMPOSE_VERSION = "0.11.0"
 local COMPOSE_MINIMUM = "0.9.0"
 local USED = {
 	"boundary",
@@ -477,7 +477,7 @@ local recipes: { arithmetic: { parse: (unknown) -> number? } } =
 	freeze({ arithmetic = freeze({ parse = arithmetic.parse }) })
 
 local wrappedHosts: { [unknown]: unknown } = {}
-setmetatable(wrappedHosts, { __mode = "k" })
+setmetatable(wrappedHosts, { __mode = "ks" })
 local function wrapHost(raw: { [string]: (unknown) -> unknown }): Host
 	local cached = wrappedHosts[raw]
 	if cached == nil then
@@ -506,7 +506,7 @@ local function wrapHost(raw: { [string]: (unknown) -> unknown }): Host
 	return cached :: Host
 end
 
-local checkedCores: { [unknown]: true } = setmetatable({}, { __mode = "k" })
+local checkedCores: { [unknown]: true } = setmetatable({}, { __mode = "ks" })
 
 local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModules: DesignModules?): Facet
 	local fields = (core :: unknown) :: { [string]: unknown }

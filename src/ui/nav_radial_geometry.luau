@@ -76,7 +76,7 @@ type LabelFit = {
 	height: number,
 	bounds: LabelBounds,
 }
-local labelFits: { [Radial.SectorShape]: LabelFit } = setmetatable({}, { __mode = "k" })
+local labelFits: { [Radial.SectorShape]: LabelFit } = setmetatable({}, { __mode = "ks" })
 
 function geometry.labelBounds(s: Radial.SectorShape, height: number): LabelBounds
 	local cached = labelFits[s]

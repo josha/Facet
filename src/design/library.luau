@@ -941,7 +941,7 @@ local function create(context: Context, dependencies: Dependencies?): Design.Lib
 	if tokens ~= nil then
 		table.insert(prelude, tokens.require)
 	end
-	local appliedTags: { [Instance]: { [string]: true } } = setmetatable({}, { __mode = "k" })
+	local appliedTags: { [Instance]: { [string]: true } } = setmetatable({}, { __mode = "ks" })
 	local library: Design.Library = {
 		name = "Facet",
 		parameter = "UI",

@@ -3,7 +3,7 @@ local ComposeTypes = require("../vendor/compose/src/core")
 
 export type Floor = { x: ComposeTypes.Value<number>, y: ComposeTypes.Value<number> }
 
-local floors: { [Instance]: Floor } = setmetatable({}, { __mode = "k" })
+local floors: { [Instance]: Floor } = setmetatable({}, { __mode = "ks" })
 
 local sizeFloor = {}
 
