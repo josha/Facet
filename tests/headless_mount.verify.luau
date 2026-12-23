@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Lute = require("@verify/src/lute")
 local VerifyRoblox = require("@verify/src/roblox")
@@ -9,6 +10,7 @@ return function(verifyHarness: Verify.Harness)
 
 	local Facet = require("../src")
 	local Headless = require("../src/headless")
+	local engineLib = require("./lib/native_engine")
 	local Compose = Facet.Compose
 	local expect = Verify.expect
 	local facet = (Facet :: unknown) :: Headless.Facet
@@ -59,14 +61,18 @@ return function(verifyHarness: Verify.Harness)
 				local at = world()
 				local before = at.census()
 				local parent = at.new("Folder")
-				local runtime = Facet.Roblox.createRuntime(at.engine :: any)
-				local app = Facet.app({ runtime = runtime, types = at.types :: any, parent = parent :: any })
+				local runtime = Facet.Roblox.createRuntime((at.engine :: unknown) :: engineLib.Engine)
+				local app = Facet.app({
+					runtime = runtime,
+					types = (at.types :: unknown) :: typeof(engineLib.types),
+					parent = Nodes.as(parent, "Folder"),
+				})
 				local stop, gui = app.mount(function(): Instance
 					return Counter(app.UI)
 				end)
-				local counter: any = gui:FindFirstChild("Counter")
-				counter:FindFirstChild("Add", true).Activated:Fire()
-				expect(counter:FindFirstChild("Count", true).Text):toBe("Count: 1")
+				local counter = Nodes.as(gui:FindFirstChild("Counter"), "Frame")
+				Nodes.fire(Nodes.as(counter:FindFirstChild("Add", true), "TextButton").Activated)
+				expect(Nodes.as(counter:FindFirstChild("Count", true), "TextLabel").Text):toBe("Count: 1")
 				stop()
 				app.dispose()
 				runtime:dispose()
@@ -102,17 +108,17 @@ return function(verifyHarness: Verify.Harness)
 			id = "headless_mount::mountEach failures",
 			run = function()
 				local at = world()
-				local outside = at.new("Folder")
+				local outside = Nodes.as(at.new("Folder"), "Folder")
 				local function Broken(_UI: FacetControls): Instance
 					error("no data", 0)
 				end
 				local function LeaksConnection(UI: FacetControls): Instance
-					local gui: any = at.services().GuiService
+					local gui = Nodes.as(at.services().GuiService, "GuiService")
 					gui:GetPropertyChangedSignal("TouchControlsEnabled"):Connect(function() end)
 					return Counter(UI)
 				end
 				local function LeaksObject(UI: FacetControls): Instance
-					local stray: any = at.new("Frame")
+					local stray = Nodes.as(at.new("Frame"), "Frame")
 					stray.Parent = outside
 					return Counter(UI)
 				end
@@ -258,9 +264,9 @@ return function(verifyHarness: Verify.Harness)
 				end
 				screens.BadRuntime = function(_controls: unknown, _presented: Headless.Cell, app: Headless.App): unknown
 					local mounted = (app :: unknown) :: Facet.App
-					local runtime: any = mounted.runtime
+					local runtime = mounted.runtime
 					local dispose = runtime.dispose
-					runtime.dispose = function(self: unknown)
+					runtime.dispose = function(self: Facet.Runtime): ()
 						dispose(self)
 						error("runtime boom", 0)
 					end

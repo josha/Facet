@@ -1,8 +1,69 @@
 --!strict
-local Compose = require("../src").Compose
+local Facet = require("../src")
+local Compose = Facet.Compose
 
 local system = require("@std/system")
 local Verify = require("@verify/src/core")
+local Json = require("../tools/facet/lib/json")
+local engineLib = require("../tests/lib/native_engine")
+local perf_profiles = require("./perf_profiles")
+
+type Profile = perf_profiles.Profile
+export type Phases = { read [string]: number }
+export type AsyncStats = { read dropped: number, read stale: number, read completed: number }
+export type Probe = {
+	read engine: engineLib.Engine?,
+	read target: Instance?,
+	read core: { read owner: Facet.Owner }?,
+}
+export type Extras = {
+	read themeSwap: unknown?,
+	read activationCount: number?,
+	read activationText: string?,
+}
+export type Scene<S> = {
+	read name: string,
+	read requirement: string,
+	read dataset: string?,
+	read samples: number?,
+	read warmup: number?,
+	read memoryChurn: boolean?,
+	read setup: (profile: Profile) -> S & Probe,
+	read run: (state: S & Probe) -> Phases?,
+	read afterRun: ((state: S & Probe) -> ())?,
+	read asyncStats: ((state: S & Probe) -> AsyncStats)?,
+	read extras: ((state: S & Probe) -> Extras)?,
+	read teardown: ((state: S & Probe) -> ())?,
+}
+export type Options = {
+	read warmup: number?,
+	read samples: number?,
+	read memory: boolean?,
+	read timing: boolean?,
+}
+export type Census = { instances: number, connections: number, registrations: number }
+export type Resources = {
+	method: string,
+	start: Census?,
+	iterations: { Census },
+	teardown: Census?,
+	churn: boolean,
+}
+export type Blind = { measured: boolean, reason: string }
+export type Timing = { p50_ms: number, p95_ms: number, p99_ms: number, samples: number }
+export type SceneBudget = {
+	read total_p95_ms: number,
+	read requirement: string,
+	read hint: string,
+	read ceilingMs: number?,
+	read frameTargetHz: number?,
+}
+export type DeviceBudget = { read measured: boolean?, read budgetMs: number, read requirement: string? }
+export type Budgets = {
+	read referenceProfile: string,
+	read scenes: { read [string]: SceneBudget },
+	read deviceBudgets: { read [string]: DeviceBudget }?,
+}
 
 local perf_runner = {}
 
@@ -11,10 +72,35 @@ local QUALITY = "headless (no engine render; property writes only)"
 local HEADLESS_NOTE = "Headless Lute timing is trend screening only — NOT an authoritative device result (§14.3). "
 	.. "deviceMeasurement is the empty slot a real on-device capture fills."
 
-type DeviceRow = {
-	evidenceClass: string,
+type BudgetRow = {
+	read evidenceClass: string?,
+	read device: string?,
+	read scene: string,
+	read metrics: {
+		read frameWorkMs: { read measured: boolean?, read p95_ms: number? }?,
+		read updateMs: { read instrumented: boolean? }?,
+	}?,
+	read phases: { read total: { read p95_ms: number } }?,
+}
+export type BudgetReport = {
+	read runs: { read [number]: BudgetRow },
+	read environment: { read evidenceClass: string? }?,
+}
+export type ViolationKind =
+	"foreign-reference-row"
+	| "trend"
+	| "frame-ceiling"
+	| "class-mismatch"
+	| "unmeasured-device-row"
+	| "device"
+export type Violation = {
+	kind: ViolationKind,
 	scene: string,
-	metrics: { frameWorkMs: { measured: boolean?, p95_ms: number? }? }?,
+	device: string,
+	requirement: string,
+	observedMs: number,
+	budgetMs: number,
+	hint: string,
 }
 
 type EvidenceClass = {
@@ -86,12 +172,18 @@ local PHYSICAL_REQUIRED_METRICS = {
 	{ "inputToVisibleMs", "M6_inputToCommittedWrite" },
 }
 
-function perf_runner.provenanceProblems(row: any): { string }
-	local problems = {}
-	if type(row) ~= "table" then
+local function fields(value: unknown): Json.Object
+	local empty: Json.Object = {}
+	return Json.asObject(value) or empty
+end
+
+function perf_runner.provenanceProblems(value: unknown): { string }
+	local problems: { string } = {}
+	if type(value) ~= "table" then
 		return { "row is not a table" }
 	end
-	if DEVICE_CLASSES[row.evidenceClass] ~= true then
+	local row = fields(value)
+	if DEVICE_CLASSES[tostring(row.evidenceClass)] ~= true then
 		return problems
 	end
 	if row.evidenceLevel ~= "E4" then
@@ -101,7 +193,7 @@ function perf_runner.provenanceProblems(row: any): { string }
 		)
 	end
 
-	local provenance = if type(row.provenance) == "table" then row.provenance else nil
+	local provenance = Json.asObject(row.provenance)
 	if provenance == nil then
 		table.insert(
 			problems,
@@ -121,15 +213,15 @@ function perf_runner.provenanceProblems(row: any): { string }
 			end
 		end
 	end
-	local identity = if type(row.identity) == "table" then row.identity else {}
+	local identity = fields(row.identity)
 	if identity.studioVersion ~= nil then
 		table.insert(
 			problems,
 			`carries identity.studioVersion '{tostring(identity.studioVersion)}'; a retail client on real hardware has none`
 		)
 	end
-	local device = if type(row.device) == "table" then row.device else {}
-	local live = if type(device.live) == "table" then device.live else {}
+	local device = fields(row.device)
+	local live = fields(device.live)
 	if live.deviceId ~= nil then
 		table.insert(
 			problems,
@@ -157,9 +249,9 @@ function perf_runner.provenanceProblems(row: any): { string }
 			`provenance.deviceModel '{provenance.deviceModel}' disagrees with device.name '{device.name}'`
 		)
 	end
-	local metrics = if type(row.metrics) == "table" then row.metrics else {}
-	local frameWork = metrics.frameWorkMs or metrics.M1_frameWorkMs
-	if type(frameWork) ~= "table" or frameWork.measured ~= true then
+	local metrics = fields(row.metrics)
+	local frameWork = fields(metrics.frameWorkMs or metrics.M1_frameWorkMs)
+	if frameWork.measured ~= true then
 		table.insert(problems, "carries no MEASURED frame-work metric (M1)")
 	else
 		local p95 = frameWork.p95_ms
@@ -185,7 +277,7 @@ end
 local DEFAULT_WARMUP = 60
 local DEFAULT_SAMPLES = 240
 
-local function blind(reason: string): any
+local function blind(reason: string): Blind
 	return { measured = false, reason = reason }
 end
 perf_runner.blind = blind
@@ -218,14 +310,13 @@ local function slope(ys: { number }): number
 	return (n * sxy - sx * sy) / denom
 end
 
-type AsyncStats = { dropped: number, stale: number, completed: number }
-function perf_runner.runScene(scene: any, profile: any, opts: any?): any
+function perf_runner.runScene<S>(scene: Scene<S>, profile: Profile, opts: Options?)
 	local warmup = (opts and opts.warmup) or scene.warmup or DEFAULT_WARMUP
 	local samples: number = (opts and opts.samples) or scene.samples or DEFAULT_SAMPLES
-	local afterRun: ((unknown) -> ())? = scene.afterRun
-	local asyncStats: ((unknown) -> AsyncStats)? = scene.asyncStats
-	local extrasOf: ((unknown) -> unknown)? = scene.extras
-	local teardown: ((unknown) -> ())? = scene.teardown
+	local afterRun = scene.afterRun
+	local asyncStats = scene.asyncStats
+	local extrasOf = scene.extras
+	local teardown = scene.teardown
 	local auditing = opts ~= nil and opts.memory == true
 	if auditing then
 		Compose.inspect.start({ maxOwners = math.huge, maxNodes = math.huge })
@@ -242,9 +333,10 @@ function perf_runner.runScene(scene: any, profile: any, opts: any?): any
 
 	local phaseSamples: { [string]: { number } } = { total = table.create(samples, noNumber) }
 	local heapSeries: { number } = table.create(samples, noNumber)
-	local resourceSeries = {}
-	local function resources(): { instances: number, connections: number, registrations: number }
-		local native = state.engine.census()
+	local resourceSeries: { Census } = {}
+	local engine, target = state.engine, state.target
+	local function resources(): Census
+		local native = assert(engine).census()
 		local snapshot = Compose.inspect.snapshot()
 		assert(snapshot.active and snapshot.droppedOwners == 0 and snapshot.droppedNodes == 0)
 		local registrations = 0
@@ -290,20 +382,19 @@ function perf_runner.runScene(scene: any, profile: any, opts: any?): any
 	local wallSeconds = os.clock() - wallStart
 	local allocGrowthKb = gcinfo() - heapFloorKb
 
-	local registrations: any = blind("the scene exposes no Compose application owner")
-	local owner = if type(state.core) == "table" then state.core.owner else nil
-	if type(owner) == "table" then
-		registrations = Compose.owner.size(owner)
+	local registrations: number | Blind = blind("the scene exposes no Compose application owner")
+	local core = state.core
+	if core ~= nil then
+		registrations = Compose.owner.size(core.owner)
 	end
-	local instances: any = blind("scene exposes no native engine boundary")
-	local adapterHandlers: any = blind("native engine connection allocation requires engine capture")
-	local liveConnections: any = registrations
-	if state.engine and state.target then
-		instances = #state.target:GetDescendants()
-		local environment = state.engine.environment
-		local connections = environment.connectionsOf(state.engine.heartbeat)
-			+ environment.connectionsOfInstance(state.target)
-		for _, node in state.target:GetDescendants() do
+	local instances: number | Blind = blind("scene exposes no native engine boundary")
+	local adapterHandlers = blind("native engine connection allocation requires engine capture")
+	local liveConnections: number | Blind = registrations
+	if engine and target then
+		instances = #target:GetDescendants()
+		local environment = engine.environment
+		local connections = environment.connectionsOf(engine.heartbeat) + environment.connectionsOfInstance(target)
+		for _, node in target:GetDescendants() do
 			connections += environment.connectionsOfInstance(node)
 		end
 		liveConnections = connections
@@ -314,10 +405,7 @@ function perf_runner.runScene(scene: any, profile: any, opts: any?): any
 		async = asyncStats(state)
 	end
 
-	local extras: any = nil
-	if extrasOf ~= nil then
-		extras = extrasOf(state)
-	end
+	local extras = if extrasOf ~= nil then extrasOf(state) else nil
 
 	if teardown ~= nil then
 		teardown(state)
@@ -327,7 +415,7 @@ function perf_runner.runScene(scene: any, profile: any, opts: any?): any
 		Compose.inspect.stop()
 	end
 
-	local phases: { [string]: any } = {}
+	local phases: { [string]: Timing } = {}
 	for name, bucket in phaseSamples do
 		local summary = Verify.performance.summarize({
 			samples = bucket,
@@ -342,19 +430,26 @@ function perf_runner.runScene(scene: any, profile: any, opts: any?): any
 		}
 	end
 
-	local inputToVisible: any
-	if phases.inputToVisible ~= nil then
-		inputToVisible = {
+	local visible = phases.inputToVisible
+	local inputToVisible = if visible ~= nil
+		then {
 			measured = true,
-			p50_ms = phases.inputToVisible.p50_ms,
-			p95_ms = phases.inputToVisible.p95_ms,
-			p99_ms = phases.inputToVisible.p99_ms,
+			p50_ms = visible.p50_ms,
+			p95_ms = visible.p95_ms,
+			p99_ms = visible.p99_ms,
 			note = "action dispatch -> committed visible property write, one synchronous chain; "
 				.. "no frame, no scan-out — an upper bound on Facet's share only",
 		}
-	else
-		inputToVisible = blind("scene drives no input")
-	end
+		else blind("scene drives no input")
+	local measuredResources: Resources? = if auditing
+		then {
+			method = "instrumented pass with the scene warmup, sample count, workload and afterRun unchanged",
+			start = resourceStart,
+			iterations = resourceSeries,
+			teardown = resourceEnd,
+			churn = scene.memoryChurn == true,
+		}
+		else nil
 
 	return {
 		scene = scene.name,
@@ -415,15 +510,7 @@ function perf_runner.runScene(scene: any, profile: any, opts: any?): any
 		heapSlopeKbPerIter = slope(heapSeries),
 		liveRegistry = { registrations = registrations },
 		liveConnections = liveConnections,
-		resources = if auditing
-			then {
-				method = "instrumented pass with the scene warmup, sample count, workload and afterRun unchanged",
-				start = resourceStart,
-				iterations = resourceSeries,
-				teardown = resourceEnd,
-				churn = scene.memoryChurn == true,
-			}
-			else nil,
+		resources = measuredResources,
 		async = async,
 		extras = extras,
 
@@ -438,21 +525,26 @@ function perf_runner.runScene(scene: any, profile: any, opts: any?): any
 	}
 end
 
-function perf_runner.run(scenes: { any }, profiles: { any }, opts: any?): any
-	local auditOnly = opts and opts.timing == false
-	assert(not auditOnly or opts.memory == true, "an audit-only run requires resource measurements")
+function perf_runner.run<S>(scenes: { read [number]: Scene<S> }, profiles: { read [number]: Profile }, opts: Options?)
+	local auditOnly = opts ~= nil and opts.timing == false
+	assert(not auditOnly or (opts ~= nil and opts.memory == true), "an audit-only run requires resource measurements")
 	local runs = {}
 	for _, scene in scenes do
 		for _, profile in profiles do
-			local settings = if opts then table.clone(opts) else nil
-			if settings and not auditOnly then
-				settings.memory = nil
-			end
-			local row = perf_runner.runScene(scene, profile, settings)
-			if opts and opts.memory and not auditOnly then
-				local settings = table.clone(opts)
-				settings.memory = true
-				row.resources = perf_runner.runScene(scene, profile, settings).resources
+			local settings: Options = opts or {}
+			local row = perf_runner.runScene(scene, profile, {
+				warmup = settings.warmup,
+				samples = settings.samples,
+				timing = settings.timing,
+				memory = if auditOnly then settings.memory else nil,
+			})
+			if settings.memory and not auditOnly then
+				row.resources = perf_runner.runScene(scene, profile, {
+					warmup = settings.warmup,
+					samples = settings.samples,
+					timing = settings.timing,
+					memory = true,
+				}).resources
 			end
 			table.insert(runs, row)
 		end
@@ -483,7 +575,7 @@ function perf_runner.run(scenes: { any }, profiles: { any }, opts: any?): any
 		},
 
 		evidenceClasses = classes,
-		referenceProfile = nil,
+		referenceProfile = nil :: string?,
 		runs = runs,
 	}
 end
@@ -493,35 +585,22 @@ function perf_runner.ceilingMsFor(frameTargetHz: number, uiShare: number): numbe
 	return (1000 / frameTargetHz) * uiShare
 end
 
-function perf_runner.checkBudgets(report: any, budgets: any, referenceTiming: boolean?): any
+function perf_runner.checkBudgets(report: BudgetReport, budgets: Budgets, referenceTiming: boolean?)
 	local ref = budgets.referenceProfile
-	local violations: {
-		{
-			kind: "foreign-reference-row"
-				| "trend"
-				| "frame-ceiling"
-				| "class-mismatch"
-				| "unmeasured-device-row"
-				| "device",
-			scene: string,
-			device: string,
-			requirement: string,
-			observedMs: number,
-			budgetMs: number,
-			hint: string,
-		}
-	} =
-		{}
-	local skipped = {}
+	local violations: { Violation } = {}
+	local function violate(entry: Violation)
+		table.insert(violations, entry)
+	end
+	local skipped: { { class: string, reason: string, budgetMs: number } } = {}
 
-	local byScene: { [string]: any } = {}
-	local displaced: { any } = {}
+	local byScene: { [string]: BudgetRow } = {}
+	local displaced: { { scene: string, evidenceClass: string? } } = {}
 	for _, r in report.runs do
 		if referenceTiming == false then
 			continue
 		end
 		if r.device == ref then
-			if DEVICE_CLASSES[r.evidenceClass] == true then
+			if DEVICE_CLASSES[tostring(r.evidenceClass)] == true then
 				table.insert(displaced, { scene = r.scene, evidenceClass = r.evidenceClass })
 			else
 				assert(
@@ -534,8 +613,8 @@ function perf_runner.checkBudgets(report: any, budgets: any, referenceTiming: bo
 	end
 
 	for _, d in displaced do
-		table.insert(violations, {
-			kind = "foreign-reference-row" :: "foreign-reference-row",
+		violate({
+			kind = "foreign-reference-row",
 			scene = d.scene,
 			device = ref,
 			requirement = "UI-PERF-002",
@@ -552,8 +631,8 @@ function perf_runner.checkBudgets(report: any, budgets: any, referenceTiming: bo
 		end
 		local run = byScene[scene]
 		if run == nil then
-			table.insert(violations, {
-				kind = "trend" :: "trend",
+			violate({
+				kind = "trend",
 				scene = scene,
 				device = ref,
 				requirement = budget.requirement,
@@ -562,10 +641,10 @@ function perf_runner.checkBudgets(report: any, budgets: any, referenceTiming: bo
 				hint = `no reference-device run recorded for scene '{scene}' — is it registered in bench/perf_scenes.luau?`,
 			})
 		else
-			local observed = run.phases.total.p95_ms
+			local observed = assert(run.phases).total.p95_ms
 			if observed > budget.total_p95_ms then
-				table.insert(violations, {
-					kind = "trend" :: "trend",
+				violate({
+					kind = "trend",
 					scene = scene,
 					device = ref,
 					requirement = budget.requirement,
@@ -576,8 +655,8 @@ function perf_runner.checkBudgets(report: any, budgets: any, referenceTiming: bo
 			end
 
 			if budget.ceilingMs ~= nil and observed > budget.ceilingMs then
-				table.insert(violations, {
-					kind = "frame-ceiling" :: "frame-ceiling",
+				violate({
+					kind = "frame-ceiling",
 					scene = scene,
 					device = ref,
 					requirement = budget.requirement,
@@ -592,8 +671,9 @@ function perf_runner.checkBudgets(report: any, budgets: any, referenceTiming: bo
 		end
 	end
 
-	for className, budget in (budgets.deviceBudgets or {}) do
-		local rows: { DeviceRow } = {}
+	local deviceBudgets: { read [string]: DeviceBudget } = budgets.deviceBudgets or {}
+	for className, budget in deviceBudgets do
+		local rows: { BudgetRow } = {}
 		for _, r in report.runs do
 			if r.evidenceClass == className then
 				table.insert(rows, r)
@@ -606,8 +686,8 @@ function perf_runner.checkBudgets(report: any, budgets: any, referenceTiming: bo
 				budgetMs = budget.budgetMs,
 			})
 		elseif #rows == 0 then
-			table.insert(violations, {
-				kind = "class-mismatch" :: "class-mismatch",
+			violate({
+				kind = "class-mismatch",
 				scene = "*",
 				device = className,
 				requirement = budget.requirement or "UI-PERF-002",
@@ -630,8 +710,8 @@ function perf_runner.checkBudgets(report: any, budgets: any, referenceTiming: bo
 					observed = nil
 				end
 				if type(observed) ~= "number" then
-					table.insert(violations, {
-						kind = "unmeasured-device-row" :: "unmeasured-device-row",
+					violate({
+						kind = "unmeasured-device-row",
 						scene = r.scene or "*",
 						device = className,
 						requirement = budget.requirement or "UI-PERF-002",
@@ -643,8 +723,8 @@ function perf_runner.checkBudgets(report: any, budgets: any, referenceTiming: bo
 							.. `string — relabelling a row has never been, and must never become, a way to pass.`,
 					})
 				elseif observed > budget.budgetMs then
-					table.insert(violations, {
-						kind = "device" :: "device",
+					violate({
+						kind = "device",
 						scene = r.scene,
 						device = className,
 						requirement = budget.requirement or "UI-PERF-002",

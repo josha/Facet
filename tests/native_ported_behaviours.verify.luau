@@ -1,4 +1,6 @@
 --!strict
+type TableBuilder = typeof(require("@repo/tools/typecheck/aliases").TableBuilder)
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -16,38 +18,26 @@ return function(verifyHarness: Verify.Harness)
 	local themes = Facet.themes
 	local expect = Verify.expect
 
-	local function find(root: any, name: string): any
-		if root == nil then
-			return nil
-		end
-		if root.Name == name then
-			return root
-		end
-		for _, child in root:GetChildren() do
-			local found = find(child, name)
-			if found then
-				return found
-			end
-		end
-		return nil
-	end
+	local find = Nodes.find
 
-	local function world(
-		build: (Facet.Controls, Facet.Host, engines.Engine) -> Facet.Child,
-		options: { [string]: any }?
-	): any
-		local o: { [string]: any } = options or {}
-		local engine: any = engines.new({
-			measureText = function(node: any): any
+	type WorldOptions = {
+		read theme: Facet.Input<Facet.ReadOnlyThemePackage>?,
+		read environment: typeof(require("@repo/tools/typecheck/aliases").ControlOptions.environment),
+	}
+
+	local function world(build: (Facet.Controls, Facet.Host, engines.Engine) -> Facet.Child, options: WorldOptions?)
+		local o: WorldOptions = options or {}
+		local engine = engines.new({
+			measureText = function(node: engines.TextNode)
 				local text = node.Text or ""
 				return Vector2.new(#text * 11, if #text > 0 then 20 else 0)
 			end,
 		})
 		local gui = engine.new("GuiService")
 		local input = engine.new("UserInputService")
-		input.GetFocusedTextBox = function()
+		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 			return nil
-		end
+		end)
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local UI = Facet.controls(runtime, {
 			types = engine.types,
@@ -55,11 +45,11 @@ return function(verifyHarness: Verify.Harness)
 			theme = o.theme,
 			environment = o.environment,
 		})
-		local stop, screen: any = runtime.mount(function()
+		local stop, screen = Nodes.mount(runtime, function()
 			return Facet.host(runtime).ScreenGui({
 				build(UI, Facet.host(runtime), engine),
 			})
-		end, engine.new("Folder"))
+		end, engine.new("Folder"), "ScreenGui")
 		return {
 			engine = engine,
 			runtime = runtime,
@@ -76,6 +66,8 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		}
 	end
+
+	type World = typeof(world(nil :: never))
 
 	verifyHarness:suite("Card ring", function()
 		verifyHarness:case(
@@ -95,21 +87,27 @@ return function(verifyHarness: Verify.Harness)
 							}
 						end)
 						w.step(5)
-						local body = find(w.screen, "Body")
+						local body = Nodes.as(find(w.screen, "Body"), "TextButton")
 						expect((find(w.screen, "CardRingPaint"))):toBe(nil)
-						w.engine.environment.poke(find(w.screen, "C"), "AbsoluteSize", Vector2.new(160, 200))
+						w.engine.environment.poke(assert(find(w.screen, "C")), "AbsoluteSize", Vector2.new(160, 200))
 						w.engine.environment.poke(body, "AbsoluteSize", Vector2.new(160, 150))
-						w.engine.environment.poke(find(w.screen, "Artwork"), "AbsoluteSize", Vector2.new(160, 90))
+						w.engine.environment.poke(
+							assert(find(w.screen, "Artwork")),
+							"AbsoluteSize",
+							Vector2.new(160, 90)
+						)
 						w.step()
-						body.SelectionGained:Fire()
+						Nodes.fire(body.SelectionGained)
 						expect(body.SelectionImageObject):toBe(nil)
 						local height = body:GetAttribute("FacetFocusHeight")
-						expect(math.abs(height - (if target == "card" then 200 else 90) / 150) < 1e-5):toBe(true)
+						expect(math.abs(assert(tonumber(height)) - (if target == "card" then 200 else 90) / 150) < 1e-5):toBe(
+							true
+						)
 						w.stop()
 					end
 					expect(function()
 						local w = world(function(UI)
-							return UI.Card({ image = "rbxassetid://1", title = "T", ringTarget = "shadow" } :: any)
+							return UI.Card({ image = "rbxassetid://1", title = "T", ringTarget = "shadow" } :: never)
 						end)
 						w.stop()
 					end):toThrow()
@@ -160,18 +158,20 @@ return function(verifyHarness: Verify.Harness)
 							rows:set(nextRows)
 						end,
 					}
-					return UI.Table(spec)
+					local build: TableBuilder = UI.Table
+					return build<<Row, string>>(spec)
 				end)
 				w.step(3)
-				local function editor(column: string): any
-					local found
-					local function walk(node: any)
+				local function editor(column: string): Instance
+					local found: Instance? = nil
+					local function walk(node: Instance)
 						if
 							found == nil
 							and node.Name == "CellEditor"
 							and node.Parent
 							and node.Parent.Name == "Inset"
-							and node.Parent.Parent.Name == column
+							and Nodes.as(Nodes.as(Nodes.as(node, "Frame").Parent, "Frame").Parent, "Frame").Name
+								== column
 						then
 							for _, edit in require("../src/ui/activation").edits(node) do
 								edit.onActivate()
@@ -183,10 +183,13 @@ return function(verifyHarness: Verify.Harness)
 						end
 					end
 					walk(w.screen)
-					return found
+					return assert(found)
 				end
 				local name = editor("name")
-				local box = if name:IsA("TextBox") then name else name:FindFirstChildWhichIsA("TextBox", true)
+				local box = Nodes.as(
+					if name:IsA("TextBox") then name else name:FindFirstChildWhichIsA("TextBox", true),
+					"TextBox"
+				)
 				expect(box.Text):toBe("Ada")
 				box:CaptureFocus()
 				box:ReleaseFocus(true)
@@ -198,42 +201,46 @@ return function(verifyHarness: Verify.Harness)
 				expect(proposals[1]):toBe("a.name=Ava")
 				expect(box.Text):toBe("Ava")
 				local laps = editor("laps")
-				local lapsBox = if laps:IsA("TextBox") then laps else laps:FindFirstChildWhichIsA("TextBox", true)
+				local lapsBox = Nodes.as(
+					if laps:IsA("TextBox") then laps else laps:FindFirstChildWhichIsA("TextBox", true),
+					"TextBox"
+				)
 				lapsBox:CaptureFocus()
 				lapsBox.Text = "120"
 				lapsBox:ReleaseFocus(true)
 				expect(proposals[#proposals]):toBe("a.laps=99")
 				local ready = editor("ready")
-				ready.Activated:Fire()
+				Nodes.fire(Nodes.as(ready, "TextButton").Activated)
 				expect(proposals[#proposals]):toBe("a.ready=true")
 				local tier = editor("tier")
 				local trigger = find(tier, "Trigger") or tier
-				expect((trigger:HasTag("facet-appearance-utility"))):toBe(true)
-				expect(tier.Parent.Parent.Parent.ClipsDescendants):toBe(true)
-				trigger.Activated:Fire()
+				expect((Nodes.as(trigger, "TextButton"):HasTag("facet-appearance-utility"))):toBe(true)
+				local cell = assert(assert(tier.Parent).Parent)
+				expect(Nodes.as(cell.Parent, "Frame").ClipsDescendants):toBe(true)
+				Nodes.fire(Nodes.as(trigger, "TextButton").Activated)
 				w.step(10)
-				local option = find(w.screen, "silver")
+				local option = Nodes.as(find(w.screen, "silver"), "TextButton")
 				expect(option ~= nil):toBe(true)
-				option.Activated:Fire()
+				Nodes.fire(option.Activated)
 				w.step(10)
 				expect(proposals[#proposals]):toBe("a.tier=silver")
 				rows:set({ { id = "a", name = "Zed", laps = 1, ready = false, tier = "silver" } })
 				w.step()
 				expect(box.Text):toBe("Zed")
 				expect(function()
-					w.UI.Table {
+					return w.UI.Table({
 						from = rows,
 						key = "id",
 						columns = { { id = "x", editor = "text" } },
-					}
+					} :: never)
 				end):toThrow()
 				expect(function()
-					w.UI.Table {
+					return w.UI.Table({
 						from = rows,
 						key = "id",
 						onCellChange = print,
 						columns = { { id = "x", editor = "menu" } },
-					}
+					} :: never)
 				end):toThrow()
 				w.stop()
 			end,
@@ -241,7 +248,7 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("Table edit mode", function()
-		local function editableTable(input: string, editing: Facet.Input<boolean>?): (any, { string })
+		local function editableTable(input: string, editing: Facet.Input<boolean>?): (World, { string })
 			local seed: { Row } = { { id = "a", ready = false } }
 			local rows = Compose.cell(seed)
 			local proposals: { string } = {}
@@ -262,18 +269,19 @@ return function(verifyHarness: Verify.Harness)
 						table.insert(proposals, `{key}.{column}={tostring(value)}`)
 					end,
 				}
-				return UI.Table(spec)
+				local build: TableBuilder = UI.Table
+				return build<<Row, string>>(spec)
 			end, { environment = { preferredInput = input } })
 			w.step(3)
 			return w, proposals
 		end
-		local function editorOf(w: any): any
+		local function editorOf(w: World)
 			for _, node in w.screen:GetDescendants() do
 				if
 					node.Name == "CellEditor"
 					and node.Parent
 					and node.Parent.Name == "Inset"
-					and node.Parent.Parent.Name == "ready"
+					and Nodes.as(Nodes.as(Nodes.as(node, "Frame").Parent, "Frame").Parent, "Frame").Name == "ready"
 				then
 					return node:FindFirstChild("Editor")
 				end
@@ -285,20 +293,20 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for _, input in { "Touch", "Gamepad" } do
 					local w, proposals = editableTable(input)
-					local button = find(w.screen, "Edit")
+					local button = Nodes.as(find(w.screen, "Edit"), "TextButton")
 					expect(button ~= nil):toBe(true)
 					expect(button.Text):toBe("Edit")
-					editorOf(w).Activated:Fire()
+					Nodes.fire(Nodes.as(editorOf(w), "TextButton").Activated)
 					expect(#proposals):toBe(1)
-					button.Activated:Fire()
+					Nodes.fire(button.Activated)
 					w.step()
 					expect(button.Text):toBe("Done")
-					editorOf(w).Activated:Fire()
+					Nodes.fire(Nodes.as(editorOf(w), "TextButton").Activated)
 					expect(proposals[1]):toBe("a.ready=true")
-					button.Activated:Fire()
+					Nodes.fire(button.Activated)
 					w.step()
 					expect(button.Text):toBe("Edit")
-					editorOf(w).Activated:Fire()
+					Nodes.fire(Nodes.as(editorOf(w), "TextButton").Activated)
 					expect(#proposals):toBe(3)
 					w.stop()
 				end
@@ -310,7 +318,7 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_ported_behaviours::Table edit mode::a pointer edits cells in place and gets no Edit toggle; a caller's editing cell owns the mode",
 				run = function()
 					local w, proposals = editableTable("KeyboardAndMouse")
-					editorOf(w).Activated:Fire()
+					Nodes.fire(Nodes.as(editorOf(w), "TextButton").Activated)
 					expect(proposals[1]):toBe("a.ready=true")
 					expect((find(w.screen, "Edit"))):toBe(nil)
 					w.stop()
@@ -336,7 +344,9 @@ return function(verifyHarness: Verify.Harness)
 							UI.Button "NaturalLong" { label = label },
 						}
 					end)
-					local bounded, natural = find(w.screen, "BoundedLong"), find(w.screen, "NaturalLong")
+					local bounded, natural =
+						Nodes.as(find(w.screen, "BoundedLong"), "TextButton"),
+						Nodes.as(find(w.screen, "NaturalLong"), "TextButton")
 					expect(bounded.Size.X.Scale):toBe(1)
 					expect(bounded.AutomaticSize.Name):toBe("Y")
 					expect(bounded.TextWrapped):toBe(true)
@@ -361,21 +371,24 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "Loose" { label = "Boost Board", subtitle = "HELP · 2 energy" },
 					}
 				end)
-				local card, loose = find(w.screen, "Card"), find(w.screen, "Loose")
+				local card, loose =
+					Nodes.as(find(w.screen, "Card"), "TextButton"), Nodes.as(find(w.screen, "Loose"), "TextButton")
 				expect(card.Size.X.Offset):toBe(117)
 				expect(card.AutomaticSize.Name):toBe("Y")
-				local captions = find(card, "Captions")
+				local captions = Nodes.as(find(card, "Captions"), "Frame")
 				expect(captions.AutomaticSize.Name):toBe("Y")
-				expect(captions:FindFirstChildWhichIsA("UIFlexItem").FlexMode.Name):toBe("Fill")
+				expect(assert(captions:FindFirstChildWhichIsA("UIFlexItem")).FlexMode.Name):toBe("Fill")
 				for _, name in { "Title", "Description" } do
-					local caption = find(captions, name)
+					local caption = Nodes.as(find(captions, name), "TextLabel")
 					expect(caption.TextWrapped):toBe(true)
 					expect(caption.Size.X.Scale):toBe(1)
 					expect(caption.AutomaticSize.Name):toBe("Y")
 				end
-				expect(find(card, "Content").Size.X.Scale):toBe(1)
+				expect(Nodes.as(find(card, "Content"), "Frame").Size.X.Scale):toBe(1)
 				expect(loose.AutomaticSize.Name):toBe("XY")
-				expect(find(find(loose, "Captions"), "Description").TextWrapped):toBe(false)
+				expect(Nodes.as(find(assert(find(loose, "Captions")), "Description"), "TextLabel").TextWrapped):toBe(
+					false
+				)
 				w.stop()
 			end,
 		})
@@ -396,9 +409,9 @@ return function(verifyHarness: Verify.Harness)
 						sizing = "fill",
 					}
 				end)
-				local root = find(w.screen, "Steps")
-				local row = find(root, "Row")
-				expect(row:FindFirstChildWhichIsA("UIPadding").PaddingBottom.Offset >= 2):toBe(true)
+				local root = Nodes.as(find(w.screen, "Steps"), "Frame")
+				local row = Nodes.as(find(root, "Row"), "Frame")
+				expect(assert(row:FindFirstChildWhichIsA("UIPadding")).PaddingBottom.Offset >= 2):toBe(true)
 				w.engine.environment.poke(root, "AbsoluteSize", Vector2.new(300, 80))
 				w.step()
 				expect((root:GetAttribute("FacetForm"))):toBe("summary")
@@ -413,13 +426,13 @@ return function(verifyHarness: Verify.Harness)
 			{
 				id = "native_ported_behaviours::the focus ring::an app gives its PlayerGui one theme ring for engine selection, shown only for keys and pads",
 				run = function()
-					local engine: any = engines.new()
+					local engine = engines.new()
 					local E = engine.types.Enum
 					local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 					local input = engine.new("UserInputService")
-					input.GetFocusedTextBox = function()
+					engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 						return nil
-					end
+					end)
 					local gui = engine.new("GuiService")
 					local playerGui = engine.new("PlayerGui")
 					local app = Facet.app({
@@ -434,16 +447,16 @@ return function(verifyHarness: Verify.Harness)
 					local ring = playerGui.SelectionImageObject
 					expect(ring ~= nil):toBe(true)
 					expect(ring.Parent):toBeNil()
-					local stroke = ring:FindFirstChildWhichIsA("UIStroke")
+					local stroke = assert(ring:FindFirstChildWhichIsA("UIStroke"))
 					expect(stroke.BorderStrokePosition):toBe(E.BorderStrokePosition.Inner)
 					expect(ring:FindFirstChildWhichIsA("UICorner") ~= nil):toBe(true)
-					input.LastInputTypeChanged:Fire(E.UserInputType.MouseButton1)
+					Nodes.fire(input.LastInputTypeChanged, E.UserInputType.MouseButton1)
 					expect(stroke.Transparency):toBe(1)
-					input.LastInputTypeChanged:Fire(E.UserInputType.Keyboard)
+					Nodes.fire(input.LastInputTypeChanged, E.UserInputType.Keyboard)
 					expect(stroke.Transparency):toBe(0)
-					input.LastInputTypeChanged:Fire(E.UserInputType.Touch)
+					Nodes.fire(input.LastInputTypeChanged, E.UserInputType.Touch)
 					expect(stroke.Transparency):toBe(1)
-					input.LastInputTypeChanged:Fire(E.UserInputType.Gamepad1)
+					Nodes.fire(input.LastInputTypeChanged, E.UserInputType.Gamepad1)
 					expect(stroke.Transparency):toBe(0)
 					stop()
 					expect(playerGui.SelectionImageObject):toBeNil()

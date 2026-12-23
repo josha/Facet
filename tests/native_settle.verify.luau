@@ -1,4 +1,7 @@
 --!strict
+local ControlTypes = require("../src/ui/control_types")
+type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Facet = require("../src")
 
@@ -15,10 +18,10 @@ return function(verifyHarness: Verify.Harness)
 
 	local FRAME = 1 / 60
 
-	local function sheet(extra: { [string]: any }?, options: any?): any
+	local function sheet(extra: Nodes.Fields?, options: ControlOptions?, room: Vector2?)
 		local detent = Compose.cell("medium")
 		local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
-			local spec: any = {
+			local spec: Facet.SheetSpec = {
 				isPresented = Compose.cell(true),
 				detent = detent,
 				title = "Race details",
@@ -26,33 +29,30 @@ return function(verifyHarness: Verify.Harness)
 					return Host.TextLabel "Copy" { Text = "Body" }
 				end,
 			}
-			for key, value in (extra or {} :: { [string]: any }) do
-				spec[key] = value
-			end
+			Nodes.merge(spec, extra)
 			return UI.Sheet "Sheet"(spec)
 		end, options)
-		w.detent = detent
-		local modal = w.find("Modal")
-		w.engine.environment.poke(modal, "AbsoluteSize", (options and options.room) or Vector2.new(800, 600))
+		local modal = w.get("Modal", "Frame")
+		w.engine.environment.poke(modal, "AbsoluteSize", room or Vector2.new(800, 600))
 		w.advance(1 / 300, 2)
 		w.advance(0.5, 10)
-		return w
+		return w, detent
 	end
 
 	verifyHarness:suite("settle: the sheet", function()
 		verifyHarness:case("a side pull released short springs back carrying the release velocity", {
 			id = "native_settle::settle: the sheet::a side pull released short springs back carrying the release velocity",
 			run = function()
-				local w = sheet({ placement = "side" :: "side" }, { room = Vector2.new(1200, 800) })
-				local panel = w.find("SheetPanel")
-				local drag = w.find("UIDragDetector")
-				drag.DragStart:Fire(w.Vector2.new(100, 300))
+				local w = sheet({ placement = "side" :: "side" }, nil, Vector2.new(1200, 800))
+				local panel = w.get("SheetPanel", "Frame")
+				local drag = w.get("UIDragDetector", "UIDragDetector")
+				Nodes.fire(drag.DragStart, w.Vector2.new(100, 300))
 				w.tick(0.05)
-				drag.DragContinue:Fire(w.Vector2.new(110, 300))
+				Nodes.fire(drag.DragContinue, w.Vector2.new(110, 300))
 				w.tick(0.05)
-				drag.DragContinue:Fire(w.Vector2.new(140, 300))
+				Nodes.fire(drag.DragContinue, w.Vector2.new(140, 300))
 				Verify.expect(panel.Position.X.Offset):toBe(40)
-				drag.DragEnd:Fire()
+				Nodes.fire(drag.DragEnd)
 				w.advance(FRAME)
 				Verify.expect(panel.Position.X.Offset > 40):toBe(true)
 				w.advance(1, 60)
@@ -68,20 +68,20 @@ return function(verifyHarness: Verify.Harness)
 					{ placement = "side" :: "side", interactiveDismissDisabled = true },
 					{ room = Vector2.new(1200, 800) }
 				)
-				local panel = w.find("SheetPanel")
-				local drag = w.find("UIDragDetector")
-				drag.DragStart:Fire(w.Vector2.new(100, 300))
+				local panel = w.get("SheetPanel", "Frame")
+				local drag = w.get("UIDragDetector", "UIDragDetector")
+				Nodes.fire(drag.DragStart, w.Vector2.new(100, 300))
 				w.tick(0.05)
-				drag.DragContinue:Fire(w.Vector2.new(300, 300))
+				Nodes.fire(drag.DragContinue, w.Vector2.new(300, 300))
 				Verify.expect(panel.Position.X.Offset):toBe(40)
 				w.tick(0.3)
-				drag.DragEnd:Fire()
+				Nodes.fire(drag.DragEnd)
 				w.advance(FRAME)
 				w.advance(FRAME)
 				local drawn = panel.Position.X.Offset
 				Verify.expect(drawn > 0 and drawn < 40):toBe(true)
-				drag.DragStart:Fire(w.Vector2.new(500, 300))
-				drag.DragContinue:Fire(w.Vector2.new(505, 300))
+				Nodes.fire(drag.DragStart, w.Vector2.new(500, 300))
+				Nodes.fire(drag.DragContinue, w.Vector2.new(505, 300))
 				Verify.expect(math.abs(panel.Position.X.Offset - drawn) <= 2):toBe(true)
 				w.stop()
 			end,
@@ -90,12 +90,12 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("a room that shrinks below the sheet minimum mid-settle keeps painting", {
 			id = "native_settle::settle: the sheet::a room that shrinks below the sheet minimum mid-settle keeps painting",
 			run = function()
-				local w = sheet()
-				local panel = w.find("SheetPanel")
-				w.detent:set("large")
+				local w, detent = sheet()
+				local panel = w.get("SheetPanel", "Frame")
+				detent:set("large")
 				w.advance(FRAME)
 				w.advance(FRAME)
-				w.engine.environment.poke(w.find("Modal"), "AbsoluteSize", Vector2.new(800, 150))
+				w.engine.environment.poke(w.get("Modal", "Frame"), "AbsoluteSize", Vector2.new(800, 150))
 				w.advance(FRAME)
 				w.advance(FRAME)
 				Verify.expect(panel.Size.Y.Offset <= 150):toBe(true)
@@ -116,17 +116,20 @@ return function(verifyHarness: Verify.Harness)
 						trailing = { { id = "Archive", label = "Archive" } :: FixtureCollectionTypes.RowAction },
 					}
 				end)
-				local content = w.find("Content")
-				local node = content.Parent
+				local content = w.get("Content", "Frame")
+				local node = assert(content.Parent)
 				w.engine.environment.poke(node, "AbsoluteSize", Vector2.new(320, 44))
-				local detector = node:FindFirstChild("SwipeGrip", true):FindFirstChildWhichIsA("UIDragDetector")
-				detector.DragStart:Fire(Vector2.new(300, 20))
+				local detector = assert(
+					Nodes.as(node:FindFirstChild("SwipeGrip", true), "TextButton")
+						:FindFirstChildWhichIsA("UIDragDetector")
+				)
+				Nodes.fire(detector.DragStart, Vector2.new(300, 20))
 				w.advance(FRAME)
-				detector.DragContinue:Fire(Vector2.new(280, 20))
+				Nodes.fire(detector.DragContinue, Vector2.new(280, 20))
 				w.advance(FRAME)
-				detector.DragContinue:Fire(Vector2.new(250, 20))
+				Nodes.fire(detector.DragContinue, Vector2.new(250, 20))
 				local released = content.Position.X.Offset
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragEnd)
 				w.advance(FRAME)
 				Verify.expect(content.Position.X.Offset < released):toBe(true)
 				w.advance(1, 60)
@@ -145,21 +148,24 @@ return function(verifyHarness: Verify.Harness)
 						trailing = { { id = "Archive", label = "Archive" } :: FixtureCollectionTypes.RowAction },
 					}
 				end)
-				local content = w.find("Content")
-				local node = content.Parent
+				local content = w.get("Content", "Frame")
+				local node = assert(content.Parent)
 				w.engine.environment.poke(node, "AbsoluteSize", Vector2.new(320, 44))
-				local detector = node:FindFirstChild("SwipeGrip", true):FindFirstChildWhichIsA("UIDragDetector")
-				detector.DragStart:Fire(Vector2.new(300, 20))
+				local detector = assert(
+					Nodes.as(node:FindFirstChild("SwipeGrip", true), "TextButton")
+						:FindFirstChildWhichIsA("UIDragDetector")
+				)
+				Nodes.fire(detector.DragStart, Vector2.new(300, 20))
 				w.advance(FRAME)
-				detector.DragContinue:Fire(Vector2.new(240, 20))
+				Nodes.fire(detector.DragContinue, Vector2.new(240, 20))
 				w.advance(0.2, 2)
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragEnd)
 				w.advance(FRAME, 1)
 				w.advance(FRAME, 1)
 				local painted = content.Position.X.Offset
 				Verify.expect(painted < -60 and painted > -88):toBe(true)
-				detector.DragStart:Fire(Vector2.new(200, 20))
-				detector.DragContinue:Fire(Vector2.new(209, 20))
+				Nodes.fire(detector.DragStart, Vector2.new(200, 20))
+				Nodes.fire(detector.DragContinue, Vector2.new(209, 20))
 				Verify.expect(math.abs(content.Position.X.Offset - (painted + 9)) <= 1):toBe(true)
 				w.stop()
 			end,
@@ -171,7 +177,9 @@ return function(verifyHarness: Verify.Harness)
 		local context = require("../src/ui/context")
 		local settle = require("../src/ui/settle")
 		local engineLib = require("./lib/native_engine")
-		local function run(build: (any) -> ()): (any, () -> ())
+		type Context = ControlTypes.Context
+		type Settled = typeof(settle(nil :: never, nil :: never, nil :: never))
+		local function run(build: (Context) -> ()): (engineLib.Engine, () -> ())
 			local engine = engineLib.new()
 			local runtime: ComposeRuntime = Roblox.createRuntime(engine)
 			local stop = runtime.mount(function()
@@ -187,7 +195,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("a release velocity past motion.fling.maxSpeed is clamped before it seeds the spring", {
 			id = "native_settle::settle: the primitive::a release velocity past motion.fling.maxSpeed is clamped before it seeds the spring",
 			run = function()
-				local s: any
+				local s: Settled
 				local engine, stop = run(function(ctx)
 					s = settle(ctx, function(): number
 						return 0
@@ -208,7 +216,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("a spring that goes non-finite halts at its target instead of running every frame", {
 			id = "native_settle::settle: the primitive::a spring that goes non-finite halts at its target instead of running every frame",
 			run = function()
-				local s: any
+				local s: Settled
 				local engine, stop = run(function(ctx)
 					s = settle(ctx, function(): number
 						return 10
@@ -225,8 +233,8 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("settle: the sheet follows the finger", function()
-		local function scrimAlpha(w: any): number
-			local fade = w.find("ScrimFade")
+		local function scrimAlpha(w: overlay.World): number
+			local fade = Nodes.maybe(w.find("ScrimFade"), "UIGradient")
 			return if fade then fade.Transparency.Keypoints[1].Value else 0
 		end
 
@@ -235,13 +243,13 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = sheet()
 				local rest = scrimAlpha(w)
-				local drag = w.find("UIDragDetector")
-				drag.DragStart:Fire(w.Vector2.new(0, 0))
+				local drag = w.get("UIDragDetector", "UIDragDetector")
+				Nodes.fire(drag.DragStart, w.Vector2.new(0, 0))
 				w.tick(0.2)
-				drag.DragContinue:Fire(w.Vector2.new(0, 150))
+				Nodes.fire(drag.DragContinue, w.Vector2.new(0, 150))
 				local half = scrimAlpha(w)
 				Verify.expect(half > rest):toBe(true)
-				drag.DragContinue:Fire(w.Vector2.new(0, 250))
+				Nodes.fire(drag.DragContinue, w.Vector2.new(0, 250))
 				Verify.expect(scrimAlpha(w) > half):toBe(true)
 				w.stop()
 			end,
@@ -252,10 +260,10 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = sheet({ interactiveDismissDisabled = true })
 				local rest = scrimAlpha(w)
-				local drag = w.find("UIDragDetector")
-				drag.DragStart:Fire(w.Vector2.new(0, 0))
+				local drag = w.get("UIDragDetector", "UIDragDetector")
+				Nodes.fire(drag.DragStart, w.Vector2.new(0, 0))
 				w.tick(0.2)
-				drag.DragContinue:Fire(w.Vector2.new(0, 150))
+				Nodes.fire(drag.DragContinue, w.Vector2.new(0, 150))
 				Verify.expect((scrimAlpha(w))):toBe(rest)
 				w.stop()
 			end,
@@ -268,22 +276,22 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					for _, fast in { true, false } do
 						local w = sheet()
-						local panel = w.find("SheetPanel")
-						local drag = w.find("UIDragDetector")
-						drag.DragStart:Fire(w.Vector2.new(0, 0))
+						local panel = w.get("SheetPanel", "Frame")
+						local drag = w.get("UIDragDetector", "UIDragDetector")
+						Nodes.fire(drag.DragStart, w.Vector2.new(0, 0))
 						if fast then
 							w.tick(0.01)
-							drag.DragContinue:Fire(w.Vector2.new(0, -20))
+							Nodes.fire(drag.DragContinue, w.Vector2.new(0, -20))
 							w.tick(0.01)
-							drag.DragContinue:Fire(w.Vector2.new(0, -40))
+							Nodes.fire(drag.DragContinue, w.Vector2.new(0, -40))
 						else
 							w.tick(0.1)
-							drag.DragContinue:Fire(w.Vector2.new(0, -20))
+							Nodes.fire(drag.DragContinue, w.Vector2.new(0, -20))
 							w.tick(0.1)
-							drag.DragContinue:Fire(w.Vector2.new(0, -40))
+							Nodes.fire(drag.DragContinue, w.Vector2.new(0, -40))
 						end
 						local released = panel.Size.Y.Offset
-						drag.DragEnd:Fire()
+						Nodes.fire(drag.DragEnd)
 						local heights = {}
 						for _ = 1, 90 do
 							w.advance(FRAME)

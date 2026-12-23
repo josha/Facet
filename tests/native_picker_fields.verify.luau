@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Facet = require("../src")
 local Navigation = require("../src/ui/navigation_props")
@@ -19,60 +20,49 @@ return function(verifyHarness: Verify.Harness)
 		{ value = "hard", label = "Hard" },
 	}
 
-	local function find(root: any, name: string): any
-		if root.Name == name then
-			return root
-		end
-		for _, child in root:GetChildren() do
-			local found = find(child, name)
-			if found then
-				return found
-			end
-		end
-		return nil
-	end
+	local find = Nodes.find
 
-	local function all(root: any, name: string): { any }
-		local out = {}
+	local function all(root: ScreenGui, name: string): { GuiObject }
+		local out: { GuiObject } = {}
 		for _, node in root:GetDescendants() do
-			if node.Name == name then
+			if node:IsA("GuiObject") and node.Name == name then
 				table.insert(out, node)
 			end
 		end
 		return out
 	end
 
-	local function world(spec: any, preferred: string?, tenFoot: boolean?): any
-		local engine: any = engines.new()
+	local function world(spec: Nodes.Fields, preferred: string?, tenFoot: boolean?)
+		local engine = engines.new()
 		local gui = engine.new("GuiService")
 		if tenFoot then
-			gui.IsTenFootInterface = function()
+			engine.environment.fakeOn(gui, "IsTenFootInterface", function()
 				return true
-			end
+			end)
 		end
 		local input = engine.new("UserInputService")
-		input.GetFocusedTextBox = function()
+		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 			return nil
-		end
+		end)
 		engine.environment.poke(
 			input,
 			"PreferredInput",
-			engine.types.Enum.PreferredInput[preferred or "KeyboardAndMouse"]
+			assert(engine.types.Enum.PreferredInput:FromName(preferred or "KeyboardAndMouse"))
 		)
 		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
-		local UI: any = controls(Compose, runtime, {
+		local UI = controls(Compose, runtime, {
 			types = engine.types,
 			services = { GuiService = gui, UserInputService = input },
 		})
-		local built = table.clone(spec)
-		built.selected = built.selected or Compose.cell("normal")
-		built.options = built.options or THREE
+		local selected = Compose.cell("normal")
+		local built: Facet.SinglePickerSpec<string> = { selected = selected, options = THREE }
+		Nodes.merge(built, spec)
 		local target = engine.new("Folder")
-		local stop, screen: any = runtime.mount(function()
+		local stop, screen = Nodes.mount(runtime, function()
 			return Facet.host(runtime).ScreenGui({
 				UI.Picker "P"(built),
 			})
-		end, target)
+		end, target, "ScreenGui")
 		return {
 			engine = engine,
 			gui = gui,
@@ -88,8 +78,10 @@ return function(verifyHarness: Verify.Harness)
 		}
 	end
 
-	local function open(w: any)
-		find(w.screen, "Trigger").Activated:Fire()
+	type World = typeof(world(nil :: never))
+
+	local function open(w: World)
+		Nodes.fire(Nodes.as(find(w.screen, "Trigger"), "TextButton").Activated)
 	end
 
 	verifyHarness:case("single selection uses value equality with fixed and rebuilt options", function(check)
@@ -155,8 +147,14 @@ return function(verifyHarness: Verify.Harness)
 					end
 					for _, chosen in { true, false } do
 						selected:set(make(chosen))
-						local red: Frame = assert(target:FindFirstChild("red", true):FindFirstChild("Dot", true))
-						local green: Frame = assert(target:FindFirstChild("green", true):FindFirstChild("Dot", true))
+						local red = Nodes.as(
+							Nodes.as(target:FindFirstChild("red", true), "TextButton"):FindFirstChild("Dot", true),
+							"Frame"
+						)
+						local green = Nodes.as(
+							Nodes.as(target:FindFirstChild("green", true), "TextButton"):FindFirstChild("Dot", true),
+							"Frame"
+						)
 						check:expect(red.Visible):toBe(not chosen)
 						check:expect(green.Visible):toBe(chosen)
 					end
@@ -171,9 +169,9 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_picker_fields::native Picker menu field::the hint line belongs to the picker: disposal releases it for every style",
 			run = function()
 				for _, style in { "menu", "segmented", "cards", "inline" } do
-					local engine: any = engines.new()
+					local engine = engines.new()
 					local runtime: ComposeRuntime = Roblox.createRuntime(engine)
-					local UI: any = controls(Compose, runtime, { types = engine.types })
+					local UI = controls(Compose, runtime, { types = engine.types })
 					local before = engine.census()
 					local stop = runtime.mount(function()
 						return UI.Picker "P" {
@@ -202,9 +200,9 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = world({ style = "menu", options = LONG, maxHeight = 96, selected = Compose.cell("v1") })
 				open(w)
-				local panel = find(w.screen, "MenuPanel")
+				local panel = Nodes.as(find(w.screen, "MenuPanel"), "Frame")
 				w.engine.environment.poke(
-					find(panel, "MenuRows"),
+					assert(find(panel, "MenuRows")),
 					"AbsoluteSize",
 					w.engine.types.Vector2.new(280, 30 * 44)
 				)
@@ -222,11 +220,11 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					searchable.engine.types.Vector2.new(800, 600)
 				)
-				find(searchable.screen, "P").Activated:Fire()
-				local body = find(find(searchable.screen, "PopoverModal"), "Body")
+				Nodes.fire(Nodes.as(find(searchable.screen, "P"), "TextButton").Activated)
+				local body = Nodes.as(find(assert(find(searchable.screen, "PopoverModal")), "Body"), "ScrollingFrame")
 				expect(find(body, "Choices") ~= nil):toBe(true)
 				searchable.engine.environment.poke(
-					find(body, "Flow"),
+					assert(find(body, "Flow")),
 					"AbsoluteSize",
 					searchable.engine.types.Vector2.new(400, 1320)
 				)
@@ -234,18 +232,22 @@ return function(verifyHarness: Verify.Harness)
 				searchable.stop()
 				local tiny = world({ style = "menu", options = LONG, maxHeight = 10 })
 				open(tiny)
-				local tinyPanel = find(tiny.screen, "MenuPanel")
+				local tinyPanel = Nodes.as(find(tiny.screen, "MenuPanel"), "Frame")
 				tiny.engine.environment.poke(
-					find(tinyPanel, "MenuRows"),
+					assert(find(tinyPanel, "MenuRows")),
 					"AbsoluteSize",
 					tiny.engine.types.Vector2.new(280, 30 * 44)
 				)
 				expect(tinyPanel.Size.Y.Offset >= 44):toBe(true)
 				tiny.stop()
 				for _, bad in { 0, math.huge, 0 / 0, "96" } do
-					expect((pcall(world, { style = "menu", maxHeight = bad }))):toBe(false)
+					expect((pcall(function()
+						return world({ style = "menu", maxHeight = bad })
+					end))):toBe(false)
 				end
-				expect((pcall(world, { style = "segmented", maxHeight = 96 }))):toBe(false)
+				expect((pcall(function()
+					return world({ style = "segmented", maxHeight = 96 })
+				end))):toBe(false)
 			end,
 		})
 
@@ -257,10 +259,10 @@ return function(verifyHarness: Verify.Harness)
 						{ style = "menu", options = LONG, maxHeight = 200, selected = Compose.cell("v25") },
 						preferred
 					)
-					w.input.GetLastInputType = function()
+					w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
 						return w.engine.types.Enum.UserInputType.Keyboard
-					end
-					w.gui.SelectedObject = find(w.screen, "Trigger")
+					end)
+					w.gui.SelectedObject = Nodes.as(find(w.screen, "Trigger"), "TextButton")
 					open(w)
 					local target = w.gui.SelectedObject
 					expect(`{preferred} {target and target.Name}`):toBe(`{preferred} v25`)
@@ -287,22 +289,25 @@ return function(verifyHarness: Verify.Harness)
 						},
 					})
 					open(w)
-					local row = find(w.screen, "b")
-					local avatar = find(row, "Avatar")
+					local row = Nodes.as(find(w.screen, "b"), "TextButton")
+					local avatar = Nodes.as(find(row, "Avatar"), "TextButton")
 					expect(avatar ~= nil):toBe(true)
 					expect(avatar.Selectable):toBe(false)
 					expect(avatar.Active):toBe(false)
 					expect(avatar.Interactable):toBe(false)
 					expect(
 						avatar.LayoutOrder
-							< find(row, "Content"):FindFirstChildWhichIsA("TextLabel", true).LayoutOrder + 100
+							< assert(
+									Nodes.as(find(row, "Content"), "Frame"):FindFirstChildWhichIsA("TextLabel", true)
+								).LayoutOrder
+								+ 100
 					):toBe(true)
-					expect(find(find(row, "Accessories"), "Count").Text):toBe("2")
-					local disabled = find(w.screen, "c")
+					expect(Nodes.as(find(assert(find(row, "Accessories")), "Count"), "TextLabel").Text):toBe("2")
+					local disabled = Nodes.as(find(w.screen, "c"), "TextButton")
 					expect(disabled.Interactable):toBe(false)
-					disabled.Activated:Fire()
+					Nodes.fire(disabled.Activated)
 					expect((selected:peek())):toBe("a")
-					row.Activated:Fire()
+					Nodes.fire(row.Activated)
 					expect((selected:peek())):toBe("b")
 					w.stop()
 				end,
@@ -320,17 +325,23 @@ return function(verifyHarness: Verify.Harness)
 					},
 				})
 				w.engine.environment.poke(
-					find(w.screen, "LabelMeasure"),
+					assert(find(w.screen, "LabelMeasure")),
 					"TextBounds",
 					w.engine.types.Vector2.new(190, 18)
 				)
-				w.engine.environment.poke(find(w.screen, "P"), "AbsoluteSize", w.engine.types.Vector2.new(200, 44))
+				w.engine.environment.poke(
+					assert(find(w.screen, "P")),
+					"AbsoluteSize",
+					w.engine.types.Vector2.new(200, 44)
+				)
 				open(w)
-				expect(find(find(find(w.screen, "normal"), "Accessories"), "Count").Text):toBe("3")
-				expect(find(find(w.screen, "normal"), "Meta").Text):toBe("Crew")
+				expect(
+					Nodes.as(find(assert(find(assert(find(w.screen, "normal")), "Accessories")), "Count"), "TextLabel").Text
+				):toBe("3")
+				expect(Nodes.as(find(assert(find(w.screen, "normal")), "Meta"), "TextLabel").Text):toBe("Crew")
 				local headings = {}
 				for _, node in all(w.screen, "SectionTitle") do
-					table.insert(headings, node.Text)
+					table.insert(headings, Nodes.as(node, "TextLabel").Text)
 					expect(node.ClassName):toBe("TextLabel")
 				end
 				table.sort(headings)
@@ -346,16 +357,24 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = world({ appearance = "contrast" }, "KeyboardAndMouse")
 				w.engine.environment.poke(
-					find(w.screen, "LabelMeasure"),
+					assert(find(w.screen, "LabelMeasure")),
 					"TextBounds",
 					w.engine.types.Vector2.new(190, 18)
 				)
-				w.engine.environment.poke(find(w.screen, "P"), "AbsoluteSize", w.engine.types.Vector2.new(200, 44))
-				local presentation = find(w.screen, "Presentation")
-				local trigger = find(presentation, "Trigger")
+				w.engine.environment.poke(
+					assert(find(w.screen, "P")),
+					"AbsoluteSize",
+					w.engine.types.Vector2.new(200, 44)
+				)
+				local presentation = Nodes.as(find(w.screen, "Presentation"), "Frame")
+				local trigger = Nodes.as(find(presentation, "Trigger"), "TextButton")
 				expect(trigger ~= nil and trigger:HasTag("facet-accent")):toBe(true)
-				w.engine.environment.poke(find(w.screen, "P"), "AbsoluteSize", w.engine.types.Vector2.new(800, 44))
-				local strip = find(w.screen, "Presentation")
+				w.engine.environment.poke(
+					assert(find(w.screen, "P")),
+					"AbsoluteSize",
+					w.engine.types.Vector2.new(800, 44)
+				)
+				local strip = Nodes.as(find(w.screen, "Presentation"), "ScrollingFrame")
 				expect((strip:HasTag("facet-segmented-stroke"))):toBe(true)
 				w.stop()
 			end,
@@ -375,24 +394,29 @@ return function(verifyHarness: Verify.Harness)
 						},
 						selected = Compose.cell("swatches"),
 					}, "Touch")
-					local picker, measure = find(w.screen, "P"), find(w.screen, "LabelMeasure")
+					local picker, measure =
+						Nodes.as(find(w.screen, "P"), "Frame"), Nodes.as(find(w.screen, "LabelMeasure"), "TextLabel")
 					w.engine.environment.poke(measure, "TextBounds", w.engine.types.Vector2.new(220, 18))
 					w.engine.environment.poke(picker, "AbsoluteSize", w.engine.types.Vector2.new(341, 44))
-					expect((find(w.screen, "Presentation"):HasTag("facet-segmented"))):toBe(true)
-					find(w.screen, "spectrum").Activated:Fire()
+					expect((Nodes.as(find(w.screen, "Presentation"), "ScrollingFrame"):HasTag("facet-segmented"))):toBe(
+						true
+					)
+					Nodes.fire(Nodes.as(find(w.screen, "spectrum"), "TextButton").Activated)
 					expect((w.selected:peek())):toBe("spectrum")
 					w.engine.environment.poke(picker, "AbsoluteSize", w.engine.types.Vector2.new(330, 44))
-					expect(find(w.screen, "Trigger").Text):toBe("Spectrum")
-					local trigger = find(w.screen, "Trigger")
+					expect(Nodes.as(find(w.screen, "Trigger"), "TextButton").Text):toBe("Spectrum")
+					local trigger = Nodes.as(find(w.screen, "Trigger"), "TextButton")
 					w.engine.environment.poke(picker, "AbsoluteSize", w.engine.types.Vector2.zero)
 					expect(find(w.screen, "Trigger")):toBe(trigger)
 					w.engine.environment.poke(picker, "AbsoluteSize", w.engine.types.Vector2.new(330, 44))
 					expect(find(w.screen, "Trigger")):toBe(trigger)
 					w.engine.environment.poke(picker, "AbsoluteSize", w.engine.types.Vector2.new(341, 44))
 					w.engine.environment.poke(measure, "TextBounds", w.engine.types.Vector2.new(300, 24))
-					expect(find(w.screen, "Trigger").Text):toBe("Spectrum")
+					expect(Nodes.as(find(w.screen, "Trigger"), "TextButton").Text):toBe("Spectrum")
 					w.engine.environment.poke(measure, "TextBounds", w.engine.types.Vector2.new(220, 18))
-					expect((find(w.screen, "Presentation"):HasTag("facet-segmented"))):toBe(true)
+					expect((Nodes.as(find(w.screen, "Presentation"), "ScrollingFrame"):HasTag("facet-segmented"))):toBe(
+						true
+					)
 					expect((w.selected:peek())):toBe("spectrum")
 					w.stop()
 				end,
@@ -403,16 +427,16 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_picker_fields::native Picker segmented vocabulary and the radio mark::corners reach the strip, and a rung shrinks the segments",
 			run = function()
 				local pill = world({ style = "segmented", corners = "pill" })
-				expect(find(pill.screen, "Corners").CornerRadius.Scale):toBe(1)
+				expect(Nodes.as(find(pill.screen, "Corners"), "UICorner").CornerRadius.Scale):toBe(1)
 				pill.stop()
 				local square = world({ style = "segmented", corners = "square" })
-				expect(find(square.screen, "Corners").CornerRadius.Scale):toBe(0)
+				expect(Nodes.as(find(square.screen, "Corners"), "UICorner").CornerRadius.Scale):toBe(0)
 				square.stop()
 				local compact = world({ style = "segmented", controlSize = "compact" })
-				expect(find(compact.screen, "P").Size.Y.Offset):toBe(36)
+				expect(Nodes.as(find(compact.screen, "P"), "ScrollingFrame").Size.Y.Offset):toBe(36)
 				for _, key in { "easy", "normal", "hard" } do
-					expect(find(compact.screen, key).Size.Y.Scale):toBe(0)
-					expect(find(compact.screen, key).Size.Y.Offset):toBe(30)
+					expect(Nodes.as(find(compact.screen, key), "TextButton").Size.Y.Scale):toBe(0)
+					expect(Nodes.as(find(compact.screen, key), "TextButton").Size.Y.Offset):toBe(30)
 				end
 				compact.stop()
 			end,
@@ -424,15 +448,15 @@ return function(verifyHarness: Verify.Harness)
 				for rung, sides in chrome do
 					local w = world({ style = "segmented", controlSize = rung })
 					for _, key in { "easy", "normal", "hard" } do
-						local segment = find(w.screen, key)
+						local segment = Nodes.as(find(w.screen, key), "TextButton")
 						expect((segment:HasTag("facet-size-" .. rung))):toBe(true)
-						local floor = segment:FindFirstChildWhichIsA("UISizeConstraint")
+						local floor = assert(segment:FindFirstChildWhichIsA("UISizeConstraint"))
 						expect(floor.MinSize.X + sides):toBe(44)
 					end
 					w.stop()
 				end
 				local plain = world({ style = "segmented" })
-				for _, tag in find(plain.screen, "easy"):GetTags() do
+				for _, tag in Nodes.as(find(plain.screen, "easy"), "TextButton"):GetTags() do
 					expect(string.sub(tag, 1, 11) == "facet-size-"):toBe(false)
 				end
 				plain.stop()
@@ -445,9 +469,11 @@ return function(verifyHarness: Verify.Harness)
 				local w = world({ style = "segmented", Size = size })
 				for _, height in { 44, 80, 20 } do
 					size:set(w.engine.types.UDim2.fromOffset(360, height))
-					local minimum = find(w.screen, "TargetFloor").MinSize.Y
+					local minimum = Nodes.as(find(w.screen, "TargetFloor"), "UISizeConstraint").MinSize.Y
 					for _, key in { "easy", "normal", "hard" } do
-						expect(find(w.screen, key).Size.Y.Offset):toBe(math.max(minimum, height) - 6)
+						expect(Nodes.as(find(w.screen, key), "TextButton").Size.Y.Offset):toBe(
+							math.max(minimum, height) - 6
+						)
 					end
 				end
 				w.stop()
@@ -474,17 +500,17 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local selected = Compose.cell("sprint")
 				local w = world({ style = "cards", options = CARDS, selected = selected })
-				local card = find(w.screen, "Card-endurance")
+				local card = Nodes.as(find(w.screen, "Card-endurance"), "TextButton")
 				expect((card:HasTag("facet-card-option"))):toBe(true)
-				expect((find(w.screen, "Card-sprint"):HasTag("facet-accent"))):toBe(true)
+				expect((Nodes.as(find(w.screen, "Card-sprint"), "TextButton"):HasTag("facet-accent"))):toBe(true)
 				expect((card:HasTag("facet-accent"))):toBe(false)
-				expect(find(card, "Meta").Text):toBe("20 laps")
-				card.Activated:Fire()
+				expect(Nodes.as(find(card, "Meta"), "TextLabel").Text):toBe("20 laps")
+				Nodes.fire(card.Activated)
 				expect((selected:peek())):toBe("endurance")
 				expect((card:HasTag("facet-accent"))):toBe(true)
-				local locked = find(w.screen, "Card-locked")
+				local locked = Nodes.as(find(w.screen, "Card-locked"), "TextButton")
 				expect(locked.Selectable):toBe(false)
-				locked.Activated:Fire()
+				Nodes.fire(locked.Activated)
 				expect((selected:peek())):toBe("endurance")
 				w.stop()
 			end,
@@ -495,12 +521,12 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local optional = Compose.cell("sprint")
 				local w = world({ style = "cards", options = CARDS, selected = optional, required = false })
-				find(w.screen, "Card-sprint").Activated:Fire()
+				Nodes.fire(Nodes.as(find(w.screen, "Card-sprint"), "TextButton").Activated)
 				expect((optional:peek())):toBeNil()
 				w.stop()
 				local kept = Compose.cell("sprint")
 				local w2 = world({ style = "cards", options = CARDS, selected = kept })
-				find(w2.screen, "Card-sprint").Activated:Fire()
+				Nodes.fire(Nodes.as(find(w2.screen, "Card-sprint"), "TextButton").Activated)
 				expect((kept:peek())):toBe("sprint")
 				w2.stop()
 			end,
@@ -512,12 +538,12 @@ return function(verifyHarness: Verify.Harness)
 				local LONG = { { value = "a", label = string.rep("A long label ", 12) }, { value = "b", label = "B" } }
 				for _, style in { "radioGroup", "cards" } do
 					local w = world({ style = style, options = LONG, selected = Compose.cell("b") })
-					local button = find(w.screen, if style == "cards" then "Card-a" else "a")
-					local box = if style == "cards" then button else find(w.screen, "P")
+					local button = Nodes.as(find(w.screen, if style == "cards" then "Card-a" else "a"), "TextButton")
+					local box = if style == "cards" then button else Nodes.as(find(w.screen, "P"), "Frame")
 					w.engine.environment.poke(box, "AbsoluteSize", w.engine.types.Vector2.new(300, 44))
-					local title = find(button, "Title")
+					local title = Nodes.as(find(button, "Title"), "TextLabel")
 					expect(`{style} {title.TextWrapped}`):toBe(`{style} true`)
-					local limit = title:FindFirstChildWhichIsA("UISizeConstraint")
+					local limit = assert(title:FindFirstChildWhichIsA("UISizeConstraint"))
 					expect(`{style} {limit ~= nil and limit.MaxSize.X < 300}`):toBe(`{style} true`)
 					w.stop()
 				end
@@ -530,12 +556,17 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_picker_fields::native Picker option indicator and search rows::a searchable list's chosen row paints no wash and wears a check instead",
 			run = function()
 				local w = world({ label = "Track", query = Compose.cell("") }, "Touch")
-				find(w.screen, "Presentation").Activated:Fire()
-				local row = find(find(w.screen, "Choices"), "normal")
+				Nodes.fire(Nodes.as(find(w.screen, "Presentation"), "TextButton").Activated)
+				local row = Nodes.as(find(assert(find(w.screen, "Choices")), "normal"), "TextButton")
 				expect((row:HasTag("facet-selected"))):toBe(false)
 				expect((row:HasTag("facet-choice-current"))):toBe(false)
-				expect(find(row, "TrailingIcon").Visible):toBe(true)
-				expect(find(find(find(w.screen, "Choices"), "easy"), "TrailingIcon").Visible):toBe(false)
+				expect(Nodes.as(find(row, "TrailingIcon"), "ImageLabel").Visible):toBe(true)
+				expect(
+					Nodes.as(
+						find(assert(find(assert(find(w.screen, "Choices")), "easy")), "TrailingIcon"),
+						"ImageLabel"
+					).Visible
+				):toBe(false)
 				w.stop()
 			end,
 		})
@@ -563,16 +594,16 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local w = world({ label = "Track", style = "navigationLink" })
 					w.engine.environment.poke(w.screen, "AbsoluteSize", w.engine.types.Vector2.new(800, 600))
-					local trigger = find(w.screen, "P")
+					local trigger = Nodes.as(find(w.screen, "P"), "TextButton")
 					w.engine.environment.poke(trigger, "AbsolutePosition", w.engine.types.Vector2.new(100, 100))
 					w.engine.environment.poke(trigger, "AbsoluteSize", w.engine.types.Vector2.new(300, 44))
-					trigger.Activated:Fire()
-					local modal = find(w.screen, "PopoverModal")
+					Nodes.fire(trigger.Activated)
+					local modal = Nodes.as(find(w.screen, "PopoverModal"), "Frame")
 					expect(modal ~= nil):toBe(true)
-					local backdrop = find(modal, "Scrim")
+					local backdrop = Nodes.as(find(modal, "Scrim"), "ScrollingFrame")
 					expect(backdrop.BackgroundTransparency):toBe(1)
 					expect((backdrop:HasTag("facet-scrim"))):toBe(false)
-					local panel = find(modal, "Panel")
+					local panel = Nodes.as(find(modal, "Panel"), "Frame")
 					expect((panel:HasTag("facet-panel"))):toBe(true)
 					w.engine.environment.poke(panel, "AbsoluteSize", w.engine.types.Vector2.new(344, 200))
 					local left = panel.Position.X.Offset - panel.AnchorPoint.X * 344
@@ -581,7 +612,7 @@ return function(verifyHarness: Verify.Harness)
 					expect(top > 144):toBe(true)
 					expect(find(panel, "PickerSearch") ~= nil):toBe(true)
 					expect(find(modal, "Tail") ~= nil):toBe(true)
-					find(find(panel, "Choices"), "hard").Activated:Fire()
+					Nodes.fire(Nodes.as(find(assert(find(panel, "Choices")), "hard"), "TextButton").Activated)
 					expect((w.selected:peek())):toBe("hard")
 					expect((find(w.screen, "PopoverModal"))):toBeNil()
 					w.stop()
@@ -598,7 +629,7 @@ return function(verifyHarness: Verify.Harness)
 				}
 				local w = world({ options = rawOptions, style = "segmented" })
 				w.selected:set("all")
-				find(w.screen, "motors").Activated:Fire()
+				Nodes.fire(Nodes.as(find(w.screen, "motors"), "TextButton").Activated)
 				expect((w.selected:peek())):toBe("motors")
 				w.stop()
 			end,

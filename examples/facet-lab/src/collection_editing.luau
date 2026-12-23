@@ -10,7 +10,7 @@ type EditingColumn = typeof(require("@repo/tools/typecheck/aliases").EditingColu
 type Draft = { text: string, original: unknown, error: string? }
 type Undo = { rows: { Row }, selection: { [string]: boolean } }
 
-return function(c: Types.Context, kind: string)
+return function(c: Types.EditorContext, kind: string)
 	local UI, C = c.UI, c.Compose
 	local D2, E = c.types.UDim2, c.types.Enum
 	local initial: { Row } = {}

@@ -1,4 +1,9 @@
 --!strict
+type ThemeDefinition = typeof(require("@repo/tools/typecheck/aliases").ThemeDefinition)
+local InputTypes = require("../src/ui/input_types")
+type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
+local Nodes = require("./lib/nodes")
+local Nodes = require("./lib/nodes")
 local NativeEngine = require("./lib/native_engine")
 local Shared = require("../src/ui/types")
 local OverlayTypes = require("../src/ui/overlay_types")
@@ -25,7 +30,7 @@ return function(verifyHarness: Verify.Harness)
 	local TIP = "Post Avatars to Marketplace"
 	local LIFT = 16 * math.sqrt(2) / 2
 
-	local function corner(panel: any): (number, number)
+	local function corner(panel: Frame): (number, number)
 		return panel.Position.X.Offset - panel.AnchorPoint.X * panel.AbsoluteSize.X,
 			panel.Position.Y.Offset - panel.AnchorPoint.Y * panel.AbsoluteSize.Y
 	end
@@ -47,7 +52,7 @@ return function(verifyHarness: Verify.Harness)
 	local function mount(
 		specOf: (FacetControls, RobloxHost, GuiObject) -> NavigationProps.CalloutSpec,
 		options: Shared.Config?
-	): any
+	)
 		return overlay.new(function(UI: FacetControls, Host: RobloxHost)
 			local anchor = UI.Button "Plus" { label = "+" }
 			local spec = specOf(UI, Host, anchor)
@@ -59,11 +64,11 @@ return function(verifyHarness: Verify.Harness)
 		end, options)
 	end
 
-	local function buttons(root: any): { string }
+	local function buttons(root: Frame): { string }
 		local out = {}
 		for _, node in root:GetDescendants() do
 			if node:IsA("TextButton") and node.Name ~= "DismissTarget" then
-				table.insert(out, `{node.Parent.Name}/{node.Name}`)
+				table.insert(out, `{assert(node.Parent).Name}/{node.Name}`)
 			end
 		end
 		table.sort(out)
@@ -71,7 +76,8 @@ return function(verifyHarness: Verify.Harness)
 	end
 
 	describe("native Callout: callbacks during a show never strand or double-close a plate", function()
-		local function pair(onShow: (any) -> ()): (any, { string }, any)
+		type Shown = { used: Compose.Value<boolean>, gate: Compose.Value<boolean> }
+		local function pair(onShow: (Shown) -> ()): (overlay.World, { string }, Compose.Value<boolean>)
 			local reports: { string } = {}
 			local used = Compose.cell(false)
 			local gate = Compose.cell(true)
@@ -115,11 +121,11 @@ return function(verifyHarness: Verify.Harness)
 					return { anchor = anchor, onRetire = function() end, content = tip(Host) }
 				end)
 				w.advance(0.5)
-				local dismiss = w.find("Dismiss")
+				local dismiss = w.get("Dismiss", "TextButton")
 				expect(dismiss ~= nil):toBe(true)
 				w.gui.SelectedObject = dismiss
-				dismiss.Activated:Fire()
-				expect(w.gui.SelectedObject):toBe(w.find("Plus"))
+				Nodes.fire(dismiss.Activated)
+				expect(w.gui.SelectedObject):toBe(w.get("Plus", "TextButton"))
 				w.stop()
 			end,
 		})
@@ -131,8 +137,8 @@ return function(verifyHarness: Verify.Harness)
 					state.gate:set(false)
 				end)
 				expect((w.find("Body"))):toBeNil()
-				expect(w.find("SecondBody") ~= nil):toBe(true)
-				expect(#w.findAll("CalloutPanel")):toBe(1)
+				expect(w.get("SecondBody", "TextLabel") ~= nil):toBe(true)
+				expect(#w.all("CalloutPanel", "GuiObject")):toBe(1)
 				w.stop()
 			end,
 		})
@@ -173,11 +179,11 @@ return function(verifyHarness: Verify.Harness)
 						table.insert(failures, tostring(failure))
 					end,
 				})
-				expect(w.find("Body") ~= nil):toBe(true)
+				expect(w.get("Body", "TextLabel") ~= nil):toBe(true)
 				expect((w.find("SecondBody"))):toBeNil()
 				expect(#failures):toBe(1)
 				expect(string.find(failures[1], "caller bug", 1, true) ~= nil):toBe(true)
-				w.find("Dismiss").Activated:Fire()
+				Nodes.fire(w.get("Dismiss", "TextButton").Activated)
 				expect((table.concat(reports, ","))):toBe("dismissed")
 				expect((w.find("Body"))):toBeNil()
 				expect(w.find("SecondBody") ~= nil):toBe(true)
@@ -207,10 +213,10 @@ return function(verifyHarness: Verify.Harness)
 				local b = mount(function(_, Host: RobloxHost, anchor: GuiObject)
 					return { anchor = anchor, onRetire = function() end, content = tip(Host) }
 				end)
-				expect(a.find("CalloutPanel") ~= nil and b.find("CalloutPanel") ~= nil):toBe(true)
+				expect(a.get("CalloutPanel", "Frame") ~= nil and b.get("CalloutPanel", "Frame") ~= nil):toBe(true)
 				gate:set(false)
 				expect((a.find("CalloutPanel"))):toBeNil()
-				expect(b.find("CalloutPanel") ~= nil):toBe(true)
+				expect(b.get("CalloutPanel", "Frame") ~= nil):toBe(true)
 				a.stop()
 				b.stop()
 			end,
@@ -226,11 +232,11 @@ return function(verifyHarness: Verify.Harness)
 				return fields
 			end, { motionLevel = "none" })
 			own(w.stop)
-			w.at(w.find("Plus"), 300, 250)
-			w.size(w.find("Plus"), 80, 44)
-			w.size(w.find("CalloutContent"), 248, 400)
+			w.at(w.get("Plus", "TextButton"), 300, 250)
+			w.size(w.get("Plus", "TextButton"), 80, 44)
+			w.size(w.get("CalloutContent", "Frame"), 248, 400)
 			w.advance(1 / 60, 3)
-			local body = w.find("CalloutBody")
+			local body = w.get("CalloutBody", "ScrollingFrame")
 			expect(body.Size.Y.Offset):toBe(400)
 			edge:set("leading")
 			expect(body.Size.Y.Offset):toBe(400)
@@ -238,7 +244,7 @@ return function(verifyHarness: Verify.Harness)
 			expect(body.Size.Y.Offset < 400):toBe(true)
 		end)
 		it("fixed width teaching content uses the plate's bounded native cross axis", function(own)
-			local w = mount(function(_, Host: RobloxHost, anchor: GuiObject)
+			local w = assert(mount(function(_, Host: RobloxHost, anchor: GuiObject)
 				return {
 					anchor = anchor,
 					onRetire = function() end,
@@ -256,15 +262,15 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end,
 				}
-			end)
-			local content = w.find("CalloutContent")
-			local layout = content:FindFirstChildWhichIsA("UIListLayout")
+			end))
+			local content = w.get("CalloutContent", "Frame")
+			local layout = assert(content:FindFirstChildWhichIsA("UIListLayout"))
 			expect(layout.FillDirection):toBe(w.Enum.FillDirection.Vertical)
 			expect(layout.HorizontalFlex):toBe(w.Enum.UIFlexAlignment.Fill)
 			expect(content.Size.X.Scale):toBe(1)
 			expect(content.AutomaticSize):toBe(w.Enum.AutomaticSize.Y)
-			expect(w.find("HelpText").Parent):toBe(content)
-			expect(w.find("Instruction").TextWrapped):toBe(true)
+			expect(assert(w.find("HelpText")).Parent):toBe(content)
+			expect(Nodes.as(w.find("Instruction"), "TextLabel").TextWrapped):toBe(true)
 			w.stop()
 		end)
 		it("the full composition paints every part, and one or two actions replace the bottom dismiss", {
@@ -301,18 +307,18 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local panel = w.find("CalloutPanel")
-				expect(overlay.find(panel, "Title").Text):toBe("Try the editor")
-				local media = overlay.find(panel, "Media")
+				local panel = w.get("CalloutPanel", "Frame")
+				expect(Nodes.as(Nodes.find(panel, "Title"), "TextLabel").Text):toBe("Try the editor")
+				local media = Nodes.as(Nodes.find(panel, "Media"), "Frame")
 				expect(media.Size.X.Scale):toBe(1)
-				expect(media:FindFirstChildWhichIsA("UIAspectRatioConstraint").AspectRatio):toBe(2)
-				expect(overlay.find(panel, "Steps").Text):toBe("2 of 3")
-				expect(overlay.find(panel, "Body").Text):toBe(TIP)
+				expect(assert(media:FindFirstChildWhichIsA("UIAspectRatioConstraint")).AspectRatio):toBe(2)
+				expect(Nodes.as(Nodes.find(panel, "Steps"), "TextLabel").Text):toBe("2 of 3")
+				expect(Nodes.as(Nodes.find(panel, "Body"), "TextLabel").Text):toBe(TIP)
 				expect((table.concat(buttons(panel), ","))):toBe("Actions/Go,Actions/Later,Header/Close")
-				expect((overlay.find(panel, "Dismiss"))):toBeNil()
-				expect((overlay.find(panel, "Go"):GetAttribute("appearance"))):toBe("emphasis")
-				expect((overlay.find(panel, "Later"):GetAttribute("appearance"))):toBe("standard")
-				overlay.find(panel, "Go").Activated:Fire()
+				expect((Nodes.find(panel, "Dismiss"))):toBeNil()
+				expect((Nodes.as(Nodes.find(panel, "Go"), "TextButton"):GetAttribute("appearance"))):toBe("emphasis")
+				expect((Nodes.as(Nodes.find(panel, "Later"), "TextButton"):GetAttribute("appearance"))):toBe("standard")
+				Nodes.fire(Nodes.as(Nodes.find(panel, "Go"), "TextButton").Activated)
 				expect((table.concat(pressed, ","))):toBe("Go")
 				expect((table.concat(reports, ","))):toBe("action")
 				expect((w.find("CalloutPanel"))):toBeNil()
@@ -329,7 +335,7 @@ return function(verifyHarness: Verify.Harness)
 					return Host.Frame {
 						Host.Frame { anchor },
 						Compose.keyed({
-							from = function(use: any)
+							from = function(use: Compose.Use): { number }
 								return { use(generation) }
 							end,
 							render = function(): GuiObject
@@ -357,16 +363,16 @@ return function(verifyHarness: Verify.Harness)
 						}),
 					}
 				end)
-				local first = w.find("CalloutPanel")
+				local first = w.get("CalloutPanel", "Frame")
 				local ok = pcall(function()
-					overlay.find(first, "Again").Activated:Fire()
+					Nodes.fire(Nodes.as(Nodes.find(first, "Again"), "TextButton").Activated)
 				end)
 				expect(ok):toBe(false)
 				expect((generation:peek())):toBe(2)
-				local panels = w.findAll("CalloutPanel")
+				local panels = w.all("CalloutPanel", "GuiObject")
 				expect(#panels):toBe(1)
 				expect(panels[1] ~= first):toBe(true)
-				expect(overlay.find(panels[1], "Body") ~= nil):toBe(true)
+				expect(Nodes.find(panels[1], "Body") ~= nil):toBe(true)
 				expect(#reports):toBe(0)
 				w.stop()
 			end,
@@ -394,10 +400,10 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local boom = overlay.find(w.find("CalloutPanel"), "Boom")
+				local boom = Nodes.as(Nodes.find(w.get("CalloutPanel", "Frame"), "Boom"), "TextButton")
 				w.gui.SelectedObject = boom
 				expect((pcall(function()
-					w.action("Activate").Pressed:Fire()
+					Nodes.fire(w.action("Activate").Pressed)
 				end))):toBe(false)
 				expect((table.concat(reports, ","))):toBe("action")
 				expect((w.find("CalloutPanel"))):toBeNil()
@@ -426,9 +432,9 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				local nope = overlay.find(w.find("CalloutPanel"), "Nope")
+				local nope = Nodes.as(Nodes.find(w.get("CalloutPanel", "Frame"), "Nope"), "TextButton")
 				expect(nope.Interactable):toBe(false)
-				nope.Activated:Fire()
+				Nodes.fire(nope.Activated)
 				expect(fired):toBe(false)
 				expect(w.find("CalloutPanel") ~= nil):toBe(true)
 				w.stop()
@@ -449,11 +455,11 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local panel = w.find("CalloutPanel")
+				local panel = w.get("CalloutPanel", "Frame")
 				expect((table.concat(buttons(panel), ","))):toBe("CalloutContent/Dismiss,Header/Close")
-				local close = overlay.find(panel, "Close")
+				local close = Nodes.as(Nodes.find(panel, "Close"), "TextButton")
 				expect(close.Size.X.Offset >= 44 and close.Size.Y.Offset >= 44):toBe(true)
-				close.Activated:Fire()
+				Nodes.fire(close.Activated)
 				expect((table.concat(reports, ","))):toBe("dismissed")
 				expect((w.find("CalloutPanel"))):toBeNil()
 				w.stop()
@@ -464,7 +470,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_callout_help::native Callout: rich parts::an empty composition and malformed parts are refused by name",
 			run = function()
 				local print = function() end
-				local malformed: { { [string]: any } } = {
+				local malformed: { Nodes.Fields } = {
 					{},
 					{ closeButton = true },
 					{ media = { image = "x", aspectRatio = 1, height = 20 } },
@@ -496,10 +502,10 @@ return function(verifyHarness: Verify.Harness)
 				for index, bad in malformed do
 					local ok = pcall(function()
 						mount(function(_, _, anchor: GuiObject)
-							local fields = table.clone(bad)
-							fields.anchor = anchor
-							fields.onRetire = function() end
-							return fields
+							local fields: { [string]: unknown } = {}
+							Nodes.merge(fields, bad)
+							Nodes.merge(fields, { anchor = anchor, onRetire = function() end })
+							return fields :: never
 						end).stop()
 					end)
 					expect(`case {index}: {ok}`):toBe(`case {index}: false`)
@@ -509,11 +515,11 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	describe("native help: the structured form and the live plate", function()
-		local function helped(value: any): any
+		local function helped(value: InputTypes.HelpSpec | string)
 			local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 				return Host.Frame { Name = "Screen", UI.Button "Post" { label = "Post", help = value } }
 			end, { motionLevel = "none" })
-			local post = w.find("Post")
+			local post = w.get("Post", "TextButton")
 			w.engine.environment.poke(post, "AbsolutePosition", Vector2.new(300, 200))
 			w.engine.environment.poke(post, "AbsoluteSize", Vector2.new(80, 44))
 			w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
@@ -531,7 +537,7 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "Post" { label = "Post", help = "Posts it" },
 					}
 				end)
-				local post = before.find("Post")
+				local post = before.get("Post", "TextButton")
 				before.engine.environment.poke(before.input, "PreferredInput", before.Enum.PreferredInput.Gamepad)
 				before.gui.SelectedObject = post
 				before.advance(0.5)
@@ -544,9 +550,9 @@ return function(verifyHarness: Verify.Harness)
 				before.stop()
 				local w =
 					helped({ title = "Post", body = "Posts this avatar", shortcut = { { "Ctrl", "P" }, { "F2" } } })
-				expect(w.find("HelpTitle").Text):toBe("Post")
-				expect(w.find("HelpText").Text):toBe("Posts this avatar")
-				expect(w.find("HelpShortcut").Text):toBe("Ctrl+P or F2")
+				expect(w.get("HelpTitle", "TextLabel").Text):toBe("Post")
+				expect(w.get("HelpText", "TextLabel").Text):toBe("Posts this avatar")
+				expect(w.get("HelpShortcut", "TextLabel").Text):toBe("Ctrl+P or F2")
 				local after = 0
 				for _, node in w.screen:GetDescendants() do
 					if node:IsA("InputContext") then
@@ -562,7 +568,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_callout_help::native help: the structured form and the live plate::edge and align place the plate",
 			run = function()
 				local w = helped({ body = "Posts it", edge = "trailing" :: "trailing", align = "end" :: "end" })
-				local panel = w.find("Help")
+				local panel = w.get("Help", "Frame")
 				w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(120, 30))
 				local expected = placement.solve({
 					source = { x = 300, y = 200, w = 80, h = 44 },
@@ -586,18 +592,20 @@ return function(verifyHarness: Verify.Harness)
 				local w = helped("Posts this avatar")
 				expect((w.find("HelpTitle"))):toBeNil()
 				expect((w.find("HelpShortcut"))):toBeNil()
-				expect(w.find("HelpText").Text):toBe("Posts this avatar")
-				local panel = w.find("Help")
+				expect(w.get("HelpText", "TextLabel").Text):toBe("Posts this avatar")
+				local panel = w.get("Help", "Frame")
 				w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(100, 30))
 				local x, y = corner(panel)
 				expect((near(y, 200 - 30 - 6 - LIFT))):toBe(true)
 				expect((near(x, 300 + 40 - 50))):toBe(true)
-				expect(w.find("HelpTail") ~= nil and w.find("HelpTailSeam") == nil and w.find("Outline") ~= nil):toBe(
-					true
-				)
-				expect(w.find("HelpTail").Size.X.Offset):toBe(16)
-				expect((near(w.find("HelpTail").Position.Y.Offset, 200 - 6 - LIFT))):toBe(true)
-				expect((w.find("HelpTail"):HasTag("facet-tail"))):toBe(true)
+				expect(
+					w.get("HelpTail", "Frame") ~= nil
+						and w.find("HelpTailSeam") == nil
+						and w.get("Outline", "Path2D") ~= nil
+				):toBe(true)
+				expect(w.get("HelpTail", "Frame").Size.X.Offset):toBe(16)
+				expect((near(w.get("HelpTail", "Frame").Position.Y.Offset, 200 - 6 - LIFT))):toBe(true)
+				expect((w.get("HelpTail", "Frame"):HasTag("facet-tail"))):toBe(true)
 				w.stop()
 			end,
 		})
@@ -607,7 +615,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for index, bad in
 					{
-						{ title = "T" } :: any,
+						{ title = "T" },
 						{ body = "" },
 						{ body = "Posts", extra = true },
 						{ body = "Posts", shortcut = { "Ctrl" } },
@@ -618,7 +626,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				do
 					local ok, failure = pcall(function()
-						helped(bad).stop()
+						helped(bad :: never).stop()
 					end)
 					expect(`case {index}: {ok}`):toBe(`case {index}: false`)
 					expect(string.find(tostring(failure), "help", 1, true) ~= nil):toBe(true)
@@ -631,7 +639,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_callout_help::native help: the structured form and the live plate::safe insets that grow under a live plate keep it inside the new safe box",
 			run = function()
 				local w = helped({ body = "Posts it", edge = "trailing" :: "trailing" })
-				local panel = w.find("Help")
+				local panel = w.get("Help", "Frame")
 				w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(200, 30))
 				expect((near((corner(panel)), 386 + LIFT))):toBe(true)
 				w.engine.environment.poke(w.screen, "AbsoluteSize", Vector2.new(500, 600))
@@ -642,7 +650,7 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	describe("native help: the plate arrives as one unit", function()
-		local function hovered(options: any?): any
+		local function hovered(options: ControlOptions?)
 			local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 				return Host.Frame {
 					Name = "Screen",
@@ -658,7 +666,7 @@ return function(verifyHarness: Verify.Harness)
 				}
 			end, options)
 			w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-			w.gui.SelectedObject = w.find("Post")
+			w.gui.SelectedObject = w.get("Post", "TextButton")
 			w.advance(0.45)
 			return w
 		end
@@ -675,9 +683,13 @@ return function(verifyHarness: Verify.Harness)
 					assert(package.metrics.motion.easing).present = if duration == 0.2 then "outCubic" else "outQuad"
 					local defined = themes.define(package)
 					local w = hovered({ theme = assert(defined) })
-					local panel = w.find("Help")
+					local panel = w.get("Help", "Frame")
 					w.engine.environment.poke(panel, "AbsoluteSize", w.Vector2.new(120, 60))
-					local labels: { TextLabel } = { w.find("HelpTitle"), w.find("HelpText"), w.find("HelpShortcut") }
+					local labels: { TextLabel } = {
+						w.get("HelpTitle", "TextLabel"),
+						w.get("HelpText", "TextLabel"),
+						w.get("HelpShortcut", "TextLabel"),
+					}
 					for index, label in labels do
 						w.engine.environment.poke(label, "AbsolutePosition", w.Vector2.new(8, 6 + (index - 1) * 16))
 						w.engine.environment.poke(label, "AbsoluteSize", w.Vector2.new(104, 16))
@@ -699,7 +711,7 @@ return function(verifyHarness: Verify.Harness)
 						expect(panel.Position):toBe(position)
 						expect(panel.AnchorPoint):toBe(anchor)
 						expect(panel:FindFirstChild("PresentationContent", true)):toBe(nil)
-						local group = panel:FindFirstChild("Fade")
+						local group = Nodes.as(panel:FindFirstChild("Fade"), "CanvasGroup")
 						expect(math.abs(group.GroupTransparency - alpha) < 1e-6):toBe(true)
 						for index, label in labels do
 							expect(label:IsDescendantOf(group)):toBe(true)
@@ -723,7 +735,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_callout_help::native help: the plate arrives as one unit::reduced motion shows the plate whole once its size has held",
 			run = function()
 				local w = hovered({ motionLevel = "none" })
-				local panel = w.find("Help")
+				local panel = w.get("Help", "Frame")
 				w.engine.environment.poke(panel, "AbsoluteSize", w.Vector2.new(120, 40))
 				w.advance(1 / 60, 2)
 				expect((fadeKit.of(panel))):toBe(0)
@@ -738,9 +750,16 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_callout_help::skinned-tail-outline-theme-switch",
 			run = function()
 				local neutral = themes.neutralPackage()
-				local ornate = require("../examples/themes/fantasy_ornate").build(themes)
-				local withoutArrow = require("../examples/themes/fantasy_ornate").definition(themes)
-				withoutArrow.chrome.panelTail = nil
+				local ornate = assert((require("../examples/themes/fantasy_ornate").build(themes)))
+				local ornateDefinition: unknown = require("../examples/themes/fantasy_ornate").definition(themes)
+				local withoutArrow = ornateDefinition :: ThemeDefinition
+				local chrome: { [string]: typeof(assert(withoutArrow.chrome).panelTail) } = {}
+				for slot, layer in assert(withoutArrow.chrome) do
+					if slot ~= "panelTail" then
+						chrome[slot] = layer
+					end
+				end
+				withoutArrow.chrome = chrome
 				local defined = themes.define(withoutArrow)
 				local framed = assert(defined)
 				local selected = Compose.cell(neutral)
@@ -750,10 +769,10 @@ return function(verifyHarness: Verify.Harness)
 						{ anchor = anchor, onRetire = function() end, title = "Start here", edge = edge }
 					return fields
 				end, { theme = selected, motionLevel = "none" })
-				w.engine.environment.poke(w.find("Plus"), "AbsolutePosition", w.Vector2.new(320, 240))
-				w.engine.environment.poke(w.find("Plus"), "AbsoluteSize", w.Vector2.new(80, 44))
-				w.engine.environment.poke(w.find("CalloutPanel"), "AbsoluteSize", w.Vector2.new(280, 120))
-				local outline: Path2D = w.find("Outline")
+				w.engine.environment.poke(w.get("Plus", "TextButton"), "AbsolutePosition", w.Vector2.new(320, 240))
+				w.engine.environment.poke(w.get("Plus", "TextButton"), "AbsoluteSize", w.Vector2.new(80, 44))
+				w.engine.environment.poke(w.get("CalloutPanel", "Frame"), "AbsoluteSize", w.Vector2.new(280, 120))
+				local outline: Path2D = w.get("Outline", "Path2D")
 				local sides: { OverlayTypes.Edge } = { "bottom", "top", "leading", "trailing" }
 				for _, side in sides do
 					edge:set(side)
@@ -763,15 +782,15 @@ return function(verifyHarness: Verify.Harness)
 					expect(outline.Closed):toBe(false)
 					expect(#outline:GetControlPoints()):toBe(0)
 					expect(outline.Visible):toBe(false)
-					local arrow = w.find("Arrow")
-					local content: GuiObject = w.find("CalloutContent")
-					local artwork: GuiObject = w.find("ArrowArtwork")
-					expect(artwork:IsDescendantOf(w.find("CalloutPanel"))):toBe(true)
+					local arrow = w.get("Arrow", "Frame")
+					local content: GuiObject = w.get("CalloutContent", "Frame")
+					local artwork: GuiObject = w.get("ArrowArtwork", "Frame")
+					expect(artwork:IsDescendantOf(w.get("CalloutPanel", "Frame"))):toBe(true)
 					expect(artwork.ZIndex < content.ZIndex):toBe(true)
 					expect(arrow.Size.X.Offset):toBe(32)
 					expect(arrow.Size.Y.Offset):toBe(20)
 					expect(arrow.Rotation):toBe(({ bottom = 0, top = 180, leading = 90, trailing = -90 })[side])
-					expect(w.find("ArrowArtwork"):FindFirstChildWhichIsA("ImageLabel", true).Image):toBe(
+					expect(assert(w.get("ArrowArtwork", "Frame"):FindFirstChildWhichIsA("ImageLabel", true)).Image):toBe(
 						"rbxassetid://70885878191900"
 					)
 					selected:set(framed)
@@ -803,8 +822,8 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end, nil, { runService = true })
-				local panel, arrow = w.find("CalloutPanel"), w.find("Arrow")
-				local content = w.find("CalloutContent")
+				local panel, arrow = w.get("CalloutPanel", "Frame"), w.get("Arrow", "Frame")
+				local content = w.get("CalloutContent", "Frame")
 				local contentSize, contentAutomatic = content.Size, content.AutomaticSize
 				expect(panel.Visible):toBe(false)
 				expect(arrow.Visible):toBe(false)
@@ -847,11 +866,11 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end, nil, { runService = true })
-				local panel = w.find("CalloutPanel")
+				local panel = w.get("CalloutPanel", "Frame")
 				expect(panel.Visible):toBe(false)
 				w.engine.environment.poke(panel, "AbsoluteSize", w.Vector2.new(280, 120))
 				w.advance(0.01)
-				local group = panel:FindFirstChild("Fade")
+				local group = Nodes.as(panel:FindFirstChild("Fade"), "CanvasGroup")
 				expect(group ~= nil and group:IsA("CanvasGroup")):toBe(true)
 				expect((fadeKit.of(panel))):toBe(1)
 				expect(group.GroupTransparency > 0.98):toBe(true)
@@ -880,7 +899,7 @@ return function(verifyHarness: Verify.Harness)
 							edge = if edge == "default" then nil else edge,
 						}
 					end, { motionLevel = "none" })
-					local anchor, panel = w.find("Plus"), w.find("CalloutPanel")
+					local anchor, panel = w.get("Plus", "TextButton"), w.get("CalloutPanel", "Frame")
 					w.engine.environment.poke(anchor, "AbsolutePosition", Vector2.new(300, 250))
 					w.engine.environment.poke(anchor, "AbsoluteSize", Vector2.new(80, 44))
 					w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(280, 100))
@@ -953,12 +972,12 @@ return function(verifyHarness: Verify.Harness)
 				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 					return Host.Frame { UI.Button "HelpAnchor" { label = "Help", help = "Full action name" } }
 				end, { motionLevel = "none" })
-				local anchor = w.find("HelpAnchor")
+				local anchor = w.get("HelpAnchor", "TextButton")
 				w.engine.environment.poke(anchor, "AbsolutePosition", Vector2.new(300, 200))
 				w.engine.environment.poke(anchor, "AbsoluteSize", Vector2.new(80, 44))
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
-				anchor.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.Begin)
-				local panel = w.find("Help")
+				Nodes.fire(anchor.TouchLongPress, { Vector2.new(320, 220) }, w.Enum.UserInputState.Begin)
+				local panel = w.get("Help", "Frame")
 				w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(160, 32))
 				expect(select(2, corner(panel)) + 32 < 200):toBe(true)
 				w.engine.environment.poke(anchor, "AbsolutePosition", Vector2.new(300, 8))
@@ -981,36 +1000,36 @@ return function(verifyHarness: Verify.Harness)
 				end, { motionLevel = "none" }, { pointer = true })
 				local E = w.Enum
 				w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.KeyboardAndMouse)
-				w.size(w.find("First"), 200, 40)
-				w.size(w.find("Second"), 200, 40)
-				w.engine.environment.poke(w.find("First"), "GuiState", E.GuiState.Hover)
+				w.size(w.get("First", "TextButton"), 200, 40)
+				w.size(w.get("Second", "TextButton"), 200, 40)
+				w.engine.environment.poke(w.get("First", "TextButton"), "GuiState", E.GuiState.Hover)
 				w.advance(0.3)
 				for step = 1, 4 do
-					pointerInput.mouse(w.inputParent, Vector2.new(10 + step, 10))
+					pointerInput.mouse(assert(w.inputParent), Vector2.new(10 + step, 10))
 					w.advance(0.3)
 					expect((w.find("Help"))):toBeNil()
 				end
 				w.advance(0.2)
-				expect(w.find("HelpText").Text):toBe("First help")
-				w.input.InputChanged:Fire({ UserInputType = E.UserInputType.MouseWheel })
+				expect(w.get("HelpText", "TextLabel").Text):toBe("First help")
+				Nodes.fire(w.input.InputChanged, { UserInputType = E.UserInputType.MouseWheel })
 				expect((w.find("Help"))):toBeNil()
-				w.at(w.find("First"), 0, -100)
+				w.at(w.get("First", "TextButton"), 0, -100)
 				w.advance(1)
 				expect((w.find("Help"))):toBeNil()
-				w.input.InputBegan:Fire({ UserInputType = E.UserInputType.MouseButton1 })
-				w.engine.environment.poke(w.find("First"), "GuiState", E.GuiState.Idle)
-				w.engine.environment.poke(w.find("Second"), "GuiState", E.GuiState.Hover)
+				Nodes.fire(w.input.InputBegan, { UserInputType = E.UserInputType.MouseButton1 })
+				w.engine.environment.poke(w.get("First", "TextButton"), "GuiState", E.GuiState.Idle)
+				w.engine.environment.poke(w.get("Second", "TextButton"), "GuiState", E.GuiState.Hover)
 				w.advance(1)
 				expect((w.find("Help"))):toBeNil()
-				w.input.InputBegan:Fire({ UserInputType = E.UserInputType.MouseButton2 })
-				w.input.InputEnded:Fire({ UserInputType = E.UserInputType.MouseButton1 })
+				Nodes.fire(w.input.InputBegan, { UserInputType = E.UserInputType.MouseButton2 })
+				Nodes.fire(w.input.InputEnded, { UserInputType = E.UserInputType.MouseButton1 })
 				w.advance(1)
 				expect((w.find("Help"))):toBeNil()
-				w.input.InputEnded:Fire({ UserInputType = E.UserInputType.MouseButton2 })
+				Nodes.fire(w.input.InputEnded, { UserInputType = E.UserInputType.MouseButton2 })
 				w.advance(0.3)
 				expect((w.find("Help"))):toBeNil()
 				w.advance(0.2)
-				expect(w.find("HelpText").Text):toBe("Second help")
+				expect(w.get("HelpText", "TextLabel").Text):toBe("Second help")
 				w.stop()
 				expect((NativeEngine.connections(w.input.InputChanged))):toBe(0)
 			end,
@@ -1034,19 +1053,19 @@ return function(verifyHarness: Verify.Harness)
 				end, { motionLevel = "none" }, { pointer = true })
 				local E = w.Enum
 				w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.KeyboardAndMouse)
-				w.engine.environment.poke(w.find("Shop"), "GuiState", E.GuiState.Hover)
+				w.engine.environment.poke(w.get("Shop", "TextButton"), "GuiState", E.GuiState.Hover)
 				w.advance(1)
-				expect(w.find("HelpText").Text):toBe("Open the shop")
+				expect(w.get("HelpText", "TextLabel").Text):toBe("Open the shop")
 				open:set(true)
 				w.advance(1)
 				expect((w.find("Help"))):toBeNil()
-				w.engine.environment.poke(w.find("Buy"), "GuiState", E.GuiState.Hover)
+				w.engine.environment.poke(w.get("Buy", "TextButton"), "GuiState", E.GuiState.Hover)
 				w.advance(1)
-				expect(w.find("HelpText").Text):toBe("Buy the offer")
-				w.engine.environment.poke(w.find("Buy"), "GuiState", E.GuiState.Idle)
+				expect(w.get("HelpText", "TextLabel").Text):toBe("Buy the offer")
+				w.engine.environment.poke(w.get("Buy", "TextButton"), "GuiState", E.GuiState.Idle)
 				open:set(false)
 				w.advance(1)
-				expect(w.find("HelpText").Text):toBe("Open the shop")
+				expect(w.get("HelpText", "TextLabel").Text):toBe("Open the shop")
 				w.stop()
 			end,
 		})
@@ -1055,7 +1074,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_callout_help::help while using the pointer::shows for a control that joins an open dialog",
 			run = function()
 				local loaded = Compose.cell(false)
-				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+				local w = assert(overlay.new(function(UI: FacetControls, Host: RobloxHost)
 					return Host.Frame {
 						UI.Dialog "Offers" {
 							isPresented = Compose.cell(true),
@@ -1069,15 +1088,15 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						},
 					}
-				end, { motionLevel = "none" }, { pointer = true })
+				end, { motionLevel = "none" }, { pointer = true }))
 				local E = w.Enum
 				w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.KeyboardAndMouse)
 				w.advance(1)
 				loaded:set(true)
 				w.advance(1)
-				w.engine.environment.poke(w.find("Buy"), "GuiState", E.GuiState.Hover)
+				w.engine.environment.poke(assert(w.find("Buy")), "GuiState", E.GuiState.Hover)
 				w.advance(1)
-				expect(w.find("HelpText").Text):toBe("Buy the offer")
+				expect(Nodes.as(w.find("HelpText"), "TextLabel").Text):toBe("Buy the offer")
 				w.stop()
 			end,
 		})
@@ -1096,12 +1115,12 @@ return function(verifyHarness: Verify.Harness)
 				local stop = w.runtime.mount(function()
 					return w.UI.Button "Late" { label = "Late", help = "Late help" }
 				end, w.screen)
-				w.engine.environment.poke(w.find("Late"), "GuiState", E.GuiState.Hover)
+				w.engine.environment.poke(w.get("Late", "TextButton"), "GuiState", E.GuiState.Hover)
 				w.advance(1)
 				expect((w.find("Help"))):toBeNil()
-				w.input.InputEnded:Fire({ UserInputType = E.UserInputType.MouseButton1 })
+				Nodes.fire(w.input.InputEnded, { UserInputType = E.UserInputType.MouseButton1 })
 				w.advance(0.5)
-				expect(w.find("HelpText").Text):toBe("Late help")
+				expect(w.get("HelpText", "TextLabel").Text):toBe("Late help")
 				stop()
 				w.stop()
 			end,
@@ -1116,30 +1135,30 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "Second" { label = "Second", help = "Second help" },
 					}
 				end, { motionLevel = "none" })
-				local first, second, E = w.find("First"), w.find("Second"), w.Enum
+				local first, second, E = w.get("First", "TextButton"), w.get("Second", "TextButton"), w.Enum
 				w.engine.environment.poke(first, "GuiState", E.GuiState.Hover)
 				for _ = 1, 4 do
-					first.MouseMoved:Fire(10, 10)
+					Nodes.fire(first.MouseMoved, 10, 10)
 					w.advance(0.3)
 					expect((w.find("Help"))):toBeNil()
 				end
 				local button = { UserInputType = E.UserInputType.MouseButton1 }
-				first.InputBegan:Fire(button)
+				Nodes.fire(first.InputBegan, button)
 				w.engine.environment.poke(first, "GuiState", E.GuiState.Idle)
 				w.engine.environment.poke(second, "GuiState", E.GuiState.Hover)
 				w.advance(1)
 				expect((w.find("Help"))):toBeNil()
-				first.InputEnded:Fire(button)
+				Nodes.fire(first.InputEnded, button)
 				w.advance(0.5)
-				expect(w.find("HelpText").Text):toBe("Second help")
-				w.input.WindowFocusReleased:Fire()
+				expect(w.get("HelpText", "TextLabel").Text):toBe("Second help")
+				Nodes.fire(w.input.WindowFocusReleased)
 				w.advance(1)
 				expect((w.find("Help"))):toBeNil()
-				w.input.WindowFocused:Fire()
+				Nodes.fire(w.input.WindowFocused)
 				w.advance(0.3)
 				expect((w.find("Help"))):toBeNil()
 				w.advance(0.2)
-				expect(w.find("HelpText").Text):toBe("Second help")
+				expect(w.get("HelpText", "TextLabel").Text):toBe("Second help")
 				w.stop()
 				expect((NativeEngine.connections(w.input.InputChanged))):toBe(0)
 			end,
@@ -1148,7 +1167,7 @@ return function(verifyHarness: Verify.Harness)
 		it("carries a nested stylesheet to its overlay without restyling sibling content", {
 			id = "native_callout_help::help while using the pointer::carries a nested stylesheet to its overlay without restyling sibling content",
 			run = function()
-				local sheet: any
+				local sheet: StyleSheet
 				local link: StyleLink
 				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 					sheet = Host.StyleSheet {}
@@ -1159,10 +1178,10 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "Styled" { label = "Styled", help = "Styled help" },
 					}
 				end, { motionLevel = "none" })
-				w.gui.SelectedObject = w.find("Styled")
+				w.gui.SelectedObject = w.get("Styled", "TextButton")
 				w.advance(0.5)
-				local panel = w.find("Help")
-				local inherited = panel.Parent:FindFirstChildWhichIsA("StyleLink")
+				local panel = w.get("Help", "Frame")
+				local inherited = assert(assert(panel.Parent):FindFirstChildWhichIsA("StyleLink"))
 				expect(inherited ~= nil):toBe(true)
 				expect(inherited.StyleSheet):toBe(sheet)
 				expect((w.screen:FindFirstChildWhichIsA("StyleLink"))):toBeNil()
@@ -1170,8 +1189,8 @@ return function(verifyHarness: Verify.Harness)
 				link.StyleSheet = replacement
 				expect(inherited.StyleSheet):toBe(replacement)
 				w.gui.SelectedObject = nil
-				expect((inherited:isDestroyed())):toBe(true)
-				expect((sheet:isDestroyed())):toBe(false)
+				expect((Nodes.isDestroyed(inherited))):toBe(true)
+				expect((Nodes.isDestroyed(sheet))):toBe(false)
 				w.stop()
 			end,
 		})
@@ -1211,8 +1230,8 @@ return function(verifyHarness: Verify.Harness)
 				if form2Node then
 					w.engine.environment.poke(form2Node, "AbsoluteSize", NativeEngine.types.Vector2.new(44, 44))
 				end
-				expect(w.find("CalloutPanel") ~= nil):toBeTrueWith("Form2 fallback mounted CalloutPanel")
-				local desktopWidth = w.find("CalloutPanel").Size.X.Offset
+				expect(w.get("CalloutPanel", "Frame") ~= nil):toBeTrueWith("Form2 fallback mounted CalloutPanel")
+				local desktopWidth = w.get("CalloutPanel", "Frame").Size.X.Offset
 				expect(desktopWidth):toBe(280)
 				w.stop()
 
@@ -1237,7 +1256,7 @@ return function(verifyHarness: Verify.Harness)
 					NativeEngine.types.Enum.DisplaySize.Large
 				)
 				tenFoot.engine.environment.poke(tenFoot.input, "MouseEnabled", false)
-				local consolePanel = tenFoot.find("CalloutPanel")
+				local consolePanel = tenFoot.get("CalloutPanel", "Frame")
 				expect(consolePanel ~= nil):toBeTrueWith("Console CalloutPanel mounted")
 				expect(consolePanel.Size.X.Offset > 280):toBeTrueWith("Console CalloutPanel wider than 280px")
 				tenFoot.stop()

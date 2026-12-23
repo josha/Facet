@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 local Facet = require("../src")
@@ -33,10 +34,9 @@ return function(verifyHarness: Verify.Harness)
 				end, engine.new("Folder"))
 				warm()
 				local source = Compose.cell(first)
-				local stop, result = runtime.mount(function()
+				local stop, sheet = Nodes.mount(runtime, function()
 					return Facet.themes.createStyleSheet(runtime, source, { types = engine.types })
-				end, engine.new("Folder"))
-				local sheet = result :: StyleSheet
+				end, engine.new("Folder"), "StyleSheet")
 				local properties = require("./lib/style_properties")
 				local function sizeFor(selector: string): number
 					for _, child in sheet:GetChildren() do

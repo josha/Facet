@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local VerifyRoblox = require("@verify/src/roblox")
 
@@ -71,7 +72,7 @@ return function(harness: Verify.Harness)
 				return Compose.withOwner(owner, body)
 			end,
 			action = function(name: string)
-				local root = storage:FindFirstChild("FacetInput")
+				local root = Nodes.as(storage:FindFirstChild("FacetInput"), "Folder")
 				local pointer = root and root:FindFirstChild("FacetPointer")
 				return assert(pointer and pointer:FindFirstChild(name), name)
 			end,
@@ -111,8 +112,8 @@ return function(harness: Verify.Harness)
 				return pointerService.pointerOf(w.ctx)
 			end)
 			local E = w.engine.types.Enum
-			local root = w.storage:FindFirstChild("FacetInput")
-			local found = root:FindFirstChild("FacetPointer")
+			local root = Nodes.as(w.storage:FindFirstChild("FacetInput"), "Folder")
+			local found = Nodes.as(root:FindFirstChild("FacetPointer"), "InputContext")
 			expect(found.ClassName):toBe("InputContext")
 			expect(found.Priority):toBe(pointerService.INPUT_OBSERVER_PRIORITY)
 			expect(pointerService.INPUT_OBSERVER_PRIORITY):toBe(1000000)
@@ -129,8 +130,8 @@ return function(harness: Verify.Harness)
 				expect(spec ~= nil):toBe(true)
 				if spec then
 					count += 1
-					expect(child.Type):toBe(spec[1])
-					local binding = child:FindFirstChildWhichIsA("InputBinding")
+					expect(Nodes.as(child, "InputAction").Type):toBe(spec[1])
+					local binding = assert(child:FindFirstChildWhichIsA("InputBinding"))
 					expect(binding and binding.KeyCode):toBe(spec[2])
 				end
 			end
@@ -146,7 +147,7 @@ return function(harness: Verify.Harness)
 			end)
 			expect(pointer.mouse:peek()):toBeNil()
 			expect(pointer.live:peek()):toBe(true)
-			w.action("MousePosition"):Fire(V2.new(100, 158))
+			Nodes.as(w.action("MousePosition"), "InputAction"):Fire(V2.new(100, 158))
 			expect(pointer.mouse:peek()):toBe(V2.new(100, 100))
 			w.stop()
 		end)
@@ -157,9 +158,9 @@ return function(harness: Verify.Harness)
 			local pointer = w.run(function()
 				return pointerService.pointerOf(w.ctx)
 			end)
-			w.action("TouchPosition"):Fire(V2.new(300, 200))
+			Nodes.as(w.action("TouchPosition"), "InputAction"):Fire(V2.new(300, 200))
 			expect(pointer.touch:peek()):toBe(V2.new(253, 142))
-			w.action("TouchPosition"):Fire(V2.new(-1, -1))
+			Nodes.as(w.action("TouchPosition"), "InputAction"):Fire(V2.new(-1, -1))
 			expect(pointer.touch:peek()):toBeNil()
 			w.stop()
 		end)
@@ -184,20 +185,20 @@ return function(harness: Verify.Harness)
 				table.insert(log, `released {contact.state} {contact.position.X},{contact.position.Y}`)
 				table.insert(seen, contact)
 			end)
-			w.action("MousePosition"):Fire(V2.new(10, 68))
+			Nodes.as(w.action("MousePosition"), "InputAction"):Fire(V2.new(10, 68))
 			expect(#log):toBe(0)
-			w.action("MousePrimary"):Fire(true)
+			Nodes.as(w.action("MousePrimary"), "InputAction"):Fire(true)
 			expect(pointer.held("Primary")):toBe(seen[1])
 			expect(pointer.held("Secondary")):toBeNil()
-			w.action("MousePosition"):Fire(V2.new(30, 88))
-			w.action("MousePrimary"):Fire(false)
+			Nodes.as(w.action("MousePosition"), "InputAction"):Fire(V2.new(30, 88))
+			Nodes.as(w.action("MousePrimary"), "InputAction"):Fire(false)
 			expect(pointer.held("Primary")):toBeNil()
 			expect(table.concat(log, "|")):toBe("pressed Primary Begin 10,10|moved Change 30,30|released End 30,30")
 			expect(seen[1]):toBe(seen[2])
 			expect(seen[2]):toBe(seen[3])
 			stopReleased()
-			w.action("MouseSecondary"):Fire(true)
-			w.action("MouseSecondary"):Fire(false)
+			Nodes.as(w.action("MouseSecondary"), "InputAction"):Fire(true)
+			Nodes.as(w.action("MouseSecondary"), "InputAction"):Fire(false)
 			expect(#log):toBe(4)
 			expect(log[4]):toBe("pressed Secondary Begin 30,30")
 			w.stop()
@@ -209,8 +210,8 @@ return function(harness: Verify.Harness)
 				return pointerService.pointerOf(w.ctx)
 			end)
 			local E = w.engine.types.Enum
-			local root = w.storage:FindFirstChild("FacetInput")
-			local found = root:FindFirstChild("FacetPointer")
+			local root = Nodes.as(w.storage:FindFirstChild("FacetInput"), "Folder")
+			local found = Nodes.as(root:FindFirstChild("FacetPointer"), "InputContext")
 			local wheelBound = false
 			for _, node in found:GetDescendants() do
 				if node:IsA("InputBinding") and node.KeyCode == E.KeyCode.MouseWheel then
@@ -236,8 +237,8 @@ return function(harness: Verify.Harness)
 			stopSecond = pointer.pressed(function()
 				table.insert(log, "second")
 			end)
-			w.action("MousePrimary"):Fire(true)
-			w.action("MousePrimary"):Fire(false)
+			Nodes.as(w.action("MousePrimary"), "InputAction"):Fire(true)
+			Nodes.as(w.action("MousePrimary"), "InputAction"):Fire(false)
 			expect(table.concat(log, "|")):toBe("first")
 			w.stop()
 		end)
@@ -320,12 +321,12 @@ return function(harness: Verify.Harness)
 			pointer.pressed(function(contact)
 				table.insert(log, `second {contact.state}`)
 			end)
-			w.action("MousePosition"):Fire(V2.new(10, 68))
+			Nodes.as(w.action("MousePosition"), "InputAction"):Fire(V2.new(10, 68))
 			expect(failedOnce(function()
-				w.action("MousePrimary"):Fire(true)
+				Nodes.as(w.action("MousePrimary"), "InputAction"):Fire(true)
 			end)):toBe("false 1")
 			expect(table.concat(log, "|")):toBe("second Begin")
-			w.action("MousePrimary"):Fire(false)
+			Nodes.as(w.action("MousePrimary"), "InputAction"):Fire(false)
 			w.stop()
 		end)
 
@@ -364,7 +365,7 @@ return function(harness: Verify.Harness)
 				return pointerService.pointerOf(w.ctx)
 			end)
 			expect(first):toBe(second)
-			local root = w.storage:FindFirstChild("FacetInput")
+			local root = Nodes.as(w.storage:FindFirstChild("FacetInput"), "Folder")
 			local count = 0
 			for _, child in root:GetChildren() do
 				if child.Name == "FacetPointer" then
@@ -530,9 +531,9 @@ return function(harness: Verify.Harness)
 			local root = assert(w.storage:FindFirstChild("FacetInput"))
 			assert(root:FindFirstChild("FacetPointer"))
 			press.Position = V3.new(77, 77, 0)
-			local position = w.action("MousePosition")
+			local position = Nodes.as(w.action("MousePosition"), "InputAction")
 			position:Fire(V2.new(600, 458))
-			w.action("MousePosition"):Fire(V2.new(700, 558))
+			Nodes.as(w.action("MousePosition"), "InputAction"):Fire(V2.new(700, 558))
 			press.Position = V3.new(700, 500, 0)
 			press.UserInputState = E.UserInputState.End
 			position:Fire(V2.new(10, 68))
@@ -558,17 +559,20 @@ return function(harness: Verify.Harness)
 					end,
 				})
 				local listening = engineLib.connections(w.input.InputChanged) - changed
-				w.input.InputChanged:Fire(
+				Nodes.fire(
+					w.input.InputChanged,
 					w.event(E.UserInputType.MouseMovement, E.UserInputState.Change, V2.new(40, 50)),
 					false
 				)
-				w.input.InputChanged:Fire(
+				Nodes.fire(
+					w.input.InputChanged,
 					w.event(E.UserInputType.MouseWheel, E.UserInputState.Change, V2.new(41, 50)),
 					false
 				)
 				press.Position = V3.new(40, 50, 0)
 				press.UserInputState = E.UserInputState.End
-				w.input.InputChanged:Fire(
+				Nodes.fire(
+					w.input.InputChanged,
 					w.event(E.UserInputType.MouseMovement, E.UserInputState.Change, V2.new(90, 90)),
 					false
 				)
@@ -656,7 +660,7 @@ return function(harness: Verify.Harness)
 				if kind == "Touch" then
 					press.Position = V3.new(50, 50, 0)
 				else
-					w.action("MousePosition"):Fire(V2.new(50, 108))
+					Nodes.as(w.action("MousePosition"), "InputAction"):Fire(V2.new(50, 108))
 				end
 				press.UserInputState = E.UserInputState.End
 				expect(table.concat(owners, ",")):toBe("true,true")

@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 local VerifyRoblox = require("@verify/src/roblox")
@@ -15,7 +16,7 @@ return function(verifyHarness: Verify.Harness)
 	local function setup()
 		local engine = engineLib.new()
 		local runtime = Facet.Roblox.createRuntime(engine)
-		local gui = (engine.new("GuiService") :: unknown) :: GuiService
+		local gui = engine.new("GuiService")
 		local root = engine.new("ScreenGui")
 		engine.environment.fakeOn(VerifyRoblox.assertInstance(gui), "GetInsetArea", function()
 			return engine.types.Rect.new(0, 0, 800, 600)
@@ -69,7 +70,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				do
 					local engine, runtime, UI, target, gui = setup()
-					local stop, mounted = runtime.mount(function()
+					local stop, mounted = Nodes.mount(runtime, function()
 						local listSpec: Facet.KeyedCollectionSpec<Record, number> = {
 							from = records(case.count),
 							key = key,
@@ -79,7 +80,7 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.VirtualList(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					local node = scroller(mounted)
 					local V2 = engine.types.Vector2
 					engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(300, 200))
@@ -99,7 +100,7 @@ return function(verifyHarness: Verify.Harness)
 				for _, recycle in { true, false } do
 					local recycling: boolean? = if recycle then nil else false
 					local engine, runtime, UI, target = setup()
-					local stop, mounted = runtime.mount(function()
+					local stop, mounted = Nodes.mount(runtime, function()
 						local listSpec: Facet.KeyedCollectionSpec<Record, number> = {
 							from = records(1000),
 							key = key,
@@ -110,7 +111,7 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.VirtualList(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					local node = scroller(mounted)
 					local V2 = engine.types.Vector2
 					engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(300, 400))
@@ -143,7 +144,7 @@ return function(verifyHarness: Verify.Harness)
 					local keep: boolean? = if restore then nil else false
 					local engine, runtime, UI, target, gui = setup()
 					local outer: Facet.FocusControls<number> = {}
-					local stop, mounted = runtime.mount(function()
+					local stop, mounted = Nodes.mount(runtime, function()
 						local listSpec: Facet.KeyedCollectionSpec<Record, number> = {
 							from = records(3),
 							key = key,
@@ -165,7 +166,7 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.VirtualList(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					local node = scroller(mounted)
 					local V2 = engine.types.Vector2
 					engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(300, 200))

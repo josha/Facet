@@ -56,14 +56,32 @@ export type LabContext = {
 	read captureFacts: () -> { [string]: unknown },
 	read emitCapture: ((CaptureRow) -> ())?,
 }
+export type Arm = {
+	rows: number,
+	pressesDriven: number,
+	effectsBuilt: number,
+	requests: number,
+	mountMs: number?,
+	pressMs: number?,
+}
+export type Counters = {
+	enabled: boolean,
+	built: number,
+	requests: number,
+	presses: number,
+	physicalOutputMeasured: boolean,
+	arms: { [string]: Arm },
+}
 export type Workload = {
 	build: () -> GuiObject,
 	step: () -> (),
 	disclosure: () -> Frame,
 	ready: boolean?,
-	counters: unknown?,
+	counters: Counters?,
+	setEnabled: ((boolean) -> ())?,
+	read rows: ReadOnlyValue<{ Row }>?,
 	n: number?,
-	list: GuiObject?,
+	list: ScrollingFrame?,
 	status: CollectionStatusCell?,
 	extents: NumberMapCell?,
 	values: { [string]: StringCell }?,

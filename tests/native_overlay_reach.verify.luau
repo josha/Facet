@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local VerifyRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
@@ -10,29 +11,30 @@ return function(verifyHarness: Verify.Harness)
 	local Facet = require("../src")
 	local Compose = require("../src/vendor/compose/src/core")
 	local overlay = require("./lib/overlay_world")
-	local datatypes = require("./lib/native_engine").types
+	local engineLib = require("./lib/native_engine")
+	local datatypes = engineLib.types
 	local UDim2, Vector2 = datatypes.UDim2, datatypes.Vector2
 
 	local BUTTON_PLACEMENT = "240,136 240,136"
 	local LONG = "Coastal circuit, reverse layout, lap fourteen"
 
-	local function place(node: any, environment: VerifyRoblox.Environment)
+	local function place(node: GuiObject, environment: engineLib.Environment)
 		environment.poke(node, "AbsolutePosition", Vector2.new(300, 200))
 		environment.poke(node, "AbsoluteSize", Vector2.new(80, 44))
 	end
 
-	local function longPress(w: any, node: any)
-		node.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.Begin)
+	local function longPress(w: overlay.World, node: GuiObject)
+		Nodes.fire(node.TouchLongPress, { Vector2.new(320, 220) }, w.Enum.UserInputState.Begin)
 		w.advance(0.05)
 	end
 
-	local function tap(w: any)
-		w.input.InputBegan:Fire({ UserInputType = w.Enum.UserInputType.Touch }, false)
+	local function tap(w: overlay.World)
+		Nodes.fire(w.input.InputBegan, { UserInputType = w.Enum.UserInputType.Touch }, false)
 		w.advance(0.3)
 	end
 
 	verifyHarness:suite("help reachability: every input class can open every help", function()
-		local function helped(): (any, { number })
+		local function helped(): (overlay.World, { number })
 			local count = { 0 }
 			local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 				return Host.Frame {
@@ -46,7 +48,7 @@ return function(verifyHarness: Verify.Harness)
 					},
 				}
 			end, { motionLevel = "none" })
-			place(w.find("Post"), w.engine.environment)
+			place(w.get("Post", "TextButton"), w.engine.environment)
 			return w, count
 		end
 
@@ -55,9 +57,9 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = helped()
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.KeyboardAndMouse)
-				w.gui.SelectedObject = w.find("Post")
+				w.gui.SelectedObject = w.get("Post", "TextButton")
 				w.advance(0.5)
-				Verify.expect(w.find("HelpText") ~= nil):toBe(true)
+				Verify.expect(w.get("HelpText", "TextLabel") ~= nil):toBe(true)
 				w.stop()
 			end,
 		})
@@ -67,18 +69,18 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w, count = helped()
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
-				local post = w.find("Post")
+				local post = w.get("Post", "TextButton")
 				w.engine.environment.poke(post, "GuiState", w.Enum.GuiState.Hover)
 				w.advance(0.5)
 				Verify.expect((w.find("HelpText"))):toBeNil()
 				longPress(w, post)
-				Verify.expect(w.find("HelpText").Text):toBe("Posts it")
-				post.Activated:Fire()
+				Verify.expect(w.get("HelpText", "TextLabel").Text):toBe("Posts it")
+				Nodes.fire(post.Activated)
 				Verify.expect(count[1]):toBe(0)
 				tap(w)
 				Verify.expect((w.find("HelpText"))):toBeNil()
-				post.InputBegan:Fire({ UserInputType = w.Enum.UserInputType.Touch })
-				post.Activated:Fire()
+				Nodes.fire(post.InputBegan, { UserInputType = w.Enum.UserInputType.Touch })
+				Nodes.fire(post.Activated)
 				Verify.expect(count[1]):toBe(1)
 				w.stop()
 			end,
@@ -86,11 +88,11 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("full-value disclosure of truncated text", function()
-		local function label(spec: { [any]: any }): any
+		local function label(spec: Facet.TextProps)
 			local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 				return Host.Frame { Name = "Screen", UI.Text "Name"(spec) }
 			end, { motionLevel = "none" })
-			place(w.find("Name"), w.engine.environment)
+			place(w.get("Name", "TextLabel"), w.engine.environment)
 			return w
 		end
 
@@ -101,16 +103,16 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local w = label({ text = LONG, truncate = "end" :: "end", disclose = true })
 					w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
-					local name = w.find("Name")
+					local name = w.get("Name", "TextLabel")
 					w.engine.environment.poke(name, "TextFits", false)
 					longPress(w, name)
 					Verify.expect((w.find("Disclosure"))):toBeNil()
-					w.input.TouchLongPress:Fire({ Vector2.new(500, 500) }, w.Enum.UserInputState.Begin, false)
+					Nodes.fire(w.input.TouchLongPress, { Vector2.new(500, 500) }, w.Enum.UserInputState.Begin, false)
 					w.advance(0.05)
 					Verify.expect((w.find("Disclosure"))):toBeNil()
-					w.input.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.Begin, false)
+					Nodes.fire(w.input.TouchLongPress, { Vector2.new(320, 220) }, w.Enum.UserInputState.Begin, false)
 					w.advance(0.05)
-					Verify.expect(w.find("HelpText").Text):toBe(LONG)
+					Verify.expect(w.get("HelpText", "TextLabel").Text):toBe(LONG)
 					tap(w)
 					Verify.expect((w.find("Disclosure"))):toBeNil()
 					w.stop()
@@ -132,18 +134,18 @@ return function(verifyHarness: Verify.Harness)
 							},
 						}
 					end, { motionLevel = "none" })
-					local name = w.find("Name")
+					local name = w.get("Name", "TextLabel")
 					place(name, w.engine.environment)
 					Verify.expect(name.Active):toBe(false)
 					Verify.expect(name:FindFirstAncestorWhichIsA("ScrollingFrame") ~= nil):toBe(true)
 					w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
 					w.engine.environment.poke(name, "TextFits", false)
-					w.input.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.Begin, false)
+					Nodes.fire(w.input.TouchLongPress, { Vector2.new(320, 220) }, w.Enum.UserInputState.Begin, false)
 					w.advance(0.05)
-					Verify.expect(w.find("HelpText").Text):toBe(LONG)
-					w.input.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.End, false)
+					Verify.expect(w.get("HelpText", "TextLabel").Text):toBe(LONG)
+					Nodes.fire(w.input.TouchLongPress, { Vector2.new(320, 220) }, w.Enum.UserInputState.End, false)
 					w.advance(0.05)
-					Verify.expect(w.find("HelpText").Text):toBe(LONG)
+					Verify.expect(w.get("HelpText", "TextLabel").Text):toBe(LONG)
 					tap(w)
 					Verify.expect((w.find("Disclosure"))):toBeNil()
 					w.stop()
@@ -156,14 +158,14 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = label({ text = LONG, truncate = "end", disclose = true })
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
-				local name = w.find("Name")
+				local name = w.get("Name", "TextLabel")
 				w.engine.environment.poke(name, "TextFits", false)
 				name.Active = true
 				longPress(w, name)
 				Verify.expect((w.find("Disclosure"))):toBeNil()
-				w.input.TouchLongPress:Fire({ Vector2.new(320, 220) }, w.Enum.UserInputState.Begin, false)
+				Nodes.fire(w.input.TouchLongPress, { Vector2.new(320, 220) }, w.Enum.UserInputState.Begin, false)
 				w.advance(0.05)
-				Verify.expect(w.find("HelpText").Text):toBe(LONG)
+				Verify.expect(w.get("HelpText", "TextLabel").Text):toBe(LONG)
 				tap(w)
 				Verify.expect((w.find("Disclosure"))):toBeNil()
 				w.stop()
@@ -195,7 +197,7 @@ return function(verifyHarness: Verify.Harness)
 							return w.engine.types.Rect.new(-47, -58, 753, 542)
 						end)
 						w.screen.IgnoreGuiInset = ignore
-						local name = w.find("Name")
+						local name = w.get("Name", "GuiObject")
 						place(name, w.engine.environment)
 						w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
 						if kind ~= "button" then
@@ -204,16 +206,16 @@ return function(verifyHarness: Verify.Harness)
 						local finger = Vector2.new(320, 220) - (if ignore then Vector2.new(0, 58) else Vector2.zero)
 						local own = finger + Vector2.new(0, 58)
 						if kind == "button" then
-							name.TouchLongPress:Fire({ own }, w.Enum.UserInputState.Begin)
+							Nodes.fire(name.TouchLongPress, { own }, w.Enum.UserInputState.Begin)
 						else
 							if kind == "active" then
 								name.Active = true
-								name.TouchLongPress:Fire({ own }, w.Enum.UserInputState.Begin)
+								Nodes.fire(name.TouchLongPress, { own }, w.Enum.UserInputState.Begin)
 							end
-							w.input.TouchLongPress:Fire({ finger }, w.Enum.UserInputState.Begin, false)
+							Nodes.fire(w.input.TouchLongPress, { finger }, w.Enum.UserInputState.Begin, false)
 						end
 						w.advance(0.05)
-						local panel = assert(w.find("Disclosure") or w.find("Help"))
+						local panel = Nodes.as(w.find("Disclosure") or w.find("Help"), "Frame")
 						w.size(panel, 160, 32)
 						local at = corner(panel)
 						w.stop()
@@ -240,12 +242,12 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end, { motionLevel = "none" })
-				place(w.find("Name"), w.engine.environment)
-				w.engine.environment.poke(w.find("Name"), "TextFits", false)
+				place(w.get("Name", "TextLabel"), w.engine.environment)
+				w.engine.environment.poke(w.get("Name", "TextLabel"), "TextFits", false)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-				w.gui.SelectedObject = w.find("Row")
+				w.gui.SelectedObject = w.get("Row", "TextButton")
 				w.advance(0.5)
-				Verify.expect(w.find("HelpText").Text):toBe(LONG)
+				Verify.expect(w.get("HelpText", "TextLabel").Text):toBe(LONG)
 				w.stop()
 			end,
 		})
@@ -259,21 +261,21 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button "Post" { label = LONG, disclose = true, help = "Posts it" },
 					}
 				end, { motionLevel = "none" })
-				local post = w.find("Post")
+				local post = w.get("Post", "TextButton")
 				place(post, w.engine.environment)
 				w.engine.environment.poke(post, "TextFits", false)
 				w.gui.SelectedObject = post
 				w.advance(0.5)
 				local texts = {}
-				for _, node in w.findAll("HelpText") do
-					table.insert(texts, node.Text)
+				for _, node in w.all("HelpText", "GuiObject") do
+					table.insert(texts, Nodes.as(node, "TextLabel").Text)
 				end
 				Verify.expect(texts):toEqual({ LONG })
 				w.engine.environment.poke(post, "TextFits", true)
 				w.advance(0.5)
 				texts = {}
-				for _, node in w.findAll("HelpText") do
-					table.insert(texts, node.Text)
+				for _, node in w.all("HelpText", "GuiObject") do
+					table.insert(texts, Nodes.as(node, "TextLabel").Text)
 				end
 				Verify.expect(texts):toEqual({ "Posts it" })
 				w.stop()
@@ -299,7 +301,7 @@ return function(verifyHarness: Verify.Harness)
 								},
 							}
 						end, { motionLevel = "none" })
-						local music = w.find("Music")
+						local music = w.get("Music", "TextButton")
 						place(music, w.engine.environment)
 						local title = music:FindFirstChild("Title", true)
 						w.engine.environment.poke(music, "TextFits", title ~= nil)
@@ -309,7 +311,7 @@ return function(verifyHarness: Verify.Harness)
 						w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
 						w.gui.SelectedObject = music
 						w.advance(0.5)
-						local help = w.find("HelpText")
+						local help = Nodes.maybe(w.find("HelpText"), "TextLabel")
 						local where = if case.hint then "hint" elseif case.disclose then "plain" else "undisclosed"
 						Verify.expect(`{where}: {if help then help.Text else "none"}`)
 							:toBe(`{where}: {if case.disclose then LONG else "none"}`)
@@ -321,7 +323,7 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("auto reveal of truncated text (restored from 0.11)", function()
-		local function revealing(count: number, reduced: boolean): any
+		local function revealing(count: number, reduced: boolean)
 			local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 				local children: { Facet.Child } = {}
 				for index = 1, count do
@@ -330,7 +332,7 @@ return function(verifyHarness: Verify.Harness)
 				return Host.Frame { Name = "Screen", table.unpack(children) }
 			end, { motionLevel = if reduced then "none" else "normal" })
 			for index = 1, count do
-				local name = w.find("Name" .. index)
+				local name = w.get("Name" .. index, "TextLabel")
 				place(name, w.engine.environment)
 				w.engine.environment.poke(name, "TextFits", false)
 			end
@@ -341,15 +343,15 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_overlay_reach::auto reveal of truncated text (restored from 0.11)::rests in its ellipsis, slides its whole value left to the tail, holds, and slides back",
 			run = function()
 				local w = revealing(1, false)
-				local name = w.find("Name1")
+				local name = w.get("Name1", "TextLabel")
 				Verify.expect(name.TextTruncate):toBe(w.Enum.TextTruncate.AtEnd)
 				w.advance(1, 60)
 				Verify.expect((w.find("Reveal"))):toBeNil()
 				w.advance(0.3, 18)
-				local window = w.find("Reveal")
+				local window = w.get("Reveal", "Frame")
 				Verify.expect(window ~= nil and window.ClipsDescendants):toBe(true)
 				Verify.expect(window.Size.Y.Scale):toBe(0)
-				local full = window:FindFirstChild("Full")
+				local full = Nodes.as(window:FindFirstChild("Full"), "TextLabel")
 				Verify.expect(full.Text):toBe(LONG)
 				Verify.expect(full.Size.Y.Scale == 1 and full.AutomaticSize == w.Enum.AutomaticSize.X):toBe(true)
 				Verify.expect(name:FindFirstChild("RevealHold") ~= nil):toBe(true)
@@ -376,7 +378,7 @@ return function(verifyHarness: Verify.Harness)
 					Verify.expect((reduced.find("Reveal"))):toBeNil()
 					reduced.stop()
 					local fits = revealing(1, false)
-					fits.engine.environment.poke(fits.find("Name1"), "TextFits", true)
+					fits.engine.environment.poke(fits.get("Name1", "TextLabel"), "TextFits", true)
 					fits.advance(2, 120)
 					Verify.expect((fits.find("Reveal"))):toBeNil()
 					fits.stop()
@@ -386,9 +388,13 @@ return function(verifyHarness: Verify.Harness)
 						"PreferredInput",
 						plate.Enum.PreferredInput.KeyboardAndMouse
 					)
-					plate.engine.environment.poke(plate.find("Name1"), "GuiState", plate.Enum.GuiState.Hover)
+					plate.engine.environment.poke(
+						plate.get("Name1", "TextLabel"),
+						"GuiState",
+						plate.Enum.GuiState.Hover
+					)
 					plate.advance(2, 120)
-					Verify.expect(plate.find("HelpText").Text):toBe(LONG)
+					Verify.expect(plate.get("HelpText", "TextLabel").Text):toBe(LONG)
 					Verify.expect((plate.find("Reveal"))):toBeNil()
 					plate.stop()
 				end,

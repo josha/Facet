@@ -1,9 +1,10 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
-	local Facet = require("../src") :: any
+	local Facet = require("../src")
 	local context = require("../src/ui/context")
 	local sessionOf = require("../src/ui/drag_session")
 	local engineLib = require("./lib/native_engine")
@@ -17,36 +18,32 @@ return function(verifyHarness: Verify.Harness)
 		screen.Parent = playerGui
 		local world = engine.new("Workspace")
 		local hits, rayHit, rays = {}, nil, {}
-		playerGui.GetGuiObjectsAtPosition = function()
+		engine.environment.fakeOn(playerGui, "GetGuiObjectsAtPosition", function()
 			return hits
-		end
+		end)
 		world.CurrentCamera = engine.new("Camera")
-		world.CurrentCamera.ScreenPointToRay = function(_, x, y)
+		engine.environment.fakeOn(world.CurrentCamera, "ScreenPointToRay", function(_, x, y)
 			table.insert(rays, { x, y })
 			return { Origin = engine.types.Vector3.zero, Direction = engine.types.Vector3.new(0, 0, -1) }
-		end
-		world.Raycast = function()
+		end)
+		engine.environment.fakeOn(world, "Raycast", function()
 			return rayHit
-		end
-		local ctx = context(
-			C,
-			runtime,
-			{
-				types = engine.types,
-				userInputService = input,
-				guiService = gui,
-				services = {
-					Workspace = world,
-					Players = {
-						LocalPlayer = {
-							FindFirstChildWhichIsA = function()
-								return playerGui
-							end,
-						},
+		end)
+		local ctx = context(C, runtime, {
+			types = engine.types,
+			userInputService = input,
+			guiService = gui,
+			services = {
+				Workspace = world,
+				Players = Nodes.service({
+					LocalPlayer = {
+						FindFirstChildWhichIsA = function()
+							return playerGui
+						end,
 					},
-				},
-			} :: any
-		)
+				}, "Players"),
+			},
+		})
 		local session = sessionOf(ctx)
 		local source, target = engine.new("TextButton"), engine.new("Frame")
 		source.Parent, target.Parent = screen, screen
@@ -109,7 +106,7 @@ return function(verifyHarness: Verify.Harness)
 			w.engine.environment.poke(FixtureRoblox.assertInstance(face), "AbsolutePosition", V2.new(400, 300))
 			w.engine.environment.poke(FixtureRoblox.assertInstance(face), "AbsoluteSize", V2.new(52, 52))
 			w.session.begin(w.source, { payload = "tile", preview = face, previewScale = 1.9 }, "pointer")
-			local ghost = assert(w.screen:FindFirstChild("DragGhost"))
+			local ghost = Nodes.as(w.screen:FindFirstChild("DragGhost"), "TextLabel")
 			Verify.expect(ghost.Text):toBe("E")
 			Verify.expect(ghost.AnchorPoint):toEqual(V2.new(0.5, 0.5))
 			Verify.expect(ghost.Position):toEqual(w.engine.types.UDim2.fromOffset(46, 56))
@@ -124,8 +121,8 @@ return function(verifyHarness: Verify.Harness)
 				w.engine.environment.poke(FixtureRoblox.assertInstance(w.source), "AbsolutePosition", V2.new(20, 30))
 				w.engine.environment.poke(FixtureRoblox.assertInstance(w.source), "AbsoluteSize", V2.new(50, 60))
 				w.session.begin(w.source, { payload = "A", previewScale = 1.3, returnTravel = true }, "pointer")
-				local ghost = w.screen:FindFirstChild("DragGhost")
-				local scaler = ghost:FindFirstChildWhichIsA("UIScale")
+				local ghost = Nodes.as(w.screen:FindFirstChild("DragGhost"), "TextButton")
+				local scaler = assert(ghost:FindFirstChildWhichIsA("UIScale"))
 				local lastScale, samples = 1.3, 0
 				local stop = w.engine.onWrite(function(node, key, value)
 					if node == scaler and key == "Scale" and type(value) == "number" then
@@ -161,8 +158,8 @@ return function(verifyHarness: Verify.Harness)
 				)
 				lift:set(1.9)
 				w.engine.heartbeat:Fire(1 / 60)
-				local ghost = w.screen:FindFirstChild("DragGhost")
-				local scaler = ghost:FindFirstChildWhichIsA("UIScale")
+				local ghost = Nodes.as(w.screen:FindFirstChild("DragGhost"), "TextButton")
+				local scaler = assert(ghost:FindFirstChildWhichIsA("UIScale"))
 				Verify.expect(scaler.Scale):toBe(1.9)
 				w.session.update(V2.new(300, 300))
 				w.session.finish(false)
@@ -200,8 +197,8 @@ return function(verifyHarness: Verify.Harness)
 				})
 				w.hits({ w.target })
 				w.session.begin(w.source, { payload = "tile", previewScale = 1.9 }, "pointer")
-				local ghost = w.screen:FindFirstChild("DragGhost")
-				local scaler = ghost:FindFirstChildWhichIsA("UIScale")
+				local ghost = Nodes.as(w.screen:FindFirstChild("DragGhost"), "TextButton")
+				local scaler = assert(ghost:FindFirstChildWhichIsA("UIScale"))
 				local landed = scaler.Scale
 				local stop = w.engine.onWrite(function(node, key, value)
 					if node == scaler and key == "Scale" and type(value) == "number" then
@@ -240,8 +237,8 @@ return function(verifyHarness: Verify.Harness)
 					{ payload = "tile", previewScale = 1.6, liftValue = Facet.Compose.cell(1.1) },
 					"pointer"
 				)
-				local ghost = w.screen:FindFirstChild("DragGhost")
-				local scaler = ghost:FindFirstChildWhichIsA("UIScale")
+				local ghost = Nodes.as(w.screen:FindFirstChild("DragGhost"), "TextButton")
+				local scaler = assert(ghost:FindFirstChildWhichIsA("UIScale"))
 				local width, height, landedScale = -1, -1, 1
 				local stop = w.engine.onWrite(function(node, key, value)
 					if node == ghost and key == "Size" and typeof(value) == "UDim2" then
@@ -275,8 +272,8 @@ return function(verifyHarness: Verify.Harness)
 					nil,
 					{ position = pickup, source = w.source }
 				)
-				local ghost = w.screen:FindFirstChild("DragGhost")
-				Verify.expect(ghost:FindFirstChildWhichIsA("UIScale").Scale):toBe(1.3)
+				local ghost = Nodes.as(w.screen:FindFirstChild("DragGhost"), "TextButton")
+				Verify.expect(assert(ghost:FindFirstChildWhichIsA("UIScale")).Scale):toBe(1.3)
 				Verify.expect(ghost.AnchorPoint):toBe(V2.new(0.2, 0.75))
 				Verify.expect(V2.new(ghost.Position.X.Offset, ghost.Position.Y.Offset)):toBe(pickup)
 				Verify.expect(ghost.Size.X.Offset):toBe(50)
@@ -322,7 +319,7 @@ return function(verifyHarness: Verify.Harness)
 						)
 						image.Size = D2.fromOffset(frontSize[1] + 12, frontSize[2] + 12)
 						w.session.preview(image, body, D2.fromOffset(frontSize[1], frontSize[2]))
-						local ghost = w.screen:FindFirstChild("DragGhost")
+						local ghost = Nodes.as(w.screen:FindFirstChild("DragGhost"), "Frame")
 						local function topLeft()
 							return V2.new(ghost.Position.X.Offset, ghost.Position.Y.Offset)
 								- ghost.AnchorPoint * V2.new(ghost.Size.X.Offset, ghost.Size.Y.Offset) * scale
@@ -345,12 +342,12 @@ return function(verifyHarness: Verify.Harness)
 					w.engine.environment.poke(w.input, "PreferredInput", w.engine.types.Enum.PreferredInput.Gamepad)
 					w.engine.environment.poke(w.source, "AbsoluteSize", w.engine.types.Vector2.new(120, 80))
 					w.session.begin(w.source, { payload = "card" }, "armed", nil, nil)
-					local ghost = w.screen:FindFirstChild("DragGhost")
-					local text = w.screen:FindFirstChild("DragStatusText", true)
+					local ghost = Nodes.as(w.screen:FindFirstChild("DragGhost"), "TextButton")
+					local text = Nodes.as(w.screen:FindFirstChild("DragStatusText", true), "TextLabel")
 					Verify.expect(ghost ~= nil):toBe(true)
 					Verify.expect(ghost.Interactable):toBe(false)
 					Verify.expect(string.find(text.Text, "A: drop", 1, true) ~= nil):toBe(true)
-					Verify.expect(text.Parent.Visible):toBe(true)
+					Verify.expect(Nodes.as(text.Parent, "Frame").Visible):toBe(true)
 					w.engine.environment.poke(
 						w.input,
 						"PreferredInput",
@@ -376,8 +373,8 @@ return function(verifyHarness: Verify.Harness)
 				local w = fixture()
 				w.engine.environment.poke(w.source, "AbsoluteSize", w.engine.types.Vector2.new(120, 80))
 				w.session.begin(w.source, { payload = "card" }, "armed", nil, nil)
-				local panel = assert(w.screen:FindFirstChild("DragStatus", true))
-				local text = assert(w.screen:FindFirstChild("DragStatusText", true))
+				local panel = Nodes.as(w.screen:FindFirstChild("DragStatus", true), "Frame")
+				local text = Nodes.as(w.screen:FindFirstChild("DragStatusText", true), "TextLabel")
 				Verify.expect(panel.Visible):toBe(true)
 				w.session.finish(false)
 				Verify.expect(panel.Visible):toBe(false)

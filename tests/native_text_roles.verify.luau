@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 local VerifyRoblox = require("@verify/src/roblox")
@@ -38,12 +39,12 @@ return function(verifyHarness: Verify.Harness)
 		})
 		local runtime = Facet.Roblox.createRuntime(engine)
 		local gui, input = engine.new("GuiService"), engine.new("UserInputService")
-		input.GetFocusedTextBox = function()
+		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 			return nil
-		end
-		input.IsKeyDown = function()
+		end)
+		engine.environment.fakeOn(input, "IsKeyDown", function()
 			return false
-		end
+		end)
 		local UI = Facet.controls(runtime, {
 			types = engine.types,
 			services = { GuiService = gui, UserInputService = input },
@@ -51,7 +52,7 @@ return function(verifyHarness: Verify.Harness)
 		})
 		local Host: RobloxHost = Facet.host(runtime)
 		local parent = engine.new("Folder")
-		local stop, mounted = runtime.mount(function()
+		local stop, mounted = Nodes.mount(runtime, function()
 			local sheet =
 				Facet.themes.createStyleSheet(runtime, Facet.themes.neutralPackage(), { types = engine.types })
 			return Host.ScreenGui {
@@ -60,7 +61,7 @@ return function(verifyHarness: Verify.Harness)
 				Host.StyleLink { StyleSheet = Facet.Compose.static(sheet) },
 				table.unpack(build(UI, Host)),
 			}
-		end, parent)
+		end, parent, "ScreenGui")
 		local screen = (mounted :: unknown) :: Instance
 		table.insert(roots, (screen :: unknown) :: VerifyRoblox.Instance)
 		local layout = assert(bridge.layout)
@@ -137,7 +138,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = world(function(UI: Facet.Controls): { Facet.Child }
 					return { UI.Text "Small" { text = "Owned", textSize = 14 } }
 				end)
-				local label = w.find("Small")
+				local label = Nodes.as(w.find("Small"), "TextLabel")
 				expect(#roles(label)):toBe(0)
 				expect(w.styled(label, "TextSize")):toBe(14)
 				w.stop()
@@ -150,7 +151,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = world(function(UI: Facet.Controls): { Facet.Child }
 					return { UI.Badge "Badge" { label = "New" }, UI.Text "Plain" { text = "Plain" } }
 				end)
-				local badge = w.find("Badge")
+				local badge = Nodes.as(w.find("Badge"), "TextLabel")
 				expect(roles(badge)):toEqual({ "caption" })
 				expect(w.styled(badge, "TextSize")):toBe(16)
 				expect(w.styled(badge, "TextColor3")):toBe(w.styled(w.find("Plain"), "TextColor3"))
@@ -245,7 +246,8 @@ return function(verifyHarness: Verify.Harness)
 						end),
 					}
 				end)
-				local content = assert(w.find("Item1"):FindFirstAncestor("Content")) :: CanvasGroup
+				local content =
+					assert(Nodes.as(w.find("Item1"), "TextLabel"):FindFirstAncestor("Content")) :: CanvasGroup
 				expect(content.AutomaticSize):toBe(E.AutomaticSize.XY)
 				w.stop()
 			end,
@@ -263,8 +265,8 @@ return function(verifyHarness: Verify.Harness)
 						end),
 					}
 				end)
-				local short = w.find("Card1"):FindFirstChild("Title", true) :: TextLabel
-				local long = w.find("Card2"):FindFirstChild("Title", true) :: TextLabel
+				local short = Nodes.as(w.find("Card1"), "Frame"):FindFirstChild("Title", true) :: TextLabel
+				local long = Nodes.as(w.find("Card2"), "Frame"):FindFirstChild("Title", true) :: TextLabel
 				local clamp = long:FindFirstChild("LineClamp") :: UISizeConstraint?
 				expect(clamp ~= nil and short:FindFirstChild("LineClamp") ~= nil):toBe(true)
 				local s, l = short.AbsoluteSize, long.AbsoluteSize
@@ -298,7 +300,8 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local function limit(name: string): number
-					local clamp = w.find(name):FindFirstChild("LineClamp")
+					local clamp =
+						Nodes.as(Nodes.as(w.find(name), "TextLabel"):FindFirstChild("LineClamp"), "UISizeConstraint")
 					assert(clamp and clamp:IsA("UISizeConstraint"))
 					return clamp.MaxSize.Y
 				end
@@ -536,13 +539,18 @@ return function(verifyHarness: Verify.Harness)
 						found[name] = w.styled(w.find(name), "TextSize")
 					end
 					for _, name in { "IconRole", "IconEmpty", "IconEmptied" } do
-						local title = assert(w.find(name):FindFirstChild("Title", true), name)
+						local title = assert(Nodes.as(w.find(name), "TextButton"):FindFirstChild("Title", true), name)
 						found[name] = w.styled(title, "TextSize")
 					end
 					return found
 				end
 				local control = w.styled(w.find("Role"), "TextSize")
-				expect(control):toBe(w.styled(assert(w.find("IconRole"):FindFirstChild("Title", true)), "TextSize"))
+				expect(control):toBe(
+					w.styled(
+						assert(Nodes.as(w.find("IconRole"), "TextButton"):FindFirstChild("Title", true)),
+						"TextSize"
+					)
+				)
 				expect(sizes()):toEqual({
 					Absent = control,
 					Role = control,
@@ -607,7 +615,7 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				local on, off = w.find("On"), w.find("Off")
+				local on, off = Nodes.as(w.find("On"), "TextButton"), Nodes.as(w.find("Off"), "TextButton")
 				local function part(root: Instance, name: string): Instance
 					return assert(root:FindFirstChild(name, true), name)
 				end
@@ -631,7 +639,8 @@ return function(verifyHarness: Verify.Harness)
 						UI.Toggle "Unpicked" { value = Compose.cell(false), presentation = "button", label = "Pick" },
 					}
 				end)
-				local picked, unpicked = w.find("Picked"), w.find("Unpicked")
+				local picked, unpicked =
+					Nodes.as(w.find("Picked"), "TextButton"), Nodes.as(w.find("Unpicked"), "TextButton")
 				expect(picked:HasTag("facet-selected")):toBe(true)
 				expect(picked:HasTag("facet-toggle-row")):toBe(false)
 				expect(w.styled(picked, "BackgroundColor3") == w.styled(unpicked, "BackgroundColor3")):toBe(false)

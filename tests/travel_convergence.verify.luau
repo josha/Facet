@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 local Facet = require("../src")
@@ -166,7 +167,7 @@ return function(harness: Verify.Harness)
 	harness:case("segmented controls reserve the native wrapped line extent", function(t)
 		local native = engineLib.new()
 		local runtime = Facet.Roblox.createRuntime(native)
-		local stop, root = runtime.mount(function()
+		local stop, root = Nodes.mount(runtime, function()
 			local UI = Facet.controls(runtime, { types = native.types })
 			local swatches: Facet.PickerOption = { value = "a", label = "Swatches" }
 			local spectrum: Facet.PickerOption = { value = "b", label = "Spectrum" }
@@ -179,12 +180,12 @@ return function(harness: Verify.Harness)
 				options = { swatches, spectrum, sliders, bricks },
 			}
 			return UI.Picker(spec)
-		end, native.new("ScreenGui"))
+		end, native.new("ScreenGui"), "ScrollingFrame")
 		t:defer(function()
 			stop()
 			runtime:dispose()
 		end)
-		local picker = root :: Frame
+		local picker = root
 		local layout = assert(picker:FindFirstChildWhichIsA("UIListLayout")) :: UIListLayout
 		local measured = (layout :: unknown) :: { AbsoluteContentSize: Vector2 }
 		for _, height in { 92, 140, 44 } do

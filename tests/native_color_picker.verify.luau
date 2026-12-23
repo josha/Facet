@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -18,25 +19,14 @@ return function(verifyHarness: Verify.Harness)
 	local V2 = Roblox.Vector2.new
 	local colorValue = require("../src/ui/color_value")({ Color3 = Color3, BrickColor = Roblox.BrickColor })
 
-	local function hex(c: any): string
+	local function hex(c: Color3): string
 		return if c == nil then "nil" else colorValue.hex(c)
 	end
 
-	local function deep(root: any, name: string): any
-		if root.Name == name then
-			return root
-		end
-		for _, child in root:GetChildren() do
-			local found = deep(child, name)
-			if found then
-				return found
-			end
-		end
-		return nil
-	end
+	local deep = Nodes.find
 
-	local function under(root: any, path: string): any
-		local at = root
+	local function under(root: Instance, path: string): Instance?
+		local at: Instance? = root
 		for name in string.gmatch(path, "[^/]+") do
 			if at == nil then
 				return nil
@@ -46,12 +36,12 @@ return function(verifyHarness: Verify.Harness)
 		return at
 	end
 
-	local function caller(initial: any, accept: boolean?): (any, { any }, (any) -> ())
+	local function caller(initial: Color3, accept: boolean?): (Facet.Value<Color3>, { Color3 }, (Color3) -> ())
 		local cell = Compose.cell(initial)
-		local seen: { any } = {}
+		local seen: { Color3 } = {}
 		return cell,
 			seen,
-			function(next: any)
+			function(next: Color3)
 				table.insert(seen, next)
 				if accept ~= false then
 					cell:set(next)
@@ -69,70 +59,80 @@ return function(verifyHarness: Verify.Harness)
 	local function world(
 		spec: typeof(require("@repo/tools/typecheck/aliases").ColorPickerProps),
 		options: WorldOptions?
-	): any
+	)
 		local o: WorldOptions = options or {}
 		local engine: engineLib.Engine = engineLib.new()
 		local E = engine.types.Enum
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local gui = engine.new("GuiService")
 		if o.tenFoot then
-			gui.IsTenFootInterface = function()
+			engine.environment.fakeOn(gui, "IsTenFootInterface", function()
 				return true
-			end
+			end)
 		end
 		local input = engine.new("UserInputService")
 		engine.environment.poke(input, "PreferredInput", o.preferred or E.PreferredInput.KeyboardAndMouse)
-		input.IsKeyDown = function()
+		engine.environment.fakeOn(input, "IsKeyDown", function()
 			return false
-		end
-		input.IsGamepadButtonDown = function()
+		end)
+		engine.environment.fakeOn(input, "IsGamepadButtonDown", function()
 			return false
-		end
-		input.GetFocusedTextBox = function()
+		end)
+		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 			return nil
-		end
+		end)
 
 		local types = engine.types
-		local UI: FacetControls = Facet.controls(
-			runtime,
-			{
-				types = types,
-				services = { GuiService = gui, UserInputService = input },
-				guiService = gui,
-				theme = o.theme,
-			} :: any
-		)
+		local UI: FacetControls = Facet.controls(runtime, {
+			types = types,
+			services = { GuiService = gui, UserInputService = input },
+			guiService = gui,
+			theme = o.theme,
+		})
 		local target = engine.new("Folder")
 		local Host = Facet.host(runtime)
-		local stop, screen: any = runtime.mount(function()
+		local stop, screen = Nodes.mount(runtime, function()
 			return Host.ScreenGui {
 				Host.Frame "Col" {
 					if o.build then o.build(UI, Host) else UI.ColorPicker "P"(spec),
 					UI.Button "Other" { label = "Other" },
 				},
 			}
-		end, target)
-		local w: any = { engine = engine, runtime = runtime, gui = gui, input = input, screen = screen, E = E, UI = UI }
-		w.root = deep(screen, "P")
-		function w.find(name: string): any
+		end, target, "ScreenGui")
+		local root = deep(screen, "P")
+		local w = {
+			engine = engine,
+			runtime = runtime,
+			gui = gui,
+			input = input,
+			screen = screen,
+			E = E,
+			UI = UI,
+			root = root,
+		}
+		function w.find(name: string): Instance?
 			return under(screen, name)
 		end
-		function w.attr(name: string): any
-			return w.root:GetAttribute(name)
+		function w.attr(name: string): unknown
+			return assert(root):GetAttribute(name)
+		end
+		function w.level(name: string): number
+			return assert(tonumber(w.attr(name)))
+		end
+		local function whole(name: string): number
+			return math.floor(w.level(name) + 0.5)
 		end
 		function w.hsv(): string
-			return `{math.floor(w.attr("hue") + 0.5)},{math.floor(w.attr("saturation") + 0.5)},{math.floor(
-				w.attr("brightness") + 0.5
-			)}`
+			return `{whole("hue")},{whole("saturation")},{whole("brightness")}`
 		end
 		function w.open()
-			w.find("Well").Activated:Fire()
+			Nodes.fire(Nodes.as(w.find("Well"), "TextButton").Activated)
 		end
-		function w.cells(name: string?): { any }
-			local grid = w.find(name or "Swatches")
-			local out = {}
+		function w.cells(name: string?): { GuiButton }
+			local grid = Nodes.as(w.find(name or "Swatches"), "Frame")
+			local out: { GuiButton } = {}
 			for _, child in grid:GetChildren() do
-				if child:IsA("GuiObject") and child.Name ~= "LayoutUnit" then
+				if child:IsA("GuiButton") and child.Name ~= "LayoutUnit" then
 					table.insert(out, child)
 				end
 			end
@@ -141,12 +141,12 @@ return function(verifyHarness: Verify.Harness)
 			end)
 			return out
 		end
-		function w.action(name: string): any
+		function w.action(name: string): InputAction?
 			for _, context in screen:GetChildren() do
 				if context:IsA("InputContext") and context.Enabled then
 					local found = context:FindFirstChild(name)
 					if found then
-						return found
+						return Nodes.as(found, "InputAction")
 					end
 				end
 			end
@@ -157,18 +157,18 @@ return function(verifyHarness: Verify.Harness)
 			for _ = 1, count or 1 do
 				local found = w.action(name)
 				if found then
-					found.Pressed:Fire()
-					found.Released:Fire()
+					Nodes.fire(found.Pressed)
+					Nodes.fire(found.Released)
 					pressed += 1
 				end
 			end
 			return pressed
 		end
-		function w.size(node: any, width: number, height: number, x: number?, y: number?)
-			w.engine.environment.poke(node, "AbsoluteSize", V2(width, height))
-			w.engine.environment.poke(node, "AbsolutePosition", V2(x or 0, y or 0))
+		function w.size(node: Instance?, width: number, height: number, x: number?, y: number?)
+			w.engine.environment.poke(assert(node), "AbsoluteSize", V2(width, height))
+			w.engine.environment.poke(assert(node), "AbsolutePosition", V2(x or 0, y or 0))
 		end
-		function w.typeInto(field: any, text: string)
+		function w.typeInto(field: TextBox, text: string)
 			field:CaptureFocus()
 			field.Text = text
 			field:ReleaseFocus(true)
@@ -179,6 +179,8 @@ return function(verifyHarness: Verify.Harness)
 		end
 		return w
 	end
+
+	type World = typeof(world(nil :: never))
 
 	verifyHarness:suite("native ColorPicker colour values", function()
 		verifyHarness:case("named swatches show their labels and update the same native preview draft", function(t)
@@ -202,7 +204,7 @@ return function(verifyHarness: Verify.Harness)
 							Ambient = Color3.new(1, 1, 1),
 							LightColor = Color3.new(1, 1, 1),
 							content = function(runtime, scene)
-								local Host = runtime.constructors
+								local Host = Facet.host(runtime)
 								Host.Part "Subject" { Parent = Compose.static(scene), Anchored = true, Color = paint }
 								return nil
 							end,
@@ -213,23 +215,23 @@ return function(verifyHarness: Verify.Harness)
 			t:defer(w.stop)
 			local cells = w.cells()
 			for index, label in { "Vermilion", "Cobalt" } do
-				local text = cells[index]:FindFirstChild("Label")
+				local text = Nodes.as(cells[index]:FindFirstChild("Label"), "TextLabel")
 				t:expect(text.Text):toBe(label)
 				t:expect(text.Visible):toBe(true)
 				t:expect(cells[index].Size.X.Offset > 44):toBe(true)
-				t:expect(cells[index]:FindFirstChild("Swatch").Size.Y.Offset):toBe(44)
+				t:expect(Nodes.as(cells[index]:FindFirstChild("Swatch"), "Frame").Size.Y.Offset):toBe(44)
 			end
-			local preview = w.find("ItemPreview")
+			local preview = Nodes.as(w.find("ItemPreview"), "ViewportFrame")
 			t:expect(preview.ClassName):toBe("ViewportFrame")
-			t:expect(preview:FindFirstChild("World").ClassName):toBe("WorldModel")
+			t:expect(Nodes.as(preview:FindFirstChild("World"), "WorldModel").ClassName):toBe("WorldModel")
 			t:expect(preview.CurrentCamera ~= nil):toBe(true)
-			cells[2].Activated:Fire()
+			Nodes.fire(cells[2].Activated)
 			t:expect(hex(paint:peek())):toBe(hex(blue))
-			t:expect(hex(w.find("Subject").Color)):toBe(hex(blue))
+			t:expect(hex(Nodes.as(w.find("Subject"), "Part").Color)):toBe(hex(blue))
 			t:expect(cells[2]:FindFirstChild("Check") ~= nil):toBe(true)
 			palette:set({ { color = red, label = "Vermilion" } })
 			t:expect(#w.cells()):toBe(1)
-			t:expect(w.cells()[1]:FindFirstChild("Label").Text):toBe("Vermilion")
+			t:expect(Nodes.as(w.cells()[1]:FindFirstChild("Label"), "TextLabel").Text):toBe("Vermilion")
 		end)
 		verifyHarness:case("a saturation round trip through the Sliders tab returns to the hue the player set", {
 			id = "native_color_picker::native ColorPicker colour values::a saturation round trip through the Sliders tab returns to the hue the player set",
@@ -238,14 +240,14 @@ return function(verifyHarness: Verify.Harness)
 				local cell, _, change = caller(set)
 				local w =
 					world({ value = cell, onChange = change, style = "inline" :: "inline", modes = { "sliders" } })
-				w.gui.SelectedObject = w.find("Saturation")
+				w.gui.SelectedObject = Nodes.as(w.find("Saturation"), "Frame")
 				expect((w.press("DecreaseArrow", 100))):toBe(100)
 				expect((hex(cell:peek()))):toBe("#FFFFFF")
-				expect((math.floor(w.attr("hue") + 0.5))):toBe(200)
+				expect((math.floor(w.level("hue") + 0.5))):toBe(200)
 				w.press("IncreaseArrow", 100)
-				expect((math.floor(w.attr("hue") + 0.5))):toBe(200)
+				expect((math.floor(w.level("hue") + 0.5))):toBe(200)
 				expect((hex(cell:peek()))):toBe(hex(set))
-				w.gui.SelectedObject = w.find("Brightness")
+				w.gui.SelectedObject = Nodes.as(w.find("Brightness"), "Frame")
 				w.press("DecreaseArrow", 100)
 				expect((hex(cell:peek()))):toBe("#000000")
 				w.press("IncreaseArrow", 100)
@@ -262,12 +264,12 @@ return function(verifyHarness: Verify.Harness)
 					local cell, _, change = caller(Color3.new(1, 0, 0))
 					local w =
 						world({ value = cell, onChange = change, style = "inline" :: "inline", modes = { "sliders" } })
-					local format = w.find("Format")
+					local format = Nodes.as(w.find("Format"), "ScrollingFrame")
 					expect(format.AutomaticSize.Name):toBe("None")
-					expect(format:FindFirstChildWhichIsA("UIFlexItem").FlexMode.Name):toBe("Fill")
+					expect(assert(format:FindFirstChildWhichIsA("UIFlexItem")).FlexMode.Name):toBe("Fill")
 					expect(format.Size.Y.Scale):toBe(0)
 					expect(format.Size.Y.Offset >= 44):toBe(true)
-					local segment = w.find("Format/hex")
+					local segment = Nodes.as(w.find("Format/hex"), "TextButton")
 					expect(segment.Size.Y.Scale):toBe(0)
 					expect(segment.Size.Y.Offset):toBe(format.Size.Y.Offset - 6)
 					w.stop()
@@ -287,19 +289,19 @@ return function(verifyHarness: Verify.Harness)
 					local before = `{w.attr("hue")},{w.attr("saturation")},{w.attr("brightness")}`
 					for _ = 1, 20 do
 						for _, word in { "hsv", "hex", "rgb" } do
-							w.find("Format/" .. word).Activated:Fire()
+							Nodes.fire(Nodes.as(w.find("Format/" .. word), "TextButton").Activated)
 						end
 					end
 					expect(`{w.attr("hue")},{w.attr("saturation")},{w.attr("brightness")}`):toBe(before)
 					expect(#seen):toBe(0)
-					w.find("Format/hex").Activated:Fire()
+					Nodes.fire(Nodes.as(w.find("Format/hex"), "TextButton").Activated)
 					expect((w.attr("format"))):toBe("hex")
-					local field = w.find("FieldHex/Field")
+					local field = Nodes.as(w.find("FieldHex/Field"), "TextBox")
 					w.typeInto(field, "#zz0")
 					expect(#seen):toBe(0)
 					expect(w.attr("hexError") ~= ""):toBe(true)
 					expect(field.Text):toBe("#zz0")
-					expect(w.find("FieldHex/Validation").Text):toBe(w.attr("hexError"))
+					expect(Nodes.as(w.find("FieldHex/Validation"), "TextLabel").Text):toBe(w.attr("hexError"))
 					w.typeInto(field, "#0f0")
 					expect((hex(cell:peek()))):toBe("#00FF00")
 					expect((w.attr("hexError"))):toBe("")
@@ -321,12 +323,12 @@ return function(verifyHarness: Verify.Harness)
 				w.open()
 				expect(w.attr("columns")):toBe(7)
 				local first = w.cells()[2]
-				w.engine.environment.poke(w.find("Body"), "AbsoluteWindowSize", V2(342, 264))
+				w.engine.environment.poke(assert(w.find("Body")), "AbsoluteWindowSize", V2(342, 264))
 				expect(w.cells()[2]):toBe(first)
-				w.engine.environment.poke(w.find("Body"), "AbsoluteWindowSize", V2(0, 0))
+				w.engine.environment.poke(assert(w.find("Body")), "AbsoluteWindowSize", V2(0, 0))
 				expect(w.attr("columns")):toBe(7)
 				expect(w.cells()[2]):toBe(first)
-				w.engine.environment.poke(w.find("Body"), "AbsoluteWindowSize", V2(300, 264))
+				w.engine.environment.poke(assert(w.find("Body")), "AbsoluteWindowSize", V2(300, 264))
 				expect(w.attr("columns")):toBe(6)
 				expect(#w.cells()):toBe(36)
 				w.stop()
@@ -344,18 +346,18 @@ return function(verifyHarness: Verify.Harness)
 					w.open()
 					expect((w.attr("presented"))):toBe(true)
 					expect((w.attr("placement"))):toBe("bottom")
-					local panel = w.find("Panel")
+					local panel = Nodes.as(w.find("Panel"), "Frame")
 					expect((panel:HasTag("facet-panel"))):toBe(true)
 					expect(panel.Position.Y.Offset):toBe(48)
 					local cells = w.cells()
 					expect(#cells):toBe(48)
 					local held = w.hsv()
-					cells[20].Activated:Fire()
+					Nodes.fire(cells[20].Activated)
 					expect(#seen):toBe(1)
 					expect((w.hsv())):toBe(held)
 					expect((hex(cell:peek()))):toBe("#FF0000")
-					expect((hex(w.find("Well/Swatch").BackgroundColor3))):toBe("#FF0000")
-					expect((hex(w.find("Readout/Preview").BackgroundColor3))):toBe("#FF0000")
+					expect((hex(Nodes.as(w.find("Well/Swatch"), "Frame").BackgroundColor3))):toBe("#FF0000")
+					expect((hex(Nodes.as(w.find("Readout/Preview"), "Frame").BackgroundColor3))):toBe("#FF0000")
 					expect((cells[20]:GetAttribute("selected"))):toBe(false)
 					w.stop()
 				end,
@@ -398,10 +400,12 @@ return function(verifyHarness: Verify.Harness)
 						end
 						local reserved = 6 * 44 + 5 * 4
 						for index, mode in case.modes do
-							w.find("Modes/" .. mode).Activated:Fire()
+							Nodes.fire(Nodes.as(w.find("Modes/" .. mode), "TextButton").Activated)
 							expect((w.attr("mode"))):toBe(mode)
-							expect(`{case.w} {mode} {w.find("Body").Size.Y.Offset}`):toBe(`{case.w} {mode} {reserved}`)
-							expect(w.find("Technique").Size.Y.Offset):toBe(heights[index])
+							expect(`{case.w} {mode} {Nodes.as(w.find("Body"), "ScrollingFrame").Size.Y.Offset}`):toBe(
+								`{case.w} {mode} {reserved}`
+							)
+							expect(Nodes.as(w.find("Technique"), "Frame").Size.Y.Offset):toBe(heights[index])
 						end
 						w.stop()
 					end
@@ -423,7 +427,7 @@ return function(verifyHarness: Verify.Harness)
 				w.size(w.find("ShowSwatches"), 380, 290)
 				w.size(w.find("ShowBricks"), 380, 600)
 				local function height(): number
-					return w.find("Body").Size.Y.Offset
+					return Nodes.as(w.find("Body"), "ScrollingFrame").Size.Y.Offset
 				end
 				local before = height()
 				expect(before):toBe(6 * 44 + 5 * 4)
@@ -431,7 +435,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(height() < before):toBe(true)
 				w.size(w.screen, 900, 900)
 				for _, mode in modes do
-					w.find("Modes/" .. mode).Activated:Fire()
+					Nodes.fire(Nodes.as(w.find("Modes/" .. mode), "TextButton").Activated)
 					expect(`{mode} {height()}`):toBe(`{mode} {before}`)
 				end
 				w.stop()
@@ -448,7 +452,7 @@ return function(verifyHarness: Verify.Harness)
 				w.open()
 				w.size(w.find("ShowSliders"), 380, 148)
 				expect(w.find("Modes")):toBe(nil)
-				expect(w.find("Body").Size.Y.Offset):toBe(148)
+				expect(Nodes.as(w.find("Body"), "ScrollingFrame").Size.Y.Offset):toBe(148)
 				w.stop()
 			end,
 		})
@@ -463,22 +467,22 @@ return function(verifyHarness: Verify.Harness)
 					local w = world({
 						value = cell,
 						onChange = change,
-						onCommit = function(c: any)
+						onCommit = function(c: Color3)
 							table.insert(commits, hex(c))
 						end,
 					})
 					w.open()
 					local cells = w.cells()
 					expect((w.attr("columns"))):toBe(8)
-					cells[3].Activated:Fire()
+					Nodes.fire(cells[3].Activated)
 					local chosen = hex(cell:peek())
 					expect((table.concat(commits, ","))):toBe(chosen)
 					expect(cells[3]:FindFirstChild("Check") ~= nil):toBe(true)
 					expect((cells[3]:GetAttribute("selected"))):toBe(true)
 					expect(cells[4]:FindFirstChild("Check")):toBeNil()
-					local grid = w.find("Swatches")
+					local grid = Nodes.as(w.find("Swatches"), "Frame")
 					expect(grid.Size.X.Offset):toBe(8 * 44 + 7 * 4)
-					local layout = grid:FindFirstChildWhichIsA("UIListLayout")
+					local layout = assert(grid:FindFirstChildWhichIsA("UIListLayout"))
 					expect(`{layout.Wraps} {layout.FillDirection.Name} {layout.Padding.Offset}`):toBe(
 						"true Horizontal 4"
 					)
@@ -486,7 +490,7 @@ return function(verifyHarness: Verify.Harness)
 						expect(node.LayoutOrder):toBe(index)
 						expect(node.Selectable):toBe(true)
 					end
-					w.engine.environment.poke(w.find("Body"), "AbsoluteWindowSize", V2(300, 0))
+					w.engine.environment.poke(assert(w.find("Body")), "AbsoluteWindowSize", V2(300, 0))
 					expect((w.attr("columns"))):toBe(6)
 					expect(#w.cells()):toBe(36)
 					w.stop()
@@ -511,7 +515,7 @@ return function(verifyHarness: Verify.Harness)
 					modes = { "swatches" },
 					swatches = { { color = red, label = "Red" }, { color = cyan, label = "Cyan" } },
 				})
-				w.cells()[1].Activated:Fire()
+				Nodes.fire(w.cells()[1].Activated)
 				expect(cell:peek() == red):toBe(true)
 				expect(#committed):toBe(1)
 				expect(committed[1] == red):toBe(true)
@@ -529,23 +533,25 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_color_picker::native ColorPicker well and panel::saved colours: + proposes the current colour once; Edit removes by activate or Delete and hands the ring on",
 				run = function()
 					local cell, _, change = caller(Color3.fromRGB(10, 200, 30))
-					local list = Compose.cell({ Color3.fromRGB(255, 0, 0), Color3.fromRGB(0, 0, 255) } :: { any })
+					local initialList: { Color3 | Facet.ColorSwatch } =
+						{ Color3.fromRGB(255, 0, 0), Color3.fromRGB(0, 0, 255) }
+					local list = Compose.cell(initialList)
 					local saved, removed = {}, {}
 					local w = world({
 						value = cell,
 						onChange = change,
 						swatches = list,
-						onSaveSwatch = function(c: any)
+						onSaveSwatch = function(c: Color3)
 							table.insert(saved, hex(c))
 							local nextList = table.clone(list:peek())
 							table.insert(nextList, c)
 							list:set(nextList)
 						end,
-						onRemoveSwatch = function(item: any)
+						onRemoveSwatch = function(item: { read key: string })
 							table.insert(removed, item.key)
 							local nextList = {}
 							for _, c in list:peek() do
-								if hex(c) ~= item.key then
+								if typeof(c) ~= "Color3" or hex(c) ~= item.key then
 									table.insert(nextList, c)
 								end
 							end
@@ -558,17 +564,17 @@ return function(verifyHarness: Verify.Harness)
 					expect(plus.Name):toBe("Save")
 					expect((plus:GetAttribute("label"))):toBe("Save colour")
 					expect(plus:FindFirstChild("Plus") ~= nil):toBe(true)
-					plus.Activated:Fire()
-					w.cells()[4].Activated:Fire()
+					Nodes.fire(plus.Activated)
+					Nodes.fire(w.cells()[4].Activated)
 					expect((table.concat(saved, ","))):toBe("#0AC81E")
 					expect(#w.cells()):toBe(4)
 					expect(w.cells()[4].Interactable):toBe(false)
-					w.find("Saved/Edit").Activated:Fire()
-					expect(w.find("Saved/Edit").Text):toBe("Done")
+					Nodes.fire(Nodes.as(w.find("Saved/Edit"), "TextButton").Activated)
+					expect(Nodes.as(w.find("Saved/Edit"), "TextButton").Text):toBe("Done")
 					local first = w.cells()[1]
-					expect(first:FindFirstChild("Remove").Visible):toBe(true)
+					expect(Nodes.as(first:FindFirstChild("Remove"), "ImageLabel").Visible):toBe(true)
 					expect((first:GetAttribute("label"))):toBe("Remove #FF0000")
-					first.Activated:Fire()
+					Nodes.fire(first.Activated)
 					expect((table.concat(removed, ","))):toBe("#FF0000")
 					expect((hex(cell:peek()))):toBe("#0AC81E")
 					w.gui.SelectedObject = w.cells()[1]
@@ -576,14 +582,14 @@ return function(verifyHarness: Verify.Harness)
 					expect((table.concat(removed, ","))):toBe("#FF0000,#0000FF")
 					expect(w.gui.SelectedObject):toBe(w.cells()[1])
 					local keys = {}
-					for _, binding in w.action("ColorSwatchRemove"):GetChildren() do
-						table.insert(keys, binding.KeyCode.Name)
+					for _, binding in Nodes.as(w.action("ColorSwatchRemove"), "InputAction"):GetChildren() do
+						table.insert(keys, Nodes.as(binding, "InputBinding").KeyCode.Name)
 					end
 					table.sort(keys)
 					expect((table.concat(keys, " "))):toBe("Backspace ButtonX Delete")
-					w.find("Saved/Edit").Activated:Fire()
+					Nodes.fire(Nodes.as(w.find("Saved/Edit"), "TextButton").Activated)
 					expect((w.action("ColorSwatchRemove"))):toBeNil()
-					w.cells()[1].Activated:Fire()
+					Nodes.fire(w.cells()[1].Activated)
 					expect(#removed):toBe(2)
 					w.stop()
 				end,
@@ -599,7 +605,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = world({
 					value = cell,
 					onChange = change,
-					onCommit = function(c: any)
+					onCommit = function(c: Color3)
 						table.insert(commits, hex(c))
 					end,
 					onDismiss = function(r: string)
@@ -607,7 +613,7 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				})
 				w.open()
-				w.cells()[5].Activated:Fire()
+				Nodes.fire(w.cells()[5].Activated)
 				local picked = hex(cell:peek())
 				expect(picked ~= hex(startColor)):toBe(true)
 				expect((w.press("ModalBack"))):toBe(1)
@@ -616,9 +622,9 @@ return function(verifyHarness: Verify.Harness)
 				expect((hex(cell:peek()))):toBe(picked)
 				expect((table.concat(commits, ","))):toBe(picked)
 				w.open()
-				w.cells()[6].Activated:Fire()
+				Nodes.fire(w.cells()[6].Activated)
 				local kept = hex(cell:peek())
-				w.find("DismissTarget").Activated:Fire()
+				Nodes.fire(Nodes.as(w.find("DismissTarget"), "TextButton").Activated)
 				expect((w.attr("presented"))):toBe(false)
 				expect((hex(cell:peek()))):toBe(kept)
 				expect((table.concat(reasons, ","))):toBe("cancel,outside")
@@ -635,19 +641,19 @@ return function(verifyHarness: Verify.Harness)
 					local cell, seen, change = caller(startColor)
 					local w = world({ value = cell, onChange = change, draft = true })
 					w.open()
-					w.cells()[5].Activated:Fire()
+					Nodes.fire(w.cells()[5].Activated)
 					expect(hex(cell:peek()) ~= hex(startColor)):toBe(true)
 					w.press("ModalBack")
 					expect((hex(cell:peek()))):toBe(hex(startColor))
 					expect((hex(seen[#seen]))):toBe(hex(startColor))
 					w.open()
-					w.cells()[6].Activated:Fire()
-					w.find("DismissTarget").Activated:Fire()
+					Nodes.fire(w.cells()[6].Activated)
+					Nodes.fire(Nodes.as(w.find("DismissTarget"), "TextButton").Activated)
 					expect((hex(cell:peek()))):toBe(hex(startColor))
 					w.open()
 					local server = Color3.fromRGB(200, 100, 50)
 					cell:set(server)
-					w.cells()[7].Activated:Fire()
+					Nodes.fire(w.cells()[7].Activated)
 					expect(hex(cell:peek()) ~= hex(server)):toBe(true)
 					w.press("ModalBack")
 					expect((hex(cell:peek()))):toBe(hex(server))
@@ -666,7 +672,7 @@ return function(verifyHarness: Verify.Harness)
 					value = cell,
 					onChange = change,
 					draft = true,
-					onCommit = function(c: any)
+					onCommit = function(c: Color3)
 						table.insert(commits, hex(c))
 					end,
 					onDismiss = function(r: string)
@@ -674,17 +680,17 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				})
 				w.open()
-				expect((w.find("Actions/Apply"):HasTag("facet-accent"))):toBe(true)
-				expect((w.find("Actions/Cancel"):HasTag("facet-accent"))):toBe(false)
-				expect(w.find("Actions").Visible):toBe(true)
-				w.cells()[9].Activated:Fire()
+				expect((Nodes.as(w.find("Actions/Apply"), "TextButton"):HasTag("facet-accent"))):toBe(true)
+				expect((Nodes.as(w.find("Actions/Cancel"), "TextButton"):HasTag("facet-accent"))):toBe(false)
+				expect(Nodes.as(w.find("Actions"), "Frame").Visible):toBe(true)
+				Nodes.fire(w.cells()[9].Activated)
 				expect(#commits):toBe(0)
-				w.find("Actions/Cancel").Activated:Fire()
+				Nodes.fire(Nodes.as(w.find("Actions/Cancel"), "TextButton").Activated)
 				expect((hex(cell:peek()))):toBe(hex(startColor))
 				expect(#commits):toBe(0)
 				w.open()
-				w.cells()[9].Activated:Fire()
-				w.find("Actions/Apply").Activated:Fire()
+				Nodes.fire(w.cells()[9].Activated)
+				Nodes.fire(Nodes.as(w.find("Actions/Apply"), "TextButton").Activated)
 				expect((table.concat(commits, ","))):toBe(hex(cell:peek()))
 				expect((w.attr("presented"))):toBe(false)
 				expect((table.concat(reasons, ","))):toBe("cancel,apply")
@@ -707,25 +713,25 @@ return function(verifyHarness: Verify.Harness)
 					w.open()
 					expect((w.attr("placement"))):toBe("sheet")
 					expect(w.find("Actions/Done") ~= nil):toBe(true)
-					expect(w.find("Actions").Visible):toBe(true)
+					expect(Nodes.as(w.find("Actions"), "Frame").Visible):toBe(true)
 					expect((w.find("Close"))):toBeNil()
-					expect(w.find("Scrim").BackgroundTransparency < 1):toBe(true)
-					local panel = w.find("Panel")
+					expect(Nodes.as(w.find("Scrim"), "ScrollingFrame").BackgroundTransparency < 1):toBe(true)
+					local panel = Nodes.as(w.find("Panel"), "Frame")
 					expect(panel.Size.X.Offset):toBe(390 - 24)
-					w.find("Modes/spectrum").Activated:Fire()
-					local surface = w.find("Plane/Surface")
+					Nodes.fire(Nodes.as(w.find("Modes/spectrum"), "TextButton").Activated)
+					local surface = Nodes.as(w.find("Plane/Surface"), "Frame")
 					w.size(surface, 300, 176, 30, 200)
 					local top = panel.Position.Y.Offset
-					local v0 = w.attr("brightness")
-					local drag = surface:FindFirstChildWhichIsA("UIDragDetector")
-					drag.DragStart:Fire(V2(180, 200 + 176 * 0.2))
+					local v0 = w.level("brightness")
+					local drag = assert(surface:FindFirstChildWhichIsA("UIDragDetector"))
+					Nodes.fire(drag.DragStart, V2(180, 200 + 176 * 0.2))
 					for step = 1, 10 do
-						drag.DragContinue:Fire(V2(180, 200 + 176 * (0.2 + step * 0.05)))
+						Nodes.fire(drag.DragContinue, V2(180, 200 + 176 * (0.2 + step * 0.05)))
 					end
-					drag.DragEnd:Fire()
-					expect(w.attr("brightness") < v0 - 20):toBe(true)
+					Nodes.fire(drag.DragEnd)
+					expect(w.level("brightness") < v0 - 20):toBe(true)
 					expect(panel.Position.Y.Offset):toBe(top)
-					w.find("Actions/Done").Activated:Fire()
+					Nodes.fire(Nodes.as(w.find("Actions/Done"), "TextButton").Activated)
 					expect((w.attr("presented"))):toBe(false)
 					w.stop()
 					local four = world(
@@ -737,7 +743,7 @@ return function(verifyHarness: Verify.Harness)
 					four.size(four.find("Modes"), 300, 44)
 					expect(four.find("Modes") ~= nil):toBe(true)
 					expect(four.find("Modes/brick") ~= nil):toBe(true)
-					four.engine.environment.poke(four.find("Modes/LabelMeasure"), "TextBounds", V2(220, 18))
+					four.engine.environment.poke(assert(four.find("Modes/LabelMeasure")), "TextBounds", V2(220, 18))
 					expect((four.find("Modes/brick"))):toBeNil()
 					four.stop()
 					local tv = world(
@@ -748,8 +754,8 @@ return function(verifyHarness: Verify.Harness)
 					tv.open()
 					expect((tv.attr("placement"))):toBe("center")
 					expect(tv.find("Plane/Surface") ~= nil):toBe(true)
-					expect(tv.find("Actions").Visible):toBe(true)
-					local tvPanel = tv.find("Panel")
+					expect(Nodes.as(tv.find("Actions"), "Frame").Visible):toBe(true)
+					local tvPanel = Nodes.as(tv.find("Panel"), "Frame")
 					expect(tvPanel.Position.X.Offset * 2 + tvPanel.Size.X.Offset):toBe(1920)
 					tv.stop()
 				end,
@@ -758,7 +764,7 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("native ColorPicker spectrum plane", function()
-		local function spectrum(options: WorldOptions?): (any, any, { string })
+		local function spectrum(options: WorldOptions?): (World, Facet.Value<Color3>, { string })
 			local cell, _, change = caller(Color3.fromHSV(0.5, 0.5, 0.5))
 			local commits: { string } = {}
 			local w = world({
@@ -766,7 +772,7 @@ return function(verifyHarness: Verify.Harness)
 				onChange = change,
 				style = "inline" :: "inline",
 				modes = { "spectrum" },
-				onCommit = function(c: any)
+				onCommit = function(c: Color3)
 					table.insert(commits, hex(c))
 				end,
 			}, options)
@@ -779,35 +785,35 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_color_picker::native ColorPicker spectrum plane::a drag tracks 1:1 in saturation and value, keeps the hue, and commits once at release",
 			run = function()
 				local w, cell, commits = spectrum()
-				local gradient = w.find("Plane/Field/Hue/Gradient")
+				local gradient = Nodes.as(w.find("Plane/Field/Hue/Gradient"), "UIGradient")
 				local changes = 0
 				local connection = gradient:GetPropertyChangedSignal("Color"):Connect(function()
 					changes += 1
 				end)
-				local drag = w.find("Plane/Surface"):FindFirstChildWhichIsA("UIDragDetector")
+				local drag = assert(Nodes.as(w.find("Plane/Surface"), "Frame"):FindFirstChildWhichIsA("UIDragDetector"))
 				expect(drag.ResponseStyle.Name):toBe("CustomOffset")
-				drag.DragStart:Fire(V2(50, 88))
-				drag.DragContinue:Fire(V2(150, 44))
+				Nodes.fire(drag.DragStart, V2(50, 88))
+				Nodes.fire(drag.DragContinue, V2(150, 44))
 				expect((w.hsv())):toBe("180,75,75")
 				expect(#commits):toBe(0)
-				drag.DragEnd:Fire()
+				Nodes.fire(drag.DragEnd)
 				expect(#commits):toBe(1)
 				expect(commits[1]):toBe(hex(cell:peek()))
-				local mark = w.find("Plane/Ring")
+				local mark = Nodes.as(w.find("Plane/Ring"), "Frame")
 				expect(`{mark.Position.X.Offset},{mark.Position.Y.Offset}`):toBe("150,44")
-				drag.DragStart:Fire(V2(200, 0))
-				drag.DragEnd:Fire()
+				Nodes.fire(drag.DragStart, V2(200, 0))
+				Nodes.fire(drag.DragEnd)
 				expect(`{mark.Position.X.Offset},{mark.Position.Y.Offset}`):toBe("190,10")
 				expect(`{mark.AnchorPoint.X},{mark.Size.X.Offset}`):toBe("0.5,20")
 				expect(changes):toBe(0)
 				cell:set(Color3.fromHSV(0.37, 0.5, 0.5))
 				expect(changes > 0):toBe(true)
 				local before = changes
-				drag.DragStart:Fire(V2(40, 123))
+				Nodes.fire(drag.DragStart, V2(40, 123))
 				for i = 1, 20 do
-					drag.DragContinue:Fire(V2(40 + 5 * i, 123 - 4 * i))
+					Nodes.fire(drag.DragContinue, V2(40 + 5 * i, 123 - 4 * i))
 				end
-				drag.DragEnd:Fire()
+				Nodes.fire(drag.DragEnd)
 				expect(changes):toBe(before)
 				connection:Disconnect()
 				w.stop()
@@ -817,14 +823,13 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("a gamepad A on the selected plane is not a drag: the colour stays until the stick steers", {
 			id = "native_color_picker::native ColorPicker spectrum plane::a gamepad A on the selected plane is not a drag: the colour stays until the stick steers",
 			run = function()
-				local w, _, commits =
-					spectrum({ preferred = (require("./lib/native_engine").types :: any).Enum.PreferredInput.Gamepad })
+				local w, _, commits = spectrum({ preferred = Roblox.Enum.PreferredInput.Gamepad })
 				local before = w.hsv()
-				local surface = w.find("Plane/Surface")
+				local surface = Nodes.as(w.find("Plane/Surface"), "Frame")
 				w.gui.SelectedObject = surface
-				local drag = surface:FindFirstChildWhichIsA("UIDragDetector")
-				drag.DragStart:Fire(V2(100, 88))
-				drag.DragEnd:Fire()
+				local drag = assert(surface:FindFirstChildWhichIsA("UIDragDetector"))
+				Nodes.fire(drag.DragStart, V2(100, 88))
+				Nodes.fire(drag.DragEnd)
 				expect((w.hsv())):toBe(before)
 				expect(#commits):toBe(0)
 				w.stop()
@@ -841,22 +846,23 @@ return function(verifyHarness: Verify.Harness)
 					style = "inline" :: "inline",
 					modes = { "spectrum", "sliders" },
 				})
-				local surface = w.find("Plane/Surface")
+				local surface = Nodes.as(w.find("Plane/Surface"), "Frame")
 				w.size(surface, 200, 176)
 				local function driveTo(fx: number)
-					local drag = w.find("Plane/Surface"):FindFirstChildWhichIsA("UIDragDetector")
-					drag.DragStart:Fire(V2(200 * fx, 88))
-					drag.DragEnd:Fire()
+					local drag =
+						assert(Nodes.as(w.find("Plane/Surface"), "Frame"):FindFirstChildWhichIsA("UIDragDetector"))
+					Nodes.fire(drag.DragStart, V2(200 * fx, 88))
+					Nodes.fire(drag.DragEnd)
 				end
 				driveTo(0.2)
-				expect((math.floor(w.attr("saturation") + 0.5))):toBe(20)
-				w.find("Modes/sliders").Activated:Fire()
-				expect(w.find("ShowSpectrum").Visible):toBe(false)
-				expect(w.find("ShowSliders").Visible):toBe(true)
-				w.find("Modes/spectrum").Activated:Fire()
+				expect((math.floor(w.level("saturation") + 0.5))):toBe(20)
+				Nodes.fire(Nodes.as(w.find("Modes/sliders"), "TextButton").Activated)
+				expect(Nodes.as(w.find("ShowSpectrum"), "Frame").Visible):toBe(false)
+				expect(Nodes.as(w.find("ShowSliders"), "Frame").Visible):toBe(true)
+				Nodes.fire(Nodes.as(w.find("Modes/spectrum"), "TextButton").Activated)
 				expect((w.find("Plane/Surface"))):toBe(surface)
 				driveTo(0.8)
-				expect((math.floor(w.attr("saturation") + 0.5))):toBe(80)
+				expect((math.floor(w.level("saturation") + 0.5))):toBe(80)
 				w.stop()
 			end,
 		})
@@ -866,13 +872,13 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w, cell, commits = spectrum()
 				local before = hex(cell:peek())
-				local drag = w.find("Plane/Surface"):FindFirstChildWhichIsA("UIDragDetector")
-				drag.DragStart:Fire(V2(5, 5))
+				local drag = assert(Nodes.as(w.find("Plane/Surface"), "Frame"):FindFirstChildWhichIsA("UIDragDetector"))
+				Nodes.fire(drag.DragStart, V2(5, 5))
 				expect(hex(cell:peek()) ~= before):toBe(true)
 				w.engine.environment.poke(w.input, "PreferredInput", w.E.PreferredInput.Gamepad)
 				expect((hex(cell:peek()))):toBe(before)
-				drag.DragContinue:Fire(V2(100, 100))
-				drag.DragEnd:Fire()
+				Nodes.fire(drag.DragContinue, V2(100, 100))
+				Nodes.fire(drag.DragEnd)
 				expect((hex(cell:peek()))):toBe(before)
 				expect(#commits):toBe(0)
 				w.stop()
@@ -888,68 +894,78 @@ return function(verifyHarness: Verify.Harness)
 					local E = probe.E
 					probe.stop()
 					local w, cell = spectrum({ preferred = E.PreferredInput.Touch })
-					expect(w.find("Readout").LayoutOrder < w.find("Body").LayoutOrder):toBe(true)
-					expect(w.find("Body"):IsA("Frame") and w.find("Body").Size.X.Scale == 1):toBe(true)
+					expect(
+						Nodes.as(w.find("Readout"), "Frame").LayoutOrder < Nodes.as(w.find("Body"), "Frame").LayoutOrder
+					):toBe(true)
+					expect(
+						Nodes.as(w.find("Body"), "Frame"):IsA("Frame")
+							and Nodes.as(w.find("Body"), "Frame").Size.X.Scale == 1
+					):toBe(true)
 					expect((w.screen:FindFirstChild("Bubble"))):toBe(nil)
-					local drag = w.find("Plane/Surface"):FindFirstChildWhichIsA("UIDragDetector")
-					drag.DragStart:Fire(V2(100, 88))
-					drag.DragContinue:Fire(V2(120, 106))
-					local bubble = w.screen:FindFirstChild("Bubble")
+					local drag =
+						assert(Nodes.as(w.find("Plane/Surface"), "Frame"):FindFirstChildWhichIsA("UIDragDetector"))
+					Nodes.fire(drag.DragStart, V2(100, 88))
+					Nodes.fire(drag.DragContinue, V2(120, 106))
+					local bubble = Nodes.as(w.screen:FindFirstChild("Bubble"), "Frame")
 					expect(bubble.Visible):toBe(true)
 					expect(bubble.Parent):toBe(w.screen)
-					expect(bubble.ZIndex > w.find("Plane/Surface").ZIndex):toBe(true)
+					expect(bubble.ZIndex > Nodes.as(w.find("Plane/Surface"), "Frame").ZIndex):toBe(true)
 					expect(bubble.AnchorPoint.Y):toBe(1)
 					expect(bubble.Position.Y.Offset < 106):toBe(true)
 					expect(`{bubble.Position.X.Offset},{bubble.Position.Y.Offset}`):toBe("120,88")
 					expect((hex(bubble.BackgroundColor3))):toBe(hex(cell:peek()))
-					drag.DragContinue:Fire(V2(100, 20))
+					Nodes.fire(drag.DragContinue, V2(100, 20))
 					expect(`{bubble.Position.X.Offset},{bubble.Position.Y.Offset}`):toBe("100,2")
 					expect(bubble.Position.Y.Offset - 44 < 0):toBe(true)
-					drag.DragEnd:Fire()
+					Nodes.fire(drag.DragEnd)
 					expect((w.screen:FindFirstChild("Bubble"))):toBe(nil)
-					drag.DragStart:Fire(V2(5, 170))
-					expect(w.screen:FindFirstChild("Bubble").Visible):toBe(true)
-					drag.DragEnd:Fire()
+					Nodes.fire(drag.DragStart, V2(5, 170))
+					expect(Nodes.as(w.screen:FindFirstChild("Bubble"), "Frame").Visible):toBe(true)
+					Nodes.fire(drag.DragEnd)
 					for _, point in
 						{ V2(0, 0), V2(40, 12), V2(100, 30), V2(160, 20), V2(200, 0), V2(200, 176), V2(0, 176) }
 					do
-						drag.DragStart:Fire(point)
-						bubble = w.screen:FindFirstChild("Bubble")
+						Nodes.fire(drag.DragStart, point)
+						bubble = Nodes.as(w.screen:FindFirstChild("Bubble"), "Frame")
 						local left = bubble.Position.X.Offset - 22
 						local top = bubble.Position.Y.Offset - 44
 						local inside = left >= 0 and left + 44 <= 200
-						local ring = w.find("Plane/Ring")
+						local ring = Nodes.as(w.find("Plane/Ring"), "Frame")
 						local rx, ry = ring.Position.X.Offset, ring.Position.Y.Offset
 						local covers = rx > left - 10 and rx < left + 54 and ry > top - 10 and ry < top + 54
 						expect(`{point} {inside} {covers}`):toBe(`{point} true false`)
 						expect(bubble.Position.Y.Offset + 8 <= ry - 10 + 1):toBe(true)
-						drag.DragEnd:Fire()
+						Nodes.fire(drag.DragEnd)
 					end
-					drag.DragStart:Fire(V2(5, 170))
+					Nodes.fire(drag.DragStart, V2(5, 170))
 					w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Gamepad)
 					expect((w.screen:FindFirstChild("Bubble"))):toBe(nil)
 					w.stop()
 					local h = spectrum({ preferred = E.PreferredInput.Touch })
-					local hueSlider = h.find("Spectrum"):FindFirstChild("Hue")
-					local track = under(hueSlider, "Track")
+					local hueSlider = Nodes.as(Nodes.as(h.find("Spectrum"), "Frame"):FindFirstChild("Hue"), "Frame")
+					local track = Nodes.as(under(hueSlider, "Track"), "Frame")
 					h.size(track, 200, 44)
-					local hueBubble = under(hueSlider, "Mark/Bubble")
+					local hueBubble = Nodes.as(under(hueSlider, "Mark/Bubble"), "Frame")
 					expect(hueBubble.Visible):toBe(false)
-					local hueDrag = track:FindFirstChildWhichIsA("UIDragDetector")
-					hueDrag.DragStart:Fire(V2(60, 22))
-					hueDrag.DragContinue:Fire(V2(82.4, 22))
+					local hueDrag = assert(track:FindFirstChildWhichIsA("UIDragDetector"))
+					Nodes.fire(hueDrag.DragStart, V2(60, 22))
+					Nodes.fire(hueDrag.DragContinue, V2(82.4, 22))
 					expect(hueBubble.Visible):toBe(true)
 					expect(`{hueBubble.AnchorPoint.Y} {hueBubble.Position.Y.Offset}`):toBe("1 -8")
-					expect((math.floor(h.attr("hue") + 0.5))):toBe(144)
-					hueDrag.DragEnd:Fire()
+					expect((math.floor(h.level("hue") + 0.5))):toBe(144)
+					Nodes.fire(hueDrag.DragEnd)
 					expect(hueBubble.Visible):toBe(false)
 					h.stop()
 					local p = spectrum()
-					local pointerDrag = p.find("Plane/Surface"):FindFirstChildWhichIsA("UIDragDetector")
-					pointerDrag.DragStart:Fire(V2(10, 10))
+					local pointerDrag =
+						assert(Nodes.as(p.find("Plane/Surface"), "Frame"):FindFirstChildWhichIsA("UIDragDetector"))
+					Nodes.fire(pointerDrag.DragStart, V2(10, 10))
 					expect((p.screen:FindFirstChild("Bubble"))):toBe(nil)
-					expect(p.find("Readout").LayoutOrder > p.find("Technique").LayoutOrder):toBe(true)
-					pointerDrag.DragEnd:Fire()
+					expect(
+						Nodes.as(p.find("Readout"), "Frame").LayoutOrder
+							> Nodes.as(p.find("Technique"), "Frame").LayoutOrder
+					):toBe(true)
+					Nodes.fire(pointerDrag.DragEnd)
 					p.stop()
 				end,
 			}
@@ -962,24 +978,25 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local E = Roblox.Enum
 					local w = spectrum({ preferred = E.PreferredInput.Touch })
-					local plane = w.find("Plane")
-					w.find("Body").ClipsDescendants = true
-					w.find("Panel").ClipsDescendants = true
+					local plane = Nodes.as(w.find("Plane"), "Frame")
+					Nodes.as(w.find("Body"), "Frame").ClipsDescendants = true
+					Nodes.as(w.find("Panel"), "Frame").ClipsDescendants = true
 					w.size(w.screen, 600, 600, 10, 20)
 					w.size(plane, 400, 352, 60, 120)
 					w.size(w.find("Plane/Surface"), 400, 352, 60, 120)
-					local drag = w.find("Plane/Surface"):FindFirstChildWhichIsA("UIDragDetector")
-					drag.DragStart:Fire(V2(260, 180))
-					local bubble = w.screen:FindFirstChild("Bubble")
+					local drag =
+						assert(Nodes.as(w.find("Plane/Surface"), "Frame"):FindFirstChildWhichIsA("UIDragDetector"))
+					Nodes.fire(drag.DragStart, V2(260, 180))
+					local bubble = Nodes.as(w.screen:FindFirstChild("Bubble"), "Frame")
 					w.size(plane:FindFirstChild("LayoutUnit"), 200, 2)
 					w.size(w.screen:FindFirstChild("LayoutUnit"), 100, 1)
 					expect(bubble.Parent):toBe(w.screen)
-					expect(bubble:FindFirstChildWhichIsA("UIScale").Scale):toBe(2)
+					expect(assert(bubble:FindFirstChildWhichIsA("UIScale")).Scale):toBe(2)
 					expect(`{bubble.Position.X.Offset},{bubble.Position.Y.Offset}`):toBe("250,124")
 					w.size(plane, 400, 352, 80, 90)
 					expect(`{bubble.Position.X.Offset},{bubble.Position.Y.Offset}`):toBe("270,94")
 					w.size(w.screen:FindFirstChild("LayoutUnit"), 50, 1)
-					expect(bubble:FindFirstChildWhichIsA("UIScale").Scale):toBe(4)
+					expect(assert(bubble:FindFirstChildWhichIsA("UIScale")).Scale):toBe(4)
 					expect(`{bubble.Position.X.Offset},{bubble.Position.Y.Offset}`):toBe("540,188")
 					w.stop()
 					expect(bubble.Parent):toBe(nil)
@@ -994,24 +1011,24 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local w = spectrum({ preferred = Roblox.Enum.PreferredInput.Touch })
 					w.size(w.screen, 200, 300)
-					local plane = w.find("Plane")
-					local surface = w.find("Plane/Surface")
+					local plane = Nodes.as(w.find("Plane"), "Frame")
+					local surface = Nodes.as(w.find("Plane/Surface"), "Frame")
 					w.size(plane, 200, 176, 0, 100)
 					w.size(surface, 200, 176, 0, 100)
-					local drag = surface:FindFirstChildWhichIsA("UIDragDetector")
-					drag.DragStart:Fire(V2(100, 100))
-					local bubble = w.screen:FindFirstChild("Bubble")
+					local drag = assert(surface:FindFirstChildWhichIsA("UIDragDetector"))
+					Nodes.fire(drag.DragStart, V2(100, 100))
+					local bubble = Nodes.as(w.screen:FindFirstChild("Bubble"), "Frame")
 					expect(`{bubble.Position.X.Offset},{bubble.Position.Y.Offset}`):toBe("100,92")
 					w.size(plane, 200, 176)
 					w.size(surface, 200, 176)
 					for _, point in { V2(0, 0), V2(100, 0), V2(200, 0) } do
-						drag.DragContinue:Fire(point)
+						Nodes.fire(drag.DragContinue, point)
 						local left, top = bubble.Position.X.Offset - 22, bubble.Position.Y.Offset - 44
 						expect(left >= 0 and top >= 0 and left + 44 <= 200):toBe(true)
-						local ring = w.find("Plane/Ring")
+						local ring = Nodes.as(w.find("Plane/Ring"), "Frame")
 						expect(math.abs(bubble.Position.X.Offset - ring.Position.X.Offset) >= 40):toBe(true)
 					end
-					drag.DragEnd:Fire()
+					Nodes.fire(drag.DragEnd)
 					expect((w.screen:FindFirstChild("Bubble"))):toBe(nil)
 					w.stop()
 				end,
@@ -1025,40 +1042,40 @@ return function(verifyHarness: Verify.Harness)
 				local E = probe.E
 				probe.stop()
 				local w, cell, commits = spectrum({ preferred = E.PreferredInput.Gamepad })
-				local surface = w.find("Plane/Surface")
+				local surface = Nodes.as(w.find("Plane/Surface"), "Frame")
 				expect(surface.Selectable):toBe(true)
 				expect((surface:GetAttribute("AccessibleLabel"))):toBe("Saturation and brightness")
 				local before = w.hsv()
-				w.gui.SelectedObject = w.find("Other")
+				w.gui.SelectedObject = Nodes.as(w.find("Other"), "TextButton")
 				expect((w.action("ColorPlaneSteer"))):toBeNil()
-				expect(w.find("StickHint").Visible):toBe(false)
+				expect(Nodes.as(w.find("StickHint"), "Frame").Visible):toBe(false)
 				w.engine.heartbeat:Fire(1)
 				expect((w.hsv())):toBe(before)
 				w.gui.SelectedObject = surface
-				expect(w.find("StickHint").Visible):toBe(true)
-				local steer = w.action("ColorPlaneSteer")
+				expect(Nodes.as(w.find("StickHint"), "Frame").Visible):toBe(true)
+				local steer = Nodes.as(w.action("ColorPlaneSteer"), "InputAction")
 				expect(steer.Type.Name):toBe("Direction2D")
-				expect(steer.Parent.Sink):toBe(true)
-				expect(steer:FindFirstChildWhichIsA("InputBinding").KeyCode.Name):toBe("Thumbstick2")
-				local s0 = w.attr("saturation")
-				local v0 = w.attr("brightness")
+				expect(Nodes.as(steer.Parent, "InputContext").Sink):toBe(true)
+				expect(assert(steer:FindFirstChildWhichIsA("InputBinding")).KeyCode.Name):toBe("Thumbstick2")
+				local s0 = w.level("saturation")
+				local v0 = w.level("brightness")
 				local listeners = engineLib.connections(w.engine.heartbeat)
-				steer.StateChanged:Fire(V2(1, 0))
+				Nodes.fire(steer.StateChanged, V2(1, 0))
 				w.engine.heartbeat:Fire(0.5)
-				steer.StateChanged:Fire(V2(0, 0))
-				expect(w.attr("saturation") > s0 + 10):toBe(true)
-				expect((math.floor(w.attr("brightness") + 0.5))):toBe(math.floor(v0 + 0.5))
+				Nodes.fire(steer.StateChanged, V2(0, 0))
+				expect(w.level("saturation") > s0 + 10):toBe(true)
+				expect((math.floor(w.level("brightness") + 0.5))):toBe(math.floor(v0 + 0.5))
 				expect(#commits):toBe(1)
 				for _ = 1, 5 do
-					steer.StateChanged:Fire(V2(0, 1))
+					Nodes.fire(steer.StateChanged, V2(0, 1))
 					w.engine.heartbeat:Fire(0.1)
-					steer.StateChanged:Fire(V2(0, 0))
+					Nodes.fire(steer.StateChanged, V2(0, 0))
 				end
 				expect((engineLib.connections(w.engine.heartbeat))):toBe(listeners)
 				expect(#commits):toBe(6)
-				steer.StateChanged:Fire(V2(-1, 0))
+				Nodes.fire(steer.StateChanged, V2(-1, 0))
 				w.engine.heartbeat:Fire(0.1)
-				w.gui.SelectedObject = w.find("Other")
+				w.gui.SelectedObject = Nodes.as(w.find("Other"), "TextButton")
 				expect(#commits):toBe(7)
 				expect(commits[7]):toBe(hex(cell:peek()))
 				expect((engineLib.connections(w.engine.heartbeat))):toBe(listeners)
@@ -1088,15 +1105,15 @@ return function(verifyHarness: Verify.Harness)
 								label = "Trim",
 								value = trim,
 								swatches = team,
-								onChange = function(c: any)
+								onChange = function(c: Color3)
 									if not refuse:peek() then
 										trim:set(c)
 									end
 								end,
-								onCommit = function(c: any)
+								onCommit = function(c: Color3)
 									committed:set(hex(c))
 								end,
-								onSaveSwatch = function(c: any)
+								onSaveSwatch = function(c: Color3)
 									local nextList = table.clone(team:peek())
 									table.insert(nextList, c)
 									team:set(nextList)
@@ -1110,19 +1127,19 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end,
 				})
-				local line = w.find("Committed")
+				local line = Nodes.as(w.find("Committed"), "TextLabel")
 				expect(line.Text):toBe("Committed: nothing yet")
 				w.open()
 				local cells = w.cells()
 				expect(#cells):toBe(5)
-				cells[4].Activated:Fire()
+				Nodes.fire(cells[4].Activated)
 				expect(line.Text):toBe("Committed: #00AA8C")
-				expect((hex(w.find("Well/Swatch").BackgroundColor3))):toBe("#00AA8C")
-				w.find("DismissTarget").Activated:Fire()
+				expect((hex(Nodes.as(w.find("Well/Swatch"), "Frame").BackgroundColor3))):toBe("#00AA8C")
+				Nodes.fire(Nodes.as(w.find("DismissTarget"), "TextButton").Activated)
 				refuse:set(true)
 				w.open()
-				w.cells()[2].Activated:Fire()
-				expect((hex(w.find("Well/Swatch").BackgroundColor3))):toBe("#00AA8C")
+				Nodes.fire(w.cells()[2].Activated)
+				expect((hex(Nodes.as(w.find("Well/Swatch"), "Frame").BackgroundColor3))):toBe("#00AA8C")
 				expect(line.Text):toBe("Committed: #00AA8C")
 				w.stop()
 			end,
@@ -1144,38 +1161,38 @@ return function(verifyHarness: Verify.Harness)
 					end,
 					label = "Tint",
 				})
-				expect(w.find("Well/Value").Text):toBe("#FF000080")
-				expect(w.find("Well/Swatch/Checker").Visible):toBe(true)
-				expect(w.find("Well/Swatch/Plate").BackgroundTransparency):toBeCloseTo(0.5, 1e-4)
+				expect(Nodes.as(w.find("Well/Value"), "TextLabel").Text):toBe("#FF000080")
+				expect(Nodes.as(w.find("Well/Swatch/Checker"), "Frame").Visible):toBe(true)
+				expect(Nodes.as(w.find("Well/Swatch/Plate"), "Frame").BackgroundTransparency):toBeCloseTo(0.5, 1e-4)
 				w.open()
-				local swatches: { Instance } = { w.find("Well/Swatch"), w.find("Readout/Head/Preview") }
+				local swatches: { Instance } = { assert(w.find("Well/Swatch")), assert(w.find("Readout/Head/Preview")) }
 				for _, swatch in swatches do
-					local paint = swatch:FindFirstChild("Paint")
+					local paint = Nodes.as(swatch:FindFirstChild("Paint"), "CanvasGroup")
 					assert(paint)
 					expect((paint:IsA("CanvasGroup"))):toBe(true)
 					expect(paint:FindFirstChildWhichIsA("UICorner") ~= nil):toBe(true)
 					expect(paint:FindFirstChild("Checker") ~= nil):toBe(true)
 					expect(paint:FindFirstChild("Plate") ~= nil):toBe(true)
 				end
-				local track = w.find("Opacity/Track")
+				local track = Nodes.as(w.find("Opacity/Track"), "Frame")
 				expect((track:GetAttribute("AccessibleLabel"))):toBe("Opacity")
-				w.gui.SelectedObject = w.find("Opacity")
+				w.gui.SelectedObject = Nodes.as(w.find("Opacity"), "Frame")
 				w.press("IncreaseArrow", 60)
 				expect((a:peek())):toBe(1)
 				expect(w.find("Well/Swatch/Paint")):toBeNil()
 				expect(w.find("Well/Swatch/Checker")):toBeNil()
-				expect(w.find("Well/Swatch").BackgroundTransparency):toBe(0)
-				expect(hex(w.find("Well/Swatch").BackgroundColor3)):toBe("#FF0000")
+				expect(Nodes.as(w.find("Well/Swatch"), "Frame").BackgroundTransparency):toBe(0)
+				expect(hex(Nodes.as(w.find("Well/Swatch"), "Frame").BackgroundColor3)):toBe("#FF0000")
 				a:set(0.5)
-				expect((w.find("Well/Swatch/Paint"):IsA("CanvasGroup"))):toBe(true)
-				expect(#w.find("Well/Swatch/Checker"):GetChildren()):toBe(4)
+				expect((Nodes.as(w.find("Well/Swatch/Paint"), "CanvasGroup"):IsA("CanvasGroup"))):toBe(true)
+				expect(#Nodes.as(w.find("Well/Swatch/Checker"), "Frame"):GetChildren()):toBe(4)
 				a:set(1)
-				expect(w.find("Well/Value").Text):toBe("#FF0000")
-				w.find("Format/hex").Activated:Fire()
-				expect(w.find("FieldHex/Field").Text):toBe("#FF0000FF")
-				w.typeInto(w.find("FieldHex/Field"), "zz")
-				expect(string.find(w.attr("hexError"), "#RRGGBBAA", 1, true) ~= nil):toBe(true)
-				w.typeInto(w.find("FieldHex/Field"), "#00FF0040")
+				expect(Nodes.as(w.find("Well/Value"), "TextLabel").Text):toBe("#FF0000")
+				Nodes.fire(Nodes.as(w.find("Format/hex"), "TextButton").Activated)
+				expect(Nodes.as(w.find("FieldHex/Field"), "TextBox").Text):toBe("#FF0000FF")
+				w.typeInto(Nodes.as(w.find("FieldHex/Field"), "TextBox"), "zz")
+				expect(string.find(tostring(w.attr("hexError")), "#RRGGBBAA", 1, true) ~= nil):toBe(true)
+				w.typeInto(Nodes.as(w.find("FieldHex/Field"), "TextBox"), "#00FF0040")
 				expect((hex(cell:peek()))):toBe("#00FF00")
 				expect((math.floor(a:peek() * 255 + 0.5))):toBe(64)
 				w.stop()
@@ -1193,18 +1210,18 @@ return function(verifyHarness: Verify.Harness)
 				local w = world({ value = cell, onChange = change, modes = { "swatches", "brick" } })
 				w.open()
 				expect(w.find("BrickGrid")):toBeNil()
-				w.find("Modes/brick").Activated:Fire()
-				local grid = w.find("BrickGrid")
+				Nodes.fire(Nodes.as(w.find("Modes/brick"), "TextButton").Activated)
+				local grid = Nodes.as(w.find("BrickGrid"), "Frame")
 				local cells = w.cells("BrickGrid")
 				expect(#cells):toBe(128)
-				cells[1].Activated:Fire()
+				Nodes.fire(cells[1].Activated)
 				expect(deep(cells[1], "Check") ~= nil):toBe(true)
-				w.find("Modes/swatches").Activated:Fire()
-				cell:set(deep(cells[2], "Swatch").BackgroundColor3)
+				Nodes.fire(Nodes.as(w.find("Modes/swatches"), "TextButton").Activated)
+				cell:set(Nodes.as(deep(cells[2], "Swatch"), "Frame").BackgroundColor3)
 				expect(w.find("BrickGrid")):toBe(grid)
 				expect(deep(cells[1], "Check")):toBeNil()
 				expect(deep(cells[2], "Check")):toBeNil()
-				w.find("Modes/brick").Activated:Fire()
+				Nodes.fire(Nodes.as(w.find("Modes/brick"), "TextButton").Activated)
 				expect(w.find("BrickGrid")):toBe(grid)
 				expect(deep(cells[1], "Check")):toBeNil()
 				expect(deep(cells[2], "Check") ~= nil):toBe(true)
@@ -1219,18 +1236,21 @@ return function(verifyHarness: Verify.Harness)
 				local w = world({ value = cell, onChange = change, style = "inline" :: "inline", modes = { "brick" } })
 				local cells = w.cells("BrickGrid")
 				expect(#cells):toBe(128)
-				cells[1].Activated:Fire()
-				local name = w.find("Brick/NameField/BrickName")
+				Nodes.fire(cells[1].Activated)
+				local name = Nodes.as(w.find("Brick/NameField/BrickName"), "TextLabel")
 				expect(name.Text):toBe(cells[1].Name)
-				expect(w.find("Brick/NameField").LayoutOrder < w.find("Brick/BrickGrid").LayoutOrder):toBe(true)
-				expect((w.root:GetAttribute("text"))):toBe(hex(cell:peek()))
+				expect(
+					Nodes.as(w.find("Brick/NameField"), "Frame").LayoutOrder
+						< Nodes.as(w.find("Brick/BrickGrid"), "Frame").LayoutOrder
+				):toBe(true)
+				expect(Nodes.as(w.root, "Frame"):GetAttribute("text")):toBe(hex(cell:peek()))
 				w.stop()
 			end,
 		})
 	end)
 
 	verifyHarness:suite("native ColorPicker phone sheet", function()
-		local function sheet(): (any, any, { any })
+		local function sheet(): (World, Facet.Value<Color3>, { Color3 })
 			local probe = world({ value = Compose.cell(Color3.new(1, 0, 0)), onChange = function() end })
 			local Touch = probe.E.PreferredInput.Touch
 			probe.stop()
@@ -1256,12 +1276,12 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w, cell, seen = sheet()
 				local cells = w.cells("Swatches")
-				cells[#cells].Activated:Fire()
+				Nodes.fire(cells[#cells].Activated)
 				expect(#seen):toBe(1)
 				expect((hex(cell:peek()))):toBe("#B03A2E")
-				local done = w.find("Actions/Done")
+				local done = Nodes.as(w.find("Actions/Done"), "TextButton")
 				expect(done ~= nil):toBe(true)
-				done.Activated:Fire()
+				Nodes.fire(done.Activated)
 				expect((w.attr("placement"))):toBe("closed")
 				expect((hex(cell:peek()))):toBe("#B03A2E")
 				w.stop()
@@ -1283,28 +1303,28 @@ return function(verifyHarness: Verify.Harness)
 				})
 				local closed = w.engine.census()
 				opened:set(true)
-				local swatches, rgb = w.find("Swatches"), w.find("FieldR")
+				local swatches, rgb = Nodes.as(w.find("Swatches"), "Frame"), Nodes.as(w.find("FieldR"), "Frame")
 				expect(swatches ~= nil and rgb ~= nil):toBe(true)
 				for _, path in { "ShowSpectrum", "ShowSliders", "ShowBricks", "FieldsHSV", "FieldsHex" } do
-					expect(#w.find(path):GetChildren()):toBe(0)
+					expect(#Nodes.as(w.find(path), "GuiObject"):GetChildren()):toBe(0)
 				end
 				for _, mode in { "spectrum", "sliders", "brick" } do
-					w.find("Modes/" .. mode).Activated:Fire()
+					Nodes.fire(Nodes.as(w.find("Modes/" .. mode), "TextButton").Activated)
 					local labels: { [string]: string } =
 						{ spectrum = "Spectrum", sliders = "Sliders", brick = "Bricks" }
 					local label = labels[mode]
-					expect(#w.find("Show" .. assert(label)):GetChildren() > 0):toBe(true)
+					expect(#Nodes.as(w.find("Show" .. assert(label)), "Frame"):GetChildren() > 0):toBe(true)
 				end
 				for _, format in { "hsv", "hex" } do
-					w.find("Format/" .. format).Activated:Fire()
+					Nodes.fire(Nodes.as(w.find("Format/" .. format), "TextButton").Activated)
 					expect(w.find(if format == "hsv" then "FieldH" else "FieldHex") ~= nil):toBe(true)
 				end
-				w.find("Modes/swatches").Activated:Fire()
-				w.find("Format/rgb").Activated:Fire()
+				Nodes.fire(Nodes.as(w.find("Modes/swatches"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(w.find("Format/rgb"), "TextButton").Activated)
 				expect(w.find("Swatches")):toBe(swatches)
 				expect(w.find("FieldR")):toBe(rgb)
-				w.find("Modes/sliders").Activated:Fire()
-				w.find("Format/hex").Activated:Fire()
+				Nodes.fire(Nodes.as(w.find("Modes/sliders"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(w.find("Format/hex"), "TextButton").Activated)
 				opened:set(false)
 				expect(w.find("Panel")):toBe(nil)
 				local released = w.engine.census()
@@ -1328,34 +1348,36 @@ return function(verifyHarness: Verify.Harness)
 					modes = { "swatches", "brick" },
 				})
 				local E = w.E
-				local preview = w.find("Readout/Head/Preview")
+				local preview = Nodes.as(w.find("Readout/Head/Preview"), "Frame")
 				expect(preview.Size.X.Offset > preview.Size.Y.Offset):toBe(true)
 				expect(preview.Size.Y.Offset):toBe(44)
-				local format = w.find("Readout/Head/Format")
-				expect(format:FindFirstChildWhichIsA("UIFlexItem").FlexMode):toBe(E.UIFlexMode.Fill)
-				local rgbLayer = w.find("Readout/Values/FieldsRGB")
-				local fields = rgbLayer.Content
-				expect(fields:FindFirstChildWhichIsA("UIListLayout").HorizontalFlex):toBe(E.UIFlexAlignment.Fill)
+				local format = Nodes.as(w.find("Readout/Head/Format"), "ScrollingFrame")
+				expect(assert(format:FindFirstChildWhichIsA("UIFlexItem")).FlexMode):toBe(E.UIFlexMode.Fill)
+				local rgbLayer = Nodes.as(w.find("Readout/Values/FieldsRGB"), "CanvasGroup")
+				local fields = assert(rgbLayer:FindFirstChild("Content"))
+				expect(assert(fields:FindFirstChildWhichIsA("UIListLayout")).HorizontalFlex):toBe(
+					E.UIFlexAlignment.Fill
+				)
 				for _, name in { "FieldR", "FieldG", "FieldB" } do
-					local size = fields:FindFirstChild(name).Size
+					local size = Nodes.as(fields:FindFirstChild(name), "Frame").Size
 					expect(`{name} {size.X.Scale} {size.X.Offset}`):toBe(`{name} 0 0`)
 				end
-				local rgb = w.find("FieldR")
-				local hsv = w.find("FieldsHSV")
-				local values = w.find("Readout/Values")
+				local rgb = Nodes.as(w.find("FieldR"), "Frame")
+				local hsv = Nodes.as(w.find("FieldsHSV"), "CanvasGroup")
+				local values = Nodes.as(w.find("Readout/Values"), "Frame")
 				expect(values.AutomaticSize):toBe(E.AutomaticSize.Y)
 				expect(rgbLayer.AutomaticSize):toBe(E.AutomaticSize.Y)
 				expect(hsv.GroupTransparency):toBe(1)
 				expect(hsv.Interactable):toBe(false)
-				w.find("Format/hsv").Activated:Fire()
+				Nodes.fire(Nodes.as(w.find("Format/hsv"), "TextButton").Activated)
 				expect(hsv.GroupTransparency):toBe(0)
 				expect(hsv.Interactable):toBe(true)
 				expect(rgbLayer.GroupTransparency):toBe(1)
-				w.find("Format/rgb").Activated:Fire()
+				Nodes.fire(Nodes.as(w.find("Format/rgb"), "TextButton").Activated)
 				expect(w.find("FieldR")):toBe(rgb)
 				expect(rgbLayer.GroupTransparency):toBe(0)
-				w.find("Readout/Head/Format/hex").Activated:Fire()
-				expect(w.find("Readout/Values/FieldsHex/Content/FieldHex").Size.X.Scale):toBe(1)
+				Nodes.fire(Nodes.as(w.find("Readout/Head/Format/hex"), "TextButton").Activated)
+				expect(Nodes.as(w.find("Readout/Values/FieldsHex/Content/FieldHex"), "Frame").Size.X.Scale):toBe(1)
 				expect(values.AutomaticSize):toBe(E.AutomaticSize.Y)
 				w.stop()
 			end,
@@ -1371,17 +1393,17 @@ return function(verifyHarness: Verify.Harness)
 				w.size(w.screen, 1200, 900)
 				w.size(w.find("Well"), 44, 44)
 				w.open()
-				local body = w.find("Body")
+				local body = Nodes.as(w.find("Body"), "ScrollingFrame")
 				expect(body.VerticalScrollBarInset):toBe(w.E.ScrollBarInset.ScrollBar)
 				w.engine.environment.poke(body, "AbsoluteWindowSize", V2(376, 300))
-				local size = w.find("Technique").Size
+				local size = Nodes.as(w.find("Technique"), "Frame").Size
 				expect(`{size.X.Scale} {size.X.Offset}`):toBe("0 376")
-				local probe = assert(w.find("Technique"):FindFirstChild("LayoutUnit"))
+				local probe = assert(Nodes.as(w.find("Technique"), "Frame"):FindFirstChild("LayoutUnit"))
 				w.engine.environment.poke(probe, "AbsoluteSize", V2(50, 0.5))
-				size = w.find("Technique").Size
+				size = Nodes.as(w.find("Technique"), "Frame").Size
 				expect(`under a 0.5 UIScale {size.X.Scale} {size.X.Offset}`):toBe("under a 0.5 UIScale 0 752")
 				w.engine.environment.poke(body, "AbsoluteWindowSize", V2(340, 300))
-				expect(w.find("Technique").Size.X.Offset):toBe(680)
+				expect(Nodes.as(w.find("Technique"), "Frame").Size.X.Offset):toBe(680)
 				w.stop()
 			end,
 		})
@@ -1394,11 +1416,11 @@ return function(verifyHarness: Verify.Harness)
 					world({ value = cell, onChange = change, style = "inline" :: "inline", modes = { "sliders" } })
 				local widths: { [string]: number } = { Hue = 24, Saturation = 70, Brightness = 76 }
 				for name, width in widths do
-					w.engine.environment.poke(w.find(`Sliders/{name}/Label`), "TextBounds", V2(width, 18))
+					w.engine.environment.poke(assert(w.find(`Sliders/{name}/Label`)), "TextBounds", V2(width, 18))
 				end
 				for name in widths do
-					local label = w.find(`Sliders/{name}/Label`)
-					local pad = label:FindFirstChildWhichIsA("UIPadding")
+					local label = Nodes.as(w.find(`Sliders/{name}/Label`), "TextLabel")
+					local pad = assert(label:FindFirstChildWhichIsA("UIPadding"))
 					local inset = pad.PaddingLeft.Offset + pad.PaddingRight.Offset
 					expect(`{name} {label.Size.X.Offset}`):toBe(`{name} {76 + inset}`)
 				end
@@ -1418,14 +1440,14 @@ return function(verifyHarness: Verify.Harness)
 				w.size(w.find("Body"), 556, 400)
 				expect(w.cells()[1].Size.X.Offset):toBe(66)
 				expect(w.cells()[1].Size.Y.Offset):toBe(66)
-				expect(w.find("Swatches").Size.X.Offset):toBe(556)
+				expect(Nodes.as(w.find("Swatches"), "Frame").Size.X.Offset):toBe(556)
 				expect(#w.cells()):toBe(48)
 				w.size(w.find("Body"), 276, 400)
-				expect(w.find("Swatches").Size.X.Offset):toBe(276)
+				expect(Nodes.as(w.find("Swatches"), "Frame").Size.X.Offset):toBe(276)
 				expect(#w.cells()):toBe(24)
 				w.engine.environment.poke(w.input, "GamepadEnabled", false)
 				expect(w.cells()[1].Size.X.Offset):toBe(44)
-				expect(w.find("Swatches").Size.X.Offset):toBe(236)
+				expect(Nodes.as(w.find("Swatches"), "Frame").Size.X.Offset):toBe(236)
 				expect(#w.cells()):toBe(30)
 				w.stop()
 			end,
@@ -1443,12 +1465,12 @@ return function(verifyHarness: Verify.Harness)
 				w.size(w.find("Readout"), 380, 140)
 				w.size(w.find("ShowSwatches"), 380, 180)
 				w.size(w.find("ShowBricks"), 380, 800)
-				local body = w.find("Body").Size.Y.Offset
+				local body = Nodes.as(w.find("Body"), "ScrollingFrame").Size.Y.Offset
 				expect(body < 800):toBe(true)
-				expect(w.find("Technique").Size.Y.Offset):toBe(180)
-				w.find("Modes/brick").Activated:Fire()
-				expect(w.find("Technique").Size.Y.Offset):toBe(800)
-				expect(w.find("Body").Size.Y.Offset):toBe(body)
+				expect(Nodes.as(w.find("Technique"), "Frame").Size.Y.Offset):toBe(180)
+				Nodes.fire(Nodes.as(w.find("Modes/brick"), "TextButton").Activated)
+				expect(Nodes.as(w.find("Technique"), "Frame").Size.Y.Offset):toBe(800)
+				expect(Nodes.as(w.find("Body"), "ScrollingFrame").Size.Y.Offset):toBe(body)
 				w.stop()
 			end,
 		})

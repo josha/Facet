@@ -120,7 +120,7 @@ return function(harness: Verify.Harness)
 					t:expect(w.bottom(w.chat) <= w.stick.AbsolutePosition.Y):toBe(true)
 					t:expect(w.bottom(w.prompt) <= w.stick.AbsolutePosition.Y):toBe(false)
 					if w.screen then
-						local padding = w.screen:FindFirstChildWhichIsA("UIPadding")
+						local padding = assert(w.screen:FindFirstChildWhichIsA("UIPadding"))
 						assert(padding)
 						t:expect(padding.PaddingBottom.Offset):toBe(152)
 						t:expect(w.screen:GetAttribute("FacetTouchClearance")):toBe(152)

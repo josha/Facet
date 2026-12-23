@@ -1,4 +1,6 @@
 --!strict
+local Nodes = require("./lib/nodes")
+type ThemePackage = typeof(require("@repo/tools/typecheck/aliases").ThemePackage)
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -8,6 +10,8 @@ return function(verifyHarness: Verify.Harness)
 	type ScreenGuiConstructor = typeof(require("@repo/tools/typecheck/aliases").ScreenGuiConstructor)
 
 	local Facet = require("../src")
+	local styleRules = require("./lib/style_rules")
+	local ThemeTypes = require("../src/ui/theme_types")
 	local engines = require("./lib/native_engine")
 	local Vector2 = require("./lib/native_engine").types.Vector2
 	local Compose: ComposeModule = Facet.Compose
@@ -20,7 +24,8 @@ return function(verifyHarness: Verify.Harness)
 		{ value = "hard", label = "Hard" },
 	}
 
-	local SHIPPED: { any } = {
+	type ThemeModule = { read build: (typeof(themes)) -> (Facet.ThemePackage?, ...unknown) }
+	local SHIPPED: { ThemeModule } = {
 		require("../examples/themes/classic_desktop"),
 		require("../examples/themes/compact_pointer"),
 		require("../examples/themes/fantasy_ornate"),
@@ -31,29 +36,18 @@ return function(verifyHarness: Verify.Harness)
 		require("../examples/themes/scifi_hud"),
 	}
 
-	local function find(root: any, name: string): any
-		if root == nil then
-			return nil
-		end
-		if root.Name == name then
-			return root
-		end
-		for _, child in root:GetChildren() do
-			local found = find(child, name)
-			if found then
-				return found
-			end
-		end
-		return nil
-	end
+	type WorldOptions = {
+		theme: Facet.Input<Facet.ReadOnlyThemePackage>?,
+		controlSize: ("xsmall" | "compact" | "regular" | "large")?,
+		textFits: ((node: engines.TextNode) -> boolean?)?,
+	}
 
-	local function world(
-		build: (Facet.Controls, Facet.Host, engines.Engine) -> Facet.Child,
-		options: { [string]: any }?
-	): any
-		local o: { [string]: any } = options or {}
-		local engine: any = engines.new({
-			measureText = function(node: any): any
+	local find = Nodes.find
+
+	local function world(build: (Facet.Controls, Facet.Host, engines.Engine) -> Facet.Child, options: WorldOptions?)
+		local o: WorldOptions = options or {}
+		local engine = engines.new({
+			measureText = function(node: engines.TextNode)
 				local text = node.Text or ""
 				return Vector2.new(#text * 11, if #text > 0 then 20 else 0)
 			end,
@@ -61,9 +55,9 @@ return function(verifyHarness: Verify.Harness)
 		})
 		local gui = engine.new("GuiService")
 		local input = engine.new("UserInputService")
-		input.GetFocusedTextBox = function()
+		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 			return nil
-		end
+		end)
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local UI = Facet.controls(runtime, {
 			types = engine.types,
@@ -71,11 +65,11 @@ return function(verifyHarness: Verify.Harness)
 			theme = o.theme,
 			controlSize = o.controlSize,
 		})
-		local stop, screen: any = runtime.mount(function()
+		local stop, screen = Nodes.mount(runtime, function()
 			return Facet.host(runtime).ScreenGui({
 				build(UI, Facet.host(runtime), engine),
 			})
-		end, engine.new("Folder"))
+		end, engine.new("Folder"), "ScreenGui")
 		return {
 			engine = engine,
 			gui = gui,
@@ -96,7 +90,7 @@ return function(verifyHarness: Verify.Harness)
 		}
 	end
 
-	local function width(node: any): number
+	local function width(node: GuiObject): number
 		if node:IsA("TextLabel") or node:IsA("TextButton") then
 			return math.max(node.Size.X.Offset, #node.Text * 11)
 		end
@@ -109,11 +103,11 @@ return function(verifyHarness: Verify.Harness)
 		return widest
 	end
 
-	local function placed(row: any): { [any]: { x: number, w: number } }
+	local function placed(row: Instance): { [GuiObject]: { x: number, w: number } }
 		local layout = row:FindFirstChildWhichIsA("UIListLayout")
 		assert(layout, `{row.Name} places its parts with a list layout`)
 		assert(layout.FillDirection.Name == "Horizontal", `{row.Name} is a horizontal row`)
-		local parts: { { node: any, order: number, index: number } } = {}
+		local parts: { { node: GuiObject, order: number, index: number } } = {}
 		for index, child in row:GetChildren() do
 			if child:IsA("GuiObject") and child.Visible ~= false then
 				table.insert(parts, { node = child, order = child.LayoutOrder, index = index })
@@ -122,7 +116,7 @@ return function(verifyHarness: Verify.Harness)
 		table.sort(parts, function(a: { order: number, index: number }, b: { order: number, index: number })
 			return if a.order == b.order then a.index < b.index else a.order < b.order
 		end)
-		local result, x = {}, 0
+		local result: { [GuiObject]: { x: number, w: number } }, x = {}, 0
 		for _, part in parts do
 			local w = width(part.node)
 			result[part.node] = { x = x, w = w }
@@ -131,16 +125,17 @@ return function(verifyHarness: Verify.Harness)
 		return result
 	end
 
-	local function clear(case: string, button: any, markName: string, edge: string)
-		expect(`{case}: row {tostring(button ~= nil)}`):toBe(`{case}: row true`)
+	local function clear(case: string, found: Instance?, markName: string, edge: string)
+		expect(`{case}: row {tostring(found ~= nil)}`):toBe(`{case}: row true`)
+		local button = assert(found)
 		local row = button:FindFirstChild("Content")
 		if row == nil then
-			local mark = button:FindFirstChild(markName)
+			local mark = Nodes.as(button:FindFirstChild(markName), "ImageLabel")
 			expect(button:IsA("TextButton")):toBe(true)
-			expect(button.Text ~= ""):toBe(true)
-			expect(mark ~= nil and mark.Visible):toBe(true)
+			expect(Nodes.as(button, "TextButton").Text ~= ""):toBe(true)
+			expect(mark.Visible):toBe(true)
 			expect(edge):toBe("trailing")
-			local padding = button:FindFirstChildWhichIsA("UIPadding")
+			local padding = assert(button:FindFirstChildWhichIsA("UIPadding"))
 			expect(padding.PaddingRight.Offset >= mark.Size.X.Offset + 8):toBe(true)
 			expect(mark.AnchorPoint.X):toBe(1)
 			expect(mark.Position.X.Scale):toBe(1)
@@ -153,7 +148,7 @@ return function(verifyHarness: Verify.Harness)
 		expect(`{case}: mark in row {tostring(mark ~= nil)}`):toBe(`{case}: mark in row true`)
 		expect(`{case}: label in row {tostring(label ~= nil)}`):toBe(`{case}: label in row true`)
 		local at = placed(row)
-		local m, l = at[mark], at[label]
+		local m, l = at[Nodes.as(mark, "GuiObject")], at[Nodes.as(label, "GuiObject")]
 		expect(m.w):toBeGreaterThan(0)
 		if edge == "leading" then
 			expect(`{case}: {tostring(l.x >= m.x + m.w)}`):toBe(`{case}: true`)
@@ -162,22 +157,28 @@ return function(verifyHarness: Verify.Harness)
 		end
 	end
 
-	local function sheetFor(w: any, package: any, options: { [string]: any }?): any
-		local settings: { [string]: any } =
-			{ types = w.engine.types, preferredTransparency = 1, motionLevel = "normal" }
-		for key, value in (options or {}) :: { [string]: any } do
-			settings[key] = value
-		end
-		local _, sheet = w.runtime.mount(function()
-			return themes.createStyleSheet(w.runtime, package, settings :: any)
-		end, w.engine.new("Folder"))
+	type World = typeof(world(nil :: never))
+	type ThemeOptions = ThemeTypes.ThemeOptions
+
+	local function sheetFor(w: World, package: Facet.ReadOnlyThemePackage, options: Nodes.Fields?): StyleSheet
+		local settings: ThemeOptions = { types = w.engine.types, preferredTransparency = 1, motionLevel = "normal" }
+		Nodes.merge(settings, options)
+		local _, sheet = Nodes.mount(w.runtime, function()
+			return themes.createStyleSheet(w.runtime, package, settings)
+		end, w.engine.new("Folder"), "StyleSheet")
 		return sheet
 	end
 
-	local function rule(sheet: any, selector: string): any
+	local function offsetOf(sheet: StyleSheet, node: Instance, property: string): number
+		local value = styleRules.resolve(sheet, node, property, "UIPadding")
+		assert(typeof(value) == "UDim", property .. " is not a UDim")
+		return value.Offset
+	end
+
+	local function rule(sheet: StyleSheet, selector: string)
 		local found
 		for _, node in sheet:GetChildren() do
-			if table.find(string.split(node.Selector, ", "), selector) ~= nil then
+			if table.find(string.split(Nodes.as(node, "StyleRule").Selector, ", "), selector) ~= nil then
 				found = node
 			end
 		end
@@ -205,8 +206,8 @@ return function(verifyHarness: Verify.Harness)
 						options = THREE,
 					}
 				end)
-				find(menu.screen, "Trigger").Activated:Fire()
-				local row
+				Nodes.fire(Nodes.as(find(menu.screen, "Trigger"), "TextButton").Activated)
+				local row: Instance? = nil
 				for _, node in menu.screen:GetDescendants() do
 					if node.Name == "normal" and node:HasTag("facet-menu-item") then
 						row = node
@@ -224,9 +225,9 @@ return function(verifyHarness: Verify.Harness)
 			{
 				id = "native_control_polish::native segmented picker track::the selected segment sits inside the track with an even inset in every theme and control size",
 				run = function()
-					local packages: { any } = { themes.neutralPackage() }
+					local packages: { Facet.ThemePackage } = { themes.neutralPackage() }
 					for _, module in SHIPPED do
-						table.insert(packages, (module.build(themes)))
+						table.insert(packages, assert((module.build(themes))))
 					end
 					local neutralSizes = themes.neutralPackage().metrics.controlSizes
 					for _, package in packages do
@@ -242,35 +243,40 @@ return function(verifyHarness: Verify.Harness)
 								}
 							end, { theme = package })
 							local sheet = sheetFor(w, package)
-							local padding = rule(sheet, ".facet-segmented::UIPadding"):GetProperties()
+							local padding = Nodes.as(rule(sheet, ".facet-segmented::UIPadding"), "StyleRule")
+								:GetProperties()
 							local inset = padding.PaddingTop.Offset
 							for _, side in { "PaddingLeft", "PaddingRight", "PaddingBottom" } do
 								expect(`{id} {side}: {padding[side].Offset}`):toBe(`{id} {side}: {inset}`)
 							end
 							expect(inset >= 3 and inset <= 4):toBe(true)
-							local track = rule(sheet, ".facet-segmented::UICorner"):GetProperties().CornerRadius.Offset
-							local pill = rule(sheet, ".facet-segment::UICorner")
+							local track = Nodes.as(rule(sheet, ".facet-segmented::UICorner"), "StyleRule")
+								:GetProperties().CornerRadius.Offset
+							local pill = Nodes.as(rule(sheet, ".facet-segment::UICorner"), "StyleRule")
 							expect(`{id}: segment corner {tostring(pill ~= nil)}`):toBe(`{id}: segment corner true`)
 							expect(pill:GetProperties().CornerRadius.Offset):toBe(math.max(0, track - inset))
 							local height = ((package.metrics.controlSizes or {})[size] or neutralSizes[size]).height
-							local picker = find(w.screen, "P")
+							local picker = Nodes.as(find(w.screen, "P"), "ScrollingFrame")
 							local recipe = package.chrome and package.chrome.control
 							if recipe and recipe.kind ~= "native" and recipe.kind ~= "none" then
-								local chrome = recipe.contentInsets or {}
-								local glyph = find(find(picker, "normal"), "Label").TextBounds.Y
+								local chrome: { left: number?, right: number?, top: number?, bottom: number? } = if recipe.contentInsets
+									then recipe.contentInsets
+									else {}
+								local glyph =
+									Nodes.as(find(assert(find(picker, "normal")), "Label"), "TextLabel").TextBounds.Y
 								height = math.max(height, glyph + (chrome.top or 0) + (chrome.bottom or 0) + 2 * inset)
 							end
 							expect(`{id} {size}: track {picker.Size.Y.Scale} {picker.Size.Y.Offset}`):toBe(
 								`{id} {size}: track 0 {height}`
 							)
 							expect(picker.AutomaticSize.Name):toBe("None")
-							local segment = find(picker, "normal")
+							local segment = Nodes.as(find(picker, "normal"), "TextButton")
 							expect((segment:HasTag("facet-segment-current"))):toBe(true)
 							expect(`{id} {size}: segment {segment.Size.Y.Scale} {segment.Size.Y.Offset}`):toBe(
 								`{id} {size}: segment 0 {height - 2 * inset}`
 							)
 							expect(segment.AutomaticSize.Name == "Y" or segment.AutomaticSize.Name == "XY"):toBe(false)
-							local limit = segment:FindFirstChildWhichIsA("UISizeConstraint")
+							local limit = assert(segment:FindFirstChildWhichIsA("UISizeConstraint"))
 							local inner = height - 2 * inset
 							expect(limit.MinSize.Y <= inner):toBe(true)
 							local top, bottom = inset, inset + inner
@@ -293,13 +299,14 @@ return function(verifyHarness: Verify.Harness)
 						options = THREE,
 					}
 				end)
-				local row = find(w.screen, "P")
-				w.engine.environment.poke(find(row, "Unit"), "AbsoluteSize", w.V2.new(1.25, 1.25))
+				local row = Nodes.as(find(w.screen, "P"), "Frame")
+				w.engine.environment.poke(assert(find(row, "Unit")), "AbsoluteSize", w.V2.new(1.25, 1.25))
 				w.engine.environment.poke(row, "AbsoluteSize", w.V2.new(375, 60))
-				local options = find(row, "Options")
-				local segment = find(options, "easy"):FindFirstChildWhichIsA("UISizeConstraint")
+				local options = Nodes.as(find(row, "Options"), "ScrollingFrame")
+				local segment =
+					assert(Nodes.as(find(options, "easy"), "TextButton"):FindFirstChildWhichIsA("UISizeConstraint"))
 				expect(segment.MaxSize.X):toBe(300 - 6)
-				expect(options:FindFirstChild("TargetFloor").MaxSize.X):toBe(300)
+				expect(Nodes.as(options:FindFirstChild("TargetFloor"), "UISizeConstraint").MaxSize.X):toBe(300)
 				w.stop()
 			end,
 		})
@@ -316,10 +323,10 @@ return function(verifyHarness: Verify.Harness)
 						AutomaticSize = engine.types.Enum.AutomaticSize.None,
 					}
 				end)
-				local picker = find(w.screen, "P")
+				local picker = Nodes.as(find(w.screen, "P"), "ScrollingFrame")
 				expect(picker.Size.Y.Offset):toBe(44)
 				for _, key in { "easy", "normal", "hard" } do
-					local segment = find(picker, key)
+					local segment = Nodes.as(find(picker, key), "TextButton")
 					expect(segment.Size.Y.Scale):toBe(0)
 					expect(segment.Size.Y.Offset):toBe(38)
 				end
@@ -368,16 +375,16 @@ return function(verifyHarness: Verify.Harness)
 				local watch = w.engine.heartbeat:Connect(function()
 					frames += 1
 				end)
-				local segment = find(find(w.screen, "Segments"), "hard")
-				segment.Activated:Fire()
+				local segment = Nodes.as(find(assert(find(w.screen, "Segments")), "hard"), "TextButton")
+				Nodes.fire(segment.Activated)
 				expect((segment:HasTag("facet-segment-current"))):toBe(true)
 				expect((segment:HasTag("facet-selected"))):toBe(true)
-				local toggle = find(w.screen, "Hat")
-				toggle.Activated:Fire()
+				local toggle = Nodes.as(find(w.screen, "Hat"), "TextButton")
+				Nodes.fire(toggle.Activated)
 				expect((toggle:HasTag("facet-selected"))):toBe(true)
-				expect((find(toggle, "Indicator"):HasTag("facet-toggle-on"))):toBe(true)
-				local tab = find(find(w.screen, "Tabs"), "two")
-				tab.Activated:Fire()
+				expect((Nodes.as(find(toggle, "Indicator"), "Frame"):HasTag("facet-toggle-on"))):toBe(true)
+				local tab = Nodes.as(find(assert(find(w.screen, "Tabs")), "two"), "TextButton")
+				Nodes.fire(tab.Activated)
 				expect((tab:HasTag("facet-tab-current"))):toBe(true)
 				expect((tab:HasTag("facet-selected"))):toBe(true)
 				expect(frames):toBe(0)
@@ -391,7 +398,6 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("keeps a chip pill-shaped at near and ten-foot distance", {
 			id = "native_control_polish::native chip shape::keeps a chip pill-shaped at near and ten-foot distance",
 			run = function()
-				local styleRules = require("./lib/style_rules")
 				local function check(base: Facet.ReadOnlyThemePackage, distance: "near" | "ten-foot", scale: number)
 					local package = themes.forResolution(themes.forDistance(base, distance), 1920 * scale, 1080 * scale)
 					local regular = assert(package.metrics.controlSizes.regular)
@@ -402,10 +408,10 @@ return function(verifyHarness: Verify.Harness)
 							onToggle = function(_: boolean) end,
 						}
 					end, { theme = package })
-					local chip = find(w.screen, "Pill")
+					local chip = Nodes.as(find(w.screen, "Pill"), "TextButton")
 					local sheet = sheetFor(w, package)
-					local left = styleRules.resolve(sheet, chip, "PaddingLeft", "UIPadding").Offset
-					local right = styleRules.resolve(sheet, chip, "PaddingRight", "UIPadding").Offset
+					local left = offsetOf(sheet, chip, "PaddingLeft")
+					local right = offsetOf(sheet, chip, "PaddingRight")
 					local pill = math.floor(regular.height / 2 + 0.5)
 					expect(`{distance} left {left}`):toBe(`{distance} left {pill}`)
 					expect(`{distance} right {right}`):toBe(`{distance} right {pill}`)
@@ -428,7 +434,6 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("lets a fixed-width button's padding give way before its label vanishes", {
 			id = "native_control_polish::native navigation stack paint::lets a fixed-width button's padding give way before its label vanishes",
 			run = function()
-				local styleRules = require("./lib/style_rules")
 				local w = world(function(UI, _, engine)
 					return UI.Button "Key" {
 						label = "W",
@@ -436,14 +441,14 @@ return function(verifyHarness: Verify.Harness)
 						AutomaticSize = engine.types.Enum.AutomaticSize.None,
 					}
 				end)
-				local key = find(w.screen, "Key")
-				local sheet: any
+				local key = Nodes.as(find(w.screen, "Key"), "TextButton")
+				local sheet: StyleSheet
 				w.runtime.mount(function()
 					sheet = themes.createStyleSheet(w.runtime, nil, { types = w.engine.types })
 					return sheet
 				end, w.engine.new("Folder"))
 				local function inset(): number
-					return styleRules.resolve(sheet, key, "PaddingLeft", "UIPadding").Offset
+					return offsetOf(sheet, key, "PaddingLeft")
 				end
 				expect((inset())):toBe(12)
 				w.engine.environment.poke(key, "AbsoluteSize", w.V2.new(31, 44))
@@ -492,7 +497,6 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("paints a caption and a rim hint outside the plate in content ink with a surface outline", {
 			id = "native_control_polish::native navigation stack paint::paints a caption and a rim hint outside the plate in content ink with a surface outline",
 			run = function()
-				local styleRules = require("./lib/style_rules")
 				local w = world(function(UI, _, engine)
 					local boost = engine.new("InputAction")
 					local action: InputAction = boost
@@ -522,27 +526,30 @@ return function(verifyHarness: Verify.Harness)
 					return made
 				end, w.engine.new("Folder"))
 				local function paint(node: Instance, property: string, pseudo: string?): unknown
-					return styleRules.resolve(sheet, node, property, pseudo)
+					return styleRules.resolve(assert(sheet), node, property, pseudo)
 				end
-				local race, boost = find(w.screen, "Race"), find(w.screen, "Boost")
-				local caption, rim = find(race, "Caption"), find(find(race, "ShortcutHint"), "Key")
+				local race, boost =
+					Nodes.as(find(w.screen, "Race"), "TextButton"), Nodes.as(find(w.screen, "Boost"), "TextButton")
+				local caption, rim =
+					Nodes.as(find(race, "Caption"), "TextLabel"),
+					Nodes.as(find(assert(find(race, "ShortcutHint")), "Key"), "TextLabel")
 				for _, text in { caption, rim } do
 					expect(paint(text, "TextColor3")):toBe("$FacetColor_content")
 					expect(paint(text, "ApplyStrokeMode", "UIStroke")):toBe(w.E.ApplyStrokeMode.Contextual)
 					expect(paint(text, "Color", "UIStroke")):toBe("$FacetColor_surface")
 					expect(paint(text, "Thickness", "UIStroke")):toBe(1.5)
 				end
-				expect(paint(find(race, "LeadingIcon"), "ImageColor3")):toBe("$FacetColor_onAccent")
-				local inside = find(find(boost, "ShortcutHint"), "Key")
+				expect(paint(assert(find(race, "LeadingIcon")), "ImageColor3")):toBe("$FacetColor_onAccent")
+				local inside = Nodes.as(find(assert(find(boost, "ShortcutHint")), "Key"), "TextLabel")
 				expect(paint(inside, "TextColor3")):toBe("$FacetColor_onAccent")
 				expect(paint(inside, "Color", "UIStroke")):toBeNil()
-				expect(paint(find(boost, "Title"), "TextColor3")):toBe("$FacetColor_onAccent")
+				expect(paint(assert(find(boost, "Title")), "TextColor3")):toBe("$FacetColor_onAccent")
 				for _, case in
 					{
 						{ hint = find(boost, "ShortcutHint"), ink = "$FacetColor_onAccent" },
 						{ hint = find(race, "ShortcutHint"), ink = "$FacetColor_contentStrong" },
-						{ hint = find(find(w.screen, "Sell"), "ShortcutHint"), ink = "$FacetColor_onDanger" },
-						{ hint = find(find(w.screen, "Ghost"), "ShortcutHint"), ink = "$FacetColor_onInverse" },
+						{ hint = find(assert(find(w.screen, "Sell")), "ShortcutHint"), ink = "$FacetColor_onDanger" },
+						{ hint = find(assert(find(w.screen, "Ghost")), "ShortcutHint"), ink = "$FacetColor_onInverse" },
 						{ hint = find(w.screen, "Cap"), ink = "$FacetColor_contentStrong" },
 					}
 				do
@@ -559,7 +566,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("a skinned caption can reclaim padding when the native button reports a fit", {
 			id = "native_control_polish::skinned-caption-fit",
 			run = function()
-				local package = assert(require("../examples/themes/pixel_quest").build(themes))
+				local package = assert((require("../examples/themes/pixel_quest").build(themes)))
 				local selectedTheme = Compose.cell(package)
 				local w = world(function(UI, _, engine)
 					return UI.Button "Key" {
@@ -568,8 +575,8 @@ return function(verifyHarness: Verify.Harness)
 						AutomaticSize = engine.types.Enum.AutomaticSize.None,
 					}
 				end, { theme = selectedTheme })
-				local key = find(w.screen, "Key")
-				local label = find(key, "Label")
+				local key = Nodes.as(find(w.screen, "Key"), "TextButton")
+				local label = Nodes.as(find(key, "Label"), "TextLabel")
 				w.engine.environment.poke(key, "AbsoluteSize", w.V2.new(31, 44))
 				w.engine.environment.poke(key, "TextFits", true)
 				w.engine.environment.poke(label, "TextFits", false)
@@ -596,7 +603,7 @@ return function(verifyHarness: Verify.Harness)
 						return live
 					end,
 				})
-				local tab = find(w.screen, "Tab")
+				local tab = Nodes.as(find(w.screen, "Tab"), "TextButton")
 				w.engine.environment.poke(tab, "AbsoluteSize", w.V2.new(44, 44))
 				w.engine.environment.poke(tab, "TextFits", false)
 				expect((tab:HasTag("facet-button-tight"))):toBe(true)

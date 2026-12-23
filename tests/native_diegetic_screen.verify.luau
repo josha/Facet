@@ -16,16 +16,16 @@ return function(harness: Verify.Harness)
 		local tracking = bridge.track()
 		local types = engine.types
 		local gui = engine.new("GuiService")
-		gui.GetInsetArea = function(_self: GuiService, inset: Enum.ScreenInsets): Rect
+		engine.environment.fakeOn(gui, "GetInsetArea", function(_self: GuiService, inset: Enum.ScreenInsets): Rect
 			return if inset == types.Enum.ScreenInsets.None
 				then types.Rect.new(0, -58, 1280, 662)
 				else types.Rect.new(0, 0, 1280, 662)
-		end
+		end)
 		local input = engine.new("UserInputService")
 		engine.environment.poke(input, "VREnabled", vr == true)
-		input.GetFocusedTextBox = function(): nil
+		engine.environment.fakeOn(input, "GetFocusedTextBox", function(): nil
 			return nil
-		end
+		end)
 		local workspace = engine.new("Workspace")
 		local original = engine.new("Camera")
 		original.Parent = workspace
@@ -52,12 +52,12 @@ return function(harness: Verify.Harness)
 		local scenes = 0
 		local target = engine.new("PlayerGui")
 		local hits: { GuiObject } = {}
-		input.GetMouseLocation = function(): Vector2
+		engine.environment.fakeOn(input, "GetMouseLocation", function(): Vector2
 			return types.Vector2.new(30, 30)
-		end
-		target.GetGuiObjectsAtPosition = function(): { GuiObject }
+		end)
+		engine.environment.fakeOn(target, "GetGuiObjectsAtPosition", function(): { GuiObject }
 			return hits
-		end
+		end)
 		local mounted: Folder? = nil
 		local presentation: Folder? = nil
 		local rig: Facet.CameraRig? = nil

@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 local InputProps = require("../src/ui/input_props")
@@ -24,9 +25,9 @@ return function(verifyHarness: Verify.Harness)
 		local root = engine.new("ScreenGui")
 		local gui = engine.new("GuiService")
 		local input = engine.new("UserInputService")
-		input.GetFocusedTextBox = function()
+		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 			return nil
-		end
+		end)
 		local before = engine.census()
 		local UI = Facet.controls(runtime, {
 			types = engine.types,
@@ -36,20 +37,9 @@ return function(verifyHarness: Verify.Harness)
 		return engine, runtime, root, UI, input, gui, before
 	end
 
-	local function find(node: any, name: string): any
-		if node.Name == name then
-			return node
-		end
-		for _, child in node:GetChildren() do
-			local found = find(child, name)
-			if found then
-				return found
-			end
-		end
-		return nil
-	end
+	local find = Nodes.find
 
-	local function within(node, ancestor)
+	local function within(node: Instance?, ancestor: Instance)
 		local current = node
 		while current do
 			if current == ancestor then
@@ -60,7 +50,7 @@ return function(verifyHarness: Verify.Harness)
 		return false
 	end
 
-	local function sameCensus(engine, baseline, label)
+	local function sameCensus(engine: engineLib.Engine, baseline, label: string)
 		local now = engine.census()
 		assert(now.live == baseline.live, `{label}: live instances {baseline.live} -> {now.live}`)
 		assert(
@@ -147,7 +137,7 @@ return function(verifyHarness: Verify.Harness)
 					local engine, runtime, root, UI, _, _, before = world()
 					local initial = { { id = "a" }, { id = "b" }, { id = "c" } }
 					local source = Compose.cell(initial)
-					local stop, node: any = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						local props: CollectionProps.KeyedCollectionSpec<{ id: string }, string> = {
 							from = source,
 							key = function(item)
@@ -164,7 +154,7 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.VirtualList(props)
-					end, root)
+					end, root, "ScrollingFrame")
 					engine.environment.poke(node, "AbsoluteWindowSize", engine.types.Vector2.new(300, 100))
 					local baseline = engine.census()
 					for cycle = 1, 100 do
@@ -190,7 +180,7 @@ return function(verifyHarness: Verify.Harness)
 						rows[index] = { id = index, label = tostring(index) }
 					end
 					local nextId, source, status = 80, Compose.cell(rows), cells.collectionStatus()
-					local stop, node: any = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						local props: CollectionProps.KeyedCollectionSpec<{ id: number, label: string }, number> = {
 							from = source,
 							key = function(item)
@@ -208,7 +198,7 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.VirtualList(props)
-					end, root)
+					end, root, "ScrollingFrame")
 					for step = 1, 40 do
 						local operation = rng(1, 5)
 						rows = table.clone(rows)
@@ -235,7 +225,7 @@ return function(verifyHarness: Verify.Harness)
 							local item = rows[index]
 							local row = node:FindFirstChild(tostring(item.id), true)
 							assert(
-								row and row:FindFirstChild("Value", true).Text == item.label,
+								row and Nodes.as(row:FindFirstChild("Value", true), "TextButton").Text == item.label,
 								`seed={seed} step={step}: stale keyed row {item.id}`
 							)
 						end
@@ -259,7 +249,7 @@ return function(verifyHarness: Verify.Harness)
 					local activations = 0
 					local field: TextBox
 					local button: TextButton
-					local stop, panel: any = runtime.mount(function()
+					local stop, panel = Nodes.mount(runtime, function()
 						local props: InputProps.TextInputCellProps = { value = text, TextSize = size }
 						local editor = UI.TextInput(props)
 						assert(editor:IsA("TextBox"))
@@ -276,7 +266,7 @@ return function(verifyHarness: Verify.Harness)
 							field,
 							button,
 						})
-					end, root)
+					end, root, "Frame")
 					field:CaptureFocus()
 					for step = 1, 40 do
 						panel.Visible = true
@@ -316,7 +306,7 @@ return function(verifyHarness: Verify.Harness)
 					local rng = random(917359 + seed)
 					local engine, runtime, root, UI, input, gui, before = world()
 					local builds, activations, value = 0, 0, Compose.cell(3)
-					local stop, panel: any = runtime.mount(function()
+					local stop, panel = Nodes.mount(runtime, function()
 						builds += 1
 						return Facet.host(runtime).Frame({
 							UI.Button "A" {
@@ -328,8 +318,11 @@ return function(verifyHarness: Verify.Harness)
 							UI.Button "B" { label = "B" },
 							UI.Stepper "Stepper" { value = value, max = 10 },
 						})
-					end, root)
-					local a, b, stepper = find(panel, "A"), find(panel, "B"), find(panel, "Stepper")
+					end, root, "Frame")
+					local a, b, stepper =
+						Nodes.as(find(panel, "A"), "TextButton"),
+						Nodes.as(find(panel, "B"), "TextButton"),
+						Nodes.as(find(panel, "Stepper"), "Frame")
 					local inputs = {
 						engine.types.Enum.PreferredInput.Touch,
 						engine.types.Enum.PreferredInput.Gamepad,
@@ -341,7 +334,7 @@ return function(verifyHarness: Verify.Harness)
 						if rng(1, 10) <= 3 then
 							gui.SelectedObject = a
 							engine.environment.poke(input, "PreferredInput", choice)
-							a.Activated:Fire()
+							Nodes.fire(a.Activated)
 							pressed += 1
 						else
 							engine.environment.poke(input, "PreferredInput", choice)
@@ -384,13 +377,13 @@ return function(verifyHarness: Verify.Harness)
 				sameCensus(engine, factory, "dispose with a pending change, then again")
 				local flag = Compose.cell(false)
 				local disposed = 0
-				local stopNotify, panel: any = runtime.mount(function()
+				local stopNotify, panel = Nodes.mount(runtime, function()
 					return Facet.host(runtime).Frame({
 						Compose.show(flag, function()
 							return UI.Text "On" { text = "on" }
 						end),
 					})
-				end, root)
+				end, root, "Frame")
 				local connection = panel.ChildAdded:Connect(function()
 					disposed += 1
 					stopNotify()
@@ -409,9 +402,9 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_stress::native stress invariants::keeps the top modal active and selected when a covered modal dismisses, 50 times",
 			run = function()
 				local engine, runtime, root, UI, input, gui, before = world()
-				input.GetLastInputType = function()
+				engine.environment.fakeOn(input, "GetLastInputType", function()
 					return engine.types.Enum.UserInputType.Keyboard
-				end
+				end)
 				local sheet, alert = Compose.cell(false), Compose.cell(false)
 				local stop = runtime.mount(function()
 					local alertSpec: NavProps.AlertSpec = {
@@ -435,10 +428,10 @@ return function(verifyHarness: Verify.Harness)
 					})
 				end, root)
 				for cycle = 1, 50 do
-					gui.SelectedObject = find(root, "Base")
+					gui.SelectedObject = Nodes.as(find(root, "Base"), "TextButton")
 					sheet:set(true)
 					alert:set(true)
-					local alertPanel = find(root, "AlertPanel")
+					local alertPanel = Nodes.as(find(root, "AlertPanel"), "Frame")
 					assert(alertPanel ~= nil, `cycle {cycle}: the alert is presented`)
 					assert(
 						within(gui.SelectedObject, alertPanel),

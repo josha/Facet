@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Facet = require("../src")
 local worlds = require("./lib/content_world")
@@ -32,11 +33,11 @@ return function(harness: Verify.Harness)
 				}
 			end, { theme = theme, motionLevel = "none" })
 			test:defer(world.stop)
-			local group, button = world.find("Strip"), world.find("Apply")
+			local group, button = world.get("Strip", "CanvasGroup"), world.get("Apply", "TextButton")
 			Verify.expect(group.ClassName):toBe("CanvasGroup")
 			Verify.expect(group.GroupTransparency):toBe(0.4)
-			Verify.expect(world.find("Icon"):IsDescendantOf(group)):toBe(true)
-			Verify.expect(world.find("Label"):IsDescendantOf(group)):toBe(true)
+			Verify.expect(world.get("Icon", "ImageLabel"):IsDescendantOf(group)):toBe(true)
+			Verify.expect(world.get("Label", "TextLabel"):IsDescendantOf(group)):toBe(true)
 			local parent, size = button.Parent, button.Size
 			local definition: Facet.ThemeDefinition = {
 				identity = { id = "alternate", displayName = "Alternate" },
@@ -47,19 +48,19 @@ return function(harness: Verify.Harness)
 				theme:set(package)
 				for _, alpha in { 0, 0.6, 1 } do
 					transparency:set(alpha)
-					Verify.expect(world.find("Strip")):toBe(group)
+					Verify.expect(world.get("Strip", "CanvasGroup")):toBe(group)
 					Verify.expect(group.GroupTransparency):toBe(alpha)
 					Verify.expect(button.Parent):toBe(parent)
 					Verify.expect(button.Size):toBe(size)
 					local before = calls
-					button.Activated:Fire()
+					Nodes.fire(button.Activated)
 					Verify.expect(calls):toBe(before + 1)
 					enabled:set(false)
-					button.Activated:Fire()
+					Nodes.fire(button.Activated)
 					Verify.expect(calls):toBe(before + 1)
 					enabled:set(true)
 					visible:set(false)
-					button.Activated:Fire()
+					Nodes.fire(button.Activated)
 					Verify.expect(calls):toBe(before + 1)
 					visible:set(true)
 				end

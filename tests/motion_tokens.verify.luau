@@ -1,4 +1,5 @@
 --!strict
+local ControlTypes = require("../src/ui/control_types")
 local Verify = require("@verify/src/core")
 local Facet = require("../src")
 
@@ -11,10 +12,12 @@ return function(verifyHarness: Verify.Harness)
 	local context = require("../src/ui/context")
 	local engineLib = require("./lib/native_engine")
 
-	local function newContext(): (any, () -> ())
+	type Context = ControlTypes.Context
+
+	local function newContext(): (Context, () -> ())
 		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
-		local ctx: any
+		local ctx: Context
 		local stop = runtime.mount(function()
 			ctx = context(Compose, runtime, { types = engine.types, services = {} })
 			return Facet.host(runtime).Folder({})

@@ -1,4 +1,7 @@
 --!strict
+type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
+local FixtureRoblox = require("@verify/src/roblox")
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 local VerifyRoblox = require("@verify/src/roblox")
@@ -54,7 +57,7 @@ return function(verifyHarness: Verify.Harness)
 
 	local function mount(
 		spec: FixtureContentProps.CardSpec,
-		options: { [string]: any }?,
+		options: ControlOptions?,
 		touch: boolean?
 	): (worlds.World, Frame, FixtureContentTypes.CardControls)
 		local controls: FixtureContentTypes.CardControls = {}
@@ -69,27 +72,27 @@ return function(verifyHarness: Verify.Harness)
 		if touch then
 			world.engine.environment.poke(world.input, "TouchEnabled", true)
 		end
-		return world, world.find("C"), controls
+		return world, world.get("C", "Frame"), controls
 	end
 
-	local function attr(root: any, name: string): any
+	local function attr(root: Frame, name: string)
 		return root:GetAttribute("Facet" .. name)
 	end
 
-	local function plate(world: worlds.World): any
-		return world.find("Reveal")
+	local function plate(world: worlds.World)
+		return world.get("Reveal", "Frame")
 	end
 
-	local function primary(world: worlds.World): any
-		return world.find("Primary")
+	local function primary(world: worlds.World)
+		return world.get("Primary", "TextButton")
 	end
 
-	local function more(world: worlds.World): any
-		return world.find("More")
+	local function more(world: worlds.World)
+		return world.get("More", "TextButton")
 	end
 
-	local function hover(root: any, inside: boolean)
-		root[if inside then "MouseEnter" else "MouseLeave"]:Fire()
+	local function hover(root: Frame, inside: boolean)
+		Nodes.fire(if inside then root.MouseEnter else root.MouseLeave)
 	end
 
 	local function settle(world: worlds.World, seconds: number)
@@ -98,9 +101,9 @@ return function(verifyHarness: Verify.Harness)
 		end
 	end
 
-	local function lift(root: any): string
-		local scale = root:FindFirstChild("Lift").Scale
-		local shadow = root:FindFirstChild("LiftShadow", true)
+	local function lift(root: Frame): string
+		local scale = Nodes.as(root:FindFirstChild("Lift"), "UIScale").Scale
+		local shadow = Nodes.as(root:FindFirstChild("LiftShadow", true), "UIShadow")
 		return `scale {math.floor(scale * 1000 + 0.5) / 1000} shadow {shadow ~= nil and shadow.Enabled == true}`
 	end
 
@@ -198,7 +201,7 @@ return function(verifyHarness: Verify.Harness)
 			return Host.Frame { Name = "Page", table.unpack(children) }
 		end, { motionLevel = if reduced ~= false then "none" else "normal" })
 		for _, name in (if twoGrids then { "A", "B" } else { "A" }) :: { string } do
-			local node = world.find(name)
+			local node = world.get(name, "ScrollingFrame")
 			world.engine.environment.poke(node, "AbsoluteWindowSize", world.V2(900, 600))
 		end
 		return {
@@ -207,11 +210,11 @@ return function(verifyHarness: Verify.Harness)
 			sources = sources,
 			controls = controlsByGrid,
 			cards = cardsByGrid,
-			hit = function(key: string, name: string?): any
+			hit = function(key: string, name: string?)
 				local card = cardsByGrid[name or "A"][key]
 				return card and card.Parent and card.Parent:FindFirstChild("RowHit")
 			end,
-			card = function(key: string, name: string?): any
+			card = function(key: string, name: string?)
 				return cardsByGrid[name or "A"][key]
 			end,
 		}
@@ -247,7 +250,7 @@ return function(verifyHarness: Verify.Harness)
 				end,
 			},
 		})
-		table.insert(roots, world.screen)
+		table.insert(roots, FixtureRoblox.assertInstance(world.screen))
 		assert(world.layout).step()
 		return world, controls
 	end
@@ -261,21 +264,21 @@ return function(verifyHarness: Verify.Harness)
 					finish = { look = "hard", plates = { row = { edge = { width = 2 }, depth = { lift = 3 } } } },
 				}
 				local package = assert((Facet.themes.define(definition)))
-				local options = { motionLevel = "none", theme = package }
-				local function line(world: worlds.World, node: any, property: string): any
-					local _, sheet = world.runtime.mount(function()
+				local options: ControlOptions = { motionLevel = "none", theme = package }
+				local function line(world: worlds.World, node: GuiObject, property: string)
+					local _, sheet = Nodes.mount(world.runtime, function()
 						return Facet.themes.createStyleSheet(world.runtime, package, { types = world.engine.types })
-					end, world.engine.new("Folder"))
+					end, world.engine.new("Folder"), "StyleSheet")
 					return styleRules.resolve(sheet, node, property, "UIStroke")
 				end
-				local function drop(node: any): number?
-					local shadow = node:FindFirstChild("ChromeShadow") :: any
+				local function drop(node: GuiObject): number?
+					local shadow = Nodes.maybe(node:FindFirstChild("ChromeShadow"), "UIShadow")
 					return if shadow then shadow.Offset.Y.Offset else nil
 				end
 
 				local still, stillCard =
 					mount({ glyph = "star", title = "Taro Milk", layout = "row", plate = "row" }, options)
-				local stillBody = stillCard:FindFirstChild("Body") :: any
+				local stillBody = Nodes.as(stillCard:FindFirstChild("Body"), "Frame")
 				expect(line(still, stillBody, "Thickness")):toBe(2)
 				expect(line(still, stillBody, "Transparency")):toBe(0)
 				expect(drop(stillBody)):toBe(3)
@@ -283,7 +286,7 @@ return function(verifyHarness: Verify.Harness)
 
 				local words, wordsCard = mount({ title = "Notes", plate = "row" }, options)
 				expect(line(words, wordsCard, "Thickness")):toBe(2)
-				expect(line(words, wordsCard:FindFirstChild("Body"), "Transparency")):toBe(1)
+				expect(line(words, Nodes.as(wordsCard:FindFirstChild("Body"), "Frame"), "Transparency")):toBe(1)
 				expect(drop(wordsCard)):toBe(3)
 				local paddings = 0
 				for _, child in wordsCard:GetChildren() do
@@ -299,7 +302,7 @@ return function(verifyHarness: Verify.Harness)
 					plate = "row",
 					onActivate = function() end,
 				}, options)
-				local pressedBody = pressedCard:FindFirstChild("Body") :: any
+				local pressedBody = Nodes.as(pressedCard:FindFirstChild("Body"), "TextButton")
 				expect(pressedBody.ClassName):toBe("TextButton")
 				expect(line(pressed, pressedBody, "Thickness")):toBe(2)
 				expect(line(pressed, pressedBody, "Transparency")):toBe(0)
@@ -314,16 +317,16 @@ return function(verifyHarness: Verify.Harness)
 					enabled = false,
 					onActivate = function() end,
 				}, options)
-				expect(line(off, offCard:FindFirstChild("Body"), "Transparency")):toBe(0.6)
+				expect(line(off, Nodes.as(offCard:FindFirstChild("Body"), "TextButton"), "Transparency")):toBe(0.6)
 				off.stop()
 
 				local tap, tapCard = mount({ title = "Tap me", onActivate = function() end }, options)
 				expect(line(tap, tapCard, "Thickness")):toBe(3)
-				expect(line(tap, tapCard:FindFirstChild("Body"), "Transparency")):toBe(1)
+				expect(line(tap, Nodes.as(tapCard:FindFirstChild("Body"), "TextButton"), "Transparency")):toBe(1)
 				tap.stop()
 
 				local plain, plainCard = mount({ glyph = "star", title = "Plain", layout = "row" }, options)
-				local plainBody = plainCard:FindFirstChild("Body") :: any
+				local plainBody = Nodes.as(plainCard:FindFirstChild("Body"), "Frame")
 				expect(line(plain, plainBody, "Thickness")):toBe(3)
 				expect(drop(plainBody)):toBeNil()
 				plain.stop()
@@ -355,40 +358,45 @@ return function(verifyHarness: Verify.Harness)
 				expect(image.Image ~= ""):toBe(true)
 				icon:set(nil)
 				expect(image.Image):toBe("")
-				expect(world.find("Label").Text):toBe("Owned")
+				expect(world.get("Label", "TextLabel").Text):toBe("Owned")
 				world.stop()
 			end,
 		})
 		it("text card overlays keep a backing plate while touch retains the in-flow paint", function(_own, check)
 			local world = geometryWorld("automatic")
 			check:defer(world.stop)
-			local _, sheet = world.runtime.mount(function()
+			local _, sheet = Nodes.mount(world.runtime, function()
 				return Facet.themes.createStyleSheet(world.runtime, Facet.themes.neutralPackage(), {
 					types = world.engine.types,
 				})
-			end, world.engine.new("Folder"))
-			local plateLayer = world.find("Plate")
+			end, world.engine.new("Folder"), "StyleSheet")
+			local plateLayer = world.get("Plate", "Frame")
 			expect(styleRules.resolve(sheet, plateLayer, "BackgroundTransparency")):toBe(0)
-			expect(styleRules.resolve(sheet, world.find("Body", world.find("Actions")), "BackgroundTransparency")):toBe(
-				1
-			)
+			expect(
+				styleRules.resolve(
+					sheet,
+					world.get("Body", "TextButton", world.get("Actions", "Frame")),
+					"BackgroundTransparency"
+				)
+			):toBe(1)
 			world.engine.environment.poke(world.input, "TouchEnabled", true)
-			expect(styleRules.resolve(sheet, world.find("Plate"), "BackgroundTransparency")):toBe(1)
+			expect(styleRules.resolve(sheet, world.get("Plate", "Frame"), "BackgroundTransparency")):toBe(1)
 			world.engine.environment.poke(world.input, "TouchEnabled", false)
-			expect(styleRules.resolve(sheet, world.find("Plate"), "BackgroundTransparency")):toBe(0)
+			expect(styleRules.resolve(sheet, world.get("Plate", "Frame"), "BackgroundTransparency")):toBe(0)
 		end)
 
 		it("automatic actions overlay the bottom without adding measured height", function(_own, check)
 			local world, controls = geometryWorld("automatic")
 			check:defer(world.stop)
-			local card, plain, reveal = world.find("Actions"), world.find("Plain"), world.find("Reveal")
+			local card, plain, reveal =
+				world.get("Actions", "Frame"), world.get("Plain", "Frame"), world.get("Reveal", "Frame")
 			local height = plain.AbsoluteSize.Y
 			expect(height > 0):toBe(true)
 			expect(card.AbsoluteSize.Y):toBe(height)
-			expect(reveal.Parent:IsA("Folder")):toBe(true)
+			expect(assert(reveal.Parent):IsA("Folder")):toBe(true)
 			expect(reveal.AnchorPoint):toBe(world.V2(0, 1))
 			expect(reveal.Position):toBe(UDim2.fromScale(0, 1))
-			expect(reveal.ZIndex > world.find("Body", card).ZIndex):toBe(true)
+			expect(reveal.ZIndex > world.get("Body", "TextButton", card).ZIndex):toBe(true)
 			expect(reveal.AbsolutePosition.Y + reveal.AbsoluteSize.Y):toBe(card.AbsolutePosition.Y + height)
 			expect(reveal.Interactable):toBe(false)
 			expect(fadeKit.of(reveal)):toBe(1)
@@ -399,26 +407,28 @@ return function(verifyHarness: Verify.Harness)
 			expect(card.AbsoluteSize.Y):toBe(height)
 			hover(card, false)
 			expect(assert(controls.enterActions)()):toBe(true)
-			expect(world.gui.SelectedObject):toBe(world.find("Primary"))
+			expect(world.gui.SelectedObject):toBe(world.get("Primary", "TextButton"))
 			expect(reveal.Interactable):toBe(true)
 		end)
 
 		it("always actions keep their measured height in the layout", function(_own, check)
 			local world = geometryWorld("always")
 			check:defer(world.stop)
-			local card, plain, reveal = world.find("Actions"), world.find("Plain"), world.find("Reveal")
+			local card, plain, reveal =
+				world.get("Actions", "Frame"), world.get("Plain", "Frame"), world.get("Reveal", "Frame")
 			expect(reveal.Parent):toBe(card)
 			expect(reveal.AnchorPoint):toBe(world.V2(0, 0))
 			expect(reveal.Interactable):toBe(true)
 			expect(fadeKit.of(reveal)):toBe(0)
 			expect(card.AbsoluteSize.Y > plain.AbsoluteSize.Y):toBe(true)
-			expect(reveal.AbsolutePosition.Y >= world.find("Body", card).AbsoluteSize.Y):toBe(true)
+			expect(reveal.AbsolutePosition.Y >= world.get("Body", "TextButton", card).AbsoluteSize.Y):toBe(true)
 		end)
 
 		it("touch moves automatic actions into the layout and pointer restores the overlay", function(_own, check)
 			local world = geometryWorld("automatic")
 			check:defer(world.stop)
-			local card, plain, reveal = world.find("Actions"), world.find("Plain"), world.find("Reveal")
+			local card, plain, reveal =
+				world.get("Actions", "Frame"), world.get("Plain", "Frame"), world.get("Reveal", "Frame")
 			for _, source in { "TouchEnabled", "PreferredInput" } do
 				world.engine.environment.poke(
 					world.input,
@@ -426,7 +436,7 @@ return function(verifyHarness: Verify.Harness)
 					if source == "TouchEnabled" then true else world.engine.types.Enum.PreferredInput.Touch
 				)
 				assert(world.layout).step()
-				reveal = world.find("Reveal")
+				reveal = world.get("Reveal", "Frame")
 				expect(reveal.Parent):toBe(card)
 				expect(reveal.AnchorPoint):toBe(world.V2(0, 0))
 				expect(reveal.Interactable):toBe(true)
@@ -438,9 +448,9 @@ return function(verifyHarness: Verify.Harness)
 					if source == "TouchEnabled" then false else world.engine.types.Enum.PreferredInput.KeyboardAndMouse
 				)
 				assert(world.layout).step()
-				reveal = world.find("Reveal")
+				reveal = world.get("Reveal", "Frame")
 				expect(card.AbsoluteSize.Y):toBe(plain.AbsoluteSize.Y)
-				expect(reveal.Parent:IsA("Folder")):toBe(true)
+				expect(assert(reveal.Parent):IsA("Folder")):toBe(true)
 				expect(reveal.Interactable):toBe(false)
 			end
 		end)
@@ -452,12 +462,12 @@ return function(verifyHarness: Verify.Harness)
 				expect(world.engine.census().live):toBe(0)
 				expect(world.engine.census().connections):toBe(0)
 			end)
-			local layout = card:FindFirstChildWhichIsA("UIListLayout")
+			local layout = assert(card:FindFirstChildWhichIsA("UIListLayout"))
 			hover(card, true)
 			hover(card, false)
 			local pointerCensus = world.engine.census()
 			local touchCensus: { live: number, connections: number }? = nil
-			local previous = plate(world)
+			local previous = Nodes.as(plate(world), "Frame")
 			for _ = 1, 5 do
 				for _, touch in { true, false } do
 					world.engine.environment.poke(world.input, "TouchEnabled", touch)
@@ -469,7 +479,7 @@ return function(verifyHarness: Verify.Harness)
 					end
 					expect(layouts):toBe(1)
 					expect(card:FindFirstChildWhichIsA("UIListLayout")):toBe(layout)
-					expect(#world.findAll("Reveal", card)):toBe(1)
+					expect(#world.all("Reveal", "GuiObject", card)):toBe(1)
 					local current = plate(world)
 					expect(current ~= previous):toBe(true)
 					expect(previous.Parent):toBe(nil)
@@ -493,10 +503,12 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_card::native Card::shows a text card with no art when image and artwork are absent",
 			run = function()
 				local world, card = mount({ title = "Sport Motor", caption = "250 Coins" })
-				expect(world.find("Artwork").Visible):toBe(false)
-				expect(world.find("Artwork").Size):toBe(UDim2.new(1, 0, 0, 0))
-				expect(world.find("Title"):FindFirstChildWhichIsA("UIPadding").PaddingTop.Offset > 0):toBe(true)
-				expect(world.find("Caption").Text):toBe("250 Coins")
+				expect(world.get("Artwork", "ImageLabel").Visible):toBe(false)
+				expect(world.get("Artwork", "ImageLabel").Size):toBe(UDim2.new(1, 0, 0, 0))
+				expect(
+					assert(world.get("Title", "TextLabel"):FindFirstChildWhichIsA("UIPadding")).PaddingTop.Offset > 0
+				):toBe(true)
+				expect(world.get("Caption", "TextLabel").Text):toBe("250 Coins")
 				expect(table.find(card:GetTags(), "facet-card-text") ~= nil):toBe(true)
 				expect(table.find(card:GetTags(), "facet-panel") ~= nil):toBe(true)
 				expect(card:FindFirstChildWhichIsA("UIPadding") ~= nil):toBe(true)
@@ -508,18 +520,18 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_card::native Card::draws a glyph large in the art frame: an emoji as scaled text and an icon name as a square icon",
 			run = function()
 				local world = mount({ title = "Potion", glyph = "\u{1F9EA}" })
-				local art = world.find("Artwork")
+				local art = world.get("Artwork", "ImageLabel")
 				expect(art.Visible):toBe(true)
-				local glyph = art:FindFirstChild("Glyph")
+				local glyph = Nodes.as(art:FindFirstChild("Glyph"), "TextLabel")
 				expect(glyph.ClassName):toBe("TextLabel")
 				expect(glyph.TextScaled):toBe(true)
 				expect(glyph.Size):toBe(UDim2.fromScale(1, 0.75))
 				world.stop()
 				local named = mount({ title = "Bag", glyph = "bag" })
-				local frame = named.find("Artwork"):FindFirstChild("Glyph")
+				local frame = Nodes.as(named.get("Artwork", "ImageLabel"):FindFirstChild("Glyph"), "Frame")
 				expect(frame.ClassName):toBe("Frame")
 				expect(frame.Size):toBe(UDim2.fromScale(0.75, 0.75))
-				expect(frame:FindFirstChildWhichIsA("UIAspectRatioConstraint").AspectRatio):toBe(1)
+				expect(assert(frame:FindFirstChildWhichIsA("UIAspectRatioConstraint")).AspectRatio):toBe(1)
 				expect(frame:FindFirstChild("Icon") ~= nil):toBe(true)
 				named.stop()
 				local pictured, card = mount({ title = "Coins", glyph = "bag", image = "rbxassetid://1" })
@@ -535,24 +547,24 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_card::native Card::lays a row card out as a short row: square art at the start, text beside it, one line each",
 			run = function()
 				local world, card = mount({ title = "Potion", caption = "x2", glyph = "\u{1F9EA}", layout = "row" })
-				local art = world.find("Artwork")
-				expect(art.Parent.Name):toBe("Leading")
+				local art = world.get("Artwork", "ImageLabel")
+				expect(assert(art.Parent).Name):toBe("Leading")
 				expect(art.Visible):toBe(true)
 				expect(art.Size.X.Scale):toBe(0)
 				expect(art.Size.X.Offset > 0):toBe(true)
 				expect(art.Size.X.Offset):toBe(art.Size.Y.Offset)
-				expect(art:FindFirstChildWhichIsA("UIAspectRatioConstraint").AspectRatio):toBe(1)
-				local glyph = art:FindFirstChild("Glyph")
+				expect(assert(art:FindFirstChildWhichIsA("UIAspectRatioConstraint")).AspectRatio):toBe(1)
+				local glyph = Nodes.as(art:FindFirstChild("Glyph"), "TextLabel")
 				expect(glyph.Size):toBe(UDim2.fromScale(1, 1))
-				local title = world.find("Title")
-				local padding = title:FindFirstChildWhichIsA("UIPadding")
+				local title = world.get("Title", "TextLabel")
+				local padding = assert(title:FindFirstChildWhichIsA("UIPadding"))
 				expect(padding.PaddingLeft.Offset > art.Size.X.Offset):toBe(true)
 				expect(padding.PaddingTop.Offset > 0):toBe(true)
-				expect(world.find("RowFloor").MinSize.Y >= art.Size.Y.Offset):toBe(true)
+				expect(world.get("RowFloor", "UISizeConstraint").MinSize.Y >= art.Size.Y.Offset):toBe(true)
 				expect(table.find(card:GetTags(), "facet-card-text")):toBe(nil)
 				world.stop()
 				expect(function()
-					mount({ title = "Coins", layout = "side" :: any })
+					mount({ title = "Coins", layout = "side" :: never })
 				end):toThrow("layout must be stack or row")
 			end,
 		})
@@ -568,24 +580,24 @@ return function(verifyHarness: Verify.Harness)
 					reveal = "always",
 					primaryAction = { label = "Buy", onActivate = function() end },
 				})
-				local action = world.find("Reveal")
-				expect(action.Parent.Name):toBe("ActionBeside")
+				local action = world.get("Reveal", "Frame")
+				expect(assert(action.Parent).Name):toBe("ActionBeside")
 				expect(action.AnchorPoint.X):toBe(1)
-				expect(world.find("Primary"):FindFirstChildWhichIsA("UIFlexItem")):toBe(nil)
+				expect(world.get("Primary", "TextButton"):FindFirstChildWhichIsA("UIFlexItem")):toBe(nil)
 				world.resize(action, 96, 44)
 				world.resize(card, 420, 72)
-				local padding = world.find("Title"):FindFirstChildWhichIsA("UIPadding")
+				local padding = assert(world.get("Title", "TextLabel"):FindFirstChildWhichIsA("UIPadding"))
 				expect(padding.PaddingRight.Offset > 96):toBe(true)
-				local floor = world.find("RowFloor").MinSize.Y
-				expect(world.find("Reveal").Parent.Name):toBe("ActionBeside")
+				local floor = world.get("RowFloor", "UISizeConstraint").MinSize.Y
+				expect(assert(world.get("Reveal", "Frame").Parent).Name):toBe("ActionBeside")
 				world.resize(card, 260, 72)
-				local below = world.find("Reveal")
+				local below = world.get("Reveal", "Frame")
 				expect(below.Parent):toBe(card)
-				expect(world.find("Primary"):FindFirstChildWhichIsA("UIFlexItem") ~= nil):toBe(true)
+				expect(world.get("Primary", "TextButton"):FindFirstChildWhichIsA("UIFlexItem") ~= nil):toBe(true)
 				expect(padding.PaddingRight.Offset < 96):toBe(true)
-				expect(floor - world.find("RowFloor").MinSize.Y > 0):toBe(true)
+				expect(floor - world.get("RowFloor", "UISizeConstraint").MinSize.Y > 0):toBe(true)
 				world.resize(card, 420, 72)
-				expect(world.find("Reveal").Parent.Name):toBe("ActionBeside")
+				expect(assert(world.get("Reveal", "Frame").Parent).Name):toBe("ActionBeside")
 				world.stop()
 			end,
 		})
@@ -623,9 +635,11 @@ return function(verifyHarness: Verify.Harness)
 					expect((table.concat(laidOut, ","))):toBe("Body")
 					expect((world.find("Reveal"))):toBeNil()
 					expect((world.find("Plate"))):toBeNil()
-					expect((world.action("CardCancel"))):toBeNil()
-					local titleInset = world.find("Title"):FindFirstChildWhichIsA("UIPadding")
-					local captionInset = world.find("Caption"):FindFirstChildWhichIsA("UIPadding")
+					expect((world.findAction("CardCancel"))):toBeNil()
+					local titleInset =
+						assert(Nodes.as(world.find("Title"), "TextLabel"):FindFirstChildWhichIsA("UIPadding"))
+					local captionInset =
+						assert(Nodes.as(world.find("Caption"), "TextLabel"):FindFirstChildWhichIsA("UIPadding"))
 					expect(titleInset.PaddingBottom.Offset):toBe(0)
 					expect(captionInset.PaddingBottom.Offset > 0):toBe(true)
 					caption:set("")
@@ -637,8 +651,8 @@ return function(verifyHarness: Verify.Harness)
 				local acting = cardSpec({})
 				acting.caption = nil
 				local world, root = mount(acting)
-				expect(plate(world).Parent.Parent):toBe(root)
-				expect(fadeKit.layer(world.find("Plate"))):toBe(plate(world))
+				expect(assert(Nodes.as(plate(world), "Frame").Parent).Parent):toBe(root)
+				expect(fadeKit.layer(Nodes.as(world.find("Plate"), "Frame"))):toBe(plate(world))
 				local actingTitle =
 					assert(assert(root:FindFirstChild("Title", true)):FindFirstChildWhichIsA("UIPadding"))
 				expect(actingTitle.PaddingBottom.Offset > 0):toBe(true)
@@ -666,7 +680,7 @@ return function(verifyHarness: Verify.Harness)
 						},
 					},
 				})
-				local trailing = world.find("Trailing", world.find("Badges"))
+				local trailing = world.get("Trailing", "Frame", world.get("Badges", "Frame"))
 				local function pill(): GuiObject?
 					return trailing:FindFirstChildWhichIsA("GuiObject")
 				end
@@ -682,7 +696,7 @@ return function(verifyHarness: Verify.Harness)
 				equipped:set(true)
 				expect(pill() ~= nil):toBe(true)
 				expect(words()):toBe("")
-				local named = (pill() :: GuiObject):FindFirstChild("Label", true)
+				local named = Nodes.as((pill() :: GuiObject):FindFirstChild("Label", true), "TextLabel")
 				expect(named and named:GetAttribute("AccessibleLabel")):toBe("Equipped")
 				world.stop()
 			end,
@@ -698,23 +712,27 @@ return function(verifyHarness: Verify.Harness)
 					caption = caption,
 					badges = { leading = { label = "Rare", status = "accent" }, trailing = { label = "Owned" } },
 				})
-				local layer = world.find("Badges")
+				local layer = world.get("Badges", "Frame")
 				local poke = world.engine.environment.poke
-				poke(world.find("Leading", layer):FindFirstChildWhichIsA("GuiObject"), "AbsoluteSize", world.V2(80, 24))
 				poke(
-					world.find("Trailing", layer):FindFirstChildWhichIsA("GuiObject"),
+					assert(world.get("Leading", "Frame", layer):FindFirstChildWhichIsA("GuiObject")),
+					"AbsoluteSize",
+					world.V2(80, 24)
+				)
+				poke(
+					assert(world.get("Trailing", "Frame", layer):FindFirstChildWhichIsA("GuiObject")),
 					"AbsoluteSize",
 					world.V2(90, 24)
 				)
 				poke(layer, "AbsoluteSize", world.V2(300, 160))
-				local label = world.find("Caption")
+				local label = world.get("Caption", "TextLabel")
 				expect(label.Text):toBe("Spd 82")
 				poke(layer, "AbsoluteSize", world.V2(180, 100))
 				expect(label.Text):toBe("Rare · Spd 82")
 				caption:set("Rare Spd 82")
 				expect(label.Text):toBe("Rare Spd 82")
-				local leadPill = world.find("Leading", layer):FindFirstChildWhichIsA("GuiObject")
-				local trailPill = world.find("Trailing", layer):FindFirstChildWhichIsA("GuiObject")
+				local leadPill = assert(world.get("Leading", "Frame", layer):FindFirstChildWhichIsA("GuiObject"))
+				local trailPill = assert(world.get("Trailing", "Frame", layer):FindFirstChildWhichIsA("GuiObject"))
 				poke(trailPill, "AbsoluteSize", world.V2(200, 24))
 				expect(trailPill.Visible):toBe(false)
 				expect(leadPill.Visible):toBe(true)
@@ -746,28 +764,28 @@ return function(verifyHarness: Verify.Harness)
 						trailing = { label = label, status = status, icon = "checkmark" },
 					},
 				})
-				local layer = world.find("Badges")
-				expect(layer.Parent):toBe(world.find("Artwork"))
+				local layer = world.get("Badges", "Frame")
+				expect(layer.Parent):toBe(world.get("Artwork", "ImageLabel"))
 				expect(layer.Size):toBe(UDim2.fromScale(1, 1))
 				expect(layer.ZIndex):toBe(2)
-				local inset = layer:FindFirstChildWhichIsA("UIPadding")
+				local inset = assert(layer:FindFirstChildWhichIsA("UIPadding"))
 				local gap = inset.PaddingTop.Offset
 				expect(gap > 0):toBe(true)
 				for _, side in { "Left", "Right", "Bottom" } do
-					expect(inset["Padding" .. side].Offset):toBe(gap)
+					expect(Nodes.insets(inset)[side].Offset):toBe(gap)
 				end
-				local leading, trailing = world.find("Leading", layer), world.find("Trailing", layer)
+				local leading, trailing = world.get("Leading", "Frame", layer), world.get("Trailing", "Frame", layer)
 				expect(leading.AnchorPoint):toBe(world.V2(0, 0))
 				expect(leading.Position):toBe(UDim2.fromScale(0, 0))
 				expect(trailing.AnchorPoint):toBe(world.V2(1, 0))
 				expect(trailing.Position):toBe(UDim2.fromScale(1, 0))
 				local poke = world.engine.environment.poke
-				local leadPill = leading:FindFirstChildWhichIsA("GuiObject")
-				local trailPill = trailing:FindFirstChildWhichIsA("GuiObject")
+				local leadPill = assert(leading:FindFirstChildWhichIsA("GuiObject"))
+				local trailPill = assert(trailing:FindFirstChildWhichIsA("GuiObject"))
 				poke(layer, "AbsoluteSize", world.V2(300, 160))
 				poke(leadPill, "AbsoluteSize", world.V2(80, 24))
 				poke(trailPill, "AbsoluteSize", world.V2(90, 24))
-				local caption = world.find("Caption")
+				local caption = world.get("Caption", "TextLabel")
 				expect(leadPill.Visible):toBe(true)
 				expect(caption.Visible):toBe(false)
 				poke(layer, "AbsoluteSize", world.V2(180, 100))
@@ -779,9 +797,9 @@ return function(verifyHarness: Verify.Harness)
 				expect(caption.Visible):toBe(false)
 				expect((shown(leading))):toBe("Rare")
 				expect((shown(trailing))):toBe("Owned")
-				expect((leading:FindFirstChildWhichIsA("GuiObject"):HasTag("facet-status-accent"))):toBe(true)
-				expect((leading:FindFirstChildWhichIsA("GuiObject"):HasTag("facet-badge-on-media"))):toBe(true)
-				local pill = trailing:FindFirstChildWhichIsA("GuiObject")
+				expect((assert(leading:FindFirstChildWhichIsA("GuiObject")):HasTag("facet-status-accent"))):toBe(true)
+				expect((assert(leading:FindFirstChildWhichIsA("GuiObject")):HasTag("facet-badge-on-media"))):toBe(true)
+				local pill = assert(trailing:FindFirstChildWhichIsA("GuiObject"))
 				expect((pill:HasTag("facet-status-success"))):toBe(true)
 				status:set("warning")
 				expect((pill:HasTag("facet-status-warning"))):toBe(true)
@@ -814,7 +832,7 @@ return function(verifyHarness: Verify.Harness)
 					title = "Coins",
 					badges = { trailing = { icon = "checkmark", name = "Verified" } },
 				})
-				local mark = marked.find("Trailing"):FindFirstChildWhichIsA("GuiObject")
+				local mark = assert(marked.get("Trailing", "Frame"):FindFirstChildWhichIsA("GuiObject"))
 				expect(mark ~= nil and mark.Visible):toBe(true)
 				marked.stop()
 			end,
@@ -842,18 +860,22 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.VirtualGrid(spec)
 				end, { motionLevel = "none" })
-				world.engine.environment.poke(world.find("Grid"), "AbsoluteWindowSize", world.V2(600, 400))
-				local _, sheet = world.runtime.mount(function()
+				world.engine.environment.poke(
+					world.get("Grid", "ScrollingFrame"),
+					"AbsoluteWindowSize",
+					world.V2(600, 400)
+				)
+				local _, sheet = Nodes.mount(world.runtime, function()
 					return Facet.themes.createStyleSheet(world.runtime, Facet.themes.neutralPackage(), {
 						types = world.engine.types,
 					})
-				end, world.engine.new("Folder"))
+				end, world.engine.new("Folder"), "StyleSheet")
 				local function paint(node: Instance): unknown
 					return styleRules.resolve(sheet, node, "BackgroundColor3")
 				end
-				local items = world.find("Grid"):FindFirstChild("Items")
-				local art: Frame = world.find("Card", items:FindFirstChild("art"))
-				local plain: Frame = world.find("Card", items:FindFirstChild("plain"))
+				local items = Nodes.as(world.get("Grid", "ScrollingFrame"):FindFirstChild("Items"), "Frame")
+				local art: Frame = world.get("Card", "Frame", items:FindFirstChild("art"))
+				local plain: Frame = world.get("Card", "Frame", items:FindFirstChild("plain"))
 				for _, card in { art, plain } do
 					local surface = card.Parent
 					assert(surface and surface:IsA("Frame"))
@@ -865,7 +887,7 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local artSurface = art.Parent
 				assert(artSurface and artSurface:IsA("Frame"))
-				local artBody = art:FindFirstChild("Body")
+				local artBody = Nodes.as(art:FindFirstChild("Body"), "Frame")
 				assert(artBody)
 				expect((artSurface:HasTag("facet-selected"))):toBe(true)
 				local chosen = paint(artSurface)
@@ -885,15 +907,19 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local log: { string } = {}
 				local world, root = mount(cardSpec(log))
-				expect(world.find("Body").Parent):toBe(root)
-				expect(fadeKit.layer(primary(world).Parent).Parent.Parent):toBe(root)
+				expect(world.get("Body", "TextButton").Parent):toBe(root)
+				expect(
+					assert(
+						Nodes.as(fadeKit.layer(assert(Nodes.as(primary(world), "TextButton").Parent)), "Frame").Parent
+					).Parent
+				):toBe(root)
 				expect((root:IsA("GuiButton"))):toBe(false)
-				world.find("Body").Activated:Fire()
+				Nodes.fire(world.get("Body", "TextButton").Activated)
 				expect((table.concat(log, ","))):toBe("body")
 				hover(root, true)
-				primary(world).Activated:Fire()
+				Nodes.fire(Nodes.as(primary(world), "TextButton").Activated)
 				expect((table.concat(log, ","))):toBe("body,primary")
-				more(world).Activated:Fire()
+				Nodes.fire(Nodes.as(more(world), "TextButton").Activated)
 				expect((attr(root, "MenuOpen"))):toBe(true)
 				expect((table.concat(log, ","))):toBe("body,primary")
 				world.stop()
@@ -915,23 +941,23 @@ return function(verifyHarness: Verify.Harness)
 							return Host.ViewportFrame { Name = "Preview" }
 						end,
 						onActivate = function(input: InputObject?)
-							table.insert(inputs, (input or "none") :: any)
+							table.insert(inputs, if input then input else "none")
 						end,
 					}
 				end, { motionLevel = "none" })
-				local artwork = world.find("Artwork")
-				local live = artwork:FindFirstChild("Preview")
+				local artwork = world.get("Artwork", "ImageLabel")
+				local live = Nodes.as(artwork:FindFirstChild("Preview"), "ViewportFrame")
 				expect(artwork.Image):toBe("")
 				expect(live ~= nil):toBe(true)
 				expect(live.Size):toBe(UDim2.fromScale(1, 1))
-				world.engine.environment.poke(world.find("C"), "AbsoluteSize", world.V2(320, 260))
+				world.engine.environment.poke(world.get("C", "Frame"), "AbsoluteSize", world.V2(320, 260))
 				expect(artwork.Size):toBe(UDim2.new(1, 0, 0, 100000))
 				local press = { UserInputType = "MouseButton1" }
-				world.find("Body").Activated:Fire(press)
-				world.find("Body").Activated:Fire()
+				Nodes.fire(world.get("Body", "TextButton").Activated, press)
+				Nodes.fire(world.get("Body", "TextButton").Activated)
 				expect(inputs[1]):toBe(press)
 				expect(inputs[2]):toBe("none")
-				expect((world.find("C"):GetAttribute("FacetBody"))):toBe("button")
+				expect((world.get("C", "Frame"):GetAttribute("FacetBody"))):toBe("button")
 				world.stop()
 				expect(released):toBe(1)
 			end,
@@ -953,9 +979,9 @@ return function(verifyHarness: Verify.Harness)
 				local world = worlds.new(function(UI: FacetControls)
 					return UI.Card "C"(spec)
 				end, { motionLevel = "none" })
-				local primary = world.find("Primary")
+				local primary = world.get("Primary", "TextButton")
 				local row = assert(primary.Parent)
-				local list = row:FindFirstChildWhichIsA("UIListLayout")
+				local list = assert(row:FindFirstChildWhichIsA("UIListLayout"))
 				expect(list ~= nil):toBe(true)
 				expect(list.FillDirection):toBe(world.engine.types.Enum.FillDirection.Horizontal)
 				expect(list.Wraps):toBe(true)
@@ -976,32 +1002,34 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 					end, { motionLevel = "none" })
-					local artwork = world.find("Artwork")
-					local inset = world.find("Body"):FindFirstChildWhichIsA("UIPadding")
-					local _, sheet = world.runtime.mount(function()
+					local artwork = world.get("Artwork", "ImageLabel")
+					local inset = assert(world.get("Body", "Frame"):FindFirstChildWhichIsA("UIPadding"))
+					local _, sheet = Nodes.mount(world.runtime, function()
 						return Facet.themes.createStyleSheet(world.runtime, Facet.themes.neutralPackage(), {
 							types = world.engine.types,
 						})
-					end, world.engine.new("Folder"))
-					expect(world.find("Body"):HasTag("facet-card-body")):toBe(true)
+					end, world.engine.new("Folder"), "StyleSheet")
+					expect(world.get("Body", "Frame"):HasTag("facet-card-body")):toBe(true)
 					expect(inset ~= nil):toBe(true)
 					for _, side in { "Left", "Right", "Top", "Bottom" } do
-						expect(inset["Padding" .. side].Offset):toBe(0)
-						expect(inset["Padding" .. side].Scale):toBe(0)
-						expect(styleRules.resolve(sheet, inset, "Padding" .. side).Offset):toBe(0)
+						expect(Nodes.insets(inset)[side].Offset):toBe(0)
+						expect(Nodes.insets(inset)[side].Scale):toBe(0)
+						local styled = styleRules.resolve(sheet, inset, "Padding" .. side)
+						assert(typeof(styled) == "UDim")
+						expect(styled.Offset):toBe(0)
 					end
-					local constraint = artwork:FindFirstChildWhichIsA("UIAspectRatioConstraint")
+					local constraint = assert(artwork:FindFirstChildWhichIsA("UIAspectRatioConstraint"))
 					expect(constraint ~= nil):toBe(true)
 					expect(constraint.AspectRatio):toBe(ratio)
 					expect(constraint.DominantAxis):toBe(world.engine.types.Enum.DominantAxis.Width)
 					expect(constraint.AspectType):toBe(world.engine.types.Enum.AspectType.FitWithinMaxSize)
 					expect(artwork.Size.X.Scale):toBe(1)
 					expect(artwork.Size.Y.Offset > 0):toBe(true)
-					expect(world.find("Preview").Size):toBe(UDim2.fromScale(1, 1))
+					expect(world.get("Preview", "ViewportFrame").Size):toBe(UDim2.fromScale(1, 1))
 					local authored = artwork.Size
-					world.engine.environment.poke(world.find("C"), "AbsoluteSize", world.V2(340, 320))
+					world.engine.environment.poke(world.get("C", "Frame"), "AbsoluteSize", world.V2(340, 320))
 					expect(artwork.Size):toBe(authored)
-					world.engine.environment.poke(world.find("C"), "AbsoluteSize", world.V2(321.25, 320))
+					world.engine.environment.poke(world.get("C", "Frame"), "AbsoluteSize", world.V2(321.25, 320))
 					expect(artwork.Size):toBe(authored)
 					expect(artwork:FindFirstChildWhichIsA("UIAspectRatioConstraint")):toBe(constraint)
 					world.stop()
@@ -1017,12 +1045,12 @@ return function(verifyHarness: Verify.Harness)
 				spec.onActivate = nil
 				local world, root = mount(spec)
 				expect((attr(root, "Body"))):toBe("informational")
-				expect((world.find("Body"):IsA("GuiButton"))):toBe(false)
-				expect(world.find("Title").Text):toBe("Nebula Racers")
+				expect((world.get("Body", "Frame"):IsA("GuiButton"))):toBe(false)
+				expect(world.get("Title", "TextLabel").Text):toBe("Nebula Racers")
 				expect((attr(root, "Revealed"))):toBe(true)
-				expect(plate(world).Interactable):toBe(true)
+				expect(Nodes.as(plate(world), "Frame").Interactable):toBe(true)
 				world.gui.SelectedObject = primary(world)
-				world.action("Activate").Pressed:Fire()
+				Nodes.fire(world.action("Activate").Pressed)
 				expect((table.concat(log, ","))):toBe("primary")
 				world.stop()
 			end,
@@ -1046,7 +1074,7 @@ return function(verifyHarness: Verify.Harness)
 				}
 				spec.menu = nil
 				local world, _, controls = mount(spec)
-				world.find("Body").Activated:Fire()
+				Nodes.fire(world.get("Body", "TextButton").Activated)
 				expect(#log):toBe(0)
 				expect((assert(controls.enterActions)())):toBe(false)
 				enabled:set(true)
@@ -1075,9 +1103,9 @@ return function(verifyHarness: Verify.Harness)
 						UI.Button { Name = "Next", label = "Next" },
 					}
 				end)
-				local body = world.find("Body")
+				local body = world.get("Body", "TextButton")
 				world.gui.SelectedObject = body
-				body.Activated:Fire()
+				Nodes.fire(body.Activated)
 				expect((world.find("C"))):toBeNil()
 				expect((world.find("CardCancel"))):toBeNil()
 				world.stop()
@@ -1089,13 +1117,13 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local log: { string } = {}
 				local world, root = mount(cardSpec(log))
-				primary(world).Activated:Fire()
+				Nodes.fire(Nodes.as(primary(world), "TextButton").Activated)
 				expect(#log):toBe(0)
-				expect(plate(world).Interactable):toBe(false)
-				world.gui.SelectedObject = world.find("Body")
+				expect(Nodes.as(plate(world), "Frame").Interactable):toBe(false)
+				world.gui.SelectedObject = world.get("Body", "TextButton")
 				expect((attr(root, "FocusWithin"))):toBe(true)
-				expect(plate(world).Interactable):toBe(true)
-				primary(world).Activated:Fire()
+				expect(Nodes.as(plate(world), "Frame").Interactable):toBe(true)
+				Nodes.fire(Nodes.as(primary(world), "TextButton").Activated)
 				expect((table.concat(log, ","))):toBe("primary")
 				world.stop()
 			end,
@@ -1106,12 +1134,12 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local world, root = mount(cardSpec({}))
 				hover(root, true)
-				world.gui.SelectedObject = world.find("Body")
+				world.gui.SelectedObject = world.get("Body", "TextButton")
 				hover(root, false)
 				expect((attr(root, "Revealed"))):toBe(true)
 				world.gui.SelectedObject = primary(world)
 				expect((attr(root, "Revealed"))):toBe(true)
-				world.gui.SelectedObject = world.find("Next")
+				world.gui.SelectedObject = world.get("Next", "TextButton")
 				expect((attr(root, "Revealed"))):toBe(false)
 				world.stop()
 			end,
@@ -1122,11 +1150,11 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local world, root = mount(cardSpec({}))
 				hover(root, true)
-				more(world).Activated:Fire()
+				Nodes.fire(Nodes.as(more(world), "TextButton").Activated)
 				hover(root, false)
 				expect((attr(root, "MenuOpen"))):toBe(true)
 				expect((attr(root, "Revealed"))):toBe(true)
-				world.action("ModalBack").Pressed:Fire()
+				Nodes.fire(world.action("ModalBack").Pressed)
 				expect((attr(root, "MenuOpen"))):toBe(false)
 				expect((attr(root, "Revealed"))):toBe(false)
 				world.stop()
@@ -1147,14 +1175,14 @@ return function(verifyHarness: Verify.Harness)
 				world.stop()
 				local held, heldRoot = mount(cardSpec({}))
 				local Enum = held.engine.types.Enum
-				local button = primary(held)
+				local button = Nodes.as(primary(held), "TextButton")
 				hover(heldRoot, true)
-				button.InputBegan:Fire({ UserInputType = Enum.UserInputType.MouseButton1 })
+				Nodes.fire(button.InputBegan, { UserInputType = Enum.UserInputType.MouseButton1 })
 				held.engine.environment.poke(button, "GuiState", Enum.GuiState.Press)
 				hover(heldRoot, false)
 				held.engine.environment.poke(button, "GuiState", Enum.GuiState.Idle)
 				expect((attr(heldRoot, "Revealed"))):toBe(true)
-				button.InputEnded:Fire({ UserInputType = Enum.UserInputType.MouseButton1 })
+				Nodes.fire(button.InputEnded, { UserInputType = Enum.UserInputType.MouseButton1 })
 				expect((attr(heldRoot, "Revealed"))):toBe(false)
 				held.stop()
 			end,
@@ -1166,7 +1194,7 @@ return function(verifyHarness: Verify.Harness)
 				local log: { string } = {}
 				local world, root = mount(cardSpec(log), nil, true)
 				expect((attr(root, "Revealed"))):toBe(true)
-				world.find("Body").Activated:Fire()
+				Nodes.fire(world.get("Body", "TextButton").Activated)
 				expect((table.concat(log, ","))):toBe("body")
 				world.engine.environment.poke(
 					world.input,
@@ -1188,13 +1216,13 @@ return function(verifyHarness: Verify.Harness)
 				local spec = cardSpec(log)
 				spec.enabled = enabled
 				local world, root = mount(spec)
-				primary(world).Activated:Fire()
+				Nodes.fire(Nodes.as(primary(world), "TextButton").Activated)
 				expect(#log):toBe(0)
 				hover(root, true)
 				world.engine.environment.poke(primary(world), "GuiState", world.engine.types.Enum.GuiState.Press)
 				enabled:set(false)
 				world.engine.environment.poke(primary(world), "GuiState", world.engine.types.Enum.GuiState.Idle)
-				primary(world).Activated:Fire()
+				Nodes.fire(Nodes.as(primary(world), "TextButton").Activated)
 				expect(#log):toBe(0)
 				world.stop()
 			end,
@@ -1254,16 +1282,16 @@ return function(verifyHarness: Verify.Harness)
 				hover(root, false)
 				settle(world, 1)
 				expect((lift(root))):toBe("scale 1 shadow false")
-				world.gui.SelectedObject = world.find("Body")
+				world.gui.SelectedObject = world.get("Body", "TextButton")
 				settle(world, 1)
 				expect((lift(root))):toBe("scale 1.04 shadow true")
 				world.gui.SelectedObject = nil
 				settle(world, 1)
-				local body = world.find("Body")
-				body.InputBegan:Fire({ UserInputType = world.engine.types.Enum.UserInputType.Touch })
+				local body = world.get("Body", "TextButton")
+				Nodes.fire(body.InputBegan, { UserInputType = world.engine.types.Enum.UserInputType.Touch })
 				settle(world, 1)
 				expect((lift(root))):toBe("scale 1.04 shadow true")
-				body.InputEnded:Fire({ UserInputType = world.engine.types.Enum.UserInputType.Touch })
+				Nodes.fire(body.InputEnded, { UserInputType = world.engine.types.Enum.UserInputType.Touch })
 				settle(world, 1)
 				expect((lift(root))):toBe("scale 1 shadow false")
 				world.stop()
@@ -1280,21 +1308,21 @@ return function(verifyHarness: Verify.Harness)
 			if not keepActivate then
 				spec.onActivate = nil
 			end
-			local world = worlds.new(function(UI: FacetControls, Host: RobloxHost)
+			local world = assert(worlds.new(function(UI: FacetControls, Host: RobloxHost)
 				return Host.Frame {
 					Name = "Stack",
 					Host.UIListLayout {},
 					UI.Card "C"(spec),
 				}
 			end, {
-				motionLevel = Compose.formula(function(use: FixtureComposeTypes.Use): string
+				motionLevel = Compose.formula(function(use: FixtureComposeTypes.Use): "none" | "normal"
 					return if use(reduced) then "none" else "normal"
 				end),
-			})
+			}))
 			if container then
-				world.find("Stack"):AddTag(container)
+				Nodes.as(world.find("Stack"), "Frame"):AddTag(container)
 			end
-			world.engine.environment.poke(world.find("C"), "AbsoluteSize", world.V2(230, 137))
+			world.engine.environment.poke(world.get("C", "Frame"), "AbsoluteSize", world.V2(230, 137))
 			return world
 		end
 
@@ -1303,7 +1331,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local reduced = Compose.cell(false)
 				local world = stacked(reduced)
-				local root = world.find("C")
+				local root = world.get("C", "Frame")
 				local Enum = world.engine.types.Enum
 				expect(root.AutomaticSize):toBe(Enum.AutomaticSize.Y)
 				hover(root, true)
@@ -1329,10 +1357,10 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_card::native Card::keeps a laid-out card at its rest height while its lift paint is empty or not yet measured",
 			run = function()
 				local world = stacked(Compose.cell(false))
-				local root = world.find("C")
+				local root = world.get("C", "Frame")
 				hover(root, true)
 				world.engine.heartbeat:Fire(1 / 60)
-				local paint = world.find("FeedbackPaint")
+				local paint = world.get("FeedbackPaint", "TextLabel")
 				expect(paint ~= nil):toBe(true)
 				world.engine.environment.poke(paint, "AbsoluteSize", world.V2(230, 12))
 				expect(root.Size.Y.Offset):toBe(137)
@@ -1350,11 +1378,11 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_card::native Card::floors the lift paint at the rest box of the card so a card in a taller cell keeps its plate",
 			run = function()
 				local world = stacked(Compose.cell(false))
-				local root = world.find("C")
+				local root = world.get("C", "Frame")
 				hover(root, true)
 				settle(world, 0.1)
-				local paint = world.find("FeedbackPaint")
-				local floor = paint:FindFirstChild("FeedbackFloor")
+				local paint = world.get("FeedbackPaint", "TextLabel")
+				local floor = Nodes.as(paint:FindFirstChild("FeedbackFloor"), "UISizeConstraint")
 				expect(floor ~= nil):toBeTrueWith("the lift paint has no size floor")
 				expect(floor.MinSize.Y):toBe(137)
 				expect(floor.MinSize.X):toBe(0)
@@ -1367,13 +1395,13 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_card::native Card::keeps fractional rest bounds and their measurement probe outside the lifted paint",
 			run = function()
 				local world = stacked(Compose.cell(false))
-				local root = world.find("C")
+				local root = world.get("C", "Frame")
 				world.engine.environment.poke(root, "AbsoluteSize", world.V2(230, 137.4))
 				hover(root, true)
 				settle(world, 0.1)
 				expect(root.Size.Y.Offset >= 137.4):toBe(true)
 				expect(root:FindFirstChild("FeedbackUnit") ~= nil):toBe(true)
-				expect(world.find("FeedbackPaint"):FindFirstChild("FeedbackUnit", true)):toBe(nil)
+				expect(world.get("FeedbackPaint", "TextLabel"):FindFirstChild("FeedbackUnit", true)):toBe(nil)
 				world.stop()
 			end,
 		})
@@ -1382,38 +1410,38 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_card::native Card::keeps a lifted text card's panel and its color on its paint and clears only the parts inside it",
 			run = function()
 				for _, container in { "", "facet-sheet", "facet-panel" } do
-					local world = stacked(Compose.cell(false), if container == "" then nil else container, true)
-					local _, sheet = world.runtime.mount(function()
+					local world = assert(stacked(Compose.cell(false), if container == "" then nil else container, true))
+					local _, sheet = Nodes.mount(world.runtime, function()
 						return Facet.themes.createStyleSheet(world.runtime, Facet.themes.neutralPackage(), {
 							types = world.engine.types,
 						})
-					end, world.engine.new("Folder"))
-					local root = world.find("C")
+					end, world.engine.new("Folder"), "StyleSheet")
+					local root = world.get("C", "Frame")
 					local rest = styleRules.resolve(sheet, root, "BackgroundColor3")
 					hover(root, true)
 					settle(world, 0.1)
-					local paint = world.find("FeedbackPaint")
+					local paint = world.get("FeedbackPaint", "TextLabel")
 					expect(paint ~= nil and paint.Visible):toBe(true)
 					expect(paint:HasTag("facet-card-text")):toBe(true)
 					expect(styleRules.resolve(sheet, paint, "BackgroundTransparency")):toBe(0)
 					expect(styleRules.resolve(sheet, paint, "BackgroundColor3")):toBe(rest)
-					expect(styleRules.resolve(sheet, world.find("Body"), "BackgroundTransparency")):toBe(1)
-					expect(styleRules.resolve(sheet, world.find("Plate"), "BackgroundTransparency")):toBe(0)
-					expect(world.find("ActionOverlay").Parent):toBe(world.find("Body").Parent)
-					expect(world.find("Body").Parent):toBe(paint)
+					expect(styleRules.resolve(sheet, world.get("Body", "TextButton"), "BackgroundTransparency")):toBe(1)
+					expect(styleRules.resolve(sheet, world.get("Plate", "Frame"), "BackgroundTransparency")):toBe(0)
+					expect(world.get("ActionOverlay", "Folder").Parent):toBe(world.get("Body", "TextButton").Parent)
+					expect(world.get("Body", "TextButton").Parent):toBe(paint)
 					expect(root:FindFirstChild("FeedbackMask") ~= nil):toBe(true)
 					expect(paint:FindFirstChild("FeedbackMask", true)):toBe(nil)
 					for _ = 1, 3 do
 						world.engine.environment.poke(world.input, "TouchEnabled", true)
-						expect(world.find("Reveal").Parent):toBe(paint)
-						expect(#world.findAll("Reveal", root)):toBe(1)
+						expect(world.get("Reveal", "Frame").Parent):toBe(paint)
+						expect(#world.all("Reveal", "GuiObject", root)):toBe(1)
 						world.engine.environment.poke(world.input, "TouchEnabled", false)
-						expect(world.find("ActionOverlay").Parent):toBe(paint)
-						expect(#world.findAll("Reveal", root)):toBe(1)
+						expect(Nodes.as(world.find("ActionOverlay"), "Folder").Parent):toBe(paint)
+						expect(#world.all("Reveal", "GuiObject", root)):toBe(1)
 					end
 					hover(root, false)
 					settle(world, 1)
-					expect(world.find("ActionOverlay").Parent):toBe(root)
+					expect(Nodes.as(world.find("ActionOverlay"), "Folder").Parent):toBe(root)
 					world.stop()
 				end
 			end,
@@ -1425,11 +1453,11 @@ return function(verifyHarness: Verify.Harness)
 				local world, root, controls = mount(cardSpec({}), { motionLevel = "normal" }, true)
 				local Enum = world.engine.types.Enum
 				world.engine.environment.poke(world.input, "PreferredInput", Enum.PreferredInput.Touch)
-				local body = world.find("Body")
-				body.InputBegan:Fire({ UserInputType = Enum.UserInputType.Touch })
+				local body = world.get("Body", "TextButton")
+				Nodes.fire(body.InputBegan, { UserInputType = Enum.UserInputType.Touch })
 				settle(world, 1)
 				expect((lift(root))):toBe("scale 1 shadow false")
-				body.InputEnded:Fire({ UserInputType = Enum.UserInputType.Touch })
+				Nodes.fire(body.InputEnded, { UserInputType = Enum.UserInputType.Touch })
 				hover(root, true)
 				settle(world, 1)
 				expect((lift(root))):toBe("scale 1 shadow false")
@@ -1456,10 +1484,10 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_card::native Card::puts the card lift on its grid browse stop so the selection ring marks the lifted card",
 			run = function()
 				local g = gridWorld(12, false, false)
-				local hit = g.hit("i1")
+				local hit = Nodes.as(g.hit("i1"), "TextButton")
 				g.world.gui.SelectedObject = hit
 				settle(g.world, 1)
-				expect(hit:FindFirstChild("CardLift").Scale):toBe(1.04)
+				expect(Nodes.as(assert(hit:FindFirstChild("CardLift")), "UIScale").Scale):toBe(1.04)
 				g.world.stop()
 			end,
 		})
@@ -1467,13 +1495,15 @@ return function(verifyHarness: Verify.Harness)
 		it("reveals only the card whose grid browse stop is selected and moves with the selection", {
 			id = "native_card::native Card::reveals only the card whose grid browse stop is selected and moves with the selection",
 			run = function()
-				local g = gridWorld(12)
-				g.world.gui.SelectedObject = g.hit("i1")
+				local g = assert(gridWorld(12))
+				g.world.gui.SelectedObject = Nodes.as(g.hit("i1"), "TextButton")
 				expect((attr(g.card("i1"), "Browsing"))):toBe(true)
 				expect((attr(g.card("i1"), "Revealed"))):toBe(true)
 				expect((attr(g.card("i2"), "Revealed"))):toBe(false)
-				expect(g.card("i1"):FindFirstChild("Reveal", true).Parent.Parent):toBe(g.card("i1"))
-				g.world.gui.SelectedObject = g.hit("i2")
+				expect(assert(assert(assert(g.card("i1")):FindFirstChild("Reveal", true)).Parent).Parent):toBe(
+					g.card("i1")
+				)
+				g.world.gui.SelectedObject = Nodes.as(g.hit("i2"), "TextButton")
 				expect((attr(g.card("i1"), "Revealed"))):toBe(false)
 				expect((attr(g.card("i2"), "Revealed"))):toBe(true)
 				g.world.stop()
@@ -1483,27 +1513,27 @@ return function(verifyHarness: Verify.Harness)
 		it("enters the actions at the first action, traps the selection and restores the stop on Cancel", {
 			id = "native_card::native Card::enters the actions at the first action, traps the selection and restores the stop on Cancel",
 			run = function()
-				local g = gridWorld(12)
+				local g = assert(gridWorld(12))
 				local card = g.card("i2")
-				g.world.gui.SelectedObject = g.hit("i2")
-				g.hit("i2").Activated:Fire()
+				g.world.gui.SelectedObject = Nodes.as(g.hit("i2"), "TextButton")
+				Nodes.fire(Nodes.as(g.hit("i2"), "TextButton").Activated)
 				expect(g.world.gui.SelectedObject):toBe(card:FindFirstChild("Primary", true))
 				expect((attr(card, "Entered"))):toBe(true)
 				expect(#g.log):toBe(0)
-				local row = card:FindFirstChild("Row", true)
+				local row = Nodes.as(card:FindFirstChild("Row", true), "Frame")
 				expect(row.SelectionGroup):toBe(true)
 				for _, side in { "Up", "Down", "Left", "Right" } do
-					expect(row["SelectionBehavior" .. side].Name):toBe("Stop")
+					expect(Nodes.selectionBehavior(row)[side].Name):toBe("Stop")
 				end
-				local trigger = card:FindFirstChild("More", true)
+				local trigger = Nodes.as(card:FindFirstChild("More", true), "TextButton")
 				g.world.gui.SelectedObject = trigger
-				trigger.Activated:Fire()
+				Nodes.fire(trigger.Activated)
 				expect((attr(card, "MenuOpen"))):toBe(true)
-				expect((g.world.action("CardCancel"))):toBeNil()
-				g.world.action("ModalBack").Pressed:Fire()
+				expect((g.world.findAction("CardCancel"))):toBeNil()
+				Nodes.fire(g.world.action("ModalBack").Pressed)
 				expect((attr(card, "MenuOpen"))):toBe(false)
 				g.world.gui.SelectedObject = trigger
-				g.world.action("CardCancel").Pressed:Fire()
+				Nodes.fire(g.world.action("CardCancel").Pressed)
 				expect(g.world.gui.SelectedObject):toBe(g.hit("i2"))
 				expect((attr(card, "Entered"))):toBe(false)
 				expect(row.SelectionBehaviorRight.Name):toBe("Escape")
@@ -1516,12 +1546,12 @@ return function(verifyHarness: Verify.Harness)
 		it("leaves entered actions on a primary press outside the card and keeps them otherwise", {
 			id = "native_card::native Card::leaves entered actions on a primary press outside the card and keeps them otherwise",
 			run = function()
-				local g = gridWorld(12)
+				local g = assert(gridWorld(12))
 				local world = g.world
 				local Enum = world.engine.types.Enum
 				local card = g.card("i2")
-				world.gui.SelectedObject = g.hit("i2")
-				g.hit("i2").Activated:Fire()
+				world.gui.SelectedObject = Nodes.as(g.hit("i2"), "TextButton")
+				Nodes.fire(Nodes.as(g.hit("i2"), "TextButton").Activated)
 				expect((attr(card, "Entered"))):toBe(true)
 				world.engine.environment.poke(card, "AbsolutePosition", world.V2(100, 100))
 				world.engine.environment.poke(card, "AbsoluteSize", world.V2(200, 200))
@@ -1536,14 +1566,14 @@ return function(verifyHarness: Verify.Harness)
 				expect((attr(card, "Entered"))):toBe(true)
 				press(Enum.UserInputType.MouseButton2, 600, 600)
 				expect((attr(card, "Entered"))):toBe(true)
-				local trigger = card:FindFirstChild("More", true)
+				local trigger = Nodes.as(card:FindFirstChild("More", true), "TextButton")
 				world.gui.SelectedObject = trigger
-				trigger.Activated:Fire()
+				Nodes.fire(trigger.Activated)
 				expect((attr(card, "MenuOpen"))):toBe(true)
 				press(Enum.UserInputType.MouseButton1, 600, 600)
 				expect((attr(card, "Entered"))):toBe(true)
 				expect((attr(card, "MenuOpen"))):toBe(true)
-				world.action("ModalBack").Pressed:Fire()
+				Nodes.fire(world.action("ModalBack").Pressed)
 				expect((attr(card, "MenuOpen"))):toBe(false)
 				world.gui.SelectedObject = trigger
 				expect((attr(card, "Entered"))):toBe(true)
@@ -1557,18 +1587,18 @@ return function(verifyHarness: Verify.Harness)
 		it("leaves no trap, menu or controls behind when an entered card is removed or replaced", {
 			id = "native_card::native Card::leaves no trap, menu or controls behind when an entered card is removed or replaced",
 			run = function()
-				local g = gridWorld(12)
-				g.world.gui.SelectedObject = g.hit("i1")
-				g.hit("i1").Activated:Fire()
-				local trigger = g.card("i1"):FindFirstChild("More", true)
+				local g = assert(gridWorld(12))
+				g.world.gui.SelectedObject = Nodes.as(g.hit("i1"), "TextButton")
+				Nodes.fire(Nodes.as(g.hit("i1"), "TextButton").Activated)
+				local trigger = Nodes.as(g.card("i1"):FindFirstChild("More", true), "TextButton")
 				g.world.gui.SelectedObject = trigger
-				trigger.Activated:Fire()
+				Nodes.fire(trigger.Activated)
 				expect((attr(g.card("i1"), "MenuOpen"))):toBe(true)
 				local rest = table.clone(g.sources.A:peek())
 				table.remove(rest, 1)
 				g.sources.A:set(rest)
 				expect(g.controls.A.i1):toBeNil()
-				expect((g.world.action("CardCancel"))):toBeNil()
+				expect((g.world.findAction("CardCancel"))):toBeNil()
 				local selected = g.world.gui.SelectedObject
 				expect(selected == nil or g.world.engine.environment.isAlive(selected)):toBe(true)
 				local again = table.clone(rest)
@@ -1583,11 +1613,11 @@ return function(verifyHarness: Verify.Harness)
 		it("recycles an entered card scrolled out of the window without stranding its trap", {
 			id = "native_card::native Card::recycles an entered card scrolled out of the window without stranding its trap",
 			run = function()
-				local g = gridWorld(60)
-				g.world.gui.SelectedObject = g.hit("i1")
-				g.hit("i1").Activated:Fire()
+				local g = assert(gridWorld(60))
+				g.world.gui.SelectedObject = Nodes.as(g.hit("i1"), "TextButton")
+				Nodes.fire(Nodes.as(g.hit("i1"), "TextButton").Activated)
 				expect((attr(g.card("i1"), "Entered"))):toBe(true)
-				g.world.find("A").CanvasPosition = g.world.V2(0, 4000)
+				g.world.get("A", "ScrollingFrame").CanvasPosition = g.world.V2(0, 4000)
 				expect(g.controls.A.i1):toBeNil()
 				local selected = g.world.gui.SelectedObject
 				expect(selected == nil or g.world.engine.environment.isAlive(selected)):toBe(true)
@@ -1598,9 +1628,9 @@ return function(verifyHarness: Verify.Harness)
 		it("keeps separate cards and entries in two grids with identical keys", {
 			id = "native_card::native Card::keeps separate cards and entries in two grids with identical keys",
 			run = function()
-				local g = gridWorld(6, true)
-				g.world.gui.SelectedObject = g.hit("i1", "B")
-				g.hit("i1", "B").Activated:Fire()
+				local g = assert(gridWorld(6, true))
+				g.world.gui.SelectedObject = Nodes.as(g.hit("i1", "B"), "TextButton")
+				Nodes.fire(Nodes.as(g.hit("i1", "B"), "TextButton").Activated)
 				expect(g.world.gui.SelectedObject):toBe(g.card("i1", "B"):FindFirstChild("Primary", true))
 				expect((attr(g.card("i1", "B"), "Entered"))):toBe(true)
 				expect((attr(g.card("i1", "A"), "Entered"))):toBe(false)
@@ -1612,10 +1642,9 @@ return function(verifyHarness: Verify.Harness)
 		it("reserves authored gutters and the themed lift at the outer edges of a Card grid", {
 			id = "native_card::native Card::reserves authored gutters and the themed lift at the outer edges of a Card grid",
 			run = function()
-				local scenario = require("../examples/gallery/scenarios/cards") :: any
-				local built: any
-				local world = worlds.new(function(UI: FacetControls, Host: RobloxHost, engine)
-					built = scenario.build({
+				local build, take = Nodes.capture(require("../examples/gallery/scenarios/cards").build)
+				local world = assert(worlds.new(function(UI: FacetControls, Host: RobloxHost, engine)
+					local built = build(Nodes.context {
 						UI = UI,
 						Compose = Compose,
 						Host = Host,
@@ -1623,31 +1652,33 @@ return function(verifyHarness: Verify.Harness)
 						viewport = Compose.cell({ width = 1280, height = 720 }),
 					})
 					return built.screen()
-				end, { motionLevel = "none" })
-				local grid = world.find("Games")
+				end, { motionLevel = "none" }))
+				local built = take()
+				local grid = world.get("Games", "ScrollingFrame")
 				world.engine.environment.poke(grid, "AbsoluteWindowSize", world.V2(1248, 640))
 				local columns, crossGap, gap =
 					4, math.max(16, math.ceil(312 * 1.04) - 312), math.max(16, math.ceil(320 * 1.04) - 320)
-				local padding = grid:FindFirstChild("Items"):FindFirstChildWhichIsA("UIPadding")
+				local padding =
+					assert(Nodes.as(grid:FindFirstChild("Items"), "Frame"):FindFirstChildWhichIsA("UIPadding"))
 				local crossEdge = math.max(math.ceil(crossGap / 2), math.ceil(1248 / columns * (1.04 - 1)))
 				local mainEdge = math.max(math.ceil(gap / 2), math.ceil(320 * (1.04 - 1)))
 				expect(padding.PaddingLeft.Offset):toBe(crossEdge)
 				expect(padding.PaddingRight.Offset):toBe(crossEdge)
 				expect(padding.PaddingTop.Offset):toBe(mainEdge)
-				local first = grid:FindFirstChild("Items"):FindFirstChild("g1")
+				local first = Nodes.as(Nodes.as(grid:FindFirstChild("Items"), "Frame"):FindFirstChild("g1"), "Frame")
 				local width = first.Size.X.Offset
 				expect(width):toBe(math.floor((1248 - 2 * crossEdge - crossGap * (columns - 1)) / columns))
 				local grown = width * 1.04 - width
 				expect(padding.PaddingLeft.Offset >= grown / 2):toBe(true)
 				expect(crossGap >= grown):toBe(true)
 				expect(padding.PaddingTop.Offset >= (320 * 1.04 - 320) / 2):toBe(true)
-				local hit = first:FindFirstChild("RowHit", true)
+				local hit = Nodes.as(first:FindFirstChild("RowHit", true), "TextButton")
 				expect(hit.AnchorPoint):toBe(world.V2(0.5, 0.5))
 				expect(hit.Position.X.Scale):toBe(0.5)
 				expect(hit.Position.Y.Scale):toBe(0.5)
 				expect((built.steps.enter("g1"))):toBe(true)
-				expect(world.gui.SelectedObject.Name):toBe("Primary")
-				world.action("Activate").Pressed:Fire()
+				expect(assert(world.gui.SelectedObject).Name):toBe("Primary")
+				Nodes.fire(world.action("Activate").Pressed)
 				expect(built.report().last):toBe("Last action: play g1")
 				local extent = grid.CanvasSize.Y.Offset
 				expect(extent):toBe(15 * 320 + 14 * gap + 2 * mainEdge)
@@ -1676,17 +1707,17 @@ return function(verifyHarness: Verify.Harness)
 						}
 						return if kind == "VirtualGrid" then UI.VirtualGrid(spec) else UI.VirtualList(spec)
 					end, { motionLevel = "none" })
-					local collection = world.find("Cards")
+					local collection = world.get("Cards", "ScrollingFrame")
 					world.engine.environment.poke(collection, "AbsoluteWindowSize", world.V2(360, 420))
 					local function rows()
 						return assert(collection:FindFirstChild("Items"), "the rows are gone")
 					end
 					local function measure(key: string, height: number)
-						local card = rows():FindFirstChild(key):FindFirstChild("Card", true)
+						local card = assert(assert(assert(rows()):FindFirstChild(key)):FindFirstChild("Card", true))
 						world.engine.environment.poke(card, "AbsoluteSize", world.V2(360, height))
 					end
 					local function edge(): number
-						return rows():FindFirstChildWhichIsA("UIPadding").PaddingTop.Offset
+						return assert(assert(rows()):FindFirstChildWhichIsA("UIPadding")).PaddingTop.Offset
 					end
 					for _, key in { "a", "b", "c", "d" } do
 						measure(key, 100)
@@ -1706,19 +1737,19 @@ return function(verifyHarness: Verify.Harness)
 		it("mirrors the seal to the top-left in rtl and shows true as a status dot", {
 			id = "native_card::native Card::mirrors the seal to the top-left in rtl and shows true as a status dot",
 			run = function()
-				local world = worlds.new(function(UI: FacetControls)
+				local world = assert(worlds.new(function(UI: FacetControls)
 					return UI.badged(UI.Button { Name = "Inbox", label = "Inbox" }, true, { direction = "rtl" })
-				end)
-				local wrapper = world.find("Inbox+badge")
-				expect(world.find("Corner", wrapper).Position):toBe(UDim2.fromScale(0, 0))
-				expect(world.find("CornerDot", wrapper).AnchorPoint):toBe(world.V2(0.5, 0.5))
-				expect(world.find("CornerDot", wrapper).Text):toBe("")
+				end))
+				local wrapper = world.get("Inbox+badge", "Frame")
+				expect(world.get("Corner", "Frame", wrapper).Position):toBe(UDim2.fromScale(0, 0))
+				expect(world.get("CornerDot", "TextLabel", wrapper).AnchorPoint):toBe(world.V2(0.5, 0.5))
+				expect(world.get("CornerDot", "TextLabel", wrapper).Text):toBe("")
 				expect(world.find("CornerBadge", wrapper)):toBeNil()
-				expect(world.find("Corner", wrapper).Parent:IsA("Folder")):toBe(true)
+				expect(assert(world.get("Corner", "Frame", wrapper).Parent):IsA("Folder")):toBe(true)
 				expect(wrapper:FindFirstChildWhichIsA("UIListLayout") ~= nil):toBe(true)
 				world.stop()
 				expect(worlds.mountError(function(UI: FacetControls)
-					return UI.badged(UI.Button { label = "Inbox" }, 1, { direction = "up" :: any })
+					return UI.badged(UI.Button { label = "Inbox" }, 1, { direction = "up" :: never })
 				end) ~= nil):toBe(true)
 				expect(worlds.mountError(function(UI: FacetControls)
 					return UI.badged(UI.Button { label = "Inbox" }, 1.5)
@@ -1738,19 +1769,19 @@ return function(verifyHarness: Verify.Harness)
 						UI.badged(UI.Button { Name = "Mail", label = "Mail" }, 3, { status = "warning" }),
 					}
 				end)
-				local daily = world.find("CornerDot", world.find("Daily+badge"))
-				local shop = world.find("CornerDot", world.find("Shop+badge"))
+				local daily = world.get("CornerDot", "TextLabel", world.get("Daily+badge", "Frame"))
+				local shop = world.get("CornerDot", "TextLabel", world.get("Shop+badge", "Frame"))
 				expect((daily:HasTag("facet-status-error"))):toBe(true)
 				expect((daily:HasTag("facet-status-neutral"))):toBe(false)
 				expect((shop:HasTag("facet-status-accent"))):toBe(true)
 				status:set("success")
 				expect((shop:HasTag("facet-status-accent"))):toBe(false)
 				expect((shop:HasTag("facet-status-success"))):toBe(true)
-				local plain = world.find("CornerBadge", world.find("Inbox+badge"))
+				local plain = world.get("CornerBadge", "TextLabel", world.get("Inbox+badge", "Frame"))
 				expect(plain.Text):toBe("3")
 				expect((plain:HasTag("facet-status-error"))):toBe(true)
 				expect((plain:HasTag("facet-status-neutral"))):toBe(false)
-				local mail = world.find("CornerBadge", world.find("Mail+badge"))
+				local mail = world.get("CornerBadge", "TextLabel", world.get("Mail+badge", "Frame"))
 				expect((mail:HasTag("facet-status-warning"))):toBe(true)
 				world.stop()
 				expect(worlds.mountError(function(UI: FacetControls)
@@ -1766,9 +1797,9 @@ return function(verifyHarness: Verify.Harness)
 				local world = worlds.new(function(UI: FacetControls)
 					return UI.badged(UI.Button { Name = "Rewards", label = "Rewards" }, 1)
 				end)
-				local wrapper = world.find("Rewards+badge")
-				local corner = world.find("Corner", wrapper)
-				local badge = world.find("CornerBadge", wrapper)
+				local wrapper = world.get("Rewards+badge", "Frame")
+				local corner = world.get("Corner", "Frame", wrapper)
+				local badge = world.get("CornerBadge", "TextLabel", wrapper)
 				local env = world.engine.environment
 				env.poke(world.screen, "AbsolutePosition", world.V2(0, 0))
 				env.poke(world.screen, "AbsoluteSize", world.V2(1920, 1080))
@@ -1809,15 +1840,15 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				local tabs = world.find("Tabs")
-				local inbox = world.find("inbox", tabs)
-				local seal = inbox:FindFirstChild("CornerBadge", true)
+				local tabs = world.get("Tabs", "ScrollingFrame")
+				local inbox = world.get("inbox", "TextButton", tabs)
+				local seal = Nodes.as(inbox:FindFirstChild("CornerBadge", true), "TextLabel")
 				expect(seal ~= nil and seal.Text == "3"):toBe(true)
 				expect((seal:HasTag("facet-status-error"))):toBe(true)
 				expect(seal:FindFirstAncestorWhichIsA("ImageLabel") ~= nil):toBe(true)
-				local sent = world.find("sent", tabs)
+				local sent = world.get("sent", "TextButton", tabs)
 				expect((sent:FindFirstChild("CornerBadge", true))):toBeNil()
-				expect(sent:FindFirstChild("Count", true).Text):toBe("2")
+				expect(Nodes.as(sent:FindFirstChild("Count", true), "TextLabel").Text):toBe("2")
 				expect((sent:GetAttribute("label"))):toBe("Sent (2)")
 				world.stop()
 				local pickers = worlds.new(function(UI: FacetControls, Host: RobloxHost)
@@ -1840,15 +1871,16 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				local icons = pickers.find("Icons")
-				local iconSeal = pickers.find("a", icons):FindFirstChild("CornerBadge", true)
+				local icons = pickers.get("Icons", "ScrollingFrame")
+				local iconSeal =
+					Nodes.as(pickers.get("a", "TextButton", icons):FindFirstChild("CornerBadge", true), "TextLabel")
 				expect(iconSeal ~= nil and iconSeal.Text == "3"):toBe(true)
 				expect(iconSeal:FindFirstAncestorWhichIsA("ImageLabel") ~= nil):toBe(true)
-				local segment = pickers.find("a", icons)
+				local segment = pickers.get("a", "TextButton", icons)
 				expect(segment.AutomaticSize.Name):toBe("X")
-				expect(segment:FindFirstChildWhichIsA("UISizeConstraint").MinSize.X <= 44):toBe(true)
+				expect(assert(segment:FindFirstChildWhichIsA("UISizeConstraint")).MinSize.X <= 44):toBe(true)
 				local shown = {}
-				for _, node in pickers.find("a", icons):GetDescendants() do
+				for _, node in pickers.get("a", "TextButton", icons):GetDescendants() do
 					if
 						(node:IsA("TextLabel") or node:IsA("TextButton"))
 						and node.Visible
@@ -1860,10 +1892,10 @@ return function(verifyHarness: Verify.Harness)
 					end
 				end
 				expect((table.concat(shown, ","))):toBe("Inbox")
-				expect((pickers.find("b", icons):FindFirstChild("CornerBadge", true))):toBeNil()
-				local words = pickers.find("a", pickers.find("Words"))
+				expect((pickers.get("b", "TextButton", icons):FindFirstChild("CornerBadge", true))):toBeNil()
+				local words = pickers.get("a", "TextButton", pickers.get("Words", "ScrollingFrame"))
 				expect((words:FindFirstChild("CornerBadge", true))):toBeNil()
-				expect(words:FindFirstChild("Count", true).Text):toBe("3")
+				expect(Nodes.as(words:FindFirstChild("Count", true), "TextLabel").Text):toBe("3")
 				expect((words:GetAttribute("label"))):toBe("Inbox (3)")
 				pickers.stop()
 			end,
@@ -1884,8 +1916,8 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end, { motionLevel = "none" })
 				check:defer(world.stop)
-				local card = world.find("ShopPart")
-				local reveal = world.find("Reveal", card)
+				local card = world.get("ShopPart", "Frame")
+				local reveal = world.get("Reveal", "Frame", card)
 				expect(reveal.Parent):toBe(card)
 				expect(reveal.AnchorPoint):toBe(world.V2(0, 0))
 				expect(reveal.Interactable):toBe(true)

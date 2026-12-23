@@ -20,8 +20,8 @@ local function theme(): Facet.ThemePackage
 	return package
 end
 
-local function unchecked(value: unknown): any
-	return value
+local function unchecked<T>(value: unknown): T
+	return value :: T
 end
 
 return function(harness: Verify.Harness)
@@ -43,7 +43,7 @@ return function(harness: Verify.Harness)
 					},
 				},
 			}
-			local definition: Facet.ThemeDefinition = unchecked(written)
+			local definition = unchecked<<Facet.ThemeDefinition>>(written)
 			local package, report = Facet.themes.define(definition)
 			Verify.expect(package == nil):toBe(true)
 			local message: string? = nil
@@ -179,7 +179,12 @@ return function(harness: Verify.Harness)
 				)
 				plate = UI.VStack "Plate" {
 					surface = "panel",
-					padding = unchecked({ top = engine.types.UDim.new(0.05, 0), left = 8, right = 8, bottom = 8 }),
+					padding = unchecked<<Facet.Padding>>({
+						top = engine.types.UDim.new(0.05, 0),
+						left = 8,
+						right = 8,
+						bottom = 8,
+					}),
 				}
 				return Facet.host(runtime).Folder({ plate })
 			end, engine.new("ScreenGui"))
@@ -229,7 +234,7 @@ return function(harness: Verify.Harness)
 					iconSizes = { small = "big" },
 				},
 			}
-			local definition: Facet.ThemeDefinition = unchecked(written)
+			local definition = unchecked<<Facet.ThemeDefinition>>(written)
 			local package, report = Facet.themes.define(definition)
 			Verify.expect(package == nil):toBe(true)
 			local fields: { [string]: boolean } = {}

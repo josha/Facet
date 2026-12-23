@@ -1,4 +1,6 @@
 --!strict
+local Nodes = require("./lib/nodes")
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local VerifyRoblox = require("@verify/src/roblox")
 
@@ -20,7 +22,7 @@ return function(verifyHarness: Verify.Harness)
 
 	local function checkWrappingRow(test: Verify.Context, secondVisible: boolean)
 		local roots: { VerifyRoblox.Instance } = {}
-		local world = worlds.new(
+		local world = assert(worlds.new(
 			function(UI, Host, engine)
 				local size = engine.types.UDim2.fromOffset(80, 48)
 				return Host.Frame "Container" {
@@ -45,25 +47,26 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				},
 			}
-		)
+		))
 		test:defer(world.stop)
-		local row, first = world.find("Row"), world.find("First")
-		local container = world.find("Container")
+		local row, first = world.get("Row", "Frame"), world.get("First", "Frame")
+		local container = world.get("Container", "Frame")
 		local offset = world.engine.types.UDim2.fromOffset
-		local excluded = row:FindFirstChild("WrapUnit")
+		local excluded = Nodes.maybe(row:FindFirstChild("WrapUnit"), "GuiObject")
 		if excluded and not excluded.Visible then
 			excluded.Size = offset(0, 0)
 		end
 		local peak = 0
 		local writes = world.engine.onWrite(function(node, property, value)
 			if property == "MinSize" and node:IsA("UISizeConstraint") then
+				assert(typeof(value) == "Vector2")
 				peak = math.max(peak, value.Y)
 			end
 		end)
 		test:defer(function()
 			writes:Disconnect()
 		end)
-		table.insert(roots, world.screen)
+		table.insert(roots, VerifyRoblox.assertInstance(world.screen))
 		local layout = assert(world.layout)
 		for pass = 1, 12 do
 			container.Size = offset(320 + pass, 160)
@@ -71,23 +74,23 @@ return function(verifyHarness: Verify.Harness)
 			test:expect(row.AbsoluteSize.Y):toBe(60)
 			test:expect(first.AbsoluteSize.Y):toBe(60)
 			test:expect(first:FindFirstChild("Lift")):toBeNil()
-			test:expect(row.Lift.MinSize.Y):toBe(48)
+			test:expect(Nodes.as(row:FindFirstChild("Lift"), "UISizeConstraint").MinSize.Y):toBe(48)
 		end
 		test:expect(peak):toBe(48)
 		if secondVisible then
 			container.Size = offset(120, 160)
 			layout.step()
 			test:expect(row.AbsoluteSize.Y):toBe(120)
-			test:expect(row.Lift.MinSize.Y):toBe(96)
-			world.find("Second").Visible = false
+			test:expect(Nodes.as(row:FindFirstChild("Lift"), "UISizeConstraint").MinSize.Y):toBe(96)
+			Nodes.as(world.find("Second"), "Frame").Visible = false
 			layout.step()
 			test:expect(row.AbsoluteSize.Y):toBe(60)
-			test:expect(row.Lift.MinSize.Y):toBe(48)
+			test:expect(Nodes.as(row:FindFirstChild("Lift"), "UISizeConstraint").MinSize.Y):toBe(48)
 		end
-		world.find("Zoom").Scale = 0.75
+		Nodes.as(world.find("Zoom"), "UIScale").Scale = 0.75
 		layout.step()
 		test:expect(row.AbsoluteSize.Y):toBe(36)
-		test:expect(row.Lift.MinSize.Y):toBe(48)
+		test:expect(Nodes.as(row:FindFirstChild("Lift"), "UISizeConstraint").MinSize.Y):toBe(48)
 		test:expect(first:FindFirstChild("Lift")):toBeNil()
 	end
 
@@ -123,27 +126,31 @@ return function(verifyHarness: Verify.Harness)
 					return picker
 				end)
 				check:defer(world.stop)
-				local picker = world.find("ScaledChoices")
+				local picker = world.get("ScaledChoices", "ScrollingFrame")
 				for _, node in picker:GetDescendants() do
 					if node.Name == "LayoutUnit" or node.Name == "Unit" then
-						local parent = node.Parent
+						local parent = assert(node.Parent)
 						local excluded = parent:IsA("ScrollingFrame")
 							and parent:FindFirstChildWhichIsA("UIListLayout") ~= nil
 						local unit = if excluded then 0 else factor
-						world.resize(node, node.Size.X.Offset * unit, node.Size.Y.Offset * unit)
+						world.resize(
+							node,
+							Nodes.as(node, "Frame").Size.X.Offset * unit,
+							Nodes.as(node, "Frame").Size.Y.Offset * unit
+						)
 					end
 				end
 				world.resize(picker, 400 * factor, 48 * factor)
 				world.engine.environment.poke(picker, "AbsoluteWindowSize", world.V2(400 * factor, 48 * factor))
 				Verify.expect(assert(measured):peek().X):toBe(400)
 				Verify.expect(picker.CanvasSize.X.Offset):toBe(400)
-				local first = world.find("first", picker)
-				Verify.expect(first:FindFirstChildWhichIsA("UISizeConstraint").MaxSize.X):toBe(394)
+				local first = world.get("first", "TextButton", picker)
+				Verify.expect(assert(first:FindFirstChildWhichIsA("UISizeConstraint")).MaxSize.X):toBe(394)
 			end
 		end
 	)
 
-	local function scaleProbes(world: any, factor: number)
+	local function scaleProbes(world: worlds.World, factor: number)
 		for _, node in world.screen:GetDescendants() do
 			if node.Name == "LayoutUnit" then
 				world.engine.environment.poke(node, "AbsoluteSize", world.V2(100 * factor, factor))
@@ -162,7 +169,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for _, height in { 360, 240 } do
 					both(`TabView {height}`, function(factor)
-						local world: any = worlds.new(function(UI: FacetControls, Host: RobloxHost)
+						local world = worlds.new(function(UI: FacetControls, Host: RobloxHost)
 							return UI.TabView {
 								selection = Compose.cell("a"),
 								tabs = {
@@ -185,10 +192,10 @@ return function(verifyHarness: Verify.Harness)
 								},
 							}
 						end)
-						local nested = world.find("Inner")
+						local nested = world.get("Inner", "Frame")
 						scaleProbes(world, factor)
 						world.engine.environment.poke(nested, "AbsoluteSize", world.V2(705 * factor, height * factor))
-						local out = `menu {world.find("TabsMenu", nested) ~= nil}`
+						local out = `menu {world.get("TabsMenu", "Frame", nested) ~= nil}`
 						world.stop()
 						return out
 					end)
@@ -202,7 +209,7 @@ return function(verifyHarness: Verify.Harness)
 				for _, width in { 389, 700, 1200 } do
 					both(`environment {width}`, function(factor)
 						local class = "?"
-						local world: any = worlds.new(function(UI: FacetControls, Host: RobloxHost)
+						local world = worlds.new(function(UI: FacetControls, Host: RobloxHost)
 							local frame = Host.Frame "Region" {}
 							local env = UI.environment(frame)
 							Compose.watch(function(use: Use)
@@ -212,7 +219,7 @@ return function(verifyHarness: Verify.Harness)
 						end)
 						scaleProbes(world, factor)
 						world.engine.environment.poke(
-							world.find("Region"),
+							world.get("Region", "Frame"),
 							"AbsoluteSize",
 							world.V2(width * factor, 800 * factor)
 						)
@@ -242,19 +249,20 @@ return function(verifyHarness: Verify.Harness)
 								w.engine.environment.poke(node, "AbsoluteSize", w.Vector2.new(100 * factor, factor))
 							end
 						end
-						local row = w.find("Snack")
+						local row = w.get("Snack", "Frame")
 						w.engine.environment.poke(
-							overlay.find(row, "Action"),
+							Nodes.as(Nodes.find(row, "Action"), "TextButton"),
 							"AbsoluteSize",
 							w.Vector2.new(100 * factor, 44 * factor)
 						)
 						w.engine.environment.poke(
-							overlay.find(row, "MessageMeasure"),
+							Nodes.as(Nodes.find(row, "MessageMeasure"), "TextLabel"),
 							"TextBounds",
 							w.Vector2.new(copy * factor, 18 * factor)
 						)
-						local out =
-							tostring(overlay.find(row, "Body"):FindFirstChildWhichIsA("UIListLayout").FillDirection)
+						local out = tostring(
+							assert(Nodes.as(Nodes.find(row, "Body"), "Frame"):FindFirstChildWhichIsA("UIListLayout")).FillDirection
+						)
 						w.stop()
 						return out
 					end)

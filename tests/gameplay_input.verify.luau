@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(harness: Verify.Harness)
@@ -9,21 +10,27 @@ return function(harness: Verify.Harness)
 	local Compose = Facet.Compose
 	local expect = Verify.expect
 
+	type Press = {
+		KeyCode: Enum.KeyCode,
+		UserInputType: Enum.UserInputType,
+		UserInputState: Enum.UserInputState,
+	}
+
 	type World = {
 		engine: engineLib.Engine,
 		app: Facet.App,
 		context: () -> InputContext,
 		frame: () -> (),
-		press: (key: string) -> any,
-		lift: (event: any) -> (),
+		press: (key: string) -> Press,
+		lift: (event: Press) -> (),
 		dispose: () -> (),
 	}
 
 	local function world(t: Verify.Context, timed: boolean?): World
 		local engine = engineLib.new()
-		local gui: any = engine.new("GuiService")
-		local input: any = engine.new("UserInputService")
-		local beat: any, draw: any = engine.environment.newSignal(), engine.environment.newSignal()
+		local gui = engine.new("GuiService")
+		local input = engine.new("UserInputService")
+		local beat, draw = engine.environment.newSignal(), engine.environment.newSignal()
 		local parent = engine.new("Folder")
 		local runtime = Facet.Roblox.createRuntime(engine)
 		local app = Facet.app({
@@ -34,8 +41,8 @@ return function(harness: Verify.Harness)
 			services = {
 				GuiService = gui,
 				UserInputService = input,
-				RunService = if timed then { Heartbeat = beat, PreRender = draw } else nil,
-			} :: any,
+				RunService = if timed then Nodes.service({ Heartbeat = beat, PreRender = draw }, "RunService") else nil,
+			},
 		})
 		local disposed = false
 		local function dispose()
@@ -58,18 +65,18 @@ return function(harness: Verify.Harness)
 				engine.heartbeat:Fire(1 / 60)
 				beat:Fire(1 / 60)
 			end,
-			press = function(key: string): any
-				local event = {
+			press = function(key: string): Press
+				local event: Press = {
 					KeyCode = assert(E.KeyCode:FromName(key)),
 					UserInputType = E.UserInputType.Keyboard,
 					UserInputState = E.UserInputState.Begin,
 				}
-				input.InputBegan:Fire(event, false)
+				Nodes.fire(input.InputBegan, event, false)
 				return event
 			end,
-			lift = function(event: any)
+			lift = function(event: Press)
 				event.UserInputState = E.UserInputState.End
-				input.InputEnded:Fire(event, false)
+				Nodes.fire(input.InputEnded, event, false)
 			end,
 			dispose = dispose,
 		}

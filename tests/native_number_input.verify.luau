@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Facet = require("../src")
 
@@ -13,13 +14,13 @@ return function(verifyHarness: Verify.Harness)
 	local pointerInput = require("./lib/pointer_input")
 	local expect = Verify.expect
 
-	local function find(root: any, path: string): any
-		local at = root
+	local function find(root: Instance, path: string): Instance?
+		local at: Instance? = root
 		for name in string.gmatch(path, "[^/]+") do
 			if at == nil then
 				return nil
 			end
-			local found = nil
+			local found: Instance? = nil
 			for _, child in at:GetChildren() do
 				if child.Name == name then
 					found = child
@@ -50,9 +51,16 @@ return function(verifyHarness: Verify.Harness)
 		return count
 	end
 
-	local function numberWorld(spec: any?): any
-		local o = spec or {}
-		local engine: any = engineLib.new()
+	type NumberOptions = {
+		read draft: string?,
+		read number: number?,
+		read pointer: boolean?,
+		read [string]: unknown,
+	}
+
+	local function numberWorld(spec: NumberOptions?)
+		local o: NumberOptions = spec or {}
+		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
 		local gui, input = engine.new("GuiService"), engine.new("UserInputService")
 		engine.environment.poke(input, "PreferredInput", engine.types.Enum.PreferredInput.KeyboardAndMouse)
@@ -63,90 +71,96 @@ return function(verifyHarness: Verify.Harness)
 			guiService = gui,
 			inputParent = pointerHost,
 		})
-		local w: any = {
+		local commits: { { value: number, reason: string } } = {}
+		local changes: { string } = {}
+		local draft = Compose.cell(o.draft or "3")
+		local number = Compose.cell(o.number or 3)
+		local visible = Compose.cell(true)
+		local props: Facet.NumberInputCellProps = {
+			value = draft,
+			numericValue = number,
+			onCommit = function(value: number, reason: string)
+				table.insert(commits, { value = value, reason = reason })
+			end,
+			onChange = function(text: string)
+				table.insert(changes, text)
+				draft:set(text)
+			end,
+		}
+		for key, entry in o do
+			if key ~= "draft" and key ~= "number" and key ~= "pointer" then
+				Nodes.merge(props, { [key] = entry })
+			end
+		end
+		local screen = engine.new("ScreenGui")
+		local stop = runtime.mount(function()
+			return Facet.host(runtime).Frame({
+				Name = "Host",
+				Compose.show(visible, function()
+					return UI.NumberInput "Laps"(props)
+				end),
+			})
+		end, screen)
+		local node = assert(find(screen, "Host/Laps"))
+		return {
 			engine = engine,
 			runtime = runtime,
 			input = input,
 			pointerHost = pointerHost,
 			E = engine.types.Enum,
-			draft = Compose.cell(o.draft or "3"),
-			number = Compose.cell(o.number or 3),
-			commits = {},
-			changes = {},
-			visible = Compose.cell(true),
+			draft = draft,
+			number = number,
+			commits = commits,
+			changes = changes,
+			visible = visible,
+			screen = screen,
+			stop = stop,
+			node = node,
+			field = Nodes.as(if node:IsA("TextBox") then node else find(node, "Input/Field"), "TextBox"),
 		}
-		local merged: any = {
-			value = w.draft,
-			numericValue = w.number,
-			onCommit = function(value: any, reason: string)
-				table.insert(w.commits, { value = value, reason = reason })
-			end,
-			onChange = function(text: string)
-				table.insert(w.changes, text)
-				w.draft:set(text)
-			end,
-		}
-		for key, entry in o do
-			if key ~= "draft" and key ~= "number" and key ~= "pointer" then
-				merged[key] = entry
-			end
-		end
-		local props: Facet.NumberInputCellProps = merged
-		local screen = engine.new("ScreenGui")
-		w.screen = screen
-		w.stop = runtime.mount(function()
-			return Facet.host(runtime).Frame({
-				Name = "Host",
-				Compose.show(w.visible, function()
-					return UI.NumberInput "Laps"(props)
-				end),
-			})
-		end, screen)
-		w.node = find(screen, "Host/Laps")
-		w.field = if w.node.ClassName == "TextBox" then w.node else find(w.node, "Input/Field")
-		return w
 	end
 
-	local function editAndCommit(w: any, text: string)
+	type World = typeof(numberWorld())
+
+	local function editAndCommit(w: World, text: string)
 		w.field:CaptureFocus()
 		w.field.Text = text
 		w.field:ReleaseFocus(true)
 	end
 
-	local function press(w: any, name: string)
-		find(w.node, "Input/" .. name).Activated:Fire()
+	local function press(w: World, name: string)
+		Nodes.fire(Nodes.as(find(w.node, "Input/" .. name), "TextButton").Activated)
 	end
 
 	verifyHarness:suite("native NumberInput preset", function()
 		verifyHarness:case("step must be finite and above zero, precision a whole count of places, units strings", {
 			id = "native_number_input::native NumberInput preset::step must be finite and above zero, precision a whole count of places, units strings",
 			run = function()
-				for _, bad in
-					{
-						{ step = 0 },
-						{ step = -1 },
-						{ step = math.huge },
-						{ precision = 1.5 },
-						{ precision = 11 },
-						{ prefix = 4 },
-						{ scrub = "yes" },
-					} :: { any }
-				do
+				local refused: { NumberOptions } = {
+					{ step = 0 },
+					{ step = -1 },
+					{ step = math.huge },
+					{ precision = 1.5 },
+					{ precision = 11 },
+					{ prefix = 4 },
+					{ scrub = "yes" },
+				}
+				for _, bad in refused do
 					local ok = pcall(numberWorld, bad)
 					expect(ok):toBe(false)
 				end
-				local engine: any = engineLib.new()
+				local engine = engineLib.new()
 				local runtime: ComposeRuntime = Roblox.createRuntime(engine)
 				local UI = Facet.controls(runtime, { types = engine.types })
 				for _, key in { "stepButtons", "step", "precision", "prefix", "suffix", "scrub" } do
 					local ok = pcall(function()
 						local stop = runtime.mount(function()
-							local fields: any = { value = Compose.cell("") }
-							fields[key] = if key == "stepButtons" or key == "scrub"
+							local spec: Facet.TextInputCellProps = { value = Compose.cell("") }
+							local extra: unknown = if key == "stepButtons" or key == "scrub"
 								then true
 								elseif key == "prefix" or key == "suffix" then "$"
 								else 1
-							local spec: Facet.TextInputCellProps = fields
+							Nodes.merge(spec, { [key] = extra })
 							return UI.TextInput "T"(spec)
 						end, engine.new("ScreenGui"))
 						stop()
@@ -201,20 +215,20 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_number_input::native NumberInput commit::a callback that disposes the control mid-commit leaves nothing half-written",
 			run = function()
 				for _, callback in { "parse", "format" } do
-					local holder: any = {}
-					local spec: any = {}
-					spec[callback] = function(input: any)
-						holder.w.visible:set(false)
-						return if callback == "parse" then tonumber(input) else tostring(input)
-					end
-					local w = numberWorld(spec)
-					holder.w = w
+					local holder: { visible: Compose.Value<boolean>? } = {}
+					local w = numberWorld({
+						[callback] = function(input: string | number): (number | string)?
+							assert(holder.visible):set(false)
+							return if callback == "parse" then tonumber(input) else tostring(input)
+						end,
+					})
+					holder.visible = w.visible
 					local field = w.field
 					field:CaptureFocus()
 					field.Text = "2"
 					field:ReleaseFocus(true)
 					expect(`{callback}: {w.number:peek()} {#w.commits}`):toBe(`{callback}: 3 0`)
-					expect((field:isDestroyed())):toBe(true)
+					expect((Nodes.isDestroyed(field))):toBe(true)
 					w.stop()
 				end
 			end,
@@ -226,7 +240,10 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_number_input::native NumberInput units and step buttons::a prefix and a suffix stand beside the editor and never enter the draft",
 			run = function()
 				local w = numberWorld({ draft = "", number = 0, prefix = "$", suffix = "/lap" })
-				local prefix, suffix, field = find(w.node, "Input/Prefix"), find(w.node, "Input/Suffix"), w.field
+				local prefix, suffix, field =
+					Nodes.as(find(w.node, "Input/Prefix"), "TextLabel"),
+					Nodes.as(find(w.node, "Input/Suffix"), "TextLabel"),
+					w.field
 				expect(prefix.Text):toBe("$")
 				expect(suffix.Text):toBe("/lap")
 				expect(prefix.LayoutOrder < field.LayoutOrder):toBe(true)
@@ -248,7 +265,9 @@ return function(verifyHarness: Verify.Harness)
 				expect(`{last.value} {last.reason} {w.changes[#w.changes]}`):toBe("6 submit 6")
 				press(w, "Decrement")
 				expect((w.number:peek())):toBe(4)
-				expect((find(w.node, "Input/Increment"):HasTag("facet-stepper-button"))):toBe(true)
+				expect((Nodes.as(find(w.node, "Input/Increment"), "TextButton"):HasTag("facet-stepper-button"))):toBe(
+					true
+				)
 				w.stop()
 			end,
 		})
@@ -259,14 +278,14 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_number_input::native NumberInput units and step buttons::a held step button repeats after 0.4 seconds, then every 0.1 seconds, with no idle frame work",
 				run = function()
 					local w = numberWorld({ draft = "0", number = 0, stepButtons = true, step = 1, min = 0, max = 20 })
-					local button = find(w.node, "Input/Increment")
+					local button = Nodes.as(find(w.node, "Input/Increment"), "TextButton")
 					local held = { UserInputType = w.E.UserInputType.MouseButton1, KeyCode = w.E.KeyCode:FromValue(0) }
 					expect((engineLib.connections(w.engine.heartbeat))):toBe(0)
-					button.InputBegan:Fire(held)
+					Nodes.fire(button.InputBegan, held)
 					w.engine.heartbeat:Fire(0.4)
 					w.engine.heartbeat:Fire(0.1)
 					expect((w.number:peek())):toBe(2)
-					button.InputEnded:Fire(held)
+					Nodes.fire(button.InputEnded, held)
 					expect((engineLib.connections(w.engine.heartbeat))):toBe(0)
 					w.stop()
 				end,
@@ -293,7 +312,7 @@ return function(verifyHarness: Verify.Harness)
 				})
 				press(bounded, "Increment")
 				expect(`{bounded.number:peek() == 1} {bounded.draft:peek()}`):toBe("true 1.0")
-				expect(find(bounded.node, "Input/Increment").Interactable):toBe(false)
+				expect(Nodes.as(find(bounded.node, "Input/Increment"), "TextButton").Interactable):toBe(false)
 				bounded.stop()
 			end,
 		})
@@ -301,7 +320,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("without a precision, presses land on the step's own places, never on float noise", {
 			id = "native_number_input::native NumberInput units and step buttons::without a precision, presses land on the step's own places, never on float noise",
 			run = function()
-				for _, bounds in { { min = 0, max = 1 }, {} :: any } do
+				for _, bounds in { { min = 0, max = 1 }, {} } :: { { min: number?, max: number? } } do
 					local w = numberWorld({
 						draft = "0",
 						number = 0,
@@ -331,20 +350,18 @@ return function(verifyHarness: Verify.Harness)
 					{ name = "disabled", spec = { draft = "8", number = 8, enabled = false }, path = "Increment" },
 				}
 				for _, case in cases do
-					local spec: any = { stepButtons = true, step = 5, min = 0, max = 20 }
-					for key, entry in case.spec do
-						spec[key] = entry
-					end
+					local spec: NumberOptions = { stepButtons = true, step = 5, min = 0, max = 20 }
+					Nodes.merge(spec, case.spec)
 					local w = numberWorld(spec)
 					local before = w.number:peek()
-					local button = find(w.node, "Input/" .. case.path)
+					local button = Nodes.as(find(w.node, "Input/" .. case.path), "TextButton")
 					expect(`{case.name}: {button.Interactable}`):toBe(`{case.name}: false`)
-					button.Activated:Fire()
+					Nodes.fire(button.Activated)
 					expect(`{case.name}: {w.number:peek()} {#w.commits}`):toBe(`{case.name}: {before} 0`)
 					w.stop()
 				end
 				local low = numberWorld({ draft = "0", number = 0, stepButtons = true, step = 5, min = 0, max = 20 })
-				expect(find(low.node, "Input/Increment").Interactable):toBe(true)
+				expect(Nodes.as(find(low.node, "Input/Increment"), "TextButton").Interactable):toBe(true)
 				low.stop()
 			end,
 		})
@@ -356,35 +373,35 @@ return function(verifyHarness: Verify.Harness)
 					numberWorld({ stepButtons = true, prefix = "$", min = 0, max = 9, label = "Fee", hint = "Per lap" })
 				w.stop()
 				expect(#w.screen:GetChildren()):toBe(0)
-				expect((w.field:isDestroyed())):toBe(true)
+				expect((Nodes.isDestroyed(w.field))):toBe(true)
 			end,
 		})
 	end)
 
 	verifyHarness:suite("native NumberInput scrub", function()
-		local function scrubWorld(extra: any?): any
-			local spec: any = { draft = "10", number = 10, scrub = true, min = 0, max = 20, pointer = true }
-			for key, entry in extra or {} do
-				spec[key] = entry
-			end
+		local function scrubWorld(extra: Nodes.Fields?)
+			local spec: NumberOptions = { draft = "10", number = 10, scrub = true, min = 0, max = 20, pointer = true }
+			Nodes.merge(spec, extra)
 			local w = numberWorld(spec)
-			w.listeners = engineLib.connections(w.input.InputChanged)
+			local listeners = engineLib.connections(w.input.InputChanged)
 			w.field:CaptureFocus()
-			return w
+			local pressed: { mouse: InputObject? } = {}
+			return Nodes.extend(w, { listeners = listeners, pressed = pressed })
 		end
-		local function down(w: any, x: number)
+		type Scrub = typeof(scrubWorld())
+		local function down(w: Scrub, x: number)
 			local mouse = pointerInput.object(w.engine, {
 				UserInputType = w.E.UserInputType.MouseButton1,
 				Position = w.engine.types.Vector3.new(x, 10, 0),
 			})
-			w.mouse = mouse
-			w.field.InputBegan:Fire(mouse)
+			w.pressed.mouse = mouse
+			Nodes.fire(w.field.InputBegan, mouse)
 		end
-		local function move(w: any, dx: number, dy: number?)
-			pointerInput.mouse(w.pointerHost, w.engine.types.Vector2.new(100 + dx, 10 + (dy or 0)))
+		local function move(w: World, dx: number, dy: number?)
+			pointerInput.mouse(assert(w.pointerHost), w.engine.types.Vector2.new(100 + dx, 10 + (dy or 0)))
 		end
-		local function up(w: any)
-			w.mouse.UserInputState = w.E.UserInputState.End
+		local function up(w: Scrub)
+			assert(w.pressed.mouse).UserInputState = w.E.UserInputState.End
 		end
 		verifyHarness:case("a press that never promotes leaves the native tap and typing alone", {
 			id = "native_number_input::native NumberInput scrub::a press that never promotes leaves the native tap and typing alone",
@@ -435,7 +452,7 @@ return function(verifyHarness: Verify.Harness)
 					if finish == "end" then
 						up(w)
 					else
-						w.input.InputBegan:Fire({
+						Nodes.fire(w.input.InputBegan, {
 							KeyCode = w.E.KeyCode.Escape,
 							UserInputType = w.E.UserInputType.Keyboard,
 						})
@@ -464,7 +481,7 @@ return function(verifyHarness: Verify.Harness)
 						move(w, 24)
 						expect(`{how} moved {w.number:peek()}`):toBe(`{how} moved 13`)
 						if how == "cancel" then
-							local action = actions.find(w.pointerHost, "FacetScrubCancel", "ScrubCancel")
+							local action = actions.find(assert(w.pointerHost), "FacetScrubCancel", "ScrubCancel")
 							expect(action ~= nil):toBe(true)
 							if action then
 								action:Fire(true)
@@ -491,7 +508,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = scrubWorld()
 				local function live(): boolean
-					return actions.find(w.pointerHost, "FacetScrubCancel", "ScrubCancel") ~= nil
+					return actions.find(assert(w.pointerHost), "FacetScrubCancel", "ScrubCancel") ~= nil
 				end
 				expect((live())):toBe(false)
 				down(w, 100)
@@ -499,7 +516,7 @@ return function(verifyHarness: Verify.Harness)
 				expect((live())):toBe(false)
 				move(w, 8)
 				expect((live())):toBe(true)
-				local context = w.pointerHost:FindFirstChild("FacetScrubCancel", true)
+				local context = Nodes.as(assert(w.pointerHost):FindFirstChild("FacetScrubCancel", true), "InputContext")
 				if context and context:IsA("InputContext") then
 					expect(`{context.Sink} {context.Priority}`):toBe("false 1000000")
 				else
@@ -532,7 +549,7 @@ return function(verifyHarness: Verify.Harness)
 				local none = numberWorld()
 				local ending = engineLib.connections(none.input.InputEnded)
 				expect(ending):toBe(foundationEnded())
-				none.field.InputBegan:Fire({
+				Nodes.fire(none.field.InputBegan, {
 					UserInputType = none.E.UserInputType.MouseButton1,
 					Position = none.engine.types.Vector3.new(1, 1, 0),
 				})

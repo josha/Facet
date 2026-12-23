@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Facet = require("../src")
 local nativeApp = require("../bench/native_app")
@@ -23,9 +24,10 @@ return function(harness: Verify.Harness)
 					end,
 				}
 			end)
-			local cover = w.find("Cooldown")
-			local action, track, bar = w.find("Action"), w.find("CooldownTrack"), w.find("CooldownBar")
-			Verify.expect(cover.Parent.Name):toBe("CooldownBounds")
+			local cover = w.get("Cooldown", "Frame")
+			local action, track, bar =
+				w.get("Action", "TextButton"), w.get("CooldownTrack", "Frame"), w.get("CooldownBar", "Frame")
+			Verify.expect(assert(cover.Parent).Name):toBe("CooldownBounds")
 			Verify.expect(cover.Size):toBe(w.engine.types.UDim2.fromScale(1, 1))
 			Verify.expect(track:HasTag("facet-cooldown-track")):toBe(true)
 			Verify.expect(bar:HasTag("facet-cooldown-bar")):toBe(true)
@@ -45,7 +47,7 @@ return function(harness: Verify.Harness)
 			w.advance(1)
 			Verify.expect(bar.Size.X.Scale):toBe(0.5)
 			charges:set(0)
-			Verify.expect(w.find("Charges").Text):toBe("0")
+			Verify.expect(w.get("Charges", "TextLabel").Text):toBe("0")
 			Verify.expect(action:HasTag("facet-disabled")):toBe(true)
 			remaining:set(0)
 			Verify.expect(action:HasTag("facet-disabled")):toBe(false)
@@ -53,7 +55,7 @@ return function(harness: Verify.Harness)
 				{ w.Enum.PreferredInput.KeyboardAndMouse, w.Enum.PreferredInput.Gamepad, w.Enum.PreferredInput.Touch }
 			do
 				w.engine.environment.poke(w.input, "PreferredInput", mode)
-				w.find("Action").Activated:Fire(nil, 1)
+				Nodes.fire(w.get("Action", "TextButton").Activated, nil, 1)
 			end
 			Verify.expect(count):toBe(3)
 			w.stop()
@@ -71,17 +73,26 @@ return function(harness: Verify.Harness)
 					cooldown = { remaining = remaining, total = 8 },
 				}
 			end, { motionLevel = "none" })
-			local right, left = w.find("CooldownRight"), w.find("CooldownLeft")
+			local right, left = w.get("CooldownRight", "Frame"), w.get("CooldownLeft", "Frame")
 			Verify.expect(w.find("CooldownTrack")):toBeNil()
-			Verify.expect(w.find("Action"):HasTag("facet-disabled")):toBe(false)
+			Verify.expect(w.get("Action", "TextButton"):HasTag("facet-disabled")):toBe(false)
 			Verify.expect(right.Visible):toBe(false)
 			Verify.expect(left.Visible):toBe(true)
-			Verify.expect(left:FindFirstChildWhichIsA("Frame"):FindFirstChildWhichIsA("UIGradient").Rotation):toBe(225)
-			Verify.expect(left:FindFirstChildWhichIsA("Frame"):HasTag("facet-scrim")):toBe(true)
+			Verify.expect(
+				assert(assert(left:FindFirstChildWhichIsA("Frame")):FindFirstChildWhichIsA("UIGradient")).Rotation
+			)
+				:toBe(225)
+			Verify.expect(assert(left:FindFirstChildWhichIsA("Frame")):HasTag("facet-scrim")):toBe(true)
 			remaining:set(6)
 			Verify.expect(right.Visible):toBe(true)
-			Verify.expect(right:FindFirstChildWhichIsA("Frame"):FindFirstChildWhichIsA("UIGradient").Rotation):toBe(90)
-			Verify.expect(left:FindFirstChildWhichIsA("Frame"):FindFirstChildWhichIsA("UIGradient").Rotation):toBe(180)
+			Verify.expect(
+				assert(assert(right:FindFirstChildWhichIsA("Frame")):FindFirstChildWhichIsA("UIGradient")).Rotation
+			)
+				:toBe(90)
+			Verify.expect(
+				assert(assert(left:FindFirstChildWhichIsA("Frame")):FindFirstChildWhichIsA("UIGradient")).Rotation
+			)
+				:toBe(180)
 			remaining:set(0)
 			Verify.expect(right.Visible or left.Visible):toBe(false)
 			w.stop()
@@ -99,10 +110,10 @@ return function(harness: Verify.Harness)
 				end, { theme = theme, motionLevel = motion })
 				remaining:set(0)
 				w.advance(0.4)
-				local fraction = 1 - w.find("CooldownBar").Size.X.Scale
+				local fraction = 1 - w.get("CooldownBar", "Frame").Size.X.Scale
 				Verify.expect(if motion == "none" then fraction == 0 else math.abs(fraction - 0.5) < 1e-6):toBe(true)
 				w.advance(0.4)
-				Verify.expect(w.find("CooldownBar").Size.X.Scale):toBe(1)
+				Verify.expect(w.get("CooldownBar", "Frame").Size.X.Scale):toBe(1)
 				w.stop()
 			end
 		end,
@@ -173,28 +184,28 @@ return function(harness: Verify.Harness)
 				local w = overlay.new(function(UI: Facet.Controls)
 					return UI.Button "Action" { label = "Action", help = help }
 				end, { motionLevel = "none" })
-				local anchor = w.find("Action")
+				local anchor = w.get("Action", "TextButton")
 				w.engine.environment.poke(anchor, "AbsolutePosition", w.Vector2.new(300, 200))
 				w.engine.environment.poke(anchor, "AbsoluteSize", w.Vector2.new(64, 64))
 				if mode == "touch" then
 					w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
-					anchor.TouchLongPress:Fire({ w.Vector2.new(320, 220) }, w.Enum.UserInputState.Begin)
+					Nodes.fire(anchor.TouchLongPress, { w.Vector2.new(320, 220) }, w.Enum.UserInputState.Begin)
 				elseif mode == "focus" then
 					w.gui.SelectedObject = anchor
 				else
 					w.engine.environment.poke(anchor, "GuiState", w.Enum.GuiState.Hover)
 				end
 				w.advance(0.5)
-				Verify.expect(w.find("HelpRow1").Text):toBe("Range: Near")
-				Verify.expect(w.find("HelpFlavour").Text):toBe("A quiet detail.")
+				Verify.expect(w.get("HelpRow1", "TextLabel").Text):toBe("Range: Near")
+				Verify.expect(w.get("HelpFlavour", "TextLabel").Text):toBe("A quiet detail.")
 				cost:set("Cost: 9")
-				Verify.expect(w.find("HelpCost").Text):toBe("Cost: 9")
-				Verify.expect(w.find("HelpCooldown").Text):toBe("Cooldown: 8 seconds")
-				w.engine.environment.poke(w.find("Help"), "AbsoluteSize", w.Vector2.new(240, 180))
+				Verify.expect(w.get("HelpCost", "TextLabel").Text):toBe("Cost: 9")
+				Verify.expect(w.get("HelpCooldown", "TextLabel").Text):toBe("Cooldown: 8 seconds")
+				w.engine.environment.poke(w.get("Help", "Frame"), "AbsoluteSize", w.Vector2.new(240, 180))
 				w.advance(1 / 60, 2)
-				Verify.expect(w.find("Help"):HasTag("facet-tooltip")):toBe(true)
+				Verify.expect(w.get("Help", "Frame"):HasTag("facet-tooltip")):toBe(true)
 				w.engine.environment.poke(w.screen, "AbsoluteSize", w.Vector2.new(360, 640))
-				local panel = w.find("Help")
+				local panel = w.get("Help", "Frame")
 				local x = panel.Position.X.Offset - panel.AnchorPoint.X * panel.AbsoluteSize.X
 				local y = panel.Position.Y.Offset - panel.AnchorPoint.Y * panel.AbsoluteSize.Y
 				Verify.expect(x >= 8 and x + 240 <= 352):toBe(true)
@@ -219,16 +230,16 @@ return function(harness: Verify.Harness)
 			local w = overlay.new(function(UI: Facet.Controls)
 				return UI.Button "Item" { label = "Item", help = help }
 			end, { motionLevel = "none" })
-			local anchor = w.find("Item")
+			local anchor = w.get("Item", "TextButton")
 			w.engine.environment.poke(anchor, "GuiState", w.Enum.GuiState.Hover)
 			w.advance(0.5)
-			Verify.expect(w.find("HelpTitle"):HasTag("facet-tone-rare")):toBe(true)
-			Verify.expect(w.find("HelpRow1").Text):toBe("+4 Strength")
-			Verify.expect(w.find("HelpRow1"):HasTag("facet-tone-positive")):toBe(true)
-			Verify.expect(w.find("HelpRow2").Text):toBe("Requires level 12")
-			Verify.expect(w.find("HelpRow2"):HasTag("facet-tone-negative")):toBe(true)
-			Verify.expect(w.find("HelpRow3").Text):toBe("Range: Near")
-			for _, tag in w.find("HelpRow3"):GetTags() do
+			Verify.expect(w.get("HelpTitle", "TextLabel"):HasTag("facet-tone-rare")):toBe(true)
+			Verify.expect(w.get("HelpRow1", "TextLabel").Text):toBe("+4 Strength")
+			Verify.expect(w.get("HelpRow1", "TextLabel"):HasTag("facet-tone-positive")):toBe(true)
+			Verify.expect(w.get("HelpRow2", "TextLabel").Text):toBe("Requires level 12")
+			Verify.expect(w.get("HelpRow2", "TextLabel"):HasTag("facet-tone-negative")):toBe(true)
+			Verify.expect(w.get("HelpRow3", "TextLabel").Text):toBe("Range: Near")
+			for _, tag in w.get("HelpRow3", "TextLabel"):GetTags() do
 				Verify.expect(string.sub(tag, 1, 11) == "facet-tone-"):toBe(false)
 			end
 			w.stop()
@@ -283,13 +294,13 @@ return function(harness: Verify.Harness)
 				}
 			end, state.target)
 			for _, layer in { billboard, surface } do
-				local inherited = layer:FindFirstChildWhichIsA("StyleLink")
+				local inherited = assert(layer:FindFirstChildWhichIsA("StyleLink"))
 				assert(inherited and inherited:IsA("StyleLink"))
 				Verify.expect(inherited.StyleSheet):toBe(sheet)
 			end
 			local replacement: StyleSheet = state.engine.new("StyleSheet")
 			source.StyleSheet = replacement
-			local inherited = billboard:FindFirstChildWhichIsA("StyleLink")
+			local inherited = assert(billboard:FindFirstChildWhichIsA("StyleLink"))
 			assert(inherited and inherited:IsA("StyleLink"))
 			Verify.expect(inherited.StyleSheet):toBe(replacement)
 			stop()
@@ -364,7 +375,7 @@ return function(harness: Verify.Harness)
 			for _, node in state.target:GetChildren() do
 				if node:IsA("BillboardGui") then
 					layers += 1
-					local text = node:FindFirstChildWhichIsA("TextLabel")
+					local text = assert(node:FindFirstChildWhichIsA("TextLabel"))
 					assert(text and text:IsA("TextLabel"))
 					Verify.expect(string.find(text.Text, ": 10", 1, true) ~= nil):toBe(true)
 				end

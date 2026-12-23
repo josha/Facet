@@ -1,4 +1,9 @@
 --!strict
+local ThemeTypes = require("../src/ui/theme_types")
+type ThemeOptions = ThemeTypes.ThemeOptions
+type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
+type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
+local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
@@ -151,9 +156,9 @@ return function(verifyHarness: Verify.Harness)
 				local UI =
 					controls(Compose, runtime, { types = engine.types, theme = assert((themes.define(package))) })
 				local enabled = Compose.cell(true)
-				local stop, node = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.Button { label = "Continue", appearance = "emphasis", enabled = enabled }
-				end, engine.new("ScreenGui"))
+				end, engine.new("ScreenGui"), "TextButton")
 				local button = node :: TextButton
 				local art = assert(button:FindFirstChild("control1", true)) :: ImageLabel
 				local target = FixtureRoblox.assertInstance(button)
@@ -205,9 +210,9 @@ return function(verifyHarness: Verify.Harness)
 					assert(package.chrome).control = recipe
 					local UI =
 						controls(Compose, runtime, { types = engine.types, theme = assert((themes.define(package))) })
-					local stop, node = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						return UI.Button { label = "Continue", appearance = "emphasis" }
-					end, engine.new("ScreenGui"))
+					end, engine.new("ScreenGui"), "TextButton")
 					local button = node :: TextButton
 					local corners = recipe.kind == "corners"
 					local inherited = assert(
@@ -346,9 +351,9 @@ return function(verifyHarness: Verify.Harness)
 					{ selector = ".facet-button:Press::UIStroke", properties = pressProperties },
 				}
 				package.rules = rules
-				local stop, sheet = runtime.mount(function()
+				local stop, sheet = Nodes.mount(runtime, function()
 					return themes.createStyleSheet(runtime, package, { types = engine.types })
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "StyleSheet")
 				local checked = 0
 				for _, child in (sheet :: StyleSheet):GetChildren() do
 					local rule = child :: StyleRule
@@ -376,9 +381,9 @@ return function(verifyHarness: Verify.Harness)
 				local package = themes.neutralPackage()
 				package.style.themes[1].colors.accent = { r = 0.76, g = 0.96, b = 0.27 }
 				package.style.themes[1].colors.onAccent = { r = 0.06, g = 0.09, b = 0.12 }
-				local stop, sheet = runtime.mount(function()
+				local stop, sheet = Nodes.mount(runtime, function()
 					return themes.createStyleSheet(runtime, package, { types = engine.types })
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "StyleSheet")
 				local node = engine.new("TextButton")
 				node:AddTag("facet-accent")
 				node:AddTag("facet-disabled")
@@ -399,9 +404,9 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine = engineLib.new()
 				local runtime = Roblox.createRuntime(engine)
-				local stop, sheet = runtime.mount(function()
+				local stop, sheet = Nodes.mount(runtime, function()
 					return themes.createStyleSheet(runtime, themes.neutralPackage(), { types = engine.types })
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "StyleSheet")
 				local styleRules = require("./lib/style_rules")
 				for _, role in
 					{ "facet-role-default", "facet-accent", "facet-role-destructive", "facet-appearance-inverse" }
@@ -431,16 +436,16 @@ return function(verifyHarness: Verify.Harness)
 				nextPackage.metrics.motion.normal = 0.4
 				nextPackage.style.themes[1].colors.content = { r = 0.8, g = 0.8, b = 0.8 }
 				local source = Compose.cell(assert((themes.define(themes.neutralPackage()))))
-				local stop, result = runtime.mount(function()
+				local stop, result = Nodes.mount(runtime, function()
 					return themes.createStyleSheet(runtime, source, { types = engine.types })
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "StyleSheet")
 				local sheet = result :: StyleSheet
 				local observed: number? = nil
 				local connection = sheet:GetAttributeChangedSignal("FacetColor_content"):Connect(function()
 					for _, child in sheet:GetChildren() do
 						local rule = child :: StyleRule
 						if rule.Selector == ".facet-text" then
-							observed = transitionOf(rule, "TextColor3").Time
+							observed = assert(transitionOf(rule, "TextColor3")).Time
 						end
 					end
 				end)
@@ -489,12 +494,12 @@ return function(verifyHarness: Verify.Harness)
 				local source = Compose.cell(first)
 				local UI = Facet.controls(runtime, { types = engine.types, theme = source })
 				local Host = Facet.host(runtime)
-				local stop, result = runtime.mount(function()
+				local stop, result = Nodes.mount(runtime, function()
 					return Host.Folder "Screen" {
 						themes.createStyleSheet(runtime, source, { types = engine.types }),
 						UI.Button "Action" { label = "Action", onActivate = function() end },
 					}
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Folder")
 				local sheet = assert((result :: Instance):FindFirstChildWhichIsA("StyleSheet"))
 				source:set(second)
 				source:set(first)
@@ -558,15 +563,15 @@ return function(verifyHarness: Verify.Harness)
 					end
 					return false
 				end
-				local stopAll, everything = runtime.mount(function()
+				local stopAll, everything = Nodes.mount(runtime, function()
 					return themes.createStyleSheet(runtime, themes.neutralPackage(), { types = engine.types })
-				end, engine.new("Folder"))
-				local stop, result = runtime.mount(function()
+				end, engine.new("Folder"), "StyleSheet")
+				local stop, result = Nodes.mount(runtime, function()
 					return themes.createStyleSheet(runtime, themes.neutralPackage(), {
 						types = engine.types,
 						collectionService = (fake :: unknown) :: CollectionService,
 					})
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "StyleSheet")
 				local sheet = result :: StyleSheet
 				expect(has(sheet, ".facet-text")):toBe(true)
 				expect(has(sheet, ".facet-validation")):toBe(false)
@@ -604,12 +609,12 @@ return function(verifyHarness: Verify.Harness)
 				table.insert(package.style.themes, alternate)
 				local palette = Compose.cell(package.style.defaultTheme)
 				local definition = assert((themes.define(package)))
-				local stop, result = runtime.mount(function()
+				local stop, result = Nodes.mount(runtime, function()
 					return themes.createStyleSheet(runtime, definition, {
 						types = engine.types,
 						theme = palette,
 					})
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "StyleSheet")
 				local sheet = result :: StyleSheet
 				local writes = 0
 				for _, child in sheet:GetChildren() do
@@ -652,9 +657,9 @@ return function(verifyHarness: Verify.Harness)
 				): unknown
 					local engine, runtime = setup()
 					local package = assert((themes.define(definition)))
-					local stop, mounted = runtime.mount(function()
+					local stop, mounted = Nodes.mount(runtime, function()
 						return themes.createStyleSheet(runtime, themeState(package), { types = engine.types })
-					end, engine.new("ScreenGui"))
+					end, engine.new("ScreenGui"), "StyleSheet")
 					local node: Frame = engine.new("Frame")
 					for _, tag in tags do
 						node:AddTag(tag)
@@ -701,78 +706,83 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_themes_media::native themes and media::takes the edge, the depth and the motion of a theme from a named look and a named feel",
 			run = function()
 				local raised: Facet.ThemeDefinition = { identity = { id = "raised" }, finish = { look = "raised" } }
-				local lifted: any = assert((themes.define(raised)))
-				local shadow = lifted.style.shadows.finish
-				expect(shadow.offset.y.offset):toBe(8)
-				expect(shadow.blurRadius.offset):toBe(24)
-				local lip = lifted.style.shadows.finishControl
-				expect(lip.offset.y.offset):toBe(3)
-				expect(lip.blurRadius.offset):toBe(9)
+				local lifted = assert((themes.define(raised)))
+				local shadow = assert(lifted.style.shadows).finish
+				expect(assert(assert(shadow.offset).y).offset):toBe(8)
+				expect(assert(shadow.blurRadius).offset):toBe(24)
+				local lip = assert(lifted.style.shadows).finishControl
+				expect(assert(assert(lip.offset).y).offset):toBe(3)
+				expect(assert(lip.blurRadius).offset):toBe(9)
 				expect(lip.transparency):toBeCloseTo(0.45, 5)
-				expect(lifted.chrome.control.shadow):toBe("finishControl")
+				expect(assert(lifted.chrome).control.shadow):toBe("finishControl")
 				expect(themeSupport.plateReach(lifted)):toBe(32)
 				for lift, lip in { [0] = 0, [2] = 0.75, [16] = 6 } do
 					local stated: Facet.ThemeDefinition =
 						{ identity = { id = "stated" }, finish = { look = "raised", depth = { lift = lift } } }
-					local scaled: any = assert((themes.define(stated)))
-					local near = (scaled.style.shadows or {}).finishControl
+					local scaled = assert((themes.define(stated)))
+					local near = if scaled.style.shadows then scaled.style.shadows.finishControl else nil
 					if lip == 0 then
 						expect(near):toBeNil()
-						expect(scaled.chrome.control == nil or scaled.chrome.control.shadow == nil):toBe(true)
+						expect(assert(scaled.chrome).control == nil or assert(scaled.chrome).control.shadow == nil):toBe(
+							true
+						)
 						expect(themeSupport.plateReach(scaled)):toBe(1)
 					else
-						expect(near.offset.y.offset):toBeCloseTo(lip, 5)
-						expect(near.blurRadius.offset):toBeCloseTo(9, 5)
+						assert(near)
+						expect(assert(assert(near.offset).y).offset):toBeCloseTo(lip, 5)
+						expect(assert(near.blurRadius).offset):toBeCloseTo(9, 5)
 					end
 				end
 				local flatKeys: Facet.ThemeDefinition =
 					{ identity = { id = "flat-hard" }, finish = { look = "hard", depth = { lift = 0 } } }
-				local unkeyed: any = assert((themes.define(flatKeys)))
-				expect((unkeyed.style.shadows or {}).finishControl):toBeNil()
+				local unkeyed = assert((themes.define(flatKeys)))
+				expect(if unkeyed.style.shadows then unkeyed.style.shadows.finishControl else nil):toBeNil()
 				local full: Facet.ThemeDefinition =
 					{ identity = { id = "full" }, finish = { look = "raised", depth = { controls = true } } }
-				local heavy: any = assert((themes.define(full)))
-				expect(heavy.chrome.control.shadow):toBe("finish")
+				local heavy = assert((themes.define(full)))
+				expect(assert(heavy.chrome).control.shadow):toBe("finish")
 				local named: Facet.ThemeDefinition = {
 					identity = { id = "named" },
 					style = { themes = { { name = "Dark" }, { name = "Light" } } },
 					finish = { look = "raised" },
 				}
-				local both: any = assert((themes.define(named)))
-				local source: any = themes.neutralPackage().style.themes
+				local both = assert((themes.define(named)))
+				local source = themes.neutralPackage().style.themes
 				expect(#both.style.themes):toBe(2)
 				for index, palette in both.style.themes do
 					expect(palette.name):toBe(source[index].name)
 					expect(palette.colors):toEqual(source[index].colors)
-					expect(palette.extra.control):toEqual(source[index].extra.control)
+					expect(assert(palette.extra).control):toEqual(assert(source[index].extra).control)
 				end
 				local tinted = {
 					identity = { id = "tinted" },
 					style = { themes = { { name = "Dark", extra = { brand = { r = 1, g = 0, b = 0 } } } } },
 				}
-				local marked: any = assert((themes.define(tinted :: any)))
-				expect(marked.style.themes[1].extra.brand):toEqual({ r = 1, g = 0, b = 0 })
-				expect(marked.style.themes[1].extra.control):toEqual(source[1].extra.control)
-				expect(marked.style.themes[1].extra.contentSecondary):toEqual(source[1].extra.contentSecondary)
+				local marked = assert((themes.define(tinted :: never)))
+				expect(assert(marked.style.themes[1].extra).brand):toEqual({ r = 1, g = 0, b = 0 })
+				expect(assert(marked.style.themes[1].extra).control):toEqual(assert(source[1].extra).control)
+				expect(assert(marked.style.themes[1].extra).contentSecondary):toEqual(
+					assert(source[1].extra).contentSecondary
+				)
 				local unknown: Facet.ThemeDefinition = {
 					identity = { id = "unknown" },
 					style = { themes = { { name = "Dark" }, { name = "Aurora" } } },
 					finish = { look = "raised" },
 				}
-				local fresh: any, freshReport = themes.define(unknown)
+				local fresh, freshReport = themes.define(unknown)
 				expect(fresh ~= nil):toBe(true)
 				expect(#freshReport.errors):toBe(0)
-				expect(fresh.style.themes[2].colors):toBeNil()
-				local bare: any = themes.neutralPackage()
-				bare.style = nil
+				expect(assert(fresh).style.themes[2].colors):toBeNil()
+				local bare = themes.neutralPackage()
+				bare.style = nil :: never
 				local partial =
 					{ identity = { id = "partial" }, base = bare, style = { themes = { { name = "Dark" } } } }
-				expect((pcall(themes.define, partial :: any))):toBe(true)
+				expect((pcall(themes.define, partial :: never))):toBe(true)
 				local tuned: Facet.ThemeDefinition =
 					{ identity = { id = "tuned" }, finish = { look = "glow", depth = { glow = 12 } } }
-				local glowing: any = assert((themes.define(tuned)))
-				local lit = glowing.style.shadows.finish
-				expect(lit.blurRadius.offset):toBe(12)
+				local glowing = assert((themes.define(tuned)))
+				local lit = assert(glowing.style.shadows).finish
+				expect(assert(lit.blurRadius).offset):toBe(12)
 				expect(lit.transparency):toBeCloseTo(0.15, 5)
 				local quietControls: Facet.ThemeDefinition = {
 					identity = { id = "quiet-glow" },
@@ -802,11 +812,13 @@ return function(verifyHarness: Verify.Harness)
 				expect(hasNestedStroke):toBe(true)
 				expect(hasNestedShadow):toBe(true)
 				local flat: Facet.ThemeDefinition = { identity = { id = "flat" }, finish = { look = "flat" } }
-				local quiet: any, quietReport = themes.define(flat)
-				expect(quiet.style.shadows == nil or quiet.style.shadows.finish == nil):toBe(true)
+				local quiet, quietReport = themes.define(flat)
+				expect(assert(quiet).style.shadows == nil or assert(assert(quiet).style.shadows).finish == nil):toBe(
+					true
+				)
 				expect(quietReport.ok):toBe(true)
 				local odd = { identity = { id = "odd" }, finish = { look = "shiny" } }
-				local none, refused = themes.define(odd :: any)
+				local none, refused = themes.define(odd :: never)
 				expect(none):toBe(nil)
 				expect(refused.errors[1].field):toBe("finish.look")
 				local bare: Facet.ThemeDefinition = {
@@ -835,54 +847,60 @@ return function(verifyHarness: Verify.Harness)
 				expect(refusedTypo):toBe(nil)
 				expect(typoReport.errors[1].field):toBe("finish.edge.role")
 				local hard: Facet.ThemeDefinition = { identity = { id = "chunky" }, finish = { look = "hard" } }
-				local chunky: any = assert((themes.define(hard)))
-				expect(chunky.style.shadows.finish.offset.y.offset):toBe(6)
-				expect(chunky.style.shadows.finishControl.offset.y.offset):toBe(4)
-				expect(chunky.chrome.control.shadow):toBe("finishControl")
-				expect(chunky.chrome.panel.shadow):toBe("finish")
+				local chunky = assert((themes.define(hard)))
+				expect(assert(assert(assert(chunky.style.shadows).finish.offset).y).offset):toBe(6)
+				expect(assert(assert(assert(assert(chunky.style.shadows).finishControl).offset).y).offset):toBe(4)
+				expect(assert(chunky.chrome).control.shadow):toBe("finishControl")
+				expect(assert(chunky.chrome).panel.shadow):toBe("finish")
 				local turned: Facet.ThemeDefinition =
 					{ identity = { id = "turned" }, finish = { look = "glow", depth = { lift = 6 } } }
-				local dropped: any = assert((themes.define(turned)))
-				expect(dropped.style.shadows.finish.offset.y.offset):toBe(6)
-				expect(dropped.style.shadows.finish.transparency):toBeCloseTo(0.65, 5)
+				local dropped = assert((themes.define(turned)))
+				expect(assert(assert(assert(dropped.style.shadows).finish.offset).y).offset):toBe(6)
+				expect(assert(dropped.style.shadows).finish.transparency):toBeCloseTo(0.65, 5)
 
-				local neutral: any = themes.neutralPackage().metrics.motion
+				local neutral = themes.neutralPackage().metrics.motion
 				local crisp: Facet.ThemeDefinition = { identity = { id = "crisp" }, motion = { feel = "crisp" } }
-				local quick: any = assert((themes.define(crisp)))
-				expect(quick.metrics.motion.sheet.enter < neutral.sheet.enter):toBe(true)
-				expect(quick.metrics.motion.springs.control.period < neutral.springs.control.period):toBe(true)
-				expect(quick.motion):toBe(nil)
+				local quick = assert((themes.define(crisp)))
+				expect(assert(quick.metrics.motion.sheet).enter < assert(neutral.sheet).enter):toBe(true)
+				expect(assert(quick.metrics.motion.springs).control.period < assert(neutral.springs).control.period):toBe(
+					true
+				)
+				expect((quick :: { read motion: unknown? }).motion):toBe(nil)
 				local calm: Facet.ThemeDefinition = { identity = { id = "calm" }, motion = { feel = "calm" } }
-				local slow: any = assert((themes.define(calm)))
-				expect(slow.metrics.motion.sheet.enter > neutral.sheet.enter):toBe(true)
+				local slow = assert((themes.define(calm)))
+				expect(assert(slow.metrics.motion.sheet).enter > assert(neutral.sheet).enter):toBe(true)
 				local lively: Facet.ThemeDefinition = {
 					identity = { id = "lively" },
 					motion = { feel = "lively" },
 					metrics = { motion = { sheet = { enter = 0.5 } } },
 				}
-				local bouncy: any = assert((themes.define(lively)))
-				expect(bouncy.metrics.motion.springs.control.damping < 1):toBe(true)
-				expect(bouncy.metrics.motion.easing.present):toBe(neutral.easing.present)
-				expect(bouncy.metrics.motion.sheet.enter):toBe(0.5)
-				expect(bouncy.metrics.motion.sheet.exit):toBe(neutral.sheet.exit)
+				local bouncy = assert((themes.define(lively)))
+				expect(assert(bouncy.metrics.motion.springs).control.damping < 1):toBe(true)
+				expect(assert(bouncy.metrics.motion.easing).present):toBe(assert(neutral.easing).present)
+				expect(assert(bouncy.metrics.motion.sheet).enter):toBe(0.5)
+				expect(assert(bouncy.metrics.motion.sheet).exit):toBe(assert(neutral.sheet).exit)
 				local nudged: Facet.ThemeDefinition = {
 					identity = { id = "nudged" },
 					motion = { feel = "crisp" },
 					metrics = { motion = { hover = 0.3 } },
 				}
-				local kept: any = assert((themes.define(nudged)))
+				local kept = assert((themes.define(nudged)))
 				expect(kept.metrics.motion.hover):toBe(0.3)
-				expect(kept.metrics.motion.sheet.enter):toBe(quick.metrics.motion.sheet.enter)
-				expect(kept.metrics.motion.springs.move.period):toBe(quick.metrics.motion.springs.move.period)
+				expect(assert(kept.metrics.motion.sheet).enter):toBe(assert(quick.metrics.motion.sheet).enter)
+				expect(assert(kept.metrics.motion.springs).move.period):toBe(
+					assert(quick.metrics.motion.springs).move.period
+				)
 				local settled: Facet.ThemeDefinition =
 					{ identity = { id = "settled" }, base = bouncy, motion = { feel = "calm" } }
-				local quieted: any = assert((themes.define(settled)))
-				expect(quieted.metrics.motion.materialize.popOvershoot):toBe(
-					slow.metrics.motion.materialize.popOvershoot
+				local quieted = assert((themes.define(settled)))
+				expect(assert(quieted.metrics.motion.materialize).popOvershoot):toBe(
+					assert(slow.metrics.motion.materialize).popOvershoot
 				)
-				expect(quieted.metrics.motion.springs.flick.damping):toBe(slow.metrics.motion.springs.flick.damping)
+				expect(assert(quieted.metrics.motion.springs).flick.damping):toBe(
+					assert(slow.metrics.motion.springs).flick.damping
+				)
 				local wrong = { identity = { id = "wrong" }, motion = { feel = "wobbly" } }
-				local missing, complaint = themes.define(wrong :: any)
+				local missing, complaint = themes.define(wrong :: never)
 				expect(missing):toBe(nil)
 				expect(complaint.errors[1].field):toBe("motion.feel")
 			end,
@@ -910,27 +928,27 @@ return function(verifyHarness: Verify.Harness)
 						},
 					},
 				}
-				local package: any = assert((themes.define(definition)))
-				local row = package.style.shadows["finishPlate.row"]
-				expect(row.offset.y.offset):toBe(8)
-				expect(row.offset.x.offset):toBe(0)
-				expect(row.blurRadius.offset):toBe(0)
+				local package = assert((themes.define(definition)))
+				local row = assert(package.style.shadows)["finishPlate.row"]
+				expect(assert(assert(row.offset).y).offset):toBe(8)
+				expect(assert(assert(row.offset).x).offset):toBe(0)
+				expect(assert(row.blurRadius).offset):toBe(0)
 				expect(row.transparency):toBe(0)
-				expect(package.chrome["plate-row"].shadow):toBe("finishPlate.row")
-				expect(package.chrome["plate-quiet"].shadow):toBeNil()
+				expect(assert(package.chrome)["plate-row"].shadow):toBe("finishPlate.row")
+				expect(assert(package.chrome)["plate-quiet"].shadow):toBeNil()
 				expect(themeSupport.plateReach(package)):toBe(12)
-				expect(package.style.shadows["finishPlate.quiet"]):toBeNil()
-				expect(package.style.shadows.finish.offset.y.offset):toBe(12)
-				expect(package.chrome.panel.shadow):toBe("finish")
-				local near = package.style.shadows.finishControl
+				expect(assert(package.style.shadows)["finishPlate.quiet"]):toBeNil()
+				expect(assert(assert(assert(package.style.shadows).finish.offset).y).offset):toBe(12)
+				expect(assert(package.chrome).panel.shadow):toBe("finish")
+				local near = assert(package.style.shadows).finishControl
 				expect(near.shade):toBe(0.4)
-				expect(near.offset.y.offset):toBe(8)
-				expect(near.offset.x.offset):toBe(0)
-				expect(package.chrome.control.shadow):toBe("finishControl")
-				local function at(selector: string): (number, any)
-					for index, rule in package.rules do
+				expect(assert(assert(near.offset).y).offset):toBe(8)
+				expect(assert(assert(near.offset).x).offset):toBe(0)
+				expect(assert(package.chrome).control.shadow):toBe("finishControl")
+				local function at(selector: string): (number, Facet.ThemeRuleProperties)
+					for index, rule in assert(package.rules) do
 						if rule.selector == selector then
-							return index, rule.properties
+							return index, assert(rule.properties)
 						end
 					end
 					error("No rule: " .. selector)
@@ -938,21 +956,21 @@ return function(verifyHarness: Verify.Harness)
 				local plates = at(".facet-panel::UIStroke, .facet-sheet::UIStroke")
 				local rowIndex, rowLine = at(".facet-plate-row::UIStroke")
 				expect(rowIndex > plates):toBe(true)
-				expect(rowLine.Thickness):toBe(4)
-				expect(rowLine.Color.role):toBe("content")
-				expect(rowLine.Transparency):toBe(0)
+				expect(rowLine.Thickness == 4):toBe(true)
+				expect((rowLine.Color :: { read role: string }).role):toBe("content")
+				expect(rowLine.Transparency == 0):toBe(true)
 				local _, quietLine = at(".facet-plate-quiet::UIStroke")
-				expect(quietLine.Transparency):toBe(1)
+				expect(quietLine.Transparency == 1):toBe(true)
 				local _, restLine = at(".facet-plate-row.facet-disabled::UIStroke")
-				expect(restLine.Transparency):toBe(0.6)
+				expect(restLine.Transparency == 0.6):toBe(true)
 
 				local same: Facet.ThemeDefinition = {
 					identity = { id = "same" },
 					finish = { look = "hard", depth = { controls = { shade = 0.5 } } },
 				}
-				local tinted: any = assert((themes.define(same)))
-				expect(tinted.style.shadows.finishControl.shade):toBe(0.5)
-				expect(tinted.style.shadows.finishControl.offset.y.offset):toBe(4)
+				local tinted = assert((themes.define(same)))
+				expect(assert(assert(tinted.style.shadows).finishControl).shade):toBe(0.5)
+				expect(assert(assert(assert(assert(tinted.style.shadows).finishControl).offset).y).offset):toBe(4)
 
 				local level: Facet.ThemeDefinition = {
 					identity = { id = "level" },
@@ -962,52 +980,54 @@ return function(verifyHarness: Verify.Harness)
 						plates = { row = { edge = { width = 2 }, depth = { lift = 20, blur = 0 } } },
 					},
 				}
-				local keyed: any = assert((themes.define(level)))
-				expect(keyed.style.shadows.finish):toBeNil()
-				expect(keyed.chrome.panel == nil or keyed.chrome.panel.shadow == nil):toBe(true)
-				expect(keyed.style.shadows.finishControl.offset.y.offset):toBe(4)
-				expect(keyed.style.shadows.finishControl.blurRadius.offset):toBe(8)
-				expect(keyed.style.shadows.finishControl.shade):toBe(0.4)
-				expect(keyed.chrome.control.shadow):toBe("finishControl")
-				expect(keyed.chrome["plate-row"].shadow):toBe("finishPlate.row")
+				local keyed = assert((themes.define(level)))
+				expect(assert(keyed.style.shadows).finish):toBeNil()
+				expect(assert(keyed.chrome).panel == nil or assert(keyed.chrome).panel.shadow == nil):toBe(true)
+				expect(assert(assert(assert(assert(keyed.style.shadows).finishControl).offset).y).offset):toBe(4)
+				expect(assert(assert(assert(keyed.style.shadows).finishControl).blurRadius).offset):toBe(8)
+				expect(assert(assert(keyed.style.shadows).finishControl).shade):toBe(0.4)
+				expect(assert(keyed.chrome).control.shadow):toBe("finishControl")
+				expect(assert(keyed.chrome)["plate-row"].shadow):toBe("finishPlate.row")
 				expect(themeSupport.plateReach(keyed)):toBe(20)
 
 				local bare: Facet.ThemeDefinition = {
 					identity = { id = "bare-keys" },
 					finish = { look = "hard", depth = { controls = { lift = 0 } } },
 				}
-				local unlifted: any = assert((themes.define(bare)))
-				expect(unlifted.style.shadows.finishControl):toBeNil()
-				expect(unlifted.chrome.control == nil or unlifted.chrome.control.shadow == nil):toBe(true)
+				local unlifted = assert((themes.define(bare)))
+				expect(assert(unlifted.style.shadows).finishControl):toBeNil()
+				expect(assert(unlifted.chrome).control == nil or assert(unlifted.chrome).control.shadow == nil):toBe(
+					true
+				)
 
 				local soft: Facet.ThemeDefinition = {
 					identity = { id = "soft" },
 					finish = { look = "raised", plates = { row = { depth = { lift = 4 } } } },
 				}
-				local softened: any = assert((themes.define(soft)))
-				expect(softened.style.shadows["finishPlate.row"].offset.y.offset):toBe(4)
-				expect(softened.style.shadows["finishPlate.row"].blurRadius.offset):toBe(12)
+				local softened = assert((themes.define(soft)))
+				expect(assert(assert(assert(softened.style.shadows)["finishPlate.row"].offset).y).offset):toBe(4)
+				expect(assert(assert(softened.style.shadows)["finishPlate.row"].blurRadius).offset):toBe(12)
 
 				local lit: Facet.ThemeDefinition = {
 					identity = { id = "lit" },
 					finish = { look = "glow", plates = { row = { depth = { lift = 4 } } } },
 				}
-				local glowing: any = assert((themes.define(lit)))
-				local dropped = glowing.style.shadows["finishPlate.row"]
-				expect(dropped.offset.y.offset):toBe(4)
-				expect(dropped.blurRadius.offset):toBe(8)
+				local glowing = assert((themes.define(lit)))
+				local dropped = assert(glowing.style.shadows)["finishPlate.row"]
+				expect(assert(assert(dropped.offset).y).offset):toBe(4)
+				expect(assert(dropped.blurRadius).offset):toBe(8)
 				expect(dropped.transparency):toBeCloseTo(0.65, 5)
 
 				local spaced =
 					{ identity = { id = "spaced" }, finish = { look = "raised", plates = { ["big row"] = {} } } }
-				local none, refused = themes.define(spaced :: any)
+				local none, refused = themes.define(spaced :: never)
 				expect(none):toBe(nil)
 				expect(refused.errors[1].field):toBe("finish.plates.big row")
 				local shiny = {
 					identity = { id = "shiny" },
 					finish = { look = "raised", plates = { row = { depth = { sheen = 0.4 } } } },
 				}
-				local noShine, refusedShine = themes.define(shiny :: any)
+				local noShine, refusedShine = themes.define(shiny :: never)
 				expect(noShine):toBe(nil)
 				expect(refusedShine.errors[1].field):toBe("finish.plates.row.depth")
 				for field, part in
@@ -1016,10 +1036,10 @@ return function(verifyHarness: Verify.Harness)
 						["finish.plates.row.look"] = { look = "flat" },
 						["finish.plates.row.edge"] = { edge = 2 },
 						["finish.plates.row.depth.blur"] = { depth = { lift = 0, blur = "x" } },
-					} :: { [string]: any }
+					} :: { [string]: unknown }
 				do
 					local wrong = { identity = { id = "wrong" }, finish = { look = "raised", plates = { row = part } } }
-					local nothing, said = themes.define(wrong :: any)
+					local nothing, said = themes.define(wrong :: never)
 					expect(nothing):toBe(nil)
 					expect(said.errors[1].field):toBe(field)
 				end
@@ -1077,9 +1097,9 @@ return function(verifyHarness: Verify.Harness)
 					},
 				}
 				local package = assert((themes.define(definition)))
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					return themes.createStyleSheet(runtime, themeState(package), { types = engine.types })
-				end, engine.new("ScreenGui"))
+				end, engine.new("ScreenGui"), "StyleSheet")
 				local sheet = mounted :: StyleSheet
 				local function authored(selector: string)
 					local found: StyleRule? = nil
@@ -1145,9 +1165,9 @@ return function(verifyHarness: Verify.Harness)
 					finish = { edge = { width = 0 }, depth = { lift = 0, glow = 0, sheen = 0.2, role = "accent" } },
 				}
 				local package = assert((themes.define(definition)))
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					return themes.createStyleSheet(runtime, themeState(package), { types = engine.types })
-				end, engine.new("ScreenGui"))
+				end, engine.new("ScreenGui"), "StyleSheet")
 				local sheet = mounted :: StyleSheet
 				local function last(selector: string)
 					local found: StyleRule? = nil
@@ -1160,7 +1180,7 @@ return function(verifyHarness: Verify.Harness)
 					return styleProperties(assert(found, "No rule: " .. selector))
 				end
 				local gradient = last(".facet-panel::UIGradient")
-				for _, point in (gradient.Transparency :: NumberSequence).Keypoints do
+				for _, point in ((gradient.Transparency :: unknown) :: NumberSequence).Keypoints do
 					expect(point.Value):toBe(0)
 				end
 				local plate = last(".facet-panel").BackgroundColor3 :: Color3
@@ -1204,16 +1224,16 @@ return function(verifyHarness: Verify.Harness)
 						assert(palette.extra).onSelected = { r = 1, g = 1, b = 1 }
 						package.style.themes = { palette }
 					end
-					local definition = (table.clone(package) :: any) :: Facet.ThemeDefinition
-					local raw = definition :: any
-					raw.identity = { id = if light then "washed-light" else "washed-dark" }
-					raw.finish = { edge = { width = 0 }, depth = { lift = 0, glow = 0, sheen = 0.3, role = "accent" } }
+					local definition = (table.clone(package) :: unknown) :: Facet.ThemeDefinition
+					definition.identity = { id = if light then "washed-light" else "washed-dark" }
+					definition.finish =
+						{ edge = { width = 0 }, depth = { lift = 0, glow = 0, sheen = 0.3, role = "accent" } }
 					return assert((themes.define(definition)))
 				end
 				for _, light in { false, true } do
-					local stop, mounted = runtime.mount(function()
+					local stop, mounted = Nodes.mount(runtime, function()
 						return themes.createStyleSheet(runtime, themeState(washed(light)), { types = engine.types })
-					end, engine.new("ScreenGui"))
+					end, engine.new("ScreenGui"), "StyleSheet")
 					local sheet = mounted :: StyleSheet
 					local function last(selector: string)
 						local found: StyleRule? = nil
@@ -1265,9 +1285,9 @@ return function(verifyHarness: Verify.Harness)
 				}
 				local package = assert((themes.define(definition)))
 				local chosen, distant = themeState(package), Compose.cell(false)
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					return themes.createStyleSheet(runtime, chosen, { types = engine.types, tenFoot = distant })
-				end, engine.new("ScreenGui"))
+				end, engine.new("ScreenGui"), "StyleSheet")
 				local sheet = mounted :: StyleSheet
 				expect(style(sheet, ".toy::UIStroke").Thickness):toBe(3)
 				distant:set(true)
@@ -1319,9 +1339,9 @@ return function(verifyHarness: Verify.Harness)
 					} :: FixtureThemeTypes.Rule,
 				}
 				local package = assert((themes.define(definition)))
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					return themes.createStyleSheet(runtime, themeState(package), { types = engine.types })
-				end, engine.new("ScreenGui"))
+				end, engine.new("ScreenGui"), "StyleSheet")
 				local sheet = mounted :: StyleSheet
 				local T = engine.types
 				expect(style(sheet, ".mask::UICorner").CornerRadius):toEqual(T.UDim.new(0.5, 0))
@@ -1333,7 +1353,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(colors[1].Value):toEqual(T.Color3.fromRGB(255, 0, 0))
 				expect(colors[2].Value):toEqual(T.Color3.fromRGB(0, 255, 0))
 				expect(colors[3].Time):toBe(1)
-				local fades = (gradient.Transparency :: NumberSequence).Keypoints
+				local fades = ((gradient.Transparency :: unknown) :: NumberSequence).Keypoints
 				expect(fades[2].Value):toBe(0.75)
 				stop()
 				local broken = themes.neutralPackage()
@@ -1740,24 +1760,32 @@ return function(verifyHarness: Verify.Harness)
 						row:SetAttribute("FacetCollectionRow", true)
 						local viewport = Host.ViewportFrame { BackgroundColor3 = grey }
 						stage = viewport
-						local styled = (viewport :: unknown) :: { GetStyled: (Instance, string) -> unknown }
-						styled.GetStyled = function(_self: Instance, property: string): unknown
-							assert(property == "BackgroundColor3")
-							return if viewport.BackgroundColor3 == grey
-								then resolved:peek()
-								else viewport.BackgroundColor3
-						end
+						local styled = viewport
+						engine.environment.fakeOn(
+							styled,
+							"GetStyled",
+							function(_self: Instance, property: string): unknown
+								assert(property == "BackgroundColor3")
+								return if viewport.BackgroundColor3 == grey
+									then resolved:peek()
+									else viewport.BackgroundColor3
+							end
+						)
 						require("../src/ui/media_readiness")(ctx, viewport)
 						viewport.Parent = row
 						return row
 					end, engine.new("ScreenGui"))
 					local node = assert(stage)
 					local baseline = engine.new("ViewportFrame") :: ViewportFrame
-					local originalStyle = (baseline :: unknown) :: { GetStyled: (Instance, string) -> unknown }
-					originalStyle.GetStyled = function(_self: Instance, property: string): unknown
-						assert(property == "BackgroundColor3")
-						return resolved:peek()
-					end
+					local originalStyle = baseline
+					engine.environment.fakeOn(
+						originalStyle,
+						"GetStyled",
+						function(_self: Instance, property: string): unknown
+							assert(property == "BackgroundColor3")
+							return resolved:peek()
+						end
+					)
 					resolved:set(themed)
 					local geometry = (node :: unknown) :: { AbsoluteSize: Vector2 }
 					engine.environment.poke(
@@ -1782,14 +1810,14 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_themes_media::native themes and media::keeps field ink separate from row selection and uses readable link ink",
 			run = function()
 				local engine, runtime = setup()
-				local stop, sheet: any = runtime.mount(function()
+				local stop, sheet = Nodes.mount(runtime, function()
 					return themes.createStyleSheet(runtime, themes.neutralPackage(), { types = engine.types })
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "StyleSheet")
 				local content = style(sheet, ".facet-text").TextColor3
 				expect(style(sheet, ".facet-selected >> .facet-text.facet-field").TextColor3):toBe(content)
 				local link = style(sheet, ".facet-appearance-link >> .facet-button-caption").TextColor3
-				local function luminance(color)
-					local function linear(value)
+				local function luminance(color: Color3)
+					local function linear(value: number)
 						return if value <= 0.04045 then value / 12.92 else ((value + 0.055) / 1.055) ^ 2.4
 					end
 					return linear(color.R) * 0.2126 + linear(color.G) * 0.7152 + linear(color.B) * 0.0722
@@ -1806,9 +1834,9 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_themes_media::native themes and media::reserves the full radial target for its native single line label",
 			run = function()
 				local engine, runtime = setup()
-				local stop, sheet: any = runtime.mount(function()
+				local stop, sheet = Nodes.mount(runtime, function()
 					return themes.createStyleSheet(runtime, themes.neutralPackage(), { types = engine.types })
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "StyleSheet")
 				for _, side in { "Left", "Right", "Top", "Bottom" } do
 					expect(
 						(style(sheet, ".facet-button.facet-radial-label::UIPadding")["Padding" .. side] :: UDim).Offset
@@ -1842,9 +1870,9 @@ return function(verifyHarness: Verify.Harness)
 					local package = themes.neutralPackage()
 					package.chrome =
 						{ panel = { contentInsets = { left = inset, right = inset, top = inset, bottom = inset } } }
-					local stop, sheet = runtime.mount(function()
+					local stop, sheet = Nodes.mount(runtime, function()
 						return themes.createStyleSheet(runtime, package, { types = engine.types })
-					end, engine.new("Folder"))
+					end, engine.new("Folder"), "StyleSheet")
 					for _, side in { "Left", "Right", "Top", "Bottom" } do
 						expect(
 							(
@@ -1863,7 +1891,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime = setup()
 				local Host = Facet.host(runtime)
 				local decoration = require("../src/ui/native_decoration")
-				local stop, target: any = runtime.mount(function()
+				local stop, target = Nodes.mount(runtime, function()
 					return Host.TextButton {
 						AutomaticSize = engine.types.Enum.AutomaticSize.XY,
 						Host.UIPadding {
@@ -1871,7 +1899,7 @@ return function(verifyHarness: Verify.Harness)
 							PaddingRight = engine.types.UDim.new(0, 28),
 						},
 					}
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "TextButton")
 				local boundary: GuiObject?
 				runtime.mount(function()
 					boundary = decoration(Compose, runtime, engine.types, target, Host.Frame { Name = "Skin" })
@@ -1890,7 +1918,7 @@ return function(verifyHarness: Verify.Harness)
 					"AbsolutePosition",
 					engine.types.Vector2.new(1809, 131)
 				)
-				local bounds: any = boundary:FindFirstChild("SkinBounds")
+				local bounds = Nodes.as(boundary:FindFirstChild("SkinBounds"), "Frame")
 				engine.environment.poke(bounds, "AbsoluteSize", engine.types.Vector2.new(65, 38))
 				local origin = boundary.AbsolutePosition
 					+ engine.types.Vector2.new(bounds.Position.X.Offset, bounds.Position.Y.Offset)
@@ -1907,9 +1935,9 @@ return function(verifyHarness: Verify.Harness)
 				local runtime: ComposeRuntime = Roblox.createRuntime(engine)
 				local preference = Compose.cell("Medium")
 				context(Compose, runtime, { types = engine.types, environment = { preferredTextSize = preference } })
-				local stop, sheet: any = runtime.mount(function()
+				local stop, sheet = Nodes.mount(runtime, function()
 					return themes.createStyleSheet(runtime, themes.neutralPackage(), { types = engine.types })
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "StyleSheet")
 				local base = style(sheet, ".facet-type-body").TextSize :: number
 				preference:set("Largest")
 				expect(style(sheet, ".facet-type-body").TextSize):toBe(base + 6)
@@ -1927,10 +1955,10 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI = setup()
 				local selected = themeState(themes.neutralPackage())
-				local sheet: any, label: any
+				local sheet: StyleSheet, label: TextLabel
 				local stop = runtime.mount(function()
 					sheet = themes.createStyleSheet(runtime, selected, { types = engine.types })
-					label = UI.Text { text = "Themed" }
+					label = Nodes.as(UI.Text { text = "Themed" }, "TextLabel")
 					return Facet.host(runtime).Frame({
 						sheet,
 						runtime.constructors.StyleLink { StyleSheet = Compose.static(sheet) },
@@ -1943,7 +1971,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(style(sheet, ".facet-text").TextColor3):toBe(engine.types.Color3.new(0.1, 0.2, 0.3))
 				expect(label.Text):toBe("Themed")
 				stop()
-				expect((sheet:isDestroyed())):toBe(true)
+				expect((Nodes.isDestroyed(sheet))):toBe(true)
 				runtime:dispose()
 			end,
 		})
@@ -1968,7 +1996,7 @@ return function(verifyHarness: Verify.Harness)
 				package = assert((themes.define(package)))
 				local selection, reduced, explicit: FixtureComposeTypes.Value<(TweenInfo | false)?> =
 					Compose.cell("Dark"), Compose.cell(false), Compose.cell(nil :: TweenInfo | false | nil)
-				local stop, sheet: any = runtime.mount(function()
+				local stop, sheet = Nodes.mount(runtime, function()
 					return themes.createStyleSheet(runtime, package, {
 						types = engine.types,
 						theme = selection,
@@ -1977,47 +2005,53 @@ return function(verifyHarness: Verify.Harness)
 						end) :: unknown) :: MotionLevel,
 						transition = explicit,
 					})
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "StyleSheet")
 				local rules = sheet:GetChildren()
 				local textRule, surfaceRule
 				for _, rule in rules do
-					if rule.Selector == ".facet-text" then
+					if Nodes.as(rule, "StyleRule").Selector == ".facet-text" then
 						textRule = rule
-					elseif rule.Selector == ".facet-surface" then
+					elseif Nodes.as(rule, "StyleRule").Selector == ".facet-surface" then
 						surfaceRule = rule
 					end
 				end
-				local timing = transitionOf(textRule, "TextColor3")
+				local timing = assert(transitionOf(Nodes.as(textRule, "StyleRule"), "TextColor3"))
 				expect(timing.Time):toBeFloat32(0.32)
 				expect(timing.EasingStyle):toBe(engine.types.Enum.EasingStyle.Quad)
-				expect((transitionOf(surfaceRule, "BackgroundColor3"))):toBe(timing)
-				expect((transitionOf(surfaceRule, "BackgroundTransparency"))):toBe(timing)
-				expect((transitionOf(textRule, "TextSize"))):toBe(nil)
+				expect((transitionOf(Nodes.as(surfaceRule, "StyleRule"), "BackgroundColor3"))):toBe(timing)
+				expect((transitionOf(Nodes.as(surfaceRule, "StyleRule"), "BackgroundTransparency"))):toBe(timing)
+				expect((transitionOf(Nodes.as(textRule, "StyleRule"), "TextSize"))):toBe(nil)
 				selection:set("Light")
-				expect(styleProperties(textRule).TextColor3):toBe(engine.types.Color3.new(0.1, 0.1, 0.1))
-				expect(styleProperties(surfaceRule).BackgroundColor3):toBe(engine.types.Color3.new(0.9, 0.9, 0.9))
+				expect(styleProperties(Nodes.as(textRule, "StyleRule")).TextColor3):toBe(
+					engine.types.Color3.new(0.1, 0.1, 0.1)
+				)
+				expect(styleProperties(Nodes.as(surfaceRule, "StyleRule")).BackgroundColor3):toBe(
+					engine.types.Color3.new(0.9, 0.9, 0.9)
+				)
 				selection:set("Dark")
-				expect((transitionOf(textRule, "TextColor3"))):toBe(timing)
-				expect(styleProperties(textRule).TextColor3):toBe(
+				expect((transitionOf(Nodes.as(textRule, "StyleRule"), "TextColor3"))):toBe(timing)
+				expect(styleProperties(Nodes.as(textRule, "StyleRule")).TextColor3):toBe(
 					engine.types.Color3.new(236 / 255, 239 / 255, 245 / 255)
 				)
 				expect(sheet:GetChildren()[1]):toBe(rules[1])
 				expect(#sheet:GetChildren()):toBe(#rules)
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
 				reduced:set(true)
-				expect(transitionOf(textRule, "TextColor3").Time):toBe(0)
-				expect(transitionOf(surfaceRule, "BackgroundColor3").Time):toBe(0)
+				expect(assert(transitionOf(Nodes.as(textRule, "StyleRule"), "TextColor3")).Time):toBe(0)
+				expect(assert(transitionOf(Nodes.as(surfaceRule, "StyleRule"), "BackgroundColor3")).Time):toBe(0)
 				selection:set("Light")
-				expect(styleProperties(surfaceRule).BackgroundColor3):toBe(engine.types.Color3.new(0.9, 0.9, 0.9))
+				expect(styleProperties(Nodes.as(surfaceRule, "StyleRule")).BackgroundColor3):toBe(
+					engine.types.Color3.new(0.9, 0.9, 0.9)
+				)
 				reduced:set(false)
 				local override = engine.types.TweenInfo.new(0.6, engine.types.Enum.EasingStyle.Linear)
 				explicit:set(override)
-				expect((transitionOf(surfaceRule, "BackgroundColor3"))):toBe(override)
+				expect((transitionOf(Nodes.as(surfaceRule, "StyleRule"), "BackgroundColor3"))):toBe(override)
 				explicit:set(false :: false)
-				expect(transitionOf(textRule, "TextColor3").Time):toBe(0)
+				expect(assert(transitionOf(Nodes.as(textRule, "StyleRule"), "TextColor3")).Time):toBe(0)
 				stop()
-				expect((textRule:isDestroyed())):toBe(true)
-				expect((surfaceRule:isDestroyed())):toBe(true)
+				expect((Nodes.isDestroyed(assert(textRule)))):toBe(true)
+				expect((Nodes.isDestroyed(assert(surfaceRule)))):toBe(true)
 				selection:set("Dark")
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
 				runtime:dispose()
@@ -2034,34 +2068,34 @@ return function(verifyHarness: Verify.Harness)
 				package.rules = rules
 				table.freeze(package)
 				local revision = Compose.cell(0)
-				local stop, sheet: any = runtime.mount(function()
-					return (themes.createStyleSheet :: any)(runtime, function(use: Use)
+				local stop, sheet = Nodes.mount(runtime, function()
+					return themes.createStyleSheet(runtime, function(use: Use)
 						use(revision)
-						return package
+						return package :: Facet.ReadOnlyThemePackage
 					end, { types = engine.types })
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "StyleSheet")
 				local initial = sheet:GetChildren()
 				table.insert(rules, { selector = ".game-added", properties = contributed })
 				revision:set(1)
 				expect(#sheet:GetChildren()):toBe(#initial + 1)
-				local added = sheet:GetChildren()[#initial + 1]
+				local added = Nodes.as(sheet:GetChildren()[#initial + 1], "StyleRule")
 				expect(added.Selector):toBe(".game-added")
 				expect(added:GetProperties().BackgroundTransparency):toBe(0.25)
-				expect(transitionOf(added, "BackgroundTransparency").Time):toBeFloat32(0.2)
+				expect(assert(transitionOf(added, "BackgroundTransparency")).Time):toBeFloat32(0.2)
 				contributed.BackgroundTransparency = 0.75
 				revision:set(2)
 				expect(added:GetProperties().BackgroundTransparency):toBe(0.75)
 				expect(sheet:GetChildren()[#initial + 1]):toBe(added)
 				table.clear(rules)
 				revision:set(3)
-				expect((added:isDestroyed())):toBe(true)
+				expect((Nodes.isDestroyed(added))):toBe(true)
 				expect(#sheet:GetChildren()):toBe(#initial)
 				for index, rule in initial do
 					expect(sheet:GetChildren()[index]):toBe(rule)
 				end
 				stop()
 				for _, rule in initial do
-					expect((rule:isDestroyed())):toBe(true)
+					expect((Nodes.isDestroyed(rule))):toBe(true)
 				end
 				runtime:dispose()
 			end,
@@ -2091,19 +2125,19 @@ return function(verifyHarness: Verify.Harness)
 					},
 				}
 				local state = Compose.cell("default" :: FixtureThemeTypes.SkinState)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return themes.skin(runtime, package, "control", { types = engine.types, state = state })
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Frame")
 				expect(#node:GetChildren()):toBe(5)
-				expect(node:FindFirstChild("control2bottomRight").Image):toBe("rbxassetid://3")
-				local image = node:FindFirstChild("control1")
+				expect(Nodes.as(node:FindFirstChild("control2bottomRight"), "ImageLabel").Image):toBe("rbxassetid://3")
+				local image = Nodes.as(node:FindFirstChild("control1"), "ImageLabel")
 				expect(image.Image):toBe("rbxassetid://1")
 				expect(image.ScaleType):toBe(engine.types.Enum.ScaleType.Slice)
 				state:set("pressed")
 				expect(image.Image):toBe("rbxassetid://2")
 				expect(image.ScaleType):toBe(engine.types.Enum.ScaleType.Stretch)
 				stop()
-				expect((image:isDestroyed())):toBe(true)
+				expect((Nodes.isDestroyed(image))):toBe(true)
 				runtime:dispose()
 			end,
 		})
@@ -2123,7 +2157,7 @@ return function(verifyHarness: Verify.Harness)
 						released += 1
 					end
 				end)
-				local first: any = runtime.mount(function()
+				local first = runtime.mount(function()
 					return UI.AsyncImage {
 						resource = function()
 							return resource()
@@ -2152,7 +2186,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI = setup()
 				local source, requests, states = Compose.cell("first" :: string?), {}, {}
 				local cancellations = 0
-				local stop, root: any = runtime.mount(function()
+				local stop, root = Nodes.mount(runtime, function()
 					return UI.AsyncImage {
 						source = source,
 						loader = function(content, resolve, reject)
@@ -2165,13 +2199,13 @@ return function(verifyHarness: Verify.Harness)
 							table.insert(states, status)
 						end,
 					}
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Frame")
 				source:set("second")
 				requests.first.resolve("wrong")
-				expect(root:FindFirstChild("Image").Visible):toBe(false)
+				expect(Nodes.as(root:FindFirstChild("Image"), "ImageLabel").Visible):toBe(false)
 				requests.second.resolve("right")
-				expect(root:FindFirstChild("Image").Image):toBe("right")
-				expect(root:FindFirstChild("Image").Visible):toBe(true)
+				expect(Nodes.as(root:FindFirstChild("Image"), "ImageLabel").Image):toBe("right")
+				expect(Nodes.as(root:FindFirstChild("Image"), "ImageLabel").Visible):toBe(true)
 				stop()
 				local count = #states
 				requests.second.reject("late")
@@ -2216,22 +2250,22 @@ return function(verifyHarness: Verify.Harness)
 					})
 				end, engine.new("Folder"))
 				local stage, bar, badge = assert(stage), assert(bar), assert(badge)
-				expect((bar:FindFirstChild("Fill1", true) :: any).Size.X.Scale):toBe(0.25)
+				expect(Nodes.as(bar:FindFirstChild("Fill1", true), "Frame").Size.X.Scale):toBe(0.25)
 				progress:set(2)
-				expect((bar:FindFirstChild("Fill1", true) :: any).Size.X.Scale):toBe(1)
+				expect(Nodes.as(bar:FindFirstChild("Fill1", true), "Frame").Size.X.Scale):toBe(1)
 				expect(badge.Text):toBe("99+")
 				expect(badge.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.XY)
 				expect(assert(badge:FindFirstChildWhichIsA("UISizeConstraint")).MinSize.X):toBe(24)
 				expect((badge:FindFirstChildWhichIsA("UIAspectRatioConstraint"))):toBe(nil)
 				count:set(3)
 				expect(badge.Text):toBe("3")
-				local model: any = stage:FindFirstChild("Model", true)
+				local model = Nodes.as(stage:FindFirstChild("Model", true), "Part")
 				expect(model.ClassName):toBe("Part")
 				local direct = assert(stage:FindFirstChild("Direct", true))
 				expect(direct.Parent):toBe(model.Parent)
 				stop()
 				expect(direct.Parent):toBe(nil)
-				expect((model:isDestroyed())):toBe(true)
+				expect((Nodes.isDestroyed(model))):toBe(true)
 				expect(released):toBe(1)
 				runtime:dispose()
 			end,
@@ -2271,7 +2305,10 @@ return function(verifyHarness: Verify.Harness)
 				expect(initials.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.None)
 				expect(avatar.Size.X.Offset):toBe(36)
 				expect(
-					((avatar:FindFirstChild("Initials") :: any):FindFirstChildWhichIsA("UITextSizeConstraint") :: any).MaxTextSize
+					assert(
+						Nodes.as(avatar:FindFirstChild("Initials"), "TextLabel")
+							:FindFirstChildWhichIsA("UITextSizeConstraint")
+					).MaxTextSize
 				):toBe(14)
 				expect(avatar.Selectable):toBe(false)
 				presence:set("busy")
@@ -2279,22 +2316,25 @@ return function(verifyHarness: Verify.Harness)
 				expect((avatar:GetAttribute("AccessibleLabel"))):toBe("Émile Noël, busy")
 				expect(avatar.Size.X.Offset):toBe(56)
 				expect(
-					((avatar:FindFirstChild("Initials") :: any):FindFirstChildWhichIsA("UITextSizeConstraint") :: any).MaxTextSize
+					assert(
+						Nodes.as(avatar:FindFirstChild("Initials"), "TextLabel")
+							:FindFirstChildWhichIsA("UITextSizeConstraint")
+					).MaxTextSize
 				):toBe(22)
-				expect((avatar:FindFirstChild("Presence") :: any):HasTag("facet-status-error") :: any):toBe(true)
+				expect(Nodes.as(avatar:FindFirstChild("Presence"), "TextLabel"):HasTag("facet-status-error")):toBe(true)
 				expect((group:HasTag("facet-avatar-stack"))):toBe(true)
-				local first: any = group:FindFirstChild("a")
+				local first = Nodes.as(group:FindFirstChild("a"), "TextButton")
 				roster:set({
 					{ id = "b", name = "Bo Lane" },
 					{ id = "a", name = "Émile Changed" },
 					{ id = "c", name = "Ada Quill" },
 				})
 				expect((group:FindFirstChild("a"))):toBe(first)
-				expect((first:FindFirstChild("Initials") :: any).Text):toBe("ÉC")
+				expect(Nodes.as(first:FindFirstChild("Initials"), "TextLabel").Text):toBe("ÉC")
 				expect(first.LayoutOrder):toBe(2)
-				local overflow: any = group:FindFirstChild("Overflow")
+				local overflow = Nodes.as(group:FindFirstChild("Overflow"), "TextButton")
 				expect(overflow.Text):toBe("+1")
-				overflow.Activated:Fire()
+				Nodes.fire(overflow.Activated)
 				expect(selected):toBe(1)
 				stop()
 				runtime:dispose()
@@ -2362,17 +2402,17 @@ return function(verifyHarness: Verify.Harness)
 						return if use(reduced) then "none" else "normal"
 					end) :: unknown) :: MotionLevel,
 				}))
-				local first: any, one: any = runtime.mount(function()
+				local first, one = Nodes.mount(runtime, function()
 					return UI.Skeleton { form = "line" :: "line", lines = 3 }
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Frame")
 				local listeners = engineLib.connections(engine.heartbeat)
-				local second, two: any = runtime.mount(function()
+				local second, two = Nodes.mount(runtime, function()
 					return UI.Skeleton { form = "circle" :: "circle" }
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Frame")
 				expect((engineLib.connections(engine.heartbeat))):toBe(listeners)
-				expect(one:FindFirstChild("Placeholder3").Size.X.Scale):toBeCloseTo(0.6, 1e-4)
+				expect(Nodes.as(one:FindFirstChild("Placeholder3"), "Frame").Size.X.Scale):toBeCloseTo(0.6, 1e-4)
 				engine.heartbeat:Fire(0.4)
-				local gradient = two:FindFirstChild("Shimmer", true)
+				local gradient = Nodes.as(two:FindFirstChild("Shimmer", true), "UIGradient")
 				local previous = gradient.Offset.X
 				first()
 				engine.heartbeat:Fire(0.2)
@@ -2407,14 +2447,14 @@ return function(verifyHarness: Verify.Harness)
 					return Facet.host(runtime).Frame({ bar, busy })
 				end, engine.new("Folder"))
 				local bar, busy = assert(bar), assert(busy)
-				local dot: any = busy:FindFirstChild("Segment1", true)
+				local dot = Nodes.as(busy:FindFirstChild("Segment1", true), "Frame")
 				local before = dot.BackgroundTransparency
 				engine.heartbeat:Fire(0.1)
 				expect(dot.BackgroundTransparency):toBe(before)
 				engine.heartbeat:Fire(0.2)
 				expect(dot.BackgroundTransparency ~= before):toBe(true)
 				value:set(0.2)
-				expect((bar:FindFirstChild("Trail", true) :: any).Size.X.Scale):toBeCloseTo(0.2, 1e-4)
+				expect(Nodes.as(bar:FindFirstChild("Trail", true), "Frame").Size.X.Scale):toBeCloseTo(0.2, 1e-4)
 				stop()
 				runtime:dispose()
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
@@ -2500,19 +2540,18 @@ return function(verifyHarness: Verify.Harness)
 				expect((table.isfrozen(assert(package).metrics.typography))):toBe(true)
 				definition.metrics.typography.body.size = 23
 				expect(assert(package).metrics.typography.body.size):toBe(18)
-				local malformedDefinition = definition :: any
-				malformedDefinition.rules = {
+				definition.rules = {
 					{
 						selector = ".bad",
 						properties = {
-							Text = function()
+							Text = (function()
 								return "not data"
-							end,
+							end) :: never,
 						},
 					},
 				}
 				expect(select(2, themes.define(definition)).ok):toBe(false)
-				expect(select(2, themes.define(false :: any)).ok):toBe(false)
+				expect(select(2, themes.define(false :: never)).ok):toBe(false)
 			end,
 		})
 
@@ -2525,9 +2564,9 @@ return function(verifyHarness: Verify.Harness)
 				local UI = Facet.controls(runtime, { types = T, theme = package })
 				local borrowed: Camera = engine.new("Camera")
 				local active = Compose.cell(borrowed)
-				local stop, result = runtime.mount(function()
+				local stop, result = Nodes.mount(runtime, function()
 					return UI.Stage { CurrentCamera = active }
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "ViewportFrame")
 				local stage = result :: ViewportFrame
 				for _, palette in themes.neutralPackage().style.themes do
 					local nextPackage = themes.neutralPackage()
@@ -2555,18 +2594,18 @@ return function(verifyHarness: Verify.Harness)
 				local original = engine.new("Folder")
 				camera.Parent = original
 				local ambient = engine.types.Color3.new(0.2, 0.3, 0.4)
-				local stop, stage: any = runtime.mount(function()
+				local stop, stage = Nodes.mount(runtime, function()
 					return UI.Stage {
 						camera = camera,
 						Ambient = ambient,
 						LightDirection = engine.types.Vector3.new(1, -1, 0),
 					}
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "ViewportFrame")
 				expect(stage.CurrentCamera):toBe(camera)
 				expect(stage.Ambient):toBe(ambient)
 				expect(camera.Parent):toBe(original)
 				stop()
-				expect((camera:isDestroyed())):toBe(false)
+				expect((Nodes.isDestroyed(camera))):toBe(false)
 				runtime:dispose()
 			end,
 		})
@@ -2586,7 +2625,7 @@ return function(verifyHarness: Verify.Harness)
 						released += 1
 					end
 				end)
-				local avatar: any, group: any, badge: any, mark: any
+				local avatar: TextButton, group: Frame, badge: Frame, mark: TextLabel
 				local stop = runtime.mount(function()
 					avatar = UI.Avatar {
 						name = "Ada",
@@ -2619,7 +2658,7 @@ return function(verifyHarness: Verify.Harness)
 						overflow = "ellipsis" :: "ellipsis",
 						overflowLabel = "Otra persona",
 					}
-					badge = UI.Badge { icon = "checkmark", name = "Verified" }
+					badge = Nodes.as(UI.Badge { icon = "checkmark", name = "Verified" }, "Frame")
 					mark = UI.StatusIndicator {
 						form = "dash" :: "dash",
 						cutout = true,
@@ -2635,25 +2674,29 @@ return function(verifyHarness: Verify.Harness)
 				expect((avatar:GetAttribute("AccessibleLabel"))):toBe("Ada, Disponible")
 				expect(avatar.Size.X.Offset):toBe(52)
 				expect(avatar.Selectable):toBe(true)
-				avatar.Activated:Fire()
+				Nodes.fire(avatar.Activated)
 				expect(activated):toBe(1)
-				expect((group:FindFirstChild("Overflow") :: any):GetAttribute("AccessibleLabel") :: any):toBe(
+				expect(Nodes.as(group:FindFirstChild("Overflow"), "TextButton"):GetAttribute("AccessibleLabel")):toBe(
 					"Otra persona"
 				)
-				expect((group:FindFirstChild("Overflow") :: any).Text):toBe("…")
+				expect(Nodes.as(group:FindFirstChild("Overflow"), "TextButton").Text):toBe("…")
 				expect(loaded):toBe(1)
-				expect(((group:FindFirstChild("a") :: any):FindFirstChild("Initials") :: any).Visible):toBe(false)
-				expect((avatar:FindFirstChild("Initials") :: any).Visible):toBe(true)
-				expect((badge:FindFirstChildWhichIsA("TextLabel"):GetAttribute("AccessibleLabel"))):toBe("Verified")
+				expect(
+					Nodes.as(Nodes.as(group:FindFirstChild("a"), "GuiObject"):FindFirstChild("Initials"), "GuiObject").Visible
+				):toBe(false)
+				expect(Nodes.as(avatar:FindFirstChild("Initials"), "TextLabel").Visible):toBe(true)
+				expect((assert(badge:FindFirstChildWhichIsA("TextLabel")):GetAttribute("AccessibleLabel"))):toBe(
+					"Verified"
+				)
 				expect((badge:HasTag("facet-badge"))):toBe(true)
-				expect((badge:FindFirstChildWhichIsA("TextLabel"):HasTag("facet-badge"))):toBe(false)
-				expect(badge:FindFirstChildWhichIsA("UIListLayout").VerticalAlignment):toBe(
+				expect((assert(badge:FindFirstChildWhichIsA("TextLabel")):HasTag("facet-badge"))):toBe(false)
+				expect(assert(badge:FindFirstChildWhichIsA("UIListLayout")).VerticalAlignment):toBe(
 					engine.types.Enum.VerticalAlignment.Center
 				)
-				local constraint = mark:FindFirstChildWhichIsA("UIAspectRatioConstraint")
+				local constraint = assert(mark:FindFirstChildWhichIsA("UIAspectRatioConstraint"))
 				expect(constraint.AspectRatio):toBe(3)
 				expect(constraint.AspectType):toBe(engine.types.Enum.AspectType.FitWithinMaxSize)
-				expect((mark:FindFirstChild("Cutout") :: any).BorderStrokePosition):toBe(
+				expect(Nodes.as(mark:FindFirstChild("Cutout"), "UIStroke").BorderStrokePosition):toBe(
 					engine.types.Enum.BorderStrokePosition.Inner
 				)
 				stop()
@@ -2667,13 +2710,13 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local builders: { (Facet.Controls) -> GuiObject } = {
 					function(UI: Facet.Controls): GuiObject
-						return UI.Badge({ label = 3 } :: any)
+						return UI.Badge({ label = 3 } :: never)
 					end,
 					function(UI: Facet.Controls): GuiObject
 						return UI.Badge { icon = "checkmark" }
 					end,
 					function(UI: Facet.Controls): GuiObject
-						return UI.AvatarGroup({ items = {}, overflow = "unexpected" } :: any)
+						return UI.AvatarGroup({ items = {}, overflow = "unexpected" } :: never)
 					end,
 					function(UI: Facet.Controls): GuiObject
 						return UI.AvatarGroup { items = { { id = "a", name = "A" }, { id = "a", name = "B" } } }
@@ -2694,11 +2737,11 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local engine, runtime, UI = setup()
 				local caption = Compose.cell("Ready")
-				local stop, badge: any = runtime.mount(function()
+				local stop, badge = Nodes.mount(runtime, function()
 					return UI.Badge { label = caption }
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "TextLabel")
 				expect((pcall(function()
-					caption:set(3 :: any)
+					caption:set(3 :: never)
 				end))):toBe(false)
 				caption:set("Recovered")
 				expect(badge.Text):toBe("Recovered")
@@ -2785,28 +2828,30 @@ return function(verifyHarness: Verify.Harness)
 				local selected = themeState(package)
 				local UI = media(context(Compose, runtime, { types = engine.types, theme = selected }))
 				local value = Compose.cell(0.25)
-				local stop, root: any = runtime.mount(function()
+				local stop, root = Nodes.mount(runtime, function()
 					return UI.ProgressView { value = value, thickness = 36 }
-				end, engine.new("Folder"))
-				local fill = root:FindFirstChild("Fill1", true)
+				end, engine.new("Folder"), "Frame")
+				local fill = Nodes.as(root:FindFirstChild("Fill1", true), "Frame")
 				expect(fill.AnchorPoint.X):toBe(1)
 				expect(fill.Size.X.Scale):toBe(0.25)
 				engine.environment.poke(fill, "AbsoluteSize", engine.types.Vector2.new(25, 6))
 				engine.environment.poke(
-					fill:FindFirstChild("SkinBoundary"),
+					Nodes.as(fill:FindFirstChild("SkinBoundary"), "Frame"),
 					"AbsoluteSize",
 					engine.types.Vector2.new(1, 1)
 				)
-				expect(fill:FindFirstChild("SkinBoundary").Size):toBe(engine.types.UDim2.fromOffset(1, 1))
-				expect(fill:FindFirstChild("Skin", true).Size.X.Scale):toBe(4)
-				expect(fill:FindFirstChild("SkinBounds", true).Size.X.Offset):toBe(25)
-				expect(root:FindFirstChild("barCap-start", true).Position.X.Scale):toBe(1)
-				expect(root:FindFirstChild("barCap-end", true).Image):toBe("rbxassetid://3")
-				expect(root:FindFirstChild("barCenter", true).Size.X.Offset):toBe(36)
+				expect(Nodes.as(fill:FindFirstChild("SkinBoundary"), "Frame").Size):toBe(
+					engine.types.UDim2.fromOffset(1, 1)
+				)
+				expect(Nodes.as(fill:FindFirstChild("Skin", true), "Frame").Size.X.Scale):toBe(4)
+				expect(Nodes.as(fill:FindFirstChild("SkinBounds", true), "Frame").Size.X.Offset):toBe(25)
+				expect(Nodes.as(root:FindFirstChild("barCap-start", true), "ImageLabel").Position.X.Scale):toBe(1)
+				expect(Nodes.as(root:FindFirstChild("barCap-end", true), "ImageLabel").Image):toBe("rbxassetid://3")
+				expect(Nodes.as(root:FindFirstChild("barCenter", true), "ImageLabel").Size.X.Offset):toBe(36)
 				value:set(0.5)
 				engine.environment.poke(fill, "AbsoluteSize", engine.types.Vector2.new(50, 6))
-				expect(fill:FindFirstChild("Skin", true).Size.X.Scale):toBe(2)
-				expect(fill:FindFirstChild("SkinBounds", true).Size.X.Offset):toBe(50)
+				expect(Nodes.as(fill:FindFirstChild("Skin", true), "Frame").Size.X.Scale):toBe(2)
+				expect(Nodes.as(fill:FindFirstChild("SkinBounds", true), "Frame").Size.X.Offset):toBe(50)
 				local nextPackage = table.clone(package)
 				nextPackage.chrome = table.clone(package.chrome)
 				assert(nextPackage.chrome).barFill =
@@ -2814,7 +2859,7 @@ return function(verifyHarness: Verify.Harness)
 				selected:set(nextPackage)
 				expect(fill.AnchorPoint.Y):toBe(1)
 				expect(fill.Size.Y.Scale):toBe(0.5)
-				expect(root:FindFirstChild("barCap-start", true).Position.Y.Scale):toBe(1)
+				expect(Nodes.as(root:FindFirstChild("barCap-start", true), "ImageLabel").Position.Y.Scale):toBe(1)
 				stop()
 				runtime:dispose()
 			end,
@@ -2834,20 +2879,20 @@ return function(verifyHarness: Verify.Harness)
 				local stop = runtime.mount(function()
 					return UI.ProgressView { value = value, thickness = 12 }
 				end, holder)
-				local fill = holder:FindFirstChild("Fill1", true)
+				local fill = Nodes.as(holder:FindFirstChild("Fill1", true), "Frame")
 				expect(fill.Size.X.Scale):toBe(0.25)
 				engine.environment.poke(fill, "AbsoluteSize", engine.types.Vector2.new(25, 6))
 				engine.environment.poke(
-					fill:FindFirstChild("SkinBoundary"),
+					Nodes.as(fill:FindFirstChild("SkinBoundary"), "Frame"),
 					"AbsoluteSize",
 					engine.types.Vector2.new(1, 1)
 				)
-				expect(fill:FindFirstChild("Skin", true).Size.X.Scale):toBe(1)
-				expect(fill:FindFirstChild("SkinBounds", true).Size.X.Offset):toBe(25)
+				expect(Nodes.as(fill:FindFirstChild("Skin", true), "Frame").Size.X.Scale):toBe(1)
+				expect(Nodes.as(fill:FindFirstChild("SkinBounds", true), "Frame").Size.X.Offset):toBe(25)
 				value:set(0.5)
 				engine.environment.poke(fill, "AbsoluteSize", engine.types.Vector2.new(50, 6))
-				expect(fill:FindFirstChild("Skin", true).Size.X.Scale):toBe(1)
-				expect(fill:FindFirstChild("SkinBounds", true).Size.X.Offset):toBe(50)
+				expect(Nodes.as(fill:FindFirstChild("Skin", true), "Frame").Size.X.Scale):toBe(1)
+				expect(Nodes.as(fill:FindFirstChild("SkinBounds", true), "Frame").Size.X.Offset):toBe(50)
 				stop()
 				runtime:dispose()
 			end,
@@ -2902,11 +2947,13 @@ return function(verifyHarness: Verify.Harness)
 					assert(image:IsA("ImageLabel"))
 					expect(image.Image):toBe("rbxassetid://30")
 				end
-				expect((field:FindFirstChild("Field", true) :: any).Text):toBe("Ada")
-				expect((field:FindFirstChild("Input", true) :: any):HasTag("facet-skinned") :: any):toBe(true)
+				expect(Nodes.as(field:FindFirstChild("Field", true), "TextBox").Text):toBe("Ada")
+				expect(Nodes.as(field:FindFirstChild("Input", true), "Frame"):HasTag("facet-skinned")):toBe(true)
 				active:set(true)
-				expect((toggle:FindFirstChild("toggleTrack1", true) :: any).Image):toBe("rbxassetid://31")
-				expect((toggle:FindFirstChild("toggleKnob1", true) :: any).Image):toBe("rbxassetid://31")
+				expect(Nodes.as(toggle:FindFirstChild("toggleTrack1", true), "ImageLabel").Image):toBe(
+					"rbxassetid://31"
+				)
+				expect(Nodes.as(toggle:FindFirstChild("toggleKnob1", true), "ImageLabel").Image):toBe("rbxassetid://31")
 				stop()
 				runtime:dispose()
 			end,
@@ -2956,7 +3003,7 @@ return function(verifyHarness: Verify.Harness)
 				expect((target:FindFirstChild("ChromeShadow"))):toBe(shadow)
 				expect(shadow.Enabled):toBe(true)
 				stop()
-				expect((shadow:isDestroyed())):toBe(true)
+				expect((Nodes.isDestroyed(shadow))):toBe(true)
 				runtime:dispose()
 			end,
 		})
@@ -2966,11 +3013,11 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime = setup()
 				local selected = themeState(themes.neutralPackage())
 				local ctx = context(Compose, runtime, { types = engine.types, theme = selected })
-				local stop, target = runtime.mount(function()
+				local stop, target = Nodes.mount(runtime, function()
 					local node = ctx.Host.Frame { Size = engine.types.UDim2.fromOffset(200, 44) }
 					ctx.skin(node, "control")
 					return node
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Frame")
 				local node = target :: Frame
 				expect(#node:GetDescendants()):toBe(1)
 				expect(node:FindFirstChildWhichIsA("UIPadding") ~= nil):toBe(true)
@@ -3000,7 +3047,7 @@ return function(verifyHarness: Verify.Harness)
 				local selected = themeState(themes.neutralPackage())
 				local shown = Compose.cell(false)
 				local ctx = context(Compose, runtime, { types = engine.types, theme = selected })
-				local stop, target = runtime.mount(function()
+				local stop, target = Nodes.mount(runtime, function()
 					local node = ctx.Host.Frame { Size = engine.types.UDim2.fromOffset(200, 44) }
 					ctx.skin(node, "field", {
 						visible = function(use: Use): boolean
@@ -3008,7 +3055,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					})
 					return node
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Frame")
 				local node = target :: Frame
 				local art = themes.neutralPackage()
 				assert(art.assets).image = { content = "rbxassetid://31" }
@@ -3056,9 +3103,9 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime = setup()
 				Compose.setWorkCounters(true)
 				Compose.resetWorkCounters()
-				local stop, root: any = runtime.mount(function()
+				local stop, root = Nodes.mount(runtime, function()
 					return themes.skin(runtime, nil, "control", { types = engine.types })
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Frame")
 				local counters = Compose.readWorkCounters()
 				Compose.setWorkCounters(false)
 				expect(counters.watchRuns):toBe(0)
@@ -3069,30 +3116,30 @@ return function(verifyHarness: Verify.Harness)
 				assert(static.chrome).control = { kind = "native" :: "native", shadow = "raised" }
 				Compose.setWorkCounters(true)
 				Compose.resetWorkCounters()
-				stop, root = runtime.mount(function()
+				stop, root = Nodes.mount(runtime, function()
 					return themes.skin(runtime, static, "control", { types = engine.types })
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Frame")
 				counters = Compose.readWorkCounters()
 				Compose.setWorkCounters(false)
 				expect(counters.watchRuns):toBe(0)
 				expect(counters.formulaRecomputations):toBe(0)
-				expect(root:FindFirstChild("ChromeShadow").BlurRadius.Offset):toBe(14)
+				expect(Nodes.as(root:FindFirstChild("ChromeShadow"), "UIShadow").BlurRadius.Offset):toBe(14)
 				stop()
 				local selected = themeState(themes.neutralPackage())
-				stop, root = runtime.mount(function()
+				stop, root = Nodes.mount(runtime, function()
 					return themes.skin(runtime, selected, "control", { types = engine.types })
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Frame")
 				expect(#root:GetChildren()):toBe(0)
 				local art = themes.neutralPackage()
 				assert(art.assets).image = { content = "rbxassetid://30" }
 				assert(art.chrome).control = { kind = "nineSlice" :: "nineSlice", asset = "image", shadow = "raised" }
 				selected:set(art)
-				expect(root:FindFirstChild("control1").Image):toBe("rbxassetid://30")
+				expect(Nodes.as(root:FindFirstChild("control1"), "ImageLabel").Image):toBe("rbxassetid://30")
 				expect(root:FindFirstChild("ChromeShadow") ~= nil):toBe(true)
 				selected:set(themes.neutralPackage())
 				expect(#root:GetChildren()):toBe(2)
-				expect(root:FindFirstChild("control1").Visible):toBe(false)
-				expect(root:FindFirstChild("ChromeShadow").Enabled):toBe(false)
+				expect(Nodes.as(root:FindFirstChild("control1"), "ImageLabel").Visible):toBe(false)
+				expect(Nodes.as(root:FindFirstChild("ChromeShadow"), "UIShadow").Enabled):toBe(false)
 				stop()
 				runtime:dispose()
 			end,
@@ -3122,21 +3169,25 @@ return function(verifyHarness: Verify.Harness)
 				local UI = media(context(Compose, runtime, {
 					types = engine.types,
 					services = {
-						ContentProvider = {
-							PreloadAsync = function(_, instances, callback: (string, any) -> ())
+						ContentProvider = Nodes.service({
+							PreloadAsync = function(
+								_: unknown,
+								instances: { { read Image: string } },
+								callback: (string, Enum.AssetFetchStatus) -> ()
+							)
 								table.insert(preloaded, instances[1])
 								callback(instances[1].Image, engine.types.Enum.AssetFetchStatus.Success)
 							end,
-						} :: any,
+						}, "ContentProvider"),
 					},
 				}))
 				local source = Compose.cell("rbxassetid://10" :: string?)
-				local stop, root: any = runtime.mount(function()
+				local stop, root = Nodes.mount(runtime, function()
 					return UI.AsyncImage { source = source }
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Frame")
 				expect(#preloaded):toBe(0)
 				expect((coroutine.resume(pending[1]))):toBe(true)
-				local image = root:FindFirstChild("Image")
+				local image = Nodes.as(root:FindFirstChild("Image"), "ImageLabel")
 				expect(preloaded[1]):toBe(image)
 				expect(image.Image):toBe("rbxassetid://10")
 				expect(image.Visible):toBe(true)
@@ -3145,7 +3196,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(preloaded[2]):toBe(image)
 				expect(image.Image):toBe("rbxassetid://20")
 				stop()
-				expect((image:isDestroyed())):toBe(true)
+				expect((Nodes.isDestroyed(image))):toBe(true)
 				environment.task = originalTask
 				runtime:dispose()
 			end,
@@ -3198,11 +3249,11 @@ return function(verifyHarness: Verify.Harness)
 				end
 			end
 			local function show(): (() -> (), ImageLabel)
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					return UI.AsyncImage { source = "rbxassetid://10" }
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Frame")
 				local root = (mounted :: unknown) :: Frame
-				local found = root:FindFirstChild("Image")
+				local found = Nodes.as(root:FindFirstChild("Image"), "ImageLabel")
 				assert(found and found:IsA("ImageLabel"))
 				return stop, found
 			end
@@ -3229,7 +3280,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, bridge = engineLib.new()
 				local runtime: ComposeRuntime = Roblox.createRuntime(engine)
-				local Host = runtime.constructors
+				local Host = Facet.host(runtime)
 				local first = themes.neutralPackage()
 				local second = themes.neutralPackage()
 				second.style.themes[1].colors.success = { r = 0.2, g = 0.7, b = 0.6 }
@@ -3238,7 +3289,7 @@ return function(verifyHarness: Verify.Harness)
 				local UI = Facet.controls(runtime, { types = engine.types, theme = theme })
 				local value = Compose.cell(1)
 				local styles = assert(bridge.ui)
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					local sheet =
 						themes.createStyleSheet(runtime, theme, { types = engine.types, motionLevel = "none" })
 					return Host.Frame {
@@ -3260,7 +3311,7 @@ return function(verifyHarness: Verify.Harness)
 						},
 						UI.ProgressView "Default" { value = value, trail = {}, label = "Progress", showValue = true },
 					}
-				end, engine.new("ScreenGui"))
+				end, engine.new("ScreenGui"), "Frame")
 				local root = mounted :: Frame
 				local roles: { [string]: string } = { Success = "success", Danger = "danger", Default = "accent" }
 				local function paint(package: FixtureThemeTypes.ThemePackage)
@@ -3307,7 +3358,7 @@ return function(verifyHarness: Verify.Harness)
 				for _, presentation in { "bar", "circular", "gauge", "spinner" } do
 					local engine, bridge = engineLib.new()
 					local runtime: ComposeRuntime = Roblox.createRuntime(engine)
-					local Host = runtime.constructors
+					local Host = Facet.host(runtime)
 					local package = themes.neutralPackage()
 					local UI = Facet.controls(runtime, { types = engine.types, theme = package })
 					local styles = assert(bridge.ui)
@@ -3317,14 +3368,14 @@ return function(verifyHarness: Verify.Harness)
 						role = role,
 						presentation = presentation :: "bar" | "circular" | "gauge" | "spinner",
 					}
-					local stop, mounted = runtime.mount(function()
+					local stop, mounted = Nodes.mount(runtime, function()
 						local meter = UI.ProgressView(props)
 						local sheet =
 							themes.createStyleSheet(runtime, package, { types = engine.types, motionLevel = "none" })
 						local link = Host.StyleLink { StyleSheet = Compose.static(sheet) } :: StyleLink
 						link.Parent = meter
 						return meter
-					end, engine.new("Folder"))
+					end, engine.new("Folder"), "Frame")
 					local meter = mounted :: Frame
 					local function paint()
 						local color = package.style.themes[1].colors[role:peek()]
@@ -3377,10 +3428,10 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI = setup()
 				local value = Compose.cell(1)
-				local stop, meter: any = runtime.mount(function()
+				local stop, meter = Nodes.mount(runtime, function()
 					return UI.ProgressView { value = value, trail = { delay = 0.2, duration = 0.3 } }
-				end, engine.new("Folder"))
-				local trail = meter:FindFirstChild("Trail", true)
+				end, engine.new("Folder"), "Frame")
+				local trail = Nodes.as(meter:FindFirstChild("Trail", true), "Frame")
 				value:set(0.5)
 				engine.heartbeat:Fire(0.1)
 				expect(trail.Size.X.Scale):toBe(1)
@@ -3408,15 +3459,17 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI = setup()
 				local value = Compose.cell(0.75)
-				local stop, meter: any = runtime.mount(function()
+				local stop, meter = Nodes.mount(runtime, function()
 					return UI.ProgressView {
 						value = value,
 						presentation = "circular" :: "circular",
 						diameter = 120,
 						showValue = true,
 					}
-				end, engine.new("Folder"))
-				local readout, gauge = meter:FindFirstChild("Value", true), meter:FindFirstChild("Gauge", true)
+				end, engine.new("Folder"), "Frame")
+				local readout, gauge =
+					Nodes.as(meter:FindFirstChild("Value", true), "TextLabel"),
+					Nodes.as(meter:FindFirstChild("Gauge", true), "Frame")
 				engine.environment.poke(readout, "TextBounds", engine.types.Vector2.new(38, 20))
 				expect(readout.Text):toBe("75%")
 				expect(readout.Parent):toBe(gauge)
@@ -3435,11 +3488,13 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_themes_media::native themes and media::keeps the value and end label of an unlabelled bar on the bar's row",
 			run = function()
 				local engine, runtime, UI = setup()
-				local stop, meter = runtime.mount(function()
+				local stop, meter = Nodes.mount(runtime, function()
 					return UI.ProgressView { value = 0.4, showValue = true, endLabel = "mowed" }
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Frame")
 				local root = meter :: Instance
-				local line, track = root:FindFirstChild("Line"), root:FindFirstChild("Track", true)
+				local line, track =
+					Nodes.as(root:FindFirstChild("Line"), "Frame"),
+					Nodes.as(root:FindFirstChild("Track", true), "Frame")
 				expect(line ~= nil):toBe(true)
 				local row = line :: Instance
 				local bar = track :: Instance
@@ -3467,10 +3522,10 @@ return function(verifyHarness: Verify.Harness)
 						return if use(reduced) then "none" else "normal"
 					end) :: unknown) :: MotionLevel,
 				}))
-				local stop, meter: any = runtime.mount(function()
+				local stop, meter = Nodes.mount(runtime, function()
 					return UI.ProgressView { value = value, trail = { delay = 0.2, duration = 0.3 } }
-				end, engine.new("Folder"))
-				local trail = meter:FindFirstChild("Trail", true)
+				end, engine.new("Folder"), "Frame")
+				local trail = Nodes.as(meter:FindFirstChild("Trail", true), "Frame")
 				value:set(0.4)
 				expect((engineLib.connections(engine.heartbeat))):toBe(1)
 				reduced:set(true)
@@ -3483,7 +3538,7 @@ return function(verifyHarness: Verify.Harness)
 				stop()
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
 				value:set(0.8)
-				expect((trail:isDestroyed())):toBe(true)
+				expect((Nodes.isDestroyed(trail))):toBe(true)
 				runtime:dispose()
 			end,
 		})
@@ -3492,7 +3547,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_themes_media::native themes and media::moves oversized circular readouts below the ring using native text bounds",
 			run = function()
 				local engine, runtime, UI = setup()
-				local stop, meter: any = runtime.mount(function()
+				local stop, meter = Nodes.mount(runtime, function()
 					return UI.ProgressView {
 						value = 1,
 						presentation = "circular" :: "circular",
@@ -3503,8 +3558,10 @@ return function(verifyHarness: Verify.Harness)
 							return "10000 / 10000"
 						end,
 					}
-				end, engine.new("Folder"))
-				local readout, gauge = meter:FindFirstChild("Value", true), meter:FindFirstChild("Gauge", true)
+				end, engine.new("Folder"), "Frame")
+				local readout, gauge =
+					Nodes.as(meter:FindFirstChild("Value", true), "TextLabel"),
+					Nodes.as(meter:FindFirstChild("Gauge", true), "Frame")
 				engine.environment.poke(readout, "TextBounds", engine.types.Vector2.new(190, 32))
 				expect(readout.Text):toBe("10000 / 10000")
 				expect(readout.Position):toBe(engine.types.UDim2.new(0.5, 0, 0, 88))
@@ -3533,16 +3590,16 @@ return function(verifyHarness: Verify.Harness)
 						return if use(reduced) then "none" else "normal"
 					end) :: unknown) :: MotionLevel,
 				}))
-				local sheet: any, meter: any
+				local sheet: StyleSheet, meter: Frame
 				local stop = runtime.mount(function()
 					sheet = themes.createStyleSheet(runtime, package, { types = engine.types })
 					meter = UI.ProgressView { presentation = "circular" :: "circular", diameter = 120, thickness = 4 }
 					return Facet.host(runtime).Frame({ sheet, meter })
 				end, engine.new("Folder"))
-				local arc = meter:FindFirstChild("RingFill", true)
+				local arc = Nodes.as(meter:FindFirstChild("RingFill", true), "Path2D")
 				expect(arc.Thickness):toBe(4)
 				expect(#arc:GetControlPoints()):toBe(3)
-				expect(#((meter:FindFirstChild("Indicator") :: any):GetDescendants() :: any)):toBe(2)
+				expect(#(Nodes.as(meter:FindFirstChild("Indicator"), "Frame"):GetDescendants())):toBe(2)
 				local before = arc:GetControlPoints()[1].Position
 				engine.heartbeat:Fire(0.1)
 				expect(arc:GetControlPoints()[1].Position ~= before):toBe(true)
@@ -3565,7 +3622,7 @@ return function(verifyHarness: Verify.Harness)
 				)
 				expect((meter:FindFirstChild("RingFill", true))):toBe(arc)
 				stop()
-				expect((arc:isDestroyed())):toBe(true)
+				expect((Nodes.isDestroyed(arc))):toBe(true)
 				expect((engineLib.connections(engine.heartbeat))):toBe(0)
 				runtime:dispose()
 			end,
@@ -3597,10 +3654,10 @@ return function(verifyHarness: Verify.Harness)
 				end, engine.new("Folder"))
 				local meter = made.meter :: Instance
 				local sheet = made.sheet :: StyleSheet
-				local trackFound = meter:FindFirstChild("GaugeTrack", true)
-				local fill = meter:FindFirstChild("GaugeFill", true)
-				local needleFound = meter:FindFirstChild("GaugeNeedle", true)
-				local hub = meter:FindFirstChild("GaugeHub", true)
+				local trackFound = Nodes.as(meter:FindFirstChild("GaugeTrack", true), "Path2D")
+				local fill = Nodes.as(meter:FindFirstChild("GaugeFill", true), "Path2D")
+				local needleFound = Nodes.as(meter:FindFirstChild("GaugeNeedle", true), "Path2D")
+				local hub = Nodes.as(meter:FindFirstChild("GaugeHub", true), "Frame")
 				expect(trackFound ~= nil and fill ~= nil and needleFound ~= nil and hub ~= nil):toBe(true)
 				local track = trackFound :: Path2D
 				local needle = needleFound :: Path2D
@@ -3668,19 +3725,19 @@ return function(verifyHarness: Verify.Harness)
 				end
 				assert(package.chrome).control = { kind = "layered" :: "layered", layers = layers }
 				local selected = themeState(package)
-				local stop, root: any = runtime.mount(function()
+				local stop, root = Nodes.mount(runtime, function()
 					return themes.skin(runtime, selected, "control", { types = engine.types })
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Frame")
 				local initial = root:GetChildren()
 				expect(#initial):toBe(24)
 				selected:set(themes.neutralPackage())
 				expect(#root:GetChildren()):toBe(16)
 				local retained = 0
 				for _, image in initial do
-					if not image:isDestroyed() then
+					if not Nodes.isDestroyed(image) then
 						retained += 1
 						expect(image.Parent):toBe(root)
-						expect(image.Visible):toBe(false)
+						expect(Nodes.as(image, "ImageLabel").Visible):toBe(false)
 					end
 				end
 				expect(retained):toBe(16)
@@ -3691,16 +3748,16 @@ return function(verifyHarness: Verify.Harness)
 					if table.find(initial, image) then
 						reused += 1
 					end
-					expect(image.Image):toBe("rbxassetid://99")
-					expect(image.Visible):toBe(true)
+					expect(Nodes.as(image, "ImageLabel").Image):toBe("rbxassetid://99")
+					expect(Nodes.as(image, "ImageLabel").Visible):toBe(true)
 				end
 				expect(reused):toBe(16)
 				stop()
 				for _, image in initial do
-					expect((image:isDestroyed())):toBe(true)
+					expect((Nodes.isDestroyed(image))):toBe(true)
 				end
 				for _, image in active do
-					expect((image:isDestroyed())):toBe(true)
+					expect((Nodes.isDestroyed(image))):toBe(true)
 				end
 				selected:set(themes.neutralPackage())
 				selected:set(package)
@@ -3720,13 +3777,13 @@ return function(verifyHarness: Verify.Harness)
 				local frozen = assert((themes.define(package)))
 				local neutral = themes.neutralPackage()
 				local selected, revision = themeState(frozen), Compose.cell(0)
-				local stop, root: any = runtime.mount(function()
+				local stop, root = Nodes.mount(runtime, function()
 					return themes.skin(runtime, function(use: Use)
 						use(revision)
 						return use(selected)
 					end, "control", { types = engine.types })
-				end, engine.new("Folder"))
-				local image = root:FindFirstChild("control1")
+				end, engine.new("Folder"), "Frame")
+				local image = Nodes.as(root:FindFirstChild("control1"), "ImageLabel")
 				for _ = 1, 50 do
 					selected:set(neutral)
 					expect(image.Visible):toBe(false)
@@ -3736,7 +3793,7 @@ return function(verifyHarness: Verify.Harness)
 				end
 				expect(#root:GetChildren()):toBe(1)
 				table.freeze(package)
-				selected:set(package :: any)
+				selected:set(package :: Facet.ReadOnlyThemePackage)
 				assets.image.content = "rbxassetid://100"
 				chrome.control.kind = "tile" :: "tile"
 				chrome.control.tileSize = { w = 11, h = 12 }
@@ -3748,7 +3805,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(image.Image):toBe("rbxassetid://99")
 				expect(image.ScaleType):toBe(engine.types.Enum.ScaleType.Stretch)
 				stop()
-				expect((image:isDestroyed())):toBe(true)
+				expect((Nodes.isDestroyed(image))):toBe(true)
 				runtime:dispose()
 			end,
 		})
@@ -3760,9 +3817,9 @@ return function(verifyHarness: Verify.Harness)
 				local runtime: ComposeRuntime = Roblox.createRuntime(engine)
 				local decorate = require("../src/ui/native_decoration")
 				local Host = Facet.host(runtime)
-				local stop, host: any = runtime.mount(function()
+				local stop, host = Nodes.mount(runtime, function()
 					return Host.Frame { Name = "Panel", Host.UIPadding {} }
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Frame")
 				local boundary: GuiObject? = nil
 				runtime.mount(function()
 					boundary = decorate(Compose, runtime, engine.types, host, Host.Frame { Name = "Skin" })
@@ -3775,14 +3832,14 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					engine.types.Vector2.new(1, 1)
 				)
-				host:FindFirstChildWhichIsA("UIPadding").PaddingRight = engine.types.UDim.new(0, 24)
-				host:FindFirstChildWhichIsA("UIPadding").PaddingBottom = engine.types.UDim.new(0, 24)
+				assert(host:FindFirstChildWhichIsA("UIPadding")).PaddingRight = engine.types.UDim.new(0, 24)
+				assert(host:FindFirstChildWhichIsA("UIPadding")).PaddingBottom = engine.types.UDim.new(0, 24)
 				engine.environment.poke(
 					FixtureRoblox.assertInstance(boundary),
 					"AbsolutePosition",
 					engine.types.Vector2.new(175, 75)
 				)
-				local bounds: any = boundary:FindFirstChild("SkinBounds")
+				local bounds = Nodes.as(boundary:FindFirstChild("SkinBounds"), "Frame")
 				expect(`{bounds.Position.X.Offset} {bounds.Position.Y.Offset}`):toBe("25 25")
 				stop()
 				runtime:dispose()
@@ -3796,9 +3853,9 @@ return function(verifyHarness: Verify.Harness)
 				local runtime: ComposeRuntime = Roblox.createRuntime(engine)
 				local decorate = require("../src/ui/native_decoration")
 				local Host = Facet.host(runtime)
-				local stop, host: any = runtime.mount(function()
+				local stop, host = Nodes.mount(runtime, function()
 					return Host.ScrollingFrame { Name = "Surface" }
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "ScrollingFrame")
 				local boundary: GuiObject? = nil
 				runtime.mount(function()
 					boundary = decorate(Compose, runtime, engine.types, host, Host.Frame { Name = "Skin" })
@@ -3836,18 +3893,7 @@ return function(verifyHarness: Verify.Harness)
 			})
 			return engine, runtime, UI, gui
 		end
-		local function find(root: any, name: string): any
-			if root.Name == name then
-				return root
-			end
-			for _, child in root:GetChildren() do
-				local found = find(child, name)
-				if found then
-					return found
-				end
-			end
-			return nil
-		end
+		local find = Nodes.find
 
 		it("lights only the avatar under the pointer and leaves passive faces out of input", {
 			id = "native_themes_media::native Avatar and AvatarGroup per-input rules::lights only the avatar under the pointer and leaves passive faces out of input",
@@ -3861,10 +3907,14 @@ return function(verifyHarness: Verify.Harness)
 						UI.Avatar "Bo" { name = "Bo Lane", onActivate = function() end },
 					})
 				end, screen)
-				local passive, ada, bo = find(screen, "Passive"), find(screen, "Ada"), find(screen, "Bo")
+				local passive, ada, bo =
+					Nodes.as(find(screen, "Passive"), "TextButton"),
+					Nodes.as(find(screen, "Ada"), "TextButton"),
+					Nodes.as(find(screen, "Bo"), "TextButton")
 				expect(passive.Interactable):toBe(false)
 				expect(ada.Interactable):toBe(true)
-				local adaRing, boRing = find(ada, "HoverRing"), find(bo, "HoverRing")
+				local adaRing, boRing =
+					Nodes.as(find(ada, "HoverRing"), "UIStroke"), Nodes.as(find(bo, "HoverRing"), "UIStroke")
 				expect((adaRing:HasTag("facet-avatar-hover"))):toBe(true)
 				expect(adaRing.Transparency):toBe(1)
 				engine.environment.poke(ada, "GuiState", engine.types.Enum.GuiState.Hover)
@@ -3894,16 +3944,19 @@ return function(verifyHarness: Verify.Harness)
 						onOverflow = function() end,
 					}
 				end, screen)
-				local group = find(screen, "Team")
-				local chip, gap = group:FindFirstChild("Overflow"), group:FindFirstChild("OverflowGap")
-				local padding = group:FindFirstChildWhichIsA("UIListLayout").Padding.Offset
+				local group = Nodes.as(find(screen, "Team"), "Frame")
+				local chip, gap =
+					Nodes.as(group:FindFirstChild("Overflow"), "TextButton"),
+					Nodes.as(group:FindFirstChild("OverflowGap"), "Frame")
+				local padding = assert(group:FindFirstChildWhichIsA("UIListLayout")).Padding.Offset
 				expect(padding < 0):toBe(true)
-				expect(find(group, "p1").Interactable):toBe(false)
-				expect(gap.LayoutOrder < chip.LayoutOrder and gap.LayoutOrder > find(group, "p3").LayoutOrder):toBe(
-					true
-				)
+				expect(Nodes.as(find(group, "p1"), "TextButton").Interactable):toBe(false)
+				expect(
+					gap.LayoutOrder < chip.LayoutOrder
+						and gap.LayoutOrder > Nodes.as(find(group, "p3"), "TextButton").LayoutOrder
+				):toBe(true)
 				expect(gap.Size.X.Offset + 2 * padding > 0):toBe(true)
-				local floor = chip:FindFirstChildWhichIsA("UISizeConstraint")
+				local floor = assert(chip:FindFirstChildWhichIsA("UISizeConstraint"))
 				expect(floor.MinSize):toBe(engine.types.Vector2.new(44, 44))
 				stop()
 				runtime:dispose()
@@ -3926,9 +3979,11 @@ return function(verifyHarness: Verify.Harness)
 						diameter = 28,
 					}
 				end, screen)
-				local chip = find(find(screen, "Friends"), "Overflow")
+				local chip = Nodes.as(find(Nodes.as(find(screen, "Friends"), "Frame"), "Overflow"), "TextButton")
 				expect(chip.Selectable):toBe(false)
-				expect(chip:FindFirstChildWhichIsA("UISizeConstraint").MinSize):toBe(engine.types.Vector2.new(0, 0))
+				expect(assert(chip:FindFirstChildWhichIsA("UISizeConstraint")).MinSize):toBe(
+					engine.types.Vector2.new(0, 0)
+				)
 				stop()
 				runtime:dispose()
 			end,
@@ -3954,14 +4009,14 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end, screen)
-				local chip = find(screen, "Overflow")
+				local chip = Nodes.as(find(screen, "Overflow"), "TextButton")
 				gui.SelectedObject = chip
 				for _, node in screen:GetDescendants() do
 					if node:IsA("InputBinding") then
 						expect(node.KeyCode == engine.types.Enum.KeyCode.ButtonB):toBe(false)
 					end
 				end
-				chip.Activated:Fire()
+				Nodes.fire(chip.Activated)
 				expect(calls):toBe(1)
 				stop()
 				runtime:dispose()
@@ -3980,24 +4035,21 @@ return function(verifyHarness: Verify.Harness)
 		local themes = Facet.themes
 
 		type Harness = {
-			engine: any,
-			runtime: any,
-			UI: any,
-			Host: any,
-			gui: any,
+			engine: engineLib.Engine,
+			runtime: ComposeRuntime,
+			UI: FacetControls,
+			Host: RobloxHost,
+			gui: GuiService,
 			dispose: () -> (),
 		}
 
-		local function harness(options: { [string]: any }?): Harness
-			local engine: any = engineLib.new()
+		local function harness(options: Nodes.Fields?): Harness
+			local engine = engineLib.new()
 			local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 			local gui = engine.new("GuiService")
-			local config: { [string]: any } =
-				{ types = engine.types, guiService = gui, services = { GuiService = gui } }
-			for key, value in (options or {}) :: { [string]: any } do
-				config[key] = value
-			end
-			local UI = Facet.controls(runtime, config :: any)
+			local config: ControlOptions = { types = engine.types, guiService = gui, services = { GuiService = gui } }
+			Nodes.merge(config, options)
+			local UI = Facet.controls(runtime, config)
 			return {
 				engine = engine,
 				runtime = runtime,
@@ -4010,29 +4062,30 @@ return function(verifyHarness: Verify.Harness)
 			}
 		end
 
-		local function mount(h: Harness, build: () -> any): (any, () -> ())
-			local stop, root = h.runtime.mount(function()
+		local function mount(h: Harness, build: () -> Instance): (Frame, () -> ())
+			local stop, root = Nodes.mount(h.runtime, function()
 				return h.Host.Frame { build() }
-			end, h.engine.new("ScreenGui"))
+			end, h.engine.new("ScreenGui"), "Frame")
 			return root, stop
 		end
 
-		local function sheetFor(h: Harness, package: any, options: { [string]: any }?): (any, () -> ())
-			local settings: { [string]: any } =
-				{ types = h.engine.types, preferredTransparency = 1, motionLevel = "normal" }
-			for key, value in (options or {}) :: { [string]: any } do
-				settings[key] = value
-			end
-			local stop, sheet = h.runtime.mount(function()
-				return themes.createStyleSheet(h.runtime, package, settings :: any)
-			end, h.engine.new("Folder"))
+		local function sheetFor(
+			h: Harness,
+			package: Facet.Input<Facet.ReadOnlyThemePackage>,
+			options: Nodes.Fields?
+		): (StyleSheet, () -> ())
+			local settings: ThemeOptions = { types = h.engine.types, preferredTransparency = 1, motionLevel = "normal" }
+			Nodes.merge(settings, options)
+			local stop, sheet = Nodes.mount(h.runtime, function()
+				return themes.createStyleSheet(h.runtime, package, settings)
+			end, h.engine.new("Folder"), "StyleSheet")
 			return sheet, stop
 		end
 
-		local function ruleNode(sheet: any, selector: string): any
+		local function ruleNode(sheet: StyleSheet, selector: string)
 			local found
 			for _, node in sheet:GetChildren() do
-				if table.find(string.split(node.Selector, ", "), selector) ~= nil then
+				if table.find(string.split(Nodes.as(node, "StyleRule").Selector, ", "), selector) ~= nil then
 					found = node
 				end
 			end
@@ -4040,28 +4093,17 @@ return function(verifyHarness: Verify.Harness)
 			return found
 		end
 
-		local function style(sheet: any, selector: string): { [string]: any }
-			return styleProperties(ruleNode(sheet, selector))
+		local function style(sheet: StyleSheet, selector: string): typeof(styleProperties(nil :: never))
+			return styleProperties(Nodes.as(ruleNode(sheet, selector), "StyleRule"))
 		end
 
-		local function find(root: any, name: string): any
-			if root.Name == name then
-				return root
-			end
-			for _, child in root:GetChildren() do
-				local found = find(child, name)
-				if found then
-					return found
-				end
-			end
-			return nil
-		end
+		local find = Nodes.find
 
-		local function color(engine: any, value: any): any
+		local function color(engine: engineLib.Engine, value: Facet.RGB)
 			return engine.types.Color3.new(value.r, value.g, value.b)
 		end
 
-		local function neutralColors(): ({ [string]: any }, { [string]: any })
+		local function neutralColors(): (typeof(themes.neutralPackage().style.themes[1].colors), Facet.PaletteExtra)
 			local palette = themes.neutralPackage().style.themes[1]
 			return palette.colors, assert(palette.extra)
 		end
@@ -4093,7 +4135,7 @@ return function(verifyHarness: Verify.Harness)
 						require("../examples/themes/scifi_hud"),
 					}
 				do
-					table.insert(packages, (descriptor.build(themes)))
+					table.insert(packages, assert((descriptor.build(themes))))
 				end
 				table.insert(packages, (assert((require("../examples/facet-lab/themes/foundation").build(themes)))))
 				for _, package in packages do
@@ -4107,9 +4149,9 @@ return function(verifyHarness: Verify.Harness)
 							runtime,
 							{ types = engine.types, environment = { preferredTextSize = preference } }
 						)
-						local stop, sheet = runtime.mount(function()
+						local stop, sheet = Nodes.mount(runtime, function()
 							return themes.createStyleSheet(runtime, scaled, { types = engine.types })
-						end, engine.new("Folder"))
+						end, engine.new("Folder"), "StyleSheet")
 						for _, role in themes.TYPE_ROLES do
 							expect(scaled.metrics.typography[role].size >= 14):toBe(true)
 							for _, size in { "Medium", "Large", "Larger", "Largest" } do
@@ -4144,7 +4186,7 @@ return function(verifyHarness: Verify.Harness)
 
 		local SCANNED_CALLS: { [string]: number? } = { styled = nil, paintedPart = 3 }
 
-		local function luminance(value: any): number
+		local function luminance(value: Facet.RGB): number
 			local function linear(channel: number): number
 				return if channel <= 0.04045 then channel / 12.92 else ((channel + 0.055) / 1.055) ^ 2.4
 			end
@@ -4156,16 +4198,16 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_themes_media::native parity paint::outlines an off switch track only when its fill matches the surface",
 				run = function()
 					local h = harness()
-					local function sheetWith(control: { r: number, g: number, b: number }): any
+					local function sheetWith(control: { r: number, g: number, b: number })
 						local base = themes.neutralPackage()
 						local palette = base.style.themes[1]
 						assert(palette.extra).control = control
 						return (sheetFor(h, themeState(base)))
 					end
 					local colors, extra = neutralColors()
-					local blended = sheetWith(colors.surface)
+					local blended = Nodes.as(sheetWith(colors.surface), "StyleSheet")
 					local outline = style(blended, ".facet-toggle-switch::UIStroke")
-					expect(outline.Color):toBe(color(h.engine, extra.contentSecondary))
+					expect(outline.Color):toBe(color(h.engine, assert(extra.contentSecondary)))
 					expect(style(blended, ".facet-toggle-switch.facet-toggle-on::UIStroke").Color):toBe(
 						color(h.engine, extra.selection or colors.accent)
 					)
@@ -4185,7 +4227,7 @@ return function(verifyHarness: Verify.Harness)
 					local colors, extra = neutralColors()
 					local package = themeState(themes.neutralPackage())
 					local sheet, stop = sheetFor(h, package)
-					local function expectColor(selector: string, property: string, value: any)
+					local function expectColor(selector: string, property: string, value: Facet.RGB)
 						expect(style(sheet, selector)[property]):toBe(color(h.engine, value))
 					end
 					expectColor(".facet-role-destructive", "BackgroundColor3", colors.danger)
@@ -4193,7 +4235,11 @@ return function(verifyHarness: Verify.Harness)
 					expectColor(".facet-role-destructive:Hover", "BackgroundColor3", colors.danger)
 					expectColor(".facet-role-destructive:Press", "BackgroundColor3", colors.danger)
 					expectColor(".facet-role-destructive >> .facet-button-caption", "TextColor3", colors.onDanger)
-					expectColor(".facet-role-cancel >> .facet-button-caption", "TextColor3", extra.contentSecondary)
+					expectColor(
+						".facet-role-cancel >> .facet-button-caption",
+						"TextColor3",
+						assert(extra.contentSecondary)
+					)
 					expectColor(".facet-role-onIndicator >> .facet-button-caption", "TextColor3", colors.onAccent)
 					expectColor(".facet-accent", "BackgroundColor3", colors.accent)
 					expectColor(".facet-accent", "TextColor3", colors.onAccent)
@@ -4214,9 +4260,9 @@ return function(verifyHarness: Verify.Harness)
 					)
 					expectColor(".facet-appearance-soft.facet-selected >> .facet-text", "TextColor3", colors.onAccent)
 					expect(style(sheet, ".facet-appearance-utility").BackgroundTransparency):toBe(1)
-					expectColor(".facet-appearance-utility:Hover", "BackgroundColor3", extra.controlHover)
+					expectColor(".facet-appearance-utility:Hover", "BackgroundColor3", assert(extra.controlHover))
 					expect(style(sheet, ".facet-appearance-utility:Hover").BackgroundTransparency):toBe(0)
-					expectColor(".facet-appearance-utility:Press", "BackgroundColor3", extra.controlPressed)
+					expectColor(".facet-appearance-utility:Press", "BackgroundColor3", assert(extra.controlPressed))
 					expect(style(sheet, ".facet-appearance-link").BackgroundTransparency):toBe(1)
 					expectColor(".facet-appearance-link", "TextColor3", colors.content)
 					expectColor(".facet-appearance-link >> .facet-button-caption", "TextColor3", colors.content)
@@ -4226,16 +4272,16 @@ return function(verifyHarness: Verify.Harness)
 					)
 					expectColor(".facet-quiet-destructive", "TextColor3", colors.danger)
 					expectColor(".facet-quiet-destructive >> .facet-button-caption", "TextColor3", colors.danger)
-					expectColor(".facet-selected", "BackgroundColor3", extra.controlSelected)
+					expectColor(".facet-selected", "BackgroundColor3", assert(extra.controlSelected))
 					expectColor(".facet-selected", "TextColor3", colors.content)
 					expect(style(sheet, ".facet-disabled").TextTransparency):toBe(extra.disabledContentOpacity)
 					expect(style(sheet, ".facet-disabled >> .facet-button-caption").TextTransparency):toBe(
 						extra.disabledContentOpacity
 					)
-					expectColor(".facet-button:Hover", "BackgroundColor3", extra.controlHover)
-					expectColor(".facet-button:Press", "BackgroundColor3", extra.controlPressed)
+					expectColor(".facet-button:Hover", "BackgroundColor3", assert(extra.controlHover))
+					expectColor(".facet-button:Press", "BackgroundColor3", assert(extra.controlPressed))
 					local function priority(selector: string): number
-						return ruleNode(sheet, selector).Priority
+						return Nodes.as(ruleNode(sheet, selector), "StyleRule").Priority
 					end
 					for _, base in
 						{
@@ -4273,7 +4319,7 @@ return function(verifyHarness: Verify.Harness)
 						priority(".facet-quiet-destructive >> .facet-button-caption")
 							> priority(".facet-appearance-link >> .facet-button-caption")
 					):toBe(true)
-					local destructive = ruleNode(sheet, ".facet-role-destructive")
+					local destructive = Nodes.as(ruleNode(sheet, ".facet-role-destructive"), "StyleRule")
 					local retuned = themes.neutralPackage()
 					retuned.style.themes[1].colors.danger = { r = 0.5, g = 0, b = 0.1 }
 					package:set(retuned)
@@ -4313,7 +4359,7 @@ return function(verifyHarness: Verify.Harness)
 					end
 					local h = harness()
 					local function paint(package: ThemeTypes.ThemePackage?, selector: string): unknown
-						local sheet, stop = sheetFor(h, package)
+						local sheet, stop = sheetFor(h, assert(package))
 						local value = style(sheet, selector).BackgroundColor3
 						stop()
 						return value

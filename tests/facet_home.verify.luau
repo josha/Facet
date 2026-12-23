@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -13,7 +14,7 @@ return function(verifyHarness: Verify.Harness)
 				local runtime = Facet.Roblox.createRuntime(engine)
 				local UI = Facet.controls(runtime, { types = engine.types })
 				local dock = require("../examples/facet_home/dock")
-				local stop, panel: any = runtime.mount(function()
+				local stop, panel = Nodes.mount(runtime, function()
 					return dock(Facet.host(runtime), engine.types.UDim2, {
 						UI.Button { label = "Open Home", Size = engine.types.UDim2.fromOffset(118, 44) },
 						UI.Text {
@@ -22,7 +23,7 @@ return function(verifyHarness: Verify.Harness)
 							AutomaticSize = engine.types.Enum.AutomaticSize.None,
 						},
 					})
-				end, engine.new("ScreenGui"))
+				end, engine.new("ScreenGui"), "Frame")
 				local padding = Facet.themes.neutralPackage().metrics.space.m
 				for _, child in panel:GetChildren() do
 					if child:IsA("GuiObject") then

@@ -269,8 +269,9 @@ for _, name in { "LICENSE", "THIRD_PARTY_NOTICES" } do
 end
 
 local loader = Loader.new(EXTRACT_ROOT)
-local Facet = loader.require("build/.canary/Facet") :: any
+local Facet = loader.require("build/.canary/Facet") :: typeof(require("../../src"))
 local engines = loader.require("tests/lib/native_engine.luau") :: typeof(require("../../tests/lib/native_engine"))
+local nodes = engines.nodes
 local engine = engines.new()
 local Compose: ComposeModule = Facet.Compose
 local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
@@ -296,11 +297,11 @@ local function screen()
 	})
 end
 for lap = 1, 3 do
-	local close, node: any = runtime.mount(screen, target)
-	local label = node:FindFirstChild("Title")
-	local button = node:FindFirstChild("Go")
+	local close, node = nodes.mount(runtime, screen, target, "Frame")
+	local label = nodes.as(node:FindFirstChild("Title"), "TextLabel")
+	local button = nodes.as(node:FindFirstChild("Go"), "TextButton")
 	check(label ~= nil and button ~= nil, `lap {lap}: native control tree mounts`)
-	button.Activated:Fire()
+	nodes.fire(button.Activated)
 	check(taps == lap, `lap {lap}: native activation reaches the callback`)
 	title:set(`Changed {lap}`)
 	check(label.Text == `Changed {lap}`, `lap {lap}: Compose updates native text`)

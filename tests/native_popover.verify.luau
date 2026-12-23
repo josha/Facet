@@ -1,4 +1,6 @@
 --!strict
+local Nodes = require("./lib/nodes")
+local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Shared = require("../src/ui/types")
 local OverlayProps = require("../src/ui/overlay_props")
@@ -18,7 +20,7 @@ return function(verifyHarness: Verify.Harness)
 	local placement = require("../src/ui/overlay_placement")
 	local Vector2 = require("./lib/native_engine").types.Vector2
 	local LIFT = 16 * math.sqrt(2) / 2
-	local function corner(panel: any): (number, number)
+	local function corner(panel: Frame): (number, number)
 		return panel.Position.X.Offset - panel.AnchorPoint.X * panel.AbsoluteSize.X,
 			panel.Position.Y.Offset - panel.AnchorPoint.Y * panel.AbsoluteSize.Y
 	end
@@ -52,7 +54,7 @@ return function(verifyHarness: Verify.Harness)
 
 	type Builder = (FacetControls, RobloxHost) -> OverlayProps.PopoverSpec
 	type MountOptions = Shared.Config & { extra: { (FacetControls, RobloxHost) -> Compose.Child }? }
-	local function mount(specOf: Builder, options: MountOptions?): any
+	local function mount(specOf: Builder, options: MountOptions?)
 		local o: MountOptions = options or {}
 		local w = overlay.new(function(UI: FacetControls, Host: RobloxHost, engine, gui)
 			local children: { Compose.Child } =
@@ -66,9 +68,14 @@ return function(verifyHarness: Verify.Harness)
 		return w
 	end
 
-	local function standard(open: Compose.Input<boolean>, log: Log, change: (boolean) -> (), extra: unknown?): Builder
+	local function standard(
+		open: Compose.Input<boolean>,
+		log: Log,
+		change: (boolean) -> (),
+		extra: Nodes.Fields?
+	): Builder
 		return function(UI: FacetControls, Host: RobloxHost)
-			local spec: any = {
+			local spec: OverlayProps.PopoverSpec = {
 				isPresented = open,
 				onPresentedChange = change,
 				onDismiss = function(reason: string)
@@ -79,11 +86,7 @@ return function(verifyHarness: Verify.Harness)
 					return content(UI, Host)
 				end,
 			}
-			local fields = extra or {}
-			assert(type(fields) == "table")
-			for key, value in fields do
-				spec[key] = value
-			end
+			Nodes.merge(spec, extra)
 			return spec
 		end
 	end
@@ -95,13 +98,13 @@ return function(verifyHarness: Verify.Harness)
 				local open, log, change = caller(false)
 				local w = mount(standard(open, log, change, { closeButton = true }))
 				open:set(true)
-				local close = w.find("CloseCommand")
+				local close = w.get("CloseCommand", "TextButton")
 				expect(close.Visible):toBe(true)
 				expect(close.Size.X.Scale):toBe(0)
 				expect(close.Size.X.Offset):toBe(close.Size.Y.Offset)
 				expect(close:HasTag("facet-appearance-utility")):toBe(true)
-				expect(w.find("Panel"):FindFirstChildWhichIsA("UICorner")):toBe(nil)
-				close.Activated:Fire()
+				expect(w.get("Panel", "Frame"):FindFirstChildWhichIsA("UICorner")):toBe(nil)
+				Nodes.fire(close.Activated)
 				expect(open:peek()):toBe(true)
 				expect(log.changes[1]):toBe(false)
 				w.stop()
@@ -113,20 +116,20 @@ return function(verifyHarness: Verify.Harness)
 				local open, log, change = caller()
 				local w = mount(standard(open, log, change, { closeButton = true, title = "Driving options" }))
 				open:set(true)
-				local header = w.find("CloseHeader")
-				local title = header:FindFirstChild("Title")
-				local close = header:FindFirstChild("CloseCommand")
+				local header = w.get("CloseHeader", "Frame")
+				local title = Nodes.as(header:FindFirstChild("Title"), "TextLabel")
+				local close = Nodes.as(header:FindFirstChild("CloseCommand"), "TextButton")
 				expect(title.Text):toBe("Driving options")
 				expect(title:HasTag("facet-type-heading")):toBe(true)
 				expect(close ~= nil):toBe(true)
 				expect(title.LayoutOrder < close.LayoutOrder):toBe(true)
-				expect(header.LayoutOrder < w.find("Card").LayoutOrder):toBe(true)
+				expect(header.LayoutOrder < w.get("Card", "Frame").LayoutOrder):toBe(true)
 				w.stop()
 				local open2, log2, change2 = caller()
 				local w2 = mount(standard(open2, log2, change2, { modal = false, title = "Hint" }))
 				open2:set(true)
-				local header2 = w2.find("CloseHeader")
-				expect(header2:FindFirstChild("Title").Text):toBe("Hint")
+				local header2 = w2.get("CloseHeader", "Frame")
+				expect(Nodes.as(header2:FindFirstChild("Title"), "TextLabel").Text):toBe("Hint")
 				expect(header2:FindFirstChild("CloseCommand")):toBe(nil)
 				w2.stop()
 			end,
@@ -135,14 +138,16 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_popover::native Popover: the caller's fact decides, proposals ask::a trigger press proposes, and an accepted fact presents an anchored panel",
 			run = function()
 				local open, log, change = caller()
-				local w = mount(standard(open, log, change))
+				local w = assert(mount(standard(open, log, change)))
 				expect((w.find("Panel"))):toBeNil()
-				w.find("Open").Activated:Fire()
+				Nodes.fire(w.get("Open", "TextButton").Activated)
 				expect(#log.changes):toBe(1)
 				expect(log.changes[1]):toBe(true)
-				expect(overlay.find(w.find("Body"), "Line").Text):toBe("Popover body")
-				expect((w.find("TipModal"):GetAttribute("FacetRoute"))):toBe("popover")
-				expect(w.find("Scrim").BackgroundTransparency):toBe(1)
+				expect(Nodes.as(Nodes.find(w.get("Body", "ScrollingFrame"), "Line"), "TextLabel").Text):toBe(
+					"Popover body"
+				)
+				expect((Nodes.as(w.find("TipModal"), "Frame"):GetAttribute("FacetRoute"))):toBe("popover")
+				expect(Nodes.as(w.find("Scrim"), "ScrollingFrame").BackgroundTransparency):toBe(1)
 				w.stop()
 			end,
 		})
@@ -151,16 +156,19 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_popover::native Popover: the caller's fact decides, proposals ask::a refused proposal presents nothing, and a refused close keeps the same surface and focus",
 			run = function()
 				local open, log, change = caller(false)
-				local w = mount(standard(open, log, change))
-				w.find("Open").Activated:Fire()
+				local w = assert(mount(standard(open, log, change)))
+				Nodes.fire(w.get("Open", "TextButton").Activated)
 				expect((w.find("Panel"))):toBeNil()
 				open:set(true)
-				local panel = w.find("Panel")
+				local panel = w.get("Panel", "Frame")
 				expect(panel ~= nil):toBe(true)
-				local inner = overlay.find(panel, "Inner")
+				local inner = Nodes.as(Nodes.find(panel, "Inner"), "TextButton")
 				w.gui.SelectedObject = inner
-				w.find("ModalBack").Pressed:Fire()
-				w.find("DismissTarget").Activated:Fire({ Position = Vector2.new(790, 590) })
+				Nodes.fire(Nodes.as(w.find("ModalBack"), "InputAction").Pressed)
+				Nodes.fire(
+					Nodes.as(w.find("DismissTarget"), "TextButton").Activated,
+					{ Position = Vector2.new(790, 590) }
+				)
 				expect((w.find("Panel"))):toBe(panel)
 				expect(w.gui.SelectedObject):toBe(inner)
 				expect(#log.dismissed):toBe(0)
@@ -175,17 +183,21 @@ return function(verifyHarness: Verify.Harness)
 				local open, log, change = caller()
 				local w = mount(standard(open, log, change))
 				open:set(true)
-				local panel = w.find("Panel")
-				w.engine.environment.poke(panel.Parent, "AbsoluteSize", Vector2.new(800, 600))
-				w.engine.environment.poke(w.find("Scrim").Parent, "AbsoluteSize", Vector2.new(800, 600))
+				local panel = w.get("Panel", "Frame")
+				w.engine.environment.poke(assert(panel.Parent), "AbsoluteSize", Vector2.new(800, 600))
+				w.engine.environment.poke(
+					assert(w.get("Scrim", "ScrollingFrame").Parent),
+					"AbsoluteSize",
+					Vector2.new(800, 600)
+				)
 				w.engine.environment.poke(panel, "AbsolutePosition", Vector2.new(10, 10))
 				w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(200, 100))
-				local outline = w.find("OutlineFade")
+				local outline = w.get("OutlineFade", "Frame")
 				w.engine.environment.poke(outline, "AbsolutePosition", Vector2.new(0, 0))
 				w.engine.environment.poke(outline, "AbsoluteSize", Vector2.new(800, 600))
-				w.find("DismissTarget").Activated:Fire({ Position = Vector2.new(100, 50) })
-				expect(w.find("Panel") ~= nil):toBe(true)
-				w.find("DismissTarget").Activated:Fire({ Position = Vector2.new(700, 500) })
+				Nodes.fire(w.get("DismissTarget", "TextButton").Activated, { Position = Vector2.new(100, 50) })
+				expect(w.get("Panel", "Frame") ~= nil):toBe(true)
+				Nodes.fire(w.get("DismissTarget", "TextButton").Activated, { Position = Vector2.new(700, 500) })
 				expect((w.find("Panel"))):toBeNil()
 				expect((table.concat(log.dismissed, ","))):toBe("outside")
 				w.stop()
@@ -199,23 +211,23 @@ return function(verifyHarness: Verify.Harness)
 					local open, log, change = caller()
 					local w = mount(standard(open, log, change))
 					open:set(true)
-					expect(w.find("Panel") ~= nil):toBe(true)
+					expect(w.get("Panel", "Frame") ~= nil):toBe(true)
 					if case == "cancel" then
-						w.find("ModalBack").Pressed:Fire()
+						Nodes.fire(w.get("ModalBack", "InputAction").Pressed)
 					elseif case == "outside" then
-						w.find("DismissTarget").Activated:Fire({ Position = Vector2.new(790, 590) })
+						Nodes.fire(w.get("DismissTarget", "TextButton").Activated, { Position = Vector2.new(790, 590) })
 					else
-						w.find("Open").Activated:Fire()
-						expect(w.find("Panel") ~= nil):toBe(true)
-						local catcher = w.find("DismissTarget")
-						local modal = catcher.Parent
+						Nodes.fire(w.get("Open", "TextButton").Activated)
+						expect(w.get("Panel", "Frame") ~= nil):toBe(true)
+						local catcher = w.get("DismissTarget", "TextButton")
+						local modal = assert(catcher.Parent)
 						w.engine.environment.poke(modal, "AbsoluteSize", Vector2.new(800, 600))
-						w.engine.environment.poke(w.find("Popup"), "AbsoluteSize", Vector2.new(800, 600))
-						w.engine.environment.poke(w.find("Panel"), "AbsolutePosition", Vector2.new(177, 212))
-						w.engine.environment.poke(w.find("Panel"), "AbsoluteSize", Vector2.new(107, 76))
-						catcher.Activated:Fire({ Position = Vector2.new(230, 200) })
-						expect(w.find("Panel") ~= nil):toBe(true)
-						catcher.Activated:Fire({ Position = Vector2.new(230, 182) })
+						w.engine.environment.poke(w.get("Popup", "Frame"), "AbsoluteSize", Vector2.new(800, 600))
+						w.engine.environment.poke(w.get("Panel", "Frame"), "AbsolutePosition", Vector2.new(177, 212))
+						w.engine.environment.poke(w.get("Panel", "Frame"), "AbsoluteSize", Vector2.new(107, 76))
+						Nodes.fire(catcher.Activated, { Position = Vector2.new(230, 200) })
+						expect(w.get("Panel", "Frame") ~= nil):toBe(true)
+						Nodes.fire(catcher.Activated, { Position = Vector2.new(230, 182) })
 					end
 					expect(`{case}: {tostring(w.find("Panel") == nil)}`):toBe(`{case}: true`)
 					expect((open:peek())):toBe(false)
@@ -238,12 +250,12 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				w.find("Open").Activated:Fire()
+				Nodes.fire(w.get("Open", "TextButton").Activated)
 				expect((w.find("Panel"))):toBeNil()
 				open:set(true)
-				expect(w.find("Panel") ~= nil):toBe(true)
-				w.find("ModalBack").Pressed:Fire()
-				expect(w.find("Panel") ~= nil):toBe(true)
+				expect(w.get("Panel", "Frame") ~= nil):toBe(true)
+				Nodes.fire(w.get("ModalBack", "InputAction").Pressed)
+				expect(w.get("Panel", "Frame") ~= nil):toBe(true)
 				open:set(false)
 				expect((w.find("Panel"))):toBeNil()
 				w.stop()
@@ -258,9 +270,9 @@ return function(verifyHarness: Verify.Harness)
 				local open, log, change = caller()
 				local w = mount(standard(open, log, change))
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.KeyboardAndMouse)
-				w.find("Open").Activated:Fire()
-				expect(w.find("Panel") ~= nil):toBe(true)
-				w.find("DismissTarget").Activated:Fire({ Position = Vector2.new(790, 590) })
+				Nodes.fire(w.get("Open", "TextButton").Activated)
+				expect(w.get("Panel", "Frame") ~= nil):toBe(true)
+				Nodes.fire(w.get("DismissTarget", "TextButton").Activated, { Position = Vector2.new(790, 590) })
 				expect((open:peek())):toBe(false)
 				expect((table.concat(log.dismissed, ","))):toBe("outside")
 				w.stop()
@@ -271,15 +283,15 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_popover::native Popover: every input class opens and closes it through a real route::keyboard: Return on the focused trigger opens it into the content, and closing returns focus",
 			run = function()
 				local open, log, change = caller()
-				local w = mount(standard(open, log, change))
-				local trigger = w.find("Open")
-				w.input.GetLastInputType = function()
+				local w = assert(mount(standard(open, log, change)))
+				local trigger = w.get("Open", "TextButton")
+				w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
 					return w.Enum.UserInputType.Keyboard
-				end
+				end)
 				w.gui.SelectedObject = trigger
-				w.action("Activate").Pressed:Fire()
+				Nodes.fire(w.action("Activate").Pressed)
 				expect((open:peek())):toBe(true)
-				expect((w.gui.SelectedObject:IsDescendantOf(w.find("Body")))):toBe(true)
+				expect((assert(w.gui.SelectedObject):IsDescendantOf(w.get("Body", "ScrollingFrame")))):toBe(true)
 				open:set(false)
 				expect((table.concat(log.dismissed, ","))):toBe("cancel")
 				expect(w.gui.SelectedObject):toBe(trigger)
@@ -291,14 +303,14 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_popover::native Popover: every input class opens and closes it through a real route::gamepad: ButtonA on the focused trigger opens it, and ButtonB proposes the close",
 			run = function()
 				local open, log, change = caller()
-				local w = mount(standard(open, log, change))
+				local w = assert(mount(standard(open, log, change)))
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-				local trigger = w.find("Open")
+				local trigger = w.get("Open", "TextButton")
 				w.gui.SelectedObject = trigger
-				trigger.Activated:Fire()
+				Nodes.fire(trigger.Activated)
 				expect((open:peek())):toBe(true)
-				expect((w.gui.SelectedObject:IsDescendantOf(w.find("Panel")))):toBe(true)
-				w.find("ModalBack").Pressed:Fire()
+				expect((assert(w.gui.SelectedObject):IsDescendantOf(w.get("Panel", "Frame")))):toBe(true)
+				Nodes.fire(w.get("ModalBack", "InputAction").Pressed)
 				expect((open:peek())):toBe(false)
 				expect((table.concat(log.dismissed, ","))):toBe("cancel")
 				expect(w.gui.SelectedObject):toBe(trigger)
@@ -349,7 +361,7 @@ return function(verifyHarness: Verify.Harness)
 				}
 				local w = mount(build, options)
 				open:set(true)
-				local panel = w.find("Panel")
+				local panel = w.get("Panel", "Frame")
 				expect(panel ~= nil):toBe(true)
 				w.engine.environment.poke(target, "AbsolutePosition", Vector2.new(100, 100))
 				w.engine.environment.poke(target, "AbsoluteSize", Vector2.new(80, 40))
@@ -363,7 +375,7 @@ return function(verifyHarness: Verify.Harness)
 				target.Parent = holder
 				expect((w.find("Panel"))):toBeNil()
 				open:set(true)
-				expect(w.find("Panel") ~= nil):toBe(true)
+				expect(w.get("Panel", "Frame") ~= nil):toBe(true)
 				w.stop()
 			end,
 		})
@@ -385,7 +397,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local panel = w.find("Panel")
+				local panel = w.get("Panel", "Frame")
 				w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(120, 80))
 				expect((w.find("Tail"))):toBeNil()
 				local expected = placement.solve({
@@ -410,16 +422,16 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local trigger = tailed.find("Open")
+				local trigger = tailed.get("Open", "TextButton")
 				tailed.engine.environment.poke(trigger, "AbsolutePosition", Vector2.new(300, 100))
 				tailed.engine.environment.poke(trigger, "AbsoluteSize", Vector2.new(100, 44))
-				tailed.engine.environment.poke(tailed.find("Panel"), "AbsoluteSize", Vector2.new(160, 80))
-				local tail = tailed.find("Tail")
+				tailed.engine.environment.poke(tailed.get("Panel", "Frame"), "AbsoluteSize", Vector2.new(160, 80))
+				local tail = tailed.get("Tail", "Frame")
 				expect(tail.Visible and tail.Size.X.Offset == 16 and tail:HasTag("facet-tail")):toBe(true)
 				expect(tail:HasTag("facet-tail-edge-bottom") and not tail:HasTag("facet-tail-edge-top")):toBe(true)
 				expect(tail.Position.X.Offset):toBe(350)
 				expect((near(tail.Position.Y.Offset, 144 + 8 + LIFT))):toBe(true)
-				expect((near(select(2, corner(tailed.find("Panel"))), 144 + 8 + LIFT))):toBe(true)
+				expect((near(select(2, corner(tailed.get("Panel", "Frame"))), 144 + 8 + LIFT))):toBe(true)
 				tailed.stop()
 			end,
 		})
@@ -438,17 +450,17 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local body = w.find("Body")
+				local body = w.get("Body", "ScrollingFrame")
 				expect(body.ClassName):toBe("ScrollingFrame")
 				expect(body.AutomaticCanvasSize):toBe(w.Enum.AutomaticSize.None)
-				local limit = body:FindFirstChildWhichIsA("UISizeConstraint")
+				local limit = assert(body:FindFirstChildWhichIsA("UISizeConstraint"))
 				expect(limit.MaxSize):toBe(w.Vector2.new(220 - 16 + body.ScrollBarThickness, 180 - 16))
-				local flow = w.find("Flow")
-				expect(flow:FindFirstChildWhichIsA("UISizeConstraint").MaxSize.X):toBe(220 - 16)
+				local flow = w.get("Flow", "Frame")
+				expect(assert(flow:FindFirstChildWhichIsA("UISizeConstraint")).MaxSize.X):toBe(220 - 16)
 				w.engine.environment.poke(flow, "AbsoluteSize", Vector2.new(200, 1050))
 				expect(body.CanvasSize.Y.Offset):toBe(1050)
-				local panel = w.find("Panel")
-				local margin = panel:FindFirstChildWhichIsA("UIPadding")
+				local panel = w.get("Panel", "Frame")
+				local margin = assert(panel:FindFirstChildWhichIsA("UIPadding"))
 				expect(margin.PaddingLeft.Offset):toBe(8)
 				expect(margin.PaddingRight.Offset + body.ScrollBarThickness):toBe(8)
 				w.advance(0.5, 10)
@@ -478,7 +490,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local body, flow, card = w.find("Body"), w.find("Flow"), w.find("Card")
+				local body, flow, card = w.get("Body", "ScrollingFrame"), w.get("Flow", "Frame"), w.get("Card", "Frame")
 				expect(body.AutomaticSize):toBe(w.Enum.AutomaticSize.X)
 				expect(flow.AutomaticSize):toBe(w.Enum.AutomaticSize.XY)
 				w.engine.environment.poke(card, "AbsoluteSize", Vector2.new(420, 60))
@@ -509,11 +521,15 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local body, flow = w.find("Body"), w.find("Flow")
-				w.engine.environment.poke(overlay.find(body, "LayoutUnit"), "AbsoluteSize", Vector2.new(90, 0.9))
+				local body, flow = w.get("Body", "ScrollingFrame"), w.get("Flow", "Frame")
+				w.engine.environment.poke(
+					Nodes.as(Nodes.find(body, "LayoutUnit"), "Frame"),
+					"AbsoluteSize",
+					Vector2.new(90, 0.9)
+				)
 				w.engine.environment.poke(flow, "AbsoluteSize", Vector2.new(180, 32.4))
 				w.engine.environment.poke(
-					flow:FindFirstChildWhichIsA("UIListLayout"),
+					assert(flow:FindFirstChildWhichIsA("UIListLayout")),
 					"AbsoluteContentSize",
 					Vector2.new(180, 32.4)
 				)
@@ -535,7 +551,8 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local body, flow, panel = w.find("Body"), w.find("Flow"), w.find("Panel")
+				local body, flow, panel =
+					w.get("Body", "ScrollingFrame"), w.get("Flow", "Frame"), w.get("Panel", "Frame")
 				local scale = materialize.of(panel)
 				expect(scale.Scale):toBe(1)
 				w.engine.environment.poke(flow, "AbsoluteSize", Vector2.new(180, 60))
@@ -574,13 +591,13 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end, { motionLevel = "none" })
-				local flow, panel = w.find("Flow"), w.find("Panel")
+				local flow, panel = w.get("Flow", "Frame"), w.get("Panel", "Frame")
 				w.engine.environment.poke(flow, "AbsoluteSize", Vector2.new(180, 60))
 				w.advance(1 / 60)
 				w.engine.environment.poke(flow, "AbsoluteSize", Vector2.new(180, 96))
 				w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(200, 120))
 				w.advance(1 / 60, 3)
-				local fade = panel:FindFirstChild("FadePaint")
+				local fade = Nodes.maybe(panel:FindFirstChild("FadePaint"), "UIGradient")
 				expect(fade == nil or fade.Transparency.Keypoints[1].Value == 0):toBe(true)
 				expect(panel:FindFirstChild("Fade")):toBeNil()
 				w.stop()
@@ -632,7 +649,7 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	describe("native Popover: the compact sheet and the live route switch", function()
-		local function compactWorld(extra: { [string]: any }?): (any, any, Log)
+		local function compactWorld(extra: Nodes.Fields?): (overlay.World, Compose.Value<boolean>, Log)
 			local open, log, change = caller()
 			local w = mount(standard(open, log, change, extra))
 			w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
@@ -645,9 +662,11 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w, open = compactWorld()
 				open:set(true)
-				expect(w.find("SheetPanel") ~= nil):toBe(true)
+				expect(w.get("SheetPanel", "Frame") ~= nil):toBe(true)
 				expect((w.find("Popup"))):toBeNil()
-				expect(overlay.find(w.find("SheetContent"), "Line").Text):toBe("Popover body")
+				expect(Nodes.as(Nodes.find(w.get("SheetContent", "ScrollingFrame"), "Line"), "TextLabel").Text):toBe(
+					"Popover body"
+				)
 				w.stop()
 				local p, openP = compactWorld({ compact = "popover" })
 				openP:set(true)
@@ -665,15 +684,15 @@ return function(verifyHarness: Verify.Harness)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
 				w.engine.environment.poke(w.screen, "AbsoluteSize", Vector2.new(390, 800))
 				open:set(true)
-				local panel = w.find("SheetPanel")
-				w.find("Grabber").Activated:Fire()
-				expect((w.find("SheetPanel"))):toBe(panel)
+				local panel = w.get("SheetPanel", "Frame")
+				Nodes.fire(w.get("Grabber", "TextButton").Activated)
+				expect((w.get("SheetPanel", "Frame"))):toBe(panel)
 				expect(log.changes[#log.changes]):toBe(false)
 				expect(#log.dismissed):toBe(0)
 				w.stop()
 				local w2, open2, log2 = compactWorld()
 				open2:set(true)
-				w2.find("Grabber").Activated:Fire()
+				Nodes.fire(w2.get("Grabber", "TextButton").Activated)
 				expect((w2.find("SheetPanel"))):toBeNil()
 				expect((table.concat(log2.dismissed, ","))):toBe("cancel")
 				w2.stop()
@@ -687,7 +706,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = mount(standard(open, log, change))
 				w.engine.environment.poke(w.screen, "AbsoluteSize", Vector2.new(390, 800))
 				open:set(true)
-				local panel = w.find("Panel")
+				local panel = w.get("Panel", "Frame")
 				w.engine.environment.poke(
 					FixtureRoblox.assertInstance(panel),
 					"AbsolutePosition",
@@ -695,15 +714,15 @@ return function(verifyHarness: Verify.Harness)
 				)
 				w.engine.environment.poke(FixtureRoblox.assertInstance(panel), "AbsoluteSize", Vector2.new(200, 150))
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
-				expect(w.find("SheetPanel") ~= nil):toBe(true)
+				expect(w.get("SheetPanel", "Frame") ~= nil):toBe(true)
 				local touch = {
 					UserInputType = w.Enum.UserInputType.Touch,
 					UserInputState = w.Enum.UserInputState.Begin,
 					Position = Vector2.new(10, 10),
 				}
-				w.input.InputBegan:Fire(touch)
+				Nodes.fire(w.input.InputBegan, touch)
 				touch.UserInputState = w.Enum.UserInputState.End
-				w.input.InputEnded:Fire(touch)
+				Nodes.fire(w.input.InputEnded, touch)
 				expect(open:peek()):toBe(false)
 				expect(log.dismissed[1]):toBe("outside")
 				w.stop()
@@ -717,7 +736,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = mount(standard(open, log, change))
 				w.engine.environment.poke(w.screen, "AbsoluteSize", Vector2.new(390, 800))
 				open:set(true)
-				local panel = w.find("Panel")
+				local panel = w.get("Panel", "Frame")
 				w.engine.environment.poke(
 					FixtureRoblox.assertInstance(panel),
 					"AbsolutePosition",
@@ -730,9 +749,9 @@ return function(verifyHarness: Verify.Harness)
 					UserInputState = w.Enum.UserInputState.Begin,
 					Position = Vector2.new(10, 10),
 				}
-				w.input.InputBegan:Fire(click)
+				Nodes.fire(w.input.InputBegan, click)
 				click.UserInputState = w.Enum.UserInputState.End
-				w.input.InputEnded:Fire(click)
+				Nodes.fire(w.input.InputEnded, click)
 				expect(open:peek()):toBe(true)
 				expect(#log.dismissed):toBe(0)
 				local touch = {
@@ -740,9 +759,9 @@ return function(verifyHarness: Verify.Harness)
 					UserInputState = w.Enum.UserInputState.Begin,
 					Position = Vector2.new(10, 10),
 				}
-				w.input.InputBegan:Fire(touch)
+				Nodes.fire(w.input.InputBegan, touch)
 				touch.UserInputState = w.Enum.UserInputState.End
-				w.input.InputEnded:Fire(touch)
+				Nodes.fire(w.input.InputEnded, touch)
 				expect(open:peek()):toBe(false)
 				expect(log.dismissed[1]):toBe("outside")
 				w.stop()
@@ -768,18 +787,18 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				w.engine.environment.poke(w.screen, "AbsoluteSize", Vector2.new(390, 800))
 				open:set(true)
-				expect(w.find("Popup") ~= nil):toBe(true)
-				w.gui.SelectedObject = w.find("Inner")
+				expect(w.get("Popup", "Frame") ~= nil):toBe(true)
+				w.gui.SelectedObject = w.get("Inner", "TextButton")
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
 				expect((w.find("Popup"))):toBeNil()
-				expect(w.find("SheetPanel") ~= nil):toBe(true)
+				expect(w.get("SheetPanel", "Frame") ~= nil):toBe(true)
 				expect(builds):toBe(2)
 				expect(live):toBe(1)
 				expect(#log.changes):toBe(0)
 				expect(#log.dismissed):toBe(0)
 				expect(w.gui.SelectedObject):toBeNil()
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.KeyboardAndMouse)
-				expect(w.find("Popup") ~= nil):toBe(true)
+				expect(w.get("Popup", "Frame") ~= nil):toBe(true)
 				expect(live):toBe(1)
 				w.stop()
 			end,
@@ -793,15 +812,15 @@ return function(verifyHarness: Verify.Harness)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
 				w.engine.environment.poke(w.screen, "AbsoluteSize", Vector2.new(390, 800))
 				open:set(true)
-				local rest = w.find("SheetPanel").Size.Y.Offset
-				local drag = w.find("UIDragDetector")
-				drag.DragStart:Fire(w.Vector2.new(0, 0))
-				drag.DragContinue:Fire(w.Vector2.new(0, 500))
+				local rest = w.get("SheetPanel", "Frame").Size.Y.Offset
+				local drag = w.get("UIDragDetector", "UIDragDetector")
+				Nodes.fire(drag.DragStart, w.Vector2.new(0, 0))
+				Nodes.fire(drag.DragContinue, w.Vector2.new(0, 500))
 				w.tick(0.5)
-				drag.DragEnd:Fire()
+				Nodes.fire(drag.DragEnd)
 				expect(log.changes[#log.changes]):toBe(false)
-				expect(w.find("SheetPanel") ~= nil):toBe(true)
-				expect(w.find("SheetPanel").Size.Y.Offset):toBe(rest)
+				expect(w.get("SheetPanel", "Frame") ~= nil):toBe(true)
+				expect(w.get("SheetPanel", "Frame").Size.Y.Offset):toBe(rest)
 				w.stop()
 			end,
 		})
@@ -825,11 +844,11 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local ok, failure = pcall(function()
-					w.find("ModalBack").Pressed:Fire()
+					Nodes.fire(w.get("ModalBack", "InputAction").Pressed)
 				end)
 				expect(ok):toBe(false)
 				expect(string.find(tostring(failure), "proposal bug", 1, true) ~= nil):toBe(true)
-				expect(w.find("Panel") ~= nil):toBe(true)
+				expect(w.get("Panel", "Frame") ~= nil):toBe(true)
 				w.stop()
 				local fact, calls = Compose.cell(true), 0
 				local w2 = mount(function(UI: FacetControls, Host: RobloxHost)
@@ -873,8 +892,8 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				w.find("ModalBack").Pressed:Fire()
-				expect(#w.findAll("Panel")):toBe(1)
+				Nodes.fire(w.get("ModalBack", "InputAction").Pressed)
+				expect(#w.all("Panel", "GuiObject")):toBe(1)
 				expect((open:peek())):toBe(true)
 				w.stop()
 			end,
@@ -895,8 +914,8 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				local baseline = w.engine.census()
 				for _ = 1, 3 do
-					w.find("Open").Activated:Fire()
-					w.find("ModalBack").Pressed:Fire()
+					Nodes.fire(w.get("Open", "TextButton").Activated)
+					Nodes.fire(w.get("ModalBack", "InputAction").Pressed)
 					shown:set(false)
 					shown:set(true)
 				end
@@ -931,7 +950,7 @@ return function(verifyHarness: Verify.Harness)
 				expect((w.find("Panel"))):toBeNil()
 				expect((table.concat(log.dismissed, ","))):toBe("cancel")
 				expect(#log.changes):toBe(0)
-				expect(w2.find("Panel") ~= nil):toBe(true)
+				expect(w2.get("Panel", "Frame") ~= nil):toBe(true)
 				expect(#log2.dismissed):toBe(0)
 				w.stop()
 				w2.stop()
@@ -950,19 +969,18 @@ return function(verifyHarness: Verify.Harness)
 						`{fragment}: true`
 					)
 				end
-				local function base(UI: FacetControls, Host: RobloxHost, extra: unknown): OverlayProps.PopoverSpec
-					local spec: any = {
+				local function base(UI: FacetControls, Host: RobloxHost, extra: Nodes.Fields): OverlayProps.PopoverSpec
+					local spec: { [string]: unknown } = {
 						isPresented = Compose.cell(false),
 						trigger = UI.Button "Open" { label = "Open" },
 						content = function(): Instance
 							return content(UI, Host)
 						end,
 					}
-					assert(type(extra) == "table")
 					for key, value in extra do
 						spec[key] = if value == "nil" then nil else value
 					end
-					return spec
+					return (spec :: unknown) :: OverlayProps.PopoverSpec
 				end
 				refuses(function(UI: FacetControls, Host: RobloxHost)
 					return base(UI, Host, { isPresented = "nil" })
@@ -1009,9 +1027,9 @@ return function(verifyHarness: Verify.Harness)
 				local open, log, change = caller()
 				local w = mount(standard(open, log, change, { cancelPolicy = "none" }))
 				open:set(true)
-				w.find("ModalBack").Pressed:Fire()
-				w.find("DismissTarget").Activated:Fire({ Position = Vector2.new(790, 590) })
-				expect(w.find("Panel") ~= nil):toBe(true)
+				Nodes.fire(w.get("ModalBack", "InputAction").Pressed)
+				Nodes.fire(w.get("DismissTarget", "TextButton").Activated, { Position = Vector2.new(790, 590) })
+				expect(w.get("Panel", "Frame") ~= nil):toBe(true)
 				expect(#log.changes):toBe(0)
 				open:set(false)
 				expect((w.find("Panel"))):toBeNil()
@@ -1030,13 +1048,13 @@ return function(verifyHarness: Verify.Harness)
 					return spec
 				end)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-				local other = w.find("Other")
+				local other = w.get("Other", "TextButton")
 				w.gui.SelectedObject = other
 				open:set(true)
-				expect(w.find("Panel") ~= nil):toBe(true)
+				expect(w.get("Panel", "Frame") ~= nil):toBe(true)
 				expect((w.find("Scrim"))):toBeNil()
 				expect((w.find("ModalBack"))):toBeNil()
-				expect(w.find("Popup").Active):toBe(false)
+				expect(w.get("Popup", "Frame").Active):toBe(false)
 				expect(w.gui.SelectedObject):toBe(other)
 				open:set(false)
 				expect((w.find("Panel"))):toBeNil()
@@ -1047,9 +1065,8 @@ return function(verifyHarness: Verify.Harness)
 		it("refuses a malformed modal or cancelPolicy by name", {
 			id = "native_popover::native Popover: anchored chrome and the cancel policy (restored from 0.11 presentAnchored)::refuses a malformed modal or cancelPolicy by name",
 			run = function()
-				for _, extra: { modal: string?, cancelPolicy: string? } in
-					{ { modal = "no" }, { cancelPolicy = "never" } } :: { { modal: string?, cancelPolicy: string? } }
-				do
+				local refused: { Nodes.Fields } = { { modal = "no" }, { cancelPolicy = "never" } }
+				for _, extra in refused do
 					local open, log, change = caller()
 					local ok, failure = pcall(function()
 						mount(standard(open, log, change, extra)).stop()
@@ -1063,15 +1080,15 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	describe("app.presentAnchored", function()
-		local Facet = require("../src") :: any
+		local Facet = require("../src")
 		local engineLib = require("./lib/native_engine")
-		local function app(): (any, any)
-			local engine: any = engineLib.new()
+		local function app()
+			local engine = engineLib.new()
 			local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 			local gui, input = engine.new("GuiService"), engine.new("UserInputService")
-			input.GetFocusedTextBox = function()
+			engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 				return nil
-			end
+			end)
 			local target = engine.new("Folder")
 			return Facet.app({
 				runtime = runtime,
@@ -1079,7 +1096,7 @@ return function(verifyHarness: Verify.Harness)
 				parent = target,
 				services = { GuiService = gui, UserInputService = input },
 				motionLevel = "none",
-			} :: any),
+			}),
 				target
 		end
 
@@ -1098,7 +1115,7 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				})
 				expect(screen.Parent):toBe(target)
-				expect(overlay.find(screen, "Hint").Text):toBe("Drag to steer")
+				expect(Nodes.get(screen, "Hint", "TextLabel").Text):toBe("Drag to steer")
 				close()
 				expect(screen.Parent):toBeNil()
 				expect(dismissed):toEqual({ "cancel" })
@@ -1120,7 +1137,10 @@ return function(verifyHarness: Verify.Harness)
 						table.insert(dismissed, reason)
 					end,
 				})
-				overlay.find(screen, "DismissTarget").Activated:Fire({ Position = Vector2.new(790, 590) })
+				Nodes.fire(
+					Nodes.get(screen, "DismissTarget", "TextButton").Activated,
+					{ Position = Vector2.new(790, 590) }
+				)
 				expect(dismissed):toEqual({ "outside" })
 				expect(screen.Parent):toBeNil()
 				a.dispose()
@@ -1134,12 +1154,12 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local open, log, change = caller()
 				local w = mount(standard(open, log, change, { compact = "popover" }), { motionLevel = "none" })
-				local anchor = w.find("Open")
+				local anchor = w.get("Open", "TextButton")
 				w.engine.environment.poke(anchor, "AbsolutePosition", Vector2.new(300, 250))
 				w.engine.environment.poke(anchor, "AbsoluteSize", Vector2.new(80, 44))
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
 				open:set(true)
-				local panel = w.find("Panel")
+				local panel = w.get("Panel", "Frame")
 				w.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(200, 100))
 				expect(select(2, corner(panel)) + 100 < 250):toBe(true)
 				w.engine.environment.poke(anchor, "AbsolutePosition", Vector2.new(300, 8))
@@ -1159,12 +1179,12 @@ return function(verifyHarness: Verify.Harness)
 					standard(open, log, change, { compact = "popover", edge = "bottom" :: "bottom" }),
 					{ motionLevel = "none" }
 				)
-				w.engine.environment.poke(w.find("Open"), "AbsolutePosition", Vector2.new(300, 250))
-				w.engine.environment.poke(w.find("Open"), "AbsoluteSize", Vector2.new(80, 44))
+				w.engine.environment.poke(w.get("Open", "TextButton"), "AbsolutePosition", Vector2.new(300, 250))
+				w.engine.environment.poke(w.get("Open", "TextButton"), "AbsoluteSize", Vector2.new(80, 44))
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
 				open:set(true)
-				w.engine.environment.poke(w.find("Panel"), "AbsoluteSize", Vector2.new(200, 100))
-				expect(select(2, corner(w.find("Panel"))) > 294):toBe(true)
+				w.engine.environment.poke(w.get("Panel", "Frame"), "AbsoluteSize", Vector2.new(200, 100))
+				expect(select(2, corner(w.get("Panel", "Frame"))) > 294):toBe(true)
 				w.stop()
 			end,
 		})

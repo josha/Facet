@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 local VerifyRoblox = require("@verify/src/roblox")
@@ -21,9 +22,9 @@ local function inputWorld(
 	local input, gui = engine.new("UserInputService"), engine.new("GuiService")
 	local V2, E = engine.types.Vector2, engine.types.Enum
 	local control = false
-	gui.GetGuiInset = function(): (Vector2, Vector2)
+	engine.environment.fakeOn(gui, "GetGuiInset", function(): (Vector2, Vector2)
 		return V2.new(0, 56), V2.zero
-	end
+	end)
 	local model = engine.new("DataModel")
 	local host = engine.new("Folder")
 	host.Name = "FacetPointerHost"
@@ -59,9 +60,9 @@ local function inputWorld(
 		outer = Host.ScrollingFrame { view }
 		return Host.ScreenGui { outer }
 	end, player)
-	player.GetGuiObjectsAtPosition = function()
+	engine.environment.fakeOn(player, "GetGuiObjectsAtPosition", function()
 		return { view:FindFirstChild("ZoomContent"), view, outer }
-	end
+	end)
 	engine.environment.poke(FixtureRoblox.assertInstance(outer), "AbsolutePosition", V2.zero)
 	engine.environment.poke(FixtureRoblox.assertInstance(outer), "AbsoluteSize", V2.new(600, 600))
 	engine.environment.poke(FixtureRoblox.assertInstance(view), "AbsolutePosition", V2.new(20, 30))
@@ -82,7 +83,8 @@ local function inputWorld(
 	end
 	local function setMouse(point: Vector2)
 		if inert then
-			input.InputChanged:Fire(
+			Nodes.fire(
+				input.InputChanged,
 				event(E.UserInputType.MouseMovement, point - V2.new(0, 56), E.UserInputState.Change),
 				false
 			)
@@ -117,12 +119,12 @@ local function inputWorld(
 				engine.environment.fire(FixtureRoblox.assertInstance(node), "InputBegan", value)
 			end
 		end
-		input.InputBegan:Fire(value, true)
+		Nodes.fire(input.InputBegan, value, true)
 	end
 	local function lift(value: InputObject)
 		value.UserInputState = E.UserInputState.End
 		if value.UserInputType == E.UserInputType.Touch then
-			input.InputEnded:Fire(value, true)
+			Nodes.fire(input.InputEnded, value, true)
 		end
 	end
 	return {
@@ -385,14 +387,21 @@ return function(harness: Verify.Harness)
 			t:expect(scale.Scale):toBe(2)
 			t:expect(#tracking.created):toBe(count)
 			local V2, E = engine.types.Vector2, engine.types.Enum
-			input.TouchPinch:Fire({ V2.new(150, 150), V2.new(250, 250) }, 1, 0, E.UserInputState.Begin, false)
-			input.TouchPinch:Fire({ V2.new(150, 150), V2.new(250, 250) }, 1.25, 0, E.UserInputState.Change, false)
+			Nodes.fire(input.TouchPinch, { V2.new(150, 150), V2.new(250, 250) }, 1, 0, E.UserInputState.Begin, false)
+			Nodes.fire(
+				input.TouchPinch,
+				{ V2.new(150, 150), V2.new(250, 250) },
+				1.25,
+				0,
+				E.UserInputState.Change,
+				false
+			)
 			t:expect(scale.Scale):toBe(2.5)
 			engine.heartbeat:Fire(0.016)
 			t:expect(scale.Scale):toBe(2.5)
 			t:expect(view.ScrollingEnabled):toBe(false)
 			t:expect(math.abs(500 * scale.Scale - view.CanvasPosition.X - 200) < 0.001):toBe(true)
-			input.TouchPinch:Fire({}, 1.25, 0, E.UserInputState.End, false)
+			Nodes.fire(input.TouchPinch, {}, 1.25, 0, E.UserInputState.End, false)
 			t:expect(view.ScrollingEnabled):toBe(true)
 			assert(controls.zoomTo)({ x = 400, y = 400, w = 200, h = 200 })
 			for _ = 1, 20 do
@@ -403,7 +412,7 @@ return function(harness: Verify.Harness)
 			pointer.UserInputState = engine.types.Enum.UserInputState.Begin
 			pointer.Position = engine.types.Vector3.new(10, 10, 0)
 			engine.environment.fire(FixtureRoblox.assertInstance(tile), "InputBegan", pointer)
-			input.InputBegan:Fire(pointer, false)
+			Nodes.fire(input.InputBegan, pointer, false)
 			local owner = C.createRootOwner(function() end, runtime.reactor)
 			local arbiter = C.withOwner(owner.owner, function()
 				return UI.gestureArbiter(tile)
@@ -424,7 +433,7 @@ return function(harness: Verify.Harness)
 			tile.Parent = canvas
 			arbiter.finish(pointer)
 			pointer.UserInputState = engine.types.Enum.UserInputState.End
-			input.InputEnded:Fire(pointer, false)
+			Nodes.fire(input.InputEnded, pointer, false)
 			for _ = 1, 20 do
 				engine.heartbeat:Fire(0.016)
 			end
@@ -444,7 +453,7 @@ return function(harness: Verify.Harness)
 				engine.heartbeat:Fire(0.016)
 			end
 			t:expect(math.abs(scale.Scale - 2.4) < 0.001):toBe(true)
-			local detector = view:FindFirstChild("ZoomPanDetector")
+			local detector = Nodes.as(view:FindFirstChild("ZoomPanDetector"), "UIDragDetector")
 			assert(detector)
 			local before = view.CanvasPosition
 			local native = (
@@ -471,7 +480,7 @@ return function(harness: Verify.Harness)
 					local button = w.event(E.UserInputType.MouseButton1, V2.new(220, 180), E.UserInputState.Begin)
 					local nativeView = (w.view :: unknown) :: { InputBegan: engineLib.Signal<InputObject> }
 					nativeView.InputBegan:Fire(button)
-					w.input.InputBegan:Fire(button, true)
+					Nodes.fire(w.input.InputBegan, button, true)
 					local before = w.view.CanvasPosition
 					for index = 1, 5 do
 						local at = V2.new(220 + index * 10, 180 + index * 4)
@@ -505,16 +514,23 @@ return function(harness: Verify.Harness)
 			local before = w.view.CanvasPosition
 			local localAt = V2.new(200, 150)
 			local point = (localAt + before) / w.scale.Scale
-			w.input.TouchPinch:Fire({ V2.new(170, 186), V2.new(270, 286) }, 0, 0, E.UserInputState.Begin, true)
+			Nodes.fire(w.input.TouchPinch, { V2.new(170, 186), V2.new(270, 286) }, 0, 0, E.UserInputState.Begin, true)
 			t:expect(w.scale.Scale):toBe(2)
 			for index = 1, 10 do
 				local ratio = 1 + index / 20
-				w.input.TouchPinch:Fire({ V2.new(170, 186), V2.new(270, 286) }, ratio, 0, E.UserInputState.Change, true)
+				Nodes.fire(
+					w.input.TouchPinch,
+					{ V2.new(170, 186), V2.new(270, 286) },
+					ratio,
+					0,
+					E.UserInputState.Change,
+					true
+				)
 				t:expect(w.scale.Scale):toBe(2 * ratio)
 				t:expect((point * w.scale.Scale - w.view.CanvasPosition - localAt).Magnitude < 0.001):toBe(true)
 			end
 			local last = w.scale.Scale
-			w.input.TouchPinch:Fire({}, 0, 0, E.UserInputState.End, true)
+			Nodes.fire(w.input.TouchPinch, {}, 0, 0, E.UserInputState.End, true)
 			t:expect(w.scale.Scale):toBe(last)
 		end)
 
@@ -617,9 +633,9 @@ return function(harness: Verify.Harness)
 			local V2, E = w.engine.types.Vector2, w.engine.types.Enum
 			local child = w.engine.new("TextButton")
 			child.Parent = w.view:FindFirstChild("ZoomContent")
-			w.player.GetGuiObjectsAtPosition = function()
+			w.engine.environment.fakeOn(w.player, "GetGuiObjectsAtPosition", function()
 				return { child, w.view, w.outer }
-			end
+			end)
 			w.mouse(V2.new(220, 180))
 			local press = w.event(E.UserInputType.MouseButton1, V2.new(220, 180), E.UserInputState.Begin)
 			w.press(press)
@@ -672,13 +688,13 @@ return function(harness: Verify.Harness)
 			local moved = w.engine.new("TextButton")
 			moved.Parent = canvas
 			moved.Parent = assert(second:FindFirstChild("ZoomContent"))
-			w.player.GetGuiObjectsAtPosition = function()
+			w.engine.environment.fakeOn(w.player, "GetGuiObjectsAtPosition", function()
 				return { moved, second }
-			end
+			end)
 			w.mouse(V2.new(220, 180))
 			local press = w.event(E.UserInputType.MouseButton1, V2.new(220, 180), E.UserInputState.Begin)
 			w.engine.environment.fire(FixtureRoblox.assertInstance(moved), "InputBegan", press)
-			w.input.InputBegan:Fire(press, true)
+			Nodes.fire(w.input.InputBegan, press, true)
 			local first, before = w.view.CanvasPosition, second.CanvasPosition
 			w.mouse(V2.new(260, 180))
 			t:expect(second.CanvasPosition):toBe(before - V2.new(40, 0))
@@ -705,22 +721,22 @@ return function(harness: Verify.Harness)
 			local V2 = w.engine.types.Vector2
 			w.mouse(V2.new(220, 180))
 			t:expect(w.outer.ScrollingEnabled):toBe(false)
-			w.input.WindowFocusReleased:Fire()
+			Nodes.fire(w.input.WindowFocusReleased)
 			t:expect(w.outer.ScrollingEnabled):toBe(true)
 			w.engine.heartbeat:Fire(0.016)
 			t:expect(w.outer.ScrollingEnabled):toBe(true)
-			w.input.WindowFocused:Fire()
+			Nodes.fire(w.input.WindowFocused)
 			w.mouse(V2.new(221, 180))
 			t:expect(w.outer.ScrollingEnabled):toBe(false)
 			local blocker = w.engine.new("TextButton")
-			w.player.GetGuiObjectsAtPosition = function()
+			w.engine.environment.fakeOn(w.player, "GetGuiObjectsAtPosition", function()
 				return { blocker, w.view, w.outer }
-			end
+			end)
 			w.mouse(V2.new(220, 180))
 			t:expect(w.outer.ScrollingEnabled):toBe(true)
-			w.player.GetGuiObjectsAtPosition = function()
+			w.engine.environment.fakeOn(w.player, "GetGuiObjectsAtPosition", function()
 				return { w.view, w.outer }
-			end
+			end)
 			w.view.Visible = false
 			w.engine.heartbeat:Fire(0.016)
 			t:expect(w.outer.ScrollingEnabled):toBe(true)
@@ -764,11 +780,18 @@ return function(harness: Verify.Harness)
 			w.mouse(V2.new(220, 180))
 			t:expect(w.outer.ScrollingEnabled):toBe(false)
 			w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Touch)
-			w.input.TouchPinch:Fire({ V2.new(170, 186), V2.new(270, 286) }, 0, 0, E.UserInputState.Begin, true)
-			w.input.TouchPinch:Fire({ V2.new(170, 186), V2.new(270, 286) }, 1.25, 0, E.UserInputState.Change, true)
+			Nodes.fire(w.input.TouchPinch, { V2.new(170, 186), V2.new(270, 286) }, 0, 0, E.UserInputState.Begin, true)
+			Nodes.fire(
+				w.input.TouchPinch,
+				{ V2.new(170, 186), V2.new(270, 286) },
+				1.25,
+				0,
+				E.UserInputState.Change,
+				true
+			)
 			t:expect(w.view.ScrollingEnabled):toBe(false)
 			t:expect(w.outer.ScrollingEnabled):toBe(false)
-			w.input.TouchPinch:Fire({}, 0, 0, E.UserInputState.End, true)
+			Nodes.fire(w.input.TouchPinch, {}, 0, 0, E.UserInputState.End, true)
 			t:expect(w.view.ScrollingEnabled):toBe(true)
 			t:expect(w.outer.ScrollingEnabled):toBe(true)
 		end)
@@ -783,9 +806,9 @@ return function(harness: Verify.Harness)
 			local V2, V3, E = w.engine.types.Vector2, w.engine.types.Vector3, w.engine.types.Enum
 			local child = assert(tile)
 			w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Touch)
-			w.player.GetGuiObjectsAtPosition = function()
+			w.engine.environment.fakeOn(w.player, "GetGuiObjectsAtPosition", function()
 				return { child, w.view, w.outer }
-			end
+			end)
 			local owner = Facet.Compose.createRootOwner(function() end, w.runtime.reactor)
 			t:defer(owner.dispose)
 			local arbiter = Facet.Compose.withOwner(owner.owner, function()
@@ -803,7 +826,7 @@ return function(harness: Verify.Harness)
 			w.press(value)
 			arbiter.begin(value, V2.new(220, 236), { pickup = "immediate" })
 			value.Position = V3.new(220, 230, 0)
-			w.input.InputChanged:Fire(value, true)
+			Nodes.fire(w.input.InputChanged, value, true)
 			w.lift(value)
 			w.engine.heartbeat:Fire(0.016)
 			local placed = w.view.CanvasPosition + V2.new(0, 40)
@@ -835,7 +858,7 @@ return function(harness: Verify.Harness)
 				w.press(value)
 				for step = 1, 5 do
 					value.Position = V3.new(220, 236 - step * 20, 0)
-					w.input.InputChanged:Fire(value, true)
+					Nodes.fire(w.input.InputChanged, value, true)
 				end
 				w.lift(value)
 			end
@@ -861,15 +884,15 @@ return function(harness: Verify.Harness)
 			w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Touch)
 			local child = w.engine.new("TextButton")
 			child.Parent = w.view:FindFirstChild("ZoomContent")
-			w.player.GetGuiObjectsAtPosition = function()
+			w.engine.environment.fakeOn(w.player, "GetGuiObjectsAtPosition", function()
 				return { child, w.view, w.outer }
-			end
+			end)
 			local before, canvas = w.scale.Scale, w.view.CanvasPosition
 			for _ = 1, 2 do
 				local value = w.event(E.UserInputType.Touch, V2.new(220, 236), E.UserInputState.Begin)
 				w.press(value)
 				value.Position = V3.new(220, 176, 0)
-				w.input.InputChanged:Fire(value, true)
+				Nodes.fire(w.input.InputChanged, value, true)
 				w.lift(value)
 			end
 			for _ = 1, 40 do
@@ -934,9 +957,9 @@ return function(harness: Verify.Harness)
 						local point = V2.new(170, 180)
 						w.setMouse(point + V2.new(0, 56))
 						local hit = first
-						w.player.GetGuiObjectsAtPosition = function(): { GuiObject }
+						w.engine.environment.fakeOn(w.player, "GetGuiObjectsAtPosition", function(): { GuiObject }
 							return { hit, w.view }
-						end
+						end)
 						local function settle()
 							for _ = 1, 40 do
 								w.engine.heartbeat:Fire(0.016)
@@ -1010,9 +1033,9 @@ return function(harness: Verify.Harness)
 					child.Parent = w.view:FindFirstChild("ZoomContent")
 					local label = w.engine.new("TextLabel")
 					label.Parent = child
-					w.player.GetGuiObjectsAtPosition = function()
+					w.engine.environment.fakeOn(w.player, "GetGuiObjectsAtPosition", function()
 						return { label, child, w.view }
-					end
+					end)
 					local before = w.view.CanvasPosition
 					for _ = 1, 2 do
 						local pointer = w.event(
@@ -1084,7 +1107,7 @@ return function(harness: Verify.Harness)
 			pointer.Position = engine.types.Vector3.new(180, 160, 0)
 			local began = (tile.InputBegan :: unknown) :: engineLib.Signal<InputObject>
 			began:Fire(pointer)
-			input.InputBegan:Fire(pointer)
+			Nodes.fire(input.InputBegan, pointer)
 			local detector = (tile:FindFirstChild("FacetDragDetector") :: unknown) :: {
 				DragStart: engineLib.Signal<Vector2>,
 				DragContinue: engineLib.Signal<Vector2>,
@@ -1108,7 +1131,7 @@ return function(harness: Verify.Harness)
 				previous = value
 			end
 			t:expect(math.abs(previous - 320 / 900) < 0.001):toBe(true)
-			input.InputEnded:Fire(pointer)
+			Nodes.fire(input.InputEnded, pointer)
 		end)
 
 		harness:case("permits one capture-time camera request and defers later zoom", function(t)
@@ -1241,7 +1264,7 @@ return function(harness: Verify.Harness)
 			view.ResetScrollVelocity = function(): nil
 				return nil
 			end
-			run.PreRender:Fire(0)
+			Nodes.fire(run.PreRender, 0)
 			local scale = view:FindFirstChild("ZoomScale", true) :: UIScale
 			local V2 = engine.types.Vector2
 			local function measure()
@@ -1256,16 +1279,20 @@ return function(harness: Verify.Harness)
 					measure()
 				end
 			end)
-			player.GetGuiObjectsAtPosition = function(_player: PlayerGui, x: number, y: number)
-				local hits: { GuiObject } = {}
-				for _, node in { a, b } do
-					local p, size = node.AbsolutePosition, node.AbsoluteSize
-					if x >= p.X and x < p.X + size.X and y >= p.Y and y < p.Y + size.Y then
-						table.insert(hits, node)
+			engine.environment.fakeOn(
+				player,
+				"GetGuiObjectsAtPosition",
+				function(_player: PlayerGui, x: number, y: number)
+					local hits: { GuiObject } = {}
+					for _, node in { a, b } do
+						local p, size = node.AbsolutePosition, node.AbsoluteSize
+						if x >= p.X and x < p.X + size.X and y >= p.Y and y < p.Y + size.Y then
+							table.insert(hits, node)
+						end
 					end
+					return hits
 				end
-				return hits
-			end
+			)
 			engine.environment.poke(FixtureRoblox.assertInstance(tile), "AbsolutePosition", V2.new(170, 200))
 			engine.environment.poke(FixtureRoblox.assertInstance(tile), "AbsoluteSize", V2.new(44, 44))
 			local point = V2.new(190, 220)
@@ -1290,7 +1317,7 @@ return function(harness: Verify.Harness)
 					drag.update(point)
 				end
 				engine.heartbeat:Fire(1 / 120)
-				run.PreRender:Fire(1 / 120)
+				Nodes.fire(run.PreRender, 1 / 120)
 				t:expect(scale.Scale >= previous):toBe(true)
 				t:expect(math.abs(475 * scale.Scale - view.CanvasPosition.X - 190) < 0.001):toBe(true)
 				local contact = V2.new(ghost.Position.X.Offset, ghost.Position.Y.Offset)
@@ -1304,7 +1331,7 @@ return function(harness: Verify.Harness)
 			t:expect(placed):toBe(b)
 			for _ = 1, math.ceil(duration * 120) + 2 do
 				engine.heartbeat:Fire(1 / 120)
-				run.PreRender:Fire(1 / 120)
+				Nodes.fire(run.PreRender, 1 / 120)
 			end
 			t:expect(scale.Scale):toBe(0.4)
 		end)
@@ -1431,21 +1458,21 @@ return function(harness: Verify.Harness)
 				"AbsoluteWindowSize",
 				engine.types.Vector2.new(400, 400)
 			)
-			run.PreRender:Fire(0)
+			Nodes.fire(run.PreRender, 0)
 			local scale = view:FindFirstChild("ZoomScale", true) :: UIScale
 			zoom:set(2)
-			run.PreRender:Fire(1 / 60)
+			Nodes.fire(run.PreRender, 1 / 60)
 			t:expect(scale.Scale):toBe(1)
 			engine.heartbeat:Fire(1 / 60)
-			run.PreRender:Fire(1 / 60)
+			Nodes.fire(run.PreRender, 1 / 60)
 			t:expect(scale.Scale > 1 and scale.Scale < 2):toBe(true)
 			local previous = scale.Scale
 			zoom:set(0.8)
-			run.PreRender:Fire(0)
+			Nodes.fire(run.PreRender, 0)
 			t:expect(scale.Scale):toBe(previous)
 			for _ = 1, 20 do
 				engine.heartbeat:Fire(1 / 60)
-				run.PreRender:Fire(1 / 60)
+				Nodes.fire(run.PreRender, 1 / 60)
 				t:expect(scale.Scale <= previous):toBe(true)
 				previous = scale.Scale
 			end

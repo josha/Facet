@@ -60,7 +60,7 @@ return function(verifyHarness: Verify.Harness)
 				}
 			end, player)
 			check:defer(stop)
-			local backend = Roblox.inputHost.simulated(env, {
+			local backend = Roblox.inputHost.simulated(bridge.environment, {
 				playerGui = Roblox.assertInstance(player),
 				inputService = Roblox.assertInstance(input),
 				layout = assert(bridge.layout),

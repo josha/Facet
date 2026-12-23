@@ -1,6 +1,60 @@
 --!strict
-export type SceneState = { workload: { [string]: any }, target: any, dispose: () -> () }
 local nativeApp = require("./native_app")
+local perf_profiles = require("./perf_profiles")
+local perf_runner = require("./perf_runner")
+type Reader<T> = { read peek: (self: Reader<T>) -> T }
+type Cell<T> = { read peek: (self: Cell<T>) -> T, read set: (self: Cell<T>, value: T) -> () }
+type WorkloadContext = typeof(require("@repo/examples/performance/lab/workload_types").Context)
+type ThemePackage = typeof(require("@repo/tools/typecheck/aliases").ThemePackage)
+export type Workload = {
+	read step: () -> perf_runner.Phases?,
+	read build: () -> Instance,
+	read afterRun: (() -> ())?,
+	read async: perf_runner.AsyncStats?,
+	read themeControls: { read [number]: Instance }?,
+	read springs: { read [number]: unknown }?,
+	read rows: Reader<{ read [number]: { read id: string, read name: string } }>?,
+	read status: Reader<{ read retained: number }>?,
+	read boosts: Reader<number>?,
+	read boostText: TextLabel?,
+	read nodes: { read [number]: GuiObject }?,
+	read observed: { read [number]: Cell<unknown> }?,
+	read images: { read [number]: Reader<string?> }?,
+	read requests: { read [number]: unknown }?,
+	read close: (() -> ())?,
+	read speed: Reader<number>?,
+	read value: Reader<number>?,
+	read selected: Reader<{ read [string]: boolean }>?,
+	read dragMoves: number?,
+	read drops: number?,
+	read tagCount: number?,
+	read opens: number?,
+	read closes: number?,
+	read settled: number?,
+	read settleFrames: number?,
+	read surfaceItems: number?,
+	read presentation: string?,
+	read springsMoving: number?,
+	read beatCallbacks: number?,
+	read rekeys: number?,
+	read flips: number?,
+	read pulses: number?,
+	read pops: number?,
+	read contentBuilds: number?,
+	read motionSteps: number?,
+	read motionTransactions: number?,
+	read staggerHeld: number?,
+	read flipsSeen: number?,
+	read shakesSeen: number?,
+	read popsSeen: number?,
+	read beats: number?,
+}
+export type SceneState = {
+	read workload: Workload,
+	read target: Folder,
+	read engine: engineLib.Engine,
+	read dispose: () -> (),
+}
 local workloads = require("../examples/performance/lab/workloads")
 local dataset = require("../examples/performance/lab/dataset")
 local rows = require("../examples/performance/lab/rows")
@@ -9,7 +63,9 @@ local compactPointer = require("../examples/themes/compact_pointer")
 local glossyTouch = require("../examples/themes/glossy_touch")
 local ornate = require("../examples/themes/fantasy_ornate")
 local styleProperties = require("../tests/lib/style_properties")
-type RuleProperties = typeof(require("@repo/tools/typecheck/aliases").RuleProperties)
+local engineLib = require("../tests/lib/native_engine")
+local nodes = require("../tests/lib/nodes")
+type RuleProperties = styleProperties.Resolved
 local sampling: { [string]: { number } } = {
 	["virtual-list-scroll"] = { 160, 40 },
 	["native-scroll-drag"] = { 160, 40 },
@@ -31,7 +87,7 @@ local sampling: { [string]: { number } } = {
 	["picker-segmented-textsize"] = { 120, 30 },
 	["radial-menu-open-close"] = { 120, 30 },
 }
-local requirements = {
+local requirements: { [string]: string } = {
 	["alert-present-dismiss"] = "UI-LIFE-002",
 	["collection-mutation"] = "UI-RUNTIME-002",
 	["lab-collection-churn"] = "UI-RUNTIME-002",
@@ -94,7 +150,8 @@ local function imageChanges(before: { [Instance]: string }, after: { [Instance]:
 end
 local function themeSwap(state: SceneState)
 	local before, images = ruleSnapshot(state.target), imageSnapshot(state.target)
-	local first = state.workload.themeControls[2]
+	local controls = assert(state.workload.themeControls)
+	local first = controls[2]
 	state.workload.step()
 	local after = ruleSnapshot(state.target)
 	local paint, metric, rules = 0, 0, 0
@@ -118,15 +175,18 @@ local function themeSwap(state: SceneState)
 		paintChanges = paint,
 		metricChanges = metric,
 		imageChanges = imageChanges(images, imageSnapshot(state.target)),
-		controlsRetained = state.workload.themeControls[2] == first and not first:isDestroyed(),
+		controlsRetained = controls[2] == first and not nodes.isDestroyed(first),
 	}
 end
 local function segmentedFlip(state: SceneState)
 	local function probe()
-		local size, segments = nil, 0
+		local size: number?, segments = nil, 0
 		for _, node in state.target:GetDescendants() do
-			local textual = node.ClassName == "TextButton" and node:HasTag("facet-segment")
-			if textual and (node.Text == "Easy" or node.Text == "Normal" or node.Text == "Hard") then
+			if
+				node:IsA("TextButton")
+				and node:HasTag("facet-segment")
+				and (node.Text == "Easy" or node.Text == "Normal" or node.Text == "Hard")
+			then
 				segments += 1
 				if node.Text == "Normal" then
 					size = node.TextSize
@@ -160,34 +220,48 @@ for _, name in workloads.ORDER do
 		dataset = workloads.DATASETS[name],
 		samples = counts[1],
 		warmup = counts[2],
-		setup = function(profile)
+		setup = function(profile: perf_profiles.Profile): SceneState
 			local world = nativeApp({ viewport = profile.viewport })
-			world.rowBuilder = rows.build
-			world.rowSize = rows.estimate(world)
+			local themePackages: { ThemePackage }? = nil
+			local themeNames: { string }? = nil
 			if name == "theme-swap-flat" then
-				local package = parchment.build(world.Facet.themes)
-				world.themePackages = { package, package }
-				world.themeNames = { "Daylight", "Candlelight" }
+				local package = assert((parchment.build(world.Facet.themes)))
+				themePackages = { package, package }
+				themeNames = { "Daylight", "Candlelight" }
 			elseif name == "theme-swap-metrics" then
-				world.themePackages = {
-					compactPointer.build(world.Facet.themes),
-					(glossyTouch.build(world.Facet.themes)),
+				themePackages = {
+					assert((compactPointer.build(world.Facet.themes))),
+					assert((glossyTouch.build(world.Facet.themes))),
 				}
 			elseif name == "theme-swap-assets" then
 				local neutral = world.Facet.themes.define(world.Facet.themes.neutralPackage())
 				assert(neutral)
-				world.themePackages = {
+				themePackages = {
 					neutral,
-					(ornate.build(world.Facet.themes)),
+					assert((ornate.build(world.Facet.themes))),
 				}
 			end
-			local workload
+			local context: WorkloadContext = {
+				Facet = world.Facet,
+				runtime = world.runtime,
+				Host = world.Host,
+				UI = world.UI,
+				types = world.types,
+				viewport = world.viewport,
+				frame = world.frame,
+				engine = world.engine,
+				target = world.target,
+				rowBuilder = rows.build,
+				rowSize = rows.estimate(world),
+				themePackages = themePackages,
+				themeNames = themeNames,
+			}
+			local mounted: Workload? = nil
 			world.runtime.mount(function()
-				workload = workloads.create(world, name, dataset)
-				local build = workload.build :: () -> Instance
-				return world.Host.ScreenGui { build() }
+				local workload: Workload = workloads.create(context, name, dataset)
+				mounted = workload
+				return world.Host.ScreenGui { workload.build() }
 			end, world.target)
-			world.workload = workload
 			if name == "radial-menu-open-close" then
 				for _ = 1, 3 do
 					world.frame()
@@ -196,13 +270,18 @@ for _, name in workloads.ORDER do
 			if name == "adaptive-navigation-images" or name == "navigation-customization" then
 				world.frame()
 			end
-			return world
+			return {
+				workload = assert(mounted),
+				target = world.target,
+				engine = world.engine,
+				dispose = world.dispose,
+			}
 		end,
 		run = function(state: SceneState)
 			return state.workload.step()
 		end,
 		afterRun = function(state: SceneState)
-			local workloadAfterRun: (() -> ())? = state.workload.afterRun
+			local workloadAfterRun = state.workload.afterRun
 			if workloadAfterRun then
 				workloadAfterRun()
 			end
@@ -215,11 +294,11 @@ for _, name in workloads.ORDER do
 		end,
 		extras = function(state: SceneState)
 			local w = state.workload
-			local springs: { unknown }? = w.springs
-			local logicalRows: { peek: (unknown) -> { unknown } }? = w.rows
-			local windowStatus: { peek: (unknown) -> { retained: number } }? = w.status
-			local boosts: { peek: (unknown) -> number }? = w.boosts
-			local boostText: { Text: string }? = w.boostText
+			local springs = w.springs
+			local logicalRows = w.rows
+			local windowStatus = w.status
+			local boosts = w.boosts
+			local boostText = w.boostText
 			return {
 				dragMoves = w.dragMoves,
 				drops = w.drops,

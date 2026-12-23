@@ -18,13 +18,24 @@ return function(verifyHarness: Verify.Harness)
 		return source
 	end
 
-	local function load(file: string): any
+	type Scene = { added: { { path: string } }?, goneStopIndices: { number }?, rectStopIndices: { [string]: unknown }? }
+	type Atlas = {
+		containers: { [string]: { entry: string? } },
+		stops: { { path: string, chain: { string } } },
+		scenes: { [string]: { [string]: { [string]: Scene } } }?,
+		traces: { { from: string } }?,
+		moves: { [string]: { [string]: { [string]: string } } },
+		page: string?,
+	}
+
+	local function load(file: string): Atlas
 		local path = `{DIR}/{file}`
 		local source = fs.readFileToString(if fs.exists(path) then path else path .. ".gz")
-		return Lute.parse(recordingText(source)) :: any
+		local parsed: unknown = Lute.parse(recordingText(source))
+		return parsed :: Atlas
 	end
 
-	local function entryOf(atlas: any, container: string): string?
+	local function entryOf(atlas: Atlas, container: string): string?
 		local entry = atlas.containers[container].entry
 		local first: string? = nil
 		for _, stop in atlas.stops do
@@ -38,7 +49,13 @@ return function(verifyHarness: Verify.Harness)
 		return first
 	end
 
-	local function problemsOf(atlas: any): { string }
+	local function sceneOf(atlas: Atlas, family: string, from: string, key: string): Scene?
+		local rows = assert(atlas.scenes)[family]
+		local row = if rows then rows[from] else nil
+		return if row then row[key] else nil
+	end
+
+	local function problemsOf(atlas: Atlas): { string }
 		local problems: { string } = {}
 		local known: { [string]: boolean } = {}
 		for _, stop in atlas.stops do
@@ -103,7 +120,7 @@ return function(verifyHarness: Verify.Harness)
 						landed = entryOf(atlas, target) or target
 					end
 					if landed == nil and recorded then
-						local scene = ((atlas.scenes[family] or {})[from] or {})[key]
+						local scene = sceneOf(atlas, family, from, key)
 						for _, added in (if scene then scene.added else nil) or {} do
 							if added.path == target then
 								landed = target
@@ -183,7 +200,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("rejects an unknown compact scene stop", {
 			id = "native_focus_walk::focus recording scenes::rejects an unknown compact scene stop",
 			run = function()
-				local atlas = {
+				local atlas: Atlas = {
 					stops = { { path = "Start", chain = {} } },
 					containers = {},
 					moves = { dpad = {} },
@@ -196,7 +213,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_focus_walk::focus recording scenes::requires a route to a later visible stop",
 			run = function()
 				local rows: { [string]: { [string]: string } } = { Start = {}, Later = { DPadLeft = "Start" } }
-				local atlas = {
+				local atlas: Atlas = {
 					stops = { { path = "Start", chain = {} }, { path = "Later", chain = {} } },
 					containers = {},
 					moves = { dpad = rows },

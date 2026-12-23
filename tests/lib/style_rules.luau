@@ -27,7 +27,7 @@ local function parse(selector: string): Selector
 	return { parts = parts, combinators = combinators, pseudo = pseudo }
 end
 
-local function matchesPart(part: Compound, node: any): boolean
+local function matchesPart(part: Compound, node: Instance): boolean
 	if part.class and not node:IsA(part.class) then
 		return false
 	end
@@ -37,24 +37,22 @@ local function matchesPart(part: Compound, node: any): boolean
 		end
 	end
 	if part.state then
-		local ok, state = pcall(function()
-			return node.GuiState
-		end)
-		if not ok or state == nil or state.Name ~= part.state then
+		local state = if node:IsA("GuiObject") then node.GuiState else nil
+		if state == nil or state.Name ~= part.state then
 			return false
 		end
 	end
 	return true
 end
 
-local function matchesAt(selector: Selector, index: number, node: any): boolean
+local function matchesAt(selector: Selector, index: number, node: Instance): boolean
 	if not matchesPart(selector.parts[index], node) then
 		return false
 	end
 	if index == 1 then
 		return true
 	end
-	local parent = node.Parent
+	local parent: Instance? = node.Parent
 	if selector.combinators[index - 1] == ">" then
 		return parent ~= nil and matchesAt(selector, index - 1, parent)
 	end
@@ -67,13 +65,18 @@ local function matchesAt(selector: Selector, index: number, node: any): boolean
 	return false
 end
 
-local function resolve(sheet: any, node: any, property: string, pseudo: string?): any
-	local best, value = -math.huge, nil
+local function resolve(sheet: StyleSheet, node: Instance, property: string, pseudo: string?): unknown
+	local best = -math.huge
+	local value: unknown = nil
 	for _, rule in sheet:GetChildren() do
+		if not rule:IsA("StyleRule") then
+			continue
+		end
+		local properties: { [string]: unknown } = rule:GetProperties()
 		for _, text in string.split(rule.Selector, ", ") do
 			local selector = parse(text)
 			if selector.pseudo == pseudo and matchesAt(selector, #selector.parts, node) then
-				local candidate = rule:GetProperties()[property]
+				local candidate = properties[property]
 				if candidate ~= nil and rule.Priority > best then
 					best, value = rule.Priority, candidate
 				end

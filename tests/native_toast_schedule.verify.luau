@@ -1,4 +1,7 @@
 --!strict
+type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
+local Nodes = require("./lib/nodes")
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -17,24 +20,26 @@ return function(verifyHarness: Verify.Harness)
 	local reservations = require("../src/ui/reservations")
 	local Vector2 = require("./lib/native_engine").types.Vector2
 
+	type ScheduleOptions = toast_schedule.Options
+	type ScheduleEntry = toast_schedule.Entry
 	type Fixture = {
-		schedule: any,
+		schedule: toast_schedule.Schedule,
 		advance: (seconds: number) -> (),
 		events: { { id: number, key: string?, reason: string } },
 		keys: () -> string,
 	}
 
-	local function fixture(opts: any?): Fixture
+	local function fixture(opts: ScheduleOptions?): Fixture
 		local now = 0
 		local events: { { id: number, key: string?, reason: string } } = {}
-		local options: any = opts or {}
+		local options: ScheduleOptions = opts or {}
 		options.now = function()
 			return now
 		end
-		options.onDismiss = function(entry: any, reason: string)
+		options.onDismiss = function(entry: ScheduleEntry, reason: string)
 			table.insert(events, { id = entry.id, key = entry.key, reason = reason })
 		end
-		local schedule = toast_schedule.new(options)
+		local schedule = toast_schedule.new<<unknown, string>>(options)
 		return {
 			schedule = schedule,
 			events = events,
@@ -226,7 +231,7 @@ return function(verifyHarness: Verify.Harness)
 				local asked: { string } = {}
 				local f = fixture({
 					maxVisible = 1,
-					onPropose = function(entry: any, reason: string)
+					onPropose = function(entry: ScheduleEntry, reason: string)
 						table.insert(asked, `{entry.data}:{reason}`)
 					end,
 				})
@@ -279,16 +284,18 @@ return function(verifyHarness: Verify.Harness)
 		})
 	end)
 
-	type Toasts = { world: any, shown: { any }, reasons: { string } }
+	type Toasts = { world: overlay.World, shown: { Compose.Value<boolean> }, reasons: { string } }
 
-	local function toasts(specs: { { [any]: any } }, options: any?): Toasts
+	local function toasts(specs: { Facet.ToastSpec }, options: ControlOptions?): Toasts
 		local reasons: { string } = {}
-		local shown: { any } = {}
+		local shown: { Compose.Value<boolean> } = {}
 		for index, spec in specs do
 			shown[index] = Compose.cell(true)
-			spec.onDismiss = function(reason: string)
-				table.insert(reasons, `{spec.message or "content"}:{reason}`)
-			end
+			Nodes.merge(spec, {
+				onDismiss = function(reason: string)
+					table.insert(reasons, `{spec.message or "content"}:{reason}`)
+				end,
+			})
 		end
 		local world = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 			local children: { Facet.Child } = { UI.Button "Under" { label = "Under" } }
@@ -313,24 +320,18 @@ return function(verifyHarness: Verify.Harness)
 		return slot.LayoutOrder
 	end
 
-	local function slotOrder(row: Instance): number
-		local slot = row:FindFirstAncestor("ToastSlot")
-		assert(slot and slot:IsA("GuiObject"))
-		return slot.LayoutOrder
-	end
-
-	local function rows(world: any): { any }
-		local out = world.findAll("ToastRow")
+	local function rows(world: overlay.World): { GuiObject }
+		local out = world.all("ToastRow", "GuiObject")
 		table.sort(out, function(a: Instance, b: Instance)
 			return slotOrder(a) < slotOrder(b)
 		end)
 		return out
 	end
 
-	local function messages(world: any): string
+	local function messages(world: overlay.World): string
 		local out = {}
 		for _, row in rows(world) do
-			table.insert(out, overlay.find(row, "Message").Text)
+			table.insert(out, Nodes.as(Nodes.find(row, "Message"), "TextLabel").Text)
 		end
 		return table.concat(out, ",")
 	end
@@ -340,7 +341,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_toast_schedule::UI.Toast: presentation::is input-transparent and never takes the selection",
 			run = function()
 				local f = toasts({ { message = "Saved" } })
-				local under = f.world.find("Under")
+				local under = f.world.get("Under", "TextButton")
 				f.world.gui.SelectedObject = under
 				f.world.advance(0.1)
 				local row = rows(f.world)[1]
@@ -370,19 +371,19 @@ return function(verifyHarness: Verify.Harness)
 				f.world.advance(0.1)
 				list = rows(f.world)
 				expect(list[1].AnchorPoint.Y):toBe(0)
-				local stack = list[1]:FindFirstAncestor("ToastStack")
-				local layout = stack:FindFirstChildWhichIsA("UIListLayout")
+				local stack = assert(list[1]:FindFirstAncestor("ToastStack"))
+				local layout = assert(stack:FindFirstChildWhichIsA("UIListLayout"))
 				expect(stack.Name):toBe("ToastStack")
 				expect(list[2]:FindFirstAncestor("ToastStack")):toBe(stack)
 				expect(layout.FillDirection):toBe(f.world.Enum.FillDirection.Vertical)
 				expect(layout.Padding.Offset):toBe(8)
-				expect(list[1]:FindFirstAncestor("ToastSlot").LayoutOrder):toBe(1)
-				expect(list[2]:FindFirstAncestor("ToastSlot").LayoutOrder):toBe(2)
-				expect(stack:FindFirstChildWhichIsA("UIPadding").PaddingTop.Offset):toBe(8)
+				expect(slotOrder(list[1])):toBe(1)
+				expect(slotOrder(list[2])):toBe(2)
+				expect(assert(stack:FindFirstChildWhichIsA("UIPadding")).PaddingTop.Offset):toBe(8)
 				f.shown[1]:set(false)
 				f.world.advance(0.3)
 				expect((messages(f.world))):toBe("b")
-				expect(rows(f.world)[1]:FindFirstAncestor("ToastSlot").LayoutOrder):toBe(1)
+				expect(slotOrder(rows(f.world)[1])):toBe(1)
 				expect(#stack:GetChildren()):toBe(3)
 				expect(f.reasons[1]):toBe("a:manual")
 				f.world.stop()
@@ -404,12 +405,12 @@ return function(verifyHarness: Verify.Harness)
 				local function offsets(): string
 					local out = {}
 					for _, row in rows(f.world) do
-						local stack = row:FindFirstAncestor("ToastStack")
-						local padding = stack:FindFirstChildWhichIsA("UIPadding")
-						local bottom = stack:FindFirstChildWhichIsA("UIListLayout").VerticalAlignment
+						local stack = assert(row:FindFirstAncestor("ToastStack"))
+						local padding = assert(stack:FindFirstChildWhichIsA("UIPadding"))
+						local bottom = assert(stack:FindFirstChildWhichIsA("UIListLayout")).VerticalAlignment
 							== f.world.Enum.VerticalAlignment.Bottom
 						local offset = if bottom then -padding.PaddingBottom.Offset else padding.PaddingTop.Offset
-						table.insert(out, `{overlay.find(row, "Message").Text}:{offset}`)
+						table.insert(out, `{Nodes.as(Nodes.find(row, "Message"), "TextLabel").Text}:{offset}`)
 					end
 					table.sort(out)
 					return table.concat(out, " ")
@@ -450,7 +451,7 @@ return function(verifyHarness: Verify.Harness)
 							tabs = tabs,
 						}
 					end, { motionLevel = "none" })
-					local bar = world.find("Tabs")
+					local bar = world.get("Tabs", "ScrollingFrame")
 					world.engine.environment.poke(
 						bar,
 						"AbsolutePosition",
@@ -474,7 +475,7 @@ return function(verifyHarness: Verify.Harness)
 				local f = toasts({ { message = "a" } }, { motionLevel = "none" })
 				f.world.advance(0.1)
 				local list = rows(f.world)
-				expect(overlay.find(list[1], "WidthCap").MaxSize.X):toBe(560)
+				expect(Nodes.as(Nodes.find(list[1], "WidthCap"), "UISizeConstraint").MaxSize.X):toBe(560)
 			end,
 		})
 
@@ -487,18 +488,18 @@ return function(verifyHarness: Verify.Harness)
 				)
 				f.world.advance(0.1)
 				local list = rows(f.world)
-				expect(overlay.find(list[1], "WidthCap")):toBe(nil)
+				expect(Nodes.find(list[1], "WidthCap")):toBe(nil)
 				expect(list[1].Size.X.Scale):toBe(1)
-				expect(list[1]:FindFirstAncestor("ToastStack").Size.X.Offset):toBe(-32)
-				expect(list[1].Parent:FindFirstChildWhichIsA("UIListLayout").HorizontalAlignment):toBe(
+				expect(Nodes.as(list[1]:FindFirstAncestor("ToastStack"), "Frame").Size.X.Offset):toBe(-32)
+				expect(assert(assert(list[1].Parent):FindFirstChildWhichIsA("UIListLayout")).HorizontalAlignment):toBe(
 					f.world.Enum.HorizontalAlignment.Center
 				)
 				expect(list[2].AutomaticSize):toBe(f.world.Enum.AutomaticSize.Y)
 				expect(list[2].Size.X.Scale):toBe(1)
-				expect(overlay.find(list[2], "WidthCap").MaxSize.X):toBe(560)
-				local message = overlay.find(list[2], "Message")
+				expect(Nodes.as(Nodes.find(list[2], "WidthCap"), "UISizeConstraint").MaxSize.X):toBe(560)
+				local message = Nodes.as(Nodes.find(list[2], "Message"), "TextLabel")
 				expect(message.AutomaticSize):toBe(f.world.Enum.AutomaticSize.Y)
-				expect(overlay.find(list[2], "MessageMeasure")):toBe(nil)
+				expect(Nodes.find(list[2], "MessageMeasure")):toBe(nil)
 				f.world.engine.environment.poke(message, "TextBounds", Vector2.new(100, 16))
 				expect(list[2].Size.X.Offset):toBe(0)
 				f.world.engine.environment.poke(message, "TextBounds", Vector2.new(2000, 16))
@@ -524,15 +525,15 @@ return function(verifyHarness: Verify.Harness)
 				local presentation = assert(mounted)
 				w.engine.environment.poke(presentation, "AbsoluteSize", Vector2.new(390, 720))
 				w.advance(0.1)
-				local row = w.find("ToastRow")
+				local row = w.get("ToastRow", "Frame")
 				expect((row:IsDescendantOf(presentation))):toBe(true)
 				expect(row.Size.X.Scale):toBe(1)
-				expect(row:FindFirstAncestor("ToastStack").Size.X.Scale):toBe(1)
-				expect(row:FindFirstAncestor("ToastStack").Size.X.Offset):toBe(-32)
+				expect(Nodes.as(row:FindFirstAncestor("ToastStack"), "Frame").Size.X.Scale):toBe(1)
+				expect(Nodes.as(row:FindFirstAncestor("ToastStack"), "Frame").Size.X.Offset):toBe(-32)
 				w.engine.environment.poke(presentation, "AbsoluteSize", Vector2.new(280, 720))
 				w.advance(0.1)
 				expect(row.Size.X.Scale):toBe(1)
-				expect(row:FindFirstAncestor("ToastStack").Size.X.Offset):toBe(-32)
+				expect(Nodes.as(row:FindFirstAncestor("ToastStack"), "Frame").Size.X.Offset):toBe(-32)
 				w.stop()
 			end,
 		})
@@ -594,7 +595,7 @@ return function(verifyHarness: Verify.Harness)
 					return UI.Text { text = "Next event" }
 				end, { duration = 2 })
 				engine.heartbeat:Fire(1.8)
-				local row = overlay.find(target, "ToastRow")
+				local row = Nodes.find(target, "ToastRow")
 				paused:set(true)
 				reading:set({ duration = 2 })
 				engine.heartbeat:Fire(20)
@@ -606,7 +607,7 @@ return function(verifyHarness: Verify.Harness)
 				engine.heartbeat:Fire(0.3)
 				expect(proposals):toBe(1)
 				expect(page:peek()):toBe(2)
-				expect(overlay.find(target, "ToastRow")):toBe(row)
+				expect(Nodes.find(target, "ToastRow")):toBe(row)
 				expect(builds):toBe(1)
 				expect(order):toEqual({ "a" })
 				paused:set(true)
@@ -764,7 +765,7 @@ return function(verifyHarness: Verify.Harness)
 					local function advance()
 						for _ = 1, 30 do
 							engine.heartbeat:Fire(1 / 60)
-							for _, lane in overlay.findAll(panel, "ToastLane") do
+							for _, lane in Nodes.all(panel, "ToastLane", "Frame") do
 								expect(lane.AnchorPoint):toBe(engine.types.Vector2.zero)
 								expect(lane.Position):toBe(engine.types.UDim2.fromOffset(0, 0))
 								samples += 1
@@ -776,7 +777,7 @@ return function(verifyHarness: Verify.Harness)
 					presented:set(false)
 					advance()
 					expect(samples > 30):toBe(true)
-					expect(#overlay.findAll(panel, "ToastRow")):toBe(0)
+					expect(#Nodes.all(panel, "ToastRow", "GuiObject")):toBe(0)
 					app.dispose()
 					runtime:dispose()
 				end
@@ -828,12 +829,16 @@ return function(verifyHarness: Verify.Harness)
 					return assert(host)
 				end)
 				local panel = assert(host)
-				engine.environment.poke(overlay.find(target, "NoticeHost"), "AbsoluteSize", Vector2.new(360, 180))
+				engine.environment.poke(
+					Nodes.as(Nodes.find(target, "NoticeHost"), "Frame"),
+					"AbsoluteSize",
+					Vector2.new(360, 180)
+				)
 				destination:set(panel)
 				engine.heartbeat:Fire(0.1)
 				expect(built):toEqual({ 1 })
 				expect(active):toBe(1)
-				expect(#overlay.findAll(panel, "ToastRow")):toBe(1)
+				expect(#Nodes.all(panel, "ToastRow", "Frame")):toBe(1)
 				paused:set(true)
 				engine.heartbeat:Fire(20)
 				expect(built):toEqual({ 1 })
@@ -875,14 +880,14 @@ return function(verifyHarness: Verify.Harness)
 					end
 				end
 				expect(live):toBe(4)
-				local slots = overlay.findAll(target, "ToastSlot")
+				local slots = Nodes.all(target, "ToastSlot", "Frame")
 				expect(#slots):toBe(4)
 				for _, slot in slots do
-					local stack = slot.Parent
+					local stack = assert(slot.Parent)
 					expect(stack.Name):toBe("ToastStack")
-					local label = stack:FindFirstChildWhichIsA("TextLabel", true)
+					local label = assert(stack:FindFirstChildWhichIsA("TextLabel", true))
 					local edge = if string.sub(label.Text, 1, 3) == "top" then "Top" else "Bottom"
-					expect(stack:FindFirstChildWhichIsA("UIListLayout").VerticalAlignment.Name):toBe(edge)
+					expect(assert(stack:FindFirstChildWhichIsA("UIListLayout")).VerticalAlignment.Name):toBe(edge)
 				end
 				app.dispose()
 				expect(live):toBe(0)
@@ -930,13 +935,15 @@ return function(verifyHarness: Verify.Harness)
 					end, { duration = 20 })
 				end
 				expect(layers()):toBe(1)
-				expect(#overlay.findAll(target, "ToastRow")):toBe(3)
+				expect(#Nodes.all(target, "ToastRow", "Frame")):toBe(3)
 				expect((toast.dismiss())):toBe(true)
 				expect(live):toBe(0)
-				expect(#overlay.findAll(target, "ToastRow")):toBe(3)
+				expect(#Nodes.all(target, "ToastRow", "Frame")):toBe(3)
 				expect((toast.dismiss())):toBe(false)
-				local present: any = app.presentToast
-				expect((pcall(present, 123, {}))):toBe(false)
+				local present = app.presentToast
+				expect((pcall(function()
+					return present(123 :: never)
+				end))):toBe(false)
 				app.dispose()
 				local nestedApp: Facet.App = Facet.app({
 					runtime = runtime,

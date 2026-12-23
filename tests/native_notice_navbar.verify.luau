@@ -1,4 +1,6 @@
 --!strict
+local Nodes = require("./lib/nodes")
+local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
@@ -23,7 +25,7 @@ return function(verifyHarness: Verify.Harness)
 		build: (FacetControls, RobloxHost) -> Compose.Child,
 		options: Types.Config?,
 		setup: overlay.Setup?
-	): any
+	)
 		return overlay.new(function(UI: FacetControls, Host: RobloxHost, engine, gui)
 			return Host.Frame { Name = "Page", build(UI, Host) }
 		end, options, setup)
@@ -52,9 +54,9 @@ return function(verifyHarness: Verify.Harness)
 					services = { RunService = ({ Heartbeat = frames } :: unknown) :: RunService },
 				})
 				local screen = engine.new("ScreenGui")
-				local stop, node = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.Notice "Banner" { placement = "affixed", message = "Saved" }
-				end, screen)
+				end, screen, "Frame")
 				local banner = (node :: unknown) :: { AbsoluteSize: Vector2 }
 				engine.environment.poke(FixtureRoblox.assertInstance(banner), "AbsoluteSize", Vector2.new(800, 96))
 				expect(screen:GetAttribute("FacetInsetTop")):toBe(0)
@@ -75,12 +77,12 @@ return function(verifyHarness: Verify.Harness)
 						trailing = UI.Button "Chat" { name = "Chat", icon = "chat" },
 					}
 				end)
-				local header, trailing = w.find("Header"), w.find("Trailing")
-				local layout = trailing:FindFirstChildWhichIsA("UIListLayout")
+				local header, trailing = w.get("Header", "Frame"), w.get("Trailing", "ScrollingFrame")
+				local layout = assert(trailing:FindFirstChildWhichIsA("UIListLayout"))
 				for _, scale in { 0.5, 1, 1.25 } do
 					for _, node in header:GetDescendants() do
 						if node.Name == "LayoutUnit" then
-							local excluded = node.Parent:FindFirstChildWhichIsA("UIListLayout") ~= nil
+							local excluded = assert(node.Parent):FindFirstChildWhichIsA("UIListLayout") ~= nil
 							local factor = if excluded then 0 else scale
 							w.engine.environment.poke(node, "AbsoluteSize", Vector2.new(100, 1) * factor)
 						end
@@ -89,7 +91,7 @@ return function(verifyHarness: Verify.Harness)
 					w.engine.environment.poke(layout, "AbsoluteContentSize", Vector2.new(44, 60) * scale)
 					expect(trailing.Size.X.Offset):toBe(44)
 					expect(trailing.Size.Y.Offset):toBe(60)
-					expect(trailing:FindFirstChild("ViewportBounds").MaxSize.X):toBe(372)
+					expect(Nodes.as(trailing:FindFirstChild("ViewportBounds"), "UISizeConstraint").MaxSize.X):toBe(372)
 				end
 				w.stop()
 			end,
@@ -105,9 +107,9 @@ return function(verifyHarness: Verify.Harness)
 							trailing = UI.Button "Filter" { label = "Filter", icon = "menu" },
 						}
 					end)
-					local header, trailing = w.find("Header"), w.find("Trailing")
-					local layout = trailing:FindFirstChildWhichIsA("UIListLayout")
-					local padding = header:FindFirstChildWhichIsA("UIPadding").PaddingRight.Offset
+					local header, trailing = w.get("Header", "Frame"), w.get("Trailing", "ScrollingFrame")
+					local layout = assert(trailing:FindFirstChildWhichIsA("UIListLayout"))
+					local padding = assert(header:FindFirstChildWhichIsA("UIPadding")).PaddingRight.Offset
 					for _, offered in { 1280, width, 1280, width } do
 						w.engine.environment.poke(header, "AbsoluteSize", Vector2.new(offered - 38, 116))
 						w.engine.environment.poke(trailing, "AbsoluteSize", Vector2.new(4, 48))
@@ -117,7 +119,7 @@ return function(verifyHarness: Verify.Harness)
 						expect(trailing.Size.X.Scale):toBe(0)
 						expect(trailing.Size.X.Offset):toBe(83)
 						expect(trailing.Size.Y.Offset):toBe(44)
-						local bounds = trailing:FindFirstChild("ViewportBounds").MaxSize.X
+						local bounds = Nodes.as(trailing:FindFirstChild("ViewportBounds"), "UISizeConstraint").MaxSize.X
 						expect(bounds):toBe(offered - 38 - 2 * padding)
 						local right = 16 + offered - 38 - padding
 						local left = right - math.min(trailing.Size.X.Offset, bounds)
@@ -142,17 +144,19 @@ return function(verifyHarness: Verify.Harness)
 							},
 						}
 					end)
-					local header, trailing = w.find("Header"), w.find("Trailing")
+					local header, trailing = w.get("Header", "Frame"), w.get("Trailing", "ScrollingFrame")
 					w.engine.environment.poke(header, "AbsoluteSize", Vector2.new(width - 32, 80))
 					expect(trailing:IsA("ScrollingFrame")):toBe(true)
-					local content = trailing:FindFirstChildWhichIsA("UIListLayout")
+					local content = assert(trailing:FindFirstChildWhichIsA("UIListLayout"))
 					w.engine.environment.poke(content, "AbsoluteContentSize", Vector2.new(720, 36))
 					expect(trailing.Size.Y.Offset):toBe(36 + trailing.ScrollBarThickness)
 					expect(trailing.ScrollBarThickness):toBe(0)
 
-					expect(trailing:FindFirstChild("ViewportBounds").MaxSize.X):toBe(width - 32)
+					expect(Nodes.as(trailing:FindFirstChild("ViewportBounds"), "UISizeConstraint").MaxSize.X):toBe(
+						width - 32
+					)
 					expect(trailing.CanvasPosition.X):toBe(0)
-					expect(trailing:FindFirstChildWhichIsA("UIListLayout").HorizontalAlignment):toBe(
+					expect(assert(trailing:FindFirstChildWhichIsA("UIListLayout")).HorizontalAlignment):toBe(
 						w.engine.types.Enum.HorizontalAlignment.Left
 					)
 					w.stop()
@@ -176,14 +180,14 @@ return function(verifyHarness: Verify.Harness)
 				services = { TextService = (service :: unknown) :: TextService },
 			})
 			local content = Compose.cell("Saved")
-			local stop, node = runtime.mount(function()
+			local stop, node = Nodes.mount(runtime, function()
 				return UI.Notice { message = content }
-			end, engine.new("ScreenGui"))
-			local message = overlay.find(node, "Message")
+			end, engine.new("ScreenGui"), "Frame")
+			local message = Nodes.as(Nodes.find(node, "Message"), "TextLabel")
 			for _, width in { 200, 953 + 1 / 3, 100 } do
 				engine.environment.poke(message, "AbsoluteSize", Vector2.new(width, 16))
 				content:set(`Saved at {width}`)
-				local floor = message:FindFirstChild("TextBoundsFloor")
+				local floor = Nodes.as(message:FindFirstChild("TextBoundsFloor"), "UISizeConstraint")
 				expect(message.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.Y)
 				expect(message.Size.Y.Offset):toBe(0)
 				expect(message.TextWrapped):toBe(true)
@@ -208,13 +212,13 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local notice = w.find("Connection")
-				expect(overlay.find(notice, "Title").Text):toBe("Connection")
-				expect(overlay.find(notice, "Message").Text):toBe("Connection interrupted")
-				local icon = overlay.find(notice, "Icon")
+				local notice = w.get("Connection", "Frame")
+				expect(Nodes.as(Nodes.find(notice, "Title"), "TextLabel").Text):toBe("Connection")
+				expect(Nodes.as(Nodes.find(notice, "Message"), "TextLabel").Text):toBe("Connection interrupted")
+				local icon = Nodes.as(Nodes.find(notice, "Icon"), "ImageLabel")
 				expect((icon:HasTag("facet-icon-warning"))):toBe(true)
 				expect((notice:HasTag("facet-panel"))):toBe(true)
-				overlay.find(notice, "Close").Activated:Fire()
+				Nodes.fire(Nodes.as(Nodes.find(notice, "Close"), "TextButton").Activated)
 				expect(closes):toBe(1)
 				expect((w.find("Connection"))):toBe(notice)
 				w.stop()
@@ -247,24 +251,33 @@ return function(verifyHarness: Verify.Harness)
 						actions = actions,
 					}
 				end)
-				local notice = w.find("Sync")
-				local layout = overlay.find(notice, "Body"):FindFirstChildWhichIsA("UIListLayout")
-				w.engine.environment.poke(overlay.find(notice, "MessageMeasure"), "TextBounds", Vector2.new(220, 18))
-				w.engine.environment.poke(overlay.find(notice, "Accessories"), "AbsoluteSize", Vector2.new(160, 44))
+				local notice = w.get("Sync", "Frame")
+				local layout =
+					assert(Nodes.as(Nodes.find(notice, "Body"), "Frame"):FindFirstChildWhichIsA("UIListLayout"))
+				w.engine.environment.poke(
+					Nodes.as(Nodes.find(notice, "MessageMeasure"), "TextLabel"),
+					"TextBounds",
+					Vector2.new(220, 18)
+				)
+				w.engine.environment.poke(
+					Nodes.as(Nodes.find(notice, "Accessories"), "Frame"),
+					"AbsoluteSize",
+					Vector2.new(160, 44)
+				)
 				w.engine.environment.poke(notice, "AbsoluteSize", Vector2.new(800, 60))
 				expect(layout.FillDirection):toBe(w.Enum.FillDirection.Horizontal)
-				expect(overlay.find(notice, "Copy"):FindFirstChildWhichIsA("UIFlexItem").FlexMode):toBe(
-					w.Enum.UIFlexMode.Fill
-				)
+				expect(
+					assert(Nodes.as(Nodes.find(notice, "Copy"), "Frame"):FindFirstChildWhichIsA("UIFlexItem")).FlexMode
+				):toBe(w.Enum.UIFlexMode.Fill)
 				expect((notice:GetAttribute("NoticeAccessories"))):toBe("beside")
 				w.engine.environment.poke(notice, "AbsoluteSize", Vector2.new(390, 110))
 				expect(layout.FillDirection):toBe(w.Enum.FillDirection.Vertical)
-				expect(overlay.find(notice, "Copy"):FindFirstChildWhichIsA("UIFlexItem").FlexMode):toBe(
-					w.Enum.UIFlexMode.None
-				)
+				expect(
+					assert(Nodes.as(Nodes.find(notice, "Copy"), "Frame"):FindFirstChildWhichIsA("UIFlexItem")).FlexMode
+				):toBe(w.Enum.UIFlexMode.None)
 				expect((notice:GetAttribute("NoticeAccessories"))):toBe("below")
-				overlay.find(notice, "Retry").Activated:Fire()
-				overlay.find(notice, "Link").Activated:Fire()
+				Nodes.fire(Nodes.as(Nodes.find(notice, "Retry"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(Nodes.find(notice, "Link"), "TextButton").Activated)
 				expect((table.concat(pressed, ","))):toBe("Retry,Details")
 				expect((w.find("Sync"))):toBe(notice)
 				expect(notice.Parent ~= nil):toBe(true)
@@ -288,12 +301,12 @@ return function(verifyHarness: Verify.Harness)
 						end),
 					}
 				end)
-				local before = w.find("Before")
+				local before = w.get("Before", "TextButton")
 				w.gui.SelectedObject = before
 				shown:set(true)
 				expect(w.gui.SelectedObject):toBe(before)
-				expect(w.find("Link").Selectable):toBe(true)
-				expect(w.find("Close").Selectable):toBe(true)
+				expect(w.get("Link", "TextButton").Selectable):toBe(true)
+				expect(w.get("Close", "TextButton").Selectable):toBe(true)
 				expect((w.find("Scrim"))):toBeNil()
 				expect((w.find("ModalBack"))):toBeNil()
 				w.stop()
@@ -319,11 +332,11 @@ return function(verifyHarness: Verify.Harness)
 						actions = actions,
 					}
 				end)
-				local retry = w.find("Retry")
+				local retry = w.get("Retry", "TextButton")
 				w.gui.SelectedObject = retry
-				w.action("Activate").Pressed:Fire()
+				Nodes.fire(w.action("Activate").Pressed)
 				expect(pressed):toBe(1)
-				retry.Activated:Fire()
+				Nodes.fire(retry.Activated)
 				expect(pressed):toBe(2)
 				w.stop()
 			end,
@@ -334,7 +347,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for index, bad in
 					{
-						{} :: any,
+						{},
 						{ message = 4 },
 						{ message = "m", severity = "fatal" },
 						{ message = "m", appearance = "loud" },
@@ -358,7 +371,7 @@ return function(verifyHarness: Verify.Harness)
 				do
 					local ok = pcall(function()
 						mount(function(UI: FacetControls)
-							return UI.Notice(bad)
+							return UI.Notice(bad :: never)
 						end).stop()
 					end)
 					expect(`case {index}: {ok}`):toBe(`case {index}: false`)
@@ -368,9 +381,10 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	describe("native Notice: affixed placement reserves space a real consumer avoids", function()
-		local function consumer(w: any): () -> number
+		local function consumer(w: overlay.World): () -> number
 			return function()
-				return w.screen:GetAttribute("FacetInsetTop") or 0
+				local inset = w.screen:GetAttribute("FacetInsetTop")
+				return if type(inset) == "number" then inset else 0
 			end
 		end
 
@@ -388,7 +402,7 @@ return function(verifyHarness: Verify.Harness)
 					end)
 				end)
 				local inset = consumer(w)
-				local banner = w.find("Banner")
+				local banner = w.get("Banner", "Frame")
 				expect(banner.Size.X.Scale):toBe(1)
 				w.advance(0.3, 18)
 				expect(banner.AutomaticSize):toBe(w.Enum.AutomaticSize.Y)
@@ -414,13 +428,13 @@ return function(verifyHarness: Verify.Harness)
 				local other = mount(function(UI: FacetControls)
 					return UI.Notice "Banner" { placement = "affixed" :: "affixed", message = "Elsewhere" }
 				end)
-				local first, second = w.find("Banner"), w.find("Banner2")
+				local first, second = w.get("Banner", "Frame"), w.get("Banner2", "Frame")
 				w.engine.environment.poke(FixtureRoblox.assertInstance(first), "AbsolutePosition", Vector2.new(0, 0))
 				w.engine.environment.poke(FixtureRoblox.assertInstance(first), "AbsoluteSize", Vector2.new(800, 40))
 				w.engine.environment.poke(FixtureRoblox.assertInstance(second), "AbsolutePosition", Vector2.new(0, 48))
 				w.engine.environment.poke(FixtureRoblox.assertInstance(second), "AbsoluteSize", Vector2.new(800, 40))
 				expect((w.screen:GetAttribute("FacetInsetTop"))):toBe(88)
-				local far = other.find("Banner")
+				local far = other.get("Banner", "Frame")
 				other.engine.environment.poke(FixtureRoblox.assertInstance(far), "AbsolutePosition", Vector2.new(0, 0))
 				other.engine.environment.poke(FixtureRoblox.assertInstance(far), "AbsoluteSize", Vector2.new(800, 30))
 				expect((other.screen:GetAttribute("FacetInsetTop"))):toBe(30)
@@ -447,7 +461,7 @@ return function(verifyHarness: Verify.Harness)
 						table.insert(problems, tostring(problem))
 					end,
 				}, { runService = true })
-				local banner = w.find("Banner")
+				local banner = w.get("Banner", "Frame")
 				w.engine.environment.poke(banner, "AbsoluteSize", Vector2.new(800, 40))
 				w.advance(1 / 60)
 				w.engine.environment.poke(banner, "AbsoluteSize", Vector2.new(800, 64))
@@ -467,7 +481,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = mount(function(UI: FacetControls)
 					return UI.Notice "Banner" { placement = "affixed" :: "affixed", message = message }
 				end)
-				local banner = w.find("Banner")
+				local banner = w.get("Banner", "Frame")
 				w.engine.environment.poke(banner, "AbsoluteSize", Vector2.new(800, 40))
 				expect((w.screen:GetAttribute("FacetInsetTop"))):toBe(40)
 				message:set(string.rep("A much longer message. ", 10))
@@ -492,21 +506,21 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local back = w.find("Back")
-				back.Activated:Fire()
+				local back = w.get("Back", "TextButton")
+				Nodes.fire(back.Activated)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
-				back.Activated:Fire()
+				Nodes.fire(back.Activated)
 				w.gui.SelectedObject = back
 				expect(w.gui.SelectedObject):toBeNil()
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.KeyboardAndMouse)
 				w.gui.SelectedObject = back
-				w.action("Activate").Pressed:Fire()
+				Nodes.fire(w.action("Activate").Pressed)
 				expect(backs):toBe(3)
 				w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
 				w.gui.SelectedObject = back
-				w.action("Activate").Pressed:Fire()
+				Nodes.fire(w.action("Activate").Pressed)
 				expect(backs):toBe(4)
-				expect(overlay.find(back, "LeadingIcon") ~= nil):toBe(true)
+				expect(Nodes.find(back, "LeadingIcon") ~= nil):toBe(true)
 				w.stop()
 			end,
 		})
@@ -520,13 +534,13 @@ return function(verifyHarness: Verify.Harness)
 						trailing = Host.Frame { Name = "Tools", UI.Button "Close" { label = "Close" } },
 					}
 				end)
-				local bar = w.find("Top")
-				local layout = bar:FindFirstChildWhichIsA("UIListLayout")
-				w.engine.environment.poke(w.find("TitleMeasure"), "TextBounds", w.Vector2.new(70, 24))
-				w.size(w.find("Trailing"), 40, 40)
+				local bar = w.get("Top", "Frame")
+				local layout = assert(bar:FindFirstChildWhichIsA("UIListLayout"))
+				w.engine.environment.poke(w.get("TitleMeasure", "TextLabel"), "TextBounds", w.Vector2.new(70, 24))
+				w.size(w.get("Trailing", "ScrollingFrame"), 40, 40)
 				w.size(bar, 300, 40)
 				expect(layout.FillDirection):toBe(w.Enum.FillDirection.Horizontal)
-				local page = w.find("Page")
+				local page = w.get("Page", "Frame")
 				page:SetAttribute("FacetTransitionZoom", 0.8)
 				w.size(bar, 90, 40)
 				expect(layout.FillDirection):toBe(w.Enum.FillDirection.Horizontal)
@@ -549,18 +563,18 @@ return function(verifyHarness: Verify.Harness)
 						trailing = Host.Frame { Name = "Tools", UI.Button "Close" { label = "Close" } },
 					}
 				end)
-				local back, gap = w.find("Back"), w.find("BackGap")
-				local layout = w.find("Top"):FindFirstChildWhichIsA("UIListLayout")
+				local back, gap = w.get("Back", "TextButton"), w.get("BackGap", "Frame")
+				local layout = assert(w.get("Top", "Frame"):FindFirstChildWhichIsA("UIListLayout"))
 				expect(back.Visible or gap.Visible):toBe(false)
-				w.engine.environment.poke(w.find("TitleMeasure"), "TextBounds", w.Vector2.new(70, 24))
+				w.engine.environment.poke(w.get("TitleMeasure", "TextLabel"), "TextBounds", w.Vector2.new(70, 24))
 				w.size(back, 200, 24)
-				w.size(w.find("Trailing"), 40, 40)
-				w.size(w.find("Top"), 300, 40)
+				w.size(w.get("Trailing", "ScrollingFrame"), 40, 40)
+				w.size(w.get("Top", "Frame"), 300, 40)
 				expect(layout.FillDirection):toBe(w.Enum.FillDirection.Horizontal)
 				onBack:set(true)
 				expect(back.Visible and gap.Visible):toBe(true)
 				expect(layout.FillDirection):toBe(w.Enum.FillDirection.Vertical)
-				back.Activated:Fire()
+				Nodes.fire(back.Activated)
 				expect((onBack:peek())):toBe(false)
 				expect(back.Visible or gap.Visible):toBe(false)
 				expect(layout.FillDirection):toBe(w.Enum.FillDirection.Horizontal)
@@ -572,7 +586,7 @@ return function(verifyHarness: Verify.Harness)
 					return UI.NavBar { onBack = readOnly }
 				end)
 				local accepted = pcall(function()
-					readOnlyBar.find("Back").Activated:Fire()
+					Nodes.fire(readOnlyBar.get("Back", "TextButton").Activated)
 				end)
 				expect(accepted):toBe(false)
 				readOnlyBar.stop()
@@ -588,12 +602,12 @@ return function(verifyHarness: Verify.Harness)
 						trailing = Host.Frame { Name = "Tools", UI.Button "Edit" { label = "Edit" } },
 					}
 				end)
-				local layout = w.find("Top"):FindFirstChildWhichIsA("UIListLayout")
-				w.engine.environment.poke(w.find("TitleMeasure"), "TextBounds", w.Vector2.new(70, 24))
-				w.size(w.find("Trailing"), 40, 40)
-				w.size(w.find("Primary"), 640, 24)
-				w.size(w.find("Center"), 0, 0)
-				w.size(w.find("Top"), 688, 40)
+				local layout = assert(w.get("Top", "Frame"):FindFirstChildWhichIsA("UIListLayout"))
+				w.engine.environment.poke(w.get("TitleMeasure", "TextLabel"), "TextBounds", w.Vector2.new(70, 24))
+				w.size(w.get("Trailing", "ScrollingFrame"), 40, 40)
+				w.size(w.get("Primary", "Frame"), 640, 24)
+				w.size(w.get("Center", "Frame"), 0, 0)
+				w.size(w.get("Top", "Frame"), 688, 40)
 				expect(layout.FillDirection):toBe(w.Enum.FillDirection.Horizontal)
 				w.stop()
 			end,
@@ -604,7 +618,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for index, bad in
 					{
-						{ trailing = "array" } :: any,
+						{ trailing = "array" },
 						{ leading = "text" },
 						{ center = 4 },
 						{ onBack = "go" },
@@ -613,11 +627,12 @@ return function(verifyHarness: Verify.Harness)
 				do
 					local ok = pcall(function()
 						mount(function(UI: FacetControls)
-							local built: { [string]: any } = table.clone(bad)
+							local built: { [string]: unknown } = {}
+							Nodes.merge(built, bad)
 							if built.trailing == "array" then
 								built.trailing = { UI.Button { label = "A" }, UI.Button { label = "B" } }
 							end
-							return UI.NavBar(built :: any)
+							return UI.NavBar(built :: never)
 						end).stop()
 					end)
 					expect(`case {index}: {ok}`):toBe(`case {index}: false`)

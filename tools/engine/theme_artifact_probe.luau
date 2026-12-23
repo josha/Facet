@@ -17,7 +17,7 @@ local engineLib = loader.require("tests/lib/native_engine.luau") :: typeof(requi
 local themes, Compose: ComposeModule = Facet.themes, Facet.Compose
 local failures: { string } = {}
 local checks = 0
-local function check(ok, message)
+local function check(ok: boolean, message: string)
 	checks += 1
 	if not ok then
 		table.insert(failures, message)
@@ -27,11 +27,12 @@ if not fs.exists("installed/expected.json") then
 	print("theme_artifact_probe requires the isolated tree from lute run tools/facet check theme-artifacts")
 	process.exit(2)
 end
-local expected = Lute.parse(fs.readFileToString("installed/expected.json")) :: any
-local function inspect(entry: any)
+type Entry = { artifact: string, packageId: string, version: string, schemaVersion: string, themes: { string } }
+local nodes = engineLib.nodes
+local expected = Lute.parse(fs.readFileToString("installed/expected.json")) :: { packages: { Entry } }
+local function inspect(entry: Entry)
 	local name = entry.artifact
-	local loaded = loader.require("installed/" .. name) :: any
-	local module: Artifact = loaded
+	local module = loader.require("installed/" .. name) :: Artifact
 	assert(type(module) == "table" and type(module.build) == "function", name .. ": artifact exposes no build(themes)")
 	local package, report = module.build(themes)
 	assert(package and report.ok, name .. ": build() refused the theme package")
@@ -60,11 +61,12 @@ local function inspect(entry: any)
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local Host = (runtime.constructors :: unknown) :: RobloxHost
 		local UI = Facet.controls(runtime, { types = engine.types, theme = package })
-		local sheet: any
-		local button: any
+		local mountedSheet: StyleSheet? = nil
+		local mountedButton: TextButton? = nil
 		local stop = runtime.mount(function()
-			sheet = themes.createStyleSheet(runtime, package, { types = engine.types, theme = palette })
-			button = UI.Button({ label = "Play" })
+			local sheet = themes.createStyleSheet(runtime, package, { types = engine.types, theme = palette })
+			local button = UI.Button({ label = "Play" })
+			mountedSheet, mountedButton = sheet, button
 			return Host.Frame({
 				sheet,
 				Host.StyleLink({ StyleSheet = Compose.static(sheet) }),
@@ -72,6 +74,7 @@ local function inspect(entry: any)
 				button,
 			})
 		end, engine.new("Folder"))
+		local sheet, button = assert(mountedSheet), assert(mountedButton)
 		check(
 			button:IsA("TextButton") and button.Text == "Play",
 			name .. "/" .. palette .. ": native control did not mount"
@@ -83,7 +86,7 @@ local function inspect(entry: any)
 		)
 		stop()
 		check(
-			button:isDestroyed() and sheet:isDestroyed(),
+			nodes.isDestroyed(button) and nodes.isDestroyed(sheet),
 			name .. "/" .. palette .. ": Compose nodes survived unmount"
 		)
 		runtime:dispose()

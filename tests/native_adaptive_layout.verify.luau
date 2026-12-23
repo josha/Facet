@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -7,28 +8,25 @@ return function(verifyHarness: Verify.Harness)
 	local Facet = require("../src")
 	local engineLib = require("./lib/native_engine")
 
-	local function build(body: (Facet.Controls, Facet.Host) -> Facet.Child): (any, any, () -> ())
-		local engine: any = engineLib.new()
+	local function build(body: (Facet.Controls, Facet.Host) -> Instance): (GuiObject, engineLib.Engine, () -> ())
+		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-		local gui = (engine.new("GuiService") :: unknown) :: GuiService
-		local UI =
-			Facet.controls(runtime, { types = engine.types, guiService = gui, services = { GuiService = gui } } :: any)
-		local root: any
-		runtime.mount(function()
-			root = body(UI, Facet.host(runtime))
-			return root
-		end, engine.new("ScreenGui"))
+		local gui = engine.new("GuiService")
+		local UI = Facet.controls(runtime, { types = engine.types, guiService = gui, services = { GuiService = gui } })
+		local _, root = Nodes.mount(runtime, function()
+			return body(UI, Facet.host(runtime))
+		end, engine.new("ScreenGui"), "GuiObject")
 		return root, engine, function()
 			runtime:dispose()
 		end
 	end
 
-	local function list(root: any): any
+	local function list(root: Instance)
 		return root:FindFirstChildWhichIsA("UIListLayout")
 	end
 
-	local function sized(engine: any, node: any, width: number, height: number)
-		engine.environment.poke(node, "AbsoluteSize", engine.types.Vector2.new(width, height))
+	local function sized(engine: engineLib.Engine, node: Instance?, width: number, height: number)
+		engine.environment.poke(assert(node), "AbsoluteSize", engine.types.Vector2.new(width, height))
 	end
 
 	verifyHarness:suite("adaptive layout", function()
@@ -46,7 +44,9 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 		verifyHarness:suite("AdaptiveStack that fits", function()
-			local function toolbar(align: ("center" | "end" | "start" | "stretch")?): (any, any, () -> ())
+			local function toolbar(
+				align: ("center" | "end" | "start" | "stretch")?
+			): (GuiObject, engineLib.Engine, () -> ())
 				local root, engine, stop = build(function(UI, Host)
 					return UI.AdaptiveStack {
 						gap = 20,
@@ -57,7 +57,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				for _, name in { "A", "B", "C" } do
-					sized(engine, root:FindFirstChild(name), 100, 40)
+					sized(engine, Nodes.as(root:FindFirstChild(name), "Frame"), 100, 40)
 				end
 				return root, engine, stop
 			end
@@ -67,7 +67,7 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local root, engine, stop = toolbar()
 					local E, V2 = engine.types.Enum, engine.types.Vector2
-					local layout = list(root)
+					local layout = Nodes.as(list(root), "UIListLayout")
 					Verify.expect(root.Size):toBe(engine.types.UDim2.fromScale(1, 0))
 					sized(engine, root, 400, 40)
 					engine.environment.poke(layout, "AbsoluteContentSize", V2.new(340, 40))
@@ -91,11 +91,11 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local root, engine, stop = toolbar()
 					local E, V2 = engine.types.Enum, engine.types.Vector2
-					local layout = list(root)
+					local layout = Nodes.as(list(root), "UIListLayout")
 					sized(engine, root, 300, 40)
 					engine.environment.poke(layout, "AbsoluteContentSize", V2.new(340, 40))
 					Verify.expect(layout.FillDirection):toBe(E.FillDirection.Vertical)
-					sized(engine, root:FindFirstChild("C"), 40, 40)
+					sized(engine, Nodes.as(root:FindFirstChild("C"), "Frame"), 40, 40)
 					Verify.expect(layout.FillDirection):toBe(E.FillDirection.Horizontal)
 					stop()
 				end,
@@ -106,12 +106,12 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local root, engine, stop = toolbar("stretch")
 					local E, V2 = engine.types.Enum, engine.types.Vector2
-					local layout = list(root)
+					local layout = Nodes.as(list(root), "UIListLayout")
 					sized(engine, root, 300, 40)
 					engine.environment.poke(layout, "AbsoluteContentSize", V2.new(340, 40))
 					Verify.expect(layout.FillDirection):toBe(E.FillDirection.Vertical)
 					for _, name in { "A", "B", "C" } do
-						sized(engine, root:FindFirstChild(name), 300, 40)
+						sized(engine, Nodes.as(root:FindFirstChild(name), "Frame"), 300, 40)
 					end
 					engine.environment.poke(layout, "AbsoluteContentSize", V2.new(300, 160))
 					Verify.expect(layout.FillDirection):toBe(E.FillDirection.Vertical)
@@ -128,11 +128,11 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local root, engine, stop = toolbar("stretch")
 					local E, V2 = engine.types.Enum, engine.types.Vector2
-					local layout = list(root)
+					local layout = Nodes.as(list(root), "UIListLayout")
 					sized(engine, root, 300, 40)
 					engine.environment.poke(layout, "AbsoluteContentSize", V2.new(340, 40))
 					Verify.expect(layout.FillDirection):toBe(E.FillDirection.Vertical)
-					root:FindFirstChild("C").Parent = nil
+					Nodes.as(root:FindFirstChild("C"), "Frame").Parent = nil
 					Verify.expect(layout.FillDirection):toBe(E.FillDirection.Horizontal)
 					stop()
 				end,
@@ -151,17 +151,17 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local E, V2 = engine.types.Enum, engine.types.Vector2
-					local layout = list(root)
+					local layout = Nodes.as(list(root), "UIListLayout")
 					for _, name in { "A", "B", "C" } do
-						sized(engine, root:FindFirstChild(name), 100, 40)
+						sized(engine, Nodes.as(root:FindFirstChild(name), "Frame"), 100, 40)
 					end
-					sized(engine, root:FindFirstChild("Line"), 1, 40)
+					sized(engine, Nodes.as(root:FindFirstChild("Line"), "Frame"), 1, 40)
 					sized(engine, root, 300, 40)
 					engine.environment.poke(layout, "AbsoluteContentSize", V2.new(400, 40))
 					Verify.expect(layout.FillDirection):toBe(E.FillDirection.Horizontal)
 					sized(engine, root, 260, 40)
 					Verify.expect(layout.FillDirection):toBe(E.FillDirection.Vertical)
-					sized(engine, root:FindFirstChild("Line"), 260, 1)
+					sized(engine, Nodes.as(root:FindFirstChild("Line"), "Frame"), 260, 1)
 					engine.environment.poke(layout, "AbsoluteContentSize", V2.new(260, 200))
 					Verify.expect(layout.FillDirection):toBe(E.FillDirection.Vertical)
 					sized(engine, root, 268, 200)
@@ -175,8 +175,8 @@ return function(verifyHarness: Verify.Harness)
 				run = function()
 					local root, engine, stop = toolbar()
 					local E = engine.types.Enum
-					local layout = list(root)
-					local C = root:FindFirstChild("C")
+					local layout = Nodes.as(list(root), "UIListLayout")
+					local C = Nodes.as(root:FindFirstChild("C"), "Frame")
 					sized(engine, root, 300, 40)
 					Verify.expect(layout.FillDirection):toBe(E.FillDirection.Vertical)
 					sized(engine, C, 40, 40)
@@ -208,9 +208,9 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local E, V2 = engine.types.Enum, engine.types.Vector2
-					local layout = list(root)
+					local layout = Nodes.as(list(root), "UIListLayout")
 					for _, name in { "A", "B", "C" } do
-						sized(engine, root:FindFirstChild(name), 100, 40)
+						sized(engine, Nodes.as(root:FindFirstChild(name), "Frame"), 100, 40)
 					end
 					sized(engine, root, 420, 40)
 					engine.environment.poke(layout, "AbsoluteContentSize", V2.new(420, 40))
@@ -245,8 +245,8 @@ return function(verifyHarness: Verify.Harness)
 						return UI.AdaptiveStack { padding = 10, Host.Frame { Name = "A" } }
 					end)
 					local E = engine.types.Enum
-					local layout = list(root)
-					sized(engine, root:FindFirstChild("A"), 100, 40)
+					local layout = Nodes.as(list(root), "UIListLayout")
+					sized(engine, Nodes.as(root:FindFirstChild("A"), "Frame"), 100, 40)
 					sized(engine, root, 115, 40)
 					engine.environment.poke(layout, "AbsoluteContentSize", engine.types.Vector2.new(100, 40))
 					Verify.expect(layout.FillDirection):toBe(E.FillDirection.Vertical)
@@ -264,10 +264,11 @@ return function(verifyHarness: Verify.Harness)
 					local root, engine, stop = build(function(UI)
 						return UI.ScrollView { axis = "x" :: "x", UI.AdaptiveStack "Row" {} }
 					end)
-					local row = root:FindFirstChild("Row")
+					local row = Nodes.as(root:FindFirstChild("Row"), "Frame")
 					sized(engine, row, 100, 40)
-					engine.environment.poke(list(row), "AbsoluteContentSize", engine.types.Vector2.new(500, 40))
-					Verify.expect(list(row).FillDirection):toBe(engine.types.Enum.FillDirection.Horizontal)
+					engine.environment.poke(assert(list(row)), "AbsoluteContentSize", engine.types.Vector2.new(500, 40))
+					Verify.expect(Nodes.as(list(row), "UIListLayout").FillDirection)
+						:toBe(engine.types.Enum.FillDirection.Horizontal)
 					stop()
 				end,
 			})
@@ -286,15 +287,17 @@ return function(verifyHarness: Verify.Harness)
 							}
 						end)
 						local E = engine.types.Enum
-						local layout = list(root)
-						local preview = root:FindFirstChild("Preview")
+						local layout = Nodes.as(list(root), "UIListLayout")
+						local preview = Nodes.as(root:FindFirstChild("Preview"), "Frame")
 						sized(engine, root, 760, 200)
 						Verify.expect(layout.FillDirection):toBe(E.FillDirection.Horizontal)
 						local flex = preview and preview:FindFirstChild("FacetAdaptiveFill")
-						Verify.expect(flex ~= nil and flex.FlexMode == E.UIFlexMode.Fill):toBe(true)
+						Verify.expect(flex ~= nil and Nodes.as(flex, "UIFlexItem").FlexMode == E.UIFlexMode.Fill)
+							:toBe(true)
 						sized(engine, root, 460, 200)
 						Verify.expect(layout.FillDirection):toBe(E.FillDirection.Vertical)
-						Verify.expect(flex ~= nil and flex.FlexMode == E.UIFlexMode.None):toBe(true)
+						Verify.expect(flex ~= nil and Nodes.as(flex, "UIFlexItem").FlexMode == E.UIFlexMode.None)
+							:toBe(true)
 						stop()
 					end,
 				}

@@ -1,9 +1,10 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
-	local requireDynamic = require :: (any) -> any
+	local requireDynamic: (path: string) -> unknown = require
 
 	local fs = require("@std/fs")
 	local Lute = require("@verify/src/lute")
@@ -51,19 +52,19 @@ return function(verifyHarness: Verify.Harness)
 				local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 				local UI = createControls(Facet.Compose, runtime, { types = engine.types })
 				Verify.expect((table.isfrozen(UI))):toBe(true)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.ProofControl "Proof" { Size = engine.types.UDim2.fromOffset(60, 40) }
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Frame")
 				Verify.expect(node.ClassName):toBe("Frame")
 				Verify.expect(node.Name):toBe("Proof")
 				Verify.expect(node.Size.X.Offset):toBe(60)
-				local stopNamed, named: any = runtime.mount(function()
+				local stopNamed, named = Nodes.mount(runtime, function()
 					return UI.ProofControl "Named" { Size = engine.types.UDim2.fromOffset(20, 30) }
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "Frame")
 				Verify.expect(named.Name):toBe("Named")
 				stopNamed()
 				stop()
-				Verify.expect((node:isDestroyed())):toBe(true)
+				Verify.expect((Nodes.isDestroyed(node))):toBe(true)
 				runtime:dispose()
 				for _, kind in { "primitive", "target", "mode" } :: { "mode" | "primitive" | "target" } do
 					Verify.expect((pcall(scaffold.plan, kind, "proof"))):toBe(false)
@@ -114,14 +115,14 @@ return function(verifyHarness: Verify.Harness)
 				local engine = engineLib.new()
 				local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 				local UI = Facet.controls(runtime, { types = engine.types })
-				local stopFirst, firstNode = runtime.mount(function()
+				local stopFirst, firstNode = Nodes.mount(runtime, function()
 					return UI.Button "First" { label = "First" }
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "TextButton")
 				Verify.expect((firstNode :: Instance).Name):toBe("First")
 				stopFirst()
-				local stopSecond, secondNode = runtime.mount(function()
+				local stopSecond, secondNode = Nodes.mount(runtime, function()
 					return UI.Button "Second" { label = "Second" }
-				end, engine.new("Folder"))
+				end, engine.new("Folder"), "TextButton")
 				Verify.expect((secondNode :: Instance).Name):toBe("Second")
 				stopSecond()
 				runtime:dispose()

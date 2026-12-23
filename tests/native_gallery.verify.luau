@@ -1,4 +1,6 @@
 --!strict
+type Value<T> = typeof(require("@repo/src/vendor/compose/src/core").cell<<T>>(nil :: never))
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 local VerifyRoblox = require("@verify/src/roblox")
@@ -12,7 +14,7 @@ return function(verifyHarness: Verify.Harness)
 	type ExampleContext = typeof(require("@repo/examples/types").Context)
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 	type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
-	local requireDynamic = require :: (any) -> any
+	local galleryModules = require("./lib/gallery_modules")
 	type Use = Facet.Use
 
 	local engineLib = require("./lib/native_engine")
@@ -37,8 +39,7 @@ return function(verifyHarness: Verify.Harness)
 		local viewport = Compose.cell({ width = width or 1280, height = height or 720 })
 		local target = engine.new("Folder")
 		local guiService = engine.new("GuiService")
-		local ctx: any = {
-			UI = nil,
+		local ctx = Nodes.context {
 			Facet = Facet,
 			Compose = Compose,
 			runtime = runtime,
@@ -48,31 +49,15 @@ return function(verifyHarness: Verify.Harness)
 			inputTarget = target,
 			worldTarget = engine.new("Folder"),
 			guiService = guiService,
-			runService = { Heartbeat = engine.heartbeat },
+			runService = Nodes.service({ Heartbeat = engine.heartbeat }, "RunService"),
 		}
-		local scope: ExampleContext = ctx
-		configureControls(scope)
-		return ctx, engine, target
+		configureControls(ctx)
+		return ctx, engine, target, viewport
 	end
 
-	local function load(kind: string, name: string)
-		return requireDynamic(
-			"../examples/gallery/" .. (if kind == "example" then "examples/" else "scenarios/") .. name
-		)
-	end
+	local load = galleryModules.load
 
-	local function find(root: any, name: string): any
-		if root.Name == name then
-			return root
-		end
-		for _, child in root:GetChildren() do
-			local found = find(child, name)
-			if found then
-				return found
-			end
-		end
-		return nil
-	end
+	local find = Nodes.find
 
 	local function capture<G>(build: (ExampleContext) -> G)
 		local current: G? = nil
@@ -91,7 +76,7 @@ return function(verifyHarness: Verify.Harness)
 		local built: (G & Screen)? = nil
 		local scope: ExampleContext = ctx
 		local runtime: Facet.Runtime = ctx.runtime
-		local stop, node = runtime.mount(function(): Instance
+		local stop, node = Nodes.mount(runtime, function(): Instance
 			gallery.configure(scope)
 			configureControls(scope)
 			local result = definition.build(scope)
@@ -100,7 +85,7 @@ return function(verifyHarness: Verify.Harness)
 				Compose.cleanup(result.dispose)
 			end
 			return result.screen()
-		end, target)
+		end, target, "GuiObject")
 		return assert(built), node, stop, ctx, engine, target
 	end
 
@@ -115,18 +100,18 @@ return function(verifyHarness: Verify.Harness)
 			for _ = 1, 60 do
 				engine.heartbeat:Fire(1 / 60)
 			end
-			local original = assert(find(root, "Gather_oolong"))
-			local header = assert(find(find(root, "Ingredients"), "Header"))
-			original.Activated:Fire()
-			header.Activated:Fire()
+			local original = Nodes.as(find(root, "Gather_oolong"), "TextButton")
+			local header = Nodes.as(find(Nodes.as(find(root, "Ingredients"), "Frame"), "Header"), "TextButton")
+			Nodes.fire(original.Activated)
+			Nodes.fire(header.Activated)
 			for _ = 1, 60 do
 				engine.heartbeat:Fire(1 / 60)
 			end
-			header.Activated:Fire()
+			Nodes.fire(header.Activated)
 			for _ = 1, 60 do
 				engine.heartbeat:Fire(1 / 60)
 			end
-			local replacement = assert(find(root, "Gather_oolong"))
+			local replacement = Nodes.as(find(root, "Gather_oolong"), "TextButton")
 			expect(replacement == original):toBe(false)
 			expect(find(root, "FacetError")):toBe(nil)
 			expect(replacement:GetAttribute("selected")):toBe(true)
@@ -137,18 +122,19 @@ return function(verifyHarness: Verify.Harness)
 				local ctx, engine, target = nativeContext()
 				ctx.selection = Compose.cell("broken")
 				ctx.demos = { { id = "broken", title = "Missing demo", kind = "example", module = "missing" } }
-				ctx.theme = Compose.cell(Facet.themes.neutralPackage())
+				local theme = Compose.cell(Facet.themes.neutralPackage())
+				ctx.theme = theme
 				ctx.themeMode = Compose.cell("dark")
-				ctx.packages = { Neutral = ctx.theme:peek() }
-				ctx.load = function()
+				ctx.packages = { Neutral = theme:peek() }
+				ctx.load = function(): never
 					error("module is not shipped")
 				end
 				local scope: ExampleContext = ctx
 				local runtime: Facet.Runtime = ctx.runtime
-				local stop, root: any = runtime.mount(function(): Instance
+				local stop, root = Nodes.mount(runtime, function(): Instance
 					return scope.Host.ScreenGui { gallery.build(scope) }
-				end, target)
-				local failure = assert(find(root, "DemoFailure"))
+				end, target, "ScreenGui")
+				local failure = Nodes.as(find(root, "DemoFailure"), "TextLabel")
 				expect((failure:HasTag("facet-type-body"))):toBe(true)
 				expect(string.find(failure.Text, "could not load", 1, true) ~= nil):toBe(true)
 				stop()
@@ -180,13 +166,14 @@ return function(verifyHarness: Verify.Harness)
 					local ctx, engine, target = nativeContext(size[1], size[2])
 					ctx.selection = Compose.cell("garage")
 					ctx.themeMode = Compose.cell("light")
-					ctx.theme = Compose.cell(Facet.themes.neutralPackage())
-					ctx.packages = { Neutral = ctx.theme:peek() }
+					local theme = Compose.cell(Facet.themes.neutralPackage())
+					ctx.theme = theme
+					ctx.packages = { Neutral = theme:peek() }
 					ctx.load = load
 					local sheet: StyleSheet? = nil
 					local scope: ExampleContext = ctx
 					local runtime: Facet.Runtime = ctx.runtime
-					local stop, gui = runtime.mount(function(): Instance
+					local stop, gui = Nodes.mount(runtime, function(): Instance
 						sheet = Facet.themes.createStyleSheet(
 							ctx.runtime,
 							ctx.theme,
@@ -197,29 +184,30 @@ return function(verifyHarness: Verify.Harness)
 							scope.Host.StyleLink { StyleSheet = Compose.static(sheet) },
 							require("../examples/gallery/client/screen").build(scope),
 						}
-					end, target)
-					local root = find(gui, "Gallery")
+					end, target, "ScreenGui")
+					local root = Nodes.as(find(gui, "Gallery"), "Frame")
 					expect(assert(sheet).Parent):toBe(gui)
-					expect(find(gui, "StyleLink").StyleSheet):toBe(sheet)
-					local navigation = find(root, "Demos")
-					expect(find(navigation, "Tabs").Visible):toBe(false)
-					local button = find(find(root, "Toolbar"), "Showcase")
-					for _, node in find(root, "Toolbar"):GetDescendants() do
+					expect(Nodes.as(find(gui, "StyleLink"), "StyleLink").StyleSheet):toBe(sheet)
+					local navigation = Nodes.as(find(root, "Demos"), "Frame")
+					expect(Nodes.as(find(navigation, "Tabs"), "ScrollingFrame").Visible):toBe(false)
+					local button = Nodes.as(find(Nodes.as(find(root, "Toolbar"), "Frame"), "Showcase"), "TextButton")
+					for _, node in Nodes.as(find(root, "Toolbar"), "Frame"):GetDescendants() do
 						expect(node:IsA("TextLabel") and node.Text == "Facet gallery"):toBe(false)
 					end
 					local function pick(id: string)
-						button.Activated:Fire()
-						local row = find(gui, "Demo-" .. id)
+						Nodes.fire(button.Activated)
+						local row = Nodes.as(find(gui, "Demo-" .. id), "TextButton")
 						if row == nil then
 							error("no demo row " .. id)
 						end
-						row.Activated:Fire()
+						Nodes.fire(row.Activated)
 					end
 					for _, demo in catalogue.list() do
 						pick(demo.id)
 						Verify.awaitValue(
 							function()
-								return if ctx.active:peek() == demo.id or ctx.errorMessage:peek() ~= nil
+								return if assert(ctx.active):peek() == demo.id
+										or assert(ctx.errorMessage):peek() ~= nil
 									then true
 									else nil
 							end,
@@ -233,23 +221,27 @@ return function(verifyHarness: Verify.Harness)
 							}
 						)
 						engine.heartbeat:Fire(1 / 60)
-						expect(`selected {ctx.selection:peek()}`):toBe(`selected {demo.id}`)
-						expect(`active {ctx.active:peek()}; error {ctx.errorMessage:peek()}`):toBe(
+						expect(`selected {assert(ctx.selection):peek()}`):toBe(`selected {demo.id}`)
+						expect(`active {assert(ctx.active):peek()}; error {assert(ctx.errorMessage):peek()}`):toBe(
 							`active {demo.id}; error nil`
 						)
-						expect((ctx.errorMessage:peek())):toBe(nil)
+						expect((assert(ctx.errorMessage):peek())):toBe(nil)
 					end
 					pick("garage")
-					expect((ctx.active:peek())):toBe("garage")
-					button.Activated:Fire()
+					expect((assert(ctx.active):peek())):toBe("garage")
+					Nodes.fire(button.Activated)
 					expect(find(gui, "Section") ~= nil):toBe(true)
 					expect(find(gui, "DemoList") ~= nil):toBe(true)
-					find(find(gui, "Section"), "settings").Activated:Fire()
+					Nodes.fire(
+						Nodes.as(find(Nodes.as(find(gui, "Section"), "ScrollingFrame"), "settings"), "TextButton").Activated
+					)
 					expect(find(gui, "Packages") ~= nil):toBe(true)
 					expect((find(gui, "DemoList"))):toBe(nil)
-					find(find(gui, "Section"), "demos").Activated:Fire()
-					expect(#find(gui, "DemoList"):GetChildren() > #catalogue.list()):toBe(true)
-					expect(find(gui, "Demo-garage").Parent):toBe(find(gui, "DemoList"))
+					Nodes.fire(
+						Nodes.as(find(Nodes.as(find(gui, "Section"), "ScrollingFrame"), "demos"), "TextButton").Activated
+					)
+					expect(#Nodes.as(find(gui, "DemoList"), "Frame"):GetChildren() > #catalogue.list()):toBe(true)
+					expect(Nodes.as(find(gui, "Demo-garage"), "TextButton").Parent):toBe(find(gui, "DemoList"))
 					expect((find(gui, "SectionTitle"))):toBe(nil)
 					stop()
 					expect(#target:GetChildren()):toBe(0)
@@ -264,13 +256,18 @@ return function(verifyHarness: Verify.Harness)
 					mountExample(require("../examples/gallery/examples/05_word_game"))
 				local answer = built.solution()
 				for i = 1, #answer do
-					find(target, "Type_" .. answer:sub(i, i)).Pressed:Fire()
+					Nodes.fire(Nodes.as(find(target, "Type_" .. answer:sub(i, i)), "InputAction").Pressed)
 				end
-				find(target, "Submit").Pressed:Fire()
+				Nodes.fire(Nodes.as(find(target, "Submit"), "InputAction").Pressed)
 				expect((built.won())):toBe(true)
 				expect((built.resultsOpen())):toBe(true)
 				expect((built.state(1, 1))):toBe("correct")
-				expect((find(find(node, "tile1_1"), "fill"):HasTag("facet-status-success"))):toBe(true)
+				expect(
+					(
+						Nodes.as(find(Nodes.as(find(node, "tile1_1"), "Frame"), "fill"), "Frame")
+							:HasTag("facet-status-success")
+					)
+				):toBe(true)
 				built.restart()
 				expect((built.phase())):toBe("playing")
 				expect((built.row(1))):toBe("")
@@ -285,8 +282,8 @@ return function(verifyHarness: Verify.Harness)
 				local built, node, stop, ctx, engine =
 					mountExample(require("../examples/gallery/examples/06_tile_game"))
 				local letter = built.rackLetter(1)
-				find(node, "rt1").Activated:Fire()
-				find(find(node, "cell4_4"), "tap").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "rt1"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(find(Nodes.as(find(node, "cell4_4"), "Frame"), "tap"), "TextButton").Activated)
 				expect((built.pendingAt(4, 4))):toBe(letter)
 				expect((built.rackCount())):toBe(6)
 				built.undo()
@@ -300,11 +297,11 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_gallery::native gallery::runs a match-three drag and releases its native frame subscription",
 			run = function()
 				local built, node, stop, ctx, engine = mountExample(require("../examples/gallery/examples/07_match3"))
-				local tile = find(node, "tile" .. assert(built.tileIdAt(1, 1)))
-				local drag = find(tile, "SwapDrag")
-				drag.DragStart:Fire(ctx.types.Vector2.zero)
-				drag.DragContinue:Fire(ctx.types.Vector2.new(30, 0))
-				drag.DragEnd:Fire()
+				local tile = Nodes.as(find(node, "tile" .. assert(built.tileIdAt(1, 1))), "CanvasGroup")
+				local drag = Nodes.as(find(tile, "SwapDrag"), "UIDragDetector")
+				Nodes.fire(drag.DragStart, ctx.types.Vector2.zero)
+				Nodes.fire(drag.DragContinue, ctx.types.Vector2.new(30, 0))
+				Nodes.fire(drag.DragEnd)
 				expect((built.isResolving())):toBe(true)
 				for _ = 1, 240 do
 					engine.heartbeat:Fire(1 / 30)
@@ -324,14 +321,14 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local built, node, stop, ctx, engine =
 					mountExample(require("../examples/gallery/examples/03_settings_sync"))
-				find(node, "Music").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "Music"), "TextButton").Activated)
 				expect(built.report().draft.music):toBe(true)
 				expect(built.report().server.music):toBe(false)
-				find(node, "Deliver").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "Deliver"), "TextButton").Activated)
 				expect(built.report().server.music):toBe(true)
-				find(node, "Invalid").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "Invalid"), "TextButton").Activated)
 				expect(built.report().draft.volume):toBe(99)
-				find(node, "Deliver").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "Deliver"), "TextButton").Activated)
 				expect(built.report().status):toBe("rejected")
 				expect(built.report().draft.volume):toBe(10)
 				stop()
@@ -344,24 +341,32 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local built, node, stop, ctx, engine =
 					mountExample(require("../examples/gallery/examples/02_playlist_table"))
-				engine.environment.poke(find(node, "Body"), "AbsoluteWindowSize", ctx.types.Vector2.new(600, 400))
-				local hit = find(node, "RowHit")
-				local row = find(hit.Parent, "Row")
+				engine.environment.poke(
+					Nodes.as(find(node, "Body"), "ScrollingFrame"),
+					"AbsoluteWindowSize",
+					ctx.types.Vector2.new(600, 400)
+				)
+				local hit = Nodes.as(find(node, "RowHit"), "TextButton")
+				local row = Nodes.as(find(assert(hit.Parent), "Row"), "Frame")
 				local E = ctx.types.Enum
 				local mouse = { UserInputType = E.UserInputType.MouseButton1, KeyCode = E.KeyCode:FromValue(0) }
-				hit.Activated:Fire(mouse, 1)
+				Nodes.fire(hit.Activated, mouse, 1)
 				expect((built.nowPlaying:peek())):toBe(nil)
 				expect((row:GetAttribute("FacetSelected"))):toBe(true)
-				hit.Activated:Fire(mouse, 1)
+				Nodes.fire(hit.Activated, mouse, 1)
 				expect((built.nowPlaying:peek())):toBe(nil)
-				hit.Activated:Fire(mouse, 2)
+				Nodes.fire(hit.Activated, mouse, 2)
 				local playing = built.nowPlaying:peek()
 				expect(playing ~= nil):toBe(true)
 				built.nowPlaying:set(nil)
-				hit.Activated:Fire({ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Return }, 1)
+				Nodes.fire(hit.Activated, { UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Return }, 1)
 				expect((built.nowPlaying:peek())):toBe(playing)
 				built.nowPlaying:set(nil)
-				hit.Activated:Fire({ UserInputType = E.UserInputType.Touch, KeyCode = E.KeyCode:FromValue(0) }, 1)
+				Nodes.fire(
+					hit.Activated,
+					{ UserInputType = E.UserInputType.Touch, KeyCode = E.KeyCode:FromValue(0) },
+					1
+				)
 				expect((built.nowPlaying:peek())):toBe(playing)
 				stop()
 				ctx.runtime:dispose()
@@ -374,16 +379,16 @@ return function(verifyHarness: Verify.Harness)
 				local ctx, engine, target = nativeContext()
 				local app =
 					Facet.app({ runtime = ctx.runtime, types = ctx.types, parent = target, name = "FacetConsumer" })
-				local stop, node: any = app.mount(function()
+				local stop, node: ScreenGui = app.mount(function()
 					return require("../examples/consumer/src/screen").build(Facet, app.UI)
 				end)
 				expect(node.Name):toBe("FacetConsumer")
-				expect(find(node, "Panel").BackgroundTransparency):toBe(0)
-				expect((find(node, "Panel"):HasTag("facet-surface"))):toBe(true)
-				expect(assert(node):FindFirstChildWhichIsA("StyleLink").StyleSheet.Parent):toBe(target)
-				find(node, "Bump").Activated:Fire()
-				expect(find(node, "Count").Text):toBe("1 tap")
-				find(node, "Close").Activated:Fire()
+				expect(Nodes.as(find(node, "Panel"), "Frame").BackgroundTransparency):toBe(0)
+				expect((Nodes.as(find(node, "Panel"), "Frame"):HasTag("facet-surface"))):toBe(true)
+				expect(assert(assert(node):FindFirstChildWhichIsA("StyleLink")).StyleSheet.Parent):toBe(target)
+				Nodes.fire(Nodes.as(find(node, "Bump"), "TextButton").Activated)
+				expect(Nodes.as(find(node, "Count"), "TextLabel").Text):toBe("1 tap")
+				Nodes.fire(Nodes.as(find(node, "Close"), "TextButton").Activated)
 				expect((find(node, "Panel"))):toBe(nil)
 				stop()
 				expect(target:FindFirstChildWhichIsA("ScreenGui")):toBe(nil)
@@ -411,10 +416,10 @@ return function(verifyHarness: Verify.Harness)
 				local build, result = capture(require("../examples/gallery/scenarios/sensory_feedback").build)
 				local scope: ExampleContext = ctx
 				local runtime: Facet.Runtime = ctx.runtime
-				local stop, node: any = runtime.mount(function(): Instance
+				local stop, node = Nodes.mount(runtime, function(): Instance
 					local built = build(scope)
 					return built.screen()
-				end, target)
+				end, target, "ScrollingFrame")
 				local built = result()
 				local plays: { [unknown]: number } = {}
 				local stops: { [unknown]: number } = {}
@@ -426,13 +431,13 @@ return function(verifyHarness: Verify.Harness)
 						stops[effect] = (stops[effect] or 0) + 1
 					end)
 				end
-				expect(find(node, "Press").PressHapticEffect):toBe(built.effects.press)
-				find(node, "Release").Activated:Fire()
+				expect(Nodes.as(find(node, "Press"), "TextButton").PressHapticEffect):toBe(built.effects.press)
+				Nodes.fire(Nodes.as(find(node, "Release"), "TextButton").Activated)
 				expect(plays[built.effects.release]):toBe(1)
 				expect((built.requests:peek())):toBe(1)
-				find(node, "Selection").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "Selection"), "TextButton").Activated)
 				expect(plays[built.effects.selection]):toBe(1)
-				find(node, "Custom").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "Custom"), "TextButton").Activated)
 				expect(plays[built.effects.custom]):toBe(1)
 				expect(#waveforms[built.effects.custom]):toBe(5)
 				expect((built.requests:peek())):toBe(3)
@@ -440,8 +445,8 @@ return function(verifyHarness: Verify.Harness)
 				for _, effect in built.effects do
 					expect(stops[effect]):toBe(1)
 				end
-				expect(find(node, "Press").PressHapticEffect):toBe(nil)
-				find(node, "Release").Activated:Fire()
+				expect(Nodes.as(find(node, "Press"), "TextButton").PressHapticEffect):toBe(nil)
+				Nodes.fire(Nodes.as(find(node, "Release"), "TextButton").Activated)
 				expect(plays[built.effects.release]):toBe(1)
 				expect((built.requests:peek())):toBe(3)
 				expect(built.report().motorConfirmed):toBe(false)
@@ -480,19 +485,21 @@ return function(verifyHarness: Verify.Harness)
 				local ctx, engine, target = nativeContext()
 				ctx.selection = Compose.cell("garage")
 				ctx.themeMode = Compose.cell("light")
-				ctx.theme = Compose.cell(Facet.themes.neutralPackage())
-				ctx.packages = { Neutral = ctx.theme:peek() }
+				local theme = Compose.cell(Facet.themes.neutralPackage())
+				ctx.theme = theme
+				ctx.packages = { Neutral = theme:peek() }
 				ctx.load = load
 				local scope: ExampleContext = ctx
 				local runtime: Facet.Runtime = ctx.runtime
-				local stop, gui = runtime.mount(function(): Instance
+				local stop, gui = Nodes.mount(runtime, function(): Instance
 					return scope.Host.ScreenGui "FacetGallery" {
 						require("../examples/gallery/client/screen").build(scope),
 					}
-				end, target)
-				local root = find(gui, "Gallery")
-				local toolbar, demos = root:FindFirstChild("Toolbar"), root:FindFirstChild("Demos")
-				local row = find(toolbar, "Row")
+				end, target, "ScreenGui")
+				local root = Nodes.as(find(gui, "Gallery"), "Frame")
+				local toolbar, demos =
+					Nodes.as(root:FindFirstChild("Toolbar"), "Frame"), Nodes.as(root:FindFirstChild("Demos"), "Frame")
+				local row = Nodes.as(find(toolbar, "Row"), "Frame")
 				expect(demos.Position.Y.Offset):toBe(56)
 				engine.environment.poke(row, "AbsoluteSize", ctx.types.Vector2.new(390, 68))
 				expect(demos.Position.Y.Offset):toBe(80)
@@ -507,55 +514,68 @@ return function(verifyHarness: Verify.Harness)
 		it("keeps action controls ordered responsive and interactive through native layout properties", {
 			id = "native_gallery::native gallery::keeps action controls ordered responsive and interactive through native layout properties",
 			run = function()
-				local ctx, engine, target = nativeContext()
+				local ctx, engine, target, viewport = nativeContext()
 				local build, result = capture(require("../examples/gallery/scenarios/action_controls").build)
 				local scope: ExampleContext = ctx
 				local runtime: Facet.Runtime = ctx.runtime
-				local stop, root = runtime.mount(function(): Instance
+				local stop, root = Nodes.mount(runtime, function(): Instance
 					local built = build(scope)
 					return built.screen()
-				end, target)
+				end, target, "Frame")
 				local built = result()
-				local toolbar = find(root, "Toolbar")
-				expect(find(root, "Reset").Parent):toBe(toolbar)
-				expect(find(root, "Enable").Parent):toBe(toolbar)
-				expect(toolbar:FindFirstChildWhichIsA("UIListLayout").FillDirection):toBe(
+				local toolbar = Nodes.as(find(root, "Toolbar"), "Frame")
+				expect(Nodes.as(find(root, "Reset"), "TextButton").Parent):toBe(toolbar)
+				expect(Nodes.as(find(root, "Enable"), "TextButton").Parent):toBe(toolbar)
+				expect(assert(toolbar:FindFirstChildWhichIsA("UIListLayout")).FillDirection):toBe(
 					ctx.types.Enum.FillDirection.Horizontal
 				)
-				local sections = find(root, "Sections")
-				local layout = sections:FindFirstChildWhichIsA("UIListLayout")
+				local sections = Nodes.as(find(root, "Sections"), "Frame")
+				local layout = assert(sections:FindFirstChildWhichIsA("UIListLayout"))
 				expect(layout.FillDirection):toBe(ctx.types.Enum.FillDirection.Horizontal)
-				expect(find(root, "Showroom").Size.X.Scale):toBe(0.5)
-				expect(find(root, "Showroom").LayoutOrder):toBe(1)
-				expect(find(root, "RaceSetup").LayoutOrder):toBe(2)
-				expect(find(root, "Hero").AutomaticSize):toBe(ctx.types.Enum.AutomaticSize.Y)
-				expect(find(root, "Hero"):FindFirstChildWhichIsA("UISizeConstraint").MinSize.Y):toBe(240)
-				expect(find(root, "Driver1").AutomaticSize):toBe(ctx.types.Enum.AutomaticSize.None)
-				expect(find(root, "Drivers"):FindFirstChildWhichIsA("UIGridLayout").CellSize.Y.Offset):toBe(240)
-				expect(find(root, "Backgrounds"):FindFirstChildWhichIsA("UIGridLayout").CellSize.Y.Offset):toBe(260)
+				expect(Nodes.as(find(root, "Showroom"), "Frame").Size.X.Scale):toBe(0.5)
+				expect(Nodes.as(find(root, "Showroom"), "Frame").LayoutOrder):toBe(1)
+				expect(Nodes.as(find(root, "RaceSetup"), "Frame").LayoutOrder):toBe(2)
+				expect(Nodes.as(find(root, "Hero"), "ImageLabel").AutomaticSize):toBe(ctx.types.Enum.AutomaticSize.Y)
 				expect(
-					find(root, "Driver1"):FindFirstChild("Content"):FindFirstChildWhichIsA("UIListLayout").FillDirection
+					assert(Nodes.as(find(root, "Hero"), "ImageLabel"):FindFirstChildWhichIsA("UISizeConstraint")).MinSize.Y
+				):toBe(240)
+				expect(Nodes.as(find(root, "Driver1"), "TextButton").AutomaticSize):toBe(
+					ctx.types.Enum.AutomaticSize.None
+				)
+				expect(
+					assert(Nodes.as(find(root, "Drivers"), "Frame"):FindFirstChildWhichIsA("UIGridLayout")).CellSize.Y.Offset
+				):toBe(240)
+				expect(
+					assert(Nodes.as(find(root, "Backgrounds"), "Frame"):FindFirstChildWhichIsA("UIGridLayout")).CellSize.Y.Offset
+				):toBe(260)
+				expect(
+					assert(
+						Nodes.as(Nodes.as(find(root, "Driver1"), "TextButton"):FindFirstChild("Content"), "Frame")
+							:FindFirstChildWhichIsA("UIListLayout")
+					).FillDirection
 				):toBe(ctx.types.Enum.FillDirection.Vertical)
-				ctx.viewport:set({ width = 600, height = 720 })
+				viewport:set({ width = 600, height = 720 })
 				expect(layout.FillDirection):toBe(ctx.types.Enum.FillDirection.Vertical)
-				expect(find(root, "Showroom").Size.X.Scale):toBe(1)
-				expect(find(root, "Drivers"):FindFirstChildWhichIsA("UIGridLayout").CellSize.X.Scale):toBe(1)
-				expect((find(root, "Driver1"):GetAttribute("selected"))):toBe(false)
-				find(root, "Driver1").Activated:Fire()
+				expect(Nodes.as(find(root, "Showroom"), "Frame").Size.X.Scale):toBe(1)
+				expect(
+					assert(Nodes.as(find(root, "Drivers"), "Frame"):FindFirstChildWhichIsA("UIGridLayout")).CellSize.X.Scale
+				):toBe(1)
+				expect((Nodes.as(find(root, "Driver1"), "TextButton"):GetAttribute("selected"))):toBe(false)
+				Nodes.fire(Nodes.as(find(root, "Driver1"), "TextButton").Activated)
 				expect(assert(built.report()).status):toBe("Classic driver selected.")
-				expect((find(root, "Driver1"):GetAttribute("selected"))):toBe(true)
-				expect((find(root, "Driver2"):GetAttribute("selected"))):toBe(false)
-				find(root, "Enable").Activated:Fire()
-				expect(find(root, "Save").Interactable):toBe(false)
-				find(root, "Reset").Activated:Fire()
-				find(root, "Save").Activated:Fire()
+				expect((Nodes.as(find(root, "Driver1"), "TextButton"):GetAttribute("selected"))):toBe(true)
+				expect((Nodes.as(find(root, "Driver2"), "TextButton"):GetAttribute("selected"))):toBe(false)
+				Nodes.fire(Nodes.as(find(root, "Enable"), "TextButton").Activated)
+				expect(Nodes.as(find(root, "Save"), "TextButton").Interactable):toBe(false)
+				Nodes.fire(Nodes.as(find(root, "Reset"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(find(root, "Save"), "TextButton").Activated)
 				expect(assert(built.report()).busy):toBe(true)
 				engine.heartbeat:Fire(2)
 				expect(assert(built.report()).busy):toBe(false)
 				expect(assert(built.report()).status):toBe("Your race is ready.")
-				find(root, "OverMediaAction").Activated:Fire()
+				Nodes.fire(Nodes.as(find(root, "OverMediaAction"), "TextButton").Activated)
 				expect(assert(built.report()).status):toBe("Replay opened.")
-				find(root, "RungLarge").Activated:Fire()
+				Nodes.fire(Nodes.as(find(root, "RungLarge"), "TextButton").Activated)
 				expect(assert(built.report()).controlSize):toBe("large")
 				stop()
 				expect((built.report())):toBe(nil)
@@ -571,41 +591,46 @@ return function(verifyHarness: Verify.Harness)
 				local build = require("../examples/facet-lab/src/collection_editing")
 				for _, kind in { "Table", "VirtualList", "VirtualGrid" } do
 					local ctx, engine, target = nativeContext()
-					local values = {}
+					type EditingRow = { id: string, name: string, kind: string, parent: string? }
+					local values: { [string]: unknown } = {}
+					local function cell<T>(name: string, initial: T): Value<T>
+						values[name] = values[name] or Compose.cell(initial)
+						return values[name] :: Value<T>
+					end
 					local scope: ExampleContext = ctx
 					local runtime: Facet.Runtime = ctx.runtime
-					local stop, root = runtime.mount(function(): Instance
-						return (build :: any)({
+					local stop, root = Nodes.mount(runtime, function(): Instance
+						return build({
 							UI = ctx.UI,
 							Compose = Compose,
 							Facet = Facet,
 							Host = ctx.Host,
 							types = ctx.types,
 							ctx = ctx,
-							cell = function(name, initial)
-								values[name] = values[name] or Compose.cell(initial)
-								return values[name]
-							end,
+							cell = cell,
 							log = function()
 								return function() end
 							end,
 						}, kind)
-					end, target)
-					local function press(name)
-						find(root, name).Activated:Fire(nil, 1)
+					end, target, "Frame")
+					local function press(name: string)
+						Nodes.fire(Nodes.as(find(root, name), "TextButton").Activated, nil, 1)
 					end
+					local none: { EditingRow } = {}
+					local rows = cell("editingRows", none)
+					local selection = cell("editingSelection", {} :: { [string]: boolean })
 					press("NewItem")
-					expect(#values.editingRows:peek()):toBe(7)
-					values.editingSelection:set({ ["1"] = true, ["3"] = true })
+					expect(#rows:peek()):toBe(7)
+					selection:set({ ["1"] = true, ["3"] = true })
 					press("DeleteSelected")
-					expect(#values.editingRows:peek()):toBe(5)
-					expect(values.editingSelection:peek()["1"]):toBeNil()
+					expect(#rows:peek()):toBe(5)
+					expect(selection:peek()["1"]):toBeNil()
 					press("UndoEdit")
-					expect(#values.editingRows:peek()):toBe(7)
-					expect(values.editingSelection:peek()["3"]):toBe(true)
-					values.editingEnabled:set(false)
+					expect(#rows:peek()):toBe(7)
+					expect(selection:peek()["3"]):toBe(true)
+					cell("editingEnabled", true):set(false)
 					press("DeleteSelected")
-					expect(#values.editingRows:peek()):toBe(7)
+					expect(#rows:peek()):toBe(7)
 					stop()
 					ctx.runtime:dispose()
 				end

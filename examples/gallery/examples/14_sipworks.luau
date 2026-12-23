@@ -330,13 +330,18 @@ return {
 				end,
 			})
 		end
-		local tabs = view.tabs("Sipworks", pages, function(): { [string]: unknown }
-			return { path = path:peek(), servings = servings:peek(), favorites = model.favorites.ids() }
-		end)
+		local tabs = view.tabs("Sipworks", pages)
 		return {
 			screen = tabs.screen,
 			select = tabs.select,
-			report = tabs.report,
+			report = function()
+				return {
+					path = path:peek(),
+					servings = servings:peek(),
+					favorites = model.favorites.ids(),
+					navigation = tabs.report().navigation,
+				}
+			end,
 			model = { path = path, servings = servings, gathered = gathered, query = query, catalog = catalog },
 			open = open,
 			push = push,

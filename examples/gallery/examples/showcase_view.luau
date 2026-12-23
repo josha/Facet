@@ -108,7 +108,7 @@ return function(ctx: ExampleContext)
 			connection:Disconnect()
 		end)
 	end
-	function view.tabs(id: string, pages: { Page }, report: (() -> { [string]: unknown })?)
+	function view.tabs(id: string, pages: { Page })
 		local groups: { DemoTab } = {}
 		for _, page in pages do
 			table.insert(groups, {
@@ -125,10 +125,8 @@ return function(ctx: ExampleContext)
 		return {
 			screen = built.screen,
 			select = built.select,
-			report = function(): { [string]: unknown }
-				local state: { [string]: unknown } = if report then report() else {}
-				state.navigation = built.report().selected
-				return state
+			report = function()
+				return { navigation = built.report().selected }
 			end,
 		}
 	end

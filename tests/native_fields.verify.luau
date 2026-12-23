@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
@@ -28,7 +29,7 @@ return function(verifyHarness: Verify.Harness)
 			local frames = frameEngine.heartbeat
 			local runtime: ComposeRuntime = Roblox.createRuntime(engine)
 			local late: Frame? = nil
-			local stop, mounted = runtime.mount(function()
+			local stop, mounted = Nodes.mount(runtime, function()
 				local ctx = context(Compose, runtime, {
 					types = engine.types,
 					services = { RunService = ({ Heartbeat = frames } :: unknown) :: RunService },
@@ -40,7 +41,7 @@ return function(verifyHarness: Verify.Harness)
 					return child
 				end, panel)
 				return panel
-			end, engine.new("ScreenGui"))
+			end, engine.new("ScreenGui"), "Frame")
 			local panel = (mounted :: unknown) :: Frame
 			local child = assert(late)
 			expect(child.Parent == panel):toBe(true)
@@ -53,20 +54,22 @@ return function(verifyHarness: Verify.Harness)
 		end,
 	})
 
-	local function world(build: (FacetControls, engineLib.Engine, Compose.Runtime) -> Compose.Node, options: any?): any
-		local engine: any = engineLib.new()
+	type WorldOptions = Shared.Config & { runService: RunService? }
+
+	local function world(build: (FacetControls, engineLib.Engine, Compose.Runtime) -> Instance, options: WorldOptions?)
+		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
 		local gui, input = engine.new("GuiService"), engine.new("UserInputService")
-		local config: Shared.Config = options or {}
+		local config: Shared.Config = if options then options else {}
 		config.types = engine.types
 		config.services =
 			{ GuiService = gui, UserInputService = input, RunService = if options then options.runService else nil }
 		config.guiService = gui
 		local UI = Facet.controls(runtime, config)
 		local screen = engine.new("ScreenGui")
-		local stop, node: any = runtime.mount(function()
+		local stop, node = Nodes.mount(runtime, function()
 			return build(UI, engine, runtime)
-		end, screen)
+		end, screen, "GuiObject")
 		return {
 			node = node,
 			stop = stop,
@@ -79,13 +82,13 @@ return function(verifyHarness: Verify.Harness)
 		}
 	end
 
-	local function find(root: any, path: string): any
-		local at = root
+	local function find(root: Instance, path: string): Instance?
+		local at: Instance? = root
 		for name in string.gmatch(path, "[^/]+") do
 			if at == nil then
 				return nil
 			end
-			local found = nil
+			local found: Instance? = nil
 			for _, child in at:GetChildren() do
 				if child.Name == name then
 					found = child
@@ -97,20 +100,9 @@ return function(verifyHarness: Verify.Harness)
 		return at
 	end
 
-	local function deep(root: any, name: string): any
-		if root.Name == name then
-			return root
-		end
-		for _, child in root:GetChildren() do
-			local found = deep(child, name)
-			if found then
-				return found
-			end
-		end
-		return nil
-	end
+	local deep = Nodes.find
 
-	local function refused(build: (FacetControls) -> Compose.Node): string?
+	local function refused(build: (FacetControls) -> Instance): string?
 		local ok, err = pcall(function()
 			local w = world(function(UI: FacetControls)
 				return build(UI)
@@ -120,9 +112,9 @@ return function(verifyHarness: Verify.Harness)
 		return if ok then nil else tostring(err)
 	end
 
-	local function selectable(root: any): { string }
+	local function selectable(root: GuiObject): { string }
 		local out: { string } = {}
-		local function visit(node: any)
+		local function visit(node: Instance)
 			if node:IsA("GuiObject") and node.Selectable == true and node.Visible ~= false then
 				table.insert(out, node.Name)
 			end
@@ -158,7 +150,7 @@ return function(verifyHarness: Verify.Harness)
 				local framed = world(function(UI: FacetControls)
 					return UI.TextInput "Name" { value = Compose.cell(""), label = "Display name", minHeight = floor }
 				end)
-				local field = find(find(framed.node, "Input"), "Field")
+				local field = Nodes.as(find(assert(find(framed.node, "Input")), "Field"), "TextBox")
 				expect(field.Size.Y.Offset):toBe(48)
 				floor:set(64)
 				expect(field.Size.Y.Offset):toBe(64)
@@ -178,18 +170,19 @@ return function(verifyHarness: Verify.Harness)
 					local w = world(function(UI: FacetControls)
 						return UI.TextInput "Name" { value = Compose.cell(""), label = "Display name" }
 					end)
-					local label, plate = find(w.node, "Label"), find(w.node, "Input")
-					local field = find(plate, "Field")
+					local label, plate =
+						Nodes.as(find(w.node, "Label"), "TextButton"), Nodes.as(find(w.node, "Input"), "Frame")
+					local field = Nodes.as(find(plate, "Field"), "TextBox")
 					expect(w.node.ClassName):toBe("Frame")
 					expect(label.LayoutOrder < plate.LayoutOrder):toBe(true)
 					expect((field:IsFocused())):toBe(false)
-					label.Activated:Fire({
+					Nodes.fire(label.Activated, {
 						UserInputType = if route == "pointer"
 							then w.E.UserInputType.MouseButton1
 							else w.E.UserInputType.Touch,
 					})
 					expect(`{route}: {field:IsFocused()}`):toBe(`{route}: true`)
-					expect(find(label, "Title").AnchorPoint.Y):toBe(0)
+					expect(Nodes.as(find(label, "Title"), "TextLabel").AnchorPoint.Y):toBe(0)
 					w.stop()
 				end
 			end,
@@ -206,14 +199,15 @@ return function(verifyHarness: Verify.Harness)
 						enabled = enabled,
 					}
 				end)
-				local label, field = find(w.node, "Label"), find(w.node, "Input/Field")
+				local label, field =
+					Nodes.as(find(w.node, "Label"), "TextButton"), Nodes.as(find(w.node, "Input/Field"), "TextBox")
 				expect(label.Interactable):toBe(false)
 				expect(label.AutoButtonColor):toBe(false)
-				label.Activated:Fire()
+				Nodes.fire(label.Activated)
 				expect((field:IsFocused())):toBe(false)
 				enabled:set(true)
 				expect(label.Interactable):toBe(true)
-				label.Activated:Fire()
+				Nodes.fire(label.Activated)
 				expect((field:IsFocused())):toBe(true)
 				w.stop()
 			end,
@@ -226,12 +220,12 @@ return function(verifyHarness: Verify.Harness)
 					return UI.TextInput "Name" { value = Compose.cell(""), label = "Display name" }
 				end)
 				expect((table.concat(selectable(w.node), " "))):toBe("Field")
-				local label = find(w.node, "Label")
+				local label = Nodes.as(find(w.node, "Label"), "TextButton")
 				expect(label.Selectable):toBe(false)
 				expect(label.Size.Y.Offset):toBe(0)
 				expect(label.AutomaticSize):toBe(w.E.AutomaticSize.Y)
-				expect(find(label, "Title").AutomaticSize):toBe(w.E.AutomaticSize.Y)
-				expect(label.Parent == find(w.node, "Input").Parent):toBe(true)
+				expect(Nodes.as(find(label, "Title"), "TextLabel").AutomaticSize):toBe(w.E.AutomaticSize.Y)
+				expect(label.Parent == Nodes.as(find(w.node, "Input"), "Frame").Parent):toBe(true)
 				w.stop()
 			end,
 		})
@@ -241,7 +235,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local words = Compose.cell("Display name")
 				local w = world(function(UI: FacetControls, _, runtime)
-					return runtime.constructors.Frame {
+					return Facet.host(runtime).Frame {
 						UI.TextInput "Static" {
 							value = Compose.cell(""),
 							label = "Display name",
@@ -261,13 +255,13 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				expect(find(w.node, "Static/Label/Title").Text):toBe("Display name *")
+				expect(Nodes.as(find(w.node, "Static/Label/Title"), "TextLabel").Text):toBe("Display name *")
 				expect((deep(find(w.node, "Static"), "RequiredMark"))):toBeNil()
-				expect(find(w.node, "Bound/Label/Title").Text):toBe("Display name *")
+				expect(Nodes.as(find(w.node, "Bound/Label/Title"), "TextLabel").Text):toBe("Display name *")
 				words:set("Anzeigename")
-				expect(find(w.node, "Bound/Label/Title").Text):toBe("Anzeigename *")
-				expect(find(w.node, "Bound/Label/Title").TextWrapped):toBe(true)
-				expect(find(w.node, "Optional/Label/Title").Text):toBe("Display name")
+				expect(Nodes.as(find(w.node, "Bound/Label/Title"), "TextLabel").Text):toBe("Anzeigename *")
+				expect(Nodes.as(find(w.node, "Bound/Label/Title"), "TextLabel").TextWrapped):toBe(true)
+				expect(Nodes.as(find(w.node, "Optional/Label/Title"), "TextLabel").Text):toBe("Display name")
 				w.stop()
 			end,
 		})
@@ -285,8 +279,10 @@ return function(verifyHarness: Verify.Harness)
 						errorText = failure,
 					}
 				end)
-				local line, mark = find(w.node, "Message/Validation"), find(w.node, "Message/MessageMark")
-				local plate = find(w.node, "Input")
+				local line, mark =
+					Nodes.as(find(w.node, "Message/Validation"), "TextLabel"),
+					Nodes.as(find(w.node, "Message/MessageMark"), "ImageLabel")
+				local plate = Nodes.as(find(w.node, "Input"), "Frame")
 				expect(line.Text):toBe("Shown to other players")
 				expect(mark.Visible):toBe(false)
 				expect((line:HasTag("facet-validation"))):toBe(false)
@@ -317,23 +313,22 @@ return function(verifyHarness: Verify.Harness)
 						errorText = "That name is taken.",
 					}
 				end)
-				local mark = find(w.node, "Message/MessageMark")
-				local line = find(w.node, "Message/Validation")
+				local mark = Nodes.as(find(w.node, "Message/MessageMark"), "ImageLabel")
+				local line = Nodes.as(find(w.node, "Message/Validation"), "TextLabel")
 				line.TextSize = 12
 				expect(mark.Size.X.Offset):toBe(16)
 				expect(mark.Size.Y.Offset):toBe(12)
 				line.TextSize = 20
 				expect(mark.Size.Y.Offset):toBe(20)
 				expect((mark:HasTag("facet-icon-error"))):toBe(true)
-				local sheet = nil
-				local e: any = engineLib.new()
+				local e = engineLib.new()
 				local runtime: ComposeRuntime = Roblox.createRuntime(e)
-				local rules: { [string]: any } = {}
-				local stop = runtime.mount(function()
-					sheet = themes(Compose).createStyleSheet(runtime, nil, { types = e.types })
-					return sheet
-				end, e.new("Folder"))
-				for _, rule in (sheet :: any):GetChildren() do
+				local rules: { [string]: { [string]: unknown } } = {}
+				local stop, sheet = Nodes.mount(runtime, function()
+					return themes(Compose).createStyleSheet(runtime, nil, { types = e.types })
+				end, e.new("Folder"), "StyleSheet")
+				for _, child in sheet:GetChildren() do
+					local rule = Nodes.as(child, "StyleRule")
 					rules[string.split(rule.Selector, ",")[1]] = rule:GetProperties()
 				end
 				expect(rules[".facet-icon-error"].ImageColor3 ~= nil):toBe(true)
@@ -359,12 +354,12 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.TextInput "Laps"(numberProps)
 				end)
-				local field = find(w.node, "Input/Field")
+				local field = Nodes.as(find(w.node, "Input/Field"), "TextBox")
 				expect((find(w.node, "Message"))):toBeNil()
 				field:CaptureFocus()
 				field.Text = "1.2.3"
 				field:ReleaseFocus(true)
-				local line = find(w.node, "Message/Validation")
+				local line = Nodes.as(find(w.node, "Message/Validation"), "TextLabel")
 				expect(line.Text):toBe("Enter a valid number.")
 				failure:set("The server refused that number.")
 				expect(line.Text):toBe("The server refused that number.")
@@ -376,12 +371,12 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	describe("native field accessories", function()
-		local function accessories(pasted: { count: number }, value: Compose.Value<string>): any
+		local function accessories(pasted: { count: number }, value: Compose.Value<string>)
 			return world(function(UI: FacetControls, _, runtime)
 				return UI.TextInput "Name" {
 					value = value,
 					clearButtonMode = "always" :: "always",
-					leading = runtime.constructors.TextLabel {
+					leading = Facet.host(runtime).TextLabel {
 						Name = "Mark",
 						Text = "@",
 					},
@@ -399,7 +394,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_fields::native field accessories::a static leading mark is not a stop; the clear and the trailing action are, in that order",
 			run = function()
 				local w = accessories({ count = 0 }, Compose.cell("Ada"))
-				local plate = find(w.node, "Input")
+				local plate = Nodes.as(find(w.node, "Input"), "Frame")
 				local order: { string } = {}
 				for _, name in selectable(plate) do
 					table.insert(order, name)
@@ -407,8 +402,12 @@ return function(verifyHarness: Verify.Harness)
 				table.sort(order, function(a, b)
 					local function at(name: string): number
 						local node = find(plate, name) or find(plate, "Trailing/" .. name)
-						return node.LayoutOrder
-							+ (if node.Parent.Name == "Trailing" then node.Parent.LayoutOrder else 0)
+						return Nodes.as(node, "GuiObject").LayoutOrder
+							+ (
+								if Nodes.as(Nodes.as(node, "GuiBase2d").Parent, "GuiBase2d").Name == "Trailing"
+									then Nodes.as(Nodes.as(node, "GuiBase2d").Parent, "GuiObject").LayoutOrder
+									else 0
+							)
 					end
 					return at(a) < at(b)
 				end)
@@ -423,12 +422,12 @@ return function(verifyHarness: Verify.Harness)
 				local pasted = { count = 0 }
 				local value = Compose.cell("Ada")
 				local w = accessories(pasted, value)
-				local paste = find(w.node, "Input/Trailing/Paste")
-				paste.Activated:Fire()
-				paste.Activated:Fire()
+				local paste = Nodes.as(find(w.node, "Input/Trailing/Paste"), "TextButton")
+				Nodes.fire(paste.Activated)
+				Nodes.fire(paste.Activated)
 				expect(pasted.count):toBe(2)
 				expect((value:peek())):toBe("Ada")
-				find(w.node, "Input/Clear").Activated:Fire()
+				Nodes.fire(Nodes.as(find(w.node, "Input/Clear"), "TextButton").Activated)
 				expect((value:peek())):toBe("")
 				expect(pasted.count):toBe(2)
 				w.stop()
@@ -441,19 +440,19 @@ return function(verifyHarness: Verify.Harness)
 				local w = world(function(UI: FacetControls)
 					return UI.TextInput "Find" { value = Compose.cell(""), presentation = "search" :: "search" }
 				end)
-				local glyph = w.node:FindFirstChild("SearchIcon", true)
+				local glyph = Nodes.as(w.node:FindFirstChild("SearchIcon", true), "ImageLabel")
 				expect(glyph ~= nil):toBe(true)
 				expect(glyph.Selectable):toBe(false)
-				local field = w.node:FindFirstChild("Field", true)
-				local clear = w.node:FindFirstChild("Clear", true)
+				local field = Nodes.as(w.node:FindFirstChild("Field", true), "TextBox")
+				local clear = Nodes.as(w.node:FindFirstChild("Clear", true), "TextButton")
 				expect(field.ClassName):toBe("TextBox")
 				expect(field.Parent):toBe(glyph.Parent)
 				expect(clear.Parent):toBe(field.Parent)
 				expect(glyph.LayoutOrder < field.LayoutOrder and field.LayoutOrder < clear.LayoutOrder):toBe(true)
-				field.Focused:Fire()
+				Nodes.fire(field.Focused)
 				field.Text = "A long search whose caret can scroll without moving the icon"
 				expect((glyph:IsDescendantOf(field))):toBe(false)
-				clear.Activated:Fire()
+				Nodes.fire(clear.Activated)
 				expect(field.Text):toBe("")
 				w.stop()
 			end,
@@ -469,8 +468,9 @@ return function(verifyHarness: Verify.Harness)
 						trailing = UI.Button "Filter" { label = "Filter", onActivate = function() end },
 					}
 				end)
-				local plate = find(w.node, "Input")
-				local glyph, field = find(plate, "SearchIcon"), find(plate, "Field")
+				local plate = Nodes.as(find(w.node, "Input"), "Frame")
+				local glyph, field =
+					Nodes.as(find(plate, "SearchIcon"), "ImageLabel"), Nodes.as(find(plate, "Field"), "TextBox")
 				expect(glyph ~= nil):toBe(true)
 				expect(glyph.LayoutOrder < field.LayoutOrder):toBe(true)
 				expect(glyph.Selectable):toBe(false)
@@ -480,7 +480,7 @@ return function(verifyHarness: Verify.Harness)
 						return UI.TextInput "Twice" {
 							value = Compose.cell(""),
 							presentation = "search" :: "search",
-							leading = runtime.constructors.TextLabel {
+							leading = Facet.host(runtime).TextLabel {
 								Text = "@",
 							},
 						}
@@ -504,14 +504,14 @@ return function(verifyHarness: Verify.Harness)
 					local w = world(function(UI: FacetControls)
 						return UI.TextInput "Name" { value = Compose.cell(""), appearance = word }
 					end)
-					expect(`{word}: {find(w.node, "Input"):HasTag(tag)}`):toBe(`{word}: true`)
+					expect(`{word}: {Nodes.as(find(w.node, "Input"), "Frame"):HasTag(tag)}`):toBe(`{word}: true`)
 					w.stop()
 				end
 				local word = Compose.cell("standard")
 				local w = world(function(UI: FacetControls)
 					return UI.TextInput "Name" { value = Compose.cell(""), appearance = word }
 				end)
-				local plate = find(w.node, "Input")
+				local plate = Nodes.as(find(w.node, "Input"), "Frame")
 				word:set("contrast")
 				expect((plate:HasTag("facet-control"))):toBe(true)
 				expect((plate:HasTag("facet-field"))):toBe(false)
@@ -531,18 +531,18 @@ return function(verifyHarness: Verify.Harness)
 		it("corners ride a native UICorner, and square is a radius of zero", {
 			id = "native_fields::native field vocabulary::corners ride a native UICorner, and square is a radius of zero",
 			run = function()
-				local function corner(word: ("pill" | "square")?): any
+				local function corner(word: ("pill" | "square")?)
 					local w = world(function(UI: FacetControls)
 						return UI.TextInput "Name" { value = Compose.cell(""), corners = word, label = "Name" }
 					end)
-					local found = find(w.node, "Input/Corners")
+					local found = Nodes.maybe(find(w.node, "Input/Corners"), "UICorner")
 					local radius = if found then found.CornerRadius else nil
 					w.stop()
 					return radius
 				end
-				expect(corner("pill").Scale):toBe(1)
-				expect(corner("square").Scale):toBe(0)
-				expect(corner("square").Offset):toBe(0)
+				expect(assert(corner("pill")).Scale):toBe(1)
+				expect(assert(corner("square")).Scale):toBe(0)
+				expect(assert(corner("square")).Offset):toBe(0)
 				expect((corner(nil))):toBeNil()
 			end,
 		})
@@ -557,13 +557,13 @@ return function(verifyHarness: Verify.Harness)
 						label = "Name",
 					}
 				end)
-				local target = find(w.node, "Input+target")
-				local plate = find(target, "Input")
+				local target = Nodes.as(find(w.node, "Input+target"), "Frame")
+				local plate = Nodes.as(find(target, "Input"), "Frame")
 				expect(plate.Size.Y.Offset):toBe(36)
 				expect(plate.Size.Y.Offset < 44):toBe(true)
 				expect(target.Size.Y.Offset >= 44):toBe(true)
-				find(w.node, "Label").Activated:Fire()
-				expect((find(plate, "Field"):IsFocused())):toBe(true)
+				Nodes.fire(Nodes.as(find(w.node, "Label"), "TextButton").Activated)
+				expect((Nodes.as(find(plate, "Field"), "TextBox"):IsFocused())):toBe(true)
 				w.stop()
 			end,
 		})
@@ -579,14 +579,13 @@ return function(verifyHarness: Verify.Harness)
 						hint = 4,
 						controlSize = "tiny" :: "tiny",
 					} :: {
-						[string]: any,
+						[string]: unknown,
 					}
 				do
 					local err = refused(function(UI: FacetControls)
-						local spec: any = { value = Compose.cell("") }
-						spec[key] = bad
-						local textInput = UI.TextInput
-						return textInput(spec, "Name")
+						local spec: Facet.TextInputCellProps = { value = Compose.cell("") }
+						Nodes.merge(spec, { [key] = bad })
+						return UI.TextInput(spec, "Name")
 					end)
 					expect(`{key}: {err ~= nil}`):toBe(`{key}: true`)
 					expect(`{key}: {string.find(tostring(err), key, 1, true) ~= nil}`):toBe(`{key}: true`)
@@ -597,7 +596,7 @@ return function(verifyHarness: Verify.Harness)
 		it("closing the screen leaves no field node or connection behind", {
 			id = "native_fields::native field vocabulary::closing the screen leaves no field node or connection behind",
 			run = function()
-				local engine: any = engineLib.new()
+				local engine = engineLib.new()
 				local runtime: ComposeRuntime = Roblox.createRuntime(engine)
 				local input = engine.new("UserInputService")
 				local UI = Facet.controls(runtime, { types = engine.types, services = { UserInputService = input } })
@@ -644,11 +643,11 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local field = w.node
+				local field = Nodes.as(w.node, "TextBox")
 				expect(field.TextEditable):toBe(false)
 				expect(field.Selectable):toBe(true)
 				expect((field:HasTag("facet-disabled"))):toBe(false)
-				expect(find(field, "Clear").Visible):toBe(false)
+				expect(Nodes.as(find(field, "Clear"), "TextButton").Visible):toBe(false)
 				expect((field:GetAttribute("readOnly"))):toBe(true)
 				field:CaptureFocus()
 				field.Text = "xyz"
@@ -672,7 +671,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local field = w.node
+				local field = Nodes.as(w.node, "TextBox")
 				field:CaptureFocus()
 				field.Text = "Ada!"
 				expect((value:peek())):toBe("Ada!")
@@ -697,7 +696,7 @@ return function(verifyHarness: Verify.Harness)
 				local w = world(function(UI: FacetControls)
 					return UI.TextInput "Name" { value = Compose.cell(""), enabled = enabled, readOnly = lock }
 				end)
-				local field = w.node
+				local field = Nodes.as(w.node, "TextBox")
 				expect(field.TextEditable):toBe(false)
 				enabled:set(false)
 				lock:set(false)
@@ -718,8 +717,9 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_fields::native TextInput readOnly, selectOnFocus and visibleLines::readOnly refuses anything but a boolean",
 			run = function()
 				expect(refused(function(UI: FacetControls)
-					local readOnly: any = "yes"
-					local props: InputProps.TextInputCellProps = { value = Compose.cell(""), readOnly = readOnly }
+					local readOnly = "yes"
+					local props: InputProps.TextInputCellProps =
+						{ value = Compose.cell(""), readOnly = readOnly :: never }
 					return UI.TextInput "Name"(props)
 				end) ~= nil):toBe(true)
 			end,
@@ -732,13 +732,13 @@ return function(verifyHarness: Verify.Harness)
 				local w = world(function(UI: FacetControls)
 					return UI.TextInput "Name" { value = Compose.cell("12.5 km"), selectOnFocus = policy }
 				end)
-				local field = w.node
+				local field = Nodes.as(w.node, "TextBox")
 				expect((field:GetAttribute("selectOnFocus"))):toBe("all")
 				policy:set("end")
 				expect((field:GetAttribute("selectOnFocus"))):toBe("end")
 				expect(w.node == field):toBe(true)
 				local ok, err = pcall(function()
-					policy:set("everything" :: any)
+					policy:set("everything" :: never)
 				end)
 				expect(ok):toBe(false)
 				expect(string.find(tostring(err), "selectOnFocus: one of none | all | end", 1, true) ~= nil):toBe(true)
@@ -757,10 +757,11 @@ return function(verifyHarness: Verify.Harness)
 		it("an unknown initial selectOnFocus word fails before mount", {
 			id = "native_fields::native TextInput readOnly, selectOnFocus and visibleLines::an unknown initial selectOnFocus word fails before mount",
 			run = function()
-				local words: { any } = { "everything", 1 }
+				local words: { number | string } = { "everything", 1 }
 				for _, word in words do
 					local err = refused(function(UI: FacetControls)
-						local props: InputProps.TextInputCellProps = { value = Compose.cell(""), selectOnFocus = word }
+						local props: InputProps.TextInputCellProps =
+							{ value = Compose.cell(""), selectOnFocus = word :: never }
 						return UI.TextInput "Name"(props)
 					end)
 					expect(`{tostring(word)} {err ~= nil}`):toBe(`{tostring(word)} true`)
@@ -780,9 +781,9 @@ return function(verifyHarness: Verify.Harness)
 							visibleLines = count,
 						}
 					end)
-					local viewport = find(w.node, "Input/Viewport")
+					local viewport = Nodes.as(find(w.node, "Input/Viewport"), "ScrollingFrame")
 					heights[count] = viewport.Size.Y.Offset
-					expect(find(viewport, "Measure/Flow/Field").MultiLine):toBe(true)
+					expect(Nodes.as(find(viewport, "Measure/Flow/Field"), "TextBox").MultiLine):toBe(true)
 					w.stop()
 				end
 				expect(`{heights[1] < heights[3]} {heights[3] < heights[5]}`):toBe("true true")
@@ -796,19 +797,19 @@ return function(verifyHarness: Verify.Harness)
 				local w = world(function(UI: FacetControls)
 					return UI.TextInput "Name" { value = value, multiline = true, visibleLines = 3 }
 				end)
-				local viewport = find(w.node, "Input/Viewport")
-				local field = find(viewport, "Measure/Flow/Field")
+				local viewport = Nodes.as(find(w.node, "Input/Viewport"), "ScrollingFrame")
+				local field = Nodes.as(find(viewport, "Measure/Flow/Field"), "TextBox")
 				local before = viewport.Size
 				value:set(string.rep("a line of notes\n", 20))
 				expect(viewport.Size == before):toBe(true)
 				expect(viewport.ClassName):toBe("ScrollingFrame")
 				expect(viewport.AutomaticCanvasSize):toBe(w.E.AutomaticSize.None)
 				expect(field.AutomaticSize):toBe(w.E.AutomaticSize.Y)
-				local measure = find(viewport, "Measure")
+				local measure = Nodes.as(find(viewport, "Measure"), "Frame")
 				expect(measure.AutomaticSize):toBe(w.E.AutomaticSize.None)
 				expect(measure.Size.Y.Offset >= 10000):toBe(true)
 				w.engine.environment.poke(
-					find(viewport, "Measure/Flow"),
+					assert(find(viewport, "Measure/Flow")),
 					"AbsoluteSize",
 					w.engine.types.Vector2.new(300, 420)
 				)
@@ -826,8 +827,8 @@ return function(verifyHarness: Verify.Harness)
 					return UI.TextInput "Name" { value = value, multiline = true, visibleLines = 3 }
 				end)
 				local V = w.engine.types.Vector2
-				local viewport = find(w.node, "Input/Viewport")
-				local field = find(viewport, "Measure/Flow/Field")
+				local viewport = Nodes.as(find(w.node, "Input/Viewport"), "ScrollingFrame")
+				local field = Nodes.as(find(viewport, "Measure/Flow/Field"), "TextBox")
 				w.engine.environment.poke(viewport, "AbsoluteWindowSize", V.new(300, 60))
 				w.engine.environment.poke(viewport, "AbsoluteCanvasSize", V.new(300, 420))
 				w.engine.environment.poke(field, "TextBounds", V.new(280, 420))
@@ -860,9 +861,9 @@ return function(verifyHarness: Verify.Harness)
 				}
 				local w = world(function(UI: FacetControls)
 					return UI.TextInput "Name" { value = Compose.cell(""), label = "Handle" }
-				end, { runService = frames })
+				end, { runService = Nodes.service(frames, "RunService") })
 				local V = w.engine.types.Vector2
-				local title = find(w.node, "Label/Title")
+				local title = Nodes.as(find(w.node, "Label/Title"), "TextLabel")
 				local before = title.Size
 				local measured = 0
 				title:GetPropertyChangedSignal("AutomaticSize"):Connect(function()
@@ -908,12 +909,9 @@ return function(verifyHarness: Verify.Harness)
 					}
 				do
 					local err = refused(function(UI: FacetControls)
-						local spec: any = { value = Compose.cell("") }
-						for key, entry in bad do
-							spec[key] = entry
-						end
-						local textInput = UI.TextInput
-						return textInput(spec, "Name")
+						local spec: Facet.TextInputCellProps = { value = Compose.cell("") }
+						Nodes.merge(spec, bad)
+						return UI.TextInput(spec, "Name")
 					end)
 					expect(err ~= nil):toBe(true)
 				end
@@ -931,7 +929,7 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local V2 = w.engine.types.Vector2
-					local page, field = w.find("SheetContent"), w.find("Filter")
+					local page, field = w.get("SheetContent", "ScrollingFrame"), w.get("Filter", "TextBox")
 					local pageNode, fieldNode = FixtureRoblox.assertInstance(page), FixtureRoblox.assertInstance(field)
 					local poke = w.engine.environment.poke
 					poke(pageNode, "AbsolutePosition", V2.new(0, 181))
@@ -940,7 +938,7 @@ return function(verifyHarness: Verify.Harness)
 					poke(fieldNode, "AbsolutePosition", V2.new(20, if covered then 395 else 350))
 					poke(fieldNode, "AbsoluteSize", V2.new(180, 44))
 					poke(w.input, "OnScreenKeyboardPosition", V2.new(0, if covered then 400 else 500))
-					field.Focused:Fire()
+					Nodes.fire(field.Focused)
 					poke(w.input, "OnScreenKeyboardVisible", true)
 					expect(page.CanvasPosition.Y):toBe(if covered then 47 else 0)
 					if not covered then
@@ -970,14 +968,14 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local V2 = w.engine.types.Vector2
-				local page, field = w.find("Page"), w.find("Name")
+				local page, field = w.get("Page", "ScrollingFrame"), w.get("Name", "TextBox")
 				w.engine.environment.poke(FixtureRoblox.assertInstance(page), "AbsolutePosition", V2.new(0, 0))
 				w.engine.environment.poke(FixtureRoblox.assertInstance(page), "AbsoluteWindowSize", V2.new(400, 800))
 				w.engine.environment.poke(FixtureRoblox.assertInstance(page), "AbsoluteCanvasSize", V2.new(400, 1400))
 				w.engine.environment.poke(FixtureRoblox.assertInstance(field), "AbsolutePosition", V2.new(0, 700))
 				w.engine.environment.poke(FixtureRoblox.assertInstance(field), "AbsoluteSize", V2.new(400, 44))
 				w.engine.environment.poke(w.input, "OnScreenKeyboardPosition", V2.new(0, 500))
-				field.Focused:Fire()
+				Nodes.fire(field.Focused)
 				expect(page.CanvasPosition.Y):toBe(0)
 				w.engine.environment.poke(w.input, "OnScreenKeyboardVisible", true)
 				expect(page.CanvasPosition.Y >= 700 + 44 + 8 - 500):toBe(true)

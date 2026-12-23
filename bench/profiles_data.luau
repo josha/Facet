@@ -2,7 +2,16 @@
 
 local device_profiles = {}
 
-type Facts = { [string]: any }
+type Insets = { top: number, bottom: number, left: number, right: number }
+export type Capabilities = { keyboard: boolean, mouse: boolean, touch: boolean, gamepad: boolean }
+export type Facts = {
+	preferredInput: string,
+	capabilities: Capabilities,
+	displaySize: string,
+	overscanInsets: Insets,
+	deviceSafeInsets: Insets?,
+}
+type Settings = { set: (self: Settings, key: string, value: unknown) -> () }
 
 export type Profile = {
 	name: string,
@@ -103,7 +112,7 @@ function device_profiles.get(name: string): Profile?
 	return PROFILES[name]
 end
 
-function device_profiles.apply(env: any, name: string): Profile
+function device_profiles.apply(env: Settings, name: string): Profile
 	local profile = PROFILES[name]
 	assert(profile ~= nil, `unknown device profile '{name}' (have: {table.concat(ORDER, ", ")})`)
 	env:set("viewportRect", { x = 0, y = 0, w = profile.viewport.w, h = profile.viewport.h })
@@ -111,8 +120,14 @@ function device_profiles.apply(env: any, name: string): Profile
 
 	env:set("deviceSafeInsets", { top = 0, bottom = 0, left = 0, right = 0 })
 
-	for key, value in profile.facts do
-		env:set(key, if type(value) == "table" then table.clone(value) else value)
+	local facts = profile.facts
+	env:set("preferredInput", facts.preferredInput)
+	env:set("capabilities", table.clone(facts.capabilities))
+	env:set("displaySize", facts.displaySize)
+	env:set("overscanInsets", table.clone(facts.overscanInsets))
+	local deviceSafeInsets = facts.deviceSafeInsets
+	if deviceSafeInsets ~= nil then
+		env:set("deviceSafeInsets", table.clone(deviceSafeInsets))
 	end
 	return profile
 end

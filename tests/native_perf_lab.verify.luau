@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local NativeEngine = require("./lib/native_engine")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
@@ -15,6 +16,13 @@ return function(verifyHarness: Verify.Harness)
 		capture = require("../examples/performance/lab/capture"),
 		workloads = require("../examples/performance/lab/workloads"),
 	}
+	type Extras = {
+		hapticCalls: { [string]: number },
+		heartbeat: RBXScriptSignal<number>,
+		captureFacts: () -> { [string]: unknown },
+		probe: (lab.Probe) -> (),
+		setTheme: ((string) -> ())?,
+	}
 	local function fixture()
 		local world = nativeApp()
 		local hapticCalls: { [string]: number } = {}
@@ -27,36 +35,39 @@ return function(verifyHarness: Verify.Harness)
 				end
 			end
 		end)
-		world.hapticCalls = hapticCalls
 		local dispose = world.dispose
 		world.dispose = function()
 			hapticCapture:Disconnect()
 			dispose()
 		end
 		local probe: lab.Probe? = nil
-		world.heartbeat = world.engine.heartbeat
-		world.captureFacts = function()
-			return {
-				evidenceClass = "lute",
-				capturedAtIso = "2026-09-23T00:00:00Z",
-				sourceStamp = "test",
-				placeName = "headless",
-				viewport = "800x600",
-				orientation = "landscape" :: "landscape",
-				graphicsQualityLevel = "n/a",
-				frameTarget = "n/a",
-				studioVersion = "n/a",
-				deviceLabel = "lute",
-				thermalNote = "n/a",
-			}
-		end
-		world.probe = function(value: lab.Probe): ()
-			probe = value
-		end
+		local extras: Extras = {
+			hapticCalls = hapticCalls,
+			heartbeat = Nodes.signal(world.engine.heartbeat),
+			captureFacts = function(): { [string]: unknown }
+				return {
+					evidenceClass = "lute",
+					capturedAtIso = "2026-09-23T00:00:00Z",
+					sourceStamp = "test",
+					placeName = "headless",
+					viewport = "800x600",
+					orientation = "landscape",
+					graphicsQualityLevel = "n/a",
+					frameTarget = "n/a",
+					studioVersion = "n/a",
+					deviceLabel = "lute",
+					thermalNote = "n/a",
+				}
+			end,
+			probe = function(value: lab.Probe)
+				probe = value
+			end,
+		}
+		local context = Nodes.extend(world, extras)
 		world.runtime.mount(function()
-			return world.Host.ScreenGui { lab.build(world, modules) }
+			return world.Host.ScreenGui { lab.build(context, modules) }
 		end, world.target)
-		return world, assert(probe)
+		return context, assert(probe)
 	end
 
 	describe("native performance lab", function()
@@ -66,33 +77,41 @@ return function(verifyHarness: Verify.Harness)
 				local world, probe = fixture()
 				probe.select("dense-scroll", 200)
 				local active = assert(probe.state().active)
-				local item = active.rows:peek()[1]
-				local row = active.list:FindFirstChild(tostring(item.id), true)
+				local list, models = assert(active.list), assert(active.rowModels)
+				local item = assert(active.rows):peek()[1]
+				local row = Nodes.as(list:FindFirstChild(tostring(item.id), true), "Frame")
 				expect(row ~= nil):toBe(true)
-				expect(row:FindFirstChild("Portrait", true).ClassName):toBe("Frame")
-				expect(row:FindFirstChild("Title", true).Text):toBe(item.name)
-				expect(row:FindFirstChild("Detail", true).Text):toBe(item.detail)
-				local value = active.rowModels.values[item.id]
-				local checked = active.rowModels.toggles[item.id]
+				expect(Nodes.as(row:FindFirstChild("Portrait", true), "Frame").ClassName):toBe("Frame")
+				expect(Nodes.as(row:FindFirstChild("Title", true), "TextLabel").Text):toBe(item.name)
+				expect(Nodes.as(row:FindFirstChild("Detail", true), "TextLabel").Text):toBe(item.detail)
+				local value = models.values[item.id]
+				local checked = models.toggles[item.id]
 				value:set(0.2)
 				local previous = checked:peek()
-				row:FindFirstChild("Ready", true).Activated:Fire()
-				row:FindFirstChild("Rate", true):FindFirstChild("Increase", true).Activated:Fire()
+				Nodes.fire(Nodes.as(row:FindFirstChild("Ready", true), "TextButton").Activated)
+				Nodes.fire(
+					Nodes.as(
+						Nodes.as(row:FindFirstChild("Rate", true), "Frame"):FindFirstChild("Increase", true),
+						"TextButton"
+					).Activated
+				)
 				expect((checked:peek())):toBe(not previous)
 				expect((value:peek())):toBe(0.25)
-				row:FindFirstChild("Open", true).Activated:Fire()
-				local close = world.target:FindFirstChild("close", true)
+				Nodes.fire(Nodes.as(row:FindFirstChild("Open", true), "TextButton").Activated)
+				local close = Nodes.as(world.target:FindFirstChild("close", true), "TextButton")
 				expect(close ~= nil):toBe(true)
-				local disclosure = world.target:FindFirstChild("AlertContent", true)
-				expect(disclosure:FindFirstChild("Title", true).Text):toBe(item.name)
-				expect(disclosure:FindFirstChild("Message", true).Text):toBe(item.detail)
-				close.Activated:Fire()
-				active.list.CanvasPosition = world.types.Vector2.new(0, 10000)
-				active.list.CanvasPosition = world.types.Vector2.zero
-				row = active.list:FindFirstChild(tostring(item.id), true)
-				expect(active.rowModels.values[item.id]):toBe(value)
-				expect(active.rowModels.toggles[item.id]):toBe(checked)
-				expect(row:FindFirstChild("Rate", true):FindFirstChild("Value", true).Text):toBe("25%")
+				local disclosure = assert(world.target:FindFirstChild("AlertContent", true))
+				expect(Nodes.as(disclosure:FindFirstChild("Title", true), "TextLabel").Text):toBe(item.name)
+				expect(Nodes.as(disclosure:FindFirstChild("Message", true), "TextLabel").Text):toBe(item.detail)
+				Nodes.fire(close.Activated)
+				list.CanvasPosition = world.types.Vector2.new(0, 10000)
+				list.CanvasPosition = world.types.Vector2.zero
+				row = Nodes.as(list:FindFirstChild(tostring(item.id), true), "Frame")
+				expect(models.values[item.id]):toBe(value)
+				expect(models.toggles[item.id]):toBe(checked)
+				expect(
+					Nodes.as(assert(row:FindFirstChild("Rate", true)):FindFirstChild("Value", true), "TextLabel").Text
+				):toBe("25%")
 				expect((checked:peek())):toBe(not previous)
 				world.dispose()
 			end,
@@ -104,13 +123,13 @@ return function(verifyHarness: Verify.Harness)
 				local world, probe = fixture()
 				probe.select("dense-scroll", 20000)
 				local previous = assert(probe.state().active).list
-				expect(assert(probe.state().active).status:peek().retained < 30):toBe(true)
+				expect(assert(assert(probe.state().active).status):peek().retained < 30):toBe(true)
 				for _ = 1, 12 do
 					probe.step(1 / 60)
 				end
-				expect(assert(probe.state().active).status:peek().retained < 30):toBe(true)
+				expect(assert(assert(probe.state().active).status):peek().retained < 30):toBe(true)
 				probe.select("table-unified", 100)
-				expect((previous:isDestroyed())):toBe(true)
+				expect((Nodes.isDestroyed(assert(previous)))):toBe(true)
 				probe.reset()
 				expect(probe.state().selected):toBe("idle-baseline")
 				expect(probe.state().playing):toBe(false)
@@ -172,11 +191,11 @@ return function(verifyHarness: Verify.Harness)
 					probe.step(1 / 60)
 				end
 				local seen = {}
-				for _, row in assert(probe.state().active).rows:peek() do
+				for _, row in assert(assert(probe.state().active).rows):peek() do
 					expect(seen[row.id]):toBe(nil)
 					seen[row.id] = true
 				end
-				expect(#assert(probe.state().active).rows:peek()):toBe(20)
+				expect(#assert(assert(probe.state().active).rows):peek()):toBe(20)
 				probe.sweep()
 				for _ = 1, #lab.WORKLOADS do
 					world.frame()
@@ -199,13 +218,13 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local world, probe = fixture()
 				probe.select("variable-extents", 100)
-				local before = assert(probe.state().active).status:peek().extent
+				local before = assert(assert(probe.state().active).status):peek().extent
 				probe.step(1 / 60)
-				expect(assert(probe.state().active).status:peek().extent > before):toBe(true)
+				expect(assert(assert(probe.state().active).status):peek().extent > before):toBe(true)
 				probe.select("edit-locality", 100)
 				probe.step(1 / 60)
 				local edited = 0
-				for _, value in assert(probe.state().active).values do
+				for _, value in assert(assert(probe.state().active).values) do
 					if value:peek() == "Edited 1" then
 						edited += 1
 					end
@@ -221,26 +240,26 @@ return function(verifyHarness: Verify.Harness)
 				probe.select("sensory-cascade", 120)
 				local active = assert(probe.state().active)
 				active.step()
-				expect(active.counters.built):toBe(0)
-				expect(active.counters.requests):toBe(0)
-				expect(active.counters.presses):toBe(32)
-				active.setEnabled(true)
+				expect(assert(active.counters).built):toBe(0)
+				expect(assert(active.counters).requests):toBe(0)
+				expect(assert(active.counters).presses):toBe(32)
+				assert(active.setEnabled)(true)
 				active.step()
-				expect(active.counters.built):toBe(121)
-				expect(active.counters.requests):toBe(16)
+				expect(assert(active.counters).built):toBe(121)
+				expect(assert(active.counters).requests):toBe(16)
 				expect(world.hapticCalls.Play):toBe(16)
 				expect(world.hapticCalls.Stop):toBe(121)
-				for _, arm in active.counters.arms do
+				for _, arm in assert(active.counters).arms do
 					expect(arm.rows):toBe(120)
 					expect(arm.pressesDriven):toBe(8)
 				end
-				expect(active.counters.arms.sharedEffect.effectsBuilt):toBe(1)
-				expect(active.counters.arms.perLeafEffect.effectsBuilt):toBe(120)
-				expect(active.counters.physicalOutputMeasured):toBe(false)
-				active.setEnabled(false)
+				expect(assert(active.counters).arms.sharedEffect.effectsBuilt):toBe(1)
+				expect(assert(active.counters).arms.perLeafEffect.effectsBuilt):toBe(120)
+				expect(assert(active.counters).physicalOutputMeasured):toBe(false)
+				assert(active.setEnabled)(false)
 				active.step()
-				expect(active.counters.requests):toBe(0)
-				expect(active.counters.built):toBe(0)
+				expect(assert(active.counters).requests):toBe(0)
+				expect(assert(active.counters).built):toBe(0)
 				world.dispose()
 			end,
 		})

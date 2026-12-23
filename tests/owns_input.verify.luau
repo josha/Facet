@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -100,7 +101,8 @@ return function(verifyHarness: Verify.Harness)
 				local action: RadialTypes.RadialAction<string> = { id = "Wave", label = "Wave" }
 				local radial: RadialProps.RadialMenuSpec<string> = { isPresented = open, items = { action } }
 				local w, probe = world(function(UI: FacetControls): Instance
-					return (UI.RadialMenu :: any)(radial)
+					local build: Facet.RadialMenuBuilder = UI.RadialMenu
+					return build<<string>>(radial)
 				end)
 				check:defer(w.stop)
 				open:set(true)
@@ -129,19 +131,19 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				check:defer(w.stop)
 				local function field(): TextBox
-					local found = w.find("Name")
+					local found = Nodes.as(w.find("Name"), "TextBox")
 					local box = if found:IsA("TextBox") then found else found:FindFirstChildWhichIsA("TextBox", true)
 					return assert(box) :: TextBox
 				end
 				expect(probe.owns:peek()):toBe(false)
-				local box = field() :: any
-				box.Focused:Fire()
+				local box = field()
+				Nodes.fire(box.Focused)
 				expect(probe.owns:peek()):toBe(true)
 				expect(probe.suspended:peek()):toBe(false)
-				box.Focused:Fire()
-				box.FocusLost:Fire(false)
+				Nodes.fire(box.Focused)
+				Nodes.fire(box.FocusLost, false)
 				expect(probe.owns:peek()):toBe(false)
-				box.Focused:Fire()
+				Nodes.fire(box.Focused)
 				expect(probe.owns:peek()):toBe(true)
 				shown:set(false)
 				w.advance(1, 4)
@@ -166,10 +168,10 @@ return function(verifyHarness: Verify.Harness)
 				check:defer(w.stop)
 				open:set(true)
 				w.advance(1, 4)
-				local found = w.find("Name")
-				local box: any = if found:IsA("TextBox") then found else found:FindFirstChildWhichIsA("TextBox", true)
-				box.Focused:Fire()
-				box.FocusLost:Fire(false)
+				local found = Nodes.as(w.find("Name"), "TextBox")
+				local box = if found:IsA("TextBox") then found else found:FindFirstChildWhichIsA("TextBox", true)
+				Nodes.fire(box.Focused)
+				Nodes.fire(box.FocusLost, false)
 				expect(probe.owns:peek()):toBe(true)
 				open:set(false)
 				w.advance(1, 4)
@@ -182,20 +184,26 @@ return function(verifyHarness: Verify.Harness)
 	local context = require("../src/ui/context")
 	local gameplayHold = require("../src/ui/gameplay_hold")
 
+	type Press = {
+		KeyCode: Enum.KeyCode?,
+		UserInputType: Enum.UserInputType,
+		UserInputState: Enum.UserInputState,
+	}
+
 	type Timed = {
 		engine: engineLib.Engine,
 		parent: Instance,
-		input: any,
-		gui: any,
+		input: UserInputService,
+		gui: GuiService,
 		owns: Readable,
 		suspended: Readable,
 		frame: (seconds: number?) -> (),
 		settle: () -> (),
 		render: () -> (),
-		press: (key: string, device: string?) -> any,
-		lift: (event: any) -> (),
-		find: (name: string) -> any,
-		action: (name: string) -> any,
+		press: (key: string, device: string?) -> Press,
+		lift: (event: Press) -> (),
+		find: (name: string) -> Instance,
+		action: (name: string) -> InputAction?,
 		connections: () -> number,
 	}
 
@@ -206,12 +214,12 @@ return function(verifyHarness: Verify.Harness)
 			return now
 		end
 		local E = engine.types.Enum
-		local gui: any = engine.new("GuiService")
-		local input: any = engine.new("UserInputService")
+		local gui = engine.new("GuiService")
+		local input = engine.new("UserInputService")
 		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 			return nil
 		end)
-		local beat: any, draw: any = engine.environment.newSignal(), engine.environment.newSignal()
+		local beat, draw = engine.environment.newSignal(), engine.environment.newSignal()
 		local parent = engine.new("Folder")
 		local runtime = Facet.Roblox.createRuntime(engine)
 		local app = Facet.app({
@@ -223,8 +231,8 @@ return function(verifyHarness: Verify.Harness)
 			services = {
 				GuiService = gui,
 				UserInputService = input,
-				RunService = { Heartbeat = beat, PreRender = draw },
-			} :: any,
+				RunService = Nodes.service({ Heartbeat = beat, PreRender = draw }, "RunService"),
+			},
 		})
 		t:defer(function()
 			app.dispose()
@@ -260,24 +268,24 @@ return function(verifyHarness: Verify.Harness)
 			render = function()
 				draw:Fire(1 / 60)
 			end,
-			press = function(key: string, device: string?): any
-				local event = {
+			press = function(key: string, device: string?): Press
+				local event: Press = {
 					KeyCode = assert(E.KeyCode:FromName(key)),
 					UserInputType = assert(E.UserInputType:FromName(device or "Keyboard")),
 					UserInputState = E.UserInputState.Begin,
 				}
-				input.InputBegan:Fire(event, false)
+				Nodes.fire(input.InputBegan, event, false)
 				return event
 			end,
-			lift = function(event: any)
+			lift = function(event: Press)
 				event.UserInputState = E.UserInputState.End
-				input.InputEnded:Fire(event, false)
+				Nodes.fire(input.InputEnded, event, false)
 			end,
-			find = function(name: string): any
+			find = function(name: string)
 				return assert(parent:FindFirstChild(name, true), `Missing {name}`)
 			end,
-			action = function(name: string): any
-				return overlay.action(parent, name)
+			action = function(name: string)
+				return Nodes.action(parent, name)
 			end,
 			connections = function(): number
 				return engine.environment.connectionsOf(beat) + engine.environment.connectionsOf(draw)
@@ -306,13 +314,13 @@ return function(verifyHarness: Verify.Harness)
 					local w = timed(t, confirm(open))
 					w.settle()
 					expect(w.owns:peek()):toBe(true)
-					local back = w.action("ModalBack")
-					local event: any
+					local back = Nodes.as(w.action("ModalBack"), "InputAction")
+					local event: Press
 					if order == "input first" then
 						event = w.press("ButtonB", "Gamepad1")
-						back.Pressed:Fire()
+						Nodes.fire(back.Pressed)
 					else
-						back.Pressed:Fire()
+						Nodes.fire(back.Pressed)
 						expect(w.owns:peek()):toBe(true)
 						event = w.press("ButtonB", "Gamepad1")
 					end
@@ -337,7 +345,7 @@ return function(verifyHarness: Verify.Harness)
 				local open: BooleanCell = Compose.cell(true)
 				local w = timed(t, confirm(open))
 				w.settle()
-				w.find("DismissTarget").Activated:Fire()
+				Nodes.fire(Nodes.as(w.find("DismissTarget"), "TextButton").Activated)
 				expect(open:peek()):toBe(false)
 				expect(w.owns:peek()):toBe(true)
 				w.frame()
@@ -422,12 +430,10 @@ return function(verifyHarness: Verify.Harness)
 					local w = timed(t, function(UI: FacetControls): Instance
 						return UI.TextInput "Name" { value = value }
 					end)
-					local found = w.find("Name")
-					local box: any = if found:IsA("TextBox")
-						then found
-						else found:FindFirstChildWhichIsA("TextBox", true)
+					local found = Nodes.as(w.find("Name"), "TextBox")
+					local box = if found:IsA("TextBox") then found else found:FindFirstChildWhichIsA("TextBox", true)
 					w.frame()
-					box.Focused:Fire()
+					Nodes.fire(box.Focused)
 					expect(w.owns:peek()):toBe(true)
 					w.frame()
 					w.render()
@@ -436,7 +442,7 @@ return function(verifyHarness: Verify.Harness)
 						UserInputType = assert(E.UserInputType:FromName(closing[2])),
 						UserInputState = E.UserInputState.Begin,
 					}
-					box.FocusLost:Fire(closing[1] == "Return", event)
+					Nodes.fire(box.FocusLost, closing[1] == "Return", event)
 					expect(w.owns:peek()):toBeTrueWith(closing[2] .. ": released inside FocusLost")
 					w.frame()
 					expect(w.owns:peek()):toBeTrueWith(closing[2] .. ": released while the input is down")
@@ -464,16 +470,16 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				check:defer(w.stop)
-				local entry: any = w.find("Entry")
+				local entry = Nodes.as(w.find("Entry"), "TextBox")
 				expect(entry:IsA("TextBox")):toBe(true)
 				expect(probe.owns:peek()):toBe(false)
-				entry.Focused:Fire()
+				Nodes.fire(entry.Focused)
 				expect(probe.owns:peek()):toBe(true)
 				expect(probe.suspended:peek()):toBe(false)
-				entry.Focused:Fire()
-				entry.FocusLost:Fire(false)
+				Nodes.fire(entry.Focused)
+				Nodes.fire(entry.FocusLost, false)
 				expect(probe.owns:peek()):toBe(false)
-				entry.Focused:Fire()
+				Nodes.fire(entry.Focused)
 				expect(probe.owns:peek()):toBe(true)
 				shown:set(false)
 				w.advance(1, 4)
@@ -485,12 +491,12 @@ return function(verifyHarness: Verify.Harness)
 	verifyHarness:suite("the input lease", function()
 		local function lease(t: Verify.Context)
 			local engine = engineLib.new()
-			local gui: any = engine.new("GuiService")
+			local gui = engine.new("GuiService")
 			local runtime = Facet.Roblox.createRuntime(engine)
 			t:defer(function()
 				runtime:dispose()
 			end)
-			local ctx = context(Compose, runtime, { types = engine.types, services = { GuiService = gui } :: any })
+			local ctx = context(Compose, runtime, { types = engine.types, services = { GuiService = gui } })
 			return ctx, gui
 		end
 

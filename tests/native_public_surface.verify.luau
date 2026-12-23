@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -26,9 +27,9 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(((UI :: unknown) :: { [string]: unknown }).When):toBeNil()
 				local shown, label = Compose.cell(true), Compose.cell("Before")
 				local root = engine.new("ScreenGui")
-				local reference: any
+				local reference: TextButton
 				local calls = 0
-				local stop, frame: any = runtime.mount(function()
+				local stop, frame = Nodes.mount(runtime, function()
 					return Host.Frame {
 						Compose.show(shown, function()
 							return UI.Button "Action" {
@@ -41,7 +42,7 @@ return function(verifyHarness: Verify.Harness)
 							}
 						end),
 					}
-				end, root)
+				end, root, "Frame")
 				Verify.expect(reference.ClassName):toBe("TextButton")
 				Verify.expect(reference.Parent):toBe(frame)
 				Verify.expect((reference:GetAttribute("meaning"))):toBe("test")
@@ -49,7 +50,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(reference.Text):toBe("After")
 				Verify.expect(calls):toBe(1)
 				shown:set(false)
-				Verify.expect((reference:isDestroyed())):toBe(true)
+				Verify.expect((Nodes.isDestroyed(reference))):toBe(true)
 				shown:set(true)
 				Verify.expect(calls):toBe(2)
 				stop()
@@ -66,30 +67,31 @@ return function(verifyHarness: Verify.Harness)
 				local Host = Facet.host(runtime)
 				local ctx = context(Facet.Compose, runtime, { types = engine.types })
 				local root = engine.new("ScreenGui")
-				local action: any, input: any, button: any, activated: number = nil, nil, nil, 0
-				local stop, panel: any = runtime.mount(function()
+				local action: InputAction?, input: InputContext?, button: TextButton?, activated: number =
+					nil, nil, nil, 0
+				local stop, panel = Nodes.mount(runtime, function()
 					button = Host.TextButton {}
 					action, input = ctx.action(button, "Test", { engine.types.Enum.KeyCode.X }, true, function()
 						activated += 1
 					end)
 					return Host.Frame { button }
-				end, root)
-				Verify.expect(input.Enabled):toBe(true)
-				action.Pressed:Fire()
+				end, root, "Frame")
+				Verify.expect(Nodes.as(input, "InputContext").Enabled):toBe(true)
+				Nodes.fire(Nodes.as(action, "InputAction").Pressed)
 				panel.Visible = false
-				Verify.expect(input.Enabled):toBe(false)
-				action.Pressed:Fire()
+				Verify.expect(Nodes.as(input, "InputContext").Enabled):toBe(false)
+				Nodes.fire(Nodes.as(action, "InputAction").Pressed)
 				panel.Visible = true
 				root.Enabled = false
-				Verify.expect(input.Enabled):toBe(false)
+				Verify.expect(Nodes.as(input, "InputContext").Enabled):toBe(false)
 				root.Enabled = true
 				panel.Interactable = false
-				Verify.expect(input.Enabled):toBe(false)
+				Verify.expect(Nodes.as(input, "InputContext").Enabled):toBe(false)
 				panel.Interactable = true
-				Verify.expect(input.Enabled):toBe(true)
+				Verify.expect(Nodes.as(input, "InputContext").Enabled):toBe(true)
 				Verify.expect(activated):toBe(1)
 				stop()
-				Verify.expect((engineLib.connections(action.Pressed))):toBe(0)
+				Verify.expect((engineLib.connections(Nodes.as(action, "InputAction").Pressed))):toBe(0)
 				Verify.expect((engineLib.connections(root:GetPropertyChangedSignal("Enabled")))):toBe(0)
 				runtime:dispose()
 			end,

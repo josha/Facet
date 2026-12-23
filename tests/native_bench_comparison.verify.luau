@@ -387,7 +387,7 @@ return function(harness: Verify.Harness)
 				local world = NativeApp { textService = true }
 				local scene = workload("chat-append-500").prepare(world, "facet")
 				scene.step(1)
-				local first = S.find(world, "Chat"):FindFirstChildWhichIsA("TextLabel", true)
+				local first = assert(S.find(world, "Chat"):FindFirstChildWhichIsA("TextLabel", true))
 				Verify.expect(first ~= nil):toBe(true)
 				local writes = 0
 				local observer = world.engine.environment.observe(function(event)

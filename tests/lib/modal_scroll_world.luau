@@ -76,7 +76,7 @@ return function(kind: "Dialog" | "Sheet")
 			if kind == "Dialog" then UI.Dialog(spec) else UI.Sheet(spec),
 		}
 	end, player)
-	local backend = Roblox.inputHost.simulated(env, {
+	local backend = Roblox.inputHost.simulated(bridge.environment, {
 		playerGui = Roblox.assertInstance(player),
 		inputService = Roblox.assertInstance(input),
 		layout = assert(bridge.layout),

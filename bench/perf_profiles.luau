@@ -38,9 +38,7 @@ perf_profiles.REFERENCE = FLOOR.name
 local function fromDevice(deviceName: string, preferredInput: string, caps, frameTargetHz: number): Profile
 	local base = device_profiles.get(deviceName)
 	assert(base ~= nil, `perf_profiles: unknown device_profiles class '{deviceName}'`)
-	local facts = (base :: any).facts
-	assert(type(facts) == "table", `perf_profiles: device profile '{deviceName}' declares no facts`)
-	assert(type(facts.displaySize) == "string", `perf_profiles: device profile '{deviceName}' declares no displaySize`)
+	local facts = base.facts
 	return {
 		name = base.name,
 		title = base.title,
@@ -49,7 +47,7 @@ local function fromDevice(deviceName: string, preferredInput: string, caps, fram
 		preferredInput = preferredInput,
 		capabilities = caps,
 		displaySize = facts.displaySize,
-		overscanInsets = table.clone(facts.overscanInsets or NO_OVERSCAN),
+		overscanInsets = table.clone(facts.overscanInsets),
 		frameTargetHz = frameTargetHz,
 		reference = false,
 	}

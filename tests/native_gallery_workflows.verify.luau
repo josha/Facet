@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 
@@ -21,7 +22,7 @@ return function(verifyHarness: Verify.Harness)
 		local viewport = Compose.cell({ width = 1280, height = 720 })
 		local target = engine.new("Folder")
 		local guiService = engine.new("GuiService")
-		local ctx: any = {
+		local ctx = Nodes.context {
 			Facet = Facet,
 			Compose = Compose,
 			runtime = runtime,
@@ -31,7 +32,7 @@ return function(verifyHarness: Verify.Harness)
 			inputTarget = target,
 			worldTarget = engine.new("Folder"),
 			guiService = guiService,
-			runService = { Heartbeat = engine.heartbeat },
+			runService = Nodes.service({ Heartbeat = engine.heartbeat }, "RunService"),
 			UI = Facet.controls(runtime, {
 				types = engine.types,
 				viewport = viewport,
@@ -42,40 +43,29 @@ return function(verifyHarness: Verify.Harness)
 				environment = environment,
 			}),
 		}
-		return ctx, engine, target
+		return ctx, engine, target, viewport
 	end
 
-	local function find(root: any, name: string): any
-		if root.Name == name then
-			return root
-		end
-		for _, child in root:GetChildren() do
-			local found = find(child, name)
-			if found then
-				return found
-			end
-		end
-		return nil
-	end
+	local find = Nodes.find
 
 	type Screen = { read screen: () -> Instance, read dispose: (() -> ())? }
 	local function mount<G>(definition: { read build: (ExampleContext) -> G & Screen }, environment: Environment)
-		local ctx, engine, target = nativeContext(environment)
+		local ctx, engine, target, viewport = nativeContext(environment)
 		local built: (G & Screen)? = nil
 		local scope: ExampleContext = ctx
 		local runtime: Facet.Runtime = ctx.runtime
-		local stop, node = runtime.mount(function(): Instance
+		local stop, node = Nodes.mount(runtime, function(): Instance
 			local result = definition.build(scope)
 			built = result
 			if result.dispose then
 				Compose.cleanup(result.dispose)
 			end
 			return scope.Host.ScreenGui "DemoScreen" { result.screen() }
-		end, target)
+		end, target, "ScreenGui")
 		return assert(built), node, function()
 			stop()
 			ctx.runtime:dispose()
-		end, ctx, engine
+		end, ctx, engine, viewport
 	end
 
 	describe("native gallery workflows", function()
@@ -83,9 +73,9 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_gallery_workflows::native gallery workflows::keeps restored search results between Search and the next field",
 			run = function()
 				local built, node, stop = mount(require("../examples/gallery/scenarios/text_controls"), nil)
-				local search = find(node, "Search")
-				local body = find(node, "Body")
-				local function result()
+				local search = Nodes.as(find(node, "Search"), "Frame")
+				local body = Nodes.as(find(node, "Body"), "Frame")
+				local function result(): TextLabel?
 					for _, child in body:GetChildren() do
 						if child:IsA("TextLabel") and child.Text == "Coastal circuit" then
 							return child
@@ -93,16 +83,16 @@ return function(verifyHarness: Verify.Harness)
 					end
 					return nil
 				end
-				expect(result().LayoutOrder > search.LayoutOrder):toBe(true)
-				local field = search:FindFirstChildWhichIsA("TextBox", true)
+				expect(assert(result()).LayoutOrder > search.LayoutOrder):toBe(true)
+				local field = assert(search:FindFirstChildWhichIsA("TextBox", true))
 				field:CaptureFocus()
 				field.Text = "no matching record"
 				field:ReleaseFocus()
-				find(search, "Clear").Activated:Fire()
-				local restored = result()
+				Nodes.fire(Nodes.as(find(search, "Clear"), "TextButton").Activated)
+				local restored = Nodes.as(result(), "TextLabel")
 				expect(restored ~= nil):toBe(true)
 				expect(restored.LayoutOrder > search.LayoutOrder):toBe(true)
-				expect(restored.LayoutOrder < find(node, "Laps").LayoutOrder):toBe(true)
+				expect(restored.LayoutOrder < Nodes.as(find(node, "Laps"), "Frame").LayoutOrder):toBe(true)
 				stop()
 			end,
 		})
@@ -111,19 +101,19 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local _, node, stop, ctx, engine =
 					mount(require("../examples/gallery/scenarios/adaptive_controls"), nil)
-				local row = find(node, "NavRailRow")
-				expect(row:FindFirstChildWhichIsA("UIListLayout").FillDirection):toBe(
+				local row = Nodes.as(find(node, "NavRailRow"), "Frame")
+				expect(assert(row:FindFirstChildWhichIsA("UIListLayout")).FillDirection):toBe(
 					ctx.types.Enum.FillDirection.Horizontal
 				)
-				expect(find(node, "NavRail").Size.X.Offset):toBe(0)
-				expect(find(node, "NavRail").Size.X.Scale):toBe(0)
-				expect(find(node, "NavRail").AutomaticSize):toBe(ctx.types.Enum.AutomaticSize.XY)
-				local option = find(node, "NavRail"):FindFirstChild("browse")
+				expect(Nodes.as(find(node, "NavRail"), "Frame").Size.X.Offset):toBe(0)
+				expect(Nodes.as(find(node, "NavRail"), "Frame").Size.X.Scale):toBe(0)
+				expect(Nodes.as(find(node, "NavRail"), "Frame").AutomaticSize):toBe(ctx.types.Enum.AutomaticSize.XY)
+				local option = Nodes.as(Nodes.as(find(node, "NavRail"), "Frame"):FindFirstChild("browse"), "TextButton")
 				expect(option.Size.X.Scale):toBe(0)
 				expect(option.AutomaticSize):toBe(ctx.types.Enum.AutomaticSize.XY)
-				expect(find(node, "NavReadout"):FindFirstChildWhichIsA("UIFlexItem").FlexMode):toBe(
-					ctx.types.Enum.UIFlexMode.Fill
-				)
+				expect(
+					assert(Nodes.as(find(node, "NavReadout"), "TextLabel"):FindFirstChildWhichIsA("UIFlexItem")).FlexMode
+				):toBe(ctx.types.Enum.UIFlexMode.Fill)
 				stop()
 			end,
 		})
@@ -154,8 +144,8 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local word, node, stop, ctx = mount(require("../examples/gallery/examples/05_word_game"), nil)
 				for row = 1, 2 do
-					local keys = find(node, "kbrow" .. row)
-					local layout = keys:FindFirstChildWhichIsA("UIListLayout")
+					local keys = Nodes.as(find(node, "kbrow" .. row), "Frame")
+					local layout = assert(keys:FindFirstChildWhichIsA("UIListLayout"))
 					for _, width in { 240, 288, 369, 472 } do
 						local total, count = 0, 0
 						for _, key in keys:GetChildren() do
@@ -172,58 +162,58 @@ return function(verifyHarness: Verify.Harness)
 						expect(total <= width + 0.001 and total >= width - 10):toBe(true)
 					end
 				end
-				local cap = find(node, "kb"):FindFirstChildWhichIsA("UISizeConstraint")
+				local cap = assert(Nodes.as(find(node, "kb"), "Frame"):FindFirstChildWhichIsA("UISizeConstraint"))
 				expect(cap.MaxSize.X):toBe(640)
 				expect(cap.MinSize.X):toBe(0)
-				local finalRow = find(node, "kbrow3")
+				local finalRow = Nodes.as(find(node, "kbrow3"), "Frame")
 				expect(finalRow.Size.X.Scale):toBe(1)
 				local count = 0
 				for _, key in finalRow:GetChildren() do
 					if key:IsA("GuiButton") then
 						local command = key.Name == "key_Enter" or key.Name == "key_Back"
 						expect(key.AutomaticSize):toBe(ctx.types.Enum.AutomaticSize.None)
-						local flex = key:FindFirstChildWhichIsA("UIFlexItem")
+						local flex = assert(key:FindFirstChildWhichIsA("UIFlexItem"))
 						if command then
 							expect(`{flex.FlexMode.Name} {flex.GrowRatio}`):toBe("Custom 1.5")
 						else
 							expect(flex.FlexMode):toBe(ctx.types.Enum.UIFlexMode.Fill)
 						end
-						expect(key.TextWrapped):toBe(false)
+						expect(Nodes.as(key, "TextButton").TextWrapped):toBe(false)
 						expect(key.Size.Y.Offset):toBe(44)
 						count += 1
 					end
 				end
 				expect(count):toBe(9)
 
-				find(node, "key_O").Activated:Fire()
-				find(node, "key_P").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "key_O"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(find(node, "key_P"), "TextButton").Activated)
 				expect((word.row(1))):toBe("OP")
-				find(node, "key_Back").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "key_Back"), "TextButton").Activated)
 				expect((word.row(1))):toBe("O")
-				find(node, "key_Enter").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "key_Enter"), "TextButton").Activated)
 				expect((word.activeRow())):toBe(1)
 				expect(word.status():find("Not enough letters", 1, true) ~= nil):toBe(true)
 				stop()
 				local crossword, cross, close, crossCtx =
 					mount(require("../examples/gallery/examples/06_tile_game"), nil)
-				local rack = find(cross, "rack")
-				local grid = rack:FindFirstChildWhichIsA("UIGridLayout")
+				local rack = Nodes.as(find(cross, "rack"), "Frame")
+				local grid = assert(rack:FindFirstChildWhichIsA("UIGridLayout"))
 				for _, width in { 240, 288, 360 } do
 					local total = 7 * (grid.CellSize.X.Scale * width + grid.CellSize.X.Offset)
 						+ 6 * grid.CellPadding.X.Offset
 					expect(total <= width + 0.001 and total >= width - 10):toBe(true)
 				end
 				for _, name in { "Stats", "Actions" } do
-					local row = find(cross, name)
+					local row = Nodes.as(find(cross, name), "Frame")
 					expect((row:FindFirstChildWhichIsA("UIGridLayout"))):toBe(nil)
 					expect(row:FindFirstChildWhichIsA("UIListLayout") ~= nil):toBe(true)
 					expect(row.AutomaticSize):toBe(crossCtx.types.Enum.AutomaticSize.Y)
 				end
 				local letter = crossword.rackLetter(7)
-				find(rack, "rt7").Activated:Fire()
-				find(find(cross, "cell4_4"), "tap").Activated:Fire()
+				Nodes.fire(Nodes.as(find(rack, "rt7"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(find(assert(find(cross, "cell4_4")), "tap"), "TextButton").Activated)
 				expect((crossword.pendingAt(4, 4))):toBe(letter)
-				find(find(cross, "Actions"), "Undo").Activated:Fire()
+				Nodes.fire(Nodes.as(find(assert(find(cross, "Actions")), "Undo"), "TextButton").Activated)
 				expect((crossword.rackLetter(7))):toBe(letter)
 				close()
 			end,
@@ -232,25 +222,28 @@ return function(verifyHarness: Verify.Harness)
 		it("keeps Basics settings and numeric layout order across viewport changes", {
 			id = "native_gallery_workflows::native gallery workflows::keeps Basics settings and numeric layout order across viewport changes",
 			run = function()
-				local built, node, stop, ctx, engine =
+				local built, node, stop, ctx, engine, viewport =
 					mount(require("../examples/gallery/scenarios/adaptive_controls"), nil)
-				local volume = find(node, "Volume")
-				find(volume, "Increase").Activated:Fire()
+				local volume = Nodes.as(find(node, "Volume"), "Frame")
+				Nodes.fire(Nodes.as(find(volume, "Increase"), "TextButton").Activated)
 				local current = built.report().volume
 				for _, width in { 390, 1280, 800, 1280 } do
-					ctx.viewport:set({ width = width, height = 720 })
+					viewport:set({ width = width, height = 720 })
 					expect((find(node, "Volume"))):toBe(volume)
 					expect(built.report().volume):toBe(current)
-					expect(find(node, "Settings").Size.X.Scale):toBe(if width >= 900 then 0.5 else 1)
+					expect(Nodes.as(find(node, "Settings"), "Frame").Size.X.Scale):toBe(if width >= 900 then 0.5 else 1)
 				end
 				for i = 1, 12 do
-					expect(find(node, "Stat" .. i).LayoutOrder):toBe(i)
+					expect(Nodes.as(find(node, "Stat" .. i), "Frame").LayoutOrder):toBe(i)
 				end
-				local footer = find(node, "Actions")
-				expect(find(footer, "Save").LayoutOrder < find(footer, "Reset").LayoutOrder):toBe(true)
-				find(node, "Save").Activated:Fire()
+				local footer = Nodes.as(find(node, "Actions"), "Frame")
+				expect(
+					Nodes.as(find(footer, "Save"), "TextButton").LayoutOrder
+						< Nodes.as(find(footer, "Reset"), "TextButton").LayoutOrder
+				):toBe(true)
+				Nodes.fire(Nodes.as(find(node, "Save"), "TextButton").Activated)
 				expect(built.report().saved):toBe(true)
-				find(node, "Reset").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "Reset"), "TextButton").Activated)
 				expect(built.report().volume):toBe(6)
 				stop()
 			end,
@@ -265,20 +258,20 @@ return function(verifyHarness: Verify.Harness)
 						{ viewingDistance = distance }
 					)
 					local Enum = ctx.types.Enum
-					local footer = find(node, "Actions")
-					local cap = footer:FindFirstChildWhichIsA("UISizeConstraint")
+					local footer = Nodes.as(find(node, "Actions"), "Frame")
+					local cap = assert(footer:FindFirstChildWhichIsA("UISizeConstraint"))
 					expect(footer.AutomaticSize):toBe(Enum.AutomaticSize.Y)
 					expect((footer:FindFirstChildWhichIsA("UIGridLayout"))):toBe(nil)
 					local floor = if distance == "ten-foot" then 66 else 44
 					for _, name in { "Save", "Reset", "Delete" } do
-						local button = find(footer, name)
+						local button = Nodes.as(find(footer, name), "TextButton")
 						local height = button.Size.Y.Offset
 						local room = math.max(footer.Size.Y.Offset, if cap then cap.MaxSize.Y else math.huge)
 						expect(`{distance} {name} {height} fits {room >= height}`):toBe(
 							`{distance} {name} {floor} fits true`
 						)
 					end
-					local body = find(node, "BodyScroll")
+					local body = Nodes.as(find(node, "BodyScroll"), "ScrollingFrame")
 					expect(body.Size.Y.Offset):toBe(0)
 					expect(body:FindFirstChildWhichIsA("UIFlexItem") ~= nil):toBe(true)
 					stop()
@@ -291,12 +284,12 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local built, node, stop, ctx, engine =
 					mount(require("../examples/gallery/scenarios/recipes_common"), nil)
-				local actions = find(node, "Actions")
-				local save = find(actions, "Save")
+				local actions = Nodes.as(find(node, "Actions"), "Frame")
+				local save = Nodes.as(find(actions, "Save"), "TextButton")
 				engine.environment.poke(actions, "AbsoluteSize", ctx.types.Vector2.new(700, 44))
 				for name, width in { Cancel = 48, Save = 200, Delete = 80 } :: { [string]: number } do
 					engine.environment.poke(
-						find(find(actions, name), "NaturalWidth"),
+						assert(find(assert(find(actions, name)), "NaturalWidth")),
 						"TextBounds",
 						ctx.types.Vector2.new(width, 20)
 					)
@@ -309,17 +302,21 @@ return function(verifyHarness: Verify.Harness)
 					end
 					expect(built.report().actionsForm):toBe(form)
 					expect((find(actions, "Save"))):toBe(save)
-					expect(find(actions, "UIListLayout").FillDirection):toBe(
+					expect(Nodes.as(find(actions, "UIListLayout"), "UIListLayout").FillDirection):toBe(
 						if form == "row"
 							then ctx.types.Enum.FillDirection.Horizontal
 							else ctx.types.Enum.FillDirection.Vertical
 					)
-					save.Activated:Fire()
+					Nodes.fire(save.Activated)
 				end
 				expect(built.report().activations):toBe(3)
 				built.steps.wideActions()
 				engine.environment.poke(actions, "AbsoluteSize", ctx.types.Vector2.new(309, 44))
-				engine.environment.poke(find(save, "NaturalWidth"), "TextBounds", ctx.types.Vector2.new(324, 32))
+				engine.environment.poke(
+					assert(find(save, "NaturalWidth")),
+					"TextBounds",
+					ctx.types.Vector2.new(324, 32)
+				)
 				expect(built.report().actionsForm):toBe("column")
 				expect(save.Size.X.Scale):toBe(1)
 				expect(save.Size.X.Offset):toBe(0)
@@ -328,25 +325,33 @@ return function(verifyHarness: Verify.Harness)
 				expect(save.Text):toBe("Save changes to this profile")
 				engine.environment.poke(actions, "AbsoluteSize", ctx.types.Vector2.new(700, 44))
 				expect(built.report().actionsForm):toBe("row")
-				engine.environment.poke(find(save, "NaturalWidth"), "TextBounds", ctx.types.Vector2.new(700, 32))
+				engine.environment.poke(
+					assert(find(save, "NaturalWidth")),
+					"TextBounds",
+					ctx.types.Vector2.new(700, 32)
+				)
 				expect(built.report().actionsForm):toBe("column")
-				engine.environment.poke(find(save, "NaturalWidth"), "TextBounds", ctx.types.Vector2.new(200, 20))
+				engine.environment.poke(
+					assert(find(save, "NaturalWidth")),
+					"TextBounds",
+					ctx.types.Vector2.new(200, 20)
+				)
 				expect(built.report().actionsForm):toBe("row")
 				expect((find(actions, "Save"))):toBe(save)
-				local fuel = find(find(node, "CheckboxGroup"), "fuel")
-				fuel.Activated:Fire()
+				local fuel = Nodes.as(find(assert(find(node, "CheckboxGroup")), "fuel"), "TextButton")
+				Nodes.fire(fuel.Activated)
 				expect(built.report().checks.fuel):toBe(true)
 				built.steps.rejectChecks()
-				fuel.Activated:Fire()
+				Nodes.fire(fuel.Activated)
 				expect(built.report().checks.fuel):toBe(true)
 				expect(built.report().requests):toBe(2)
 				built.steps.disableChecks()
-				fuel.Activated:Fire()
+				Nodes.fire(fuel.Activated)
 				expect(built.report().requests):toBe(2)
-				local rain = find(find(node, "WrapChips"), "Rain")
-				rain.Activated:Fire()
+				local rain = Nodes.as(find(assert(find(node, "WrapChips")), "Rain"), "TextButton")
+				Nodes.fire(rain.Activated)
 				built.steps.reorderTags()
-				expect((find(find(node, "WrapChips"), "Rain"))):toBe(rain)
+				expect((find(assert(find(node, "WrapChips")), "Rain"))):toBe(rain)
 				expect(built.report().wrapSelected.Rain):toBe(true)
 				expect(rain.LayoutOrder):toBe(2)
 				local actions: { { name: string, counter: "createCount" | "clearCount" | "retryCount" } } = {
@@ -355,7 +360,7 @@ return function(verifyHarness: Verify.Harness)
 					{ name = "LoadFailed", counter = "retryCount" },
 				}
 				for _, action in actions do
-					find(find(node, action.name), "Action").Activated:Fire()
+					Nodes.fire(Nodes.as(find(assert(find(node, action.name)), "Action"), "TextButton").Activated)
 					local report = built.report()
 					local count = if action.counter == "createCount"
 						then report.createCount
@@ -371,33 +376,33 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local built, node, stop, ctx, engine =
 					mount(require("../examples/gallery/scenarios/recipes_common"), nil)
-				local accordion = find(node, "Accordion")
+				local accordion = Nodes.as(find(node, "Accordion"), "Frame")
 				local names = { "Rules", "Setup", "Rewards" }
 				local text = {
 					Rules = "Standard lap count, no shortcuts, collisions on.",
 					Setup = "Tire compound, gear ratio and ride height for this track.",
 					Rewards = "Podium finishes bank currency toward the next kart unlock.",
 				}
-				local headers = {}
+				local headers: { [string]: TextButton } = {}
 				for _, name in names do
-					headers[name] = find(find(accordion, name), "Header")
+					headers[name] = Nodes.as(find(find(accordion, name), "Header"), "TextButton")
 					expect(headers[name].Selectable):toBe(true)
-					expect((find(find(accordion, name), "Body"))):toBe(nil)
+					expect((find(assert(find(accordion, name)), "Body"))):toBe(nil)
 				end
 				local previousBody
 				for _, name in { "Rules", "Setup", "Rewards", "Rewards" } do
 					local expected = if built.report().openSection == name then nil else name
-					ctx.guiService.SelectedObject = headers[name]
-					headers[name].Activated:Fire()
+					assert(ctx.guiService).SelectedObject = headers[name]
+					Nodes.fire(headers[name].Activated)
 					expect(built.report().openSection):toBe(expected)
-					expect(ctx.guiService.SelectedObject):toBe(headers[name])
+					expect(assert(ctx.guiService).SelectedObject):toBe(headers[name])
 					if previousBody then
-						expect((previousBody:isDestroyed())):toBe(true)
+						expect((Nodes.isDestroyed(previousBody))):toBe(true)
 					end
 					for _, other in names do
-						local section = find(accordion, other)
+						local section = Nodes.as(find(accordion, other), "Frame")
 						expect((find(section, "Header"))):toBe(headers[other])
-						local body = find(section, "Body")
+						local body = Nodes.maybe(find(section, "Body"), "TextLabel")
 						expect(body ~= nil):toBe(other == expected)
 						if body then
 							expect(body.Text):toBe(text[other])
@@ -407,23 +412,23 @@ return function(verifyHarness: Verify.Harness)
 						end
 					end
 				end
-				headers.Rules.Activated:Fire()
-				local body = find(find(accordion, "Rules"), "Body")
+				Nodes.fire(headers.Rules.Activated)
+				local body = Nodes.as(find(assert(find(accordion, "Rules")), "Body"), "TextLabel")
 				body.Selectable = true
-				ctx.guiService.SelectedObject = body
-				expect(ctx.guiService.SelectedObject):toBe(body)
-				headers.Rules.Activated:Fire()
-				expect(ctx.guiService.SelectedObject):toBe(headers.Rules)
-				expect((body:isDestroyed())):toBe(true)
-				headers.Setup.Activated:Fire()
+				assert(ctx.guiService).SelectedObject = body
+				expect(assert(ctx.guiService).SelectedObject):toBe(body)
+				Nodes.fire(headers.Rules.Activated)
+				expect(assert(ctx.guiService).SelectedObject):toBe(headers.Rules)
+				expect((Nodes.isDestroyed(body))):toBe(true)
+				Nodes.fire(headers.Setup.Activated)
 				built.reset()
 				expect(built.report().openSection):toBe(nil)
 				expect((find(accordion, "Body"))):toBe(nil)
 				stop()
 				for _, header in headers do
-					expect((header:isDestroyed())):toBe(true)
+					expect((Nodes.isDestroyed(header))):toBe(true)
 				end
-				expect(#ctx.inputTarget:GetChildren()):toBe(0)
+				expect(#assert(Nodes.as(ctx.inputTarget, "Folder"):GetChildren())):toBe(0)
 			end,
 		})
 
@@ -433,17 +438,21 @@ return function(verifyHarness: Verify.Harness)
 				local built, node, stop, ctx, engine = mount(require("../examples/gallery/scenarios/canvas_group"), nil)
 				for _, opacity in { 1, 0.7, 0.15 } do
 					built.opacity:set(opacity)
-					expect(find(node, "OneGroup").GroupTransparency):toBe(1 - opacity)
+					expect(Nodes.as(find(node, "OneGroup"), "CanvasGroup").GroupTransparency):toBe(1 - opacity)
 					for i = 1, 3 do
-						expect(find(find(node, "OneGroup"), "Plate" .. i).GroupTransparency):toBe(0)
-						expect(find(find(node, "ManyGroups"), "Plate" .. i).GroupTransparency):toBe(1 - opacity)
+						expect(
+							Nodes.as(find(assert(find(node, "OneGroup")), "Plate" .. i), "CanvasGroup").GroupTransparency
+						):toBe(0)
+						expect(
+							Nodes.as(find(assert(find(node, "ManyGroups")), "Plate" .. i), "CanvasGroup").GroupTransparency
+						):toBe(1 - opacity)
 					end
 				end
-				find(node, "Show").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "Show"), "TextButton").Activated)
 				for _ = 1, 30 do
 					engine.heartbeat:Fire(1 / 30)
 				end
-				expect(find(node, "Arrival").GroupTransparency):toBe(0)
+				expect(Nodes.as(find(node, "Arrival"), "CanvasGroup").GroupTransparency):toBe(0)
 				stop()
 			end,
 		})
@@ -451,19 +460,19 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_gallery_workflows::native gallery workflows::expires passive toasts while retaining access to the underlying action",
 			run = function()
 				local built, node, stop, _, engine = mount(require("../examples/gallery/scenarios/sponsor_toast"), nil)
-				find(node, "Send").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "Send"), "TextButton").Activated)
 				expect(built.report().messages):toBe(1)
-				local toast = find(node, "Toast")
+				local toast = Nodes.as(find(node, "Toast"), "Frame")
 				expect(toast.Active):toBe(false)
 				expect(toast.Selectable):toBe(false)
-				find(node, "Beneath").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "Beneath"), "TextButton").Activated)
 				expect(built.report().presses):toBe(1)
 				engine.heartbeat:Fire(4.1)
 				expect(built.report().messages):toBe(0)
 				engine.heartbeat:Fire(0.3)
-				expect((toast:isDestroyed())):toBe(true)
-				find(node, "Send").Activated:Fire()
-				find(node, "Clear").Activated:Fire()
+				expect((Nodes.isDestroyed(toast))):toBe(true)
+				Nodes.fire(Nodes.as(find(node, "Send"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(find(node, "Clear"), "TextButton").Activated)
 				expect(built.report().messages):toBe(0)
 				stop()
 			end,
@@ -473,22 +482,23 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local built, node, stop, ctx, engine =
 					mount(require("../examples/gallery/scenarios/world_markers"), nil)
-				local map = find(node, "Map")
+				local map = Nodes.as(find(node, "Map"), "Frame")
 				engine.environment.poke(map, "AbsoluteSize", ctx.types.Vector2.new(309, 360))
-				local objective, supplies = find(map, "A"), find(map, "C")
-				objective.Activated:Fire()
+				local objective, supplies =
+					Nodes.as(find(map, "A"), "TextButton"), Nodes.as(find(map, "C"), "TextButton")
+				Nodes.fire(objective.Activated)
 				expect(built.report().selected):toBe("Objective")
-				find(node, "Move").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "Move"), "TextButton").Activated)
 				expect((find(map, "A"))):toBe(objective)
-				expect(find(objective, "Direction").Visible):toBe(true)
+				expect(Nodes.as(find(objective, "Direction"), "ImageLabel").Visible):toBe(true)
 				expect(objective.Position.X.Offset + objective.Size.X.Offset <= map.AbsoluteSize.X):toBe(true)
-				find(node, "Hide").Activated:Fire()
+				Nodes.fire(Nodes.as(find(node, "Hide"), "TextButton").Activated)
 				expect(supplies.Visible):toBe(false)
 				expect(objective.Visible):toBe(true)
 				stop()
-				expect((objective:isDestroyed())):toBe(true)
-				expect((supplies:isDestroyed())):toBe(true)
-				expect(#ctx.worldTarget:GetChildren()):toBe(0)
+				expect((Nodes.isDestroyed(objective))):toBe(true)
+				expect((Nodes.isDestroyed(supplies))):toBe(true)
+				expect(#assert(ctx.worldTarget):GetChildren()):toBe(0)
 			end,
 		})
 
@@ -496,12 +506,15 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_gallery_workflows::native gallery workflows::swipes the native mail list and deletes exactly the chosen message",
 			run = function()
 				local _, node, stop, ctx, engine = mount(require("../examples/gallery/scenarios/row_actions"), nil)
-				local row = find(node, "Row_m1")
+				local row = Nodes.as(find(node, "Row_m1"), "Frame")
 				engine.environment.poke(row, "AbsoluteSize", ctx.types.Vector2.new(300, 64))
-				local detector = row:FindFirstChild("SwipeGrip", true):FindFirstChildWhichIsA("UIDragDetector")
-				detector.DragStart:Fire(ctx.types.Vector2.new(250, 20))
-				detector.DragContinue:Fire(ctx.types.Vector2.new(10, 20))
-				detector.DragEnd:Fire()
+				local detector = assert(
+					Nodes.as(row:FindFirstChild("SwipeGrip", true), "TextButton")
+						:FindFirstChildWhichIsA("UIDragDetector")
+				)
+				Nodes.fire(detector.DragStart, ctx.types.Vector2.new(250, 20))
+				Nodes.fire(detector.DragContinue, ctx.types.Vector2.new(10, 20))
+				Nodes.fire(detector.DragEnd)
 				expect((find(node, "Row_m1"))):toBe(nil)
 				expect(find(node, "Row_m2") ~= nil):toBe(true)
 				stop()
@@ -512,23 +525,26 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local built, node, stop, ctx, engine =
 					mount(require("../examples/gallery/scenarios/row_capabilities"), nil)
-				local body = find(find(node, "RunSheet"), "Body")
+				local body = Nodes.as(find(assert(find(node, "RunSheet")), "Body"), "ScrollingFrame")
 				engine.environment.poke(body, "AbsoluteWindowSize", ctx.types.Vector2.new(500, 400))
-				find(find(body, "warmup"), "RowHit").Activated:Fire()
+				Nodes.fire(Nodes.as(find(assert(find(body, "warmup")), "RowHit"), "TextButton").Activated)
 				expect(built.report().selection.warmup):toBe(true)
-				find(find(body, "notes"), "RowHit").Activated:Fire()
+				Nodes.fire(Nodes.as(find(assert(find(body, "notes")), "RowHit"), "TextButton").Activated)
 				expect(built.report().selection.warmup):toBe(true)
 				expect(built.report().selection.notes):toBe(nil)
 				for _, name in { "grid", "main" } do
-					local detector = find(find(body, name), "SwipeGrip"):FindFirstChildWhichIsA("UIDragDetector")
-					detector.DragStart:Fire(ctx.types.Vector2.new(250, 20))
-					detector.DragContinue:Fire(ctx.types.Vector2.new(200, 20))
-					detector.DragEnd:Fire()
+					local detector = assert(
+						Nodes.as(find(assert(find(body, name)), "SwipeGrip"), "TextButton")
+							:FindFirstChildWhichIsA("UIDragDetector")
+					)
+					Nodes.fire(detector.DragStart, ctx.types.Vector2.new(250, 20))
+					Nodes.fire(detector.DragContinue, ctx.types.Vector2.new(200, 20))
+					Nodes.fire(detector.DragEnd)
 				end
-				expect(find(find(body, "grid"), "Move").Interactable):toBe(false)
-				local protected = find(find(body, "main"), "delete")
+				expect(Nodes.as(find(assert(find(body, "grid")), "Move"), "TextButton").Interactable):toBe(false)
+				local protected = Nodes.as(find(assert(find(body, "main")), "delete"), "TextButton")
 				expect(protected.Interactable):toBe(false)
-				protected.Activated:Fire()
+				Nodes.fire(protected.Activated)
 				expect(#built.report().rows):toBe(5)
 				stop()
 			end,

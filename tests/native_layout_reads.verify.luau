@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 local VerifyRoblox = require("@verify/src/roblox")
@@ -68,7 +69,7 @@ return function(harness: Verify.Harness)
 			Host = loaded.host(runtime),
 			Compose = loaded.Compose,
 			mount = function(build: () -> Instance): Instance
-				local stop, mounted = runtime.mount(build, engine.new("Folder"))
+				local stop, mounted = Nodes.mount(runtime, build, engine.new("Folder"), "GuiBase2d")
 				table.insert(stops, stop)
 				local root = (mounted :: unknown) :: Instance
 				for _, node in root:GetDescendants() do
@@ -296,7 +297,7 @@ return function(harness: Verify.Harness)
 					return math.round(((label :: unknown) :: TextLabel).Size.X.Scale * 100)
 				end
 				local function scale(): number
-					local fit = ((label :: unknown) :: Instance):FindFirstChild("TextFit")
+					local fit = Nodes.as(((label :: unknown) :: Instance):FindFirstChild("TextFit"), "UIScale")
 					return if fit ~= nil and fit:IsA("UIScale") then fit.Scale else 1
 				end
 				settle(V2.new(80, 15), V2.new(100, 15), false)

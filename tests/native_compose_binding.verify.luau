@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local function record(value: unknown): { [string]: unknown }
 	assert(type(value) == "table")
@@ -32,7 +33,7 @@ return function(verifyHarness: Verify.Harness)
 	local Core = twin.core
 	local Roblox = twin.roblox
 
-	local function find(node: any, name: string): any
+	local function find(node: Instance, name: string): Instance?
 		for _, child in node:GetChildren() do
 			if child.Name == name then
 				return child
@@ -355,7 +356,7 @@ return function(verifyHarness: Verify.Harness)
 				local amount: Facet.Value<number> = Core.cell(2)
 				local total = Core.cell(1)
 				local cleanups = 0
-				local toggle: any
+				local toggle: TextButton
 				local label: TextLabel? = nil
 				local button: TextButton? = nil
 				local sheet: StyleSheet? = nil
@@ -397,10 +398,10 @@ return function(verifyHarness: Verify.Harness)
 				end, root)
 				Verify.expect(assert(label).Text):toBe("One 2")
 				Verify.expect(assert(button).Text):toBe("One")
-				Verify.expect(find(toggle, "Check").Visible):toBe(false)
+				Verify.expect(Nodes.as(find(toggle, "Check"), "ImageLabel").Visible):toBe(false)
 				checked:set(true)
-				Verify.expect(find(toggle, "Check").Visible):toBe(true)
-				toggle.Activated:Fire()
+				Verify.expect(Nodes.as(find(toggle, "Check"), "ImageLabel").Visible):toBe(true)
+				Nodes.fire(toggle.Activated)
 				Verify.expect((checked:peek())):toBe(false)
 				caption:set("Two")
 				Verify.expect(assert(label).Text):toBe("Two 2")
@@ -414,7 +415,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(assert(label).Text):toBe("Three 12")
 				local hidden = toggle
 				shown:set(false)
-				Verify.expect((hidden:isDestroyed())):toBe(true)
+				Verify.expect((Nodes.isDestroyed(hidden))):toBe(true)
 				checked:set(true)
 				stop()
 				Verify.expect(cleanups):toBe(1)
@@ -431,15 +432,15 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("mounts a component through Facet.app with one theme install and releases it", {
 			id = "native_compose_binding::Facet on the consumer's Compose instance::mounts a component through Facet.app with one theme install and releases it",
 			run = function()
-				local function rules(sheet: any): { string }
+				local function rules(sheet: StyleSheet): { string }
 					local out = {}
 					for _, rule in sheet:GetChildren() do
 						local properties = {}
-						for key, value in rule:GetProperties() do
+						for key, value in Nodes.as(rule, "StyleRule"):GetProperties() do
 							table.insert(properties, `{key}={tostring(value)}`)
 						end
 						table.sort(properties)
-						table.insert(out, `{rule.Selector} {table.concat(properties, ",")}`)
+						table.insert(out, `{Nodes.as(rule, "StyleRule").Selector} {table.concat(properties, ",")}`)
 					end
 					table.sort(out)
 					return out
@@ -448,10 +449,11 @@ return function(verifyHarness: Verify.Harness)
 				for _, surface in surfaces do
 					local engine = engineLib.new()
 					local runtime: ComposeRuntime = surface.Roblox.createRuntime(engine)
-					local package = assert((surface.themes.define({
+					local definition: Facet.ThemeDefinition = {
 						identity = { id = "app-wide" },
 						metrics = { space = { xs = 6, s = 12, m = 20, l = 30, xl = 48 } },
-					} :: any)))
+					}
+					local package = assert((surface.themes.define(definition)))
 					local playerGui = engine.new("Folder")
 					local app =
 						surface.app({ runtime = runtime, theme = package, types = engine.types, parent = playerGui })
@@ -484,26 +486,26 @@ return function(verifyHarness: Verify.Harness)
 					Verify.expect(gui.ZIndexBehavior):toBe(engine.types.Enum.ZIndexBehavior.Sibling)
 					Verify.expect(gui.Parent):toBe(playerGui)
 					Verify.expect(gui.ResetOnSpawn):toBe(false)
-					local link: any = gui:FindFirstChildWhichIsA("StyleLink")
+					local link = assert(gui:FindFirstChildWhichIsA("StyleLink"))
 					local sheet = link.StyleSheet
 					Verify.expect(gui:FindFirstChildWhichIsA("StyleSheet")):toBe(nil)
 					Verify.expect(sheet.ClassName):toBe("StyleSheet")
 					Verify.expect(sheet.Parent):toBe(playerGui)
-					local reference
+					local reference: StyleSheet? = nil
 					local stopReference = runtime.mount(function()
 						reference = surface.themes.createStyleSheet(runtime, package, { types = engine.types })
 						return reference
 					end, engine.new("Folder"))
 					Verify.expect(#rules(sheet) > 0):toBe(true)
-					Verify.expect((rules(sheet))):toEqual(rules(reference))
+					Verify.expect((rules(sheet))):toEqual(rules(assert(reference)))
 					stopReference()
-					local screen = find(gui, "Counter")
-					Verify.expect(screen:FindFirstChildWhichIsA("UIListLayout").Padding)
+					local screen = Nodes.as(find(gui, "Counter"), "Frame")
+					Verify.expect(assert(screen:FindFirstChildWhichIsA("UIListLayout")).Padding)
 						:toBe(engine.types.UDim.new(0, 12))
-					Verify.expect(screen:FindFirstChildWhichIsA("UIPadding").PaddingLeft)
+					Verify.expect(assert(screen:FindFirstChildWhichIsA("UIPadding")).PaddingLeft)
 						:toBe(engine.types.UDim.new(0, 20))
-					find(gui, "Add").Activated:Fire()
-					Verify.expect(find(gui, "Count").Text):toBe("Count 1")
+					Nodes.fire(Nodes.as(find(gui, "Add"), "TextButton").Activated)
+					Verify.expect(Nodes.as(find(gui, "Count"), "TextLabel").Text):toBe("Count 1")
 					local secondParent = engine.new("Folder")
 					local second = app.mount(function()
 						return UI.Text { text = "Second" }
@@ -521,9 +523,9 @@ return function(verifyHarness: Verify.Harness)
 					app.dispose()
 					Verify.expect(#secondParent:GetChildren()):toBe(0)
 					Verify.expect(#playerGui:GetChildren()):toBe(0)
-					local stopLate, late: any = runtime.mount(function()
+					local stopLate, late = Nodes.mount(runtime, function()
 						return UI.Text { text = "Late" }
-					end, engine.new("Folder"))
+					end, engine.new("Folder"), "TextLabel")
 					Verify.expect(late.Text):toBe("Late")
 					stopLate()
 					second()
@@ -554,7 +556,7 @@ return function(verifyHarness: Verify.Harness)
 					Verify.expect(desk.ResetOnSpawn):toBe(true)
 					local deskLink = assert(desk:FindFirstChildWhichIsA("StyleLink")) :: StyleLink
 					local deskSheet = deskLink.StyleSheet
-					local referencePalette
+					local referencePalette: StyleSheet? = nil
 					local stopPalette = runtime.mount(function()
 						referencePalette = surface.themes.createStyleSheet(
 							runtime,
@@ -563,11 +565,11 @@ return function(verifyHarness: Verify.Harness)
 						)
 						return referencePalette
 					end, engine.new("Folder"))
-					Verify.expect((rules(deskSheet))):toEqual(rules(referencePalette))
-					local dark = table.concat(rules(deskSheet), "\n")
+					Verify.expect((rules(assert(deskSheet)))):toEqual(rules(assert(referencePalette)))
+					local dark = table.concat(rules(assert(deskSheet)), "\n")
 					palette:set("Light")
-					Verify.expect((rules(deskSheet))):toEqual(rules(referencePalette))
-					Verify.expect(table.concat(rules(deskSheet), "\n") ~= dark):toBe(true)
+					Verify.expect((rules(assert(deskSheet)))):toEqual(rules(assert(referencePalette)))
+					Verify.expect(table.concat(rules(assert(deskSheet)), "\n") ~= dark):toBe(true)
 					stopPalette()
 					stopStyled()
 					styled.dispose()

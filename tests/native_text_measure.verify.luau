@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local VerifyRoblox = require("@verify/src/roblox")
 local Facet = require("../src")
@@ -174,12 +175,12 @@ return function(harness: Verify.Harness)
 			end)
 			local bound = assert(root)
 			local function part(name: string): GuiObject
-				local found = bound:FindFirstChild(name, true)
+				local found = Nodes.as(bound:FindFirstChild(name, true), "GuiObject")
 				assert(found and found:IsA("GuiObject"))
 				return found
 			end
 			local function floor(): number
-				local lift = part("Facts"):FindFirstChild("Lift")
+				local lift = Nodes.as(part("Facts"):FindFirstChild("Lift"), "UISizeConstraint")
 				return if lift and lift:IsA("UISizeConstraint") then lift.MinSize.X else 0
 			end
 			local function room(width: number)
@@ -189,7 +190,7 @@ return function(harness: Verify.Harness)
 			assert(name:IsA("TextLabel"))
 			local pad = part("Record"):FindFirstChildWhichIsA("UIPadding")
 			local sides = if pad then pad.PaddingLeft.Offset + pad.PaddingRight.Offset else 0
-			local line = part("Line"):FindFirstChildWhichIsA("UIListLayout")
+			local line = assert(part("Line"):FindFirstChildWhichIsA("UIListLayout"))
 			engine.environment.poke(VerifyRoblox.assertInstance(part("Thumb")), "AbsoluteSize", V2.new(90, 40))
 			room(480)
 			t:expect(floor()):toBe(5 * name.TextSize + 1)
@@ -430,8 +431,8 @@ return function(harness: Verify.Harness)
 	)
 	harness:case("native metric floors do not schedule a reflow for each live readout", function(t)
 		local engine = engineLib.new({
-			getStyled = function(node: { [string]: unknown }, property: string): unknown
-				return if property == "TextSize" then 24 else node[property]
+			getStyled = function(node: Instance, property: string): unknown
+				return if property == "TextSize" then 24 else Nodes.double(node)[property]
 			end,
 		})
 		local runtime = Facet.Roblox.createRuntime(engine)
@@ -639,7 +640,7 @@ return function(harness: Verify.Harness)
 		local floor = assert(node:FindFirstChild("TextBoundsFloor")) :: UISizeConstraint
 		local tall = 0
 		engine.onWrite(function(target, property, value)
-			if target == floor and property == "MinSize" and value.Y == 40 then
+			if target == floor and property == "MinSize" and typeof(value) == "Vector2" and value.Y == 40 then
 				tall += 1
 			end
 		end)

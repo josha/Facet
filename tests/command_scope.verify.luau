@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Facet = require("../src")
 local engineLib = require("./lib/native_engine")
@@ -12,9 +13,9 @@ return function(harness: Verify.Harness)
 			local runtime = Facet.Roblox.createRuntime(engine)
 			local input, gui = engine.new("UserInputService"), engine.new("GuiService")
 			local focused: TextBox? = nil
-			input.GetFocusedTextBox = function()
+			engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 				return focused
-			end
+			end)
 			local UI = Facet.controls(runtime, { types = engine.types, userInputService = input, guiService = gui })
 			local Host = Facet.host(runtime)
 			local scope: Scope?
@@ -64,13 +65,13 @@ return function(harness: Verify.Harness)
 			Verify.expect(placed):toBe(1)
 			Verify.expect(#letters):toBe(1)
 			focused = chat
-			input.TextBoxFocused:Fire(chat)
+			Nodes.fire(input.TextBoxFocused, chat)
 			Verify.expect(commands.actions.Letter.Enabled):toBe(false)
 			press:Fire()
 			release:Fire()
 			Verify.expect(placed):toBe(1)
 			focused = nil
-			input.TextBoxFocusReleased:Fire(chat)
+			Nodes.fire(input.TextBoxFocusReleased, chat)
 			gui.SelectedObject = second
 			Verify.expect(commands.current:peek()):toBe(2)
 			local recall = (commands.actions.Recall.Pressed :: unknown) :: { Fire: (unknown) -> () }
@@ -103,15 +104,15 @@ return function(harness: Verify.Harness)
 					local input, gui = engine.new("UserInputService"), engine.new("GuiService")
 					local chat: TextBox? = nil
 					local held: { [string]: boolean } = {}
-					input.GetFocusedTextBox = function()
+					engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 						return chat
-					end
-					input.IsKeyDown = function(_, key: Enum.KeyCode)
+					end)
+					engine.environment.fakeOn(input, "IsKeyDown", function(_, key: Enum.KeyCode)
 						return held[key.Name] == true
-					end
-					input.IsGamepadButtonDown = function(_, _, key: Enum.KeyCode)
+					end)
+					engine.environment.fakeOn(input, "IsGamepadButtonDown", function(_, _, key: Enum.KeyCode)
 						return held[key.Name] == true
-					end
+					end)
 					input.InputBegan:Connect(function(event: InputObject)
 						held[event.KeyCode.Name] = true
 					end)
@@ -159,27 +160,27 @@ return function(harness: Verify.Harness)
 							then engine.types.Enum.UserInputType.Gamepad1
 							else engine.types.Enum.UserInputType.Keyboard,
 					}
-					input.InputBegan:Fire(event)
+					Nodes.fire(input.InputBegan, event)
 					Verify.expect(cell.NextSelectionLeft):toBe(cell)
 					local pressed = (commands.actions.Letter.Pressed :: unknown) :: { Fire: (unknown) -> () }
 					pressed:Fire()
 					Verify.expect(calls):toBe(1)
-					input.InputEnded:Fire(event)
+					Nodes.fire(input.InputEnded, event)
 					Verify.expect(cell.NextSelectionLeft):toBe(if binding.capture then cell else outside)
-					input.InputBegan:Fire(event)
+					Nodes.fire(input.InputBegan, event)
 					Verify.expect(cell.NextSelectionLeft):toBe(cell)
 					Verify.expect(calls):toBe(2)
 					chat = engine.new("TextBox")
-					input.TextBoxFocused:Fire(chat)
+					Nodes.fire(input.TextBoxFocused, chat)
 					Verify.expect(cell.NextSelectionLeft):toBe(outside)
-					input.InputBegan:Fire(event)
+					Nodes.fire(input.InputBegan, event)
 					Verify.expect(calls):toBe(2)
-					input.InputEnded:Fire(event)
+					Nodes.fire(input.InputEnded, event)
 					chat = nil
-					input.TextBoxFocusReleased:Fire(nil)
+					Nodes.fire(input.TextBoxFocusReleased, nil)
 					Verify.expect(cell.NextSelectionLeft):toBe(if binding.capture then cell else outside)
 					pressed:Fire()
-					input.InputBegan:Fire(event)
+					Nodes.fire(input.InputBegan, event)
 					Verify.expect(calls):toBe(3)
 					Verify.expect(cell.NextSelectionLeft):toBe(cell)
 					stop()
@@ -193,12 +194,12 @@ return function(harness: Verify.Harness)
 			local runtime = Facet.Roblox.createRuntime(engine)
 			local input, gui = engine.new("UserInputService"), engine.new("GuiService")
 			local down = false
-			input.GetFocusedTextBox = function()
+			engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 				return nil
-			end
-			input.IsKeyDown = function(_, key: Enum.KeyCode)
+			end)
+			engine.environment.fakeOn(input, "IsKeyDown", function(_, key: Enum.KeyCode)
 				return down and key == engine.types.Enum.KeyCode.A
-			end
+			end)
 			local UI = Facet.controls(runtime, { types = engine.types, userInputService = input, guiService = gui })
 			local scope: Scope?
 			local first: GuiObject?, second: GuiObject?
@@ -229,15 +230,15 @@ return function(harness: Verify.Harness)
 				{ KeyCode = engine.types.Enum.KeyCode.A, UserInputType = engine.types.Enum.UserInputType.Keyboard }
 			commands.focus(1)
 			down = true
-			input.InputBegan:Fire(event)
+			Nodes.fire(input.InputBegan, event)
 			down = false
-			input.InputEnded:Fire(event)
+			Nodes.fire(input.InputEnded, event)
 			Verify.expect(gui.SelectedObject):toBe(second)
 			down = true
 			gui.SelectedObject = first
-			input.InputBegan:Fire(event)
+			Nodes.fire(input.InputBegan, event)
 			down = false
-			input.InputEnded:Fire(event)
+			Nodes.fire(input.InputEnded, event)
 			Verify.expect(#placed):toBe(2)
 			Verify.expect(placed[1]):toBe(1)
 			Verify.expect(placed[2]):toBe(2)
@@ -251,9 +252,9 @@ return function(harness: Verify.Harness)
 			local engine = engineLib.new()
 			local runtime = Facet.Roblox.createRuntime(engine)
 			local input, gui = engine.new("UserInputService"), engine.new("GuiService")
-			input.GetFocusedTextBox = function()
+			engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 				return nil
-			end
+			end)
 			local UI = Facet.controls(runtime, { types = engine.types, userInputService = input, guiService = gui })
 			local scope: Scope?
 			local target: GuiObject?, below: GuiObject?
@@ -289,10 +290,10 @@ return function(harness: Verify.Harness)
 				KeyCode = engine.types.Enum.KeyCode.W,
 				UserInputType = engine.types.Enum.UserInputType.Keyboard,
 			}
-			input.InputBegan:Fire(letter)
+			Nodes.fire(input.InputBegan, letter)
 			Verify.expect(cell.NextSelectionUp):toBe(cell)
 			Verify.expect(cell.NextSelectionDown):toBe(neighbour)
-			input.InputEnded:Fire(letter)
+			Nodes.fire(input.InputEnded, letter)
 			Verify.expect(cell.NextSelectionUp == cell):toBe(false)
 			Verify.expect(calls):toBe(1)
 			local nativeDown = input.InputBegan:Connect(function(event: { KeyCode: Enum.KeyCode })
@@ -303,7 +304,7 @@ return function(harness: Verify.Harness)
 					end
 				end
 			end)
-			input.InputBegan:Fire({
+			Nodes.fire(input.InputBegan, {
 				KeyCode = engine.types.Enum.KeyCode.DPadDown,
 				UserInputType = engine.types.Enum.UserInputType.Gamepad1,
 			})
@@ -321,12 +322,12 @@ return function(harness: Verify.Harness)
 					local runtime = Facet.Roblox.createRuntime(engine)
 					local input, gui = engine.new("UserInputService"), engine.new("GuiService")
 					local down: string? = nil
-					input.GetFocusedTextBox = function()
+					engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 						return nil
-					end
-					input.IsKeyDown = function(_, key: Enum.KeyCode)
+					end)
+					engine.environment.fakeOn(input, "IsKeyDown", function(_, key: Enum.KeyCode)
 						return key.Name == down
-					end
+					end)
 					local UI =
 						Facet.controls(runtime, { types = engine.types, userInputService = input, guiService = gui })
 					local scope: Scope?
@@ -365,9 +366,9 @@ return function(harness: Verify.Harness)
 					}
 					down = letter
 					gui.SelectedObject = moved
-					input.InputBegan:Fire(event, true)
+					Nodes.fire(input.InputBegan, event, true)
 					down = nil
-					input.InputEnded:Fire(event, true)
+					Nodes.fire(input.InputEnded, event, true)
 					Verify.expect(
 						`{letter}: {table.concat(ran, ",")} on {gui.SelectedObject and gui.SelectedObject.Name}`
 					)
@@ -381,9 +382,9 @@ return function(harness: Verify.Harness)
 			local engine = engineLib.new()
 			local runtime = Facet.Roblox.createRuntime(engine)
 			local input, gui = engine.new("UserInputService"), engine.new("GuiService")
-			input.GetFocusedTextBox = function()
+			engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 				return nil
-			end
+			end)
 			local UI = Facet.controls(runtime, { types = engine.types, userInputService = input, guiService = gui })
 			local scope: Scope?
 			local stop = runtime.mount(function()
@@ -417,9 +418,9 @@ return function(harness: Verify.Harness)
 			local engine = engineLib.new()
 			local runtime = Facet.Roblox.createRuntime(engine)
 			local input, gui = engine.new("UserInputService"), engine.new("GuiService")
-			input.GetFocusedTextBox = function()
+			engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 				return nil
-			end
+			end)
 			local UI = Facet.controls(runtime, { types = engine.types, userInputService = input, guiService = gui })
 			local Host = Facet.host(runtime)
 			local parent: Facet.CommandScope<number>?
@@ -482,8 +483,8 @@ return function(harness: Verify.Harness)
 			Verify.expect(innerCalls):toBe(1)
 			local innerRelease = (inner.actions.Inner.Released :: unknown) :: { Fire: (unknown) -> () }
 			innerRelease:Fire()
-			input.InputBegan:Fire({ KeyCode = engine.types.Enum.KeyCode.Escape })
-			input.InputEnded:Fire({ KeyCode = engine.types.Enum.KeyCode.Escape })
+			Nodes.fire(input.InputBegan, { KeyCode = engine.types.Enum.KeyCode.Escape })
+			Nodes.fire(input.InputEnded, { KeyCode = engine.types.Enum.KeyCode.Escape })
 			Verify.expect(outerCalls):toBe(0)
 			Verify.expect(innerCalls):toBe(2)
 			enabled:set(false)
@@ -509,9 +510,9 @@ return function(harness: Verify.Harness)
 			local engine = engineLib.new()
 			local runtime = Facet.Roblox.createRuntime(engine)
 			local input, gui = engine.new("UserInputService"), engine.new("GuiService")
-			input.GetFocusedTextBox = function()
+			engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 				return nil
-			end
+			end)
 			local UI = Facet.controls(runtime, { types = engine.types, userInputService = input, guiService = gui })
 			local Host = Facet.host(runtime)
 			local shown = Facet.Compose.cell(false)
@@ -556,8 +557,8 @@ return function(harness: Verify.Harness)
 			)
 				:toBe(1500)
 			shown:set(true)
-			input.InputBegan:Fire({ KeyCode = engine.types.Enum.KeyCode.Escape })
-			input.InputEnded:Fire({ KeyCode = engine.types.Enum.KeyCode.Escape })
+			Nodes.fire(input.InputBegan, { KeyCode = engine.types.Enum.KeyCode.Escape })
+			Nodes.fire(input.InputEnded, { KeyCode = engine.types.Enum.KeyCode.Escape })
 			Verify.expect(calls):toBe(0)
 			Verify.expect(dismissed):toBe(1)
 			Verify.expect(shown:peek()):toBe(false)

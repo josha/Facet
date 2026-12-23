@@ -13,15 +13,17 @@ export type State = {
 	Host: RobloxHost,
 	UI: Facet.Controls,
 	engine: engineLib.Engine,
-	target: any,
+	target: Folder,
+	textService: TextService?,
+	read guiService: GuiService?,
 	types: RobloxTypes,
 	viewport: { w: number, h: number },
 	frame: (number?) -> (),
 	dispose: () -> (),
-	[string]: any,
 }
-return function(options: any?): State
-	local opts = options or {}
+export type Options = { textService: boolean?, viewport: { w: number, h: number }? }
+return function(options: Options?): State
+	local opts: Options = options or {}
 	local measured = opts.textService == true
 	local engine = engineLib.new(if measured
 		then {

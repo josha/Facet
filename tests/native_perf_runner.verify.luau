@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -87,7 +88,7 @@ return function(verifyHarness: Verify.Harness)
 			{
 				id = "native_perf_runner::exact performance resource gates::radial exits release registrations after every close and release all resources on teardown",
 				run = function()
-					local scenes = (require("../bench/perf_scenes") :: unknown) :: { { name: string } }
+					local scenes = require("../bench/perf_scenes")
 					local found = false
 					for _, scene in scenes do
 						if scene.name == "radial-menu-open-close" then
@@ -107,21 +108,34 @@ return function(verifyHarness: Verify.Harness)
 		)
 	end)
 
-	local function keys(tbl: any): { string }
+	local function keys(tbl: unknown): { string }
 		local out = {}
-		for k in tbl do
+		for k in tbl :: { [string]: unknown } do
 			table.insert(out, tostring(k))
 		end
 		table.sort(out)
 		return out
 	end
 
+	type TinyState = {
+		read core: { read owner: Compose.Owner, read dispose: () -> () },
+		read s: Compose.Value<number>,
+		n: number,
+		read engine: Engine.Engine?,
+	}
+	type BudgetRow = {
+		scene: string,
+		device: string,
+		evidenceClass: string?,
+		metrics: { frameWorkMs: { measured: boolean, p95_ms: number }?, updateMs: { instrumented: boolean } },
+		phases: { total: { p95_ms: number } }?,
+	}
 	local function tinyScene(name: string?)
 		return {
 			name = name or "tiny",
 			requirement = "UI-PERF-001",
 			dataset = "1 signal / 1 memo / 1 observer; 5 writes per iteration",
-			setup = function(_profile: any)
+			setup = function(_profile: perf_profiles.Profile)
 				local core = Compose.createRootOwner(function() end)
 				local s = Compose.cell(0)
 				local m = Compose.formula(function(use: Use)
@@ -132,10 +146,10 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				return { core = core, s = s, n = 0 }
 			end,
-			teardown = function(state)
+			teardown = function(state: TinyState)
 				state.core.dispose()
 			end,
-			run = function(state: any): { [string]: number }?
+			run = function(state: TinyState): { [string]: number }?
 				local t0 = os.clock()
 				state.n += 1
 				for i = 1, 5 do
@@ -197,7 +211,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("audit-only budgets enforce measured physical devices and retain missing capture failures", {
 			id = "native_perf_runner::budgets::audit-only physical devices",
 			run = function()
-				local physical = {
+				local physical: BudgetRow = {
 					scene = "hud",
 					device = "phone",
 					evidenceClass = "phone-physical",
@@ -206,19 +220,14 @@ return function(verifyHarness: Verify.Harness)
 						updateMs = { instrumented = true },
 					},
 				}
-				local headless = {
+				local headless: BudgetRow = {
 					scene = "hud",
 					device = "floorAndroid",
 					evidenceClass = "lute",
 					metrics = { updateMs = { instrumented = true } },
 					phases = { total = { p95_ms = 100 } },
 				}
-				local report: { runs: { unknown } } = {
-					runs = {
-						headless,
-						physical,
-					},
-				}
+				local report: perf_runner.BudgetReport = { runs = { headless, physical } }
 				local budget = {
 					referenceProfile = "floorAndroid",
 					scenes = { hud = { total_p95_ms = 1 } },
@@ -229,17 +238,17 @@ return function(verifyHarness: Verify.Harness)
 				expect(#failed.violations):toBe(1)
 				expect(failed.violations[1].kind):toBe("device")
 				headless.metrics.updateMs.instrumented = false
-				headless.phases.total.p95_ms = 0.5
+				assert(headless.phases).total.p95_ms = 0.5
 				local historical = perf_runner.checkBudgets(report, budget)
 				expect(historical.ok):toBe(false)
 				expect(historical.violations[1].kind):toBe("device")
-				physical.metrics.frameWorkMs.p95_ms = 0.5
+				assert(physical.metrics.frameWorkMs).p95_ms = 0.5
 				expect(perf_runner.checkBudgets(report, budget, false).ok):toBe(true)
-				physical.metrics.frameWorkMs.measured = false
+				assert(physical.metrics.frameWorkMs).measured = false
 				local unmeasured = perf_runner.checkBudgets(report, budget, false)
 				expect(unmeasured.ok):toBe(false)
 				expect(unmeasured.violations[1].kind):toBe("unmeasured-device-row")
-				physical.metrics.frameWorkMs.measured = true
+				assert(physical.metrics.frameWorkMs).measured = true
 				local absent = perf_runner.checkBudgets({ runs = {} }, budget, false)
 				expect(absent.ok):toBe(false)
 				expect(absent.violations[1].kind):toBe("class-mismatch")
@@ -343,7 +352,7 @@ return function(verifyHarness: Verify.Harness)
 						template.teardown(state)
 					end,
 				}
-				local profiles = {}
+				local profiles: { perf_profiles.Profile } = {}
 				for _, name in perf_profiles.list() do
 					table.insert(profiles, perf_profiles.get(name))
 				end
@@ -363,8 +372,9 @@ return function(verifyHarness: Verify.Harness)
 					})
 					expect(#report.runs):toBe(5)
 					expect(Memory.check(report)):toEqual({})
-					local accepted, reason =
-						pcall(perf_runner.checkBudgets, report, { referenceProfile = "floorAndroid", scenes = {} })
+					local accepted, reason = pcall(function()
+						return perf_runner.checkBudgets(report, { referenceProfile = "floorAndroid", scenes = {} })
+					end)
 					expect(accepted):toBe(timing)
 					if not timing then
 						expect(string.find(tostring(reason), "require uninstrumented scene rows", 1, true) ~= nil):toBe(
@@ -377,10 +387,12 @@ return function(verifyHarness: Verify.Harness)
 						expect(row.samples):toBe(3)
 						expect(row.phases.total.samples):toBe(3)
 						expect(row.metrics.updateMs.instrumented):toBe(not timing)
-						expect(#row.resources.iterations):toBe(3)
-						expect(Evidence.PRODUCTION["dense-hud"](row.extras)):toBe(nil)
-						row.extras.activationCount = 0
-						expect(Evidence.PRODUCTION["dense-hud"](row.extras) ~= nil):toBe(true)
+						expect(#assert(row.resources).iterations):toBe(3)
+						local extras: { [string]: unknown } = {}
+						Nodes.merge(extras, row.extras)
+						expect(Evidence.PRODUCTION["dense-hud"](extras)):toBe(nil)
+						extras.activationCount = 0
+						expect(Evidence.PRODUCTION["dense-hud"](extras) ~= nil):toBe(true)
 					end
 				end
 			end,
@@ -413,7 +425,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_perf_runner::shape::audit-only provenance",
 			run = function()
 				local scenes = require("../bench/perf_scenes")
-				local function audit(scene: unknown)
+				local function audit(scene: typeof(scenes[1]))
 					return perf_runner.run(
 						{ scene },
 						{ perf_profiles.get("floorAndroid") },
@@ -454,7 +466,9 @@ return function(verifyHarness: Verify.Harness)
 				local scenes = { tinyScene("a"), tinyScene("b") }
 				local profiles = { perf_profiles.get("floorAndroid"), perf_profiles.get("desktop") }
 				local opts = { warmup = 1, samples = 3 }
-				local function matrixKeys(rep: any): { string }
+				local function matrixKeys(rep: {
+					read runs: { read [number]: { read scene: string, read device: string } },
+				}): { string }
 					local out = {}
 					for _, r in rep.runs do
 						table.insert(out, `{r.scene}@{r.device}`)
@@ -485,8 +499,9 @@ return function(verifyHarness: Verify.Harness)
 					setup = function()
 						return {}
 					end,
-					run = function()
+					run = function(): perf_runner.Phases?
 						table.insert(order, "event")
+						return nil
 					end,
 					afterRun = function()
 						table.insert(order, "settle")

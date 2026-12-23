@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -16,7 +17,7 @@ return function(verifyHarness: Verify.Harness)
 	local LONG = string.rep("Your lap will not count, and your place in the grid goes to the next driver. ", 40)
 	local noop = function() end
 
-	local function copy(Host: any): any
+	local function copy(Host: RobloxHost)
 		return Host.TextLabel "Copy" {
 			Text = LONG,
 			TextWrapped = true,
@@ -68,13 +69,13 @@ return function(verifyHarness: Verify.Harness)
 					return copy(Host)
 				end,
 				actions = {
-					{ id = "Stay", label = "Stay", role = "cancel" :: "cancel" } :: FixtureNavigationTypes.AlertAction<any>,
+					{ id = "Stay", label = "Stay", role = "cancel" :: "cancel" } :: FixtureNavigationTypes.AlertAction<string>,
 				},
 			}
 		end,
 	}
 
-	local function bound(node: any): any
+	local function bound(node: Instance): GuiObject?
 		local at = node.Parent
 		while at and at:IsA("GuiObject") do
 			if
@@ -103,12 +104,12 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				w.advance(1 / 60, 4)
-				local body, page = w.find("SheetContent"), w.find("Page")
+				local body, page = w.get("SheetContent", "ScrollingFrame"), w.get("Page", "Frame")
 				w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(400, 500))
 				Verify.expect(page.Size.Y.Scale):toBe(1)
-				Verify.expect(page.Parent.Size.Y.Offset):toBe(484)
+				Verify.expect(Nodes.as(page.Parent, "Frame").Size.Y.Offset):toBe(484)
 				w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(300, 250))
-				Verify.expect(page.Parent.Size.Y.Offset):toBe(234)
+				Verify.expect(Nodes.as(page.Parent, "Frame").Size.Y.Offset):toBe(234)
 				Verify.expect(page.AutomaticSize):toBe(Enum.AutomaticSize.None)
 				w.stop()
 			end,
@@ -116,7 +117,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("Sheet keeps a fill-height child scroll window inside its body", {
 			id = "native_scroll_measure::native overlay bodies: long wrapped text measures outside the scroll window::Sheet keeps a fill-height child scroll window inside its body",
 			run = function()
-				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+				local w = assert(overlay.new(function(UI: FacetControls, Host: RobloxHost)
 					return UI.Sheet "Nested" {
 						isPresented = Compose.cell(true),
 						detent = Compose.cell("large"),
@@ -127,14 +128,14 @@ return function(verifyHarness: Verify.Harness)
 							}
 						end,
 					}
-				end)
+				end))
 				w.advance(1 / 60, 4)
-				local body, page = w.find("SheetContent"), w.find("Page")
+				local body, page = assert(w.find("SheetContent")), w.get("Page", "ScrollingFrame")
 				w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(400, 500))
 				Verify.expect(page.Size.Y.Scale):toBe(1)
-				Verify.expect(w.find("SheetScrollViewport").Size.Y.Offset):toBe(484)
+				Verify.expect(Nodes.as(w.find("SheetScrollViewport"), "Frame").Size.Y.Offset):toBe(484)
 				w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(300, 250))
-				Verify.expect(w.find("SheetScrollViewport").Size.Y.Offset):toBe(234)
+				Verify.expect(Nodes.as(w.find("SheetScrollViewport"), "Frame").Size.Y.Offset):toBe(234)
 				Verify.expect(page.AutomaticCanvasSize):toBe(Enum.AutomaticSize.Y)
 				w.stop()
 			end,
@@ -153,7 +154,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				w.advance(1 / 60, 4)
-				local body, page = w.find("SheetContent"), w.find("ReactivePage")
+				local body, page = assert(w.find("SheetContent")), w.get("ReactivePage", "ScrollingFrame")
 				w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(400, 500))
 				local nextSize = UDim2.new(0.5, 12, 0.75, -20)
 				authored:set(nextSize)
@@ -176,18 +177,18 @@ return function(verifyHarness: Verify.Harness)
 							return Host.Frame { BUILDS[name](UI, Host) }
 						end)
 						w.advance(1 / 60, 4)
-						local label = w.find("Copy")
+						local label = w.get("Copy", "TextLabel")
 						Verify.expect(label ~= nil):toBe(true)
-						local fixed = bound(label)
+						local fixed = Nodes.as(bound(label), "Frame")
 						Verify.expect(fixed ~= nil):toBe(true)
 						Verify.expect((fixed:IsA("ScrollingFrame"))):toBe(false)
 						Verify.expect(fixed.Size.Y.Offset >= 10000):toBe(true)
-						local scroller = fixed.Parent
+						local scroller = Nodes.as(fixed.Parent, "ScrollingFrame")
 						Verify.expect((scroller:IsA("ScrollingFrame"))):toBe(true)
 						Verify.expect(scroller.AutomaticCanvasSize):toBe(Enum.AutomaticSize.None)
-						local flow = label.Parent
+						local flow = Nodes.as(label.Parent, "Frame")
 						while flow.Parent ~= fixed do
-							flow = flow.Parent
+							flow = Nodes.as(flow.Parent, "Frame")
 						end
 						w.engine.environment.poke(flow, "AbsoluteSize", Vector2.new(300, 2400))
 						Verify.expect(scroller.CanvasSize.Y.Offset):toBe(2400)

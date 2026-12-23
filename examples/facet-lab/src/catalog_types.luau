@@ -32,6 +32,16 @@ export type Context = {
 	cell: CellFactory,
 	log: (string) -> (...unknown) -> (),
 }
+export type EditorContext = {
+	read UI: FacetControls,
+	read Compose: ComposeModule,
+	read Facet: FacetModule,
+	read Host: RobloxHost,
+	read types: RobloxTypes,
+	read ctx: ExampleContext?,
+	read cell: CellFactory,
+	read log: (string) -> (...unknown) -> (),
+}
 export type Properties = { [unknown]: unknown }
 export type Builder = (Context) -> Properties
 export type Source = Properties | Builder

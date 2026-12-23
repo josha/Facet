@@ -1,4 +1,6 @@
 --!strict
+type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
+local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
@@ -28,6 +30,7 @@ return function(verifyHarness: Verify.Harness)
 	type Use = FixtureComposeTypes.Use
 	type Record = { id: number, label: string }
 	local SharedTypes = require("../src/ui/control_types")
+	local FacetTypes = require("../src/ui/types")
 
 	local Compose = require("../src/vendor/compose/src/core")
 	local Roblox = require("../src/vendor/compose/src/roblox")
@@ -37,7 +40,7 @@ return function(verifyHarness: Verify.Harness)
 	local registerRowActions = require("../src/ui/collection_row_actions")
 	local registerTable = require("../src/ui/collection_table")
 	local engineLib = require("./lib/native_engine")
-	local function idleInput(engine: engineLib.Engine, input: VerifyRoblox.Instance)
+	local function idleInput(engine: engineLib.Engine, input: UserInputService)
 		for _, name in { "GetKeysPressed", "GetMouseButtonsPressed", "GetGamepadState", "GetNavigationGamepads" } do
 			engine.environment.fakeOn(VerifyRoblox.assertInstance(input), name, function()
 				return {}
@@ -55,51 +58,61 @@ return function(verifyHarness: Verify.Harness)
 		end)
 	end
 
-	local function setup(options: { [string]: any }?)
-		local engine, fixture = engineLib.new(options and options.engine)
-		local clock: (() -> number)? = options and options.clock
-		if clock then
-			engine.clock = clock
+	type SetupOptions = {
+		read engine: engineLib.Options?,
+		read clock: (() -> number)?,
+		read pointer: boolean?,
+		read userInputService: {}?,
+		read [string]: unknown,
+	}
+
+	local function setup(options: SetupOptions?)
+		local given: SetupOptions = options or {}
+		local engine, fixture = engineLib.new(given.engine)
+		if given.clock then
+			engine.clock = given.clock
 		end
 		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
-		local gui = (engine.new("GuiService") :: unknown) :: GuiService
+		local gui = engine.new("GuiService")
 		gui.TouchControlsEnabled = true
 		local root = engine.new("ScreenGui")
-		if options and options.pointer then
+		if given.pointer then
 			root.Parent = engine.new("DataModel")
 		end
 		engine.environment.fakeOn(VerifyRoblox.assertInstance(gui), "GetInsetArea", function()
 			return engine.types.Rect.new(0, 0, 800, 600)
 		end)
-		local config: { [string]: any } = {
+		local services: FacetTypes.Services = { GuiService = gui }
+		local config: SharedTypes.Config = {
 			types = engine.types,
 			guiService = gui,
-			services = { GuiService = gui },
+			services = services,
 			inputParent = root,
 			motionLevel = "none",
 		}
-		for field, value in (options or {}) :: { [string]: any } do
-			if field ~= "engine" and field ~= "pointer" then
-				config[field] = value
+		for field, value in given do
+			if field ~= "engine" and field ~= "pointer" and field ~= "userInputService" then
+				Nodes.merge(config, { [field] = value })
 			end
 		end
-		if config.userInputService and config.userInputService.GetPropertyChangedSignal == nil then
-			local service: any = (engine.new("UserInputService") :: unknown) :: UserInputService
+		local fields = given.userInputService
+		if fields then
+			local service = engine.new("UserInputService")
 			engine.environment.fakeOn(service, "IsKeyDown", function()
 				return false
 			end)
 			idleInput(engine, service)
-			for key, value in config.userInputService do
+			for key, value in fields :: { [string]: unknown } do
 				if type(value) == "function" then
-					engine.environment.fakeOn(service, key, value)
+					engine.environment.fakeOn(service, key, value :: (...unknown) -> ...unknown)
 				else
 					engine.environment.poke(service, key, value)
 				end
 			end
 			config.userInputService = service
-			config.services.UserInputService = service
+			services.UserInputService = service
 		end
-		local ctx = context(Compose, runtime, config :: SharedTypes.Config)
+		local ctx = context(Compose, runtime, config)
 		local UI = ({} :: unknown) :: SharedTypes.Controls
 		families.inputs(ctx, UI)
 		local surfaces = require("../src/ui/nav_modal")(ctx)
@@ -128,7 +141,7 @@ return function(verifyHarness: Verify.Harness)
 			local selection: FixtureComposeTypes.Value<{ [string]: boolean }> = Compose.cell({})
 			local renders = 0
 			local activated = nil
-			local stop, mounted = runtime.mount(function()
+			local stop, mounted = Nodes.mount(runtime, function()
 				local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, string> = {
 					from = records(100),
 					key = "id",
@@ -150,7 +163,7 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				}
 				return UI.VirtualList(listSpec)
-			end, target)
+			end, target, "ScrollingFrame")
 			local list = (mounted :: unknown) :: ScrollingFrame
 			engine.environment.poke(
 				VerifyRoblox.assertInstance(list),
@@ -375,7 +388,7 @@ return function(verifyHarness: Verify.Harness)
 		id = "native_collections::Table data updates skip key validation for an empty height cache",
 		run = function(_own, t)
 			local engine, runtime, UI, target, _, ctx = setup()
-			local fixtureTarget: VerifyRoblox.Instance = target
+			local fixtureTarget = VerifyRoblox.assertInstance(target)
 			t:defer(function()
 				runtime:dispose()
 			end)
@@ -429,7 +442,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::Table sort scrolling::extracts sort values once per row while preserving stable ties",
 			run = function(_own, t)
 				local engine, runtime, UI, target, _, ctx = setup()
-				local fixtureTarget: VerifyRoblox.Instance = target
+				local fixtureTarget = VerifyRoblox.assertInstance(target)
 				t:defer(function()
 					runtime:dispose()
 				end)
@@ -497,7 +510,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target = setup()
 				local rows = Compose.cell(records(3))
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = rows,
 						key = function(item: Record): number
@@ -510,7 +523,7 @@ return function(verifyHarness: Verify.Harness)
 						itemSize = 20,
 					}
 					return UI.Table(tableSpec)
-				end, target)
+				end, target, "Frame")
 				local node = (mounted :: unknown) :: Frame
 				local body = assert(node:FindFirstChild("Body")) :: ScrollingFrame
 				engine.environment.poke(
@@ -524,7 +537,7 @@ return function(verifyHarness: Verify.Harness)
 					local cells = assert(item:FindFirstChild("Row", true)) :: Frame
 					local painted = assert(cells.Parent) :: Frame
 					expect(cells.Position.X.Offset):toBe(-60)
-					expect(painted.Position.X.Offset):toBe(60)
+					expect(Nodes.as(painted, "Frame").Position.X.Offset):toBe(60)
 				end
 				expectAligned(1)
 				expectAligned(3)
@@ -542,7 +555,7 @@ return function(verifyHarness: Verify.Harness)
 				local sort = Compose.cell(nil :: FixtureCollectionTypes.Sort?)
 				local selection = Compose.cell({} :: FixtureCollectionTypes.Selection<number>)
 				local controls: FixtureComposeTypes.OrderedCollectionControls<number> = {}
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = rows,
 						key = function(item: { id: number, label: string }): number
@@ -555,7 +568,7 @@ return function(verifyHarness: Verify.Harness)
 						controls = controls,
 					}
 					return UI.Table(tableSpec)
-				end, target)
+				end, target, "Frame")
 				local node = (mounted :: unknown) :: Frame
 				local body = assert(node:FindFirstChild("Body")) :: ScrollingFrame
 				local geometry = (body :: unknown) :: { AbsoluteWindowSize: Vector2 }
@@ -601,7 +614,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(body.CanvasPosition.Y):toBe(0)
 				stop()
 				local source = Compose.cell(rows)
-				local stopList, mountedList = runtime.mount(function()
+				local stopList, mountedList = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, string> = {
 						from = source,
 						key = "id",
@@ -611,7 +624,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				local list = (mountedList :: unknown) :: ScrollingFrame
 				local listGeometry = (list :: unknown) :: { AbsoluteWindowSize: Vector2 }
 				engine.environment.poke(
@@ -636,7 +649,7 @@ return function(verifyHarness: Verify.Harness)
 				local rows = records(20)
 				local source = Compose.cell(rows)
 				local reset = Compose.cell("initial")
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, string> = {
 						from = source,
 						key = "id",
@@ -647,7 +660,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				local list = (mounted :: unknown) :: ScrollingFrame
 				local geometry = (list :: unknown) :: { AbsoluteWindowSize: Vector2 }
 				engine.environment.poke(
@@ -689,7 +702,7 @@ return function(verifyHarness: Verify.Harness)
 				local status = Compose.cell(nil :: FixtureComposeTypes.OrderedCollectionStatus?)
 				local corrections = 0
 				local checking = false
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					Compose.watch(function(use)
 						local current = use(status)
 						if checking and current and current.desiredOffset ~= nil then
@@ -712,7 +725,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualGrid(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				local grid = (mounted :: unknown) :: ScrollingFrame
 				local geometry = (grid :: unknown) :: { AbsoluteWindowSize: Vector2 }
 				engine.environment.poke(
@@ -822,13 +835,13 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				},
 			}
-			local stop, root = runtime.mount(function()
+			local stop, root = Nodes.mount(runtime, function()
 				return UI.TabView {
 					selection = selected,
 					placement = "topBar",
 					tabs = tabs,
 				}
-			end, target)
+			end, target, "Frame")
 			local bar = assert((root :: Frame):FindFirstChild("Tabs", true)) :: ScrollingFrame
 			local strip = assert(bar:FindFirstChild("Strip"))
 			local button = assert(strip:FindFirstChild("b")) :: TextButton
@@ -1282,7 +1295,7 @@ return function(verifyHarness: Verify.Harness)
 				type Row = { id: string, name: string, kind: string }
 				local rows: { Row } =
 					{ { id = "one", name = "One", kind = "Material" }, { id = "two", name = "Two", kind = "Image" } }
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					return Host.Frame {
 						Compose.keyed {
 							from = function(use)
@@ -1313,7 +1326,7 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						},
 					}
-				end, container)
+				end, container, "Frame")
 				local root = (mounted :: unknown) :: GuiObject
 				for _, value in { "grid", "list", "table", "grid", "table", "list", "table" } do
 					mode:set(value)
@@ -1337,9 +1350,12 @@ return function(verifyHarness: Verify.Harness)
 							engine.environment.poke(
 								VerifyRoblox.assertInstance(geometry),
 								"AbsoluteSize",
-								engine.types.Vector2.new(math.max(1, node.Size.X.Offset), 44)
+								engine.types.Vector2.new(math.max(1, Nodes.as(node, "GuiObject").Size.X.Offset), 44)
 							)
-							if node:IsA("TextLabel") or node:IsA("TextButton") then
+							if
+								Nodes.as(node, "GuiObject"):IsA("TextLabel")
+								or Nodes.as(node, "GuiObject"):IsA("TextButton")
+							then
 								engine.environment.poke(
 									VerifyRoblox.assertInstance(geometry),
 									"TextBounds",
@@ -1380,9 +1396,9 @@ return function(verifyHarness: Verify.Harness)
 						return Host.TextButton "Category" { AutomaticSize = engine.types.Enum.AutomaticSize.XY }
 					end,
 				}
-				local stop, node = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.VirtualList(spec)
-				end, target)
+				end, target, "ScrollingFrame")
 				local button = assert((node :: Instance):FindFirstChild("Category", true))
 				local geometry = (button :: unknown) :: { AbsoluteSize: Vector2 }
 				engine.environment.poke(
@@ -1419,9 +1435,9 @@ return function(verifyHarness: Verify.Harness)
 							}
 						end,
 					}
-					local stop, node = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						return UI.VirtualList(spec)
-					end, target)
+					end, target, "ScrollingFrame")
 					local row = assert((node :: Instance):FindFirstChild("Row", true)) :: GuiObject
 					local geometry = (row :: unknown) :: { AbsoluteSize: Vector2 }
 					engine.environment.poke(
@@ -1457,7 +1473,7 @@ return function(verifyHarness: Verify.Harness)
 				): GuiObject
 					return Host.TextLabel "Name" { Text = current:peek().label } :: GuiObject
 				end
-				local stop, mountedRoot = runtime.mount(function()
+				local stop, mountedRoot = Nodes.mount(runtime, function()
 					local contents: FixtureEngineTypes.FrameNativeProps = {
 						UI.Picker "Selector" {
 							selected = mode,
@@ -1510,7 +1526,7 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 					return Host.Frame(contents)
-				end, container)
+				end, container, "Frame")
 				local root = (mountedRoot :: unknown) :: Frame
 				local function layout()
 					local data = assert(root:FindFirstChild("Data", true))
@@ -1552,7 +1568,8 @@ return function(verifyHarness: Verify.Harness)
 					activationSignal:Fire()
 					expect(mode:peek()):toBe(value)
 					expect(selector:HasTag("facet-selected")):toBe(true)
-					local mounted = assert(root:FindFirstChild("Data", true)):FindFirstChild("Items", true)
+					local mounted =
+						Nodes.as(assert(root:FindFirstChild("Data", true)):FindFirstChild("Items", true), "Frame")
 					expect(`{value} Items mounted {mounted ~= nil}`):toBe(`{value} Items mounted true`)
 					expect(#assert(mounted):GetChildren() >= 2):toBe(true)
 					layout()
@@ -1665,7 +1682,7 @@ return function(verifyHarness: Verify.Harness)
 					local first: Row = { id = "A", title = "Alpha" }
 					local second: Row = { id = "B", title = "Beta" }
 					local rows = Compose.cell({ first, second })
-					local stop, mountedRoot = runtime.mount(function(): GuiObject
+					local stop, mountedRoot = Nodes.mount(runtime, function(): GuiObject
 						local spec: FixtureCollectionProps.KeyedCollectionSpec<Row, string> = {
 							from = rows,
 							key = "id",
@@ -1685,7 +1702,7 @@ return function(verifyHarness: Verify.Harness)
 							return UI.Table(tableSpec)
 						end
 						return if kind == "grid" then UI.VirtualGrid(spec) else UI.VirtualList(spec)
-					end, target)
+					end, target, "GuiObject")
 					local root = (mountedRoot :: unknown) :: GuiObject
 					local V2 = engine.types.Vector2
 					for _, node in root:GetDescendants() do
@@ -1709,7 +1726,7 @@ return function(verifyHarness: Verify.Harness)
 						engine.heartbeat:Fire(1 / 60)
 					end
 					local items = assert(root:FindFirstChild("Items", true))
-					local kept = assert(items:FindFirstChild("B"))
+					local kept = Nodes.as(items:FindFirstChild("B"), "Frame")
 					expect(items:FindFirstChild("A") ~= nil):toBe(true)
 					expect((assert(kept:FindFirstChild("Content")) :: CanvasGroup).GroupTransparency):toBe(0)
 					rows:set({ second })
@@ -1738,7 +1755,7 @@ return function(verifyHarness: Verify.Harness)
 					local rows =
 						Compose.cell({ { id = "A", title = "Alpha" }, { id = "B", title = "Beta" } } :: { Row })
 					local revision = Compose.cell(1)
-					local stop, mountedRoot = runtime.mount(function(): GuiObject
+					local stop, mountedRoot = Nodes.mount(runtime, function(): GuiObject
 						local spec: FixtureCollectionProps.KeyedCollectionSpec<Row, string> = {
 							from = rows,
 							key = "id",
@@ -1753,7 +1770,7 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return if kind == "grid" then UI.VirtualGrid(spec) else UI.VirtualList(spec)
-					end, target)
+					end, target, "ScrollingFrame")
 					local root = (mountedRoot :: unknown) :: GuiObject
 					local V2 = engine.types.Vector2
 					local function size()
@@ -1780,7 +1797,7 @@ return function(verifyHarness: Verify.Harness)
 						engine.heartbeat:Fire(1 / 60)
 					end
 					local items = assert(root:FindFirstChild("Items", true))
-					local slot = assert(items:FindFirstChild("A"))
+					local slot = Nodes.as(items:FindFirstChild("A"), "Frame")
 					local caption = assert(slot:FindFirstChild("Caption", true)) :: TextLabel
 					rows:set({ { id = "C", title = "Gamma" }, { id = "D", title = "Delta" } })
 					revision:set(2)
@@ -1807,7 +1824,7 @@ return function(verifyHarness: Verify.Harness)
 					local Host = Facet.host(runtime)
 					type Row = { id: string, title: string }
 					local rows = Compose.cell({ { id = "old", title = "Old" } } :: { Row })
-					local stop, root: any = runtime.mount(function()
+					local stop, root = Nodes.mount(runtime, function()
 						local props: FixtureCollectionProps.KeyedCollectionSpec<Row, string> = {
 							from = rows,
 							key = "id",
@@ -1830,7 +1847,7 @@ return function(verifyHarness: Verify.Harness)
 							return UI.Table(tableSpec)
 						end
 						return if kind == "grid" then UI.VirtualGrid(props) else UI.VirtualList(props)
-					end, target)
+					end, target, "GuiObject")
 					local V2 = engine.types.Vector2
 					local function layout(late: boolean)
 						engine.environment.poke(VerifyRoblox.assertInstance(root), "AbsoluteSize", V2.new(390, 500))
@@ -1843,7 +1860,7 @@ return function(verifyHarness: Verify.Harness)
 						end
 						for _, node in root:GetDescendants() do
 							if node:IsA("GuiObject") then
-								local row = node.Parent
+								local row = Nodes.as(node.Parent, "GuiObject")
 								while row and not row:GetAttribute("FacetCollectionRow") do
 									row = row.Parent
 								end
@@ -1853,7 +1870,7 @@ return function(verifyHarness: Verify.Harness)
 									if late
 											and node.Name == "Caption"
 											and row ~= nil
-											and row.Parent.Name == rows:peek()[1].id
+											and Nodes.as(row.Parent, "Frame").Name == rows:peek()[1].id
 										then V2.new(0, 44)
 										else V2.new(100, 44)
 								)
@@ -1873,7 +1890,7 @@ return function(verifyHarness: Verify.Harness)
 							if node:GetAttribute("FacetCollectionRow") then
 								local visible = not node:IsA("CanvasGroup") or node.GroupTransparency == 0
 								if visible then
-									local label = node:FindFirstChild("Caption", true)
+									local label = Nodes.as(node:FindFirstChild("Caption", true), "TextLabel")
 									expect(`{label.Text} width {label.AbsoluteSize.X} bounds {label.TextBounds.X}`):toBe(
 										`{label.Text} width 100 bounds 60`
 									)
@@ -1923,7 +1940,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target = setup({ motionLevel = "none" })
 				local Host = Facet.host(runtime)
 				local actions = 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local spec: FixtureCollectionProps.RowActionsSpec = {
 						content = Host.Frame {} :: GuiObject,
 						trailing = {
@@ -1937,12 +1954,16 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 					return UI.RowActions(spec)
-				end, target)
-				node:FindFirstChild("SwipeGrip", true).TouchLongPress:Fire({}, engine.types.Enum.UserInputState.Begin)
-				local command = target:FindFirstChild("CloseCommand", true)
+				end, target, "Frame")
+				Nodes.fire(
+					Nodes.as(node:FindFirstChild("SwipeGrip", true), "TextButton").TouchLongPress,
+					{},
+					engine.types.Enum.UserInputState.Begin
+				)
+				local command = Nodes.as(target:FindFirstChild("CloseCommand", true), "TextButton")
 				expect(command ~= nil and command.Visible):toBe(true)
 				expect(command:GetAttribute("label")):toBe("Close")
-				command.Activated:Fire()
+				Nodes.fire(command.Activated)
 				expect(actions):toBe(0)
 				expect(target:FindFirstChild("MenuPanel", true)):toBeNil()
 				stop()
@@ -1955,20 +1976,28 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, _, ctx = setup()
 				local Host = Facet.host(runtime)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local spec: FixtureCollectionProps.RowActionsSpec = {
 						content = Host.Frame {} :: GuiObject,
 						trailing = { { id = "Delete", label = "Delete", onActivate = function() end } },
 					}
 					return UI.RowActions(spec)
-				end, target)
+				end, target, "Frame")
 				local modal = engine.new("Frame")
 				modal.Parent = target
 				ctx.modalScopes:set({ modal })
-				node:FindFirstChild("SwipeGrip", true).TouchLongPress:Fire({}, engine.types.Enum.UserInputState.Begin)
+				Nodes.fire(
+					Nodes.as(node:FindFirstChild("SwipeGrip", true), "TextButton").TouchLongPress,
+					{},
+					engine.types.Enum.UserInputState.Begin
+				)
 				expect(target:FindFirstChild("MenuPanel", true)):toBeNil()
 				ctx.modalScopes:set({})
-				node:FindFirstChild("SwipeGrip", true).TouchLongPress:Fire({}, engine.types.Enum.UserInputState.Begin)
+				Nodes.fire(
+					Nodes.as(node:FindFirstChild("SwipeGrip", true), "TextButton").TouchLongPress,
+					{},
+					engine.types.Enum.UserInputState.Begin
+				)
 				expect(target:FindFirstChild("MenuPanel", true) ~= nil):toBe(true)
 				stop()
 				modal:Destroy()
@@ -1981,7 +2010,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target = setup()
 				local activated = 0
 				local Host = Facet.host(runtime)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local spec: FixtureCollectionProps.RowActionsSpec = {
 						content = Host.Frame {
 							UI.Button "Details" {
@@ -1994,12 +2023,14 @@ return function(verifyHarness: Verify.Harness)
 						trailing = { { id = "Delete", label = "Delete", onActivate = function() end } },
 					}
 					return UI.RowActions(spec)
-				end, target)
-				local grip, button = node:FindFirstChild("SwipeGrip", true), node:FindFirstChild("Details", true)
+				end, target, "Frame")
+				local grip, button =
+					Nodes.as(node:FindFirstChild("SwipeGrip", true), "TextButton"),
+					Nodes.as(node:FindFirstChild("Details", true), "TextButton")
 				expect(grip.ZIndex):toBeLessThan(button.ZIndex)
-				button.Activated:Fire()
+				Nodes.fire(button.Activated)
 				expect(activated):toBe(1)
-				grip.TouchLongPress:Fire({}, engine.types.Enum.UserInputState.Begin)
+				Nodes.fire(grip.TouchLongPress, {}, engine.types.Enum.UserInputState.Begin)
 				expect(target:FindFirstChild("MenuPanel", true) ~= nil):toBe(true)
 				stop()
 				runtime:dispose()
@@ -2011,7 +2042,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, root = setup()
 				local choice = Compose.cell("clip" :: "clip" | "visible")
-				local stop, grid: any = runtime.mount(function()
+				local stop, grid = Nodes.mount(runtime, function()
 					local gridSpec: FixtureCollectionProps.KeyedCollectionSpec<number, number> = {
 						from = { 1, 2 },
 						key = function(item)
@@ -2028,19 +2059,19 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualGrid(gridSpec)
-				end, root)
+				end, root, "ScrollingFrame")
 				local cells = 0
 				for _, node in grid:GetDescendants() do
 					if node:GetAttribute("FacetCollectionRow") then
 						cells += 1
-						expect(node.ClipsDescendants):toBe(true)
+						expect(Nodes.as(node, "CanvasGroup").ClipsDescendants):toBe(true)
 					end
 				end
 				expect(cells):toBe(2)
 				choice:set("visible")
 				for _, node in grid:GetDescendants() do
 					if node:GetAttribute("FacetCollectionRow") then
-						expect(node.ClipsDescendants):toBe(false)
+						expect(Nodes.as(node, "CanvasGroup").ClipsDescendants):toBe(false)
 					end
 				end
 				stop()
@@ -2052,7 +2083,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, root = setup()
 				local V2 = engine.types.Vector2
-				local stop, grid: any = runtime.mount(function()
+				local stop, grid = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, string> = {
 						from = records(169),
 						key = "id",
@@ -2065,7 +2096,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualGrid(listSpec)
-				end, root)
+				end, root, "ScrollingFrame")
 				grid.CanvasPosition = V2.zero
 				engine.environment.poke(VerifyRoblox.assertInstance(grid), "AbsoluteWindowSize", V2.new(624, 205))
 				engine.environment.poke(VerifyRoblox.assertInstance(grid), "AbsoluteCanvasSize", V2.new(624, 598))
@@ -2106,7 +2137,7 @@ return function(verifyHarness: Verify.Harness)
 							GamepadEnabled = false,
 						},
 					})
-					local stop, node: any = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 							from = records(2),
 							key = key,
@@ -2121,13 +2152,20 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.VirtualGrid(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					local session = require("../src/ui/drag_session")(ctx)
 					local tap = {
 						UserInputType = engine.types.Enum.UserInputType.Touch,
 						UserInputState = engine.types.Enum.UserInputState.End,
 					}
-					node:FindFirstChild("1", true):FindFirstChild("RowHit", true).Activated:Fire(tap, 1)
+					Nodes.fire(
+						Nodes.as(
+							Nodes.as(node:FindFirstChild("1", true), "Frame"):FindFirstChild("RowHit", true),
+							"TextButton"
+						).Activated,
+						tap,
+						1
+					)
 					local state = session.state:peek()
 					expect(state ~= nil):toBe(enabled)
 					if enabled then
@@ -2152,7 +2190,7 @@ return function(verifyHarness: Verify.Harness)
 				for _, kind in { "VirtualList", "VirtualGrid" } do
 					local engine, runtime, UI, target = setup()
 					local selected = Compose.cell({})
-					local stop, node: any = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 							from = Compose.cell(records(20)),
 							key = key,
@@ -2167,23 +2205,36 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return (if kind == "VirtualList" then UI.VirtualList else UI.VirtualGrid)(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(node),
 						"AbsoluteWindowSize",
 						engine.types.Vector2.new(200, 80)
 					)
-					local hit = node:FindFirstChild("1", true):FindFirstChild("RowHit", true)
-					local painted = hit.Parent
+					local hit = Nodes.as(
+						Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+							:FindFirstChild("RowHit", true),
+						"TextButton"
+					)
+					local painted = Nodes.as(hit.Parent, "CanvasGroup")
 					expect((painted:HasTag("facet-tablerow"))):toBe(true)
 					expect(painted.BackgroundTransparency):toBe(0)
 					expect(hit.BackgroundTransparency):toBe(1)
-					hit.Activated:Fire()
+					Nodes.fire(hit.Activated)
 					expect((painted:HasTag("facet-selected"))):toBe(true)
 					selected:set({ [2] = true })
 					expect((painted:HasTag("facet-selected"))):toBe(false)
 					expect(
-						(node:FindFirstChild("2", true):FindFirstChild("RowHit", true).Parent:HasTag("facet-selected"))
+						(
+							Nodes.as(
+								Nodes.as(
+									Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("2", true), "GuiObject")
+										:FindFirstChild("RowHit", true),
+									"TextButton"
+								).Parent,
+								"CanvasGroup"
+							):HasTag("facet-selected")
+						)
 					):toBe(true)
 					node.CanvasPosition = engine.types.Vector2.new(0, 400)
 					for _, child in node:GetDescendants() do
@@ -2209,7 +2260,7 @@ return function(verifyHarness: Verify.Harness)
 					local engine, runtime, UI, target = setup()
 					local selected = Compose.cell({} :: { [number]: boolean })
 					local activated = 0
-					local stop, list: any = runtime.mount(function()
+					local stop, list = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 							from = records(2),
 							key = key,
@@ -2232,13 +2283,16 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return (if sample.kind == "VirtualList" then UI.VirtualList else UI.VirtualGrid)(listSpec)
-					end, target)
-					local hit = list:FindFirstChild("1", true):FindFirstChild("RowHit", true)
+					end, target, "ScrollingFrame")
+					local hit = Nodes.as(
+						Nodes.as(list:FindFirstChild("1", true), "Frame"):FindFirstChild("RowHit", true),
+						"TextButton"
+					)
 					local mouse = { UserInputType = engine.types.Enum.UserInputType.MouseButton1 }
-					hit.Activated:Fire(mouse, 1)
+					Nodes.fire(hit.Activated, mouse, 1)
 					expect(selected:peek()[1]):toBe(true)
 					expect(activated):toBe(0)
-					hit.Activated:Fire(mouse, 2)
+					Nodes.fire(hit.Activated, mouse, 2)
 					expect(selected:peek()[1]):toBe(true)
 					expect(activated):toBe(if sample.activating then 1 else 0)
 					stop()
@@ -2256,7 +2310,7 @@ return function(verifyHarness: Verify.Harness)
 					return V2.new(0, 58), V2.zero
 				end)
 				local moved = {}
-				local stop, list: any = runtime.mount(function()
+				local stop, list = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(3),
 						key = key,
@@ -2272,7 +2326,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(VerifyRoblox.assertInstance(list), "AbsolutePosition", V2.new(20, 200))
 				engine.environment.poke(VerifyRoblox.assertInstance(list), "AbsoluteWindowSize", V2.new(320, 264))
 				engine.environment.poke(
@@ -2280,10 +2334,13 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					V2.new(1, 1)
 				)
-				local row = list:FindFirstChild("2", true):FindFirstChild("Reorderable", true)
+				local row = Nodes.as(
+					Nodes.as(list:FindFirstChild("2", true), "Frame"):FindFirstChild("Reorderable", true),
+					"Frame"
+				)
 				engine.environment.poke(VerifyRoblox.assertInstance(row), "AbsolutePosition", V2.new(20, 244))
 				engine.environment.poke(VerifyRoblox.assertInstance(row), "AbsoluteSize", V2.new(314, 44))
-				local handle = row:FindFirstChild("Move")
+				local handle = Nodes.as(row:FindFirstChild("Move"), "TextButton")
 				engine.environment.poke(VerifyRoblox.assertInstance(handle), "AbsolutePosition", V2.new(290, 244))
 				engine.environment.poke(VerifyRoblox.assertInstance(handle), "AbsoluteSize", V2.new(44, 44))
 				local input = assert(ctx.config.userInputService)
@@ -2320,7 +2377,7 @@ return function(verifyHarness: Verify.Harness)
 				local widget = engine.new("DockWidgetPluginGui")
 				ctx.config.inputParent = (widget :: unknown) :: DockWidgetPluginGui
 				local reorders = {}
-				local stop, list: any = runtime.mount(function()
+				local stop, list = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(3),
 						key = key,
@@ -2335,37 +2392,40 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(VerifyRoblox.assertInstance(list), "AbsoluteWindowSize", V2.new(200, 120))
-				local row = list:FindFirstChild("1", true):FindFirstChild("Action", true)
+				local row = Nodes.as(
+					Nodes.as(list:FindFirstChild("1", true), "Frame"):FindFirstChild("Action", true),
+					"TextButton"
+				)
 				local V3 = engine.types.Vector3
 				local press = pointerInput.object(engine, {
 					UserInputType = E.UserInputType.MouseButton1,
 					UserInputState = E.UserInputState.Begin,
 					Position = V3.new(35, 0, 0),
 				})
-				row.MouseButton1Down:Fire(97, 20)
-				row.InputBegan:Fire(press)
+				Nodes.fire(row.MouseButton1Down, 97, 20)
+				Nodes.fire(row.InputBegan, press)
 				press.Position = V3.new(35, 2, 0)
 				press.UserInputState = E.UserInputState.End
-				row.InputEnded:Fire(press)
+				Nodes.fire(row.InputEnded, press)
 				expect(#reorders):toBe(0)
 				press.Position = V3.new(35, 0, 0)
 				press.UserInputState = E.UserInputState.Begin
-				row.MouseButton1Down:Fire(97, 20)
-				row.InputBegan:Fire(press)
+				Nodes.fire(row.MouseButton1Down, 97, 20)
+				Nodes.fire(row.InputBegan, press)
 				press.Position = V3.new(35, 90, 0)
 				press.UserInputState = E.UserInputState.End
-				row.InputEnded:Fire(press)
+				Nodes.fire(row.InputEnded, press)
 				expect(reorders):toEqual({ { keys = { 1 }, slot = 2 } })
 				press.Position = V3.new(35, 0, 0)
 				press.UserInputState = E.UserInputState.Begin
-				row.MouseButton1Down:Fire(97, 20)
-				row.InputBegan:Fire(press)
-				list.MouseMoved:Fire(97, 110)
+				Nodes.fire(row.MouseButton1Down, 97, 20)
+				Nodes.fire(row.InputBegan, press)
+				Nodes.fire(list.MouseMoved, 97, 110)
 				engine.environment.fire(widget, "WindowFocusReleased")
 				press.UserInputState = E.UserInputState.End
-				row.InputEnded:Fire(press)
+				Nodes.fire(row.InputEnded, press)
 				expect(#reorders):toBe(1)
 				stop()
 				runtime:dispose()
@@ -2385,7 +2445,7 @@ return function(verifyHarness: Verify.Harness)
 				local widget = engine.new("DockWidgetPluginGui")
 				ctx.config.inputParent = (widget :: unknown) :: DockWidgetPluginGui
 				local reorders = {}
-				local stop, list: any = runtime.mount(function()
+				local stop, list = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(3),
 						key = key,
@@ -2400,9 +2460,12 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(VerifyRoblox.assertInstance(list), "AbsoluteWindowSize", V2.new(200, 120))
-				local row = list:FindFirstChild("1", true):FindFirstChild("Action", true)
+				local row = Nodes.as(
+					Nodes.as(list:FindFirstChild("1", true), "Frame"):FindFirstChild("Action", true),
+					"TextButton"
+				)
 				local function dragging(): boolean
 					for _, node in list:GetDescendants() do
 						if node:GetAttribute("FacetDragging") == true then
@@ -2415,11 +2478,11 @@ return function(verifyHarness: Verify.Harness)
 					UserInputType = E.UserInputType.MouseButton1,
 					Position = V3.new(35, 0, 0),
 				})
-				row.MouseButton1Down:Fire(97, 20)
-				row.InputBegan:Fire(press)
+				Nodes.fire(row.MouseButton1Down, 97, 20)
+				Nodes.fire(row.InputBegan, press)
 				press.Position = V3.new(35, 300, 0)
 				press.UserInputState = E.UserInputState.End
-				list.MouseMoved:Fire(97, 110)
+				Nodes.fire(list.MouseMoved, 97, 110)
 				expect(dragging()):toBe(false)
 				expect(#reorders):toBe(0)
 				stop()
@@ -2435,7 +2498,7 @@ return function(verifyHarness: Verify.Harness)
 				local rows = records(100)
 				local source, status = Compose.cell(rows), cells.collectionStatus()
 				local rendered, disposed = 0, 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = source,
 						key = key,
@@ -2451,7 +2514,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -2459,14 +2522,27 @@ return function(verifyHarness: Verify.Harness)
 				)
 				expect(status:peek().retained):toBe(5)
 				local initialContainers = {}
-				for _, row in node:FindFirstChild("Items"):GetChildren() do
+				for _, row in
+					assert(Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("Items"), "GuiObject"):GetChildren())
+				do
 					initialContainers[row] = true
 				end
-				local original = node:FindFirstChild("1", true):FindFirstChild("Action", true)
+				local original = Nodes.as(
+					Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+						:FindFirstChild("Action", true),
+					"TextButton"
+				)
 				local changed = table.clone(rows)
 				changed[1] = { id = 1, label = "Updated" }
 				source:set(changed)
-				expect((node:FindFirstChild("1", true):FindFirstChild("Action", true))):toBe(original)
+				expect(
+					(
+						assert(
+							Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+								:FindFirstChild("Action", true)
+						)
+					)
+				):toBe(original)
 				expect(original.Text):toBe("Updated")
 				node.CanvasPosition = engine.types.Vector2.new(0, 400)
 				expect(status:peek().first):toBe(21)
@@ -2479,7 +2555,9 @@ return function(verifyHarness: Verify.Harness)
 				expect((node:FindFirstChild("21", true))):toBe(before)
 				node.CanvasPosition = engine.types.Vector2.new(0, 800)
 				local reused = false
-				for _, row in node:FindFirstChild("Items"):GetChildren() do
+				for _, row in
+					assert(Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("Items"), "GuiObject"):GetChildren())
+				do
 					reused = reused or initialContainers[row] == true
 				end
 				expect(reused):toBe(true)
@@ -2510,7 +2588,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target = setup()
 				local source = Compose.cell({ { id = 7, label = "Seven" }, { id = 9, label = "Nine" } })
 				local keys: { string } = {}
-				local stopList, list: any = runtime.mount(function()
+				local stopList, list = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<{ id: number, label: string }, string> =
 						{
 							from = source,
@@ -2522,7 +2600,7 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(list),
 					"AbsoluteWindowSize",
@@ -2531,7 +2609,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(list:FindFirstChild("7", true) ~= nil):toBe(true)
 				expect(keys[1]):toBe("7")
 				stopList()
-				local stopTable, tableNode: any = runtime.mount(function()
+				local stopTable, tableNode = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<{ id: number, label: string }, string> = {
 						from = source,
 						key = "id",
@@ -2542,17 +2620,20 @@ return function(verifyHarness: Verify.Harness)
 								render = function(current): GuiObject
 									return button(UI, current)
 								end,
-							} :: FixtureCollectionTypes.TableColumn<any, any>,
+							},
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
+				end, target, "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(tableNode:FindFirstChild("Body")),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(200, 100)
 				)
-				expect(tableNode:FindFirstChild("Body"):FindFirstChild("9", true) ~= nil):toBe(true)
+				expect(
+					Nodes.as(Nodes.as(tableNode, "GuiObject"):FindFirstChild("Body"), "GuiObject")
+						:FindFirstChild("9", true) ~= nil
+				):toBe(true)
 				stopTable()
 				local ok, message = pcall(function()
 					local stopBad = runtime.mount(function()
@@ -2564,7 +2645,7 @@ return function(verifyHarness: Verify.Harness)
 							render = function(current): GuiObject
 								return button(UI, current)
 							end,
-						} :: any)
+						} :: never)
 					end, target)
 					stopBad()
 				end)
@@ -2580,8 +2661,8 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::Compose native collections::defers initial offscreen focus until native geometry and suppresses navigation while editing",
 			run = function()
 				local engine, runtime, UI, target, gui = setup()
-				local focus: FixtureCollectionTypes.FocusControls<any> = {}
-				local stop, node: any = runtime.mount(function()
+				local focus: FixtureCollectionTypes.FocusControls<number> = {}
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(100),
 						key = key,
@@ -2602,7 +2683,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				expect(gui.SelectedObject):toBeNil()
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
@@ -2610,13 +2691,16 @@ return function(verifyHarness: Verify.Harness)
 					engine.types.Vector2.new(200, 100)
 				)
 				expect((assert(gui.SelectedObject) :: TextLabel).Text):toBe("50")
-				local down = target:FindFirstChild("FacetCollectionDown"):FindFirstChild("CollectionDown")
+				local down = Nodes.as(
+					assert(target:FindFirstChild("FacetCollectionDown")):FindFirstChild("CollectionDown"),
+					"InputAction"
+				)
 				local focusedBox = assert(gui.SelectedObject) :: TextBox
 				focusedBox:CaptureFocus()
-				down.Pressed:Fire()
+				Nodes.fire(down.Pressed)
 				expect((assert(focus.current):peek())):toBe(50)
 				focusedBox:ReleaseFocus()
-				down.Pressed:Fire()
+				Nodes.fire(down.Pressed)
 				expect((assert(focus.current):peek())):toBe(52)
 				expect((assert(gui.SelectedObject) :: TextLabel).Text):toBe("52")
 				stop()
@@ -2629,8 +2713,8 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for _, wrap in { true, false } do
 					local engine, runtime, UI, target, gui = setup()
-					local focus: FixtureCollectionTypes.FocusControls<any> = {}
-					local stop, node: any = runtime.mount(function()
+					local focus: FixtureCollectionTypes.FocusControls<number> = {}
+					local stop, node = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 							from = records(5),
 							key = key,
@@ -2642,7 +2726,7 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.VirtualList(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(node),
 						"AbsoluteWindowSize",
@@ -2650,12 +2734,27 @@ return function(verifyHarness: Verify.Harness)
 					)
 					assert(focus.focus)(5)
 					expect((assert(gui.SelectedObject) :: TextLabel).Text):toBe("5")
-					target:FindFirstChild("FacetCollectionDown"):FindFirstChild("CollectionDown").Pressed:Fire()
+					Nodes.fire(
+						Nodes.as(
+							assert(target:FindFirstChild("FacetCollectionDown")):FindFirstChild("CollectionDown"),
+							"InputAction"
+						).Pressed
+					)
 					expect((assert(focus.current):peek())):toBe(if wrap then 1 else 5)
 					assert(focus.focus)(1)
-					target:FindFirstChild("FacetCollectionUp"):FindFirstChild("CollectionUp").Pressed:Fire()
+					Nodes.fire(
+						Nodes.as(
+							assert(target:FindFirstChild("FacetCollectionUp")):FindFirstChild("CollectionUp"),
+							"InputAction"
+						).Pressed
+					)
 					expect((assert(focus.current):peek())):toBe(if wrap then 5 else 1)
-					target:FindFirstChild("FacetCollectionRight"):FindFirstChild("CollectionRight").Pressed:Fire()
+					Nodes.fire(
+						Nodes.as(
+							assert(target:FindFirstChild("FacetCollectionRight")):FindFirstChild("CollectionRight"),
+							"InputAction"
+						).Pressed
+					)
 					expect((assert(focus.current):peek())):toBe(if wrap then 5 else 1)
 					stop()
 					runtime:dispose()
@@ -2669,9 +2768,9 @@ return function(verifyHarness: Verify.Harness)
 				for _, direction in { "vertical", "horizontal" } :: { "horizontal" | "vertical" } do
 					local engine, runtime, UI, target = setup()
 					local measured, columns, gap = Compose.cell({ [1] = 60 }), Compose.cell(2), Compose.cell(5)
-					local controls: FixtureComposeTypes.OrderedCollectionControls<any>, status =
+					local controls: FixtureComposeTypes.OrderedCollectionControls<number>, status =
 						{}, cells.collectionStatus()
-					local stop, node: any = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 							from = records(10),
 							key = key,
@@ -2689,7 +2788,7 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.VirtualGrid(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(node),
 						"AbsoluteWindowSize",
@@ -2701,7 +2800,7 @@ return function(verifyHarness: Verify.Harness)
 					expect(assert(controls.placementOf)(3).offset):toBe(45)
 					columns:set(1)
 					expect(assert(controls.placementOf)(2).offset):toBe(45)
-					local second = node:FindFirstChild("2", true)
+					local second = Nodes.as(node:FindFirstChild("2", true), "Frame")
 					expect(if direction == "horizontal" then second.Position.X.Offset else second.Position.Y.Offset):toBe(
 						45
 					)
@@ -2719,7 +2818,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target = setup()
 				local status = cells.collectionStatus()
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(5),
 						key = key,
@@ -2734,13 +2833,17 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(200, 100)
 				)
-				local content = node:FindFirstChild("1", true):FindFirstChild("Measured", true)
+				local content = Nodes.as(
+					Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+						:FindFirstChild("Measured", true),
+					"Frame"
+				)
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(content),
 					"AbsoluteSize",
@@ -2772,7 +2875,7 @@ return function(verifyHarness: Verify.Harness)
 					following = false,
 					measured = 0,
 				} :: Compose.OrderedCollectionStatus)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local props: FixtureCollectionProps.KeyedCollectionSpec<{ id: number, label: string }, number> = {
 						from = records(5),
 						key = key,
@@ -2792,13 +2895,17 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(props)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(200, 100)
 				)
-				local content = node:FindFirstChild("1", true):FindFirstChild("Measured", true)
+				local content = Nodes.as(
+					Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+						:FindFirstChild("Measured", true),
+					"Frame"
+				)
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(content),
 					"AbsoluteSize",
@@ -2818,7 +2925,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target = setup()
 				local status = cells.collectionStatus()
 				local lift = Compose.cell(1)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(5),
 						key = key,
@@ -2837,14 +2944,14 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(200, 100)
 				)
-				local slot = node:FindFirstChild("1", true)
-				local content = slot:FindFirstChild("Measured", true)
+				local slot = Nodes.as(node:FindFirstChild("1", true), "Frame")
+				local content = assert(slot:FindFirstChild("Measured", true))
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(content),
 					"AbsoluteSize",
@@ -2910,7 +3017,7 @@ return function(verifyHarness: Verify.Harness)
 						theme = { metrics = { motion = { materialize = { lift = 1.06 } } } },
 					}
 					require("../src/ui/card")(ctx, UI)
-					local stop, mounted = runtime.mount(function()
+					local stop, mounted = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedCollectionSpec<{ id: string }, string> = {
 							from = { { id = "first" }, { id = "last" } },
 							key = "id",
@@ -2923,7 +3030,7 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.VirtualList(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					local list = (mounted :: unknown) :: ScrollingFrame
 					local horizontal = direction == "horizontal"
 					engine.environment.poke(
@@ -3001,7 +3108,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, _, ctx = setup()
 				require("../src/ui/card")(ctx, UI)
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<number, number> = {
 						from = { 1 },
 						key = function(value: number): number
@@ -3015,7 +3122,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				local list = (mounted :: unknown) :: ScrollingFrame
 				local card = assert(list:FindFirstChild("Card", true))
 				local group = assert(card:FindFirstAncestor("Content")) :: CanvasGroup
@@ -3031,7 +3138,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, _, ctx = setup { motionLevel = "normal" }
 				require("../src/ui/card")(ctx, UI)
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<{ id: string }, string> = {
 						from = { { id = "card" } },
 						key = "id",
@@ -3047,7 +3154,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualGrid(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				local grid = (mounted :: unknown) :: ScrollingFrame
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(grid),
@@ -3091,7 +3198,7 @@ return function(verifyHarness: Verify.Harness)
 				local Host = (
 					runtime.constructors :: unknown
 				) :: typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, string> = {
 						from = records(60),
 						key = "id",
@@ -3113,7 +3220,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualGrid(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				local grid = (mounted :: unknown) :: ScrollingFrame
 				local geometry = (grid :: unknown) :: { AbsoluteWindowSize: Vector2 }
 				engine.environment.poke(
@@ -3172,7 +3279,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::Compose native collections::measures a slot-filling row in layout units under a scaled ancestor",
 			run = function()
 				local engine, runtime, UI, target = setup()
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(3),
 						key = key,
@@ -3185,7 +3292,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -3196,8 +3303,8 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					engine.types.Vector2.new(1.25, 1.25)
 				)
-				local slot = node:FindFirstChild("1", true)
-				local fill = slot:FindFirstChild("Fill", true)
+				local slot = Nodes.as(node:FindFirstChild("1", true), "Frame")
+				local fill = Nodes.as(slot:FindFirstChild("Fill", true), "Frame")
 				local writes = 0
 				local function relayout()
 					writes += 1
@@ -3222,7 +3329,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target = setup()
 				local source, follow = Compose.cell(records(10)), Compose.cell("none" :: "end" | "none")
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = source,
 						key = key,
@@ -3234,7 +3341,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -3264,7 +3371,7 @@ return function(verifyHarness: Verify.Harness)
 							render = function(current): GuiObject
 								return button(UI, current)
 							end,
-						} :: any)
+						} :: never)
 					end, target)
 				end):toThrow()
 				runtime:dispose()
@@ -3276,7 +3383,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target = setup()
 				local source, status = Compose.cell(records(10)), cells.collectionStatus()
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = source,
 						key = key,
@@ -3289,7 +3396,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -3325,7 +3432,7 @@ return function(verifyHarness: Verify.Harness)
 					engine.types.Vector2.new(430, 874)
 				)
 				local focus: FixtureCollectionTypes.FocusControls<number> = {}
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(10),
 						key = key,
@@ -3336,7 +3443,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, clip)
+				end, clip, "ScrollingFrame")
 				local node = mounted :: ScrollingFrame
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
@@ -3395,8 +3502,8 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, gui, _, fixture = setup()
 				local tracking = fixture.track()
-				local focus: FixtureCollectionTypes.FocusControls<any> = {}
-				local stop, node: any = runtime.mount(function()
+				local focus: FixtureCollectionTypes.FocusControls<number> = {}
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(100),
 						key = key,
@@ -3408,7 +3515,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -3437,7 +3544,7 @@ return function(verifyHarness: Verify.Harness)
 				node.CanvasPosition = engine.types.Vector2.new(0, 0)
 				expect(gui.SelectedObject):toBeNil()
 				local fifty = node:FindFirstChild("50", true)
-				expect(fifty == nil or not fifty:IsAncestorOf(assert(action))):toBe(true)
+				expect(fifty == nil or not fifty:IsAncestorOf((assert(action) :: unknown) :: Instance)):toBe(true)
 				node.CanvasPosition = engine.types.Vector2.new(0, 900)
 				expect((assert(gui.SelectedObject) :: TextLabel).Text):toBe("50")
 				stop()
@@ -3451,8 +3558,8 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::Compose native collections::waits for a PlayerGui before it restores the keyed focus target",
 			run = function()
 				local engine, runtime, UI, target, gui = setup({ engine = { selectionNeedsPlayerGui = true } })
-				local focus: FixtureCollectionTypes.FocusControls<any> = {}
-				local stop, node: any = runtime.mount(function()
+				local focus: FixtureCollectionTypes.FocusControls<number> = {}
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(100),
 						key = key,
@@ -3464,7 +3571,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -3472,7 +3579,7 @@ return function(verifyHarness: Verify.Harness)
 				)
 				expect((pcall(assert(focus.focus), 50))):toBe(true)
 				expect(gui.SelectedObject):toBeNil()
-				target.Parent = (engine.new("PlayerGui") :: unknown) :: PlayerGui
+				target.Parent = engine.new("PlayerGui")
 				assert(focus.focus)(51)
 				expect((assert(gui.SelectedObject) :: TextLabel).Text):toBe("51")
 				stop()
@@ -3490,7 +3597,7 @@ return function(verifyHarness: Verify.Harness)
 					Compose.cell({} :: { [string]: number }),
 					Compose.cell({ [1] = true })
 				local builds = 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<{ id: number, label: string }, number> = {
 						from = source,
 						key = key,
@@ -3508,12 +3615,14 @@ return function(verifyHarness: Verify.Harness)
 									builds += 1
 									return button(UI, current)
 								end,
-							} :: FixtureCollectionTypes.TableColumn<any, any>,
+							},
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body, header = node:FindFirstChild("Body"), node:FindFirstChild("Header")
+				end, target, "Frame")
+				local body, header =
+					Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame"),
+					Nodes.as(node:FindFirstChild("Header"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
@@ -3524,17 +3633,20 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				local original = body:FindFirstChild("1", true):FindFirstChild("Action", true)
-				local column = header:FindFirstChild("label")
-				column:FindFirstChild("Sort").Activated:Fire()
+				local original =
+					assert(Nodes.as(body:FindFirstChild("1", true), "Frame"):FindFirstChild("Action", true))
+				local column = Nodes.as(header:FindFirstChild("label"), "Frame")
+				Nodes.fire(Nodes.as(column:FindFirstChild("Sort"), "TextButton").Activated)
 				expect((sort:peek())):toEqual({ column = "label", direction = "ascending" :: "ascending" })
-				expect((body:FindFirstChild("1", true):FindFirstChild("Action", true))):toBe(original)
+				expect((assert(Nodes.as(body:FindFirstChild("1", true), "Frame"):FindFirstChild("Action", true)))):toBe(
+					original
+				)
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(column),
 					"AbsoluteSize",
 					engine.types.Vector2.new(100, 40)
 				)
-				local grip = column:FindFirstChild("Resize")
+				local grip = Nodes.as(column:FindFirstChild("Resize"), "TextButton")
 				expect(grip.AnchorPoint):toBe(engine.types.Vector2.new(0.5, 0))
 				expect(grip.Position):toBe(engine.types.UDim2.fromScale(1, 0))
 				expect(grip.Size.X.Offset):toBe(12)
@@ -3553,12 +3665,12 @@ return function(verifyHarness: Verify.Harness)
 				)
 				expect(grip.Size.X.Offset):toBe(12)
 				expect(header.Size.Y.Offset):toBe(40)
-				local detector = column:FindFirstChildWhichIsA("UIDragDetector", true)
-				detector.DragStart:Fire(engine.types.Vector2.new(100, 10))
-				detector.DragContinue:Fire(engine.types.Vector2.new(180, 10))
+				local detector = assert(column:FindFirstChildWhichIsA("UIDragDetector", true))
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(100, 10))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(180, 10))
 				expect(widths:peek().label):toBe(160)
 				engine.environment.poke(
-					VerifyRoblox.assertInstance(column:FindFirstChild("LayoutUnit")),
+					VerifyRoblox.assertInstance(assert(column:FindFirstChild("LayoutUnit"))),
 					"AbsoluteSize",
 					engine.types.Vector2.new(200, 2)
 				)
@@ -3567,12 +3679,17 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					engine.types.Vector2.new(200, 80)
 				)
-				detector.DragStart:Fire(engine.types.Vector2.new(100, 10))
-				detector.DragContinue:Fire(engine.types.Vector2.new(180, 10))
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(100, 10))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(180, 10))
 				expect(widths:peek().label):toBe(140)
 				widths:set({ label = 160 })
-				column:FindFirstChild("Resize").SelectionGained:Fire()
-				target:FindFirstChild("FacetNarrowColumn"):FindFirstChild("NarrowColumn").Pressed:Fire()
+				Nodes.fire(Nodes.as(column:FindFirstChild("Resize"), "TextButton").SelectionGained)
+				Nodes.fire(
+					Nodes.as(
+						assert(target:FindFirstChild("FacetNarrowColumn")):FindFirstChild("NarrowColumn"),
+						"InputAction"
+					).Pressed
+				)
 				expect(widths:peek().label):toBe(152)
 				expect(builds):toBe(2)
 				source:set({ { id = 2, label = "A" } })
@@ -3588,7 +3705,7 @@ return function(verifyHarness: Verify.Harness)
 				for _, reduced in { false, true } do
 					local engine, runtime, UI, target = setup({ motionLevel = if reduced then "none" else "normal" })
 					local source = Compose.cell(records(5))
-					local stop, node: any = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 							from = source,
 							key = key,
@@ -3598,13 +3715,13 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.VirtualList(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(node),
 						"AbsoluteWindowSize",
 						engine.types.Vector2.new(200, 100)
 					)
-					local second = node:FindFirstChild("2", true)
+					local second = Nodes.as(node:FindFirstChild("2", true), "Frame")
 					expect(second.Position.Y.Offset):toBe(20)
 					local remaining = records(5)
 					table.remove(remaining, 1)
@@ -3628,7 +3745,7 @@ return function(verifyHarness: Verify.Harness)
 				local source = Compose.cell(original)
 				local itemSize = Compose.cell(20)
 				local reduced = Compose.cell(false)
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = source,
 						key = key,
@@ -3640,7 +3757,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				local node = VerifyRoblox.assertInstance(mounted)
 				engine.environment.poke(node, "AbsoluteWindowSize", engine.types.Vector2.new(200, 200))
 				local row = (assert(node:FindFirstChild("2", true)) :: unknown) :: GuiObject
@@ -3679,7 +3796,7 @@ return function(verifyHarness: Verify.Harness)
 					local engine, runtime, UI, target =
 						setup({ motionLevel = if case.reduced then "none" else "normal" })
 					local source = Compose.cell(records(3))
-					local stop, mounted = runtime.mount(function()
+					local stop, mounted = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 							from = source,
 							key = key,
@@ -3691,7 +3808,7 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.VirtualList(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					local node = VerifyRoblox.assertInstance(mounted)
 					local function row(name: string): GuiObject
 						return (assert(node:FindFirstChild(name, true)) :: unknown) :: GuiObject
@@ -3754,7 +3871,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::Compose native collections::lays rows out in layout units under a scaled ancestor, as in a ten-foot preview",
 			run = function()
 				local engine, runtime, UI, target = setup()
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(20),
 						key = key,
@@ -3764,7 +3881,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node:FindFirstChild("LayoutUnit")),
 					"AbsoluteSize",
@@ -3775,7 +3892,9 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(160, 80)
 				)
-				expect(node:FindFirstChild("1", true).Size.X.Offset):toBe(200)
+				expect(Nodes.as(Nodes.as(node, "ScrollingFrame"):FindFirstChild("1", true), "Frame").Size.X.Offset):toBe(
+					200
+				)
 				expect(node:FindFirstChild("5", true) ~= nil):toBe(true)
 				stop()
 				runtime:dispose()
@@ -3796,8 +3915,8 @@ return function(verifyHarness: Verify.Harness)
 					"PreferredInput",
 					E.PreferredInput.KeyboardAndMouse
 				)
-				local distant: any
-				local stop, node: any = runtime.mount(function()
+				local distant: ((Use?) -> boolean)? = nil
+				local stop, node = Nodes.mount(runtime, function()
 					distant = ctx.tenFoot()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(20),
@@ -3810,13 +3929,19 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(1000, 200))
-				expect(node:FindFirstChild("1", true).Size.X.Offset):toBe(244)
+				expect(Nodes.as(Nodes.as(node, "ScrollingFrame"):FindFirstChild("1", true), "Frame").Size.X.Offset):toBe(
+					244
+				)
 				distance:set("ten-foot")
-				expect(distant()):toBe(true)
-				expect(node:FindFirstChild("1", true).Size.X.Offset):toBe(244)
-				expect(node:FindFirstChild("2", true).Position.X.Offset):toBe(252)
+				expect(assert(distant)()):toBe(true)
+				expect(Nodes.as(Nodes.as(node, "ScrollingFrame"):FindFirstChild("1", true), "Frame").Size.X.Offset):toBe(
+					244
+				)
+				expect(Nodes.as(Nodes.as(node, "ScrollingFrame"):FindFirstChild("2", true), "Frame").Position.X.Offset):toBe(
+					252
+				)
 				distance:set("near")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(assert(ctx.config.userInputService)),
@@ -3824,15 +3949,19 @@ return function(verifyHarness: Verify.Harness)
 					E.PreferredInput.Touch
 				)
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(400, 200))
-				expect(node:FindFirstChild("1", true).Size.X.Offset):toBe(352)
-				expect(node:FindFirstChild("2", true).Position.X.Offset):toBe(360)
+				expect(Nodes.as(Nodes.as(node, "ScrollingFrame"):FindFirstChild("1", true), "Frame").Size.X.Offset):toBe(
+					352
+				)
+				expect(Nodes.as(Nodes.as(node, "ScrollingFrame"):FindFirstChild("2", true), "Frame").Position.X.Offset):toBe(
+					360
+				)
 				stop()
 				runtime:dispose()
 				expect((pcall(function()
 					runtime.mount(function()
 						local build: (FixtureCollectionProps.KeyedCollectionSpec<Record, number>, string?) -> ScrollingFrame =
 							UI.VirtualList
-						return build({ from = {}, render = button, cards = { perView = 2 } } :: any)
+						return build({ from = {}, render = button, cards = { perView = 2 } } :: never)
 					end, target)
 				end))):toBe(false)
 			end,
@@ -3842,7 +3971,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::Compose native collections::withholds a table row's destructive actions from every route when rowDeletable refuses it",
 			run = function()
 				local engine, runtime, UI, target = setup()
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = records(3),
 						key = key,
@@ -3853,7 +3982,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 						onDelete = function() end,
 						columns = {
-							{ id = "label", label = "Label", width = 100 } :: FixtureCollectionTypes.TableColumn<any, any>,
+							{ id = "label", label = "Label", width = 100 },
 						},
 						rowActions = function(): FixtureCollectionProps.RowActionsOptions?
 							return {
@@ -3865,8 +3994,8 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
@@ -3877,16 +4006,24 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				local first, second = body:FindFirstChild("1", true), body:FindFirstChild("2", true)
+				local first, second =
+					Nodes.as(body:FindFirstChild("1", true), "Frame"), Nodes.as(body:FindFirstChild("2", true), "Frame")
 				for _, row in { first, second } do
-					local detector = row:FindFirstChild("SwipeGrip", true):FindFirstChildWhichIsA("UIDragDetector")
-					detector.DragStart:Fire(engine.types.Vector2.new(250, 20))
-					detector.DragContinue:Fire(engine.types.Vector2.new(200, 20))
-					detector.DragEnd:Fire()
+					local detector = assert(
+						Nodes.as(row:FindFirstChild("SwipeGrip", true), "TextButton")
+							:FindFirstChildWhichIsA("UIDragDetector")
+					)
+					Nodes.fire(detector.DragStart, engine.types.Vector2.new(250, 20))
+					Nodes.fire(detector.DragContinue, engine.types.Vector2.new(200, 20))
+					Nodes.fire(detector.DragEnd)
 				end
-				expect((first:FindFirstChild("trailing", true):FindFirstChild("delete"))):toBeNil()
-				expect(first:FindFirstChild("trailing", true):FindFirstChild("flag") ~= nil):toBe(true)
-				expect(second:FindFirstChild("trailing", true):FindFirstChild("delete") ~= nil):toBe(true)
+				expect((Nodes.as(first:FindFirstChild("trailing", true), "Frame"):FindFirstChild("delete"))):toBeNil()
+				expect(Nodes.as(first:FindFirstChild("trailing", true), "Frame"):FindFirstChild("flag") ~= nil):toBe(
+					true
+				)
+				expect(Nodes.as(second:FindFirstChild("trailing", true), "Frame"):FindFirstChild("delete") ~= nil):toBe(
+					true
+				)
 				stop()
 				runtime:dispose()
 			end,
@@ -3897,7 +4034,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
 				local E = engine.types.Enum
-				local input: any = assert(ctx.config.userInputService)
+				local input = assert(ctx.config.userInputService)
 				local pressed = {}
 				engine.environment.fakeOn(VerifyRoblox.assertInstance(input), "GetKeysPressed", function()
 					return pressed
@@ -3908,25 +4045,25 @@ return function(verifyHarness: Verify.Harness)
 				engine.environment.poke(input, "PreferredInput", E.PreferredInput.Touch)
 				engine.environment.poke(input, "TouchEnabled", true)
 				engine.environment.poke(input, "MouseEnabled", true)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = records(3),
 						key = key,
 						deletable = true,
 						onDelete = function() end,
 						columns = {
-							{ id = "label", label = "Label", width = 100 } :: FixtureCollectionTypes.TableColumn<any, any>,
+							{ id = "label", label = "Label", width = 100 },
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
+				end, target, "Frame")
 				local function shown()
 					return node:FindFirstChild("Toolbar") ~= nil
 				end
 				expect((shown())):toBe(true)
 				for _, modifier in { E.KeyCode.LeftSuper, E.KeyCode.LeftControl, E.KeyCode.LeftShift } do
 					pressed = { { KeyCode = modifier } }
-					input.InputBegan:Fire({ UserInputType = E.UserInputType.Keyboard, KeyCode = modifier })
+					Nodes.fire(input.InputBegan, { UserInputType = E.UserInputType.Keyboard, KeyCode = modifier })
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(input),
 						"PreferredInput",
@@ -3948,7 +4085,7 @@ return function(verifyHarness: Verify.Harness)
 				)
 				expect((shown())):toBe(true)
 				pressed = { { KeyCode = E.KeyCode.LeftSuper }, { KeyCode = E.KeyCode.C } }
-				input.InputBegan:Fire({ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.C })
+				Nodes.fire(input.InputBegan, { UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.C })
 				expect((shown())):toBe(false)
 				pressed = {}
 				engine.environment.poke(VerifyRoblox.assertInstance(input), "PreferredInput", E.PreferredInput.Touch)
@@ -3970,7 +4107,7 @@ return function(verifyHarness: Verify.Harness)
 				)
 				expect((shown())):toBe(true)
 				pressed = {}
-				input.InputChanged:Fire({ UserInputType = E.UserInputType.MouseMovement })
+				Nodes.fire(input.InputChanged, { UserInputType = E.UserInputType.MouseMovement })
 				expect((shown())):toBe(false)
 				stop()
 				runtime:dispose()
@@ -3982,28 +4119,30 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
 				local E = engine.types.Enum
-				local input: any = assert(ctx.config.userInputService)
+				local input = assert(ctx.config.userInputService)
 				engine.environment.poke(input, "PreferredInput", E.PreferredInput.Touch)
 				engine.environment.poke(input, "MouseEnabled", false)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = records(3),
 						key = key,
 						reorderable = true,
 						onReorder = function() end,
 						columns = {
-							{ id = "label", label = "Label" } :: FixtureCollectionTypes.TableColumn<any, any>,
+							{ id = "label", label = "Label" },
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
+				end, target, "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node:FindFirstChild("Body")),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(347, 240)
 				)
 				local toolbar, header, band =
-					node:FindFirstChild("Toolbar"), node:FindFirstChild("Header"), node:FindFirstChild("HeaderBand")
+					Nodes.as(node:FindFirstChild("Toolbar"), "Frame"),
+					Nodes.as(node:FindFirstChild("Header"), "ScrollingFrame"),
+					Nodes.as(node:FindFirstChild("HeaderBand"), "Frame")
 				expect(header.Position.Y.Offset - toolbar.Size.Y.Offset):toBe(8)
 				expect(band.Position.Y.Offset):toBe(header.Position.Y.Offset)
 				expect(band.Size.X.Scale):toBe(1)
@@ -4017,12 +4156,12 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::Compose native collections::holds a custom cell's content in the themed inset a text value uses",
 			run = function()
 				local engine, runtime, UI, target = setup()
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = records(1),
 						key = key,
 						columns = {
-							{ id = "label", label = "Label" } :: FixtureCollectionTypes.TableColumn<any, any>,
+							{ id = "label", label = "Label" },
 							{
 								id = "mark",
 								label = "Mark",
@@ -4030,20 +4169,20 @@ return function(verifyHarness: Verify.Harness)
 								render = function(): GuiObject
 									return (Facet.host(runtime).Frame :: FrameConstructor)({ Name = "Mark" })
 								end,
-							} :: FixtureCollectionTypes.TableColumn<any, any>,
+							},
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
+				end, target, "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node:FindFirstChild("Body")),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(300, 200)
 				)
-				local mark = node:FindFirstChild("Mark", true)
-				expect(mark.Parent.Name):toBe("Inset")
-				expect((mark.Parent:HasTag("facet-tablecellinset"))):toBe(true)
-				expect((mark.Parent.Parent:HasTag("facet-tablecell"))):toBe(true)
+				local mark = Nodes.as(node:FindFirstChild("Mark", true), "Frame")
+				expect(Nodes.as(mark.Parent, "Frame").Name):toBe("Inset")
+				expect((Nodes.as(mark.Parent, "Frame"):HasTag("facet-tablecellinset"))):toBe(true)
+				expect((Nodes.as(Nodes.as(mark.Parent, "Frame").Parent, "Frame"):HasTag("facet-tablecell"))):toBe(true)
 				stop()
 				runtime:dispose()
 			end,
@@ -4054,31 +4193,34 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, gui, ctx = setup({ userInputService = {} })
 				local E = engine.types.Enum
-				local input: any = assert(ctx.config.userInputService)
+				local input = assert(ctx.config.userInputService)
 				engine.environment.poke(VerifyRoblox.assertInstance(input), "PreferredInput", E.PreferredInput.Gamepad)
 				engine.environment.poke(VerifyRoblox.assertInstance(input), "MouseEnabled", false)
 				engine.environment.poke(VerifyRoblox.assertInstance(input), "TouchEnabled", false)
 				engine.environment.poke(VerifyRoblox.assertInstance(gui), "ViewportDisplaySize", E.DisplaySize.Large)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = records(3),
 						key = key,
 						columns = {
-							{ id = "label", label = "Label", width = 100 } :: FixtureCollectionTypes.TableColumn<any, any>,
+							{ id = "label", label = "Label", width = 100 },
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
+				end, target, "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node:FindFirstChild("Body")),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(300, 400)
 				)
 				local function height()
-					return node:FindFirstChild("1", true).Size.Y.Offset
+					return Nodes.as(node:FindFirstChild("1", true), "Frame").Size.Y.Offset
 				end
 				local function wraps()
-					return node:FindFirstChild("1", true):FindFirstChild("Value", true).TextWrapped
+					return Nodes.as(
+						Nodes.as(node:FindFirstChild("1", true), "Frame"):FindFirstChild("Value", true),
+						"TextLabel"
+					).TextWrapped
 				end
 				for _, label in node:GetDescendants() do
 					if label.Name == "LongestWord" then
@@ -4117,7 +4259,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target = setup()
 				local editing, selection = Compose.cell(false), Compose.cell({ [2] = true })
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = records(3),
 						key = key,
@@ -4125,32 +4267,41 @@ return function(verifyHarness: Verify.Harness)
 						selection = selection,
 						selectionMode = "multiple" :: "multiple",
 						columns = {
-							{ id = "label", label = "Label", width = 100 } :: FixtureCollectionTypes.TableColumn<any, any>,
+							{ id = "label", label = "Label", width = 100 },
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
+				end, target, "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node:FindFirstChild("Body")),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(300, 400)
 				)
-				local function mark(row)
-					return node:FindFirstChild("Body")
-						:FindFirstChild(tostring(row), true)
-						:FindFirstChild("SelectMark", true)
+				local function mark(row: number)
+					return Nodes.as(
+						Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame"):FindFirstChild(tostring(row), true),
+						"Frame"
+					):FindFirstChild("SelectMark", true)
 				end
-				expect(mark(1) == nil or mark(1).Visible == false):toBe(true)
+				expect(mark(1) == nil or Nodes.as(mark(1), "GuiObject").Visible == false):toBe(true)
 				editing:set(true)
-				expect(mark(1).Visible):toBe(true)
-				expect((mark(1):HasTag("facet-radio-mark"))):toBe(true)
-				expect(mark(1).Selectable):toBe(false)
-				expect(mark(1):FindFirstChild("Check").Visible):toBe(false)
-				expect(mark(2):FindFirstChild("Check").Visible):toBe(true)
-				expect(node:FindFirstChild("Header").Position.X.Offset):toBe(44)
+				expect(Nodes.as(mark(1), "Frame").Visible):toBe(true)
+				expect((Nodes.as(mark(1), "Frame"):HasTag("facet-radio-mark"))):toBe(true)
+				expect(Nodes.as(mark(1), "Frame").Selectable):toBe(false)
+				expect(Nodes.as(assert(Nodes.as(mark(1), "Frame"):FindFirstChild("Check")), "ImageLabel").Visible):toBe(
+					false
+				)
+				expect(Nodes.as(assert(Nodes.as(mark(2), "Frame"):FindFirstChild("Check")), "ImageLabel").Visible):toBe(
+					true
+				)
+				expect(Nodes.as(node:FindFirstChild("Header"), "ScrollingFrame").Position.X.Offset):toBe(44)
 				selection:set({ [1] = true })
-				expect(mark(1):FindFirstChild("Check").Visible):toBe(true)
-				expect(mark(2):FindFirstChild("Check").Visible):toBe(false)
+				expect(Nodes.as(assert(Nodes.as(mark(1), "Frame"):FindFirstChild("Check")), "ImageLabel").Visible):toBe(
+					true
+				)
+				expect(Nodes.as(assert(Nodes.as(mark(2), "Frame"):FindFirstChild("Check")), "ImageLabel").Visible):toBe(
+					false
+				)
 				editing:set(false)
 				expect(mark(1)):toBeNil()
 				stop()
@@ -4163,39 +4314,42 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, gui = setup()
 				local sort, widths = Compose.cell<<FixtureCollectionTypes.Sort?>>(nil), Compose.cell({})
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = records(3),
 						key = key,
 						sort = sort,
 						widths = widths,
 						columns = {
-							{ id = "label", label = "Name", width = 100, minWidth = 60 } :: FixtureCollectionTypes.TableColumn<any, any>,
+							{ id = "label", label = "Name", width = 100, minWidth = 60 },
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local column = node:FindFirstChild("Header"):FindFirstChild("label")
+				end, target, "Frame")
+				local column =
+					Nodes.as(Nodes.as(node:FindFirstChild("Header"), "ScrollingFrame"):FindFirstChild("label"), "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(column),
 					"AbsoluteSize",
 					engine.types.Vector2.new(100, 40)
 				)
-				local heading, grip = column:FindFirstChild("Sort"), column:FindFirstChild("Resize")
+				local heading, grip =
+					Nodes.as(column:FindFirstChild("Sort"), "TextButton"),
+					Nodes.as(column:FindFirstChild("Resize"), "TextButton")
 				local function press(name: string)
 					for _, context in target:GetChildren() do
-						if context.Name == "Facet" .. name and context.Enabled then
-							context:FindFirstChild(name).Pressed:Fire()
+						if context.Name == "Facet" .. name and Nodes.as(context, "InputContext").Enabled then
+							Nodes.fire(Nodes.as(context:FindFirstChild(name), "InputAction").Pressed)
 							return true
 						end
 					end
 					return false
 				end
-				heading.SelectionGained:Fire()
+				Nodes.fire(heading.SelectionGained)
 				expect((press("NarrowColumnKey"))):toBe(true)
 				expect(widths:peek().label):toBe(92)
-				heading.SelectionLost:Fire()
-				grip.SelectionGained:Fire()
+				Nodes.fire(heading.SelectionLost)
+				Nodes.fire(grip.SelectionGained)
 				expect((press("WidenColumnKey"))):toBe(true)
 				expect(widths:peek().label):toBe(100)
 				expect((press("SortColumn"))):toBe(true)
@@ -4219,7 +4373,7 @@ return function(verifyHarness: Verify.Harness)
 					E.PreferredInput.Touch
 				)
 				local widths = Compose.cell({} :: { [string]: number })
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = records(1),
 						key = key,
@@ -4227,21 +4381,23 @@ return function(verifyHarness: Verify.Harness)
 						columns = {
 							{ id = "label", minWidth = 180 },
 							{ id = "kind", width = 100 },
-						} :: { FixtureCollectionTypes.TableColumn<any, any> },
+						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local header = node:FindFirstChild("Header")
-				local column = header:FindFirstChild("label")
+				end, target, "Frame")
+				local header = Nodes.as(node:FindFirstChild("Header"), "ScrollingFrame")
+				local column = Nodes.as(header:FindFirstChild("label"), "Frame")
 				engine.environment.poke(VerifyRoblox.assertInstance(column), "AbsoluteSize", V2.new(180, 44))
-				local detector = column:FindFirstChild("Resize"):FindFirstChildWhichIsA("UIDragDetector")
-				expect(column.ZIndex > header:FindFirstChild("kind").ZIndex):toBe(true)
-				detector.DragStart:Fire(V2.new(180, 0))
-				detector.DragContinue:Fire(V2.new(190, 0))
+				local detector = assert(
+					Nodes.as(column:FindFirstChild("Resize"), "TextButton"):FindFirstChildWhichIsA("UIDragDetector")
+				)
+				expect(column.ZIndex > Nodes.as(header:FindFirstChild("kind"), "Frame").ZIndex):toBe(true)
+				Nodes.fire(detector.DragStart, V2.new(180, 0))
+				Nodes.fire(detector.DragContinue, V2.new(190, 0))
 				expect(widths:peek().label):toBe(190)
-				detector.DragContinue:Fire(V2.new(80, 0))
+				Nodes.fire(detector.DragContinue, V2.new(80, 0))
 				expect(widths:peek().label):toBe(180)
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragEnd)
 				stop()
 			end,
 		})
@@ -4251,7 +4407,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for _, direction in { "horizontal", "vertical" } :: { "horizontal" | "vertical" } do
 					local engine, runtime, UI, target, gui = setup()
-					local stop, node: any = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 							from = records(6),
 							key = key,
@@ -4262,13 +4418,17 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.VirtualList(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(node),
 						"AbsoluteWindowSize",
 						engine.types.Vector2.new(200, 200)
 					)
-					gui.SelectedObject = node:FindFirstChild("1", true):FindFirstChild("Action", true)
+					gui.SelectedObject = Nodes.as(
+						Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+							:FindFirstChild("Action", true),
+						"TextButton"
+					)
 					local enabled = {}
 					for _, context in target:GetChildren() do
 						if context:IsA("InputContext") and context.Enabled then
@@ -4291,8 +4451,8 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for _, policyName in { "key", "index" } do
 					local engine, runtime, UI, target = setup()
-					local source, focus: FixtureCollectionTypes.FocusControls<any> = Compose.cell(records(6)), {}
-					local stop, node: any = runtime.mount(function()
+					local source, focus: FixtureCollectionTypes.FocusControls<number> = Compose.cell(records(6)), {}
+					local stop, node = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 							from = source,
 							key = key,
@@ -4304,7 +4464,7 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.VirtualList(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(node),
 						"AbsoluteWindowSize",
@@ -4327,7 +4487,7 @@ return function(verifyHarness: Verify.Harness)
 					runtime.mount(function()
 						local build: (FixtureCollectionProps.KeyedCollectionSpec<Record, number>, string?) -> ScrollingFrame =
 							UI.VirtualList
-						return build({ from = {}, render = button, focusPolicy = "slot" } :: any)
+						return build({ from = {}, render = button, focusPolicy = "slot" } :: never)
 					end, target)
 				end))):toBe(false)
 			end,
@@ -4339,7 +4499,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
 				local E, V3 = engine.types.Enum, engine.types.Vector3
 				local reorders = 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(6),
 						key = key,
@@ -4353,17 +4513,21 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(200, 120)
 				)
-				local input: any = assert(ctx.config.userInputService)
-				local action = node:FindFirstChild("1", true):FindFirstChild("Action", true)
+				local input = assert(ctx.config.userInputService)
+				local action = Nodes.as(
+					Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+						:FindFirstChild("Action", true),
+					"TextButton"
+				)
 				local swipe =
 					pointerInput.object(engine, { UserInputType = E.UserInputType.Touch, Position = V3.new(50, 10, 0) })
-				action.InputBegan:Fire(swipe)
+				Nodes.fire(action.InputBegan, swipe)
 				swipe.Position = V3.new(50, 40, 0)
 				for _ = 1, 30 do
 					engine.heartbeat:Fire(1 / 60)
@@ -4371,7 +4535,7 @@ return function(verifyHarness: Verify.Harness)
 				expect((node:FindFirstChild("DragImage", true))):toBeNil()
 				local hold =
 					pointerInput.object(engine, { UserInputType = E.UserInputType.Touch, Position = V3.new(50, 10, 0) })
-				action.InputBegan:Fire(hold)
+				Nodes.fire(action.InputBegan, hold)
 				engine.heartbeat:Fire(0.2)
 				expect((node:FindFirstChild("DragImage", true))):toBeNil()
 				engine.environment.fire(
@@ -4398,7 +4562,7 @@ return function(verifyHarness: Verify.Harness)
 				for _, autoscroll in { true, false } do
 					local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
 					local E, V3 = engine.types.Enum, engine.types.Vector3
-					local stop, node: any = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 							from = records(20),
 							key = key,
@@ -4411,14 +4575,17 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.VirtualList(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(node),
 						"AbsoluteWindowSize",
 						engine.types.Vector2.new(200, 100)
 					)
 					nativeDrag.press(
-						node:FindFirstChild("1", true):FindFirstChild("Action", true),
+						assert(
+							Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+								:FindFirstChild("Action", true)
+						),
 						pointerInput.object(engine, {
 							UserInputType = E.UserInputType.MouseButton1,
 							Position = V3.new(50, 10, 0),
@@ -4444,7 +4611,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
 				local E, V3 = engine.types.Enum, engine.types.Vector3
 				local slots: { number } = {}
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(10),
 						key = key,
@@ -4470,7 +4637,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -4481,7 +4648,10 @@ return function(verifyHarness: Verify.Harness)
 					UserInputType = E.UserInputType.MouseButton1,
 					Position = V3.new(50, 10, 0),
 				})
-				nativeDrag.press(node:FindFirstChild("1", true):FindFirstChild("Action", true), press)
+				nativeDrag.press(
+					assert(Nodes.as(node:FindFirstChild("1", true), "Frame"):FindFirstChild("Action", true)),
+					press
+				)
 				nativeDrag.move(ctx.config.userInputService, {
 					UserInputType = E.UserInputType.MouseMovement,
 					Position = V3.new(50, 198, 0),
@@ -4501,7 +4671,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target = setup({ userInputService = {}, pointer = true })
 				local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
 				local reorders = 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(6),
 						key = key,
@@ -4515,15 +4685,25 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(200, 120))
-				local row = node:FindFirstChild("1", true):FindFirstChild("Reorderable", true)
+				local row = Nodes.as(
+					Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+						:FindFirstChild("Reorderable", true),
+					"Frame"
+				)
 				local press = pointerInput.object(
 					engine,
 					{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(50, 10, 0) }
 				)
 				pointerInput.mouse(target, V2.new(50, 10))
-				nativeDrag.press(node:FindFirstChild("1", true):FindFirstChild("Action", true), press)
+				nativeDrag.press(
+					assert(
+						Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+							:FindFirstChild("Action", true)
+					),
+					press
+				)
 				nativeDrag.move(nil, { UserInputType = E.UserInputType.MouseMovement, Position = V3.new(50, 50, 0) })
 				expect(row:GetAttribute("FacetDragging")):toBe(true)
 				pointerInput.mouse(target, V2.new(700, 600))
@@ -4551,7 +4731,7 @@ return function(verifyHarness: Verify.Harness)
 				local page = engine.new("ScrollingFrame")
 				engine.environment.poke(VerifyRoblox.assertInstance(page), "AbsoluteWindowSize", V2.new(200, 110))
 				engine.environment.poke(VerifyRoblox.assertInstance(page), "AbsoluteCanvasSize", V2.new(200, 600))
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(20),
 						key = key,
@@ -4563,10 +4743,13 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, page)
+				end, page, "ScrollingFrame")
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(200, 100))
 				nativeDrag.press(
-					node:FindFirstChild("1", true):FindFirstChild("Action", true),
+					assert(
+						Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+							:FindFirstChild("Action", true)
+					),
 					pointerInput.object(engine, {
 						UserInputType = E.UserInputType.MouseButton1,
 						Position = V3.new(50, 10, 0),
@@ -4593,7 +4776,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, _, ctx = setup({ userInputService = {}, pointer = true })
 				local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(20),
 						key = key,
@@ -4604,7 +4787,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(300, 100))
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", V2.new(300, 100))
 				local press = engine.new("InputObject")
@@ -4613,7 +4796,7 @@ return function(verifyHarness: Verify.Harness)
 					press.UserInputState = E.UserInputState.Begin
 					press.Position = V3.new(x, 50, 0)
 					pointerInput.mouse(target, V2.new(x, 50))
-					node.InputBegan:Fire(press)
+					Nodes.fire(node.InputBegan, press)
 				end
 				local function move(x: number)
 					pointerInput.mouse(target, V2.new(x, 50))
@@ -4627,12 +4810,12 @@ return function(verifyHarness: Verify.Harness)
 				expect(node.CanvasPosition.X):toBe(0)
 				move(150)
 				expect(node.CanvasPosition.X):toBe(100)
-				expect(node:FindFirstChild("Items").Interactable):toBe(false)
+				expect(Nodes.as(node:FindFirstChild("Items"), "Frame").Interactable):toBe(false)
 				move(400)
 				expect(node.CanvasPosition.X):toBe(0)
 				up(400)
 				engine.heartbeat:Fire(1 / 60)
-				expect(node:FindFirstChild("Items").Interactable):toBe(true)
+				expect(Nodes.as(node:FindFirstChild("Items"), "Frame").Interactable):toBe(true)
 				down(900)
 				move(700)
 				expect(node.CanvasPosition.X):toBe(0)
@@ -4646,7 +4829,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target = setup({ userInputService = {}, pointer = true })
 				local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(20),
 						key = key,
@@ -4657,28 +4840,31 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(300, 100))
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", V2.new(300, 100))
-				local card = node:FindFirstChild("3", true):FindFirstChild("Action", true)
+				local card = Nodes.as(
+					Nodes.as(node:FindFirstChild("3", true), "Frame"):FindFirstChild("Action", true),
+					"TextButton"
+				)
 				local press = pointerInput.object(
 					engine,
 					{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(250, 50, 0) }
 				)
 				pointerInput.mouse(target, V2.new(250, 50))
-				card.InputBegan:Fire(press)
-				node.InputBegan:Fire(press)
+				Nodes.fire(card.InputBegan, press)
+				Nodes.fire(node.InputBegan, press)
 				pointerInput.mouse(target, V2.new(150, 50))
 				expect(node.CanvasPosition.X):toBe(100)
 				pointerInput.mouse(target, V2.new(100, 400))
 				expect(node.CanvasPosition.X):toBe(150)
-				card.InputEnded:Fire(press)
+				Nodes.fire(card.InputEnded, press)
 				pointerInput.mouse(target, V2.new(50, 400))
 				expect(node.CanvasPosition.X):toBe(200)
 				press.Position = V3.new(50, 400, 0)
 				press.UserInputState = E.UserInputState.End
 				engine.heartbeat:Fire(1 / 60)
-				expect(node:FindFirstChild("Items").Interactable):toBe(true)
+				expect(Nodes.as(node:FindFirstChild("Items"), "Frame").Interactable):toBe(true)
 				local rest = node.CanvasPosition.X
 				pointerInput.mouse(target, V2.new(0, 400))
 				expect(node.CanvasPosition.X >= rest):toBe(true)
@@ -4705,7 +4891,7 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				})
 				local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(40),
 						key = key,
@@ -4716,7 +4902,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(300, 100))
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", V2.new(300, 100))
 				local press = engine.new("InputObject")
@@ -4725,7 +4911,7 @@ return function(verifyHarness: Verify.Harness)
 					press.UserInputState = E.UserInputState.Begin
 					press.Position = V3.new(x, 50, 0)
 					pointerInput.mouse(target, V2.new(x, 50))
-					node.InputBegan:Fire(press)
+					Nodes.fire(node.InputBegan, press)
 				end
 				local function move(x: number)
 					pointerInput.mouse(target, V2.new(x, 50))
@@ -4778,7 +4964,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
 				local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
 				local moved
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(20),
 						key = key,
@@ -4792,22 +4978,25 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node:FindFirstChild("LayoutUnit")),
 					"AbsoluteSize",
 					V2.new(2, 2)
 				)
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", V2.new(400, 400))
-				local input: any = assert(ctx.config.userInputService)
+				local input = assert(ctx.config.userInputService)
 				local press = pointerInput.object(engine, {
 					UserInputType = E.UserInputType.MouseButton1,
 					Position = V3.new(50, 20, 0),
 				})
-				nativeDrag.press(node:FindFirstChild("1", true):FindFirstChild("Action", true), press)
+				nativeDrag.press(
+					assert(Nodes.as(node:FindFirstChild("1", true), "Frame"):FindFirstChild("Action", true)),
+					press
+				)
 
 				nativeDrag.move(input, { UserInputType = E.UserInputType.MouseMovement, Position = V3.new(50, 130, 0) })
-				expect(node:FindFirstChild("DragImage", true).Position.Y.Offset):toBe(65 - 10)
+				expect(Nodes.as(node:FindFirstChild("DragImage", true), "Frame").Position.Y.Offset):toBe(65 - 10)
 				press.Position = V3.new(50, 130, 0)
 				nativeDrag.finish(input, press)
 				expect(moved):toBe("1@2")
@@ -4823,7 +5012,7 @@ return function(verifyHarness: Verify.Harness)
 					local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
 					local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
 					local requests = {}
-					local stop, node: any = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedCollectionSpec<{ id: number, label: string }, number> =
 							{
 								from = records(6),
@@ -4845,16 +5034,16 @@ return function(verifyHarness: Verify.Harness)
 								end,
 							}
 						return UI.VirtualGrid(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(node),
 						"AbsoluteSize",
 						if horizontal then V2.new(300, 330) else V2.new(330, 300)
 					)
 					engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteWindowSize", node.AbsoluteSize)
-					local row = node:FindFirstChild("1", true)
+					local row = Nodes.as(node:FindFirstChild("1", true), "Frame")
 					engine.environment.poke(
-						VerifyRoblox.assertInstance(row:FindFirstChild("Reorderable", true)),
+						VerifyRoblox.assertInstance(assert(row:FindFirstChild("Reorderable", true))),
 						"AbsoluteSize",
 						if horizontal then V2.new(80, 100) else V2.new(100, 80)
 					)
@@ -4862,24 +5051,26 @@ return function(verifyHarness: Verify.Harness)
 						engine,
 						{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(20, 20, 0) }
 					)
-					nativeDrag.press(row:FindFirstChild("RowHit", true), press)
+					nativeDrag.press(assert(row:FindFirstChild("RowHit", true)), press)
 					nativeDrag.move(ctx.config.userInputService, {
 						UserInputType = E.UserInputType.MouseMovement,
 						Position = if horizontal then V3.new(20, 300, 0) else V3.new(300, 20, 0),
 					})
-					local image = node:FindFirstChild("DragImage", true)
+					local image = Nodes.as(node:FindFirstChild("DragImage", true), "Frame")
 					expect(image.Size):toBe(
 						if horizontal
 							then engine.types.UDim2.fromOffset(86, 106)
 							else engine.types.UDim2.fromOffset(106, 86)
 					)
 					local labels: { string } = {}
-					for _, layer in image:GetChildren() do
+					for _, layer in assert(image:GetChildren()) do
 						if layer.Name == "Reorderable" then
-							local label = layer:FindFirstChild("Action", true):GetAttribute("label")
+							local label =
+								Nodes.as(Nodes.as(layer, "GuiObject"):FindFirstChild("Action", true), "GuiObject")
+									:GetAttribute("label")
 							assert(type(label) == "string")
 							table.insert(labels, label)
-							expect(layer.Size):toBe(
+							expect(Nodes.as(layer, "Frame").Size):toBe(
 								if horizontal
 									then engine.types.UDim2.fromOffset(80, 100)
 									else engine.types.UDim2.fromOffset(100, 80)
@@ -4888,7 +5079,7 @@ return function(verifyHarness: Verify.Harness)
 					end
 					table.sort(labels)
 					expect(labels):toEqual({ "1", "4" })
-					local marker = node:FindFirstChild("DropLine", true)
+					local marker = Nodes.as(node:FindFirstChild("DropLine", true), "Frame")
 					expect(marker.Size):toBe(
 						if horizontal
 							then engine.types.UDim2.fromOffset(80, 2)
@@ -4912,7 +5103,7 @@ return function(verifyHarness: Verify.Harness)
 					for index = 1, count do
 						chosen[index] = true
 					end
-					local stop, node: any = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 							from = records(6),
 							key = key,
@@ -4926,14 +5117,14 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.VirtualList(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(node),
 						"AbsoluteWindowSize",
 						engine.types.Vector2.new(200, 120)
 					)
-					local row = node:FindFirstChild("1", true)
-					local reorderable = row:FindFirstChild("Reorderable", true)
+					local row = Nodes.as(node:FindFirstChild("1", true), "Frame")
+					local reorderable = Nodes.as(row:FindFirstChild("Reorderable", true), "Frame")
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(reorderable),
 						"AbsoluteSize",
@@ -4943,18 +5134,18 @@ return function(verifyHarness: Verify.Harness)
 						engine,
 						{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(50, 10, 0) }
 					)
-					nativeDrag.press(row:FindFirstChild("Action", true), press)
+					nativeDrag.press(assert(row:FindFirstChild("Action", true)), press)
 					nativeDrag.move(ctx.config.userInputService, {
 						UserInputType = E.UserInputType.MouseMovement,
 						Position = V3.new(50, 40, 0),
 					})
-					local image = node:FindFirstChild("DragImage", true)
+					local image = Nodes.as(node:FindFirstChild("DragImage", true), "Frame")
 					expect(image ~= nil):toBe(true)
 					expect(image.Interactable):toBe(false)
 					local layers = {}
-					for _, child in image:GetChildren() do
+					for _, child in assert(image:GetChildren()) do
 						if child.Name == "Reorderable" then
-							table.insert(layers, child.Position.X.Offset)
+							table.insert(layers, Nodes.as(child, "Frame").Position.X.Offset)
 						end
 					end
 					table.sort(layers)
@@ -4962,8 +5153,8 @@ return function(verifyHarness: Verify.Harness)
 						if count == 1 then "0" elseif count == 2 then "0,6" else "0,6,12"
 					)
 					expect(reorderable.Interactable):toBe(true)
-					expect(image:FindFirstChild("DragLabel").Visible):toBe(count > 1)
-					local ghost = target:FindFirstChild("DragGhost")
+					expect(Nodes.as(image:FindFirstChild("DragLabel"), "TextLabel").Visible):toBe(count > 1)
+					local ghost = Nodes.as(target:FindFirstChild("DragGhost"), "Frame")
 					local stack = math.min(count - 1, 2) * 6
 					expect(math.abs(ghost.AnchorPoint.X * ghost.Size.X.Offset - (200 - stack) / 4) < 0.001):toBe(true)
 					expect(math.abs(ghost.AnchorPoint.Y * ghost.Size.Y.Offset - 10) < 0.001):toBe(true)
@@ -4979,7 +5170,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target = setup()
 				local deleted = 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.RowActions {
 						fullSwipe = true,
 						content = UI.Button "Action" { label = "Row" } :: GuiObject,
@@ -4996,35 +5187,40 @@ return function(verifyHarness: Verify.Harness)
 							{ id = "flag", label = "Flag", icon = "flag" } :: FixtureCollectionTypes.RowAction,
 						},
 					}
-				end, target)
+				end, target, "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteSize",
 					engine.types.Vector2.new(300, 40)
 				)
-				local detector = node:FindFirstChild("SwipeGrip", true):FindFirstChildWhichIsA("UIDragDetector")
-				detector.DragStart:Fire(engine.types.Vector2.new(250, 20))
-				detector.DragContinue:Fire(engine.types.Vector2.new(200, 20))
-				local tray = node:FindFirstChild("trailing")
-				local delete, flag = tray:FindFirstChild("delete"), tray:FindFirstChild("flag")
+				local detector = assert(
+					Nodes.as(node:FindFirstChild("SwipeGrip", true), "TextButton")
+						:FindFirstChildWhichIsA("UIDragDetector")
+				)
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(250, 20))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(200, 20))
+				local tray = Nodes.as(node:FindFirstChild("trailing"), "Frame")
+				local delete, flag =
+					Nodes.as(tray:FindFirstChild("delete"), "TextButton"),
+					Nodes.as(tray:FindFirstChild("flag"), "TextButton")
 				expect((delete:GetAttribute("label"))):toBe("Delete")
 				expect(delete:FindFirstChild("LeadingIcon", true) ~= nil):toBe(true)
-				local caption = delete:FindFirstChild("Title", true)
+				local caption = Nodes.maybe(delete:FindFirstChild("Title", true), "TextLabel")
 				expect(caption == nil or caption.Visible == false or caption.Text == ""):toBe(true)
 				expect(tray.Size.X.Offset):toBe(50)
 				expect(`{delete.Size.X.Scale} {delete.Size.X.Offset}`):toBe("0 64")
-				detector.DragContinue:Fire(engine.types.Vector2.new(170, 20))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(170, 20))
 				expect(`{delete.Size.X.Scale} {delete.Size.X.Offset}`):toBe("0 64")
-				detector.DragContinue:Fire(engine.types.Vector2.new(100, 20))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(100, 20))
 				expect(tray.Size.X.Offset):toBe(150)
 				expect(delete.Size.X.Offset + flag.Size.X.Offset):toBe(150)
 				expect(flag.Size.X.Offset):toBe(64)
 				expect(flag.Visible):toBe(true)
-				detector.DragContinue:Fire(engine.types.Vector2.new(65, 20))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(65, 20))
 				expect(delete.Size):toEqual(engine.types.UDim2.fromScale(1, 1))
 				expect(flag.Visible):toBe(false)
 				expect(tray.Size.X.Offset):toBe(185)
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragEnd)
 				expect(deleted):toBe(1)
 				stop()
 				runtime:dispose()
@@ -5038,7 +5234,7 @@ return function(verifyHarness: Verify.Harness)
 				local open: FixtureComposeTypes.Value<("leading" | "trailing")?>, coordinator =
 					Compose.cell(nil :: ("leading" | "trailing")?), Compose.cell(nil :: {}?)
 				local invoked = 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.RowActions {
 						open = open,
 						coordinator = coordinator,
@@ -5054,22 +5250,25 @@ return function(verifyHarness: Verify.Harness)
 							} :: FixtureCollectionTypes.RowAction,
 						},
 					}
-				end, target)
+				end, target, "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteSize",
 					engine.types.Vector2.new(300, 40)
 				)
-				local detector = node:FindFirstChild("SwipeGrip", true):FindFirstChildWhichIsA("UIDragDetector")
-				detector.DragStart:Fire(engine.types.Vector2.new(200, 20))
-				detector.DragContinue:Fire(engine.types.Vector2.new(120, 20))
-				detector.DragEnd:Fire()
+				local detector = assert(
+					Nodes.as(node:FindFirstChild("SwipeGrip", true), "TextButton")
+						:FindFirstChildWhichIsA("UIDragDetector")
+				)
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(200, 20))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(120, 20))
+				Nodes.fire(detector.DragEnd)
 				expect((open:peek())):toBe("trailing")
 				coordinator:set({})
 				expect((open:peek())):toBeNil()
-				detector.DragStart:Fire(engine.types.Vector2.new(250, 20))
-				detector.DragContinue:Fire(engine.types.Vector2.new(10, 20))
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(250, 20))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(10, 20))
+				Nodes.fire(detector.DragEnd)
 				expect(invoked):toBe(1)
 				expect((open:peek())):toBeNil()
 				stop()
@@ -5083,7 +5282,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target = setup()
 				local open: FixtureComposeTypes.Value<("leading" | "trailing")?>, activated =
 					Compose.cell(nil :: ("leading" | "trailing")?), 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.RowActions {
 						open = open,
 						content = UI.Button "Mail" {
@@ -5096,15 +5295,15 @@ return function(verifyHarness: Verify.Harness)
 							{ id = "Delete", label = "Delete", onActivate = function() end } :: FixtureCollectionTypes.RowAction,
 						},
 					}
-				end, target)
+				end, target, "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteSize",
 					engine.types.Vector2.new(300, 40)
 				)
-				local content = node:FindFirstChild("Content")
-				local grip = content:FindFirstChild("SwipeGrip")
-				local mail = content:FindFirstChild("Mail", true)
+				local content = Nodes.as(node:FindFirstChild("Content"), "Frame")
+				local grip = Nodes.as(content:FindFirstChild("SwipeGrip"), "TextButton")
+				local mail = Nodes.as(content:FindFirstChild("Mail", true), "TextButton")
 				expect((grip:IsA("GuiButton"))):toBe(true)
 				expect(grip.Selectable):toBe(false)
 				expect(grip.Visible):toBe(true)
@@ -5112,22 +5311,22 @@ return function(verifyHarness: Verify.Harness)
 				expect(grip.Size):toEqual(engine.types.UDim2.fromScale(1, 1))
 				expect(grip.ZIndex > mail.ZIndex):toBe(true)
 				expect(mail.Selectable):toBe(true)
-				local detector = grip:FindFirstChildWhichIsA("UIDragDetector")
+				local detector = assert(grip:FindFirstChildWhichIsA("UIDragDetector"))
 				expect((node:FindFirstChildWhichIsA("UIDragDetector"))):toBeNil()
-				detector.DragStart:Fire(engine.types.Vector2.new(150, 20))
-				detector.DragContinue:Fire(engine.types.Vector2.new(153, 22))
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(150, 20))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(153, 22))
+				Nodes.fire(detector.DragEnd)
 				expect(activated):toBe(1)
 				expect((open:peek())):toBeNil()
-				detector.DragStart:Fire(engine.types.Vector2.new(200, 20))
-				detector.DragContinue:Fire(engine.types.Vector2.new(120, 20))
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(200, 20))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(120, 20))
+				Nodes.fire(detector.DragEnd)
 				expect((open:peek())):toBe("trailing")
 				expect(activated):toBe(1)
 				open:set(nil)
-				detector.DragStart:Fire(engine.types.Vector2.new(150, 20))
-				detector.DragContinue:Fire(engine.types.Vector2.new(150, 60))
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(150, 20))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(150, 60))
+				Nodes.fire(detector.DragEnd)
 				expect(activated):toBe(1)
 				expect((open:peek())):toBeNil()
 				stop()
@@ -5143,7 +5342,7 @@ return function(verifyHarness: Verify.Harness)
 				local V2 = engine.types.Vector2
 				local open: FixtureComposeTypes.Value<("leading" | "trailing")?>, activated =
 					Compose.cell(nil :: ("leading" | "trailing")?), 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.RowActions {
 						open = open,
 						content = UI.Button "Mail" {
@@ -5156,10 +5355,10 @@ return function(verifyHarness: Verify.Harness)
 							{ id = "Delete", label = "Delete", onActivate = function() end } :: FixtureCollectionTypes.RowAction,
 						},
 					}
-				end, target)
+				end, target, "Frame")
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", V2.new(300, 40))
-				local grip = node:FindFirstChild("SwipeGrip", true)
-				local detector = grip:FindFirstChildWhichIsA("UIDragDetector")
+				local grip = Nodes.as(node:FindFirstChild("SwipeGrip", true), "TextButton")
+				local detector = assert(grip:FindFirstChildWhichIsA("UIDragDetector"))
 				expect(detector.Enabled):toBe(true)
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(assert(ctx.config.userInputService)),
@@ -5167,24 +5366,24 @@ return function(verifyHarness: Verify.Harness)
 					E.PreferredInput.Touch
 				)
 				expect(detector.Enabled):toBe(false)
-				local function pan(to: any, state: any)
-					grip.TouchPan:Fire({ to }, to - V2.new(200, 20), V2.zero, state)
+				local function pan(to: Vector2, state: Enum.UserInputState)
+					Nodes.fire(grip.TouchPan, { to }, to - V2.new(200, 20), V2.zero, state)
 				end
 				pan(V2.new(190, 20), E.UserInputState.Begin)
 				pan(V2.new(120, 20), E.UserInputState.Change)
 				pan(V2.new(120, 20), E.UserInputState.End)
-				grip.Activated:Fire()
+				Nodes.fire(grip.Activated)
 				expect((open:peek())):toBe("trailing")
 				expect(activated):toBe(0)
 				open:set(nil)
 				pan(V2.new(200, 10), E.UserInputState.Begin)
 				pan(V2.new(200, -60), E.UserInputState.Change)
 				pan(V2.new(200, -60), E.UserInputState.End)
-				grip.Activated:Fire()
+				Nodes.fire(grip.Activated)
 				expect((open:peek())):toBeNil()
 				expect(activated):toBe(0)
 				engine.heartbeat:Fire(1 / 60)
-				grip.Activated:Fire()
+				Nodes.fire(grip.Activated)
 				expect(activated):toBe(1)
 				stop()
 				runtime:dispose()
@@ -5212,7 +5411,7 @@ return function(verifyHarness: Verify.Harness)
 					)
 					local open: FixtureComposeTypes.Value<("leading" | "trailing")?>, invoked =
 						Compose.cell(nil :: ("leading" | "trailing")?), 0
-					local stop, node: any = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						return UI.RowActions {
 							open = open,
 							fullSwipe = sample.fullSwipe,
@@ -5228,12 +5427,13 @@ return function(verifyHarness: Verify.Harness)
 								} :: FixtureCollectionTypes.RowAction,
 							},
 						}
-					end, target)
+					end, target, "Frame")
 					engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", V2.new(300, 44))
-					local grip = node:FindFirstChild("SwipeGrip", true)
-					grip.TouchPan:Fire({ V2.new(280, 20) }, V2.new(-20, 0), V2.zero, E.UserInputState.Begin)
-					grip.TouchPan:Fire({ V2.new(220, 20) }, V2.new(-80, 0), V2.zero, E.UserInputState.Change)
-					grip.TouchPan:Fire(
+					local grip = Nodes.as(node:FindFirstChild("SwipeGrip", true), "TextButton")
+					Nodes.fire(grip.TouchPan, { V2.new(280, 20) }, V2.new(-20, 0), V2.zero, E.UserInputState.Begin)
+					Nodes.fire(grip.TouchPan, { V2.new(220, 20) }, V2.new(-80, 0), V2.zero, E.UserInputState.Change)
+					Nodes.fire(
+						grip.TouchPan,
 						{},
 						V2.new(sample.distance, 0),
 						V2.new(sample.speed, 0),
@@ -5241,7 +5441,13 @@ return function(verifyHarness: Verify.Harness)
 					)
 					expect(invoked):toBe(sample.expected)
 					expect((open:peek())):toBe(if sample.expected == 1 or sample.cancel then nil else "trailing")
-					grip.TouchPan:Fire({}, V2.new(sample.distance, 0), V2.new(sample.speed, 0), E.UserInputState.End)
+					Nodes.fire(
+						grip.TouchPan,
+						{},
+						V2.new(sample.distance, 0),
+						V2.new(sample.speed, 0),
+						E.UserInputState.End
+					)
 					expect(invoked):toBe(sample.expected)
 					stop()
 					runtime:dispose()
@@ -5262,7 +5468,7 @@ return function(verifyHarness: Verify.Harness)
 					E.PreferredInput.Touch
 				)
 				local open = Compose.cell<<("leading" | "trailing")?>>(nil)
-				local stop, page: any = runtime.mount(function()
+				local stop, page = Nodes.mount(runtime, function()
 					return Host.ScrollingFrame "Page" {
 						Host.ScrollingFrame "Body" {
 							UI.RowActions {
@@ -5275,15 +5481,15 @@ return function(verifyHarness: Verify.Harness)
 							},
 						},
 					}
-				end, target)
+				end, target, "ScrollingFrame")
 				local scrollLock = require("../src/ui/scroll_lock")
-				local body = page:FindFirstChild("Body")
+				local body = Nodes.as(page:FindFirstChild("Body"), "ScrollingFrame")
 				scrollLock.own(body)
-				local row = body:FindFirstChild("Row")
+				local row = Nodes.as(body:FindFirstChild("Row"), "Frame")
 				engine.environment.poke(VerifyRoblox.assertInstance(row), "AbsoluteSize", V2.new(300, 40))
-				local grip = row:FindFirstChild("SwipeGrip", true)
-				local function pan(to: any, from: any, state: any)
-					grip.TouchPan:Fire({ to }, to - from, V2.zero, state)
+				local grip = Nodes.as(row:FindFirstChild("SwipeGrip", true), "TextButton")
+				local function pan(to: Vector2, from: Vector2, state: Enum.UserInputState)
+					Nodes.fire(grip.TouchPan, { to }, to - from, V2.zero, state)
 				end
 				local function held(): string
 					return `{page.ScrollingEnabled} {body.ScrollingEnabled}`
@@ -5326,7 +5532,7 @@ return function(verifyHarness: Verify.Harness)
 					},
 				})
 				local selected = Compose.cell({})
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = records(100),
 						key = key,
@@ -5340,11 +5546,11 @@ return function(verifyHarness: Verify.Harness)
 						disabled = function(item)
 							return item.id == 5
 						end,
-						columns = { { id = "label", label = "Label" } :: FixtureCollectionTypes.TableColumn<any, any> },
+						columns = { { id = "label", label = "Label" } },
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
@@ -5355,7 +5561,12 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				body:FindFirstChild("2", true):FindFirstChild("RowHit", true).Activated:Fire()
+				Nodes.fire(
+					Nodes.as(
+						Nodes.as(body:FindFirstChild("2", true), "Frame"):FindFirstChild("RowHit", true),
+						"TextButton"
+					).Activated
+				)
 				local shifted: InputObject = engine.new("InputObject")
 				shifted.UserInputType = engine.types.Enum.UserInputType.MouseButton1
 				engine.environment.fakeOn(
@@ -5366,7 +5577,13 @@ return function(verifyHarness: Verify.Harness)
 					end
 				)
 				body.CanvasPosition = engine.types.Vector2.new(0, 180)
-				body:FindFirstChild("10", true):FindFirstChild("RowHit", true).Activated:Fire(shifted)
+				Nodes.fire(
+					Nodes.as(
+						Nodes.as(body:FindFirstChild("10", true), "Frame"):FindFirstChild("RowHit", true),
+						"TextButton"
+					).Activated,
+					shifted
+				)
 				for index = 2, 10 do
 					expect(selected:peek()[index] == true):toBe(index ~= 4 and index ~= 5)
 				end
@@ -5382,7 +5599,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target = setup({ icons = StandardIcons.CONTENT })
 				local source, selected = Compose.cell(records(5)), Compose.cell({ [1] = true, [3] = true })
 				local requests: { { keys: { number }, slot: number } } = {}
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = source,
 						key = key,
@@ -5397,12 +5614,12 @@ return function(verifyHarness: Verify.Harness)
 							table.insert(requests, { keys = keys, slot = slot })
 						end,
 						columns = {
-							{ id = "label", label = "Label", width = 100 } :: FixtureCollectionTypes.TableColumn<any, any>,
+							{ id = "label", label = "Label", width = 100 },
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
@@ -5413,47 +5630,64 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				local handle = body:FindFirstChild("3", true):FindFirstChild("Move", true)
-				local detector = handle:FindFirstChildWhichIsA("UIDragDetector")
-				detector.DragStart:Fire(engine.types.Vector2.new(10, 40))
-				detector.DragContinue:Fire(engine.types.Vector2.new(10, 35))
-				expect(node:FindFirstChild("DropLine", true).Position.Y.Offset):toBe(100)
-				expect(node:FindFirstChild("DragLabel", true).Text):toBe("2 selected")
-				detector.DragEnd:Fire()
+				local handle = Nodes.as(
+					Nodes.as(body:FindFirstChild("3", true), "Frame"):FindFirstChild("Move", true),
+					"TextButton"
+				)
+				local detector = assert(handle:FindFirstChildWhichIsA("UIDragDetector"))
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(10, 40))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(10, 35))
+				expect(Nodes.as(node:FindFirstChild("DropLine", true), "Frame").Position.Y.Offset):toBe(100)
+				expect(Nodes.as(node:FindFirstChild("DragLabel", true), "TextLabel").Text):toBe("2 selected")
+				Nodes.fire(detector.DragEnd)
 				expect(requests):toEqual({ { keys = { 1, 3 }, slot = 1 } })
-				expect(body:FindFirstChild("4", true):FindFirstChild("Move", true).Interactable):toBe(false)
-				detector.DragStart:Fire(engine.types.Vector2.new(10, 40))
+				expect(
+					Nodes.as(
+						Nodes.as(body:FindFirstChild("4", true), "Frame"):FindFirstChild("Move", true),
+						"TextButton"
+					).Interactable
+				):toBe(false)
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(10, 40))
 				source:set(records(5))
-				detector.DragContinue:Fire(engine.types.Vector2.new(10, 100))
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(10, 100))
+				Nodes.fire(detector.DragEnd)
 				expect(#requests):toBe(1)
-				handle.SelectionGained:Fire()
-				handle.Activated:Fire()
-				expect(handle:FindFirstChild("ReorderIcon").Image):toBe(StandardIcons.CONTENT.checkmark)
+				Nodes.fire(handle.SelectionGained)
+				Nodes.fire(handle.Activated)
+				expect(Nodes.as(handle:FindFirstChild("ReorderIcon"), "ImageLabel").Image):toBe(
+					StandardIcons.CONTENT.checkmark
+				)
 				local cancel
 				for _, contextNode in target:GetChildren() do
-					if contextNode.Name == "FacetReorderCancel" and contextNode.Enabled then
+					if contextNode.Name == "FacetReorderCancel" and Nodes.as(contextNode, "InputContext").Enabled then
 						cancel = contextNode:FindFirstChild("ReorderCancel")
 					end
 				end
 				assert(cancel)
-				cancel.Pressed:Fire()
+				Nodes.fire(Nodes.as(cancel, "InputAction").Pressed)
 				expect(handle.Text):toBe("")
-				expect(handle:FindFirstChild("ReorderIcon").Image):toBe("rbxassetid://119066409501208")
-				expect(handle:FindFirstChild("ReorderIcon").Position):toBe(engine.types.UDim2.fromScale(0.5, 0.5))
+				expect(Nodes.as(handle:FindFirstChild("ReorderIcon"), "ImageLabel").Image):toBe(
+					"rbxassetid://119066409501208"
+				)
+				expect(Nodes.as(handle:FindFirstChild("ReorderIcon"), "ImageLabel").Position):toBe(
+					engine.types.UDim2.fromScale(0.5, 0.5)
+				)
 				expect(#requests):toBe(1)
-				handle.Activated:Fire()
+				Nodes.fire(handle.Activated)
 				for _, contextNode in target:GetChildren() do
-					if contextNode.Name == "FacetReorderDown" and contextNode.Enabled then
-						contextNode:FindFirstChild("ReorderDown").Pressed:Fire()
+					if contextNode.Name == "FacetReorderDown" and Nodes.as(contextNode, "InputContext").Enabled then
+						Nodes.fire(Nodes.as(contextNode:FindFirstChild("ReorderDown"), "InputAction").Pressed)
 					end
 				end
-				handle.Activated:Fire()
+				Nodes.fire(handle.Activated)
 				expect(requests[2]):toEqual({ keys = { 1, 3 }, slot = 1 })
 				expect((node:FindFirstChild("DropLine", true))):toBeNil()
-				local stationary = body:FindFirstChild("2", true):FindFirstChild("Move", true)
-				stationary.Activated:Fire()
-				stationary.Activated:Fire()
+				local stationary = Nodes.as(
+					Nodes.as(body:FindFirstChild("2", true), "Frame"):FindFirstChild("Move", true),
+					"TextButton"
+				)
+				Nodes.fire(stationary.Activated)
+				Nodes.fire(stationary.Activated)
 				expect(#requests):toBe(2)
 				stop()
 				runtime:dispose()
@@ -5471,7 +5705,7 @@ return function(verifyHarness: Verify.Harness)
 					E.PreferredInput.Touch
 				)
 				local selected, requests = Compose.cell({ [1] = true, [3] = true }), {}
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = records(5),
 						key = key,
@@ -5486,8 +5720,8 @@ return function(verifyHarness: Verify.Harness)
 						columns = { { id = "label", width = 100 } },
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(VerifyRoblox.assertInstance(body), "AbsoluteWindowSize", V2.new(200, 100))
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body.Parent),
@@ -5495,20 +5729,23 @@ return function(verifyHarness: Verify.Harness)
 					body.AbsoluteWindowSize
 				)
 				body.ScrollingEnabled = true
-				local handle = body:FindFirstChild("3", true):FindFirstChild("Move", true)
+				local handle = Nodes.as(
+					Nodes.as(body:FindFirstChild("3", true), "Frame"):FindFirstChild("Move", true),
+					"TextButton"
+				)
 				gui.SelectedObject = handle
-				local detector = handle:FindFirstChildWhichIsA("UIDragDetector")
+				local detector = assert(handle:FindFirstChildWhichIsA("UIDragDetector"))
 				expect(detector.Enabled):toBe(true)
 				local input = pointerInput.object(engine, {
 					UserInputType = E.UserInputType.Touch,
 					UserInputState = E.UserInputState.Begin,
 					Position = V3.new(10, 40, 0),
 				})
-				detector.DragStart:Fire(V2.new(10, 40))
-				handle.InputBegan:Fire(input)
+				Nodes.fire(detector.DragStart, V2.new(10, 40))
+				Nodes.fire(handle.InputBegan, input)
 				expect(body.ScrollingEnabled):toBe(false)
-				detector.DragContinue:Fire(V2.new(10, 35))
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragContinue, V2.new(10, 35))
+				Nodes.fire(detector.DragEnd)
 				expect(requests):toEqual({ { keys = { 1, 3 }, slot = 1 } })
 				expect(body.ScrollingEnabled):toBe(true)
 				expect((selected:peek())):toEqual({ [1] = true, [3] = true })
@@ -5522,7 +5759,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target = setup()
 				local source = Compose.cell(records(5))
 				local requests = {}
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = source,
 						key = key,
@@ -5532,12 +5769,12 @@ return function(verifyHarness: Verify.Harness)
 							table.insert(requests, { keys = keys, slot = slot })
 						end,
 						columns = {
-							{ id = "label", label = "Label", width = 100 } :: FixtureCollectionTypes.TableColumn<any, any>,
+							{ id = "label", label = "Label", width = 100 },
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
@@ -5548,23 +5785,26 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				local handle = body:FindFirstChild("2", true):FindFirstChild("Move", true)
-				local detector = handle:FindFirstChildWhichIsA("UIDragDetector")
-				local reorderable = handle.Parent
-				detector.DragStart:Fire(engine.types.Vector2.new(10, 30))
-				detector.DragContinue:Fire(engine.types.Vector2.new(10, 31))
-				detector.DragEnd:Fire()
-				handle.Activated:Fire({ UserInputType = engine.types.Enum.UserInputType.MouseButton1 })
+				local handle = Nodes.as(
+					Nodes.as(body:FindFirstChild("2", true), "Frame"):FindFirstChild("Move", true),
+					"TextButton"
+				)
+				local detector = assert(handle:FindFirstChildWhichIsA("UIDragDetector"))
+				local reorderable = Nodes.as(handle.Parent, "Frame")
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(10, 30))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(10, 31))
+				Nodes.fire(detector.DragEnd)
+				Nodes.fire(handle.Activated, { UserInputType = engine.types.Enum.UserInputType.MouseButton1 })
 				expect((reorderable:GetAttribute("FacetDragging"))):toBe(true)
 				expect(#requests):toBe(0)
 				for _, contextNode in target:GetChildren() do
-					if contextNode.Name == "FacetReorderDown" and contextNode.Enabled then
-						contextNode:FindFirstChild("ReorderDown").Pressed:Fire()
+					if contextNode.Name == "FacetReorderDown" and Nodes.as(contextNode, "InputContext").Enabled then
+						Nodes.fire(Nodes.as(contextNode:FindFirstChild("ReorderDown"), "InputAction").Pressed)
 					end
 				end
-				detector.DragStart:Fire(engine.types.Vector2.new(10, 30))
-				detector.DragEnd:Fire()
-				handle.Activated:Fire({ UserInputType = engine.types.Enum.UserInputType.MouseButton1 })
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(10, 30))
+				Nodes.fire(detector.DragEnd)
+				Nodes.fire(handle.Activated, { UserInputType = engine.types.Enum.UserInputType.MouseButton1 })
 				expect((reorderable:GetAttribute("FacetDragging"))):toBe(false)
 				expect(requests):toEqual({ { keys = { 2 }, slot = 2 } })
 				stop()
@@ -5588,7 +5828,7 @@ return function(verifyHarness: Verify.Harness)
 							invoked += 1
 						end,
 					}
-					local stop, node = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						return UI.RowActions {
 							open = open,
 							Size = engine.types.UDim2.fromOffset(300, 40),
@@ -5596,7 +5836,7 @@ return function(verifyHarness: Verify.Harness)
 							leading = if edge == "leading" then { action } else nil,
 							trailing = if edge == "trailing" then { action } else nil,
 						}
-					end, target)
+					end, target, "Frame")
 					local root = (node :: unknown) :: Frame
 					local geometry = (root :: unknown) :: { AbsoluteSize: Vector2 }
 					engine.environment.poke(
@@ -5633,7 +5873,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target = setup({ motionLevel = "normal" })
 				local invoked = 0
 				local function mount()
-					return runtime.mount(function()
+					return Nodes.mount(runtime, function()
 						return UI.RowActions {
 							open = Compose.cell("trailing" :: "leading" | "trailing" | nil) :: FixtureComposeTypes.Value<FixtureCollectionTypes.RowEdge?>,
 							content = UI.Button "Action" { label = "Row" } :: GuiObject,
@@ -5648,33 +5888,33 @@ return function(verifyHarness: Verify.Harness)
 								} :: FixtureCollectionTypes.RowAction,
 							},
 						}
-					end, target)
+					end, target, "Frame")
 				end
-				local stop, node: any = mount()
+				local stop, node = mount()
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteSize",
 					engine.types.Vector2.new(300, 40)
 				)
 				engine.heartbeat:Fire(0.3)
-				local action = node:FindFirstChild("Delete", true)
-				action.Activated:Fire()
-				action.Activated:Fire()
+				local action = Nodes.as(node:FindFirstChild("Delete", true), "TextButton")
+				Nodes.fire(action.Activated)
+				Nodes.fire(action.Activated)
 				expect(invoked):toBe(0)
 				engine.heartbeat:Fire(0.3)
 				expect(invoked):toBe(1)
 				expect(node.Size.Y.Offset):toBe(0)
-				action.Activated:Fire()
+				Nodes.fire(action.Activated)
 				expect(invoked):toBe(1)
 				stop()
-				local cancel, pending: any = mount()
+				local cancel, pending = mount()
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(pending),
 					"AbsoluteSize",
 					engine.types.Vector2.new(300, 40)
 				)
 				engine.heartbeat:Fire(0.3)
-				pending:FindFirstChild("Delete", true).Activated:Fire()
+				Nodes.fire(Nodes.as(pending:FindFirstChild("Delete", true), "TextButton").Activated)
 				cancel()
 				engine.heartbeat:Fire(1)
 				expect(invoked):toBe(1)
@@ -5688,7 +5928,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target = setup()
 				local invoked, open: FixtureComposeTypes.Value<("leading" | "trailing")?> =
 					0, Compose.cell(nil :: ("leading" | "trailing")?)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.RowActions {
 						open = open,
 						content = UI.Button "Action" { label = "Row" } :: GuiObject,
@@ -5702,11 +5942,14 @@ return function(verifyHarness: Verify.Harness)
 							} :: FixtureCollectionTypes.RowAction,
 						},
 					}
-				end, target)
-				local detector = node:FindFirstChild("SwipeGrip", true):FindFirstChildWhichIsA("UIDragDetector")
-				detector.DragStart:Fire(engine.types.Vector2.new(100, 0))
-				detector.DragContinue:Fire(engine.types.Vector2.new(85, 0))
-				detector.DragEnd:Fire()
+				end, target, "Frame")
+				local detector = assert(
+					Nodes.as(node:FindFirstChild("SwipeGrip", true), "TextButton")
+						:FindFirstChildWhichIsA("UIDragDetector")
+				)
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(100, 0))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(85, 0))
+				Nodes.fire(detector.DragEnd)
 				expect(invoked):toBe(0)
 				expect((open:peek())):toBeNil()
 				stop()
@@ -5720,7 +5963,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target = setup()
 				local invoked, open: FixtureComposeTypes.Value<("leading" | "trailing")?> =
 					0, Compose.cell("trailing" :: ("leading" | "trailing")?)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.RowActions {
 						open = open,
 						reducedMotion = true,
@@ -5736,22 +5979,25 @@ return function(verifyHarness: Verify.Harness)
 							} :: FixtureCollectionTypes.RowAction,
 						},
 					}
-				end, target)
+				end, target, "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteSize",
 					engine.types.Vector2.new(300, 40)
 				)
-				local detector = node:FindFirstChild("SwipeGrip", true):FindFirstChildWhichIsA("UIDragDetector")
-				node:FindFirstChild("Delete", true).Activated:Fire()
+				local detector = assert(
+					Nodes.as(node:FindFirstChild("SwipeGrip", true), "TextButton")
+						:FindFirstChildWhichIsA("UIDragDetector")
+				)
+				Nodes.fire(Nodes.as(node:FindFirstChild("Delete", true), "TextButton").Activated)
 				expect(invoked):toBe(1)
 				expect(node.Size.Y.Offset):toBe(0)
 				expect(detector.Enabled):toBe(false)
 				open:set("trailing")
 				expect(node.Size.Y.Offset):toBe(44)
 				expect(detector.Enabled):toBe(true)
-				expect(node:FindFirstChild("trailing").Visible):toBe(true)
-				node:FindFirstChild("Delete", true).Activated:Fire()
+				expect(Nodes.as(node:FindFirstChild("trailing"), "Frame").Visible):toBe(true)
+				Nodes.fire(Nodes.as(node:FindFirstChild("Delete", true), "TextButton").Activated)
 				expect(invoked):toBe(2)
 				stop()
 				runtime:dispose()
@@ -5765,7 +6011,7 @@ return function(verifyHarness: Verify.Harness)
 				local editing, open: FixtureComposeTypes.Value<("leading" | "trailing")?> =
 					Compose.cell(false), Compose.cell(nil :: ("leading" | "trailing")?)
 				local invoked = 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.RowActions {
 						content = UI.Button "Action" { label = "Row" } :: GuiObject,
 						editing = editing,
@@ -5782,16 +6028,19 @@ return function(verifyHarness: Verify.Harness)
 							} :: FixtureCollectionTypes.RowAction,
 						},
 					}
-				end, target)
+				end, target, "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteSize",
 					engine.types.Vector2.new(300, 40)
 				)
-				local detector = node:FindFirstChild("SwipeGrip", true):FindFirstChildWhichIsA("UIDragDetector")
-				detector.DragStart:Fire(engine.types.Vector2.new(280, 0))
-				detector.DragContinue:Fire(engine.types.Vector2.new(0, 0))
-				detector.DragEnd:Fire()
+				local detector = assert(
+					Nodes.as(node:FindFirstChild("SwipeGrip", true), "TextButton")
+						:FindFirstChildWhichIsA("UIDragDetector")
+				)
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(280, 0))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(0, 0))
+				Nodes.fire(detector.DragEnd)
 				expect(invoked):toBe(0)
 				expect((open:peek())):toBe("trailing")
 				open:set(nil)
@@ -5802,12 +6051,12 @@ return function(verifyHarness: Verify.Harness)
 				expect(detector.Enabled):toBe(true)
 				editing:set(true)
 				expect(node:FindFirstChild("Delete") ~= nil):toBe(true)
-				gui.SelectedObject = node:FindFirstChild("Action", true)
-				local contextNode = target:FindFirstChild("FacetRowActionsDelete")
+				gui.SelectedObject = Nodes.as(node:FindFirstChild("Action", true), "TextButton")
+				local contextNode = Nodes.as(target:FindFirstChild("FacetRowActionsDelete"), "InputContext")
 				expect(contextNode.Enabled):toBe(true)
-				contextNode:FindFirstChild("RowActionsDelete").Pressed:Fire()
+				Nodes.fire(Nodes.as(contextNode:FindFirstChild("RowActionsDelete"), "InputAction").Pressed)
 				expect(invoked):toBe(1)
-				node:FindFirstChild("Delete").Activated:Fire()
+				Nodes.fire(Nodes.as(node:FindFirstChild("Delete"), "TextButton").Activated)
 				expect(invoked):toBe(1)
 				stop()
 				runtime:dispose()
@@ -5819,22 +6068,22 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target = setup()
 				local open = Compose.cell(nil :: ("leading" | "trailing")?)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.RowActions {
 						content = UI.Button "Action" { label = "Row" } :: GuiObject,
 						open = open,
 						leading = { { id = "read", label = "Read" } :: FixtureCollectionTypes.RowAction },
 						trailing = { { id = "erase", label = "Erase" } :: FixtureCollectionTypes.RowAction },
 					}
-				end, target)
+				end, target, "Frame")
 				expect((node:FindFirstChild("leading"))):toBeNil()
 				expect((node:FindFirstChild("trailing"))):toBeNil()
 				expect((node:FindFirstChild("DismissTray", true))):toBeNil()
 				open:set("trailing")
-				expect(node:FindFirstChild("trailing"):FindFirstChild("erase") ~= nil):toBe(true)
-				expect(node:FindFirstChild("leading"):FindFirstChild("read") ~= nil):toBe(true)
+				expect(Nodes.as(node:FindFirstChild("trailing"), "Frame"):FindFirstChild("erase") ~= nil):toBe(true)
+				expect(Nodes.as(node:FindFirstChild("leading"), "Frame"):FindFirstChild("read") ~= nil):toBe(true)
 				open:set(nil)
-				expect(node:FindFirstChild("trailing"):FindFirstChild("erase") ~= nil):toBe(true)
+				expect(Nodes.as(node:FindFirstChild("trailing"), "Frame"):FindFirstChild("erase") ~= nil):toBe(true)
 				stop()
 			end,
 		})
@@ -5843,7 +6092,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::Compose native collections::creates the row key actions only while selection is inside the row",
 			run = function()
 				local engine, runtime, UI, target, gui = setup()
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.RowActions {
 						content = UI.Button "Action" { label = "Row" } :: GuiObject,
 						trailing = {
@@ -5855,10 +6104,10 @@ return function(verifyHarness: Verify.Harness)
 							} :: FixtureCollectionTypes.RowAction,
 						},
 					}
-				end, target)
+				end, target, "Frame")
 				expect(target:FindFirstChild("FacetRowActionsDelete")):toBeNil()
 				expect(target:FindFirstChild("FacetRowActionsReveal")):toBeNil()
-				gui.SelectedObject = node:FindFirstChild("Action", true)
+				gui.SelectedObject = Nodes.as(node:FindFirstChild("Action", true), "TextButton")
 				expect(target:FindFirstChild("FacetRowActionsDelete") ~= nil):toBe(true)
 				expect(target:FindFirstChild("FacetRowActionsReveal") ~= nil):toBe(true)
 				gui.SelectedObject = nil
@@ -5873,7 +6122,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, gui = setup()
 				local invoked = 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local spec: FixtureCollectionProps.RowActionsSpec = {
 						content = UI.Button "Action" { label = "Row" },
 						leading = {
@@ -5896,27 +6145,34 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 					return UI.RowActions(spec)
-				end, target)
-				local original = node:FindFirstChild("Action", true)
+				end, target, "Frame")
+				local original = Nodes.as(node:FindFirstChild("Action", true), "TextButton")
 				gui.SelectedObject = original
-				node.InputBegan:Fire({
+				Nodes.fire(node.InputBegan, {
 					UserInputType = engine.types.Enum.UserInputType.MouseButton2,
 					Position = engine.types.Vector3.new(50, 50, 0),
 				})
-				local panel = target:FindFirstChild("MenuPanel", true)
+				local panel = Nodes.as(target:FindFirstChild("MenuPanel", true), "Frame")
 				expect(panel ~= nil):toBe(true)
-				expect(panel.Parent.SelectionBehaviorDown):toBe(engine.types.Enum.SelectionBehavior.Stop)
+				expect(Nodes.as(panel.Parent, "Frame").SelectionBehaviorDown):toBe(
+					engine.types.Enum.SelectionBehavior.Stop
+				)
 				expect(target:FindFirstChild("leading:Read", true) ~= nil):toBe(true)
 				expect(target:FindFirstChild("trailing:Save", true) ~= nil):toBe(true)
-				target:FindFirstChild("FacetModalBack"):FindFirstChild("ModalBack").Pressed:Fire()
+				Nodes.fire(
+					Nodes.as(
+						Nodes.as(target:FindFirstChild("FacetModalBack"), "InputContext"):FindFirstChild("ModalBack"),
+						"InputAction"
+					).Pressed
+				)
 				expect((target:FindFirstChild("MenuPanel", true))):toBeNil()
 				expect(gui.SelectedObject):toBe(original)
 				expect(invoked):toBe(0)
-				node.InputBegan:Fire({
+				Nodes.fire(node.InputBegan, {
 					UserInputType = engine.types.Enum.UserInputType.MouseButton2,
 					Position = engine.types.Vector3.new(70, 80, 0),
 				})
-				target:FindFirstChild("leading:Read", true).Activated:Fire()
+				Nodes.fire(Nodes.as(target:FindFirstChild("leading:Read", true), "TextButton").Activated)
 				expect(invoked):toBe(1)
 				expect((target:FindFirstChild("MenuPanel", true))):toBeNil()
 				stop()
@@ -5931,7 +6187,7 @@ return function(verifyHarness: Verify.Harness)
 				local selection, sort, widths =
 					Compose.cell({}), Compose.cell<<FixtureCollectionTypes.Sort?>>(nil), Compose.cell({})
 				local requests = 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = records(5),
 						key = key,
@@ -5948,12 +6204,12 @@ return function(verifyHarness: Verify.Harness)
 							requests += 1
 						end,
 						columns = {
-							{ id = "label", label = "Label", width = 100 } :: FixtureCollectionTypes.TableColumn<any, any>,
+							{ id = "label", label = "Label", width = 100 },
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
@@ -5964,11 +6220,18 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				body:FindFirstChild("1", true):FindFirstChild("RowHit", true).Activated:Fire()
-				node:FindFirstChild("Sort", true).Activated:Fire()
-				local resize = node:FindFirstChild("Resize", true):FindFirstChildWhichIsA("UIDragDetector")
-				resize.DragStart:Fire(engine.types.Vector2.new(10, 10))
-				resize.DragContinue:Fire(engine.types.Vector2.new(50, 10))
+				Nodes.fire(
+					Nodes.as(
+						Nodes.as(body:FindFirstChild("1", true), "Frame"):FindFirstChild("RowHit", true),
+						"TextButton"
+					).Activated
+				)
+				Nodes.fire(Nodes.as(node:FindFirstChild("Sort", true), "TextButton").Activated)
+				local resize = assert(
+					Nodes.as(node:FindFirstChild("Resize", true), "TextButton"):FindFirstChildWhichIsA("UIDragDetector")
+				)
+				Nodes.fire(resize.DragStart, engine.types.Vector2.new(10, 10))
+				Nodes.fire(resize.DragContinue, engine.types.Vector2.new(50, 10))
 				expect(requests):toBe(3)
 				expect((selection:peek())):toEqual({})
 				expect((sort:peek())):toBeNil()
@@ -5983,7 +6246,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target = setup()
 				local builds = 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<
 						{ id: number, first: string, second: string, third: string },
 						number
@@ -5994,8 +6257,8 @@ return function(verifyHarness: Verify.Harness)
 							scrolls = false,
 							itemSize = 40,
 							columns = {
-								{ id = "first", width = 100 } :: FixtureCollectionTypes.TableColumn<any, any>,
-								{ id = "second", width = 100 } :: FixtureCollectionTypes.TableColumn<any, any>,
+								{ id = "first", width = 100 },
+								{ id = "second", width = 100 },
 								{
 									id = "third",
 									label = "Third",
@@ -6007,16 +6270,16 @@ return function(verifyHarness: Verify.Harness)
 											Text = "Local edit",
 										})
 									end,
-								} :: FixtureCollectionTypes.TableColumn<any, any>,
+								},
 							},
 						}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				expect(body.ScrollingEnabled):toBe(false)
 				expect(node.Size.Y.Offset):toBe(80)
-				local row = body:FindFirstChild("1", true)
-				local cell = row:FindFirstChild("third", true)
+				local row = Nodes.as(body:FindFirstChild("1", true), "Frame")
+				local cell = Nodes.as(row:FindFirstChild("third", true), "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
@@ -6028,9 +6291,12 @@ return function(verifyHarness: Verify.Harness)
 					body.AbsoluteWindowSize
 				)
 				expect(cell.Visible):toBe(false)
-				local menu = row:FindFirstChild("Details", true)
-				menu.Activated:Fire()
-				local fullValue = target:FindFirstChild("Popup", true):FindFirstChild("third", true)
+				local menu = Nodes.as(row:FindFirstChild("Details", true), "TextButton")
+				Nodes.fire(menu.Activated)
+				local fullValue = Nodes.as(
+					Nodes.as(target:FindFirstChild("Popup", true), "Frame"):FindFirstChild("third", true),
+					"Frame"
+				)
 				expect(fullValue ~= nil):toBe(true)
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
@@ -6054,8 +6320,8 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::Compose native collections::uses new grid neighbors when responsive columns change without changing total extent",
 			run = function()
 				local engine, runtime, UI, target = setup()
-				local columns, focus: FixtureCollectionTypes.FocusControls<any> = Compose.cell(4), {}
-				local stop, node: any = runtime.mount(function()
+				local columns, focus: FixtureCollectionTypes.FocusControls<number> = Compose.cell(4), {}
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(12),
 						key = key,
@@ -6067,7 +6333,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualGrid(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -6088,7 +6354,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target = setup()
 				local source, status = Compose.cell(records(2)), cells.collectionStatus()
 				local invoked = ""
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = source,
 						key = key,
@@ -6115,24 +6381,29 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(200, 100)
 				)
-				local row = node:FindFirstChild("1", true):FindFirstChild("Content"):GetChildren()[1]
+				local row = Nodes.as(
+					Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+						:FindFirstChild("Content"),
+					"CanvasGroup"
+				)
+					:GetChildren()[1]
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(row),
 					"AbsoluteSize",
 					engine.types.Vector2.new(200, 60)
 				)
 				expect(status:peek().extent):toBe(80)
-				local action = row:FindFirstChild("Save", true)
+				local action = Nodes.as(row:FindFirstChild("Save", true), "TextButton")
 				source:set({ { id = 1, label = "Latest" }, { id = 2, label = "Second" } })
 				expect((row:FindFirstChild("Save", true))):toBe(action)
 				expect(action.Text):toBe("Latest")
-				action.Activated:Fire()
+				Nodes.fire(action.Activated)
 				expect(invoked):toBe("Latest")
 				source:set({ { id = 2, label = "Second" } })
 				source:set(records(2))
@@ -6153,7 +6424,7 @@ return function(verifyHarness: Verify.Harness)
 				})
 				local enabled, open: FixtureComposeTypes.Value<("leading" | "trailing")?>, invoked =
 					Compose.cell(true), Compose.cell(nil :: ("leading" | "trailing")?), 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.RowActions {
 						content = UI.Button "Action" { label = "Row" } :: GuiObject,
 						open = open,
@@ -6169,31 +6440,34 @@ return function(verifyHarness: Verify.Harness)
 							} :: FixtureCollectionTypes.RowAction,
 						},
 					}
-				end, target)
+				end, target, "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteSize",
 					engine.types.Vector2.new(300, 40)
 				)
-				local detector = node:FindFirstChild("SwipeGrip", true):FindFirstChildWhichIsA("UIDragDetector")
-				detector.DragStart:Fire(engine.types.Vector2.new(200, 0))
+				local detector = assert(
+					Nodes.as(node:FindFirstChild("SwipeGrip", true), "TextButton")
+						:FindFirstChildWhichIsA("UIDragDetector")
+				)
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(200, 0))
 				now = 0.1
-				detector.DragContinue:Fire(engine.types.Vector2.new(195, 60))
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(195, 60))
+				Nodes.fire(detector.DragEnd)
 				expect((open:peek())):toBeNil()
-				detector.DragStart:Fire(engine.types.Vector2.new(200, 0))
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(200, 0))
 				now = 0.11
-				detector.DragContinue:Fire(engine.types.Vector2.new(188, 0))
-				expect(node:FindFirstChild("trailing").Size.X.Offset):toBe(12)
-				expect(node:FindFirstChild("LeadingIcon", true).Image):toBe("rbxassetid://1")
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(188, 0))
+				expect(Nodes.as(node:FindFirstChild("trailing"), "Frame").Size.X.Offset):toBe(12)
+				expect(Nodes.as(node:FindFirstChild("LeadingIcon", true), "ImageLabel").Image):toBe("rbxassetid://1")
+				Nodes.fire(detector.DragEnd)
 				expect((open:peek())):toBe("trailing")
 				open:set(nil)
-				detector.DragStart:Fire(engine.types.Vector2.new(200, 0))
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(200, 0))
 				now = 0.3
-				detector.DragContinue:Fire(engine.types.Vector2.new(-100, 0))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(-100, 0))
 				enabled:set(false)
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragEnd)
 				expect((open:peek())):toBeNil()
 				expect(invoked):toBe(0)
 				expect(detector.Enabled):toBe(false)
@@ -6223,7 +6497,7 @@ return function(verifyHarness: Verify.Harness)
 					id = "content",
 					render = delayed,
 				}
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<{ id: number }, number> = {
 						from = { { id = 1 }, { id = 2 } },
 						key = function(item: { id: number }): number
@@ -6233,7 +6507,7 @@ return function(verifyHarness: Verify.Harness)
 						columns = { column },
 					}
 					return UI.Table(tableSpec)
-				end, target)
+				end, target, "Frame")
 				local node = (mounted :: unknown) :: Frame
 				local body = (assert(node:FindFirstChild("Body")) :: unknown) :: { AbsoluteWindowSize: Vector2 }
 				engine.environment.poke(
@@ -6275,17 +6549,17 @@ return function(verifyHarness: Verify.Harness)
 						metrics = { controlSizes = { regular = { height = 32 } } },
 					},
 				})
-				local controls: FixtureComposeTypes.OrderedCollectionControls<any> = {}
-				local stop, node: any = runtime.mount(function()
+				local controls: FixtureComposeTypes.OrderedCollectionControls<number> = {}
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = records(2),
 						key = key,
 						controls = controls,
-						columns = { { id = "label", label = "Label" } :: FixtureCollectionTypes.TableColumn<any, any> },
+						columns = { { id = "label", label = "Label" } },
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
@@ -6296,7 +6570,7 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				local row = body:FindFirstChild("1", true)
+				local row = Nodes.as(body:FindFirstChild("1", true), "Frame")
 				expect(assert(controls.placementOf)(2).offset):toBe(40)
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(row:FindFirstChild("Value", true)),
@@ -6318,7 +6592,7 @@ return function(verifyHarness: Verify.Harness)
 				)
 				expect(body.Position.Y.Offset):toBe(51)
 				expect(assert(controls.placementOf)(2).offset):toBe(46)
-				local header = node:FindFirstChild("Header")
+				local header = Nodes.as(node:FindFirstChild("Header"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(header:FindFirstChildWhichIsA("UIListLayout")),
 					"AbsoluteContentSize",
@@ -6368,7 +6642,7 @@ return function(verifyHarness: Verify.Harness)
 					engine.types.Vector2.new(100, 20)
 				)
 				expect(body.Position.Y.Offset):toBe(44)
-				local value = row:FindFirstChild("Value", true)
+				local value = Nodes.as(row:FindFirstChild("Value", true), "TextLabel")
 				value.Text = ""
 				engine.environment.poke(VerifyRoblox.assertInstance(value), "TextBounds", engine.types.Vector2.zero)
 				expect(assert(controls.placementOf)(2).offset):toBe(60)
@@ -6389,7 +6663,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target = setup()
 				local open: FixtureComposeTypes.Value<("leading" | "trailing")?>, editing =
 					Compose.cell("trailing" :: ("leading" | "trailing")?), Compose.cell(true)
-				local stopActions, actions: any = runtime.mount(function()
+				local stopActions, actions = Nodes.mount(runtime, function()
 					return UI.RowActions {
 						content = UI.Button "Action" { label = "Row" } :: GuiObject,
 						open = open,
@@ -6402,7 +6676,7 @@ return function(verifyHarness: Verify.Harness)
 							} :: FixtureCollectionTypes.RowAction,
 						},
 					}
-				end, target)
+				end, target, "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(actions),
 					"AbsoluteSize",
@@ -6413,32 +6687,32 @@ return function(verifyHarness: Verify.Harness)
 					"TextBounds",
 					engine.types.Vector2.new(210.667, 20)
 				)
-				expect(actions:FindFirstChild("trailing").Size.X.Offset):toBe(243)
+				expect(Nodes.as(actions:FindFirstChild("trailing"), "Frame").Size.X.Offset):toBe(243)
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(actions:FindFirstChild("Delete", true)),
 					"TextBounds",
 					engine.types.Vector2.new(190.667, 20)
 				)
-				expect(actions:FindFirstChild("Content").Position.X.Offset):toBe(-20)
+				expect(Nodes.as(actions:FindFirstChild("Content"), "Frame").Position.X.Offset):toBe(-20)
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(actions:FindFirstChild("Remove", true)),
 					"TextBounds",
 					engine.types.Vector2.new(30, 20)
 				)
-				expect(actions:FindFirstChild("trailing").Size.X.Offset):toBe(88)
+				expect(Nodes.as(actions:FindFirstChild("trailing"), "Frame").Size.X.Offset):toBe(88)
 				stopActions()
 				local source = Compose.cell({ { id = 1, label = "Long value that should be disclosed" } })
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<{ id: number, label: string }, number> = {
 						from = source,
 						key = key,
 						columns = {
-							{ id = "label", label = "Label", width = 180 } :: FixtureCollectionTypes.TableColumn<any, any>,
+							{ id = "label", label = "Label", width = 180 },
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
@@ -6449,7 +6723,7 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				local row = body:FindFirstChild("1", true)
+				local row = Nodes.as(body:FindFirstChild("1", true), "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(row:FindFirstChild("Undisclosed", true)),
 					"TextFits",
@@ -6461,11 +6735,15 @@ return function(verifyHarness: Verify.Harness)
 					"TextFits",
 					false
 				)
-				row:FindFirstChild("Details", true).Activated:Fire()
-				local expanded = target:FindFirstChild("Popup", true)
-				expect(expanded:FindFirstChild("FullValue", true).Text):toBe("Long value that should be disclosed")
+				Nodes.fire(Nodes.as(row:FindFirstChild("Details", true), "TextButton").Activated)
+				local expanded = Nodes.as(target:FindFirstChild("Popup", true), "Frame")
+				expect(Nodes.as(expanded:FindFirstChild("FullValue", true), "TextLabel").Text):toBe(
+					"Long value that should be disclosed"
+				)
 				source:set({ { id = 1, label = "Updated entire value" } })
-				expect(expanded:FindFirstChild("FullValue", true).Text):toBe("Updated entire value")
+				expect(Nodes.as(expanded:FindFirstChild("FullValue", true), "TextLabel").Text):toBe(
+					"Updated entire value"
+				)
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(row:FindFirstChild("Undisclosed", true)),
 					"TextFits",
@@ -6486,7 +6764,7 @@ return function(verifyHarness: Verify.Harness)
 				for index = 1, 60 do
 					rows[index] = { id = index, label = "Value " .. index }
 				end
-				local stop, node = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = rows,
 						key = key,
@@ -6495,7 +6773,7 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
+				end, target, "Frame")
 				local body = assert(VerifyRoblox.assertInstance(node):FindFirstChild("Body"))
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
@@ -6564,7 +6842,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, gui, ctx = setup({ userInputService = {}, pointer = true })
 				local requests: { { keys: { number }, slot: number } } = {}
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = records(100),
 						key = key,
@@ -6575,12 +6853,12 @@ return function(verifyHarness: Verify.Harness)
 							table.insert(requests, { keys = keys, slot = slot })
 						end,
 						columns = {
-							{ id = "label", label = "Label", width = 100 } :: FixtureCollectionTypes.TableColumn<any, any>,
+							{ id = "label", label = "Label", width = 100 },
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
@@ -6591,16 +6869,19 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				local handle = body:FindFirstChild("1", true):FindFirstChild("Move", true)
-				local detector = handle:FindFirstChildWhichIsA("UIDragDetector")
+				local handle = Nodes.as(
+					Nodes.as(body:FindFirstChild("1", true), "Frame"):FindFirstChild("Move", true),
+					"TextButton"
+				)
+				local detector = assert(handle:FindFirstChildWhichIsA("UIDragDetector"))
 				local input = pointerInput.object(engine, {
 					UserInputType = engine.types.Enum.UserInputType.MouseButton1,
 					Position = engine.types.Vector3.new(10, 10, 0),
 				})
 				pointerInput.mouse(target, engine.types.Vector2.new(10, 10))
-				handle.InputBegan:Fire(input)
-				detector.DragStart:Fire(engine.types.Vector2.new(10, 10))
-				detector.DragContinue:Fire(engine.types.Vector2.new(10, 99))
+				Nodes.fire(handle.InputBegan, input)
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(10, 10))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(10, 99))
 				for _ = 1, 40 do
 					engine.heartbeat:Fire(1 / 60)
 				end
@@ -6612,37 +6893,61 @@ return function(verifyHarness: Verify.Harness)
 				expect(requests[1].keys):toEqual({ 1 })
 				expect(requests[1].slot > 10):toBe(true)
 				body.CanvasPosition = engine.types.Vector2.zero
-				handle = body:FindFirstChild("1", true):FindFirstChild("Move", true)
-				handle.Activated:Fire()
+				handle = Nodes.as(
+					Nodes.as(body:FindFirstChild("1", true), "Frame"):FindFirstChild("Move", true),
+					"TextButton"
+				)
+				Nodes.fire(handle.Activated)
 				expect(assert(gui.SelectedObject).Name):toBe("Drop")
-				for _, part in node:FindFirstChild("DragImage", true):GetDescendants() do
+				for _, part in Nodes.as(node:FindFirstChild("DragImage", true), "Frame"):GetDescendants() do
 					if part:IsA("GuiObject") or part:IsA("Path2D") then
 						expect(assert(gui.SelectedObject).ZIndex > part.ZIndex):toBe(true)
 					end
 				end
-				local action = target:FindFirstChild("FacetReorderDown"):FindFirstChild("ReorderDown")
+				local action = Nodes.as(
+					Nodes.as(target:FindFirstChild("FacetReorderDown"), "InputContext"):FindFirstChild("ReorderDown"),
+					"InputAction"
+				)
 				for _ = 1, 25 do
-					action.Pressed:Fire()
+					Nodes.fire(action.Pressed)
 				end
 				expect((body:FindFirstChild("1", true))):toBeNil()
 				expect(assert(gui.SelectedObject).Name):toBe("Drop")
-				target:FindFirstChild("FacetReorderDrop"):FindFirstChild("ReorderDrop").Pressed:Fire()
+				Nodes.fire(
+					Nodes.as(
+						Nodes.as(target:FindFirstChild("FacetReorderDrop"), "InputContext")
+							:FindFirstChild("ReorderDrop"),
+						"InputAction"
+					).Pressed
+				)
 				expect(requests[2]):toEqual({ keys = { 1 }, slot = 25 })
 				expect(body.CanvasPosition.Y):toBe(0)
-				handle = body:FindFirstChild("1", true):FindFirstChild("Move", true)
+				handle = Nodes.as(
+					Nodes.as(body:FindFirstChild("1", true), "Frame"):FindFirstChild("Move", true),
+					"TextButton"
+				)
 				expect(gui.SelectedObject):toBe(handle)
-				handle.Activated:Fire()
+				Nodes.fire(handle.Activated)
 				for _ = 1, 25 do
-					action.Pressed:Fire()
+					Nodes.fire(action.Pressed)
 				end
-				target:FindFirstChild("FacetReorderCancel"):FindFirstChild("ReorderCancel").Pressed:Fire()
+				Nodes.fire(
+					Nodes.as(
+						Nodes.as(target:FindFirstChild("FacetReorderCancel"), "InputContext")
+							:FindFirstChild("ReorderCancel"),
+						"InputAction"
+					).Pressed
+				)
 				expect(body.CanvasPosition.Y):toBe(0)
-				handle = body:FindFirstChild("1", true):FindFirstChild("Move", true)
+				handle = Nodes.as(
+					Nodes.as(body:FindFirstChild("1", true), "Frame"):FindFirstChild("Move", true),
+					"TextButton"
+				)
 				expect(gui.SelectedObject):toBe(handle)
-				detector = handle:FindFirstChildWhichIsA("UIDragDetector")
+				detector = assert(handle:FindFirstChildWhichIsA("UIDragDetector"))
 				input.UserInputState = engine.types.Enum.UserInputState.Begin
-				handle.InputBegan:Fire(input)
-				detector.DragStart:Fire(engine.types.Vector2.new(10, 10))
+				Nodes.fire(handle.InputBegan, input)
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(10, 10))
 				engine.environment.poke(VerifyRoblox.assertInstance(ctx.config.userInputService), "MouseEnabled", false)
 				expect((node:FindFirstChild("DropLine", true))):toBeNil()
 				input.UserInputState = engine.types.Enum.UserInputState.End
@@ -6657,7 +6962,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target = setup()
 				local selected, requests = Compose.cell({}), {}
 				local source = Compose.cell(records(4))
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = source,
 						key = key,
@@ -6686,23 +6991,50 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(200, 100)
 				)
-				node:FindFirstChild("1", true):FindFirstChild("RowHit", true).Activated:Fire()
-				node:FindFirstChild("2", true):FindFirstChild("RowHit", true).Activated:Fire()
-				expect((selected:peek())):toEqual({ [1] = true })
-				expect((node:FindFirstChild("1", true):FindFirstChild("RowHit", true):GetAttribute("FacetSelected"))):toBe(
-					true
+				Nodes.fire(
+					Nodes.as(
+						Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+							:FindFirstChild("RowHit", true),
+						"TextButton"
+					).Activated
 				)
-				expect(node:FindFirstChild("2", true):FindFirstChild("Move", true).Interactable):toBe(false)
-				local detector = node:FindFirstChild("1", true):FindFirstChildWhichIsA("UIDragDetector", true)
-				detector.DragStart:Fire(engine.types.Vector2.new(10, 10))
-				detector.DragContinue:Fire(engine.types.Vector2.new(10, 90))
-				detector.DragEnd:Fire()
+				Nodes.fire(
+					Nodes.as(
+						Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("2", true), "GuiObject")
+							:FindFirstChild("RowHit", true),
+						"TextButton"
+					).Activated
+				)
+				expect((selected:peek())):toEqual({ [1] = true })
+				expect(
+					(
+						Nodes.as(
+							Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+								:FindFirstChild("RowHit", true),
+							"TextButton"
+						):GetAttribute("FacetSelected")
+					)
+				):toBe(true)
+				expect(
+					Nodes.as(
+						Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("2", true), "GuiObject")
+							:FindFirstChild("Move", true),
+						"TextButton"
+					).Interactable
+				):toBe(false)
+				local detector = assert(
+					Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+						:FindFirstChildWhichIsA("UIDragDetector", true)
+				)
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(10, 10))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(10, 90))
+				Nodes.fire(detector.DragEnd)
 				expect(#requests):toBe(0)
 				local remaining = records(4)
 				table.remove(remaining, 1)
@@ -6729,7 +7061,7 @@ return function(verifyHarness: Verify.Harness)
 						engine.heartbeat:Fire(1 / 60)
 					end
 				end
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(20),
 						key = key,
@@ -6740,7 +7072,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -6754,15 +7086,15 @@ return function(verifyHarness: Verify.Harness)
 				input.UserInputType = engine.types.Enum.UserInputType.MouseButton1
 				input.UserInputState = engine.types.Enum.UserInputState.Begin
 				input.Position = engine.types.Vector3.zero
-				node.InputBegan:Fire(input)
+				Nodes.fire(node.InputBegan, input)
 				local interrupted = node.CanvasPosition.Y
 				advance(0.5)
 				expect(node.CanvasPosition.Y):toBe(interrupted)
-				node.InputEnded:Fire(input)
+				Nodes.fire(node.InputEnded, input)
 				advance(0.4)
 				expect(node.CanvasPosition.Y):toBe(40)
 				stop()
-				local stopMeasured, measured: any = runtime.mount(function()
+				local stopMeasured, measured = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(20),
 						key = key,
@@ -6775,7 +7107,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(measured),
 					"AbsoluteWindowSize",
@@ -6786,7 +7118,7 @@ return function(verifyHarness: Verify.Harness)
 				advance(0.2)
 				expect(measured.CanvasPosition.Y):toBe(35)
 				stopMeasured()
-				local stopGrid, grid: any = runtime.mount(function()
+				local stopGrid, grid = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(20),
 						key = key,
@@ -6800,20 +7132,20 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualGrid(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(grid),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(100, 200)
 				)
-				grid.InputBegan:Fire(input)
+				Nodes.fire(grid.InputBegan, input)
 				now += 0.01
 				grid.CanvasPosition = engine.types.Vector2.new(5, 0)
-				grid.InputEnded:Fire(input)
+				Nodes.fire(grid.InputEnded, input)
 				advance(0.15)
 				expect(grid.CanvasPosition.X):toBe(40)
 				stopGrid()
-				local stopLarge, large: any = runtime.mount(function()
+				local stopLarge, large = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(5),
 						key = key,
@@ -6825,7 +7157,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(large),
 					"AbsoluteWindowSize",
@@ -6836,7 +7168,7 @@ return function(verifyHarness: Verify.Harness)
 				advance(0.2)
 				expect(large.CanvasPosition.Y):toBe(23)
 				stopLarge()
-				stop, node = runtime.mount(function()
+				stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(20),
 						key = key,
@@ -6848,7 +7180,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -6879,7 +7211,7 @@ return function(verifyHarness: Verify.Harness)
 					end,
 					motionLevel = "none",
 				})
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(20),
 						key = key,
@@ -6891,7 +7223,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -6918,7 +7250,7 @@ return function(verifyHarness: Verify.Harness)
 					end,
 					motionLevel = "normal",
 				})
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(20),
 						key = key,
@@ -6929,7 +7261,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -6962,7 +7294,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target, gui, ctx = setup({ userInputService = {} })
 				local enabled, open: FixtureComposeTypes.Value<("leading" | "trailing")?>, invoked =
 					Compose.cell(false), Compose.cell(nil :: ("leading" | "trailing")?), 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.RowActions {
 						content = UI.Button "Action" { label = "Protected" } :: GuiObject,
 						open = open,
@@ -6979,46 +7311,53 @@ return function(verifyHarness: Verify.Harness)
 							} :: FixtureCollectionTypes.RowAction,
 						},
 					}
-				end, target)
+				end, target, "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteSize",
 					engine.types.Vector2.new(300, 40)
 				)
-				local detector = node:FindFirstChild("SwipeGrip", true):FindFirstChildWhichIsA("UIDragDetector")
+				local detector = assert(
+					Nodes.as(node:FindFirstChild("SwipeGrip", true), "TextButton")
+						:FindFirstChildWhichIsA("UIDragDetector")
+				)
 				local pointer = pointerInput.object(engine, {
 					UserInputType = engine.types.Enum.UserInputType.Touch,
 					UserInputState = engine.types.Enum.UserInputState.Begin,
 				})
-				node.InputBegan:Fire(pointer)
-				detector.DragStart:Fire(engine.types.Vector2.new(280, 0))
-				detector.DragContinue:Fire(engine.types.Vector2.new(10, 0))
-				detector.DragEnd:Fire()
+				Nodes.fire(node.InputBegan, pointer)
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(280, 0))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(10, 0))
+				Nodes.fire(detector.DragEnd)
 				expect(invoked):toBe(0)
 				open:set("trailing")
-				node:FindFirstChild("Remove", true).Activated:Fire()
+				Nodes.fire(Nodes.as(node:FindFirstChild("Remove", true), "TextButton").Activated)
 				expect(invoked):toBe(0)
 				expect((node:FindFirstChild("Delete", true))):toBeNil()
-				gui.SelectedObject = node:FindFirstChild("Action", true)
+				gui.SelectedObject = Nodes.as(node:FindFirstChild("Action", true), "TextButton")
 				open:set(nil)
-				expect(target:FindFirstChild("FacetRowActionsDelete").Enabled):toBe(false)
-				node.InputBegan:Fire({
+				expect(Nodes.as(target:FindFirstChild("FacetRowActionsDelete"), "InputContext").Enabled):toBe(false)
+				Nodes.fire(node.InputBegan, {
 					UserInputType = engine.types.Enum.UserInputType.MouseButton2,
 					Position = engine.types.Vector3.new(50, 50, 0),
 				})
-				local menuButton = target:FindFirstChild("trailing:Remove", true)
+				local menuButton = Nodes.as(target:FindFirstChild("trailing:Remove", true), "TextButton")
 				expect(menuButton.Interactable):toBe(false)
-				menuButton.Activated:Fire()
+				Nodes.fire(menuButton.Activated)
 				expect(invoked):toBe(0)
-				target:FindFirstChild("FacetModalBack"):FindFirstChild("ModalBack").Pressed:Fire()
+				Nodes.fire(
+					Nodes.as(
+						Nodes.as(target:FindFirstChild("FacetModalBack"), "InputContext"):FindFirstChild("ModalBack"),
+						"InputAction"
+					).Pressed
+				)
 				enabled:set(true)
-				node.InputBegan:Fire(pointer)
-				detector.DragStart:Fire(engine.types.Vector2.new(280, 0))
-				detector.DragContinue:Fire(engine.types.Vector2.new(10, 0))
+				Nodes.fire(node.InputBegan, pointer)
+				Nodes.fire(detector.DragStart, engine.types.Vector2.new(280, 0))
+				Nodes.fire(detector.DragContinue, engine.types.Vector2.new(10, 0))
 				pointer.UserInputState = engine.types.Enum.UserInputState.Cancel
-				local injectedInputChanged = assert(ctx.config.userInputService).InputChanged :: any
-				injectedInputChanged:Fire(pointer)
-				detector.DragEnd:Fire()
+				Nodes.fire(assert(ctx.config.userInputService).InputChanged, pointer)
+				Nodes.fire(detector.DragEnd)
 				expect(invoked):toBe(0)
 				expect((open:peek())):toBeNil()
 				stop()
@@ -7030,7 +7369,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, gui = setup()
 				local source = Compose.cell(records(100))
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = source,
 						key = key,
@@ -7044,7 +7383,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -7053,12 +7392,26 @@ return function(verifyHarness: Verify.Harness)
 				local replaced = records(100)
 				replaced[1] = { id = 101, label = "101" }
 				source:set(replaced)
-				local first = node:FindFirstChild("101", true):FindFirstChild("Action", true)
+				local first = Nodes.as(
+					Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("101", true), "GuiObject")
+						:FindFirstChild("Action", true),
+					"TextButton"
+				)
 				gui.SelectedObject = first
-				first.SelectionGained:Fire()
-				target:FindFirstChild("FacetCollectionDown"):FindFirstChild("CollectionDown").Pressed:Fire()
+				Nodes.fire(first.SelectionGained)
+				Nodes.fire(
+					Nodes.as(
+						assert(target:FindFirstChild("FacetCollectionDown")):FindFirstChild("CollectionDown"),
+						"InputAction"
+					).Pressed
+				)
 				expect((assert(gui.SelectedObject) :: TextLabel).Text):toBe("3")
-				target:FindFirstChild("FacetCollectionLast"):FindFirstChild("CollectionLast").Pressed:Fire()
+				Nodes.fire(
+					Nodes.as(
+						assert(target:FindFirstChild("FacetCollectionLast")):FindFirstChild("CollectionLast"),
+						"InputAction"
+					).Pressed
+				)
 				expect((assert(gui.SelectedObject) :: TextLabel).Text):toBe("100")
 				expect(node.CanvasPosition.Y):toBe(1900)
 				stop()
@@ -7069,7 +7422,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::Compose native collections::pages a list by the viewport with the triggers and skips disabled rows",
 			run = function()
 				local engine, runtime, UI, target, gui = setup()
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(12),
 						key = key,
@@ -7083,17 +7436,23 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(200, 100)
 				)
-				local first = node:FindFirstChild("1", true):FindFirstChild("Action", true)
+				local first = Nodes.as(
+					Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+						:FindFirstChild("Action", true),
+					"TextButton"
+				)
 				gui.SelectedObject = first
-				first.SelectionGained:Fire()
+				Nodes.fire(first.SelectionGained)
 				local function press(name: string)
-					target:FindFirstChild("Facet" .. name):FindFirstChild(name).Pressed:Fire()
+					Nodes.fire(
+						Nodes.as(assert(target:FindFirstChild("Facet" .. name)):FindFirstChild(name), "InputAction").Pressed
+					)
 				end
 				local function selected(): string
 					return (assert(gui.SelectedObject) :: TextLabel).Text
@@ -7125,7 +7484,7 @@ return function(verifyHarness: Verify.Harness)
 					table.insert(kids, { id = 100 + index, label = `{100 + index}` })
 				end
 				local roots = { { id = 1, label = "1" }, { id = 2, label = "2" }, { id = 3, label = "3" } }
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedOutlineSpec<{ id: number, label: string }, number> = {
 						from = roots,
 						key = key,
@@ -7140,17 +7499,23 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.Outline(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(200, 100)
 				)
-				local first = node:FindFirstChild("1", true):FindFirstChild("Action", true)
+				local first = Nodes.as(
+					Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+						:FindFirstChild("Action", true),
+					"TextButton"
+				)
 				gui.SelectedObject = first
-				first.SelectionGained:Fire()
+				Nodes.fire(first.SelectionGained)
 				local function press(name: string)
-					target:FindFirstChild("Facet" .. name):FindFirstChild(name).Pressed:Fire()
+					Nodes.fire(
+						Nodes.as(assert(target:FindFirstChild("Facet" .. name)):FindFirstChild(name), "InputAction").Pressed
+					)
 				end
 				local function selected(): string
 					return (assert(gui.SelectedObject) :: TextLabel).Text
@@ -7171,7 +7536,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::Compose native collections::pages a grid within its column and reaches a short last row",
 			run = function()
 				local engine, runtime, UI, target, gui = setup()
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(20),
 						key = key,
@@ -7183,17 +7548,23 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualGrid(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(60, 60)
 				)
-				local third = node:FindFirstChild("3", true):FindFirstChild("Action", true)
+				local third = Nodes.as(
+					Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("3", true), "GuiObject")
+						:FindFirstChild("Action", true),
+					"TextButton"
+				)
 				gui.SelectedObject = third
-				third.SelectionGained:Fire()
+				Nodes.fire(third.SelectionGained)
 				local function press(name: string)
-					target:FindFirstChild("Facet" .. name):FindFirstChild(name).Pressed:Fire()
+					Nodes.fire(
+						Nodes.as(assert(target:FindFirstChild("Facet" .. name)):FindFirstChild(name), "InputAction").Pressed
+					)
 				end
 				local function selected(): string
 					return (assert(gui.SelectedObject) :: TextLabel).Text
@@ -7220,14 +7591,14 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, _, ctx = setup()
 				ctx.config.services.RunService = ({ Heartbeat = engine.heartbeat } :: unknown) :: RunService
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<{ id: string, name: string }, string> = {
 						from = { { id = "a", name = "Alpha" } },
 						key = "id",
 						columns = { { id = "name", label = "Name" } },
 					}
 					return UI.Table(tableSpec)
-				end, target)
+				end, target, "Frame")
 				local node = (mounted :: unknown) :: Frame
 				local geometry = (node :: unknown) :: { AbsoluteSize: Vector2 }
 				engine.environment.poke(
@@ -7276,7 +7647,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::Table compact width::keeps every column in a narrow table and paints the header band across its columns",
 			run = function()
 				local engine, runtime, UI, target = setup()
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<
 						{ id: number, name: string, artist: string, rating: number },
 						number
@@ -7287,14 +7658,14 @@ return function(verifyHarness: Verify.Harness)
 							reorderable = true,
 							onReorder = function() end,
 							columns = {
-								{ id = "name", label = "Name", minWidth = 90 } :: FixtureCollectionTypes.TableColumn<any, any>,
-								{ id = "artist", label = "Artist", minWidth = 72 } :: FixtureCollectionTypes.TableColumn<any, any>,
-								{ id = "rating", label = "Rating", width = 144, resizable = false } :: FixtureCollectionTypes.TableColumn<any, any>,
+								{ id = "name", label = "Name", minWidth = 90 },
+								{ id = "artist", label = "Artist", minWidth = 72 },
+								{ id = "rating", label = "Rating", width = 144, resizable = false },
 							},
 						}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
@@ -7305,26 +7676,36 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				local row = body:FindFirstChild("1", true)
+				local row = Nodes.as(body:FindFirstChild("1", true), "Frame")
 				for _, id in { "name", "artist", "rating" } do
-					expect(row:FindFirstChild(id, true).Visible):toBe(true)
-					expect(node:FindFirstChild("Header"):FindFirstChild(id).Visible):toBe(true)
+					expect(Nodes.as(row:FindFirstChild(id, true), "Frame").Visible):toBe(true)
+					expect(
+						Nodes.as(Nodes.as(node:FindFirstChild("Header"), "ScrollingFrame"):FindFirstChild(id), "Frame").Visible
+					):toBe(true)
 				end
-				local band = node:FindFirstChild("HeaderBand")
-				local gutter = node:FindFirstChild("Header").Position.X.Offset
+				local band = Nodes.as(node:FindFirstChild("HeaderBand"), "Frame")
+				local gutter = Nodes.as(node:FindFirstChild("Header"), "ScrollingFrame").Position.X.Offset
 				expect(band.Position.X.Offset):toBe(gutter)
-				expect(band.Size):toBe(engine.types.UDim2.new(1, 0, 0, node:FindFirstChild("Header").Size.Y.Offset))
+				expect(band.Size):toBe(
+					engine.types.UDim2.new(
+						1,
+						0,
+						0,
+						Nodes.as(node:FindFirstChild("Header"), "ScrollingFrame").Size.Y.Offset
+					)
+				)
 				expect((band:HasTag("facet-tablehead"))):toBe(true)
-				expect(node:FindFirstChild("Header").BackgroundTransparency):toBe(1)
+				expect(Nodes.as(node:FindFirstChild("Header"), "ScrollingFrame").BackgroundTransparency):toBe(1)
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(row:FindFirstChild("Undisclosed", true)),
 					"TextFits",
 					false
 				)
-				local more = row:FindFirstChild("Details", true)
-				expect(more:FindFirstChild("Title", true) == nil or not more:FindFirstChild("Title", true).Visible):toBe(
-					true
-				)
+				local more = Nodes.as(row:FindFirstChild("Details", true), "TextButton")
+				expect(
+					more:FindFirstChild("Title", true) == nil
+						or not Nodes.as(more:FindFirstChild("Title", true), "GuiObject").Visible
+				):toBe(true)
 				expect(more:FindFirstChild("LeadingIcon", true) ~= nil):toBe(true)
 				expect((more:GetAttribute("label"))):toBe("Show details")
 				expect((more:HasTag("facet-appearance-utility"))):toBe(true)
@@ -7336,19 +7717,19 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::Table compact width::widens the disclosure probe only for columns that give width to the disclosure",
 			run = function()
 				local engine, runtime, UI, target = setup()
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<{ id: number, name: string, kind: string }, number> =
 						{
 							from = { { id = 1, name = "Environments", kind = "Material" } },
 							key = key,
 							columns = {
-								{ id = "name", label = "File", minWidth = 90 } :: FixtureCollectionTypes.TableColumn<any, any>,
-								{ id = "kind", label = "Kind", width = 120 } :: FixtureCollectionTypes.TableColumn<any, any>,
+								{ id = "name", label = "File", minWidth = 90 },
+								{ id = "kind", label = "Kind", width = 120 },
 							},
 						}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
@@ -7359,9 +7740,15 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				local row = body:FindFirstChild("1", true)
-				local kindProbe = row:FindFirstChild("kind", true):FindFirstChild("Undisclosed", true)
-				local nameProbe = row:FindFirstChild("name", true):FindFirstChild("Undisclosed", true)
+				local row = Nodes.as(body:FindFirstChild("1", true), "Frame")
+				local kindProbe = Nodes.as(
+					Nodes.as(row:FindFirstChild("kind", true), "Frame"):FindFirstChild("Undisclosed", true),
+					"TextLabel"
+				)
+				local nameProbe = Nodes.as(
+					Nodes.as(row:FindFirstChild("name", true), "Frame"):FindFirstChild("Undisclosed", true),
+					"TextLabel"
+				)
 				engine.environment.poke(VerifyRoblox.assertInstance(kindProbe), "TextFits", false)
 				expect((row:FindFirstChild("Details", true)) ~= nil):toBe(true)
 				expect(kindProbe.Size.X.Offset):toBe(0)
@@ -7377,19 +7764,19 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::Table under a scaled ancestor::sizes its header in layout units when a UIScale shrinks the rendered window",
 			run = function()
 				local engine, runtime, UI, target = setup()
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<{ id: number, name: string }, number> = {
 						from = { { id = 1, name = "Neon" } },
 						key = key,
 						columns = {
-							{ id = "name", label = "Name" } :: FixtureCollectionTypes.TableColumn<any, any>,
-							{ id = "rating", label = "Rating", width = 144 } :: FixtureCollectionTypes.TableColumn<any, any>,
+							{ id = "name", label = "Name" },
+							{ id = "rating", label = "Rating", width = 144 },
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
-				local unit = node:FindFirstChild("LayoutUnit")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
+				local unit = Nodes.as(node:FindFirstChild("LayoutUnit"), "Frame")
 				expect(unit ~= nil):toBe(true)
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(unit),
@@ -7411,7 +7798,7 @@ return function(verifyHarness: Verify.Harness)
 						engine.environment.poke(VerifyRoblox.assertInstance(label), "TextFits", true)
 					end
 				end
-				expect(node:FindFirstChild("Header").Size.X.Offset):toBe(1000)
+				expect(Nodes.as(node:FindFirstChild("Header"), "ScrollingFrame").Size.X.Offset):toBe(1000)
 				stop()
 				runtime:dispose()
 			end,
@@ -7420,7 +7807,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::Table under a scaled ancestor::matches the header to the body scroll window while no vertical scrollbar shows",
 			run = function()
 				local engine, runtime, UI, target = setup()
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<{ id: number, name: string }, number> = {
 						from = { { id = 1, name = "Neon" } },
 						key = key,
@@ -7430,7 +7817,7 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
+				end, target, "Frame")
 				local node = mounted :: Instance
 				type Probe = {
 					ScrollBarThickness: number,
@@ -7474,7 +7861,7 @@ return function(verifyHarness: Verify.Harness)
 				local E = engine.types.Enum
 				local selection = Compose.cell({})
 				local rating = 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<{ id: number, name: string }, number> = {
 						from = { { id = 1, name = "Neon" }, { id = 2, name = "Drift" } },
 						key = key,
@@ -7483,7 +7870,7 @@ return function(verifyHarness: Verify.Harness)
 						reorderable = true,
 						onReorder = function() end,
 						columns = {
-							{ id = "name", label = "Name" } :: FixtureCollectionTypes.TableColumn<any, any>,
+							{ id = "name", label = "Name" },
 							{
 								id = "rating",
 								label = "Rating",
@@ -7496,7 +7883,7 @@ return function(verifyHarness: Verify.Harness)
 										end,
 									}
 								end,
-							} :: FixtureCollectionTypes.TableColumn<any, any>,
+							},
 						},
 						rowActions = function(): FixtureCollectionProps.RowActionsOptions?
 							return {
@@ -7507,8 +7894,8 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
@@ -7519,15 +7906,16 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				local function tap(rowKey: string, input: any?)
-					local rowNode = body:FindFirstChild("Items"):FindFirstChild(rowKey)
-					local grip = rowNode:FindFirstChild("SwipeGrip", true)
+				local function tap(rowKey: string, input: InputObject?)
+					local rowNode =
+						Nodes.as(Nodes.as(body:FindFirstChild("Items"), "Frame"):FindFirstChild(rowKey), "Frame")
+					local grip = Nodes.as(rowNode:FindFirstChild("SwipeGrip", true), "TextButton")
 					if input then
-						grip.InputBegan:Fire(input)
+						Nodes.fire(grip.InputBegan, input)
 					end
-					local detector = grip:FindFirstChildWhichIsA("UIDragDetector")
-					detector.DragStart:Fire(engine.types.Vector2.new(150, 20))
-					detector.DragEnd:Fire()
+					local detector = assert(grip:FindFirstChildWhichIsA("UIDragDetector"))
+					Nodes.fire(detector.DragStart, engine.types.Vector2.new(150, 20))
+					Nodes.fire(detector.DragEnd)
 					return rowNode
 				end
 				local mouse = pointerInput.object(
@@ -7538,11 +7926,17 @@ return function(verifyHarness: Verify.Harness)
 				expect((selection:peek())):toEqual({ [1] = true })
 				expect(rating):toBe(0)
 				expect((node:FindFirstChild("DropFeedback", true))):toBeNil()
-				expect((first:FindFirstChild("Reorderable", true):HasTag("facet-selected"))):toBe(true)
+				expect((Nodes.as(first:FindFirstChild("Reorderable", true), "Frame"):HasTag("facet-selected"))):toBe(
+					true
+				)
 				local second = tap("2", mouse)
 				expect((selection:peek())):toEqual({ [2] = true })
-				expect((first:FindFirstChild("Reorderable", true):HasTag("facet-selected"))):toBe(false)
-				expect((second:FindFirstChild("Reorderable", true):HasTag("facet-selected"))):toBe(true)
+				expect((Nodes.as(first:FindFirstChild("Reorderable", true), "Frame"):HasTag("facet-selected"))):toBe(
+					false
+				)
+				expect((Nodes.as(second:FindFirstChild("Reorderable", true), "Frame"):HasTag("facet-selected"))):toBe(
+					true
+				)
 				stop()
 				runtime:dispose()
 			end,
@@ -7555,31 +7949,31 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
 				local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<{ id: number, name: string }, number> = {
 						from = { { id = 1, name = "Neon" }, { id = 2, name = "Drift" } },
 						key = key,
 						itemSize = 40,
 						reorderable = true,
 						onReorder = function() end,
-						columns = { { id = "name", label = "Name" } :: FixtureCollectionTypes.TableColumn<any, any> },
+						columns = { { id = "name", label = "Name" } },
 						rowActions = function(): FixtureCollectionProps.RowActionsOptions
 							return { trailing = { { id = "remove", label = "Remove" } } }
 						end,
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(VerifyRoblox.assertInstance(body), "AbsoluteWindowSize", V2.new(400, 200))
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body.Parent),
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				local row = body:FindFirstChild("Items"):FindFirstChild("1")
-				local grip = row:FindFirstChild("SwipeGrip", true)
+				local row = Nodes.as(Nodes.as(body:FindFirstChild("Items"), "Frame"):FindFirstChild("1"), "Frame")
+				local grip = Nodes.as(row:FindFirstChild("SwipeGrip", true), "TextButton")
 				engine.environment.poke(
-					VerifyRoblox.assertInstance(grip.Parent.Parent),
+					VerifyRoblox.assertInstance(Nodes.as(grip.Parent, "Frame").Parent),
 					"AbsoluteSize",
 					V2.new(400, 40)
 				)
@@ -7604,11 +7998,11 @@ return function(verifyHarness: Verify.Harness)
 					"PreferredInput",
 					E.PreferredInput.Touch
 				)
-				local edit = node:FindFirstChild("Edit", true)
-				edit.Activated:Fire()
+				local edit = Nodes.as(node:FindFirstChild("Edit", true), "TextButton")
+				Nodes.fire(edit.Activated)
 				expect((row:FindFirstChild("SwipeGrip", true))):toBeNil()
-				edit.Activated:Fire()
-				expect(row:FindFirstChild("SwipeGrip", true).Visible):toBe(true)
+				Nodes.fire(edit.Activated)
+				expect(Nodes.as(row:FindFirstChild("SwipeGrip", true), "TextButton").Visible):toBe(true)
 				stop()
 				runtime:dispose()
 			end,
@@ -7619,14 +8013,14 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
 				local E, V3 = engine.types.Enum, engine.types.Vector3
 				local opened = Compose.cell(nil :: ("leading" | "trailing")?)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<{ id: number, name: string }, number> = {
 						from = { { id = 1, name = "Neon" }, { id = 2, name = "Drift" }, { id = 3, name = "Apex" } },
 						key = key,
 						itemSize = 40,
 						reorderable = true,
 						onReorder = function() end,
-						columns = { { id = "name", label = "Name" } :: FixtureCollectionTypes.TableColumn<any, any> },
+						columns = { { id = "name", label = "Name" } },
 						rowActions = function(_, rowKey): FixtureCollectionProps.RowActionsOptions?
 							return {
 								open = if rowKey == 1 then opened else nil,
@@ -7637,8 +8031,8 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
@@ -7649,9 +8043,9 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				local rowNode = body:FindFirstChild("Items"):FindFirstChild("1")
-				local grip = rowNode:FindFirstChild("SwipeGrip", true)
-				local content = grip.Parent
+				local rowNode = Nodes.as(Nodes.as(body:FindFirstChild("Items"), "Frame"):FindFirstChild("1"), "Frame")
+				local grip = Nodes.as(rowNode:FindFirstChild("SwipeGrip", true), "TextButton")
+				local content = Nodes.as(grip.Parent, "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(content.Parent),
 					"AbsoluteSize",
@@ -7660,22 +8054,24 @@ return function(verifyHarness: Verify.Harness)
 				engine.heartbeat:Fire(1)
 				opened:set("trailing")
 				engine.heartbeat:Fire(1)
-				expect(content.Parent:FindFirstChild("trailing").Visible):toBe(true)
+				expect(Nodes.as(Nodes.as(content.Parent, "Frame"):FindFirstChild("trailing"), "Frame").Visible):toBe(
+					true
+				)
 				expect(content.Position.X.Offset < 0):toBe(true)
 				local press = pointerInput.object(
 					engine,
 					{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(100, 20, 0) }
 				)
-				local dismiss = content:FindFirstChild("DismissTray")
+				local dismiss = Nodes.as(content:FindFirstChild("DismissTray"), "TextButton")
 				expect(dismiss.Visible):toBe(true)
 				nativeDrag.press(dismiss, press)
 				expect((opened:peek())):toBeNil()
-				local input: any = assert(ctx.config.userInputService)
+				local input = assert(ctx.config.userInputService)
 				nativeDrag.move(input, { UserInputType = E.UserInputType.MouseMovement, Position = V3.new(100, 60, 0) })
-				local image = node:FindFirstChild("DragImage", true)
+				local image = Nodes.as(node:FindFirstChild("DragImage", true), "Frame")
 				expect(image ~= nil):toBe(true)
-				local ghost = image:FindFirstChild("SwipeGrip", true).Parent
-				expect((ghost.Parent:FindFirstChild("trailing"))):toBeNil()
+				local ghost = Nodes.as(Nodes.as(image:FindFirstChild("SwipeGrip", true), "TextButton").Parent, "Frame")
+				expect((Nodes.as(ghost.Parent, "Frame"):FindFirstChild("trailing"))):toBeNil()
 				expect(ghost.Position.X.Offset):toBe(0)
 				stop()
 				runtime:dispose()
@@ -7692,7 +8088,7 @@ return function(verifyHarness: Verify.Harness)
 				local rows =
 					Compose.cell({ { id = 1, name = "Neon" }, { id = 2, name = "Drift" }, { id = 3, name = "Apex" } })
 				local selection = Compose.cell({})
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<{ id: number, name: string }, number> = {
 						from = rows,
 						key = key,
@@ -7710,7 +8106,7 @@ return function(verifyHarness: Verify.Harness)
 							table.insert(list, slot + 1, { id = keys[1], name = "moved" })
 							rows:set(list)
 						end,
-						columns = { { id = "name", label = "Name" } :: FixtureCollectionTypes.TableColumn<any, any> },
+						columns = { { id = "name", label = "Name" } },
 						rowActions = function(): FixtureCollectionProps.RowActionsOptions?
 							return {
 								trailing = {
@@ -7720,29 +8116,30 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(VerifyRoblox.assertInstance(body), "AbsoluteWindowSize", V2.new(400, 200))
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body.Parent),
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				local input: any = assert(ctx.config.userInputService)
-				local function grip(rowKey)
-					return body:FindFirstChild("Items"):FindFirstChild(rowKey):FindFirstChild("SwipeGrip", true)
+				local input = assert(ctx.config.userInputService)
+				local function grip(rowKey: string)
+					return Nodes.as(Nodes.as(body:FindFirstChild("Items"), "Frame"):FindFirstChild(rowKey), "Frame")
+						:FindFirstChild("SwipeGrip", true)
 				end
-				local function click(rowKey, y)
+				local function click(rowKey: string, y: number)
 					local press = pointerInput.object(engine, {
 						UserInputType = E.UserInputType.MouseButton1,
 						UserInputState = E.UserInputState.Begin,
 						Position = V3.new(100, y, 0),
 					})
-					local g = grip(rowKey)
-					g.InputBegan:Fire(press)
-					local detector = g:FindFirstChildWhichIsA("UIDragDetector")
-					detector.DragStart:Fire(V2.new(100, y))
-					detector.DragEnd:Fire()
+					local g = Nodes.as(grip(rowKey), "TextButton")
+					Nodes.fire(g.InputBegan, press)
+					local detector = assert(g:FindFirstChildWhichIsA("UIDragDetector"))
+					Nodes.fire(detector.DragStart, V2.new(100, y))
+					Nodes.fire(detector.DragEnd)
 					press.UserInputState = E.UserInputState.End
 				end
 				click("3", 100)
@@ -7752,16 +8149,16 @@ return function(verifyHarness: Verify.Harness)
 					UserInputState = E.UserInputState.Begin,
 					Position = V3.new(100, 100, 0),
 				})
-				local g = grip("3")
-				g.InputBegan:Fire(press)
-				local detector = g:FindFirstChildWhichIsA("UIDragDetector")
-				detector.DragStart:Fire(V2.new(100, 100))
+				local g = Nodes.as(grip("3"), "TextButton")
+				Nodes.fire(g.InputBegan, press)
+				local detector = assert(g:FindFirstChildWhichIsA("UIDragDetector"))
+				Nodes.fire(detector.DragStart, V2.new(100, 100))
 				for y = 90, 10, -20 do
-					detector.DragContinue:Fire(V2.new(100, y))
+					Nodes.fire(detector.DragContinue, V2.new(100, y))
 				end
 				press.UserInputState = E.UserInputState.End
 				press.Position = V3.new(100, 10, 0)
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragEnd)
 				engine.heartbeat:Fire(1)
 				expect(rows:peek()[1].id):toBe(3)
 				click("2", 100)
@@ -7959,16 +8356,16 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target = setup({ motionLevel = "normal" })
 				local rows = Compose.cell({ { id = 1, name = "A" }, { id = 2, name = "B" }, { id = 3, name = "C" } })
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<{ id: number, name: string }, number> = {
 						from = rows,
 						key = key,
 						itemSize = 40,
-						columns = { { id = "name", label = "Name" } :: FixtureCollectionTypes.TableColumn<any, any> },
+						columns = { { id = "name", label = "Name" } },
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
@@ -7980,7 +8377,7 @@ return function(verifyHarness: Verify.Harness)
 					body.AbsoluteWindowSize
 				)
 				engine.heartbeat:Fire(1 / 60)
-				local first = body:FindFirstChild("Items"):FindFirstChild("1")
+				local first = Nodes.as(Nodes.as(body:FindFirstChild("Items"), "Frame"):FindFirstChild("1"), "Frame")
 				local before = first.Position.Y.Offset
 				rows:set({ rows:peek()[3], rows:peek()[2], rows:peek()[1] })
 				engine.heartbeat:Fire(0.05)
@@ -8002,7 +8399,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::Row action tray width::an icon action's tray fits its painted icon and keeps the label as its name",
 			run = function()
 				local engine, runtime, UI, target = setup()
-				local stop, actions: any = runtime.mount(function()
+				local stop, actions = Nodes.mount(runtime, function()
 					return UI.RowActions {
 						content = UI.Button "Action" { label = "Row" } :: GuiObject,
 						open = Compose.cell("trailing" :: "leading" | "trailing" | nil) :: FixtureComposeTypes.Value<FixtureCollectionTypes.RowEdge?>,
@@ -8010,16 +8407,18 @@ return function(verifyHarness: Verify.Harness)
 							{ id = "remove", label = "Remove", icon = "trash", role = "destructive" :: "destructive" } :: FixtureCollectionTypes.RowAction,
 						},
 					}
-				end, target)
+				end, target, "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(actions),
 					"AbsoluteSize",
 					engine.types.Vector2.new(500, 40)
 				)
-				local remove = actions:FindFirstChild("remove", true)
+				local remove = Nodes.as(actions:FindFirstChild("remove", true), "TextButton")
 				expect((remove:GetAttribute("label"))):toBe("Remove")
 				expect((remove:HasTag("facet-row-action"))):toBe(true)
-				expect(actions:FindFirstChild("trailing").Size.X.Offset):toBe(math.max(64, 32 + 20 + 8))
+				expect(Nodes.as(actions:FindFirstChild("trailing"), "Frame").Size.X.Offset):toBe(
+					math.max(64, 32 + 20 + 8)
+				)
 				stop()
 				runtime:dispose()
 			end,
@@ -8027,17 +8426,19 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	describe("editable collections: reorderable and deletable on every input", function()
-		local function editableWorld(input: string, spec: { [string]: any }, list: boolean?)
+		type EditableSpec = { read selected: { [number]: boolean }?, read [string]: unknown }
+		local function editableWorld(input: string, spec: EditableSpec, list: boolean?)
 			local engine, runtime, UI, target, gui, ctx = setup({ userInputService = {} })
-			local service: any = assert(ctx.config.userInputService)
+			local service = assert(ctx.config.userInputService)
 			engine.environment.poke(
 				VerifyRoblox.assertInstance(service),
 				"PreferredInput",
 				engine.types.Enum.PreferredInput:FromName(input)
 			)
-			local reorders, deletes = {}, {}
-			local selection = Compose.cell(spec.selected or {})
-			local base: { [any]: any } = {
+			local reorders: { { keys: { number }, slot: number } } = {}
+			local deletes: { { number } } = {}
+			local selection = Compose.cell<<{ [number]: boolean }>>(spec.selected or {})
+			local base: { [string]: unknown } = {
 				from = records(4),
 				key = key,
 				itemSize = 40,
@@ -8056,19 +8457,16 @@ return function(verifyHarness: Verify.Harness)
 				end
 			end
 			if list then
-				base.render = function(current): GuiObject
+				base.render = function(current: Compose.ReadOnlyValue<Record>): GuiObject
 					return button(UI, current)
 				end
 			else
 				base.columns = { { id = "label", label = "Label", width = 100 } }
 			end
-			local stop, node: any = runtime.mount(function()
-				local buildList: (FixtureCollectionProps.KeyedCollectionSpec<Record, number>, string?) -> ScrollingFrame =
-					UI.VirtualList
-				local buildTable: (FixtureCollectionProps.KeyedTableSpec<Record, number>, string?) -> Frame = UI.Table
-				return if list then buildList(base) else buildTable(base)
-			end, target)
-			local body = if list then node else node:FindFirstChild("Body")
+			local stop, node = Nodes.mount(runtime, function()
+				return Nodes.method(UI, if list then "VirtualList" else "Table")(base)
+			end, target, "GuiObject")
+			local body = Nodes.as(if list then node else node:FindFirstChild("Body"), "ScrollingFrame")
 			engine.environment.poke(
 				VerifyRoblox.assertInstance(body),
 				"AbsoluteWindowSize",
@@ -8076,10 +8474,15 @@ return function(verifyHarness: Verify.Harness)
 			)
 			engine.environment.poke(VerifyRoblox.assertInstance(body.Parent), "AbsoluteSize", body.AbsoluteWindowSize)
 			local function pressed(name: string)
-				target:FindFirstChild("Facet" .. name):FindFirstChild(name).Pressed:Fire()
+				Nodes.fire(
+					Nodes.as(
+						Nodes.as(target:FindFirstChild("Facet" .. name), "InputContext"):FindFirstChild(name),
+						"InputAction"
+					).Pressed
+				)
 			end
-			local function row(rowKey)
-				return body:FindFirstChild(tostring(rowKey), true)
+			local function row(rowKey: number)
+				return Nodes.as(body:FindFirstChild(tostring(rowKey), true), "Frame")
 			end
 			return {
 				engine = engine,
@@ -8105,9 +8508,12 @@ return function(verifyHarness: Verify.Harness)
 				for _, list in { false, true } do
 					local w = editableWorld("KeyboardAndMouse", { reorderable = true }, list)
 					local V2 = w.engine.types.Vector2
-					expect((w.row(2):FindFirstChild("Move", true))):toBeNil()
-					expect(w.row(2):FindFirstChild("Cells", true).Position.X.Offset):toBe(0)
-					local hit = w.row(2):FindFirstChild("RowHit", true)
+					expect((Nodes.as(w.row(2), "Frame"):FindFirstChild("Move", true))):toBeNil()
+					expect(
+						Nodes.as(assert(Nodes.as(w.row(2), "Frame"):FindFirstChild("Cells", true)), "Frame").Position.X.Offset
+					):toBe(0)
+					local hit =
+						Nodes.as(assert(Nodes.as(w.row(2), "Frame"):FindFirstChild("RowHit", true)), "TextButton")
 					local press = pointerInput.object(w.engine, {
 						UserInputType = w.engine.types.Enum.UserInputType.MouseButton1,
 						Position = w.engine.types.Vector3.new(10, 50, 0),
@@ -8125,20 +8531,26 @@ return function(verifyHarness: Verify.Harness)
 						Position = V2.new(10, 150),
 					})
 					expect(w.node:FindFirstChild("DropLine", true) ~= nil):toBe(true)
-					local image = w.node:FindFirstChild("DragImage", true)
-					local copy = image:FindFirstChild("Reorderable")
+					local image = Nodes.as(w.node:FindFirstChild("DragImage", true), "Frame")
+					local copy = Nodes.as(image:FindFirstChild("Reorderable"), "Frame")
 					expect(copy ~= nil):toBe(true)
-					local original = w.row(2):FindFirstChild("Reorderable", true)
+					local original =
+						Nodes.as(assert(Nodes.as(w.row(2), "Frame"):FindFirstChild("Reorderable", true)), "Frame")
 					for _, part in copy:GetDescendants() do
 						if part:IsA("GuiObject") then
 							expect(part.ZIndex > original.ZIndex):toBe(true)
 							expect(part.Interactable or part.Active or part.Selectable):toBe(false)
 						end
 					end
-					expect(w.node:FindFirstChild("ReorderFeedback", true).ZIndex > w.row(2).ZIndex):toBe(true)
+					expect(
+						Nodes.as(w.node:FindFirstChild("ReorderFeedback", true), "Frame").ZIndex
+							> Nodes.as(w.row(2), "Frame").ZIndex
+					):toBe(true)
 					if list then
-						expect(copy:FindFirstChild("Action", true).Text):toBe("2")
-						expect((copy:FindFirstChild("Action", true):HasTag("facet-button"))):toBe(true)
+						expect(Nodes.as(copy:FindFirstChild("Action", true), "TextButton").Text):toBe("2")
+						expect((Nodes.as(copy:FindFirstChild("Action", true), "TextButton"):HasTag("facet-button"))):toBe(
+							true
+						)
 					end
 					nativeDrag.finish(w.service, press)
 					expect(#w.reorders):toBe(1)
@@ -8153,9 +8565,12 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = editableWorld("KeyboardAndMouse", { reorderable = true }, true)
 				local V2 = w.engine.types.Vector2
-				local detector = w.row(2):FindFirstChild("FacetCollectionDrag", true)
-				detector.DragStart:Fire(V2.new(10, 50))
-				detector.DragEnd:Fire(V2.new(10, 150))
+				local detector = Nodes.as(
+					assert(Nodes.as(w.row(2), "Frame"):FindFirstChild("FacetCollectionDrag", true)),
+					"UIDragDetector"
+				)
+				Nodes.fire(detector.DragStart, V2.new(10, 50))
+				Nodes.fire(detector.DragEnd, V2.new(10, 150))
 				expect(#w.reorders):toBe(1)
 				expect(w.reorders[1].keys):toEqual({ 2 })
 				w.stop()
@@ -8171,7 +8586,7 @@ return function(verifyHarness: Verify.Harness)
 					false
 				)
 				local V2, E = w.engine.types.Vector2, w.engine.types.Enum
-				local hit = w.row(2):FindFirstChild("RowHit", true)
+				local hit = Nodes.as(assert(Nodes.as(w.row(2), "Frame"):FindFirstChild("RowHit", true)), "TextButton")
 				local press = pointerInput.object(
 					w.engine,
 					{ UserInputType = E.UserInputType.MouseButton1, Position = w.engine.types.Vector3.new(10, 50, 0) }
@@ -8185,10 +8600,10 @@ return function(verifyHarness: Verify.Harness)
 					})
 				end
 				nativeDrag.finish(w.service, press)
-				hit.Activated:Fire(press, 0)
+				Nodes.fire(hit.Activated, press, 0)
 				expect((w.selection:peek())):toEqual({ [1] = true, [2] = true })
 				nativeDrag.press(w.service, press)
-				hit.Activated:Fire(press, 0)
+				Nodes.fire(hit.Activated, press, 0)
 				expect((w.selection:peek())):toEqual({ [2] = true })
 				w.stop()
 			end,
@@ -8208,7 +8623,12 @@ return function(verifyHarness: Verify.Harness)
 					w.stop()
 					local fixed = editableWorld("KeyboardAndMouse", { selected = { [2] = true } }, list)
 					local engine = fixed.engine
-					expect((fixed.node.Parent:FindFirstChild("FacetDeleteRows"))):toBeNil()
+					expect(
+						(
+							Nodes.as(Nodes.as(fixed.node, "GuiBase2d").Parent, "GuiBase2d")
+								:FindFirstChild("FacetDeleteRows")
+						)
+					):toBeNil()
 					fixed.stop()
 					local _ = engine
 				end
@@ -8220,9 +8640,11 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for _, list in { false, true } do
 					local w = editableWorld("Gamepad", { deletable = true, editing = Compose.cell(true) }, list)
-					local hit = w.row(2):FindFirstChild("RowHit", true) or w.row(2)
-					local target = if hit.Selectable then hit else hit:FindFirstChildWhichIsA("GuiButton", true)
-					w.gui.SelectedObject = target
+					local hit = Nodes.as(w.row(2), "Frame"):FindFirstChild("RowHit", true) or w.row(2)
+					local target = if Nodes.as(hit, "TextButton").Selectable
+						then hit
+						else hit:FindFirstChildWhichIsA("GuiButton", true)
+					w.gui.SelectedObject = Nodes.as(target, "TextButton")
 					expect(w.gui.SelectedObject ~= nil):toBe(true)
 					w.pressed("DeleteRows")
 					expect(w.deletes):toEqual({ { 2 } })
@@ -8247,44 +8669,67 @@ return function(verifyHarness: Verify.Harness)
 					local press = if input == "Touch"
 						then { UserInputType = E.UserInputType.Touch }
 						else { UserInputType = E.UserInputType.Gamepad1, KeyCode = E.KeyCode.ButtonA }
-					local edit = w.node:FindFirstChild("Edit", true)
+					local edit = Nodes.as(w.node:FindFirstChild("Edit", true), "TextButton")
 					expect(edit ~= nil and edit.Text == "Edit"):toBe(true)
 					expect((edit:HasTag("facet-appearance-utility"))):toBe(false)
-					expect((w.row(1):FindFirstChild("Move", true))):toBeNil()
-					expect((w.row(1):FindFirstChild("Minus", true))):toBeNil()
-					expect((w.row(1):FindFirstChild("SelectMark", true))):toBeNil()
-					edit.Activated:Fire()
+					expect((Nodes.as(w.row(1), "Frame"):FindFirstChild("Move", true))):toBeNil()
+					expect((Nodes.as(w.row(1), "Frame"):FindFirstChild("Minus", true))):toBeNil()
+					expect((Nodes.as(w.row(1), "Frame"):FindFirstChild("SelectMark", true))):toBeNil()
+					Nodes.fire(edit.Activated)
 					expect(edit.Text):toBe("Done")
 					local move, mark =
-						w.row(1):FindFirstChild("Move", true), w.row(1):FindFirstChild("SelectMark", true)
+						Nodes.as(assert(Nodes.as(w.row(1), "Frame"):FindFirstChild("Move", true)), "TextButton"),
+						Nodes.as(assert(Nodes.as(w.row(1), "Frame"):FindFirstChild("SelectMark", true)), "Frame")
 					expect(move.Visible and move.AnchorPoint.X == 1 and move.Position.X.Scale == 1):toBe(true)
 					expect(mark.Visible and mark.Position.X.Scale == 0):toBe(true)
-					local cells = w.row(1):FindFirstChild("Cells", true)
+					local cells = Nodes.as(assert(Nodes.as(w.row(1), "Frame"):FindFirstChild("Cells", true)), "Frame")
 					expect(cells.Position.X.Offset):toBe(44)
 					expect(cells.Size.X.Offset):toBe(-88)
-					expect((cells.Parent:HasTag("facet-tablerow"))):toBe(true)
-					local delete = w.node:FindFirstChild("DeleteSelected", true)
+					expect((Nodes.as(cells.Parent, "Frame"):HasTag("facet-tablerow"))):toBe(true)
+					local delete = Nodes.as(w.node:FindFirstChild("DeleteSelected", true), "TextButton")
 					expect(delete.Visible):toBe(input == "Touch")
-					expect(w.node:FindFirstChild("PadHints", true).Visible):toBe(input == "Gamepad")
+					expect(Nodes.as(w.node:FindFirstChild("PadHints", true), "TextLabel").Visible):toBe(
+						input == "Gamepad"
+					)
 					expect(delete.Interactable):toBe(false)
-					w.row(1):FindFirstChild("RowHit", true).Activated:Fire(press, 1)
-					w.row(3):FindFirstChild("RowHit", true).Activated:Fire(press, 1)
+					Nodes.fire(
+						Nodes.as(assert(Nodes.as(w.row(1), "Frame"):FindFirstChild("RowHit", true)), "TextButton").Activated,
+						press,
+						1
+					)
+					Nodes.fire(
+						Nodes.as(assert(Nodes.as(w.row(3), "Frame"):FindFirstChild("RowHit", true)), "TextButton").Activated,
+						press,
+						1
+					)
 					expect((w.selection:peek())):toEqual({ [1] = true, [3] = true })
-					expect(mark:FindFirstChild("Check").Visible):toBe(true)
-					w.row(3):FindFirstChild("RowHit", true).Activated:Fire(press, 1)
-					w.row(4):FindFirstChild("RowHit", true).Activated:Fire(press, 1)
+					expect(Nodes.as(mark:FindFirstChild("Check"), "ImageLabel").Visible):toBe(true)
+					Nodes.fire(
+						Nodes.as(assert(Nodes.as(w.row(3), "Frame"):FindFirstChild("RowHit", true)), "TextButton").Activated,
+						press,
+						1
+					)
+					Nodes.fire(
+						Nodes.as(assert(Nodes.as(w.row(4), "Frame"):FindFirstChild("RowHit", true)), "TextButton").Activated,
+						press,
+						1
+					)
 					expect((w.selection:peek())):toEqual({ [1] = true, [4] = true })
 					expect(activated):toEqual({})
 					if input == "Touch" then
 						expect(delete.Interactable):toBe(true)
-						delete.Activated:Fire(press)
+						Nodes.fire(delete.Activated, press)
 					else
 						w.pressed("DeleteRows")
 					end
 					expect(w.deletes):toEqual({ { 1, 4 } })
-					edit.Activated:Fire()
+					Nodes.fire(edit.Activated)
 					expect(mark.Parent):toBeNil()
-					w.row(2):FindFirstChild("RowHit", true).Activated:Fire(press, 1)
+					Nodes.fire(
+						Nodes.as(assert(Nodes.as(w.row(2), "Frame"):FindFirstChild("RowHit", true)), "TextButton").Activated,
+						press,
+						1
+					)
 					expect(activated):toEqual({ 2 })
 					w.stop()
 				end
@@ -8306,16 +8751,30 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				}, true)
 				local touch = { UserInputType = w.engine.types.Enum.UserInputType.Touch }
-				expect(w.row(2):FindFirstChild("SelectMark", true).Visible):toBe(true)
-				expect((w.row(2):FindFirstChild("Minus", true))):toBeNil()
-				w.row(2):FindFirstChild("RowHit", true).Activated:Fire(touch, 1)
-				w.row(3):FindFirstChild("RowHit", true).Activated:Fire(touch, 1)
+				expect(
+					Nodes.as(assert(Nodes.as(w.row(2), "Frame"):FindFirstChild("SelectMark", true)), "Frame").Visible
+				):toBe(true)
+				expect((Nodes.as(w.row(2), "Frame"):FindFirstChild("Minus", true))):toBeNil()
+				Nodes.fire(
+					Nodes.as(assert(Nodes.as(w.row(2), "Frame"):FindFirstChild("RowHit", true)), "TextButton").Activated,
+					touch,
+					1
+				)
+				Nodes.fire(
+					Nodes.as(assert(Nodes.as(w.row(3), "Frame"):FindFirstChild("RowHit", true)), "TextButton").Activated,
+					touch,
+					1
+				)
 				expect((w.selection:peek())):toEqual({ [2] = true, [3] = true })
 				expect(activated):toEqual({})
 				w.pressed("DeleteRows")
 				expect(w.deletes):toEqual({ { 2, 3 } })
 				editing:set(false)
-				w.row(1):FindFirstChild("RowHit", true).Activated:Fire(touch, 1)
+				Nodes.fire(
+					Nodes.as(assert(Nodes.as(w.row(1), "Frame"):FindFirstChild("RowHit", true)), "TextButton").Activated,
+					touch,
+					1
+				)
 				expect(activated):toEqual({ 1 })
 				w.stop()
 			end,
@@ -8332,7 +8791,8 @@ return function(verifyHarness: Verify.Harness)
 				w.gui.SelectedObject = outside
 				w.pressed("DeleteRows")
 				expect(w.deletes):toEqual({})
-				w.gui.SelectedObject = w.row(2):FindFirstChildWhichIsA("GuiButton", true) or w.row(2)
+				w.gui.SelectedObject = Nodes.as(w.row(2), "Frame"):FindFirstChildWhichIsA("GuiButton", true)
+					or Nodes.as(w.row(2), "GuiObject")
 				w.pressed("DeleteRows")
 				expect(w.deletes):toEqual({ { 2 } })
 				w.stop()
@@ -8343,20 +8803,24 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::editable collections: reorderable and deletable on every input::the toolbar Delete acts on the selection only; the focused-row fallback belongs to the key",
 			run = function()
 				local w = editableWorld("Touch", { reorderable = true, deletable = true }, false)
-				w.node:FindFirstChild("Edit", true).Activated:Fire()
-				local delete = w.node:FindFirstChild("DeleteSelected", true)
-				local hit = w.row(2):FindFirstChild("RowHit", true) or w.row(2)
-				w.gui.SelectedObject = if hit.Selectable then hit else hit:FindFirstChildWhichIsA("GuiButton", true)
+				Nodes.fire(Nodes.as(w.node:FindFirstChild("Edit", true), "TextButton").Activated)
+				local delete = Nodes.as(w.node:FindFirstChild("DeleteSelected", true), "TextButton")
+				local hit = Nodes.as(w.row(2), "Frame"):FindFirstChild("RowHit", true) or w.row(2)
+				w.gui.SelectedObject = if Nodes.as(hit, "TextButton").Selectable
+					then Nodes.as(hit, "TextButton")
+					else hit:FindFirstChildWhichIsA("GuiButton", true)
 				expect(w.gui.SelectedObject):toBeNil()
 				expect(delete.Interactable):toBe(false)
-				delete.Activated:Fire({ UserInputType = w.engine.types.Enum.UserInputType.Touch })
+				Nodes.fire(delete.Activated, { UserInputType = w.engine.types.Enum.UserInputType.Touch })
 				expect(w.deletes):toEqual({})
 				w.engine.environment.poke(
 					VerifyRoblox.assertInstance(w.service),
 					"PreferredInput",
 					w.engine.types.Enum.PreferredInput.KeyboardAndMouse
 				)
-				w.gui.SelectedObject = if hit.Selectable then hit else hit:FindFirstChildWhichIsA("GuiButton", true)
+				w.gui.SelectedObject = if Nodes.as(hit, "TextButton").Selectable
+					then Nodes.as(hit, "TextButton")
+					else hit:FindFirstChildWhichIsA("GuiButton", true)
 				expect(w.gui.SelectedObject ~= nil):toBe(true)
 				expect(delete.Interactable):toBe(false)
 				w.pressed("DeleteRows")
@@ -8377,11 +8841,23 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				}, true)
 				local touch = { UserInputType = w.engine.types.Enum.UserInputType.Touch }
-				w.row(2):FindFirstChild("RowHit", true).Activated:Fire(touch, 1)
+				Nodes.fire(
+					Nodes.as(assert(Nodes.as(w.row(2), "Frame"):FindFirstChild("RowHit", true)), "TextButton").Activated,
+					touch,
+					1
+				)
 				expect((w.selection:peek())):toEqual({ [2] = true })
-				w.row(3):FindFirstChild("RowHit", true).Activated:Fire(touch, 1)
+				Nodes.fire(
+					Nodes.as(assert(Nodes.as(w.row(3), "Frame"):FindFirstChild("RowHit", true)), "TextButton").Activated,
+					touch,
+					1
+				)
 				expect((w.selection:peek())):toEqual({ [3] = true })
-				w.row(3):FindFirstChild("RowHit", true).Activated:Fire(touch, 1)
+				Nodes.fire(
+					Nodes.as(assert(Nodes.as(w.row(3), "Frame"):FindFirstChild("RowHit", true)), "TextButton").Activated,
+					touch,
+					1
+				)
 				expect((w.selection:peek())):toEqual({})
 				expect(activated):toEqual({})
 				w.stop()
@@ -8393,23 +8869,24 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = editableWorld("Touch", { reorderable = true, editing = Compose.cell(true) }, false)
 				local E, V2, V3 = w.engine.types.Enum, w.engine.types.Vector2, w.engine.types.Vector3
-				local function drag(rowKey, from, to, pressFirst)
-					local handle = w.row(rowKey):FindFirstChild("Move", true)
-					local detector = handle:FindFirstChildWhichIsA("UIDragDetector")
+				local function drag(rowKey: number, from: number, to: number, pressFirst: boolean)
+					local handle =
+						Nodes.as(assert(Nodes.as(w.row(rowKey), "Frame"):FindFirstChild("Move", true)), "TextButton")
+					local detector = assert(handle:FindFirstChildWhichIsA("UIDragDetector"))
 					local touch = pointerInput.object(w.engine, {
 						UserInputType = E.UserInputType.Touch,
 						UserInputState = E.UserInputState.Begin,
 						Position = V3.new(280, from, 0),
 					})
 					if pressFirst then
-						handle.InputBegan:Fire(touch)
+						Nodes.fire(handle.InputBegan, touch)
 					end
-					detector.DragStart:Fire(V2.new(280, from))
+					Nodes.fire(detector.DragStart, V2.new(280, from))
 					if not pressFirst then
-						handle.InputBegan:Fire(touch)
+						Nodes.fire(handle.InputBegan, touch)
 					end
-					detector.DragContinue:Fire(V2.new(280, to))
-					detector.DragEnd:Fire()
+					Nodes.fire(detector.DragContinue, V2.new(280, to))
+					Nodes.fire(detector.DragEnd)
 					touch.UserInputState = E.UserInputState.End
 				end
 				drag(1, 20, 100, true)
@@ -8417,7 +8894,12 @@ return function(verifyHarness: Verify.Harness)
 				drag(4, 140, 20, false)
 				expect(#w.reorders):toBe(2)
 				expect((w.node:FindFirstChild("DragImage", true))):toBeNil()
-				expect((w.row(4):FindFirstChild("Reorderable", true):GetAttribute("FacetDragging"))):toBe(false)
+				expect(
+					(
+						Nodes.as(assert(Nodes.as(w.row(4), "Frame"):FindFirstChild("Reorderable", true)), "Frame")
+							:GetAttribute("FacetDragging")
+					)
+				):toBe(false)
 				w.stop()
 			end,
 		})
@@ -8427,17 +8909,20 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = editableWorld("Touch", { reorderable = true }, false)
 				local V2 = w.engine.types.Vector2
-				w.node:FindFirstChild("Edit", true).Activated:Fire()
-				local detector = w.row(3):FindFirstChild("Move", true):FindFirstChildWhichIsA("UIDragDetector")
-				detector.DragStart:Fire(V2.new(280, 100))
-				detector.DragContinue:Fire(V2.new(280, -200))
-				local image = w.node:FindFirstChild("DragImage", true)
-				local top = w.body.Position.Y.Offset
+				Nodes.fire(Nodes.as(w.node:FindFirstChild("Edit", true), "TextButton").Activated)
+				local detector = assert(
+					Nodes.as(assert(Nodes.as(w.row(3), "Frame"):FindFirstChild("Move", true)), "TextButton")
+						:FindFirstChildWhichIsA("UIDragDetector")
+				)
+				Nodes.fire(detector.DragStart, V2.new(280, 100))
+				Nodes.fire(detector.DragContinue, V2.new(280, -200))
+				local image = Nodes.as(w.node:FindFirstChild("DragImage", true), "Frame")
+				local top = Nodes.as(w.body, "ScrollingFrame").Position.Y.Offset
 				expect(top > 0):toBe(true)
 				expect(image.Position.Y.Offset):toBe(top)
-				detector.DragContinue:Fire(V2.new(280, 900))
+				Nodes.fire(detector.DragContinue, V2.new(280, 900))
 				expect(image.Position.Y.Offset):toBe(top + 200 - 40)
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragEnd)
 				w.stop()
 			end,
 		})
@@ -8447,8 +8932,9 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = editableWorld("Touch", { reorderable = true }, false)
 				local E, V3 = w.engine.types.Enum, w.engine.types.Vector3
-				local hit = w.row(2):FindFirstChild("RowHit", true) or w.row(2)
-				hit.InputBegan:Fire(
+				local hit = Nodes.as(w.row(2), "Frame"):FindFirstChild("RowHit", true) or w.row(2)
+				Nodes.fire(
+					Nodes.as(hit, "TextButton").InputBegan,
 					pointerInput.object(
 						w.engine,
 						{ UserInputType = E.UserInputType.Touch, Position = V3.new(50, 60, 0) }
@@ -8458,7 +8944,7 @@ return function(verifyHarness: Verify.Harness)
 					w.engine.heartbeat:Fire(1 / 60)
 				end
 				expect((w.node:FindFirstChild("DragImage", true))):toBeNil()
-				expect(w.body.ScrollingEnabled):toBe(true)
+				expect(Nodes.as(w.body, "ScrollingFrame").ScrollingEnabled):toBe(true)
 				w.stop()
 			end,
 		})
@@ -8468,8 +8954,9 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w = editableWorld("Touch", { reorderable = true, editing = false }, true)
 				local E, V3 = w.engine.types.Enum, w.engine.types.Vector3
-				local hit = w.row(2):FindFirstChild("RowHit", true) or w.row(2)
-				hit.InputBegan:Fire(
+				local hit = Nodes.as(w.row(2), "Frame"):FindFirstChild("RowHit", true) or w.row(2)
+				Nodes.fire(
+					Nodes.as(hit, "TextButton").InputBegan,
 					pointerInput.object(
 						w.engine,
 						{ UserInputType = E.UserInputType.Touch, Position = V3.new(50, 60, 0) }
@@ -8478,9 +8965,11 @@ return function(verifyHarness: Verify.Harness)
 				for _ = 1, 30 do
 					w.engine.heartbeat:Fire(1 / 60)
 				end
-				w.row(2)
-					:FindFirstChild("Reorderable", true).TouchLongPress
-					:Fire({ w.engine.types.Vector2.new(50, 60) }, E.UserInputState.Begin)
+				Nodes.fire(
+					Nodes.as(assert(Nodes.as(w.row(2), "Frame"):FindFirstChild("Reorderable", true)), "Frame").TouchLongPress,
+					{ w.engine.types.Vector2.new(50, 60) },
+					E.UserInputState.Begin
+				)
 				expect(w.node:FindFirstChild("DragImage", true) ~= nil):toBe(true)
 				w.stop()
 			end,
@@ -8496,7 +8985,7 @@ return function(verifyHarness: Verify.Harness)
 					"PreferredInput",
 					engine.types.Enum.PreferredInput.Touch
 				)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> = {
 						from = records(3),
 						key = key,
@@ -8506,30 +8995,32 @@ return function(verifyHarness: Verify.Harness)
 						onReorder = function() end,
 						onDelete = function() end,
 						columns = {
-							{ id = "name", label = "Name", minWidth = 90 } :: FixtureCollectionTypes.TableColumn<any, any>,
-							{ id = "artist", label = "Artist", minWidth = 72 } :: FixtureCollectionTypes.TableColumn<any, any>,
-							{ id = "rating", label = "Rating", width = 144 } :: FixtureCollectionTypes.TableColumn<any, any>,
+							{ id = "name", label = "Name", minWidth = 90 },
+							{ id = "artist", label = "Artist", minWidth = 72 },
+							{ id = "rating", label = "Rating", width = 144 },
 						},
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(VerifyRoblox.assertInstance(body), "AbsoluteWindowSize", V2.new(359, 200))
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body.Parent),
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				local header = node:FindFirstChild("Header")
+				local header = Nodes.as(node:FindFirstChild("Header"), "ScrollingFrame")
 				for _, label in node:GetDescendants() do
 					if label.Name == "Undisclosed" then
 						engine.environment.poke(VerifyRoblox.assertInstance(label), "TextFits", true)
 					end
 				end
 				expect(header.Size.X.Offset):toBe(359)
-				node:FindFirstChild("Edit", true).Activated:Fire()
+				Nodes.fire(Nodes.as(node:FindFirstChild("Edit", true), "TextButton").Activated)
 				expect(header.Size.X.Offset):toBe(271)
-				expect(header:FindFirstChild("name"):FindFirstChildWhichIsA("UISizeConstraint").MinSize.X):toBe(90)
+				expect(
+					assert(Nodes.as(header:FindFirstChild("name"), "Frame"):FindFirstChildWhichIsA("UISizeConstraint")).MinSize.X
+				):toBe(90)
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(assert(ctx.config.userInputService)),
 					"PreferredInput",
@@ -8543,17 +9034,18 @@ return function(verifyHarness: Verify.Harness)
 				)
 				expect(header.CanvasSize.X.Offset):toBe(306)
 				expect(body.CanvasSize.X.Offset):toBe(306 + 88)
-				local lane = body:FindFirstChild("1", true):FindFirstChild("Row", true)
-				local painted = lane:FindFirstAncestorWhichIsA("Frame")
+				local lane =
+					Nodes.as(Nodes.as(body:FindFirstChild("1", true), "Frame"):FindFirstChild("Row", true), "Frame")
+				local painted: Instance = assert(lane:FindFirstAncestorWhichIsA("Frame"))
 				while not painted:HasTag("facet-tablerow") do
-					painted = painted.Parent
+					painted = assert(painted.Parent)
 				end
 				expect(lane.Size.X.Offset):toBe(306)
 				body.CanvasPosition = V2.new(35, 0)
 				expect(header.CanvasPosition.X):toBe(35)
 				expect(lane.Position.X.Offset):toBe(-35)
-				expect(painted.Position.X.Offset):toBe(35)
-				expect(lane.Parent.ClipsDescendants):toBe(true)
+				expect(Nodes.as(painted, "Frame").Position.X.Offset):toBe(35)
+				expect(Nodes.as(lane.Parent, "Frame").ClipsDescendants):toBe(true)
 				stop()
 				runtime:dispose()
 			end,
@@ -8568,15 +9060,15 @@ return function(verifyHarness: Verify.Harness)
 					"PreferredInput",
 					engine.types.Enum.PreferredInput.Touch
 				)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<{ id: number, name: string }, number> = {
 						from = { { id = 1, name = "Neon Straightaway MMMM illlllll" } },
 						key = key,
-						columns = { { id = "name", label = "Name" } :: FixtureCollectionTypes.TableColumn<any, any> },
+						columns = { { id = "name", label = "Name" } },
 					}
 					return UI.Table(tableSpec)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
@@ -8587,8 +9079,11 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteSize",
 					body.AbsoluteWindowSize
 				)
-				local cell = body:FindFirstChild("1", true):FindFirstChild("name", true)
-				local value, word = cell:FindFirstChild("Value"), cell:FindFirstChild("LongestWord")
+				local cell =
+					Nodes.as(Nodes.as(body:FindFirstChild("1", true), "Frame"):FindFirstChild("name", true), "Frame")
+				local value, word =
+					Nodes.as(cell:FindFirstChild("Value"), "TextLabel"),
+					Nodes.as(cell:FindFirstChild("LongestWord"), "TextLabel")
 				expect(word.Text):toBe("Neon\nStraightaway\nMMMM\nilllllll")
 				expect(word.TextWrapped):toBe(false)
 				expect(word.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.Y)
@@ -8623,17 +9118,17 @@ return function(verifyHarness: Verify.Harness)
 				for index = 1, 6 do
 					table.insert(columns, { id = `c{index}`, label = `Column {index}` })
 				end
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local tableSpec: FixtureCollectionProps.KeyedTableSpec<Record, number> =
 						{ from = records(3), key = key, itemSize = 44, columns = columns }
 					return UI.Table(tableSpec)
-				end, target)
+				end, target, "Frame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node:FindFirstChild("Body")),
 					"AbsoluteWindowSize",
 					V2.new(200, 200)
 				)
-				local header = node:FindFirstChild("Header")
+				local header = Nodes.as(node:FindFirstChild("Header"), "ScrollingFrame")
 				for _, label in node:GetDescendants() do
 					if label.Name == "Undisclosed" then
 						engine.environment.poke(VerifyRoblox.assertInstance(label), "TextFits", true)
@@ -8647,9 +9142,12 @@ return function(verifyHarness: Verify.Harness)
 				)
 				expect(header.CanvasSize.X.Offset):toBe(6 * 48)
 				for index = 1, 6 do
-					expect(header:FindFirstChild(`c{index}`):FindFirstChildWhichIsA("UISizeConstraint").MinSize.X):toBe(
-						48
-					)
+					expect(
+						assert(
+							Nodes.as(header:FindFirstChild(`c{index}`), "Frame")
+								:FindFirstChildWhichIsA("UISizeConstraint")
+						).MinSize.X
+					):toBe(48)
 				end
 				stop()
 				runtime:dispose()
@@ -8673,9 +9171,11 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for _, list in { false, true } do
 					local w = editableWorld("Gamepad", { reorderable = true, editing = Compose.cell(true) }, list)
-					local hit = w.row(2):FindFirstChild("RowHit", true) or w.row(2)
-					local target = if hit.Selectable then hit else hit:FindFirstChildWhichIsA("GuiButton", true)
-					w.gui.SelectedObject = target
+					local hit = Nodes.as(w.row(2), "Frame"):FindFirstChild("RowHit", true) or w.row(2)
+					local target = if Nodes.as(hit, "TextButton").Selectable
+						then hit
+						else hit:FindFirstChildWhichIsA("GuiButton", true)
+					w.gui.SelectedObject = Nodes.as(target, "TextButton")
 					w.pressed("MoveRowsLater")
 					expect(#w.reorders):toBe(1)
 					expect(w.gui.SelectedObject):toBe(target)
@@ -8692,8 +9192,8 @@ return function(verifyHarness: Verify.Harness)
 				for _, kind in { "VirtualList", "VirtualGrid", "Table" } do
 					local engine, runtime, UI, target = setup()
 					local selection, editing = Compose.cell({}), Compose.cell(false)
-					local stop, node: any = runtime.mount(function()
-						local spec: any = {
+					local stop, node = Nodes.mount(runtime, function()
+						local spec: { [string]: unknown } = {
 							from = records(3),
 							key = key,
 							selection = selection,
@@ -8708,21 +9208,10 @@ return function(verifyHarness: Verify.Harness)
 							spec.columns = { { id = "label", label = "Label", width = 100 } }
 							spec.mode, spec.render = nil, nil
 						end
-						if kind == "Table" then
-							local build: (FixtureCollectionProps.KeyedTableSpec<Record, number>, string?) -> Frame =
-								UI.Table
-							return build(spec)
-						end
-						if kind == "VirtualGrid" then
-							local build: (FixtureCollectionProps.KeyedCollectionSpec<Record, number>, string?) -> ScrollingFrame =
-								UI.VirtualGrid
-							return build(spec)
-						end
-						local build: (FixtureCollectionProps.KeyedCollectionSpec<Record, number>, string?) -> ScrollingFrame =
-							UI.VirtualList
-						return build(spec)
-					end, target)
-					local body = if kind == "Table" then node:FindFirstChild("Body") else node
+						return Nodes.method(UI, kind)(spec)
+					end, target, "GuiObject")
+					local body =
+						Nodes.as(if kind == "Table" then node:FindFirstChild("Body") else node, "ScrollingFrame")
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(body),
 						"AbsoluteWindowSize",
@@ -8738,9 +9227,15 @@ return function(verifyHarness: Verify.Harness)
 					for _, inputType in inputs do
 						local input = if inputType then { UserInputType = inputType } else nil
 						local function tap(id: number)
-							body:FindFirstChild(tostring(id), true)
-								:FindFirstChild("RowHit", true).Activated
-								:Fire(input, 0)
+							Nodes.fire(
+								Nodes.as(
+									Nodes.as(body:FindFirstChild(tostring(id), true), "Frame")
+										:FindFirstChild("RowHit", true),
+									"TextButton"
+								).Activated,
+								input,
+								0
+							)
 						end
 						selection:set({})
 						tap(1)
@@ -8771,7 +9266,7 @@ return function(verifyHarness: Verify.Harness)
 				local value, draft = Compose.cell("Alpha"), Compose.cell(nil :: FixtureCollectionTypes.CellDraft?)
 				local accept, commits = false, 0
 				local function mount()
-					local stop, node: any = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						return UI.CellEditor {
 							editor = "text" :: "text",
 							value = value,
@@ -8779,21 +9274,22 @@ return function(verifyHarness: Verify.Harness)
 							validate = function(v)
 								return if v == "" then "Required" else nil
 							end,
-							onChange = function(v: any)
+							onChange = function(v: unknown)
+								assert(type(v) == "string")
 								commits += 1
 								if accept then
 									value:set(v)
 								end
 							end,
 						}
-					end, target)
+					end, target, "Frame")
 					require("../src/ui/activation").edits(node)[1].onActivate()
-					return stop, node:FindFirstChildWhichIsA("TextBox", true)
+					return stop, assert(node:FindFirstChildWhichIsA("TextBox", true))
 				end
 				local stop, field = mount()
-				field.Focused:Fire()
+				Nodes.fire(field.Focused)
 				field.Text = "Beta"
-				field.FocusLost:Fire(true)
+				Nodes.fire(field.FocusLost, true)
 				expect(commits):toBe(1)
 				expect((value:peek())):toBe("Alpha")
 				expect(assert(draft:peek()).text):toBe("Beta")
@@ -8803,14 +9299,14 @@ return function(verifyHarness: Verify.Harness)
 				expect(field.Text):toBe("Beta")
 				value:set("Remote")
 				expect(field.Text):toBe("Beta")
-				field.Focused:Fire()
-				field.FocusLost:Fire(false, { KeyCode = engine.types.Enum.KeyCode.Escape })
+				Nodes.fire(field.Focused)
+				Nodes.fire(field.FocusLost, false, { KeyCode = engine.types.Enum.KeyCode.Escape })
 				expect((draft:peek())):toBe(nil)
 				expect(field.Text):toBe("Remote")
 				accept = true
-				field.Focused:Fire()
+				Nodes.fire(field.Focused)
 				field.Text = "Saved"
-				field.FocusLost:Fire(true)
+				Nodes.fire(field.FocusLost, true)
 				expect((value:peek())):toBe("Saved")
 				expect((draft:peek())):toBe(nil)
 				stop()
@@ -8835,14 +9331,14 @@ return function(verifyHarness: Verify.Harness)
 					engine.types.Vector2.new(430, 874)
 				)
 				local editing = Compose.cell(false)
-				local stop, mounted = runtime.mount(function()
+				local stop, mounted = Nodes.mount(runtime, function()
 					return UI.CellEditor {
 						editor = "text" :: "text",
 						value = "Coast",
 						editing = editing,
 						onChange = function() end,
 					}
-				end, clip)
+				end, clip, "Frame")
 				local node = mounted :: Frame
 				editing:set(true)
 				local field = assert(node:FindFirstChildWhichIsA("TextBox", true)) :: TextBox
@@ -8905,16 +9401,16 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, _, ctx = setup({ userInputService = { MouseEnabled = true } })
 				local enabled = Compose.cell(true)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.CellEditor {
 						editor = "text" :: "text",
 						value = "Alpha",
 						enabled = enabled,
 						onChange = function() end,
 					}
-				end, target)
+				end, target, "Frame")
 				require("../src/ui/activation").edits(node)[1].onActivate()
-				local hit = node:FindFirstChild("Input+target", true)
+				local hit = Nodes.as(node:FindFirstChild("Input+target", true), "Frame")
 				local compactHeight = hit.Size.Y.Offset
 				local input = assert(ctx.config.userInputService)
 				expect(compactHeight < 44):toBe(true)
@@ -8938,7 +9434,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(hit.Size.Y.Offset):toBe(compactHeight)
 				enabled:set(false)
 				require("../src/ui/activation").edits(node)[1].onActivate()
-				local field = node:FindFirstChildWhichIsA("TextBox", true)
+				local field = assert(node:FindFirstChildWhichIsA("TextBox", true))
 				expect(field.TextEditable):toBe(false)
 				expect(field.Selectable):toBe(false)
 				expect(field.Interactable):toBe(false)
@@ -8954,7 +9450,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local _, runtime, UI, target = setup()
 				local draft, commits = Compose.cell(nil :: FixtureCollectionTypes.CellDraft?), 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.CellEditor {
 						editor = "text" :: "text",
 						value = "Alpha",
@@ -8963,10 +9459,10 @@ return function(verifyHarness: Verify.Harness)
 							commits += 1
 						end,
 					}
-				end, target)
+				end, target, "Frame")
 				require("../src/ui/activation").edits(node)[1].onActivate()
-				local field = node:FindFirstChildWhichIsA("TextBox", true)
-				field.Focused:Fire()
+				local field = assert(node:FindFirstChildWhichIsA("TextBox", true))
+				Nodes.fire(field.Focused)
 				field.Text = "Unfinished"
 				stop()
 				expect(commits):toBe(0)
@@ -8981,7 +9477,7 @@ return function(verifyHarness: Verify.Harness)
 				local value, draft, busy =
 					Compose.cell(5), Compose.cell(nil :: FixtureCollectionTypes.CellDraft?), Compose.cell(false)
 				local proposed
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.CellEditor {
 						editor = "number" :: "number",
 						value = value,
@@ -8989,17 +9485,18 @@ return function(verifyHarness: Verify.Harness)
 						busy = busy,
 						min = 0,
 						max = 10,
-						onChange = function(v: any)
+						onChange = function(v: unknown)
+							assert(type(v) == "number")
 							proposed = v
 							busy:set(true)
 						end,
 					}
-				end, target)
+				end, target, "Frame")
 				require("../src/ui/activation").edits(node)[1].onActivate()
-				local field = node:FindFirstChildWhichIsA("TextBox", true)
-				field.Focused:Fire()
+				local field = assert(node:FindFirstChildWhichIsA("TextBox", true))
+				Nodes.fire(field.Focused)
 				field.Text = "25"
-				field.FocusLost:Fire(true)
+				Nodes.fire(field.FocusLost, true)
 				expect(proposed):toBe(10)
 				expect((value:peek())):toBe(5)
 				expect(assert(draft:peek()).text):toBe("10")
@@ -9016,9 +9513,9 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::container presentation and shared cells::reflows minimum-width tiles as the viewport and bound size change",
 			run = function()
 				local engine, runtime, UI, target = setup()
-				local controls: any = {}
+				local controls: Compose.OrderedCollectionControls<number> = {}
 				local minimum = Compose.cell(150)
-				local stop, grid: any = runtime.mount(function()
+				local stop, grid = Nodes.mount(runtime, function()
 					local props: FixtureCollectionProps.KeyedCollectionSpec<{ id: number, label: string }, number> = {
 						from = records(10),
 						key = key,
@@ -9031,7 +9528,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualGrid(props)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(grid),
 					"AbsoluteSize",
@@ -9042,8 +9539,8 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(500, 300)
 				)
-				expect(controls.placementOf(3).offset):toBe(0)
-				expect(controls.placementOf(4).offset > 0):toBe(true)
+				expect(assert(controls.placementOf)(3).offset):toBe(0)
+				expect(assert(controls.placementOf)(4).offset > 0):toBe(true)
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(grid),
 					"AbsoluteSize",
@@ -9054,12 +9551,12 @@ return function(verifyHarness: Verify.Harness)
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(320, 300)
 				)
-				expect(controls.placementOf(3).offset > 0):toBe(true)
-				expect(controls.placementOf(2).offset):toBe(0)
+				expect(assert(controls.placementOf)(3).offset > 0):toBe(true)
+				expect(assert(controls.placementOf)(2).offset):toBe(0)
 				minimum:set(240)
-				expect(controls.placementOf(2).offset > 0):toBe(true)
+				expect(assert(controls.placementOf)(2).offset > 0):toBe(true)
 				minimum:set(150)
-				expect(controls.placementOf(2).offset):toBe(0)
+				expect(assert(controls.placementOf)(2).offset):toBe(0)
 				stop()
 			end,
 		})
@@ -9085,7 +9582,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.VirtualGrid(props)
 				end, target)
-				local grid = target:FindFirstChild("Hugged", true)
+				local grid = Nodes.as(target:FindFirstChild("Hugged", true), "ScrollingFrame")
 				engine.environment.poke(grid, "AbsoluteSize", V2.new(500, 300))
 				engine.environment.poke(grid, "AbsoluteWindowSize", V2.new(500, 300))
 				local wide = grid.CanvasSize.Y.Offset
@@ -9127,7 +9624,7 @@ return function(verifyHarness: Verify.Harness)
 						return UI.VirtualGrid(props)
 					end, target)
 					table.insert(stops, assert(stop))
-					local node = target:FindFirstChild(name, true)
+					local node = Nodes.as(target:FindFirstChild(name, true), "ScrollingFrame")
 					engine.environment.poke(node, "AbsoluteSize", V2.new(800, 300))
 					engine.environment.poke(node, "AbsoluteWindowSize", V2.new(800, 300))
 					return assert(controls.placementOf)
@@ -9168,7 +9665,7 @@ return function(verifyHarness: Verify.Harness)
 						return UI.VirtualGrid(props)
 					end, target)
 					table.insert(stops, assert(stop))
-					local node = target:FindFirstChild(name, true)
+					local node = Nodes.as(target:FindFirstChild(name, true), "ScrollingFrame")
 					engine.environment.poke(
 						(node :: unknown) :: VerifyRoblox.Instance,
 						"AbsoluteSize",
@@ -9230,7 +9727,7 @@ return function(verifyHarness: Verify.Harness)
 						return UI.VirtualGrid(props)
 					end, target)
 					table.insert(stops, assert(stop))
-					local node = target:FindFirstChild(name, true)
+					local node = Nodes.as(target:FindFirstChild(name, true), "ScrollingFrame")
 					engine.environment.poke(node, "AbsoluteSize", V2.new(360, 300))
 					engine.environment.poke(node, "AbsoluteWindowSize", V2.new(360, 300))
 					return assert(controls.placementOf)
@@ -9328,8 +9825,8 @@ return function(verifyHarness: Verify.Harness)
 					end)
 					return function(from: number, direction: string): number?
 						assert(focus.focus)(from)
-						local context = target:FindFirstChild("FacetCollection" .. direction)
-						context:FindFirstChild("Collection" .. direction).Pressed:Fire()
+						local context = Nodes.as(target:FindFirstChild("FacetCollection" .. direction), "InputContext")
+						Nodes.fire(Nodes.as(context:FindFirstChild("Collection" .. direction), "InputAction").Pressed)
 						return assert(focus.current):peek()
 					end
 				end
@@ -9390,8 +9887,9 @@ return function(verifyHarness: Verify.Harness)
 					"PreferredInput",
 					E.PreferredInput.Touch
 				)
-				local editing, controls: any = Compose.cell(true), {}
-				local stop, grid: any = runtime.mount(function()
+				local editing = Compose.cell(true)
+				local controls: Compose.OrderedCollectionControls<number> = {}
+				local stop, grid = Nodes.mount(runtime, function()
 					local props: FixtureCollectionProps.KeyedCollectionSpec<{ id: number, label: string }, number> = {
 						from = records(4),
 						key = key,
@@ -9409,26 +9907,26 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualGrid(props)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(VerifyRoblox.assertInstance(grid), "AbsoluteSize", V2.new(320, 300))
 				engine.environment.poke(VerifyRoblox.assertInstance(grid), "AbsoluteWindowSize", V2.new(320, 300))
-				local row = grid:FindFirstChild("1", true)
-				local tile = row:FindFirstChild("Tile", true)
+				local row = Nodes.as(grid:FindFirstChild("1", true), "Frame")
+				local tile = Nodes.as(row:FindFirstChild("Tile", true), "Frame")
 				engine.environment.poke(VerifyRoblox.assertInstance(tile), "AbsoluteSize", V2.new(160, 80))
-				local cells = row:FindFirstChild("Cells", true)
+				local cells = Nodes.as(row:FindFirstChild("Cells", true), "Frame")
 				expect(cells.Position):toBe(D2.fromOffset(0, 44))
 				expect(cells.Size):toBe(D2.new(1, 0, 1, -44))
-				expect(controls.placementOf(1).size):toBe(124)
-				local handle = row:FindFirstChild("Move", true)
+				expect(assert(controls.placementOf)(1).size):toBe(124)
+				local handle = Nodes.as(row:FindFirstChild("Move", true), "TextButton")
 				expect(handle.Size):toBe(D2.fromOffset(44, 44))
-				expect(handle:FindFirstChildWhichIsA("UIDragDetector").DragStyle):toBe(
+				expect(assert(handle:FindFirstChildWhichIsA("UIDragDetector")).DragStyle):toBe(
 					E.UIDragDetectorDragStyle.TranslatePlane
 				)
-				expect(row:FindFirstChild("SelectMark", true).Position):toBe(D2.fromOffset(22, 22))
+				expect(Nodes.as(row:FindFirstChild("SelectMark", true), "Frame").Position):toBe(D2.fromOffset(22, 22))
 				editing:set(false)
 				expect(cells.Position):toBe(D2.fromOffset(0, 44))
 				expect(cells.Size):toBe(D2.new(1, 0, 1, -44))
-				expect(controls.placementOf(1).size):toBe(124)
+				expect(assert(controls.placementOf)(1).size):toBe(124)
 				expect((row:FindFirstChild("Move", true))):toBeNil()
 				stop()
 				runtime:dispose()
@@ -9441,38 +9939,32 @@ return function(verifyHarness: Verify.Harness)
 				local _, runtime, UI, target = setup()
 				local value, draft, commits =
 					Compose.cell("Alpha"), Compose.cell(nil :: FixtureCollectionTypes.CellDraft?), 0
-				local fields: {
-					{
-						Text: string,
-						Focused: { Fire: (unknown) -> () },
-						FocusLost: { Fire: (unknown, boolean) -> () },
-					}
-				} =
-					{}
+				local fields: { TextBox } = {}
 				local stops: { () -> () } = {}
 				for _ = 1, 2 do
-					local stop, node: any = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						return UI.CellEditor {
 							editor = "text" :: "text",
 							value = value,
 							draft = draft,
-							onChange = function(v: any)
+							onChange = function(v: unknown)
+								assert(type(v) == "string")
 								commits += 1
 								value:set(v)
 							end,
 						}
-					end, target)
+					end, target, "Frame")
 					table.insert(stops, assert(stop))
 					require("../src/ui/activation").edits(node)[1].onActivate()
-					local field = node:FindFirstChildWhichIsA("TextBox", true)
+					local field = assert(node:FindFirstChildWhichIsA("TextBox", true))
 					assert(field ~= nil)
 					fields[#fields + 1] = field
 				end
-				fields[1].Focused:Fire()
+				Nodes.fire(fields[1].Focused)
 				fields[1].Text = "Shared"
 				expect(fields[2].Text):toBe("Shared")
 				expect((value:peek())):toBe("Alpha")
-				fields[1].FocusLost:Fire(true)
+				Nodes.fire(fields[1].FocusLost, true)
 				expect(commits):toBe(1)
 				expect((value:peek())):toBe("Shared")
 				expect((draft:peek())):toBe(nil)
@@ -9487,31 +9979,33 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local _, runtime, UI, target = setup()
 				local value = Compose.cell(false)
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					return UI.CellEditor {
 						editor = "toggle" :: "toggle",
 						value = value,
-						onChange = function(v: any)
+						onChange = function(v: unknown)
+							assert(type(v) == "boolean")
 							value:set(v)
 						end,
 					}
-				end, target)
-				local toggle = node:FindFirstChild("Editor")
+				end, target, "Frame")
+				local toggle = Nodes.as(node:FindFirstChild("Editor"), "TextButton")
 				expect((toggle:IsA("TextButton"))):toBe(true)
-				toggle.Activated:Fire()
+				Nodes.fire(toggle.Activated)
 				expect((value:peek())):toBe(true)
 				stop()
 				local selected = Compose.cell("Blue")
-				stop, node = runtime.mount(function()
+				stop, node = Nodes.mount(runtime, function()
 					return UI.CellEditor {
 						editor = "menu" :: "menu",
 						value = selected,
 						options = { { value = "Blue", label = "Blue" }, { value = "Red", label = "Red" } },
-						onChange = function(v: any)
+						onChange = function(v: unknown)
+							assert(type(v) == "string")
 							selected:set(v)
 						end,
 					}
-				end, target)
+				end, target, "Frame")
 				expect(node:FindFirstChild("Trigger", true) ~= nil):toBe(true)
 				expect((node:FindFirstChildWhichIsA("TextBox", true))):toBe(nil)
 				stop()
@@ -9526,9 +10020,9 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target, gui = setup()
 				local rows, selection = Compose.cell(records(3)), Compose.cell({ [2] = true, [3] = true })
 				local proposals: { { view: number, keys: { number } } } = {}
-				local nodes, stops = {}, {}
+				local nodes: { ScrollingFrame }, stops: { () -> () } = {}, {}
 				for index = 1, 2 do
-					local stop, node: any = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedCollectionSpec<{ id: number, label: string }, number> =
 							{
 								from = { rows:peek()[1], rows:peek()[2] },
@@ -9547,14 +10041,17 @@ return function(verifyHarness: Verify.Harness)
 								end,
 							}
 						return UI.VirtualList(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					table.insert(nodes, node)
 					table.insert(stops, assert(stop))
 				end
-				gui.SelectedObject = nodes[1]:FindFirstChild("2", true):FindFirstChild("RowHit", true)
+				gui.SelectedObject = Nodes.as(
+					Nodes.as(nodes[1]:FindFirstChild("2", true), "Frame"):FindFirstChild("RowHit", true),
+					"TextButton"
+				)
 				for _, child in target:GetChildren() do
 					if child.Name == "FacetDeleteRows" then
-						child:FindFirstChild("DeleteRows").Pressed:Fire()
+						Nodes.fire(Nodes.as(child:FindFirstChild("DeleteRows"), "InputAction").Pressed)
 					end
 				end
 				expect(#proposals):toBe(1)
@@ -9574,7 +10071,7 @@ return function(verifyHarness: Verify.Harness)
 				for _, horizontal in { false, true } do
 					local engine, runtime, UI, target, _, ctx = setup()
 					local requests = {}
-					local stop, node: any = runtime.mount(function()
+					local stop, node = Nodes.mount(runtime, function()
 						local props: FixtureCollectionProps.KeyedCollectionSpec<{ id: number, label: string }, number> =
 							{
 								from = records(8),
@@ -9604,7 +10101,7 @@ return function(verifyHarness: Verify.Harness)
 								end,
 							}
 						return UI.VirtualGrid(props)
-					end, target)
+					end, target, "ScrollingFrame")
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(node),
 						"AbsoluteWindowSize",
@@ -9612,25 +10109,30 @@ return function(verifyHarness: Verify.Harness)
 					)
 					engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", node.AbsoluteWindowSize)
 					local function press(name: string)
-						local action = target:FindFirstChild("Facet" .. name)
+						local action = Nodes.as(target:FindFirstChild("Facet" .. name), "InputContext")
 						expect(action.Enabled):toBe(true)
-						action:FindFirstChild(name).Pressed:Fire()
+						Nodes.fire(Nodes.as(action:FindFirstChild(name), "InputAction").Pressed)
 					end
-					local handle = node:FindFirstChild("1", true):FindFirstChild("Move", true)
+					local handle = Nodes.as(
+						Nodes.as(node:FindFirstChild("1", true), "Frame"):FindFirstChild("Move", true),
+						"TextButton"
+					)
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(handle.Parent),
 						"AbsoluteSize",
 						engine.types.Vector2.new(100, 40)
 					)
-					handle.Activated:Fire()
+					Nodes.fire(handle.Activated)
 					expect(assert(require("../src/ui/drag_session")(ctx).state:peek()).pickupSize):toBe(
-						handle.Parent.AbsoluteSize
+						Nodes.as(handle.Parent, "Frame").AbsoluteSize
 					)
 					press("ChooseDropDestination")
-					expect(target:FindFirstChild("Drop", true).Visible):toBe(false)
-					expect(target:FindFirstChild("FacetReorderCrossLater").Enabled):toBe(false)
+					expect(Nodes.as(target:FindFirstChild("Drop", true), "TextButton").Visible):toBe(false)
+					expect(Nodes.as(target:FindFirstChild("FacetReorderCrossLater"), "InputContext").Enabled):toBe(
+						false
+					)
 					press("ChooseDropDestination")
-					expect(target:FindFirstChild("FacetReorderCrossLater").Enabled):toBe(true)
+					expect(Nodes.as(target:FindFirstChild("FacetReorderCrossLater"), "InputContext").Enabled):toBe(true)
 					press("ReorderCrossLater")
 					press("ReorderDown")
 					press("ReorderDown")
@@ -9638,7 +10140,7 @@ return function(verifyHarness: Verify.Harness)
 					press("ReorderUp")
 					press("ReorderDrop")
 					expect(requests):toEqual({ { keys = { 1 }, slot = 4 } })
-					handle.Activated:Fire()
+					Nodes.fire(handle.Activated)
 					press("ReorderCrossEarlier")
 					press("ReorderUp")
 					press("ReorderCancel")
@@ -9655,7 +10157,7 @@ return function(verifyHarness: Verify.Harness)
 				local columns = Compose.cell(3)
 				local selection = Compose.cell({ [1] = true, [2] = true })
 				local requests = {}
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local props: FixtureCollectionProps.KeyedCollectionSpec<{ id: number, label: string }, number> = {
 						from = records(8),
 						key = key,
@@ -9673,7 +10175,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualGrid(props)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -9681,9 +10183,19 @@ return function(verifyHarness: Verify.Harness)
 				)
 				engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", node.AbsoluteWindowSize)
 				local function press(name: string)
-					target:FindFirstChild("Facet" .. name):FindFirstChild(name).Pressed:Fire()
+					Nodes.fire(
+						Nodes.as(
+							Nodes.as(target:FindFirstChild("Facet" .. name), "InputContext"):FindFirstChild(name),
+							"InputAction"
+						).Pressed
+					)
 				end
-				node:FindFirstChild("1", true):FindFirstChild("Move", true).Activated:Fire()
+				Nodes.fire(
+					Nodes.as(
+						Nodes.as(node:FindFirstChild("1", true), "Frame"):FindFirstChild("Move", true),
+						"TextButton"
+					).Activated
+				)
 				columns:set(2)
 				press("ReorderDown")
 				press("ReorderDrop")
@@ -9698,7 +10210,12 @@ return function(verifyHarness: Verify.Harness)
 					[7] = true,
 					[8] = true,
 				})
-				node:FindFirstChild("1", true):FindFirstChild("Move", true).Activated:Fire()
+				Nodes.fire(
+					Nodes.as(
+						Nodes.as(node:FindFirstChild("1", true), "Frame"):FindFirstChild("Move", true),
+						"TextButton"
+					).Activated
+				)
 				press("ReorderDown")
 				press("ReorderCrossLater")
 				press("ReorderCancel")
@@ -9716,7 +10233,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target, _, ctx = setup()
 				local all = records(3)
 				local carried, starts, ends = nil, 0, 0
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local props: FixtureCollectionProps.KeyedCollectionSpec<{ id: number, label: string }, number> = {
 						from = { all[1], all[3] },
 						selectionFrom = all,
@@ -9732,7 +10249,7 @@ return function(verifyHarness: Verify.Harness)
 							carried = keys
 							return {
 								payload = items,
-								onStart = function(_: any, mode: "armed" | "pointer")
+								onStart = function(_: unknown, mode: "armed" | "pointer")
 									starts += 1
 									expect(mode):toBe("armed")
 								end,
@@ -9746,20 +10263,26 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualGrid(props)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(200, 100)
 				)
-				local hit = node:FindFirstChild("1", true):FindFirstChild("RowHit", true)
-				hit.Activated:Fire({
+				local hit = Nodes.as(
+					Nodes.as(Nodes.as(node, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+						:FindFirstChild("RowHit", true),
+					"TextButton"
+				)
+				Nodes.fire(hit.Activated, {
 					UserInputType = engine.types.Enum.UserInputType.Keyboard,
 					KeyCode = engine.types.Enum.KeyCode.Return,
 				})
 				expect(carried):toEqual({ 1, 2 })
 				expect((node:FindFirstChild("FacetDropOutline"))):toBe(nil)
-				expect(node:FindFirstChild("DropLine", true).Visible):toBe(false)
+				expect(Nodes.as(Nodes.as(node, "ScrollingFrame"):FindFirstChild("DropLine", true), "Frame").Visible):toBe(
+					false
+				)
 				expect(starts):toBe(1)
 				require("../src/ui/drag_session")(ctx).finish(false)
 				expect(ends):toBe(1)
@@ -9773,9 +10296,9 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local engine, runtime, UI, target, _, ctx = setup()
 				local rows = Compose.cell(records(10000))
-				local controls: FixtureComposeTypes.OrderedCollectionControls<any> = {}
+				local controls: FixtureComposeTypes.OrderedCollectionControls<number> = {}
 				local insertion: FixtureEnvironmentTypes.DropInsertion? = nil
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = rows,
 						key = key,
@@ -9793,7 +10316,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -9833,7 +10356,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target, _, ctx = setup()
 				local rows = Compose.cell(records(3))
 				local pending: FixtureEnvironmentTypes.DropInfo? = nil
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local props: FixtureCollectionProps.KeyedCollectionSpec<{ id: number, label: string }, number> = {
 						from = rows,
 						key = key,
@@ -9850,7 +10373,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(props)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -9899,7 +10422,7 @@ return function(verifyHarness: Verify.Harness)
 					local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
 					local selection = Compose.cell({})
 					local opened = {}
-					local stop, list: any = runtime.mount(function()
+					local stop, list = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 							from = records(3),
 							key = key,
@@ -9915,30 +10438,40 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return (if kind == "VirtualList" then UI.VirtualList else UI.VirtualGrid)(listSpec)
-					end, target)
-					local input: any = assert(ctx.config.userInputService)
-					local press = pointerInput.object(
-						engine,
-						{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(20, 20, 0) }
+					end, target, "ScrollingFrame")
+					local input = assert(ctx.config.userInputService)
+					local press = Nodes.as(
+						pointerInput.object(
+							engine,
+							{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(20, 20, 0) }
+						),
+						"InputObject"
 					)
 					local function tap(id: number, cancelled: boolean?)
 						press.UserInputState = E.UserInputState.Begin
-						local card = list:FindFirstChild(tostring(id), true):FindFirstChild("Card", true)
-						card.InputBegan:Fire(press)
-						local detector = card:FindFirstChild("FacetCollectionDrag")
-						detector.DragStart:Fire(V2.new(20, 20))
+						local card = Nodes.as(
+							Nodes.as(list:FindFirstChild(tostring(id), true), "Frame"):FindFirstChild("Card", true),
+							"Frame"
+						)
+						Nodes.fire(card.InputBegan, press)
+						local detector = Nodes.as(card:FindFirstChild("FacetCollectionDrag"), "UIDragDetector")
+						Nodes.fire(detector.DragStart, V2.new(20, 20))
 						press.UserInputState = if cancelled then E.UserInputState.Cancel else E.UserInputState.End
-						detector.DragEnd:Fire()
+						Nodes.fire(detector.DragEnd)
 					end
 					tap(1)
 					expect((selection:peek())):toEqual({ [1] = true })
 					expect(#opened):toBe(0)
 					tap(1)
 					expect(opened):toEqual({ 1 })
-					local card = list:FindFirstChild("1", true):FindFirstChild("Card", true)
+					local card = Nodes.as(
+						Nodes.as(Nodes.as(list, "GuiObject"):FindFirstChild("1", true), "GuiObject")
+							:FindFirstChild("Card", true),
+						"Frame"
+					)
 					press.UserInputState = E.UserInputState.Begin
-					card.InputBegan:Fire(press)
-					local detector = card:FindFirstChild("FacetCollectionDrag")
+					Nodes.fire(card.InputBegan, press)
+					local detector = Nodes.as(card:FindFirstChild("FacetCollectionDrag"), "UIDragDetector")
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(input),
 						"PreferredInput",
@@ -9957,10 +10490,10 @@ return function(verifyHarness: Verify.Harness)
 						E.PreferredInput.KeyboardAndMouse
 					)
 					expect(detector.Enabled):toBe(true)
-					detector.DragStart:Fire(V2.new(20, 20))
-					detector.DragContinue:Fire(V2.new(20, 140))
+					Nodes.fire(detector.DragStart, V2.new(20, 20))
+					Nodes.fire(detector.DragContinue, V2.new(20, 140))
 					press.UserInputState = E.UserInputState.End
-					detector.DragEnd:Fire()
+					Nodes.fire(detector.DragEnd)
 					expect((selection:peek())):toEqual({ [1] = true })
 					tap(2)
 					expect((selection:peek())):toEqual({ [2] = true })
@@ -9984,7 +10517,7 @@ return function(verifyHarness: Verify.Harness)
 					local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
 					local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
 					local activated, reorders = {}, 0
-					local stop, list: any = runtime.mount(function()
+					local stop, list = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 							from = records(4),
 							key = key,
@@ -10004,11 +10537,15 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.VirtualList(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					engine.environment.poke(VerifyRoblox.assertInstance(list), "AbsoluteWindowSize", V2.new(200, 100))
-					local input: any = assert(ctx.config.userInputService)
-					local row = list:FindFirstChild("2", true):FindFirstChild("Action", true)
-					local detector = row:FindFirstChild("FacetCollectionDrag")
+					local input = assert(ctx.config.userInputService)
+					local row = Nodes.as(
+						Nodes.as(Nodes.as(list, "GuiObject"):FindFirstChild("2", true), "GuiObject")
+							:FindFirstChild("Action", true),
+						"TextButton"
+					)
+					local detector = Nodes.as(row:FindFirstChild("FacetCollectionDrag"), "UIDragDetector")
 					expect(detector.Enabled):toBe(true)
 					local press = pointerInput.object(
 						engine,
@@ -10016,13 +10553,13 @@ return function(verifyHarness: Verify.Harness)
 					)
 					local function gesture(to: number?)
 						press.UserInputState = E.UserInputState.Begin
-						detector.DragStart:Fire(V2.new(20, 30))
-						row.InputBegan:Fire(press)
+						Nodes.fire(detector.DragStart, V2.new(20, 30))
+						Nodes.fire(row.InputBegan, press)
 						if to then
-							detector.DragContinue:Fire(V2.new(20, to))
+							Nodes.fire(detector.DragContinue, V2.new(20, to))
 						end
 						press.UserInputState = E.UserInputState.End
-						detector.DragEnd:Fire()
+						Nodes.fire(detector.DragEnd)
 					end
 					gesture()
 					expect(activated):toEqual({ 2 })
@@ -10044,7 +10581,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target, gui, ctx = setup({ userInputService = {}, pointer = true })
 				local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
 				local requests = {}
-				local stop, list: any = runtime.mount(function()
+				local stop, list = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedCollectionSpec<Record, number> = {
 						from = records(5),
 						key = key,
@@ -10059,22 +10596,26 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.VirtualList(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(VerifyRoblox.assertInstance(list), "AbsoluteWindowSize", V2.new(200, 100))
-				local input: any = assert(ctx.config.userInputService)
-				local handle = list:FindFirstChild("2", true):FindFirstChild("Move", true)
-				local detector = handle:FindFirstChildWhichIsA("UIDragDetector")
-				local reorderable = handle.Parent
+				local input = assert(ctx.config.userInputService)
+				local handle = Nodes.as(
+					Nodes.as(Nodes.as(list, "GuiObject"):FindFirstChild("2", true), "GuiObject")
+						:FindFirstChild("Move", true),
+					"TextButton"
+				)
+				local detector = assert(handle:FindFirstChildWhichIsA("UIDragDetector"))
+				local reorderable = Nodes.as(handle.Parent, "Frame")
 				local press = pointerInput.object(
 					engine,
 					{ UserInputType = E.UserInputType.MouseButton1, Position = V3.new(10, 30, 0) }
 				)
 				local function tap()
 					press.UserInputState = E.UserInputState.Begin
-					detector.DragStart:Fire(V2.new(10, 30))
-					handle.InputBegan:Fire(press)
+					Nodes.fire(detector.DragStart, V2.new(10, 30))
+					Nodes.fire(handle.InputBegan, press)
 					press.UserInputState = E.UserInputState.End
-					detector.DragEnd:Fire()
+					Nodes.fire(detector.DragEnd)
 				end
 				tap()
 				expect((reorderable:GetAttribute("FacetDragging"))):toBe(true)
@@ -10086,13 +10627,13 @@ return function(verifyHarness: Verify.Harness)
 				expect(#requests):toBe(0)
 				press.UserInputState = E.UserInputState.Begin
 				pointerInput.mouse(target, V2.new(10, 30))
-				detector.DragStart:Fire(V2.new(10, 30))
-				handle.InputBegan:Fire(press)
+				Nodes.fire(detector.DragStart, V2.new(10, 30))
+				Nodes.fire(handle.InputBegan, press)
 				pointerInput.mouse(target, V2.new(10, 75))
 				expect((reorderable:GetAttribute("FacetDragging"))):toBe(true)
 				expect(list:FindFirstChild("DragImage", true) ~= nil):toBe(true)
 				press.UserInputState = E.UserInputState.End
-				detector.DragEnd:Fire()
+				Nodes.fire(detector.DragEnd)
 				expect(requests):toEqual({ { keys = { 2 }, slot = 3 } })
 				expect((reorderable:GetAttribute("FacetDragging"))):toBe(false)
 				expect(gui.SelectedObject):toBe(handle)
@@ -10109,7 +10650,7 @@ return function(verifyHarness: Verify.Harness)
 				local engine, runtime, UI, target = setup({ userInputService = {} })
 				local rows = Compose.cell({ { id = 1, name = "Alpha", checked = false, locked = false } })
 				local editing, changes = Compose.cell(false), {}
-				local stop, node: any = runtime.mount(function()
+				local stop, node = Nodes.mount(runtime, function()
 					local props: FixtureCollectionProps.KeyedTableSpec<
 						{ id: number, name: string, checked: boolean, locked: boolean },
 						number
@@ -10126,46 +10667,49 @@ return function(verifyHarness: Verify.Harness)
 									editable = function()
 										return false
 									end,
-								} :: FixtureCollectionTypes.TableColumn<any, any>,
+								},
 								{
 									id = "checked",
 									editor = "toggle",
 									editable = function(item)
 										return not item.locked
 									end,
-								} :: FixtureCollectionTypes.TableColumn<any, any>,
+								},
 							},
 							onCellChange = function(_: number, column: string, value: unknown)
 								table.insert(changes, { column = column, value = value })
 							end,
 						}
 					return UI.Table(props)
-				end, target)
-				local body = node:FindFirstChild("Body")
+				end, target, "Frame")
+				local body = Nodes.as(node:FindFirstChild("Body"), "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(body),
 					"AbsoluteWindowSize",
 					engine.types.Vector2.new(400, 200)
 				)
-				local row = node:FindFirstChild("1", true)
-				local name = row:FindFirstChild("name", true)
-				local toggle = row:FindFirstChild("checked", true):FindFirstChild("Editor", true)
+				local row = Nodes.as(node:FindFirstChild("1", true), "Frame")
+				local name = Nodes.as(row:FindFirstChild("name", true), "Frame")
+				local toggle = Nodes.as(
+					Nodes.as(row:FindFirstChild("checked", true), "Frame"):FindFirstChild("Editor", true),
+					"TextButton"
+				)
 				local edits = require("../src/ui/activation").edits(row)
 				expect(edits[1].label):toBe("Edit title")
 				expect((edits[1].enabled())):toBe(false)
 				edits[1].onActivate()
 				expect((name:FindFirstChildWhichIsA("TextBox", true))):toBe(nil)
-				toggle.Activated:Fire()
+				Nodes.fire(toggle.Activated)
 				expect(#changes):toBe(1)
 				editing:set(true)
 				expect((edits[1].enabled())):toBe(false)
 				edits[1].onActivate()
 				expect((name:FindFirstChildWhichIsA("TextBox", true))):toBe(nil)
 				rows:set({ { id = 1, name = "Alpha", checked = false, locked = true } })
-				toggle.Activated:Fire()
+				Nodes.fire(toggle.Activated)
 				expect(#changes):toBe(1)
 				editing:set(false)
-				toggle.Activated:Fire()
+				Nodes.fire(toggle.Activated)
 				expect(#changes):toBe(1)
 				stop()
 			end,
@@ -10179,8 +10723,12 @@ return function(verifyHarness: Verify.Harness)
 					local E = engine.types.Enum
 					local selected, editing, allowed = Compose.cell({}), Compose.cell(false), Compose.cell(true)
 					local values = Compose.cell("Child")
-					local stop, node: any = runtime.mount(function()
-						local render = function(_current, _placement, key)
+					local stop, node = Nodes.mount(runtime, function()
+						local render = function(
+							_current: unknown,
+							_placement: unknown,
+							key: Compose.ReadOnlyValue<string>
+						)
 							local fieldEditing: FixtureComposeTypes.Value<boolean> = if key:peek() == "parent"
 								then Compose.cell(false)
 								else editing
@@ -10190,12 +10738,13 @@ return function(verifyHarness: Verify.Harness)
 								editing = fieldEditing,
 								enabled = allowed,
 								editLabel = "Edit title",
-								onChange = function(v: any)
+								onChange = function(v: unknown)
+									assert(type(v) == "string")
 									values:set(v)
 								end,
 							}
 						end
-						local spec: any = {
+						local spec: { [string]: unknown } = {
 							from = { { id = "child" } },
 							key = "id",
 							selection = selected,
@@ -10210,35 +10759,10 @@ return function(verifyHarness: Verify.Harness)
 							spec.render = nil
 							spec.columns = { { id = "name", render = render } }
 						end
-						if kind == "Table" then
-							local build: (FixtureCollectionProps.KeyedTableSpec<{ id: string }, string>, string?) -> Frame =
-								UI.Table
-							return build(spec)
-						end
-						if kind == "Outline" then
-							local build: (
-								FixtureCollectionProps.KeyedOutlineSpec<{ id: string }, string>,
-								string?
-							) -> ScrollingFrame =
-								UI.Outline
-							return build(spec)
-						end
-						if kind == "VirtualGrid" then
-							local build: (
-								FixtureCollectionProps.KeyedCollectionSpec<{ id: string }, string>,
-								string?
-							) -> ScrollingFrame =
-								UI.VirtualGrid
-							return build(spec)
-						end
-						local build: (
-							FixtureCollectionProps.KeyedCollectionSpec<{ id: string }, string>,
-							string?
-						) -> ScrollingFrame =
-							UI.VirtualList
-						return build(spec)
-					end, target)
-					local body = if kind == "Table" then node:FindFirstChild("Body") else node
+						return Nodes.method(UI, kind)(spec)
+					end, target, "GuiObject")
+					local body =
+						Nodes.as(if kind == "Table" then node:FindFirstChild("Body") else node, "ScrollingFrame")
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(body),
 						"AbsoluteSize",
@@ -10249,7 +10773,7 @@ return function(verifyHarness: Verify.Harness)
 						"AbsoluteWindowSize",
 						engine.types.Vector2.new(400, 300)
 					)
-					local row = node:FindFirstChild("child", true)
+					local row = Nodes.as(node:FindFirstChild("child", true), "Frame")
 					local actionButtons = 0
 					for _, child in row:GetDescendants() do
 						if child.Name == "CellActions" then
@@ -10257,9 +10781,9 @@ return function(verifyHarness: Verify.Harness)
 						end
 					end
 					expect(actionButtons):toBe(1)
-					local hit = row:FindFirstChild("EditLabel", true)
+					local hit = Nodes.as(row:FindFirstChild("EditLabel", true), "TextButton")
 					local function click(inputType, modifier: string?)
-						hit.Activated:Fire({
+						Nodes.fire(hit.Activated, {
 							UserInputType = inputType,
 							IsModifierKeyDown = function(_: unknown, held: Enum.ModifierKey): boolean
 								return held.Name == modifier
@@ -10277,10 +10801,10 @@ return function(verifyHarness: Verify.Harness)
 					click(E.UserInputType.MouseButton1, "Ctrl")
 					expect((editing:peek())):toBe(false)
 					selected:set({ child = true })
-					gui.SelectedObject = row:FindFirstChild("RowHit", true)
-					local rename = target:FindFirstChild("RenameCell", true)
-					expect(rename.Parent.Enabled):toBe(true)
-					rename.Pressed:Fire()
+					gui.SelectedObject = Nodes.as(row:FindFirstChild("RowHit", true), "TextButton")
+					local rename = Nodes.as(target:FindFirstChild("RenameCell", true), "InputAction")
+					expect(Nodes.as(rename.Parent, "InputContext").Enabled):toBe(true)
+					Nodes.fire(rename.Pressed)
 					expect((editing:peek())):toBe(true)
 					editing:set(false)
 					local edits = require("../src/ui/activation").edits(row)
@@ -10293,11 +10817,11 @@ return function(verifyHarness: Verify.Harness)
 						"PreferredInput",
 						E.PreferredInput.Gamepad
 					)
-					gui.SelectedObject = row:FindFirstChild("RowHit", true)
+					gui.SelectedObject = Nodes.as(row:FindFirstChild("RowHit", true), "TextButton")
 					edits[1].onActivate()
-					local field = row:FindFirstChildWhichIsA("TextBox", true)
+					local field = assert(row:FindFirstChildWhichIsA("TextBox", true))
 					expect(gui.SelectedObject):toBe(field)
-					field.FocusLost:Fire(false, { KeyCode = E.KeyCode.ButtonB })
+					Nodes.fire(field.FocusLost, false, { KeyCode = E.KeyCode.ButtonB })
 					expect((editing:peek())):toBe(false)
 					expect(gui.SelectedObject):toBe(row:FindFirstChild("RowHit", true))
 					engine.environment.poke(
@@ -10316,7 +10840,7 @@ return function(verifyHarness: Verify.Harness)
 					expect((editing:peek())):toBe(true)
 					expect(field:IsFocused()):toBe(true)
 					expect(gui.SelectedObject):toBeNil()
-					field.FocusLost:Fire(false, { KeyCode = E.KeyCode.ButtonB })
+					Nodes.fire(field.FocusLost, false, { KeyCode = E.KeyCode.ButtonB })
 					expect((editing:peek())):toBe(false)
 					expect(gui.SelectedObject):toBeNil()
 					allowed:set(false)
@@ -10327,17 +10851,17 @@ return function(verifyHarness: Verify.Harness)
 						"PreferredInput",
 						E.PreferredInput.Touch
 					)
-					expect(row:FindFirstChild("CellActions", true).Visible):toBe(true)
-					local actions = row:FindFirstChild("CellActions", true)
+					expect(Nodes.as(row:FindFirstChild("CellActions", true), "TextButton").Visible):toBe(true)
+					local actions = Nodes.as(row:FindFirstChild("CellActions", true), "TextButton")
 					engine.environment.poke(
 						VerifyRoblox.assertInstance(actions),
 						"AbsoluteSize",
 						engine.types.Vector2.new(70, 46)
 					)
-					expect(actions.Parent:FindFirstChild("Content").Size.X.Offset):toBe(
+					expect(Nodes.as(Nodes.as(actions.Parent, "Frame"):FindFirstChild("Content"), "Frame").Size.X.Offset):toBe(
 						if kind == "VirtualGrid" then 0 else -70
 					)
-					expect(actions.Parent:FindFirstChild("Content").Size.Y.Offset):toBe(
+					expect(Nodes.as(Nodes.as(actions.Parent, "Frame"):FindFirstChild("Content"), "Frame").Size.Y.Offset):toBe(
 						if kind == "VirtualGrid" then -46 else 0
 					)
 					expect(actions.AnchorPoint.Y):toBe(if kind == "VirtualGrid" then 1 else 0.5)
@@ -10362,7 +10886,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_collections::outline collections::resolves content height from external overrides observed sizes and the minimum",
 			run = function(_own, t)
 				local engine, runtime, UI, target, _, ctx = setup()
-				local fixtureTarget: VerifyRoblox.Instance = target
+				local fixtureTarget = VerifyRoblox.assertInstance(target)
 				t:defer(function()
 					runtime:dispose()
 				end)
@@ -10421,9 +10945,9 @@ return function(verifyHarness: Verify.Harness)
 					} :: { OutlineRecord })
 					local expanded, selection = Compose.cell({}), Compose.cell({ child = true })
 					local requests = 0
-					local focus: any = {}
-					local stop, node: any = runtime.mount(function()
-						local spec: any = {
+					local focus: FixtureCollectionTypes.FocusControls<string> = {}
+					local stop, node = Nodes.mount(runtime, function()
+						local spec: { [string]: unknown } = {
 							from = rows,
 							key = "id",
 							children = "children",
@@ -10433,14 +10957,14 @@ return function(verifyHarness: Verify.Harness)
 							focus = focus,
 							mode = "all" :: "all",
 							itemSize = 60,
-							onExpansionChange = function(value)
+							onExpansionChange = function(value: { [string]: boolean })
 								requests += 1
 								expanded:set(value)
 							end,
-							render = function(current)
-								return runtime.constructors.TextLabel {
-									Text = function(use)
-										return use(current).label
+							render = function(current: Compose.ReadOnlyValue<OutlineRecord>)
+								return Facet.host(runtime).TextLabel {
+									Text = function(use: Use): string
+										return use(current).label :: string
 									end,
 									Size = engine.types.UDim2.new(1, 0, 0, 40),
 								}
@@ -10450,26 +10974,44 @@ return function(verifyHarness: Verify.Harness)
 							spec.columns = { { id = "label", label = "Name", width = 240 } }
 							spec.render = nil
 						end
-						return (UI :: any)[kind](spec)
-					end, target)
-					local function row(key)
+						return Nodes.method(UI, kind)(spec)
+					end, target, "GuiObject")
+					local function row(key: string)
 						return node:FindFirstChild(key, true)
 					end
 					expect((row("child"))):toBe(nil)
 					expect(selection:peek().child):toBe(true)
-					expect(row("empty"):FindFirstChild("Disclosure", true).Visible):toBe(true)
-					local leafDisclosure = row("leaf"):FindFirstChild("Disclosure", true)
+					expect(
+						Nodes.as(
+							assert(Nodes.as(row("empty"), "Frame"):FindFirstChild("Disclosure", true)),
+							"TextButton"
+						).Visible
+					):toBe(true)
+					local leafDisclosure =
+						Nodes.maybe(Nodes.as(row("leaf"), "Frame"):FindFirstChild("Disclosure", true), "GuiObject")
 					expect(leafDisclosure == nil or not leafDisclosure.Visible):toBe(true)
-					row("folder"):FindFirstChild("Disclosure", true).Activated:Fire()
+					Nodes.fire(
+						Nodes.as(
+							assert(Nodes.as(row("folder"), "Frame"):FindFirstChild("Disclosure", true)),
+							"TextButton"
+						).Activated
+					)
 					expect(requests):toBe(1)
 					expect(row("child") ~= nil):toBe(true)
-					expect((row("child"):FindFirstChild("OutlineRow", true):GetAttribute("FacetOutlineDepth"))):toBe(1)
-					focus.focus("child")
-					expect((focus.current:peek())):toBe("child")
-					row("folder"):FindFirstChild("Disclosure", true).Activated:Fire()
+					expect(
+						(
+							Nodes.as(Nodes.as(row("child"), "Frame"):FindFirstChild("OutlineRow", true), "Frame")
+								:GetAttribute("FacetOutlineDepth")
+						)
+					):toBe(1)
+					assert(focus.focus)("child")
+					expect((assert(focus.current):peek())):toBe("child")
+					Nodes.fire(
+						Nodes.as(Nodes.as(row("folder"), "Frame"):FindFirstChild("Disclosure", true), "TextButton").Activated
+					)
 					expect((row("child"))):toBe(nil)
 					expect(selection:peek().child):toBe(true)
-					expect((focus.current:peek())):toBe("folder")
+					expect((assert(focus.current):peek())):toBe("folder")
 					stop()
 					runtime:dispose()
 				end
@@ -10490,8 +11032,8 @@ return function(verifyHarness: Verify.Harness)
 					table.insert(children, { id = tostring(index) })
 				end
 				local expanded = Compose.cell({})
-				local status: any = Compose.cell(nil)
-				local stop, node: any = runtime.mount(function()
+				local status = cells.collectionStatus()
+				local stop, node = Nodes.mount(runtime, function()
 					local listSpec: FixtureCollectionProps.KeyedOutlineSpec<OutlineRecord, string> = {
 						from = { { id = "folder", children = children }, { id = "last" } } :: { OutlineRecord },
 						key = "id",
@@ -10506,7 +11048,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 					return UI.Outline(listSpec)
-				end, target)
+				end, target, "ScrollingFrame")
 				engine.environment.poke(
 					VerifyRoblox.assertInstance(node),
 					"AbsoluteWindowSize",
@@ -10546,7 +11088,7 @@ return function(verifyHarness: Verify.Harness)
 			local expanded = Compose.cell({} :: { [string]: boolean })
 			local controls: FixtureComposeTypes.OrderedCollectionControls<string> = {}
 			local release: (() -> ())? = nil
-			local stop, root = runtime.mount(function()
+			local stop, root = Nodes.mount(runtime, function()
 				local listSpec: FixtureCollectionProps.KeyedOutlineSpec<OutlineRecord, string> = {
 					from = { { id = "folder", children = { { id = "child" } } }, { id = "last" } } :: { OutlineRecord },
 					key = "id",
@@ -10567,7 +11109,7 @@ return function(verifyHarness: Verify.Harness)
 					end,
 				}
 				return UI.Outline(listSpec)
-			end, target)
+			end, target, "ScrollingFrame")
 			t:defer(function()
 				stop()
 				runtime:dispose()
@@ -10620,8 +11162,8 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					})
 					local expanded = Compose.cell({})
-					local controls: any = {}
-					local stop, node: any = runtime.mount(function()
+					local controls: Compose.OrderedCollectionControls<string> = {}
+					local stop, node = Nodes.mount(runtime, function()
 						local listSpec: FixtureCollectionProps.KeyedOutlineSpec<OutlineRecord, string> = {
 							from = { { id = "folder", children = { { id = "child" } } }, { id = "last" } } :: { OutlineRecord },
 							key = "id",
@@ -10637,24 +11179,24 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						}
 						return UI.Outline(listSpec)
-					end, target)
+					end, target, "ScrollingFrame")
 					expanded:set({ folder = true })
 					if not reduced then
 						now += 0.025
 						engine.heartbeat:Fire(0.025)
-						local size = controls.placementOf(2).size
+						local size = assert(controls.placementOf)(2).size
 						expect(size > 0 and size < 80):toBe(true)
 					end
 					now += 1
 					engine.heartbeat:Fire(1)
-					expect(controls.placementOf(2).size):toBe(80)
+					expect(assert(controls.placementOf)(2).size):toBe(80)
 					expanded:set({})
 					if not reduced then
 						now += 0.025
 						engine.heartbeat:Fire(0.025)
-						local size = controls.placementOf(2).size
+						local size = assert(controls.placementOf)(2).size
 						expect(size > 0 and size < 80):toBe(true)
-						expect(node:FindFirstChild("child", true).Interactable):toBe(false)
+						expect(Nodes.as(node:FindFirstChild("child", true), "Frame").Interactable):toBe(false)
 					end
 					now += 1
 					engine.heartbeat:Fire(1)
@@ -10673,21 +11215,21 @@ return function(verifyHarness: Verify.Harness)
 				for _, kind in { "VirtualList", "VirtualGrid", "Outline", "Table" } do
 					local engine, runtime, UI, target, gui, ctx = setup({ userInputService = {} })
 					local drops, reorders = {}, {}
-					local stop, node = runtime.mount(function()
-						local spec: any = {
+					local stop, node = Nodes.mount(runtime, function()
+						local spec: { [string]: unknown } = {
 							from = {
 								{ id = 1, label = "File" },
 								{ id = 2, label = "Folder", children = { { id = 4, label = "Child" } } },
 								{ id = 3, label = "File" },
 							},
-							key = function(item)
+							key = function(item: { id: number }): number
 								return item.id
 							end,
 							itemSize = 60,
 							editing = true,
 							reorderable = true,
 							collectionId = "library",
-							drag = function(items, keys)
+							drag = function(items: { Record }, keys: { number })
 								return {
 									payload = { collection = "library", items = items, keys = keys },
 									operations = {
@@ -10695,25 +11237,25 @@ return function(verifyHarness: Verify.Harness)
 									},
 								}
 							end,
-							onReorder = function(keys, slot)
-								table.insert(reorders, { keys, slot })
+							onReorder = function(keys: { number }, slot: number)
+								table.insert(reorders, { keys = keys, slot = slot })
 							end,
-							rowDrop = function(current, key): FixtureEnvironmentTypes.DropTargetSpec?
+							rowDrop = function(_current: unknown, key: number): FixtureEnvironmentTypes.DropTargetSpec?
 								if key ~= 2 then
 									return nil
 								end
 								return {
-									accepts = function(payload)
+									accepts = function(payload: unknown)
 										return (payload :: { kind: string? }).kind ~= "blocked",
 											"Cannot put this in a folder"
 									end,
-									onDrop = function(payload)
+									onDrop = function(payload: unknown)
 										table.insert(drops, { key, payload })
 										return true
 									end,
 								}
 							end,
-							render = function(current)
+							render = function(current: Compose.ReadOnlyValue<Record>)
 								return button(UI, current)
 							end,
 						}
@@ -10724,18 +11266,18 @@ return function(verifyHarness: Verify.Harness)
 						if kind == "Outline" then
 							spec.children = "children"
 						end
-						return (UI :: any)[kind](spec)
-					end, target)
-					local root = node :: any
-					local body = if kind == "Table" then root:FindFirstChild("Body") else root
+						return Nodes.method(UI, kind)(spec)
+					end, target, "GuiObject")
+					local body =
+						Nodes.as(if kind == "Table" then node:FindFirstChild("Body") else node, "ScrollingFrame")
 					local V2 = engine.types.Vector2
 					engine.environment.poke(VerifyRoblox.assertInstance(body), "AbsolutePosition", V2.new(0, 0))
 					engine.environment.poke(VerifyRoblox.assertInstance(body), "AbsoluteWindowSize", V2.new(300, 240))
 					nativeDrag.measure(body, engine.environment)
-					local outer = body:FindFirstChild("2", true)
+					local outer = Nodes.as(body:FindFirstChild("2", true), "Frame")
 					engine.environment.poke(VerifyRoblox.assertInstance(outer), "AbsolutePosition", V2.new(0, 60))
 					engine.environment.poke(VerifyRoblox.assertInstance(outer), "AbsoluteSize", V2.new(300, 60))
-					local row = outer:FindFirstChild("Content")
+					local row = Nodes.as(outer:FindFirstChild("Content"), "GuiObject")
 					engine.environment.poke(VerifyRoblox.assertInstance(row), "AbsolutePosition", V2.new(0, 60))
 					engine.environment.poke(VerifyRoblox.assertInstance(row), "AbsoluteSize", V2.new(300, 60))
 					local session = require("../src/ui/drag_session")(ctx)
@@ -10759,9 +11301,9 @@ return function(verifyHarness: Verify.Harness)
 					session.commit(nil)
 					expect(#drops):toBe(1)
 					session.begin(source, { payload = { kind = "file" } }, "armed", nil, false)
-					local hit = row:FindFirstChild("RowHit", true)
+					local hit = Nodes.as(row:FindFirstChild("RowHit", true), "TextButton")
 					expect((session.targetOf(hit))):toBe(row)
-					hit.Activated:Fire({ UserInputType = engine.types.Enum.UserInputType.Touch }, 1)
+					Nodes.fire(hit.Activated, { UserInputType = engine.types.Enum.UserInputType.Touch }, 1)
 					expect(#drops):toBe(2)
 					expect((session.state:peek())):toBeNil()
 					stop()
@@ -10787,28 +11329,28 @@ return function(verifyHarness: Verify.Harness)
 		local Compose: ComposeModule = Facet.Compose
 
 		type Stage = {
-			engine: any,
-			runtime: any,
-			UI: any,
-			Host: any,
-			gui: any,
-			input: any,
-			screen: any,
-			node: any,
+			engine: engineLib.Engine,
+			runtime: ComposeRuntime,
+			UI: FacetControls,
+			Host: RobloxHost,
+			gui: GuiService,
+			input: UserInputService,
+			screen: ScreenGui,
+			node: Frame,
 			stop: () -> (),
 		}
 
-		local function services(engine: any): (any, any)
-			local gui = (engine.new("GuiService") :: unknown) :: GuiService
+		local function services(engine: engineLib.Engine)
+			local gui = engine.new("GuiService")
 			gui.TouchControlsEnabled = true
 			engine.environment.fakeOn(VerifyRoblox.assertInstance(gui), "GetInsetArea", function()
 				return engine.types.Rect.new(0, 0, 800, 600)
 			end)
-			local input = (engine.new("UserInputService") :: unknown) :: UserInputService
+			local input = engine.new("UserInputService")
 			engine.environment.fakeOn(VerifyRoblox.assertInstance(input), "IsKeyDown", function()
 				return false
 			end)
-			idleInput(engine, VerifyRoblox.assertInstance(input))
+			idleInput(engine, input)
 			return gui, input
 		end
 
@@ -10817,7 +11359,7 @@ return function(verifyHarness: Verify.Harness)
 			config: Facet.ControlOptions?,
 			clock: (() -> number)?
 		): Stage
-			local engine: any = engineLib.new()
+			local engine = engineLib.new()
 			if clock then
 				engine.clock = clock
 			end
@@ -10833,9 +11375,9 @@ return function(verifyHarness: Verify.Harness)
 			}
 			local UI = Facet.controls(runtime, options)
 			local Host = Facet.host(runtime)
-			local stop, screen: any = runtime.mount(function()
+			local stop, screen = Nodes.mount(runtime, function()
 				return Host.ScreenGui { build(UI, Host) }
-			end, engine.new("Folder"))
+			end, engine.new("Folder"), "ScreenGui")
 			return {
 				engine = engine,
 				runtime = runtime,
@@ -10844,7 +11386,7 @@ return function(verifyHarness: Verify.Harness)
 				gui = gui,
 				input = input,
 				screen = screen,
-				node = screen:FindFirstChildWhichIsA("Frame"),
+				node = assert(screen:FindFirstChildWhichIsA("Frame")),
 				stop = function()
 					stop()
 					runtime:dispose()
@@ -10852,77 +11394,15 @@ return function(verifyHarness: Verify.Harness)
 			}
 		end
 
-		local function records(count: number): { any }
-			local values = {}
-			for index = 1, count do
-				values[index] = { id = index, label = tostring(index) }
-			end
-			return values
-		end
+		local find = Nodes.find
 
-		local function id(item: any): any
-			return item.id
-		end
-
-		local function find(root: any, name: string): any
-			if root.Name == name then
-				return root
-			end
-			for _, child in root:GetChildren() do
-				local found = find(child, name)
-				if found then
-					return found
-				end
-			end
-			return nil
-		end
-
-		local function key(root: any, engine: any, code: string): string?
-			local wanted = engine.types.Enum.KeyCode[code]
-			local best, bestPriority = nil, -math.huge
-			for _, context in root:GetDescendants() do
-				if context.ClassName == "InputContext" and context.Enabled == true then
-					for _, action in context:GetChildren() do
-						if action.ClassName == "InputAction" then
-							for _, binding in action:GetChildren() do
-								if
-									binding.ClassName == "InputBinding"
-									and binding.KeyCode == wanted
-									and context.Priority > bestPriority
-								then
-									best, bestPriority = action, context.Priority
-								end
-							end
-						end
-					end
-				end
-			end
-			if best == nil then
-				return nil
-			end
-			best.Pressed:Fire()
-			return best.Name
-		end
-
-		local function focus(gui: any, node: any)
-			local previous = gui.SelectedObject
-			gui.SelectedObject = node
-			if previous and previous ~= node then
-				previous.SelectionLost:Fire()
-			end
-			if node and previous ~= node then
-				node.SelectionGained:Fire()
-			end
-		end
-
-		local function span(rowNode: any, target: any, canvasX: number): (number, number)
-			local path = {}
+		local function span(rowNode: GuiObject, target: GuiObject, canvasX: number): (number, number)
+			local path: { GuiObject } = {}
 			local cursor = target
-			while cursor and cursor ~= rowNode do
+			while cursor ~= rowNode do
 				table.insert(path, 1, cursor)
-				cursor = cursor.Parent
+				cursor = Nodes.as(cursor.Parent, "GuiObject")
 			end
-			assert(cursor == rowNode, "target is not inside the row")
 			local x, width = rowNode.Position.X.Offset - canvasX, rowNode.Size.X.Offset
 			for _, node in path do
 				local nextWidth = node.Size.X.Scale * width + node.Size.X.Offset
@@ -10932,46 +11412,39 @@ return function(verifyHarness: Verify.Harness)
 			return x, width
 		end
 
-		local function cellRow(rowNode: any): any
-			return assert(rowNode:FindFirstChild("DisclosingRow", true)):FindFirstChild("Row")
+		local function cellRow(rowNode: Instance?)
+			return assert(Nodes.as(rowNode, "Frame"):FindFirstChild("DisclosingRow", true)):FindFirstChild("Row")
 		end
 
-		local function expectSameColumns(header: any, row: any, columns: { string })
+		local function expectSameColumns(header: ScrollingFrame, row: Instance, columns: { string })
 			for _, column in columns do
-				local top, cell = header:FindFirstChild(column), row:FindFirstChild(column)
+				local top, cell =
+					Nodes.as(header:FindFirstChild(column), "Frame"), Nodes.as(row:FindFirstChild(column), "Frame")
 				expect(top.Size):toBe(cell.Size)
 				expect(top.LayoutOrder):toBe(cell.LayoutOrder)
 				expect(top.Visible):toBe(cell.Visible)
-				expect(top:FindFirstChildWhichIsA("UIFlexItem").FlexMode):toBe(
-					cell:FindFirstChildWhichIsA("UIFlexItem").FlexMode
+				expect(assert(top:FindFirstChildWhichIsA("UIFlexItem")).FlexMode):toBe(
+					assert(cell:FindFirstChildWhichIsA("UIFlexItem")).FlexMode
 				)
 				local topLimit, cellLimit =
-					top:FindFirstChildWhichIsA("UISizeConstraint"), cell:FindFirstChildWhichIsA("UISizeConstraint")
+					assert(top:FindFirstChildWhichIsA("UISizeConstraint")),
+					assert(cell:FindFirstChildWhichIsA("UISizeConstraint"))
 				expect(topLimit.MinSize):toBe(cellLimit.MinSize)
 				expect(topLimit.MaxSize):toBe(cellLimit.MaxSize)
 			end
 		end
 
-		local function expectAligned(table_: any, key_: string, columns: { string })
-			local header, body = table_:FindFirstChild("Header"), table_:FindFirstChild("Body")
-			local rowNode = body:FindFirstChild("Items"):FindFirstChild(key_)
-			local row = cellRow(rowNode)
+		local function expectAligned(table_: Frame, key_: string, columns: { string })
+			local header, body =
+				Nodes.as(table_:FindFirstChild("Header"), "ScrollingFrame"),
+				Nodes.as(table_:FindFirstChild("Body"), "ScrollingFrame")
+			local rowNode = Nodes.as(Nodes.as(body:FindFirstChild("Items"), "Frame"):FindFirstChild(key_), "Frame")
+			local row = Nodes.as(cellRow(rowNode), "Frame")
 			local x, width = span(rowNode, row, body.CanvasPosition.X)
 			expect(x):toBe(header.Position.X.Offset)
 			expect(width):toBe(header.Size.X.Offset)
 			expectSameColumns(header, row, columns)
 		end
-
-		type Playlist = {
-			built: any,
-			node: any,
-			engine: any,
-			gui: any,
-			input: any,
-			target: any,
-			tracks: any,
-			stop: () -> (),
-		}
 
 		describe("native parity weaker tables", function() end)
 		describe("Table edit layout frames", function()
@@ -10999,7 +11472,7 @@ return function(verifyHarness: Verify.Harness)
 										{ id = "name", minWidth = 90, wrap = false },
 										{ id = "artist", minWidth = 72, priority = 1, wrap = false },
 										{ id = "rating", width = 144, priority = 2 },
-									} :: { any },
+									},
 								}
 							return UI.Table(tableSpec)
 						end, { motionLevel = "normal" }, function()
@@ -11010,13 +11483,14 @@ return function(verifyHarness: Verify.Harness)
 							"PreferredInput",
 							w.engine.types.Enum.PreferredInput.Touch
 						)
-						local body = w.node:FindFirstChild("Body")
+						local body = Nodes.as(w.node:FindFirstChild("Body"), "ScrollingFrame")
 						w.engine.environment.poke(
 							VerifyRoblox.assertInstance(body),
 							"AbsoluteWindowSize",
 							w.engine.types.Vector2.new(width, 240)
 						)
-						local row = body:FindFirstChild("Items"):FindFirstChild("neon")
+						local row =
+							Nodes.as(Nodes.as(body:FindFirstChild("Items"), "Frame"):FindFirstChild("neon"), "Frame")
 						row.Size = w.engine.types.UDim2.fromOffset(width, 44)
 						for _, label in row:GetDescendants() do
 							if label.Name == "Undisclosed" then
@@ -11025,11 +11499,15 @@ return function(verifyHarness: Verify.Harness)
 						end
 						local function sample()
 							expectAligned(w.node, "neon", { "name", "artist", "rating" })
-							local header, cells = w.node:FindFirstChild("Header"), cellRow(row)
+							local header, cells =
+								Nodes.as(w.node:FindFirstChild("Header"), "ScrollingFrame"),
+								Nodes.as(cellRow(row), "Frame")
 							local left, lane = span(row, cells, 0)
 							local offset = 0
 							for _, column in { "name", "artist", "rating" } do
-								local top, value = header:FindFirstChild(column), cells:FindFirstChild(column)
+								local top, value =
+									Nodes.as(header:FindFirstChild(column), "Frame"),
+									Nodes.as(cells:FindFirstChild(column), "Frame")
 								if top.Visible then
 									local topWidth = top.Size.X.Scale * header.Size.X.Offset + top.Size.X.Offset
 									local cellWidth = value.Size.X.Scale * lane + value.Size.X.Offset
@@ -11040,7 +11518,7 @@ return function(verifyHarness: Verify.Harness)
 							end
 							expect(offset <= lane):toBe(true)
 							expect(left + lane <= width):toBe(true)
-							local mark = row:FindFirstChild("SelectMark", true)
+							local mark = Nodes.maybe(row:FindFirstChild("SelectMark", true), "Frame")
 							if mark and mark.Visible then
 								expect(left >= 44):toBe(true)
 							end
@@ -11091,26 +11569,31 @@ return function(verifyHarness: Verify.Harness)
 							}
 							return UI.Table(spec)
 						end)
-						local body = w.node:FindFirstChild("Body")
+						local body = Nodes.as(w.node:FindFirstChild("Body"), "ScrollingFrame")
 						w.engine.environment.poke(
 							VerifyRoblox.assertInstance(body),
 							"AbsoluteWindowSize",
 							w.engine.types.Vector2.new(1000, 240)
 						)
-						local cells = cellRow(body:FindFirstChild("Items"):FindFirstChild("row"))
+						local cells = Nodes.as(
+							cellRow(
+								Nodes.as(Nodes.as(body:FindFirstChild("Items"), "Frame"):FindFirstChild("row"), "Frame")
+							),
+							"Frame"
+						)
 						w.engine.environment.poke(
 							VerifyRoblox.assertInstance(
-								cells:FindFirstChild("name"):FindFirstChild("Undisclosed", true)
+								Nodes.as(cells:FindFirstChild("name"), "Frame"):FindFirstChild("Undisclosed", true)
 							),
 							"TextBounds",
 							w.engine.types.Vector2.new(2000, 16)
 						)
-						local header = w.node:FindFirstChild("Header")
+						local header = Nodes.as(w.node:FindFirstChild("Header"), "ScrollingFrame")
 						for _, id_ in { "name", "artist", "rating" } do
-							expect(header:FindFirstChild(id_).Visible):toBe(true)
-							expect(cells:FindFirstChild(id_).Visible):toBe(true)
+							expect(Nodes.as(header:FindFirstChild(id_), "Frame").Visible):toBe(true)
+							expect(Nodes.as(cells:FindFirstChild(id_), "Frame").Visible):toBe(true)
 						end
-						expect(cells:FindFirstChild("name").Size.X.Offset):toBe(
+						expect(Nodes.as(cells:FindFirstChild("name"), "Frame").Size.X.Offset):toBe(
 							if mode == "fixed" then 100 elseif mode == "resized" then 120 else 160
 						)
 						expectSameColumns(header, cells, { "name", "artist", "rating" })
@@ -11220,20 +11703,25 @@ return function(verifyHarness: Verify.Harness)
 						}
 						return UI.Table(tableSpec)
 					end)
-					local body = w.node:FindFirstChild("Body")
+					local body = Nodes.as(w.node:FindFirstChild("Body"), "ScrollingFrame")
 					w.engine.environment.poke(
 						VerifyRoblox.assertInstance(body),
 						"AbsoluteWindowSize",
 						w.engine.types.Vector2.new(1000, 240)
 					)
-					local cells: Instance = cellRow(body:FindFirstChild("Items"):FindFirstChild("row"))
-					local header = w.node:FindFirstChild("Header")
+					local cells: Instance = Nodes.as(
+						cellRow(
+							Nodes.as(Nodes.as(body:FindFirstChild("Items"), "Frame"):FindFirstChild("row"), "Frame")
+						),
+						"Frame"
+					)
+					local header = Nodes.as(w.node:FindFirstChild("Header"), "ScrollingFrame")
 					local function sample(expected: number)
 						local rowsOfCells: { Instance } = { header, cells }
 						for _, row_ in rowsOfCells do
-							local cell = row_:FindFirstChild("name")
+							local cell = Nodes.as(row_:FindFirstChild("name"), "Frame")
 							assert(cell and cell:IsA("GuiObject"))
-							local constraint = cell:FindFirstChildWhichIsA("UISizeConstraint")
+							local constraint = assert(cell:FindFirstChildWhichIsA("UISizeConstraint"))
 							assert(constraint)
 							local maxWidth = columns:peek()[1].maxWidth
 							assert(maxWidth)
@@ -11241,7 +11729,7 @@ return function(verifyHarness: Verify.Harness)
 							expect(constraint.MaxSize.X <= maxWidth):toBe(true)
 							expect(constraint.MinSize.X):toBe(columns:peek()[1].minWidth)
 						end
-						expectSameColumns(header, cells, { "name" })
+						expectSameColumns(header, Nodes.as(cells, "Frame"), { "name" })
 					end
 					w.engine.environment.poke(
 						VerifyRoblox.assertInstance(body),
@@ -11299,7 +11787,7 @@ return function(verifyHarness: Verify.Harness)
 											return Host.TextBox { Name = "LocalRating", Text = "Local edit" }
 										end,
 									},
-								} :: { any },
+								},
 							}
 						return UI.Table(tableSpec)
 					end)
@@ -11308,36 +11796,51 @@ return function(verifyHarness: Verify.Harness)
 						"PreferredInput",
 						w.engine.types.Enum.PreferredInput.Touch
 					)
-					local body = w.node:FindFirstChild("Body")
+					local body = Nodes.as(w.node:FindFirstChild("Body"), "ScrollingFrame")
 					w.engine.environment.poke(
 						VerifyRoblox.assertInstance(body),
 						"AbsoluteWindowSize",
 						w.engine.types.Vector2.new(390, 240)
 					)
-					local row = body:FindFirstChild("Items"):FindFirstChild("neon")
-					local cells, header = cellRow(row), w.node:FindFirstChild("Header")
-					local primary = cells:FindFirstChild("name")
+					local row =
+						Nodes.as(Nodes.as(body:FindFirstChild("Items"), "Frame"):FindFirstChild("neon"), "Frame")
+					local cells, header =
+						Nodes.as(cellRow(row), "GuiObject"), Nodes.as(w.node:FindFirstChild("Header"), "GuiObject")
+					local primary = Nodes.as(cells:FindFirstChild("name"), "Frame")
 					w.engine.environment.poke(
-						VerifyRoblox.assertInstance(primary:FindFirstChild("Undisclosed", true)),
+						VerifyRoblox.assertInstance(assert(primary:FindFirstChild("Undisclosed", true))),
 						"TextBounds",
 						w.engine.types.Vector2.new(172, 16)
 					)
-					expect(header:FindFirstChild("name").Visible):toBe(true)
-					expect(header:FindFirstChild("rating").Visible):toBe(false)
+					expect(Nodes.as(header:FindFirstChild("name"), "Frame").Visible):toBe(true)
+					expect(Nodes.as(header:FindFirstChild("rating"), "Frame").Visible):toBe(false)
 					expect(primary.Size.X.Offset >= 188):toBe(true)
-					expect(primary:FindFirstChild("Value", true).TextWrapped):toBe(false)
-					expect(cells:FindFirstChild("artist"):FindFirstChild("Value", true).TextWrapped):toBe(false)
-					local rating = cells:FindFirstChild("rating"):FindFirstChild("LocalRating", true)
+					expect(Nodes.as(primary:FindFirstChild("Value", true), "TextLabel").TextWrapped):toBe(false)
+					expect(
+						Nodes.as(
+							Nodes.as(cells:FindFirstChild("artist"), "Frame"):FindFirstChild("Value", true),
+							"TextLabel"
+						).TextWrapped
+					):toBe(false)
+					local rating = Nodes.as(
+						Nodes.as(cells:FindFirstChild("rating"), "Frame"):FindFirstChild("LocalRating", true),
+						"TextBox"
+					)
 					w.engine.environment.poke(
 						VerifyRoblox.assertInstance(rating),
 						"AbsoluteSize",
 						w.engine.types.Vector2.new(144, 100)
 					)
 					expect(row.Size.Y.Offset):toBe(44)
-					row:FindFirstChild("Details", true).Activated:Fire()
-					expect(cells:FindFirstChild("rating"):FindFirstChild("LocalRating", true)):toBe(rating)
-					expect(w.screen:FindFirstChild("Popup", true):FindFirstChild("rating", true) ~= nil):toBe(true)
-					find(w.screen, "DetailRating").Activated:Fire()
+					Nodes.fire(Nodes.as(row:FindFirstChild("Details", true), "TextButton").Activated)
+					expect(
+						assert(Nodes.as(cells:FindFirstChild("rating"), "Frame"):FindFirstChild("LocalRating", true))
+					):toBe(rating)
+					expect(
+						Nodes.as(Nodes.as(w.screen, "GuiBase2d"):FindFirstChild("Popup", true), "GuiBase2d")
+							:FindFirstChild("rating", true) ~= nil
+					):toBe(true)
+					Nodes.fire(Nodes.as(find(w.screen, "DetailRating"), "TextButton").Activated)
 					expect(detailChanges):toBe(1)
 					expect(builds):toBe(1)
 					w.engine.environment.poke(
@@ -11345,7 +11848,9 @@ return function(verifyHarness: Verify.Harness)
 						"AbsoluteWindowSize",
 						w.engine.types.Vector2.new(800, 240)
 					)
-					expect(cells:FindFirstChild("rating"):FindFirstChild("LocalRating", true)):toBe(rating)
+					expect(
+						assert(Nodes.as(cells:FindFirstChild("rating"), "Frame"):FindFirstChild("LocalRating", true))
+					):toBe(rating)
 					expect(rating.Text):toBe("Local edit")
 					expect(builds):toBe(1)
 					w.stop()
@@ -11368,7 +11873,7 @@ return function(verifyHarness: Verify.Harness)
 									{ id = "name", minWidth = 90, wrap = false },
 									{ id = "artist", minWidth = 72, priority = 1, wrap = false },
 									{ id = "rating", width = 144, priority = 2 },
-								} :: { FixtureCollectionTypes.TableColumn<any, string> },
+								},
 							}
 						return UI.Table(tableSpec)
 					end)
@@ -11377,14 +11882,19 @@ return function(verifyHarness: Verify.Harness)
 						"PreferredInput",
 						w.engine.types.Enum.PreferredInput.Touch
 					)
-					local body = w.node:FindFirstChild("Body")
+					local body = Nodes.as(w.node:FindFirstChild("Body"), "ScrollingFrame")
 					w.engine.environment.poke(
 						VerifyRoblox.assertInstance(body),
 						"AbsoluteWindowSize",
 						w.engine.types.Vector2.new(353, 240)
 					)
-					local cells = cellRow(body:FindFirstChild("Items"):FindFirstChild("neon"))
-					local primary = cells:FindFirstChild("name")
+					local cells = Nodes.as(
+						cellRow(
+							Nodes.as(Nodes.as(body:FindFirstChild("Items"), "Frame"):FindFirstChild("neon"), "Frame")
+						),
+						"Frame"
+					)
+					local primary = Nodes.as(cells:FindFirstChild("name"), "Frame")
 					w.engine.environment.poke(
 						VerifyRoblox.assertInstance(primary:FindFirstChild("Undisclosed", true)),
 						"TextBounds",
@@ -11403,7 +11913,12 @@ return function(verifyHarness: Verify.Harness)
 						w.engine.types.Vector2.new(40, 16)
 					)
 					expect(primary.Size.X.Offset >= 156):toBe(true)
-					expect(w.node:FindFirstChild("Header"):FindFirstChild("artist").Visible):toBe(false)
+					expect(
+						Nodes.as(
+							Nodes.as(w.node:FindFirstChild("Header"), "ScrollingFrame"):FindFirstChild("artist"),
+							"Frame"
+						).Visible
+					):toBe(false)
 					w.stop()
 				end,
 			})
@@ -11427,30 +11942,38 @@ return function(verifyHarness: Verify.Harness)
 						}
 						return UI.Table(tableSpec)
 					end)
-					local body = w.node:FindFirstChild("Body")
+					local body = Nodes.as(w.node:FindFirstChild("Body"), "ScrollingFrame")
 					w.engine.environment.poke(
 						VerifyRoblox.assertInstance(body),
 						"AbsoluteWindowSize",
 						w.engine.types.Vector2.new(400, 40)
 					)
-					local items = body:FindFirstChild("Items")
-					local row = assert(items:FindFirstChild("wide"))
+					local items = Nodes.as(body:FindFirstChild("Items"), "Frame")
+					local row = Nodes.as(items:FindFirstChild("wide"), "Frame")
 					w.engine.environment.poke(
 						VerifyRoblox.assertInstance(
-							cellRow(row):FindFirstChild("name"):FindFirstChild("Undisclosed", true)
+							Nodes.as(Nodes.as(cellRow(row), "Frame"):FindFirstChild("name"), "Frame")
+								:FindFirstChild("Undisclosed", true)
 						),
 						"TextBounds",
 						w.engine.types.Vector2.new(200, 16)
 					)
-					local header = w.node:FindFirstChild("Header"):FindFirstChild("name")
+					local header = Nodes.as(
+						Nodes.as(w.node:FindFirstChild("Header"), "ScrollingFrame"):FindFirstChild("name"),
+						"Frame"
+					)
 					local widest = header.Size.X.Offset
 					body.CanvasPosition = w.engine.types.Vector2.new(0, 40)
 					expect(items:FindFirstChild("wide")):toBeNil()
 					expect(header.Size.X.Offset):toBe(widest)
 					rows:set({ short })
 					expect(header.Size.X.Offset):toBeLessThan(widest)
-					local recycled = assert(items:FindFirstChild("short"))
-					local label = cellRow(recycled):FindFirstChild("name"):FindFirstChild("Undisclosed", true)
+					local recycled = Nodes.as(items:FindFirstChild("short"), "Frame")
+					local label = Nodes.as(
+						Nodes.as(Nodes.as(cellRow(recycled), "Frame"):FindFirstChild("name"), "Frame")
+							:FindFirstChild("Undisclosed", true),
+						"TextLabel"
+					)
 					expect(label.Text):toBe("Short")
 					w.engine.environment.poke(
 						VerifyRoblox.assertInstance(label),
@@ -11479,23 +12002,35 @@ return function(verifyHarness: Verify.Harness)
 						}
 						return UI.Table(tableSpec)
 					end)
-					local body = w.node:FindFirstChild("Body")
+					local body = Nodes.as(w.node:FindFirstChild("Body"), "ScrollingFrame")
 					w.engine.environment.poke(
 						VerifyRoblox.assertInstance(body),
 						"AbsoluteWindowSize",
 						w.engine.types.Vector2.new(400, 240)
 					)
 					local function label()
-						return cellRow(body:FindFirstChild("Items"):FindFirstChild("wide"))
-							:FindFirstChild("name")
-							:FindFirstChild("Undisclosed", true)
+						return Nodes.as(
+							Nodes.as(
+								cellRow(
+									Nodes.as(
+										Nodes.as(body:FindFirstChild("Items"), "Frame"):FindFirstChild("wide"),
+										"Frame"
+									)
+								),
+								"Frame"
+							):FindFirstChild("name"),
+							"Frame"
+						):FindFirstChild("Undisclosed", true)
 					end
 					w.engine.environment.poke(
 						VerifyRoblox.assertInstance(label()),
 						"TextBounds",
 						w.engine.types.Vector2.new(200, 16)
 					)
-					local header = w.node:FindFirstChild("Header"):FindFirstChild("name")
+					local header = Nodes.as(
+						Nodes.as(w.node:FindFirstChild("Header"), "ScrollingFrame"):FindFirstChild("name"),
+						"Frame"
+					)
 					local width = header.Size.X.Offset
 					rows:set({})
 					expect(header.Size.X.Offset < width):toBe(true)
@@ -11511,7 +12046,7 @@ return function(verifyHarness: Verify.Harness)
 					expect(header.Size.X.Offset < width):toBe(true)
 					rows:set({ wide })
 					expect(header.Size.X.Offset):toBe(width)
-					w.node:FindFirstChild("CellTextInsets").TextSize = 24
+					Nodes.as(w.node:FindFirstChild("CellTextInsets"), "TextLabel").TextSize = 24
 					expect(header.Size.X.Offset < width):toBe(true)
 					w.stop()
 				end,
@@ -11534,23 +12069,28 @@ return function(verifyHarness: Verify.Harness)
 						}
 						return UI.Table(tableSpec)
 					end)
-					local body = w.node:FindFirstChild("Body")
+					local body = Nodes.as(w.node:FindFirstChild("Body"), "ScrollingFrame")
 					w.engine.environment.poke(
 						VerifyRoblox.assertInstance(body),
 						"AbsoluteWindowSize",
 						w.engine.types.Vector2.new(400, 240)
 					)
 					for _, key in { "wide", "twin", "short" } do
-						local row = body:FindFirstChild("Items"):FindFirstChild(key)
+						local row =
+							Nodes.as(Nodes.as(body:FindFirstChild("Items"), "Frame"):FindFirstChild(key), "Frame")
 						w.engine.environment.poke(
 							VerifyRoblox.assertInstance(
-								cellRow(row):FindFirstChild("name"):FindFirstChild("Undisclosed", true)
+								Nodes.as(Nodes.as(cellRow(row), "Frame"):FindFirstChild("name"), "Frame")
+									:FindFirstChild("Undisclosed", true)
 							),
 							"TextBounds",
 							w.engine.types.Vector2.new(if key == "short" then 100 else 200, 16)
 						)
 					end
-					local header = w.node:FindFirstChild("Header"):FindFirstChild("name")
+					local header = Nodes.as(
+						Nodes.as(w.node:FindFirstChild("Header"), "ScrollingFrame"):FindFirstChild("name"),
+						"Frame"
+					)
 					local widest = header.Size.X.Offset
 					rows:set({ twin, short })
 					expect(header.Size.X.Offset):toBe(widest)
@@ -11563,7 +12103,7 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_collections::Table narrow column policy::crossfades Edit Done and Delete with theme timing while layout changes together",
 				run = function()
 					local now = 0
-					local theme = Compose.cell(nil :: any)
+					local theme = Compose.cell<<Facet.ReadOnlyThemePackage>>(nil :: never)
 					local w = stage(function(UI)
 						local tableSpec: FixtureCollectionProps.KeyedTableSpec<{ id: string, name: string }, string> = {
 							from = { { id = "1", name = "One" } },
@@ -11583,16 +12123,18 @@ return function(verifyHarness: Verify.Harness)
 						w.engine.types.Enum.PreferredInput.Touch
 					)
 					local edit, done, fade =
-						find(w.node, "EditCaption"), find(w.node, "DoneCaption"), find(w.node, "DeleteFade")
+						Nodes.as(find(w.node, "EditCaption"), "TextLabel"),
+						Nodes.as(find(w.node, "DoneCaption"), "TextLabel"),
+						Nodes.as(find(w.node, "DeleteFade"), "Frame")
 					expect(edit.TextTransparency):toBe(0)
 					expect(done.TextTransparency):toBe(1)
 					for _, mode in { true, false } do
-						find(w.node, "Edit").Activated:Fire()
+						Nodes.fire(Nodes.as(find(w.node, "Edit"), "TextButton").Activated)
 						now += 1 / 30
 						w.engine.heartbeat:Fire(1 / 30)
 						expect(edit.TextTransparency > 0 and edit.TextTransparency < 1):toBe(true)
 						expect(edit.TextTransparency + done.TextTransparency):toBe(1)
-						expect(fade:FindFirstChild("FadePaint").Transparency.Keypoints[1].Value):toBeCloseTo(
+						expect(Nodes.as(fade:FindFirstChild("FadePaint"), "UIGradient").Transparency.Keypoints[1].Value):toBeCloseTo(
 							done.TextTransparency,
 							5
 						)
@@ -11602,9 +12144,12 @@ return function(verifyHarness: Verify.Harness)
 						end
 						expect(done.TextTransparency):toBe(if mode then 0 else 1)
 					end
-					local package = require("../examples/themes/glossy_touch").build(Facet.themes)
+					local package = assert((require("../examples/themes/glossy_touch").build(Facet.themes)))
 					theme:set(package)
-					local label = find(w.node, "Edit"):FindFirstChild("Label", true)
+					local label = Nodes.as(
+						Nodes.as(find(w.node, "Edit"), "TextButton"):FindFirstChild("Label", true),
+						"TextLabel"
+					)
 					expect(label.TextTransparency):toBe(1)
 					w.stop()
 				end,

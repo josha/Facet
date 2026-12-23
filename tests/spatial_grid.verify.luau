@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 local Facet = require("../src")
@@ -32,7 +33,7 @@ local function fixture()
 	local pending = false
 	local complete: ((boolean, string?) -> boolean)? = nil
 	local last: Env.DropPlacement? = nil
-	local stop, root = runtime.mount(function()
+	local stop, root = Nodes.mount(runtime, function()
 		return ctx.Host.ScreenGui {
 			UI.SpatialGrid {
 				from = items,
@@ -66,7 +67,7 @@ local function fixture()
 				end,
 			},
 		}
-	end, engine.new("Folder"))
+	end, engine.new("Folder"), "ScreenGui")
 	local function find(name: string): GuiObject
 		return assert((root :: Instance):FindFirstChild(name, true)) :: GuiObject
 	end
@@ -102,7 +103,7 @@ local function fixture()
 			local began = (node.InputBegan :: unknown) :: engines.Signal<InputObject>
 			began:Fire(input)
 			input.UserInputState = engine.types.Enum.UserInputState.End
-			inputService.InputEnded:Fire(input)
+			Nodes.fire(inputService.InputEnded, input)
 		end,
 		commits = function(): number
 			return commits
@@ -141,7 +142,7 @@ return function(h: Verify.Harness)
 		w.tap("B", w.engine.types.Vector2.new(170, 20))
 		w.engine.heartbeat:Fire(1 / 60)
 		Verify.expect(`{w.commits()} {w.service.state:peek() == nil}`):toBe("0 true")
-		Verify.expect(w.find("B"):GetAttribute("FacetDragHeld")):toBeNil()
+		Verify.expect(Nodes.as(w.find("B"), "TextButton"):GetAttribute("FacetDragHeld")):toBeNil()
 		w.tap("B", w.engine.types.Vector2.new(170, 20))
 		Verify.expect(w.service.state:peek() ~= nil):toBe(true)
 		w.stop()
@@ -170,9 +171,9 @@ return function(h: Verify.Harness)
 				} :: unknown
 			) :: Catalog.Context
 			Verify.expect(demo.base ~= nil):toBe(true)
-			local stop, mounted = runtime.mount(function()
+			local stop, mounted = Nodes.mount(runtime, function()
 				return assert(demo.make)(UI, {} :: never, c)
-			end, screen)
+			end, screen, "GuiObject")
 			local root = mounted :: GuiObject
 			Verify.expect(#root:GetDescendants() > 10):toBe(true)
 			if root.Name == "InventoryScroll" then
@@ -230,11 +231,11 @@ return function(h: Verify.Harness)
 		local w = fixture()
 		w.begin("armed")
 		w.service.hover(w.find("Cell2_2"))
-		Verify.expect(w.find("Cell2_2"):GetAttribute("FacetDropState")):toBe("accepted")
+		Verify.expect(Nodes.as(w.find("Cell2_2"), "TextButton"):GetAttribute("FacetDropState")):toBe("accepted")
 		w.service.hover(w.find("Cell3_1"))
-		Verify.expect(w.find("Cell3_1"):GetAttribute("FacetDropState")):toBe("rejected")
+		Verify.expect(Nodes.as(w.find("Cell3_1"), "TextButton"):GetAttribute("FacetDropState")):toBe("rejected")
 		w.service.hover(w.find("Cell5_4"))
-		Verify.expect(w.find("Cell5_4"):GetAttribute("FacetDropState")):toBe("rejected")
+		Verify.expect(Nodes.as(w.find("Cell5_4"), "TextButton"):GetAttribute("FacetDropState")):toBe("rejected")
 		Verify.expect(w.service.commit(w.find("Cell2_2"))):toBe(true)
 		Verify.expect(w.commits()):toBe(1)
 		Verify.expect(assert(w.last()).column):toBe(2)
@@ -243,7 +244,7 @@ return function(h: Verify.Harness)
 	end)
 	h:case("revalidates occupancy at commit and retains keyed nodes after a move", function()
 		local w = fixture()
-		local original = w.find("A")
+		local original = Nodes.as(w.find("A"), "TextButton")
 		w.begin("armed")
 		w.service.hover(w.find("Cell2_2"))
 		w.items:set({
@@ -258,7 +259,7 @@ return function(h: Verify.Harness)
 	end)
 	h:case("maps a pointer using the pickup anchor and the native scale", function()
 		local w = fixture()
-		local grid = w.find("SpatialGrid")
+		local grid = Nodes.as(w.find("SpatialGrid"), "Frame")
 		w.engine.environment.poke(
 			FixtureRoblox.assertInstance(grid),
 			"AbsoluteSize",
@@ -284,13 +285,13 @@ return function(h: Verify.Harness)
 	h:case("exposes native cell targets during carry and restores item targets after cancellation", function()
 		local w = fixture()
 		w.gui.SelectedObject = w.find("A")
-		Verify.expect(w.find("Cell2_2").Selectable):toBe(false)
+		Verify.expect(Nodes.as(w.find("Cell2_2"), "TextButton").Selectable):toBe(false)
 		w.begin("armed")
-		Verify.expect(w.find("Cell2_2").Selectable):toBe(true)
+		Verify.expect(Nodes.as(w.find("Cell2_2"), "TextButton").Selectable):toBe(true)
 		Verify.expect(w.gui.SelectedObject):toBe(w.find("Cell1_1"))
 		w.service.finish(false)
-		Verify.expect(w.find("Cell2_2").Selectable):toBe(false)
-		Verify.expect(w.find("A").Selectable):toBe(true)
+		Verify.expect(Nodes.as(w.find("Cell2_2"), "TextButton").Selectable):toBe(false)
+		Verify.expect(Nodes.as(w.find("A"), "TextButton").Selectable):toBe(true)
 		w.stop()
 	end)
 end

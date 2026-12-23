@@ -54,7 +54,7 @@ return function(harness: Verify.Harness)
 			services = { GuiService = gui, UserInputService = input },
 		})
 		t:defer(app.dispose)
-		local backend = Roblox.inputHost.simulated(engine.environment, {
+		local backend = Roblox.inputHost.simulated(bridge.environment, {
 			playerGui = Roblox.assertInstance(player),
 			inputService = Roblox.assertInstance(input),
 			layout = assert(bridge.layout),

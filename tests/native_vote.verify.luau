@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -14,7 +15,7 @@ return function(verifyHarness: Verify.Harness)
 
 	local SEGMENT: { [string]: string } = { up = "Opt1", down = "Opt2" }
 
-	local function mount(spec: any, extra: ((Facet.Controls) -> { Facet.Child })?): any
+	local function mount(spec: Facet.VoteSpec, extra: ((Facet.Controls) -> { Facet.Child })?)
 		return worlds.new(function(UI: FacetControls, Host: RobloxHost)
 			local children: { Facet.Child } = { UI.Vote "V"(spec) }
 			local additions: { Facet.Child } = if extra then extra(UI) else {}
@@ -25,14 +26,14 @@ return function(verifyHarness: Verify.Harness)
 		end)
 	end
 
-	local function option(world: any, side: string, root: string?): any
-		return world.find(SEGMENT[side], world.find(root or "V"))
+	local function option(world: worlds.World, side: string, root: string?)
+		return world.get(SEGMENT[side], "GuiObject", world.get(root or "V", "Frame"))
 	end
 
-	local function painted(world: any, root: string?): string?
+	local function painted(world: worlds.World, root: string?): string?
 		local chosen: string? = nil
 		for side in SEGMENT do
-			local node = option(world, side, root)
+			local node = Nodes.as(option(world, side, root), "TextButton")
 			if node:HasTag("facet-segment-current") and node:GetAttribute("selected") == true then
 				assert(chosen == nil, "two segments are painted")
 				chosen = side
@@ -48,20 +49,21 @@ return function(verifyHarness: Verify.Harness)
 				local value: FixtureComposeTypes.Value<"down" | "none" | "up"> =
 					Compose.cell("none" :: "down" | "none" | "up")
 				local seen: { string } = {}
-				local world: any
-				world = mount({
+				local mounted: worlds.World? = nil
+				local world = mount({
 					value = value,
 					onChange = function(nextValue: "down" | "none" | "up")
-						table.insert(seen, `{nextValue}<{value:peek()},{painted(world) or "nil"}>`)
+						table.insert(seen, `{nextValue}<{value:peek()},{painted(assert(mounted)) or "nil"}>`)
 						value:set(nextValue)
 					end,
 				})
+				mounted = world
 				Verify.expect((painted(world))):toBeNil()
-				option(world, "up").Activated:Fire()
+				Nodes.fire(Nodes.as(option(world, "up"), "TextButton").Activated)
 				Verify.expect((painted(world))):toBe("up")
-				option(world, "down").Activated:Fire()
+				Nodes.fire(Nodes.as(option(world, "down"), "TextButton").Activated)
 				Verify.expect((painted(world))):toBe("down")
-				option(world, "down").Activated:Fire()
+				Nodes.fire(Nodes.as(option(world, "down"), "TextButton").Activated)
 				Verify.expect((painted(world))):toBeNil()
 				Verify.expect((table.concat(seen, " "))):toBe("up<none,nil> down<up,up> none<down,down>")
 				world.stop()
@@ -80,8 +82,8 @@ return function(verifyHarness: Verify.Harness)
 						table.insert(asked, nextValue)
 					end,
 				})
-				option(world, "down").Activated:Fire()
-				option(world, "up").Activated:Fire()
+				Nodes.fire(Nodes.as(option(world, "down"), "TextButton").Activated)
+				Nodes.fire(Nodes.as(option(world, "up"), "TextButton").Activated)
 				Verify.expect((table.concat(asked, ","))):toBe("down,none")
 				Verify.expect((value:peek())):toBe("up")
 				Verify.expect((painted(world))):toBe("up")
@@ -100,12 +102,12 @@ return function(verifyHarness: Verify.Harness)
 						value:set(nextValue)
 					end,
 				})
-				local down = option(world, "down")
+				local down = Nodes.as(option(world, "down"), "TextButton")
 				Verify.expect(down.Selectable):toBe(true)
 				world.gui.SelectedObject = down
 				local activate = world.action("Activate")
 				Verify.expect(activate ~= nil):toBe(true)
-				activate.Pressed:Fire()
+				Nodes.fire(activate.Pressed)
 				Verify.expect((value:peek())):toBe("down")
 				world.stop()
 			end,
@@ -128,7 +130,7 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 				end)
-				world.find("Opt1").Activated:Fire()
+				Nodes.fire(world.get("Opt1", "TextButton").Activated)
 				Verify.expect((value:peek())):toBe("up")
 				Verify.expect((world.find("V"))):toBeNil()
 				world.stop()
@@ -142,18 +144,18 @@ return function(verifyHarness: Verify.Harness)
 				local controls: FixtureContentTypes.Diagnostics = {}
 				local world = mount({ value = "down", readOnly = readOnly, controls = controls })
 				readOnly:set(false)
-				Verify.expect((world.find("V"):GetAttribute("FacetReadOnly"))):toBe(true)
-				Verify.expect((option(world, "down"):IsA("GuiButton"))):toBe(false)
+				Verify.expect((world.get("V", "Frame"):GetAttribute("FacetReadOnly"))):toBe(true)
+				Verify.expect((Nodes.as(option(world, "down"), "Frame"):IsA("GuiButton"))):toBe(false)
 				Verify.expect(#assert(controls.diagnostics)()):toBe(1)
 				world.stop()
 				Verify.expect(worlds.mountError(function(UI: FacetControls)
-					return UI.Vote({ value = "none" } :: any)
+					return UI.Vote({ value = "none" } :: never)
 				end) ~= nil):toBe(true)
 				Verify.expect(worlds.mountError(function(UI: FacetControls)
-					return UI.Vote({ value = "sideways", onChange = print } :: any)
+					return UI.Vote({ value = "sideways", onChange = print } :: never)
 				end) ~= nil):toBe(true)
 				Verify.expect(worlds.mountError(function(UI: FacetControls)
-					return UI.Vote({ value = "none", onChange = print, extra = true } :: any)
+					return UI.Vote({ value = "none", onChange = print, extra = true } :: never)
 				end) ~= nil):toBe(true)
 			end,
 		})
@@ -161,11 +163,11 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("repaints the Choices vote only from its caller's value and follows the summary", {
 			id = "native_vote::native Vote::repaints the Choices vote only from its caller's value and follows the summary",
 			run = function()
-				local scenario = require("../examples/gallery/scenarios/selection_controls") :: any
+				local scenario = require("../examples/gallery/scenarios/selection_controls")
 				local world = worlds.new(function(UI: FacetControls, Host: RobloxHost, engine)
 					local viewport = Compose.cell({ width = 1000, height = 800 })
 					return scenario
-						.build({
+						.build(Nodes.context {
 							UI = UI,
 							Compose = Compose,
 							Host = Host,
@@ -175,15 +177,15 @@ return function(verifyHarness: Verify.Harness)
 						})
 						.screen()
 				end)
-				local track = world.find("TrackVote")
-				local summary = world.find("Summary", track)
+				local track = world.get("TrackVote", "Frame")
+				local summary = world.get("Summary", "TextLabel", track)
 				Verify.expect(summary.Text):toBe("98% liked this")
-				world.find("Opt1", track).Activated:Fire()
+				Nodes.fire(world.get("Opt1", "TextButton", track).Activated)
 				Verify.expect(summary.Text):toBe("You and 98% liked this")
-				Verify.expect((world.find("Opt1", track):HasTag("facet-segment-current"))):toBe(true)
-				local past = world.find("PastVote")
-				Verify.expect((world.find("Opt2", past):IsA("GuiButton"))):toBe(false)
-				Verify.expect((world.find("Opt2", past):HasTag("facet-segment-current"))):toBe(true)
+				Verify.expect((world.get("Opt1", "TextButton", track):HasTag("facet-segment-current"))):toBe(true)
+				local past = world.get("PastVote", "Frame")
+				Verify.expect((world.get("Opt2", "Frame", past):IsA("GuiButton"))):toBe(false)
+				Verify.expect((world.get("Opt2", "Frame", past):HasTag("facet-segment-current"))):toBe(true)
 				world.stop()
 			end,
 		})

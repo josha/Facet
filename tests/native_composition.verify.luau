@@ -1,4 +1,6 @@
 --!strict
+type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Bdd = require("@verify/src/bdd")
 local LayoutProps = require("../src/ui/layout_props")
@@ -124,7 +126,7 @@ return function(verifyHarness: Verify.Harness)
 		t:defer(function()
 			runtime:dispose()
 		end)
-		local Host = runtime.constructors
+		local Host = Facet.host(runtime)
 		local UI = Facet.controls(runtime, { types = engine.types })
 		local player: PlayerGui = engine.new("PlayerGui")
 		table.insert(roots, Roblox.assertInstance(player))
@@ -196,7 +198,7 @@ return function(verifyHarness: Verify.Harness)
 			engine.environment.poke(Roblox.assertInstance(input), "TouchEnabled", true)
 			engine.environment.poke(Roblox.assertInstance(input), "MouseEnabled", false)
 			local runtime = Facet.Roblox.createRuntime(engine)
-			local Host = runtime.constructors
+			local Host = Facet.host(runtime)
 			local UI = Facet.controls(
 				runtime,
 				{ types = T, motionLevel = "none", services = { UserInputService = input, GuiService = gui } }
@@ -240,7 +242,7 @@ return function(verifyHarness: Verify.Harness)
 				end
 				return UI.Screen { padding = 8, UI.Spacer {}, button }
 			end)
-			local backend = Roblox.inputHost.simulated(engine.environment, {
+			local backend = Roblox.inputHost.simulated(bridge.environment, {
 				playerGui = Roblox.assertInstance(player),
 				inputService = Roblox.assertInstance(input),
 				layout = assert(bridge.layout),
@@ -288,7 +290,7 @@ return function(verifyHarness: Verify.Harness)
 			local gameplayHold = require("../src/ui/gameplay_hold")
 			local resting = button.AbsolutePosition.Y
 			local release = gameplayHold.hold(
-				{ Compose = Compose, types = T, config = { guiService = gui, services = {} } } :: any,
+				{ Compose = Compose, types = T, config = { guiService = gui, services = {} } } :: never,
 				gui,
 				true
 			)
@@ -579,8 +581,8 @@ return function(verifyHarness: Verify.Harness)
 		bridge.close()
 	end)
 
-	local function make(options: { [string]: any }?): (any, any, any, any)
-		local engine: any = engineLib.new()
+	local function make(options: Nodes.Fields?)
+		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 		local gui = (engine.new("GuiService")) :: GuiService
 		local T = engine.types
@@ -591,21 +593,22 @@ return function(verifyHarness: Verify.Harness)
 			return T.Rect.new(0, 0, 1280, 720)
 		end)
 		engine.environment.poke(gui, "TopbarInset", T.Rect.new(0, 0, 0, 0))
-		local config: { [string]: any } = { types = T, guiService = gui, services = { GuiService = gui } }
-		for key, value in (options or {}) :: { [string]: any } do
+		local config: ControlOptions = { types = T, guiService = gui, services = { GuiService = gui } }
+		local given: Nodes.Fields = options or {}
+		for key, value in given do
 			if key == "tenFootInterface" then
 				engine.environment.fakeOn(gui, "IsTenFootInterface", function()
 					return value == true
 				end)
 			else
-				config[key] = value
+				Nodes.merge(config, { [key] = value })
 			end
 		end
-		return engine, runtime, Facet.controls(runtime, config :: any), gui
+		return engine, runtime, Facet.controls(runtime, config), gui
 	end
 
-	local function sized(engine: any, node: any, width: number, height: number)
-		engine.environment.poke(node, "AbsoluteSize", engine.types.Vector2.new(width, height))
+	local function sized(engine: engineLib.Engine, node: Instance?, width: number, height: number)
+		engine.environment.poke(assert(node), "AbsoluteSize", engine.types.Vector2.new(width, height))
 	end
 
 	local function parentOf(node: Instance): Instance
@@ -618,16 +621,18 @@ return function(verifyHarness: Verify.Harness)
 		return parent
 	end
 
-	local function form(Host: any, name: string): any
+	local function form(Host: RobloxHost, name: string)
 		return Host.Frame { Name = name }
 	end
 
 	local NAMES = { "Rounds", "Tasks", "Health", "Clock", "Strip", "Rail", "Readout", "Actions" }
 
-	local function hud(UI: any, Host: any, forms: any, topbar: any?)
-		local function region(name: string, spec: { [any]: any }): any
-			spec.form = forms[name]
-			spec.Name = name
+	type Form = typeof(require("@repo/tools/typecheck/aliases").NumberCell)
+	type Topbar = boolean | typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
+
+	local function hud(UI: FacetControls, Host: RobloxHost, forms: { [string]: Form }, topbar: Topbar?)
+		local function region(name: string, spec: Facet.RegionProps)
+			Nodes.merge(spec, { form = forms[name], Name = name })
 			return UI.Region(spec)
 		end
 		return UI.Composition "Hud" {
@@ -666,16 +671,21 @@ return function(verifyHarness: Verify.Harness)
 		ActionsFull = { 44, 148 },
 	}
 
-	local function mount(options: { [string]: any }?, topbar: any?): (any, any, any, any, () -> ())
+	type Forms = { cells: { [string]: Form }, peek: () -> { [string]: number } }
+
+	local function mount(
+		options: Nodes.Fields?,
+		topbar: Topbar?
+	): (GuiObject, engineLib.Engine, Forms, GuiService, () -> ())
 		local engine, runtime, UI, gui = make(options)
-		local cells = {}
+		local cells: { [string]: Form } = {}
 		for _, name in NAMES do
 			cells[name] = Compose.cell(1)
 		end
 		local forms = {
 			cells = cells,
-			peek = function()
-				local chosen = {}
+			peek = function(): { [string]: number }
+				local chosen: { [string]: number } = {}
 				for name, cell in cells do
 					chosen[name] = cell:peek()
 				end
@@ -684,17 +694,15 @@ return function(verifyHarness: Verify.Harness)
 		}
 		local layer = engine.new("ScreenGui")
 		layer.Parent = engine.new("Folder")
-		local root: any
-		runtime.mount(function()
-			root = hud(UI, runtime.constructors, cells, topbar)
-			return root
-		end, layer)
+		local _, root = Nodes.mount(runtime, function()
+			return hud(UI, Facet.host(runtime), cells, topbar)
+		end, layer, "Frame")
 		for name, size in SIZES do
-			sized(engine, root:FindFirstChild(name, true), size[1], size[2])
+			sized(engine, Nodes.as(root:FindFirstChild(name, true), "Frame"), size[1], size[2])
 		end
 		for _, node in root:GetDescendants() do
 			if node.Name == "Reveal" then
-				sized(engine, node, 28, 20)
+				sized(engine, Nodes.as(node, "Frame"), 28, 20)
 			end
 		end
 		return root, engine, forms, gui, function()
@@ -704,7 +712,7 @@ return function(verifyHarness: Verify.Harness)
 
 	type RowOptions = {
 		captions: boolean,
-		padding: { bottom: string }?,
+		padding: Facet.Padding?,
 		mayDrop: boolean?,
 		reveal: boolean?,
 		form: typeof(require("@repo/tools/typecheck/aliases").NumberCell)?,
@@ -751,18 +759,19 @@ return function(verifyHarness: Verify.Harness)
 		end, layer)
 		local V2 = engine.types.Vector2
 		local tall = if options.padding then 64 else 44
-		local row = root:FindFirstChild("Circles", true)
+		local row = Nodes.as(root:FindFirstChild("Circles", true), "Frame")
 		engine.environment.poke(row, "AbsolutePosition", V2.new(0, 700 - tall))
 		sized(engine, row, 156, tall)
-		sized(engine, root:FindFirstChild("Race", true), 80, 44)
+		sized(engine, Nodes.as(root:FindFirstChild("Race", true), "TextButton"), 80, 44)
 		for index, name in { "Shop", "Garage", "Pass" } do
-			local caption = (root:FindFirstChild(name, true) :: TextButton):FindFirstChild("Caption")
+			local caption =
+				Nodes.maybe((root:FindFirstChild(name, true) :: TextButton):FindFirstChild("Caption"), "TextLabel")
 			if caption then
 				engine.environment.poke(caption, "AbsolutePosition", V2.new(56 * index - 54, 748 - tall))
 				sized(engine, caption, 40, 14)
 			end
 		end
-		sized(engine, root:FindFirstChild("Zones"), 390, 700)
+		sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 390, 700)
 		return root, engine, function()
 			runtime:dispose()
 		end
@@ -773,23 +782,23 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_composition::Composition::names the regions that would not fit a phone on a larger screen",
 			run = function()
 				local root, engine, stop = actionRow({ captions = false })
-				sized(engine, root:FindFirstChild("Zones"), 1920, 1080)
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 1920, 1080)
 				expect(root:GetAttribute("FacetUnfit")):toBeNil()
-				sized(engine, root:FindFirstChild("Circles", true), 330, 44)
-				sized(engine, root:FindFirstChild("Race", true), 200, 44)
-				local details = root:FindFirstChild("FacetUnfitDetails")
+				sized(engine, Nodes.as(root:FindFirstChild("Circles", true), "Frame"), 330, 44)
+				sized(engine, Nodes.as(root:FindFirstChild("Race", true), "TextButton"), 200, 44)
+				local details = Nodes.as(root:FindFirstChild("FacetUnfitDetails"), "StringValue")
 				assert(details and details:IsA("StringValue"))
 				local unfit = details.Value
 				expect(root:GetAttribute("FacetUnfit")):toBe(true)
 				expect(string.find(unfit, "358 by 812: Actions, Go", 1, true) ~= nil):toBe(true)
 				expect((string.find(unfit, "812 by 358", 1, true))):toBeNil()
-				sized(engine, root:FindFirstChild("Circles", true), 156, 44)
-				sized(engine, root:FindFirstChild("Race", true), 80, 44)
+				sized(engine, Nodes.as(root:FindFirstChild("Circles", true), "Frame"), 156, 44)
+				sized(engine, Nodes.as(root:FindFirstChild("Race", true), "TextButton"), 80, 44)
 				expect(root:GetAttribute("FacetUnfit")):toBeNil()
 				expect(details.Value):toBe("")
 				local region = assert(root:FindFirstChild("Actions", true))
 				region.Name = string.rep("LongRegionName", 8)
-				sized(engine, root:FindFirstChild("Circles", true), 330, 44)
+				sized(engine, Nodes.as(root:FindFirstChild("Circles", true), "Frame"), 330, 44)
 				expect(#details.Value > 50):toBe(true)
 				expect(string.find(details.Value, region.Name, 1, true) ~= nil):toBe(true)
 				expect(root:GetAttribute("FacetUnfit")):toBe(true)
@@ -806,10 +815,10 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_composition::Composition::names a region whose fullest form is wider than a phone",
 			run = function()
 				local root, engine, stop = actionRow({ captions = false, mayDrop = true })
-				sized(engine, root:FindFirstChild("Zones"), 1920, 1080)
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 1920, 1080)
 				expect(root:GetAttribute("FacetUnfit")):toBeNil()
-				sized(engine, root:FindFirstChild("Circles", true), 400, 44)
-				local details = root:FindFirstChild("FacetUnfitDetails")
+				sized(engine, Nodes.as(root:FindFirstChild("Circles", true), "Frame"), 400, 44)
+				local details = Nodes.as(root:FindFirstChild("FacetUnfitDetails"), "StringValue")
 				assert(details and details:IsA("StringValue"))
 				expect(root:GetAttribute("FacetUnfit")):toBe(true)
 				expect(string.find(details.Value, "358 by 812: Actions", 1, true) ~= nil):toBe(true)
@@ -825,9 +834,9 @@ return function(verifyHarness: Verify.Harness)
 				local root, engine, stop = actionRow({ captions = false, shown = shown })
 				local region = assert(root:FindFirstChild("Actions", true))
 				assert(region:IsA("Frame"))
-				sized(engine, root:FindFirstChild("Zones"), 1920, 1080)
-				sized(engine, root:FindFirstChild("Circles", true), 400, 44)
-				local details = root:FindFirstChild("FacetUnfitDetails")
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 1920, 1080)
+				sized(engine, Nodes.as(root:FindFirstChild("Circles", true), "Frame"), 400, 44)
+				local details = Nodes.as(root:FindFirstChild("FacetUnfitDetails"), "StringValue")
 				assert(details and details:IsA("StringValue"))
 				expect(root:GetAttribute("FacetUnfit")):toBe(true)
 				expect(string.find(details.Value, "Actions", 1, true) ~= nil):toBe(true)
@@ -856,7 +865,7 @@ return function(verifyHarness: Verify.Harness)
 				local region = assert(root:FindFirstChild("Actions", true))
 				assert(region:IsA("Frame"))
 				expect(region.Visible):toBe(true)
-				sized(engine, root:FindFirstChild("Zones"), 240, 700)
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 240, 700)
 				expect(form:peek()):toBe(0)
 				expect(region.Visible):toBe(false)
 				stop()
@@ -867,15 +876,15 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_composition::Composition::names the regions that do not fit the size it has now",
 			run = function()
 				local root, engine, stop = actionRow({ captions = false })
-				sized(engine, root:FindFirstChild("Zones"), 1920, 1080)
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 1920, 1080)
 				expect(root:GetAttribute("FacetUnfit")):toBeNil()
-				sized(engine, root:FindFirstChild("Zones"), 100, 700)
-				local details = root:FindFirstChild("FacetUnfitDetails")
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 100, 700)
+				local details = Nodes.as(root:FindFirstChild("FacetUnfitDetails"), "StringValue")
 				assert(details and details:IsA("StringValue"))
 				expect(root:GetAttribute("FacetUnfit")):toBe(true)
 				expect(string.find(details.Value, "100 by 700 now: ", 1, true) ~= nil):toBe(true)
 				expect(string.find(details.Value, "Actions", 1, true) ~= nil):toBe(true)
-				sized(engine, root:FindFirstChild("Zones"), 1920, 1080)
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 1920, 1080)
 				expect(root:GetAttribute("FacetUnfit")):toBeNil()
 				expect(details.Value):toBe("")
 				stop()
@@ -887,7 +896,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local root, engine, _, _, stop = mount({ environment = { viewingDistance = "ten-foot" } })
 				local T = engine.types
-				local inset = root:FindFirstChildWhichIsA("UIPadding")
+				local inset = assert(root:FindFirstChildWhichIsA("UIPadding"))
 				expect(math.abs(inset.PaddingLeft.Scale - 90 / 1920) < 1e-6):toBe(true)
 				expect(math.abs(inset.PaddingRight.Scale - 90 / 1920) < 1e-6):toBe(true)
 				expect(math.abs(inset.PaddingBottom.Scale - 60 / 1080) < 1e-6):toBe(true)
@@ -897,7 +906,7 @@ return function(verifyHarness: Verify.Harness)
 				root.Parent = holder
 				expect(inset.PaddingLeft):toBe(T.UDim.new(0, inset.PaddingLeft.Offset))
 				local bare = inset.PaddingLeft.Offset
-				sized(engine, root:FindFirstAncestorWhichIsA("ScreenGui"), 1920, 1080)
+				sized(engine, assert(root:FindFirstAncestorWhichIsA("ScreenGui")), 1920, 1080)
 				sized(engine, holder, 1920, 1080)
 				sized(engine, root, 1920, 1080)
 				expect(inset.PaddingLeft.Scale):toBe(0)
@@ -905,7 +914,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(inset.PaddingTop.Offset >= 60):toBe(true)
 				stop()
 				local near, _, _, _, stopNear = mount()
-				expect(near:FindFirstChildWhichIsA("UIPadding").PaddingLeft.Scale):toBe(0)
+				expect(assert(near:FindFirstChildWhichIsA("UIPadding")).PaddingLeft.Scale):toBe(0)
 				stopNear()
 			end,
 		})
@@ -913,39 +922,40 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_composition::Composition::rides the free strip of the top bar in a TopbarSafeInsets ScreenGui, or leads the top zone",
 			run = function()
 				local ride = Compose.cell(true)
-				local root: any, engine, forms, gui, stop = mount(nil, ride)
+				local root, engine, forms, gui, stop = mount(nil, ride)
 				local T = engine.types
-				local region = root:FindFirstChild("Strip", true)
-				expect(region.Parent.Name):toBe("Landed")
-				expect(region.Parent.Parent.Name):toBe("Top")
-				expect(region.Parent.LayoutOrder):toBe(0)
+				local region = Nodes.as(root:FindFirstChild("Strip", true), "Frame")
+				expect(assert(region.Parent).Name):toBe("Landed")
+				expect(assert(assert(region.Parent).Parent).Name):toBe("Top")
+				expect(Nodes.as(region.Parent, "Frame").LayoutOrder):toBe(0)
 				engine.environment.poke(gui, "TopbarInset", T.Rect.new(164, 0, 844, 58))
-				expect(region.Parent.Name):toBe("Middle")
-				local strip = region:FindFirstAncestorWhichIsA("ScreenGui")
+				expect(assert(region.Parent).Name):toBe("Middle")
+				local strip = assert(region:FindFirstAncestorWhichIsA("ScreenGui"))
 				expect(strip.Name):toBe("CompositionTopbar")
 				expect(strip.ScreenInsets):toBe(T.Enum.ScreenInsets.TopbarSafeInsets)
 				expect(root:GetAttribute("FacetGameplayGuard")):toBe(false)
 				expect(strip:GetAttribute("FacetGameplayGuard")):toBe(false)
-				expect(strip.Parent):toBe(root:FindFirstAncestorWhichIsA("ScreenGui").Parent)
-				expect(strip:FindFirstChild("Topbar").Size):toBe(T.UDim2.fromScale(1, 1))
-				local row = strip:FindFirstChild("Topbar"):FindFirstChildWhichIsA("UIPadding")
+				expect(strip.Parent):toBe(assert(root:FindFirstAncestorWhichIsA("ScreenGui")).Parent)
+				expect(Nodes.as(strip:FindFirstChild("Topbar"), "Frame").Size):toBe(T.UDim2.fromScale(1, 1))
+				local row =
+					assert(Nodes.as(strip:FindFirstChild("Topbar"), "Frame"):FindFirstChildWhichIsA("UIPadding"))
 				expect(row.PaddingTop):toBe(T.UDim.new(0, 12))
 				expect(row.PaddingBottom):toBe(T.UDim.new(0, 2))
 				expect(row.PaddingLeft):toBe(T.UDim.new(0, 8))
 				expect(row.PaddingRight):toBe(T.UDim.new(0, 8))
 				sized(engine, strip, 680, 58)
-				sized(engine, root:FindFirstChild("Zones"), 844, 330)
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 844, 330)
 				expect(forms.peek().Strip):toBe(1)
 				sized(engine, strip, 0, 0)
-				expect(region.Parent.Name):toBe("Middle")
+				expect(assert(region.Parent).Name):toBe("Middle")
 				expect(forms.peek().Strip):toBe(1)
 				sized(engine, strip, 680, 58)
-				local host = root:FindFirstAncestorWhichIsA("ScreenGui")
+				local host = assert(root:FindFirstAncestorWhichIsA("ScreenGui"))
 				local theme, other = engine.new("StyleSheet"), engine.new("StyleSheet")
 				local link = engine.new("StyleLink")
 				link.StyleSheet = theme
 				link.Parent = host
-				local copied = strip:FindFirstChildWhichIsA("StyleLink")
+				local copied = assert(strip:FindFirstChildWhichIsA("StyleLink"))
 				expect(copied.StyleSheet):toBe(theme)
 				link.StyleSheet = other
 				expect(copied.StyleSheet):toBe(other)
@@ -955,7 +965,7 @@ return function(verifyHarness: Verify.Harness)
 				link.Parent = host
 				expect(copied.StyleSheet):toBe(theme)
 				ride:set(false)
-				expect(region.Parent.Name):toBe("Landed")
+				expect(assert(region.Parent).Name):toBe("Landed")
 				expect(strip.Parent):toBe(nil)
 				stop()
 				expect(strip.Parent):toBe(nil)
@@ -965,25 +975,25 @@ return function(verifyHarness: Verify.Harness)
 		it("scales the top bar strip with a Roblox top bar shorter than 58", {
 			id = "native_composition::Composition::scales the top bar strip with a Roblox top bar shorter than 58",
 			run = function()
-				local root: any, engine, forms, gui, stop = mount(nil, true)
+				local root, engine, forms, gui, stop = mount(nil, true)
 				local T = engine.types
-				local region = root:FindFirstChild("Strip", true)
+				local region = Nodes.as(root:FindFirstChild("Strip", true), "Frame")
 				engine.environment.poke(gui, "TopbarInset", T.Rect.new(143.5, 0, 389, 50.75))
-				expect(region.Parent.Name):toBe("Middle")
-				local strip = region:FindFirstAncestorWhichIsA("ScreenGui")
-				local topbar = strip:FindFirstChild("Topbar")
-				expect(topbar:FindFirstChildWhichIsA("UIScale").Scale):toBe(0.875)
+				expect(assert(region.Parent).Name):toBe("Middle")
+				local strip = assert(region:FindFirstAncestorWhichIsA("ScreenGui"))
+				local topbar = Nodes.as(strip:FindFirstChild("Topbar"), "Frame")
+				expect(assert(topbar:FindFirstChildWhichIsA("UIScale")).Scale):toBe(0.875)
 				expect(topbar.Size):toBe(T.UDim2.fromScale(1 / 0.875, 1 / 0.875))
-				local row = topbar:FindFirstChildWhichIsA("UIPadding")
+				local row = assert(topbar:FindFirstChildWhichIsA("UIPadding"))
 				expect(row.PaddingTop):toBe(T.UDim.new(0, 12))
 				expect(row.PaddingBottom):toBe(T.UDim.new(0, 2))
 				expect(row.PaddingLeft):toBe(T.UDim.new(0, 8))
 				expect(row.PaddingRight):toBe(T.UDim.new(0, 8 / 0.875))
 				sized(engine, strip, 245.5, 50.75)
-				sized(engine, root:FindFirstChild("Zones"), 390, 700)
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 390, 700)
 				expect(forms.peek().Strip):toBe(1)
 				engine.environment.poke(gui, "TopbarInset", T.Rect.new(164, 0, 844, 58))
-				expect(topbar:FindFirstChildWhichIsA("UIScale").Scale):toBe(1)
+				expect(assert(topbar:FindFirstChildWhichIsA("UIScale")).Scale):toBe(1)
 				expect(topbar.Size):toBe(T.UDim2.fromScale(1, 1))
 				stop()
 			end,
@@ -992,21 +1002,21 @@ return function(verifyHarness: Verify.Harness)
 		it("keeps ten-foot top bar regions at their own size in the larger console top bar", {
 			id = "native_composition::Composition::keeps ten-foot top bar regions at their own size in the larger console top bar",
 			run = function()
-				local root: any, engine, forms, gui, stop = mount({ tenFootInterface = true }, true)
+				local root, engine, forms, gui, stop = mount({ tenFootInterface = true }, true)
 				local T = engine.types
-				local region = root:FindFirstChild("Strip", true)
-				sized(engine, root:FindFirstChild("Objective", true), 130, 66)
+				local region = Nodes.as(root:FindFirstChild("Strip", true), "Frame")
+				sized(engine, Nodes.as(root:FindFirstChild("Objective", true), "Frame"), 130, 66)
 				engine.environment.poke(gui, "TopbarInset", T.Rect.new(0, 0, 1920, 87))
-				local strip = region:FindFirstAncestorWhichIsA("ScreenGui")
-				local topbar = strip:FindFirstChild("Topbar")
-				expect(topbar:FindFirstChildWhichIsA("UIScale").Scale):toBe(1)
+				local strip = assert(region:FindFirstAncestorWhichIsA("ScreenGui"))
+				local topbar = Nodes.as(strip:FindFirstChild("Topbar"), "Frame")
+				expect(assert(topbar:FindFirstChildWhichIsA("UIScale")).Scale):toBe(1)
 				expect(topbar.Size):toBe(T.UDim2.fromScale(1, 1))
-				local row = topbar:FindFirstChildWhichIsA("UIPadding")
+				local row = assert(topbar:FindFirstChildWhichIsA("UIPadding"))
 				expect(row.PaddingTop):toBe(T.UDim.new(0, 18))
 				expect(row.PaddingBottom):toBe(T.UDim.new(0, 3))
 				sized(engine, strip, 1920, 87)
-				sized(engine, root:FindFirstChild("Zones"), 1920, 993)
-				expect(region.Parent.Name):toBe("Middle")
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 1920, 993)
+				expect(assert(region.Parent).Name):toBe("Middle")
 				expect(forms.peek().Strip):toBe(1)
 				stop()
 			end,
@@ -1017,18 +1027,18 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local root, engine, forms, gui, stop = mount(nil, true)
 				local T = engine.types
-				local region = root:FindFirstChild("Strip", true)
+				local region = Nodes.as(root:FindFirstChild("Strip", true), "Frame")
 				engine.environment.poke(gui, "TopbarInset", T.Rect.new(250, 0, 350, 58))
-				local strip = region:FindFirstAncestorWhichIsA("ScreenGui")
+				local strip = assert(region:FindFirstAncestorWhichIsA("ScreenGui"))
 				expect(strip.Name):toBe("CompositionTopbar")
 				sized(engine, strip, 100, 58)
-				sized(engine, root:FindFirstChild("Zones"), 844, 330)
-				expect(region.Parent.Name):toBe("Landed")
-				expect(region.Parent.Parent.Name):toBe("Top")
-				expect(strip.Parent):toBe(root:FindFirstAncestorWhichIsA("ScreenGui").Parent)
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 844, 330)
+				expect(assert(region.Parent).Name):toBe("Landed")
+				expect(assert(assert(region.Parent).Parent).Name):toBe("Top")
+				expect(strip.Parent):toBe(assert(root:FindFirstAncestorWhichIsA("ScreenGui")).Parent)
 				expect(forms.peek().Strip):toBe(1)
 				sized(engine, strip, 680, 58)
-				expect(region.Parent.Name):toBe("Middle")
+				expect(assert(region.Parent).Name):toBe("Middle")
 				stop()
 			end,
 		})
@@ -1134,7 +1144,7 @@ return function(verifyHarness: Verify.Harness)
 		it("ends the top bar strip at the composition's own edge padding", {
 			id = "native_composition::Composition::ends the top bar strip at the composition's own edge padding",
 			run = function()
-				local cases: { { padding: unknown, right: number } } = {
+				local cases: { { padding: Facet.Padding, right: number } } = {
 					{ padding = 16, right = 16 },
 					{ padding = 0, right = 8 },
 					{ padding = { top = 4, right = 24 }, right = 24 },
@@ -1164,8 +1174,8 @@ return function(verifyHarness: Verify.Harness)
 					local row = assert(topbar:FindFirstChildWhichIsA("UIPadding"))
 					expect(row.PaddingLeft):toBe(T.UDim.new(0, 8))
 					expect(row.PaddingRight):toBe(T.UDim.new(0, case.right))
-					sized(engine, menu:FindFirstChild("MenuFull", true), 40, 40)
-					sized(engine, layer:FindFirstChild("Zones", true), 844, 330)
+					sized(engine, Nodes.as(menu:FindFirstChild("MenuFull", true), "Frame"), 40, 40)
+					sized(engine, Nodes.as(layer:FindFirstChild("Zones", true), "Frame"), 844, 330)
 					sized(engine, strip, 56 + case.right, 58)
 					expect(parentOf(menu).Name):toBe("Trailing")
 					sized(engine, strip, 55 + case.right, 58)
@@ -1196,8 +1206,8 @@ return function(verifyHarness: Verify.Harness)
 				end, layer)
 				engine.environment.poke(gui, "TopbarInset", T.Rect.new(164, 0, 844, 58))
 				local strip = assert(menu:FindFirstAncestorWhichIsA("ScreenGui"))
-				sized(engine, menu:FindFirstChild("MenuFull", true), 40, 40)
-				sized(engine, layer:FindFirstChild("Zones", true), 844, 330)
+				sized(engine, Nodes.as(menu:FindFirstChild("MenuFull", true), "Frame"), 40, 40)
+				sized(engine, Nodes.as(layer:FindFirstChild("Zones", true), "Frame"), 844, 330)
 				sized(engine, strip, 64, 58)
 				local landing = assert(layer:FindFirstChild("LandedTrailing", true))
 				assert(landing:IsA("GuiObject"))
@@ -1277,7 +1287,7 @@ return function(verifyHarness: Verify.Harness)
 				end, layer)
 				engine.environment.poke(gui, "TopbarInset", T.Rect.new(164, 0, 844, 58))
 				open:set(true)
-				local panel = layer:FindFirstChild("OptionsPanel", true)
+				local panel = Nodes.as(layer:FindFirstChild("OptionsPanel", true), "Frame")
 				expect(panel ~= nil):toBe(true)
 				expect(panel:FindFirstAncestorWhichIsA("ScreenGui")):toBe(layer)
 				runtime:dispose()
@@ -1518,13 +1528,13 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return root
 				end, layer)
-				sized(engine, root:FindFirstChild("ItemFull", true), 92, 149)
-				sized(engine, root:FindFirstChild("MapFull", true), 96, 96)
-				sized(engine, root:FindFirstChild("PanelFull", true), 200, 150)
-				sized(engine, root:FindFirstChild("Zones"), 327, 628)
+				sized(engine, Nodes.as(root:FindFirstChild("ItemFull", true), "Frame"), 92, 149)
+				sized(engine, Nodes.as(root:FindFirstChild("MapFull", true), "Frame"), 96, 96)
+				sized(engine, Nodes.as(root:FindFirstChild("PanelFull", true), "Frame"), 200, 150)
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 327, 628)
 				local top = root:FindFirstChild("Top", true) :: Frame
 				expect(top.Position):toBe(engine.types.UDim2.new(0.5, 0, 0, 157))
-				sized(engine, root:FindFirstChild("PanelFull", true), 100, 40)
+				sized(engine, Nodes.as(root:FindFirstChild("PanelFull", true), "Frame"), 100, 40)
 				expect(top.Position):toBe(engine.types.UDim2.new(0.5, 0, 0, 0))
 				runtime:dispose()
 			end,
@@ -1591,14 +1601,14 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return root
 				end, layer)
-				sized(engine, root:FindFirstChild("WalletFull", true), 103, 102)
-				sized(engine, root:FindFirstChild("GoalsWide", true), 308, 27)
-				sized(engine, root:FindFirstChild("GoalsLine", true), 180, 27)
-				sized(engine, root:FindFirstChild("Zones"), 373, 688)
+				sized(engine, Nodes.as(root:FindFirstChild("WalletFull", true), "Frame"), 103, 102)
+				sized(engine, Nodes.as(root:FindFirstChild("GoalsWide", true), "Frame"), 308, 27)
+				sized(engine, Nodes.as(root:FindFirstChild("GoalsLine", true), "Frame"), 180, 27)
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 373, 688)
 				local top = root:FindFirstChild("Top", true) :: Frame
 				expect(top.Position):toBe(engine.types.UDim2.new(0.5, 55.5, 0, 0))
-				sized(engine, root:FindFirstChild("GoalsLine", true), 120, 27)
-				sized(engine, root:FindFirstChild("GoalsWide", true), 140, 27)
+				sized(engine, Nodes.as(root:FindFirstChild("GoalsLine", true), "Frame"), 120, 27)
+				sized(engine, Nodes.as(root:FindFirstChild("GoalsWide", true), "Frame"), 140, 27)
 				expect(top.Position):toBe(engine.types.UDim2.new(0.5, 0, 0, 0))
 				runtime:dispose()
 			end,
@@ -1609,7 +1619,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local overlay = require("./lib/overlay_world")
 				local form = Compose.cell(1)
-				local w: any = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+				local w = assert(overlay.new(function(UI: FacetControls, Host: RobloxHost)
 					return UI.Composition "Hud" {
 						gap = 8,
 						padding = 0,
@@ -1630,27 +1640,27 @@ return function(verifyHarness: Verify.Harness)
 							Host.Frame { Name = "TasksChip" },
 						},
 					}
-				end)
+				end))
 				for name, size in
 					{ RoundsFull = { 120, 44 }, TasksFull = { 240, 130 }, TasksChip = { 90, 30 } } :: { [string]: { number } }
 				do
-					w.size(w.find(name), size[1], size[2])
+					w.size(Nodes.as(w.find(name), "Frame"), size[1], size[2])
 				end
-				local zones = w.find("Zones")
+				local zones = Nodes.as(w.find("Zones"), "Frame")
 				w.size(zones, 800, 400)
-				local cover = w.find("Tasks"):FindFirstChild("Expand")
+				local cover = Nodes.as(Nodes.as(w.find("Tasks"), "Frame"):FindFirstChild("Expand"), "TextButton")
 				expect((form:peek())):toBe(1)
 				expect(cover.Visible):toBe(false)
 				w.size(zones, 800, 150)
 				expect((form:peek())):toBe(2)
 				expect(cover.Visible):toBe(true)
 				expect(cover.ZIndex < 0):toBe(true)
-				expect(w.find("Tasks").AutomaticSize):toBe(w.Enum.AutomaticSize.None)
-				expect(w.find("Tasks").Size):toBe(w.engine.types.UDim2.fromOffset(90, 44))
+				expect(Nodes.as(w.find("Tasks"), "Frame").AutomaticSize):toBe(w.Enum.AutomaticSize.None)
+				expect(Nodes.as(w.find("Tasks"), "Frame").Size):toBe(w.engine.types.UDim2.fromOffset(90, 44))
 				expect(cover.Size):toBe(w.engine.types.UDim2.fromScale(1, 1))
-				cover.Activated:Fire()
+				Nodes.fire(cover.Activated)
 				expect(w.find("TasksRich") ~= nil):toBe(true)
-				expect((w.find("ExpandModal"):GetAttribute("FacetRoute"))):toBe("popover")
+				expect((assert(w.find("ExpandModal")):GetAttribute("FacetRoute"))):toBe("popover")
 				w.size(zones, 800, 400)
 				expect((form:peek())):toBe(1)
 				expect((w.find("TasksRich"))):toBeNil()
@@ -1697,13 +1707,15 @@ return function(verifyHarness: Verify.Harness)
 				local base, rest = rules[".facet-region-pop"], rules[".facet-region-pop#Rest"]
 				expect(base:GetProperties().Scale):toBe(1)
 				expect(rest:GetProperties().Scale):toBe(assert(package.metrics.motion.materialize).modal)
-				expect(transitionOf(base, "Scale").Time):toBeFloat32(assert(package.metrics.motion.durations).regionPop)
-				expect(transitionOf(rest, "Scale").Time):toBe(0)
-				w.size(w.find("TasksFull"), 240, 130)
-				w.size(w.find("TasksChip"), 90, 30)
-				local zones = w.find("Zones")
+				expect(assert(transitionOf(base, "Scale")).Time):toBeFloat32(
+					assert(package.metrics.motion.durations).regionPop
+				)
+				expect(assert(transitionOf(rest, "Scale")).Time):toBe(0)
+				w.size(Nodes.as(w.find("TasksFull"), "Frame"), 240, 130)
+				w.size(Nodes.as(w.find("TasksChip"), "Frame"), 90, 30)
+				local zones = Nodes.as(w.find("Zones"), "Frame")
 				w.size(zones, 800, 400)
-				local pop = w.find("Tasks"):FindFirstChildWhichIsA("UIScale")
+				local pop = assert(Nodes.as(w.find("Tasks"), "Frame"):FindFirstChildWhichIsA("UIScale"))
 				expect(pop:HasTag("facet-region-pop")):toBe(true)
 				expect(pop.Name):toBe("Pop")
 				w.size(zones, 800, 100)
@@ -1726,7 +1738,7 @@ return function(verifyHarness: Verify.Harness)
 				local overlay = require("./lib/overlay_world")
 				for _, reveal in { true, false } do
 					local form = Compose.cell(1)
-					local w: any = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+					local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 						return UI.Composition "Hud" {
 							gap = 8,
 							padding = 0,
@@ -1749,22 +1761,26 @@ return function(verifyHarness: Verify.Harness)
 							},
 						}
 					end)
-					w.size(w.find("RoundsFull"), 120, 44)
-					w.size(w.find("FeedFull"), 240, 130)
-					local disc = w.find("Reveal")
+					w.size(Nodes.as(w.find("RoundsFull"), "Frame"), 120, 44)
+					w.size(Nodes.as(w.find("FeedFull"), "Frame"), 240, 130)
+					local disc = Nodes.maybe(w.find("Reveal"), "Frame")
 					expect(disc ~= nil):toBe(reveal)
 					if disc then
 						w.size(disc, 28, 20)
 					end
-					local zones = w.find("Zones")
+					local zones = Nodes.as(w.find("Zones"), "Frame")
 					w.size(zones, 800, 400)
 					expect((form:peek())):toBe(1)
 					w.size(zones, 800, 160)
 					expect((form:peek())):toBe(if reveal then 2 else 0)
 					if disc then
-						expect(disc.Parent.Visible):toBe(true)
-						expect(w.find("Feed"):FindFirstChild("Expand").Visible):toBe(true)
-						w.find("Feed"):FindFirstChild("Expand").Activated:Fire()
+						expect(Nodes.as(disc.Parent, "Frame").Visible):toBe(true)
+						expect(
+							Nodes.as(Nodes.as(w.find("Feed"), "Frame"):FindFirstChild("Expand"), "TextButton").Visible
+						):toBe(true)
+						Nodes.fire(
+							Nodes.as(Nodes.as(w.find("Feed"), "Frame"):FindFirstChild("Expand"), "TextButton").Activated
+						)
 						expect(w.find("FeedRich") ~= nil):toBe(true)
 						w.size(zones, 800, 400)
 						expect((w.find("FeedRich"))):toBeNil()
@@ -1801,7 +1817,7 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local function laidOut(name: string, x: number, y: number)
-						local node = w.find(name)
+						local node = Nodes.as(w.find(name), "Frame")
 						local hidden, at = 0, node
 						while at:IsA("GuiObject") do
 							hidden += if at.Visible then 0 else 1
@@ -1811,14 +1827,14 @@ return function(verifyHarness: Verify.Harness)
 							w.size(node, x, y)
 						end
 					end
-					local map, region = w.find("MapFull"), w.find("Map")
-					local home = map.Parent
+					local map, region = Nodes.as(w.find("MapFull"), "Frame"), Nodes.as(w.find("Map"), "Frame")
+					local home = Nodes.as(map.Parent, "Frame")
 					laidOut("PlaceFull", 80, 40)
 					laidOut("MapFull", 160, 160)
 					if reveal then
-						w.size(w.find("Reveal"), 28, 160)
+						w.size(Nodes.as(w.find("Reveal"), "Frame"), 28, 160)
 					end
-					local zones = w.find("Zones")
+					local zones = Nodes.as(w.find("Zones"), "Frame")
 					w.size(zones, 390, 700)
 					expect((form:peek())):toBe(1)
 					w.size(zones, 390, 150)
@@ -1841,7 +1857,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local overlay = require("./lib/overlay_world")
 				local form = Compose.cell(1)
-				local w: any = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 					return UI.Composition "Hud" {
 						gap = 8,
 						padding = 0,
@@ -1860,21 +1876,21 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				local feed = w.find("FeedFull")
-				local home = feed.Parent
-				w.size(w.find("RoundsFull"), 120, 44)
+				local feed = Nodes.as(w.find("FeedFull"), "Frame")
+				local home = Nodes.as(feed.Parent, "Frame")
+				w.size(Nodes.as(w.find("RoundsFull"), "Frame"), 120, 44)
 				w.size(feed, 240, 130)
-				w.size(w.find("Reveal"), 28, 20)
-				local zones = w.find("Zones")
+				w.size(Nodes.as(w.find("Reveal"), "Frame"), 28, 20)
+				local zones = Nodes.as(w.find("Zones"), "Frame")
 				w.size(zones, 800, 400)
 				w.size(zones, 800, 160)
 				expect((form:peek())):toBe(2)
-				local target = w.find("Feed"):FindFirstChild("Expand")
+				local target = Nodes.as(Nodes.as(w.find("Feed"), "Frame"):FindFirstChild("Expand"), "TextButton")
 				expect(target.Visible):toBe(true)
-				target.Activated:Fire()
+				Nodes.fire(target.Activated)
 				expect(w.find("ExpandModal") ~= nil):toBe(true)
-				expect(feed.Parent.Name):toBe("Hosted")
-				expect((feed:IsDescendantOf(w.find("ExpandModal")))):toBe(true)
+				expect(assert(feed.Parent).Name):toBe("Hosted")
+				expect((feed:IsDescendantOf(Nodes.as(w.find("ExpandModal"), "Frame")))):toBe(true)
 				w.size(feed, 200, 100)
 				w.size(zones, 800, 400)
 				expect((form:peek())):toBe(1)
@@ -1890,7 +1906,7 @@ return function(verifyHarness: Verify.Harness)
 				local overlay = require("./lib/overlay_world")
 				for _, reveal in { true, false } do
 					local feedForm, stayForm = Compose.cell(1), Compose.cell(1)
-					local w: any = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+					local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 						return UI.Composition "Hud" {
 							gap = 8,
 							padding = 0,
@@ -1911,30 +1927,30 @@ return function(verifyHarness: Verify.Harness)
 							},
 						}
 					end)
-					local feed = w.find("FeedFull")
+					local feed = Nodes.as(w.find("FeedFull"), "Frame")
 					local home = feed.Parent
-					w.size(w.find("StayFull"), 100, 60)
+					w.size(Nodes.as(w.find("StayFull"), "Frame"), 100, 60)
 					w.size(feed, 120, 60)
 					local badge = w.find("Reveal")
 					if badge then
 						w.size(badge, 28, 60)
 					end
-					local zones = w.find("Zones")
+					local zones = Nodes.as(w.find("Zones"), "Frame")
 					w.size(zones, 800, 400)
-					local target = w.find("ZoneRevealLeft")
+					local target = Nodes.maybe(w.find("ZoneRevealLeft"), "TextButton")
 					expect(target ~= nil):toBe(reveal)
 					w.size(zones, 800, 100)
 					expect((feedForm:peek())):toBe(0)
 					if target then
-						local left = w.find("Left")
+						local left = Nodes.as(w.find("Left"), "Frame")
 						w.size(left, 100, 60)
 						expect(target.Visible):toBe(true)
 						expect(target.Parent):toBe(zones)
 						expect(target.Size.X.Offset >= 44 and target.Size.Y.Offset >= 44):toBe(true)
 						expect(target.Position.X.Offset >= 100):toBe(true)
 						expect(target.AnchorPoint.X):toBe(0)
-						target.Activated:Fire()
-						expect((feed:IsDescendantOf(w.find("HiddenFeed")))):toBe(true)
+						Nodes.fire(target.Activated)
+						expect((feed:IsDescendantOf(Nodes.as(w.find("HiddenFeed"), "Frame")))):toBe(true)
 						w.size(zones, 800, 400)
 						expect((feedForm:peek())):toBe(1)
 						expect(feed.Parent):toBe(home)
@@ -1949,7 +1965,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_composition::Composition::keeps a filled child of a hugging Region form at its natural size",
 			run = function()
 				local overlay = require("./lib/overlay_world")
-				local w: any = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 					return UI.Composition "Hud" {
 						topbar = false,
 						UI.Region "Tools" {
@@ -1979,7 +1995,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end)
 				local function flex(name: string): UIFlexItem
-					return w.find(name):FindFirstChildWhichIsA("UIFlexItem")
+					return assert(Nodes.as(w.find(name), "TextButton"):FindFirstChildWhichIsA("UIFlexItem"))
 				end
 				expect(flex("Open").FlexMode.Name):toBe("Grow")
 				expect(flex("Weighted").FlexMode.Name):toBe("Custom")
@@ -1997,7 +2013,7 @@ return function(verifyHarness: Verify.Harness)
 				local overlay = require("./lib/overlay_world")
 				for _, reveal in { true, false } do
 					local walletForm, questForm = Compose.cell(1), Compose.cell(1)
-					local w: any = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+					local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 						return UI.Composition "Hud" {
 							gap = 8,
 							padding = 0,
@@ -2017,27 +2033,28 @@ return function(verifyHarness: Verify.Harness)
 							},
 						}
 					end)
-					local quests = w.find("QuestsFull")
+					local quests = Nodes.as(w.find("QuestsFull"), "Frame")
 					local home = quests.Parent
-					w.size(w.find("WalletFull"), 200, 260)
+					w.size(Nodes.as(w.find("WalletFull"), "Frame"), 200, 260)
 					w.size(quests, 200, 260)
-					local zones = w.find("Zones")
+					local zones = Nodes.as(w.find("Zones"), "Frame")
 					w.size(zones, 800, 600)
 					expect((walletForm:peek())):toBe(1)
 					expect((questForm:peek())):toBe(1)
 					w.size(zones, 800, 400)
 					expect((walletForm:peek())):toBe(if reveal then 1 else 0)
 					expect((questForm:peek())):toBe(if reveal then 0 else 1)
-					expect(w.find("Hud"):GetAttribute("FacetUnfit")):toBe(true)
-					local details = assert(string.match(w.find("FacetUnfitDetails").Value, "^[^;]*"))
+					expect(Nodes.as(w.find("Hud"), "Frame"):GetAttribute("FacetUnfit")):toBe(true)
+					local details =
+						assert(string.match(Nodes.as(w.find("FacetUnfitDetails"), "StringValue").Value, "^[^;]*"))
 					expect((string.find(details, if reveal then "Quests" else "Wallet", 1, true)) ~= nil):toBe(true)
 					expect((string.find(details, if reveal then "Wallet" else "Quests", 1, true))):toBe(nil)
-					local target = w.find("ZoneRevealBottomLeft")
+					local target = Nodes.maybe(w.find("ZoneRevealBottomLeft"), "TextButton")
 					expect(target ~= nil):toBe(reveal)
 					if target then
 						expect(target.Visible):toBe(true)
-						target.Activated:Fire()
-						expect((quests:IsDescendantOf(w.find("HiddenQuests")))):toBe(true)
+						Nodes.fire(target.Activated)
+						expect((quests:IsDescendantOf(Nodes.as(w.find("HiddenQuests"), "Frame")))):toBe(true)
 						w.size(zones, 800, 600)
 						expect((questForm:peek())):toBe(1)
 						expect(quests.Parent):toBe(home)
@@ -2069,7 +2086,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(hits):toEqual({ 1, 2, 4 })
 				local overlay = require("./lib/overlay_world")
 				local wideForm, smallForm, otherForm = Compose.cell(1), Compose.cell(1), Compose.cell(1)
-				local w: any = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 					return UI.Composition "Hud" {
 						gap = 8,
 						padding = 0,
@@ -2094,10 +2111,10 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				w.size(w.find("WideFull"), 300, 320)
-				w.size(w.find("SmallFull"), 100, 60)
-				w.size(w.find("OtherFull"), 300, 320)
-				w.size(w.find("Zones"), 800, 600)
+				w.size(Nodes.as(w.find("WideFull"), "Frame"), 300, 320)
+				w.size(Nodes.as(w.find("SmallFull"), "Frame"), 100, 60)
+				w.size(Nodes.as(w.find("OtherFull"), "Frame"), 300, 320)
+				w.size(Nodes.as(w.find("Zones"), "Frame"), 800, 600)
 				expect((wideForm:peek())):toBe(1)
 				expect((smallForm:peek())):toBe(1)
 				expect((otherForm:peek())):toBe(0)
@@ -2110,7 +2127,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local overlay = require("./lib/overlay_world")
 				local seatForm = Compose.cell(1)
-				local w: any = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 					return UI.Composition "Hud" {
 						gap = 8,
 						padding = 0,
@@ -2130,25 +2147,25 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				local board = w.find("BoardFull")
+				local board = Nodes.as(w.find("BoardFull"), "Frame")
 				w.size(board, 300, 160)
-				w.size(w.find("SeatFull"), 114, 60)
-				w.size(w.find("Reveal"), 44, 44)
-				w.size(w.find("Zones"), 353, 600)
-				w.size(w.find("Center"), 300, 160)
+				w.size(Nodes.as(w.find("SeatFull"), "Frame"), 114, 60)
+				w.size(Nodes.as(w.find("Reveal"), "TextLabel"), 44, 44)
+				w.size(Nodes.as(w.find("Zones"), "Frame"), 353, 600)
+				w.size(Nodes.as(w.find("Center"), "Frame"), 300, 160)
 				expect((seatForm:peek())):toBe(0)
-				local target = w.find("ZoneRevealLeft")
+				local target = Nodes.as(w.find("ZoneRevealLeft"), "TextButton")
 				expect(target.Visible):toBe(true)
 				expect(target.AnchorPoint.Y):toBe(1)
 				expect(target.Position.Y.Offset):toBe((600 - 160) / 2 - 8)
 				w.size(board, 300, 580)
-				w.size(w.find("Center"), 300, 580)
+				w.size(Nodes.as(w.find("Center"), "Frame"), 300, 580)
 				expect((seatForm:peek())):toBe(0)
 				expect(target.AnchorPoint.Y):toBe(0.5)
 				w.size(board, 300, 160)
-				w.size(w.find("Center"), 300, 160)
+				w.size(Nodes.as(w.find("Center"), "Frame"), 300, 160)
 				expect(target.AnchorPoint.Y):toBe(1)
-				w.size(w.find("Center"), 20, 160)
+				w.size(Nodes.as(w.find("Center"), "Frame"), 20, 160)
 				expect(target.AnchorPoint.Y):toBe(0.5)
 				w.stop()
 			end,
@@ -2160,7 +2177,7 @@ return function(verifyHarness: Verify.Harness)
 				local overlay = require("./lib/overlay_world")
 				for _, named in { true, false } do
 					local feedForm = Compose.cell(1)
-					local w: any = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+					local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 						return UI.Composition "Hud" {
 							gap = 8,
 							padding = 0,
@@ -2181,29 +2198,29 @@ return function(verifyHarness: Verify.Harness)
 						}
 					end)
 					local unnamed = if named then nil else "Feed"
-					w.size(w.find("StayFull"), 100, 60)
-					w.size(w.find("FeedFull"), 120, 60)
-					local badge = w.find("Reveal")
+					w.size(Nodes.as(w.find("StayFull"), "Frame"), 100, 60)
+					w.size(Nodes.as(w.find("FeedFull"), "Frame"), 120, 60)
+					local badge = Nodes.as(w.find("Reveal"), "GuiObject")
 					w.size(badge, 28, 60)
 					expect(badge:GetAttribute("FacetReveal")):toBe(unnamed)
 					local lettered = badge:IsA("TextLabel") or badge:FindFirstChildWhichIsA("TextLabel", true) ~= nil
 					expect(lettered):toBe(named)
-					local zones = w.find("Zones")
+					local zones = Nodes.as(w.find("Zones"), "Frame")
 					w.size(zones, 800, 400)
 					w.size(zones, 800, 100)
 					expect((feedForm:peek())):toBe(0)
-					local target = w.find("ZoneRevealLeft")
+					local target = Nodes.as(w.find("ZoneRevealLeft"), "TextButton")
 					expect(target:GetAttribute("FacetReveal")):toBe(unnamed)
-					expect(target:FindFirstChild("Badge").Visible):toBe(not named)
-					local mark = target:FindFirstChild("MarkFeed")
+					expect(Nodes.as(target:FindFirstChild("Badge"), "Frame").Visible):toBe(not named)
+					local mark = Nodes.maybe(target:FindFirstChild("MarkFeed"), "Frame")
 					expect(mark ~= nil):toBe(named)
 					if mark then
 						expect(mark.Visible):toBe(true)
 						w.size(mark, 72, 20)
 						expect(target.Size.X.Offset):toBe(72)
 					end
-					target.Activated:Fire()
-					expect(w.find("HiddenFeed"):FindFirstChild("Label") ~= nil):toBe(named)
+					Nodes.fire(target.Activated)
+					expect(Nodes.as(w.find("HiddenFeed"), "Frame"):FindFirstChild("Label") ~= nil):toBe(named)
 					w.size(zones, 800, 400)
 					expect((feedForm:peek())):toBe(1)
 					w.stop()
@@ -2216,7 +2233,7 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local overlay = require("./lib/overlay_world")
 				local feedForm, otherForm = Compose.cell(1), Compose.cell(1)
-				local w: any = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 					return UI.Composition "Hud" {
 						gap = 8,
 						padding = 0,
@@ -2238,27 +2255,31 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end)
-				w.size(w.find("OtherFull"), 100, 60)
-				w.size(w.find("OtherChip"), 40, 40)
-				w.size(w.find("FeedFull"), 120, 60)
+				w.size(Nodes.as(w.find("OtherFull"), "Frame"), 100, 60)
+				w.size(Nodes.as(w.find("OtherChip"), "Frame"), 40, 40)
+				w.size(Nodes.as(w.find("FeedFull"), "Frame"), 120, 60)
 				for _, badge in
 					{
-						w.find("Other"):FindFirstChild("Reveal", true),
-						w.find("Feed"):FindFirstChild("Reveal", true),
+						Nodes.as(w.find("Other"), "Frame"):FindFirstChild("Reveal", true),
+						Nodes.as(w.find("Feed"), "Frame"):FindFirstChild("Reveal", true),
 					}
 				do
 					w.size(badge, 28, 28)
 				end
-				local zones = w.find("Zones")
+				local zones = Nodes.as(w.find("Zones"), "Frame")
 				w.size(zones, 800, 400)
 				w.size(zones, 800, 90)
 				expect(`{otherForm:peek()} {feedForm:peek()}`):toBe("1 0")
-				w.size(w.find("Left"), 100, 60)
-				w.find("ZoneRevealLeft").Activated:Fire()
-				expect((w.find("FeedFull"):IsDescendantOf(w.find("HiddenFeed")))):toBe(true)
+				w.size(Nodes.as(w.find("Left"), "Frame"), 100, 60)
+				Nodes.fire(Nodes.as(w.find("ZoneRevealLeft"), "TextButton").Activated)
+				expect((Nodes.as(w.find("FeedFull"), "Frame"):IsDescendantOf(Nodes.as(w.find("HiddenFeed"), "Frame")))):toBe(
+					true
+				)
 				w.size(zones, 800, 50)
 				expect(`{otherForm:peek()} {feedForm:peek()}`):toBe("2 0")
-				expect((w.find("FeedFull"):IsDescendantOf(w.find("HiddenFeed")))):toBe(true)
+				expect((Nodes.as(w.find("FeedFull"), "Frame"):IsDescendantOf(Nodes.as(w.find("HiddenFeed"), "Frame")))):toBe(
+					true
+				)
 				w.stop()
 			end,
 		})
@@ -2267,7 +2288,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_composition::Composition::keeps borrowed region content in its popover until the exit finishes",
 			run = function()
 				local overlay = require("./lib/overlay_world")
-				local w: any = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 					return UI.Composition "Hud" {
 						gap = 8,
 						padding = 0,
@@ -2280,16 +2301,16 @@ return function(verifyHarness: Verify.Harness)
 						},
 					}
 				end, { motionLevel = "normal" }, { runService = true })
-				local full = w.find("TasksFull")
+				local full = Nodes.as(w.find("TasksFull"), "Frame")
 				local home = full.Parent
 				w.size(full, 240, 130)
-				w.size(w.find("TasksChip"), 90, 30)
-				w.size(w.find("Zones"), 200, 100)
-				w.find("Expand").Activated:Fire()
+				w.size(Nodes.as(w.find("TasksChip"), "Frame"), 90, 30)
+				w.size(Nodes.as(w.find("Zones"), "Frame"), 200, 100)
+				Nodes.fire(Nodes.as(w.find("Expand"), "TextButton").Activated)
 				w.advance(1, 60)
-				local modal = w.find("ExpandModal")
+				local modal = Nodes.as(w.find("ExpandModal"), "Frame")
 				expect((full:IsDescendantOf(modal))):toBe(true)
-				w.find("DismissTarget").Activated:Fire()
+				Nodes.fire(Nodes.as(w.find("DismissTarget"), "TextButton").Activated)
 				expect((full:IsDescendantOf(modal))):toBe(true)
 				w.advance(1 / 60)
 				expect((full:IsDescendantOf(modal))):toBe(true)
@@ -2504,7 +2525,7 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return UI.Composition { gap = 8, padding = 0, status, menu, stance, raw, lone }
 				end, layer)
-				local readout = status:FindFirstChild("Readout", true)
+				local readout = Nodes.as(status:FindFirstChild("Readout", true), "Frame")
 				expect(readout ~= nil):toBeTrueWith("the bare readout has no plate stack")
 				expect(assert(readout):HasTag("facet-panel")):toBeTrueWith("the plate stack has no panel surface")
 				expect(menu:FindFirstChild("Readout", true)):toBe(nil)
@@ -2536,11 +2557,11 @@ return function(verifyHarness: Verify.Harness)
 				local region: Frame
 				local shown = Facet.Compose.cell(true)
 				runtime.mount(function()
-					text = UI.Text { text = "Pot", maxHeight = 120 }
+					text = Nodes.as(UI.Text { text = "Pot", maxHeight = 120 }, "TextLabel")
 					stack = UI.VStack "Seat" {
-						surface = function()
+						surface = (function()
 							return "panel"
-						end,
+						end) :: never,
 						UI.Text { text = "Dex" },
 					}
 					region = UI.Region {
@@ -2769,10 +2790,10 @@ return function(verifyHarness: Verify.Harness)
 					}
 					return root
 				end, layer)
-				sized(engine, root:FindFirstChild("PlanetFull", true), 230, 60)
-				sized(engine, root:FindFirstChild("OrderFull", true), 240, 60)
-				sized(engine, root:FindFirstChild("WalletFull", true), 150, 90)
-				sized(engine, root:FindFirstChild("Zones"), 1280, 720)
+				sized(engine, Nodes.as(root:FindFirstChild("PlanetFull", true), "Frame"), 230, 60)
+				sized(engine, Nodes.as(root:FindFirstChild("OrderFull", true), "Frame"), 240, 60)
+				sized(engine, Nodes.as(root:FindFirstChild("WalletFull", true), "Frame"), 150, 90)
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 1280, 720)
 				local top = root:FindFirstChild("Top", true) :: Frame
 				local list = top:FindFirstChildWhichIsA("UIListLayout") :: UIListLayout
 				local T = engine.types
@@ -2783,15 +2804,15 @@ return function(verifyHarness: Verify.Harness)
 				local duel = top:FindFirstChild("Duel") :: Frame
 				expect(duel.Visible):toBe(false)
 				expect((top:FindFirstChild("Planet") :: Frame).Visible):toBe(true)
-				sized(engine, root:FindFirstChild("DuelFull", true), 100, 40)
+				sized(engine, Nodes.as(root:FindFirstChild("DuelFull", true), "Frame"), 100, 40)
 				expect(duel.Visible):toBe(true)
-				sized(engine, root:FindFirstChild("DuelFull", true), 0, 0)
+				sized(engine, Nodes.as(root:FindFirstChild("DuelFull", true), "Frame"), 0, 0)
 				expect(duel.Visible):toBe(false)
 				local left = root:FindFirstChild("TopLeft", true) :: Frame
 				local column = left:FindFirstChildWhichIsA("UIListLayout") :: UIListLayout
 				expect(column.FillDirection):toBe(T.Enum.FillDirection.Vertical)
 				expect(column.Wraps):toBe(false)
-				sized(engine, root:FindFirstChild("Zones"), 600, 900)
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 600, 900)
 				expect(top.Size):toBe(T.UDim2.fromOffset(240, 0))
 				runtime:dispose()
 			end,
@@ -2843,11 +2864,11 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local function size(node: Instance, width: number, inner: number, outer: number)
 					sized(engine, assert(node:FindFirstChildWhichIsA("Frame")), width, inner)
-					sized(engine, node, width, outer)
+					sized(engine, Nodes.as(node, "Frame"), width, outer)
 				end
 				size(planet, 230, 60, 60)
 				size(order, 240, 40, 40)
-				sized(engine, assert(root:FindFirstChild("Zones")), 1280, 720)
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 1280, 720)
 				expect(lift(order)):toBe(60)
 				expect(lift(planet)):toBe(0)
 				size(order, 240, 40, 60)
@@ -2902,12 +2923,12 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local function size(node: Instance, width: number, height: number)
 					sized(engine, assert(node:FindFirstChildWhichIsA("Frame")), width, height)
-					sized(engine, node, width, height)
+					sized(engine, Nodes.as(node, "Frame"), width, height)
 				end
 				size(lap, 200, 44)
 				size(place, 200, 52)
 				size(board, 290, 343)
-				sized(engine, assert(root:FindFirstChild("Zones")), 1280, 720)
+				sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 1280, 720)
 				expect(lift(board)):toBe(0)
 				expect(lift(place)):toBe(0)
 				expect(lift(lap)):toBe(52)
@@ -2970,8 +2991,8 @@ return function(verifyHarness: Verify.Harness)
 						}
 						return root
 					end, stage)
-					sized(engine, root:FindFirstChild("Full", true), 120, 44)
-					sized(engine, root:FindFirstChild("Zones"), 844, 390)
+					sized(engine, Nodes.as(root:FindFirstChild("Full", true), "Frame"), 120, 44)
+					sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 844, 390)
 					return stop
 				end
 				for index = 1, 3 do
@@ -3016,7 +3037,7 @@ return function(verifyHarness: Verify.Harness)
 					local engine, runtime, UI = make()
 					local screens = engine.new("Folder")
 					local elsewhere = engine.new("Folder")
-					local function hud(name: string, zone: "topLeft" | "topRight" | "bottom", parent: unknown)
+					local function hud(name: string, zone: "topLeft" | "topRight" | "bottom", parent: Instance)
 						local layer = engine.new("ScreenGui")
 						layer.Parent = parent
 						local root: Frame
@@ -3037,8 +3058,8 @@ return function(verifyHarness: Verify.Harness)
 							})
 							return root
 						end, layer)
-						sized(engine, root:FindFirstChild(name .. "Full", true), 120, 44)
-						sized(engine, root:FindFirstChild("Zones"), 844, 390)
+						sized(engine, Nodes.as(root:FindFirstChild(name .. "Full", true), "Frame"), 120, 44)
+						sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 844, 390)
 						return root, layer, stop
 					end
 					local _, _, stopScore = hud("Score", "topLeft", screens)
@@ -3053,7 +3074,7 @@ return function(verifyHarness: Verify.Harness)
 					local _, hiddenLayer = hud("Quest", "topRight", screens)
 					hiddenLayer.Enabled = false
 					local empty = hud("Toast", "bottom", screens)
-					sized(engine, empty:FindFirstChild("ToastFull", true), 0, 0)
+					sized(engine, Nodes.as(empty:FindFirstChild("ToastFull", true), "Frame"), 0, 0)
 					hud("Banner", "bottom", screens)
 					engine.heartbeat:Fire(2.5)
 					expect(#warnings):toBe(1)
@@ -3113,11 +3134,11 @@ return function(verifyHarness: Verify.Harness)
 					},
 				}
 			end, layer)
-			local stable = layer:FindFirstChild("StableForm", true)
+			local stable = Nodes.as(layer:FindFirstChild("StableForm", true), "Frame")
 			expect(stable ~= nil):toBe(true)
 			expect(layer:FindFirstChild("DrivingControls", true)):toBe(nil)
 			shown:set(true)
-			expect(layer:FindFirstChild("DrivingControls", true).Parent):toBe(stable)
+			expect(Nodes.as(layer:FindFirstChild("DrivingControls", true), "Frame").Parent):toBe(stable)
 			shown:set(false)
 			expect(layer:FindFirstChild("DrivingControls", true)):toBe(nil)
 			expect(layer:FindFirstChild("StableForm", true)):toBe(stable)
@@ -3158,7 +3179,7 @@ return function(verifyHarness: Verify.Harness)
 				end
 				expect(string.find(
 					refusal(function(UI, Host)
-						return UI.Region { zone = "middle" :: any, rank = 1, Host.Frame {} }
+						return UI.Region { zone = "middle" :: never, rank = 1, Host.Frame {} }
 					end),
 					"zone",
 					1,
@@ -3206,7 +3227,12 @@ return function(verifyHarness: Verify.Harness)
 			end
 			expect(centre(left)):toBe(centre(right))
 			expect(centre(left)):toBe(660)
-			sized(engine, (root:FindFirstChild("Garage", true) :: TextButton):FindFirstChild("Caption"), 52, 20)
+			sized(
+				engine,
+				Nodes.as((root:FindFirstChild("Garage", true) :: TextButton):FindFirstChild("Caption"), "TextLabel"),
+				52,
+				20
+			)
 			expect(left.Position):toBe(T.UDim2.new(0, 0, 1, -24))
 			expect(right.Position):toBe(T.UDim2.new(1, 0, 1, -24))
 			stop()
@@ -3238,10 +3264,10 @@ return function(verifyHarness: Verify.Harness)
 			local T = engine.types
 			local right = root:FindFirstChild("BottomRight", true) :: Frame
 			expect(right.Position):toBe(T.UDim2.new(1, 0, 1, -18))
-			sized(engine, root:FindFirstChild("Zones"), 240, 700)
+			sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 240, 700)
 			expect(form:peek()):toBe(0)
 			expect(right.Position.Y.Offset):toBe(0)
-			sized(engine, root:FindFirstChild("Zones"), 390, 700)
+			sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 390, 700)
 			expect(form:peek()):toBe(1)
 			expect(right.Position):toBe(T.UDim2.new(1, 0, 1, -18))
 			stop()
@@ -3289,15 +3315,15 @@ return function(verifyHarness: Verify.Harness)
 				}
 				return root
 			end, layer)
-			sized(engine, root:FindFirstChild("Race", true), 160, 56)
+			sized(engine, Nodes.as(root:FindFirstChild("Race", true), "TextButton"), 160, 56)
 			local go = root:FindFirstChild("Go", true) :: Frame
-			sized(engine, root:FindFirstChild("Zones"), 390, 700)
+			sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 390, 700)
 			expect((go.Parent :: Instance).Name):toBe("Bottom")
 			expect(go:GetAttribute("FacetForm")):toBe(1)
-			sized(engine, root:FindFirstChild("Zones"), 844, 390)
+			sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 844, 390)
 			expect((go.Parent :: Instance).Name):toBe("BottomRight")
 			expect(go:GetAttribute("FacetForm")):toBe(1)
-			sized(engine, root:FindFirstChild("Zones"), 390, 700)
+			sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 390, 700)
 			expect((go.Parent :: Instance).Name):toBe("Bottom")
 			runtime:dispose()
 		end)
@@ -3402,7 +3428,7 @@ return function(verifyHarness: Verify.Harness)
 					UI.Button "Map" { label = "Map" },
 				}
 				if not lesson then
-					local Host = runtime.constructors
+					local Host = Facet.host(runtime)
 					return Host.Frame {
 						Name = "Plain",
 						BackgroundTransparency = 1,
@@ -3448,7 +3474,7 @@ return function(verifyHarness: Verify.Harness)
 					UI.Region "Commands" { zone = "action", rank = 1, label = "Pit controls", commands },
 				}
 			end)
-			local backend = Roblox.inputHost.simulated(engine.environment, {
+			local backend = Roblox.inputHost.simulated(bridge.environment, {
 				playerGui = Roblox.assertInstance(player),
 				inputService = Roblox.assertInstance(input),
 				layout = assert(bridge.layout),

@@ -1,7 +1,14 @@
 --!strict
 local VerifyRoblox = require("@verify/src/roblox")
 local actions = require("./actions")
-local active: any = nil
+local engineLib = require("./native_engine")
+local nodes = require("./nodes")
+export type Contact = InputObject | {
+	UserInputType: Enum.UserInputType,
+	UserInputState: Enum.UserInputState?,
+	Position: Vector3 | Vector2,
+}
+local active: { detector: UIDragDetector, press: Contact }? = nil
 local pointerRoot: Instance? = nil
 local api = {}
 
@@ -13,27 +20,30 @@ function api.pointer(root: Instance?)
 	pointerRoot = root
 end
 
-function api.press(node: any, value: any)
-	node.InputBegan:Fire(value)
-	local isA: ((any, string) -> boolean)? = node.IsA
-	if isA == nil or isA(node, "UserInputService") or value.Position == nil then
+function api.press(node: Instance, value: InputObject)
+	if node:IsA("UserInputService") then
+		nodes.fire(node.InputBegan, value)
 		return
 	end
-	local at: any = node
-	local detector: any
+	nodes.fire(nodes.as(node, "GuiObject").InputBegan, value)
+	if value.Position == nil then
+		return
+	end
+	local at: Instance? = node
+	local detector: Instance? = nil
 	while at and not detector and not at:IsA("LayerCollector") do
 		detector = at:FindFirstChildWhichIsA("UIDragDetector") or at:FindFirstChild("FacetCollectionDrag", true)
 		at = at.Parent
 	end
-	if detector and detector.Enabled then
+	if detector and detector:IsA("UIDragDetector") and detector.Enabled then
 		active = { detector = detector, press = value }
-		local V2 = require("./native_engine").types.Vector2
-		detector.DragStart:Fire(V2.new(value.Position.X, value.Position.Y))
+		local V2 = engineLib.types.Vector2
+		nodes.fire(detector.DragStart, V2.new(value.Position.X, value.Position.Y))
 	end
 end
 
-function api.move(_input: unknown, value: any)
-	local V2 = require("./native_engine").types.Vector2
+function api.move(_input: unknown, value: Contact)
+	local V2 = engineLib.types.Vector2
 	local mouse = named(value.UserInputType, "Enum.UserInputType.MouseMovement")
 	if mouse and pointerRoot and value.Position then
 		local action = actions.find(pointerRoot, "FacetPointer", "MousePosition")
@@ -41,27 +51,24 @@ function api.move(_input: unknown, value: any)
 			action:Fire(V2.new(value.Position.X, value.Position.Y))
 		end
 	end
-	if active and active.detector.Parent and value.Position and (value == active.press or mouse) then
-		active.detector.DragContinue:Fire(V2.new(value.Position.X, value.Position.Y))
+	local drag = active
+	if drag and drag.detector.Parent and value.Position and (value == drag.press or mouse) then
+		nodes.fire(drag.detector.DragContinue, V2.new(value.Position.X, value.Position.Y))
 	end
 end
 
-local function release(value: any)
-	local ok, object = pcall(function(): boolean
-		return value:IsA("InputObject")
-	end)
+local function release(value: Contact)
 	if
-		ok
-		and object
+		VerifyRoblox.isInstance(value)
 		and value.UserInputState ~= nil
 		and not named(value.UserInputState, "Enum.UserInputState.End")
 		and not named(value.UserInputState, "Enum.UserInputState.Cancel")
 	then
-		value.UserInputState = require("./native_engine").types.Enum.UserInputState.End
+		value.UserInputState = engineLib.types.Enum.UserInputState.End
 	end
 end
 
-function api.finish(_input: unknown, value: any)
+function api.finish(_input: unknown, value: Contact)
 	local drag = active
 	if drag and value ~= drag.press and named(value.UserInputType, "Enum.UserInputType.Touch") then
 		release(value)
@@ -73,13 +80,12 @@ function api.finish(_input: unknown, value: any)
 	end
 	if drag and drag.detector.Parent then
 		local position = value.Position or drag.press.Position
-		local V2 = require("./native_engine").types.Vector2
-		drag.detector.DragEnd:Fire(V2.new(position.X, position.Y))
+		nodes.fire(drag.detector.DragEnd, engineLib.types.Vector2.new(position.X, position.Y))
 	end
 	release(value)
 end
 
-function api.measure(node: any, environment: VerifyRoblox.Environment)
+function api.measure(node: GuiObject, environment: engineLib.Environment)
 	local size = if node:IsA("ScrollingFrame") then node.AbsoluteWindowSize else node.AbsoluteSize
 	local position = node.AbsolutePosition
 	local parent = node.Parent

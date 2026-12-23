@@ -1,4 +1,6 @@
 --!strict
+type ControlOptions = typeof(require("@repo/tools/typecheck/aliases").ControlOptions)
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
@@ -10,16 +12,16 @@ return function(verifyHarness: Verify.Harness)
 	local Compose = require("../src/vendor/compose/src/core")
 	local overlay = require("./lib/overlay_world")
 
-	local function levelWorld(options: any?): (any, any)
-		local env: any = nil
+	local function levelWorld(options: ControlOptions?)
+		local env: Facet.Environment? = nil
 		local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
 			env = UI.environment()
 			return Host.Frame "Screen" {}
 		end, options)
-		return w, env
+		return w, assert(env)
 	end
 
-	local function alertWorld(options: any?): (any, any)
+	local function alertWorld(options: ControlOptions?)
 		local shown = Compose.cell(false)
 		local w = overlay.new(function(UI: FacetControls)
 			local leave: Facet.AlertSpec = {
@@ -43,7 +45,7 @@ return function(verifyHarness: Verify.Harness)
 					w.engine.environment.poke(w.gui, "ReducedMotionEnabled", true)
 					Verify.expect((env.motionLevel:peek())):toBe("none")
 					w.stop()
-					local chosen = Compose.cell("normal")
+					local chosen = Compose.cell("normal" :: "normal" | "limited" | "none")
 					local w2, env2 = levelWorld({ motionLevel = chosen })
 					Verify.expect((env2.motionLevel:peek())):toBe("normal")
 					w2.engine.environment.poke(w2.gui, "ReducedMotionEnabled", true)
@@ -64,23 +66,34 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local w, shown = alertWorld({ motionLevel = "none" })
 				shown:set(true)
-				local panel = w.find("AlertPanel")
-				w.engine.environment.poke(w.find("AlertContent").Parent, "AbsoluteSize", w.Vector2.new(300, 60))
+				local panel = Nodes.as(w.find("AlertPanel"), "Frame")
+				w.engine.environment.poke(
+					assert(Nodes.as(w.find("AlertContent"), "Frame").Parent),
+					"AbsoluteSize",
+					w.Vector2.new(300, 60)
+				)
 				w.advance(1 / 60, 2)
 				Verify.expect((panel:FindFirstChild("PresentationContent", true))):toBeNil()
 				Verify.expect((fadeKit.of(panel))):toBe(0)
 				w.stop()
 				local w2, shown2 = alertWorld({ motionLevel = "normal" })
 				shown2:set(true)
-				local panel2 = w2.find("AlertPanel")
+				local panel2 = Nodes.as(w2.find("AlertPanel"), "Frame")
 				w2.engine.environment.poke(panel2, "AbsoluteSize", w2.Vector2.new(440, 176))
-				w2.engine.environment.poke(w2.find("AlertContent").Parent, "AbsoluteSize", w2.Vector2.new(300, 60))
+				w2.engine.environment.poke(
+					assert(Nodes.as(w2.find("AlertContent"), "Frame").Parent),
+					"AbsoluteSize",
+					w2.Vector2.new(300, 60)
+				)
 				w2.advance(1 / 60, 3)
 				Verify.expect(panel2.AbsoluteSize):toBe(w2.Vector2.new(440, 176))
 				Verify.expect(w2.find("PresentationPaint")):toBeNil()
 				Verify.expect(w2.find("PresentationScale")):toBeNil()
 				Verify.expect(fadeKit.of(panel2) > 0 and fadeKit.of(panel2) < 1):toBe(true)
-				Verify.expect(w2.find("AlertContent"):IsDescendantOf(panel2:FindFirstChild("Fade"))):toBe(true)
+				Verify.expect(
+					Nodes.as(w2.find("AlertContent"), "Frame")
+						:IsDescendantOf(Nodes.as(panel2:FindFirstChild("Fade"), "CanvasGroup"))
+				):toBe(true)
 				w2.stop()
 			end,
 		})
@@ -96,8 +109,12 @@ return function(verifyHarness: Verify.Harness)
 		local engineLib = require("./lib/native_engine")
 		local Compose: ComposeModule = Facet.Compose
 
-		local function mount(engine: any, runtime: any, build: () -> any): (() -> (), any)
-			local stop, root: any = runtime.mount(build, engine.new("ScreenGui"))
+		local function mount(
+			engine: engineLib.Engine,
+			runtime: ComposeRuntime,
+			build: () -> Instance
+		): (() -> (), GuiObject)
+			local stop, root = Nodes.mount(runtime, build, engine.new("ScreenGui"), "GuiObject")
 			return stop, root
 		end
 
@@ -105,18 +122,18 @@ return function(verifyHarness: Verify.Harness)
 			verifyHarness:suite("controls", function()
 				local function session(
 					build: (Facet.Controls, Facet.Host) -> Facet.Child,
-					prepare: ((any, any, engineLib.Engine) -> ())?
-				): { [string]: any }
-					local engine: any = engineLib.new()
+					prepare: ((GuiService, UserInputService, engineLib.Engine) -> ())?
+				)
+					local engine = engineLib.new()
 					local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 					local gui = engine.new("GuiService")
 					local input = engine.new("UserInputService")
-					input.GetFocusedTextBox = function()
+					engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 						return nil
-					end
-					input.IsKeyDown = function()
+					end)
+					engine.environment.fakeOn(input, "IsKeyDown", function()
 						return false
-					end
+					end)
 					if prepare then
 						prepare(gui, input, engine)
 					end
@@ -126,16 +143,16 @@ return function(verifyHarness: Verify.Harness)
 						services = { GuiService = gui, UserInputService = input },
 					})
 					local Host = Facet.host(runtime)
-					local stop, screen: any = runtime.mount(function()
+					local stop, screen = Nodes.mount(runtime, function()
 						return Host.ScreenGui { build(UI, Host) }
-					end, engine.new("Folder"))
+					end, engine.new("Folder"), "ScreenGui")
 					return {
 						engine = engine,
 						runtime = runtime,
 						gui = gui,
 						input = input,
 						screen = screen,
-						find = function(name: string): any
+						find = function(name: string)
 							return screen:FindFirstChild(name, true)
 						end,
 						stop = function()
@@ -145,17 +162,17 @@ return function(verifyHarness: Verify.Harness)
 					}
 				end
 
-				local function press(engine: any, node: any)
+				local function press(engine: engineLib.Engine, node: TextButton)
 					local Enum = engine.types.Enum
-					node.InputBegan:Fire({
+					Nodes.fire(node.InputBegan, {
 						UserInputType = Enum.UserInputType.MouseButton1,
 						KeyCode = Enum.KeyCode:FromValue(0),
 					})
 				end
 
-				local function release(engine: any, node: any)
+				local function release(engine: engineLib.Engine, node: TextButton)
 					local Enum = engine.types.Enum
-					node.InputEnded:Fire({
+					Nodes.fire(node.InputEnded, {
 						UserInputType = Enum.UserInputType.MouseButton1,
 						KeyCode = Enum.KeyCode:FromValue(0),
 					})
@@ -178,10 +195,11 @@ return function(verifyHarness: Verify.Harness)
 								},
 							}
 						end)
-						Verify.expect((w.find("Plain"):FindFirstChild("Pop", true))):toBeNil()
-						Verify.expect((w.find("Plain"):FindFirstChildWhichIsA("UIScale"))):toBeNil()
-						local held = w.find("Held")
-						local pop = held:FindFirstChild("Pop", true)
+						Verify.expect((Nodes.as(w.find("Plain"), "TextButton"):FindFirstChild("Pop", true))):toBeNil()
+						Verify.expect((Nodes.as(w.find("Plain"), "TextButton"):FindFirstChildWhichIsA("UIScale")))
+							:toBeNil()
+						local held = Nodes.as(w.find("Held"), "TextButton")
+						local pop = Nodes.as(held:FindFirstChild("Pop", true), "UIScale")
 						Verify.expect(pop.ClassName):toBe("UIScale")
 						Verify.expect(pop.Scale):toBe(1)
 						press(w.engine, held)
@@ -195,9 +213,9 @@ return function(verifyHarness: Verify.Harness)
 						Verify.expect(activations):toBe(3)
 						Verify.expect(pop.Scale):toBe(1)
 						release(w.engine, held)
-						held.Activated:Fire()
+						Nodes.fire(held.Activated)
 						Verify.expect(activations):toBe(3)
-						held.Activated:Fire()
+						Nodes.fire(held.Activated)
 						Verify.expect(activations):toBe(4)
 						w.engine.heartbeat:Fire(0.1)
 						Verify.expect(pop.Scale):toBeGreaterThan(1)
@@ -231,10 +249,10 @@ return function(verifyHarness: Verify.Harness)
 									end),
 								}
 							end)
-							local button = w.find("Next")
+							local button = Nodes.as(w.find("Next"), "TextButton")
 							w.engine.environment.poke(button, "AbsoluteSize", w.engine.types.Vector2.new(120, 44))
 							w.gui.SelectedObject = button
-							button.Activated:Fire()
+							Nodes.fire(button.Activated)
 							for _ = 1, 3 do
 								w.engine.heartbeat:Fire(1 / 60)
 							end
@@ -249,7 +267,7 @@ return function(verifyHarness: Verify.Harness)
 							for _ = 1, 3 do
 								w.engine.heartbeat:Fire(1 / 60)
 							end
-							Verify.expect(w.gui.SelectedObject.Name):toBe("First")
+							Verify.expect(assert(w.gui.SelectedObject).Name):toBe("First")
 							w.stop()
 						end
 					end,
@@ -258,7 +276,7 @@ return function(verifyHarness: Verify.Harness)
 				verifyHarness:case("follows GuiService reduced motion for button pop, validation pulse and busy dots", {
 					id = "native_motion_level::controls::follows GuiService reduced motion for button pop, validation pulse and busy dots",
 					run = function()
-						local function run(reduced: boolean): { [string]: any }
+						local function run(reduced: boolean)
 							local value, number = Compose.cell("2"), Compose.cell(2)
 							local w = session(function(UI: FacetControls, Host: RobloxHost)
 								return Host.Frame {
@@ -275,18 +293,19 @@ return function(verifyHarness: Verify.Harness)
 							end, function(gui, _, engine)
 								engine.environment.poke(gui, "ReducedMotionEnabled", reduced)
 							end)
-							local button = w.find("Pop")
-							button.Activated:Fire()
-							local field = w.find("Field")
+							local button = Nodes.as(w.find("Pop"), "TextButton")
+							Nodes.fire(button.Activated)
+							local field = Nodes.as(w.find("Field"), "TextBox")
 							field:CaptureFocus()
 							field.Text = "1.2.3"
 							field:ReleaseFocus(true)
-							local dot = w.find("Busy"):FindFirstChild("Dot1", true)
+							local dot =
+								Nodes.as(Nodes.as(w.find("Busy"), "TextButton"):FindFirstChild("Dot1", true), "Frame")
 							local before = dot.BackgroundTransparency
 							w.engine.heartbeat:Fire(0.1)
 							return {
-								pop = button:FindFirstChild("Pop", true).Scale,
-								pulse = field:FindFirstChild("ValidationPulse", true).Scale,
+								pop = Nodes.as(button:FindFirstChild("Pop", true), "UIScale").Scale,
+								pulse = Nodes.as(field:FindFirstChild("ValidationPulse", true), "UIScale").Scale,
 								dotBefore = before,
 								dotAfter = dot.BackgroundTransparency,
 								invalid = field:GetAttribute("invalid"),
@@ -300,9 +319,18 @@ return function(verifyHarness: Verify.Harness)
 						Verify.expect(full.dotBefore > 0):toBe(true)
 						Verify.expect(full.dotAfter ~= full.dotBefore):toBe(true)
 						full.w.engine.environment.poke(full.w.gui, "ReducedMotionEnabled", true)
-						Verify.expect(full.w.find("Pop"):FindFirstChild("Pop", true).Scale):toBe(1)
-						Verify.expect(full.w.find("Field"):FindFirstChild("ValidationPulse", true).Scale):toBe(1)
-						Verify.expect(full.w.find("Busy"):FindFirstChild("Dot1", true).BackgroundTransparency):toBe(0)
+						Verify.expect(
+							Nodes.as(Nodes.as(full.w.find("Pop"), "TextButton"):FindFirstChild("Pop", true), "UIScale").Scale
+						):toBe(1)
+						Verify.expect(
+							Nodes.as(
+								Nodes.as(full.w.find("Field"), "TextBox"):FindFirstChild("ValidationPulse", true),
+								"UIScale"
+							).Scale
+						):toBe(1)
+						Verify.expect(
+							Nodes.as(Nodes.as(full.w.find("Busy"), "TextButton"):FindFirstChild("Dot1", true), "Frame").BackgroundTransparency
+						):toBe(0)
 						full.w.stop()
 						local reduced = run(true)
 						Verify.expect(reduced.invalid):toBe(true)
@@ -311,9 +339,14 @@ return function(verifyHarness: Verify.Harness)
 						Verify.expect(reduced.dotBefore):toBe(0)
 						Verify.expect(reduced.dotAfter):toBe(0)
 						reduced.w.engine.environment.poke(reduced.w.gui, "ReducedMotionEnabled", false)
-						reduced.w.find("Pop").Activated:Fire()
+						Nodes.fire(Nodes.as(reduced.w.find("Pop"), "TextButton").Activated)
 						reduced.w.engine.heartbeat:Fire(0.1)
-						Verify.expect(reduced.w.find("Pop"):FindFirstChild("Pop", true).Scale):toBeGreaterThan(1)
+						Verify.expect(
+							Nodes.as(
+								Nodes.as(reduced.w.find("Pop"), "TextButton"):FindFirstChild("Pop", true),
+								"UIScale"
+							).Scale
+						):toBeGreaterThan(1)
 						reduced.w.stop()
 					end,
 				})

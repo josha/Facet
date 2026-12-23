@@ -3,6 +3,7 @@
 local Facet = require("../../src")
 local Types = require("./types")
 local S = require("./support")
+local nodes = require("../../tests/lib/nodes")
 type FrameProps = typeof(require("@repo/tools/typecheck/aliases").FrameNativeProps)
 
 local workloads: { Types.Workload } = {}
@@ -350,7 +351,7 @@ table.insert(workloads, {
 					},
 				}),
 			}
-			local gui: S.Node? = world.guiService
+			local gui = if world.guiService then nodes.double(world.guiService) else nil
 			local function sync()
 				local selected: S.Node? = if gui then gui.SelectedObject :: S.Node? else nil
 				local inside = selected ~= nil and selected:IsDescendantOf(bar)
@@ -379,7 +380,7 @@ table.insert(workloads, {
 				local marked: { string } = {}
 				for _, node in world.target:GetDescendants() do
 					if node:HasTag("facet-tab-current") then
-						table.insert(marked, tostring(node.Text))
+						table.insert(marked, tostring(nodes.double(node).Text))
 					end
 				end
 				return `{S.find(world, "Page" .. id).Text}:{labels(world, "Page ")}\ncurrent={table.concat(marked, ",")} indicators={S.tagged(
@@ -606,7 +607,7 @@ table.insert(workloads, {
 						openRing()
 					end
 				else
-					local target: S.Node? = nil
+					local target: TextButton? = nil
 					for _, node in world.target:GetDescendants() do
 						if node:IsA("TextButton") and node.Text == "Wave" then
 							target = node

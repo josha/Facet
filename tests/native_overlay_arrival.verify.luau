@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local VerifyRoblox = require("@verify/src/roblox")
 
@@ -12,7 +13,7 @@ return function(verifyHarness: Verify.Harness)
 	local engineLib = require("./lib/native_engine")
 	local Compose: ComposeModule = Facet.Compose
 
-	type Ticker = VerifyRoblox.Signal<number>
+	type Ticker = engineLib.Signal<number>
 
 	local function world(build: (Facet.Controls) -> Facet.Child, render: boolean?)
 		local engine = engineLib.new()
@@ -29,23 +30,28 @@ return function(verifyHarness: Verify.Harness)
 			types = engine.types,
 			guiService = gui,
 			motionLevel = "none",
-			services = { GuiService = gui, RunService = frames :: any },
+			services = { GuiService = gui, RunService = Nodes.service(frames, "RunService") },
 		})
-		local stop, screen: any = runtime.mount(function()
+		local stop, screen = Nodes.mount(runtime, function()
 			return Facet.host(runtime).ScreenGui({ build(UI) })
-		end, engine.new("Folder"))
+		end, engine.new("Folder"), "ScreenGui")
 		return screen, frames, function()
 			stop()
 			runtime:dispose()
 		end, engine
 	end
 
-	local function hidden(screen: any, name: string): boolean?
+	local function buildRadial(UI: Facet.Controls, spec: Facet.RadialMenuSpec<string>): Instance
+		local build: Facet.RadialMenuBuilder = UI.RadialMenu
+		return build<<string>>(spec)
+	end
+
+	local function hidden(screen: ScreenGui, name: string): boolean?
 		local node = screen:FindFirstChild(name, true)
 		if node == nil then
 			return nil
 		end
-		local at = node
+		local at: Instance? = node
 		while at and at ~= screen do
 			if at:IsA("GuiObject") and not at.Visible then
 				return true
@@ -89,8 +95,8 @@ return function(verifyHarness: Verify.Harness)
 			local screen, frames, stop, engine = world(function(UI: FacetControls)
 				return UI.Toast { message = "Saved", duration = 10 }
 			end, true)
-			local row = screen:FindFirstChild("ToastRow", true)
-			local slot = screen:FindFirstChild("ToastSlot", true)
+			local row = Nodes.as(screen:FindFirstChild("ToastRow", true), "Frame")
+			local slot = Nodes.as(screen:FindFirstChild("ToastSlot", true), "Frame")
 			Verify.expect(slot.AbsoluteSize.Y):toBe(0)
 			engine.environment.poke(row, "AbsoluteSize", engineLib.types.Vector2.new(210, 40))
 			local render = assert(frames.PreRender)
@@ -110,13 +116,13 @@ return function(verifyHarness: Verify.Harness)
 				}
 				return UI.Alert(stable)
 			end, true)
-			local group = screen:FindFirstChild("OverlayArrival", true)
+			local group = Nodes.as(screen:FindFirstChild("OverlayArrival", true), "Frame")
 			Verify.expect(group:IsA("Frame")):toBe(true)
 			Verify.expect(group.Visible):toBe(true)
 			Verify.expect(group.Interactable):toBe(false)
 			Verify.expect(group:FindFirstChildWhichIsA("CanvasGroup") ~= nil):toBe(true)
 			Verify.expect(group.ClipsDescendants):toBe(false)
-			Verify.expect(group.ZIndex):toBe(group:FindFirstChild("AlertModal", true).ZIndex)
+			Verify.expect(group.ZIndex):toBe(Nodes.as(group:FindFirstChild("AlertModal", true), "Frame").ZIndex)
 			Verify.expect(require("./lib/fade").of(group)):toBe(1)
 			for _, node in group:GetDescendants() do
 				if node:IsA("GuiObject") then
@@ -127,7 +133,7 @@ return function(verifyHarness: Verify.Harness)
 			render:Fire(1 / 60)
 			Verify.expect(require("./lib/fade").of(group)):toBe(1)
 			engine.environment.poke(
-				group:FindFirstChild("AlertModal", true),
+				Nodes.as(group:FindFirstChild("AlertModal", true), "Frame"),
 				"AbsoluteSize",
 				engineLib.types.Vector2.new(236, 40)
 			)
@@ -197,17 +203,17 @@ return function(verifyHarness: Verify.Harness)
 			for _ = 1, 6 do
 				render:Fire(1 / 60)
 			end
-			local sheet = screen:FindFirstChild("OverlayArrival", true)
+			local sheet = Nodes.as(screen:FindFirstChild("OverlayArrival", true), "Frame")
 			Verify.expect(sheet ~= nil):toBe(true)
-			local slot = screen:FindFirstChild("Slot", true)
+			local slot = Nodes.as(screen:FindFirstChild("Slot", true), "TextButton")
 			engine.environment.poke(slot, "GuiState", engineLib.types.Enum.GuiState.Hover)
 			for _ = 1, 40 do
 				render:Fire(1 / 60)
 				frames.Heartbeat:Fire(1 / 60)
 			end
-			local text = screen:FindFirstChild("HelpText", true)
+			local text = Nodes.as(screen:FindFirstChild("HelpText", true), "TextLabel")
 			Verify.expect(text ~= nil):toBe(true)
-			local help = text:FindFirstAncestor("OverlayArrival")
+			local help = Nodes.as(text:FindFirstAncestor("OverlayArrival"), "Frame")
 			Verify.expect(help ~= nil and help ~= sheet):toBe(true)
 			Verify.expect(help.ZIndex > sheet.ZIndex):toBe(true)
 			stop()
@@ -247,16 +253,16 @@ return function(verifyHarness: Verify.Harness)
 							types = engine.types,
 							guiService = gui,
 							motionLevel = "none",
-							services = { GuiService = gui, RunService = frames :: any },
+							services = { GuiService = gui, RunService = Nodes.service(frames, "RunService") },
 						})
 						local open = Compose.cell(false)
 						local alpha: Facet.RadialAction = { id = "alpha", label = "Alpha", onSelect = function() end }
 						local radial: Facet.RadialMenuSpec = { launcher = false, isPresented = open, items = { alpha } }
-						local stop, screen: any = runtime.mount(function()
+						local stop, screen = Nodes.mount(runtime, function()
 							return Facet.host(runtime).ScreenGui({
 								UI.Button "Opener" { label = "Open" },
 								if kind == "RadialMenu"
-									then (UI.RadialMenu :: any)(radial)
+									then buildRadial(UI, radial)
 									else UI.Dialog {
 										isPresented = open,
 										closeButton = false,
@@ -266,13 +272,13 @@ return function(verifyHarness: Verify.Harness)
 										end,
 									},
 							})
-						end, engine.new("Folder"))
-						gui.SelectedObject = screen:FindFirstChild("Opener", true)
+						end, engine.new("Folder"), "ScreenGui")
+						gui.SelectedObject = Nodes.as(screen:FindFirstChild("Opener", true), "TextButton")
 						open:set(true)
 						frames.Heartbeat:Fire(1 / 60)
 						Verify.expect(#engine.rejectedSelections()):toBe(0)
 						local selected = gui.SelectedObject
-						Verify.expect(selected.Name):toBe(if kind == "RadialMenu" then "alpha" else "Inside")
+						Verify.expect(assert(selected).Name):toBe(if kind == "RadialMenu" then "alpha" else "Inside")
 						stop()
 						runtime:dispose()
 					end

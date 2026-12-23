@@ -4,22 +4,19 @@ type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRun
 local Facet = require("../../src")
 local engineLib = require("./native_engine")
 
-local alive = setmetatable({} :: { [any]: boolean }, { __mode = "k" })
+local alive: { [unknown]: boolean } = setmetatable({}, { __mode = "k" })
 
 local function mountAndDispose()
 	local engine = engineLib.new()
 	local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 	local gui = engine.new("GuiService")
-	local UI = Facet.controls(
-		runtime,
-		{
-			types = engine.types,
-			services = { GuiService = gui },
-			motionLevel = function(_use: any): "normal" | "limited" | "none"
-				return if runtime ~= nil then "normal" else "none"
-			end,
-		} :: any
-	)
+	local UI = Facet.controls(runtime, {
+		types = engine.types,
+		services = { GuiService = gui },
+		motionLevel = function(): "normal" | "limited" | "none"
+			return if runtime ~= nil then "normal" else "none"
+		end,
+	})
 	local stop = runtime.mount(function()
 		return UI.VStack { UI.Button "Save" { label = "Save" } }
 	end, engine.new("ScreenGui"))
@@ -40,7 +37,7 @@ for _ = 1, 3 do
 	end
 end
 local count = 0
-for _ in (alive :: unknown) :: { [any]: boolean } do
+for _ in alive do
 	count += 1
 end
 print(`retained {count}`)
@@ -49,22 +46,20 @@ local motion = require("../../src/ui/motion")
 local engine = engineLib.new()
 local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 local gui = engine.new("GuiService")
-local contexts = setmetatable({} :: { [any]: boolean }, { __mode = "k" })
+local contexts: { [unknown]: boolean } = setmetatable({}, { __mode = "k" })
 for _ = 1, 50 do
 	local stop = runtime.mount(function()
-		local UI
-		UI = Facet.controls(
-			runtime,
-			{
-				types = engine.types,
-				services = { GuiService = gui },
-				motionLevel = function(_use: any): "normal" | "limited" | "none"
-					return if UI ~= nil then "normal" else "none"
-				end,
-			} :: any
-		)
-		contexts[UI] = true
-		return UI.VStack { UI.Button "Save" { label = "Save" } }
+		local UI: Facet.Controls? = nil
+		local made = Facet.controls(runtime, {
+			types = engine.types,
+			services = { GuiService = gui },
+			motionLevel = function(): "normal" | "limited" | "none"
+				return if UI ~= nil then "normal" else "none"
+			end,
+		})
+		UI = made
+		contexts[made] = true
+		return made.VStack { made.Button "Save" { label = "Save" } }
 	end, engine.new("ScreenGui"))
 	stop()
 end
@@ -77,7 +72,7 @@ for _ = 1, 3 do
 	end
 end
 local live = 0
-for _ in (contexts :: unknown) :: { [any]: boolean } do
+for _ in contexts do
 	live += 1
 end
 print(`published {#motion.published(runtime)} contexts {live}`)

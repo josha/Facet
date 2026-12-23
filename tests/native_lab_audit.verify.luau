@@ -1,4 +1,7 @@
 --!strict
+local exampleThemes = require("./lib/example_themes")
+local Nodes = require("./lib/nodes")
+type ThemePackage = typeof(require("@repo/tools/typecheck/aliases").ThemePackage)
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 local styleProperties = require("./lib/style_properties")
@@ -32,55 +35,84 @@ return function(verifyHarness: Verify.Harness)
 	local fs = require("@std/fs")
 	local Lute = require("@verify/src/lute")
 
-	local function loadSource(path: string, environment: unknown): any
-		return Lute.chunk.load(
+	local function loadSource(path: string, environment: unknown): unknown
+		local result: unknown = Lute.chunk.load(
 			fs.readFileToString(path),
 			{ name = path, environment = environment :: { [string]: unknown } }
 		)()
+		return result
 	end
 
-	local function package(name: string): any
+	type CatalogPage = {
+		cellWidth: number,
+		axes: { { key: string, values: { unknown } } },
+		states: { { name: string, props: { [string]: unknown } } },
+		base: ({ [string]: unknown }) -> { [string]: unknown },
+		make: (FacetControls, { [string]: unknown }, { [string]: unknown }?) -> Instance,
+		valid: ({ [string]: unknown }) -> boolean,
+	}
+	local function catalogPages(environment: unknown): { [string]: CatalogPage }
+		local catalog = loadSource("examples/facet-lab/src/catalog.luau", environment)
+		return (catalog :: { PAGE_DATA: { [string]: CatalogPage } }).PAGE_DATA
+	end
+
+	local function package(name: string)
 		if name == "neutral" then
 			return themes.neutralPackage()
 		end
-		local module: any = (require :: any)("../examples/themes/" .. name)
-		return module.build(themes)
+		return exampleThemes.build(name, themes)
 	end
 
-	local function tall(node: any): number
+	local function tall(node: GuiObject): number
 		local floor = node:FindFirstChildWhichIsA("UISizeConstraint")
 		return math.max(node.Size.Y.Offset, if floor then floor.MinSize.Y else 0)
 	end
 
-	local function tagged(root: any, tag: string): { any }
-		local found = {}
+	local function tagged(root: ScreenGui, tag: string): { GuiObject }
+		local found: { GuiObject } = {}
 		for _, node in root:GetDescendants() do
-			if node:HasTag(tag) then
+			if node:IsA("GuiObject") and node:HasTag(tag) then
 				table.insert(found, node)
 			end
 		end
 		return found
 	end
 
-	local function sheetFor(theme: any): (any, () -> ())
-		local engine: any = engineLib.new()
+	local function sheetFor(theme: ThemePackage): (StyleSheet, () -> ())
+		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-		local sheet
-		local stop = runtime.mount(function()
-			sheet = themes.createStyleSheet(runtime, theme, { types = engine.types })
-			return sheet
-		end, engine.new("Folder"))
+		local stop, sheet = Nodes.mount(runtime, function()
+			return themes.createStyleSheet(runtime, theme, { types = engine.types })
+		end, engine.new("Folder"), "StyleSheet")
 		return sheet, stop
 	end
 
-	local function rule(sheet: any, selector: string): any?
-		for _, node in sheet:GetChildren() do
+	local function rule(sheet: StyleSheet, selector: string): StyleRule?
+		for _, child in sheet:GetChildren() do
+			local node = Nodes.as(child, "StyleRule")
 			if table.find(string.split(node.Selector, ", "), selector) ~= nil then
 				return node
 			end
 		end
 		return nil
 	end
+
+	type SheetDemo = (
+		{
+			UI: FacetControls,
+			Compose: ComposeModule,
+			cell: <T>(string, T) -> Facet.Value<T>,
+		}
+	) -> NavigationProps.SheetSpec
+
+	type Bounded = { width: unknown?, label: unknown?, Size: unknown?, AutomaticSize: unknown? }
+	type MatrixProps = {
+		width: unknown?,
+		label: unknown?,
+		Size: unknown?,
+		AutomaticSize: unknown?,
+		[string]: unknown,
+	}
 
 	verifyHarness:suite("native lab audit: drag and drop", function()
 		verifyHarness:case("mounts the live Sheet body-height demo when presented", {
@@ -94,14 +126,8 @@ return function(verifyHarness: Verify.Harness)
 							assert(path == "./catalog_types")
 							return {}
 						end
-						local demo: (
-							{
-								UI: FacetControls,
-								Compose: ComposeModule,
-								cell: <T>(string, T) -> Facet.Value<T>,
-							}
-						) -> NavigationProps.SheetSpec =
-							loadSource("examples/facet-lab/src/sheet_content_demo.luau", environment)
+						local demo =
+							loadSource("examples/facet-lab/src/sheet_content_demo.luau", environment) :: SheetDemo
 						local props = demo({
 							UI = UI,
 							Compose = Compose,
@@ -115,7 +141,7 @@ return function(verifyHarness: Verify.Harness)
 						environment = { viewportSize = initial.types.Vector2.new(size[1], size[2]) },
 						motionLevel = "none",
 					})
-					Verify.expect(w.find("SheetPanel") ~= nil):toBe(true)
+					Verify.expect(w.get("SheetPanel", "Frame") ~= nil):toBe(true)
 					w.stop()
 				end
 			end,
@@ -144,9 +170,9 @@ return function(verifyHarness: Verify.Harness)
 							}
 						end, { theme = theme })
 						for _, name in { "SourceRow", "DestinationRow" } do
-							Verify.expect(w.find(name):HasTag("facet-surface")):toBe(true)
+							Verify.expect(w.get(name, "Frame"):HasTag("facet-surface")):toBe(true)
 						end
-						local readout = w.find("TravelReadout")
+						local readout = w.get("TravelReadout", "TextLabel")
 						Verify.expect(readout ~= nil):toBe(true)
 						Verify.expect(readout.TextWrapped):toBe(true)
 						Verify.expect(readout.Size.X.Scale):toBe(1)
@@ -194,16 +220,19 @@ return function(verifyHarness: Verify.Harness)
 							end,
 						})
 					end, { theme = selected, motionLevel = "none" })
-					local function row(): any
-						local found = w.find("TaroMilk")
+					local function row()
+						local found = w.get("TaroMilk", "Frame")
 						return if rows == "cards" then found:FindFirstChild("Body") else found
 					end
-					Verify.expect(row():HasTag("facet-plate-row")):toBe(true)
-					Verify.expect(row():FindFirstChild("ChromeShadow").Offset.Y.Offset):toBe(3)
+					Verify.expect(Nodes.as(row(), "Frame"):HasTag("facet-plate-row")):toBe(true)
+					Verify.expect(
+						Nodes.as(Nodes.as(row(), "Frame"):FindFirstChild("ChromeShadow"), "UIShadow").Offset.Y.Offset
+					)
+						:toBe(3)
 					selected:set(plain)
-					Verify.expect(row():HasTag("facet-plate-row")):toBe(false)
+					Verify.expect(Nodes.as(row(), "Frame"):HasTag("facet-plate-row")):toBe(false)
 					selected:set(plated)
-					Verify.expect(row():HasTag("facet-plate-row")):toBe(true)
+					Verify.expect(Nodes.as(row(), "Frame"):HasTag("facet-plate-row")):toBe(true)
 					w.stop()
 				end
 				local neutral = themes.neutralPackage().style.themes
@@ -235,7 +264,7 @@ return function(verifyHarness: Verify.Harness)
 				local rows: { string } = {}
 				for _, size in { { 389, 762 }, { 430, 932 }, { 1280, 720 } } do
 					local initial = engineLib.new()
-					local runService = { Heartbeat = initial.heartbeat }
+					local runService = Nodes.service({ Heartbeat = initial.heartbeat }, "RunService")
 					local environment: { [string]: unknown } = {}
 					for key, value in record(initial.types) do
 						if type(key) == "string" then
@@ -267,7 +296,7 @@ return function(verifyHarness: Verify.Harness)
 								engine: engineLib.Engine,
 								runtime: ComposeRuntime
 							): Instance
-								runService.Heartbeat = engine.heartbeat
+								Nodes.merge(runService, { Heartbeat = engine.heartbeat })
 								local constructor = ((UI) :: { [string]: (Props) -> Instance })[id]
 								if constructor == nil then
 									return Host.Folder {}
@@ -316,13 +345,12 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local available = Compose.cell(353)
 				local w = worlds.new(function(UI, Host, engine)
-					local fields: Facet.ButtonProps = {
+					local fields: MatrixProps = {
 						Name = "LongMatrixButton",
 						label = string.rep("Long label ", 12),
 					}
-					local props =
-						require("../examples/facet-lab/src/matrix_width")(Compose, fields :: any, available, true)
-					local node = UI.Button(props)
+					local props = require("../examples/facet-lab/src/matrix_width")(Compose, fields, available, true)
+					local node = UI.Button(props :: never)
 					require("../examples/facet-lab/src/matrix_limit")(
 						Compose,
 						Host,
@@ -332,7 +360,7 @@ return function(verifyHarness: Verify.Harness)
 					)
 					return node
 				end)
-				local limit = w.find("MatrixLimit")
+				local limit = w.get("MatrixLimit", "UISizeConstraint")
 				Verify.expect(limit.MaxSize.X):toBe(353)
 				available:set(280)
 				Verify.expect(limit.MaxSize.X):toBe(280)
@@ -367,10 +395,10 @@ return function(verifyHarness: Verify.Harness)
 						}),
 					}
 				end)
-				local old = w.find("ResetValue")
+				local old = w.get("ResetValue", "TextLabel")
 				old.Text = "After"
 				items:set({ { id = "Rating", revision = 1 } })
-				Verify.expect(w.find("ResetValue").Text):toBe("Before")
+				Verify.expect(w.get("ResetValue", "TextLabel").Text):toBe("Before")
 				Verify.expect(old.Parent):toBe(nil)
 				w.stop()
 			end,
@@ -379,8 +407,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("LevelPicker disables custom glyph state for bar segments", {
 			id = "native_lab_audit::native lab audit: drag and drop::LevelPicker disables custom glyph state for bar segments",
 			run = function()
-				local data =
-					loadSource("examples/facet-lab/src/catalog.luau", engineLib.new().types).PAGE_DATA.LevelPicker
+				local data = catalogPages(engineLib.new().types).LevelPicker
 				Verify.expect(data.valid({ segment = "bar", glyphs = { filled = "●", empty = "○" } })):toBe(false)
 				Verify.expect(data.valid({ segment = "glyph", glyphs = { filled = "●", empty = "○" } })):toBe(true)
 			end,
@@ -391,22 +418,22 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local available = Compose.cell(353)
 				local w = worlds.new(function(UI, Host, engine)
-					local fields: Facet.ButtonProps =
-						{ Name = "BoundedLongLabel", label = string.rep("Long label ", 12) }
+					local fields: MatrixProps = { Name = "BoundedLongLabel", label = string.rep("Long label ", 12) }
 					local props = require("../examples/facet-lab/src/matrix_width")(
 						Compose,
-						fields :: any,
+						fields,
 						available,
 						true,
 						engine.types,
 						true
 					)
-					return UI.Button(props)
+					return UI.Button(props :: never)
 				end)
-				Verify.expect(w.find("BoundedLongLabel").TextTruncate):toBe(w.engine.types.Enum.TextTruncate.AtEnd)
-				Verify.expect(w.find("BoundedLongLabel").Size.X.Offset):toBe(353)
+				Verify.expect(w.get("BoundedLongLabel", "TextButton").TextTruncate)
+					:toBe(w.engine.types.Enum.TextTruncate.AtEnd)
+				Verify.expect(w.get("BoundedLongLabel", "TextButton").Size.X.Offset):toBe(353)
 				available:set(280)
-				Verify.expect(w.find("BoundedLongLabel").Size.X.Offset):toBe(280)
+				Verify.expect(w.get("BoundedLongLabel", "TextButton").Size.X.Offset):toBe(280)
 				w.stop()
 			end,
 		})
@@ -416,20 +443,22 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local available = Compose.cell(353)
 				local w = worlds.new(function(UI, Host, engine)
+					local fields: MatrixProps =
+						{ Name = "CellLabel", label = string.rep("Long label ", 12), value = Compose.cell("Value") }
 					local props = require("../examples/facet-lab/src/matrix_width")(
 						Compose,
-						{ Name = "CellLabel", label = string.rep("Long label ", 12), value = Compose.cell("Value") } :: any,
+						fields,
 						available,
 						true,
 						engine.types,
 						true,
 						200
 					)
-					return UI.TextInput(props)
+					return UI.TextInput(props :: never)
 				end)
-				Verify.expect(w.find("CellLabel").Size.X.Offset):toBe(200)
+				Verify.expect(w.get("CellLabel", "Frame").Size.X.Offset):toBe(200)
 				available:set(160)
-				Verify.expect(w.find("CellLabel").Size.X.Offset):toBe(160)
+				Verify.expect(w.get("CellLabel", "Frame").Size.X.Offset):toBe(160)
 				w.stop()
 			end,
 		})
@@ -462,8 +491,8 @@ return function(verifyHarness: Verify.Harness)
 					release = function() end,
 				})
 				local delivered = sweep.escapeInput(w.input, w.gui, keys, reservedKeys, function()
-					w.input.InputBegan:Fire({ KeyCode = w.engine.types.Enum.KeyCode.Escape })
-					w.input.InputEnded:Fire({ KeyCode = w.engine.types.Enum.KeyCode.Escape })
+					Nodes.fire(w.input.InputBegan, { KeyCode = w.engine.types.Enum.KeyCode.Escape })
+					Nodes.fire(w.input.InputEnded, { KeyCode = w.engine.types.Enum.KeyCode.Escape })
 				end)
 				Verify.expect(delivered):toBe(true)
 				Verify.expect(calls):toBe(1)
@@ -501,7 +530,7 @@ return function(verifyHarness: Verify.Harness)
 				end)
 				local calls = 0
 				local function locate(name: string): GuiButton?
-					local node = w.find(name)
+					local node = w.get(name, "GuiObject")
 					if not node then
 						return nil
 					end
@@ -509,7 +538,7 @@ return function(verifyHarness: Verify.Harness)
 				end
 				local function press(node: GuiButton): boolean
 					calls += 1
-					w.find(node.Name).Activated:Fire()
+					Nodes.fire(w.get(node.Name, "TextButton").Activated)
 					w.advance(1, 60)
 					return true
 				end
@@ -543,7 +572,7 @@ return function(verifyHarness: Verify.Harness)
 					axes = { { key = "style", values = { "first", "second" } } },
 					states = { { name = "disabled" }, { name = "matrix", matrixOnly = true } },
 				})):toEqual({ "style=first", "style=second", "style=first", "+disabled", "-disabled" })
-				local engine: any = engineLib.new()
+				local engine = engineLib.new()
 				local screen = engine.new("ScreenGui")
 				local root = engine.new("Frame")
 				root.Parent = screen
@@ -565,7 +594,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("Lab sweep records engine parent conflicts without treating every warning as a fault", {
 			id = "native_lab_audit::native lab audit: drag and drop::Lab sweep records engine parent conflicts without treating every warning as a fault",
 			run = function()
-				local sweep: any = require("../examples/facet-lab/src/lab_sweep")
+				local sweep = require("../examples/facet-lab/src/lab_sweep")
 				Verify.expect(
 					sweep.engineFault(
 						"Something unexpectedly tried to set the parent of Slide to Fade while trying to set the parent of Slide. Current parent is Picker.",
@@ -580,13 +609,13 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("Lab sweep finds a dialog cancel command by role instead of its translated label", {
 			id = "native_lab_audit::native lab audit: drag and drop::Lab sweep finds a dialog cancel command by role instead of its translated label",
 			run = function()
-				local sweep: any = require("../examples/facet-lab/src/lab_sweep")
+				local sweep = require("../examples/facet-lab/src/lab_sweep")
 				local w = worlds.new(function(UI)
 					return UI.Button { Name = "KeepLobby", label = "Stay", role = "cancel" :: "cancel" }
 				end)
-				Verify.expect(sweep.dismissCommand(w.find("KeepLobby"))):toBe(true)
-				w.find("KeepLobby"):RemoveTag("facet-role-cancel")
-				Verify.expect(sweep.dismissCommand(w.find("KeepLobby"))):toBe(false)
+				Verify.expect(sweep.dismissCommand(w.get("KeepLobby", "TextButton"))):toBe(true)
+				w.get("KeepLobby", "TextButton"):RemoveTag("facet-role-cancel")
+				Verify.expect(sweep.dismissCommand(w.get("KeepLobby", "TextButton"))):toBe(false)
 				w.stop()
 			end,
 		})
@@ -594,8 +623,8 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("Lab sweep includes editing and helper sections outside the standard matrix", {
 			id = "native_lab_audit::native lab audit: drag and drop::Lab sweep includes editing and helper sections outside the standard matrix",
 			run = function()
-				local sweep: any = require("../examples/facet-lab/src/lab_sweep")
-				local engine: any = engineLib.new()
+				local sweep = require("../examples/facet-lab/src/lab_sweep")
+				local engine = engineLib.new()
 				local page = engine.new("ScrollingFrame")
 				for _, name in { "Header", "Controls", "Content", "Playground", "Editing", "Helper_Label", "States" } do
 					local child = engine.new("Frame")
@@ -609,8 +638,8 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("Lab sweep keeps a finite inventory when an interaction adds a new row", {
 			id = "native_lab_audit::native lab audit: drag and drop::Lab sweep keeps a finite inventory when an interaction adds a new row",
 			run = function()
-				local sweep: any = require("../examples/facet-lab/src/lab_sweep")
-				local engine: any = engineLib.new()
+				local sweep = require("../examples/facet-lab/src/lab_sweep")
+				local engine = engineLib.new()
 				local page = engine.new("ScrollingFrame")
 				local group = engine.new("Frame")
 				group.Name = "States"
@@ -631,8 +660,8 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("Lab sweep keeps commands outside a virtual collection in the section pass", {
 			id = "native_lab_audit::native lab audit: drag and drop::Lab sweep keeps commands outside a virtual collection in the section pass",
 			run = function()
-				local sweep: any = require("../examples/facet-lab/src/lab_sweep")
-				local engine: any = engineLib.new()
+				local sweep = require("../examples/facet-lab/src/lab_sweep")
+				local engine = engineLib.new()
 				local page = engine.new("Frame")
 				local group = engine.new("Frame")
 				group.Name, group.Parent = "Playground", page
@@ -653,8 +682,8 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("Lab sweep distinguishes controls with the same native name", {
 			id = "native_lab_audit::native lab audit: drag and drop::Lab sweep distinguishes controls with the same native name",
 			run = function()
-				local sweep: any = require("../examples/facet-lab/src/lab_sweep")
-				local engine: any = engineLib.new()
+				local sweep = require("../examples/facet-lab/src/lab_sweep")
+				local engine = engineLib.new()
 				local page = engine.new("ScrollingFrame")
 				local group = engine.new("Frame")
 				group.Parent = page
@@ -674,8 +703,8 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("Lab sweep bounds virtual targets to three native scroll windows", {
 			id = "native_lab_audit::native lab audit: drag and drop::Lab sweep bounds virtual targets to three native scroll windows",
 			run = function()
-				local sweep: any = require("../examples/facet-lab/src/lab_sweep")
-				local engine: any = engineLib.new()
+				local sweep = require("../examples/facet-lab/src/lab_sweep")
+				local engine = engineLib.new()
 				local scroll = engine.new("ScrollingFrame")
 				engine.environment.poke(scroll, "AbsoluteCanvasSize", engine.types.Vector2.new(900, 1200))
 				engine.environment.poke(scroll, "AbsoluteWindowSize", engine.types.Vector2.new(300, 200))
@@ -692,8 +721,8 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("Lab sweep does not activate a preparing presentation or its drag detector", {
 			id = "native_lab_audit::native lab audit: drag and drop::Lab sweep does not activate a preparing presentation or its drag detector",
 			run = function()
-				local sweep: any = require("../examples/facet-lab/src/lab_sweep")
-				local engine: any = engineLib.new()
+				local sweep = require("../examples/facet-lab/src/lab_sweep")
+				local engine = engineLib.new()
 				local page = engine.new("Frame")
 				local group = engine.new("CanvasGroup")
 				engine.environment.poke(page, "AbsoluteSize", engine.types.Vector2.new(100, 100))
@@ -717,7 +746,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_lab_audit::native lab audit: drag and drop::sweep reveals offscreen ordinary cells but bounds virtual window visits",
 			run = function()
 				local sweep = require("../examples/facet-lab/src/lab_sweep")
-				local engine: any = engineLib.new()
+				local engine = engineLib.new()
 				local clip = engine.new("ScrollingFrame")
 				clip.ClipsDescendants = true
 				engine.environment.poke(clip, "AbsolutePosition", engine.types.Vector2.zero)
@@ -727,12 +756,12 @@ return function(verifyHarness: Verify.Harness)
 				engine.environment.poke(button, "AbsolutePosition", engine.types.Vector2.new(20, 300))
 				engine.environment.poke(button, "AbsoluteSize", engine.types.Vector2.new(80, 40))
 				Verify.expect(sweep.targetVisible(button)):toBe(false)
-				Verify.expect((sweep.targetVisible :: any)(button, true)):toBe(true)
+				Verify.expect(sweep.targetVisible(button, true)):toBe(true)
 				local preparing = engine.new("CanvasGroup")
 				preparing.Parent = clip
 				preparing.GroupTransparency = 1
 				button.Parent = preparing
-				Verify.expect((sweep.targetVisible :: any)(button, true)):toBe(false)
+				Verify.expect(sweep.targetVisible(button, true)):toBe(false)
 			end,
 		})
 
@@ -752,7 +781,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_lab_audit::native lab audit: drag and drop::sweep reads native destination failures even when the Lab error map is empty",
 			run = function()
 				local sweep = require("../examples/facet-lab/src/lab_sweep")
-				local engine: any = engineLib.new()
+				local engine = engineLib.new()
 				local root = engine.new("Frame")
 				root:SetAttribute("FacetError", "destination mount failed")
 				Verify.expect(sweep.failure(root)):toBe("destination mount failed")
@@ -772,7 +801,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_lab_audit::native lab audit: drag and drop::Lab Screen body rows wrap inside the scroll window",
 			run = function()
 				local w = worlds.new(function(UI, Host, engine)
-					local data = loadSource("examples/facet-lab/src/catalog.luau", engine.types).PAGE_DATA.Screen
+					local data = catalogPages(engine.types).Screen
 					return data.make(UI, {}, { Compose = Compose })
 				end)
 				local rows = 0
@@ -793,13 +822,13 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_lab_audit::native lab audit: drag and drop::Lab pinned AdaptiveStack keeps all four commands in a native scroll window",
 			run = function()
 				local w = worlds.new(function(UI, Host, engine)
-					local data = loadSource("examples/facet-lab/src/catalog.luau", engine.types).PAGE_DATA.AdaptiveStack
+					local data = catalogPages(engine.types).AdaptiveStack
 					local props = data.base({ UI = UI })
 					props.axis = "x"
 					props.width = 240
 					return data.make(UI, props)
 				end)
-				local root = w.screen:FindFirstChildWhichIsA("ScrollingFrame", true)
+				local root = assert(w.screen:FindFirstChildWhichIsA("ScrollingFrame", true))
 				Verify.expect(root:IsA("ScrollingFrame")):toBe(true)
 				Verify.expect(root.ScrollingDirection):toBe(w.engine.types.Enum.ScrollingDirection.X)
 				Verify.expect(root.ClipsDescendants):toBe(true)
@@ -818,11 +847,11 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_lab_audit::native lab audit: drag and drop::pure helper output fills its declared cell without changing decision arguments",
 			run = function()
 				local w = worlds.new(function(UI, Host, engine)
-					local data = loadSource("examples/facet-lab/src/catalog.luau", engine.types).PAGE_DATA
+					local data = catalogPages(engine.types)
 					local nodes: { TextLabel } = {}
 					for _, id in { "adaptive", "civilDate" } do
 						Verify.expect(data[id].cellWidth):toBe(360)
-						local node = data[id].make(UI, { width = 700 }, { Facet = Facet })
+						local node = Nodes.as(data[id].make(UI, { width = 700 }, { Facet = Facet }), "TextLabel")
 						Verify.expect(node.Size.X.Scale):toBe(1)
 						Verify.expect(node.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.Y)
 						table.insert(nodes, node)
@@ -837,14 +866,11 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("pure adaptive matrix decisions keep numeric arguments", {
 			id = "native_lab_audit::native lab audit: drag and drop::pure adaptive matrix decisions keep numeric arguments",
 			run = function()
-				local bounded = (require("../examples/facet-lab/src/matrix_width") :: any)(
-					Compose,
-					{ width = 360 },
-					Compose.cell(300),
-					false
-				)
+				local fields: Bounded = { width = 360 }
+				local bounded =
+					require("../examples/facet-lab/src/matrix_width")(Compose, fields, Compose.cell(300), false)
 				Verify.expect(bounded.width):toBe(360)
-				Verify.expect(Facet.adaptive.sizeClass(bounded.width)):toBe("compact")
+				Verify.expect(Facet.adaptive.sizeClass(assert(tonumber(bounded.width)))):toBe("compact")
 			end,
 		})
 
@@ -853,16 +879,15 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				local available = Compose.cell(353)
 				local w = worlds.new(function(UI)
-					local fields: Facet.AdaptiveStackProps =
-						{ Name = "FixedMatrixControl", width = 460, maxWidth = 280 }
-					local props = require("../examples/facet-lab/src/matrix_width")(Compose, fields :: any, available)
-					return UI.AdaptiveStack(props)
+					local fields: MatrixProps = { Name = "FixedMatrixControl", width = 460, maxWidth = 280 }
+					local props = require("../examples/facet-lab/src/matrix_width")(Compose, fields, available)
+					return UI.AdaptiveStack(props :: never)
 				end)
-				local node = w.find("FixedMatrixControl")
+				local node = w.get("FixedMatrixControl", "Frame")
 				Verify.expect(node.Size.X.Offset):toBe(353)
 				available:set(807)
 				Verify.expect(node.Size.X.Offset):toBe(460)
-				Verify.expect(node:FindFirstChildWhichIsA("UISizeConstraint").MaxSize.X):toBe(280)
+				Verify.expect(assert(node:FindFirstChildWhichIsA("UISizeConstraint")).MaxSize.X):toBe(280)
 				w.stop()
 			end,
 		})
@@ -871,7 +896,7 @@ return function(verifyHarness: Verify.Harness)
 			id = "native_lab_audit::native lab audit: drag and drop::audit checks text only inside its visible clipping window",
 			run = function()
 				local visible = require("../examples/facet-lab/src/audit_visible")
-				local engine: any = engineLib.new()
+				local engine = engineLib.new()
 				local screen = engine.new("ScreenGui")
 				local clip = engine.new("ScrollingFrame")
 				clip.Parent = screen
@@ -895,9 +920,9 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("AdaptiveStack matrix cells contain the fixed width variants", {
 			id = "native_lab_audit::native lab audit: drag and drop::AdaptiveStack matrix cells contain the fixed width variants",
 			run = function()
-				local engine: any = engineLib.new()
-				local catalog = loadSource("examples/facet-lab/src/catalog.luau", engine.types)
-				local data = catalog.PAGE_DATA.AdaptiveStack
+				local engine = engineLib.new()
+				local catalog = catalogPages(engine.types)
+				local data = catalog.AdaptiveStack
 				for _, axis in data.axes do
 					if axis.key == "width" then
 						for _, width in axis.values do
@@ -922,7 +947,7 @@ return function(verifyHarness: Verify.Harness)
 						Host.TextLabel { Text = "DefaultButton", Size = engine.types.UDim2.fromOffset(200, 44) },
 					}, available)
 				end)
-				local row = w.find("Cells")
+				local row = w.get("Cells", "Frame")
 				w.resize(row, 560, 200)
 				Verify.expect(available:peek()):toBe(560)
 				w.resize(row, 340, 400)
@@ -934,9 +959,9 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("Sheet lab keeps a Close command when interactive dismissal is disabled", {
 			id = "native_lab_audit::native lab audit: drag and drop::Sheet lab keeps a Close command when interactive dismissal is disabled",
 			run = function()
-				local engine: any = engineLib.new()
-				local catalog = loadSource("examples/facet-lab/src/catalog.luau", engine.types)
-				local data = catalog.PAGE_DATA.Sheet
+				local engine = engineLib.new()
+				local catalog = catalogPages(engine.types)
+				local data = catalog.Sheet
 				local spec = data.base({
 					cell = function(_, value)
 						return Compose.cell(value)
@@ -957,7 +982,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("loads the canvas without mesh APIs and supports touch apply undo and reset", {
 			id = "native_lab_audit::native lab audit: drag and drop::loads the canvas without mesh APIs and supports touch apply undo and reset",
 			run = function()
-				local engine: any = engineLib.new()
+				local engine = engineLib.new()
 				local runtime = Facet.Roblox.createRuntime(engine)
 				local Host = Facet.host(runtime)
 				local world = engine.new("Folder")
@@ -967,24 +992,21 @@ return function(verifyHarness: Verify.Harness)
 				engine.environment.poke(FixtureRoblox.assertInstance(input), "KeyboardEnabled", false)
 				engine.environment.poke(FixtureRoblox.assertInstance(input), "GamepadEnabled", false)
 				engine.environment.poke(input, "PreferredInput", engine.types.Enum.PreferredInput.Touch)
-				input.GetFocusedTextBox = function()
+				engine.environment.fakeOn(input, "GetFocusedTextBox", function()
 					return nil
-				end
-				input.IsKeyDown = function()
+				end)
+				engine.environment.fakeOn(input, "IsKeyDown", function()
 					return false
-				end
-				local UI = Facet.controls(
-					runtime,
-					{
-						types = engine.types,
-						inputParent = screen,
-						userInputService = input,
-						services = { UserInputService = input },
-						motionLevel = "none",
-					} :: any
-				)
-				local demo: (unknown) -> Instance = require("../examples/facet-lab/src/drag_drop_demo")
-				local stop, node: any = runtime.mount(function()
+				end)
+				local UI = Facet.controls(runtime, {
+					types = engine.types,
+					inputParent = screen,
+					userInputService = input,
+					services = { UserInputService = input },
+					motionLevel = "none",
+				})
+				local demo = require("../examples/facet-lab/src/drag_drop_demo")
+				local stop, node = Nodes.mount(runtime, function()
 					return demo({
 						UI = UI,
 						Host = Host,
@@ -993,21 +1015,28 @@ return function(verifyHarness: Verify.Harness)
 						types = engine.types,
 						worldTarget = world,
 					})
-				end, screen)
-				local grid = node:FindFirstChild("AppearanceAssets", true)
+				end, screen, "Frame")
+				local grid = Nodes.as(node:FindFirstChild("AppearanceAssets", true), "ScrollingFrame")
 				engine.environment.poke(grid, "AbsoluteWindowSize", engine.types.Vector2.new(480, 120))
-				local canvas = world:FindFirstChild("ImageCanvas", true)
+				local canvas = Nodes.as(world:FindFirstChild("ImageCanvas", true), "Part")
 				Verify.expect(canvas:IsA("Part")):toBe(true)
 				Verify.expect(canvas:FindFirstChildWhichIsA("Decal") ~= nil):toBe(true)
-				local function apply(id)
+				local function apply(id: string)
 					local tap = {
 						UserInputType = engine.types.Enum.UserInputType.Touch,
 						UserInputState = engine.types.Enum.UserInputState.Begin,
 					}
-					node:FindFirstChild(id, true):FindFirstChild("RowHit", true).Activated:Fire(tap, 1)
-					local choice = node:FindFirstChild("ChooseCanvas", true)
+					Nodes.fire(
+						Nodes.as(
+							Nodes.as(node:FindFirstChild(id, true), "Frame"):FindFirstChild("RowHit", true),
+							"TextButton"
+						).Activated,
+						tap,
+						1
+					)
+					local choice = Nodes.as(node:FindFirstChild("ChooseCanvas", true), "TextButton")
 					Verify.expect(choice.Visible):toBe(true)
-					choice.InputBegan:Fire(tap)
+					Nodes.fire(choice.InputBegan, tap)
 				end
 				apply("portrait")
 				for _, decal in canvas:GetChildren() do
@@ -1015,12 +1044,12 @@ return function(verifyHarness: Verify.Harness)
 						Verify.expect(decal.Texture):toBe("rbxassetid://75342910516929")
 					end
 				end
-				node:FindFirstChild("UndoAppearance", true).Activated:Fire()
-				Verify.expect(canvas:FindFirstChildWhichIsA("Decal").Texture):toBe("")
+				Nodes.fire(Nodes.as(node:FindFirstChild("UndoAppearance", true), "TextButton").Activated)
+				Verify.expect(assert(canvas:FindFirstChildWhichIsA("Decal")).Texture):toBe("")
 				engine.heartbeat:Fire(1)
 				apply("Red")
 				Verify.expect(canvas.Color):toBe(engine.types.Color3.fromRGB(245, 92, 97))
-				node:FindFirstChild("ResetAppearance", true).Activated:Fire()
+				Nodes.fire(Nodes.as(node:FindFirstChild("ResetAppearance", true), "TextButton").Activated)
 				Verify.expect(canvas.Color):toBe(engine.types.Color3.fromRGB(180, 180, 180))
 				stop()
 				Verify.expect(#world:GetChildren()):toBe(0)
@@ -1044,18 +1073,21 @@ return function(verifyHarness: Verify.Harness)
 					return UI.Menu(spec)
 				end)
 				opened:set(true)
-				local share, copy = w.find("share"), w.find("copy")
+				local share, copy = w.get("share", "TextButton"), w.get("copy", "TextButton")
 				Verify.expect(share ~= nil and copy ~= nil):toBe(true)
-				Verify.expect(w.find("TrailingIcon", share) ~= nil):toBe(true)
+				Verify.expect(w.get("TrailingIcon", "ImageLabel", share) ~= nil):toBe(true)
 				Verify.expect((w.find("TrailingIcon", copy))):toBe(nil)
-				Verify.expect(#w.findAll("TrailingIcon", w.screen)):toBe(1)
+				Verify.expect(#w.all("TrailingIcon", "GuiObject", w.screen)):toBe(1)
 				w.stop()
 			end,
 		})
 	end)
 
 	verifyHarness:suite("native lab audit: Slider rung thumb and track floor", function()
-		local function cell(axis: "x" | "y", size: ("xsmall" | "compact" | "regular" | "large")?): (any, number)
+		local function cell(
+			axis: "x" | "y",
+			size: ("xsmall" | "compact" | "regular" | "large")?
+		): (worlds.World, number)
 			local w = worlds.new(function(UI: FacetControls, Host: RobloxHost, engine)
 				return Host.Frame {
 					Name = "Cell",
@@ -1083,7 +1115,7 @@ return function(verifyHarness: Verify.Harness)
 					.. `axis {axis}: the track keeps one target of travel in a hugging cell`,
 				run = function()
 					local w = cell(axis :: "x" | "y", nil)
-					local floor = w.find("Track"):FindFirstChildWhichIsA("UISizeConstraint")
+					local floor = assert(w.get("Track", "Frame"):FindFirstChildWhichIsA("UISizeConstraint"))
 					Verify.expect(floor ~= nil):toBe(true)
 					Verify.expect(if axis == "y" then floor.MinSize.Y else floor.MinSize.X):toBe(44)
 					w.stop()
@@ -1123,7 +1155,7 @@ return function(verifyHarness: Verify.Harness)
 									else rung :: "xsmall" | "compact" | "regular" | "large",
 							}
 						end)
-						Verify.expect(`{rung}={w.find("Track").Size.Y.Offset}`):toBe(`{rung}={px}`)
+						Verify.expect(`{rung}={w.get("Track", "Frame").Size.Y.Offset}`):toBe(`{rung}={px}`)
 						w.stop()
 					end
 				end,
@@ -1143,7 +1175,7 @@ return function(verifyHarness: Verify.Harness)
 						end,
 					}
 				end)
-				local value = w.find("Value", w.find("Gauge"))
+				local value = w.get("Value", "TextLabel", w.get("Gauge", "Frame"))
 				Verify.expect(value ~= nil):toBe(true)
 				Verify.expect(value.Text):toBe("0.65")
 				w.stop()
@@ -1173,11 +1205,11 @@ return function(verifyHarness: Verify.Harness)
 						},
 						{ presentation = "spinner" :: "spinner", controlSize = "huge" :: "huge" },
 						{ value = 0.5, endLabel = 7 },
-						{ value = 0.5, endLabel = Compose.cell(7 :: any) },
-					} :: { { [string]: any } }
+						{ value = 0.5, endLabel = Compose.cell(7) },
+					} :: { { [string]: unknown } }
 				do
 					Verify.expect(worlds.mountError(function(UI: FacetControls)
-						return UI.ProgressView(spec :: any, "P")
+						return UI.ProgressView(spec :: never, "P")
 					end) ~= nil):toBe(true)
 				end
 				Verify.expect((worlds.mountError(function(UI: FacetControls)
@@ -1202,7 +1234,7 @@ return function(verifyHarness: Verify.Harness)
 								onChange = function() end,
 							}
 						end)
-						heights[`{readOnly}/{rung}`] = tall(w.find("Opt1", w.find("V")))
+						heights[`{readOnly}/{rung}`] = tall(w.get("Opt1", "GuiObject", w.get("V", "Frame")))
 						w.stop()
 					end
 				end
@@ -1279,23 +1311,25 @@ return function(verifyHarness: Verify.Harness)
 								},
 							}
 						end, { theme = package(name) })
-						local button = w.find("B").Size.Y.Offset
-						Verify.expect(w.find("PS"):FindFirstChild("TargetFloor").MinSize.Y):toBe(button)
+						local button = w.get("B", "TextButton").Size.Y.Offset
+						Verify.expect(
+							Nodes.as(w.get("PS", "ScrollingFrame"):FindFirstChild("TargetFloor"), "UISizeConstraint").MinSize.Y
+						):toBe(button)
 						Verify.expect(`{rung} {button > 0}`):toBe(`{rung} true`)
 						local plated = {
-							menu = w.find("Trigger", w.find("PM")),
-							segmented = w.find("PS"),
-							field = w.find("Input", w.find("TI")),
-							checkbox = w.find("TK"),
+							menu = w.get("Trigger", "TextButton", w.get("PM", "Frame")),
+							segmented = w.get("PS", "ScrollingFrame"),
+							field = w.get("Input", "Frame", w.get("TI", "Frame")),
+							checkbox = w.get("TK", "TextButton"),
 						}
 						for key, node in plated :: { [string]: GuiObject } do
 							Verify.expect(`{rung} {key} {node.Size.Y.Offset}`):toBe(`{rung} {key} {button}`)
 						end
 						for _, key in { "TC", "TS" } do
-							Verify.expect(`{rung} {key} {w.find(key).Size.Y.Offset <= button}`)
+							Verify.expect(`{rung} {key} {w.get(key, "TextButton").Size.Y.Offset <= button}`)
 								:toBe(`{rung} {key} true`)
 						end
-						local box = w.find("Indicator", w.find("TC")).Size
+						local box = w.get("Indicator", "Frame", w.get("TC", "TextButton")).Size
 						Verify.expect(`{rung} {box.X.Offset == box.Y.Offset and box.Y.Offset <= button}`)
 							:toBe(`{rung} true`)
 						table.insert(boxes, box.Y.Offset)
@@ -1323,7 +1357,7 @@ return function(verifyHarness: Verify.Harness)
 								status = status :: "accent" | "error" | "neutral" | "warning",
 							}
 						end, { theme = package(name) })
-						Verify.expect(w.find("Status") ~= nil):toBe(true)
+						Verify.expect(w.get("Status", "TextLabel") ~= nil):toBe(true)
 						Verify.expect((w.find("Cutout"))):toBe(nil)
 						Verify.expect(#tagged(w.screen, "facet-cutout")):toBe(0)
 						w.stop()
@@ -1366,7 +1400,7 @@ return function(verifyHarness: Verify.Harness)
 				Verify.expect(stroke.Thickness):toBe(neutral.metrics.strokes.hairline)
 				stop()
 				for thickness, expected in { [0] = false, [2] = true } :: { [number]: boolean } do
-					local soft, report = themes.define({
+					local definition: Facet.ThemeDefinition = {
 						base = themes.neutralPackage(),
 						identity = {
 							id = "soft",
@@ -1375,7 +1409,8 @@ return function(verifyHarness: Verify.Harness)
 							version = "1.0.0",
 						},
 						metrics = { controls = { shortcutHint = { capStroke = thickness, capGap = 2 } } },
-					} :: any)
+					}
+					local soft, report = themes.define(definition)
 					assert(soft ~= nil, tostring(report.errors[1] and report.errors[1].message))
 					local other, done = sheetFor(soft)
 					local found = rule(other, ".facet-shortcut-hint::UIStroke")
@@ -1409,7 +1444,7 @@ return function(verifyHarness: Verify.Harness)
 								else rung :: "xsmall" | "compact" | "regular" | "large",
 						}
 					end)
-					sizes[rung] = w.find("Cue").Size.Y.Offset
+					sizes[rung] = w.get("Cue", "Frame").Size.Y.Offset
 					w.stop()
 				end
 				Verify.expect(sizes.compact <= sizes.regular and sizes.regular < sizes.large):toBe(true)
@@ -1424,7 +1459,10 @@ return function(verifyHarness: Verify.Harness)
 			run = function()
 				for _, name in { "neutral", "pixel_quest", "fantasy_ornate", "glossy_mobile" } do
 					local theme = package(name)
-					local carve = ((theme.chrome or {}).panel or {}).contentInsets or {}
+					local panel = if theme.chrome then theme.chrome.panel else nil
+					local carve: { left: number?, top: number? } = if panel and panel.contentInsets
+						then panel.contentInsets
+						else {}
 					for _, appearance in { "standard", "emphasis" } :: { "emphasis" | "standard" } do
 						local w = worlds.new(function(UI: FacetControls)
 							local actions: { OverlayAction } = {
@@ -1438,15 +1476,15 @@ return function(verifyHarness: Verify.Harness)
 								onDismiss = function() end,
 							}
 						end, { theme = theme })
-						local root = w.find("Conn")
-						local padding = root:FindFirstChildWhichIsA("UIPadding")
+						local root = w.get("Conn", "Frame")
+						local padding = assert(root:FindFirstChildWhichIsA("UIPadding"))
 						local want = if appearance == "emphasis" then 8 else math.max(8, carve.left or 0)
 						Verify.expect(`{name} {appearance} {padding.PaddingLeft.Offset}`)
 							:toBe(`{name} {appearance} {want}`)
 						local top = if appearance == "emphasis" then 8 else math.max(8, carve.top or 0)
 						Verify.expect(`{name} {appearance} {padding.PaddingTop.Offset}`)
 							:toBe(`{name} {appearance} {top}`)
-						local title = w.find("Title", root)
+						local title = w.get("Title", "TextLabel", root)
 						Verify.expect(title.TextWrapped):toBe(true)
 						w.stop()
 					end

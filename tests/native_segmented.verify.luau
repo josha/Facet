@@ -1,4 +1,5 @@
 --!strict
+local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local VerifyRoblox = require("@verify/src/roblox")
 local Facet = require("../src")
@@ -42,10 +43,10 @@ return function(harness: Verify.Harness)
 				}
 			end, target)
 			check:defer(stop)
-			local rawPicker: VerifyRoblox.Instance = assert(target:FindFirstChild("Vehicle", true))
+			local rawPicker = assert(target:FindFirstChild("Vehicle", true))
 			local layout = assert(rawPicker:FindFirstChildWhichIsA("UIListLayout"))
 			local unit = assert(rawPicker:FindFirstChild("SlideUnit", true))
-			local fill: Frame = assert(target:FindFirstChild("SelectionFill", true))
+			local fill = Nodes.as(target:FindFirstChild("SelectionFill", true), "Frame")
 			local poke, V2 = engine.environment.poke, engine.types.Vector2
 			local origin = V2.new(103, 103)
 			local whole = V2.new(400, 44)
