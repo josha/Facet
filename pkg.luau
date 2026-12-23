@@ -3,7 +3,7 @@
 return {
 	package = {
 		name = "josha/facet",
-		version = "0.23.6",
+		version = "0.23.7",
 		content_root = "src",
 		files = { "**" },
 		metadata = {

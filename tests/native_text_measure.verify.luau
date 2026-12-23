@@ -874,4 +874,81 @@ return function(harness: Verify.Harness)
 		runtime:dispose()
 		t:expect(measure.pending(node)):toBe(false)
 	end)
+	for _, sample in
+		{
+			{ name = "a static emoji", words = "📷", bound = false },
+			{ name = "a bound word", words = "Pit stop", bound = true },
+		}
+	do
+		harness:case(`{sample.name} measured before its glyphs load is measured again when it does not fit`, function(t)
+			local engine = engineLib.new({
+				getStyled = function(node: { [string]: unknown }, property: string): unknown
+					return if property == "TextSize" then 24 else node[property]
+				end,
+			})
+			local environment: { [string]: unknown } = assert(getmetatable(getfenv(0))).__index
+			local originalTask = environment.task
+			environment.task = engine.environment.task
+			t:defer(function()
+				environment.task = originalTask
+			end)
+			local runtime = Facet.Roblox.createRuntime(engine)
+			local service: TextService = engine.new("TextService")
+			local width, calls = 10, 0
+			engine.environment.fake(
+				"TextService.GetTextBoundsAsync",
+				function(_self: unknown, params: GetTextBoundsParams)
+					calls += 1
+					engine.environment.task.wait()
+					return engine.types.Vector2.new(width, params.Size)
+				end
+			)
+			local UI = Facet.controls(runtime, { types = engine.types, services = { TextService = service } })
+			local words = Facet.Compose.cell(sample.words)
+			local function mount(): (TextLabel, () -> ())
+				local label: GuiObject? = nil
+				local stop = runtime.mount(function()
+					label = UI.Text { text = if sample.bound then words else sample.words, textRole = "label" }
+					return label
+				end, engine.new("ScreenGui"))
+				engine.environment.step(0)
+				engine.environment.step(0)
+				local node = assert(label)
+				assert(node:IsA("TextLabel"))
+				return node, stop
+			end
+			local function floorOf(node: TextLabel): number
+				local floor = assert(node:FindFirstChild("TextBoundsFloor"))
+				assert(floor:IsA("UISizeConstraint"))
+				t:expect(floor.MaxSize.X):toBe(floor.MinSize.X)
+				return floor.MinSize.X
+			end
+			local function render(node: TextLabel, box: number, glyphs: number)
+				local target = VerifyRoblox.assertInstance(node)
+				engine.environment.poke(target, "TextFits", glyphs <= box)
+				engine.environment.poke(target, "AbsoluteSize", engine.types.Vector2.new(box, 24))
+				engine.environment.poke(target, "TextBounds", engine.types.Vector2.new(glyphs, 24))
+				engine.environment.step(0)
+				engine.environment.step(0)
+			end
+			local node, stop = mount()
+			t:expect(floorOf(node)):toBe(10)
+			width = 21
+			render(node, 10, 21)
+			t:expect(floorOf(node)):toBe(21)
+			local settled = calls
+			render(node, 21, 21)
+			render(node, 15, 21)
+			render(node, 12, 21)
+			t:expect(calls):toBe(settled)
+			local later, stopLater = mount()
+			t:expect(floorOf(later)):toBe(21)
+			t:expect(calls):toBe(settled)
+			stopLater()
+			stop()
+			runtime:dispose()
+			t:expect(engine.environment.scheduler.pending()):toBe(0)
+			t:expect(engine.census().connections):toBe(0)
+		end)
+	end
 end
