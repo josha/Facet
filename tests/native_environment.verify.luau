@@ -2125,9 +2125,17 @@ return function(verifyHarness: Verify.Harness)
 				id = "native_environment::focus ring: the engine draws the theme's focus look::shows the ring before any press when a gamepad is preferred and the last input was a pointer",
 				run = function()
 					for _, pointer in { "mouse", "touch" } do
-						for preferred, transparency in { Gamepad = 0, Touch = 1, KeyboardAndMouse = 1 } do
+						for _, preferred in { "Gamepad", "Touch", "KeyboardAndMouse" } do
 							local w = world()
-							w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput[preferred])
+							local kinds = w.Enum.PreferredInput
+							w.engine.environment.poke(
+								w.input,
+								"PreferredInput",
+								if preferred == "Gamepad"
+									then kinds.Gamepad
+									elseif preferred == "Touch" then kinds.Touch
+									else kinds.KeyboardAndMouse
+							)
 							w.engine.environment.poke(w.input, "MouseEnabled", true)
 							w.engine.environment.poke(w.input, "GamepadEnabled", true)
 							w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
@@ -2140,7 +2148,7 @@ return function(verifyHarness: Verify.Harness)
 								w.UI.focusRing(playerGui)
 							end)
 							local stroke = assert(playerGui.SelectionImageObject:FindFirstChildWhichIsA("UIStroke"))
-							Verify.expect(stroke.Transparency):toBe(transparency)
+							Verify.expect(stroke.Transparency):toBe(if preferred == "Gamepad" then 0 else 1)
 							w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
 							Verify.expect(stroke.Transparency):toBe(1)
 							stop()
