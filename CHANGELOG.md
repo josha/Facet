@@ -1,3 +1,7 @@
+# 0.25.2
+
+- Treat a selection made before the first press as a gamepad selection when Roblox prefers a gamepad, as the focus ring has done since 0.25.1. A ScrollingFrame now makes room around it for the next control, and it is dropped when the player changes to a keyboard, so it cannot take typed keys. A mouse or touch input heard after Facet starts still counts as a pointer.
+
 # 0.25.1
 
 - Show the focus ring on a selection that is made before the first press when Roblox prefers a gamepad, such as on a handheld. A touch or a mouse move from before the ring existed hid it until the player pressed a gamepad button. A touch or mouse input after that still hides the ring.

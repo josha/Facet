@@ -17,7 +17,9 @@ scrolls only on X, such as a segmented Picker strip, the same rule also keeps
 room on the left and the right, from the control's width. Facet does this for every
 app that observes the selection, with or without `focusRing`; it reads
 `UserInputService:GetLastInputType()`, so a mouse or touch selection does not
-scroll.
+scroll. While `PreferredInput` is `Gamepad` and Facet has not heard a mouse or
+touch input, a selection counts as a gamepad selection, such as one that a
+screen makes when it opens on a handheld.
 
 A value control is one stop; its look is drawn on its value part through
 `FacetFocusPart` (a Slider's thumb or track, a range Slider's adjusted

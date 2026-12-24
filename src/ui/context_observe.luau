@@ -135,6 +135,22 @@ return function(ctx: Shared.Context, config: Shared.Config, services: Shared.Ser
 			return value
 		end)
 	end
+	local pointed = false
+	ctx.selectionInput = function(): "Keyboard" | "Gamepad" | "Pointer"
+		local keys = config.userInputService
+		if keys == nil then
+			return "Pointer"
+		end
+		local ok, last = pcall(function()
+			return keys:GetLastInputType()
+		end)
+		if ok and last == Enum.UserInputType.Keyboard then
+			return "Keyboard"
+		elseif ok and last and string.find(last.Name, "^Gamepad") then
+			return "Gamepad"
+		end
+		return if keys.PreferredInput == Enum.PreferredInput.Gamepad and not pointed then "Gamepad" else "Pointer"
+	end
 	local function observe(node: Instance, property: string): ComposeTypes.ReadOnlyValue<unknown>
 		local selection = property == "SelectedObject"
 		local seam = selection and node == config.guiService
@@ -178,6 +194,13 @@ return function(ctx: Shared.Context, config: Shared.Config, services: Shared.Ser
 						end
 						local initial = if source then source:peek() else read()
 						local value = Compose.cell(initial)
+						local keyService = config.userInputService
+						if selection and keyService and keyService.GetLastInputType then
+							pointed = false
+							runtime.connect(keyService, "LastInputTypeChanged", function(kind: Enum.UserInputType)
+								pointed = kind == Enum.UserInputType.Touch or string.find(kind.Name, "^Mouse") ~= nil
+							end)
+						end
 						local stopNudges: (() -> ())? = nil
 						local function clearNudges()
 							if stopNudges then

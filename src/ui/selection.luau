@@ -460,8 +460,7 @@ return function(ctx: Shared.Context): Selection
 		end
 		Compose.watch(function(use: ComposeTypes.Use)
 			local selected = use(selectedObject)
-			local last = if keys.GetLastInputType then keys:GetLastInputType() else nil
-			padMade = last ~= nil and string.find(last.Name, "^Gamepad") ~= nil and ownedByFacet(selected)
+			padMade = ctx.selectionInput() == "Gamepad" and ownedByFacet(selected)
 		end)
 		Compose.watch(function(use: ComposeTypes.Use)
 			local pad = use(preferred) == E.PreferredInput.Gamepad

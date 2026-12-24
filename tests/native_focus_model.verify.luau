@@ -741,6 +741,29 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("drops a selection from before the first press too, but keeps one made after a pointer was used", {
+			id = "native_focus_model::leaving the gamepad::drops a selection from before the first press too, but keeps one made after a pointer was used",
+			run = function()
+				for _, moved in { false, true } do
+					local w = setup(function(UI)
+						return UI.Screen "Page" { UI.Button "Q" { label = "Q" } }
+					end)
+					local E = w.engine.types.Enum
+					w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
+						return E.UserInputType.MouseMovement
+					end)
+					w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.Gamepad)
+					if moved then
+						Nodes.fire(w.input.LastInputTypeChanged, E.UserInputType.MouseMovement)
+					end
+					w.gui.SelectedObject = Nodes.as(w.find("Q"), "TextButton")
+					w.engine.environment.poke(w.input, "PreferredInput", E.PreferredInput.KeyboardAndMouse)
+					expect((w.selected())):toBe(if moved then "Q" else "nil")
+					w.stop()
+				end
+			end,
+		})
+
 		it("leaves a game's own pad selection outside Facet alone", {
 			id = "native_focus_model::leaving the gamepad::leaves a game's own pad selection outside Facet alone",
 			run = function()
