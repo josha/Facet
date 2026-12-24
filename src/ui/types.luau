@@ -309,6 +309,7 @@ export type Context = {
 	shiftRoute: (Instance, () -> ()) -> (),
 	whenSelected: (Instance, Instance, () -> ()) -> (),
 	selectionHooks: { (unknown) -> () },
+	selectionInput: () -> "Keyboard" | "Gamepad" | "Pointer",
 	selection: HostSelection,
 	shiftActivation: (Instance, InputObject?) -> (() -> ())?,
 	playWhileShown: (Playback, Instance) -> (),

@@ -123,26 +123,12 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 		return moved
 	end
 
-	local function keyed(): boolean
-		local input = config.userInputService
-		if input == nil then
-			return false
-		end
-		local ok, last = pcall(function()
-			return input:GetLastInputType()
-		end)
-		if not ok or last == nil then
-			return false
-		end
-		return last == E.UserInputType.Keyboard or string.find(last.Name, "^Gamepad") ~= nil
-	end
-
 	table.insert(ctx.selectionHooks, function(selected: unknown)
 		if typeof(selected) ~= "Instance" and type(selected) ~= "table" then
 			return
 		end
 		local target = selected :: GuiObject
-		if not target:IsA("GuiObject") or not keyed() then
+		if not target:IsA("GuiObject") or ctx.selectionInput() == "Pointer" then
 			return
 		end
 		local scroller = target:FindFirstAncestorWhichIsA("ScrollingFrame")

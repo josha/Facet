@@ -2079,7 +2079,7 @@ return function(verifyHarness: Verify.Harness)
 					w.UI.focusRing(playerGui)
 				end)
 				local stroke = assert(playerGui.SelectionImageObject:FindFirstChildWhichIsA("UIStroke"))
-				Verify.expect(engineLib.connections(inputChanged)):toBe(before + 1)
+				Verify.expect(engineLib.connections(inputChanged)):toBe(before + 2)
 				Verify.expect(stroke.Transparency):toBe(0)
 				Nodes.fire(inputChanged, w.Enum.UserInputType.MouseMovement)
 				Verify.expect(stroke.Transparency):toBe(1)
@@ -2501,6 +2501,50 @@ return function(verifyHarness: Verify.Harness)
 					Verify.expect(strip.CanvasPosition.X):toBe(80)
 					Verify.expect(strip.CanvasPosition.Y):toBe(0)
 					stop()
+				end,
+			}
+		)
+
+		verifyHarness:case(
+			"makes room for a selection from before the first press on a gamepad device, until a pointer is used",
+			{
+				id = "native_environment::focus ring: the engine draws the theme's focus look::makes room for a selection from before the first press on a gamepad device, until a pointer is used",
+				run = function()
+					for _, sample in
+						{
+							{ preferred = "Gamepad", moved = false, room = 38 },
+							{ preferred = "KeyboardAndMouse", moved = false, room = 0 },
+							{ preferred = "Gamepad", moved = true, room = 0 },
+						}
+					do
+						local w, _, stop = ring(nil, { preferredInput = "Gamepad" })
+						local kinds = w.Enum.PreferredInput
+						w.engine.environment.poke(
+							w.input,
+							"PreferredInput",
+							if sample.preferred == "Gamepad" then kinds.Gamepad else kinds.KeyboardAndMouse
+						)
+						w.engine.environment.fakeOn(w.input, "GetLastInputType", function()
+							return w.Enum.UserInputType.MouseMovement
+						end)
+						local V = w.engine.types.Vector2
+						local screen = w.engine.new("ScreenGui")
+						local list = w.engine.new("ScrollingFrame")
+						list.Parent = screen
+						w.engine.environment.poke(list, "AbsolutePosition", V.zero)
+						w.engine.environment.poke(list, "AbsoluteWindowSize", V.new(300, 200))
+						w.engine.environment.poke(list, "AbsoluteCanvasSize", V.new(300, 1000))
+						local row = w.engine.new("TextButton")
+						row.Parent = list
+						w.engine.environment.poke(row, "AbsolutePosition", V.new(0, 150))
+						w.engine.environment.poke(row, "AbsoluteSize", V.new(300, 44))
+						if sample.moved then
+							Nodes.fire(w.input.LastInputTypeChanged, w.Enum.UserInputType.MouseMovement)
+						end
+						w.gui.SelectedObject = row
+						Verify.expect(list.CanvasPosition.Y):toBe(sample.room)
+						stop()
+					end
 				end,
 			}
 		)
