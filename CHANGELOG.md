@@ -1,3 +1,7 @@
+# 0.25.1
+
+- Show the focus ring on a selection that is made before the first press when Roblox prefers a gamepad, such as on a handheld. A touch or a mouse move from before the ring existed hid it until the player pressed a gamepad button. A touch or mouse input after that still hides the ring.
+
 # 0.25.0
 
 - Repinned Compose to `v0.11.0` and Verify to `v0.23.0`.
