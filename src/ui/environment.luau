@@ -65,8 +65,11 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 		local keyed = Compose.cell(false)
 		local pointed = Compose.cell(false)
 		local cursor = watched(config.services.GamepadService, ctx.observe.GamepadCursorEnabled, false)
+		local function fromKeys(kind: Enum.UserInputType): boolean
+			return kind == E.UserInputType.Keyboard or string.find(kind.Name, "^Gamepad") ~= nil
+		end
 		local function heard(kind: Enum.UserInputType)
-			keyed:set(kind == E.UserInputType.Keyboard or string.find(kind.Name, "^Gamepad") ~= nil)
+			keyed:set(fromKeys(kind))
 			pointed:set(kind == E.UserInputType.Touch or string.find(kind.Name, "^Mouse") ~= nil)
 		end
 		local service = input.UserInputService
@@ -75,7 +78,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				return service:GetLastInputType()
 			end)
 			if ok and last then
-				heard(last)
+				keyed:set(fromKeys(last))
 			end
 			runtime.connect(service, "LastInputTypeChanged", heard)
 		end
