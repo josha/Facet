@@ -350,6 +350,11 @@ local function paintRect(image: string): Paint.Box?
 	return Paint.measure(pixels, width, height)
 end
 
+local function discloses(label: unknown): boolean
+	local known, tagged = call(label, "HasTag", "facet-text-disclosed")
+	return known and tagged == true
+end
+
 local function collect(options: ReviewOptions?): ReviewSnapshot
 	local given: ReviewOptions = options or {}
 	local game: unknown = nil
@@ -497,6 +502,13 @@ local function collect(options: ReviewOptions?): ReviewSnapshot
 					local found, details = call(child, "FindFirstChild", "FacetUnfitDetails")
 					local message = if found then text(read(details, "Value")) else nil
 					element.unfit = message or "composition does not fit"
+					local marked, tight = call(child, "GetAttribute", "FacetUnfitGapOnly")
+					element.gapOnly = marked and tight == true
+				end
+				local holds, hidden = call(child, "FindFirstChild", "FacetHiddenDetails")
+				local missing = if holds and hidden ~= nil then text(read(hidden, "Value")) else nil
+				if missing ~= nil and missing ~= "" then
+					element.hidden = missing
 				end
 				local hasStacked, stacked = call(child, "GetAttribute", "FacetTopStacked")
 				if hasStacked and stacked == true then
@@ -539,6 +551,9 @@ local function collect(options: ReviewOptions?): ReviewSnapshot
 					element.text = {
 						ink = ink,
 						native = not isA(child, "TextBox") and not built(child),
+						cut = not isA(child, "TextBox") and read(child, "TextFits") == false and text(
+							read(styled(child, "TextTruncate"), "Name")
+						) ~= "None" and not discloses(child),
 						content = text(read(child, "Text")) or "",
 						size = math.floor(size * nextScale + 0.5),
 						bold = weight >= 600,

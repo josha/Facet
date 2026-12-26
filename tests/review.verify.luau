@@ -23,6 +23,7 @@ type Options = {
 	paint: Rules.ReviewRect?,
 	ground: boolean?,
 	sink: boolean?,
+	cut: boolean?,
 }
 
 local DARK = { r = 0.08, g = 0.09, b = 0.12 }
@@ -70,6 +71,7 @@ local function scene()
 				transparency = 0,
 				ink = given.ink,
 				native = given.native,
+				cut = given.cut,
 			}
 		end
 		table.insert(elements, element)
@@ -1587,6 +1589,44 @@ return function(harness: Verify.Harness)
 		local report = Rules.analyze(unfit)
 		t:expect(rules(report)["composition-unfit"]):toBe(1)
 		t:expect(string.find(report.text, "Destinations, Race", 1, true) ~= nil):toBe(true)
+	end)
+
+	harness:case("a Composition whose parts are only too close is a medium finding", function(t)
+		local add, snapshot = scene()
+		local hub = add(nil, "Frame", 0, 0, 1920, 1080)
+		local close = snapshot()
+		close.elements[hub].unfit = "240 by 600 now: Actions, Go (Actions is 4 px too close to Go)"
+		close.elements[hub].gapOnly = true
+		local finding = Rules.analyze(close).findings[1]
+		t:expect(finding.rule):toBe("composition-unfit")
+		t:expect(finding.severity):toBe("medium")
+	end)
+
+	harness:case("a region that hides with no mark is reported, louder when it hides now", function(t)
+		local add, snapshot = scene()
+		local hub = add(nil, "Frame", 0, 0, 1920, 1080)
+		for at, severity in { ["240 by 600 now"] = "medium", ["448 by 298"] = "low" } do
+			local gone = snapshot()
+			gone.elements[hub].hidden = `{at}: Radio (300 by 90)`
+			local report = Rules.analyze(gone)
+			t:expect(rules(report)["region-hidden"]):toBe(1)
+			t:expect(report.findings[1].severity):toBe(severity)
+			t:expect(report.fixes["region-hidden"] ~= nil):toBe(true)
+		end
+	end)
+
+	harness:case("a text that does not fit its box is reported", function(t)
+		local add, snapshot = scene()
+		local card = add(nil, "Frame", 100, 100, 300, 80, { opaque = true })
+		local ink = { x = 120, y = 120, width = 160, height = 24 }
+		add(card, "TextLabel", 120, 120, 160, 24, { text = "Short", ink = ink })
+		t:expect(rules(Rules.analyze(snapshot()))["cut-text"]):toBe(nil)
+		add(card, "TextLabel", 120, 150, 160, 24, {
+			text = "Captain Longname",
+			ink = { x = 120, y = 150, width = 160, height = 24 },
+			cut = true,
+		})
+		t:expect(rules(Rules.analyze(snapshot()))["cut-text"]):toBe(1)
 	end)
 
 	harness:case("a HUD button that spells out a standard command is reported, a sheet button is not", function(t)

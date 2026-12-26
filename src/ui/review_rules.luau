@@ -41,6 +41,8 @@ local fixes: { [string]: string } = {
 	["worded-command"] = 'A HUD button shows a standard command or a destination that players know, such as Settings or Shop, as a word. The word takes room that the HUD needs, most of all on a phone in portrait. Make it an icon-only Button with a name, such as UI.Button { icon = "settings", name = "Settings" }, and put the commands in zone = "topbar".',
 	["duplicate-close"] = 'A Sheet, Dialog or Popover shows its own Close in its header, and a button in its content closes it again, so the player sees two controls for one task. Remove the button. When closing does work, such as saving or buying, name the button for that work and put it in actions. For a labeled close in place of the mark, set closeButton = "Done" on a Sheet, or closeButton = false and one action with role = "cancel".',
 	["top-row-stacked"] = 'The top-center regions of a HUD Composition sit below a corner region, because the top row has no room beside it, and every region under them moves down. Put compact status and commands in zone = "topbar", make the corner region icon-only or give it a shorter form.',
+	["region-hidden"] = "A HUD region with mayDrop = true and reveal = false has no room at the named size, so it is not on the screen and nothing tells the player. When the player can miss it, note the reason. If not, give it a smaller form, make its neighbor smaller, or let reveal show a mark.",
+	["cut-text"] = 'A text does not fit its box, so it ends in an ellipsis or loses a line. Give the text more room, a shorter wording or a smaller type role, let it wrap, or set reveal = "auto" or disclose so that the player can read all of it.',
 	["unnamed-reveal"] = 'A HUD region that the screen has no room for shows as a "..." mark, and the mark does not say what is behind it. Give the Region a label, an icon or both: the mark shows them, and the popover of several regions names each one. For a readout whose shorter form loses nothing, set reveal = false.',
 	["overlapping-text"] = "Two texts are drawn over each other. Siblings placed by Position or AnchorPoint collide when the room shrinks. Put them in one VStack or HStack so that each keeps its own space, and use a Spacer or UI.fill() to push a group to the far edge.",
 	["covered-text"] = "A plate or an image from another part covers a text at this size. The layers of a ZStack do not make room for each other, and a child that is wider than its slot in a stack runs over its neighbor. Put the parts that must not cover each other in one VStack, HStack or AdaptiveStack, let each part fit its slot, and keep the ZStack for the parts that are meant to overlap.",
@@ -1113,6 +1115,14 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		end
 		return false
 	end
+	local cuts = 0
+	for _, entry in inked do
+		local text = textOf(entry.element)
+		if text.cut and cuts < 3 then
+			add("cut-text", "medium", entry.element, ("%s does not fit its box"):format(quote(clean(text.content))))
+			cuts += 1
+		end
+	end
 	local escapes = 0
 	for _, entry in inked do
 		if escapes >= 3 then
@@ -1676,7 +1686,23 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 	local marks = 0
 	for _, element in snapshot.elements do
 		if element.unfit then
-			add("composition-unfit", "high", element, `does not fit {element.unfit}`)
+			add(
+				"composition-unfit",
+				if element.gapOnly then "medium" else "high",
+				element,
+				if element.gapOnly
+					then `parts are too close, nothing overlaps, {element.unfit}`
+					else `does not fit {element.unfit}`
+			)
+		end
+		if element.hidden then
+			local now = string.find(element.hidden, " now: ", 1, true) ~= nil
+			add(
+				"region-hidden",
+				if now then "medium" else "low",
+				element,
+				`hides with no sign to the player {element.hidden}`
+			)
 		end
 		if element.reveal and element.visible and marks < 3 and area(element.rect) > 0 then
 			add("unnamed-reveal", "medium", element, `the mark does not say that it holds {element.reveal}`)

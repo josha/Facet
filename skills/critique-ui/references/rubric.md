@@ -180,8 +180,9 @@ those gaps are closed on the final source.
 On a touch phone, check the HUD with the Roblox touch controls shown. A HUD
 part under the thumbstick or the jump button, or two HUD parts drawn over
 each other, is a `must` fix. A Composition with the `FacetUnfit` attribute
-has such a collision on this screen or on a reference phone; name the regions
-that `FacetUnfitDetails` lists.
+has regions that do not fit on this screen or on a reference size; name the
+regions that `FacetUnfitDetails` lists. With `FacetUnfitGapOnly` they are only
+too close and nothing overlaps, which is not a `must` fix.
 
 ### HUD checks
 

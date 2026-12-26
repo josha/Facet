@@ -610,6 +610,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 		end
 		assert(spec.disclose == nil or type(spec.disclose) == "boolean", "Facet Text disclose must be a boolean")
 		if spec.disclose or spec.reveal then
+			label:AddTag("facet-text-disclosed")
 			local fits, painted = ctx.observe.TextFits(label), ctx.observe.Text(label)
 			local shown = Compose.cell(false)
 			local disclosure = if type(source) == "function" then Compose.formula(source) else source

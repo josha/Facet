@@ -16,6 +16,7 @@ a stable stack or frame form, not around the Region.
 - `rank` is required: a whole number, 1 or more. Rank 1 is the most
   important region.
 - `mayDrop`: when `true`, the region can hide completely after its last form.
+  With `reveal = false` it hides with no sign to the player.
 - `form`: a writable cell. The composition writes the index of the form that
   shows, or 0 when the region is hidden. Read it to offer the hidden content in
   another place, such as a sheet.

@@ -33,7 +33,8 @@ Optional semantic colors and their defaults.
   `dimDisabledPlates = false` keeps the plate. `dimDisabledPlates = true`: a disabled Button fades its plate toward
   `surface` by `disabledContentOpacity`, in addition to its text. This applies
   to the standard, selected, emphasis, soft, inverse and destructive plates and
-  to the Toggle indicator. Without it only the text dims.
+  to the Toggle indicator. Over a 3D world, use `true`: a plate that is
+  see-through does not look disabled.
 - `artTint`: multiplies the `control`, `field` and `panel` chrome art of
   that palette, so one art set serves a light and a dark palette. Fantasy
   Parchment Candlelight darkens its parchment to 0.3 so cream text reads on

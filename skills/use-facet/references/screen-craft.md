@@ -204,12 +204,29 @@ Give that region an icon-only form. Roblox draws the thumbstick and the jump
 button on a touch screen: do not add a label or a second button for them.
 
 `reveal = false` only removes the badge of a dropped region. It does not let
-a region give way. A region with one form, no `mayDrop` and the lowest rank
+a region give way. With `mayDrop = true` it hides the region with no sign to
+the player, so use the two together only for something the player can miss. In
+Studio, `FacetHiddenDetails` on the Composition names each region that hides
+this way, now and at the reference sizes, and `Facet.review` reports it as
+`region-hidden`. A region with one form, no `mayDrop` and the lowest rank
 cannot move, so it overlaps its neighbor when the room ends. After you build
 the HUD, read the `FacetUnfit` attribute and the `FacetUnfitDetails` value on
-the Composition at each size. Facet also checks a reference phone in both
-orientations with the default touch controls, so a desktop capture reports a
-HUD that does not fit a phone.
+the Composition at each size. The details say what each region overlaps, or
+that only the gap is short. Facet also checks a reference phone in both
+orientations with the default touch controls, and in Studio six more small
+phone, foldable and tablet sizes. That check uses the sizes measured on the
+current screen, so it finds a problem early and does not replace a look.
+
+**A disabled HUD button is solid.** Over a 3D world a see-through button does
+not look disabled. Make it solid, grey and flat: set `dimDisabledPlates =
+true` in the palette, which mixes the plate toward `surface`, and add one
+theme rule when it must be plain grey. Use that one look on every button, and
+show a wait as a bar that fills.
+
+**Measure words at the size that Facet draws.** To size a box for text, read
+`env.scaled("typography.<role>.size")`. `env.scaled(n, role)` follows the
+player's text size and gives a smaller number than the role has at ten feet,
+so the last line is cut on a TV.
 
 **One Composition for each HUD.** This is a layout requirement for a HUD over
 play. Each Composition lays out only its own regions, and two Compositions
