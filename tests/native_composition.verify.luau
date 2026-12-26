@@ -942,7 +942,7 @@ return function(verifyHarness: Verify.Harness)
 		it("warns for a real overlap and not when only the gap is short", {
 			id = "native_composition::Composition::warns for a real overlap and not when only the gap is short",
 			run = function()
-				local env: { [string]: unknown } = getfenv(require("../src/ui/composition"))
+				local env = (getfenv(require("../src/ui/composition"))) :: { [string]: unknown }
 				local warnings: { string } = {}
 				env.warn = function(message: string)
 					table.insert(warnings, message)
@@ -1567,7 +1567,7 @@ return function(verifyHarness: Verify.Harness)
 					{ zone = "topLeft" :: "topLeft", rank = 1, mayDrop = false, sizes = { wide(92, 149) } }
 				local map: Declared =
 					{ zone = "topRight" :: "topRight", rank = 1, mayDrop = false, sizes = { wide(96, 96) } }
-				local panel: Declared = { zone = "top" :: "top", rank = 1, mayDrop = false, sizes = { wide(200, 150) } }
+				local panel: Declared = { zone = "top", rank = 1, mayDrop = false, sizes = { wide(200, 150) } }
 				local forms, _, shift = resolver.resolve(327, 628, 8, { item, map, panel })
 				expect(forms[1]):toBe(1)
 				expect(forms[2]):toBe(1)
