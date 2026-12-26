@@ -18,7 +18,8 @@ How a Composition reports regions that do not fit or that hide.
 - In Studio, the root's `FacetHiddenDetails` StringValue names each region
   that hides with no "…" mark, now or at those areas, with its size and what
   it is short of. `Facet.review` reports it as `region-hidden`. `FacetUnfit`
-  does not count it, because a region can hide on purpose.
+  does not count it, because a region can hide on purpose. A region less than
+  4 pixels wide or tall is an empty spacer and is not named.
 
 See [Composition.layout.step-down](Composition.layout.step-down.md) for how a
 region changes form or hides.

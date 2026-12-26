@@ -905,10 +905,13 @@ return function(verifyHarness: Verify.Harness)
 		it("says which region hides with no mark, how large it is and what it is short of", {
 			id = "native_composition::Composition::says which region hides with no mark, how large it is and what it is short of",
 			run = function()
-				local function hiddenAt(options: RowOptions, width: number): string
+				local function hiddenAt(options: RowOptions, width: number, tall: number?): string
 					local root, engine, stop = actionRow(options)
 					local zones = Nodes.as(root:FindFirstChild("Zones"), "Frame")
 					sized(engine, zones, 240, 600)
+					if tall then
+						sized(engine, Nodes.as(root:FindFirstChild("Circles", true), "Frame"), 156, tall)
+					end
 					sized(engine, zones, width, 600)
 					local value = Nodes.as(root:FindFirstChild("FacetHiddenDetails"), "StringValue").Value
 					expect(root:GetAttribute("FacetUnfit")):toBeNil()
@@ -918,6 +921,8 @@ return function(verifyHarness: Verify.Harness)
 				local silent: RowOptions = { captions = false, mayDrop = true, reveal = false, studio = true }
 				expect(hiddenAt(silent, 240)):toBe("240 by 600 now: Actions (156 by 44: is 4 px too close to Go)")
 				expect(hiddenAt(silent, 244)):toBe("")
+				expect(hiddenAt(silent, 240, 2)):toBe("")
+				expect(hiddenAt(silent, 240, 4)):toBe("240 by 600 now: Actions (156 by 4: is 4 px too close to Go)")
 				expect(hiddenAt({ captions = false, mayDrop = true, studio = true }, 240)):toBe("")
 				expect(hiddenAt({ captions = false, mayDrop = true, reveal = false }, 240)):toBe("")
 			end,

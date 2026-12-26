@@ -92,6 +92,7 @@ local SCREENS: { { X: number, Y: number } } = {
 	{ X = 788, Y = 1148 },
 }
 local TABLET = 500
+local CONTENT = 4
 local STICK_REACH, JUMP_REACH, JUMP_INSET, JUMP_SIZE = 111, 132, 60, 72
 
 local function real(miss: resolver.Miss?): boolean
@@ -1841,8 +1842,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 						at.chosen[index] ~= 0
 						or declared[region].reveals
 						or least == nil
-						or least.x <= 0
-						or least.y <= 0
+						or least.x < CONTENT
+						or least.y < CONTENT
 					then
 						continue
 					end
