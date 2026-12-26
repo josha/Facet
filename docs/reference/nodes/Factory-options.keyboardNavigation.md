@@ -2,10 +2,13 @@
 
 Factory-options.keyboardNavigation option values and behavior.
 
-- `keyboardNavigation`: `true` (the default) binds Tab traversal and Space
-  next to Return on a selected Button. `false` binds neither: Return still
-  activates. Use `false` for an app whose keys belong to the game (see
-  [Selection](Selection.md) and [responder](responder.md)).
+- `keyboardNavigation`: `true` (default) binds Tab traversal and Space beside
+  Return on a selected Button. `false` binds neither; Return still activates.
+  Use `false` when keys belong to the game (see [Selection](Selection.md) and
+  [responder](responder.md)).
+- `escapeNavigation`: `true` (default) binds Escape to Back and Cancel on
+  controls and responders. `false` leaves Escape to the Roblox menu while
+  keeping ButtonB and explicit command bindings.
 - `translator`: a native `Translator` or a readable of one, for example from
   `LocalizationService:GetTranslatorForPlayerAsync(player)`. Facet localizes
   with the Roblox mechanism:
@@ -56,14 +59,10 @@ Factory-options.keyboardNavigation option values and behavior.
   mount inside `overlayParent` when you set it. They measure its live bounds
   for placement and size, including color and date pickers, menus, dialogs,
   sheets, popovers, callouts and help plates.
-- Input root. In a running client (`Players.LocalPlayer` exists), Facet puts
-  its input contexts in one Folder, `ReplicatedStorage.FacetInput`, made when
-  first needed. A context outside the Player is local input under Server
-  Authority: it fires, sinks lower priorities and sends nothing to the
-  server. A context inside a Player is that player's server input, and the
-  server logs "Unknown action" for each one the client made. `inputParent`
-  wins when it is outside the Player; inside it, Facet uses `FacetInput`.
-  Without a `LocalPlayer`, Facet makes no folder: a control's actions use
-  `inputParent`, else its ScreenGui, and selection contexts use
-  `inputParent` only. CameraRig uses `FacetInput` in a running client, else
-  its `inputRoot`. Do not move or destroy `FacetInput`.
+- Input root. In a running client (`Players.LocalPlayer` exists), Facet places
+  its input contexts in `ReplicatedStorage.FacetInput`, created on first use.
+  Outside the Player, contexts stay local under Server Authority; inside it,
+  the server logs "Unknown action". `inputParent` wins outside the Player.
+  Without `LocalPlayer`, control actions use `inputParent` or their ScreenGui,
+  and selection contexts use `inputParent`. CameraRig uses `FacetInput` in a
+  running client, else its `inputRoot`. Do not move or destroy `FacetInput`.

@@ -3603,6 +3603,70 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("links enabled tabs to selectable accessory controls across placement changes", {
+			id = "native_navigation::tab accessory focus",
+			run = function()
+				local placement = cells.placement("topBar")
+				local active, lastEnabled = Compose.cell(false), Compose.cell(true)
+				local world = setup(function(UI: FacetControls, Host: RobloxHost)
+					local function content(): Instance
+						return Host.Frame {}
+					end
+					return UI.TabView {
+						selection = Compose.cell("one"),
+						placement = placement,
+						tabs = {
+							{ id = "one", content = content },
+							{ id = "two", content = content, enabled = lastEnabled },
+						},
+						accessories = {
+							trailing = function(): Instance
+								return Host.Frame {
+									UI.Button "First" { label = "First", enabled = active },
+									UI.Button "NextCategory" { label = "Next" },
+								}
+							end,
+							head = function(): Instance
+								return UI.Button "Previous" { label = "Previous" }
+							end,
+							foot = function(): Instance
+								return UI.Button "Next" { label = "Next" }
+							end,
+						},
+					}
+				end)
+				local function tab(id: string): TextButton
+					return Nodes.as(find(assert(find(world.screen, "Tabs")), id), "TextButton")
+				end
+				local first, last = tab("one"), tab("two")
+				local nextCategory = Nodes.as(find(world.screen, "NextCategory"), "TextButton")
+				local other = Nodes.as(find(world.screen, "First"), "TextButton")
+				expect(first.NextSelectionRight):toBe(last)
+				expect(last.NextSelectionRight):toBe(nextCategory)
+				expect(nextCategory.NextSelectionLeft):toBe(last)
+				lastEnabled:set(false)
+				expect(last.NextSelectionRight):toBe(nil)
+				expect(first.NextSelectionRight):toBe(nextCategory)
+				expect(nextCategory.NextSelectionLeft):toBe(first)
+				active:set(true)
+				expect(first.NextSelectionRight):toBe(other)
+				expect(other.NextSelectionLeft):toBe(first)
+				expect(nextCategory.NextSelectionLeft):toBe(nil)
+				other.Visible = false
+				expect(first.NextSelectionRight):toBe(nextCategory)
+				lastEnabled:set(true)
+				placement:set("sidebar")
+				local head = Nodes.as(find(world.screen, "Previous"), "TextButton")
+				local foot = Nodes.as(find(world.screen, "Next"), "TextButton")
+				expect(tab("one").NextSelectionRight):toBe(nil)
+				expect(tab("one").NextSelectionUp):toBe(head)
+				expect(head.NextSelectionDown):toBe(tab("one"))
+				expect(tab("two").NextSelectionDown):toBe(foot)
+				expect(foot.NextSelectionUp):toBe(tab("two"))
+				world.stop()
+			end,
+		})
+
 		it("rehomes tab accessories with native measured space and owner cleanup", {
 			id = "native_navigation::native navigation controls::rehomes tab accessories with native measured space and owner cleanup",
 			run = function()

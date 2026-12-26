@@ -27,6 +27,16 @@ local function dispatch(input: UserInputService, dispatcher: Dispatcher, event: 
 	if name == nil or not KEYS[name] then
 		return
 	end
+	local requested = false
+	for _, handler in dispatcher.handlers do
+		if handler.keys[name] then
+			requested = true
+			break
+		end
+	end
+	if not requested then
+		return
+	end
 	local probe = input
 	if not dispatcher.ending[name] then
 		local code = event.KeyCode

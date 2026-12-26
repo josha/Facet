@@ -185,6 +185,7 @@ export type Config = {
 	buildMode: { strict: boolean }?,
 	environment: EnvironmentPreview?,
 	keyboardNavigation: boolean?,
+	escapeNavigation: boolean?,
 	translator: Input<Translator?>?,
 	buttonGuides: Input<boolean>?,
 	suspendGameplay: boolean?,
@@ -224,6 +225,7 @@ export type ActionSettings = {
 	group: string?,
 	conditional: { binding: ActionBinding, when: (ComposeTypes.Use) -> boolean }?,
 	direction2D: ((Vector2) -> ())?,
+	keepEscape: boolean?,
 }
 export type ReservedKeyHandler = {
 	keys: { [string]: boolean },

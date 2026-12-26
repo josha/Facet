@@ -18,7 +18,8 @@ return function(
 	spec: NavigationProps.TabViewSpec,
 	root: Frame,
 	view: TabAccessoryView
-): ()
+): { [string]: ComposeTypes.Value<GuiObject?> }
+	local targets: { [string]: ComposeTypes.Value<GuiObject?> } = {}
 	local Host, Compose, runtime = ctx.Host, ctx.Compose, ctx.runtime
 	local E, D2, V2 = ctx.types.Enum, ctx.types.UDim2, ctx.types.Vector2
 	local INSET = segmentMetrics.inset
@@ -34,6 +35,35 @@ return function(
 		trailing = { topBar = true, bottomBar = true, bottomBarCompact = true },
 		aboveBar = { bottomBar = true, bottomBarCompact = true },
 	}
+	local function observeTarget(accessory: Frame, target: ComposeTypes.Value<GuiObject?>)
+		local revision = Compose.cell(0)
+		local leaving: Instance? = nil
+		local function refresh(removed: Instance?)
+			leaving = removed
+			revision:set(revision:peek() + 1)
+		end
+		runtime.connect(accessory, "DescendantAdded", function()
+			refresh(nil)
+		end)
+		runtime.connect(accessory, "DescendantRemoving", refresh)
+		Compose.watch(function(use: ComposeTypes.Use)
+			use(revision)
+			target:set(surfaces.firstSelectable(accessory, nil, function(node: Instance): boolean
+				if node == leaving then
+					return true
+				end
+				if node:IsA("GuiObject") then
+					use(ctx.observe.Visible(node))
+					use(ctx.observe.Interactable(node))
+					use(runtime.observe(node, "Selectable"))
+				end
+				return false
+			end))
+		end)
+		Compose.cleanup(function()
+			target:set(nil)
+		end)
+	end
 	local accessories = spec.accessories or {}
 	for slot, build in accessories do
 		assert(
@@ -42,6 +72,10 @@ return function(
 		)
 		if spec.placement and spec.placement ~= "automatic" and type(spec.placement) == "string" then
 			assert(slots[slot][spec.placement], "TabView accessory is unavailable in this placement")
+		end
+		local target = if slot ~= "aboveBar" then Compose.cell<<GuiObject?>>(nil) else nil
+		if target then
+			targets[slot] = target
 		end
 		surfaces.attach(root, {
 			Compose.keyed({
@@ -70,6 +104,9 @@ return function(
 						AutomaticSize = if slot == "trailing" then E.AutomaticSize.X else E.AutomaticSize.Y,
 						built,
 					})
+					if target then
+						observeTarget(accessory, target)
+					end
 					local measure = ctx.observe.AbsoluteSize(accessory)
 					local metric: ComposeTypes.Value<number> = if slot == "head"
 						then headHeight
@@ -117,4 +154,5 @@ return function(
 			}),
 		})
 	end
+	return targets
 end
