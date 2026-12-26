@@ -444,6 +444,34 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("escapeNavigation = false leaves Escape unbound on dialogs while ButtonB still closes them", {
+			id = "native_dialog::native Dialog: Tab and Escape arrive through UserInputService::escapeNavigation = false leaves Escape unbound on dialogs while ButtonB still closes them",
+			run = function()
+				local open, log, change = caller()
+				local w = mount(
+					standard(open, log, change),
+					{ motionLevel = "none", escapeNavigation = false },
+					{ inputs = true }
+				)
+				w.advance(0.1)
+				local back = assert(Nodes.action(assert(w.screen.Parent), "ModalBack"))
+				local boundKeys: { string } = {}
+				for _, child in back:GetChildren() do
+					if child:IsA("InputBinding") then
+						table.insert(boundKeys, child.KeyCode.Name)
+					end
+				end
+				expect(table.concat(boundKeys, ",")):toBe("ButtonB")
+				key(w, "Escape", true)
+				key(w, "Escape", false)
+				expect((open:peek())):toBe(true)
+				Nodes.fire(back.Pressed)
+				expect((open:peek())):toBe(false)
+				expect(#log.changes):toBe(1)
+				w.stop()
+			end,
+		})
+
 		it("an Escape returns selection to an opener inside a NavigationStack page, which opens the dialog again", {
 			id = "native_dialog::native Dialog: Tab and Escape arrive through UserInputService::an Escape returns selection to an opener inside a NavigationStack page, which opens the dialog again",
 			run = function()
