@@ -37,22 +37,8 @@ Form selection, zone fallback, fit warnings and resize motion.
   names it and what it overlaps. There is no warning when only the gap is
   short and nothing overlaps.
   Give that region a smaller form or `mayDrop = true`.
-- On a screen larger than a phone, the composition also resolves its
-  measured forms for a 358 by 812 and an 812 by 358 phone area. In Studio it
-  also uses the areas inside 16 pixels of padding on six more screens: 480 by
-  330, 568 by 320, 330 by 480, 360 by 640, 626 by 890 and 820 by 1180. The
-  last two have no touch controls. At these areas, a gap that is only short
-  does not count. The
-  `FacetUnfit` boolean attribute marks a fit failure at the size it has now
-  or at a phone area; the root's `FacetUnfitDetails` StringValue names the
-  size, the regions and what each overlaps. The `FacetUnfitGapOnly` attribute
-  is true when the regions are only too close and nothing overlaps. A region that opens its fullest form in a Popover
-  also fails when that form is wider than the area. `Facet.review` reports
-  it as `composition-unfit`.
-- In Studio, the root's `FacetHiddenDetails` StringValue names each region
-  that hides with no "…" mark, now or at those areas, with its size and what
-  it is short of. `Facet.review` reports it as `region-hidden`. `FacetUnfit`
-  does not count it, because a region can hide on purpose.
+- `Facet.review` reports a fit failure, also at phone sizes. See
+  [Composition.layout.fit-report](Composition.layout.fit-report.md).
 - A visible "…" mark for a region with no `label` and no `icon` carries the
   `FacetReveal` attribute with the region names. `Facet.review` reports it as
   `unnamed-reveal` (medium).

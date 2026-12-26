@@ -1605,12 +1605,12 @@ return function(harness: Verify.Harness)
 	harness:case("a region that hides with no mark is reported, louder when it hides now", function(t)
 		local add, snapshot = scene()
 		local hub = add(nil, "Frame", 0, 0, 1920, 1080)
-		for at, severity in { ["240 by 600 now"] = "medium", ["448 by 298"] = "low" } do
+		for _, pair in { { "240 by 600 now", "medium" }, { "448 by 298", "low" } } do
 			local gone = snapshot()
-			gone.elements[hub].hidden = `{at}: Radio (300 by 90)`
+			gone.elements[hub].hidden = `{pair[1]}: Radio (300 by 90)`
 			local report = Rules.analyze(gone)
 			t:expect(rules(report)["region-hidden"]):toBe(1)
-			t:expect(report.findings[1].severity):toBe(severity)
+			t:expect(report.findings[1].severity):toBe(pair[2])
 			t:expect(report.fixes["region-hidden"] ~= nil):toBe(true)
 		end
 	end)

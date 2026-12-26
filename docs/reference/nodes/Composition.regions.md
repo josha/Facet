@@ -10,8 +10,7 @@ a stable stack or frame form, not around the Region.
   `action` is the thumb zone for frequent actions: the `bottom` zone while
   the Composition is taller than wide, and `bottomRight` otherwise. It
   follows that zone's own regions, so leave `bottom` empty to centre it. Give two
-  readouts that share a sight line, such as level progress and a timed goal,
-  their own regions in one `top` or `bottom` zone. They show side by side
+  readouts that share a sight line their own regions in one `top` or `bottom` zone. They show side by side
   when the row has room.
 - `rank` is required: a whole number, 1 or more. Rank 1 is the most
   important region.
@@ -19,7 +18,7 @@ a stable stack or frame form, not around the Region.
   With `reveal = false` it hides with no sign to the player.
 - `form`: a writable cell. The composition writes the index of the form that
   shows, or 0 when the region is hidden. Read it to offer the hidden content in
-  another place, such as a sheet.
+  a sheet.
 - `leading`: a boolean. The default is `false`. Only a `topbar` region can lead.
   A leading region sits at the start of the strip, beside the Roblox buttons.
 - `trailing`: a boolean. The default is `false`. Only a `topbar` region can

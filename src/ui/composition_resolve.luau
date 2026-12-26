@@ -527,11 +527,14 @@ local function resolve(
 				end
 			end
 			local neighbor: number? = nil
-			for _, member in members[against] or ({} :: { number }) do
-				local form = forms[member]
-				local size = if form > 0 then regions[member].sizes[form] else nil
-				if neighbor == nil and size and size.x > 0 and size.y > 0 then
-					neighbor = member
+			local near = members[against]
+			if near then
+				for _, member in near do
+					local form = forms[member]
+					local size = if form > 0 then regions[member].sizes[form] else nil
+					if neighbor == nil and size and size.x > 0 and size.y > 0 then
+						neighbor = member
+					end
 				end
 			end
 			local past = math.max(-box.x, box.x + box.w - width, -box.y, box.y + box.h - height)
@@ -659,7 +662,11 @@ local function resolve(
 			end
 			local overflow: { number } = {}
 			for index in failing do
-				table.insert(overflow, index)
+				local form = forms[index]
+				local size = if form > 0 then regions[index].sizes[form] else nil
+				if size and size.x > 0 and size.y > 0 then
+					table.insert(overflow, index)
+				end
 			end
 			table.sort(overflow)
 			local colliding: { number } = {}

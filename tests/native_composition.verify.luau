@@ -942,7 +942,7 @@ return function(verifyHarness: Verify.Harness)
 		it("warns for a real overlap and not when only the gap is short", {
 			id = "native_composition::Composition::warns for a real overlap and not when only the gap is short",
 			run = function()
-				local env = (getfenv(require("../src/ui/composition"))) :: { [string]: unknown }
+				local env: { [string]: unknown } = getfenv(require("../src/ui/composition"))
 				local warnings: { string } = {}
 				env.warn = function(message: string)
 					table.insert(warnings, message)
