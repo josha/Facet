@@ -13,7 +13,7 @@ Facet supplies behavior: input, focus, navigation, adaptive layout, ten-foot sca
 
 - Facet owns UI. Use its 47 built-in theme-tinted icons first; generate art only for game-specific UI roles not covered. Keep gameplay HUDs transparent to the 3D world unless the brief asks for a covering surface. The game author owns the 3D world/models (`UI.Stage` previews them).
 - Small edit: reuse existing decisions and check affected states. New interface / redesign: follow steps 1–5 below (for references, existing games or concept art, see [concept and art](references/concept-and-art.md) and [existing game](references/existing-game.md)).
-- Keep context lean: rely on the Quick reference below first; only open `references/*` or query `FacetDocs` for options not listed here.
+- Keep context lean: rely on the Quick reference below first; only open `references/*` or query `FacetDocs` for options not listed here. A HUD is the exception: also read "A HUD gives way" in [screen craft](references/screen-craft.md) first.
 
 ## Quick reference
 
@@ -118,6 +118,11 @@ Props accept static values or reactive fns/cells (`(cell)` takes `C.cell(...)`, 
 ### Using controls
 
 - **Topbar HUD (`UI.Composition` + `UI.Region`):** One `Composition` per HUD; rank 1–5; pass primary child then optional compact child (`reveal = false` auto-sets for interactive compact forms). Keep Region children `width = "hug"`. `zone = "topbar"` fits Roblox's topbar strip when single-row `<= 44 px` tall: put compact status in `leading = true` (1-value compact form) and concise nav + `menu` overflow in `trailing = true` (2-button compact form) so 390 px portrait fits cleanly; include every primary destination (`Garage`, `Shop`, `Inventory`, `Livery`, etc.) inside the overflow `Menu` sheet so narrow phones can reach all screens. Bind `Visible` on each mode-specific `UI.Region` itself (not just its child) so inactive regions never leave empty `...` pills, and hide secondary HUD cards while `use(env.gameplaySuspended)` is true. `app.presentToast("Saved!")` or `app.presentToast({ message, status, position })` auto-clears top/bottom HUD plates.
+- **HUD rules (check each one):**
+  - **Hidden parts:** `mayDrop = true` with `reveal = false` hides a region with no sign to the player. Use it only for something the player can miss. At each size, show the region with its longest content, then read `FacetHiddenDetails` on the Composition (Studio only): it names each hidden region, its size and what it is short of.
+  - **Sizes:** test 480 x 330, 568 x 320, 667 x 375, 330 x 480, 360 x 640, 390 x 844, 626 x 890, 820 x 1180, 1920 x 1080 and TV. At each size, hold every tip, warning and message on the screen in turn; an idle HUD proves nothing about messages.
+  - **Shape, not width:** `env.isCompact` means less than 600 wide, so a small phone held sideways is compact too. Choose an upright layout with `env.isLandscape`.
+  - **Messages:** center zones draw over side zones, so a message can cover a button. Show one message at a time, most urgent first, and check it against every button and the player's character.
 - **Layout:** `width = "fill"` on wrapping `HStack`s; `AdaptiveStack` for two-column panes that stack on narrow screens; `Grid { minCellWidth = 170, fitItems = true }` for balanced responsive cards. On short landscapes (`use(env.isShort)`), place previews/filters beside cards/CTAs so buy/select stays above the fold.
 - **Overlays & cards:** `UI.Dialog` for confirmations/alerts; `UI.Sheet { placement = "center", width = "wide" }` for multi-section tasks (auto-scrolls — never nest `UI.ScrollView` inside `UI.Sheet`). Close modals on gameplay transitions. `UI.Popover`/`UI.Callout` need a mounted anchor/trigger; `UI.Callout` takes static integer `steps = { index = 1, count = 3 }` (mount per step via `C.switch`) and **at most 2 `actions`** (put Skip inside `content` or use `closeButton = true`). Clone `NavigationStack` path before mutating. Inside `UI.Stage` `content(rt, world, live)`, parent 3D models to `world` and use `C.watch` (never `rt:watch`). `UI.RadialMenu` item `id`s must be unique and non-reserved (`launcher = false` when self-triggered).
 - **Buttons, shortcuts & pickers:** Use `appearance = "emphasis"` for one primary CTA per screen; name icon-only buttons; use `onPointerDown`/`onPointerUp` on `UI.Button` for press-and-hold touch controls. Pass non-reserved shortcuts (`shortcut = Enum.KeyCode.E` or `{ key = Enum.KeyCode.B, gamepad = Enum.KeyCode.ButtonX }`; never `Escape`/`Tab`) on key HUD/modal `UI.Button`s for auto keyboard/gamepad badges (hidden on touch). Use `UI.Picker { style = "menu", sizing = "hug" }` inside one wrapping `HStack` for filter/sort bars (`segmented` only for 2–4 short choices).
@@ -150,7 +155,7 @@ Adapt from room, not device names: call `local env = UI.environment()` once and 
 
 ## 4. Look, then repair
 
-Check Fit -> Lead -> Identity -> States -> Response -> Craft ([look and repair](references/look-and-repair.md)). When Play tools are enabled, run `Facet.review.screens()` and check `FacetFailed`/`FacetUnfit` across `hd_1080`, `iphone_14` Portrait/Landscape (`SetOrientationAsync` on mobile only) and `xbox` gamepad focus; fix every `empty-screen`, `build-failed`, `runtime-error`, `crushed-text` and `high` finding.
+Check Fit -> Lead -> Identity -> States -> Response -> Craft ([look and repair](references/look-and-repair.md)). When Play tools are enabled, run `Facet.review.screens()` and check `FacetFailed`/`FacetUnfit` across `hd_1080`, `iphone_14` Portrait/Landscape (`SetOrientationAsync` on mobile only) and `xbox` gamepad focus, and a HUD at every size in the HUD rules; fix every `empty-screen`, `build-failed`, `runtime-error`, `crushed-text` and `high` finding.
 
 ## 5. Build with Facet, not around it
 

@@ -33,15 +33,12 @@ Form selection, zone fallback, fit warnings and resize motion.
 - When a zone still covers another zone, a region of those zones hides
   behind the "…" control of its zone, highest rank number first.
   `reveal = false` keeps a region in view. A region that is only too large
-  for its lane or the screen stays in view, with one warning that names it.
+  for its lane or the screen stays in view. After two seconds, one warning
+  names it and what it overlaps. There is no warning when only the gap is
+  short and nothing overlaps.
   Give that region a smaller form or `mayDrop = true`.
-- On a screen larger than a phone, the composition also resolves its
-  measured forms for a 358 by 812 and an 812 by 358 phone area. The
-  `FacetUnfit` boolean attribute marks a fit failure at the size it has now
-  or at a phone area; the root's `FacetUnfitDetails` StringValue names the
-  size and the regions. A region that opens its fullest form in a Popover
-  also fails when that form is wider than the area. `Facet.review` reports
-  it as `composition-unfit`.
+- `Facet.review` reports a fit failure, also at phone sizes. See
+  [Composition.layout.fit-report](Composition.layout.fit-report.md).
 - A visible "…" mark for a region with no `label` and no `icon` carries the
   `FacetReveal` attribute with the region names. `Facet.review` reports it as
   `unnamed-reveal` (medium).

@@ -600,6 +600,16 @@ return function(verifyHarness: Verify.Harness)
 				engine.environment.fakeOn(gui, "IsTenFootInterface", function()
 					return value == true
 				end)
+			elseif key == "studio" then
+				config.services = {
+					GuiService = gui,
+					RunService = Nodes.service({
+						Heartbeat = engine.heartbeat,
+						IsStudio = function(): boolean
+							return value == true
+						end,
+					}, "RunService"),
+				}
 			else
 				Nodes.merge(config, { [key] = value })
 			end
@@ -717,10 +727,11 @@ return function(verifyHarness: Verify.Harness)
 		reveal: boolean?,
 		form: typeof(require("@repo/tools/typecheck/aliases").NumberCell)?,
 		shown: typeof(require("@repo/tools/typecheck/aliases").BooleanCell)?,
+		studio: boolean?,
 	}
 
 	local function actionRow(options: RowOptions)
-		local engine, runtime, UI = make()
+		local engine, runtime, UI = make(if options.studio then { studio = true } else nil)
 		local layer = engine.new("ScreenGui")
 		layer.Parent = engine.new("Folder")
 		local root: Frame
@@ -888,6 +899,80 @@ return function(verifyHarness: Verify.Harness)
 				expect(root:GetAttribute("FacetUnfit")):toBeNil()
 				expect(details.Value):toBe("")
 				stop()
+			end,
+		})
+
+		it("says which region hides with no mark, how large it is and what it is short of", {
+			id = "native_composition::Composition::says which region hides with no mark, how large it is and what it is short of",
+			run = function()
+				local function hiddenAt(options: RowOptions, width: number, tall: number?): string
+					local root, engine, stop = actionRow(options)
+					local zones = Nodes.as(root:FindFirstChild("Zones"), "Frame")
+					sized(engine, zones, 240, 600)
+					if tall then
+						sized(engine, Nodes.as(root:FindFirstChild("Circles", true), "Frame"), 156, tall)
+					end
+					sized(engine, zones, width, 600)
+					local value = Nodes.as(root:FindFirstChild("FacetHiddenDetails"), "StringValue").Value
+					expect(root:GetAttribute("FacetUnfit")):toBeNil()
+					stop()
+					return value
+				end
+				local silent: RowOptions = { captions = false, mayDrop = true, reveal = false, studio = true }
+				expect(hiddenAt(silent, 240)):toBe("240 by 600 now: Actions (156 by 44: is 4 px too close to Go)")
+				expect(hiddenAt(silent, 244)):toBe("")
+				expect(hiddenAt(silent, 240, 2)):toBe("")
+				expect(hiddenAt(silent, 240, 4)):toBe("240 by 600 now: Actions (156 by 4: is 4 px too close to Go)")
+				expect(hiddenAt({ captions = false, mayDrop = true, studio = true }, 240)):toBe("")
+				expect(hiddenAt({ captions = false, mayDrop = true, reveal = false }, 240)):toBe("")
+			end,
+		})
+
+		it("finds an overlap on a small phone held sideways from a larger screen in Studio", {
+			id = "native_composition::Composition::finds an overlap on a small phone held sideways from a larger screen in Studio",
+			run = function()
+				local function unfit(studio: boolean): string
+					local root, engine, stop = actionRow({ captions = false, studio = studio })
+					sized(engine, Nodes.as(root:FindFirstChild("Zones"), "Frame"), 1920, 1080)
+					sized(engine, Nodes.as(root:FindFirstChild("Circles", true), "Frame"), 156, 300)
+					local value = Nodes.as(root:FindFirstChild("FacetUnfitDetails"), "StringValue").Value
+					stop()
+					return value
+				end
+				expect(string.find(unfit(true), "448 by 298: Actions (Actions goes", 1, true) ~= nil):toBe(true)
+				expect((string.find(unfit(false), "448 by 298", 1, true))):toBeNil()
+			end,
+		})
+
+		it("warns for a real overlap and not when only the gap is short", {
+			id = "native_composition::Composition::warns for a real overlap and not when only the gap is short",
+			run = function()
+				local env = (getfenv(require("../src/ui/composition"))) :: { [string]: unknown }
+				local warnings: { string } = {}
+				env.warn = function(message: string)
+					table.insert(warnings, message)
+				end
+				local ok, err = pcall(function()
+					local root, engine, stop = actionRow({ captions = false, reveal = false })
+					local zones = Nodes.as(root:FindFirstChild("Zones"), "Frame")
+					local details = Nodes.as(root:FindFirstChild("FacetUnfitDetails"), "StringValue")
+					sized(engine, zones, 240, 600)
+					engine.heartbeat:Fire(2.5)
+					expect(#warnings):toBe(0)
+					expect(root:GetAttribute("FacetUnfit")):toBe(true)
+					expect(root:GetAttribute("FacetUnfitGapOnly")):toBe(true)
+					expect(details.Value):toBe("240 by 600 now: Actions, Go (Actions is 4 px too close to Go)")
+					sized(engine, zones, 200, 600)
+					engine.heartbeat:Fire(2.5)
+					expect(#warnings):toBe(1)
+					expect(string.find(warnings[1], "it overlaps Actions by 36 px", 1, true) ~= nil):toBe(true)
+					expect(root:GetAttribute("FacetUnfitGapOnly")):toBeNil()
+					stop()
+				end)
+				env.warn = nil
+				if not ok then
+					error(err, 0)
+				end
 			end,
 		})
 
@@ -1487,7 +1572,7 @@ return function(verifyHarness: Verify.Harness)
 					{ zone = "topLeft" :: "topLeft", rank = 1, mayDrop = false, sizes = { wide(92, 149) } }
 				local map: Declared =
 					{ zone = "topRight" :: "topRight", rank = 1, mayDrop = false, sizes = { wide(96, 96) } }
-				local panel: Declared = { zone = "top" :: "top", rank = 1, mayDrop = false, sizes = { wide(200, 150) } }
+				local panel: Declared = { zone = "top", rank = 1, mayDrop = false, sizes = { wide(200, 150) } }
 				local forms, _, shift = resolver.resolve(327, 628, 8, { item, map, panel })
 				expect(forms[1]):toBe(1)
 				expect(forms[2]):toBe(1)
@@ -2046,7 +2131,7 @@ return function(verifyHarness: Verify.Harness)
 					expect((questForm:peek())):toBe(if reveal then 0 else 1)
 					expect(Nodes.as(w.find("Hud"), "Frame"):GetAttribute("FacetUnfit")):toBe(true)
 					local details =
-						assert(string.match(Nodes.as(w.find("FacetUnfitDetails"), "StringValue").Value, "^[^;]*"))
+						assert(string.match(Nodes.as(w.find("FacetUnfitDetails"), "StringValue").Value, "^[^;(]*"))
 					expect((string.find(details, if reveal then "Quests" else "Wallet", 1, true)) ~= nil):toBe(true)
 					expect((string.find(details, if reveal then "Wallet" else "Quests", 1, true))):toBe(nil)
 					local target = Nodes.maybe(w.find("ZoneRevealBottomLeft"), "TextButton")

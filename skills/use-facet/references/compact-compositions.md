@@ -62,7 +62,9 @@ button is a task: give it a surface of its own, not a region that can drop.
 
 A shorter form is another composition of the same facts, not the same
 sentence in a smaller box: an icon, one numeral, or a label of one or two
-words. A form that the reveal opens must fit the narrowest phone, so let it
+words. A number alone works only if a new player can say what it counts and
+what happens when it is full. A gauge that fills toward a reward stays a
+gauge: make it smaller, or fill the icon. A form that the reveal opens must fit the narrowest phone, so let it
 hug its content; `composition-unfit` names a form that is too wide.
 
 Give title and Back one owner: NavBar, page or Sheet header. Measure what remains

@@ -32,6 +32,7 @@ export type Shift = {
 }
 export type Area = { left: number, right: number, reach: number }
 export type Rows = { top: number, bottom: number }
+export type Miss = { how: "overlap" | "screen" | "controls" | "strip" | "gap", by: number, other: number? }
 type Edge = "top" | "bottom"
 type Stacked = { top: boolean, bottom: boolean, sink: boolean?, wide: boolean? }
 
@@ -51,9 +52,11 @@ local CELLS: { [string]: { number } } = {
 }
 
 type Extent = { x: number, y: number }
+type Box = { key: number, x: number, y: number, w: number, h: number }
 
 local FLOWS: { [number]: number } = { [9] = 1, [11] = 3 }
 local ANCHOR = 48
+local SLIVER = 0.5
 local BOTTOM: { number } = { 7, 11, 15 }
 
 local function cellOf(zone: string, riding: boolean, trailing: boolean?): (number, number)
@@ -76,13 +79,13 @@ local function resolve(
 	stacked: Stacked?,
 	leaning: { [string]: number }?,
 	areas: { Area }?
-): ({ number }, { boolean }, Shift, { number }, Rows, { number })
+): ({ number }, { boolean }, Shift, { number }, Rows, { number }, { [number]: Miss })
 	local forms = table.create(#regions, 1)
 	local landed = table.create(#regions, false)
 	local returned = table.create(#regions, false)
 	local shift: Shift = { top = 0, bottom = 0, hang = 0, leanTop = 0, leanBottom = 0, lift = {} }
 	if width <= 0 or height <= 0 then
-		return forms, landed, shift, {}, { top = 0, bottom = 0 }, {}
+		return forms, landed, shift, {}, { top = 0, bottom = 0 }, {}, {}
 	end
 	local stack: Stacked = stacked or DEFAULT_STACKED
 	local lane = (width - 2 * gap) / 3
@@ -451,7 +454,7 @@ local function resolve(
 		end
 		clearSides(stack.top, 9, corner.top + gap + (zoneH[9] or 0))
 		clearSides(stack.bottom, 11, corner.bottom + gap + (zoneH[11] or 0))
-		local boxes: { { key: number, x: number, y: number, w: number, h: number } } = {}
+		local boxes: { Box } = {}
 		local function placed(column: number, row: number, w: number, h: number): (number, number)
 			local key = column * 4 + row
 			local x = if column == 1 then 0 elseif column == 3 then width - w else (width - w) / 2
@@ -499,6 +502,53 @@ local function resolve(
 				end
 				table.insert(boxes, { key = key, x = x, y = y, w = w, h = h })
 			end
+		end
+		local function missOf(index: number, shown: { Box }): Miss
+			local region = regions[index]
+			local column, row = cellOf(region.zone, strip ~= nil and not landed[index], region.trailing)
+			local key = column * 4 + row
+			local box: Box? = nil
+			for _, other in shown do
+				if other.key == key then
+					box = other
+				end
+			end
+			if box == nil then
+				local wide = if strip then (zoneW[0] or 0) - strip.x else 0
+				local tall = if strip then (zoneH[0] or 0) - strip.y else 0
+				return { how = "strip", by = math.max(0, wide, tall) }
+			end
+			local depth, against = -math.huge, 0
+			for _, other in shown do
+				local across = math.min(box.x + box.w, other.x + other.w) - math.max(box.x, other.x)
+				local along = math.min(box.y + box.h, other.y + other.h) - math.max(box.y, other.y)
+				if other ~= box and math.min(across, along) > depth then
+					depth, against = math.min(across, along), other.key
+				end
+			end
+			local neighbor: number? = nil
+			local near = members[against]
+			if near then
+				for _, member in near do
+					local form = forms[member]
+					local size = if form > 0 then regions[member].sizes[form] else nil
+					if neighbor == nil and size and size.x > 0 and size.y > 0 then
+						neighbor = member
+					end
+				end
+			end
+			local past = math.max(-box.x, box.x + box.w - width, -box.y, box.y + box.h - height)
+			if past > SLIVER and past >= depth then
+				return { how = "screen", by = past }
+			elseif depth > SLIVER then
+				return { how = "overlap", by = depth, other = neighbor }
+			end
+			local under = box.y + box.h + floorOf(key) - height
+			if floorOf(key) > 0 and under > SLIVER then
+				return { how = "controls", by = under }
+			end
+			local short = math.max(0, gap + depth)
+			return { how = "gap", by = short, other = if short > 0 then neighbor else nil }
 		end
 		local chosen: number? = nil
 		for index, region in regions do
@@ -590,7 +640,7 @@ local function resolve(
 					shift.leanBottom = offset
 				end
 			end
-			local shown: { { key: number, x: number, y: number, w: number, h: number } } = {}
+			local shown: { Box } = {}
 			for column = 1, 3 do
 				for row = 1, 3 do
 					local key = column * 4 + row
@@ -612,7 +662,11 @@ local function resolve(
 			end
 			local overflow: { number } = {}
 			for index in failing do
-				table.insert(overflow, index)
+				local form = forms[index]
+				local size = if form > 0 then regions[index].sizes[form] else nil
+				if size and size.x > 0 and size.y > 0 then
+					table.insert(overflow, index)
+				end
 			end
 			table.sort(overflow)
 			local colliding: { number } = {}
@@ -626,7 +680,11 @@ local function resolve(
 				end
 			end
 			table.sort(colliding)
-			return forms, landed, shift, overflow, { top = zoneW[9] or 0, bottom = zoneW[11] or 0 }, colliding
+			local misses: { [number]: Miss } = {}
+			for _, index in overflow do
+				misses[index] = missOf(index, shown)
+			end
+			return forms, landed, shift, overflow, { top = zoneW[9] or 0, bottom = zoneW[11] or 0 }, colliding, misses
 		end
 		local region = regions[chosen]
 		local form, last = forms[chosen], #region.sizes

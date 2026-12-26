@@ -45,9 +45,10 @@ type Resolution = {
 	moved: resolver.Shift,
 	overflow: { number },
 	packed: resolver.Rows,
+	misses: { [number]: resolver.Miss },
 }
 
-local RESOLUTIONS = 16
+local RESOLUTIONS = 32
 local POP_TAG = "facet-region-pop"
 local POP_REST = "Rest"
 
@@ -80,7 +81,37 @@ local ENGINE_MARGIN = 2
 local SETTLE_PASSES = 30
 local SIMILAR_ROW = 0.5
 local PHONES: { { X: number, Y: number } } = { { X = 358, Y = 812 }, { X = 812, Y = 358 } }
+local SCREENS: { { X: number, Y: number } } = {
+	PHONES[1],
+	PHONES[2],
+	{ X = 448, Y = 298 },
+	{ X = 536, Y = 288 },
+	{ X = 298, Y = 448 },
+	{ X = 328, Y = 608 },
+	{ X = 594, Y = 858 },
+	{ X = 788, Y = 1148 },
+}
+local TABLET = 500
+local CONTENT = 4
 local STICK_REACH, JUMP_REACH, JUMP_INSET, JUMP_SIZE = 111, 132, 60, 72
+
+local function real(miss: resolver.Miss?): boolean
+	return miss ~= nil and miss.how ~= "gap"
+end
+
+local function told(miss: resolver.Miss, neighbor: string?): string
+	local by = math.ceil(miss.by)
+	if miss.how == "overlap" then
+		return `overlaps {neighbor or "another region"} by {by} px`
+	elseif miss.how == "screen" then
+		return `goes {by} px past the screen`
+	elseif miss.how == "controls" then
+		return `goes {by} px under the touch controls`
+	elseif miss.how == "strip" then
+		return `is {by} px too large for the top bar`
+	end
+	return if neighbor then `is {by} px too close to {neighbor}` else "is too large for its lane"
+end
 
 local function phoneControls(phone: { X: number, Y: number }): { resolver.Area }
 	local stick = if phone.X > phone.Y then phone.X * 0.4 else phone.X
@@ -988,7 +1019,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		end
 		local unfitDetails = Host.StringValue { Name = "FacetUnfitDetails", Value = "" }
 		properties[#properties + 1] = unfitDetails
+		local hiddenDetails = Host.StringValue { Name = "FacetHiddenDetails", Value = "" }
+		properties[#properties + 1] = hiddenDetails
 		local frames = ctx.config.services.RunService
+		local known, inStudio = pcall(function(): boolean
+			return assert(frames):IsStudio()
+		end)
+		local studio = known and inStudio
 		local preparing = frames ~= nil and frames.PreRender ~= nil and runtime.host.frames ~= nil
 		local root = kit.plain(
 			if preparing
@@ -1629,8 +1666,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			if known then
 				return known
 			end
-			local chosen, down, moved, overflow, packed, colliding =
+			local chosen, down, moved, overflow, packed, colliding, misses =
 				resolver.resolve(width, height, spacing, list, band, nil, nil, areas)
+			local gaveWay: { [number]: resolver.Miss } = {}
 			local trial = list
 			local order: { number } = {}
 			local function hide(index: number)
@@ -1652,8 +1690,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					break
 				end
 				table.insert(order, pick)
+				gaveWay[pick] = misses[pick] or { how = "overlap", by = 0 }
 				hide(pick)
-				chosen, down, moved, overflow, packed, colliding =
+				chosen, down, moved, overflow, packed, colliding, misses =
 					resolver.resolve(width, height, spacing, trial, band, nil, nil, areas)
 			end
 			for at = #order - 1, 1, -1 do
@@ -1661,10 +1700,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				local before = trial
 				trial = table.clone(trial)
 				trial[index] = list[index]
-				local again, low, shift, missed, rows, hits =
+				local again, low, shift, missed, rows, hits, causes =
 					resolver.resolve(width, height, spacing, trial, band, nil, nil, areas)
 				if #hits <= #colliding and not table.find(hits, index) then
-					chosen, down, moved, overflow, packed, colliding = again, low, shift, missed, rows, hits
+					chosen, down, moved, overflow, packed, colliding, misses =
+						again, low, shift, missed, rows, hits, causes
 					table.remove(order, at)
 				else
 					trial = before
@@ -1672,16 +1712,24 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			end
 			if #order > 0 then
 				overflow = table.clone(overflow)
+				misses = table.clone(misses)
 				for _, index in order do
 					chosen[index] = 0
+					misses[index] = gaveWay[index]
 					if not table.find(overflow, index) then
 						table.insert(overflow, index)
 					end
 				end
 				table.sort(overflow)
 			end
-			local made: Resolution =
-				{ chosen = chosen, down = down, moved = moved, overflow = overflow, packed = packed }
+			local made: Resolution = {
+				chosen = chosen,
+				down = down,
+				moved = moved,
+				overflow = overflow,
+				packed = packed,
+				misses = misses,
+			}
 			if resolutionCount >= RESOLUTIONS then
 				table.clear(resolutions)
 				resolutionCount = 0
@@ -1781,11 +1829,63 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local chosen, down, moved, overflow, packed =
 				result.chosen, result.down, result.moved, result.overflow, result.packed
 			local unfit: { string } = {}
-			local function misfits(width: number, missed: { number }): { string }
+			local absent: { string } = {}
+			local function nameOf(index: number?): string?
+				return if index then regions[index].Name else nil
+			end
+			local function hidden(size: { X: number, Y: number }, at: Resolution, controls: { resolver.Area }?): string?
 				local names: { string } = {}
-				for _, index in missed do
-					table.insert(names, regions[index].Name)
+				for index, region in regions do
+					local sizes = list[index].sizes
+					local least = sizes[#sizes]
+					if
+						at.chosen[index] ~= 0
+						or declared[region].reveals
+						or least == nil
+						or least.x < CONTENT
+						or least.y < CONTENT
+					then
+						continue
+					end
+					local frozen: { resolver.Declared } = {}
+					for other, entry in list do
+						local form = if other == index then #sizes else at.chosen[other]
+						local copy = table.clone(entry)
+						copy.sizes = if form > 0 then { entry.sizes[form] } else {}
+						copy.hangs = if form > 0 and entry.hangs then { entry.hangs[form] or 0 } else nil
+						copy.mayDrop, copy.collapses = false, nil
+						frozen[other] = copy
+					end
+					local _, _, _, _, _, _, misses =
+						resolver.resolve(size.X, size.Y, spacing, frozen, nil, nil, nil, controls)
+					local miss = misses[index]
+					local why = if miss then `: {told(miss, nameOf(miss.other))}` else ""
+					table.insert(names, `{region.Name} ({math.ceil(least.x)} by {math.ceil(least.y)}{why})`)
 				end
+				return if #names > 0 then table.concat(names, ", ") else nil
+			end
+			local function misfits(
+				width: number,
+				missed: { number },
+				misses: { [number]: resolver.Miss },
+				everyMiss: boolean
+			): { string }
+				local names: { string } = {}
+				local notes: { string } = {}
+				local paired: { [string]: boolean } = {}
+				for _, index in missed do
+					local miss = misses[index]
+					if not everyMiss and not real(miss) then
+						continue
+					end
+					local name, neighbor = regions[index].Name, if miss then nameOf(miss.other) else nil
+					table.insert(names, name)
+					if miss and not (neighbor and paired[`{neighbor}/{name}`]) then
+						paired[`{name}/{neighbor}`] = true
+						table.insert(notes, `{name} {told(miss, neighbor)}`)
+					end
+				end
+				local note = if #notes > 0 then ` ({table.concat(notes, ", ")})` else ""
 				for index, region in regions do
 					local entry = declared[region]
 					local full = list[index].sizes[1]
@@ -1794,21 +1894,39 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 						table.insert(names, region.Name)
 					end
 				end
+				if #names > 0 then
+					names[#names] ..= note
+				end
 				return names
 			end
-			local here = misfits(extent.X, overflow)
+			local here = misfits(extent.X, overflow, result.misses, true)
+			local tight = #here > 0 and #here == #overflow
+			for _, index in overflow do
+				tight = tight and not real(result.misses[index])
+			end
+			local hiddenNow = if studio then hidden(extent, result, areas) else nil
+			if hiddenNow then
+				table.insert(absent, `{math.floor(extent.X)} by {math.floor(extent.Y)} now: {hiddenNow}`)
+			end
 			if #here > 0 then
 				table.insert(unfit, `{math.floor(extent.X)} by {math.floor(extent.Y)} now: {table.concat(here, ", ")}`)
 			end
 			if not distant(use) then
 				local observed = touchControls
 				local shown = if observed then use(observed) ~= false or use(holding) else true
-				for _, phone in PHONES do
+				for _, phone in if studio then SCREENS else PHONES do
 					if extent.X > phone.X or extent.Y > phone.Y then
-						local controls = if shown then phoneControls(phone) else nil
-						local missed = resolved(phone.X, phone.Y, spacing, list, listKey, nil, controls).overflow
-						local names = misfits(phone.X, missed)
+						local controls = if shown and math.min(phone.X, phone.Y) < TABLET
+							then phoneControls(phone)
+							else nil
+						local there = resolved(phone.X, phone.Y, spacing, list, listKey, nil, controls)
+						local names = misfits(phone.X, there.overflow, there.misses, false)
+						local gone = if studio then hidden(phone, there, controls) else nil
+						if gone then
+							table.insert(absent, `{phone.X} by {phone.Y}: {gone}`)
+						end
 						if #names > 0 then
+							tight = false
 							table.insert(
 								unfit,
 								`{math.floor(phone.X)} by {math.floor(phone.Y)}: {table.concat(names, ", ")}`
@@ -1821,6 +1939,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local details = verdict or ""
 			if unfitDetails.Value ~= details then
 				unfitDetails.Value = details
+			end
+			local missing = table.concat(absent, "; ")
+			if hiddenDetails.Value ~= missing then
+				hiddenDetails.Value = missing
+			end
+			local close = if tight then true else nil
+			if root:GetAttribute("FacetUnfitGapOnly") ~= close then
+				root:SetAttribute("FacetUnfitGapOnly", close)
 			end
 			local failed = if verdict ~= nil then true else nil
 			if root:GetAttribute("FacetUnfit") ~= failed then
@@ -1856,6 +1982,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local still: { [Frame]: boolean } = {}
 			for _, index in overflow do
 				local region = regions[index]
+				local miss = result.misses[index]
+				if not miss or miss.how == "gap" then
+					continue
+				end
+				local cause = `it {told(miss, nameOf(miss.other))}`
 				still[region] = true
 				if not overflowing[region] and not warned[region] then
 					local streak = (streaks[region] or 0) + 1
@@ -1867,7 +1998,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 							warn(
 								`Facet Composition: Region '{region.Name}' does not fit {math.floor(size.X)} by {math.floor(
 									size.Y
-								)} even at its last form and nothing else can give way. Give it a smaller form, mayDrop = true or a higher rank number`
+								)} even at its last form and nothing else can give way: {cause}. Give it a smaller form or a higher rank number, or mayDrop = true when the player can miss it`
 							)
 						end
 					end)

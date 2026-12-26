@@ -81,9 +81,13 @@ label that runs past its backing or that a clip cuts; repair them unless the
 effect is deliberate. `native-text` names labels that were built outside
 Facet; rebuild them with `UI.Text`. On a new interface each other `medium`
 finding is work too: repair it at its cause, or note in one line why the
-design keeps it. `composition-unfit` names the regions of a HUD that are
-drawn over each other at this size or on a phone; give each a shorter form
-or `mayDrop = true`. Treat `low` findings as prompts to look, not as
+design keeps it. `composition-unfit` names the regions of a HUD that do not
+fit at this size or on a phone, and what each overlaps; give each a shorter
+form, or `mayDrop = true` when the player can miss it. It is `medium` when
+the parts are only too close and nothing overlaps. `region-hidden` names a
+region that is off the screen with no sign to the player. `cut-text` names a
+text that ends in an ellipsis or loses a line. The review sees only what is on the
+screen: hold each tip and message up and review again. Treat `low` findings as prompts to look, not as
 verdicts. For an image, the review uses the painted bounds, which it
 reads from the pixels in Studio, so a label that runs over the edge of the
 paint is found. It does not find a label that is mostly on the transparent

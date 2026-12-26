@@ -49,6 +49,7 @@ Region measurement, authored sizes and layout boundaries.
   its padding. A Composition inside `UI.Screen` uses the margins of the Screen.
   Do not offset a zone by hand.
 
+[Composition.layout.fit-report](Composition.layout.fit-report.md) gives the fit reports.
 Open [Composition.layout.step-down](Composition.layout.step-down.md) for form selection,
 zone fallback, fit warnings and resize motion.
 Open [Composition.adaptation](Composition.adaptation.md) for `topbar` layout.

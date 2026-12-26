@@ -1,3 +1,11 @@
+# 0.26.0
+
+- Say which HUD region hides with no mark. In Studio, a Composition writes `FacetHiddenDetails` with the name, the size and what the region is short of, and `Facet.review` reports `region-hidden`.
+- Say what a HUD region that does not fit overlaps, and by how many pixels. The warning now appears only when parts really overlap, leave the screen or cover the touch controls. When only the gap is short, the root has `FacetUnfitGapOnly` and `composition-unfit` is medium.
+- Check a HUD at six more small phone, foldable and tablet sizes in Studio.
+- Find a text that ends in an ellipsis with the review rule `cut-text`.
+- Put the HUD rules that agents missed on the first page of the `use-facet` skill, and correct two lines about `FacetUnfit` and disabled Buttons.
+
 # 0.25.3
 
 - Add `escapeNavigation` to `Facet.app` and `Facet.controls` (`true` by default). Set `escapeNavigation = false` to leave Escape to the Roblox menu across controls and responders while keeping ButtonB and explicit command scopes active.

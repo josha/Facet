@@ -11,6 +11,7 @@ export type ReviewText = {
 	transparency: number,
 	ink: ReviewRect?,
 	native: boolean?,
+	cut: boolean?,
 }
 export type ReviewOutset = { left: number, top: number, right: number, bottom: number }
 export type ReviewElement = {
@@ -32,6 +33,8 @@ export type ReviewElement = {
 	ground: boolean?,
 	text: ReviewText?,
 	unfit: string?,
+	gapOnly: boolean?,
+	hidden: string?,
 	stacked: boolean?,
 	reveal: string?,
 	region: boolean?,
