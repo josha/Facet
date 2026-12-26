@@ -985,7 +985,7 @@ return function(verifyHarness: Verify.Harness)
 
 	describe("responder: engage, resign and the gameplay guard (DK-13/DK-15)", function()
 		type Responder = typeof(((nil :: never) :: FacetControls).responder(nil :: never))
-		local function form(options: EnvironmentTypes.ResponderOptions?)
+		local function form(options: EnvironmentTypes.ResponderOptions?, controlOptions: Facet.ControlOptions?)
 			local responder: Responder? = nil
 			local presses: { [string]: number } = {}
 			local w = setup(function(UI)
@@ -1006,7 +1006,7 @@ return function(verifyHarness: Verify.Harness)
 				}
 				responder = UI.responder(hud, options)
 				return hud
-			end)
+			end, controlOptions)
 			local function traversal(): boolean
 				return Nodes.as(w.find("FacetTraversal", w.parent), "InputContext").Enabled
 			end
@@ -1145,6 +1145,31 @@ return function(verifyHarness: Verify.Harness)
 				)
 				w.gui.SelectedObject = Nodes.as(w.find("Two"), "TextButton")
 				w.press(E.KeyCode.ButtonB)
+				expect((formState.responder.state:peek())):toBe("passive")
+				expect((w.selected())):toBe("nil")
+				w.stop()
+			end,
+		})
+		it("escapeNavigation = false leaves Escape unbound on responders while ButtonB still resigns", {
+			id = "native_focus_model::responder: engage, resign and the gameplay guard (DK-13/DK-15)::escapeNavigation = false leaves Escape unbound on responders while ButtonB still resigns",
+			run = function()
+				local w, formState = form(nil, { escapeNavigation = false })
+				local E = w.engine.types.Enum
+				w.gui.SelectedObject = Nodes.as(w.find("One"), "TextButton")
+				expect((formState.responder.state:peek())):toBe("engaged")
+				Nodes.fire(
+					w.input.InputBegan,
+					{ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Escape },
+					false
+				)
+				Nodes.fire(
+					w.input.InputEnded,
+					{ UserInputType = E.UserInputType.Keyboard, KeyCode = E.KeyCode.Escape },
+					false
+				)
+				expect((formState.responder.state:peek())):toBe("engaged")
+				expect((w.selected())):toBe("One")
+				expect(table.concat(w.press(E.KeyCode.ButtonB), ",")):toBe("FacetResponderCancel")
 				expect((formState.responder.state:peek())):toBe("passive")
 				expect((w.selected())):toBe("nil")
 				w.stop()

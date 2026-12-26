@@ -6,6 +6,12 @@
 - Find a text that ends in an ellipsis with the review rule `cut-text`.
 - Put the HUD rules that agents missed on the first page of the `use-facet` skill, and correct two lines about `FacetUnfit` and disabled Buttons.
 
+# 0.25.3
+
+- Add `escapeNavigation` to `Facet.app` and `Facet.controls` (`true` by default). Set `escapeNavigation = false` to leave Escape to the Roblox menu across controls and responders while keeping ButtonB and explicit command scopes active.
+- Keep disabled `TextInput` and `NumberInput` boxes and frames non-interactable while read-only fields stay selectable.
+- Link the first and last enabled `TabView` tabs to selectable accessory controls (`trailing`, `head` and `foot`) in both directions across enable, visibility and placement changes.
+
 # 0.25.2
 
 - Treat a selection made before the first press as a gamepad selection when Roblox prefers a gamepad, as the focus ring has done since 0.25.1. A ScrollingFrame now makes room around it for the next control, and it is dropped when the player changes to a keyboard, so it cannot take typed keys. A mouse or touch input heard after Facet starts still counts as a pointer.

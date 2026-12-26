@@ -30,6 +30,7 @@ export type AppOptions = {
 	motionLevel: (Types.Input<Types.MotionLevel> | Types.Input<Types.MotionLevel?>)?,
 	environment: Types.EnvironmentPreview?,
 	keyboardNavigation: boolean?,
+	escapeNavigation: boolean?,
 	translator: Types.Input<Translator?>?,
 	pressHaptic: (HapticEffect | Types.HapticKind)?,
 	onError: ((unknown) -> ())?,

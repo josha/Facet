@@ -15,7 +15,13 @@ return function(verifyHarness: Verify.Harness)
 	local Compose = Facet.Compose
 	local ComposeTypes = require("../src/vendor/compose/src/core")
 
-	type Settings = { capture: boolean?, group: string?, priority: number? }
+	type Settings = {
+		capture: boolean?,
+		group: string?,
+		priority: number?,
+		escapeNavigation: boolean?,
+		keepEscape: boolean?,
+	}
 	type World = {
 		engine: engineLib.Engine,
 		ctx: Shared.Context,
@@ -56,6 +62,7 @@ return function(verifyHarness: Verify.Harness)
 		local ctx = context(Compose, runtime, {
 			types = engine.types,
 			guiService = gui,
+			escapeNavigation = if settings then settings.escapeNavigation else nil,
 			services = { UserInputService = input, GuiService = gui },
 		})
 		local screen: ScreenGui = engine.new("ScreenGui")
@@ -70,6 +77,7 @@ return function(verifyHarness: Verify.Harness)
 			end, {
 				capture = if settings then settings.capture else nil,
 				group = if settings then settings.group else nil,
+				keepEscape = if settings then settings.keepEscape else nil,
 				onReleased = function()
 					log.releases += 1
 				end,
@@ -304,6 +312,30 @@ return function(verifyHarness: Verify.Harness)
 				expect(w.shifted(key(w, "Return"))):toBe(false)
 				expect(w.shifted(key(w, "K", "Shift"))):toBe(false)
 				w.dispose()
+			end,
+		})
+
+		it("escapeNavigation = false omits Escape from control actions unless keepEscape is set", {
+			id = "input_routes_keys::ctx.action without stale or route reconciliation::escapeNavigation = false omits Escape from control actions unless keepEscape is set",
+			run = function()
+				local stripped = world({ "Escape", "ButtonB" }, { escapeNavigation = false })
+				expect(bound(stripped.action)):toBe("ButtonB")
+				local escape = key(stripped, "Escape")
+				signal(stripped, "InputBegan", escape)
+				signal(stripped, "InputEnded", escape)
+				expect(stripped.log.presses):toBe(0)
+				stripped.action:Fire(true)
+				stripped.action:Fire(false)
+				expect(stripped.log.presses):toBe(1)
+				stripped.dispose()
+
+				local kept = world({ "Escape", "ButtonB" }, { escapeNavigation = false, keepEscape = true })
+				expect(bound(kept.action)):toBe("ButtonB Escape")
+				local keptEscape = key(kept, "Escape")
+				signal(kept, "InputBegan", keptEscape)
+				signal(kept, "InputEnded", keptEscape)
+				expect(kept.log.presses):toBe(1)
+				kept.dispose()
 			end,
 		})
 	end)

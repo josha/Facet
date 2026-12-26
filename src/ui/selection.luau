@@ -837,19 +837,21 @@ return function(ctx: Shared.Context): Selection
 				end
 				runtime.connect(root, "DescendantAdded", Compose.bindOwner(listen))
 			end
-			ctx.reserveKeys({
-				keys = { Escape = true },
-				priority = 30,
-				sink = false,
-				node = root,
-				gui = gui,
-				selected = ctx.selection.get,
-				enabled = function(): boolean
-					return engaged:peek()
-				end,
-				press = resign,
-				release = function() end,
-			})
+			if config.escapeNavigation ~= false then
+				ctx.reserveKeys({
+					keys = { Escape = true },
+					priority = 30,
+					sink = false,
+					node = root,
+					gui = gui,
+					selected = ctx.selection.get,
+					enabled = function(): boolean
+						return engaged:peek()
+					end,
+					press = resign,
+					release = function() end,
+				})
+			end
 			if host:peek() then
 				ctx.Host.InputContext {
 					Name = "FacetResponderCancel",

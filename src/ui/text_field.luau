@@ -500,11 +500,10 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 			TextEditable = function(use: ComposeTypes.Use)
 				return editable(use)
 			end,
-			Selectable = function(use: ComposeTypes.Use)
-				return enabled(use)
-			end,
+			Selectable = enabled,
+			Interactable = enabled,
 		})
-		local rootProps: Shared.FrameProps = {}
+		local rootProps: Shared.FrameProps = { Interactable = enabled }
 		if framed then
 			local source = nativeProps :: { [unknown]: unknown }
 			local target = (rootProps :: unknown) :: { [string]: unknown }

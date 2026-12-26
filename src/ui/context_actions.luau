@@ -13,6 +13,7 @@ type ActionSettings = {
 	group: string?,
 	conditional: { binding: Shared.ActionBinding, when: (ComposeTypes.Use) -> boolean }?,
 	direction2D: ((Vector2) -> ())?,
+	keepEscape: boolean?,
 }
 
 local inputRoots: { [Instance]: Instance } = setmetatable({}, { __mode = "ks" })
@@ -342,11 +343,17 @@ return function(ctx: Shared.Context, config: Shared.Config)
 		local group = if settings.group then groups[settings.group] else nil
 		local gui = config.guiService
 		local keyInput = config.userInputService
+		local stripEscape = config.escapeNavigation == false and settings.keepEscape ~= true
 		local reservedBound: { [string]: boolean } = {}
 		local boundCodes: { Enum.KeyCode } = {}
 		local routedCodes: { Enum.KeyCode } = {}
+		local activeBindings: { Shared.ActionBinding } = {}
 		for _, binding in keyCodes do
 			local code = bindingKey(binding)
+			if stripEscape and code == Enum.KeyCode.Escape then
+				continue
+			end
+			table.insert(activeBindings, binding)
 			if code then
 				table.insert(boundCodes, code)
 				if reservedKeys.KEYS[code.Name] then
@@ -394,11 +401,11 @@ return function(ctx: Shared.Context, config: Shared.Config)
 					KeyCode = bindingKey(binding),
 				})
 		end
-		for _, binding in keyCodes do
+		for _, binding in activeBindings do
 			p[#p + 1] = bind(binding)
 		end
 		local conditional = settings.conditional
-		if conditional then
+		if conditional and not (stripEscape and bindingKey(conditional.binding) == Enum.KeyCode.Escape) then
 			p[#p + 1] = Compose.show(conditional.when, function()
 				return bind(conditional.binding)
 			end)

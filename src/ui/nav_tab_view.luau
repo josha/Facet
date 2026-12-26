@@ -544,33 +544,6 @@ return function(
 				reservations.clear(reserved, bar)
 			end
 		end)
-		local setProperty = runtime.host.render.setProperty
-		Compose.watch(function(use: ComposeTypes.Use)
-			use(tabLinks)
-			local vertical = use(placement) == "sidebar"
-			local order: { TextButton } = {}
-			for _, tab in use(visibleTabs) do
-				local button = tabButtons[tab.id]
-				if button and button.Parent then
-					local live = read(spec.enabled, use) ~= false and tabEnabled(tab.id, use)
-					if live then
-						table.insert(order, button)
-					else
-						setProperty(button, "NextSelectionLeft", nil)
-						setProperty(button, "NextSelectionRight", nil)
-						setProperty(button, "NextSelectionUp", nil)
-						setProperty(button, "NextSelectionDown", nil)
-					end
-				end
-			end
-			for index, button in order do
-				local before: GuiObject?, after: GuiObject? = order[index - 1], order[index + 1]
-				setProperty(button, "NextSelectionLeft", if vertical then nil else before)
-				setProperty(button, "NextSelectionRight", if vertical then nil else after)
-				setProperty(button, "NextSelectionUp", if vertical then before else nil)
-				setProperty(button, "NextSelectionDown", if vertical then after else nil)
-			end
-		end)
 		local barSize, barPosition = ctx.observe.AbsoluteSize(bar), ctx.observe.AbsolutePosition(bar)
 		Compose.watch(function(use: ComposeTypes.Use)
 			barExtent:set(use(barSize))
@@ -866,11 +839,56 @@ return function(
 				}
 			end),
 		})
-		tabAccessories(ctx, surfaces, spec, root, {
+		local targets = tabAccessories(ctx, surfaces, spec, root, {
 			frame = frame,
 			aboveHeight = aboveHeight,
 			metrics = metrics,
 		})
+		local setProperty = runtime.host.render.setProperty
+		local function linkBack(target: GuiObject?, property: string, tab: TextButton?)
+			if target and tab then
+				local readProperty = assert(runtime.host.observation).readProperty
+				local previous = readProperty(target, property)
+				setProperty(target, property, tab)
+				Compose.cleanup(function()
+					if readProperty(target, property) == tab then
+						setProperty(target, property, previous)
+					end
+				end)
+			end
+		end
+		Compose.watch(function(use: ComposeTypes.Use)
+			use(tabLinks)
+			local vertical = use(placement) == "sidebar"
+			local order: { TextButton } = {}
+			for _, tab in use(visibleTabs) do
+				local button = tabButtons[tab.id]
+				if button and button.Parent then
+					local live = read(spec.enabled, use) ~= false and tabEnabled(tab.id, use)
+					if live then
+						table.insert(order, button)
+					else
+						setProperty(button, "NextSelectionLeft", nil)
+						setProperty(button, "NextSelectionRight", nil)
+						setProperty(button, "NextSelectionUp", nil)
+						setProperty(button, "NextSelectionDown", nil)
+					end
+				end
+			end
+			local head = if vertical then targets.head else nil
+			local tail = if vertical then targets.foot else targets.trailing
+			local leading = if head then use(head) else nil
+			local trailing = if tail then use(tail) else nil
+			linkBack(leading, "NextSelectionDown", order[1])
+			linkBack(trailing, if vertical then "NextSelectionUp" else "NextSelectionLeft", order[#order])
+			for index, button in order do
+				local before: GuiObject?, after: GuiObject? = order[index - 1] or leading, order[index + 1] or trailing
+				setProperty(button, "NextSelectionLeft", if vertical then nil else before)
+				setProperty(button, "NextSelectionRight", if vertical then nil else after)
+				setProperty(button, "NextSelectionUp", if vertical then before else nil)
+				setProperty(button, "NextSelectionDown", if vertical then after else nil)
+			end
+		end)
 		local function advance(direction: number): ()
 			local list = visibleTabs:peek()
 			local at = 1
