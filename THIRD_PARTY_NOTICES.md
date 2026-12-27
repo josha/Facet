@@ -517,7 +517,7 @@ does not belong in the repository.
 
 The development tree includes Verify from
 [voidmeld/verify](https://github.com/voidmeld/verify), release
-`v0.25.1` (commit `356106bffa142229ef88b37e36a42ca1229b07d9`), under the MIT License. `pkg.lock.luau`
+`v0.25.2` (commit `0af2189faddbc0811ca99121b476e72b5fa3e25d`), under the MIT License. `pkg.lock.luau`
 pins it as a development dependency and `lute pkg install --vendor` installs it
 into `.lpm/`, which is not tracked; its license travels in that package.
 Verify is not included in the Facet model.
