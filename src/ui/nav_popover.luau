@@ -459,6 +459,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			local body, _, _, extent, bodyRested = parts.scroller(ctx, bodyProps, children, {
 				hug = true,
 				rest = true,
+				limit = function(use: ComposeTypes.Use): number
+					return cap(use).Y
+				end,
 				bound = {
 					wide = wide,
 					limit = function(use: ComposeTypes.Use): number

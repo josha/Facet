@@ -291,29 +291,29 @@ return function(
 						+ math.max(0, if inset then inset.top or 0 else 0)
 						+ math.max(0, if inset then inset.bottom or 0 else 0)
 				end
-				local scroll, _, _, messageExtent, messageRested = parts.scroller(ctx, {
-					Name = "AlertMessage",
-					Selectable = false,
-					BackgroundTransparency = 1,
-					BorderSizePixel = 0,
-					ScrollingDirection = E.ScrollingDirection.Y,
-					ScrollBarThickness = 4,
-					VerticalScrollBarInset = E.ScrollBarInset.ScrollBar,
-					Size = function(use: ComposeTypes.Use)
-						if fullScreen then
-							return D2.new(1, 0, 1, -use(actionSize).Y - 12)
-						end
-						return D2.new(
-							1,
-							0,
-							0,
-							math.min(
-								use(contentHeight),
-								math.max(44, math.floor(use(offer).Y - use(actionSize).Y - chrome(use) - 32))
-							)
-						)
-					end,
-				}, { lists.list({}, true) :: Instance, contentRoot :: Instance }, { rest = spec.transition == nil })
+				local function messageLimit(use: ComposeTypes.Use): number
+					return math.max(44, math.floor(use(offer).Y - use(actionSize).Y - chrome(use) - 32))
+				end
+				local scroll, _, _, messageExtent, messageRested = parts.scroller(
+					ctx,
+					{
+						Name = "AlertMessage",
+						Selectable = false,
+						BackgroundTransparency = 1,
+						BorderSizePixel = 0,
+						ScrollingDirection = E.ScrollingDirection.Y,
+						ScrollBarThickness = 4,
+						VerticalScrollBarInset = E.ScrollBarInset.ScrollBar,
+						Size = function(use: ComposeTypes.Use)
+							if fullScreen then
+								return D2.new(1, 0, 1, -use(actionSize).Y - 12)
+							end
+							return D2.new(1, 0, 0, math.min(use(contentHeight), messageLimit(use)))
+						end,
+					},
+					{ lists.list({}, true) :: Instance, contentRoot :: Instance },
+					{ rest = spec.transition == nil, limit = if fullScreen then nil else messageLimit }
+				)
 				local layout: GuiObject
 				if fullScreen then
 					local readable = V2.new(spec.maxWidth or 960, math.huge)

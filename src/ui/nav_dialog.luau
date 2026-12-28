@@ -348,6 +348,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 						end
 						local body: ScrollingFrame? = nil
 						local bodyContent: Frame? = nil
+						local bodyLimit = Compose.cell(math.huge)
 						if spec.content then
 							local scroller: ScrollingFrame
 							local flow: Frame
@@ -376,7 +377,12 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 								}, {
 									Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder },
 									parts.child(ctx, spec.content()),
-								}, { name = "Content" })
+								}, {
+									name = "Content",
+									limit = function(use: ComposeTypes.Use): number
+										return use(bodyLimit)
+									end,
+								})
 							end
 							bodyContent = flow
 							body = scroller
@@ -467,6 +473,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 								verticalInset = padded,
 							}
 						)
+						Compose.watch(function(use: ComposeTypes.Use)
+							bodyLimit:set(if use(room.overflowing) then 0 else math.huge)
+						end)
 						if body and spec.bodyHeight ~= nil then
 							runtime.decorate(body, {
 								CanvasSize = function(use: ComposeTypes.Use)

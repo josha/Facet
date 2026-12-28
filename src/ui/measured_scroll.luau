@@ -14,7 +14,13 @@ return function(
 	ctx: Types.Context,
 	props: Types.ScrollingFrameProps,
 	children: { Types.Child },
-	options: { hug: boolean?, name: string?, rest: boolean?, bound: Bound? }?
+	options: {
+		hug: boolean?,
+		name: string?,
+		rest: boolean?,
+		bound: Bound?,
+		limit: ((ComposeTypes.Use) -> number)?,
+	}?
 ): (
 	ScrollingFrame,
 	Frame,
@@ -25,6 +31,7 @@ return function(
 	local Host, Compose, E, D2 = ctx.Host, ctx.Compose, ctx.types.Enum, ctx.types.UDim2
 	local hug = options ~= nil and options.hug == true
 	local bound = if hug and options then options.bound else nil
+	local limit = if options then options.limit else nil
 	local flowProps: Types.FrameProps = {
 		Name = if options and options.name then options.name else "Flow",
 		BackgroundTransparency = 1,
@@ -47,7 +54,8 @@ return function(
 	local extent = Compose.cell(0)
 	props.AutomaticCanvasSize = E.AutomaticSize.None
 	props.CanvasSize = function(use: ComposeTypes.Use)
-		return D2.fromOffset(if bound then use(bound.wide) else 0, use(extent))
+		local height = use(extent)
+		return D2.fromOffset(if bound then use(bound.wide) else 0, if limit and height <= limit(use) then 0 else height)
 	end
 	props[#props + 1] = Host.Frame "Measure" {
 		BackgroundTransparency = 1,

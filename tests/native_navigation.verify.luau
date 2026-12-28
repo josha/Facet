@@ -4205,7 +4205,8 @@ return function(verifyHarness: Verify.Harness)
 					Nodes.as(find(world.screen, "Cancel"), "TextButton").LayoutOrder
 						> Nodes.as(find(world.screen, "Accept"), "TextButton").LayoutOrder
 				):toBe(true)
-				expect(Nodes.as(find(world.screen, "AlertMessage"), "ScrollingFrame").Size.Y.Offset < 100):toBe(true)
+				local message = Nodes.as(find(world.screen, "AlertMessage"), "ScrollingFrame")
+				expect(message.Size.Y.Offset < 100):toBe(true)
 				world.stop()
 			end,
 		})
@@ -4283,6 +4284,14 @@ return function(verifyHarness: Verify.Harness)
 				local card = message.Size.Y.Offset + 148 + 20 * 2 + 8 + 18 * 2
 				expect(message.Size.Y.Offset):toBe(375 - 148 - (20 * 2 + 8 + 18 * 2) - 32)
 				expect(card <= 375 - 32):toBe(true)
+				expect(message.CanvasSize.Y.Offset):toBe(1000)
+				world.engine.environment.poke(
+					assert(Nodes.as(find(world.screen, "AlertContent"), "Frame").Parent),
+					"AbsoluteSize",
+					V2(400, 40)
+				)
+				expect(message.Size.Y.Offset):toBe(40)
+				expect(message.CanvasSize.Y.Offset):toBe(0)
 				world.stop()
 			end,
 		})
