@@ -1,3 +1,8 @@
+# 0.26.1
+
+- Continue on a newer Compose release line when the host has no `warn`, such as plain Lute. The version check stopped there with `attempt to call a nil value`.
+- Repinned Compose to `v0.12.3` and Verify to `v0.27.1`.
+
 # 0.26.0
 
 - Say which HUD region hides with no mark. In Studio, a Composition writes `FacetHiddenDetails` with the name, the size and what the region is short of, and `Facet.review` reports `region-hidden`.

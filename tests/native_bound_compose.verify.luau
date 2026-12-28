@@ -307,6 +307,34 @@ return function(verifyHarness: Verify.Harness)
 			expectUntouched(world)
 		end)
 
+		verifyHarness:case("goes on with a newer Compose when the host has no warn", function()
+			local world = watched()
+			local built = world.Facet.COMPOSE_VERSION
+			local major, minor = string.match(built, "^(%d+)%.(%d+)%.")
+			local newer = `{major}.{assert(tonumber(minor)) + 1}.0`
+			local env = world.environmentOf(world.check)
+			local function verdict(version: string): string
+				return world.check(version, "0.9.0", built, world.Facet.VERSION, false, 1)
+			end
+			local inherited = assert(getmetatable(env)).__index
+			setmetatable(env, {
+				__index = function(_, key: string): unknown
+					return if key == "warn" then nil else inherited[key]
+				end,
+			})
+			env.warn = nil
+			Verify.expect(env.warn):toBe(nil)
+			Verify.expect(verdict(built)):toBe("ok")
+			Verify.expect(verdict(newer)):toBe("newer")
+			local warnings: { string } = {}
+			env.warn = function(message: string)
+				table.insert(warnings, message)
+			end
+			Verify.expect(verdict(newer)):toBe("newer")
+			Verify.expect(#warnings):toBe(1)
+			expectUntouched(world)
+		end)
+
 		verifyHarness:case("names the mounted Compose, not bind, when the default table meets an older one", function()
 			local world = watched()
 			local mounted = (world.bundled :: unknown) :: { [string]: unknown }
