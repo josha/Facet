@@ -116,9 +116,9 @@ excluded from scored attempts.
 [The evidence packet](evidence.zip) contains the frozen protocol and prompts,
 fixture source, native service-root archives and parent maps, UI source,
 input reports, all blind judgments, hashes, and four selected original Studio
-captures per arm. Full captures, transcripts, invalid pilots, diagnostics and
-the interactive comparison gallery remain in
-`artifacts/facetbench/session-20261114-controlled-ui`.
+captures per arm. The full captures, transcripts, invalid pilots, diagnostics
+and interactive comparison gallery were local only and were deleted on
+27 December 2026 to free disk space.
 
 Phone input used Studio device emulation and native pointer events translated
 by that emulator, including touch-style drag scrolling. Engine selection used
