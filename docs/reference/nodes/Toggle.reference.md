@@ -7,8 +7,8 @@ the control updates the writable cell. `presentation` is `switch`, `checkbox` or
 `button`. The checkbox presentation supports `mixed`. A read-only `value` or
 `mixed` source requires `onChange`. `indicatorPosition` is
 `leading` or `trailing`. A checkbox with `controlSize` sizes its box to the
-icon size of the rung plus the `xs` space. Without `controlSize` the box is 24
-pixels. The label, row, hint, enabled and common button styling
+icon size of the rung plus the `xs` space. Without `controlSize` the box uses
+the `regular` rung. The label, row, hint, enabled and common button styling
 options apply.
 
 The Facet Design library exposes `onChange` as an event field. Bind it to a
@@ -17,7 +17,8 @@ readable `value` input.
 
 `controlSize` also sizes the switch. The track is the rung `iconSize` plus 4
 pixels high, its width scales 38 by 24 to that height, and the knob is 6 pixels
-smaller than the track. Without `controlSize`, the switch is 38 by 24 pixels.
+smaller than the track. Without `controlSize`, the switch uses the `regular`
+rung: 38 by 24 pixels when its `iconSize` is 20.
 
 A switch Toggle's knob glides between its ends on a critically damped spring
 (`motion.springs.control`, a 0.25 second period) while the track colour

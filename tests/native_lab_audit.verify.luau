@@ -523,7 +523,7 @@ return function(verifyHarness: Verify.Harness)
 					local toggle: Facet.ToggleCellProps = {
 						Name = "State_disabled",
 						label = "disabled",
-						presentation = "checkbox" :: "checkbox",
+						presentation = "checkbox",
 						value = disabled,
 					}
 					return Host.Frame { UI.Picker(picker), UI.Toggle(toggle) }
@@ -1293,13 +1293,13 @@ return function(verifyHarness: Verify.Harness)
 								},
 								UI.Toggle "TK" {
 									label = "Motion",
-									presentation = "checkbox" :: "checkbox",
+									presentation = "checkbox",
 									controlSize = rung :: "xsmall" | "compact" | "regular" | "large",
 									value = Compose.cell(false),
 								},
 								UI.Toggle "TC" {
 									label = "Reduced Motion",
-									presentation = "checkbox" :: "checkbox",
+									presentation = "checkbox",
 									appearance = "plain",
 									controlSize = rung :: "xsmall" | "compact" | "regular" | "large",
 									value = Compose.cell(false),
@@ -1340,6 +1340,36 @@ return function(verifyHarness: Verify.Harness)
 				end,
 			})
 		end
+	end)
+
+	verifyHarness:suite("native lab audit: Toggle without a size", function()
+		verifyHarness:case("an unsized switch and checkbox follow the theme's regular rung", {
+			id = "native_lab_audit::native lab audit: Toggle without a size::an unsized switch and checkbox follow the theme's regular rung",
+			run = function()
+				for _, icon in { 20, 38 } do
+					local themes = require("../src/ui/themes")(Compose)
+					local source = themes.neutralPackage()
+					source.metrics.controlSizes.regular.iconSize = icon
+					local w = worlds.new(function(UI: FacetControls, Host: RobloxHost)
+						return Host.Frame {
+							UI.Toggle "TS" { label = "Music", value = Compose.cell(false) },
+							UI.Toggle "TC" {
+								label = "Motion",
+								presentation = "checkbox",
+								value = Compose.cell(false),
+							},
+						}
+					end, { theme = assert((themes.define(source))) })
+					local switch = w.get("Indicator", "Frame", w.get("TS", "TextButton")).Size
+					local box = w.get("Indicator", "Frame", w.get("TC", "TextButton")).Size
+					Verify.expect(switch.Y.Offset):toBe(icon + 4)
+					Verify.expect(switch.X.Offset):toBe(math.round(38 * (icon + 4) / 24))
+					Verify.expect(box.X.Offset):toBe(icon + 4)
+					Verify.expect(box.Y.Offset):toBe(icon + 4)
+					w.stop()
+				end
+			end,
+		})
 	end)
 
 	verifyHarness:suite("native lab audit: Badge status mark", function()

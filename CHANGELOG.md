@@ -1,3 +1,8 @@
+# Unreleased
+
+- Give a `Toggle` that has no `controlSize` the size of the theme's `regular` rung. The switch and the checkbox stayed at 24 pixels on a ten-foot screen while their label became larger. With the Neutral theme on a phone or a desktop, the size does not change.
+- Give the body of an `Alert`, a `Dialog` or a `Popover` a canvas only when its content is taller than its limit. When the panel stood at a fraction of a pixel, Roblox rounded the body a small part of a pixel short and showed a scroll bar that scrolled nothing.
+
 # 0.26.1
 
 - Continue on a newer Compose release line when the host has no `warn`, such as plain Lute. The version check stopped there with `attempt to call a nil value`.

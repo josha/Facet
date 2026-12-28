@@ -76,12 +76,8 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				or spec.trailingIcon ~= nil
 				or spec.image ~= nil
 			local trailing = spec.indicatorPosition == "trailing" or (spec.indicatorPosition == nil and spec.row ~= nil)
-			local sized = spec.controlSize ~= nil
-			local sizeLive = sized and (dynamic(ctx.config.theme) or dynamic(spec.controlSize))
+			local sizeLive = dynamic(ctx.config.theme) or dynamic(spec.controlSize)
 			local function track(use: ComposeTypes.Use?): (number, number)
-				if not sized then
-					return if presentation == "switch" then 38 else 24, 24
-				end
 				if presentation == "switch" then
 					local height = ctx.controlSize(spec.controlSize, "iconSize", use) + 4
 					return math.round(38 * height / 24), height
@@ -93,7 +89,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				return if sizeLive then compute else compute()
 			end
 			local function rounded(compute: (ComposeTypes.Use?) -> UDim): Shared.Input<UDim>
-				return if sizeLive or dynamic(ctx.config.theme) then compute else compute()
+				return if sizeLive then compute else compute()
 			end
 			local function boxed<T>(compute: (number) -> T): Shared.Input<T>
 				return sizedValue(function(use)
@@ -270,7 +266,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			else
 				p.Text = spec.Text or spec.label or ""
 				p.TextXAlignment = spec.TextXAlignment or E.TextXAlignment.Left
-				local reactive = dynamic(ctx.config.theme) or dynamic(spec.controlSize) or sizeLive
+				local reactive = sizeLive
 				local function paddingAmount(side: "left" | "right" | "top" | "bottom"): Shared.Input<UDim>
 					local function amount(use: ComposeTypes.Use?): UDim
 						local package = read<<ThemeTypes.ReadOnlyThemePackage?>>(ctx.config.theme, use)
