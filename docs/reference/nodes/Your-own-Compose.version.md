@@ -11,7 +11,7 @@ tested with.
 |---|---|
 | Older than the oldest Compose that this Facet runs on, or with no version | Facet stops with an error. |
 | That oldest release up to the release line of `COMPOSE_VERSION`, any patch | Facet runs. |
-| A newer minor or major release | Facet gives one warning with both versions, and runs. |
+| A newer minor or major release | Facet gives one warning with both versions, and runs. Without a global `warn`, such as in plain Lute, it runs with no warning. |
 
 Facet 0.23 runs on Compose `0.9.0` and newer, because it uses
 `runtime.onFrame`. A Compose that reports no version is older than `0.9.0`.

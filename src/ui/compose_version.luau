@@ -66,7 +66,7 @@ return function(
 	if not newer then
 		return "ok"
 	end
-	if not warned[name] then
+	if warn ~= nil and not warned[name] then
 		warned[name] = true
 		warn(
 			`{subject} is version {name}, a newer release line than the Compose {tested} that Facet {facet} `
