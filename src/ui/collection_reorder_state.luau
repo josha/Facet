@@ -30,8 +30,6 @@ export type Move<V, K> = {
 }
 export type Gesture<V, K> = {
 	captured: InputObject?,
-	recycled: boolean,
-	selectedPickup: boolean,
 	lastTap: { key: K, position: Vector2, at: number }?,
 	pendingInput: InputObject?,
 	pickupPosition: Vector2?,
@@ -103,6 +101,8 @@ export type Reorder<V, K> = {
 	movable: (V) -> boolean,
 	leads: (K) -> ComposeTypes.ReadOnlyValue<boolean>,
 	itemOf: (K) -> V?,
+	carriedBy: (K) -> ({ K }, { V }),
+	slotAt: (Move<V, K>, number, ComposeTypes.Use?) -> (ComposeTypes.Placement, boolean),
 	recall: (unknown, ComposeTypes.Use?) -> K?,
 	slotGap: (unknown, Env.DropInsertion, ComposeTypes.Use?) -> (number?, number?),
 	begin: (K, Vector2?, boolean?, boolean?) -> (),
@@ -226,8 +226,6 @@ return function<V, K>(
 	local input = ctx.config.userInputService
 	local gesture: Gesture<V, K> = {
 		captured = nil,
-		recycled = false,
-		selectedPickup = false,
 		lastTap = nil,
 		pendingInput = nil,
 		pickupPosition = nil,
@@ -283,7 +281,6 @@ return function<V, K>(
 		local restore = move ~= nil and move.keyboard and selected == gesture.keyboardTarget
 		gesture.captured = nil
 		gesture.pressTransfer = nil
-		gesture.selectedPickup = false
 		disarm()
 		settle()
 		if gesture.releaseScrollers then
@@ -406,6 +403,26 @@ return function<V, K>(
 		end
 		return target, empty
 	end
+	local function slotAt(move: Move<V, K>, slot: number, use: ComposeTypes.Use?): (ComposeTypes.Placement, boolean)
+		local candidate = move.remaining[slot + 1]
+		local index = if candidate then assert(controls.indexOfKey)(candidate) else #readSource(source, use)
+		return assert(controls.placementOf)(index or 1), not candidate
+	end
+	local function carriedBy(key: K): ({ K }, { V })
+		local keys: { K }, items: { V } = {}, {}
+		local selected = readSource(selection)
+		for index, item in read(spec.selectionFrom or source) do
+			local candidate = keyOf(item, index)
+			if movable(item) and (candidate == key or (selected[key] and selected[candidate])) then
+				table.insert(keys, candidate)
+				table.insert(items, item)
+				if not selected[key] then
+					break
+				end
+			end
+		end
+		return keys, items
+	end
 	local function begin(key: K, position: Vector2?, quiet: boolean?, tap: boolean?): ()
 		gesture.lastTap = nil
 		local session = drag.state:peek()
@@ -441,7 +458,7 @@ return function<V, K>(
 				gesture.gestureOwner = node
 			end
 		end
-		local rows, selected = readSource(source), readSource(selection)
+		local rows = readSource(source)
 		for index, item in rows do
 			if keyOf(item, index) == key then
 				if not movable(item) then
@@ -450,28 +467,18 @@ return function<V, K>(
 				break
 			end
 		end
-		local keys: { K } = {}
-		local indices: { [K]: boolean } = {}
-		local items: { V } = {}
-		for index, item in read(spec.selectionFrom or source) do
-			local candidate = keyOf(item, index)
-			if movable(item) and (candidate == key or (selected[key] and selected[candidate])) then
-				table.insert(keys, candidate)
-				table.insert(items, item)
-				indices[candidate] = true
-				if not selected[key] then
-					break
-				end
-			end
-		end
+		local keys: { K }, items: { V } = carriedBy(key)
 		local prepared = if position ~= nil or tap then gesture.pressTransfer else nil
-		if prepared and prepared.key == key and prepared.pointer == gesture.pendingInput then
+		if prepared and (prepared.key ~= key or prepared.pointer ~= gesture.pendingInput) then
+			prepared = nil
+		end
+		if prepared then
 			keys = table.clone(prepared.keys)
 			items = table.clone(prepared.items)
-			table.clear(indices)
-			for _, capturedKey in keys do
-				indices[capturedKey] = true
-			end
+		end
+		local indices: { [K]: boolean } = {}
+		for _, carried in keys do
+			indices[carried] = true
 		end
 		local remaining: { K } = {}
 		local before, started = 0, false
@@ -488,8 +495,6 @@ return function<V, K>(
 		end
 		if #keys > 0 then
 			local supplied: Env.DraggableSpec = if prepared
-					and prepared.key == key
-					and prepared.pointer == gesture.pendingInput
 				then prepared.options
 				elseif spec.drag then spec.drag(items, keys)
 				else {
@@ -512,7 +517,6 @@ return function<V, K>(
 			then
 				gesture.releaseScrollers = scrollLock.holdAncestors(row)
 			end
-			gesture.recycled = false
 			activation.consume(gesture.captured)
 			local nextMove: Move<V, K> = {
 				preview = if supplied.preview then supplied.preview:Clone() else nil,
@@ -675,10 +679,8 @@ return function<V, K>(
 			local target = math.clamp(before + delta, 0, #current.remaining)
 			if grid and along then
 				local function point(slot: number): (number, number)
-					local candidate = current.remaining[slot + 1]
-					local index = if candidate then assert(controls.indexOfKey)(candidate) else #readSource(source)
-					local at = assert(controls.placementOf)(index or 1)
-					return at.offset, at.crossOffset + (if candidate then 0 else at.crossSize)
+					local at, atEnd = slotAt(current, slot)
+					return at.offset, at.crossOffset + (if atEnd then at.crossSize else 0)
 				end
 				local origin, across = point(before)
 				across = current.navigationCross or across
@@ -932,6 +934,8 @@ return function<V, K>(
 		movable = movable,
 		leads = leads,
 		itemOf = itemOf,
+		carriedBy = carriedBy,
+		slotAt = slotAt,
 		recall = recall,
 		slotGap = slotGap,
 		begin = begin,

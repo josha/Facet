@@ -15,6 +15,8 @@ export type Metrics = {
 	topHeight: ComposeTypes.Value<number>,
 	recordHeight: (ComposeTypes.Value<{ [string]: number }>, string, TextLabel | TextButton, number) -> (),
 	textHeight: (TextLabel | TextButton, number) -> (ComposeTypes.Use) -> number?,
+	textInset: (GuiObject, ComposeTypes.Use) -> number,
+	alignment: (("start" | "center" | "end")?) -> Enum.TextXAlignment,
 	textInsets: TextLabel,
 	textInsetSize: ComposeTypes.ReadOnlyValue<Vector2>,
 }
@@ -141,6 +143,22 @@ return function<V, K>(
 		"TableValue"
 	)
 	local textInsetSize = ctx.observe.AbsoluteSize(textInsets)
+	local function textInset(node: GuiObject, use: ComposeTypes.Use): number
+		local inset = math.max(CELL_PADDING, use(textInsetSize).X / use(unitScale))
+		local padding = node:FindFirstChildWhichIsA("UIPadding")
+		if padding then
+			local left: UDim = padding:GetStyled("PaddingLeft")
+			local right: UDim = padding:GetStyled("PaddingRight")
+			inset = left.Offset + right.Offset
+		end
+		return inset
+	end
+	local function alignment(align: ("start" | "center" | "end")?): Enum.TextXAlignment
+		return if align == "end"
+			then E.TextXAlignment.Right
+			elseif align == "center" then E.TextXAlignment.Center
+			else E.TextXAlignment.Left
+	end
 	return {
 		cellPadding = CELL_PADDING,
 		input = input,
@@ -153,6 +171,8 @@ return function<V, K>(
 		topHeight = topHeight,
 		recordHeight = recordHeight,
 		textHeight = textHeight,
+		textInset = textInset,
+		alignment = alignment,
 		textInsets = textInsets,
 		textInsetSize = textInsetSize,
 	}

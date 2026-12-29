@@ -113,6 +113,94 @@ local function findSelectable(node: Instance, names: { string }?, depth: number)
 	end
 	return nil
 end
+local function peek<T>(readable: ComposeTypes.ReadOnlyValue<T>): T
+	return readable:peek()
+end
+local function indexOf<V, K>(rows: { V }, keyOf: (V, number) -> K, wanted: K): number?
+	for index, item in rows do
+		if keyOf(item, index) == wanted then
+			return index
+		end
+	end
+	return nil
+end
+local function pathWithin(node: Instance, row: Instance?): { string }
+	local path: { string } = {}
+	local current: Instance? = node
+	while current and current ~= row do
+		table.insert(path, 1, current.Name)
+		current = current.Parent
+	end
+	return path
+end
+local function inView(
+	mode: ComposeTypes.OrderedCollectionMode?,
+	at: ComposeTypes.Placement?,
+	window: ComposeTypes.OrderedCollectionViewport
+): boolean
+	return mode == "all"
+		or window.size <= 0
+		or (at ~= nil and at.offset + at.size > window.offset and at.offset < window.offset + window.size)
+end
+local function statusOf(
+	ctx: Types.Context,
+	authored: (
+		ComposeTypes.Value<ComposeTypes.OrderedCollectionStatus>
+		| ComposeTypes.Value<ComposeTypes.OrderedCollectionStatus?>
+	)?
+): ComposeTypes.Value<ComposeTypes.OrderedCollectionStatus>
+	local status = (authored or ctx.Compose.cell(EMPTY_STATUS)) :: ComposeTypes.Value<
+		ComposeTypes.OrderedCollectionStatus
+	>
+	if status:peek() == nil then
+		status:set(EMPTY_STATUS)
+	end
+	return status
+end
+local function pruneSizes<V, K>(
+	ctx: Types.Context,
+	source: (ComposeTypes.Use) -> { V },
+	keyOf: (V, number) -> K,
+	sizes: ComposeTypes.Value<{ [K]: number }>
+): ()
+	ctx.Compose.watch(function(use: ComposeTypes.Use)
+		local rows = source(use)
+		if next(sizes:peek()) == nil then
+			return
+		end
+		local valid: { [K]: boolean } = {}
+		for index, item in rows do
+			valid[keyOf(item, index)] = true
+		end
+		local kept: { [K]: number } = {}
+		local changed = false
+		for key, size in sizes:peek() do
+			if valid[key] then
+				kept[key] = size
+			else
+				changed = true
+			end
+		end
+		if changed then
+			sizes:set(kept)
+		end
+	end)
+end
+local function keyReader(key: unknown, name: string): (unknown, number) -> unknown
+	if key == nil then
+		return function(item: unknown, _index: number): unknown
+			return item
+		end
+	end
+	if type(key) == "string" then
+		assert(key ~= "", `{name}: key field must not be empty`)
+		return function(item: unknown, _index: number): unknown
+			return tostring((item :: { [string]: unknown })[key])
+		end
+	end
+	assert(type(key) == "function", `{name}: key must be a function or a field name`)
+	return key :: (unknown, number) -> unknown
+end
 local function create<V, K>(
 	ctx: Types.Context,
 	spec: CollectionTypes.CollectionShape<V, K>,
@@ -131,12 +219,7 @@ local function create<V, K>(
 	local initialViewport: ComposeTypes.OrderedCollectionViewport = { offset = 0, size = 0 }
 	local viewport = Compose.cell(initialViewport)
 	local cross, window, mountedVersion = Compose.cell(0), Compose.cell(math.huge), Compose.cell(0)
-	local status = (spec.status or Compose.cell(EMPTY_STATUS)) :: ComposeTypes.Value<
-		ComposeTypes.OrderedCollectionStatus
-	>
-	if status:peek() == nil then
-		status:set(EMPTY_STATUS)
-	end
+	local status = statusOf(ctx, spec.status)
 	local controls: ComposeTypes.OrderedCollectionControls<K> = spec.controls or {}
 	local selection: ComposeTypes.Value<CollectionTypes.Selection<K>>
 	if spec.selection then
@@ -145,7 +228,7 @@ local function create<V, K>(
 		local initialSelection: CollectionTypes.Selection<K> = {}
 		selection = Compose.cell(initialSelection)
 	end
-	local coordinator = Compose.cell(nil :: {}?)
+	local coordinator = Compose.cell<<{}?>>(nil)
 	local selectionMode: "none" | "single" | "multiple" = spec.selectionMode
 		or (if spec.selection or spec.onSelectionChange then "single" else "none")
 	local selectRow, extendSelection = createSelection(ctx, spec, source, keyOf, controls, selection, selectionMode)
@@ -196,10 +279,7 @@ local function create<V, K>(
 	local waiting = Compose.cell(0)
 	local resume: (() -> ())? = nil
 	local function required(entry: Preparing): boolean
-		local at, window = entry.placement:peek(), viewport:peek()
-		return spec.mode == "all"
-			or window.size <= 0
-			or (at.offset + at.size > window.offset and at.offset < window.offset + window.size)
+		return inView(spec.mode, entry.placement:peek(), viewport:peek())
 	end
 	local function reveal(entry: Preparing): ()
 		entry.painted = true
@@ -216,14 +296,16 @@ local function create<V, K>(
 		end
 		entry.content:SetAttribute("FacetCollectionReady", true)
 	end
+	local function itemExtent(use: ComposeTypes.Use?): number
+		return read(spec.itemSize or 40, use) :: number
+	end
 	if tree then
 		Compose.watch(function(use: ComposeTypes.Use)
 			local size = use(viewport).size
 			tree.preview:set(
 				if spec.mode == "all"
 					then math.huge
-					else math.ceil(size / math.max(1, read(spec.itemSize or 40, use) :: number))
-						+ (spec.overscan or 2) * 2
+					else math.ceil(size / math.max(1, itemExtent(use))) + (spec.overscan or 2) * 2
 			)
 		end)
 		Compose.cleanup(function()
@@ -307,7 +389,7 @@ local function create<V, K>(
 			return edge
 		end
 		edge = math.max(edge, plateReach(use))
-		local extent = read(spec.itemSize or 40, use) :: number
+		local extent = itemExtent(use)
 		for _, size in readSource(measured, use) do
 			extent = math.max(extent, size)
 		end
@@ -335,9 +417,7 @@ local function create<V, K>(
 		if not spec.hug or spec.slots ~= nil then
 			return columns
 		end
-		local items = source(use or function<T>(readable: ComposeTypes.ReadOnlyValue<T>): T
-			return readable:peek()
-		end)
+		local items = source(use or peek)
 		return math.min(columns, math.max(1, #items))
 	end
 	local function crossEdge(use: ComposeTypes.Use?): number
@@ -427,4 +507,15 @@ local function create<V, K>(
 		fullSizes = fullSizes,
 	}
 end
-return { create = create, belongsTo = belongsTo, findSelectable = findSelectable }
+return {
+	create = create,
+	belongsTo = belongsTo,
+	findSelectable = findSelectable,
+	peek = peek,
+	indexOf = indexOf,
+	pathWithin = pathWithin,
+	inView = inView,
+	statusOf = statusOf,
+	pruneSizes = pruneSizes,
+	keyReader = keyReader,
+}

@@ -12,7 +12,6 @@ local CollectionTypes = require("./collection_types")
 local State = require("./collection_state")
 local Slots = require("./collection_slots")
 local createHighlight = require("./collection_highlight")
-local themeSupport = require("./theme_support")
 return function<V, K>(
 	ctx: Types.Context,
 	UI: ControlTypes.Controls,
@@ -59,14 +58,7 @@ return function<V, K>(
 				end
 			end
 			if paintSelection and (shownOn == true) ~= on then
-				if on then
-					mark.logical:AddTag("facet-selected")
-					if game == nil then
-						themeSupport.noteTag(runtime, "facet-selected")
-					end
-				else
-					mark.logical:RemoveTag("facet-selected")
-				end
+				policy.tag(ctx, mark.logical, "facet-selected", on)
 			end
 			local selected = mark.selected
 			if selected then
@@ -121,13 +113,7 @@ return function<V, K>(
 		end
 		view.focusActive:set(true)
 		view.focusOwned = true
-		local path: { string } = {}
-		local current: Instance? = node
-		while current and current ~= mounted[key] do
-			table.insert(path, 1, current.Name)
-			current = current.Parent
-		end
-		view.focusedPath = path
+		view.focusedPath = State.pathWithin(node, mounted[key])
 		scope.focus(key)
 	end
 	local function wireSelection(node: Instance, key: ComposeTypes.ReadOnlyValue<K>, wired: Instance?)
@@ -158,13 +144,17 @@ return function<V, K>(
 		and spec.rowActions == nil
 		and spec.rowDrop == nil
 	local directRows = (editor ~= nil or rowEditor ~= nil) and spec.slots == nil
-	local function peek<T>(cell: ComposeTypes.ReadOnlyValue<T>): T
-		return cell:peek()
-	end
+	local peek = State.peek
 	local arrivals = spec.arrival ~= nil
 	local latestRows: { V }? = if arrivals then source(peek) else nil
 	local fresh: { [K]: boolean } = {}
 	local clearFresh: (() -> ())? = nil
+	local function stopClearing()
+		if clearFresh then
+			clearFresh()
+			clearFresh = nil
+		end
+	end
 	local function syncArrivals(rows: { V }): ()
 		local previous = latestRows
 		if previous == nil or rows == previous then
@@ -180,10 +170,7 @@ return function<V, K>(
 		if clearFresh == nil and next(fresh) ~= nil then
 			clearFresh = view.frames.onFrame(function()
 				table.clear(fresh)
-				if clearFresh then
-					clearFresh()
-					clearFresh = nil
-				end
+				stopClearing()
 			end)
 		end
 	end
@@ -191,12 +178,7 @@ return function<V, K>(
 		Compose.watch(function(use: ComposeTypes.Use)
 			syncArrivals(source(use))
 		end)
-		Compose.cleanup(function()
-			if clearFresh then
-				clearFresh()
-				clearFresh = nil
-			end
-		end)
+		Compose.cleanup(stopClearing)
 	end
 	local function arrived(key: K): boolean
 		syncArrivals(source(peek))
@@ -334,16 +316,7 @@ return function<V, K>(
 			for index, nextKey in keyed.keys do
 				if mounted[nextKey] == nil then
 					local locate = controls.placementOf
-					local at = if locate then locate(index) else nil
-					if
-						spec.mode == "all"
-						or window.size <= 0
-						or (
-							at ~= nil
-							and at.offset + at.size > window.offset
-							and at.offset < window.offset + window.size
-						)
-					then
+					if State.inView(spec.mode, if locate then locate(index) else nil, window) then
 						pendingReplacement = true
 						break
 					end
@@ -1023,9 +996,7 @@ return function<V, K>(
 			settle = settle,
 		}
 		preparing[node] = paint
-		waiting:update(function(value)
-			return value + 1
-		end)
+		waiting:update(bump)
 		r.paint = paint
 		Compose.cleanup(function()
 			retireRow(r)

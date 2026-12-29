@@ -10,6 +10,7 @@ local bindNavigation = require("./collection_navigation")
 local scrollLock = require("./scroll_lock")
 local initialScroll = require("./scroll_initial")
 local reorder = require("./collection_reorder")
+local reorderState = require("./collection_reorder_state")
 local attachSnap = require("./collection_snap")
 local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
@@ -144,7 +145,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): BuildList
 		end
 		local view = State.create(ctx, spec, kind, keyOf, tree, actionsWrapped, source)
 		local viewport, cross, status, controls = view.viewport, view.cross, view.status, view.controls
-		local measured, horizontal = view.measured, view.horizontal
+		local horizontal = view.horizontal
 		local retiring = view.retiring
 		local mainEdge, crossEdge = view.mainEdge, view.crossEdge
 		local root: ScrollingFrame
@@ -171,22 +172,24 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): BuildList
 				or spec.deletable
 				or (spec.editing ~= nil and view.selectionMode ~= "none" and spec.selectionIndicator ~= false)
 			then reorder(
-				ctx,
-				UI,
-				spec,
-				source,
-				keyOf,
-				controls,
-				function()
-					return root
-				end,
-				view.selection,
-				Compose.cell(nil :: CollectionTypes.Sort?),
-				spec.editing,
-				kind == "grid",
-				if tree then tree.location else nil,
-				nil,
-				spec.slots
+				reorderState(
+					ctx,
+					UI,
+					spec,
+					source,
+					keyOf,
+					controls,
+					function()
+						return root
+					end,
+					view.selection,
+					Compose.cell(nil :: CollectionTypes.Sort?),
+					spec.editing,
+					kind == "grid",
+					if tree then tree.location else nil,
+					nil,
+					spec.slots
+				)
 			)
 			else nil
 		local overlayReorder = if editor then editor.overlay else nil
@@ -396,28 +399,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): BuildList
 		end)
 		local focusScope, eligible = createFocus(ctx, view, editor, root, setOffset)
 		if spec.measure then
-			Compose.watch(function(use: ComposeTypes.Use)
-				local rows = source(use)
-				if next(measured:peek()) == nil then
-					return
-				end
-				local valid: { [K]: boolean } = {}
-				local pruned: { [K]: number } = {}
-				local changed = false
-				for index, item in rows do
-					valid[keyOf(item, index)] = true
-				end
-				for key, extent in measured:peek() do
-					if valid[key] then
-						pruned[key] = extent
-					else
-						changed = true
-					end
-				end
-				if changed then
-					measured:set(pruned)
-				end
-			end)
+			State.pruneSizes(ctx, source, keyOf, view.measured)
 		end
 		bindNavigation(ctx, view, root, focusScope, eligible)
 		local onReachEnd = spec.onReachEnd
@@ -455,28 +437,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): BuildList
 		scrollPolicy: ScrollPolicy?,
 		rowEditor: reorder.Editor<V, K>?
 	): ScrollingFrame
-		if spec.key == nil then
-			return collection(
-				(spec :: unknown) :: CollectionTypes.CollectionShape<V, V>,
-				kind,
-				function(value: V, _index: number): V
-					return value
-				end
-			)
-		end
-		local key: unknown = spec.key
-		if type(key) == "string" then
-			assert(key ~= "", "Facet collection: key field must not be empty")
-			local fieldSpec = (spec :: unknown) :: CollectionTypes.CollectionShape<V, string>
-			return collection(fieldSpec, kind, function(value: V, _index: number): string
-				return tostring(((value :: unknown) :: { [string]: unknown })[key])
-			end)
-		end
-		assert(type(key) == "function", "Facet collection: key must be a function or a field name")
 		return collection(
 			(spec :: unknown) :: CollectionTypes.CollectionShape<V, K>,
 			kind,
-			(key :: unknown) :: (V, number) -> K,
+			State.keyReader(spec.key, "Facet collection") :: (V, number) -> K,
 			tree,
 			actionsWrapped,
 			scrollPolicy,

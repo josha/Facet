@@ -18,6 +18,23 @@ local InputProps = require("./input_props")
 local NavigationProps = require("./navigation_props")
 type RowEdge = CollectionTypes.RowEdge
 type RowAction = CollectionTypes.RowAction
+local function collectionRow(root: Instance): Instance?
+	local host = root.Parent
+	while host and host:GetAttribute("FacetCollectionRow") ~= true do
+		host = host.Parent
+	end
+	return host
+end
+local function rowHit(root: Instance): Instance?
+	local host = collectionRow(root)
+	return if host then host:FindFirstChild("RowHit") else nil
+end
+local function captionBounds(ctx: Types.Context, button: TextButton): ComposeTypes.ReadOnlyValue<Vector2>
+	local caption = button:FindFirstChild("Title", true)
+	return if caption and caption:IsA("TextLabel")
+		then ctx.observe.TextBounds(caption)
+		else ctx.observe.TextBounds(button)
+end
 return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 	local Compose, Host, runtime = ctx.Compose, ctx.Host, ctx.runtime
 	local read = ctx.read
@@ -346,10 +363,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 						local button = UI.Button(buttonProps)
 						trayFilled:set(trayFilled:peek() + 1)
 						button:AddTag("facet-row-action")
-						local caption = button:FindFirstChild("Title", true)
-						local bounds = if caption and caption:IsA("TextLabel")
-							then ctx.observe.TextBounds(caption)
-							else ctx.observe.TextBounds(button)
+						local bounds = captionBounds(ctx, button)
 						Compose.watch(function(use: ComposeTypes.Use)
 							local size, action = use(bounds), use(current)
 							local width = math.ceil(if size then size.X else 0)
@@ -441,20 +455,12 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			end
 		end
 		local pressed: InputObject?
-		local function collectionRow(): Instance?
-			local host = root.Parent
-			while host and host:GetAttribute("FacetCollectionRow") ~= true do
-				host = host.Parent
-			end
-			return host
-		end
 		local function tap(input: InputObject?): ()
 			if readSource(open) ~= nil then
 				setOpen(nil)
 				return
 			end
-			local host = collectionRow()
-			local hit = if host then host:FindFirstChild("RowHit") else nil
+			local hit = rowHit(root)
 			if hit and activation.trigger(hit, input or pressed) then
 				return
 			end
@@ -694,8 +700,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 						InputBegan = function(input: InputObject)
 							began(input)
 							pressed = input
-							local host = collectionRow()
-							local hit = if host then host:FindFirstChild("RowHit") else nil
+							local hit = rowHit(root)
 							if hit then
 								activation.press(hit, input)
 							end
@@ -739,6 +744,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 					return grip
 				end),
 				Compose.show(traysBuilt, function()
+					local function dismiss()
+						if readSource(open) ~= nil and committing:peek() == nil then
+							setOpen(nil)
+						end
+					end
 					return Host.TextButton "DismissTray" {
 						Size = D2.fromScale(1, 1),
 						BackgroundTransparency = 1,
@@ -757,20 +767,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 							then
 								return
 							end
-							local host = collectionRow()
-							local hit = if host then host:FindFirstChild("RowHit") else nil
+							local hit = rowHit(root)
 							if hit then
 								activation.press(hit, input)
 							end
-							if readSource(open) ~= nil and committing:peek() == nil then
-								setOpen(nil)
-							end
+							dismiss()
 						end,
-						Activated = function()
-							if readSource(open) ~= nil and committing:peek() == nil then
-								setOpen(nil)
-							end
-						end,
+						Activated = dismiss,
 					}
 				end),
 			},
@@ -975,7 +978,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			then ctx.selection.observe()
 			else Compose.cell(nil :: GuiObject?)
 		local function scope(): Instance
-			return collectionRow() or root
+			return collectionRow(root) or root
 		end
 		local function eligible(use: ComposeTypes.Use): boolean
 			local node = readSource(selected, use)
@@ -1091,10 +1094,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 							onActivate = delete,
 						}
 						local button = UI.Button(buttonProps)
-						local caption = button:FindFirstChild("Title", true)
-						local bounds = if caption and caption:IsA("TextLabel")
-							then ctx.observe.TextBounds(caption)
-							else ctx.observe.TextBounds(button)
+						local bounds = captionBounds(ctx, button)
 						Compose.watch(function(use: ComposeTypes.Use)
 							local size = use(bounds)
 							editWidth:set(

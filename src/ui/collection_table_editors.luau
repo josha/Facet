@@ -11,6 +11,20 @@ local NavigationProps = require("./navigation_props")
 local EDITORS = { text = true, number = true, toggle = true, menu = true }
 local SETTINGS = { "options", "min", "max", "step", "draft", "validate", "editLabel", "editable" }
 
+local function reject(
+	draft: ComposeTypes.Value<CollectionTypes.CellDraft?>,
+	errorText: ComposeTypes.Value<string>,
+	message: string
+)
+	errorText:set(message)
+	local current = draft:peek()
+	if current then
+		local nextDraft = table.clone(current)
+		nextDraft.error = message
+		draft:set(nextDraft)
+	end
+end
+
 return function(ctx: Types.Context, UI: ControlTypes.Controls)
 	local Compose, read = ctx.Compose, ctx.read
 	local readText = ctx.read<<string>>
@@ -54,13 +68,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			end
 			local failure = if spec.validate then spec.validate(nextValue) else nil
 			if failure then
-				errorText:set(failure)
-				local current = draft:peek()
-				if current then
-					local nextDraft = table.clone(current)
-					nextDraft.error = failure
-					draft:set(nextDraft)
-				end
+				reject(draft, errorText, failure)
 				return
 			end
 			errorText:set("")
@@ -70,13 +78,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			if value() == nextValue then
 				draft:set(nil)
 			elseif read(spec.busy) ~= true then
-				errorText:set("Change not accepted. Try again or cancel.")
-				local current = draft:peek()
-				if current then
-					local nextDraft = table.clone(current)
-					nextDraft.error = errorText:peek()
-					draft:set(nextDraft)
-				end
+				reject(draft, errorText, "Change not accepted. Try again or cancel.")
 			end
 		end
 		local child: GuiObject

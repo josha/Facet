@@ -3,6 +3,7 @@ local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local EngineTypes = require("./engine_types")
 local State = require("./collection_state")
+local policy = require("./collection_policy")
 export type Slot<V, K> = { key: K, item: V? }
 export type Slots<V, K> = {
 	source: ComposeTypes.Value<{ Slot<V, K> }>?,
@@ -99,12 +100,7 @@ return function<V, K>(ctx: Types.Context, view: State.View<V, K>): Slots<V, K>
 			key: K
 		)
 			local itemForKey = Compose.cell<<V?>>(itemsByKey:peek()[key])
-			itemCells[key] = itemForKey
-			Compose.cleanup(function()
-				if itemCells[key] == itemForKey then
-					itemCells[key] = nil
-				end
-			end)
+			policy.keep(ctx, itemCells, key, itemForKey)
 			local last = record:peek().item
 			local current = Compose.formula(function(use: ComposeTypes.Use): V
 				local item = use(itemForKey)
@@ -149,12 +145,7 @@ return function<V, K>(ctx: Types.Context, view: State.View<V, K>): Slots<V, K>
 				end,
 				recess,
 			}
-			slotNodes[key] = anchor
-			Compose.cleanup(function()
-				if slotNodes[key] == anchor then
-					slotNodes[key] = nil
-				end
-			end)
+			policy.keep<<K, GuiObject>>(ctx, slotNodes, key, anchor)
 			local shellProps: Types.FrameProps = {
 				Name = "Slot",
 				BackgroundTransparency = 1,

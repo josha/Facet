@@ -5,8 +5,13 @@ local ComposeTypes = require("../vendor/compose/src/core")
 local sessionOf = require("./drag_session")
 local DragTypes = require("./drag_types")
 local activation = require("./activation")
+local themeSupport = require("./theme_support")
 local CollectionProps = require("./collection_props")
 local policy = {}
+local function armedTarget(service: DragTypes.Service, row: GuiObject): Instance?
+	local session = service.state:peek()
+	return if session and session.mode == "armed" then service.targetOf(row) else nil
+end
 function policy.allows<V>(predicate: ((V) -> boolean)?, item: V): boolean
 	if predicate == nil then
 		return true
@@ -20,6 +25,24 @@ function policy.disabled<V>(predicate: ((V) -> boolean)?, item: V): boolean
 	end
 	local ok, disabled = pcall(predicate, item)
 	return not ok or disabled == true
+end
+function policy.keep<K, T>(ctx: Types.Context, map: { [K]: T }, key: K, value: T): ()
+	map[key] = value
+	ctx.Compose.cleanup(function()
+		if map[key] == value then
+			map[key] = nil
+		end
+	end)
+end
+function policy.tag(ctx: Types.Context, node: Instance, name: string, on: boolean): ()
+	if on then
+		node:AddTag(name)
+		if game == nil then
+			themeSupport.noteTag(ctx.runtime, name)
+		end
+	else
+		node:RemoveTag(name)
+	end
 end
 function policy.selectionVisible(node: GuiObject): boolean
 	local position, size = node.AbsolutePosition, node.AbsoluteSize
@@ -171,16 +194,11 @@ function policy.drop<V, K>(
 	end
 	service.register(row, destination)
 	ctx.runtime.connect(row, "InputBegan", function(input: InputObject)
-		local session = service.state:peek()
 		if
-			session
-			and session.mode == "armed"
-			and (
-				input.UserInputType == ctx.types.Enum.UserInputType.Touch
-				or input.UserInputType == ctx.types.Enum.UserInputType.MouseButton1
-			)
+			input.UserInputType == ctx.types.Enum.UserInputType.Touch
+			or input.UserInputType == ctx.types.Enum.UserInputType.MouseButton1
 		then
-			local target = service.targetOf(row)
+			local target = armedTarget(service, row)
 			if target then
 				activation.consume(input)
 				service.commit(target)
@@ -189,16 +207,11 @@ function policy.drop<V, K>(
 	end)
 	if hit then
 		ctx.Compose.cleanup(activation.intercept(hit, function(): boolean
-			local session = service.state:peek()
-			if not session or session.mode ~= "armed" then
-				return false
-			end
-			local target = service.targetOf(row)
+			local target = armedTarget(service, row)
 			if target then
 				service.commit(target)
-				return true
 			end
-			return false
+			return target ~= nil
 		end))
 	end
 end

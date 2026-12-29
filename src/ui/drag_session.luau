@@ -236,11 +236,34 @@ return function(ctx: Types.Context): Drag.Service
 		end
 		return true, nil
 	end
+	local function clearDropState(target: Instance)
+		target:SetAttribute("FacetDropState", nil)
+		target:SetAttribute("FacetDropReason", nil)
+	end
+	local function markPending(session: Drag.Session, target: Instance)
+		session.pending = true
+		session.pendingTarget = target
+		target:SetAttribute("FacetDropState", "pending")
+		state:set(table.clone(session))
+	end
+	local function motionReduced(): boolean
+		local gui = ctx.config.guiService
+		return motion.resolve(ctx.read(ctx.config.motionLevel), gui ~= nil and gui.ReducedMotionEnabled == true)
+			~= "normal"
+	end
+	local function cancelAction(node: Instance, cancels: (Drag.Session) -> boolean)
+		local E = ctx.types.Enum
+		ctx.action(node, "DragCancel", { E.KeyCode.Escape, E.KeyCode.ButtonB }, function(use)
+			local active = use(state)
+			return active ~= nil and cancels(active)
+		end, function()
+			service.finish(false, "Cancelled")
+		end, { priority = 250 })
+	end
 	local function leave(session: Drag.Session)
 		local target = session.target
 		if target then
-			target:SetAttribute("FacetDropState", nil)
-			target:SetAttribute("FacetDropReason", nil)
+			clearDropState(target)
 			local spec = targets[target]
 			if spec and spec.feedback then
 				((spec.feedback :: unknown) :: { Enabled: boolean }).Enabled = false
@@ -258,6 +281,24 @@ return function(ctx: Types.Context): Drag.Service
 		return function()
 			scale:Destroy()
 		end, scale
+	end
+	local function followLift(
+		session: Drag.Session,
+		ghost: GuiObject,
+		transform: UIScale,
+		scale: number,
+		extent: Vector2,
+		lift: Types.ReadOnlyValue<number>
+	)
+		session.stopLift = ctx.runtime.mountFragment(function()
+			Compose.watch(function(use)
+				local magnification = use(lift)
+				transform.Scale = scale * magnification
+				session.previewSize = extent * magnification
+				session.liftScale = magnification
+			end)
+			return {}
+		end, ghost)
 	end
 	local function nativeScale(node: Instance?): number
 		local scaler = node and node:FindFirstChildWhichIsA("UIScale")
@@ -536,13 +577,9 @@ return function(ctx: Types.Context): Drag.Service
 			}
 			local made = ctx.styled(ctx.Host.Frame(panelProps), "tooltip")
 			if includeCancel then
-				local E = ctx.types.Enum
-				ctx.action(made, "DragCancel", { E.KeyCode.Escape, E.KeyCode.ButtonB }, function(use)
-					local active = use(state)
-					return active ~= nil and active.spec.world == nil
-				end, function()
-					service.finish(false, "Cancelled")
-				end, { priority = 250 })
+				cancelAction(made, function(active)
+					return active.spec.world == nil
+				end)
 			end
 			shell = made
 			return made
@@ -583,13 +620,8 @@ return function(ctx: Types.Context): Drag.Service
 				complete()
 			end
 		end
-		local gui = ctx.config.guiService
-		local reduced = motion.resolve(
-			ctx.read(ctx.config.motionLevel),
-			gui ~= nil and gui.ReducedMotionEnabled == true
-		) ~= "normal"
 		if
-			reduced
+			motionReduced()
 			or (waits and session.travelled and accepted)
 			or (not accepted and not available(session.source))
 			or not ghost.Parent
@@ -669,8 +701,7 @@ return function(ctx: Types.Context): Drag.Service
 		end
 		leave(session)
 		if session.pendingTarget and session.pendingTarget ~= session.target then
-			session.pendingTarget:SetAttribute("FacetDropState", nil)
-			session.pendingTarget:SetAttribute("FacetDropReason", nil)
+			clearDropState(session.pendingTarget)
 		end
 		if session.stopStatus then
 			session.stopStatus()
@@ -699,9 +730,6 @@ return function(ctx: Types.Context): Drag.Service
 		if not session.world then
 			releaseGhost(session, accepted, conclude)
 		end
-		if session.highlight then
-			session.highlight:Destroy()
-		end
 		if session.press and accepted == true then
 			local stop: (() -> ())? = nil
 			stop = assert(ctx.runtime.host.frames).onFrame(function()
@@ -722,10 +750,6 @@ return function(ctx: Types.Context): Drag.Service
 		if current.target ~= target then
 			leave(current)
 			current.target = target
-			if current.highlight then
-				current.highlight:Destroy()
-				current.highlight = nil
-			end
 			local onEnter = target and targets[target].onEnter
 			if onEnter then
 				onEnter(current.payload)
@@ -845,10 +869,7 @@ return function(ctx: Types.Context): Drag.Service
 		end
 		if session.world and not session.travelled then
 			session.world.move(session.position, proposal.worldPlacement)
-			session.pending = true
-			session.pendingTarget = destination
-			destination:SetAttribute("FacetDropState", "pending")
-			state:set(table.clone(session))
+			markPending(session, destination)
 			session.world.land(function()
 				if current ~= session then
 					return
@@ -861,11 +882,7 @@ return function(ctx: Types.Context): Drag.Service
 		end
 		if spec.travel and not session.travelled and session.ghost then
 			local ghost = session.ghost
-			local gui = ctx.config.guiService
-			local reduced = motion.resolve(
-				ctx.read(ctx.config.motionLevel),
-				gui ~= nil and gui.ReducedMotionEnabled == true
-			) ~= "normal"
+			local reduced = motionReduced()
 			local rect = if spec.landing
 				then spec.landing(proposal)
 				elseif destination:IsA("GuiObject") then {
@@ -876,10 +893,7 @@ return function(ctx: Types.Context): Drag.Service
 				}
 				else nil
 			if rect and not reduced then
-				session.pending = true
-				session.pendingTarget = destination
-				destination:SetAttribute("FacetDropState", "pending")
-				state:set(table.clone(session))
+				markPending(session, destination)
 				local from = ghost.Position
 				local previewSize = session.previewSize or session.pickupSize
 				local lift = session.spec.previewScale or 1
@@ -1068,14 +1082,10 @@ return function(ctx: Types.Context): Drag.Service
 			session.effectiveInput = panel.input
 			updateStatus(session)
 		elseif not spec.world then
-			local E = ctx.types.Enum
 			local cancelScope = Compose.createRootOwner(function()
-				ctx.action(source, "DragCancel", { E.KeyCode.Escape, E.KeyCode.ButtonB }, function(use)
-					local active = use(state)
-					return active ~= nil and active.source == source
-				end, function()
-					service.finish(false, "Cancelled")
-				end, { priority = 250 })
+				cancelAction(source, function(active)
+					return active.source == source
+				end)
 			end, ctx.runtime.reactor)
 			created.stopStatus = cancelScope.dispose
 		end
@@ -1130,17 +1140,7 @@ return function(ctx: Types.Context): Drag.Service
 					if not transform then
 						active.stopPreview, transform = heldScale(ghost, capturedScale)
 					end
-					local held: UIScale = assert(transform)
-					local stopLift = ctx.runtime.mountFragment(function()
-						Compose.watch(function(use)
-							local magnification = use(liftValue)
-							held.Scale = baseScale * magnification
-							active.previewSize = size * magnification
-							active.liftScale = magnification
-						end)
-						return {}
-					end, ghost)
-					active.stopLift = stopLift
+					followLift(active, ghost, assert(transform), baseScale, size, liftValue)
 				end
 				raiseStatus(ghost)
 			end
@@ -1283,15 +1283,7 @@ return function(ctx: Types.Context): Drag.Service
 			local active = current
 			local stopScale, transform = heldScale(ghost, scale * liftValue:peek())
 			active.stopPreview = stopScale
-			active.stopLift = ctx.runtime.mountFragment(function()
-				Compose.watch(function(use)
-					local magnification = use(liftValue)
-					transform.Scale = scale * magnification
-					active.previewSize = extent * magnification
-					active.liftScale = magnification
-				end)
-				return {}
-			end, ghost)
+			followLift(active, ghost, transform, scale, extent, liftValue)
 		elseif scale * lift ~= 1 then
 			current.stopPreview = heldScale(ghost, scale * lift)
 		end

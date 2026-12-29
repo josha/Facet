@@ -60,21 +60,24 @@ return function<V, K>(
 	local clockTarget = C.cell(0)
 	local preparing: ComposeTypes.Value<boolean> = C.cell(false)
 	local preview: ComposeTypes.Value<number> = C.cell(0)
+	local function still(use: ComposeTypes.Use): boolean
+		return reduced(use) or read(spec.reducedMotion, use) == true
+	end
 	local clock = runtime.tween(function(use: ComposeTypes.Use): number
 		return use(clockTarget)
 	end, {
 		seconds = timing.enter,
 		ease = ctx.motionEase("present"),
-		reducedMotion = function(use: ComposeTypes.Use): boolean
-			return reduced(use) or read(spec.reducedMotion, use) == true
-		end,
+		reducedMotion = still,
 	})
 	local data =
 		C.cell({ nodes = {}, byKey = {}, changing = {}, groups = {}, weights = {}, start = -1 } :: Snapshot<V, K>)
 	local settled = C.formula(function(use: ComposeTypes.Use): boolean
-		return not use(preparing)
-			and (reduced(use) or read(spec.reducedMotion, use) == true or use(clock) >= use(data).start + 1)
+		return not use(preparing) and (still(use) or use(clock) >= use(data).start + 1)
 	end)
+	local function nodeOf(key: K, use: ComposeTypes.Use?): Node<V, K>?
+		return ctx.readSource(data, use).byKey[key]
+	end
 	local animatedWeights = C.formula(function(use: ComposeTypes.Use): { [K]: number }
 		local current = use(data)
 		local result: { [K]: number } = {}
@@ -96,8 +99,7 @@ return function<V, K>(
 		return result
 	end)
 	local function weight(key: K, use: ComposeTypes.Use?): number
-		local current = if use then use(data) else data:peek()
-		local node = current.byKey[key]
+		local node = nodeOf(key, use)
 		if not node then
 			return 0
 		end
@@ -179,7 +181,7 @@ return function<V, K>(
 		initialized = true
 	end)
 	local function change(key: K, value: boolean)
-		local node = data:peek().byKey[key]
+		local node = nodeOf(key)
 		if not node or not node.branch or policy.disabled(spec.disabled, node.item) then
 			return
 		end
@@ -236,8 +238,7 @@ return function<V, K>(
 			return rows
 		end),
 		visible = function(key: K, use: ComposeTypes.Use?): boolean
-			local snapshot = if use then use(data) else data:peek()
-			local node = snapshot.byKey[key]
+			local node = nodeOf(key, use)
 			return node ~= nil and node.visible
 		end,
 		ancestor = function(key: K): K?
@@ -339,24 +340,23 @@ return function<V, K>(
 
 			local width = C.cell(0)
 			local function left(use: ComposeTypes.Use): number
-				local node = use(data).byKey[key]
+				local node = nodeOf(key, use)
 				local step = if spec.indent == nil then ctx.metric("space.l", use) else readNumber(spec.indent, use)
 				assert(step >= 0 and step < math.huge, "Facet outline indent must be a finite non-negative number")
 				return ctx.metric("space.s", use)
 					+ math.min((if node then node.depth else 0) * step, math.max(0, use(width) - side(use) * 3))
 			end
-			local disclosure = C.show(function(use: ComposeTypes.Use): boolean
-				local node = use(data).byKey[key]
+			local function branching(use: ComposeTypes.Use): boolean
+				local node = nodeOf(key, use)
 				return node ~= nil and node.branch
-			end, function()
+			end
+			local disclosure = C.show(branching, function()
 				local angle = runtime.tween(function(use: ComposeTypes.Use): number
 					return if use(expanded)[key] then 90 else 0
 				end, {
 					seconds = timing.enter,
 					ease = ctx.motionEase("present"),
-					reducedMotion = function(use: ComposeTypes.Use): boolean
-						return reduced(use) or read(spec.reducedMotion, use) == true
-					end,
+					reducedMotion = still,
 				})
 				local button = UI.Button {
 					Name = "Disclosure",
@@ -366,10 +366,7 @@ return function<V, K>(
 					controlSize = "compact" :: "compact",
 					icon = "chevron.trailing",
 					appearance = "utility",
-					Visible = function(use: ComposeTypes.Use): boolean
-						local node = use(data).byKey[key]
-						return node ~= nil and node.branch
-					end,
+					Visible = branching,
 					enabled = function(use: ComposeTypes.Use): boolean
 						return tree.visible(key, use) and not policy.disabled(spec.disabled, use(current))
 					end,
@@ -388,7 +385,7 @@ return function<V, K>(
 						return D2.new(0, left(use), 0.5, 0)
 					end,
 					Size = function(use: ComposeTypes.Use): UDim2
-						local size = math.max(ctx.controlSize("compact", "height", use), targetFloor(use))
+						local size = side(use)
 						return D2.fromOffset(size, size)
 					end,
 				})
@@ -442,7 +439,7 @@ return function<V, K>(
 			local bounds = ctx.observe.AbsoluteSize(root)
 			C.watch(function(use: ComposeTypes.Use)
 				width:set(use(bounds).X / scale(use))
-				local node = use(data).byKey[key]
+				local node = nodeOf(key, use)
 				root:SetAttribute("FacetOutlineDepth", if node then node.depth else 0)
 				root:SetAttribute("FacetExpanded", use(expanded)[key] == true)
 			end)
@@ -460,9 +457,9 @@ return function<V, K>(
 					and selected:IsDescendantOf(root)
 					and (selected.Name == "RowHit" or selected.Name == "Disclosure")
 			end
-			local function current(use: ComposeTypes.Use): Node<V, K>?
-				local key = use(controls.current)
-				return if key ~= nil then use(data).byKey[key] else nil
+			local function current(use: ComposeTypes.Use?): Node<V, K>?
+				local key = ctx.readSource(controls.current, use)
+				return if key ~= nil then nodeOf(key, use) else nil
 			end
 			local function expands(use: ComposeTypes.Use): boolean
 				local node = current(use)
@@ -475,8 +472,7 @@ return function<V, K>(
 					and ((node.branch == true and use(expanded)[node.key] == true) or node.parent ~= nil)
 			end
 			ctx.action(root, "OutlineExpand", { E.KeyCode.Right, E.KeyCode.DPadRight }, expands, function()
-				local key = controls.current:peek()
-				local node = if key ~= nil then data:peek().byKey[key] else nil
+				local node = current()
 				if node and node.branch then
 					if not expanded:peek()[node.key] then
 						change(node.key, true)
@@ -491,8 +487,7 @@ return function<V, K>(
 				end
 			end, { priority = 300, capture = true })
 			ctx.action(root, "OutlineCollapse", { E.KeyCode.Left, E.KeyCode.DPadLeft }, collapses, function()
-				local key = controls.current:peek()
-				local node = if key ~= nil then data:peek().byKey[key] else nil
+				local node = current()
 				if node then
 					if node.branch and expanded:peek()[node.key] then
 						change(node.key, false)

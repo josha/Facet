@@ -17,10 +17,8 @@ export type Pointer<K> = {
 }
 return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 	local ctx, spec, gesture = shared.ctx, shared.spec, shared.gesture
-	local read = ctx.read
-	local readSource = ctx.readSource
 	local V2, E = ctx.types.Vector2, ctx.types.Enum
-	local moving, source = shared.moving, shared.source
+	local moving = shared.moving
 	local reorderable, arbiter = shared.reorderable, shared.arbiter
 	local grid, pluginGui, editing = shared.grid, shared.pluginGui, shared.editing
 	local disarm, begin, axis, movePointer = shared.disarm, shared.begin, shared.axis, shared.movePointer
@@ -149,16 +147,8 @@ return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 		local row = shared.rowNodes[key]
 		local touch = value.UserInputType == E.UserInputType.Touch
 		local options: DragTypes.SourceSpec? = nil
-		if (touch or value.UserInputType == E.UserInputType.MouseButton1) and spec.drag then
-			local items, keys = {}, {}
-			local selected = readSource(shared.selection)
-			for index, item in read(spec.selectionFrom or source) do
-				local candidate = shared.keyOf(item, index)
-				if shared.movable(item) and (candidate == key or (selected[key] and selected[candidate])) then
-					table.insert(items, item)
-					table.insert(keys, candidate)
-				end
-			end
+		if (touch or mouseKind(value)) and spec.drag then
+			local keys, items = shared.carriedBy(key)
 			if #keys > 0 then
 				options = table.clone(spec.drag(items, keys)) :: DragTypes.SourceSpec
 				gesture.pressTransfer = {
@@ -173,10 +163,7 @@ return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 			end
 		end
 		local touchOptions = if touch then options else nil
-		if
-			row
-			and (value.UserInputType == E.UserInputType.MouseButton1 or value.UserInputType == E.UserInputType.Touch)
-		then
+		if row and (touch or mouseKind(value)) then
 			if
 				not arbiter.begin(value, row, V2.new(at.X, at.Y), {
 					pickup = if touch then (touchOptions and touchOptions.touchPickup) or "longPress" else "immediate",
@@ -189,7 +176,7 @@ return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 			end
 			gesture.gestureOwner = row
 		end
-		if value.UserInputType == E.UserInputType.MouseButton1 then
+		if mouseKind(value) then
 			if pluginGui then
 				activation.release(value)
 			end
@@ -250,7 +237,7 @@ return function<V, K>(shared: State.Reorder<V, K>): Pointer<K>
 		end
 	end
 	finishMouse = function(value: InputObject)
-		if value.UserInputType ~= E.UserInputType.MouseButton1 then
+		if not mouseKind(value) then
 			return
 		end
 		if finishedByFollow[value] then

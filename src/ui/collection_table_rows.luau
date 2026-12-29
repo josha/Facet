@@ -7,7 +7,6 @@ local activation = require("./activation")
 local TreeTypes = require("./collection_tree")
 local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
-local themeSupport = require("./theme_support")
 local EngineTypes = require("./engine_types")
 local CollectionTypes = require("./collection_types")
 local Metrics = require("./collection_table_metrics")
@@ -60,14 +59,7 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 				row:SetAttribute("FacetSelected", on)
 			end
 			if on ~= painted:HasTag("facet-selected") then
-				if on then
-					painted:AddTag("facet-selected")
-					if game == nil then
-						themeSupport.noteTag(ctx.runtime, "facet-selected")
-					end
-				else
-					painted:RemoveTag("facet-selected")
-				end
+				policy.tag(ctx, painted, "facet-selected", on)
 			end
 		end)
 		else nil
@@ -117,6 +109,10 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 			painted.Position = paintedAt
 		end
 	end)
+	local function textOf(item: V, column: Column): string
+		local result = field(item, column)
+		return if result == nil then "" else tostring(result)
+	end
 	local function build(
 		current: ComposeTypes.ReadOnlyValue<V>,
 		placement: ComposeTypes.ReadOnlyValue<ComposeTypes.Placement>,
@@ -232,8 +228,7 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 				end
 				else nil
 			local function valueText(use: ComposeTypes.Use): string
-				local result = field(use(current), readColumn(column, use))
-				return if result == nil then "" else tostring(result)
+				return textOf(use(current), readColumn(column, use))
 			end
 			local function words(use: ComposeTypes.Use): string
 				local lines: { string } = {}
@@ -281,16 +276,9 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 				end)
 			local undisclosed = if render then nil else probe("Undisclosed", nil, true)
 			local alignX: Enum.TextXAlignment | (ComposeTypes.Use) -> Enum.TextXAlignment = if staticColumns ~= nil
-				then (if definition.align == "end"
-					then E.TextXAlignment.Right
-					elseif definition.align == "center" then E.TextXAlignment.Center
-					else E.TextXAlignment.Left)
+				then metrics.alignment(definition.align)
 				else function(use: ComposeTypes.Use)
-					local align = readColumn(column, use).align or "start"
-					return if align == "end"
-						then E.TextXAlignment.Right
-						elseif align == "center" then E.TextXAlignment.Center
-						else E.TextXAlignment.Left
+					return metrics.alignment(readColumn(column, use).align)
 				end
 			local content: GuiObject = if render
 				then ctx.styled(
@@ -372,13 +360,7 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 			if not render and readNumber(index) == 1 then
 				local natural = ctx.observe.TextBounds(assert(undisclosed))
 				Compose.watch(function(use: ComposeTypes.Use)
-					local padding = content:FindFirstChildWhichIsA("UIPadding")
-					local inset = math.max(CELL_PADDING, use(metrics.textInsetSize).X / use(unitScale))
-					if padding then
-						local left: UDim = padding:GetStyled("PaddingLeft")
-						local right: UDim = padding:GetStyled("PaddingRight")
-						inset = left.Offset + right.Offset
-					end
+					local inset = metrics.textInset(content, use)
 					setPrimaryMeasure(
 						key:peek(),
 						assert(undisclosed),
@@ -510,11 +492,8 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 												Size = D2.new(1, 0, 0, 0),
 												AutomaticSize = E.AutomaticSize.Y,
 												Text = function(use: ComposeTypes.Use)
-													local value, item = use(column), use(current)
-													local result = if value.value
-														then value.value(item)
-														else field(item, value)
-													return if result == nil then "" else tostring(result)
+													local value = use(column)
+													return textOf(use(current), value)
 												end,
 											}),
 									}, {
@@ -563,13 +542,9 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 		framed = cellRow
 		if spec.alternatingRows then
 			Compose.watch(function(use: ComposeTypes.Use)
-				if read(spec.alternatingRows, use) == true and use(placement).index % 2 == 0 then
-					painted:AddTag("facet-tablerow-alternate")
-					if game == nil then
-						themeSupport.noteTag(ctx.runtime, "facet-tablerow-alternate")
-					end
-				elseif painted:HasTag("facet-tablerow-alternate") then
-					painted:RemoveTag("facet-tablerow-alternate")
+				local alternate = read(spec.alternatingRows, use) == true and use(placement).index % 2 == 0
+				if alternate or painted:HasTag("facet-tablerow-alternate") then
+					policy.tag(ctx, painted, "facet-tablerow-alternate", alternate)
 				end
 			end)
 		end

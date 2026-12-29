@@ -30,7 +30,7 @@ return function<V, K>(
 		then D2.new(1, 0, 1, -header:peek())
 		else D2.new(1, -leading:peek() - trailing:peek(), 1, 0)
 	local rowNodes, rowKeys = shared.rowNodes, shared.rowKeys
-	local gui, movable = shared.gui, shared.movable
+	local movable = shared.movable
 	local begin, commit, movePointer = shared.begin, shared.commit, shared.movePointer
 	local axis, crossAxis = shared.axis, shared.crossAxis
 	local selectedObject: ComposeTypes.ReadOnlyValue<unknown>? = if ctx.config.guiService
@@ -96,15 +96,9 @@ return function<V, K>(
 	local function wrap(row: GuiObject, current: ComposeTypes.ReadOnlyValue<V>, key: K, painted: boolean?): Frame
 		rowKeys[row] = key
 		local entry: Access = { current = current }
-		entries[key] = entry
-		Compose.cleanup(function()
-			if entries[key] == entry then
-				entries[key] = nil
-			end
-		end)
+		policy.keep(ctx, entries, key, entry)
 		local move = moving:peek()
 		local carried = move ~= nil and move.included[key] == true
-		local handleNode: Instance? = nil
 		local function toggle()
 			if moving:peek() then
 				commit()
@@ -139,10 +133,6 @@ return function<V, K>(
 					armed = current ~= nil and current.keyboard
 					if not armed then
 						begin(key, position)
-						gesture.selectedPickup = moving:peek() ~= nil
-							and gui ~= nil
-							and handleNode ~= nil
-							and rawequal(ctx.selection.get(), handleNode)
 					end
 				end,
 				DragContinue = function(position)
@@ -234,35 +224,30 @@ return function<V, K>(
 			end
 			Compose.cleanup(activation.mark(handle))
 			Compose.cleanup(activation.provide(handle, activate))
-			handleNode = handle
 			rowKeys[handle] = key
 			entry.handle, entry.handleDetector = handle, handleDetector
 			entry.enabled, entry.handleEnabled = nil, nil
 			refresh(entry)
 			Compose.cleanup(function()
 				if entry.handle == handle then
-					entry.handle, entry.handleDetector, handleNode = nil, nil, nil
+					entry.handle, entry.handleDetector = nil, nil
 				end
 			end)
-			if handle then
-				ctx.runtime.connect(handle, "InputBegan", function(value: InputObject)
-					if
-						value.UserInputType == E.UserInputType.MouseButton1
-						or value.UserInputType == E.UserInputType.Touch
-					then
-						gesture.pendingInput = value
-						pointer.track(value)
-						local move = moving:peek()
-						if move and move.pointer and gesture.captured == nil then
-							gesture.captured = value
-							activation.consume(value)
-							if value.UserInputType == E.UserInputType.Touch and not gesture.releaseScrollers then
-								gesture.releaseScrollers = scrollLock.holdAncestors(handle)
-							end
+			ctx.runtime.connect(handle, "InputBegan", function(value: InputObject)
+				local touch = value.UserInputType == E.UserInputType.Touch
+				if touch or value.UserInputType == E.UserInputType.MouseButton1 then
+					gesture.pendingInput = value
+					pointer.track(value)
+					local move = moving:peek()
+					if move and move.pointer and gesture.captured == nil then
+						gesture.captured = value
+						activation.consume(value)
+						if touch and not gesture.releaseScrollers then
+							gesture.releaseScrollers = scrollLock.holdAncestors(handle)
 						end
 					end
-				end)
-			end
+				end
+			end)
 			return handle
 		end
 		local handle = if not reorderable
@@ -294,10 +279,11 @@ return function<V, K>(
 				}
 			end)
 			else nil
+		local function confirmShown(use: ComposeTypes.Use): boolean
+			return use(controlsShown) and confirming ~= nil and use(confirming)
+		end
 		local confirm = if minusShown
-			then Compose.show(function(use: ComposeTypes.Use): boolean
-				return use(controlsShown) and confirming ~= nil and use(confirming)
-			end, function()
+			then Compose.show(confirmShown, function()
 				return UI.Button {
 					Name = "Delete",
 					Archivable = false,
@@ -307,9 +293,7 @@ return function<V, K>(
 					Position = D2.fromScale(1, 0),
 					Size = if grid then D2.fromOffset(88, 44) else D2.new(0, 88, 1, 0),
 					AutomaticSize = E.AutomaticSize.None,
-					Visible = function(use: ComposeTypes.Use)
-						return use(controlsShown) and confirming ~= nil and use(confirming)
-					end,
+					Visible = confirmShown,
 					enabled = deletableRow,
 					onActivate = function()
 						assert(confirming):set(false)
@@ -520,12 +504,7 @@ return function<V, K>(
 		end))
 		if spec.drag then
 			local lift = liftOf(ctx, row, shared.liftScale)
-			shared.lifts[key] = lift
-			Compose.cleanup(function()
-				if shared.lifts[key] == lift then
-					shared.lifts[key] = nil
-				end
-			end)
+			policy.keep(ctx, shared.lifts, key, lift)
 		end
 		Compose.cleanup(function()
 			if rowNodes[key] == frame then
@@ -533,24 +512,16 @@ return function<V, K>(
 					shared.disarm()
 				end
 				rowNodes[key] = nil
-				local move = moving:peek()
-				if move and move.key == key then
-					gesture.recycled = true
-				end
 			end
 		end)
 		ctx.runtime.connect(row, "InputBegan", function(value: InputObject)
 			pointer.press(key, value)
 		end)
-		if row:IsA("GuiButton") then
-			if shared.pluginGui then
-				ctx.runtime.connect(row, "MouseButton1Down", function(x: number, y: number)
-					pointer.mouseDown(V2.new(x, y))
-				end)
-				ctx.runtime.connect(row, "InputEnded", function(value: InputObject)
-					pointer.finish(value)
-				end)
-			end
+		if row:IsA("GuiButton") and shared.pluginGui then
+			ctx.runtime.connect(row, "MouseButton1Down", function(x: number, y: number)
+				pointer.mouseDown(V2.new(x, y))
+			end)
+			ctx.runtime.connect(row, "InputEnded", pointer.finish)
 		end
 		rowKeys[frame] = key
 		return frame

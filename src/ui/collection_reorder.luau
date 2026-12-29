@@ -1,6 +1,5 @@
 --!strict
-local ControlTypes = require("./control_types")
-local createState = require("./collection_reorder_state")
+local State = require("./collection_reorder_state")
 local createPointer = require("./collection_reorder_pointer")
 local createRow = require("./collection_reorder_row")
 local registerDrop = require("./collection_reorder_drop")
@@ -8,7 +7,6 @@ local createFeedback = require("./collection_reorder_feedback")
 local bindKeys = require("./collection_reorder_keys")
 local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
-local CollectionTypes = require("./collection_types")
 
 local rawField = (rawget :: unknown) :: (unknown, unknown) -> unknown
 export type Editor<V, K> = {
@@ -32,45 +30,16 @@ export type Editor<V, K> = {
 	deleteSelected: (...unknown) -> (),
 	canDeleteSelected: (ComposeTypes.Use?) -> boolean,
 }
-return function<V, K>(
-	ctx: Types.Context,
-	UI: ControlTypes.Controls,
-	spec: CollectionTypes.ReorderShape<V, K>,
-	source: ComposeTypes.Source<{ V }>,
-	keyOf: (V, number) -> K,
-	controls: ComposeTypes.OrderedCollectionControls<K>,
-	bodyOf: () -> ScrollingFrame,
-	selection: ComposeTypes.Value<CollectionTypes.Selection<K>>,
-	sort: ComposeTypes.Value<CollectionTypes.Sort?>,
-	editing: Types.ValueBoolean?,
-	grid: boolean?,
-	location: (({ K }, number) -> (boolean, number, K?))?,
-	instantLayout: boolean?,
-	reservedSlots: Types.Input<{ K }>?
-): Editor<V, K>
+return function<V, K>(shared: State.Reorder<V, K>): Editor<V, K>
+	local ctx, spec, source, keyOf = shared.ctx, shared.spec, shared.source, shared.keyOf
+	local controls, grid, reservedSlots = shared.controls, shared.grid, shared.reservedSlots
 	local read = ctx.read
 	local E = ctx.types.Enum
-	local shared = createState(
-		ctx,
-		UI,
-		spec,
-		source,
-		keyOf,
-		controls,
-		bodyOf,
-		selection,
-		sort,
-		editing,
-		grid,
-		location,
-		instantLayout,
-		reservedSlots
-	)
 	local moving = shared.moving
 	local pointer = createPointer(shared)
 	local wrap = createRow(shared, pointer)
 	local function overlay(insideBody: boolean?): Frame
-		local body = bodyOf()
+		local body = shared.bodyOf()
 		registerDrop(shared, body)
 		local canvasAt, bodyAt = ctx.observe.CanvasPosition(body), ctx.observe.Position(body)
 		pointer.listen(body)
@@ -89,7 +58,7 @@ return function<V, K>(
 	}
 	local lastOrder: Order? = nil
 	local shifting = false
-	local function orderOf(move: createState.Move<V, K>): Order
+	local function orderOf(move: State.Move<V, K>): Order
 		local slot = move.slot:peek()
 		local cached = lastOrder
 		if cached and cached.remaining == move.remaining and cached.keys == move.keys and cached.slot == slot then
@@ -328,10 +297,6 @@ return function<V, K>(
 		end
 		local restoreIncoming = hadIncoming and incoming == nil
 		hadIncoming = incoming ~= nil
-		local function refresh(entry: Positioned)
-			local base = entry.at:peek()
-			update(entry, base)
-		end
 		if reservedSlots == nil and incoming == nil and not restoreIncoming then
 			local nextOrder = if move and shifting then orderOf(move) else nil
 			local previous = placedOrder
@@ -348,13 +313,13 @@ return function<V, K>(
 			for index = first, math.min(last, #rows) do
 				local entry = positioned[keyOf(rows[index], index)]
 				if entry then
-					refresh(entry)
+					update(entry, entry.at:peek())
 				end
 			end
 		else
 			placedOrder = nil
 			for _, entry in positioned do
-				refresh(entry)
+				update(entry, entry.at:peek())
 			end
 		end
 	end)

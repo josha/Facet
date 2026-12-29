@@ -110,12 +110,8 @@ return function<V, K>(
 						if live == nil then
 							return D2.fromOffset(0, 0)
 						end
-						local candidate = live.remaining[use(live.slot) + 1]
-						local index = if candidate
-							then assert(controls.indexOfKey)(candidate)
-							else #readSource(source, use)
-						local at = assert(controls.placementOf)(index or 1)
-						pointer = at.crossOffset + (if candidate then 0 else at.crossSize) - crossAxis(use(canvasAt))
+						local at, atEnd = shared.slotAt(live, use(live.slot), use)
+						pointer = at.crossOffset + (if atEnd then at.crossSize else 0) - crossAxis(use(canvasAt))
 					end
 					across = math.clamp(
 						pointer,
@@ -203,6 +199,12 @@ return function<V, K>(
 		label.ZIndex = top + 1
 		return image, top + 2, sized(stack)
 	end
+	local function lineSize(at: { size: number }?): UDim2
+		if at then
+			return if horizontal then D2.fromOffset(at.size, 2) else D2.fromOffset(2, at.size)
+		end
+		return if horizontal then D2.new(0, 2, 1, 0) else D2.new(1, 0, 0, 2)
+	end
 	local rootProps: Types.FrameProps = {
 		Name = "ReorderFeedback",
 		ZIndex = FEEDBACK_Z,
@@ -232,10 +234,7 @@ return function<V, K>(
 					ZIndex = FEEDBACK_Z,
 					Size = function(use: ComposeTypes.Use)
 						local at = placement(use)
-						return if grid
-							then (if horizontal then D2.fromOffset(at.size, 2) else D2.fromOffset(2, at.size))
-							elseif horizontal then D2.new(0, 2, 1, 0)
-							else D2.new(1, 0, 0, 2)
+						return lineSize(if grid then at else nil)
 					end,
 					Position = function(use: ComposeTypes.Use)
 						local at, before = placement(use)
@@ -261,12 +260,10 @@ return function<V, K>(
 				if move == nil then
 					return 0
 				end
-				local candidate = move.remaining[use(move.slot) + 1]
-				local index = if candidate then assert(controls.indexOfKey)(candidate) else #readSource(source, use)
-				local at = assert(controls.placementOf)(index or 1)
+				local at, atEnd = shared.slotAt(move, use(move.slot), use)
 				return (if insideBody then 0 elseif horizontal then use(bodyAt).X.Offset else use(bodyAt).Y.Offset)
 					+ at.offset
-					+ (if candidate then 0 else at.size)
+					+ (if atEnd then at.size else 0)
 					- axis(use(canvasAt))
 			end
 			local image, targetZ, frontSize = dragImage(dropY)
@@ -302,32 +299,20 @@ return function<V, K>(
 								)
 						end,
 						Size = if not grid
-							then (if horizontal then D2.new(0, 2, 1, 0) else D2.new(1, 0, 0, 2))
+							then lineSize(nil)
 							else function(use: ComposeTypes.Use): UDim2
 								local move = use(moving)
-								if grid and move then
-									local candidate = move.remaining[use(move.slot) + 1]
-									local index = if candidate
-										then assert(controls.indexOfKey)(candidate)
-										else #readSource(source, use)
-									local at = assert(controls.placementOf)(index or 1)
-									return if horizontal then D2.fromOffset(at.size, 2) else D2.fromOffset(2, at.size)
-								end
-								return if horizontal then D2.new(0, 2, 1, 0) else D2.new(1, 0, 0, 2)
+								return lineSize(if move then (shared.slotAt(move, use(move.slot), use)) else nil)
 							end,
 						BorderSizePixel = 0,
 						ZIndex = FEEDBACK_Z,
 						Position = function(use: ComposeTypes.Use)
 							local move = use(moving)
 							if grid and move then
-								local candidate = move.remaining[use(move.slot) + 1]
-								local index = if candidate
-									then assert(controls.indexOfKey)(candidate)
-									else #readSource(source, use)
-								local at = assert(controls.placementOf)(index or 1)
+								local at, atEnd = shared.slotAt(move, use(move.slot), use)
 								local along = at.offset - axis(use(canvasAt))
 								local across = at.crossOffset
-									+ (if candidate then 0 else at.crossSize)
+									+ (if atEnd then at.crossSize else 0)
 									- crossAxis(use(canvasAt))
 								return if horizontal then D2.fromOffset(along, across) else D2.fromOffset(across, along)
 							end
@@ -346,6 +331,5 @@ return function<V, K>(
 			return Host.Frame(nativeProps)
 		end),
 	}
-	local root = Host.Frame(rootProps)
-	return root
+	return Host.Frame(rootProps)
 end

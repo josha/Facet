@@ -39,8 +39,11 @@ return function<V, K>(ctx: Types.Context, view: State.View<V, K>, root: Scrollin
 		local function limit(): number
 			return math.max(0, root.CanvasSize.X.Offset - root.AbsoluteWindowSize.X)
 		end
-		local function items(): Instance?
-			return root:FindFirstChild("Items")
+		local function setInteractable(on: boolean)
+			local items = root:FindFirstChild("Items")
+			if items and items:IsA("GuiObject") then
+				items.Interactable = on
+			end
 		end
 		local function inside(position: Vector3): boolean
 			local point = V2.new(position.X, position.Y)
@@ -68,10 +71,7 @@ return function<V, K>(ctx: Types.Context, view: State.View<V, K>, root: Scrollin
 			local travel = position.X - pressAt
 			if not dragging and math.abs(travel) >= 6 then
 				dragging = true
-				local node = items()
-				if node and node:IsA("GuiObject") then
-					node.Interactable = false
-				end
+				setInteractable(false)
 			end
 			local now = frames.now()
 			table.insert(samples, V2.new(now, position.X))
@@ -95,10 +95,7 @@ return function<V, K>(ctx: Types.Context, view: State.View<V, K>, root: Scrollin
 					if stop then
 						stop()
 					end
-					local node = items()
-					if node and node:IsA("GuiObject") then
-						node.Interactable = true
-					end
+					setInteractable(true)
 				end)
 				local first, last = samples[1], samples[#samples]
 				local span = last.X - first.X
