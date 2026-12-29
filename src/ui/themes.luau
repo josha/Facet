@@ -22,8 +22,9 @@ export type Themes = ThemeTypes.Themes
 type NativeRule = ruleKit.NativeRule
 
 local contrast, copy = support.contrast, support.copy
+local themes = {}
 local SCHEMA = "facet-theme/2"
-local TYPE_ROLES = table.freeze({ "caption", "label", "body", "heading", "title", "control", "strong", "numeral" })
+themes.TYPE_ROLES = table.freeze({ "caption", "label", "body", "heading", "title", "control", "strong", "numeral" })
 local AVATAR_BACKGROUNDS: { [string]: string } = {
 	surface = "content",
 	surfaceStrong = "content",
@@ -269,7 +270,7 @@ local function neutralPackage(): ThemeTypes.ThemePackage
 end
 
 local display = themeDistance.create(neutral)
-local definitions = defineThemes(neutral, SCHEMA, TYPE_ROLES)
+local definitions = defineThemes(neutral, SCHEMA, themes.TYPE_ROLES)
 
 local function color(types: Engine.RobloxTypes, value: ThemeTypes.RGB | Color3?): Color3?
 	if typeof(value) == "table" and value.r ~= nil then
@@ -363,7 +364,7 @@ local function rulesFor(
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 	})
-	for _, role in TYPE_ROLES do
+	for _, role in themes.TYPE_ROLES do
 		local typography = package.metrics.typography[role] or neutral.metrics.typography[role]
 		rule(".facet-type-" .. role, {
 			FontFace = f(typography.font),
@@ -462,7 +463,7 @@ local function rulesFor(
 		FontFace = f(package.metrics.typography.control.font),
 		TextSize = package.metrics.typography.control.size,
 	})
-	for _, role in TYPE_ROLES do
+	for _, role in themes.TYPE_ROLES do
 		local typography = package.metrics.typography[role] or neutral.metrics.typography[role]
 		rule(".facet-button.facet-type-" .. role, { FontFace = f(typography.font), TextSize = typography.size })
 	end
@@ -1567,8 +1568,8 @@ return function(Compose: typeof(ComposeTypes)): ThemeTypes.Themes
 	end
 	local surface: ThemeTypes.Themes = {
 		SCHEMA = SCHEMA,
-		TYPE_ROLES = TYPE_ROLES,
-		REQUIRED_TYPE_ROLES = TYPE_ROLES,
+		TYPE_ROLES = themes.TYPE_ROLES,
+		REQUIRED_TYPE_ROLES = themes.TYPE_ROLES,
 		neutralPackage = neutralPackage,
 		forDistance = display.forDistance,
 		forResolution = display.forResolution,
