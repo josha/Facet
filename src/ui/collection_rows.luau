@@ -255,6 +255,12 @@ return function<V, K>(
 		stop()
 		r.lease.release()
 	end
+	local function releaseSelection(node: Frame)
+		if gui and State.belongsTo(ctx.selection.get(), node) then
+			view.focusOwned = true
+			ctx.selection.set(nil)
+		end
+	end
 	local function follow(r: Retiring, now: K)
 		local gone: K? = r.held
 		if gone == now then
@@ -265,10 +271,7 @@ return function<V, K>(
 			if mounted[gone] == node then
 				mounted[gone], placed[gone], cellEdits[gone] = nil, nil, nil
 			end
-			if gui and State.belongsTo(ctx.selection.get(), node) then
-				view.focusOwned = true
-				ctx.selection.set(nil)
-			end
+			releaseSelection(node)
 			local arrive = r.arrive
 			if arrive then
 				arrive(now)
@@ -295,10 +298,7 @@ return function<V, K>(
 	local function retireRow(r: Retiring)
 		r.live = false
 		local node, held, paint = r.node, r.held, r.paint
-		if gui and State.belongsTo(ctx.selection.get(), node) then
-			view.focusOwned = true
-			ctx.selection.set(nil)
-		end
+		releaseSelection(node)
 		if held ~= nil and mounted[held] == node then
 			mounted[held], placed[held], cellEdits[held] = nil, nil, nil
 		end

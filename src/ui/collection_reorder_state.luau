@@ -101,6 +101,7 @@ export type Reorder<V, K> = {
 	movable: (V) -> boolean,
 	leads: (K) -> ComposeTypes.ReadOnlyValue<boolean>,
 	itemOf: (K) -> V?,
+	remainingOf: ({ V }, { [K]: boolean }) -> { K },
 	carriedBy: (K) -> ({ K }, { V }),
 	slotAt: (Move<V, K>, number, ComposeTypes.Use?) -> (ComposeTypes.Placement, boolean),
 	recall: (unknown, ComposeTypes.Use?) -> K?,
@@ -403,6 +404,16 @@ return function<V, K>(
 		end
 		return target, empty
 	end
+	local function remainingOf(rows: { V }, included: { [K]: boolean }): { K }
+		local remaining: { K } = {}
+		for index, item in rows do
+			local key = keyOf(item, index)
+			if not included[key] then
+				table.insert(remaining, key)
+			end
+		end
+		return remaining
+	end
 	local function slotAt(move: Move<V, K>, slot: number, use: ComposeTypes.Use?): (ComposeTypes.Placement, boolean)
 		local candidate = move.remaining[slot + 1]
 		local index = if candidate then assert(controls.indexOfKey)(candidate) else #readSource(source, use)
@@ -608,16 +619,11 @@ return function<V, K>(
 			return
 		end
 		local rows = readSource(source)
-		local included, reordered = {}, {}
+		local included: { [K]: boolean } = {}
 		for _, key in keys do
 			included[key] = true
 		end
-		for index, item in rows do
-			local key = keyOf(item, index)
-			if not included[key] then
-				table.insert(reordered, key)
-			end
-		end
+		local reordered = remainingOf(rows, included)
 		local count = 0
 		for index, item in rows do
 			local key = keyOf(item, index)
@@ -728,13 +734,7 @@ return function<V, K>(
 				cancel()
 			elseif rows ~= movingRows then
 				move = table.clone(move)
-				movingRows, move.remaining = rows, {}
-				for index, item in rows do
-					local key = keyOf(item, index)
-					if not move.included[key] then
-						table.insert(move.remaining, key)
-					end
-				end
+				movingRows, move.remaining = rows, remainingOf(rows, move.included)
 				move.slot:set(math.min(move.slot:peek(), #move.remaining))
 				moving:set(move)
 			end
@@ -934,6 +934,7 @@ return function<V, K>(
 		movable = movable,
 		leads = leads,
 		itemOf = itemOf,
+		remainingOf = remainingOf,
 		carriedBy = carriedBy,
 		slotAt = slotAt,
 		recall = recall,

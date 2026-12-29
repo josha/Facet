@@ -195,25 +195,23 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		end
 		local frames = assert(runtime.host.frames)
 		local stopSettle: (() -> ())?
+		local function haltSettle()
+			if stopSettle then
+				stopSettle()
+				stopSettle = nil
+			end
+		end
 		local function settle(): ()
 			if stopSettle then
 				return
 			end
 			stopSettle = frames.onFrame(function()
-				if stopSettle then
-					stopSettle()
-					stopSettle = nil
-				end
+				haltSettle()
 				committing:set(nil)
 				fired = false
 			end)
 		end
-		Compose.cleanup(function()
-			if stopSettle then
-				stopSettle()
-				stopSettle = nil
-			end
-		end)
+		Compose.cleanup(haltSettle)
 		local function execute(action: RowAction, edge: string?): ()
 			if committing:peek() or read(spec.enabled) == false or read(action.enabled) == false then
 				return
@@ -537,24 +535,22 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		end
 		local panned = false
 		local stopPan: (() -> ())? = nil
+		local function haltPan()
+			if stopPan then
+				stopPan()
+				stopPan = nil
+			end
+		end
 		local function settlePan(): ()
 			if stopPan then
 				return
 			end
 			stopPan = frames.onFrame(function()
-				if stopPan then
-					stopPan()
-					stopPan = nil
-				end
+				haltPan()
 				panned = false
 			end)
 		end
-		Compose.cleanup(function()
-			if stopPan then
-				stopPan()
-				stopPan = nil
-			end
-		end)
+		Compose.cleanup(haltPan)
 		local releaseScrollers: (() -> ())? = nil
 		local function freeScrollers(): ()
 			if releaseScrollers then
@@ -1046,24 +1042,23 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			end, { priority = 300 })
 		end
 		local keyScope: ComposeTypes.RootScope? = nil
-		Compose.watch(function(use: ComposeTypes.Use)
-			local node = readSource(selected, use)
-			local inside = node ~= nil and node:IsDescendantOf(scope())
-			if inside and keyScope == nil then
-				keyScope = Compose.createRootOwner(installKeys, runtime.reactor)
-			elseif not inside and keyScope ~= nil then
-				local released = keyScope
-				keyScope = nil
-				released.dispose()
-			end
-		end)
-		Compose.cleanup(function()
+		local function releaseKeys()
 			local released = keyScope
 			keyScope = nil
 			if released then
 				released.dispose()
 			end
+		end
+		Compose.watch(function(use: ComposeTypes.Use)
+			local node = readSource(selected, use)
+			local inside = node ~= nil and node:IsDescendantOf(scope())
+			if inside and keyScope == nil then
+				keyScope = Compose.createRootOwner(installKeys, runtime.reactor)
+			elseif not inside then
+				releaseKeys()
+			end
 		end)
+		Compose.cleanup(releaseKeys)
 		ctx.shiftRoute(root, function()
 			if read(spec.enabled) == false then
 				return
