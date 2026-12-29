@@ -36,8 +36,6 @@ export type Miss = { how: "overlap" | "screen" | "controls" | "strip" | "gap", b
 type Edge = "top" | "bottom"
 type Stacked = { top: boolean, bottom: boolean, sink: boolean?, wide: boolean? }
 
-local EDGE_ROWS: { [number]: Edge } = { [1] = "top", [3] = "bottom" }
-
 local CELLS: { [string]: { number } } = {
 	topLeft = { 1, 1 },
 	top = { 2, 1 },
@@ -67,6 +65,14 @@ local function cellOf(zone: string, riding: boolean, trailing: boolean?): (numbe
 	return cell[1], cell[2]
 end
 
+local function visible(size: Extent?): boolean
+	return size ~= nil and size.x > 0 and size.y > 0
+end
+
+local function edgeOf(row: number): Edge
+	return if row == 1 then "top" else "bottom"
+end
+
 local DEFAULT_STACKED: Stacked = { top = false, bottom = false }
 local DEFAULT_LEANING: { [string]: number } = { top = 0, bottom = 0 }
 
@@ -90,15 +96,24 @@ local function resolve(
 	local stack: Stacked = stacked or DEFAULT_STACKED
 	local lane = (width - 2 * gap) / 3
 	local lean: { [string]: number } = leaning or DEFAULT_LEANING
+	local function sizeOf(index: number): Extent?
+		local form = forms[index]
+		return if form > 0 then regions[index].sizes[form] else nil
+	end
+	local function stackedAt(edge: Edge): boolean
+		return if edge == "top" then stack.top else stack.bottom
+	end
 	while true do
 		local zoneW: { [number]: number }, zoneH: { [number]: number }, members: { [number]: { number } } = {}, {}, {}
 		local flowItems: { [number]: { Extent } }, landedBlock: { [number]: Extent } = {}, {}
 		local hang = 0
 		local lift: { [number]: number } = {}
 		local function steps(index: number, lands: boolean): boolean
-			local region, form = regions[index], forms[index]
-			local size = if form > 0 then region.sizes[form] else nil
-			return size ~= nil and size.x > 0 and size.y > 0 and (form < #region.sizes or region.mayDrop or lands)
+			local region = regions[index]
+			return visible(sizeOf(index)) and (forms[index] < #region.sizes or region.mayDrop or lands)
+		end
+		local function membersOf(key: number): { number }
+			return members[key] or {}
 		end
 		local function between(row: number, edge: string?): (number, number, number, number)
 			local left, right = zoneW[4 + row] or 0, zoneW[12 + row] or 0
@@ -116,10 +131,9 @@ local function resolve(
 			end
 			local shrinks = false
 			for _, key in { 4 + row, 12 + row } do
-				for _, index in members[key] or ({} :: { number }) do
+				for _, index in membersOf(key) do
 					local region = regions[index]
-					local form = forms[index]
-					local size = if form > 0 then region.sizes[form] else nil
+					local size = sizeOf(index)
 					if
 						steps(
 							index,
@@ -143,8 +157,8 @@ local function resolve(
 			members[key] = members[key] or {}
 			table.insert(members[key], index)
 			local form = forms[index]
-			local size = if form > 0 then region.sizes[form] else nil
-			if size and size.x > 0 and size.y > 0 then
+			local size = sizeOf(index)
+			if size and visible(size) then
 				if row == 3 and region.hangs then
 					hang = math.max(hang, region.hangs[form] or 0)
 				end
@@ -175,8 +189,8 @@ local function resolve(
 		for key, row in FLOWS do
 			local items = flowItems[key]
 			if items then
-				local edge: Edge = if row == 1 then "top" else "bottom"
-				local room = if if edge == "top" then stack.top else stack.bottom then width else (between(row, edge))
+				local edge = edgeOf(row)
+				local room = if stackedAt(edge) then width else (between(row, edge))
 				local widest, total, lineW, lineH = 0, -gap, -1, 0
 				for _, item in items do
 					if lineW >= 0 and lineW + gap + item.x <= room then
@@ -210,39 +224,39 @@ local function resolve(
 				then (wide - width) / 2
 				else 0
 		end
+		local function leanOf(row: number): number
+			local edge = edgeOf(row)
+			if stackedAt(edge) then
+				return if row == 1 then aside() else 0
+			end
+			local _, direction, side = between(row, edge)
+			return direction * (side + gap) / 2
+		end
 		local function span(key: number): (number, number)
 			local column, row = key // 4, key % 4
 			local w = zoneW[key] or 0
 			local x = if column == 1 then 0 elseif column == 3 then width - w else (width - w) / 2
 			if column == 2 and row ~= 2 then
-				local edge: Edge = if row == 1 then "top" else "bottom"
-				if not (if edge == "top" then stack.top else stack.bottom) then
-					local _, direction, side = between(row, edge)
-					x += direction * (side + gap) / 2
-				elseif row == 1 then
-					x += aside()
-				end
+				x += leanOf(row)
 			end
 			return x, x + w
 		end
-		local function floorOf(key: number): number
-			if areas == nil or (zoneW[key] or 0) <= 0 or (zoneH[key] or 0) <= 0 then
-				return 0
-			end
-			local left, right = span(key)
+		local function reachOver(left: number, right: number): number
 			local reach = 0
-			for _, area in areas do
+			for _, area in areas or {} do
 				if area.right > area.left and left < area.right and right > area.left then
 					reach = math.max(reach, area.reach)
 				end
 			end
 			return reach
 		end
+		local function floorOf(key: number): number
+			return if areas == nil or (zoneW[key] or 0) <= 0 or (zoneH[key] or 0) <= 0 then 0 else reachOver(span(key))
+		end
 		local failing: { [number]: boolean } = {}
 		local function fail(key: number, wider: number?)
-			for _, index in members[key] or ({} :: { number }) do
-				local form = forms[index]
-				local size = if form > 0 then regions[index].sizes[form] else nil
+			for _, index in membersOf(key) do
+				local size = sizeOf(index)
 				if wider == nil or (size and size.x > wider) then
 					failing[index] = true
 				end
@@ -258,10 +272,8 @@ local function resolve(
 		if strip then
 			local filled: { [string]: boolean } = {}
 			local lanes = 0
-			for _, index in members[0] or ({} :: { number }) do
-				local form = forms[index]
-				local size = if form > 0 then regions[index].sizes[form] else nil
-				if size and size.x > 0 and size.y > 0 then
+			for _, index in membersOf(0) do
+				if visible(sizeOf(index)) then
 					local lane = if regions[index].leading
 						then "leading"
 						elseif regions[index].trailing then "trailing"
@@ -276,9 +288,8 @@ local function resolve(
 			if (zoneW[0] or 0) + empty * gap > strip.x then
 				fail(0)
 			elseif (zoneH[0] or 0) > strip.y then
-				for _, index in members[0] or ({} :: { number }) do
-					local form = forms[index]
-					local size = if form > 0 then regions[index].sizes[form] else nil
+				for _, index in membersOf(0) do
+					local size = sizeOf(index)
 					if size and size.y > strip.y then
 						failing[index] = true
 					end
@@ -286,24 +297,15 @@ local function resolve(
 			end
 		end
 		local function anchorFloor(column: number): number
-			if areas == nil then
-				return 0
-			end
-			local reach = 0
-			local x0 = if column == 1 then 0 elseif column == 3 then width - ANCHOR else (width - ANCHOR) / 2
-			for _, area in areas do
-				if area.right > area.left and x0 < area.right and x0 + ANCHOR > area.left then
-					reach = math.max(reach, area.reach)
-				end
-			end
-			return reach
+			local left = if column == 1 then 0 elseif column == 3 then width - ANCHOR else (width - ANCHOR) / 2
+			return reachOver(left, left + ANCHOR)
 		end
 		local function raised(key: number): number
 			local tall = zoneH[key] or 0
 			return if tall > 0 then tall + floorOf(key) else 0
 		end
 		local function shorter(key: number, limit: number): boolean
-			for _, index in members[key] or ({} :: { number }) do
+			for _, index in membersOf(key) do
 				for form = 1, forms[index] - 1 do
 					local size = regions[index].sizes[form]
 					if size and size.y <= limit then
@@ -314,7 +316,7 @@ local function resolve(
 			return false
 		end
 		local function settled(key: number): boolean
-			for _, index in members[key] or ({} :: { number }) do
+			for _, index in membersOf(key) do
 				if steps(index, false) then
 					return false
 				end
@@ -354,7 +356,7 @@ local function resolve(
 					local edge: Edge? = if row == 1 then "top" elseif row == 3 then "bottom" else nil
 					room = between(row, edge)
 					local wide = zoneW[key] or 0
-					if edge and (if edge == "top" then stack.top else stack.bottom) then
+					if edge and stackedAt(edge) then
 						room = width
 					elseif wide > room then
 						if edge then
@@ -455,24 +457,20 @@ local function resolve(
 		clearSides(stack.top, 9, corner.top + gap + (zoneH[9] or 0))
 		clearSides(stack.bottom, 11, corner.bottom + gap + (zoneH[11] or 0))
 		local boxes: { Box } = {}
-		local function placed(column: number, row: number, w: number, h: number): (number, number)
-			local key = column * 4 + row
-			local x = if column == 1 then 0 elseif column == 3 then width - w else (width - w) / 2
+		local function placed(key: number, h: number): (number, number)
+			local column, row = key // 4, key % 4
+			local x = span(key)
 			local y = (if row == 1 then 0 elseif row == 3 then height - h else (height - h) / 2) + (lift[key] or 0)
 			if column == 2 and row ~= 2 then
-				local edge: Edge = if row == 1 then "top" else "bottom"
-				if if edge == "top" then stack.top else stack.bottom then
+				local edge = edgeOf(row)
+				if stackedAt(edge) then
 					y += (if row == 1 then 1 else -1) * (corner[edge] + gap)
-					x += if row == 1 then aside() else 0
-				else
-					local _, direction, side = between(row, edge)
-					x += direction * (side + gap) / 2
 				end
 			end
 			return x, y
 		end
 		local function blocked(key: number): boolean
-			for _, index in members[key] or ({} :: { number }) do
+			for _, index in membersOf(key) do
 				if failing[index] then
 					return true
 				end
@@ -486,7 +484,7 @@ local function resolve(
 				if w <= 0 or h <= 0 or blocked(key) then
 					continue
 				end
-				local x, y = placed(column, row, w, h)
+				local x, y = placed(key, h)
 				for _, box in boxes do
 					if
 						box.key % 4 ~= row
@@ -530,9 +528,7 @@ local function resolve(
 			local near = members[against]
 			if near then
 				for _, member in near do
-					local form = forms[member]
-					local size = if form > 0 then regions[member].sizes[form] else nil
-					if neighbor == nil and size and size.x > 0 and size.y > 0 then
+					if neighbor == nil and visible(sizeOf(member)) then
 						neighbor = member
 					end
 				end
@@ -562,13 +558,8 @@ local function resolve(
 		if chosen == nil then
 			for edge in squeezed do
 				local _, _, _, lone = between(if edge == "top" then 1 else 3, edge)
-				if
-					squeezed[edge]
-					and not (if edge == "top" then stack.top else stack.bottom)
-					and lean[edge] == 0
-					and lone ~= 0
-				then
-					local next: { [string]: number } = { top = lean.top, bottom = lean.bottom }
+				if squeezed[edge] and not stackedAt(edge) and lean[edge] == 0 and lone ~= 0 then
+					local next = table.clone(lean)
 					next[edge] = lone
 					return resolve(width, height, gap, regions, strip, stack, next, areas)
 				end
@@ -577,12 +568,11 @@ local function resolve(
 				local tall = zoneH[if edge == "top" then 9 else 11] or 0
 				if
 					squeezed[edge]
-					and not (if edge == "top" then stack.top else stack.bottom)
+					and not stackedAt(edge)
 					and corner[edge] > 0
 					and corner[edge] + gap + tall <= height
 				then
-					local next: Stacked =
-						{ top = stack.top, bottom = stack.bottom, sink = stack.sink, wide = stack.wide }
+					local next = table.clone(stack)
 					if edge == "top" then
 						next.top = true
 					else
@@ -600,53 +590,27 @@ local function resolve(
 				tall = tall or (reserved > 0 and (zoneH[key] or 0) > limit and shorter(key, limit))
 			end
 			if (crowded or tall) and not stack.wide and (zoneW[9] or 0) > 0 then
-				return resolve(
-					width,
-					height,
-					gap,
-					regions,
-					strip,
-					{ top = true, bottom = stack.bottom, sink = stack.sink, wide = true },
-					lean,
-					areas
-				)
+				local next = table.clone(stack)
+				next.top, next.wide = true, true
+				return resolve(width, height, gap, regions, strip, next, lean, areas)
 			end
 			if crowded and not stack.sink then
-				return resolve(
-					width,
-					height,
-					gap,
-					regions,
-					strip,
-					{ top = stack.top, bottom = stack.bottom, sink = true, wide = stack.wide },
-					lean,
-					areas
-				)
+				local next = table.clone(stack)
+				next.sink = true
+				return resolve(width, height, gap, regions, strip, next, lean, areas)
 			end
 			shift.top = if stack.top and (zoneW[9] or 0) > 0 then corner.top + gap else 0
 			shift.bottom = if stack.bottom and (zoneW[11] or 0) > 0 then corner.bottom + gap else 0
 			shift.hang = hang
 			shift.lift = lift
-			for row, edge in EDGE_ROWS do
-				local _, direction, side = between(row, edge)
-				local stacked = if edge == "top" then stack.top else stack.bottom
-				local offset = if stacked
-					then (if edge == "top" then aside() else 0)
-					elseif direction == 0 then 0
-					else direction * (side + gap) / 2
-				if edge == "top" then
-					shift.leanTop = offset
-				else
-					shift.leanBottom = offset
-				end
-			end
+			shift.leanTop, shift.leanBottom = leanOf(1), leanOf(3)
 			local shown: { Box } = {}
 			for column = 1, 3 do
 				for row = 1, 3 do
 					local key = column * 4 + row
 					local w, h = zoneW[key] or 0, zoneH[key] or 0
 					if w > 0 and h > 0 then
-						local x, y = placed(column, row, w, h)
+						local x, y = placed(key, h)
 						table.insert(shown, { key = key, x = x, y = y, w = w, h = h })
 					end
 				end
@@ -662,19 +626,15 @@ local function resolve(
 			end
 			local overflow: { number } = {}
 			for index in failing do
-				local form = forms[index]
-				local size = if form > 0 then regions[index].sizes[form] else nil
-				if size and size.x > 0 and size.y > 0 then
+				if visible(sizeOf(index)) then
 					table.insert(overflow, index)
 				end
 			end
 			table.sort(overflow)
 			local colliding: { number } = {}
 			for key in hit do
-				for _, index in members[key] or ({} :: { number }) do
-					local form = forms[index]
-					local size = if form > 0 then regions[index].sizes[form] else nil
-					if size and size.x > 0 and size.y > 0 then
+				for _, index in membersOf(key) do
+					if visible(sizeOf(index)) then
 						table.insert(colliding, index)
 					end
 				end
@@ -716,7 +676,7 @@ local function occupied(
 		local form = forms[index] or 0
 		local size = if form > 0 then region.sizes[form] else nil
 		local inStrip = region.zone == "topbar" and riding and not landed[index]
-		if size and size.x > 0 and size.y > 0 and not inStrip then
+		if visible(size) and not inStrip then
 			local home: string = if region.zone == "topbar"
 				then (if region.trailing then "topRight" else "top")
 				else region.zone

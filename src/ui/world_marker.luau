@@ -27,8 +27,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		end
 		local dynamicPad = dynamicArrow or dynamicTheme
 		local staticPadNumber = if dynamicPad then 0 else pad()
-		local staticPadDim = if dynamicPad then nil else types.UDim.new(0, staticPadNumber)
-		local staticArrowSize = if dynamicPad then nil else D2.fromOffset(staticPadNumber, staticPadNumber)
 		local staticArrowDisabled = not dynamicArrow and spec.arrow == false
 		local contentCell = if dynamicPad then Compose.cell(V2.zero) else nil
 		local contentX, contentY = 0, 0
@@ -50,27 +48,17 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			Position = D2.fromOffset(0, 0),
 			Visible = false,
 		}))
-		local ring = if dynamicPad
-			then Host.UIPadding {
-				PaddingTop = function(use: ComposeTypes.Use): UDim
-					return types.UDim.new(0, pad(use))
-				end,
-				PaddingBottom = function(use: ComposeTypes.Use): UDim
-					return types.UDim.new(0, pad(use))
-				end,
-				PaddingLeft = function(use: ComposeTypes.Use): UDim
-					return types.UDim.new(0, pad(use))
-				end,
-				PaddingRight = function(use: ComposeTypes.Use): UDim
-					return types.UDim.new(0, pad(use))
-				end,
-			}
-			else Host.UIPadding {
-				PaddingTop = assert(staticPadDim),
-				PaddingBottom = assert(staticPadDim),
-				PaddingLeft = assert(staticPadDim),
-				PaddingRight = assert(staticPadDim),
-			}
+		local ringPad = if dynamicPad
+			then function(use: ComposeTypes.Use): UDim
+				return types.UDim.new(0, pad(use))
+			end
+			else types.UDim.new(0, staticPadNumber)
+		local ring = Host.UIPadding {
+			PaddingTop = ringPad,
+			PaddingBottom = ringPad,
+			PaddingLeft = ringPad,
+			PaddingRight = ringPad,
+		}
 		ring.Parent = root
 		local pointer = Host.Folder "Pointer" {}
 		pointer.Parent = root
@@ -82,7 +70,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 						local side = pad(use)
 						return D2.fromOffset(side, side)
 					end
-					else assert(staticArrowSize),
+					else D2.fromOffset(staticPadNumber, staticPadNumber),
 				Visible = false,
 				Rotation = 0,
 				Host.UICorner { CornerRadius = types.UDim.new(0.5, 0) },
@@ -114,6 +102,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			if shownState ~= nextShown then
 				shownState = nextShown
 				root.Visible = nextShown
+			end
+		end
+		local function placeAt(x: number, y: number)
+			local dx, dy = x - placedX, y - placedY
+			if not placedOnce or dx * dx + dy * dy >= STILL_PIXELS_SQ or not shownState then
+				placedX, placedY, placedOnce = x, y, true
+				root.Position = D2.fromOffset(x, y)
 			end
 		end
 		local watched: { [Instance]: { RBXScriptConnection } } = {}
@@ -214,8 +209,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				staticMargin = kit.spacing(marginSpec, nil, literalMargin)
 			end
 		end
-		local staticMarginLeft, staticMarginTop, staticMarginRight, staticMarginBottom =
-			staticMargin, staticMargin, staticMargin, staticMargin
 		local edgeSource = spec.edge
 		local staticEdge: string? = if edgeSource == nil
 			then "clamp"
@@ -242,7 +235,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local rawExtent = use(size)
 			local halfX, halfY = (rawExtent.X / scale) * 0.5, (rawExtent.Y / scale) * 0.5
 			local marginLeft, marginTop, marginRight, marginBottom =
-				staticMarginLeft, staticMarginTop, staticMarginRight, staticMarginBottom
+				staticMargin, staticMargin, staticMargin, staticMargin
 			if dynamicMargin then
 				local requested = read(spec.margin, use)
 				if type(requested) == "table" then
@@ -277,14 +270,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local left, top = marginLeft + halfX, marginTop + halfY
 			local right, bottom = roomX - marginRight - halfX, roomY - marginBottom - halfY
 			local inside = point.onscreen ~= false and x >= left and x <= right and y >= top and y <= bottom
-			local wasShown = shownState
 			if inside then
-				local sx, sy = math.round(x), math.round(y)
-				local ddx, ddy = sx - placedX, sy - placedY
-				if not placedOnce or ddx * ddx + ddy * ddy >= STILL_PIXELS_SQ or not wasShown then
-					placedX, placedY, placedOnce = sx, sy, true
-					root.Position = D2.fromOffset(sx, sy)
-				end
+				placeAt(math.round(x), math.round(y))
 				setClamped(false, arrowEnabled)
 				setShown(true)
 				return
@@ -311,12 +298,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				arrow.Rotation = math.deg(turned)
 			end
 			local angle = headingAngle
-			local sx, sy = math.round(cx + dx * reachEdge), math.round(cy + dy * reachEdge)
-			local ddx, ddy = sx - placedX, sy - placedY
-			if not placedOnce or ddx * ddx + ddy * ddy >= STILL_PIXELS_SQ or not wasShown then
-				placedX, placedY, placedOnce = sx, sy, true
-				root.Position = D2.fromOffset(sx, sy)
-			end
+			placeAt(math.round(cx + dx * reachEdge), math.round(cy + dy * reachEdge))
 			local inset = (if dynamicPad then pad() else staticPadNumber) * 0.5
 			local cos, sin = math.cos(angle), math.sin(angle)
 			local reach = math.min(

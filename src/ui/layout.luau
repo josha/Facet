@@ -72,14 +72,18 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		end
 		return automatic
 	end
-	local function fillRoom(node: Frame, room: ComposeTypes.Value<FillAxis>)
+	local function heldConnections(): ({ RBXScriptConnection }, () -> ())
 		local connections: { RBXScriptConnection } = {}
-		local function release()
-			for _, connection in connections do
-				connection:Disconnect()
+		return connections,
+			function()
+				for _, connection in connections do
+					connection:Disconnect()
+				end
+				table.clear(connections)
 			end
-			table.clear(connections)
-		end
+	end
+	local function fillRoom(node: Frame, room: ComposeTypes.Value<FillAxis>)
+		local connections, release = heldConnections()
 		local function attach()
 			release()
 			local holder = node.Parent
@@ -110,13 +114,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		attach()
 	end
 	local function looseRoom(node: Frame, free: ComposeTypes.Value<boolean>, span: ComposeTypes.Value<Vector2>)
-		local connections: { RBXScriptConnection } = {}
-		local function release()
-			for _, connection in connections do
-				connection:Disconnect()
-			end
-			table.clear(connections)
-		end
+		local connections, release = heldConnections()
 		local function settle(loose: boolean, extent: Vector2)
 			if free:peek() ~= loose then
 				free:set(loose)
@@ -264,6 +262,26 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		local properties, constraint = containerProps(named, keys)
 		return properties, children, constraint
 	end
+	local function unitScale(node: Instance): number
+		local scale = 1
+		local at: Instance? = node
+		while at and at:IsA("GuiObject") do
+			local factor = at:FindFirstChildWhichIsA("UIScale")
+			if factor then
+				scale *= factor.Scale
+			end
+			at = at.Parent
+		end
+		return scale
+	end
+	local function sized(box: Types.Box, width: Types.Extent, height: Types.Extent): Engine.FrameNativeProps
+		local size, automatic = kit.extent(box, width, height)
+		return { BorderSizePixel = 0, Size = size, AutomaticSize = automatic }
+	end
+	local function trimmed(properties: { [unknown]: unknown }, flow: Types.Flow): Types.Input<Enum.AutomaticSize>
+		local _, automatic = kit.extent(flow, "hug", "hug")
+		return kit.trimAutomatic(automatic, properties.Size, flow)
+	end
 	local function labelled(properties: { [unknown]: unknown }, label: Types.ValueString?)
 		if label == nil then
 			return
@@ -353,13 +371,13 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		)
 		return D.new(0, value)
 	end
+	local function constantCorners(corners: Types.Input<Layout.StackCorners>): boolean
+		return (type(corners) == "string" or type(corners) == "number") and corners ~= "control" and corners ~= "panel"
+	end
 	local function cornerNode(corners: Types.Input<Layout.StackCorners>, owner: string): UICorner
-		local constant = (type(corners) == "string" or type(corners) == "number")
-			and corners ~= "control"
-			and corners ~= "panel"
 		return Host.UICorner {
 			Name = "Corners",
-			CornerRadius = if constant
+			CornerRadius = if constantCorners(corners)
 				then cornerShape(corners, owner)
 				else function(use: ComposeTypes.Use): UDim
 					return cornerShape(corners, owner, use)
@@ -401,8 +419,8 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			return math.min(extent.X, extent.Y) / 2, extent.X >= extent.Y
 		end
 		if corners ~= nil then
-			local constant = fixed and corners ~= "control" and corners ~= "panel"
-			properties[#properties + 1] = Host.UICorner { CornerRadius = if constant then shape() else shape }
+			properties[#properties + 1] =
+				Host.UICorner { CornerRadius = if constantCorners(corners) then shape() else shape }
 		end
 		local flow: Types.Flow = spec
 		if (metric ~= nil or corners ~= nil) and spec.padding ~= nil then
@@ -424,15 +442,13 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		if properties.AutomaticSize == nil then
 			if fills(children) then
 				local bounded = Compose.cell("none" :: FillAxis)
-				local _, automatic = kit.extent(flow, "hug", "hug")
-				automatic = kit.trimAutomatic(automatic, properties.Size, flow)
+				local automatic = trimmed(properties, flow)
 				properties.AutomaticSize = function(use: ComposeTypes.Use): Enum.AutomaticSize
 					return withoutAxis(read<<Enum.AutomaticSize>>(automatic, use), use(bounded))
 				end
 				room = bounded
 			elseif properties.Size ~= nil then
-				local _, automatic = kit.extent(flow, "hug", "hug")
-				properties.AutomaticSize = kit.trimAutomatic(automatic, properties.Size, flow)
+				properties.AutomaticSize = trimmed(properties, flow)
 			end
 		end
 		local frame = kit.stack(
@@ -515,15 +531,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 				if width <= 0 and not loose then
 					return
 				end
-				local scale = 1
-				local at: Instance? = frame
-				while at and at:IsA("GuiObject") do
-					local factor = at:FindFirstChildWhichIsA("UIScale")
-					if factor then
-						scale *= factor.Scale
-					end
-					at = at.Parent
-				end
+				local scale = unitScale(frame)
 				local pad = frame:FindFirstChildWhichIsA("UIPadding")
 				local sides = if pad
 					then (pad.PaddingLeft.Offset + pad.PaddingRight.Offset) * scale
@@ -830,7 +838,6 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		if spec.corners ~= nil then
 			properties[#properties + 1] = cornerNode(spec.corners, "ZStack")
 		end
-		local size, automatic = kit.extent(spec, "hug", "hug")
 		local art = spec.ground
 		assert(
 			art == nil or (typeof(art) == "Instance" and art:IsA("GuiObject")),
@@ -873,11 +880,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			end
 			return false
 		end
-		local native: Engine.FrameNativeProps = {
-			BorderSizePixel = 0,
-			Size = size,
-			AutomaticSize = automatic,
-		}
+		local native = sized(spec, "hug", "hug")
 		local frame = kit.plain(
 			Host.Frame(kit.assemble(native, properties, { kit.insets(inner) }, children, function(node, index)
 				if node.ZIndex == 1 then
@@ -904,18 +907,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 				PaddingTop: (UIPadding) -> ComposeTypes.Value<UDim>,
 				PaddingBottom: (UIPadding) -> ComposeTypes.Value<UDim>,
 			}
-			local function unitScale(): number
-				local scale = 1
-				local at: Instance? = frame
-				while at and at:IsA("GuiObject") do
-					local factor = at:FindFirstChildWhichIsA("UIScale")
-					if factor then
-						scale *= factor.Scale
-					end
-					at = at.Parent
-				end
-				return scale
-			end
+
 			local function contentBox(use: ComposeTypes.Use, scale: number): Vector2
 				local box = use(assert(outer))
 				local pad = frame:FindFirstChildWhichIsA("UIPadding")
@@ -945,7 +937,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 						tallest = math.max(tallest, extent.Y)
 					end
 				end
-				local wide, tall, scale = false, false, unitScale()
+				local wide, tall, scale = false, false, unitScale(frame)
 				local box: Vector2? = if outer then contentBox(use, scale) else nil
 				if box then
 					wide = hugsContent(read<<Types.Extent?>>(spec.width, use), box.X, widest, extents, true, scale)
@@ -1239,7 +1231,6 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			"width",
 			"height",
 		})
-		local size, automatic = kit.extent(spec, "fill", "hug")
 		local flow = spec.flow or "row"
 		assert(flow == "row" or flow == "column", "Facet Grid flow must be row or column")
 		assert(spec.fitItems == nil or type(spec.fitItems) == "boolean", "Facet Grid fitItems must be a boolean")
@@ -1326,11 +1317,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 					else E.HorizontalAlignment.Left
 			end
 		end
-		local native: Engine.FrameNativeProps = {
-			BorderSizePixel = 0,
-			Size = size,
-			AutomaticSize = automatic,
-		}
+		local native = sized(spec, "fill", "hug")
 		local node = kit.plain(
 			Host.Frame(
 				kit.assemble(native, properties, { Host.UIGridLayout(layout), kit.insets(spec.padding) }, children)
@@ -1678,8 +1665,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 				then column
 				else column(nil)
 			if properties.AutomaticSize == nil and properties.Size ~= nil then
-				local _, automatic = kit.extent(flow, "hug", "hug")
-				properties.AutomaticSize = kit.trimAutomatic(automatic, properties.Size, flow)
+				properties.AutomaticSize = trimmed(properties, flow)
 			end
 			return kit.stack(children, properties :: Engine.FrameNativeProps, flow, vertical)
 		end
@@ -1801,13 +1787,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		local parents: { [GuiObject]: ComposeTypes.ReadOnlyValue<Instance?> } = setmetatable({}, { __mode = "ks" })
 		local spills: { [GuiObject]: ComposeTypes.Value<boolean> } = setmetatable({}, { __mode = "ks" })
 		local members = Compose.cell(0)
-		local box: Types.Box = { width = spec.width, height = spec.height }
-		local size, automatic = kit.extent(box, "fill", "hug")
-		local native: Engine.FrameNativeProps = {
-			BorderSizePixel = 0,
-			Size = size,
-			AutomaticSize = automatic,
-		}
+		local native = sized({ width = spec.width, height = spec.height }, "fill", "hug")
 		local node = kit.plain(
 			Host.Frame(kit.assemble(native, properties, { kit.list({}, true) }, children, function(child)
 				tracked(child, sizes, parents, members, spills)
@@ -1853,14 +1833,8 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		assert(type(spec.view) == "function", "Facet ErrorBoundary requires a view function")
 		assert(type(spec.fallback) == "function", "Facet ErrorBoundary requires a fallback function")
 		local properties = containerProps(spec, { "view", "fallback", "onError", "width", "height" })
-		local box: Types.Box = { width = spec.width, height = spec.height }
-		local size, automatic = kit.extent(box, "hug", "hug")
 		local failed: ComposeTypes.Value<string?> = Compose.cell(nil :: string?)
-		local native: Engine.FrameNativeProps = {
-			BorderSizePixel = 0,
-			Size = size,
-			AutomaticSize = automatic,
-		}
+		local native = sized({ width = spec.width, height = spec.height }, "hug", "hug")
 		local region = Compose.boundary(function()
 			failed:set(nil)
 			return spec.view() :: ComposeTypes.Node
@@ -1887,13 +1861,7 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			end
 		end
 		local direction: ComposeTypes.Value<"x" | "y"> = Compose.cell("y" :: "x" | "y")
-		local connections: { RBXScriptConnection } = {}
-		local function release()
-			for _, connection in connections do
-				connection:Disconnect()
-			end
-			table.clear(connections)
-		end
+		local connections, release = heldConnections()
 		local function attach()
 			release()
 			local holder = node.Parent

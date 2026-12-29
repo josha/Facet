@@ -84,10 +84,6 @@ return function(
 		)
 		local transition: Nav.SourceTransition? = if type(spec.transition) == "table" then spec.transition else nil
 		if transition then
-			assert(
-				type(transition) == "table",
-				"Alert.transition requires Compose tween options and an optional native source"
-			)
 			for key in (transition :: unknown) :: { [string]: unknown } do
 				assert(
 					key == "source" or key == "seconds" or key == "ease",
@@ -222,16 +218,7 @@ return function(
 					BackgroundTransparency = 1,
 					Size = D2.new(1, 0, 0, 0),
 					AutomaticSize = E.AutomaticSize.Y,
-					Host.UIListLayout {
-						FillDirection = function(use: ComposeTypes.Use)
-							return if use(stacked) then E.FillDirection.Vertical else E.FillDirection.Horizontal
-						end,
-						HorizontalFlex = function(use: ComposeTypes.Use)
-							return if use(stacked) then E.UIFlexAlignment.None else E.UIFlexAlignment.Fill
-						end,
-						SortOrder = E.SortOrder.LayoutOrder,
-						Padding = ctx.types.UDim.new(0, 8),
-					},
+					parts.stackedList(ctx, stacked),
 				}
 				local textBounds: { ComposeTypes.ReadOnlyValue<Vector2> } = {}
 				for index, action in actions do
@@ -599,20 +586,9 @@ return function(
 						return generation
 					end
 					else nil,
-				failure = function(failure)
-					root:SetAttribute("FacetError", tostring(failure))
+				failure = parts.failed(ctx, root, "Alert", function()
 					dismiss(spec)
-					if ctx.config.onError then
-						ctx.config.onError(failure)
-					elseif task and task.spawn then
-						task.spawn(
-							error,
-							"Facet Alert did not open because its content failed to build: " .. tostring(failure),
-							0
-						)
-					end
-					return Host.Folder "FailedAlert" {}
-				end,
+				end),
 			}),
 		})
 		return root

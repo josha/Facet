@@ -41,24 +41,16 @@ local function open(input: UserInputService): Tracker
 	end
 	local tracker: Tracker = { subscribers = {}, wanted = {}, connections = {} }
 	trackers[input] = tracker
-	table.insert(
-		tracker.connections,
-		input.InputBegan:Connect(function(event: InputObject)
-			deliver(tracker, event, "began")
-		end)
-	)
-	table.insert(
-		tracker.connections,
-		input.InputEnded:Connect(function(event: InputObject)
-			deliver(tracker, event, "ended")
-		end)
-	)
-	table.insert(
-		tracker.connections,
-		input.InputChanged:Connect(function(event: InputObject)
-			deliver(tracker, event, "changed")
-		end)
-	)
+	local function forward(phase: "began" | "ended" | "changed"): (InputObject, boolean) -> ()
+		return function(event: InputObject, _: boolean)
+			deliver(tracker, event, phase)
+		end
+	end
+	tracker.connections = {
+		input.InputBegan:Connect(forward("began")),
+		input.InputEnded:Connect(forward("ended")),
+		input.InputChanged:Connect(forward("changed")),
+	}
 	return tracker
 end
 

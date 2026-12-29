@@ -52,25 +52,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Control
 	local gestureFor = sheetGesture(ctx, UI, surfaces, detents.word)
 	local contentFor = sheetContent(ctx, UI, surfaces)
 
-	local function writableCell(value: Types.ValueBoolean): ComposeTypes.Value<boolean>?
-		local raw: unknown = value
-		if type(raw) == "table" then
-			local meta: unknown = getmetatable(raw)
-			if type(meta) == "table" then
-				for key in next, meta do
-					if key == "refresh" then
-						return nil
-					end
-				end
-			end
-			local cell = value :: ComposeTypes.Value<boolean>
-			if type(cell.set) == "function" then
-				return cell
-			end
-		end
-		return nil
-	end
-
 	local function modalFor(
 		spec: NavigationProps.SheetSpec,
 		detent: ComposeTypes.Value<string>,
@@ -248,9 +229,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Control
 		end, {
 			entry = sheetBody.entry,
 			backgroundTransparency = parts.scrimTransparency(spec.scrim),
-			canDismiss = function(use: ComposeTypes.Use)
-				return canDismiss(use)
-			end,
+			canDismiss = canDismiss,
 			onOutside = function()
 				interactive("outside")
 			end,
@@ -346,7 +325,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Control
 		)
 		local prepared = prepare(spec)
 		local detent = writableDetent(spec, prepared)
-		local cell = writableCell(spec.isPresented)
+		local cell = parts.writableCell(spec.isPresented)
 		assert(
 			cell ~= nil or (parts.bound(ctx, spec.isPresented, "boolean") and spec.onPresentedChange ~= nil),
 			"Sheet.isPresented requires a writable Compose cell, or a boolean source with onPresentedChange"
@@ -380,20 +359,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Control
 				return modalFor(spec, detent, prepared, nil, phase, root, dismiss)
 			end, {
 				motion = ctx.motionTiming("sheet"),
-				failure = function(failure)
-					root:SetAttribute("FacetError", tostring(failure))
+				failure = parts.failed(ctx, root, "Sheet", function()
 					setPresented(false)
-					if ctx.config.onError then
-						ctx.config.onError(failure)
-					elseif task and task.spawn then
-						task.spawn(
-							error,
-							"Facet Sheet did not open because its content failed to build: " .. tostring(failure),
-							0
-						)
-					end
-					return Host.Folder "FailedSheet" {}
-				end,
+				end),
 			}),
 		})
 		return root

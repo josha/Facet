@@ -120,11 +120,7 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 		end
 		local function inset(): Vector2
 			local gui = ctx.config.guiService
-			if gui then
-				local top = gui:GetGuiInset()
-				return top
-			end
-			return V2.zero
+			return if gui then (gui:GetGuiInset()) else V2.zero
 		end
 		local function empty(point: Vector2): boolean
 			for _, hit in spec.inputRoot:GetGuiObjectsAtPosition(point.X, point.Y) do
@@ -494,24 +490,18 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 			Host.InputBinding { KeyCode = E.KeyCode.Thumbstick2 },
 		}
 		local spring = ctx.motionSpring("camera")
-		local smoothFocus = vectorMotion.spring(function(use: Types.Use): Vector3
-			return use(focusRamp.value)
-		end, {
-			period = spring.period,
-			damping = spring.damping,
-			reducedMotion = function(use: Types.Use): boolean
-				return reduce(use) or spec.smoothing ~= true or use(direct) or use(halted) or use(travelling)
-			end,
-		})
-		local smoothOrbit = vectorMotion.spring(function(use: Types.Use): Vector3
-			return use(orbitRamp.value)
-		end, {
-			period = spring.period,
-			damping = spring.damping,
-			reducedMotion = function(use: Types.Use): boolean
-				return reduce(use) or spec.smoothing ~= true or use(direct) or use(halted) or use(travelling)
-			end,
-		})
+		local function smooth(ramp: Core.Ramp<Vector3>): Types.ReadOnlyValue<Vector3>
+			return vectorMotion.spring(function(use: Types.Use): Vector3
+				return use(ramp.value)
+			end, {
+				period = spring.period,
+				damping = spring.damping,
+				reducedMotion = function(use: Types.Use): boolean
+					return reduce(use) or spec.smoothing ~= true or use(direct) or use(halted) or use(travelling)
+				end,
+			})
+		end
+		local smoothFocus, smoothOrbit = smooth(focusRamp), smooth(orbitRamp)
 		local state = Compose.formula(function(use: Types.Use): Props.CameraPose
 			local orbit = clampOrbit(if reduce(use) then use(orbitRamp.value) else use(smoothOrbit))
 			return {

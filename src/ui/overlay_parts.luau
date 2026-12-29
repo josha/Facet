@@ -3,6 +3,8 @@ local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local ThemeTypes = require("./theme_types")
 local Overlay = require("./overlay_types")
+local Placement = require("./overlay_placement")
+local layoutKit = require("./layout_kit")
 local measuredScroll = require("./measured_scroll")
 local scrollLock = require("./scroll_lock")
 local selectionKeys = require("./selection_keys")
@@ -55,36 +57,53 @@ function parts.child(ctx: Types.Context, value: ComposeTypes.Child): ComposeType
 	if not ctx.Compose.isValue(value) then
 		return value
 	end
-	local Compose = ctx.Compose
-	local readInstance = ctx.read<<Instance?>>
-	local source = value :: Types.Input<Instance?>
-	return function(mountPoint: ComposeTypes.MountPoint)
-		local hostOwner = assert(Compose.currentOwner())
-		local branchOwner: ComposeTypes.Owner? = nil
-		local current: Instance? = nil
-		local function clear()
-			if current ~= nil then
-				mountPoint.remove(current)
-				current = nil
-			end
-			if branchOwner ~= nil then
-				Compose.owner.dispose(branchOwner)
-				branchOwner = nil
+	return layoutKit.of(ctx).reactiveChild(value :: Types.Input<Instance?>)
+end
+
+function parts.words(ctx: Types.Context, source: Types.Input<string?>?): (ComposeTypes.Use) -> string
+	return function(use: ComposeTypes.Use): string
+		return ctx.read<<string?>>(source, use) or ""
+	end
+end
+
+function parts.writableCell(value: Types.ValueBoolean): ComposeTypes.Value<boolean>?
+	local raw: unknown = value
+	if type(raw) == "table" then
+		local meta: unknown = getmetatable(raw)
+		if type(meta) == "table" then
+			for key in next, meta do
+				if key == "refresh" then
+					return nil
+				end
 			end
 		end
-		Compose.watch(function(use: ComposeTypes.Use)
-			clear()
-			local nextOwner = Compose.owner.createChild(hostOwner)
-			branchOwner = nextOwner
-			local nextValue = Compose.withOwner(nextOwner, function()
-				return readInstance(source, use)
-			end)
-			if nextValue ~= nil and parts.instance(nextValue) then
-				current = nextValue
-				mountPoint.insert(nextValue)
-			end
-		end)
-		Compose.cleanup(clear)
+		local cell = value :: ComposeTypes.Value<boolean>
+		if type(cell.set) == "function" then
+			return cell
+		end
+	end
+	return nil
+end
+
+function parts.failed(
+	ctx: Types.Context,
+	root: Frame,
+	control: string,
+	dismiss: () -> ()
+): (failure: unknown) -> Instance
+	return function(failure: unknown): Instance
+		root:SetAttribute("FacetError", tostring(failure))
+		dismiss()
+		if ctx.config.onError then
+			ctx.config.onError(failure)
+		elseif task and task.spawn then
+			task.spawn(
+				error,
+				`Facet {control} did not open because its content failed to build: {tostring(failure)}`,
+				0
+			)
+		end
+		return ctx.Host.Folder("Failed" .. control)({})
 	end
 end
 
@@ -193,13 +212,10 @@ local function checkActionList(
 	if actions == nil then
 		return 0
 	end
-	if type(actions) ~= "table" then
+	if type(actions) ~= "table" or #(actions :: { unknown }) > max then
 		error(`Facet {where}: actions must be a list of at most {max} actions`, 0)
 	end
 	local list = actions :: { unknown }
-	if #list > max then
-		error(`Facet {where}: actions must be a list of at most {max} actions`, 0)
-	end
 	local seen: { [string]: boolean } = {}
 	local defaults, cancels = 0, 0
 	for _, entry in list do
@@ -360,21 +376,6 @@ end
 
 function parts.media(ctx: Types.Context, media: Overlay.Media | Overlay.Hero, name: string?): Frame
 	local Host, E, D2 = ctx.Host, ctx.types.Enum, ctx.types.UDim2
-	local children: { Types.Child } = {}
-	if media.image then
-		table.insert(
-			children,
-			Host.ImageLabel "Image" {
-				BackgroundTransparency = 1,
-				Size = D2.fromScale(1, 1),
-				Image = media.image,
-				ScaleType = if media.scaleMode == "crop"
-					then E.ScaleType.Crop
-					elseif media.scaleMode == "stretch" then E.ScaleType.Stretch
-					else E.ScaleType.Fit,
-			}
-		)
-	end
 	local height = media.height
 	local props: Types.FrameProps = {
 		Name = name or "Media",
@@ -388,8 +389,16 @@ function parts.media(ctx: Types.Context, media: Overlay.Media | Overlay.Hero, na
 			elseif media.aspectRatio then D2.new(1, 0, 0, 100000)
 			else D2.fromScale(1, 0),
 	}
-	for _, child in children do
-		props[#props + 1] = child
+	if media.image then
+		props[#props + 1] = Host.ImageLabel "Image" {
+			BackgroundTransparency = 1,
+			Size = D2.fromScale(1, 1),
+			Image = media.image,
+			ScaleType = if media.scaleMode == "crop"
+				then E.ScaleType.Crop
+				elseif media.scaleMode == "stretch" then E.ScaleType.Stretch
+				else E.ScaleType.Fit,
+		}
 	end
 	local ratio = media.aspectRatio
 	if ratio and not height then
@@ -411,6 +420,47 @@ function parts.stackedForm(ctx: Types.Context): (ComposeTypes.Use) -> boolean
 		local size = if text then use(text) else nil
 		return tenFoot(use) or size == E.PreferredTextSize.Larger or size == E.PreferredTextSize.Largest
 	end
+end
+
+function parts.liveAction(
+	ctx: Types.Context,
+	id: string,
+	item: ComposeTypes.ReadOnlyValue<Overlay.Action>
+): InputProps.ButtonProps
+	return {
+		Name = id,
+		label = function(use: ComposeTypes.Use): string
+			return ctx.read<<string>>(use(item).label, use)
+		end,
+		role = function(use: ComposeTypes.Use): Overlay.ActionRole
+			return use(item).role or "default"
+		end,
+		appearance = function(use: ComposeTypes.Use): string?
+			return if use(item).role == "default" then "emphasis" else nil
+		end,
+		enabled = function(use: ComposeTypes.Use): boolean
+			local flag = use(item).enabled
+			return if flag == nil then true else ctx.read<<boolean>>(flag, use)
+		end,
+		busy = function(use: ComposeTypes.Use): boolean
+			local flag = use(item).busy
+			return if flag == nil then false else ctx.read<<boolean>>(flag, use)
+		end,
+	}
+end
+
+function parts.stackedList(ctx: Types.Context, stacked: ComposeTypes.ReadOnlyValue<boolean>): UIListLayout
+	local E = ctx.types.Enum
+	return ctx.Host.UIListLayout {
+		FillDirection = function(use: ComposeTypes.Use)
+			return if use(stacked) then E.FillDirection.Vertical else E.FillDirection.Horizontal
+		end,
+		HorizontalFlex = function(use: ComposeTypes.Use)
+			return if use(stacked) then E.UIFlexAlignment.None else E.UIFlexAlignment.Fill
+		end,
+		SortOrder = E.SortOrder.LayoutOrder,
+		Padding = ctx.types.UDim.new(0, 8),
+	}
 end
 
 function parts.actions(
@@ -467,17 +517,14 @@ function parts.actions(
 			else nil,
 		Size = D2.new(1, 0, 0, 0),
 		AutomaticSize = E.AutomaticSize.Y,
-		Host.UIListLayout {
-			FillDirection = function(use: ComposeTypes.Use)
-				return if use(stacked) then E.FillDirection.Vertical else E.FillDirection.Horizontal
-			end,
-			HorizontalFlex = function(use: ComposeTypes.Use)
-				return if use(stacked) then E.UIFlexAlignment.None else E.UIFlexAlignment.Fill
-			end,
-			SortOrder = E.SortOrder.LayoutOrder,
-			Padding = ctx.types.UDim.new(0, 8),
-		},
+		parts.stackedList(ctx, stacked),
 	}
+	local function rowSize(use: ComposeTypes.Use): UDim2
+		return if use(stacked) then D2.new(1, 0, 0, rowHeight) else D2.fromOffset(0, rowHeight)
+	end
+	local function truncation(use: ComposeTypes.Use): Enum.TextTruncate
+		return if use(stacked) then E.TextTruncate.AtEnd else E.TextTruncate.None
+	end
 	if currentList then
 		local live = currentList
 		local activeBounds: { [string]: ComposeTypes.ReadOnlyValue<Vector2> } = {}
@@ -494,43 +541,21 @@ function parts.actions(
 			): TextButton
 				local initial = item:peek()
 				local dialogAction: "default"? = if initial.role == "default" then "default" else nil
-				local button = UI.Button {
-					Name = id,
-					label = function(use: ComposeTypes.Use): string
-						return ctx.read<<string>>(use(item).label, use)
-					end,
-					role = function(use: ComposeTypes.Use): Overlay.ActionRole
-						return use(item).role or "default"
-					end,
-					appearance = function(use: ComposeTypes.Use): string?
-						return if use(item).role == "default" then "emphasis" else nil
-					end,
-					enabled = function(use: ComposeTypes.Use): boolean
-						local flag = use(item).enabled
-						return if flag == nil then true else ctx.read<<boolean>>(flag, use)
-					end,
-					busy = function(use: ComposeTypes.Use): boolean
-						local flag = use(item).busy
-						return if flag == nil then false else ctx.read<<boolean>>(flag, use)
-					end,
-					dialogAction = dialogAction,
-					Size = function(use: ComposeTypes.Use)
-						return if use(stacked) then D2.new(1, 0, 0, rowHeight) else D2.fromOffset(0, rowHeight)
-					end,
-					AutomaticSize = E.AutomaticSize.None,
-					TextWrapped = false,
-					TextTruncate = function(use: ComposeTypes.Use)
-						return if use(stacked) then E.TextTruncate.AtEnd else E.TextTruncate.None
-					end,
-					LayoutOrder = function(use: ComposeTypes.Use)
-						return if use(item).role == "cancel"
-							then (if use(stacked) then #use(live) + 1 else 0)
-							else use(indexCell)
-					end,
-					onActivate = function()
-						press(item:peek())
-					end,
-				}
+				local fields = parts.liveAction(ctx, id, item)
+				fields.dialogAction = dialogAction
+				fields.Size = rowSize
+				fields.AutomaticSize = E.AutomaticSize.None
+				fields.TextWrapped = false
+				fields.TextTruncate = truncation
+				fields.LayoutOrder = function(use: ComposeTypes.Use): number
+					return if use(item).role == "cancel"
+						then (if use(stacked) then #use(live) + 1 else 0)
+						else use(indexCell)
+				end
+				fields.onActivate = function()
+					press(item:peek())
+				end
+				local button = UI.Button(fields)
 				activeBounds[id] = ctx.observe.TextBounds(button)
 				revision:set(revision:peek() + 1)
 				Compose.cleanup(function()
@@ -565,14 +590,10 @@ function parts.actions(
 			enabled = action.enabled,
 			busy = action.busy,
 			dialogAction = dialogAction,
-			Size = function(use: ComposeTypes.Use)
-				return if use(stacked) then D2.new(1, 0, 0, rowHeight) else D2.fromOffset(0, rowHeight)
-			end,
+			Size = rowSize,
 			AutomaticSize = E.AutomaticSize.None,
 			TextWrapped = false,
-			TextTruncate = function(use: ComposeTypes.Use)
-				return if use(stacked) then E.TextTruncate.AtEnd else E.TextTruncate.None
-			end,
+			TextTruncate = truncation,
 			LayoutOrder = function(use: ComposeTypes.Use)
 				return if action.role == "cancel" then (if use(stacked) then #staticList + 1 else 0) else index
 			end,
@@ -906,6 +927,22 @@ end
 function parts.tailDepth(ctx: Types.Context, use: ComposeTypes.Use?): number
 	local art = tailArt(ctx, use)
 	return if art then art.overhang or 0 else parts.tailWidth(ctx, use) / 2
+end
+
+function parts.tailPoint(ctx: Types.Context, placed: Placement.Placement): (Vector2?, string)
+	if placed.tailSuppressed or placed.tailX == nil or placed.tailY == nil then
+		return nil, placed.edge
+	end
+	return ctx.types.Vector2.new(placed.tailX, placed.tailY), placed.edge
+end
+
+function parts.facing(ctx: Types.Context, edge: string, x: number, y: number, box: Vector2): Vector2
+	local V2 = ctx.types.Vector2
+	return if edge == "bottom"
+		then V2.new(math.clamp(x, 0, box.X), 0)
+		elseif edge == "top" then V2.new(math.clamp(x, 0, box.X), box.Y)
+		elseif edge == "right" then V2.new(0, math.clamp(y, 0, box.Y))
+		else V2.new(box.X, math.clamp(y, 0, box.Y))
 end
 
 export type TailPanel = {

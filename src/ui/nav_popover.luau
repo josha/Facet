@@ -42,6 +42,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Control
 		return type(value) == "number" and value == value and math.abs(value) < math.huge
 	end
 
+	local function attached(node: GuiObject): boolean
+		return node.Parent ~= nil and node:FindFirstAncestorWhichIsA("LayerCollector") ~= nil
+	end
+
 	UI.Popover = ctx.construct("Popover", function(spec: OverlayProps.PopoverSpec): GuiObject
 		local where = "UI.Popover"
 		if spec.isPresented == nil then
@@ -148,10 +152,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Control
 				runtime.decorate(root, native)
 			end
 		else
-			local frame = Host.Frame(
+			root = Host.Frame(
 				ctx.props(spec, KEYS, { Name = "Popover", BackgroundTransparency = 1, Size = D2.fromOffset(0, 0) })
 			)
-			root = frame
 		end
 		local name = ((props :: unknown) :: { Name: string? }).Name or "Popover"
 		local function wanted(): boolean
@@ -202,7 +205,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Control
 		if node then
 			local target = node
 			local function check()
-				local here = target.Parent ~= nil and target:FindFirstAncestorWhichIsA("LayerCollector") ~= nil
+				local here = attached(target)
 				if not here and presented and not losing then
 					losing = true
 					lost:set(true)
@@ -271,11 +274,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Control
 			if dynamicSource ~= nil and want then
 				local liveNode, liveRect = parseSource(read(dynamicSource, use), true)
 				if liveNode ~= nil then
-					ready = liveNode.Parent ~= nil and liveNode:FindFirstAncestorWhichIsA("LayerCollector") ~= nil
-				elseif liveRect ~= nil then
-					ready = true
+					ready = attached(liveNode)
 				else
-					ready = false
+					ready = liveRect ~= nil
 				end
 			elseif want and not ready and not warned and node ~= nil then
 				warned = true
@@ -408,9 +409,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Control
 						ctx.text({
 							Name = "Title",
 							LayoutOrder = 1,
-							Text = function(use: ComposeTypes.Use)
-								return read(spec.title, use) or ""
-							end,
+							Text = parts.words(ctx, spec.title),
 							TextWrapped = true,
 							Size = D2.new(1, 0, 0, 0),
 							AutomaticSize = E.AutomaticSize.Y,
@@ -525,11 +524,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Control
 			local scale = surfaces.popover(panel, presence.travel, function(use: ComposeTypes.Use): (Vector2, Vector2)
 				local at = use(solved)
 				local size = use(measured)
-				local origin = if at.edge == "bottom"
-					then V2.new(math.clamp((at.tailX or at.x) - at.x, 0, size.X), 0)
-					elseif at.edge == "top" then V2.new(math.clamp((at.tailX or at.x) - at.x, 0, size.X), size.Y)
-					elseif at.edge == "right" then V2.new(0, math.clamp((at.tailY or at.y) - at.y, 0, size.Y))
-					else V2.new(size.X, math.clamp((at.tailY or at.y) - at.y, 0, size.Y))
+				local origin = parts.facing(ctx, at.edge, (at.tailX or at.x) - at.x, (at.tailY or at.y) - at.y, size)
 				return V2.new(at.x, at.y), origin
 			end, {
 				pinned = true,
@@ -543,11 +538,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Control
 					ctx,
 					"Tail",
 					function(use: ComposeTypes.Use): (Vector2?, string)
-						local at = use(solved)
-						if at.tailSuppressed or at.tailX == nil or at.tailY == nil then
-							return nil, at.edge
-						end
-						return V2.new(at.tailX, at.tailY), at.edge
+						return parts.tailPoint(ctx, use(solved))
 					end,
 					presence.opacity,
 					function(): number

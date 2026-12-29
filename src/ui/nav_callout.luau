@@ -205,6 +205,9 @@ return function(
 			retired:set(true)
 			spec.onRetire(reason)
 		end
+		local function dismissed()
+			retire("dismissed")
+		end
 		Compose.watch(function(use: ComposeTypes.Use)
 			if read(spec.featureUsed, use) == true then
 				retire("featureUsed")
@@ -245,18 +248,18 @@ return function(
 				local fb = fallbackNode:peek()
 				local fbPos = if fb ~= nil then ctx.observe.AbsolutePosition(fb) else nil
 				local fbSize = if fb ~= nil then ctx.observe.AbsoluteSize(fb) else nil
-				local position = Compose.formula(function(use: ComposeTypes.Use): Vector2
-					if not use(primaryAvailable) and fbPos ~= nil and use(fallbackReady) then
-						return use(fbPos)
-					end
-					return use(primaryPos)
-				end)
-				local size = Compose.formula(function(use: ComposeTypes.Use): Vector2
-					if not use(primaryAvailable) and fbSize ~= nil and use(fallbackReady) then
-						return use(fbSize)
-					end
-					return use(primarySize)
-				end)
+				local function followed(
+					primary: ComposeTypes.ReadOnlyValue<Vector2>,
+					fallback: ComposeTypes.ReadOnlyValue<Vector2>?
+				): ComposeTypes.ReadOnlyValue<Vector2>
+					return Compose.formula(function(use: ComposeTypes.Use): Vector2
+						if not use(primaryAvailable) and fallback ~= nil and use(fallbackReady) then
+							return use(fallback)
+						end
+						return use(primary)
+					end)
+				end
+				local position, size = followed(primaryPos, fbPos), followed(primarySize, fbSize)
 				local beside = neighbors.of(ctx, activeAnchor:peek())
 				local rows: { Types.Child } = {}
 				if spec.title ~= nil or spec.closeButton == true then
@@ -265,9 +268,7 @@ return function(
 						local title = spec.title
 						local heading = ctx.text({
 							Name = "Title",
-							Text = function(use: ComposeTypes.Use): string
-								return read<<string?>>(title, use) or ""
-							end,
+							Text = parts.words(ctx, title),
 							TextWrapped = true,
 							Size = D2.new(1, 0, 0, 0),
 							AutomaticSize = E.AutomaticSize.Y,
@@ -284,9 +285,7 @@ return function(
 								icon = "close",
 								Size = parts.closeTarget(ctx),
 								AutomaticSize = E.AutomaticSize.None,
-								onActivate = function()
-									retire("dismissed")
-								end,
+								onActivate = dismissed,
 							}
 						)
 					end
@@ -324,16 +323,26 @@ return function(
 					)
 				end
 				local actionButtons: { [string]: GuiObject } = {}
-				if dynamicActions and spec.actions ~= nil then
-					local liveActions = Compose.formula(function(use: ComposeTypes.Use): { Overlay.Action }
+				local function activate(action: Overlay.Action)
+					parts.call(action.onActivate, function()
+						retire("action")
+					end)
+				end
+				local liveActions = if dynamicActions
+					then Compose.formula(function(use: ComposeTypes.Use): { Overlay.Action }
 						return parts.readActions(ctx, where, spec.actions, 2, use)
 					end)
+					else nil
+				local actions = if liveActions then {} else parts.readActions(ctx, where, spec.actions, 2)
+				if liveActions or #actions > 0 then
 					local buttons: Types.FrameProps = {
 						Name = "Actions",
 						BackgroundTransparency = 1,
-						Visible = function(use: ComposeTypes.Use): boolean
-							return #use(liveActions) > 0
-						end,
+						Visible = if liveActions
+							then function(use: ComposeTypes.Use): boolean
+								return #use(liveActions) > 0
+							end
+							else nil,
 						Size = D2.new(1, 0, 0, 0),
 						AutomaticSize = E.AutomaticSize.Y,
 						Host.UIListLayout {
@@ -342,7 +351,9 @@ return function(
 							SortOrder = E.SortOrder.LayoutOrder,
 							Padding = ctx.types.UDim.new(0, 8),
 						},
-						Compose.keyed({
+					}
+					if liveActions then
+						buttons[#buttons + 1] = Compose.keyed({
 							from = liveActions,
 							key = function(action: Overlay.Action): string
 								return action.id
@@ -352,98 +363,51 @@ return function(
 								indexCell: ComposeTypes.ReadOnlyValue<number>,
 								id: string
 							): TextButton
-								local button = UI.Button {
-									Name = id,
-									label = function(use: ComposeTypes.Use): string
-										return read<<string>>(use(item).label, use)
-									end,
-									role = function(use: ComposeTypes.Use): Overlay.ActionRole
-										return use(item).role or "default"
-									end,
-									appearance = function(use: ComposeTypes.Use): string?
-										return if use(item).role == "default" then "emphasis" else nil
-									end,
-									enabled = function(use: ComposeTypes.Use): boolean
-										local flag = use(item).enabled
-										return if flag == nil then true else read<<boolean>>(flag, use)
-									end,
-									busy = function(use: ComposeTypes.Use): boolean
-										local flag = use(item).busy
-										return if flag == nil then false else read<<boolean>>(flag, use)
-									end,
-									LayoutOrder = indexCell,
-									onActivate = function()
-										parts.call(item:peek().onActivate, function()
-											retire("action")
-										end)
-									end,
-								}
+								local fields = parts.liveAction(ctx, id, item)
+								fields.LayoutOrder = indexCell
+								fields.onActivate = function()
+									activate(item:peek())
+								end
+								local button = UI.Button(fields)
 								actionButtons[id] = button
 								Compose.cleanup(function()
 									actionButtons[id] = nil
 								end)
 								return button
 							end,
-						}),
-					}
+						})
+					end
+					for index, action in actions do
+						local button = UI.Button {
+							Name = action.id,
+							label = action.label,
+							role = action.role,
+							appearance = if action.role == "default" then "emphasis" else nil,
+							enabled = action.enabled,
+							busy = action.busy,
+							LayoutOrder = index,
+							onActivate = function()
+								activate(action)
+							end,
+						}
+						buttons[#buttons + 1] = button
+						actionButtons[action.id] = button
+					end
 					table.insert(rows, Host.Frame(buttons))
+				end
+				if #actions == 0 then
 					table.insert(
 						rows,
 						UI.Button "Dismiss" {
-							Visible = function(use: ComposeTypes.Use): boolean
-								return #use(liveActions) == 0
-							end,
+							Visible = if liveActions
+								then function(use: ComposeTypes.Use): boolean
+									return #use(liveActions) == 0
+								end
+								else nil,
 							label = spec.dismissLabel or "Got it",
-							onActivate = function()
-								retire("dismissed")
-							end,
+							onActivate = dismissed,
 						}
 					)
-				else
-					local actions: { Overlay.Action } = parts.readActions(ctx, where, spec.actions, 2)
-					if #actions > 0 then
-						local buttons: Types.FrameProps = {
-							Name = "Actions",
-							BackgroundTransparency = 1,
-							Size = D2.new(1, 0, 0, 0),
-							AutomaticSize = E.AutomaticSize.Y,
-						}
-						buttons[#buttons + 1] = Host.UIListLayout {
-							FillDirection = E.FillDirection.Horizontal,
-							HorizontalFlex = E.UIFlexAlignment.Fill,
-							SortOrder = E.SortOrder.LayoutOrder,
-							Padding = ctx.types.UDim.new(0, 8),
-						}
-						for index, action in actions do
-							local button = UI.Button {
-								Name = action.id,
-								label = action.label,
-								role = action.role,
-								appearance = if action.role == "default" then "emphasis" else nil,
-								enabled = action.enabled,
-								busy = action.busy,
-								LayoutOrder = index,
-								onActivate = function()
-									parts.call(action.onActivate, function()
-										retire("action")
-									end)
-								end,
-							}
-							buttons[#buttons + 1] = button
-							actionButtons[action.id] = button
-						end
-						table.insert(rows, Host.Frame(buttons))
-					else
-						table.insert(
-							rows,
-							UI.Button "Dismiss" {
-								label = spec.dismissLabel or "Got it",
-								onActivate = function()
-									retire("dismissed")
-								end,
-							}
-						)
-					end
 				end
 				table.insert(rows, ctx.padding(12, 12))
 				local content = ctx.column(rows, {
@@ -510,6 +474,15 @@ return function(
 						return D2.new(1, 0, 0, math.max(0, math.min(use(natural).Y, room - chrome)))
 					end,
 				})
+				local function safeArea(use: ComposeTypes.Use): anchoredPlacement.Rect
+					local gutter, offer = ctx.metric("space.s", use), use(extent)
+					return {
+						x = gutter,
+						y = gutter,
+						w = math.max(0, offer.X - gutter * 2),
+						h = math.max(0, offer.Y - gutter * 2),
+					}
+				end
 				local function above(use: ComposeTypes.Use, floor: number): number
 					use(position)
 					local outermost = 0
@@ -523,23 +496,17 @@ return function(
 					return math.max(floor, outermost + floor - 93)
 				end
 				local placement = Compose.formula(function(use: ComposeTypes.Use)
-					local at, bounds, offer, offset, box =
-						use(position), use(size), use(extent), use(origin), use(measured)
+					local at, bounds, offset, box = use(position), use(size), use(origin), use(measured)
 					local x = at.X - offset.X
 					local y = at.Y - offset.Y
 					local align = read<<("leading" | "center" | "trailing")?>>(spec.align, use) or "center"
 					local edge = read<<("top" | "bottom" | "leading" | "trailing")?>>(spec.edge, use)
 						or (if preferred and use(preferred) == E.PreferredInput.Touch then "top" else "bottom")
 					local gutter = ctx.metric("space.s", use)
-					local solved = anchoredPlacement.solve({
+					return anchoredPlacement.solve({
 						source = { x = x, y = y, w = bounds.X, h = bounds.Y },
 						size = { w = box.X, h = box.Y },
-						safe = {
-							x = gutter,
-							y = gutter,
-							w = math.max(0, offer.X - gutter * 2),
-							h = math.max(0, offer.Y - gutter * 2),
-						},
+						safe = safeArea(use),
 						edge = edge,
 						align = if align == "leading" then "start" elseif align == "trailing" then "end" else "center",
 						gap = lift(use),
@@ -548,14 +515,6 @@ return function(
 						avoid = neighbors.rects(beside, offset, use),
 						avoidGap = gutter,
 					})
-					return {
-						left = solved.x,
-						top = solved.y,
-						edge = solved.edge,
-						tailX = solved.tailX,
-						tailY = solved.tailY,
-						tailSuppressed = solved.tailSuppressed,
-					}
 				end)
 				local panelGeometry: Types.FrameNativeProps = {
 					AutomaticSize = function(use: ComposeTypes.Use)
@@ -563,19 +522,13 @@ return function(
 					end,
 					Size = function(use: ComposeTypes.Use)
 						local box = held(use)
-						local at, bounds, offset, offer = use(position), use(size), use(origin), use(extent)
-						local gutter = ctx.metric("space.s", use)
+						local at, bounds, offset = use(position), use(size), use(origin)
 						local scale = use(metricScale)
 						local targetWidth = math.round((if scale > 1 then 340 else 280) * scale)
 						local width = anchoredPlacement.width(
 							{ x = at.X - offset.X, y = at.Y - offset.Y, w = bounds.X, h = bounds.Y },
 							{ w = targetWidth, h = use(measured).Y },
-							{
-								x = gutter,
-								y = gutter,
-								w = math.max(0, offer.X - gutter * 2),
-								h = math.max(0, offer.Y - gutter * 2),
-							},
+							safeArea(use),
 							lift(use)
 						)
 						return D2.fromOffset(width, if box then math.ceil(box.Y) else 0)
@@ -591,14 +544,9 @@ return function(
 					function(use: ComposeTypes.Use): (Vector2, Vector2)
 						local at, anchorAt, anchorSize, offset, box =
 							use(placement), use(position), use(size), use(origin), use(measured)
-						local centerX = anchorAt.X - offset.X + anchorSize.X / 2 - at.left
-						local centerY = anchorAt.Y - offset.Y + anchorSize.Y / 2 - at.top
-						local pivot = if at.edge == "bottom"
-							then V2.new(math.clamp(centerX, 0, box.X), 0)
-							elseif at.edge == "top" then V2.new(math.clamp(centerX, 0, box.X), box.Y)
-							elseif at.edge == "right" then V2.new(0, math.clamp(centerY, 0, box.Y))
-							else V2.new(box.X, math.clamp(centerY, 0, box.Y))
-						return V2.new(at.left, at.top), pivot
+						local centerX = anchorAt.X - offset.X + anchorSize.X / 2 - at.x
+						local centerY = anchorAt.Y - offset.Y + anchorSize.Y / 2 - at.y
+						return V2.new(at.x, at.y), parts.facing(ctx, at.edge, centerX, centerY, box)
 					end,
 					{
 						pinned = true,
@@ -612,11 +560,7 @@ return function(
 						ctx,
 						"Arrow",
 						function(use: ComposeTypes.Use): (Vector2?, string)
-							local place = use(placement)
-							if place.tailSuppressed or place.tailX == nil or place.tailY == nil then
-								return nil, place.edge
-							end
-							return V2.new(place.tailX, place.tailY), place.edge
+							return parts.tailPoint(ctx, use(placement))
 						end,
 						presence.opacity,
 						function(use: ComposeTypes.Use): number
@@ -627,7 +571,7 @@ return function(
 							scale = scale,
 							corner = function(use: ComposeTypes.Use): Vector2
 								local place = use(placement)
-								return V2.new(place.left, place.top)
+								return V2.new(place.x, place.y)
 							end,
 							size = measured,
 							radius = function(use: ComposeTypes.Use): number
@@ -637,7 +581,6 @@ return function(
 						}
 					)
 					else nil
-				local input = surfaces.service("UserInputService")
 				if input then
 					Compose.cleanup(
 						outsidePress.observe(
@@ -738,9 +681,7 @@ return function(
 							local current = use(selection)
 							return current ~= nil and current:IsDescendantOf(panel)
 						end,
-						function()
-							retire("dismissed")
-						end,
+						dismissed,
 						{ priority = 2000 }
 					)
 				end

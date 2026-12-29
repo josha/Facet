@@ -38,31 +38,12 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		return type(value) ~= "string" or string.match(value, "%S") == nil
 	end
 
-	local function writableCell(value: Types.ValueBoolean): ComposeTypes.Value<boolean>?
-		local raw: unknown = value
-		if type(raw) == "table" then
-			local meta: unknown = getmetatable(raw)
-			if type(meta) == "table" then
-				for key in next, meta do
-					if key == "refresh" then
-						return nil
-					end
-				end
-			end
-			local cell = value :: ComposeTypes.Value<boolean>
-			if type(cell.set) == "function" then
-				return cell
-			end
-		end
-		return nil
-	end
-
 	UI.Dialog = ctx.construct("Dialog", function(spec: OverlayProps.DialogSpec): Frame
 		local where = "UI.Dialog"
 		if spec.isPresented == nil then
 			error(`Facet {where}: isPresented is required; it is the caller's boolean fact`, 0)
 		end
-		local cell = writableCell(spec.isPresented)
+		local cell = parts.writableCell(spec.isPresented)
 		for _, key in { "onPresentedChange", "onDismiss" } do
 			local value = (spec :: { [unknown]: unknown })[key]
 			if value ~= nil and type(value) ~= "function" then
@@ -285,9 +266,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 							local title = spec.title
 							local heading = ctx.text({
 								Name = "Title",
-								Text = function(use: ComposeTypes.Use)
-									return readText(title, use) or ""
-								end,
+								Text = parts.words(ctx, title),
 								TextWrapped = true,
 								Size = D2.new(1, 0, 0, 0),
 								AutomaticSize = E.AutomaticSize.Y,
@@ -301,17 +280,17 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 						end
 						local canDismissDialog = spec.onPresentedChange ~= nil
 							or (cell ~= nil and spec.closeButton ~= false)
+						if canDismissDialog and (closeButton or spec.title ~= nil) then
+							table.insert(
+								header,
+								UI.ShortcutHint "DismissHint" {
+									gamepad = E.KeyCode.ButtonB,
+									controlSize = "compact",
+									LayoutOrder = 2,
+								}
+							)
+						end
 						if closeButton then
-							if canDismissDialog then
-								table.insert(
-									header,
-									UI.ShortcutHint "DismissHint" {
-										gamepad = E.KeyCode.ButtonB,
-										controlSize = "compact",
-										LayoutOrder = 2,
-									}
-								)
-							end
 							table.insert(
 								header,
 								UI.Button "Close" {
@@ -323,15 +302,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 									onActivate = function()
 										propose(false, "close")
 									end,
-								}
-							)
-						elseif canDismissDialog and spec.title ~= nil then
-							table.insert(
-								header,
-								UI.ShortcutHint "DismissHint" {
-									gamepad = E.KeyCode.ButtonB,
-									controlSize = "compact",
-									LayoutOrder = 2,
 								}
 							)
 						end
@@ -395,9 +365,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 								ctx.styled(
 									ctx.text({
 										Name = "ActionLabel",
-										Text = function(use: ComposeTypes.Use)
-											return readText(label, use) or ""
-										end,
+										Text = parts.words(ctx, label),
 										TextWrapped = true,
 										Size = D2.new(1, 0, 0, 0),
 										AutomaticSize = E.AutomaticSize.Y,
@@ -448,9 +416,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 								end
 								return use(naturalSize).Y
 							end,
-							function(use: ComposeTypes.Use)
-								return roomPx(use)
-							end,
+							roomPx,
 							Compose.formula(function(use: ComposeTypes.Use): boolean
 								return use(covering) or requestedHeight(use) == "fill"
 							end),

@@ -39,6 +39,7 @@ export type Kit = {
 	insets: (Shared.Input<Shared.Padding>?, ComposeTypes.ReadOnlyValue<Room>?, boolean?) -> UIPadding?,
 	shadowRoom: (GuiObject, ComposeTypes.Value<Room>, boolean?) -> (),
 	extent: (Shared.Box, Shared.Extent, Shared.Extent) -> (Shared.Input<UDim2>, Shared.Input<Enum.AutomaticSize>),
+	reactiveChild: (Shared.Input<Instance?>) -> ComposeTypes.Directive,
 	trimAutomatic: (Shared.Input<Enum.AutomaticSize>, unknown, Shared.Box) -> Shared.Input<Enum.AutomaticSize>,
 	lengthScale: (ComposeTypes.Use?) -> number,
 	literal: (unknown) -> boolean,
@@ -481,35 +482,62 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		end
 		return type(value) == "table" and type((value :: { IsA: unknown? }).IsA) == "function"
 	end
-	local function wrapReactiveChild(source: Shared.Input<Instance?>): ComposeTypes.Directive
-		return function(mountPoint: ComposeTypes.MountPoint)
-			local hostOwner = assert(Compose.currentOwner())
-			local branchOwner: ComposeTypes.Owner? = nil
-			local current: Instance? = nil
-			local function clear()
-				if current ~= nil then
-					mountPoint.remove(current)
-					current = nil
-				end
-				if branchOwner ~= nil then
-					Compose.owner.dispose(branchOwner)
-					branchOwner = nil
-				end
+	local function followChild(source: Shared.Input<Instance?>, insert: (Instance) -> (), remove: (Instance) -> ()): ()
+		local hostOwner = assert(Compose.currentOwner())
+		local branchOwner: ComposeTypes.Owner? = nil
+		local current: Instance? = nil
+		local function clear()
+			if current ~= nil then
+				remove(current)
+				current = nil
 			end
-			Compose.watch(function(use: ComposeTypes.Use)
-				clear()
-				local nextOwner = Compose.owner.createChild(hostOwner)
-				branchOwner = nextOwner
-				local nextValue = Compose.withOwner(nextOwner, function()
-					return readInstance(source, use)
-				end)
-				if nextValue ~= nil and isNode(nextValue) then
-					current = nextValue
-					mountPoint.insert(nextValue)
-				end
-			end)
-			Compose.cleanup(clear)
+			if branchOwner ~= nil then
+				Compose.owner.dispose(branchOwner)
+				branchOwner = nil
+			end
 		end
+		Compose.watch(function(use: ComposeTypes.Use)
+			clear()
+			local nextOwner = Compose.owner.createChild(hostOwner)
+			branchOwner = nextOwner
+			local nextValue = Compose.withOwner(nextOwner, function()
+				return readInstance(source, use)
+			end)
+			if nextValue ~= nil and isNode(nextValue) then
+				current = nextValue
+				insert(nextValue)
+			end
+		end)
+		Compose.cleanup(clear)
+	end
+	function kit.reactiveChild(source: Shared.Input<Instance?>): ComposeTypes.Directive
+		return function(mountPoint: ComposeTypes.MountPoint)
+			followChild(source, function(node: Instance)
+				mountPoint.insert(node)
+			end, function(node: Instance)
+				mountPoint.remove(node)
+			end)
+		end
+	end
+	local function entriesOf(raw: unknown): ({ unknown }, boolean)
+		assert(type(raw) == "table")
+		local order: { number } = {}
+		local values: { [number]: unknown } = {}
+		local named = false
+		for key, value in raw do
+			if type(key) == "number" and key >= 1 and key % 1 == 0 then
+				table.insert(order, key)
+				values[key] = value
+			else
+				named = true
+			end
+		end
+		table.sort(order)
+		local entries = table.create(#order)
+		for position, key in order do
+			entries[position] = values[key]
+		end
+		return entries, named
 	end
 	local function appendNormalized(list: { unknown }, raw: unknown, depth: number, seen: { [unknown]: boolean }): ()
 		if raw == nil or raw == false then
@@ -524,39 +552,14 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 				warn("Facet: ignoring deeply nested or cyclic child list in layout container")
 				return
 			end
-			local entries: { [number]: unknown } = {}
-			local maxIndex = 0
-			local numericCount = 0
-			local hasOther = false
-			for key, value in raw do
-				if type(key) == "number" and key >= 1 and key % 1 == 0 then
-					entries[key] = value
-					numericCount += 1
-					if key > maxIndex then
-						maxIndex = key
-					end
-				else
-					hasOther = true
-				end
-			end
-			if hasOther and numericCount == 0 then
+			local entries, named = entriesOf(raw)
+			if named and #entries == 0 then
 				warn("Facet: ignoring non-array table passed as a container child")
 				return
 			end
 			seen[raw] = true
-			if numericCount == maxIndex then
-				for index = 1, maxIndex do
-					appendNormalized(list, entries[index], depth + 1, seen)
-				end
-			else
-				local order: { number } = {}
-				for key in entries do
-					table.insert(order, key)
-				end
-				table.sort(order)
-				for _, index in order do
-					appendNormalized(list, entries[index], depth + 1, seen)
-				end
+			for _, entry in entries do
+				appendNormalized(list, entry, depth + 1, seen)
 			end
 			seen[raw] = nil
 			return
@@ -581,31 +584,8 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		if needsNormalize then
 			local flat: { unknown } = {}
 			local seen: { [unknown]: boolean } = {}
-			local maxIndex = 0
-			local numericCount = 0
-			for key in children do
-				if type(key) == "number" and key >= 1 and key % 1 == 0 then
-					numericCount += 1
-					if key > maxIndex then
-						maxIndex = key
-					end
-				end
-			end
-			if numericCount == maxIndex then
-				for index = 1, maxIndex do
-					appendNormalized(flat, children[index], 1, seen)
-				end
-			else
-				local order: { number } = {}
-				for key in children do
-					if type(key) == "number" and key >= 1 and key % 1 == 0 then
-						table.insert(order, key)
-					end
-				end
-				table.sort(order)
-				for _, index in order do
-					appendNormalized(flat, children[index], 1, seen)
-				end
+			for _, entry in (entriesOf(children)) do
+				appendNormalized(flat, entry, 1, seen)
 			end
 			items = flat
 			spaced = false
@@ -622,7 +602,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 			local reactive = Compose.isValue(child)
 			if type(child) == "function" or reactive then
 				local directive: ComposeTypes.Directive = if reactive
-					then wrapReactiveChild(child :: Shared.Input<Instance?>)
+					then kit.reactiveChild(child :: Shared.Input<Instance?>)
 					else child :: ComposeTypes.Directive
 				result[#result + 1] = function(mountPoint: ComposeTypes.MountPoint)
 					local slot: { Instance } = {}
@@ -734,32 +714,12 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 								valueOwners[node] = subOwner
 								local source = node :: Shared.Input<Instance?>
 								Compose.withOwner(subOwner, function()
-									local branchOwner: ComposeTypes.Owner? = nil
-									local current: Instance? = nil
-									local function clear()
-										if current ~= nil then
-											forget(current)
-											mountPoint.remove(current)
-											current = nil
-										end
-										if branchOwner ~= nil then
-											Compose.owner.dispose(branchOwner)
-											branchOwner = nil
-										end
-									end
-									Compose.watch(function(use: ComposeTypes.Use)
-										clear()
-										local nextOwner = Compose.owner.createChild(subOwner)
-										branchOwner = nextOwner
-										local nextValue = Compose.withOwner(nextOwner, function()
-											return readInstance(source, use)
-										end)
-										if nextValue ~= nil and isNode(nextValue) then
-											current = nextValue
-											insertInstance(nextValue, at)
-										end
+									followChild(source, function(nextNode: Instance)
+										insertInstance(nextNode, at)
+									end, function(previous: Instance)
+										forget(previous)
+										mountPoint.remove(previous)
 									end)
-									Compose.cleanup(clear)
 								end)
 								return
 							end
@@ -1176,7 +1136,6 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		end
 	end
 	function kit.follow(source: GuiObject, axis: "x" | "y", value: (ComposeTypes.Use?) -> number): () -> boolean
-		local frames = config.services and config.services.RunService
 		local owner = assert(Compose.currentOwner(), "Facet lift needs an owner")
 		local lift = kit.lifter(source, axis)
 		local applied = false
@@ -1191,18 +1150,8 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 			if pending then
 				return
 			end
-			if frames == nil then
-				apply()
-				return
-			end
 			pending = true
-			local connection: RBXScriptConnection? = nil
-			connection = frames.Heartbeat:Connect(function()
-				if connection then
-					connection:Disconnect()
-				end
-				apply()
-			end)
+			kit.nextFrame(apply)
 		end
 		Compose.watch(function(use: ComposeTypes.Use)
 			applied = lift(value(use))
@@ -1320,11 +1269,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 				return
 			end
 			pending = true
-			local connection: RBXScriptConnection? = nil
-			connection = frames.Heartbeat:Connect(function()
-				if connection then
-					connection:Disconnect()
-				end
+			kit.nextFrame(function()
 				pending = false
 				if not check() then
 					schedule()
@@ -1617,7 +1562,6 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		locate()
 	end
 	local insetListeners: { [() -> ()]: boolean } = {}
-	local insetCount = 0
 	local insetY: number? = nil
 	local insetPoll: RBXScriptConnection? = nil
 	local function readInset(gui: GuiService): number
@@ -1629,7 +1573,6 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 			insetY = readInset(gui)
 		end
 		insetListeners[listener] = true
-		insetCount += 1
 		local frames = config.services and config.services.RunService
 		if frames and insetPoll == nil then
 			insetPoll = frames.Heartbeat:Connect(function()
@@ -1645,9 +1588,8 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		Compose.cleanup(function()
 			if insetListeners[listener] then
 				insetListeners[listener] = nil
-				insetCount -= 1
 				local poll = insetPoll
-				if insetCount == 0 and poll then
+				if next(insetListeners) == nil and poll then
 					insetPoll = nil
 					insetY = nil
 					poll:Disconnect()

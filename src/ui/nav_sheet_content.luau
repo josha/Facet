@@ -27,7 +27,6 @@ return function(
 	surfaces: Nav.Surfaces
 ): (NavigationProps.SheetSpec, sheetGesture.Gesture) -> SheetContent
 	local Compose, Host, runtime, read = ctx.Compose, ctx.Host, ctx.runtime, ctx.read
-	local readString = read<<string?>>
 	local readBoolean = read<<boolean?>>
 	local E, D2, V2 = ctx.types.Enum, ctx.types.UDim2, ctx.types.Vector2
 	return function(spec: NavigationProps.SheetSpec, gesture: sheetGesture.Gesture): SheetContent
@@ -163,9 +162,7 @@ return function(
 						Visible = function(use: ComposeTypes.Use)
 							return not use(plaqued)
 						end,
-						Text = function(use: ComposeTypes.Use)
-							return readString(spec.title, use) or ""
-						end,
+						Text = parts.words(ctx, spec.title),
 						TextWrapped = true,
 						Size = D2.new(1, 0, 0, 0),
 						AutomaticSize = E.AutomaticSize.Y,

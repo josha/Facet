@@ -305,6 +305,16 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 	local function mark(name: string, label: string?, icon: string?, region: string): Instance
 		return UI.Badge(name)({ label = label, icon = icon, name = label or region })
 	end
+	local function moreMark(name: string, fields: Types.FrameProps): Frame
+		fields.Size = D2.fromOffset(28, 20)
+		fields[#fields + 1] = Host.UICorner { CornerRadius = ctx.round }
+		fields[#fields + 1] = ctx.icon("more", {
+			AnchorPoint = V2.new(0.5, 0.5),
+			Position = D2.fromScale(0.5, 0.5),
+			Size = D2.fromOffset(16, 16),
+		})
+		return ctx.styled(Host.Frame(fields, name), "badge")
+	end
 	local function backed(node: Instance, form: Instance): boolean
 		local at: Instance? = node
 		while at do
@@ -472,18 +482,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				local named = if type(spec.Name) == "string" then spec.Name else "Region"
 				properties[#properties + 1] = mark("Reveal", label, icon, named)
 			else
-				local generic = ctx.styled(
-					Host.Frame "Reveal" {
-						Size = D2.fromOffset(28, 20),
-						Host.UICorner { CornerRadius = ctx.round },
-						ctx.icon("more", {
-							AnchorPoint = V2.new(0.5, 0.5),
-							Position = D2.fromScale(0.5, 0.5),
-							Size = D2.fromOffset(16, 16),
-						}),
-					},
-					"badge"
-				)
+				local generic = moreMark("Reveal", {})
 				unnamed = generic
 				properties[#properties + 1] = generic
 			end
@@ -766,6 +765,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		end
 		return title
 	end
+	local function gapOf(gap: Types.Input<Types.Space>): (ComposeTypes.Use) -> UDim
+		return function(use: ComposeTypes.Use): UDim
+			return D.new(0, kit.spacing(gap, use))
+		end
+	end
 	local function zoneFrame(
 		name: string,
 		column: number,
@@ -778,6 +782,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 	): Frame
 		local flowing = column == 2 and row ~= 2
 		local wrapping = flowing and (#children ~= 1 or row == 3)
+		local function packedWidth(use: ComposeTypes.Use): number
+			return if wrapping then (if row == 1 then use(rows).top else use(rows).bottom) else 0
+		end
 		local fields: Types.FrameProps = {
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
@@ -788,15 +795,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				return D2.new((column - 1) / 2, leaned(moved, column, row), (row - 1) / 2, lowered(moved, column, row))
 			end,
 			Size = function(use: ComposeTypes.Use): UDim2
-				local packed = if wrapping then (if row == 1 then use(rows).top else use(rows).bottom) else 0
+				local packed = packedWidth(use)
 				local extent = use(settled)
 				return if packed > 0
 					then D2.fromOffset(math.ceil(packed), extent.Y)
 					else D2.fromOffset(extent.X, extent.Y)
 			end,
 			AutomaticSize = function(use: ComposeTypes.Use): Enum.AutomaticSize
-				local packed = if wrapping then (if row == 1 then use(rows).top else use(rows).bottom) else 0
-				return if packed > 0 then E.AutomaticSize.Y else E.AutomaticSize.XY
+				return if packedWidth(use) > 0 then E.AutomaticSize.Y else E.AutomaticSize.XY
 			end,
 			Host.UIListLayout {
 				SortOrder = E.SortOrder.LayoutOrder,
@@ -813,9 +819,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					then E.HorizontalAlignment.Left
 					elseif column == 2 then E.HorizontalAlignment.Center
 					else E.HorizontalAlignment.Right,
-				Padding = function(use: ComposeTypes.Use): UDim
-					return D.new(0, kit.spacing(gap, use))
-				end,
+				Padding = gapOf(gap),
 			},
 		}
 		for _, child in children do
@@ -957,9 +961,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				Host.UIListLayout {
 					SortOrder = E.SortOrder.LayoutOrder,
 					HorizontalAlignment = alignment,
-					Padding = function(use: ComposeTypes.Use): UDim
-						return D.new(0, kit.spacing(gap, use))
-					end,
+					Padding = gapOf(gap),
 				},
 			})
 		end
@@ -989,23 +991,18 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local cell = resolver.CELLS[zone]
 			local title = titled(zone)
 			local settled: ComposeTypes.Value<Vector2> = Compose.cell(V2.zero)
+			local landing = if zone == "top"
+				then landedZone
+				elseif zone == "topRight" then landedTrailing
+				elseif zone == "topLeft" then landedLeading
+				else nil
 			extents[title] = settled
 			local frame = zoneFrame(
 				title,
 				cell[1],
 				cell[2],
 				gap,
-				if zone == "top" and landedZone
-					then { landedZone, table.unpack(children) }
-					elseif zone == "topRight" and landedTrailing then {
-						landedTrailing,
-						table.unpack(children),
-					}
-					elseif zone == "topLeft" and landedLeading then {
-						landedLeading,
-						table.unpack(children),
-					}
-					else children,
+				if landing then { landing, table.unpack(children) } else children,
 				shift,
 				rows,
 				settled
@@ -1259,9 +1256,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					SortOrder = E.SortOrder.LayoutOrder,
 					HorizontalAlignment = alignment,
 					VerticalAlignment = E.VerticalAlignment.Center,
-					Padding = function(use: ComposeTypes.Use): UDim
-						return D.new(0, kit.spacing(gap, use))
-					end,
+					Padding = gapOf(gap),
 				}
 				return Host.Frame(fields, name)
 			end
@@ -1561,23 +1556,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 						Visible = function(use: ComposeTypes.Use): boolean
 							return #use(dropped) > 0
 						end,
-						ctx.styled(
-							Host.Frame "Badge" {
-								AnchorPoint = V2.new(0.5, 0.5),
-								Position = D2.fromScale(0.5, 0.5),
-								Size = D2.fromOffset(28, 20),
-								Visible = function(use: ComposeTypes.Use): boolean
-									return use(lone) == nil
-								end,
-								Host.UICorner { CornerRadius = ctx.round },
-								ctx.icon("more", {
-									AnchorPoint = V2.new(0.5, 0.5),
-									Position = D2.fromScale(0.5, 0.5),
-									Size = D2.fromOffset(16, 16),
-								}),
-							},
-							"badge"
-						),
+						moreMark("Badge", {
+							AnchorPoint = V2.new(0.5, 0.5),
+							Position = D2.fromScale(0.5, 0.5),
+							Visible = function(use: ComposeTypes.Use): boolean
+								return use(lone) == nil
+							end,
+						}),
 					}
 					for _, region in children do
 						local entry = declared[region]
@@ -1642,9 +1627,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 								AutomaticSize = E.AutomaticSize.XY,
 								Host.UIListLayout {
 									SortOrder = E.SortOrder.LayoutOrder,
-									Padding = function(use: ComposeTypes.Use): UDim
-										return D.new(0, kit.spacing(gap, use))
-									end,
+									Padding = gapOf(gap),
 								},
 							}
 							local slotFrames = {}
@@ -1803,6 +1786,17 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		local heights = extentMatch.new()
 		local pulse, settling, lastStep = Compose.cell(0), 0, -1
 		local cancelPulse: (() -> ())? = nil
+		local function note(details: StringValue, text: string)
+			if details.Value ~= text then
+				details.Value = text
+			end
+		end
+		local function flag(name: string, on: boolean)
+			local value = if on then true else nil
+			if root:GetAttribute(name) ~= value then
+				root:SetAttribute(name, value)
+			end
+		end
 		local lastMins: { [unknown]: number } = {}
 		local seenContent: { [unknown]: number } = {}
 		Compose.cleanup(function()
@@ -1983,23 +1977,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					end
 				end
 			end
-			local verdict = if #unfit > 0 then table.concat(unfit, "; ") else nil
-			local details = verdict or ""
-			if unfitDetails.Value ~= details then
-				unfitDetails.Value = details
-			end
-			local missing = table.concat(absent, "; ")
-			if hiddenDetails.Value ~= missing then
-				hiddenDetails.Value = missing
-			end
-			local close = if tight then true else nil
-			if root:GetAttribute("FacetUnfitGapOnly") ~= close then
-				root:SetAttribute("FacetUnfitGapOnly", close)
-			end
-			local failed = if verdict ~= nil then true else nil
-			if root:GetAttribute("FacetUnfit") ~= failed then
-				root:SetAttribute("FacetUnfit", failed)
-			end
+			note(unfitDetails, table.concat(unfit, "; "))
+			note(hiddenDetails, table.concat(absent, "; "))
+			flag("FacetUnfitGapOnly", tight)
+			flag("FacetUnfit", #unfit > 0)
 			local before = landed:peek()
 			local same = #before == #down
 			for index, value in down do
@@ -2008,10 +1989,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			if not same then
 				landed:set(down)
 			end
-			local stacked = if moved.top > 0 then true else nil
-			if root:GetAttribute("FacetTopStacked") ~= stacked then
-				root:SetAttribute("FacetTopStacked", stacked)
-			end
+			flag("FacetTopStacked", moved.top > 0)
 			local was = shift:peek()
 			if
 				was.top ~= moved.top
@@ -2098,7 +2076,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local empty: { [number]: boolean } = {}
 			local occupied: { string } = {}
 			for index, entry in list do
-				local size = if chosen[index] > 0 then entry.sizes[chosen[index]] else nil
+				local size = entry.sizes[chosen[index]]
 				occupied[index] = ""
 				if size and (size.x <= 0 or size.y <= 0) then
 					empty[index] = true
@@ -2119,7 +2097,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local sums: { [string]: { x: number, y: number } } = {}
 			local unknown: { [string]: boolean } = {}
 			for index, entry in list do
-				local size = if chosen[index] > 0 then entry.sizes[chosen[index]] else nil
+				local size = entry.sizes[chosen[index]]
 				if size and size.x > 0 and size.y > 0 then
 					local home = placed(index)
 					local name = titled(home)
@@ -2160,7 +2138,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					local used = -1
 					if edge == "top" then
 						for index, entry in list do
-							local size = if chosen[index] > 0 then entry.sizes[chosen[index]] else nil
+							local size = entry.sizes[chosen[index]]
 							if entry.zone == "topbar" and placed(index) == "top" and size and not empty[index] then
 								used = math.max(used, size.x)
 							end
@@ -2245,7 +2223,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 						table.clear(line)
 					end
 					for index, entry in list do
-						local size = if chosen[index] > 0 then entry.sizes[chosen[index]] else nil
+						local size = entry.sizes[chosen[index]]
 						if entry.zone == edge and size and not empty[index] then
 							if used >= 0 and used + spacing + size.x > room + 0.5 then
 								close()
@@ -2296,9 +2274,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		end
 		local claimed: LayerCollector? = nil
 		local claimedParent: Instance? = nil
-		local enabling: RBXScriptConnection? = nil
-		local layerSizeConn: RBXScriptConnection? = nil
-		local layerPosConn: RBXScriptConnection? = nil
+		local layerConnections: { RBXScriptConnection } = {}
 		local checking = false
 		local topToken: unknown = root
 		local bottomToken: unknown = {}
@@ -2306,6 +2282,15 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			reservations.clearZones(layer, root)
 			reservations.clear(layer, topToken)
 			reservations.clear(layer, bottomToken)
+		end
+		local function releaseLayer()
+			for _, connection in layerConnections do
+				connection:Disconnect()
+			end
+			table.clear(layerConnections)
+			if claimed then
+				clearHudReservations(claimed)
+			end
 		end
 		local function report()
 			checking = false
@@ -2324,27 +2309,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			use(ancestry)
 			local layer = root:FindFirstAncestorWhichIsA("LayerCollector")
 			if layer ~= claimed then
-				if enabling then
-					enabling:Disconnect()
-					enabling = nil
-				end
-				if layerSizeConn then
-					layerSizeConn:Disconnect()
-					layerSizeConn = nil
-				end
-				if layerPosConn then
-					layerPosConn:Disconnect()
-					layerPosConn = nil
-				end
-				if claimed then
-					clearHudReservations(claimed)
-				end
+				releaseLayer()
 				claimed = layer
 				if layer then
-					enabling = layer:GetPropertyChangedSignal("Enabled"):Connect(moved)
+					table.insert(layerConnections, layer:GetPropertyChangedSignal("Enabled"):Connect(moved))
 					if layer:IsA("GuiBase2d") then
-						layerSizeConn = layer:GetPropertyChangedSignal("AbsoluteSize"):Connect(moved)
-						layerPosConn = layer:GetPropertyChangedSignal("AbsolutePosition"):Connect(moved)
+						for _, property in { "AbsoluteSize", "AbsolutePosition" } do
+							table.insert(layerConnections, layer:GetPropertyChangedSignal(property):Connect(moved))
+						end
 					end
 				end
 			end
@@ -2355,10 +2327,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local held: { [string]: boolean } = {}
 			local topReach = 0
 			local bottomReach = 0
-			local layerX = if layer:IsA("GuiBase2d") then layer.AbsolutePosition.X else 0
-			local layerY = if layer:IsA("GuiBase2d") then layer.AbsolutePosition.Y else 0
-			local layerW = if layer:IsA("GuiBase2d") then layer.AbsoluteSize.X else 0
-			local layerH = if layer:IsA("GuiBase2d") then layer.AbsoluteSize.Y else 0
+			local layerAt = if layer:IsA("GuiBase2d") then layer.AbsolutePosition else V2.zero
+			local layerSize = if layer:IsA("GuiBase2d") then layer.AbsoluteSize else V2.zero
+			local layerX, layerY, layerW, layerH = layerAt.X, layerAt.Y, layerSize.X, layerSize.Y
 			local toastW = math.min(560, math.max(0, layerW - 32))
 			local toastLeft = layerX + (layerW - toastW) * 0.5
 			local toastRight = toastLeft + toastW
@@ -2406,20 +2377,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				later.after(2, report)
 			end
 		end)
-		Compose.cleanup(function()
-			if enabling then
-				enabling:Disconnect()
-			end
-			if layerSizeConn then
-				layerSizeConn:Disconnect()
-			end
-			if layerPosConn then
-				layerPosConn:Disconnect()
-			end
-			if claimed then
-				clearHudReservations(claimed)
-			end
-		end)
+		Compose.cleanup(releaseLayer)
 		assert(spec.passive == nil or type(spec.passive) == "boolean", "Facet Composition passive must be a boolean")
 		if spec.passive ~= false then
 			local options: Types.ResponderOptions =

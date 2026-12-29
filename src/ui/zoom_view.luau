@@ -218,23 +218,23 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 		}
 		detector.Parent = root
 		local function inset(): Vector2
-			if gui then
-				local top = gui:GetGuiInset()
-				return top
-			end
-			return V2.zero
+			return if gui then (gui:GetGuiInset()) else V2.zero
 		end
 		local releaseMouseScrollers: (() -> ())? = nil
 		local wheelDirection: Vector2? = nil
 		local focused = true
 		local refreshMouse: () -> () = function() end
+		local function releaseScrollers(release: () -> ())
+			release()
+			if ctx.read(spec.enabled) == false or ctx.read(spec.ScrollingEnabled) == false then
+				root.ScrollingEnabled = false
+			end
+		end
 		local function releaseMouse()
-			if releaseMouseScrollers then
-				releaseMouseScrollers()
-				releaseMouseScrollers = nil
-				if ctx.read(spec.enabled) == false or ctx.read(spec.ScrollingEnabled) == false then
-					root.ScrollingEnabled = false
-				end
+			local release = releaseMouseScrollers
+			releaseMouseScrollers = nil
+			if release then
+				releaseScrollers(release)
 			end
 		end
 		Compose.cleanup(releaseMouse)
@@ -329,12 +329,10 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 		local pinchActive = false
 		local releasePinchScrollers: (() -> ())? = nil
 		local function releasePinch()
-			if releasePinchScrollers then
-				releasePinchScrollers()
-				releasePinchScrollers = nil
-				if ctx.read(spec.enabled) == false or ctx.read(spec.ScrollingEnabled) == false then
-					root.ScrollingEnabled = false
-				end
+			local release = releasePinchScrollers
+			releasePinchScrollers = nil
+			if release then
+				releaseScrollers(release)
 			end
 		end
 		Compose.cleanup(releasePinch)
@@ -386,14 +384,17 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 				pinchActive = false
 				releasePinch()
 			end
-			if captureTarget and not blocked() then
-				captureTarget = nil
+			local function resume()
 				local next = deferred
 				deferred = nil
 				if next then
 					capture()
 					request(next)
 				end
+			end
+			if captureTarget and not blocked() then
+				captureTarget = nil
+				resume()
 			end
 			if blocked() and captureTarget == nil then
 				if not frozen then
@@ -408,12 +409,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 			end
 			if frozen then
 				frozen = false
-				local next = deferred
-				deferred = nil
-				if next then
-					capture()
-					request(next)
-				end
+				resume()
 			end
 			if stick.Magnitude > 0 then
 				pan(stick * ctx.metric("controls.zoom.panSpeed") * delta)
@@ -603,6 +599,16 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 				releaseMouse()
 			end
 		end
+		local function now(): number
+			local frames = runtime.host.frames
+			return if frames then frames.now() else os.clock()
+		end
+		local function repeatsTap(at: number): boolean
+			local prior = lastTap
+			return prior ~= nil
+				and at - prior.at <= ctx.metric("controls.zoom.doubleTapSeconds")
+				and (pressPoint - prior.point).Magnitude <= ctx.metric("controls.zoom.doubleTapDistance")
+		end
 		local function beginPointer(event: InputObject)
 			if event.UserInputType == E.UserInputType.Touch or event.UserInputType == E.UserInputType.MouseButton1 then
 				if event == press then
@@ -613,16 +619,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 				end
 				press, pressPoint, moved = event, V2.new(event.Position.X, event.Position.Y), false
 				boardTap = ownsPoint(pressPoint, true)
-				local frames = runtime.host.frames
-				local now = if frames then frames.now() else os.clock()
-				local prior = lastTap
-				if
-					boardTap
-					and enabled()
-					and prior
-					and now - prior.at <= ctx.metric("controls.zoom.doubleTapSeconds")
-					and (pressPoint - prior.point).Magnitude <= ctx.metric("controls.zoom.doubleTapDistance")
-				then
+				if boardTap and enabled() and repeatsTap(now()) then
 					activation.consume(event)
 					suppressing, restorePending = true, false
 					for _, node in root:GetDescendants() do
@@ -662,14 +659,8 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 				lastTap = nil
 				return
 			end
-			local frames = runtime.host.frames
-			local now = if frames then frames.now() else os.clock()
-			local prior = lastTap
-			if
-				prior
-				and now - prior.at <= ctx.metric("controls.zoom.doubleTapSeconds")
-				and (pressPoint - prior.point).Magnitude <= ctx.metric("controls.zoom.doubleTapDistance")
-			then
+			local moment = now()
+			if repeatsTap(moment) then
 				capture(localPoint(pressPoint))
 				local minimum = bounds()
 				request(
@@ -677,7 +668,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls)
 				)
 				lastTap = nil
 			else
-				lastTap = { at = now, point = pressPoint }
+				lastTap = { at = moment, point = pressPoint }
 			end
 		end
 		local function touchMoved(event: InputObject, at: Vector2)

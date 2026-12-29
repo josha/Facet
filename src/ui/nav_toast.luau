@@ -63,7 +63,6 @@ local PASSIVE_ONLY = { "content", "position", "width", "fade" }
 local MARGIN, GAP, HUG_MAX, ROW_Z, ACTION_Z = 8, 8, 560, 70, 60
 
 return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Surfaces): ()
-	local readText = ctx.read<<string?>>
 	local readParent = ctx.read<<GuiBase2d?>>
 	local readReading = ctx.read<<Overlay.ToastReading>>
 	local Compose, Host, runtime, read = ctx.Compose, ctx.Host, ctx.runtime, ctx.read
@@ -100,13 +99,17 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		return not record.torn and (record.spec.isPresented == nil or read(record.spec.isPresented) == true)
 	end
 
-	local function retire(record: Record, reason: Reason)
-		record.id = nil
-		status(record, "idle")
-		local row, spec = record.row, record.spec
+	local function restoreSelection(row: GuiObject?)
 		if gui and row and surfaces.within(ctx.selection.get(), row) then
 			ctx.selection.set(if returnTo and returnTo.Parent then returnTo else nil)
 		end
+	end
+
+	local function retire(record: Record, reason: Reason)
+		record.id = nil
+		status(record, "idle")
+		local spec = record.spec
+		restoreSelection(record.row)
 		local change = spec.onPresentedChange
 		if spec.isPresented ~= nil and change and not record.torn and wanted(record) then
 			parts.call(change, nil, false, reason)
@@ -281,23 +284,23 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		return stack
 	end
 
-	local function push(record: Record)
-		local stack = assert(record.stack)
+	local function clearReserved(stack: Stack)
 		stack.inset:set(
 			if stack.lane == "action"
 				then reservations.reserved(stack.layer, "bottom", actionTokens)
 				else reservations.reserved(stack.layer, stack.lane)
 		)
+	end
+
+	local function push(record: Record)
+		local stack = assert(record.stack)
+		clearReserved(stack)
 		if stack.stop == nil and frames then
 			stack.stop = frames.onFrame(function(dt: number)
 				if not paused(stack) then
 					stack.time += dt
 				end
-				stack.inset:set(
-					if stack.lane == "action"
-						then reservations.reserved(stack.layer, "bottom", actionTokens)
-						else reservations.reserved(stack.layer, stack.lane)
-				)
+				clearReserved(stack)
 				stack.schedule.update()
 			end)
 		end
@@ -423,10 +426,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		phase: Nav.PresencePhase?,
 		entered: ComposeTypes.ReadOnlyValue<boolean>,
 		level: (ComposeTypes.Use?) -> motion.Level
-	): (ComposeTypes.ReadOnlyValue<number>, (
-		ComposeTypes.Use,
-		(ComposeTypes.Use) -> number
-	) -> number)
+	): ((ComposeTypes.Use) -> number, (ComposeTypes.Use) -> number)
 		local toastTiming = ctx.motionTiming("toast")
 		local arrivalReady = arrival.ready(phase)
 		local present, fade, trail = ctx.motionEase("present"), ctx.motionEase("fade"), ctx.motionEase("trail")
@@ -449,14 +449,30 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			end,
 		})
 		local trailing = runtime.tween(shown, { seconds = seconds, ease = trail })
-		return slide,
-			function(use: ComposeTypes.Use, amount: (ComposeTypes.Use) -> number): number
+		local function amount(use: ComposeTypes.Use): number
+			local current = level(use)
+			if current ~= "normal" then
+				return if current == "none" and phase and use(phase.exiting) then 0 else 1
+			end
+			return use(slide)
+		end
+		return amount,
+			function(use: ComposeTypes.Use): number
 				local current = level(use)
 				return if current == "limited"
 					then use(slide)
 					elseif current == "normal" then use(trailing)
 					else amount(use)
 			end
+	end
+
+	local function plateWidth(spec: OverlayProps.ToastSpec, least: number, use: ComposeTypes.Use): number
+		local package = read<<ThemeTypes.ReadOnlyThemePackage?>>(ctx.config.theme, use)
+		local panel = if package and package.chrome then package.chrome.panel else nil
+		local insets = if panel then panel.contentInsets else nil
+		return math.max(least, if insets then insets.left or 0 else 0)
+			+ math.max(least, if insets then insets.right or 0 else 0)
+			+ (if spec.icon then ctx.controlSize(nil, "iconSize", use) + 8 else 0)
 	end
 
 	local function passiveRow(record: Record, stack: Stack, phase: Nav.PresencePhase?): Instance
@@ -475,9 +491,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			local message = spec.message
 			local messageNode = ctx.text({
 				Name = "Message",
-				Text = function(use: ComposeTypes.Use)
-					return readText(message, use) or ""
-				end,
+				Text = parts.words(ctx, message),
 				TextWrapped = true,
 				LayoutOrder = 1,
 				Size = D2.fromScale(1, 0),
@@ -506,14 +520,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			end
 		end
 		local entered = Compose.cell(false)
-		local slide, opacity = limitedSlide(phase, entered, level)
-		local function amount(use: ComposeTypes.Use): number
-			local current = level(use)
-			if current ~= "normal" then
-				return if current == "none" and phase and use(phase.exiting) then 0 else 1
-			end
-			return use(slide)
-		end
+		local amount, opacity = limitedSlide(phase, entered, level)
 		local props: Types.CanvasGroupProps = {
 			Name = "ToastRow",
 			BackgroundTransparency = 0,
@@ -534,12 +541,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					if extent then
 						return V2.new(math.max(0, math.min(HUG_MAX, use(extent).X - 32)), math.huge)
 					end
-					local package = read<<ThemeTypes.ReadOnlyThemePackage?>>(ctx.config.theme, use)
-					local panel = if package and package.chrome then package.chrome.panel else nil
-					local insets = if panel then panel.contentInsets else nil
-					local chrome = math.max(12, if insets then insets.left or 0 else 0)
-						+ math.max(12, if insets then insets.right or 0 else 0)
-						+ (if spec.icon then ctx.controlSize(nil, "iconSize", use) + 8 else 0)
+					local chrome = plateWidth(spec, 12, use)
 					return V2.new(math.min(HUG_MAX, if natural then use(natural).X + chrome else HUG_MAX), math.huge)
 				end,
 			}
@@ -557,7 +559,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			if spec.fade == false and level(use) == "normal" then
 				return 0
 			end
-			return 1 - opacity(use, amount)
+			return 1 - opacity(use)
 		end)
 		if spec.content then
 			for _, node in row:GetDescendants() do
@@ -610,9 +612,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local closable = spec.closeButton ~= false
 		local measure = ctx.text({
 			Name = "MessageMeasure",
-			Text = function(use: ComposeTypes.Use)
-				return readText(spec.message, use) or ""
-			end,
+			Text = parts.words(ctx, spec.message),
 			TextWrapped = false,
 			TextTransparency = 1,
 			Size = D2.fromOffset(0, 0),
@@ -627,22 +627,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local natural = ctx.layoutBounds(measure, unit)
 		local actionWidth = Compose.cell(0)
 		local function chrome(use: ComposeTypes.Use): number
-			local package = ctx.read<<ThemeTypes.ReadOnlyThemePackage?>>(ctx.config.theme, use)
-			local panel = if package and package.chrome then package.chrome.panel else nil
-			local insets = if panel then panel.contentInsets else nil
-			return math.max(8, if insets then insets.left or 0 else 0)
-				+ math.max(8, if insets then insets.right or 0 else 0)
-				+ (if spec.icon then ctx.controlSize(nil, "iconSize", use) + 8 else 0)
-				+ (if closable then 44 + 8 else 0)
+			return plateWidth(spec, 8, use) + (if closable then 44 + 8 else 0)
 		end
 		local beside = Compose.formula(function(use: ComposeTypes.Use): boolean
 			return math.ceil(use(natural).X) + use(actionWidth) + 8 + chrome(use) <= cap(use)
 		end)
 		local message = ctx.text({
 			Name = "Message",
-			Text = function(use: ComposeTypes.Use)
-				return readText(spec.message, use) or ""
-			end,
+			Text = parts.words(ctx, spec.message),
 			TextWrapped = true,
 			LayoutOrder = 1,
 			Size = D2.new(1, 0, 0, 0),
@@ -737,16 +729,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		surfaces.skin(row, "panel")
 		local level = motion.level(ctx)
 		local shown = Compose.cell(false)
-		local slide, opacity = limitedSlide(phase, shown, level)
-		local function amount(use: ComposeTypes.Use): number
-			local current = level(use)
-			if current ~= "normal" then
-				return if current == "none" and phase and use(phase.exiting) then 0 else 1
-			end
-			return use(slide)
-		end
+		local amount, opacity = limitedSlide(phase, shown, level)
 		ctx.fadeTo(row, function(use: ComposeTypes.Use)
-			return 1 - opacity(use, amount)
+			return 1 - opacity(use)
 		end)
 		local measured = ctx.observe.AbsoluteSize(row)
 		runtime.decorate(row, {
@@ -779,9 +764,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			end
 		end)
 		Compose.cleanup(function()
-			if gui and surfaces.within(ctx.selection.get(), row) then
-				ctx.selection.set(if returnTo and returnTo.Parent then returnTo else nil)
-			end
+			restoreSelection(row)
 			reservations.clear(layer, row)
 			actionRows[row] = nil
 			if record.row == row then

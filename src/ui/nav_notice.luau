@@ -171,9 +171,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			local title = spec.title
 			local heading = lettering(ctx.text({
 				Name = "Title",
-				Text = function(use: ComposeTypes.Use)
-					return read<<string?>>(title, use) or ""
-				end,
+				Text = parts.words(ctx, title),
 				TextWrapped = true,
 				Size = D2.new(1, 0, 0, 0),
 				AutomaticSize = E.AutomaticSize.Y,
@@ -184,9 +182,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		end
 		local message = lettering(ctx.text({
 			Name = "Message",
-			Text = function(use: ComposeTypes.Use)
-				return read<<string?>>(spec.message, use) or ""
-			end,
+			Text = parts.words(ctx, spec.message),
 			TextWrapped = true,
 			Size = D2.new(1, 0, 0, 0),
 			AutomaticSize = E.AutomaticSize.Y,
@@ -194,9 +190,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		table.insert(copy, message)
 		local measure = ctx.text({
 			Name = "MessageMeasure",
-			Text = function(use: ComposeTypes.Use)
-				return read<<string?>>(spec.message, use) or ""
-			end,
+			Text = parts.words(ctx, spec.message),
 			TextWrapped = false,
 			TextTransparency = 1,
 			Size = D2.fromOffset(0, 0),
@@ -595,9 +589,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			local title = spec.title
 			local label = ctx.text({
 				Name = "Title",
-				Text = function(use: ComposeTypes.Use)
-					return read<<string?>>(title, use) or ""
-				end,
+				Text = parts.words(ctx, title),
 				TextWrapped = false,
 				TextTruncate = E.TextTruncate.AtEnd,
 				Size = D2.new(1, 0, 0, 0),
@@ -607,9 +599,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			center = label
 			local measure = ctx.text({
 				Name = "TitleMeasure",
-				Text = function(use: ComposeTypes.Use)
-					return read<<string?>>(title, use) or ""
-				end,
+				Text = parts.words(ctx, title),
 				Visible = false,
 				TextWrapped = false,
 				Size = D2.fromOffset(0, 0),

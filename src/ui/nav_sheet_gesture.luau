@@ -320,10 +320,9 @@ return function(
 			dragHeight:set(nil)
 			detent:set(id)
 		end
-		local function nextUp(use: ComposeTypes.Use?): Detent?
+		local function stepTo(direction: number, use: ComposeTypes.Use?): Detent?
 			local sorted = ordered()
-			local index = table.find(sorted, selected(use)) or 1
-			return sorted[index + 1]
+			return sorted[(table.find(sorted, selected(use)) or 1) + direction]
 		end
 		local dragged = -math.huge
 		local session: Session? = nil
@@ -415,7 +414,7 @@ return function(
 			return (last.height - first.height) / span
 		end
 		local function tapped()
-			local grow = if canDismiss() then nil else nextUp()
+			local grow = if canDismiss() then nil else stepTo(1)
 			if grow then
 				select(grow.id)
 			else
@@ -667,7 +666,7 @@ return function(
 					tapped()
 					return
 				end
-				local grow = nextUp()
+				local grow = stepTo(1)
 				if grow then
 					select(grow.id)
 				else
@@ -698,10 +697,6 @@ return function(
 				end,
 			})
 		end
-		local function stepTo(direction: number, use: ComposeTypes.Use?): Detent?
-			local sorted = ordered()
-			return sorted[(table.find(sorted, selected(use)) or 1) + direction]
-		end
 		UI.adjustable(grabber, {
 			axis = "horizontal",
 			enabled = function(use: ComposeTypes.Use): boolean
@@ -727,7 +722,7 @@ return function(
 			end
 			grabber:SetAttribute(
 				"AccessibleLabel",
-				if nextUp(use) then "Resize: " .. word(selected(use).id) else "Close sheet"
+				if stepTo(1, use) then "Resize: " .. word(selected(use).id) else "Close sheet"
 			)
 		end)
 		return {
