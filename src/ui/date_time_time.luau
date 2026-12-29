@@ -52,11 +52,13 @@ return function(
 		): GuiObject
 			local text: ComposeTypes.Value<string> = Compose.cell("")
 			local number: ComposeTypes.Value<number> = Compose.cell(lo)
-			Compose.watch(function(use: Use)
-				local v = use(value)
+			local function show(v: CivilDate?)
 				local n = if v ~= nil and v.hour ~= nil then get(v) else lo
 				number:set(n)
 				text:set(if v ~= nil then string.format("%02d", n) else "")
+			end
+			Compose.watch(function(use: Use)
+				show(use(value))
 			end)
 			local props: InputProps.NumberInputCellProps = {
 				label = name,
@@ -70,18 +72,14 @@ return function(
 				step = step,
 				precision = 0,
 				stepButtons = true,
-				enabled = function(use: Use)
-					return interactive(use)
-				end,
+				enabled = interactive,
 				format = function(n: number): string
 					return string.format("%02d", n)
 				end,
 				onCommit = function(n: number)
 					local v = value:peek()
 					if not propose(with(base(), n)) then
-						local held = if v ~= nil and v.hour ~= nil then get(v) else lo
-						number:set(held)
-						text:set(if v ~= nil then string.format("%02d", held) else "")
+						show(v)
 					elseif not draft then
 						commit()
 					end
@@ -95,18 +93,17 @@ return function(
 			out.hour = if hourCycle == 12 then (h % 12) + (if pm then 12 else 0) else h
 			return out
 		end
-		local function withMinute(d: CivilDate, m: number): CivilDate
-			local out = table.clone(d)
-			out.minute = m
-			return out
-		end
 		local hour = field("Hour", if hourCycle == 12 then 1 else 0, if hourCycle == 12 then 12 else 23, 1, function(v)
 			local h = v.hour or 0
 			return if hourCycle == 12 then (if h % 12 == 0 then 12 else h % 12) else h
 		end, withHour)
 		local minute = field("Minute", 0, 60 - minuteStep, minuteStep, function(v)
 			return v.minute or 0
-		end, withMinute)
+		end, function(d, m)
+			local out = table.clone(d)
+			out.minute = m
+			return out
+		end)
 		downTarget:set(hour:FindFirstChild("Field", true) :: GuiObject?)
 		local parts: { Shared.Child } = {}
 		if hourCycle == 12 then
@@ -123,9 +120,7 @@ return function(
 				sizing = "hug",
 				Size = D2.fromOffset(0, 0),
 				AutomaticSize = E.AutomaticSize.XY,
-				enabled = function(use: Use)
-					return interactive(use)
-				end,
+				enabled = interactive,
 				onChanging = function(word: string): boolean?
 					local v = value:peek()
 					if v == nil or v.hour == nil then
@@ -154,7 +149,7 @@ return function(
 			table.insert(times, { id = `{minutes // 60}:{minutes % 60}`, hour = minutes // 60, minute = minutes % 60 })
 		end
 		local list = Compose.show(function(use: Use)
-			return state.prefers(E.PreferredInput.Touch, use)
+			return use(state.preferred) == E.PreferredInput.Touch
 		end, function()
 			local at: CivilDate = value:peek() or clock()
 			if at.hour == nil then
@@ -179,9 +174,7 @@ return function(
 						),
 						Size = D2.new(1, 0, 0, ROW),
 						AutomaticSize = E.AutomaticSize.None,
-						enabled = function(use: Use)
-							return interactive(use)
-						end,
+						enabled = interactive,
 						selected = function(use: Use)
 							local v = use(value)
 							return v ~= nil and v.hour == t.hour and v.minute == t.minute

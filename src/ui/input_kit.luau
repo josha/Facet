@@ -3,6 +3,7 @@ local layoutKit = require("./layout_kit")
 local valueModel = require("./input_value")
 local inputAdjustment = require("./input_adjustment")
 local Shared = require("./types")
+local themeSupport = require("./theme_support")
 local ComposeTypes = require("../vendor/compose/src/core")
 
 export type NumberSpec = {
@@ -30,6 +31,7 @@ export type Kit = {
 	writable: (unknown) -> boolean,
 	requireValue: (NumberSpec, "boolean" | "number" | "string", string) -> (),
 	changed: (NumberSpec, number) -> boolean,
+	tagWhile: (Instance, string, boolean) -> (),
 	attributes: (Instance, Shared.Attributes) -> Instance,
 	valueAttributes: (GuiObject, Shared.Input<number>, valueModel.Model, TextLabel) -> (),
 	adjustment: inputAdjustment.Adjustment,
@@ -117,6 +119,16 @@ return function(ctx: Shared.Context): Kit
 			(spec.value :: ComposeTypes.Value<number>):set(nextValue)
 		end
 		return read(spec.value) == nextValue
+	end
+	local function tagWhile(node: Instance, tag: string, on: boolean): ()
+		if on then
+			node:AddTag(tag)
+			if game == nil then
+				themeSupport.noteTag(runtime, tag)
+			end
+		elseif node:HasTag(tag) then
+			node:RemoveTag(tag)
+		end
 	end
 	local function attributes(node: Instance, values: Shared.Attributes): Instance
 		runtime.decorate(node, { Attributes = values })
@@ -237,6 +249,7 @@ return function(ctx: Shared.Context): Kit
 		writable = writable,
 		requireValue = requireValue,
 		changed = changed,
+		tagWhile = tagWhile,
 		attributes = attributes,
 		valueAttributes = valueAttributes,
 		adjustment = adjustment,

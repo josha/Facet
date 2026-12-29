@@ -10,7 +10,6 @@ local measuredScroll = require("./measured_scroll")
 local ThemeTypes = require("./theme_types")
 local InputTypes = require("./input_types")
 local Shared = require("./types")
-local themeSupport = require("./theme_support")
 local ComposeTypes = require("../vendor/compose/src/core")
 local ControlTypes = require("./control_types")
 
@@ -19,7 +18,6 @@ type Scrub = {
 	start: number,
 	text: string,
 	written: number,
-	promoted: boolean,
 }
 
 local TEXT_KEYS = table.freeze({
@@ -497,9 +495,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 			TextYAlignment = if (mayReject and not framed) or spec.multiline == true
 				then E.TextYAlignment.Top
 				else E.TextYAlignment.Center,
-			TextEditable = function(use: ComposeTypes.Use)
-				return editable(use)
-			end,
+			TextEditable = editable,
 			Selectable = enabled,
 			Interactable = enabled,
 		})
@@ -553,6 +549,13 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 		end
 		local attachEditing: (() -> ())?
 		local disownInput: ((closing: InputObject?) -> ())? = nil
+		local function disown(closing: InputObject?)
+			local release = disownInput
+			if release then
+				disownInput = nil
+				release(closing)
+			end
+		end
 		nativeProps.Focused = function(...)
 			if disownInput == nil then
 				disownInput = gameplayHold.own(ctx, ctx.config.guiService)
@@ -571,11 +574,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 			end
 		end
 		nativeProps.FocusLost = function(enterPressed, input)
-			local disown = disownInput
-			if disown then
-				disownInput = nil
-				disown(input)
-			end
+			disown(input)
 			keyboardInset.capture(ctx, ctx.config.userInputService, node, input, fieldOwner)
 			if scrubbing ~= nil then
 				editing:set(false)
@@ -677,7 +676,6 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 		local root: TextBox | Frame = node
 		local keyboard = ctx.config.userInputService
 		if keyboard then
-			local scrolling = UI
 			local shown = ctx.observe.OnScreenKeyboardVisible(keyboard)
 			local positionObserver = (ctx.observe :: unknown) :: {
 				OnScreenKeyboardPosition: (UserInputService) -> ComposeTypes.Value<Vector2>,
@@ -694,7 +692,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 				if page then
 					use(ctx.observe.AbsoluteWindowSize(page))
 				end
-				local reveal = scrolling.scrollToVisible
+				local reveal = UI.scrollToVisible
 				local prior = if page then page.CanvasPosition.Y else 0
 				if reveal then
 					reveal(root, nil, { animated = false })
@@ -703,7 +701,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 				local top = use(keyboardPosition).Y
 				local extent = node.AbsoluteSize
 				local overlap = node.AbsolutePosition.Y + extent.Y + 8 - top - revealed
-				local scroll = scrolling.scrollTo
+				local scroll = UI.scrollTo
 				if scroll and page and top > 0 and overlap > 0 then
 					scroll(page, page.CanvasPosition + V2.new(0, overlap))
 				end
@@ -894,7 +892,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 			})
 		end
 
-		local drawnHeight: ComposeTypes.ReadOnlyValue<number>
+		local drawnBounds: ComposeTypes.ReadOnlyValue<Vector2>? = nil
 		if spec.multiline == true then
 			local shown = ctx.observe.Text(node)
 			local measure = ctx.text({
@@ -917,26 +915,21 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 			runtime.mount(function()
 				return measure
 			end, node)
-			local measured = ctx.observe.TextBounds(measure)
-			drawnHeight = Compose.formula(function(use: ComposeTypes.Use): number
-				return use(measured).Y
-			end)
+			drawnBounds = ctx.observe.TextBounds(measure)
 		elseif messageNode then
-			local bounds = ctx.observe.TextBounds(node)
-			drawnHeight = Compose.formula(function(use: ComposeTypes.Use): number
+			drawnBounds = ctx.observe.TextBounds(node)
+		end
+		if drawnBounds then
+			local bounds = drawnBounds
+			local drawnHeight = Compose.formula(function(use: ComposeTypes.Use): number
 				return use(bounds).Y
 			end)
-		end
-		if spec.multiline == true and not messageNode then
+			local messageBounds = if messageNode then ctx.observe.TextBounds(messageNode) else nil
 			Compose.watch(function(use: ComposeTypes.Use)
 				textHeight:set(use(drawnHeight))
-			end)
-		end
-		if messageNode then
-			local messageBounds = ctx.observe.TextBounds(messageNode)
-			Compose.watch(function(use: ComposeTypes.Use)
-				textHeight:set(use(drawnHeight))
-				messageHeight:set(use(messageBounds).Y)
+				if messageBounds then
+					messageHeight:set(use(messageBounds).Y)
+				end
 			end)
 		end
 		if mayReject then
@@ -1007,12 +1000,8 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 			invalid = function(use: ComposeTypes.Use)
 				return use(invalid) or read(spec.invalid, use) == true
 			end,
-			validationMessage = function(use: ComposeTypes.Use): string
-				return use(validationMessage)
-			end,
-			readOnly = function(use: ComposeTypes.Use)
-				return readOnly(use)
-			end,
+			validationMessage = validationMessage,
+			readOnly = readOnly,
 		})
 		if spec.label ~= nil or spec.presentation == "search" then
 			attributes(node, {
@@ -1048,35 +1037,25 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 			setText(read<<string>>(spec.value, use))
 		end)
 		Compose.watch(function(use: ComposeTypes.Use)
-			if enabled(use) then
-				node:RemoveTag("facet-disabled")
-			else
-				node:AddTag("facet-disabled")
-				if game == nil then
-					themeSupport.noteTag(ctx.runtime, "facet-disabled")
-				end
-			end
+			chrome.tagWhile(node, "facet-disabled", not enabled(use))
 			if not enabled(use) and editing:peek() then
 				editing:set(false)
 				releaseFocus()
 			end
 		end)
 
-		local function endScrub(restore: boolean)
+		local function endScrub()
 			local active = scrubbing
 			if active == nil then
 				return
 			end
 			scrubbing = nil
-			if restore and not disposed then
-				assert(spec.numericValue):set(active.start)
+			assert(spec.numericValue):set(active.start)
+			if not disposed then
 				updateValue(active.text)
 				setText(read<<string>>(spec.value))
-			elseif restore then
-				assert(spec.numericValue):set(active.start)
-				if writable(spec.value) then
-					(spec.value :: ComposeTypes.Value<string>):set(active.text)
-				end
+			elseif writable(spec.value) then
+				(spec.value :: ComposeTypes.Value<string>):set(active.text)
 			end
 		end
 		local function scrubAllowed(use: ComposeTypes.Use?): boolean
@@ -1097,7 +1076,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 					end
 					local start = numericValue:peek()
 					local text = if editing:peek() then snapshot else read<<string>>(spec.value)
-					scrubbing = { start = start, text = text, written = start, promoted = true }
+					scrubbing = { start = start, text = text, written = start }
 					updateValue(text)
 					setText(read<<string>>(spec.value))
 					markInvalid(false)
@@ -1107,8 +1086,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 					if active == nil or type(argument) ~= "number" then
 						return false
 					end
-					local travel = argument
-					local count = math.floor(math.abs(travel) / SCRUB_PIXELS) * (if travel < 0 then -1 else 1)
+					local count = math.floor(math.abs(argument) / SCRUB_PIXELS) * (if argument < 0 then -1 else 1)
 					local number = stepped(active.start, count)
 					if number ~= numericValue:peek() then
 						active.written = number
@@ -1127,7 +1105,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 					end
 					return true
 				end
-				endScrub(true)
+				endScrub()
 				return true
 			end
 			Compose.watch(function(use: ComposeTypes.Use)
@@ -1139,7 +1117,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 			end)
 			Compose.watch(function(use: ComposeTypes.Use)
 				if not scrubAllowed(use) then
-					endScrub(true)
+					endScrub()
 				end
 			end)
 			local input = ctx.config.services.UserInputService
@@ -1149,7 +1127,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 				Compose.watch(function(use: ComposeTypes.Use)
 					use(preferred)
 					if not first then
-						endScrub(true)
+						endScrub()
 					end
 					first = false
 				end)
@@ -1171,13 +1149,9 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 		end
 		Compose.cleanup(function()
 			keyboardInset.release(ctx, node)
-			endScrub(true)
+			endScrub()
 			disposed = true
-			local disown = disownInput
-			if disown then
-				disownInput = nil
-				disown()
-			end
+			disown()
 		end)
 		if not framed then
 			ctx.skin(node, "field", {

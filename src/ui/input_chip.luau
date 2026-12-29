@@ -56,32 +56,23 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					return if first == second then ordinal[a] < ordinal[b] else first < second
 				end)
 				local index = table.find(siblings, node)
-				local function target(at: number): GuiObject?
-					local sibling = siblings[at]
-					if
-						sibling
-						and sibling:IsA("GuiObject")
-						and sibling:GetAttribute("editing") ~= nil
-						and sibling.Selectable
-						and ctx.available(sibling)
-					then
-						return sibling
+				local function nearest(first: number, last: number, step: number): GuiObject?
+					for at = first, last, step do
+						local sibling = siblings[at]
+						if
+							sibling:IsA("GuiObject")
+							and sibling:GetAttribute("editing") ~= nil
+							and sibling.Selectable
+							and ctx.available(sibling)
+						then
+							return sibling
+						end
 					end
 					return nil
 				end
-				if index then
-					for at = index + 1, #siblings do
-						local found = target(at)
-						if found then
-							return found
-						end
-					end
-					for at = index - 1, 1, -1 do
-						local found = target(at)
-						if found then
-							return found
-						end
-					end
+				local found = if index then nearest(index + 1, #siblings, 1) or nearest(index - 1, 1, -1) else nil
+				if found then
+					return found
 				end
 			end
 			return read<<GuiObject?>>(spec.removeFocusFallback)
@@ -148,9 +139,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					ctx.text({
 						Name = "Remove",
 						Text = "×",
-						Visible = function(use: ComposeTypes.Use)
-							return editing(use)
-						end,
+						Visible = editing,
 						AutomaticSize = E.AutomaticSize.XY,
 					}, nil, "control")
 				)
@@ -162,9 +151,6 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			})
 			assert(row:FindFirstChildWhichIsA("UIListLayout")).VerticalAlignment = E.VerticalAlignment.Center
 			p[#p + 1] = row
-		end
-		if p.haptic == nil and spec.selected ~= nil then
-			p.haptic = true
 		end
 		local base: TextButton = UI.Button(p)
 		node = ctx.styled(base, "chip")
@@ -186,9 +172,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 								use
 							)
 					end,
-					editing = function(use: ComposeTypes.Use)
-						return editing(use)
-					end,
+					editing = editing,
 				} :: Shared.Attributes
 			)
 			local focused: ComposeTypes.ReadOnlyValue<GuiObject?> = if gui

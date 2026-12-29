@@ -65,8 +65,6 @@ return function(ctx: Shared.Context, UI: Deps, surfaces: Nav.Surfaces): ()
 		local calendar = createCalendar(ctx, UI, parts, options, state)
 		local panelView = createPanel(ctx, UI, parts, spec, options, state, calendar)
 		local overlay = options.overlay
-		local diagnostics, room, dual = state.diagnostics, state.room, state.dual
-		local presented, typedError, enabled = state.presented, state.typedError, state.enabled
 		local landing = calendar.landing
 
 		local chromeSpec: fieldChrome.Options = {
@@ -94,14 +92,13 @@ return function(ctx: Shared.Context, UI: Deps, surfaces: Nav.Surfaces): ()
 						ctx.selection.set(list[landing()])
 					end
 				end,
-				enabled = enabled,
-				message = typedError,
+				enabled = state.enabled,
+				message = state.typedError,
 				native = rootProps,
 			})
 			local size = ctx.observe.AbsoluteSize(root)
 			Compose.watch(function(use: Use)
-				local measured = use(size)
-				room:set(measured.X)
+				state.room:set(use(size).X)
 			end)
 		else
 			root = createField(
@@ -126,23 +123,13 @@ return function(ctx: Shared.Context, UI: Deps, surfaces: Nav.Surfaces): ()
 					local m = use(state.viewMonth)
 					return string.format("%04d-%02d", m.year, m.month)
 				end,
-				dual = function(use: Use): boolean
-					return use(dual)
-				end,
-				route = function(use: Use): string
-					return use(routeCell)
-				end,
-				presented = function(use: Use): boolean
-					return use(presented)
-				end,
-				text = function(use: Use): string
-					return use(state.valueText)
-				end,
-				typedError = function(use: Use): string
-					return use(typedError)
-				end,
+				dual = state.dual,
+				route = routeCell,
+				presented = state.presented,
+				text = state.valueText,
+				typedError = state.typedError,
 				diagnostics = function(use: Use): number
-					return #use(diagnostics)
+					return #use(state.diagnostics)
 				end,
 			},
 		})
@@ -150,6 +137,5 @@ return function(ctx: Shared.Context, UI: Deps, surfaces: Nav.Surfaces): ()
 		return root
 	end
 
-	local constructor = ctx.construct("DateTimePicker", build)
-	UI.DateTimePicker = constructor
+	UI.DateTimePicker = ctx.construct("DateTimePicker", build)
 end

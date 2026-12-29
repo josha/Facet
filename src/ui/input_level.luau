@@ -3,20 +3,11 @@ local dragPointer = require("./drag_pointer")
 local inputKit = require("./input_kit")
 local InputTypes = require("./input_types")
 local Shared = require("./types")
-local themeSupport = require("./theme_support")
 local ControlTypes = require("./control_types")
 local ComposeTypes = require("../vendor/compose/src/core")
 
-type LevelSpec = Shared.TextButtonProps & inputKit.NumberSpec & {
-	read count: number?,
-	read allowZero: boolean?,
-	read enabled: Shared.ValueBoolean?,
-	read segment: ("bar" | "glyph" | "image")?,
-	read segmentSize: InputTypes.LevelSize?,
+type LevelSpec = Shared.TextButtonProps & inputKit.NumberSpec & InputTypes.LevelPickerOptions & {
 	read starSize: InputTypes.LevelSize?,
-	read glyphs: InputTypes.Glyphs?,
-	read images: InputTypes.Images?,
-	read tint: InputTypes.Tint?,
 }
 
 return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Kit): ()
@@ -109,14 +100,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					), "BackgroundColor3"
 				local bar = mark
 				Compose.watch(function(use: ComposeTypes.Use)
-					if filled(use) then
-						bar:AddTag("facet-level-on")
-						if game == nil then
-							themeSupport.noteTag(ctx.runtime, "facet-level-on")
-						end
-					elseif bar:HasTag("facet-level-on") then
-						bar:RemoveTag("facet-level-on")
-					end
+					kit.tagWhile(bar, "facet-level-on", filled(use))
 				end)
 			end
 			if spec.tint then

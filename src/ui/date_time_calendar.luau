@@ -17,8 +17,6 @@ type Value<T> = ComposeTypes.Value<T>
 type Grab = { other: CivilDate, from: Range, last: CivilDate, moved: boolean }
 export type Calendar = {
 	cells: { [number]: { [number]: TextButton } },
-	cellIndex: { [Instance]: { k: number, i: number } },
-	cellFor: (CivilDate, Use?) -> (number?, number?),
 	landing: () -> number,
 	upTarget: Value<GuiObject?>,
 	downTarget: Value<GuiObject?>,
@@ -49,9 +47,6 @@ return function(
 
 	local cells: { [number]: { [number]: TextButton } } = {}
 	local cellIndex: { [Instance]: { k: number, i: number } } = {}
-	local function gridDate(k: number, i: number): CivilDate
-		return paneGrid(k)[i]
-	end
 	local function cellFor(d: CivilDate, use: Use?): (number?, number?)
 		for k = 1, state.panes(use) do
 			local m = paneMonth(k, use)
@@ -66,7 +61,7 @@ return function(
 		return nil, nil
 	end
 	local function landing(): number
-		local m = state.peekMonth()
+		local m = state.viewMonth:peek()
 		local grid = paneGrid(1)
 		local want = if isRange then range:peek().start else value:peek()
 		local candidates: { CivilDate } = { today:peek() }
@@ -95,7 +90,7 @@ return function(
 			for i, cell in list do
 				local at, size = cell.AbsolutePosition, cell.AbsoluteSize
 				if x >= at.X and x < at.X + size.X and y >= at.Y and y < at.Y + size.Y then
-					return gridDate(k, i)
+					return paneGrid(k)[i]
 				end
 			end
 		end
@@ -181,9 +176,11 @@ return function(
 
 	local upTarget = Compose.cell<<GuiObject?>>(nil)
 	local downTarget = Compose.cell<<GuiObject?>>(nil)
-	local function shownAway(k: number, i: number, step: number, use: Use): boolean
-		local target = civil.addDays(paneGrid(k, use)[i], step)
-		return cellFor(target, use) ~= nil
+	local function beyond(k: number, i: number, step: number, exit: Value<GuiObject?>): (Use) -> GuiObject?
+		return function(use: Use): GuiObject?
+			local target = civil.addDays(paneGrid(k, use)[i], step)
+			return if cellFor(target, use) == nil then use(exit) else nil
+		end
 	end
 
 	local function dayCell(k: number, i: number): TextButton
@@ -229,9 +226,7 @@ return function(
 			return use(banded) and (edge("leading", use) or edge("trailing", use)) and not use(chosen)
 		end
 		local disc = frame("Disc", {
-			Visible = function(use: Use)
-				return use(chosen)
-			end,
+			Visible = chosen,
 			ZIndex = 3,
 			ctx.corner(DISC),
 		})
@@ -241,9 +236,7 @@ return function(
 		end
 		local band = frame("Band", {
 			Size = D2.new(1, 0, 0, DISC),
-			Visible = function(use: Use)
-				return use(banded)
-			end,
+			Visible = banded,
 			BackgroundTransparency = 1,
 			ZIndex = 1,
 			frame("Leading", {
@@ -304,25 +297,10 @@ return function(
 		end)
 		local strike = frame("Strike", {
 			Size = D2.new(0.5, 0, 0, 1),
-			Visible = function(use: Use)
-				return use(disabled)
-			end,
+			Visible = disabled,
 			ZIndex = 6,
 		})
 		strike:AddTag("facet-calendar-strike")
-		local cell: TextButton
-		local up = function(use: Use): GuiObject?
-			if shownAway(k, i, -7, use) then
-				return nil
-			end
-			return use(upTarget)
-		end
-		local down = function(use: Use): GuiObject?
-			if shownAway(k, i, 7, use) then
-				return nil
-			end
-			return use(downTarget)
-		end
 		local cellProps: InputProps.ButtonPropsInput = {
 			Name = `D{i}`,
 			LayoutOrder = i,
@@ -332,14 +310,12 @@ return function(
 			end,
 			Size = D2.fromOffset(CELL, CELL),
 			AutomaticSize = E.AutomaticSize.None,
-			enabled = function(use: Use)
-				return interactive(use)
-			end,
+			enabled = interactive,
 			Selectable = function(use: Use)
 				return interactive(use) and not use(outside)
 			end,
-			NextSelectionUp = up,
-			NextSelectionDown = down,
+			NextSelectionUp = beyond(k, i, -7, upTarget),
+			NextSelectionDown = beyond(k, i, 7, downTarget),
 			onActivate = function()
 				if swallowTap then
 					swallowTap = false
@@ -358,7 +334,7 @@ return function(
 				strike,
 			},
 		}
-		cell = UI.Button(cellProps)
+		local cell = UI.Button(cellProps)
 		cell:AddTag("facet-calendar-day")
 		if isRange then
 			runtime.connect(cell, "InputBegan", function(event: InputObject)
@@ -424,9 +400,7 @@ return function(
 				local m = paneMonth(k, use)
 				return `{months[m.month]} {m.year}`
 			end,
-			Visible = function(use: Use)
-				return use(state.dual)
-			end,
+			Visible = state.dual,
 			AutomaticSize = E.AutomaticSize.XY,
 		}, nil, "label")
 		local parts: { Shared.Child } = { title, weekdayRow, grid }
@@ -435,7 +409,7 @@ return function(
 
 	local function navigate(panel: Frame)
 		local function focusedCell(use: Use?): (number?, number?)
-			local node = if use then use(selected) else selected:peek()
+			local node = ctx.readSource(selected, use)
 			local at = if node ~= nil then cellIndex[node] else nil
 			if at == nil then
 				return nil, nil
@@ -513,8 +487,6 @@ return function(
 
 	return {
 		cells = cells,
-		cellIndex = cellIndex,
-		cellFor = cellFor,
 		landing = landing,
 		upTarget = upTarget,
 		downTarget = downTarget,

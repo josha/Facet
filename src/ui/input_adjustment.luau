@@ -66,13 +66,15 @@ return function(ctx: Shared.Context, base: Base): Adjustment
 			node:SetAttribute("axis", if adjust.vertical then "vertical" else "horizontal")
 		end
 		local landing = false
-		local function arrowHeld(): boolean
-			return selectionKeys.anyHeld(
-				ctx,
-				if adjust.vertical
-					then { E.KeyCode.Up, E.KeyCode.Down, E.KeyCode.DPadUp, E.KeyCode.DPadDown }
-					else { E.KeyCode.Left, E.KeyCode.Right, E.KeyCode.DPadLeft, E.KeyCode.DPadRight }
-			)
+		local function arrows(direction: number): { Enum.KeyCode }
+			if adjust.vertical then
+				return if direction < 0
+					then { E.KeyCode.Down, E.KeyCode.DPadDown }
+					else { E.KeyCode.Up, E.KeyCode.DPadUp }
+			end
+			return if direction < 0
+				then { E.KeyCode.Left, E.KeyCode.DPadLeft }
+				else { E.KeyCode.Right, E.KeyCode.DPadRight }
 		end
 		local function stickHeld(): boolean
 			for _, pad in ctx.navigationGamepads() do
@@ -94,7 +96,7 @@ return function(ctx: Shared.Context, base: Base): Adjustment
 					cancel()
 				end
 				if inside and not selected:peek() and adjust.guard then
-					landing = arrowHeld()
+					landing = selectionKeys.anyHeld(ctx, arrows(-1)) or selectionKeys.anyHeld(ctx, arrows(1))
 				end
 				selected:set(inside)
 			end)
@@ -133,25 +135,22 @@ return function(ctx: Shared.Context, base: Base): Adjustment
 					local function peekUse<T>(source: ComposeTypes.ReadOnlyValue<T>): T
 						return ctx.readSource(source)
 					end
-					local function movable(direction: number): () -> boolean
-						return function(): boolean
-							if not active(peekUse) then
-								return false
-							end
-							if adjust.arrows then
-								return adjust.arrows(peekUse, direction)
-							end
-							local minimum, maximum = minimum, maximum
-							if minimum == nil or maximum == nil then
-								return true
-							end
-							local value = readNumber(assert(spec.value))
-							return if direction < 0 then value > minimum else value < maximum
+					local function movable(direction: number, use: ComposeTypes.Use): boolean
+						if adjust.arrows then
+							return adjust.arrows(use, direction)
 						end
+						local low, high = minimum, maximum
+						if low == nil or high == nil then
+							return true
+						end
+						local value = readNumber(assert(spec.value), use)
+						return if direction < 0 then value > low else value < high
 					end
 					local function start(token: unknown, direction: number, holding: () -> boolean)
 						stopRepeat()
-						local can = movable(direction)
+						local function can(): boolean
+							return active(peekUse) and movable(direction, peekUse)
+						end
 						if not can() then
 							return
 						end
@@ -187,18 +186,7 @@ return function(ctx: Shared.Context, base: Base): Adjustment
 					end
 					local function steers(direction: number): (ComposeTypes.Use) -> boolean
 						return function(use: ComposeTypes.Use): boolean
-							if not active(use) or inRow() then
-								return false
-							end
-							if adjust.arrows then
-								return adjust.arrows(use, direction)
-							end
-							local minimum, maximum = minimum, maximum
-							if minimum == nil or maximum == nil then
-								return true
-							end
-							local value = readNumber(assert(spec.value), use)
-							return if direction < 0 then value > minimum else value < maximum
+							return active(use) and not inRow() and movable(direction, use)
 						end
 					end
 					local function bind(name: string, keys: Shared.ActionBindings, direction: number, arrow: boolean?)
@@ -227,16 +215,8 @@ return function(ctx: Shared.Context, base: Base): Adjustment
 					bind("Decrease", { E.KeyCode.Comma, E.KeyCode.ButtonL1 }, -1)
 					bind("Increase", { E.KeyCode.Period, E.KeyCode.ButtonR1 }, 1)
 					if minimum ~= nil and maximum ~= nil then
-						for _, direction in { -1, 1 } do
-							local keys = if adjust.vertical
-								then (if direction < 0
-									then { E.KeyCode.Down, E.KeyCode.DPadDown }
-									else { E.KeyCode.Up, E.KeyCode.DPadUp })
-								else (if direction < 0
-									then { E.KeyCode.Left, E.KeyCode.DPadLeft }
-									else { E.KeyCode.Right, E.KeyCode.DPadRight })
-							bind(if direction < 0 then "DecreaseArrow" else "IncreaseArrow", keys, direction, true)
-						end
+						bind("DecreaseArrow", arrows(-1), -1, true)
+						bind("IncreaseArrow", arrows(1), 1, true)
 						local leaning = 0
 						local settling = stickHeld()
 						local function lean(event: InputObject, ended: boolean)

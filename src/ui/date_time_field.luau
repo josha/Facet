@@ -109,7 +109,6 @@ return function(
 		return true
 	end
 
-	local root: Frame
 	local entry: TextBox? = nil
 	local function calendarButton(): TextButton
 		return UI.Button {
@@ -121,17 +120,13 @@ return function(
 			AutomaticSize = E.AutomaticSize.None,
 			corners = spec.corners,
 			appearance = "utility",
-			enabled = function(use: Use)
-				return interactive(use)
-			end,
+			enabled = interactive,
 			onActivate = function()
 				requestPresented(not presented:peek())
 			end,
 		}
 	end
-	local entryView = Compose.show(function(use: Use)
-		return use(typedEntry)
-	end, function()
+	local entryView = Compose.show(typedEntry, function()
 		local box = Host.TextBox "Entry" {
 			LayoutOrder = 1,
 			Text = valueText:peek(),
@@ -140,27 +135,26 @@ return function(
 			BackgroundTransparency = 1,
 			Size = D2.new(1, -ROW, 1, 0),
 			TextXAlignment = E.TextXAlignment.Left,
-			TextEditable = function(use: Use)
-				return interactive(use)
-			end,
-			Selectable = function(use: Use)
-				return interactive(use)
-			end,
+			TextEditable = interactive,
+			Selectable = interactive,
 			ctx.padding(12, 0),
 		}
 		ctx.styled(box, "text")
 		ctx.textRole(box, "body")
 		entry = box
 		local disownInput: ((closing: InputObject?) -> ())? = nil
+		local function disown(closing: InputObject?)
+			local release = disownInput
+			if release then
+				disownInput = nil
+				release(closing)
+			end
+		end
 		Compose.cleanup(function()
 			if entry == box then
 				entry = nil
 			end
-			local disown = disownInput
-			if disown then
-				disownInput = nil
-				disown()
-			end
+			disown()
 		end)
 		Compose.watch(function(use: Use)
 			box.Text = use(valueText)
@@ -172,20 +166,9 @@ return function(
 			end
 		end)
 		runtime.connect(box, "FocusLost", function(_: boolean, event: InputObject?)
-			local disown = disownInput
-			if disown then
-				disownInput = nil
-				disown(event)
-			end
-			if event and (event.KeyCode == E.KeyCode.Escape or event.KeyCode == E.KeyCode.ButtonB) then
-				box.Text = valueText:peek()
-				return
-			end
-			if not state.mayEdit() then
-				box.Text = valueText:peek()
-				return
-			end
-			if typed(box.Text) and typedError:peek() == "" then
+			disown(event)
+			local cancelled = event and (event.KeyCode == E.KeyCode.Escape or event.KeyCode == E.KeyCode.ButtonB)
+			if cancelled or not state.mayEdit() or (typed(box.Text) and typedError:peek() == "") then
 				box.Text = valueText:peek()
 			end
 		end)
@@ -207,9 +190,7 @@ return function(
 			textSize = "body",
 			corners = spec.corners,
 			appearance = "utility",
-			enabled = function(use: Use)
-				return interactive(use)
-			end,
+			enabled = interactive,
 			onActivate = function()
 				requestPresented(true)
 			end,
@@ -240,7 +221,7 @@ return function(
 			return not enabled(use)
 		end,
 	})
-	root = chrome.wrap({
+	local root = chrome.wrap({
 		control = "DateTimePicker",
 		spec = chromeSpec,
 		plate = plate,
@@ -287,9 +268,6 @@ return function(
 				room:set(offer.X - 96)
 				routeCell:set(use(route))
 			end)
-			local function routeOf(use: Use): string
-				return use(route)
-			end
 			local panel: Frame
 			local surface: Frame
 			local settled = Compose.cell(false)
@@ -297,8 +275,18 @@ return function(
 			local function carve(side: string, use: Use): number
 				return surfaces.inset(0, side, nil, use)
 			end
+			local function carved(side: string): (Use) -> UDim
+				return function(use: Use): UDim
+					return D.new(0, carve(side, use))
+				end
+			end
+			local function calendarWidth(use: Use): number
+				return (if use(dual) then 2 * 7 * CELL + GAP else 7 * CELL) + 32
+			end
 			local modal = surfaces.modal(function()
-				panel = panelView(routeOf)
+				panel = panelView(function(use: Use): string
+					return use(route)
+				end)
 				local scroll = Host.ScrollingFrame "CalendarScroll" {
 					Size = D2.fromScale(1, 1),
 					BorderSizePixel = 0,
@@ -309,18 +297,10 @@ return function(
 					ScrollBarThickness = 4,
 					VerticalScrollBarInset = E.ScrollBarInset.ScrollBar,
 					Host.UIPadding {
-						PaddingTop = function(use: Use): UDim
-							return D.new(0, carve("top", use))
-						end,
-						PaddingBottom = function(use: Use): UDim
-							return D.new(0, carve("bottom", use))
-						end,
-						PaddingLeft = function(use: Use): UDim
-							return D.new(0, carve("left", use))
-						end,
-						PaddingRight = function(use: Use): UDim
-							return D.new(0, carve("right", use))
-						end,
+						PaddingTop = carved("top"),
+						PaddingBottom = carved("bottom"),
+						PaddingLeft = carved("left"),
+						PaddingRight = carved("right"),
 					},
 					panel,
 				}
@@ -361,8 +341,7 @@ return function(
 					if sheet(use) then
 						return D2.new(1, -carve("left", use) - carve("right", use), 0, 0)
 					end
-					local width = if use(dual) then 2 * 7 * CELL + GAP else 7 * CELL
-					return D2.fromOffset(width + 32, 0)
+					return D2.fromOffset(calendarWidth(use), 0)
 				end,
 			})
 			local function surfaceSize(use: Use): UDim2
@@ -374,8 +353,7 @@ return function(
 				if sheet(use) then
 					return D2.new(1, -24, 0, height)
 				end
-				local width = if use(dual) then 2 * 7 * CELL + GAP else 7 * CELL
-				return D2.fromOffset(width + 32 + carve("left", use) + carve("right", use), height)
+				return D2.fromOffset(calendarWidth(use) + carve("left", use) + carve("right", use), height)
 			end
 			local geometry: Shared.CanvasGroupNativeProps = {
 				Size = surfaceSize,
@@ -393,11 +371,7 @@ return function(
 					local top = at.Y - offset.Y + size.Y + 4
 					local above = at.Y - offset.Y - box.Y - 4
 					if offer.Y > 0 and top + box.Y > offer.Y - 8 then
-						if above >= 8 then
-							top = above
-						else
-							top = math.max(8, offer.Y - box.Y - 8)
-						end
+						top = if above >= 8 then above else math.max(8, offer.Y - box.Y - 8)
 					end
 					if offer.X > 0 then
 						left = math.clamp(left, 8, math.max(8, offer.X - box.X - 8))

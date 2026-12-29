@@ -28,7 +28,6 @@ export type State = {
 	isDisabled: (CivilDate, Use?) -> boolean,
 	anchorDate: () -> CivilDate,
 	viewMonth: Value<CivilDate>,
-	peekMonth: () -> CivilDate,
 	paneMonth: (number, Use?) -> CivilDate,
 	paneGrid: (number, Use?) -> { CivilDate },
 	room: Value<number>,
@@ -49,7 +48,6 @@ export type State = {
 	valueText: Formula<string>,
 	longName: (CivilDate) -> string,
 	preferred: ReadOnlyValue<Enum.PreferredInput> | Value<unknown>,
-	prefers: (Enum.PreferredInput, Use) -> boolean,
 	typedEntry: Formula<boolean>,
 	selected: ReadOnlyValue<GuiObject?>,
 }
@@ -58,7 +56,7 @@ local CELL, GAP = Parts.CELL, Parts.GAP
 local span, monthOf, sameRange = Parts.span, Parts.monthOf, Parts.sameRange
 
 return function(ctx: Shared.Context, parts: Parts.Parts, spec: Spec, options: Options.Options): State
-	local Compose, read = ctx.Compose, ctx.read
+	local Compose, read, readSource = ctx.Compose, ctx.read, ctx.readSource
 	local E = ctx.types.Enum
 	local gui, input = parts.gui, parts.input
 	local isRange, withTime, draft, overlay = options.isRange, options.withTime, options.draft, options.overlay
@@ -121,9 +119,7 @@ return function(ctx: Shared.Context, parts: Parts.Parts, spec: Spec, options: Op
 		return not disposed and interactive()
 	end
 	local function isDisabled(d: CivilDate, use: Use?): boolean
-		local lo = if use then use(minDate) else minDate:peek()
-		local hi = if use then use(maxDate) else maxDate:peek()
-		if not civil.within(d, lo, hi) then
+		if not civil.within(d, readSource(minDate, use), readSource(maxDate, use)) then
 			return true
 		end
 		local rule = spec.isDateDisabled
@@ -134,12 +130,8 @@ return function(ctx: Shared.Context, parts: Parts.Parts, spec: Spec, options: Op
 		return held or referenceDate:peek() or today:peek()
 	end
 	local viewMonth = Compose.cell(monthOf(anchorDate()))
-	local function peekMonth(): CivilDate
-		return viewMonth:peek()
-	end
 	local function paneMonth(k: number, use: Use?): CivilDate
-		local m = if use then use(viewMonth) else viewMonth:peek()
-		return civil.addMonths(m, k - 1)
+		return civil.addMonths(readSource(viewMonth, use), k - 1)
 	end
 	local monthGrids: { ReadOnlyValue<{ CivilDate }> } = {}
 	for k = 1, if isRange then 2 else 1 do
@@ -149,19 +141,17 @@ return function(ctx: Shared.Context, parts: Parts.Parts, spec: Spec, options: Op
 		end)
 	end
 	local function paneGrid(k: number, use: Use?): { CivilDate }
-		local grid = monthGrids[k]
-		return if use then use(grid) else grid:peek()
+		return readSource(monthGrids[k], use)
 	end
 	local room = Compose.cell(0)
 	local dual = Compose.formula(function(use: Use): boolean
 		return isRange and use(room) >= 2 * 7 * CELL + GAP
 	end)
 	local function panes(use: Use?): number
-		return if if use then use(dual) else dual:peek() then 2 else 1
+		return if readSource(dual, use) then 2 else 1
 	end
 	local function monthClosed(m: CivilDate, use: Use?): boolean
-		local lo = if use then use(minDate) else minDate:peek()
-		local hi = if use then use(maxDate) else maxDate:peek()
+		local lo, hi = readSource(minDate, use), readSource(maxDate, use)
 		local last: CivilDate = { year = m.year, month = m.month, day = civil.daysIn(m.year, m.month) }
 		return (lo ~= nil and civil.compare(last, lo) < 0) or (hi ~= nil and civil.compare(monthOf(m), hi) > 0)
 	end
@@ -173,7 +163,7 @@ return function(ctx: Shared.Context, parts: Parts.Parts, spec: Spec, options: Op
 		if not canPage(delta) then
 			return false
 		end
-		viewMonth:set(civil.addMonths(peekMonth(), delta))
+		viewMonth:set(civil.addMonths(viewMonth:peek(), delta))
 		return true
 	end
 
@@ -206,9 +196,9 @@ return function(ctx: Shared.Context, parts: Parts.Parts, spec: Spec, options: Op
 		proposing = true
 		local ok, err = pcall(function()
 			if isRange then
-				assert(options.proposeRange)(next :: Range)
+				assert(spec.onRangeChange)(next :: Range)
 			else
-				assert(options.proposeSingle)(next :: CivilDate?)
+				assert(spec.onChange)(next :: CivilDate?)
 			end
 		end)
 		proposing = false
@@ -312,7 +302,7 @@ return function(ctx: Shared.Context, parts: Parts.Parts, spec: Spec, options: Op
 			if not propose(day) then
 				return
 			end
-			local shown = peekMonth()
+			local shown = viewMonth:peek()
 			if day.month ~= shown.month or day.year ~= shown.year then
 				if not (civil.same(monthOf(day), civil.addMonths(shown, 1)) and dual:peek()) then
 					viewMonth:set(monthOf(day))
@@ -364,9 +354,6 @@ return function(ctx: Shared.Context, parts: Parts.Parts, spec: Spec, options: Op
 	local preferred = if input and input.GetPropertyChangedSignal
 		then ctx.observe.PreferredInput(input)
 		else Compose.cell<<unknown>>(nil)
-	local function prefers(kind: Enum.PreferredInput, use: Use): boolean
-		return use(preferred) == kind
-	end
 	local typedEntry = Compose.formula(function(use: Use): boolean
 		if spec.format ~= nil then
 			return false
@@ -391,7 +378,6 @@ return function(ctx: Shared.Context, parts: Parts.Parts, spec: Spec, options: Op
 		isDisabled = isDisabled,
 		anchorDate = anchorDate,
 		viewMonth = viewMonth,
-		peekMonth = peekMonth,
 		paneMonth = paneMonth,
 		paneGrid = paneGrid,
 		room = room,
@@ -412,7 +398,6 @@ return function(ctx: Shared.Context, parts: Parts.Parts, spec: Spec, options: Op
 		valueText = valueText,
 		longName = longName,
 		preferred = preferred,
-		prefers = prefers,
 		typedEntry = typedEntry,
 		selected = selected,
 	}

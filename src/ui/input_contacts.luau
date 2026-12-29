@@ -19,15 +19,7 @@ return function(ctx: Types.Context, root: GuiObject, onBegin: () -> (), onEnd: (
 			end
 		end
 	end
-	local function ignore(_: Vector2) end
-	local bound = ctx.Compose.bindOwner(function(value: InputObject)
-		finish(value)
-	end)
-	local function finishInOwner(value: InputObject): (boolean, Vector2) -> ()
-		return function(_: boolean, _: Vector2)
-			bound(value)
-		end
-	end
+	local bound = ctx.Compose.bindOwner(finish)
 	local function begin(value: InputObject)
 		if value.UserInputType ~= E.UserInputType.Touch and value.UserInputType ~= E.UserInputType.MouseButton1 then
 			return
@@ -41,8 +33,10 @@ return function(ctx: Types.Context, root: GuiObject, onBegin: () -> (), onEnd: (
 			onBegin()
 		end
 		local stop = pointerFollow.follow(ctx, value, {
-			moved = ignore,
-			ended = finishInOwner(value),
+			moved = function() end,
+			ended = function()
+				bound(value)
+			end,
 		})
 		if held[value] then
 			held[value] = stop

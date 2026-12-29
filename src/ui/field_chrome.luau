@@ -1,21 +1,14 @@
 --!strict
 local ThemeTypes = require("./theme_types")
 local ComposeTypes = require("../vendor/compose/src/core")
+local InputTypes = require("./input_types")
 local Shared = require("./types")
 local themeSupport = require("./theme_support")
 
 export type Mark = "required" | "optional"
 export type Appearance = "standard" | "contrast" | "utility"
 export type Corners = "pill" | "square"
-export type Options = {
-	read label: Shared.Input<string>?,
-	requiredMark: Mark?,
-	hint: Shared.Input<string>?,
-	errorText: Shared.Input<string>?,
-	read controlSize: Shared.Input<Shared.ControlSize?>?,
-	appearance: Shared.Input<string>?,
-	corners: Corners?,
-}
+export type Options = InputTypes.FieldChrome
 export type Wrap = {
 	control: string,
 	spec: Options,
@@ -31,6 +24,7 @@ export type Chrome = {
 	check: (string, Options) -> (),
 	labelText: (Options, ComposeTypes.Use?) -> string,
 	errorOf: (Options, ComposeTypes.ReadOnlyValue<string>?) -> (ComposeTypes.Use?) -> string,
+	tagWhile: (Instance, string, boolean) -> (),
 	paint: (string, GuiObject, Options, ((ComposeTypes.Use?) -> boolean)?) -> (),
 	wrap: (Wrap) -> Frame,
 }
@@ -123,10 +117,7 @@ return function(ctx: Shared.Context): Chrome
 				if applied then
 					plate:RemoveTag(applied)
 				end
-				plate:AddTag(tag)
-				if game == nil then
-					themeSupport.noteTag(ctx.runtime, tag)
-				end
+				tagWhile(plate, tag, true)
 				applied = tag
 			end
 		end
@@ -163,9 +154,7 @@ return function(ctx: Shared.Context): Chrome
 				BorderSizePixel = 0,
 				Size = D2.new(1, 0, 0, 0),
 				AutomaticSize = E.AutomaticSize.Y,
-				Interactable = function(use: ComposeTypes.Use)
-					return options.enabled(use)
-				end,
+				Interactable = options.enabled,
 				Activated = function()
 					if options.enabled() then
 						options.focus()
@@ -281,6 +270,7 @@ return function(ctx: Shared.Context): Chrome
 		check = check,
 		labelText = labelText,
 		errorOf = errorOf,
+		tagWhile = tagWhile,
 		paint = paint,
 		wrap = wrap,
 	}

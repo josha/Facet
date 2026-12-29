@@ -216,16 +216,15 @@ return function(ctx: Shared.Context, kit: Kit.Kit, spec: Spec): State
 	end
 
 	local canon = Compose.cell(color.hsvOf(initial or kit.WHITE))
-	local snapshot: { value: Color3?, alpha: number, canon: Hsv } =
-		{ value = held:peek(), alpha = alphaHeld:peek(), canon = canon:peek() }
-	local function takeSnapshot()
-		snapshot = { value = held:peek(), alpha = alphaHeld:peek(), canon = canon:peek() }
+	local function captured(): { value: Color3?, alpha: number, canon: Hsv }
+		return { value = held:peek(), alpha = alphaHeld:peek(), canon = canon:peek() }
 	end
+	local snapshot = captured()
 	local echo: Color3? = nil
 	local alphaEcho: number? = nil
 	Compose.watch(function(use: Use)
 		local value = use(held)
-		if echo ~= nil and value ~= nil and color.same(value, echo) then
+		if echo ~= nil and color.same(value, echo) then
 			echo = nil
 		else
 			if value ~= nil and not color.same(value, color.toColor(canon:peek())) then
@@ -266,20 +265,16 @@ return function(ctx: Shared.Context, kit: Kit.Kit, spec: Spec): State
 			return false
 		end
 		local proposal = exact or color.toColor(next)
-		local now = current()
-		if now ~= nil and color.same(now, proposal) then
-			canon:set(next)
-			return true
+		if not color.same(current(), proposal) then
+			echo = proposal
+			change(proposal)
+			if not color.same(current(), proposal) then
+				echo = nil
+				return false
+			end
 		end
-		echo = proposal
-		change(proposal)
-		now = current()
-		if now ~= nil and color.same(now, proposal) then
-			canon:set(next)
-			return true
-		end
-		echo = nil
-		return false
+		canon:set(next)
+		return true
 	end
 	local function proposeAlpha(next: number): boolean
 		if not mayEdit() or not hasAlpha then
@@ -313,15 +308,14 @@ return function(ctx: Shared.Context, kit: Kit.Kit, spec: Spec): State
 		if spec.onCommit ~= nil and value ~= nil then
 			spec.onCommit(value)
 		end
-		takeSnapshot()
+		snapshot = captured()
 	end
 	local function restore()
 		local saved = snapshot
 		if disposed then
 			return
 		end
-		local now = held:peek()
-		if (now == nil) ~= (saved.value == nil) or not color.same(now, saved.value) then
+		if not color.same(held:peek(), saved.value) then
 			echo = saved.value
 			change(saved.value)
 		end
@@ -396,7 +390,7 @@ return function(ctx: Shared.Context, kit: Kit.Kit, spec: Spec): State
 	Compose.watch(function(use: Use)
 		local open = presented(use)
 		if open and not wasOpen then
-			takeSnapshot()
+			snapshot = captured()
 		end
 		wasOpen = open
 	end)

@@ -10,23 +10,6 @@ local ComposeTypes = require("../vendor/compose/src/core")
 type Spec = InputTypes.SliderImplementationProps
 type Range = InputTypes.SliderRange
 type Thumb = InputTypes.SliderThumb
-type NumberSpec = { value: Shared.Input<number>, onChange: ((number) -> ())? }
-export type Adjust = {
-	once: boolean?,
-	vertical: boolean?,
-	guard: boolean?,
-	arrows: ((ComposeTypes.Use, number) -> boolean)?,
-	extra: (((ComposeTypes.Use) -> boolean) -> ())?,
-}
-export type Helpers = {
-	enabled: (Spec | NumberSpec, ComposeTypes.Use?) -> boolean,
-	stopEnabled: (Spec | NumberSpec, ComposeTypes.Use?) -> boolean,
-	writable: (unknown) -> boolean,
-	attributes: (Instance, Shared.Attributes) -> Instance,
-	valueAttributes: (GuiObject, Shared.Input<number>, valueModel.Model, TextLabel) -> (),
-	adjustment: (GuiObject, InputTypes.AdjustmentState, (number) -> (), (() -> ())?, number?, number?, Adjust?) -> (),
-	paintedPart: (Shared.FrameProps, Shared.Input<string>?, string, string) -> Frame,
-}
 
 local SLIDER_KEYS = {
 	"value",
@@ -61,21 +44,10 @@ local function finite(value: unknown): number?
 end
 
 return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Kit): ()
-	local h: Helpers = {
-		enabled = kit.enabled,
-		stopEnabled = kit.stopEnabled,
-		writable = kit.writable,
-		attributes = kit.attributes,
-		valueAttributes = kit.valueAttributes,
-		adjustment = kit.adjustment,
-		paintedPart = kit.paintedPart,
-	}
 	local runtime, Host, Compose, read = ctx.runtime, ctx.Host, ctx.Compose, ctx.read
 	local readSource = ctx.readSource
 	local D, D2, V2, E = ctx.types.UDim, ctx.types.UDim2, ctx.types.Vector2, ctx.types.Enum
-	local function dynamic(source: unknown): boolean
-		return Compose.isValue(source) or type(source) == "function"
-	end
+	local dynamic = kit.dynamic
 	local function derive<T>(compute: (ComposeTypes.Use?) -> T, ...: unknown): Shared.Input<T>
 		for index = 1, select("#", ...) do
 			if dynamic((select(index, ...))) then
@@ -186,19 +158,23 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			return V2.new(side, side)
 		end, spec.controlSize, sizeSources)
 		local visible: Shared.Input<boolean>? = if mode == "always" then nil elseif mode == "none" then false else shown
-		local size = if target then 44 else KNOB
 		local markName = if name == "ThumbStop" then "Thumb" else "Knob"
-		local native: Shared.FrameProps = {
-			Name = name,
-			AnchorPoint = V2.new(0.5, 0.5),
-			Position = function(use: ComposeTypes.Use)
-				local f, side = fraction(use), use(extent)
-				local shift = inset(f, side)
-				return if vertical then D2.new(0.5, 0, 1 - f, -shift) else D2.new(f, shift, 0.5, 0)
-			end,
-			Size = D2.fromOffset(size, size),
-			ZIndex = 3,
-		}
+		local position = function(use: ComposeTypes.Use)
+			local f, side = fraction(use), use(extent)
+			local shift = inset(f, side)
+			return if vertical then D2.new(0.5, 0, 1 - f, -shift) else D2.new(f, shift, 0.5, 0)
+		end
+		local function painted(partName: string, at: Shared.Input<UDim2>, zIndex: number?): Frame
+			return kit.paintedPart({
+				Name = partName,
+				AnchorPoint = V2.new(0.5, 0.5),
+				Position = at,
+				Size = knobBox,
+				Visible = visible,
+				ZIndex = zIndex,
+				Host.UICorner { CornerRadius = ctx.round },
+			}, spec.thumbImage, "slider-thumb", "sliderThumb")
+		end
 		local function measure(art: GuiObject): ()
 			if spec.thumb == "none" then
 				return
@@ -212,15 +188,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		end
 		local content = spec.thumbContent
 		if not target and not content then
-			local part = h.paintedPart({
-				Name = name,
-				AnchorPoint = V2.new(0.5, 0.5),
-				Position = native.Position,
-				Size = knobBox,
-				Visible = visible,
-				ZIndex = 3,
-				Host.UICorner { CornerRadius = ctx.round },
-			}, spec.thumbImage, "slider-thumb", "sliderThumb")
+			local part = painted(name, position, 3)
 			measure(part)
 			return part
 		end
@@ -228,15 +196,11 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		if content then
 			local built = content({
 				thumb = thumb,
-				value = Compose.formula(function(use: ComposeTypes.Use)
-					return value(use)
-				end),
-				fraction = Compose.formula(function(use: ComposeTypes.Use)
-					return fraction(use)
-				end),
+				value = Compose.formula(value),
+				fraction = Compose.formula(fraction),
 				dragging = dragging,
 				enabled = Compose.formula(function(use: ComposeTypes.Use)
-					return h.enabled(spec, use)
+					return kit.enabled(spec, use)
 				end),
 			})
 			mark = Host.Frame(markName)({
@@ -254,28 +218,21 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				built,
 			})
 		else
-			mark = h.paintedPart({
-				Name = markName,
-				AnchorPoint = V2.new(0.5, 0.5),
-				Position = D2.fromScale(0.5, 0.5),
-				Size = knobBox,
-				Visible = visible,
-				Host.UICorner { CornerRadius = ctx.round },
-			}, spec.thumbImage, "slider-thumb", "sliderThumb")
+			mark = painted(markName, D2.fromScale(0.5, 0.5))
 		end
 		measure(if content then mark:FindFirstChildWhichIsA("GuiObject") or mark else mark)
-		if not target then
-			native.BackgroundTransparency = 1
-			native.Size = D2.fromOffset(0, 0)
-			native.AutomaticSize = E.AutomaticSize.XY
-			native[#native + 1] = Host.UISizeConstraint { MinSize = knobFloor }
-			native[#native + 1] = mark
-			return Host.Frame(native)
-		end
-		native.BackgroundTransparency = 1
-		native[#native + 1] = mark
-		native[#native + 1] = Host.UICorner { CornerRadius = D.new(0.5, 0) }
-		return Host.Frame(native)
+		local holder: Shared.FrameProps = {
+			Name = name,
+			AnchorPoint = V2.new(0.5, 0.5),
+			Position = position,
+			Size = if target then D2.fromOffset(44, 44) else D2.fromOffset(0, 0),
+			AutomaticSize = if target then nil else E.AutomaticSize.XY,
+			ZIndex = 3,
+			BackgroundTransparency = 1,
+			if target then mark else Host.UISizeConstraint { MinSize = knobFloor },
+			if target then Host.UICorner { CornerRadius = D.new(0.5, 0) } else mark,
+		}
+		return Host.Frame(holder)
 	end
 
 	local slider = ctx.construct("Slider", function(spec: Spec): Frame
@@ -312,20 +269,16 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			if why then
 				error(`Facet UI.Slider: {why}`, 0)
 			end
-			assert(
-				h.writable(spec.value) or type(spec.onChange) == "function",
-				"Facet.Slider: editing a read-only value requires onChange"
-			)
 		else
 			assert(type(read(spec.value)) == "number", "Facet.Slider: value must resolve to a number")
-			assert(
-				h.writable(spec.value) or type(spec.onChange) == "function",
-				"Facet.Slider: editing a read-only value requires onChange"
-			)
 		end
+		assert(
+			kit.writable(spec.value) or type(spec.onChange) == "function",
+			"Facet.Slider: editing a read-only value requires onChange"
+		)
 		local pointer, preferred = pointerDragOf(ctx)
 		local function pointerDrag(use: ComposeTypes.Use): boolean
-			return h.enabled(spec, use) and pointer(use)
+			return kit.enabled(spec, use) and pointer(use)
 		end
 		local degrees = function(use: ComposeTypes.Use?): number
 			local turn = read<<number?>>(spec.rotation, use)
@@ -380,23 +333,30 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		local function pair(use: ComposeTypes.Use?): Range
 			return assert(readSource(legal, use))
 		end
+		local function endOf(thumb: Thumb, use: ComposeTypes.Use?): number
+			local current = pair(use)
+			return if thumb == "lower" then current.lower else current.upper
+		end
 		local function single(use: ComposeTypes.Use?): number
 			return read<<number>>(spec.value :: Shared.Input<number>, use)
 		end
 		local detent = ctx.haptic(true)
+		local function writeSingle(value: number)
+			if spec.onChange then
+				(spec.onChange :: (number) -> ())(value)
+			else
+				(spec.value :: ComposeTypes.Value<number>):set(value)
+			end
+		end
 		local function proposeSingle(value: number): boolean
-			if not h.enabled(spec) then
+			if not kit.enabled(spec) then
 				return false
 			end
 			local nextValue = model.quantize(value)
 			if single() == nextValue then
 				return false
 			end
-			if spec.onChange then
-				(spec.onChange :: (number) -> ())(nextValue)
-			else
-				(spec.value :: ComposeTypes.Value<number>):set(nextValue)
-			end
+			writeSingle(nextValue)
 			local moved = single() == nextValue
 			if moved and detent and spec.step ~= nil then
 				detent:Play()
@@ -404,7 +364,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			return moved
 		end
 		local function proposePair(nextPair: Range, thumb: Thumb): boolean
-			if not h.enabled(spec) then
+			if not kit.enabled(spec) then
 				return false
 			end
 			local current = pair()
@@ -460,14 +420,8 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			local snapshot = active.snapshot
 			if type(snapshot) == "table" then
 				proposePair({ lower = snapshot.lower, upper = snapshot.upper }, active.thumb)
-			else
-				if single() ~= snapshot then
-					if spec.onChange then
-						(spec.onChange :: (number) -> ())(snapshot)
-					else
-						(spec.value :: ComposeTypes.Value<number>):set(snapshot)
-					end
-				end
+			elseif single() ~= snapshot then
+				writeSingle(snapshot)
 			end
 		end
 		local function begin(thumb: Thumb)
@@ -505,8 +459,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			local current = pair()
 			local function centre(thumb: Thumb): number
 				local side = extentOf(thumb):peek()
-				local value = if thumb == "lower" then current.lower else current.upper
-				return side / 2 + model.fraction(value) * math.max(0, length - side)
+				return side / 2 + model.fraction(endOf(thumb)) * math.max(0, length - side)
 			end
 			local low, high = centre("lower"), centre("upper")
 			if current.lower == current.upper then
@@ -519,26 +472,20 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			end
 			return if math.abs(point - low) <= math.abs(point - high) then "lower" else "upper"
 		end
-		local detector = Host.UIDragDetector "Drag" {
-			ResponseStyle = E.UIDragDetectorResponseStyle.CustomOffset,
-			Enabled = pointerDrag,
-			DragStart = function(position)
-				if not h.enabled(spec) then
-					return
-				end
-				begin(if isRange then nearest(position) else "value")
-				if spec.tapToPosition ~= false then
-					drive(position)
-				end
-			end,
-			DragContinue = function(position)
-				drive(position)
-			end,
-			DragEnd = finish,
-		}
-		local function fraction(value: number): number
-			return model.fraction(value)
+		local function detector(start: (Vector2) -> ()): UIDragDetector
+			return Host.UIDragDetector "Drag" {
+				ResponseStyle = E.UIDragDetectorResponseStyle.CustomOffset,
+				Enabled = pointerDrag,
+				DragStart = function(position)
+					if kit.enabled(spec) then
+						start(position)
+					end
+				end,
+				DragContinue = drive,
+				DragEnd = finish,
+			}
 		end
+		local fraction = model.fraction
 		assert(
 			spec.contained == nil or type(spec.contained) == "boolean",
 			"Facet UI.Slider: contained must be a boolean"
@@ -576,7 +523,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		else
 			table.insert(
 				trackChildren,
-				h.paintedPart({
+				kit.paintedPart({
 					Name = "Rail",
 					Size = derive(function(use: ComposeTypes.Use?)
 						return if vertical then D2.new(0, thin(use), 1, 0) else D2.new(1, 0, 0, thin(use))
@@ -618,7 +565,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			ctx.skin(fill, "barFill")
 			table.insert(trackChildren, fill)
 		end
-		local thumbStop = not isRange and (spec.thumb or "always") == "always" and spec.thumbContent == nil
+		local thumbStop = not isRange and mode == "always" and spec.thumbContent == nil
 		local handles: { [Thumb]: Frame } = {}
 		if isRange then
 			for index = 1, 2 do
@@ -628,12 +575,10 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					if thumb == "lower" then "HandleLower" else "HandleUpper",
 					thumb,
 					function(use)
-						local current = pair(use)
-						return if thumb == "lower" then current.lower else current.upper
+						return endOf(thumb, use)
 					end,
 					function(use)
-						local current = pair(use)
-						return fraction(if thumb == "lower" then current.lower else current.upper)
+						return fraction(endOf(thumb, use))
 					end,
 					dragging,
 					shown,
@@ -643,45 +588,36 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				)
 				runtime.mountFragment(function()
 					return {
-						Host.UIDragDetector "Drag" {
-							ResponseStyle = E.UIDragDetectorResponseStyle.CustomOffset,
-							Enabled = pointerDrag,
-							DragStart = function()
-								if not h.enabled(spec) then
-									return
-								end
-								begin(thumb)
-							end,
-							DragContinue = function(position)
-								drive(position)
-							end,
-							DragEnd = finish,
-						},
+						detector(function()
+							begin(thumb)
+						end),
 					}
 				end, handle)
 				handles[thumb] = handle
 				table.insert(trackChildren, handle)
 			end
 		else
-			local handle = knob(spec, if thumbStop then "ThumbStop" else "Thumb", "value", function(use)
-				return single(use)
-			end, function(use)
+			local handle = knob(spec, if thumbStop then "ThumbStop" else "Thumb", "value", single, function(use)
 				return fraction(single(use))
 			end, dragging, shown, vertical, thumbStop, extentOf("value"))
 			handles.value = handle
 			table.insert(trackChildren, handle)
 		end
-		table.insert(trackChildren, detector)
+		table.insert(
+			trackChildren,
+			detector(function(position)
+				begin(if isRange then nearest(position) else "value")
+				if spec.tapToPosition ~= false then
+					drive(position)
+				end
+			end)
+		)
 		table.insert(trackChildren, Host.UISizeConstraint { MinSize = V2.new(44, 44) })
 		local trackProps: Shared.FrameProps = {
 			Name = "Track",
 			Size = if vertical then D2.new(0, 44, 1, 0) else D2.new(1, 0, 0, 44),
 			BackgroundTransparency = 1,
-			Rotation = if spec.rotation ~= nil
-				then function(use: ComposeTypes.Use)
-					return degrees(use)
-				end
-				else nil,
+			Rotation = if spec.rotation ~= nil then degrees else nil,
 		}
 		for _, child in trackChildren do
 			trackProps[#trackProps + 1] = child
@@ -712,7 +648,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		local trackLabel = (if spec.row then spec.row.title else nil) or spec.label
 		if enabledLive(spec) then
 			Compose.watch(function(use: ComposeTypes.Use)
-				if not h.enabled(spec, use) then
+				if not kit.enabled(spec, use) then
 					cancel()
 				end
 			end)
@@ -838,7 +774,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		local native = ctx.props(spec, SLIDER_KEYS, {
 			BackgroundTransparency = 1,
 			Selectable = function(use: ComposeTypes.Use): boolean
-				return h.stopEnabled(spec, use)
+				return kit.stopEnabled(spec, use)
 			end,
 			Size = if vertical then D2.new(0, 0, 1, 0) else D2.new(1, 0, 0, 0),
 			AutomaticSize = if vertical then E.AutomaticSize.X else E.AutomaticSize.Y,
@@ -869,8 +805,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			)
 		end
 		if vertical then
-			local layout = assert(node:FindFirstChildWhichIsA("UIListLayout"))
-			layout.HorizontalAlignment = E.HorizontalAlignment.Center
+			assert(node:FindFirstChildWhichIsA("UIListLayout")).HorizontalAlignment = E.HorizontalAlignment.Center
 		elseif not spec.row then
 			assert(node:FindFirstChildWhichIsA("UIListLayout")).VerticalAlignment = E.VerticalAlignment.Center
 		end
@@ -892,7 +827,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			return table.concat(names, "/")
 		end
 		if not isRange then
-			h.attributes(node, {
+			kit.attributes(node, {
 				AccessibleLabel = function(use: ComposeTypes.Use): string
 					local named = if trackLabel == nil
 						then nil
@@ -902,13 +837,22 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				end,
 			})
 			node:SetAttribute("FacetFocusPart", relative(if thumbStop then handles.value else track))
-			h.adjustment(node, (spec :: unknown) :: NumberSpec, function(direction)
+			kit.adjustment(node, (spec :: unknown) :: InputTypes.AdjustmentState, function(direction)
 				if proposeSingle(model.stepped(single(), direction)) then
 					commit("value")
 				end
 			end, cancel, model.min, model.max, { vertical = vertical, guard = true })
-		end
-		if isRange then
+			kit.valueAttributes(node, single, model, readout)
+		else
+			local function thumbLabel(use: ComposeTypes.Use, thumb: string): string
+				local named = read(spec.label, use)
+				return ctx.phrase(
+					"Facet.RangeThumb",
+					"{range} {thumb}",
+					{ range = if named and named ~= "" then named else "Range", thumb = thumb },
+					use
+				)
+			end
 			local adjusting = Compose.cell<<Thumb>>("lower")
 			if selection then
 				local observed = selection
@@ -919,30 +863,21 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				end)
 			end
 			Compose.watch(function(use: ComposeTypes.Use)
-				local thumb: Thumb = if use(adjusting) == "upper" then "upper" else "lower"
+				local thumb = use(adjusting)
 				node:SetAttribute("adjusting", thumb)
 				node:SetAttribute("FacetFocusPart", relative(handles[thumb]))
 			end)
-			h.attributes(node, {
+			kit.attributes(node, {
 				AccessibleLabel = function(use: ComposeTypes.Use): string
-					local named = read(spec.label, use)
-					local side: string = use(adjusting)
-					return ctx.phrase(
-						"Facet.RangeThumb",
-						"{range} {thumb}",
-						{ range = if named and named ~= "" then named else "Range", thumb = side },
-						use
-					)
+					return thumbLabel(use, use(adjusting))
 				end,
 			})
-			h.adjustment(
+			kit.adjustment(
 				node,
-				(spec :: unknown) :: NumberSpec,
+				(spec :: unknown) :: InputTypes.AdjustmentState,
 				function(direction)
 					local thumb: Thumb = adjusting:peek()
-					local current = pair()
-					local base = if thumb == "lower" then current.lower else current.upper
-					if moveThumb(thumb, model.stepped(base, direction)) then
+					if moveThumb(thumb, model.stepped(endOf(thumb), direction)) then
 						commit(thumb)
 					end
 				end,
@@ -953,9 +888,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					vertical = vertical,
 					guard = true,
 					arrows = function(use: ComposeTypes.Use, direction: number): boolean
-						local current = pair(use)
-						local thumb: Thumb = if use(adjusting) == "upper" then "upper" else "lower"
-						local base = if thumb == "lower" then current.lower else current.upper
+						local base = endOf(use(adjusting), use)
 						return if direction < 0 then base > model.min else base < model.max
 					end,
 					extra = function(active: (ComposeTypes.Use) -> boolean)
@@ -971,27 +904,18 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			)
 			for index = 1, 2 do
 				local thumb: Thumb = if index == 1 then "lower" else "upper"
-				h.attributes(handles[thumb], {
+				kit.attributes(handles[thumb], {
 					AccessibleLabel = function(use: ComposeTypes.Use): string
-						local named = read(spec.label, use)
-						return ctx.phrase(
-							"Facet.RangeThumb",
-							"{range} {thumb}",
-							{ range = if named and named ~= "" then named else "Range", thumb = thumb },
-							use
-						)
+						return thumbLabel(use, thumb)
 					end,
 					value = function(use: ComposeTypes.Use): number
-						local current = pair(use)
-						return if thumb == "lower" then current.lower else current.upper
+						return endOf(thumb, use)
 					end,
 					minimum = model.min,
 					maximum = model.max,
 				})
 			end
-		end
-		if isRange then
-			h.attributes(node, {
+			kit.attributes(node, {
 				lower = function(use: ComposeTypes.Use)
 					return pair(use).lower
 				end,
@@ -1010,8 +934,6 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					return table.concat(diagnostics, "\n")
 				end,
 			})
-		else
-			h.valueAttributes(node, single, model, readout)
 		end
 		Compose.cleanup(cancel)
 		return node

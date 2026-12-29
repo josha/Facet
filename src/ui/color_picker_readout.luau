@@ -49,9 +49,7 @@ return function(ctx: Shared.Context, UI: Kit.Deps, kit: Kit.Kit, state: PickerSt
 			min = 0,
 			max = max,
 			precision = 0,
-			enabled = function(use: Use): boolean
-				return interactive(use)
-			end,
+			enabled = interactive,
 			Size = D2.fromScale(0, 0),
 			onCommit = function(n: number)
 				local next = with(n)
@@ -120,9 +118,7 @@ return function(ctx: Shared.Context, UI: Kit.Deps, kit: Kit.Kit, state: PickerSt
 			errorText = hexError,
 			Size = D2.fromScale(1, 0),
 			AutomaticSize = E.AutomaticSize.Y,
-			enabled = function(use: Use): boolean
-				return interactive(use)
-			end,
+			enabled = interactive,
 			onCommit = function(typed: string)
 				local parsed, a, why = color.parseHex(typed, hasAlpha)
 				if parsed == nil then
@@ -151,14 +147,6 @@ return function(ctx: Shared.Context, UI: Kit.Deps, kit: Kit.Kit, state: PickerSt
 			BackgroundTransparency = 1,
 		}
 		for _, format in FORMATS do
-			local visited = Compose.cell(formatCell:peek() == format.value)
-			if not visited:peek() then
-				Compose.watch(function(use: Use)
-					if use(formatCell) == format.value then
-						visited:set(true)
-					end
-				end)
-			end
 			values[#values + 1] = Host.CanvasGroup("Fields" .. ctx.read<<string>>(format.label))({
 				BackgroundTransparency = 1,
 				Size = D2.new(1, 0, 0, 0),
@@ -169,7 +157,7 @@ return function(ctx: Shared.Context, UI: Kit.Deps, kit: Kit.Kit, state: PickerSt
 				Interactable = function(use: Use): boolean
 					return use(formatCell) == format.value
 				end,
-				Compose.show(visited, function()
+				Compose.show(kit.visited(formatCell, format.value), function()
 					local fields = builders[format.value]()
 					fields.Name = "Content"
 					return fields

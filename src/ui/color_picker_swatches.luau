@@ -7,6 +7,7 @@ local PickerState = require("./color_picker_state")
 
 type Use = ComposeTypes.Use
 type Item = Kit.Item
+type Placed = { item: ComposeTypes.ReadOnlyValue<Item>, index: ComposeTypes.ReadOnlyValue<number> }
 export type Swatches = { swatchesView: () -> Frame, brickView: () -> Frame }
 
 local GAP, SPACE = Kit.GAP, Kit.SPACE
@@ -67,8 +68,11 @@ return function(
 		local function labelHeight(use: Use): number
 			return math.ceil(ctx.metric("typography.caption.size", use) * 2.4)
 		end
-		local owned: { [Instance]: { item: ComposeTypes.ReadOnlyValue<Item>, index: ComposeTypes.ReadOnlyValue<number> } } =
-			{}
+		local function cellExtent(use: Use): UDim2
+			local side = state.cellSize(use)
+			return D2.fromOffset(cellWidth(use), side + (if use(labeled) then GAP + labelHeight(use) else 0))
+		end
+		local owned: { [Instance]: Placed } = {}
 		local grid: Frame
 		local function removeAt(item: Item, index: number)
 			if not state.mayEdit() then
@@ -99,14 +103,9 @@ return function(
 			local button: TextButton = UI.Button "Save" {
 				name = "Save colour",
 				appearance = "utility",
-				Size = function(use: Use)
-					local side = state.cellSize(use)
-					return D2.fromOffset(cellWidth(use), side + (if use(labeled) then GAP + labelHeight(use) else 0))
-				end,
+				Size = cellExtent,
 				AutomaticSize = E.AutomaticSize.None,
-				LayoutOrder = function(use: Use)
-					return use(index)
-				end,
+				LayoutOrder = index,
 				enabled = function(use: Use)
 					return interactive(use) and fresh(use)
 				end,
@@ -158,18 +157,11 @@ return function(
 						else named
 				end,
 				appearance = "utility",
-				Size = function(use: Use)
-					local side = state.cellSize(use)
-					return D2.fromOffset(cellWidth(use), side + (if use(labeled) then GAP + labelHeight(use) else 0))
-				end,
+				Size = cellExtent,
 				AutomaticSize = E.AutomaticSize.None,
-				LayoutOrder = function(use: Use)
-					return use(index)
-				end,
+				LayoutOrder = index,
 				selected = chosen,
-				enabled = function(use: Use)
-					return interactive(use)
-				end,
+				enabled = interactive,
 				onActivate = function()
 					local entry = source:peek()
 					if removable and editing:peek() then
@@ -255,10 +247,8 @@ return function(
 			}),
 		})
 		if removable then
-			local function focused(
-				use: Use?
-			): { item: ComposeTypes.ReadOnlyValue<Item>, index: ComposeTypes.ReadOnlyValue<number> }?
-				local node = ctx.readSource(selected, use)
+			local function focused(use: Use?): Placed?
+				local node = readSource(selected, use)
 				return if node then owned[node] else nil
 			end
 			ctx.action(grid, "ColorSwatchRemove", {
@@ -298,9 +288,7 @@ return function(
 						return if use(editing) then "Done" else "Edit"
 					end,
 					appearance = "link",
-					enabled = function(use: Use): boolean
-						return interactive(use)
-					end,
+					enabled = interactive,
 					onActivate = function()
 						editing:set(not editing:peek())
 					end,

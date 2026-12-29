@@ -6,17 +6,12 @@ export type Input<T> = Shared.Input<T>
 
 export type CellBinding<T> = { read value: ComposeTypes.Value<T>, read onChange: ((T) -> ())? }
 export type RequestBinding<T> = { read value: Input<T>, read onChange: (T) -> () }
-export type ValueBinding<T> = CellBinding<T> | RequestBinding<T>
 export type EnabledOptions = {
 	read enabled: Shared.ValueBoolean?,
 	read disabled: Shared.ValueBoolean?,
 	read busy: Shared.ValueBoolean?,
 }
-export type EnabledState = {
-	read enabled: Shared.ValueBoolean?,
-	read disabled: Shared.ValueBoolean?,
-	read busy: Shared.ValueBoolean?,
-}
+export type EnabledState = EnabledOptions
 export type Row = {
 	read title: Shared.ValueString?,
 	read description: Shared.ValueString?,
@@ -110,12 +105,6 @@ export type ButtonOptions = {
 	selected: Shared.ValueBoolean?,
 	onActivate: ((InputObject?, number?) -> ())?,
 }
-export type ButtonShape =
-	Shared.TextButtonProps
-	& EnabledOptions
-	& ButtonVisualOptions
-	& ButtonInputOptions
-	& ButtonOptions
 export type ToggleOptions = {
 	presentation: ("switch" | "checkbox" | "button")?,
 	mixed: Shared.ValueBoolean?,
@@ -135,14 +124,11 @@ export type TextCommitReason = "submit" | "focusLost"
 export type CommitReason = TextCommitReason | "clamped"
 export type ClearButtonMode = "never" | "always" | "whileEditing" | "unlessEditing"
 export type SelectOnFocus = "none" | "all" | "end"
-export type FieldAppearance = "standard" | "contrast" | "utility"
 export type TextValue = Shared.ValueString
 export type NumberValue = Shared.ValueNumber
-export type TextBinding = ValueBinding<string>
 export type NumberCell = ComposeTypes.Value<number>
 export type FlagValue = Shared.ValueBoolean
 export type SizeValue = Input<Shared.ControlSize?>
-export type FieldAppearanceValue = Input<FieldAppearance>
 export type SelectOnFocusValue = Input<SelectOnFocus>
 export type RequiredMark = "required" | "optional"
 export type FieldCorners = "pill" | "square"
@@ -195,7 +181,6 @@ export type NumberPresentation = {
 	read numericValue: NumberCell,
 	read onCommit: ((number, CommitReason) -> ())?,
 }
-export type TextInputPresentation = TextPresentation | NumberPresentation
 export type TextInputImplementationProps = Shared.TextBoxProps & FieldChrome & TextInputOptions & NumberOptions & {
 	read value: TextValue,
 	read onChange: ((string) -> ())?,
@@ -212,10 +197,6 @@ export type ValueOptions = {
 	max: number?,
 	step: Shared.ValueNumber?,
 	format: ((number) -> string)?,
-}
-export type NumberInputOptions = ValueOptions & {
-	enabled: Shared.ValueBoolean?,
-	label: Shared.ValueString?,
 }
 export type StepperOptions = {
 	read enabled: Shared.ValueBoolean?,
@@ -278,7 +259,6 @@ export type SliderRangeBinding = {
 	read onChange: ((SliderRange, SliderChange) -> ())?,
 	read onCommit: ((SliderRange, SliderChange) -> ())?,
 }
-export type SliderBinding = SliderCellBinding | SliderRequestBinding | SliderRangeBinding
 export type LevelSize = "small" | "medium" | "large"
 export type Glyphs = { read filled: string, read empty: string }
 export type Images = { read filled: string, read empty: string }
@@ -298,34 +278,12 @@ export type LevelReadOnlyBinding = {
 	read readOnly: true,
 	read onChange: ((number) -> ())?,
 }
-export type LevelBinding = LevelCellBinding | LevelRequestBinding | LevelReadOnlyBinding
-export type LevelOptions = {
-	count: number?,
-	allowZero: boolean?,
-	readOnly: boolean?,
-	enabled: Shared.ValueBoolean?,
-}
-export type RatingImplementationProps = Shared.TextButtonProps & LevelOptions & {
-	read value: Shared.ValueNumber,
-	read onChange: ((number) -> ())?,
-	glyphs: Glyphs?,
-	starSize: LevelSize?,
-}
 export type RatingOptions = {
 	count: number?,
 	allowZero: boolean?,
 	enabled: Shared.ValueBoolean?,
 	glyphs: Glyphs?,
 	starSize: LevelSize?,
-}
-export type LevelPickerImplementationProps = Shared.TextButtonProps & LevelOptions & {
-	read value: Shared.ValueNumber,
-	read onChange: ((number) -> ())?,
-	segment: ("bar" | "glyph" | "image")?,
-	segmentSize: LevelSize?,
-	glyphs: Glyphs?,
-	images: Images?,
-	tint: Tint?,
 }
 export type LevelPickerOptions = {
 	count: number?,
@@ -344,7 +302,6 @@ export type ChipCellSelection = {
 }
 export type ChipRequestSelection = { selected: Shared.ValueBoolean, onToggle: (boolean) -> (), onRemove: (() -> ())? }
 export type ChipRemoval = { selected: nil?, onToggle: nil?, onRemove: () -> () }
-export type ChipSelection = ChipCellSelection | ChipRequestSelection | ChipRemoval
 export type ChipOptions = {
 	ref: ((TextButton | Frame) -> ())?,
 	editing: FlagValue?,
@@ -385,8 +342,6 @@ export type ShortcutAdaptiveGamepad = {
 	action: nil?,
 	keys: nil?,
 }
-export type ShortcutAdaptive = ShortcutAdaptiveKey | ShortcutAdaptiveGamepad
-export type ShortcutHintSource = ShortcutKeys | ShortcutAction | ShortcutAdaptive
 export type ShortcutHintOptions = {
 	ref: ((TextLabel | Frame) -> ())?,
 	separator: Shared.ValueString?,

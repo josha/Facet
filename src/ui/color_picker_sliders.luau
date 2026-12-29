@@ -10,17 +10,7 @@ local PickerState = require("./color_picker_state")
 type Use = ComposeTypes.Use
 type Hsv = Kit.Hsv
 export type Sliders = {
-	channelSlider: (
-		string,
-		string,
-		number,
-		(Hsv) -> number,
-		(Hsv, number) -> Hsv,
-		(() -> Instance)?,
-		((Inputs.SliderKnob) -> Instance)?
-	) -> Frame,
 	bubble: ((Use) -> Color3, (Use) -> boolean, Shared.FrameNativeProps) -> Frame,
-	ringKnob: ((Inputs.SliderKnob) -> (Use) -> Color3) -> (Inputs.SliderKnob) -> Instance,
 	hueSlider: () -> Frame,
 	slidersView: () -> Frame,
 	opacitySlider: () -> Frame,
@@ -37,9 +27,15 @@ return function(ctx: Shared.Context, UI: Kit.Deps, kit: Kit.Kit, state: PickerSt
 	local held, canon = state.held, state.canon
 	local interactive, propose, commit, touch = state.interactive, state.propose, state.commit, state.touch
 
+	local function labelled(slider: Frame, words: string): Frame
+		local track = slider:FindFirstChild("Track", true)
+		if track then
+			track:SetAttribute("AccessibleLabel", words)
+		end
+		return slider
+	end
 	local function channelSlider(
 		name: string,
-		words: string,
 		max: number,
 		get: (Hsv) -> number,
 		with: (Hsv, number) -> Hsv,
@@ -48,16 +44,14 @@ return function(ctx: Shared.Context, UI: Kit.Deps, kit: Kit.Kit, state: PickerSt
 	): Frame
 		local props: InputProps.SliderRequestProps = {
 			Name = name,
-			label = words,
+			label = name,
 			value = function(use: Use): number
 				return get(use(canon)) * max
 			end,
 			min = 0,
 			max = max,
 			step = 1,
-			enabled = function(use: Use): boolean
-				return interactive(use)
-			end,
+			enabled = interactive,
 			format = function(n: number): string
 				return tostring(math.floor(n + 0.5))
 			end,
@@ -70,12 +64,7 @@ return function(ctx: Shared.Context, UI: Kit.Deps, kit: Kit.Kit, state: PickerSt
 				commit()
 			end,
 		}
-		local node = UI.Slider(props)
-		local found = node:FindFirstChild("Track", true)
-		if found then
-			found:SetAttribute("AccessibleLabel", words)
-		end
-		return node
+		return labelled(UI.Slider(props), name)
 	end
 	local function bubble(paint: (Use) -> Color3, shown: (Use) -> boolean, place: Shared.FrameNativeProps): Frame
 		local props: Shared.FrameNativeProps = {
@@ -143,8 +132,7 @@ return function(ctx: Shared.Context, UI: Kit.Deps, kit: Kit.Kit, state: PickerSt
 					})
 				)
 			end
-			local props: Shared.FrameProps = {
-				Name = if row == 1 then "Top" else "Bottom",
+			local line = Host.Frame(if row == 1 then "Top" else "Bottom")({
 				Size = D2.fromScale(1, 0.5),
 				Position = D2.fromScale(0, (row - 1) / 2),
 				BackgroundTransparency = 1,
@@ -152,27 +140,21 @@ return function(ctx: Shared.Context, UI: Kit.Deps, kit: Kit.Kit, state: PickerSt
 					FillDirection = E.FillDirection.Horizontal,
 					SortOrder = E.SortOrder.LayoutOrder,
 				},
-			}
-			for _, cell in cells do
-				props[#props + 1] = cell
-			end
-			table.insert(rows, Host.Frame(props))
-		end
-		local checker: Shared.FrameProps = {
-			Name = "Checker",
-			Size = D2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			ClipsDescendants = true,
-		}
-		for _, row in rows do
-			checker[#checker + 1] = row
+				table.unpack(cells),
+			})
+			table.insert(rows, line)
 		end
 		return Host.Frame "AlphaStrip" {
 			AnchorPoint = V2.new(0.5, 0.5),
 			Position = D2.fromScale(0.5, 0.5),
 			Size = D2.new(1, 0, 0, STRIP),
 			BackgroundTransparency = 1,
-			Host.Frame(checker),
+			Host.Frame "Checker" {
+				Size = D2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				ClipsDescendants = true,
+				table.unpack(rows),
+			},
 			Host.Frame "Ramp" {
 				Size = D2.fromScale(1, 1),
 				BorderSizePixel = 0,
@@ -191,7 +173,6 @@ return function(ctx: Shared.Context, UI: Kit.Deps, kit: Kit.Kit, state: PickerSt
 	end
 	local function hueSlider(): Frame
 		return channelSlider(
-			"Hue",
 			"Hue",
 			360,
 			function(c: Hsv): number
@@ -212,12 +193,12 @@ return function(ctx: Shared.Context, UI: Kit.Deps, kit: Kit.Kit, state: PickerSt
 	local function slidersView(): Frame
 		local sliders = {
 			hueSlider(),
-			channelSlider("Saturation", "Saturation", 100, function(c: Hsv): number
+			channelSlider("Saturation", 100, function(c: Hsv): number
 				return c.s
 			end, function(c: Hsv, f: number): Hsv
 				return { h = c.h, s = f, v = c.v }
 			end),
-			channelSlider("Brightness", "Brightness", 100, function(c: Hsv): number
+			channelSlider("Brightness", 100, function(c: Hsv): number
 				return c.v
 			end, function(c: Hsv, f: number): Hsv
 				return { h = c.h, s = c.s, v = f }
@@ -268,9 +249,7 @@ return function(ctx: Shared.Context, UI: Kit.Deps, kit: Kit.Kit, state: PickerSt
 			min = 0,
 			max = 100,
 			step = 1,
-			enabled = function(use: Use): boolean
-				return interactive(use)
-			end,
+			enabled = interactive,
 			format = function(n: number): string
 				return `{math.floor(n + 0.5)}%`
 			end,
@@ -287,18 +266,11 @@ return function(ctx: Shared.Context, UI: Kit.Deps, kit: Kit.Kit, state: PickerSt
 				commit()
 			end,
 		}
-		local slider = UI.Slider(opacity)
-		local track = slider:FindFirstChild("Track", true)
-		if track then
-			track:SetAttribute("AccessibleLabel", "Opacity")
-		end
-		return slider
+		return labelled(UI.Slider(opacity), "Opacity")
 	end
 
 	return {
-		channelSlider = channelSlider,
 		bubble = bubble,
-		ringKnob = ringKnob,
 		hueSlider = hueSlider,
 		slidersView = slidersView,
 		opacitySlider = opacitySlider,

@@ -131,9 +131,7 @@ return function(
 			ctx.styled(
 				ctx.text({
 					Name = "Value",
-					Text = function(use: Use)
-						return state.valueText(use)
-					end,
+					Text = state.valueText,
 					TextTruncate = E.TextTruncate.AtEnd,
 					AutomaticSize = E.AutomaticSize.XY,
 				}),
@@ -152,13 +150,9 @@ return function(
 	layout.VerticalAlignment = E.VerticalAlignment.Center
 	layout.HorizontalAlignment = if labelled then E.HorizontalAlignment.Left else E.HorizontalAlignment.Center
 	local well = UI.Button "Well" {
-		name = function(use: Use): string
-			return state.semanticName(use)
-		end,
+		name = state.semanticName,
 		appearance = if labelled then nil else "utility",
-		enabled = function(use: Use): boolean
-			return enabled(use)
-		end,
+		enabled = enabled,
 		Size = function(use: Use)
 			local height = math.max(CELL, (ctx.controlSize(spec.controlSize, "height", use)))
 			return if labelled then D2.new(1, 0, 0, height) else D2.fromOffset(CELL, CELL)
