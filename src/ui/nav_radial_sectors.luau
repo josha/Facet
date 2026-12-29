@@ -90,6 +90,20 @@ return function<V>(
 		end
 		return math.max(1 - use(entry.progress), use(fading))
 	end
+	local function setTag(node: Instance, name: string, active: boolean)
+		if active then
+			node:AddTag(name)
+		else
+			node:RemoveTag(name)
+		end
+	end
+	local function remember(widths: ComposeTypes.Value<{ [string]: number }>, key: string, width: number)
+		if widths:peek()[key] ~= width then
+			local nextWidths = table.clone(widths:peek())
+			nextWidths[key] = width
+			widths:set(nextWidths)
+		end
+	end
 	local buttons: { [string]: TextButton } = {}
 	local ringFits: ComposeTypes.Value<{ [string]: { ring: number, inner: number, outer: number } }> = Compose.cell({})
 	local fittedWidths: ComposeTypes.Value<{ [string]: number }> = Compose.cell({})
@@ -303,6 +317,9 @@ return function<V>(
 						local function currentSector(use: ComposeTypes.Use?): Radial.Sector<V>
 							return assert(if use then use(current) else current:peek())
 						end
+						local function labelText(use: ComposeTypes.Use): string
+							return read<<string?>>(currentSector(use).item.label, use) or ""
+						end
 						painted:set(true)
 						Compose.cleanup(function()
 							painted:set(false)
@@ -382,9 +399,7 @@ return function<V>(
 								local live = currentSector(use)
 								return if iconic(use, live) then "" else read<<string?>>(live.item.label, use) or ""
 							end,
-							name = function(use: ComposeTypes.Use): string
-								return read<<string?>>(currentSector(use).item.label, use) or ""
-							end,
+							name = labelText,
 							icon = sector.item.icon or (sector.item.compactLabel and sector.item.compactLabel.icon),
 							AnchorPoint = function(use: ComposeTypes.Use)
 								return if currentSector(use).list then V2.zero else V2.new(0.5, 0.5)
@@ -451,19 +466,13 @@ return function<V>(
 						}
 						button:AddTag("facet-radial-label")
 						Compose.watch(function(use: ComposeTypes.Use)
-							if use(fallback) then
-								button:AddTag("facet-radial-row")
-							elseif button:HasTag("facet-radial-row") then
-								button:RemoveTag("facet-radial-row")
-							end
+							setTag(button, "facet-radial-row", use(fallback))
 						end)
 						buttons[sector.key] = button
 						if spec.captions and appearance == "buttons" then
 							local words = ctx.text({
 								Name = "Text",
-								Text = function(use: ComposeTypes.Use): string
-									return read<<string?>>(currentSector(use).item.label, use) or ""
-								end,
+								Text = labelText,
 								Size = D2.fromOffset(0, 0),
 								AutomaticSize = E.AutomaticSize.XY,
 								TextWrapped = false,
@@ -552,11 +561,7 @@ return function<V>(
 						end
 						Compose.watch(function(use: ComposeTypes.Use)
 							local live = currentSector(use)
-							if not live.list and iconic(use, live) then
-								button:AddTag("facet-button-glyph")
-							else
-								button:RemoveTag("facet-button-glyph")
-							end
+							setTag(button, "facet-button-glyph", not live.list and iconic(use, live))
 						end)
 						if appearance == "wedges" then
 							ctx.styled(button, "radial-item")
@@ -568,11 +573,7 @@ return function<V>(
 							return use(candidate) == currentSector(use).key
 						end)
 						Compose.watch(function(use: ComposeTypes.Use)
-							if use(candidate) == currentSector(use).key then
-								button:AddTag("facet-radial-candidate")
-							else
-								button:RemoveTag("facet-radial-candidate")
-							end
+							setTag(button, "facet-radial-candidate", use(candidate) == currentSector(use).key)
 						end)
 						local caption = button:FindFirstChild("Title", true)
 						local textNode = if caption and caption:IsA("TextLabel") then caption else button
@@ -582,9 +583,7 @@ return function<V>(
 								BackgroundTransparency = 1,
 								BorderSizePixel = 0,
 								TextXAlignment = E.TextXAlignment.Left,
-								Text = function(use: ComposeTypes.Use): string
-									return read<<string?>>(currentSector(use).item.label, use) or ""
-								end,
+								Text = labelText,
 								FontFace = ctx.observeStyled.FontFace(textNode),
 								TextSize = ctx.observeStyled.TextSize(textNode),
 								TextWrapped = false,
@@ -606,15 +605,11 @@ return function<V>(
 						Compose.watch(function(use: ComposeTypes.Use)
 							local natural = use(fullBounds).X
 							local width = use(measured).X
-							if natural > 0 and captionWidths:peek()[sector.key] ~= natural then
-								local widths = table.clone(captionWidths:peek())
-								widths[sector.key] = natural
-								captionWidths:set(widths)
+							if natural > 0 then
+								remember(captionWidths, sector.key, natural)
 							end
-							if width > 0 and wordWidths:peek()[sector.key] ~= width then
-								local widths = table.clone(wordWidths:peek())
-								widths[sector.key] = width
-								wordWidths:set(widths)
+							if width > 0 then
+								remember(wordWidths, sector.key, width)
 							end
 						end)
 						local paint = Host.Path2D "Sector" {
@@ -651,11 +646,7 @@ return function<V>(
 							local on = chosen(use)
 							candidate:set(on)
 							for _, stroke in { paint, table.unpack(extraStrokes) } do
-								if on then
-									stroke:AddTag("facet-radial-candidate")
-								else
-									stroke:RemoveTag("facet-radial-candidate")
-								end
+								setTag(stroke, "facet-radial-candidate", on)
 							end
 						end)
 						local wrapper = ctx.fade({
@@ -741,12 +732,7 @@ return function<V>(
 								shaped:set(true)
 							end
 							fittedShape:set(fitted)
-							local width = geometry.labelBounds(fitted, 40).w
-							if fittedWidths:peek()[live.key] ~= width then
-								local widths = table.clone(fittedWidths:peek())
-								widths[live.key] = width
-								fittedWidths:set(widths)
-							end
+							remember(fittedWidths, live.key, geometry.labelBounds(fitted, 40).w)
 							local painted = if branch and moving(use, live) then unfold(use, fitted) else fitted
 							local bounds = geometry.paint(painted)
 							placed:set({ x = bounds.x, y = bounds.y })
@@ -825,11 +811,7 @@ return function<V>(
 	}
 	local panel = Host.ScrollingFrame(panelProps)
 	Compose.watch(function(use: ComposeTypes.Use)
-		if use(fallback) then
-			panel:AddTag("facet-panel")
-		else
-			panel:RemoveTag("facet-panel")
-		end
+		setTag(panel, "facet-panel", use(fallback))
 	end)
 	return {
 		enter = function()

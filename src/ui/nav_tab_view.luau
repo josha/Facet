@@ -544,7 +544,6 @@ return function(
 				reservations.clear(reserved, bar)
 			end
 		end)
-		local barSize, barPosition = ctx.observe.AbsoluteSize(bar), ctx.observe.AbsolutePosition(bar)
 		Compose.watch(function(use: ComposeTypes.Use)
 			barExtent:set(use(barSize))
 		end)
@@ -564,7 +563,7 @@ return function(
 			if not measure then
 				return
 			end
-			local extent, origin, at, size = use(barSize), use(barPosition), use(measure.position), use(measure.size)
+			local extent, origin, at, size = use(barSize), use(barAt), use(measure.position), use(measure.size)
 			local vertical = use(placement) == "sidebar"
 			local start = if vertical then at.Y - origin.Y else at.X - origin.X
 			local length = if vertical then size.Y else size.X

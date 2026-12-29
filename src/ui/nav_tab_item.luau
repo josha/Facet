@@ -44,6 +44,16 @@ return function(
 	local wordWidths, stacked, crowded, labelLine, iconGap =
 		metrics.wordWidths, metrics.stacked, metrics.crowded, metrics.labelLine, metrics.iconGap
 	local badgeClearances, band, tabHeight = metrics.badgeClearances, metrics.band, metrics.tabHeight
+	local function setTag(button: GuiObject, name: string, active: boolean)
+		if active then
+			button:AddTag(name)
+			if game == nil then
+				themeSupport.noteTag(runtime, name)
+			end
+		elseif button:HasTag(name) then
+			button:RemoveTag(name)
+		end
+	end
 	return Compose.keyed({
 		from = visibleTabs,
 		key = function(tab: Nav.Tab): string
@@ -130,52 +140,41 @@ return function(
 				content.AnchorPoint = ctx.types.Vector2.new(0.5, 0.5)
 				content.Position = D2.fromScale(0.5, 0.5)
 			end
-			do
-				local measure = ctx.text({
-					Name = "LabelMeasure",
-					Visible = false,
-					TextWrapped = false,
-					Text = function(use: ComposeTypes.Use): string
-						return tostring(read(use(current).label, use) or tab.id)
-					end,
-					TextSize = function(use: ComposeTypes.Use): number
-						local authored = if fit then nil else read(spec.textSize, use)
-						return if type(authored) == "number"
-							then authored
-							else ctx.metric("typography.control.size", use)
-					end,
-					AutomaticSize = E.AutomaticSize.XY,
-				})
-				surfaces.attach(button, { measure })
-				local natural = textMeasure.natural(ctx, measure, function()
-					local bounds = ctx.observe.TextBounds(measure)
-					return Compose.formula(function(use: ComposeTypes.Use): Vector2
-						return use(bounds) / use(layoutUnit)
-					end)
+			local measure = ctx.text({
+				Name = "LabelMeasure",
+				Visible = false,
+				TextWrapped = false,
+				Text = function(use: ComposeTypes.Use): string
+					return tostring(read(use(current).label, use) or tab.id)
+				end,
+				TextSize = function(use: ComposeTypes.Use): number
+					local authored = if fit then nil else read(spec.textSize, use)
+					return if type(authored) == "number" then authored else ctx.metric("typography.control.size", use)
+				end,
+				AutomaticSize = E.AutomaticSize.XY,
+			})
+			surfaces.attach(button, { measure })
+			local measured = textMeasure.natural(ctx, measure, function()
+				local bounds = ctx.observe.TextBounds(measure)
+				return Compose.formula(function(use: ComposeTypes.Use): Vector2
+					return use(bounds) / use(layoutUnit)
 				end)
-				Compose.watch(function(use: ComposeTypes.Use)
-					local width = use(natural).X * use(layoutUnit)
-					if width == math.huge then
-						return
-					end
-					local widths = table.clone(wordWidths:peek())
-					widths[tab.id] = width
-					wordWidths:set(widths)
-				end)
-				Compose.cleanup(function()
-					local widths = table.clone(wordWidths:peek())
-					widths[tab.id] = nil
-					wordWidths:set(widths)
-				end)
-			end
+			end)
+			Compose.watch(function(use: ComposeTypes.Use)
+				local width = use(measured).X * use(layoutUnit)
+				if width == math.huge then
+					return
+				end
+				local widths = table.clone(wordWidths:peek())
+				widths[tab.id] = width
+				wordWidths:set(widths)
+			end)
+			Compose.cleanup(function()
+				local widths = table.clone(wordWidths:peek())
+				widths[tab.id] = nil
+				wordWidths:set(widths)
+			end)
 			if fit then
-				local measure = button:FindFirstChild("LabelMeasure") :: TextLabel
-				local measured = textMeasure.natural(ctx, measure, function()
-					local bounds = ctx.observe.TextBounds(measure)
-					return Compose.formula(function(use: ComposeTypes.Use): Vector2
-						return use(bounds) / use(layoutUnit)
-					end)
-				end)
 				local natural = Compose.formula(function(use: ComposeTypes.Use): Vector2
 					return use(measured) * use(layoutUnit)
 				end)
@@ -439,7 +438,6 @@ return function(
 					},
 				})
 			end
-			local shownCurrent, shownFilled = false, false
 			Compose.watch(function(use: ComposeTypes.Use)
 				local current = use(isCurrent(tab.id))
 				if topIndicator then
@@ -454,28 +452,8 @@ return function(
 						or string.find(place, "bottom") ~= nil
 						or (spec.style == "sidebarAdaptable" and metrics.segmentedTop(use))
 					)
-				if current ~= shownCurrent then
-					shownCurrent = current
-					if current then
-						button:AddTag("facet-tab-current")
-						if game == nil then
-							themeSupport.noteTag(runtime, "facet-tab-current")
-						end
-					else
-						button:RemoveTag("facet-tab-current")
-					end
-				end
-				if filled ~= shownFilled then
-					shownFilled = filled
-					if filled then
-						button:AddTag("facet-tab-filled")
-						if game == nil then
-							themeSupport.noteTag(runtime, "facet-tab-filled")
-						end
-					else
-						button:RemoveTag("facet-tab-filled")
-					end
-				end
+				setTag(button, "facet-tab-current", current)
+				setTag(button, "facet-tab-filled", filled)
 			end)
 			surfaces.attach(button, {
 				Host.UISizeConstraint {

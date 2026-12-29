@@ -155,6 +155,16 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			local position = m.index[id]
 			return if position then m.steps[position] else nil
 		end
+		local function labelOf(id: string, fallback: string): (ComposeTypes.Use) -> string
+			return function(use: ComposeTypes.Use): string
+				local step = stepById(id, use)
+				return if step then step.label else fallback
+			end
+		end
+		local function liveState(id: string, use: ComposeTypes.Use): string?
+			local step = stepById(id, use)
+			return if step then stateOf(step, ctx.readSource(model, use).current) else nil
+		end
 		local cueSize = function(use: ComposeTypes.Use?): number
 			return (ctx.controlSize(spec.controlSize, "iconSize", use))
 		end
@@ -211,8 +221,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 						BackgroundTransparency = 1,
 						Size = D2.fromScale(1, 1),
 						Visible = function(use: ComposeTypes.Use): boolean
-							local step = stepById(id, use)
-							local state = if step then stateOf(step, ctx.readSource(model, use).current) else "upcoming"
+							local state = liveState(id, use)
 							return state ~= "complete" and state ~= "error"
 						end,
 						Host.UICorner { CornerRadius = ctx.round },
@@ -225,26 +234,21 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 					Name = "Check",
 					Size = D2.fromScale(1, 1),
 					Visible = function(use: ComposeTypes.Use): boolean
-						local step = stepById(id, use)
-						return step ~= nil and stateOf(step, ctx.readSource(model, use).current) == "complete"
+						return liveState(id, use) == "complete"
 					end,
 				}),
 				ctx.icon("status.error", {
 					Name = "Error",
 					Size = D2.fromScale(1, 1),
 					Visible = function(use: ComposeTypes.Use): boolean
-						local step = stepById(id, use)
-						return step ~= nil and stateOf(step, ctx.readSource(model, use).current) == "error"
+						return liveState(id, use) == "error"
 					end,
 				}),
 			}
 			local label = ctx.text({
 				Name = "Label",
 				LayoutOrder = 1,
-				Text = function(use: ComposeTypes.Use): string
-					local step = stepById(id, use)
-					return if step then step.label else ""
-				end,
+				Text = labelOf(id, ""),
 				TextTruncate = E.TextTruncate.AtEnd,
 				AutomaticSize = E.AutomaticSize.XY,
 			})
@@ -252,8 +256,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 				Name = "State",
 				LayoutOrder = 2,
 				Text = function(use: ComposeTypes.Use): string
-					local step = stepById(id, use)
-					return if step then STATES[stateOf(step, ctx.readSource(model, use).current)] else ""
+					local state = liveState(id, use)
+					return if state then STATES[state] else ""
 				end,
 				AutomaticSize = E.AutomaticSize.XY,
 			})
@@ -278,10 +282,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			local measure = ctx.text({
 				Name = "Measure",
 				Visible = false,
-				Text = function(use: ComposeTypes.Use): string
-					local step = stepById(id, use)
-					return if step then step.label else ""
-				end,
+				Text = labelOf(id, ""),
 				AutomaticSize = E.AutomaticSize.XY,
 			})
 			local next = table.clone(measures:peek())
@@ -330,23 +331,15 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 				local step = source:peek()
 				local id = step.id
 				local node: GuiObject
-				local layout = {
-					Name = `Step-{id}`,
-					LayoutOrder = index,
-					Size = D2.fromScale(0, 0),
-					AutomaticSize = if sizing == "fill" then E.AutomaticSize.Y else E.AutomaticSize.XY,
-				}
+				local automatic = if sizing == "fill" then E.AutomaticSize.Y else E.AutomaticSize.XY
 				if permitted(step) then
 					local props: InputProps.ButtonProps = {
-						Name = layout.Name,
-						LayoutOrder = layout.LayoutOrder,
-						Size = layout.Size,
-						AutomaticSize = layout.AutomaticSize,
+						Name = `Step-{id}`,
+						LayoutOrder = index,
+						Size = D2.fromScale(0, 0),
+						AutomaticSize = automatic,
 						label = "",
-						name = function(use: ComposeTypes.Use): string
-							local live = stepById(id, use)
-							return if live then live.label else id
-						end,
+						name = labelOf(id, id),
 						enabled = enabled,
 						selected = false,
 						onActivate = function()
@@ -356,20 +349,16 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 					for _, child in content(id) do
 						props[#props + 1] = child
 					end
-					local button = UI.Button(props)
-					node = button
+					node = UI.Button(props)
 				else
 					local props: Types.FrameProps = {
-						Name = layout.Name,
-						LayoutOrder = layout.LayoutOrder,
-						Size = layout.Size,
-						AutomaticSize = layout.AutomaticSize,
+						Name = `Step-{id}`,
+						LayoutOrder = index,
+						Size = D2.fromScale(0, 0),
+						AutomaticSize = automatic,
 						BackgroundTransparency = 1,
 						Attributes = {
-							label = function(use: ComposeTypes.Use): string
-								local live = stepById(id, use)
-								return if live then live.label else id
-							end,
+							label = labelOf(id, id),
 						},
 					}
 					for _, child in content(id) do

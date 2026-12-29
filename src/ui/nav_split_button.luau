@@ -19,21 +19,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local enabled = function(use: ComposeTypes.Use)
 			return read(spec.enabled, use) ~= false and read(spec.busy, use) ~= true
 		end
-		local function primary()
-			local onActivate = spec.onActivate
-			return UI.Button "Primary" {
-				appearance = "utility",
-				label = spec.label,
-				onActivate = if onActivate
-					then function()
-						onActivate()
-					end
-					else nil,
-				enabled = spec.enabled,
-				busy = spec.busy,
-				shortcut = spec.shortcut,
-			}
-		end
 		return Host.Frame(
 			ctx.props(spec, { "label", "onActivate", "items", "enabled", "busy", "shortcut", "menuLabel" }, {
 				Name = "SplitButton",
@@ -78,8 +63,20 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 						end,
 					}, true)
 				end, function()
+					local onActivate = spec.onActivate
 					local row = ctx.row({
-						primary(),
+						UI.Button "Primary" {
+							appearance = "utility",
+							label = spec.label,
+							onActivate = if onActivate
+								then function()
+									onActivate()
+								end
+								else nil,
+							enabled = spec.enabled,
+							busy = spec.busy,
+							shortcut = spec.shortcut,
+						},
 						ctx.styled(
 							Host.Frame "Divider" {
 								BorderSizePixel = 0,

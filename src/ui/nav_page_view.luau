@@ -143,6 +143,14 @@ return function(
 			snapping = false
 			glide.halt()
 		end
+		local function glideTo(goal: number, spring: settling.Spring?)
+			snapTarget, target, snapping = goal, goal, true
+			pages:ResetScrollVelocity()
+			if not glide.launch(pages.CanvasPosition.X, 0, spring) then
+				snapping = false
+				pages.CanvasPosition = V2.new(goal, 0)
+			end
+		end
 		Compose.watch(function(use: ComposeTypes.Use)
 			local offset = use(glide.value)
 			if snapping then
@@ -185,14 +193,7 @@ return function(
 					elseif not cancelled and math.abs(distance) > box.X / 2 then math.sign(distance)
 					else 0
 				local index = math.clamp(startIndex + direction, 1, #spec.pages)
-				snapTarget = pageOffset(index, box, canvas)
-				target = snapTarget
-				pages:ResetScrollVelocity()
-				snapping = true
-				if not glide.launch(at, 0, ctx.motionSpring("control")) then
-					snapping = false
-					pages.CanvasPosition = V2.new(snapTarget, 0)
-				end
+				glideTo(pageOffset(index, box, canvas), ctx.motionSpring("control"))
 			end
 			cooling = true
 			held:set(false)
@@ -259,12 +260,7 @@ return function(
 				local boundary = pageOffset(index, box, canvasSize:peek())
 				if math.abs(at - boundary) >= 0.5 then
 					later.replace("wheel", ctx.metric("motion.durations.scrollReveal"), function()
-						snapTarget, target, snapping = boundary, boundary, true
-						pages:ResetScrollVelocity()
-						if not glide.launch(pages.CanvasPosition.X, 0) then
-							snapping = false
-							pages.CanvasPosition = V2.new(boundary, 0)
-						end
+						glideTo(boundary)
 					end)
 				end
 			end
