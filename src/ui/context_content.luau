@@ -65,6 +65,30 @@ local geometryFrame = 0
 local refloor: (MeasuredLayout) -> ()
 local checkStale: (MeasuredLayout) -> ()
 
+local function markTextChanged(self: MeasuredLayout)
+	if not self.textChanged then
+		self.textChanged = true
+		if self.hasFloorHost then
+			refloor(self)
+		end
+	end
+end
+
+local function runFloor(self: MeasuredLayout)
+	local applyFloor = self.floorApply
+	if applyFloor ~= nil then
+		applyFloor()
+	end
+end
+
+local function setBounds(self: MeasuredLayout, glyph: Vector2)
+	self.lastBounds = glyph
+	local bounds = self.bounds
+	if bounds ~= nil then
+		bounds:set(glyph)
+	end
+end
+
 local function isWrapped(self: MeasuredLayout): boolean
 	if self.wrapped == nil then
 		self.wrapped = self.label:GetStyled("TextWrapped") == true
@@ -101,29 +125,40 @@ local function measuredFloor(self: MeasuredLayout): boolean
 	return self.ctx.config.services.TextService ~= nil and self.floor ~= nil
 end
 
+local function resize(
+	label: TextLabel | TextButton,
+	E: typeof(Enum),
+	automatic: Enum.AutomaticSize,
+	face: Font?,
+	points: number?
+)
+	local resetFace, resetSize = face ~= nil and label.FontFace ~= face, points ~= nil and label.TextSize ~= points
+	if face ~= nil and resetFace then
+		label.FontFace = face
+	end
+	if points ~= nil and resetSize then
+		label.TextSize = points
+	end
+	label.AutomaticSize = E.AutomaticSize.None
+	label.AutomaticSize = automatic
+	if resetFace then
+		label:ResetPropertyToDefault("FontFace")
+	end
+	if resetSize then
+		label:ResetPropertyToDefault("TextSize")
+	end
+end
+
 local function reflow(self: MeasuredLayout, metrics: boolean?)
 	local automatic = self.snapMode
 	local E = self.ctx.types.Enum
 	if automatic ~= E.AutomaticSize.None then
-		local label = self.label
 		self.refreshing = true
 		local style = textStyle(self)
-		local face, points = style.face, style.size
-		local resetFace, resetSize =
-			metrics == true and label.FontFace ~= face, metrics == true and label.TextSize ~= points
-		if resetFace then
-			label.FontFace = face
-		end
-		if resetSize then
-			label.TextSize = points
-		end
-		label.AutomaticSize = E.AutomaticSize.None
-		label.AutomaticSize = automatic
-		if resetFace then
-			label:ResetPropertyToDefault("FontFace")
-		end
-		if resetSize then
-			label:ResetPropertyToDefault("TextSize")
+		if metrics then
+			resize(self.label, E, automatic, style.face, style.size)
+		else
+			resize(self.label, E, automatic)
 		end
 		self.refreshing = false
 	end
@@ -159,11 +194,8 @@ local function refreshMetrics(self: MeasuredLayout, knownFace: Font?, knownPoint
 	local changed = self.previousFace ~= nil or self.previousSize ~= nil
 	local faceMoved, sizeMoved = face ~= self.previousFace, points ~= self.previousSize
 	self.previousFace, self.previousSize = face, points
-	if self.alive and not self.textChanged and (face ~= label.FontFace or points ~= label.TextSize) then
-		self.textChanged = true
-		if self.hasFloorHost then
-			refloor(self)
-		end
+	if self.alive and (face ~= label.FontFace or points ~= label.TextSize) then
+		markTextChanged(self)
 	end
 	if self.alive and changed and (faceMoved or sizeMoved) then
 		if (faceMoved and face ~= label.FontFace) or (sizeMoved and points ~= label.TextSize) then
@@ -211,17 +243,10 @@ local function applyGeometry(self: MeasuredLayout)
 		local glyph = self.sampledBounds
 		self.sampledBounds = nil
 		if glyph then
-			self.lastBounds = glyph
-			local boundsCell = self.bounds
-			if boundsCell ~= nil then
-				boundsCell:set(glyph)
-			end
+			setBounds(self, glyph)
 		end
-		if self.warm and not self.textChanged then
-			self.textChanged = true
-			if self.hasFloorHost then
-				refloor(self)
-			end
+		if self.warm then
+			markTextChanged(self)
 		end
 		checkStale(self)
 	end
@@ -255,18 +280,10 @@ local function geometryChanged(self: MeasuredLayout, property: string)
 		if property == "AbsoluteSize" then
 			self.box = self.label.AbsoluteSize
 		else
-			local glyph = self.label.TextBounds
-			self.lastBounds = glyph
-			local boundsCell = self.bounds
-			if boundsCell ~= nil then
-				boundsCell:set(glyph)
-			end
+			setBounds(self, self.label.TextBounds)
 		end
-		if self.warm and not self.textChanged then
-			self.textChanged = true
-			if self.hasFloorHost then
-				refloor(self)
-			end
+		if self.warm then
+			markTextChanged(self)
 		end
 		checkStale(self)
 		return
@@ -297,10 +314,7 @@ local function invalidate(self: MeasuredLayout, metrics: boolean?, knownFace: Fo
 		if self.hasFloorHost then
 			refloor(self)
 		end
-		local applyFloor = self.floorApply
-		if applyFloor ~= nil then
-			applyFloor()
-		end
+		runFloor(self)
 		checkStale(self)
 	end
 end
@@ -332,16 +346,8 @@ local function handleChanged(self: MeasuredLayout, property: string)
 	if property == "Text" then
 		local label = self.label
 		self.priorText, self.currentText = self.currentText, label.Text
-		if not self.textChanged then
-			self.textChanged = true
-			if self.hasFloorHost then
-				refloor(self)
-			end
-		end
-		local applyFloor = self.floorApply
-		if applyFloor ~= nil then
-			applyFloor()
-		end
+		markTextChanged(self)
+		runFloor(self)
 		if not measuredFloor(self) and self.previousSize ~= nil and label.TextSize ~= self.previousSize then
 			deferReflow(self)
 		end
@@ -399,11 +405,8 @@ checkStale = function(self: MeasuredLayout)
 			return
 		end
 		self.staleAttempt = attempt
-		if not measured and not self.textChanged and self.ctx.config.services.TextService ~= nil then
-			self.textChanged = true
-			if self.hasFloorHost then
-				refloor(self)
-			end
+		if not measured and self.ctx.config.services.TextService ~= nil then
+			markTextChanged(self)
 		end
 		deferReflow(self)
 	end
@@ -427,6 +430,13 @@ local function buildWrapped(
 			release = nil
 		end
 	end
+	local function clear()
+		serial += 1
+		last = ""
+		wrappedHeight:set(0)
+		runFloor(self)
+		finish()
+	end
 	local words = runtime.observe(label, "Text", if self.framed then { frame = true } else nil)
 	local wrappedSize = runtime.observe(label, "AbsoluteSize", if self.framed then { frame = true } else nil)
 	Compose.cleanup(function()
@@ -437,14 +447,7 @@ local function buildWrapped(
 		use(ensureRevision(self))
 		local mode = self.snapMode
 		if not isWrapped(self) or not (mode == E.AutomaticSize.Y or mode == E.AutomaticSize.XY) then
-			serial += 1
-			last = ""
-			wrappedHeight:set(0)
-			local applyFloor = self.floorApply
-			if applyFloor ~= nil then
-				applyFloor()
-			end
-			finish()
+			clear()
 			return
 		end
 		local size = use(wrappedSize)
@@ -461,14 +464,7 @@ local function buildWrapped(
 		local style = textStyle(self)
 		local font, points, spacing = style.face, style.size, style.lineHeight
 		if wide <= 0 or text == "" then
-			serial += 1
-			last = ""
-			wrappedHeight:set(0)
-			local applyFloor = self.floorApply
-			if applyFloor ~= nil then
-				applyFloor()
-			end
-			finish()
+			clear()
 			return
 		end
 		local key = `{wide}|{text}|{points}|{spacing}|{font.Family}|{font.Weight.Name}|{font.Style.Name}`
@@ -499,10 +495,7 @@ local function buildWrapped(
 				local height = measured.Y + math.ceil((lineCount - 1) * points * (math.max(spacing, 1) - 1)) + vertical
 				local shrinking = height < wrappedHeight:peek()
 				wrappedHeight:set(height)
-				local applyFloor = self.floorApply
-				if applyFloor ~= nil then
-					applyFloor()
-				end
+				runFloor(self)
 				if shrinking then
 					deferReflow(self)
 				end
@@ -542,10 +535,7 @@ local function buildFloor(
 		then textMeasure.inline(ctx, label, self.stable, function()
 			return textStyle(self)
 		end, function()
-			local applyFloor = self.floorApply
-			if applyFloor ~= nil then
-				applyFloor()
-			end
+			runFloor(self)
 		end)
 		else nil
 	if read and self.stable and self.priorText ~= nil and self.priorText ~= self.currentText then
@@ -799,17 +789,11 @@ refloor = function(self: MeasuredLayout)
 			local height = Compose.cell(0)
 			buildWrapped(self, height, assert(self.unit))
 			heldParts:set({ height = height })
-			local applyFloor = self.floorApply
-			if applyFloor ~= nil then
-				applyFloor()
-			end
+			runFloor(self)
 		end)
 	elseif not heldParts:peek().free then
 		heldParts:set({ free = true })
-		local applyFloor = self.floorApply
-		if applyFloor ~= nil then
-			applyFloor()
-		end
+		runFloor(self)
 	end
 end
 
@@ -957,6 +941,15 @@ local function attachLayout(
 	if not needsMeasurement(ctx, label) then
 		local E = ctx.types.Enum
 		local owner = ctx.Compose.currentOwner()
+		local function reattach()
+			if owner ~= nil then
+				ctx.Compose.withOwner(owner, function()
+					attachLayout(ctx, label, stable, watchPadding, lazy, warm)
+				end)
+			else
+				attachLayout(ctx, label, stable, watchPadding, lazy, warm)
+			end
+		end
 		if label.AutomaticSize == E.AutomaticSize.None then
 			local connection: RBXScriptConnection? = nil
 			local held: { detach: (() -> ())? } = { detach = nil }
@@ -974,13 +967,7 @@ local function attachLayout(
 						held.detach = nil
 						stop()
 					end
-					if owner ~= nil then
-						ctx.Compose.withOwner(owner, function()
-							attachLayout(ctx, label, stable, watchPadding, lazy, warm)
-						end)
-					else
-						attachLayout(ctx, label, stable, watchPadding, lazy, warm)
-					end
+					reattach()
 				end
 			end)
 			held.detach = ctx.Compose.cleanup(releaseNone)
@@ -1002,21 +989,10 @@ local function attachLayout(
 				return
 			end
 			refreshing = true
-			local resetFace = metrics == true and label.FontFace ~= face
-			local resetSize = metrics == true and label.TextSize ~= points
-			if resetFace then
-				label.FontFace = face
-			end
-			if resetSize then
-				label.TextSize = points
-			end
-			label.AutomaticSize = E.AutomaticSize.None
-			label.AutomaticSize = mode
-			if resetFace then
-				label:ResetPropertyToDefault("FontFace")
-			end
-			if resetSize then
-				label:ResetPropertyToDefault("TextSize")
+			if metrics then
+				resize(label, E, mode, face, points)
+			else
+				resize(label, E, mode)
 			end
 			refreshing = false
 		end
@@ -1058,13 +1034,7 @@ local function attachLayout(
 				if detach then
 					detach()
 				end
-				if owner ~= nil then
-					ctx.Compose.withOwner(owner, function()
-						attachLayout(ctx, label, stable, watchPadding, lazy, warm)
-					end)
-				else
-					attachLayout(ctx, label, stable, watchPadding, lazy, warm)
-				end
+				reattach()
 			end
 		end, function()
 			alive = false

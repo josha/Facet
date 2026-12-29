@@ -193,33 +193,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			else function(): Camera?
 				return initialCamera
 			end
-		local ancestry = Compose.cell(0)
 		local displayed = Compose.cell(true)
-		runtime.connect(stage, "AncestryChanged", function()
-			ancestry:set(ancestry:peek() + 1)
-		end)
-		Compose.watch(function(use: ComposeTypes.Use)
-			use(ancestry)
-			local sources: { ComposeTypes.ReadOnlyValue<boolean> } = {}
-			local at: Instance? = stage
-			while at do
-				if at:IsA("GuiObject") then
-					table.insert(sources, ctx.observe.Visible(at))
-				elseif at:IsA("LayerCollector") then
-					table.insert(sources, ctx.observe.Enabled(at))
-					break
-				end
-				at = at.Parent
-			end
-			Compose.watch(function(read: ComposeTypes.Use)
-				for _, source in sources do
-					if not read(source) then
-						displayed:set(false)
-						return
-					end
-				end
-				displayed:set(true)
-			end)
+		ctx.watchShown(stage, function(shown: boolean)
+			displayed:set(shown)
 		end)
 		runtime.decorate(stage, {
 			CurrentCamera = function(use: ComposeTypes.Use): Camera?

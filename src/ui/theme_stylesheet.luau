@@ -13,6 +13,7 @@ local RuleKit = require("./theme_rule_kit")
 local controlEnvironment = require("./control_environment")
 
 local read, typesFor, sameProperties = support.read, support.typesFor, support.sameProperties
+local weakEntry = support.weakEntry
 
 type NativeRule = RuleKit.NativeRule
 type Tokens = { [string]: Color3? }
@@ -21,13 +22,7 @@ local tokenDiffs: { [Tokens]: { [Tokens]: { string } } } = {}
 support.weakKeys(tokenDiffs)
 
 local function tokenChanges(before: Tokens, after: Tokens): { string }
-	local known = tokenDiffs[before]
-	if known == nil then
-		local fresh: { [Tokens]: { string } } = {}
-		support.weakKeys(fresh)
-		known = fresh
-		tokenDiffs[before] = fresh
-	end
+	local known = weakEntry(tokenDiffs, before)
 	local cached = known[after]
 	if cached == nil then
 		local changed: { string } = {}
@@ -43,43 +38,17 @@ local function tokenChanges(before: Tokens, after: Tokens): { string }
 end
 
 local function recordTokenChanges(before: Tokens, after: Tokens, changed: { string })
-	local byBefore = tokenDiffs[before]
-	if byBefore == nil then
-		local fresh: { [Tokens]: { string } } = {}
-		support.weakKeys(fresh)
-		byBefore = fresh
-		tokenDiffs[before] = fresh
-	end
-	byBefore[after] = changed
-	local byAfter = tokenDiffs[after]
-	if byAfter == nil then
-		local fresh: { [Tokens]: { string } } = {}
-		support.weakKeys(fresh)
-		byAfter = fresh
-		tokenDiffs[after] = fresh
-	end
-	byAfter[before] = changed
+	weakEntry(tokenDiffs, before)[after] = changed
+	weakEntry(tokenDiffs, after)[before] = changed
 end
 
-type Changes = { [{ NativeRule }]: { number }? }
 local byIdOf: { [{ NativeRule }]: { [string]: NativeRule } } = {}
 support.weakKeys(byIdOf)
-local changesOf: { [{ NativeRule }]: Changes } = {}
+local changesOf: { [{ NativeRule }]: { [{ NativeRule }]: { number }? } } = {}
 support.weakKeys(changesOf)
 
-local function changesFor(list: { NativeRule }): Changes
-	local known = changesOf[list]
-	if known == nil then
-		local fresh: Changes = {}
-		support.weakKeys(fresh)
-		known = fresh
-		changesOf[list] = fresh
-	end
-	return known
-end
-
 local function changesBetween(before: { NativeRule }, after: { NativeRule }): { number }?
-	local known = changesFor(before)
+	local known = weakEntry(changesOf, before)
 	local cached = known[after]
 	if cached ~= nil or #before ~= #after then
 		return cached
@@ -95,7 +64,7 @@ local function changesBetween(before: { NativeRule }, after: { NativeRule }): { 
 		end
 	end
 	known[after] = changed
-	changesFor(after)[before] = changed
+	weakEntry(changesOf, after)[before] = changed
 	return changed
 end
 
@@ -289,18 +258,23 @@ return function(
 		return false
 	end
 	local preferredTextSize = ((runtime :: unknown) :: { [string]: unknown }).FacetTextPreference
+	local function preference<T>(gui: GuiService, property: string, sample: () -> T): ComposeTypes.Value<T>
+		local source = Compose.cell(sample())
+		local connection = gui:GetPropertyChangedSignal(property):Connect(function()
+			source:set(sample())
+		end)
+		Compose.cleanup(function()
+			connection:Disconnect()
+		end)
+		return source
+	end
 	local nativeTextSize: Engine.Input<unknown>? = nil
 	if preferredTextSize ~= nil then
 		local game = dataModel()
 		local gui = game and game:GetService("GuiService")
 		if gui then
-			local source = Compose.cell(gui.PreferredTextSize)
-			nativeTextSize = source
-			local connection = gui:GetPropertyChangedSignal("PreferredTextSize"):Connect(function()
-				source:set(gui.PreferredTextSize)
-			end)
-			Compose.cleanup(function()
-				connection:Disconnect()
+			nativeTextSize = preference(gui, "PreferredTextSize", function()
+				return gui.PreferredTextSize
 			end)
 		end
 	end
@@ -313,13 +287,8 @@ return function(
 		local game = dataModel()
 		local gui = game and game:GetService("GuiService")
 		if gui then
-			local source = Compose.cell(gui.PreferredTransparency)
-			preferredTransparency = source
-			local connection = gui:GetPropertyChangedSignal("PreferredTransparency"):Connect(function()
-				source:set(gui.PreferredTransparency)
-			end)
-			Compose.cleanup(function()
-				connection:Disconnect()
+			preferredTransparency = preference(gui, "PreferredTransparency", function()
+				return gui.PreferredTransparency
 			end)
 		end
 	end
@@ -381,16 +350,13 @@ return function(
 			end
 			local source = Compose.cell(sample())
 			distant = source
+			local function refresh()
+				source:set(sample())
+			end
 			local connections = {
-				gui:GetPropertyChangedSignal("ViewportDisplaySize"):Connect(function()
-					source:set(sample())
-				end),
-				input:GetPropertyChangedSignal("MouseEnabled"):Connect(function()
-					source:set(sample())
-				end),
-				input:GetPropertyChangedSignal("TouchEnabled"):Connect(function()
-					source:set(sample())
-				end),
+				gui:GetPropertyChangedSignal("ViewportDisplaySize"):Connect(refresh),
+				input:GetPropertyChangedSignal("MouseEnabled"):Connect(refresh),
+				input:GetPropertyChangedSignal("TouchEnabled"):Connect(refresh),
 			}
 			Compose.cleanup(function()
 				for _, connection in connections do
@@ -522,31 +488,20 @@ return function(
 		awaitedTags[class] = true
 		return false
 	end
-	local function wanted(selector: string): boolean
-		local service = tagService
-		if service ~= nil then
-			for _, classes in classesIn(selector) do
-				local complete = true
-				for _, class in classes do
-					if not inUse(service, class) then
-						complete = false
-						break
-					end
-				end
-				if complete then
-					return true
-				end
-			end
-			return false
+	local function classInUse(class: string): boolean
+		if tagService ~= nil then
+			return inUse(tagService, class)
 		end
-		local tracker = tagTracker
-		if tracker == nil then
+		return tagTracker == nil or inUseTracked(tagTracker, class)
+	end
+	local function wanted(selector: string): boolean
+		if not demandDriven then
 			return true
 		end
 		for _, classes in classesIn(selector) do
 			local complete = true
 			for _, class in classes do
-				if not inUseTracked(tracker, class) then
+				if not classInUse(class) then
 					complete = false
 					break
 				end
@@ -594,31 +549,25 @@ return function(
 	end
 	local function compiledRules(package: ThemeTypes.ReadOnlyThemePackage, palette: string?): Sized
 		local key = palette or ""
-		local byPackage = compiledFor[types]
-		if byPackage ~= nil then
+		local packages = compiledFor[types]
+		local known = if packages then packages[package] else nil
+		local cached = if known then known[key] else nil
+		if cached then
+			return cached
+		end
+		local function remember(compiled: Sized)
+			local byPackage = weakEntry(compiledFor, types)
 			local byPalette = byPackage[package]
-			if byPalette ~= nil then
-				local cached = byPalette[key]
-				if cached then
-					return cached
-				end
+			if byPalette == nil then
+				byPalette = {}
+				byPackage[package] = byPalette
 			end
+			byPalette[key] = compiled
 		end
 		local reused = tryPaletteFastPath(package, palette)
 		if reused ~= nil then
 			if support.sealed(package) then
-				if byPackage == nil then
-					local fresh: { [ThemeTypes.ReadOnlyThemePackage]: { [string]: Sized } } = {}
-					support.weakKeys(fresh)
-					byPackage = fresh
-					compiledFor[types] = byPackage
-				end
-				local byPalette = byPackage[package]
-				if byPalette == nil then
-					byPalette = {}
-					byPackage[package] = byPalette
-				end
-				byPalette[key] = reused
+				remember(reused)
 			end
 			return reused
 		end
@@ -643,21 +592,10 @@ return function(
 			cache.count += 1
 			return compiled
 		end
-		if byPackage == nil then
-			local fresh: { [ThemeTypes.ReadOnlyThemePackage]: { [string]: Sized } } = {}
-			support.weakKeys(fresh)
-			byPackage = fresh
-			compiledFor[types] = byPackage
-		end
-		local byPalette = byPackage[package]
-		if byPalette == nil then
-			byPalette = {}
-			byPackage[package] = byPalette
-		end
 		local compiled = sized(rulesFor(package, palette, types))
 		local result = compiled.rules
 		local previous = lastCompiled[types]
-		byPalette[key] = compiled
+		remember(compiled)
 		if previous ~= nil then
 			local byId = indexById(previous)
 			for index, definition in result do
@@ -755,13 +693,7 @@ return function(
 		return transitions
 	end
 	local function sameRuleProperties(left: ThemeTypes.RuleProperties, right: ThemeTypes.RuleProperties): boolean
-		local known = comparisons[left]
-		if known == nil then
-			local fresh: Known = {}
-			support.weakKeys(fresh)
-			known = fresh
-			comparisons[left] = fresh
-		end
+		local known = weakEntry(comparisons, left)
 		local same = known[right]
 		if same == nil then
 			same = sameProperties(left, right)
@@ -991,18 +923,8 @@ return function(
 		appliedSizesOnce = true
 		currentSizes = sizes
 		currentTextOffset = textOffset
-		if demandDriven then
-			for token in mountedSizeCounts do
-				ensureSizeToken(token)
-			end
-		else
-			for token, size in sizes do
-				local value = math.max(1, size + textOffset)
-				if writtenSizes[token] ~= value then
-					writtenSizes[token] = value
-					sheet:SetAttribute(token, value)
-				end
-			end
+		for token in if demandDriven then mountedSizeCounts else sizes do
+			ensureSizeToken(token)
 		end
 	end)
 	Compose.watch(function(use: ComposeTypes.Use)

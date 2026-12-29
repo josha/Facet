@@ -276,29 +276,27 @@ local function hold(ctx: Types.Context, gui: GuiService?, suspends: boolean): ()
 	end
 end
 
-local function suspended(ctx: Types.Context): ComposeTypes.ReadOnlyValue<boolean>
-	local gui = ctx.config.guiService
-	local source = if gui then leaseFor(ctx, gui).suspended else nil
-	return ctx.Compose.formula(function(use: ComposeTypes.Use): boolean
-		return if source then use(source) else false
-	end)
+local function reader(
+	select: (Lease) -> ComposeTypes.Value<boolean>
+): (Types.Context) -> ComposeTypes.ReadOnlyValue<boolean>
+	return function(ctx: Types.Context): ComposeTypes.ReadOnlyValue<boolean>
+		local gui = ctx.config.guiService
+		local source = if gui then select(leaseFor(ctx, gui)) else nil
+		return ctx.Compose.formula(function(use: ComposeTypes.Use): boolean
+			return if source then use(source) else false
+		end)
+	end
 end
 
-local function held(ctx: Types.Context): ComposeTypes.ReadOnlyValue<boolean>
-	local gui = ctx.config.guiService
-	local source = if gui then leaseFor(ctx, gui).holding else nil
-	return ctx.Compose.formula(function(use: ComposeTypes.Use): boolean
-		return if source then use(source) else false
-	end)
-end
-
-local function owned(ctx: Types.Context): ComposeTypes.ReadOnlyValue<boolean>
-	local gui = ctx.config.guiService
-	local source = if gui then leaseFor(ctx, gui).owned else nil
-	return ctx.Compose.formula(function(use: ComposeTypes.Use): boolean
-		return if source then use(source) else false
-	end)
-end
+local suspended = reader(function(lease: Lease)
+	return lease.suspended
+end)
+local held = reader(function(lease: Lease)
+	return lease.holding
+end)
+local owned = reader(function(lease: Lease)
+	return lease.owned
+end)
 
 local function afterOwned(ctx: Types.Context, restore: () -> ())
 	local gui = ctx.config.guiService

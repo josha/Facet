@@ -9,6 +9,12 @@ export type Shared = {
 	bind: <T>(source: Types.Input<T>?, fallback: T) -> Types.Input<T>,
 }
 
+local function draws(package: Theme.ReadOnlyThemePackage?, slot: string): boolean
+	local chrome = if package then package.chrome else nil
+	local recipe = if chrome then chrome[slot] else nil
+	return recipe ~= nil and (recipe.kind ~= "native" and recipe.kind ~= "none" or recipe.shadow ~= nil)
+end
+
 return function(ctx: Types.Context): Shared
 	local runtime, Compose = ctx.runtime, ctx.Compose
 	local themes = bindThemes(Compose)
@@ -19,10 +25,7 @@ return function(ctx: Types.Context): Shared
 		if acquire == nil then
 			acquire = Compose.createSharedResource(function(): (ComposeTypes.ReadOnlyValue<boolean>, (() -> ())?)
 				return Compose.formula(function(use: ComposeTypes.Use): boolean
-					local package = read<<Theme.ReadOnlyThemePackage?>>(ctx.config.theme, use)
-					local chrome = if package then package.chrome else nil
-					local recipe = if chrome then chrome[slot] else nil
-					return recipe ~= nil and (recipe.kind ~= "native" and recipe.kind ~= "none" or recipe.shadow ~= nil)
+					return draws(read<<Theme.ReadOnlyThemePackage?>>(ctx.config.theme, use), slot)
 				end),
 					nil
 			end)
@@ -32,12 +35,12 @@ return function(ctx: Types.Context): Shared
 	end
 	local function skin(node: GuiObject, slot: string, options: Theme.SkinOptions?): GuiObject
 		local package = ctx.config.theme
-		if not Compose.isValue(package) and type(package) ~= "function" then
-			local resolved = read<<Theme.ReadOnlyThemePackage?>>(package)
-			local recipe = if resolved then (resolved.chrome or {})[slot] else nil
-			if recipe == nil or ((recipe.kind == "native" or recipe.kind == "none") and recipe.shadow == nil) then
-				return node
-			end
+		if
+			not Compose.isValue(package)
+			and type(package) ~= "function"
+			and not draws(read<<Theme.ReadOnlyThemePackage?>>(package), slot)
+		then
+			return node
 		end
 		local settings: Theme.SkinOptions = options or {}
 		settings.types, settings.target = types, node

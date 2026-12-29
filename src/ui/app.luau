@@ -104,6 +104,22 @@ export type App = {
 type RobloxModule = { read createRuntime: typeof(require("../vendor/compose/src/roblox").createRuntime) }
 type StyleLinkHost = { StyleLink: ({ StyleSheet: unknown }) -> Instance }
 
+local TOAST_FIELDS: { [string]: boolean } = {
+	icon = true,
+	action = true,
+	closeButton = true,
+	isPresented = true,
+	onPresentedChange = true,
+	key = true,
+	priority = true,
+	duration = true,
+	readFloor = true,
+	reading = true,
+	position = true,
+	width = true,
+	fade = true,
+}
+
 local function liveClient(): boolean
 	local ok, running = pcall(function(): boolean
 		local service = assert(dataModel()):GetService("RunService")
@@ -132,6 +148,7 @@ return function(
 	local settings: AppOptions = options or {}
 	local owned = settings.runtime == nil
 	local runtime = settings.runtime or roblox.createRuntime()
+	local enums = if settings.types then settings.types.Enum else Enum
 	local live = liveClient()
 	local buildMode = { strict = if settings.strictBuild ~= nil then settings.strictBuild else not live }
 	local controlSettings = (table.clone(settings) :: unknown) :: Types.Config
@@ -182,7 +199,6 @@ return function(
 			local sheet = themes.createStyleSheet(runtime, settings.theme, sheetOptions)
 			made = sheet
 			if wrapPersistent then
-				local enums = if settings.types then settings.types.Enum else Enum
 				local holder: Engine.ScreenGuiNativeProps = {
 					Name = "FacetStyles",
 					ResetOnSpawn = false,
@@ -225,7 +241,6 @@ return function(
 					end
 				end
 				props.Name = options.name or props.Name or settings.name or "Facet"
-				local enums = if settings.types then settings.types.Enum else Enum
 				if props.ScreenInsets == nil and props.IgnoreGuiInset == nil then
 					props.ScreenInsets = enums.ScreenInsets.CoreUISafeInsets
 				end
@@ -236,7 +251,6 @@ return function(
 					props.ResetOnSpawn = false
 				end
 				if props.ZIndexBehavior == nil then
-					local enums = if settings.types then settings.types.Enum else Enum
 					props.ZIndexBehavior = enums.ZIndexBehavior.Sibling
 				end
 				props[1] = Links.StyleLink { StyleSheet = Compose.static(sheet) }
@@ -409,53 +423,22 @@ return function(
 		if type(component) == "string" then
 			spec.message = component
 		elseif type(component) == "table" then
-			if component.message ~= nil then
-				spec.message = component.message
-			elseif component.text ~= nil then
-				spec.message = component.text
-			elseif component.title ~= nil then
-				spec.message = component.title
+			local message = component.message
+			if message == nil then
+				message = if component.text ~= nil then component.text else component.title
 			end
-			if component.icon ~= nil then
-				spec.icon = component.icon
+			if message ~= nil then
+				spec.message = message
 			end
-			if component.action ~= nil then
-				spec.action = component.action
+			local given: unknown = component
+			assert(type(given) == "table")
+			for key, value in given do
+				if type(key) == "string" and TOAST_FIELDS[key] then
+					spec[key] = value
+				end
 			end
-			if component.closeButton ~= nil then
-				spec.closeButton = component.closeButton
-			end
-			if component.isPresented ~= nil then
-				spec.isPresented = component.isPresented
-			end
-			if component.onPresentedChange ~= nil then
-				spec.onPresentedChange = component.onPresentedChange
-			end
-			if component.key ~= nil then
-				spec.key = component.key
-			end
-			if component.priority ~= nil then
-				spec.priority = component.priority
-			end
-			if component.duration ~= nil then
-				spec.duration = component.duration
-			end
-			if component.readFloor ~= nil then
-				spec.readFloor = component.readFloor
-			end
-			if component.reading ~= nil then
-				spec.reading = component.reading
-			end
-			if component.position ~= nil then
-				spec.position = component.position
-			elseif component.edge == "top" or component.edge == "bottom" then
+			if component.position == nil and (component.edge == "top" or component.edge == "bottom") then
 				spec.position = component.edge
-			end
-			if component.width ~= nil then
-				spec.width = component.width
-			end
-			if component.fade ~= nil then
-				spec.fade = component.fade
 			end
 			if spec.icon == nil then
 				local tone = component.status or component.severity

@@ -8,6 +8,7 @@ local DATA_FORMS = table.freeze({ "udim", "udim2", "vector2", "colorSequence", "
 local SIZE_FLOOR = 14
 
 local copy, merge, frozen, shadowPresets = support.copy, support.merge, support.frozen, support.shadowPresets
+local linear, luminance, ratioOf = support.linear, support.rgbLuminance, support.rgbContrast
 local easings = (ComposeTypes.easing :: unknown) :: { read [string]: ((number) -> number)? }
 
 export type Definitions = {
@@ -32,18 +33,24 @@ local EASING_STYLES: { [string]: boolean } = {
 	Cubic = true,
 }
 
+local MOTION_LIMITS: { { key: string, high: number, open: boolean? } } = {
+	{ key = "fast", high = 10 },
+	{ key = "normal", high = 10 },
+	{ key = "press", high = 10 },
+	{ key = "hover", high = 10 },
+	{ key = "reducedFade", high = 10, open = true },
+	{ key = "revealFadeShare", high = 1 },
+	{ key = "unfoldStart", high = 1 },
+	{ key = "restLimit", high = 1 },
+	{ key = "frameLimit", high = 1 },
+	{ key = "presentFadeIn", high = 1, open = true },
+	{ key = "presentFadeOut", high = 1, open = true },
+}
+
 local derivedTypeRoles: { [string]: { base: string, weight: string } } = {
 	strong = { base = "body", weight = "SemiBold" },
 	numeral = { base = "control", weight = "Bold" },
 }
-
-local function linear(channel: number): number
-	return if channel <= 0.04045 then channel / 12.92 else ((channel + 0.055) / 1.055) ^ 2.4
-end
-
-local function luminance(value: ThemeTypes.RGB): number
-	return 0.2126 * linear(value.r) + 0.7152 * linear(value.g) + 0.0722 * linear(value.b)
-end
 
 local function polarity(colors: { [string]: ThemeTypes.RGB }): string
 	return if luminance(colors.surface) < luminance(colors.content) then "dark" else "light"
@@ -64,11 +71,6 @@ end
 
 local function contrastStep(from: ThemeTypes.RGB, to: ThemeTypes.RGB): number
 	return (luminance(to) + 0.05) / (luminance(from) + 0.05)
-end
-
-local function ratioOf(first: ThemeTypes.RGB, second: ThemeTypes.RGB): number
-	local a, b = luminance(first), luminance(second)
-	return (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05)
 end
 
 local function mix(from: ThemeTypes.RGB, to: ThemeTypes.RGB, amount: number): ThemeTypes.RGB
@@ -254,15 +256,21 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 		local easingNames: { read [string]: unknown } = boundEasings or easings
 		local definition = inputDefinition :: ThemeTypes.ThemeDefinition
 		local errors: { ThemeTypes.ThemeIssue } = {}
+		local function fail(field: string, message: string)
+			table.insert(errors, { field = field, message = message })
+		end
+		local function rejected(contrast: { ThemeTypes.ContrastResult }?): (nil, ThemeTypes.ThemeReport)
+			return nil, { ok = false, errors = errors, missing = {}, contrast = contrast or {}, advice = {} }
+		end
 		local seen: { [unknown]: boolean } = {}
 		local function validate(value: unknown, path: string)
 			if type(value) == "number" and (value ~= value or math.abs(value) == math.huge) then
-				table.insert(errors, { field = path, message = "Theme numbers must be finite" })
+				fail(path, "Theme numbers must be finite")
 			elseif type(value) == "function" then
-				table.insert(errors, { field = path, message = "Theme packages contain data, not callbacks" })
+				fail(path, "Theme packages contain data, not callbacks")
 			elseif type(value) == "table" then
 				if seen[value] then
-					table.insert(errors, { field = path, message = "Theme packages cannot contain cycles" })
+					fail(path, "Theme packages cannot contain cycles")
 					return
 				end
 				seen[value] = true
@@ -273,21 +281,15 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 			end
 		end
 		if type(definition) ~= "table" then
-			return nil,
-				{
-					ok = false,
-					errors = { { field = "package", message = "Expected a package definition" } },
-					missing = {},
-					contrast = {},
-					advice = {},
-				}
+			fail("package", "Expected a package definition")
+			return rejected()
 		end
 		if definition.base ~= nil and type(definition.base) ~= "table" then
-			table.insert(errors, { field = "base", message = "Theme base must be a package" })
+			fail("base", "Theme base must be a package")
 		end
 		validate(definition, "package")
 		if #errors > 0 then
-			return nil, { ok = false, errors = errors, missing = {}, contrast = {}, advice = {} }
+			return rejected()
 		end
 		local base = definition.base or neutral
 		if type(base.style) == "table" and type(base.style.themes) == "table" and #base.style.themes > 1 then
@@ -302,10 +304,7 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 			if patch then
 				base = merge(base, { metrics = { motion = patch } })
 			else
-				table.insert(
-					errors,
-					{ field = "motion.feel", message = "motion is { feel = ... }. feel is calm, crisp or lively" }
-				)
+				fail("motion.feel", "motion is { feel = ... }. feel is calm, crisp or lively")
 			end
 		end
 		local package = merge(base, definition);
@@ -343,13 +342,13 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 			(package.metrics :: { motion: unknown }).motion = tokens
 		end
 		if type(package.identity) ~= "table" or type(package.identity.id) ~= "string" then
-			table.insert(errors, { field = "identity.id", message = "A theme package needs an identity" })
+			fail("identity.id", "A theme package needs an identity")
 		end
 		if type(package.style) ~= "table" or type(package.style.themes) ~= "table" or #package.style.themes == 0 then
-			table.insert(errors, { field = "style.themes", message = "A theme package needs at least one palette" })
+			fail("style.themes", "A theme package needs at least one palette")
 		end
 		if #errors > 0 then
-			return nil, { ok = false, errors = errors, missing = {}, contrast = {}, advice = {} }
+			return rejected()
 		end
 		local finish = (definition :: { finish: unknown? }).finish;
 		(package :: { finish: unknown? }).finish = nil
@@ -385,10 +384,7 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 			local entry = typography[role]
 			local size = if type(entry) == "table" then (entry :: { size: unknown }).size else nil
 			if entry ~= nil and (type(size) ~= "number" or size <= 0) then
-				table.insert(
-					errors,
-					{ field = "metrics.typography." .. role, message = "Type roles require a positive size" }
-				)
+				fail("metrics.typography." .. role, "Type roles require a positive size")
 			end
 		end
 		local minimum = math.max(
@@ -419,14 +415,11 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 		end
 		local space = package.metrics.space
 		if type(space) ~= "table" then
-			table.insert(errors, { field = "metrics.space", message = "Spacing steps must be a table of pixel sizes" })
+			fail("metrics.space", "Spacing steps must be a table of pixel sizes")
 		else
 			for step, pixels in space do
 				if type(step) ~= "string" or type(pixels) ~= "number" or pixels < 0 then
-					table.insert(errors, {
-						field = "metrics.space." .. tostring(step),
-						message = "Spacing steps require a pixel size of 0 or more",
-					})
+					fail("metrics.space." .. tostring(step), "Spacing steps require a pixel size of 0 or more")
 				end
 			end
 		end
@@ -436,10 +429,10 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 			for _, field in { "height", "paddingX", "iconSize" } do
 				local value = if type(xsmall) == "table" then (xsmall :: { [string]: unknown })[field] else nil
 				if type(value) ~= "number" or value < 0 then
-					table.insert(errors, {
-						field = "metrics.controlSizes.xsmall." .. field,
-						message = "The xsmall rung needs a height, a paddingX and an iconSize of 0 or more",
-					})
+					fail(
+						"metrics.controlSizes.xsmall." .. field,
+						"The xsmall rung needs a height, a paddingX and an iconSize of 0 or more"
+					)
 				end
 			end
 		end
@@ -452,19 +445,16 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 				value ~= nil
 				and (type(value) ~= "number" or value < 24 or (type(minimum) == "number" and value > minimum))
 			then
-				table.insert(errors, {
-					field = "metrics.targetSizes." .. name,
-					message = `targetSizes.{name} must be from 24 to targetSizes.minimum`,
-				})
+				fail("metrics.targetSizes." .. name, `targetSizes.{name} must be from 24 to targetSizes.minimum`)
 			end
 		end
 		for _, name in { "thumb", "thumbLarge" } do
 			local value = sizes[name]
 			if value ~= nil and (type(value) ~= "number" or (type(minimum) == "number" and value < minimum)) then
-				table.insert(errors, {
-					field = "metrics.targetSizes." .. name,
-					message = `targetSizes.{name} must be a number of pixels, at least targetSizes.minimum`,
-				})
+				fail(
+					"metrics.targetSizes." .. name,
+					`targetSizes.{name} must be a number of pixels, at least targetSizes.minimum`
+				)
 			end
 		end
 		local controlFamilies = (package.metrics :: { controls: unknown }).controls
@@ -472,29 +462,29 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 			then (controlFamilies :: { [string]: unknown }).sheet
 			else nil
 		if sheetControls ~= nil and type(sheetControls) ~= "table" then
-			table.insert(errors, { field = "metrics.controls.sheet", message = "controls.sheet must be a table" })
+			fail("metrics.controls.sheet", "controls.sheet must be a table")
 		elseif type(sheetControls) == "table" then
 			for _, name in { "edgeMargin", "shortEdgeMargin" } do
 				local value = (sheetControls :: { [string]: unknown })[name]
 				if value ~= nil and (type(value) ~= "number" or value ~= value or value < 0 or value == math.huge) then
-					table.insert(errors, {
-						field = "metrics.controls.sheet." .. name,
-						message = `controls.sheet.{name} must be a number of pixels, 0 or more`,
-					})
+					fail(
+						"metrics.controls.sheet." .. name,
+						`controls.sheet.{name} must be a number of pixels, 0 or more`
+					)
 				end
 			end
 		end
 		local function numbersOnly(path: string, values: { [string]: number })
 			if type(values) ~= "table" then
-				table.insert(errors, { field = path, message = `{path} must be a table of numbers` })
+				fail(path, `{path} must be a table of numbers`)
 				return
 			end
 			for name, value in values do
 				if type(value) ~= "number" then
-					table.insert(errors, {
-						field = path .. "." .. tostring(name),
-						message = `{path}.{tostring(name)} must be a number: viewing distance and resolution scale it`,
-					})
+					fail(
+						path .. "." .. tostring(name),
+						`{path}.{tostring(name)} must be a number: viewing distance and resolution scale it`
+					)
 				end
 			end
 		end
@@ -511,10 +501,10 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 		end
 		local motion = (package.metrics :: { motion: unknown }).motion
 		if type(motion) ~= "table" then
-			table.insert(errors, { field = "metrics.motion", message = "Motion tokens must be a table" })
+			fail("metrics.motion", "Motion tokens must be a table")
 		else
 			local function issue(path: string, message: string)
-				table.insert(errors, { field = "metrics.motion." .. path, message = message })
+				fail("metrics.motion." .. path, message)
 			end
 			local function number(path: string, value: unknown, low: number, high: number, open: boolean?)
 				if type(value) ~= "number" or value > high or value < low or (open == true and value == low) then
@@ -535,38 +525,16 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 					check(group .. "." .. tostring(key), value)
 				end
 			end
-			for _, key in { "fast", "normal", "press", "hover" } do
-				if tokens[key] ~= nil then
-					number(key, tokens[key], 0, 10)
+			for _, limit in MOTION_LIMITS do
+				if tokens[limit.key] ~= nil then
+					number(limit.key, tokens[limit.key], 0, limit.high, limit.open)
 				end
 			end
-			if tokens.reducedFade ~= nil then
-				number("reducedFade", tokens.reducedFade, 0, 10, true)
-			end
-			for _, key in { "revealFadeShare", "unfoldStart" } do
-				if tokens[key] ~= nil then
-					number(key, tokens[key], 0, 1)
-				end
-			end
-			if tokens.restLimit ~= nil then
-				number("restLimit", tokens.restLimit, 0, 1)
-			end
-			if tokens.frameLimit ~= nil then
-				number("frameLimit", tokens.frameLimit, 0, 1)
-			end
-			for _, key in { "presentFadeIn", "presentFadeOut" } do
-				if tokens[key] ~= nil then
-					number(key, tokens[key], 0, 1, true)
-				end
-			end
-			for _, role in { "popover", "menu", "dialog", "reveal", "sheet", "toast", "radial" } do
+			for _, role in { "popover", "menu", "dialog", "reveal", "sheet", "toast", "radial", "durations" } do
 				each(role, function(path: string, value: unknown)
 					number(path, value, 0, 10)
 				end)
 			end
-			each("durations", function(path: string, value: unknown)
-				number(path, value, 0, 10)
-			end)
 			each("springs", function(path: string, value: unknown)
 				if typeof(value) ~= "table" then
 					issue(path, "must be { period, damping }")
@@ -607,15 +575,12 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 						end
 					end
 					if named == 0 and form.role == nil and form.metric == nil then
-						table.insert(errors, {
-							field = `rules.{index}.properties.{property}`,
-							message = "A rule value table must be a role, a metric, udim, udim2, vector2, colorSequence or numberSequence",
-						})
+						fail(
+							`rules.{index}.properties.{property}`,
+							"A rule value table must be a role, a metric, udim, udim2, vector2, colorSequence or numberSequence"
+						)
 					elseif named > 1 then
-						table.insert(errors, {
-							field = `rules.{index}.properties.{property}`,
-							message = "A rule value table must name one data form",
-						})
+						fail(`rules.{index}.properties.{property}`, "A rule value table must name one data form")
 					end
 				end
 				if type(value) == "table" then
@@ -624,10 +589,10 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 						reference.metric ~= nil
 						and (reference.role ~= nil or support.numericMetric(package.metrics, reference.metric) == nil)
 					then
-						table.insert(errors, {
-							field = `rules.{index}.properties.{property}`,
-							message = "A metric reference must name one finite numeric theme metric",
-						})
+						fail(
+							`rules.{index}.properties.{property}`,
+							"A metric reference must name one finite numeric theme metric"
+						)
 					end
 				end
 			end
@@ -640,17 +605,14 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 			end
 			local link = value :: { rotation: unknown, tint: unknown }
 			if link.rotation ~= nil and link.rotation ~= 0 and link.rotation ~= 180 then
-				table.insert(errors, { field = path .. ".rotation", message = "Art rotation must be 0 or 180" })
+				fail(path .. ".rotation", "Art rotation must be 0 or 180")
 			end
 			local tint = link.tint :: { [string]: unknown }
 			if tint ~= nil then
 				for _, channel in { "r", "g", "b" } do
 					local amount = if type(tint) == "table" then tint[channel] else nil
 					if type(amount) ~= "number" or amount < 0 or amount > 1 then
-						table.insert(
-							errors,
-							{ field = path .. ".tint", message = "Art tint needs r, g and b from 0 to 1" }
-						)
+						fail(path .. ".tint", "Art tint needs r, g and b from 0 to 1")
 						break
 					end
 				end
@@ -676,18 +638,15 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 						and (type(recipe.margin) ~= "number" or not (recipe.margin >= 0 and recipe.margin < math.huge))
 					)
 				then
-					table.insert(errors, {
-						field = "chrome.panelTail",
-						message = "Panel tail needs kind fill, an asset, positive finite size w/h, overhang in (0, size.h], and a nonnegative finite margin",
-					})
+					fail(
+						"chrome.panelTail",
+						"Panel tail needs kind fill, an asset, positive finite size w/h, overhang in (0, size.h], and a nonnegative finite margin"
+					)
 				end
 			end
 			local shadow = recipe.shadow
 			if type(shadow) == "string" and shadows[shadow] == nil and shadowPresets[shadow] == nil then
-				table.insert(
-					errors,
-					{ field = "chrome." .. slot .. ".shadow", message = "Unknown shadow preset " .. shadow }
-				)
+				fail("chrome." .. slot .. ".shadow", "Unknown shadow preset " .. shadow)
 			end
 			checkLinks(recipe, "chrome." .. slot)
 		end
@@ -699,10 +658,10 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 			local point = glyph.codepoint
 			if type(point) ~= "number" or point % 1 ~= 0 or point < 0 or point > 0x10FFFF then
 				local message = "A glyph codepoint must be an integer from 0 to 0x10FFFF"
-				table.insert(errors, { field = path .. ".codepoint", message = message })
+				fail(path .. ".codepoint", message)
 			end
 			if typeof(glyph.font) ~= "Font" and type(glyph.font) ~= "table" then
-				table.insert(errors, { field = path .. ".font", message = "A glyph needs a Font or a font spec" })
+				fail(path .. ".font", "A glyph needs a Font or a font spec")
 			end
 		end
 		local declared: unknown = package.icons
@@ -716,7 +675,7 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 			end
 		end
 		if #errors > 0 then
-			return nil, { ok = false, errors = errors, missing = {}, contrast = {}, advice = {} }
+			return rejected()
 		end
 		package.schema = schema
 		local contrast: { ThemeTypes.ContrastResult } = {}
@@ -736,10 +695,7 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 				or type(palette.name) ~= "string"
 				or (palette.colors ~= nil and type(palette.colors) ~= "table")
 			then
-				table.insert(
-					errors,
-					{ field = "style.themes", message = "Palettes require a name and color dictionary" }
-				)
+				fail("style.themes", "Palettes require a name and color dictionary")
 				continue
 			end
 			local base = support.neutralBase(neutral, palette.colors)
@@ -748,12 +704,18 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 			for role, value in colors do
 				if not isColor(value) then
 					valid = false
-					table.insert(errors, {
-						field = "colors." .. role,
-						message = if role == "extra"
+					fail(
+						"colors." .. role,
+						if role == "extra"
 							then "'extra' belongs beside 'colors' in the palette, not inside 'colors'"
-							else "Colors require RGB components between zero and one",
-					})
+							else "Colors require RGB components between zero and one"
+					)
+				end
+			end
+			local function judge(pair: string, ratio: number, message: string)
+				table.insert(contrast, { pair = pair, ratio = ratio, ok = ratio >= 4.5 })
+				if ratio < 4.5 then
+					fail("style." .. palette.name, message)
 				end
 			end
 			if valid then
@@ -791,13 +753,7 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 						ratio = ratioOf(fixed, colors[pair[2]])
 						repaired(palette.name, pair[1], pair[2])
 					end
-					table.insert(contrast, { pair = pair[1] .. "/" .. pair[2], ratio = ratio, ok = ratio >= 4.5 })
-					if ratio < 4.5 then
-						table.insert(
-							errors,
-							{ field = "style." .. palette.name, message = pair[1] .. " contrast is below 4.5:1" }
-						)
-					end
+					judge(pair[1] .. "/" .. pair[2], ratio, pair[1] .. " contrast is below 4.5:1")
 				end
 				local extra = merge(base.extra or {}, palette.extra or {}) :: { [string]: ThemeTypes.RGB? }
 				local secondary = extra.contentSecondary
@@ -814,17 +770,11 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 				end
 				if type(secondary) == "table" then
 					for _, ground in { "surface", "surfaceStrong" } do
-						local ratio = ratioOf(secondary, colors[ground])
-						table.insert(
-							contrast,
-							{ pair = "contentSecondary/" .. ground, ratio = ratio, ok = ratio >= 4.5 }
+						judge(
+							"contentSecondary/" .. ground,
+							ratioOf(secondary, colors[ground]),
+							"contentSecondary contrast on " .. ground .. " is below 4.5:1"
 						)
-						if ratio < 4.5 then
-							table.insert(errors, {
-								field = "style." .. palette.name,
-								message = "contentSecondary contrast on " .. ground .. " is below 4.5:1",
-							})
-						end
 					end
 				end
 				local selectedFill = extra.controlSelected
@@ -837,18 +787,12 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 						ratio = ratioOf(fixed, selectedFill)
 						repaired(palette.name, "onSelected", "controlSelected")
 					end
-					table.insert(contrast, { pair = "onSelected/controlSelected", ratio = ratio, ok = ratio >= 4.5 })
-					if ratio < 4.5 then
-						table.insert(
-							errors,
-							{ field = "style." .. palette.name, message = "onSelected contrast is below 4.5:1" }
-						)
-					end
+					judge("onSelected/controlSelected", ratio, "onSelected contrast is below 4.5:1")
 				end
 			end
 		end
 		if #errors > 0 then
-			return nil, { ok = false, errors = errors, missing = {}, contrast = contrast, advice = {} }
+			return rejected(contrast)
 		end
 		local advice: { ThemeTypes.ThemeIssue } = finishAdvice
 		table.move(repairs, 1, #repairs, #advice + 1, advice)

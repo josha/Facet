@@ -9,8 +9,7 @@ local MediaProps = require("./media_props")
 
 return function(ctx: Types.Context, UI: ControlTypes.Controls)
 	local Host, Compose = ctx.Host, ctx.Compose
-	local types, read = ctx.types, ctx.read
-	local D2 = types.UDim2
+	local D2, read = ctx.types.UDim2, ctx.read
 	local metric = ctx.metric
 	UI.Path = ctx.construct("Path", function(spec: MediaProps.PathProps): Frame
 		assert(spec.points ~= nil, "Facet Path requires points")
@@ -63,18 +62,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local points = read<<{ Media.PathPoint }>>(spec.points, use)
 			assert(type(points) == "table", "Facet Path points must be a list of pathShapes points")
 			assert(#points <= pathShapes.MAX_CONTROL_POINTS, "Facet Path takes at most 100 control points")
-			local native: { Path2DControlPoint } = {}
-			for _, point in points do
-				table.insert(
-					native,
-					types.Path2DControlPoint.new(
-						D2.fromScale(point.x, point.y),
-						D2.fromScale(point.inX, point.inY),
-						D2.fromScale(point.outX, point.outY)
-					)
-				)
-			end
-			path:SetControlPoints(native)
+			path:SetControlPoints(ctx.pathPoints(points))
 		end)
 		local props = ctx.props(spec, { "points", "thickness", "closed", "role", "tint", "width", "height" }, {
 			BackgroundTransparency = 1,

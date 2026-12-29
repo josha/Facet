@@ -6,8 +6,7 @@ local Engine = require("./engine_types")
 local decoration = require("./native_decoration")
 local support = require("./theme_support")
 
-local read, typesFor, deeplyFrozen, shadowPresets =
-	support.read, support.typesFor, support.deeplyFrozen, support.shadowPresets
+local read, typesFor, deeplyFrozen = support.read, support.typesFor, support.deeplyFrozen
 
 local function variantAsset(
 	value: ThemeTypes.AssetSource?,
@@ -82,6 +81,14 @@ local function grown(types: Engine.RobloxTypes, value: ImageLayer, fit: Vector2)
 	)
 end
 
+local function setTag(target: GuiObject, tag: string, wanted: boolean)
+	if wanted then
+		target:AddTag(tag)
+	else
+		target:RemoveTag(tag)
+	end
+end
+
 return function(
 	neutral: ThemeTypes.ReadOnlyThemePackage,
 	paint: support.Paint,
@@ -98,6 +105,17 @@ return function(
 		return if fade == 0 then base else 1 - (1 - base) * (1 - fade)
 	end
 	local types, Host = typesFor(settings), (runtime.constructors :: unknown) :: Engine.Host
+	local function skinFrame(content: ComposeTypes.Child?): Frame
+		return Host.Frame "Skin" {
+			Size = settings.Size or types.UDim2.fromScale(1, 1),
+			AnchorPoint = settings.AnchorPoint or types.Vector2.new(0, 0),
+			Position = settings.Position or types.UDim2.fromScale(0, 0),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ZIndex = settings.ZIndex or 0,
+			content,
+		}
+	end
 	local function shaded(fill: Color3, share: number): Color3
 		return fill:Lerp(color(types, { r = 0, g = 0, b = 0 }) :: Color3, math.clamp(share, 0, 1))
 	end
@@ -117,18 +135,9 @@ return function(
 		local chrome = package.chrome
 		local recipe = support.chromeLayer(chrome, slot)
 		if recipe == nil or recipe.kind == "native" or recipe.kind == "none" then
-			local root = Host.Frame "Skin" {
-				Size = settings.Size or D2.fromScale(1, 1),
-				AnchorPoint = settings.AnchorPoint or V2.new(0, 0),
-				Position = settings.Position or D2.fromScale(0, 0),
-				BackgroundTransparency = 1,
-				BorderSizePixel = 0,
-				ZIndex = settings.ZIndex or 0,
-			}
+			local root = skinFrame()
 			local declaredShadow = recipe and recipe.shadow
-			local shadow: ThemeTypes.Shadow? = if type(declaredShadow) == "string"
-				then (package.style.shadows or {})[declaredShadow] or shadowPresets[declaredShadow]
-				else declaredShadow
+			local shadow = support.shadowFor(package, declaredShadow)
 			if type(declaredShadow) == "string" then
 				assert(shadow ~= nil, "Facet theme unknown shadow preset")
 			end
@@ -159,7 +168,6 @@ return function(
 			if settings.target ~= nil then
 				root.Size = D2.fromOffset(0, 0)
 				root.Visible = false
-				return root
 			end
 			return root
 		end
@@ -529,27 +537,19 @@ return function(
 		end,
 	})
 	local artTransparency = settings.artTransparency
-	local root = Host.Frame "Skin" {
-		Size = settings.Size or D2.fromScale(1, 1),
-		AnchorPoint = settings.AnchorPoint or V2.new(0, 0),
-		Position = settings.Position or D2.fromScale(0, 0),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ZIndex = settings.ZIndex or 0,
-		if artTransparency
-			then Compose.show(function(use: ComposeTypes.Use)
-				return #use(slots) > 0
-			end, function()
-				return Host.CanvasGroup "ArtFade" {
-					Size = D2.fromScale(1, 1),
-					BackgroundTransparency = 1,
-					BorderSizePixel = 0,
-					GroupTransparency = artTransparency,
-					images,
-				}
-			end)
-			else images,
-	}
+	local root = skinFrame(if artTransparency
+		then Compose.show(function(use: ComposeTypes.Use)
+			return #use(slots) > 0
+		end, function()
+			return Host.CanvasGroup "ArtFade" {
+				Size = D2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				BorderSizePixel = 0,
+				GroupTransparency = artTransparency,
+				images,
+			}
+		end)
+		else images)
 	Compose.watch(function(use: ComposeTypes.Use)
 		local active = buildLayers(use)
 		activeLayers = active
@@ -580,16 +580,8 @@ return function(
 			settings.onCaption(plaque)
 		end
 		if target then
-			if #active > 0 then
-				target:AddTag("facet-skinned")
-			else
-				target:RemoveTag("facet-skinned")
-			end
-			if plaque then
-				target:AddTag("facet-skin-caption")
-			else
-				target:RemoveTag("facet-skin-caption")
-			end
+			setTag(target, "facet-skinned", #active > 0)
+			setTag(target, "facet-skin-caption", plaque)
 		end
 	end)
 	local shadow = Compose.formula(function(use: ComposeTypes.Use)
@@ -597,11 +589,9 @@ return function(
 		local chrome = package.chrome
 		local recipe = support.chromeLayer(chrome, slot)
 		local value = if recipe then recipe.shadow else nil
-		if type(value) == "string" then
-			value = (package.style.shadows or {})[value] or shadowPresets[value]
-			assert(value ~= nil, "Facet theme unknown shadow preset")
-		end
-		return value
+		local resolved = support.shadowFor(package, value)
+		assert(resolved ~= nil or value == nil, "Facet theme unknown shadow preset")
+		return resolved
 	end)
 	local previousShadow: ThemeTypes.Shadow?
 	local retainedShadow = Compose.formula(function(use: ComposeTypes.Use): ThemeTypes.Shadow?

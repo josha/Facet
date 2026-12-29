@@ -5,6 +5,12 @@ local Theme = require("./theme_types")
 local adaptive = require("./adaptive")
 local support = require("./theme_support")
 
+local function always<T>(value: T): () -> T
+	return function()
+		return value
+	end
+end
+
 return function(
 	ctx: Shared.Context,
 	config: Shared.Config,
@@ -114,24 +120,21 @@ return function(
 	end
 	function ctx.effectiveInput(): (ComposeTypes.Use?) -> "Touch" | "Gamepad" | "KeyboardAndMouse"
 		local input = config.userInputService
-		local function watch(property: string): ComposeTypes.ReadOnlyValue<unknown>?
+		local function watch<T>(
+			observe: (UserInputService) -> ComposeTypes.ReadOnlyValue<T>
+		): ComposeTypes.ReadOnlyValue<T>?
 			if input == nil then
 				return nil
 			end
-			local ok, value = pcall(
-				({
-					PreferredInput = ctx.observe.PreferredInput,
-					MouseEnabled = ctx.observe.MouseEnabled,
-					TouchEnabled = ctx.observe.TouchEnabled,
-					GamepadEnabled = ctx.observe.GamepadEnabled,
-				} :: { [string]: (UserInputService) -> ComposeTypes.ReadOnlyValue<unknown> })[property],
-				input
-			)
+			local ok, value = pcall(observe, input)
 			return if ok then value else nil
 		end
 		local preferred, mouse, touch, gamepad =
-			watch("PreferredInput"), watch("MouseEnabled"), watch("TouchEnabled"), watch("GamepadEnabled")
-		local function on(source: ComposeTypes.ReadOnlyValue<unknown>?, use: ComposeTypes.Use?): boolean
+			watch(ctx.observe.PreferredInput),
+			watch(ctx.observe.MouseEnabled),
+			watch(ctx.observe.TouchEnabled),
+			watch(ctx.observe.GamepadEnabled)
+		local function on(source: ComposeTypes.ReadOnlyValue<boolean>?, use: ComposeTypes.Use?): boolean
 			return source ~= nil and ctx.readSource(source, use) == true
 		end
 		return function(use: ComposeTypes.Use?): "Touch" | "Gamepad" | "KeyboardAndMouse"
@@ -179,28 +182,15 @@ return function(
 	end
 	ctx.runtime:watch(function()
 		local effectiveInput = ctx.effectiveInput()
-		ctx.effectiveInput = function()
-			return effectiveInput
-		end
+		ctx.effectiveInput = always(effectiveInput)
 		local pointerOnly, tenFoot, hitFloor, touchFloor =
 			ctx.pointerOnly(), ctx.tenFoot(), ctx.hitFloor(), ctx.touchFloor()
-		ctx.pointerOnly = function()
-			return pointerOnly
-		end
-		ctx.tenFoot = function()
-			return tenFoot
-		end
-		ctx.hitFloor = function()
-			return hitFloor
-		end
-		ctx.touchFloor = function()
-			return touchFloor
-		end
-		local touchFloorActive = ctx.Compose.formula(function(use: ComposeTypes.Use): boolean
+		ctx.pointerOnly = always(pointerOnly)
+		ctx.tenFoot = always(tenFoot)
+		ctx.hitFloor = always(hitFloor)
+		ctx.touchFloor = always(touchFloor)
+		ctx.touchFloorActive = always(ctx.Compose.formula(function(use: ComposeTypes.Use): boolean
 			return touchFloor(use) > 0
-		end)
-		ctx.touchFloorActive = function()
-			return touchFloorActive
-		end
+		end))
 	end)
 end

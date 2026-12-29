@@ -4,18 +4,6 @@ local Shared = require("./types")
 local reservedKeys = require("./reserved_keys")
 local selectionKeys = require("./selection_keys")
 
-type ModalPortal = { node: Instance, anchor: Instance }
-type ActionSettings = {
-	onReleased: (() -> ())?,
-	priority: number?,
-	sink: boolean?,
-	capture: boolean?,
-	group: string?,
-	conditional: { binding: Shared.ActionBinding, when: (ComposeTypes.Use) -> boolean }?,
-	direction2D: ((Vector2) -> ())?,
-	keepEscape: boolean?,
-}
-
 local inputRoots: { [Instance]: Instance } = setmetatable({}, { __mode = "ks" })
 
 return function(ctx: Shared.Context, config: Shared.Config)
@@ -148,7 +136,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 	end
 	ctx.modalScopes = Compose.cell<<{ Instance }>>({})
 	ctx.modalReturn = {}
-	ctx.modalPortals = Compose.cell<<{ ModalPortal }>>({})
+	ctx.modalPortals = Compose.cell<<{ Shared.ModalPortal }>>({})
 	function ctx.modalPortal(node: Instance, anchor: Instance)
 		local entry = { node = node, anchor = anchor }
 		local entries = table.clone(ctx.modalPortals:peek())
@@ -255,9 +243,9 @@ return function(ctx: Shared.Context, config: Shared.Config)
 		keyCodes: Shared.ActionBindings,
 		enabledSource: Shared.Input<boolean>?,
 		onPressed: () -> (),
-		actionSettings: ActionSettings?
+		actionSettings: Shared.ActionSettings?
 	)
-		local settings: ActionSettings = actionSettings or {}
+		local settings: Shared.ActionSettings = actionSettings or {}
 		local owner = assert(Compose.currentOwner(), "Facet action requires a Compose owner")
 		local byNode = actionScopes[owner]
 		if byNode == nil then
@@ -270,13 +258,19 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			local parent = Compose.cell<<Instance?>>(nil)
 			local available = Compose.cell(false)
 			local ancestryOwner: ComposeTypes.Owner?
-			local function locate()
+			local function forget(): boolean
 				if Compose.owner.isDisposed(owner) then
-					return
+					return false
 				end
 				if ancestryOwner then
 					Compose.owner.dispose(ancestryOwner)
 					ancestryOwner = nil
+				end
+				return true
+			end
+			local function locate()
+				if not forget() then
+					return
 				end
 				local collector: Instance? = node
 				while collector and not collector:IsA("LayerCollector") do
@@ -323,15 +317,10 @@ return function(ctx: Shared.Context, config: Shared.Config)
 			locate()
 			runtime.connect(node, "AncestryChanged", locate)
 			runtime.connect(node, "Destroying", function()
-				if Compose.owner.isDisposed(owner) then
-					return
+				if forget() then
+					parent:set(nil)
+					available:set(false)
 				end
-				if ancestryOwner then
-					Compose.owner.dispose(ancestryOwner)
-					ancestryOwner = nil
-				end
-				parent:set(nil)
-				available:set(false)
 			end)
 			local created: ActionScope = { parent = parent, available = available, groups = {} }
 			scope = created
@@ -589,6 +578,14 @@ return function(ctx: Shared.Context, config: Shared.Config)
 				end
 			end)
 			Compose.cleanup(release)
+			local function holdLetter(code: Enum.KeyCode, down: boolean?)
+				local direction = letters[code.Name]
+				if direction then
+					local heldLetters = table.clone(heldDirections:peek())
+					heldLetters[direction] = down
+					heldDirections:set(heldLetters)
+				end
+			end
 			local released = settings.onReleased
 			Compose.cleanup(selectionKeys.subscribe(ctx, {
 				codes = steeringCodes,
@@ -596,12 +593,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 					if not steerable:peek() then
 						return
 					end
-					local direction = letters[code.Name]
-					if direction then
-						local heldLetters = table.clone(heldDirections:peek())
-						heldLetters[direction] = true
-						heldDirections:set(heldLetters)
-					end
+					holdLetter(code, true)
 					if owner.by == "action" then
 						return
 					end
@@ -611,12 +603,7 @@ return function(ctx: Shared.Context, config: Shared.Config)
 					end
 				end,
 				ended = function(code: Enum.KeyCode, _event: InputObject)
-					local direction = letters[code.Name]
-					if direction then
-						local heldLetters = table.clone(heldDirections:peek())
-						heldLetters[direction] = nil
-						heldDirections:set(heldLetters)
-					end
+					holdLetter(code, nil)
 					owner.by = nil
 					if released then
 						released()

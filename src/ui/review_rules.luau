@@ -211,6 +211,8 @@ type Prepared = {
 	plates: { ReviewElement },
 	plateOf: (ReviewElement) -> ReviewElement?,
 	parentOf: (ReviewElement) -> number?,
+	ancestorWhere: (ReviewElement, (ReviewElement) -> boolean) -> ReviewElement?,
+	lineage: (ReviewElement) -> { ReviewElement },
 	descendantTexts: (ReviewElement) -> { ReviewElement },
 	descendantImages: (ReviewElement) -> { ReviewElement },
 	hasImage: (ReviewElement) -> boolean,
@@ -240,6 +242,24 @@ local function solid(element: ReviewElement): boolean
 	return isPlate(element) or (element.image and area(face(element)) > 0)
 end
 
+local function append<K>(lists: { [K]: { ReviewElement } }, key: K, element: ReviewElement): boolean
+	local list = lists[key]
+	if list ~= nil then
+		table.insert(list, element)
+		return false
+	end
+	lists[key] = { element }
+	return true
+end
+
+local function isScroller(element: ReviewElement): boolean
+	return element.class == "ScrollingFrame"
+end
+
+local function inRegion(element: ReviewElement): boolean
+	return element.region == true
+end
+
 local function prepare(snapshot: ReviewSnapshot): Prepared
 	local byIndex: { [number]: ReviewElement } = {}
 	local children: { [number]: { ReviewElement } } = {}
@@ -258,12 +278,7 @@ local function prepare(snapshot: ReviewSnapshot): Prepared
 		end
 		local parent = parentOf(element)
 		if parent ~= nil then
-			local list = children[parent]
-			if list == nil then
-				list = {}
-				children[parent] = list
-			end
-			table.insert(list, element)
+			append(children, parent, element)
 		end
 		local text = element.text
 		if text ~= nil and text.transparency < 0.95 and clean(text.content) ~= "" then
@@ -273,52 +288,47 @@ local function prepare(snapshot: ReviewSnapshot): Prepared
 			table.insert(plates, element)
 		end
 	end
-	local function plateOf(element: ReviewElement): ReviewElement?
+	local function ancestorWhere(element: ReviewElement, matches: (ReviewElement) -> boolean): ReviewElement?
 		local parent = parentOf(element)
 		while parent ~= nil do
 			local ancestor = byIndex[parent]
 			if ancestor == nil then
 				return nil
 			end
-			if isPlate(ancestor) and shown(ancestor, snapshot.width, snapshot.height) then
+			if matches(ancestor) then
 				return ancestor
 			end
 			parent = parentOf(ancestor)
 		end
 		return nil
 	end
+	local function lineage(element: ReviewElement): { ReviewElement }
+		local chain: { ReviewElement } = {}
+		ancestorWhere(element, function(ancestor)
+			table.insert(chain, ancestor)
+			return false
+		end)
+		return chain
+	end
 	local descendants: { [number]: { ReviewElement } } = {}
 	for _, text in texts do
-		local parent = parentOf(text)
-		while parent ~= nil do
-			local list = descendants[parent]
-			if list == nil then
-				list = {}
-				descendants[parent] = list
-			end
-			table.insert(list, text)
-			local ancestor = byIndex[parent]
-			parent = if ancestor then parentOf(ancestor) else nil
+		for _, ancestor in lineage(text) do
+			append(descendants, ancestor.index, text)
 		end
 	end
 	local images: { [number]: { ReviewElement } } = {}
 	for _, element in snapshot.elements do
-		if not element.image or not shown(element, snapshot.width, snapshot.height) then
+		if
+			not element.image
+			or not shown(element, snapshot.width, snapshot.height)
+			or element.rect.width < 16
+			or element.rect.height < 16
+		then
 			continue
 		end
-		if element.rect.width < 16 or element.rect.height < 16 then
-			continue
-		end
-		local parent: number? = element.index
-		while parent ~= nil do
-			local list = images[parent]
-			if list == nil then
-				list = {}
-				images[parent] = list
-			end
-			table.insert(list, element)
-			local ancestor = byIndex[parent]
-			parent = if ancestor then parentOf(ancestor) else nil
+		append(images, element.index, element)
+		for _, ancestor in lineage(element) do
+			append(images, ancestor.index, element)
 		end
 	end
 	return {
@@ -326,7 +336,11 @@ local function prepare(snapshot: ReviewSnapshot): Prepared
 		children = children,
 		texts = texts,
 		plates = plates,
-		plateOf = plateOf,
+		plateOf = function(element: ReviewElement): ReviewElement?
+			return ancestorWhere(element, function(ancestor)
+				return isPlate(ancestor) and shown(ancestor, snapshot.width, snapshot.height)
+			end)
+		end,
 		descendantTexts = function(element: ReviewElement): { ReviewElement }
 			local own = element.text
 			local list = table.clone(descendants[element.index] or {})
@@ -336,6 +350,8 @@ local function prepare(snapshot: ReviewSnapshot): Prepared
 			return list
 		end,
 		parentOf = parentOf,
+		ancestorWhere = ancestorWhere,
+		lineage = lineage,
 		descendantImages = function(element: ReviewElement): { ReviewElement }
 			return images[element.index] or {}
 		end,
@@ -360,11 +376,35 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 	assert(type(snapshot) == "table" and type(snapshot.elements) == "table", "Facet review needs a snapshot")
 	local prepared = prepare(snapshot)
 	local findings: { ReviewFinding } = {}
-	local function add(rule: string, severity: ReviewSeverity, element: ReviewElement, detail: string)
-		table.insert(
-			findings,
-			{ rule = rule, severity = severity, path = element.path, detail = detail, rect = element.rect }
-		)
+	local lineage, ancestorWhere = prepared.lineage, prepared.ancestorWhere
+	local function add(
+		rule: string,
+		severity: ReviewSeverity,
+		element: ReviewElement,
+		detail: string,
+		...: string | number
+	)
+		table.insert(findings, {
+			rule = rule,
+			severity = severity,
+			path = element.path,
+			detail = detail:format(...),
+			rect = element.rect,
+		})
+	end
+	local function onScreen(element: ReviewElement): boolean
+		return shown(element, snapshot.width, snapshot.height)
+	end
+	local function contentOf(element: ReviewElement): string
+		return clean(textOf(element).content)
+	end
+	local function labelOf(element: ReviewElement): string?
+		local own = element.text
+		if own and clean(own.content) ~= "" then
+			return clean(own.content)
+		end
+		local inner = prepared.descendantTexts(element)[1]
+		return if inner then contentOf(inner) else nil
 	end
 	local texts = prepared.texts
 	local sizes: { number } = {}
@@ -380,7 +420,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 	local common = median(sizes)
 
 	for _, element in texts do
-		local content = clean(textOf(element).content)
+		local content = contentOf(element)
 		if #content > 120 or #lines(textOf(element).content) ~= 1 then
 			continue
 		end
@@ -395,18 +435,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			end
 		end
 		if digits then
-			local region: ReviewElement? = nil
-			local parent = prepared.parentOf(element)
-			while parent ~= nil and region == nil do
-				local ancestor = prepared.byIndex[parent]
-				if ancestor == nil then
-					break
-				end
-				if ancestor.region then
-					region = ancestor
-				end
-				parent = prepared.parentOf(ancestor)
-			end
+			local region = ancestorWhere(element, inRegion)
 			local leads = region ~= nil
 			if region then
 				for _, other in prepared.descendantTexts(region) do
@@ -417,23 +446,18 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				end
 			end
 			if leads then
-				add(
-					"joined-facts",
-					"high",
-					element,
-					("%s joins %d facts and leads a HUD region"):format(quote(content), #parts)
-				)
+				add("joined-facts", "high", element, "%s joins %d facts and leads a HUD region", quote(content), #parts)
 			else
-				add("joined-facts", "medium", element, ("%s joins %d facts"):format(quote(content), #parts))
+				add("joined-facts", "medium", element, "%s joins %d facts", quote(content), #parts)
 			end
 		elseif #parts >= 3 then
-			add("joined-facts", "low", element, ("%s joins %d phrases"):format(quote(content), #parts))
+			add("joined-facts", "low", element, "%s joins %d phrases", quote(content), #parts)
 		end
 	end
 
 	local numeric: { ReviewElement } = {}
 	for _, element in texts do
-		local content = clean(textOf(element).content)
+		local content = contentOf(element)
 		if #content <= 60 and string.find(content, "%d") then
 			table.insert(numeric, element)
 		end
@@ -450,11 +474,10 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				"numbers-unemphasized",
 				"medium",
 				numeric[1],
-				("%d texts carry numbers; the largest is %g px, the common size is %g px"):format(
-					#numeric,
-					largest,
-					common
-				)
+				"%d texts carry numbers; the largest is %g px, the common size is %g px",
+				#numeric,
+				largest,
+				common
 			)
 		end
 	end
@@ -472,10 +495,9 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				"flat-hierarchy",
 				"medium",
 				largest,
-				("the largest text %s is %.2f times the common size"):format(
-					quote(clean(textOf(largest).content)),
-					ratio
-				)
+				"the largest text %s is %.2f times the common size",
+				quote(contentOf(largest)),
+				ratio
 			)
 		end
 	end
@@ -483,13 +505,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 	local groups: { [number]: { ReviewElement } } = {}
 	for _, element in texts do
 		local plate = prepared.plateOf(element)
-		local key = if plate then plate.index else 0
-		local list = groups[key]
-		if list == nil then
-			list = {}
-			groups[key] = list
-		end
-		table.insert(list, element)
+		append(groups, if plate then plate.index else 0, element)
 	end
 	for key, list in groups do
 		if key == 0 or #list < 3 then
@@ -513,7 +529,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		local seen: { [string]: boolean } = {}
 		local slots: { [string]: { [number]: boolean } } = {}
 		for _, element in list do
-			local content = clean(textOf(element).content)
+			local content = contentOf(element)
 			if textOf(element).size < 0.92 * top or seen[content] then
 				continue
 			end
@@ -545,13 +561,15 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				if index > 3 then
 					break
 				end
-				table.insert(names, quote(clean(textOf(element).content)))
+				table.insert(names, quote(contentOf(element)))
 			end
 			add(
 				"competing-peaks",
 				"medium",
 				peaks[1],
-				("%s share the lead size %g px"):format(table.concat(names, " and "), top)
+				"%s share the lead size %g px",
+				table.concat(names, " and "),
+				top
 			)
 		end
 	end
@@ -600,13 +618,12 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				"record-without-visual",
 				"medium",
 				first,
-				("%d repeated records of %dx%d px%s; %d have a visual"):format(
-					#alike,
-					math.floor(first.rect.width),
-					math.floor(first.rect.height),
-					if plated == #alike then " on identical plates" else "",
-					pictured
-				)
+				"%d repeated records of %dx%d px%s; %d have a visual",
+				#alike,
+				math.floor(first.rect.width),
+				math.floor(first.rect.height),
+				if plated == #alike then " on identical plates" else "",
+				pictured
 			)
 		end
 	end
@@ -629,17 +646,16 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				"nested-surface",
 				"low",
 				element,
-				("a plate of %dx%d px inside a plate of nearly the same color"):format(
-					math.floor(element.rect.width),
-					math.floor(element.rect.height)
-				)
+				"a plate of %dx%d px inside a plate of nearly the same color",
+				math.floor(element.rect.width),
+				math.floor(element.rect.height)
 			)
 		end
 	end
 
 	local zeros, total = 0, 0
 	for _, element in texts do
-		for _, value in numbers(clean(textOf(element).content)) do
+		for _, value in numbers(contentOf(element)) do
 			total += 1
 			if value == 0 then
 				zeros += 1
@@ -649,12 +665,12 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 	if zeros >= 3 and zeros * 2 >= total then
 		local first: ReviewElement? = nil
 		for _, element in texts do
-			if first == nil and table.find(numbers(clean(textOf(element).content)), 0) then
+			if first == nil and table.find(numbers(contentOf(element)), 0) then
 				first = element
 			end
 		end
 		if first ~= nil then
-			add("zero-wall", "low", first, ("%d of %d numbers are zero"):format(zeros, total))
+			add("zero-wall", "low", first, "%d of %d numbers are zero", zeros, total)
 		end
 	end
 
@@ -669,7 +685,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			end
 		end
 		if same then
-			add("single-weight", "low", texts[1], ("%d texts in one font and one weight"):format(#texts))
+			add("single-weight", "low", texts[1], "%d texts in one font and one weight", #texts)
 		end
 	end
 
@@ -685,7 +701,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				continue
 			end
 			local words = prepared.descendantTexts(child)
-			if #words ~= 1 or (utf8.len(clean(textOf(words[1]).content)) or 0) > 24 then
+			if #words ~= 1 or (utf8.len(contentOf(words[1])) or 0) > 24 then
 				continue
 			end
 			table.insert(column, child)
@@ -715,18 +731,17 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				"stacked-choices",
 				"medium",
 				parent,
-				("%d short choices stacked one per row in a %d px wide space; the widest is %d px"):format(
-					best,
-					math.floor(parent.rect.width),
-					math.floor(widest)
-				)
+				"%d short choices stacked one per row in a %d px wide space; the widest is %d px",
+				best,
+				math.floor(parent.rect.width),
+				math.floor(widest)
 			)
 		end
 	end
 
 	local contentElements: { ReviewElement } = {}
 	for _, element in snapshot.elements do
-		if not shown(element, snapshot.width, snapshot.height) then
+		if not onScreen(element) then
 			continue
 		end
 		local text = element.text
@@ -744,15 +759,9 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		return x >= outer.x and x <= outer.x + outer.width and y >= outer.y and y <= outer.y + outer.height
 	end
 	local function ancestorOf(candidate: ReviewElement, element: ReviewElement): boolean
-		local parent = prepared.parentOf(element)
-		while parent ~= nil do
-			if parent == candidate.index then
-				return true
-			end
-			local ancestor = prepared.byIndex[parent]
-			parent = if ancestor then prepared.parentOf(ancestor) else nil
-		end
-		return false
+		return ancestorWhere(element, function(ancestor)
+			return ancestor.index == candidate.index
+		end) ~= nil
 	end
 	local insideCache: { [number]: { ReviewElement } } = {}
 	local function inside(plate: ReviewElement): { ReviewElement }
@@ -806,13 +815,9 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		local used = bounds(content, plate.rect)
 		if used ~= nil and area(used) < 0.35 * area(plate.rect) then
 			local key = ("%d:%d"):format(math.floor(plate.rect.width / 8), math.floor(plate.rect.height / 8))
-			local group = hollow[key]
-			if group == nil then
-				group = {}
-				hollow[key] = group
+			if append(hollow, key, plate) then
 				table.insert(hollowOrder, key)
 			end
-			table.insert(group, plate)
 		end
 	end
 	for _, key in hollowOrder do
@@ -823,12 +828,11 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			"hollow-plate",
 			"medium",
 			first,
-			("%d plate(s) of %dx%d px; the content uses %d%% of each"):format(
-				#group,
-				math.floor(first.rect.width),
-				math.floor(first.rect.height),
-				math.floor(100 * area(used) / area(first.rect))
-			)
+			"%d plate(s) of %dx%d px; the content uses %d%% of each",
+			#group,
+			math.floor(first.rect.width),
+			math.floor(first.rect.height),
+			math.floor(100 * area(used) / area(first.rect))
 		)
 	end
 
@@ -858,10 +862,9 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 					"lopsided-page",
 					"medium",
 					plate,
-					("%d%% of the content sits in one half of a %d px wide surface"):format(
-						math.floor(100 * math.max(leftWeight, rightWeight) / total),
-						math.floor(plate.rect.width)
-					)
+					"%d%% of the content sits in one half of a %d px wide surface",
+					math.floor(100 * math.max(leftWeight, rightWeight) / total),
+					math.floor(plate.rect.width)
 				)
 			end
 		end
@@ -876,30 +879,34 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		end
 		return { x = left, y = top, width = right - left, height = bottom - top }
 	end
-	local function lineage(element: ReviewElement): { ReviewElement }
-		local chain: { ReviewElement } = {}
-		local parent = prepared.parentOf(element)
-		while parent ~= nil do
-			local ancestor = prepared.byIndex[parent]
-			if ancestor == nil then
-				break
-			end
-			table.insert(chain, ancestor)
-			parent = prepared.parentOf(ancestor)
-		end
-		return chain
-	end
-	local function inkOf(element: ReviewElement, chain: { ReviewElement }): ReviewRect?
-		local ink: ReviewRect? = textOf(element).ink
+	local function clipped(rect: ReviewRect?, chain: { ReviewElement }): ReviewRect?
 		for _, ancestor in chain do
-			if ink == nil then
+			if rect == nil then
 				break
 			end
 			if ancestor.clips then
-				ink = overlap(ink, ancestor.rect)
+				rect = overlap(rect, ancestor.rect)
 			end
 		end
-		return ink
+		return rect
+	end
+	local function drawnBelow(lower: ReviewElement, upper: ReviewElement): boolean
+		local low, high = lower.z or 1, upper.z or 1
+		return low < high or (low == high and lower.index < upper.index)
+	end
+	local function fork(
+		element: ReviewElement,
+		chain: { ReviewElement },
+		other: { ReviewElement }
+	): (ReviewElement?, ReviewElement)
+		local branch = element
+		for _, ancestor in chain do
+			if table.find(other, ancestor) then
+				return ancestor, branch
+			end
+			branch = ancestor
+		end
+		return nil, branch
 	end
 	local function backs(element: ReviewElement, shared: ReviewRect): boolean
 		if not solid(element) then
@@ -933,7 +940,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			continue
 		end
 		local chain = lineage(element)
-		local ink = inkOf(element, chain)
+		local ink = clipped(textOf(element).ink, chain)
 		if ink ~= nil and ink.width >= 4 and ink.height >= 4 then
 			table.insert(inked, { element = element, ink = ink, chain = chain })
 		end
@@ -956,7 +963,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			if table.find(a.chain, b.element) or table.find(b.chain, a.element) then
 				continue
 			end
-			if clean(textOf(a.element).content) == clean(textOf(b.element).content) then
+			if contentOf(a.element) == contentOf(b.element) then
 				continue
 			end
 			if covered(a.chain, b.chain, shared) or covered(b.chain, a.chain, shared) then
@@ -966,10 +973,9 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				"overlapping-text",
 				"high",
 				a.element,
-				("%s overlaps %s"):format(
-					quote(clean(textOf(a.element).content)),
-					quote(clean(textOf(b.element).content))
-				)
+				"%s overlaps %s",
+				quote(contentOf(a.element)),
+				quote(contentOf(b.element))
 			)
 			collisions += 1
 			break
@@ -989,7 +995,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				or not solid(cover)
 				or area(cover.rect) >= limit
 				or (cover.turn or 0) > 10
-				or not shown(cover, snapshot.width, snapshot.height)
+				or not onScreen(cover)
 			then
 				continue
 			end
@@ -998,36 +1004,14 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				continue
 			end
 			local coverChain = lineage(cover)
-			local held: ReviewElement? = nil
-			local mine = element
-			for _, ancestor in entry.chain do
-				if table.find(coverChain, ancestor) then
-					held = ancestor
-					break
-				end
-				mine = ancestor
-			end
-			if held == nil or held.fan then
+			local held, mine = fork(element, entry.chain, coverChain)
+			local _, theirs = fork(cover, coverChain, entry.chain)
+			if held == nil or held.fan or drawnBelow(theirs, mine) then
 				continue
 			end
-			local theirs = cover
-			for _, ancestor in coverChain do
-				if ancestor == held then
-					break
-				end
-				theirs = ancestor
-			end
-			local low, high = mine.z or 1, theirs.z or 1
-			if low > high or (low == high and mine.index > theirs.index) then
-				continue
-			end
-			local list = buriedBy[cover.index]
-			if list == nil then
-				list = {}
-				buriedBy[cover.index] = list
+			if append(buriedBy, cover.index, element) then
 				table.insert(covers, cover)
 			end
-			table.insert(list, element)
 			break
 		end
 	end
@@ -1041,10 +1025,9 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			"covered-text",
 			"medium",
 			list[1],
-			("%s is under %s"):format(
-				quote(clean(textOf(list[1]).content)),
-				quote(string.match(cover.path, "[^%.]+$") or cover.class)
-			)
+			"%s is under %s",
+			quote(contentOf(list[1])),
+			quote(string.match(cover.path, "[^%.]+$") or cover.class)
 		)
 		buried += 1
 	end
@@ -1066,22 +1049,9 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		if table.find(lowerChain, upper) then
 			return false
 		end
-		local mine = upper
-		for _, ancestor in upperChain do
-			if table.find(lowerChain, ancestor) then
-				local theirs = lower
-				for _, other in lowerChain do
-					if other == ancestor then
-						break
-					end
-					theirs = other
-				end
-				local low, high = theirs.z or 1, mine.z or 1
-				return low < high or (low == high and theirs.index < mine.index)
-			end
-			mine = ancestor
-		end
-		return false
+		local held, mine = fork(upper, upperChain, lowerChain)
+		local _, theirs = fork(lower, lowerChain, upperChain)
+		return held ~= nil and drawnBelow(theirs, mine)
 	end
 	local function leaf(element: ReviewElement): string
 		return quote(string.match(element.path, "[^%.]+$") or element.class)
@@ -1119,7 +1089,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 	for _, entry in inked do
 		local text = textOf(entry.element)
 		if text.cut and cuts < 3 then
-			add("cut-text", "medium", entry.element, ("%s does not fit its box"):format(quote(clean(text.content))))
+			add("cut-text", "medium", entry.element, "%s does not fit its box", quote(clean(text.content)))
 			cuts += 1
 		end
 	end
@@ -1149,7 +1119,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			end
 		end
 		if cutter ~= nil then
-			add("escaped-text", "medium", element, ("%s is cut by %s"):format(quote(clean(text.content)), leaf(cutter)))
+			add("escaped-text", "medium", element, "%s is cut by %s", quote(clean(text.content)), leaf(cutter))
 			escapes += 1
 			continue
 		end
@@ -1158,11 +1128,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		local held = false
 		if nearest == nil then
 			for _, backing in snapshot.elements do
-				if
-					backing == element
-					or not (solid(backing) or backing.outlined)
-					or not shown(backing, snapshot.width, snapshot.height)
-				then
+				if backing == element or not (solid(backing) or backing.outlined) or not onScreen(backing) then
 					continue
 				end
 				local owned = grounds(backing, entry.chain)
@@ -1207,12 +1173,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				continue
 			end
 		end
-		add(
-			"escaped-text",
-			"medium",
-			element,
-			("%s runs past the edge of %s"):format(quote(clean(text.content)), leaf(nearest))
-		)
+		add("escaped-text", "medium", element, "%s runs past the edge of %s", quote(clean(text.content)), leaf(nearest))
 		escapes += 1
 	end
 
@@ -1275,22 +1236,21 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		end
 		local words = quote(cleaned)
 		if flat and flats < 3 then
-			add("collapsed-text", "high", element, ("%s has no width"):format(words))
+			add("collapsed-text", "high", element, "%s has no width", words)
 			flats += 1
 		elseif squeezed and crushed < 3 then
 			add(
 				"crushed-text",
 				"high",
 				element,
-				("%s is squeezed to %d px wide and %d px tall"):format(
-					words,
-					math.floor(element.rect.width),
-					math.floor(element.rect.height)
-				)
+				"%s is squeezed to %d px wide and %d px tall",
+				words,
+				math.floor(element.rect.width),
+				math.floor(element.rect.height)
 			)
 			crushed += 1
 		elseif away and strays < 3 then
-			add("offscreen-text", "high", element, ("%s is outside the screen"):format(words))
+			add("offscreen-text", "high", element, "%s is outside the screen", words)
 			strays += 1
 		end
 	end
@@ -1343,7 +1303,8 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				"cut-at-edge",
 				if text and lettered then "high" else "medium",
 				element,
-				("%s crosses the edge of the screen"):format(words)
+				"%s crosses the edge of the screen",
+				words
 			)
 			for _, ancestor in lineage(element) do
 				reported[ancestor.index] = true
@@ -1373,7 +1334,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			and box.height <= 0.5 * snapshot.height
 			and box.width < SPAN * snapshot.width
 		if acrossX or acrossY then
-			add("cut-at-edge", "medium", plate, ("%s crosses the edge of the screen"):format(leaf(plate)))
+			add("cut-at-edge", "medium", plate, "%s crosses the edge of the screen", leaf(plate))
 			cutPlates += 1
 		end
 	end
@@ -1381,7 +1342,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 	local joined = 0
 	local buttons: { ReviewElement } = {}
 	for _, element in snapshot.elements do
-		if element.interactive and shown(element, snapshot.width, snapshot.height) then
+		if element.interactive and onScreen(element) then
 			table.insert(buttons, element)
 		end
 	end
@@ -1408,59 +1369,28 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			if clear == nil or clear >= 1 then
 				continue
 			end
-			local kin = false
-			for _, ancestor in lineage(second) do
-				kin = kin or ancestor == first
-			end
-			for _, ancestor in lineage(first) do
-				kin = kin or ancestor == second
-			end
-			if kin then
+			if ancestorOf(first, second) or ancestorOf(second, first) then
 				continue
 			end
 			add(
 				"touching-controls",
 				"medium",
 				first,
-				("the edge or the shadow of %s reaches %s"):format(leaf(first), leaf(second))
+				"the edge or the shadow of %s reaches %s",
+				leaf(first),
+				leaf(second)
 			)
 			joined += 1
 		end
 	end
 
-	local function seen(element: ReviewElement): ReviewRect?
-		local rect: ReviewRect? = face(element)
-		for _, ancestor in chainOf(element) do
-			if rect == nil then
-				break
-			end
-			if ancestor.clips then
-				rect = overlap(rect, ancestor.rect)
-			end
-		end
-		return rect
-	end
 	local function over(upper: ReviewElement, lower: ReviewElement): boolean
 		local lowerChain, upperChain = chainOf(lower), chainOf(upper)
 		if table.find(upperChain, lower) or table.find(lowerChain, upper) then
 			return false
 		end
-		local held: ReviewElement? = nil
-		local mine = lower
-		for _, ancestor in lowerChain do
-			if table.find(upperChain, ancestor) then
-				held = ancestor
-				break
-			end
-			mine = ancestor
-		end
-		local theirs = upper
-		for _, ancestor in upperChain do
-			if ancestor == held then
-				break
-			end
-			theirs = ancestor
-		end
+		local held, mine = fork(lower, lowerChain, upperChain)
+		local _, theirs = fork(upper, upperChain, lowerChain)
 		if held == nil then
 			if mine.layer ~= theirs.layer then
 				return false
@@ -1468,22 +1398,21 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		elseif held.fan then
 			return false
 		end
-		local low, high = mine.z or 1, theirs.z or 1
-		return low < high or (low == high and mine.index < theirs.index)
+		return drawnBelow(mine, theirs)
 	end
 	local glass = snapshot.width * snapshot.height
 	local sinks: { ReviewElement } = {}
 	local solids: { { element: ReviewElement, rect: ReviewRect } } = {}
 	for _, element in snapshot.elements do
-		if not shown(element, snapshot.width, snapshot.height) then
+		if not onScreen(element) then
 			continue
 		end
-		local on = overlap(element.rect, { x = 0, y = 0, width = snapshot.width, height = snapshot.height })
+		local on = overlap(element.rect, screen)
 		if element.sink and on ~= nil and area(on) >= 0.9 * glass then
 			table.insert(sinks, element)
 		end
 		if solid(element) and area(element.rect) < 0.35 * glass and (element.turn or 0) <= 10 then
-			local rect = seen(element)
+			local rect = clipped(face(element), chainOf(element))
 			if rect ~= nil then
 				table.insert(solids, { element = element, rect = rect })
 			end
@@ -1536,12 +1465,11 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				"covered-control",
 				"medium",
 				control,
-				("%s covers %d by %d pixels of %s"):format(
-					leaf(other),
-					math.floor(under.width + 0.5),
-					math.floor(under.height + 0.5),
-					leaf(control)
-				)
+				"%s covers %d by %d pixels of %s",
+				leaf(other),
+				math.floor(under.width + 0.5),
+				math.floor(under.height + 0.5),
+				leaf(control)
 			)
 			obscured += 1
 			break
@@ -1559,10 +1487,9 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			"native-text",
 			"medium",
 			foreign[1],
-			("%d texts were not built with UI.Text, such as %s"):format(
-				#foreign,
-				quote(clean(textOf(foreign[1]).content))
-			)
+			"%d texts were not built with UI.Text, such as %s",
+			#foreign,
+			quote(contentOf(foreign[1]))
 		)
 	end
 
@@ -1574,9 +1501,30 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 	end
 	local pictures: { ReviewElement } = {}
 	for _, element in snapshot.elements do
-		if element.image and element.text == nil and shown(element, snapshot.width, snapshot.height) then
+		if element.image and element.text == nil and onScreen(element) then
 			table.insert(pictures, element)
 		end
+	end
+	local function backed(element: ReviewElement): boolean
+		if prepared.plateOf(element) ~= nil then
+			return true
+		end
+		for _, plate in prepared.plates do
+			if area(plate.rect) > area(element.rect) and within(plate.rect, element) then
+				return true
+			end
+		end
+		for _, art in backdrops do
+			if within(art.rect, element) then
+				return true
+			end
+		end
+		for _, art in pictures do
+			if art ~= element and backs(art, element.rect) and beneath(art, element) then
+				return true
+			end
+		end
+		return false
 	end
 	local floating: { ReviewElement } = {}
 	for _, element in texts do
@@ -1584,32 +1532,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		if text.size < 12 or utf8.len(clean(text.content)) == nil or (utf8.len(clean(text.content)) or 0) < 2 then
 			continue
 		end
-		local backed = prepared.plateOf(element) ~= nil
-		if not backed then
-			for _, plate in prepared.plates do
-				if area(plate.rect) > area(element.rect) and within(plate.rect, element) then
-					backed = true
-					break
-				end
-			end
-		end
-		if not backed then
-			for _, art in backdrops do
-				if within(art.rect, element) then
-					backed = true
-					break
-				end
-			end
-		end
-		if not backed then
-			for _, art in pictures do
-				if art ~= element and backs(art, element.rect) and beneath(art, element) then
-					backed = true
-					break
-				end
-			end
-		end
-		if backed then
+		if backed(element) then
 			continue
 		end
 		local parent = prepared.parentOf(element)
@@ -1624,10 +1547,9 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			"floating-text",
 			"medium",
 			floating[1],
-			("%d texts on the world with no plate, such as %s"):format(
-				#floating,
-				quote(clean(textOf(floating[1]).content))
-			)
+			"%d texts on the world with no plate, such as %s",
+			#floating,
+			quote(contentOf(floating[1]))
 		)
 	end
 
@@ -1641,36 +1563,11 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			or element.rect.height < 16
 			or element.rect.width > 200
 			or element.rect.height > 200
-			or not shown(element, snapshot.width, snapshot.height)
+			or not onScreen(element)
 		then
 			continue
 		end
-		local backed = prepared.plateOf(element) ~= nil
-		if not backed then
-			for _, plate in prepared.plates do
-				if area(plate.rect) > area(element.rect) and within(plate.rect, element) then
-					backed = true
-					break
-				end
-			end
-		end
-		if not backed then
-			for _, art in backdrops do
-				if within(art.rect, element) then
-					backed = true
-					break
-				end
-			end
-		end
-		if not backed then
-			for _, art in pictures do
-				if art ~= element and backs(art, element.rect) and beneath(art, element) then
-					backed = true
-					break
-				end
-			end
-		end
-		if not backed then
+		if not backed(element) then
 			table.insert(bare, element)
 		end
 	end
@@ -1679,7 +1576,9 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			"floating-button",
 			"medium",
 			bare[1],
-			("%d buttons on the world with no plate, such as %s"):format(#bare, leaf(bare[1]))
+			"%d buttons on the world with no plate, such as %s",
+			#bare,
+			leaf(bare[1])
 		)
 	end
 
@@ -1690,9 +1589,8 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				"composition-unfit",
 				if element.gapOnly then "medium" else "high",
 				element,
-				if element.gapOnly
-					then `parts are too close, nothing overlaps, {element.unfit}`
-					else `does not fit {element.unfit}`
+				if element.gapOnly then "parts are too close, nothing overlaps, %s" else "does not fit %s",
+				element.unfit
 			)
 		end
 		if element.hidden then
@@ -1701,44 +1599,17 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				"region-hidden",
 				if now then "medium" else "low",
 				element,
-				`hides with no sign to the player {element.hidden}`
+				"hides with no sign to the player %s",
+				element.hidden
 			)
 		end
 		if element.reveal and element.visible and marks < 3 and area(element.rect) > 0 then
-			add("unnamed-reveal", "medium", element, `the mark does not say that it holds {element.reveal}`)
+			add("unnamed-reveal", "medium", element, "the mark does not say that it holds %s", element.reveal)
 			marks += 1
 		end
 	end
 
 	local worded = 0
-	local function inside(element: ReviewElement, holder: ReviewElement): boolean
-		local parent = element.parent
-		while parent ~= nil do
-			if parent == holder.index then
-				return true
-			end
-			local ancestor = prepared.byIndex[parent]
-			if ancestor == nil then
-				return false
-			end
-			parent = if ancestor.parent ~= nil and ancestor.parent < ancestor.index then ancestor.parent else nil
-		end
-		return false
-	end
-	local function regional(element: ReviewElement): boolean
-		local parent = element.parent
-		while parent ~= nil do
-			local ancestor = prepared.byIndex[parent]
-			if ancestor == nil then
-				return false
-			end
-			if ancestor.region then
-				return true
-			end
-			parent = if ancestor.parent ~= nil and ancestor.parent < ancestor.index then ancestor.parent else nil
-		end
-		return false
-	end
 	for _, button in snapshot.elements do
 		if worded >= 3 then
 			break
@@ -1746,20 +1617,13 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		if
 			not button.interactive
 			or (button.class ~= "TextButton" and button.class ~= "ImageButton")
-			or not shown(button, snapshot.width, snapshot.height)
+			or not onScreen(button)
 		then
 			continue
 		end
-		local own = button.text
-		local label = if own and clean(own.content) ~= "" then clean(own.content) else nil
-		if label == nil then
-			for _, text in prepared.descendantTexts(button) do
-				label = clean((text.text :: ReviewText).content)
-				break
-			end
-		end
+		local label = labelOf(button)
 		local icon = if label then COMMANDS[string.lower(label)] else nil
-		if label == nil or icon == nil or not regional(button) then
+		if label == nil or icon == nil or ancestorWhere(button, inRegion) == nil then
 			continue
 		end
 		local pictured = false
@@ -1768,7 +1632,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				other.visible
 				and string.match(other.path, "Icon$") ~= nil
 				and area(other.rect) > 0
-				and inside(other, button)
+				and ancestorOf(button, other)
 			then
 				pictured = true
 				break
@@ -1778,38 +1642,19 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			"worded-command",
 			"medium",
 			button,
-			if pictured
-				then `{quote(label)} already has its icon; drop the label`
-				else `{quote(label)} can be icon = "{icon}"`
+			if pictured then "%s already has its icon; drop the label" else '%s can be icon = "%s"',
+			quote(label),
+			icon
 		)
 		worded += 1
-	end
-	local function labelOf(button: ReviewElement): string?
-		local own = button.text
-		if own and clean(own.content) ~= "" then
-			return clean(own.content)
-		end
-		for _, text in prepared.descendantTexts(button) do
-			return clean((text.text :: ReviewText).content)
-		end
-		return nil
 	end
 	local function lastName(element: ReviewElement): string
 		return string.match(element.path, "([^%.]+)$") or element.path
 	end
 	local function panelOf(element: ReviewElement): ReviewElement?
-		local parent = element.parent
-		while parent ~= nil do
-			local ancestor = prepared.byIndex[parent]
-			if ancestor == nil then
-				return nil
-			end
-			if OVERLAY_PANELS[lastName(ancestor)] then
-				return ancestor
-			end
-			parent = if ancestor.parent ~= nil and ancestor.parent < ancestor.index then ancestor.parent else nil
-		end
-		return nil
+		return ancestorWhere(element, function(ancestor)
+			return OVERLAY_PANELS[lastName(ancestor)] == true
+		end)
 	end
 	local marked: { [number]: boolean } = {}
 	for _, button in snapshot.elements do
@@ -1818,7 +1663,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			button.interactive
 			and (name == "Close" or name == "CloseCommand")
 			and labelOf(button) == nil
-			and shown(button, snapshot.width, snapshot.height)
+			and onScreen(button)
 		then
 			local panel = panelOf(button)
 			if panel then
@@ -1834,7 +1679,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		if
 			not button.interactive
 			or (button.class ~= "TextButton" and button.class ~= "ImageButton")
-			or not shown(button, snapshot.width, snapshot.height)
+			or not onScreen(button)
 		then
 			continue
 		end
@@ -1846,7 +1691,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		end
 		local panel = panelOf(button)
 		if panel and marked[panel.index] then
-			add("duplicate-close", "medium", button, `{quote(label)} repeats the Close in the header`)
+			add("duplicate-close", "medium", button, "%s repeats the Close in the header", quote(label))
 			doubled += 1
 		end
 	end
@@ -1862,19 +1707,8 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		if not element.visible or (element.class ~= "TextButton" and element.class ~= "ImageButton") then
 			continue
 		end
-		local scroller: ReviewElement? = nil
-		local parent = prepared.parentOf(element)
-		while parent ~= nil and scroller == nil do
-			local ancestor = prepared.byIndex[parent]
-			if ancestor == nil then
-				break
-			end
-			if ancestor.class == "ScrollingFrame" then
-				scroller = ancestor
-			end
-			parent = prepared.parentOf(ancestor)
-		end
-		if scroller == nil or not shown(scroller, snapshot.width, snapshot.height) then
+		local scroller = ancestorWhere(element, isScroller)
+		if scroller == nil or not onScreen(scroller) then
 			continue
 		end
 		local rect, window = element.rect, scroller.rect
@@ -1906,13 +1740,12 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			"oversized-target",
 			"medium",
 			group.first,
-			("%d control(s) up to %d px %s in a scroll area %d px %s"):format(
-				group.count,
-				math.floor(group.size),
-				group.axis,
-				math.floor(group.room),
-				group.axis
-			)
+			"%d control(s) up to %d px %s in a scroll area %d px %s",
+			group.count,
+			math.floor(group.size),
+			group.axis,
+			math.floor(group.room),
+			group.axis
 		)
 	end
 
@@ -1926,16 +1759,10 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 			height = size,
 		}
 		for _, element in snapshot.elements do
-			if not element.interactive or not shown(element, snapshot.width, snapshot.height) then
+			if not element.interactive or not onScreen(element) then
 				continue
 			end
-			local covered = false
-			local parent = prepared.parentOf(element)
-			while parent ~= nil and not covered do
-				local ancestor = prepared.byIndex[parent]
-				covered = ancestor ~= nil and ancestor.class == "ScrollingFrame"
-				parent = if ancestor then prepared.parentOf(ancestor) else nil
-			end
+			local covered = ancestorWhere(element, isScroller) ~= nil
 			for _, plate in prepared.plates do
 				if plate ~= element and area(plate.rect) >= 0.35 * fullArea and within(plate.rect, element) then
 					covered = true
@@ -1953,11 +1780,10 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 					"touch-control-overlap",
 					"medium",
 					element,
-					("a %dx%d px control covers %d%% of the Jump button area"):format(
-						math.floor(rect.width),
-						math.floor(rect.height),
-						math.floor(100 * overlapX * overlapY / (size * size))
-					)
+					"a %dx%d px control covers %d%% of the Jump button area",
+					math.floor(rect.width),
+					math.floor(rect.height),
+					math.floor(100 * overlapX * overlapY / (size * size))
 				)
 				break
 			end
@@ -1993,11 +1819,10 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 				"stranded-content",
 				"low",
 				plate,
-				("the content uses %d%% of a %dx%d px surface"):format(
-					math.floor(100 * area(used) / area(plate.rect)),
-					math.floor(plate.rect.width),
-					math.floor(plate.rect.height)
-				)
+				"the content uses %d%% of a %dx%d px surface",
+				math.floor(100 * area(used) / area(plate.rect)),
+				math.floor(plate.rect.width),
+				math.floor(plate.rect.height)
 			)
 		end
 	end
@@ -2044,7 +1869,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 	local weight: { [number]: number } = {}
 	for _, element in texts do
 		local text = textOf(element)
-		if text.size < 8 or not shown(element, snapshot.width, snapshot.height) then
+		if text.size < 8 or not onScreen(element) then
 			continue
 		end
 		local content = clean(text.content)
@@ -2101,7 +1926,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		if best then
 			local label = ""
 			for _, text in prepared.descendantTexts(best) do
-				label = clean(textOf(text).content)
+				label = contentOf(text)
 				if label ~= "" then
 					break
 				end
@@ -2124,6 +1949,9 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 	end
 
 	local lines = { ("design review: %d finding(s), %d text size(s) in use"):format(#findings, #distinct) }
+	local function say(line: string, ...: string | number)
+		table.insert(lines, line:format(...))
+	end
 	local order: { string } = {}
 	local grouped: { [string]: { ReviewFinding } } = {}
 	for _, finding in findings do
@@ -2137,10 +1965,10 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 	end
 	for _, rule in order do
 		local list = grouped[rule]
-		table.insert(lines, ("  %s %s (%d): %s"):format(list[1].severity, rule, #list, FIXES[rule] or ""))
+		say("  %s %s (%d): %s", list[1].severity, rule, #list, FIXES[rule] or "")
 		for index, finding in list do
 			if index > 3 then
-				table.insert(lines, ("      ... %d more"):format(#list - 3))
+				say("      ... %d more", #list - 3)
 				break
 			end
 			table.insert(lines, "      " .. finding.detail)
@@ -2157,57 +1985,49 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 	end
 	table.insert(lines, "  most prominent text:")
 	for index, item in prominence do
-		table.insert(
-			lines,
-			("    %d. %s %g px%s%s"):format(
-				index,
-				quote(item.content),
-				item.size,
-				if item.bold then " bold" else "",
-				if item.role then " " .. item.role else ""
-			)
+		say(
+			"    %d. %s %g px%s%s",
+			index,
+			quote(item.content),
+			item.size,
+			if item.bold then " bold" else "",
+			if item.role then " " .. item.role else ""
 		)
 	end
-	table.insert(lines, ("  measures, as shares of a screen of %d by %d:"):format(snapshot.width, snapshot.height))
+	say("  measures, as shares of a screen of %d by %d:", snapshot.width, snapshot.height)
 	local numeral, body = measures.numeral, measures.body
 	if numeral then
-		table.insert(
-			lines,
-			("    largest numeral: %s %g px, %.1f%% of the height%s"):format(
-				quote(numeral.content),
-				numeral.size,
-				numeral.share * 100,
-				if body then ("; most text is %g px, a ratio of %.1f"):format(body, numeral.size / body) else ""
-			)
+		say(
+			"    largest numeral: %s %g px, %.1f%% of the height%s",
+			quote(numeral.content),
+			numeral.size,
+			numeral.share * 100,
+			if body then ("; most text is %g px, a ratio of %.1f"):format(body, numeral.size / body) else ""
 		)
 	elseif body then
-		table.insert(lines, ("    no numeral; most text is %g px"):format(body))
+		say("    no numeral; most text is %g px", body)
 	end
 	local control, action = measures.control, measures.action
-	table.insert(
-		lines,
-		("    plates: %d%s"):format(
-			measures.plates,
-			if control
-				then ("; a typical control is %g px high and %.1f times as wide"):format(
-					math.floor(control.height + 0.5),
-					control.aspect
-				)
-				else ""
-		)
+	say(
+		"    plates: %d%s",
+		measures.plates,
+		if control
+			then ("; a typical control is %g px high and %.1f times as wide"):format(
+				math.floor(control.height + 0.5),
+				control.aspect
+			)
+			else ""
 	)
 	if action then
-		table.insert(
-			lines,
-			("    strongest control: %s at %d%% across and %d%% down, %d%% by %d%%; %.1f times a typical control, contrast %.1f to the others"):format(
-				quote(action.label),
-				math.floor(action.x * 100 + 0.5),
-				math.floor(action.y * 100 + 0.5),
-				math.floor(action.width * 100 + 0.5),
-				math.floor(action.height * 100 + 0.5),
-				action.scale,
-				action.contrast
-			)
+		say(
+			"    strongest control: %s at %d%% across and %d%% down, %d%% by %d%%; %.1f times a typical control, contrast %.1f to the others",
+			quote(action.label),
+			math.floor(action.x * 100 + 0.5),
+			math.floor(action.y * 100 + 0.5),
+			math.floor(action.width * 100 + 0.5),
+			math.floor(action.height * 100 + 0.5),
+			action.scale,
+			action.contrast
 		)
 	end
 	return {

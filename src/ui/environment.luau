@@ -24,6 +24,13 @@ local function finite(value: unknown): boolean
 	return type(value) == "number" and value == value and math.abs(value) < math.huge
 end
 
+local function rejectUnknown(control: string, options: unknown, known: { [string]: boolean })
+	assert(type(options) == "table")
+	for key in options do
+		assert(type(key) == "string" and known[key] == true, `Facet UI.{control}: unknown option '{tostring(key)}'`)
+	end
+end
+
 local function enumName(value: unknown, fallback: string): string
 	if typeof(value) == "EnumItem" then
 		return value.Name
@@ -61,7 +68,6 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 	UI.focusRing = function(playerGui: PlayerGui): Frame
 		assert(Compose.currentOwner() ~= nil, "Facet UI.focusRing must run inside a component or Compose owner")
 		local Host, E, D, D2 = ctx.Host, ctx.types.Enum, ctx.types.UDim, ctx.types.UDim2
-		local input = config.services
 		local keyed = Compose.cell(false)
 		local pointed = Compose.cell(false)
 		local cursor = watched(config.services.GamepadService, ctx.observe.GamepadCursorEnabled, false)
@@ -72,7 +78,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			keyed:set(fromKeys(kind))
 			pointed:set(kind == E.UserInputType.Touch or string.find(kind.Name, "^Mouse") ~= nil)
 		end
-		local service = input.UserInputService
+		local service = config.services.UserInputService
 		if service then
 			local ok, last = pcall(function()
 				return service:GetLastInputType()
@@ -105,6 +111,9 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 		local pulse = Compose.cell(0)
 		local function fade(use: ComposeTypes.Use, depth: number): number
 			return if shown(use) then use(pulse) * depth else 1
+		end
+		local function edgeFade(use: ComposeTypes.Use): number
+			return fade(use, 0.35)
 		end
 		local corner = Host.UICorner {}
 		local paint = Host.Frame { Name = "FocusRingPaint", Visible = false, Size = D2.fromOffset(0, 0), corner }
@@ -253,6 +262,10 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				return layer(use).zIndex or -1
 			end,
 		}
+		local ringGlow = table.clone(glowProperties)
+		ringGlow.Enabled = function(use: ComposeTypes.Use): boolean
+			return use(selected) == nil and layer(use).kind == "glow" and shown(use)
+		end
 		local ring = Host.ImageLabel {
 			Name = "FacetFocusRing",
 			BackgroundTransparency = 1,
@@ -327,9 +340,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				Color = color,
 				Enabled = stroked,
 				Thickness = thickness,
-				Transparency = function(use: ComposeTypes.Use): number
-					return fade(use, 0.35)
-				end,
+				Transparency = edgeFade,
 				Host.UIGradient {
 					Name = "Brackets",
 					Enabled = function(use: ComposeTypes.Use): boolean
@@ -378,17 +389,9 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				Thickness = function(use: ComposeTypes.Use): number
 					return math.max(1, math.round(thickness(use) / 2))
 				end,
-				Transparency = function(use: ComposeTypes.Use): number
-					return fade(use, 0.35)
-				end,
+				Transparency = edgeFade,
 			},
-			Host.UIShadow((function()
-				local properties = table.clone(glowProperties)
-				properties.Enabled = function(use: ComposeTypes.Use): boolean
-					return use(selected) == nil and layer(use).kind == "glow" and shown(use)
-				end
-				return properties
-			end)()),
+			Host.UIShadow(ringGlow),
 		}
 		runtime.mountFragment(function()
 			return {
@@ -515,6 +518,11 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 		local function derived<T>(body: (ComposeTypes.Use) -> T): ComposeTypes.ReadOnlyValue<T>
 			return Compose.formula(body)
 		end
+		local function matches<T>(source: ComposeTypes.ReadOnlyValue<T>, wanted: T): ComposeTypes.ReadOnlyValue<boolean>
+			return derived(function(use: ComposeTypes.Use): boolean
+				return use(source) == wanted
+			end)
+		end
 		local viewportWidth = derived(function(use: ComposeTypes.Use): number
 			return use(viewportSize).X
 		end)
@@ -628,14 +636,13 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			local package = ctx.read<<ThemeTypes.ReadOnlyThemePackage?>>(config.theme, use)
 			return displayScale.resolutionScale(package) * (if use(isTenFoot) then adaptive.TEN_FOOT_SCALE else 1)
 		end)
-		local textService = config.services
 		local function textFactor(role: string, use: ComposeTypes.Use): number
 			local path = `typography.{role}.size`
 			local authored = ctx.metric(path, use, true)
 			local chosen = ctx.metric(path, use)
 			use(preferredTextSize)
 			local engine = 1
-			local service = textService.TextService
+			local service = config.services.TextService
 			if service and authored > 0 then
 				local ok, bounds = pcall(function()
 					return service:GetTextSize("Mg", authored, ctx.types.Enum.Font.SourceSans, V2.new(100000, 100000))
@@ -678,22 +685,12 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 				local size = use(viewportSize)
 				return adaptive.orientationFor(size.X, size.Y)
 			end),
-			isCompact = derived(function(use: ComposeTypes.Use): boolean
-				return use(sizeClass) == "compact"
-			end),
-			isRegular = derived(function(use: ComposeTypes.Use): boolean
-				return use(sizeClass) == "regular"
-			end),
-			isWide = derived(function(use: ComposeTypes.Use): boolean
-				return use(sizeClass) == "wide"
-			end),
+			isCompact = matches(sizeClass, "compact"),
+			isRegular = matches(sizeClass, "regular"),
+			isWide = matches(sizeClass, "wide"),
 			isRegularOrWider = atLeast("regular"),
-			isShort = derived(function(use: ComposeTypes.Use): boolean
-				return use(heightClass) == "short"
-			end),
-			isTall = derived(function(use: ComposeTypes.Use): boolean
-				return use(heightClass) == "tall"
-			end),
+			isShort = matches(heightClass, "short"),
+			isTall = matches(heightClass, "tall"),
 			thumbTarget = derived(function(use: ComposeTypes.Use): number
 				local size = use(viewportSize)
 				local short = math.min(size.X, size.Y)
@@ -790,14 +787,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			"Facet UI.focusSection expects a GuiObject"
 		)
 		local settings: Env.FocusSectionOptions = options or {}
-		local fields: unknown = settings
-		assert(type(fields) == "table")
-		for key in fields do
-			assert(
-				type(key) == "string" and SECTION_KEYS[key] == true,
-				`Facet UI.focusSection: unknown option '{tostring(key)}'`
-			)
-		end
+		rejectUnknown("focusSection", settings, SECTION_KEYS)
 		local entry = settings.entry or "restore"
 		assert(
 			entry == "restore" or entry == "first" or entry == "nearest",
@@ -990,14 +980,7 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 	end
 	UI.worldAnchor = function(options: Env.WorldAnchorOptions): Env.WorldAnchor
 		assert(type(options) == "table", "Facet UI.worldAnchor expects an options table")
-		local fields: unknown = options
-		assert(type(fields) == "table")
-		for key in fields do
-			assert(
-				type(key) == "string" and ANCHOR_KEYS[key] == true,
-				`Facet UI.worldAnchor: unknown option '{tostring(key)}'`
-			)
-		end
+		rejectUnknown("worldAnchor", options, ANCHOR_KEYS)
 		assert(options.target ~= nil, "Facet UI.worldAnchor: target is required")
 		local padding = if options.padding == nil then 0.15 else options.padding
 		assert(
@@ -1136,18 +1119,10 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 						if not finite(p.X) or not finite(p.Y) or not finite(p.Z) or p.Z <= near then
 							return HIDDEN_POINT
 						end
-						if p.X < minX then
-							minX = p.X
-						end
-						if p.Y < minY then
-							minY = p.Y
-						end
-						if p.X > maxX then
-							maxX = p.X
-						end
-						if p.Y > maxY then
-							maxY = p.Y
-						end
+						minX = math.min(minX, p.X)
+						minY = math.min(minY, p.Y)
+						maxX = math.max(maxX, p.X)
+						maxY = math.max(maxY, p.Y)
 						count += 1
 						xs[count] = p.X
 						ys[count] = p.Y
@@ -1161,44 +1136,35 @@ return function(ctx: Shared.Context, UI: Env.EnvironmentControls)
 			local maxDistSq = 0
 			for i = 1, 8 do
 				local dx, dy = xs[i] - x, ys[i] - y
-				local distSq = dx * dx + dy * dy
-				if distSq > maxDistSq then
-					maxDistSq = distSq
-				end
+				maxDistSq = math.max(maxDistSq, dx * dx + dy * dy)
 			end
 			return { x = x, y = y, clearance = math.sqrt(maxDistSq) * (1 + padding), visible = true }
 		end
 		local anchor = Compose.cell(sample())
-		local poller: (() -> ())? = nil
-		do
-			local function step()
-				local ok, fresh = pcall(sample)
-				local nextValue: Env.WorldAnchorPoint = if ok then fresh else HIDDEN_POINT
-				local old = anchor:peek()
-				if
-					old.visible ~= nextValue.visible
-					or old.x ~= nextValue.x
-					or old.y ~= nextValue.y
-					or old.clearance ~= nextValue.clearance
-					or old.onscreen ~= nextValue.onscreen
-					or old.occluded ~= nextValue.occluded
-				then
-					anchor:set(nextValue)
-				end
-			end
-			if addAnchorPoller(step) then
-				poller = step
+		local function step()
+			local ok, fresh = pcall(sample)
+			local nextValue: Env.WorldAnchorPoint = if ok then fresh else HIDDEN_POINT
+			local old = anchor:peek()
+			if
+				old.visible ~= nextValue.visible
+				or old.x ~= nextValue.x
+				or old.y ~= nextValue.y
+				or old.clearance ~= nextValue.clearance
+				or old.onscreen ~= nextValue.onscreen
+				or old.occluded ~= nextValue.occluded
+			then
+				anchor:set(nextValue)
 			end
 		end
+		local polled = addAnchorPoller(step)
 		local disposed = false
 		local function dispose()
 			if disposed then
 				return
 			end
 			disposed = true
-			if poller ~= nil then
-				anchorPollers[poller] = nil
-				poller = nil
+			if polled then
+				anchorPollers[step] = nil
 				stopAnchorHook()
 			end
 			anchor:set(HIDDEN_POINT)

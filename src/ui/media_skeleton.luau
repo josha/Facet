@@ -93,34 +93,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				{ Size = D2.new(1, 0, 0, 0), AutomaticSize = E.AutomaticSize.Y }
 			)
 		)
-		local ancestry = Compose.cell(0)
-		runtime.connect(frame, "AncestryChanged", function()
-			ancestry:set(ancestry:peek() + 1)
-		end)
-		Compose.watch(function(use: ComposeTypes.Use)
-			use(ancestry)
-			local sources: { ComposeTypes.ReadOnlyValue<boolean> } = {}
-			local at: Instance? = frame
-			while at do
-				if at:IsA("GuiObject") then
-					table.insert(sources, ctx.observe.Visible(at))
-				elseif at:IsA("LayerCollector") then
-					table.insert(sources, ctx.observe.Enabled(at))
-					break
-				end
-				at = at.Parent
-			end
-			Compose.watch(function(use: ComposeTypes.Use)
-				for _, source in sources do
-					if not use(source) then
-						return
-					end
-				end
+		ctx.watchShown(frame, function(shown: boolean)
+			if shown then
 				shimmer.visible:set(shimmer.visible:peek() + 1)
 				Compose.cleanup(function()
 					shimmer.visible:set(shimmer.visible:peek() - 1)
 				end)
-			end)
+			end
 		end)
 		return frame
 	end)

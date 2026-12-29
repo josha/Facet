@@ -163,6 +163,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 		local function reversed(use: ComposeTypes.Use): boolean
 			return use(direction) == "rtl" or use(direction) == "btt"
 		end
+		local function startAnchor(use: ComposeTypes.Use): Vector2
+			return if reversed(use) then (if vertical(use) then V2.new(0, 1) else V2.new(1, 0)) else V2.new(0, 0)
+		end
 		local content: GuiObject
 		local inline = presentation == "bar"
 			and spec.label == nil
@@ -230,19 +233,17 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 								else math.max(use(trailing), progress(use))
 							return if vertical(use) then D2.fromScale(1, fraction) else D2.fromScale(fraction, 1)
 						end,
-						AnchorPoint = function(use: ComposeTypes.Use)
-							return if reversed(use)
-								then (if vertical(use) then V2.new(0, 1) else V2.new(1, 0))
-								else V2.new(0, 0)
-						end,
+						AnchorPoint = startAnchor,
 						Position = function(use: ComposeTypes.Use)
-							return if reversed(use)
-								then (if vertical(use) then D2.fromScale(0, 1) else D2.fromScale(1, 0))
-								else D2.fromScale(0, 0)
+							local at = startAnchor(use)
+							return D2.fromScale(at.X, at.Y)
 						end,
 					},
 					"fill"
 				)
+			end
+			local function fillShare(index: number, use: ComposeTypes.Use): number
+				return if indeterminate then 0.3 else math.clamp(progress(use) * count - (index - 1), 0, 1)
 			end
 			local fills: { Frame } = {}
 			for index = 1, count do
@@ -250,16 +251,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 					Host.Frame {
 						Name = "Fill" .. index,
 						ClipsDescendants = true,
-						AnchorPoint = fixed(function(use: ComposeTypes.Use)
-							return if reversed(use)
-								then (if vertical(use) then V2.new(0, 1) else V2.new(1, 0))
-								else V2.new(0, 0)
-						end),
+						AnchorPoint = fixed(startAnchor),
 						BorderSizePixel = 0,
 						Size = fixed(function(use: ComposeTypes.Use)
-							local fraction = if indeterminate
-								then 0.3
-								else math.clamp(progress(use) * count - (index - 1), 0, 1)
+							local fraction = fillShare(index, use)
 							local gap = if count > 1 and fraction > 0 then -2 else 0
 							return if vertical(use)
 								then D2.new(1, 0, fraction / count, gap)
@@ -311,21 +306,16 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 						if spansFill(use) then
 							return D2.fromScale(1, 1)
 						end
-						local fraction = if indeterminate
-							then 0.3
-							else math.clamp(progress(use) * count - (fillIndex - 1), 0, 1)
+						local fraction = fillShare(fillIndex, use)
 						local scale = 1 / math.max(fraction, 0.000001)
 						return if vertical(use) then D2.fromScale(1, scale) else D2.fromScale(scale, 1)
 					end,
 					AnchorPoint = function(use: ComposeTypes.Use)
-						return if reversed(use) and not spansFill(use)
-							then (if vertical(use) then V2.new(0, 1) else V2.new(1, 0))
-							else V2.new(0, 0)
+						return if reversed(use) and not spansFill(use) then startAnchor(use) else V2.new(0, 0)
 					end,
 					Position = function(use: ComposeTypes.Use)
-						return if reversed(use) and not spansFill(use)
-							then (if vertical(use) then D2.fromScale(0, 1) else D2.fromScale(1, 0))
-							else D2.fromScale(0, 0)
+						local at = if reversed(use) and not spansFill(use) then startAnchor(use) else V2.new(0, 0)
+						return D2.fromScale(at.X, at.Y)
 					end,
 				})
 			end
@@ -428,18 +418,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 								if indeterminate then 90 else progress(use) * 360,
 								{ radius = radius }
 							)
-						local nativePoints: { Path2DControlPoint } = {}
-						for _, point in points do
-							table.insert(
-								nativePoints,
-								types.Path2DControlPoint.new(
-									D2.fromScale(point.x, point.y),
-									D2.fromScale(point.inX, point.inY),
-									D2.fromScale(point.outX, point.outY)
-								)
-							)
-						end
-						path:SetControlPoints(nativePoints)
+						path:SetControlPoints(ctx.pathPoints(points))
 					end)
 					native[#native + 1] = path
 				end
@@ -456,18 +435,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 					Compose.watch(function(use: ComposeTypes.Use)
 						local pixels = diameter(use)
 						local reach = math.max(0, 1 - 2.5 * thickness(use) / pixels)
-						local nativePoints: { Path2DControlPoint } = {}
-						for _, point in pathShapes.needle(-sweep / 2 + progress(use) * sweep, { radius = reach }) do
-							table.insert(
-								nativePoints,
-								types.Path2DControlPoint.new(
-									D2.fromScale(point.x, point.y),
-									D2.fromScale(point.inX, point.inY),
-									D2.fromScale(point.outX, point.outY)
-								)
-							)
-						end
-						needle:SetControlPoints(nativePoints)
+						needle:SetControlPoints(
+							ctx.pathPoints(pathShapes.needle(-sweep / 2 + progress(use) * sweep, { radius = reach }))
+						)
 					end)
 					native[#native + 1] = needle
 					native[#native + 1] = ctx.styled(
@@ -536,9 +506,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 				Host.UIFlexItem { FlexMode = E.UIFlexMode.Fill },
 			}
 			local header: { ComposeTypes.Child } = { UI.Text(headerText) }
-			for _, node in trailing do
-				table.insert(header, node)
-			end
+			table.move(trailing, 1, #trailing, #header + 1, header)
 			table.insert(
 				children,
 				ctx.row(header, { Name = "Header", Size = D2.new(1, 0, 0, 0), AutomaticSize = E.AutomaticSize.Y })
@@ -560,9 +528,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 				Host.UIFlexItem { FlexMode = E.UIFlexMode.Shrink }.Parent = ending
 			end
 			local line: { ComposeTypes.Child } = { content }
-			for _, node in trailing do
-				table.insert(line, node)
-			end
+			table.move(trailing, 1, #trailing, #line + 1, line)
 			content = ctx.row(line, { Name = "Line", Size = D2.new(1, 0, 0, 0), AutomaticSize = E.AutomaticSize.Y })
 			local layout = content:FindFirstChildWhichIsA("UIListLayout")
 			if layout then
@@ -571,9 +537,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			trailing = {}
 		end
 		table.insert(children, content)
-		for _, node in trailing do
-			table.insert(children, node)
-		end
+		table.move(trailing, 1, #trailing, #children + 1, children)
 		local root = ctx.column(
 			children,
 			ctx.props(spec, {

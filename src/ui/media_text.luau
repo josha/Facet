@@ -34,6 +34,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 	local metric = ctx.metric
 	local bind = shared.bind
 	local ELLIPSIS = "\u{2026}"
+	local function within<T>(owner: ComposeTypes.Owner?, body: () -> T): T
+		return if owner ~= nil then Compose.withOwner(owner, body) else body()
+	end
 	local function evaluateFit(
 		label: TextLabel,
 		owner: ComposeTypes.Owner?,
@@ -68,12 +71,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			width += inset.PaddingLeft.Offset + inset.PaddingRight.Offset
 		end
 		textFit.apply(label, textFit.target(ctx, label, room, width), function(): UIScale
-			if owner ~= nil then
-				return Compose.withOwner(owner, function(): UIScale
-					return Host.UIScale { Name = "TextFit" }
-				end)
-			end
-			return Host.UIScale { Name = "TextFit" }
+			return within(owner, function(): UIScale
+				return Host.UIScale { Name = "TextFit" }
+			end)
 		end)
 		refit()
 	end
@@ -365,7 +365,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			local hugActive = true
 			local scaled = false
 			local schedule: (() -> ())? = nil
-			local settled: { key: string? }? = nil
 			local function refit()
 				local scale = textFit.current(label)
 				scaled = scale < 1
@@ -373,6 +372,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 					appliedSize = if scale == 1 then FILL_WIDTH else D2.fromScale(1 / scale, 0)
 					label.Size = appliedSize
 				end
+			end
+			local function unwatchParent()
+				if parentWatch ~= nil then
+					parentWatch:Disconnect()
+					parentWatch = nil
+				end
+				watchedParent = nil
 			end
 			local function hug()
 				if not hugActive then
@@ -391,22 +397,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 				local automatic = if parent and frame then (parent :: GuiObject).AutomaticSize else nil
 				local hugsX = automatic == E.AutomaticSize.X or automatic == E.AutomaticSize.XY
 				if wrapped and frame and hugsX and parent ~= nil and parent ~= watchedParent then
-					if parentWatch ~= nil then
-						parentWatch:Disconnect()
-						parentWatch = nil
-					end
+					unwatchParent()
 					watchedParent = parent
 					local watched = parent
 					if not parentCleanup and owner ~= nil then
 						parentCleanup = true
 						Compose.withOwner(owner, function()
-							Compose.cleanup(function()
-								if parentWatch ~= nil then
-									parentWatch:Disconnect()
-									parentWatch = nil
-								end
-								watchedParent = nil
-							end)
+							Compose.cleanup(unwatchParent)
 						end)
 					end
 					parentWatch = watched:GetPropertyChangedSignal("Parent"):Connect(function()
@@ -415,9 +412,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 						end
 					end)
 				elseif parentWatch ~= nil and (not wrapped or not frame or not hugsX or parent ~= watchedParent) then
-					parentWatch:Disconnect()
-					parentWatch = nil
-					watchedParent = nil
+					unwatchParent()
 				end
 				local list = if parent then parent:FindFirstChildWhichIsA("UIListLayout") else nil
 				local across = list ~= nil and list.FillDirection == E.FillDirection.Horizontal
@@ -440,8 +435,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 						and (
 							not frame
 							or across
-							or automatic == E.AutomaticSize.X
-							or automatic == E.AutomaticSize.XY
+							or hugsX
 							or (list == nil and (placed or label:GetAttribute("FacetPlaced") == true))
 						)
 				local own = bend ~= nil and bend.Parent == label
@@ -452,11 +446,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 				if bends and not own then
 					local item = bend
 					if item == nil then
-						local created: UIFlexItem = if owner ~= nil
-							then Compose.withOwner(owner, function(): UIFlexItem
-								return Host.UIFlexItem { Name = "Bend", FlexMode = E.UIFlexMode.Shrink }
-							end)
-							else Host.UIFlexItem { Name = "Bend", FlexMode = E.UIFlexMode.Shrink }
+						local created = within(owner, function(): UIFlexItem
+							return Host.UIFlexItem { Name = "Bend", FlexMode = E.UIFlexMode.Shrink }
+						end)
 						bend = created
 						item = created
 					end
@@ -465,10 +457,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 					bend.Parent = nil
 				end
 				row = row or bends
-				local loose = wrapped
-					and frame
-					and not parentStretchedX
-					and (automatic == E.AutomaticSize.X or automatic == E.AutomaticSize.XY)
+				local loose = wrapped and frame and not parentStretchedX and hugsX
 				if loose and natural == nil and owner ~= nil then
 					Compose.withOwner(owner, function()
 						local bounds = textMeasure.natural(ctx, label)
@@ -528,23 +517,15 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 				then
 					local run = schedule
 					if run == nil then
-						local state = settled
-						if state == nil then
-							local fresh: { key: string? } = {}
-							settled = fresh
-							state = fresh
-						end
-						local held = assert(state)
+						local settled: { key: string? } = {}
 						local function evaluate()
 							if filling then
-								evaluateFit(label, owner, refit, held, scaled)
+								evaluateFit(label, owner, refit, settled, scaled)
 							end
 						end
-						local created: () -> () = if owner ~= nil
-							then Compose.withOwner(owner, function(): () -> ()
-								return ctx.afterLayout(evaluate)
-							end)
-							else ctx.afterLayout(evaluate)
+						local created = within(owner, function(): () -> ()
+							return ctx.afterLayout(evaluate)
+						end)
 						schedule = created
 						run = created
 					end

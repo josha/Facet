@@ -20,39 +20,33 @@ local function tagTrackerOf(runtime: unknown): TagTracker?
 	return tagTrackers[runtime]
 end
 
+local function record(tracker: TagTracker, tag: string)
+	if not tracker.tags[tag] then
+		tracker.tags[tag] = true
+		for _, listener in tracker.listeners do
+			listener(tag)
+		end
+	end
+end
+
 local function noteTag(runtime: unknown, tag: string)
 	local tracker = tagTrackers[runtime]
-	if tracker == nil or tracker.tags[tag] then
-		return
-	end
-	tracker.tags[tag] = true
-	for _, listener in tracker.listeners do
-		listener(tag)
+	if tracker ~= nil then
+		record(tracker, tag)
 	end
 end
 
 local function noteActiveTag(tag: string)
 	for _, tracker in tagTrackers do
-		if not tracker.tags[tag] then
-			tracker.tags[tag] = true
-			for _, listener in tracker.listeners do
-				listener(tag)
-			end
-		end
+		record(tracker, tag)
 	end
 end
 
 local function noteTagsOn(runtime: unknown, node: Instance)
 	local tracker = tagTrackers[runtime]
-	if tracker == nil then
-		return
-	end
-	for _, tag in node:GetTags() do
-		if not tracker.tags[tag] then
-			tracker.tags[tag] = true
-			for _, listener in tracker.listeners do
-				listener(tag)
-			end
+	if tracker ~= nil then
+		for _, tag in node:GetTags() do
+			record(tracker, tag)
 		end
 	end
 end

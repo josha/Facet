@@ -214,6 +214,14 @@ export type MotionCodecs = {
 	UDim2: ComposeTypes.Codec<UDim2>,
 	CFrame: ComposeTypes.Codec<CFrame>,
 }
+export type PathPoint = {
+	x: number,
+	y: number,
+	inX: number,
+	inY: number,
+	outX: number,
+	outY: number,
+}
 export type ModalPortal = { node: Instance, anchor: Instance }
 export type ActionBinding = string | Enum.KeyCode | InputBindingNativeProps
 export type ActionBindings = { ActionBinding } | { Enum.KeyCode } | { InputBindingNativeProps } | { string }
@@ -314,7 +322,9 @@ export type Context = {
 	selectionInput: () -> "Keyboard" | "Gamepad" | "Pointer",
 	selection: HostSelection,
 	shiftActivation: (Instance, InputObject?) -> (() -> ())?,
+	watchShown: (Instance, (boolean) -> ()) -> (),
 	playWhileShown: (Playback, Instance) -> (),
+	pathPoints: ({ PathPoint }) -> { Path2DControlPoint },
 	props: <P>(P, { string } | { [string]: boolean }?, unknown?) -> P,
 	construct: (string, (never) -> unknown) -> never,
 	build: <P>(string, (P) -> Instance, P?, string?) -> Instance,

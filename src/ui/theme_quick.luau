@@ -1,5 +1,8 @@
 --!strict
 local ThemeTypes = require("./theme_types")
+local support = require("./theme_support")
+
+local luminance, contrastRatio = support.rgbLuminance, support.rgbContrast
 
 local function toRgb(value: ThemeTypes.QuickColor): ThemeTypes.RGB
 	if typeof(value) == "Color3" then
@@ -14,19 +17,6 @@ local function toRgb(value: ThemeTypes.QuickColor): ThemeTypes.RGB
 		return { r = r / 255, g = g / 255, b = b / 255 }
 	end
 	return { r = value.r, g = value.g, b = value.b }
-end
-
-local function linear(channel: number): number
-	return if channel <= 0.04045 then channel / 12.92 else ((channel + 0.055) / 1.055) ^ 2.4
-end
-
-local function luminance(value: ThemeTypes.RGB): number
-	return 0.2126 * linear(value.r) + 0.7152 * linear(value.g) + 0.0722 * linear(value.b)
-end
-
-local function contrastRatio(a: ThemeTypes.RGB, b: ThemeTypes.RGB): number
-	local la, lb = luminance(a), luminance(b)
-	return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05)
 end
 
 local function mix(from: ThemeTypes.RGB, to: ThemeTypes.RGB, amount: number): ThemeTypes.RGB

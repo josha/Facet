@@ -21,11 +21,9 @@ export type Themes = ThemeTypes.Themes
 
 type NativeRule = ruleKit.NativeRule
 
-local themes = {}
 local contrast, copy = support.contrast, support.copy
-themes.SCHEMA = "facet-theme/2"
-themes.TYPE_ROLES = table.freeze({ "caption", "label", "body", "heading", "title", "control", "strong", "numeral" })
-themes.REQUIRED_TYPE_ROLES = themes.TYPE_ROLES
+local SCHEMA = "facet-theme/2"
+local TYPE_ROLES = table.freeze({ "caption", "label", "body", "heading", "title", "control", "strong", "numeral" })
 local AVATAR_BACKGROUNDS: { [string]: string } = {
 	surface = "content",
 	surfaceStrong = "content",
@@ -43,8 +41,8 @@ local function rgb(r: number, g: number, b: number): ThemeTypes.RGB
 end
 
 local neutral: ThemeTypes.ThemePackage = {
-	schema = themes.SCHEMA,
-	identity = { id = "facet-neutral", displayName = "Facet Neutral", version = "2.0.0", schemaVersion = themes.SCHEMA },
+	schema = SCHEMA,
+	identity = { id = "facet-neutral", displayName = "Facet Neutral", version = "2.0.0", schemaVersion = SCHEMA },
 	style = {
 		defaultTheme = "Dark",
 		themes = {
@@ -266,19 +264,12 @@ local function freezeAll(value: unknown)
 end
 freezeAll(neutral)
 
-function themes.neutralPackage(): ThemeTypes.ThemePackage
+local function neutralPackage(): ThemeTypes.ThemePackage
 	return copy(neutral)
 end
 
 local display = themeDistance.create(neutral)
-themes.forDistance = display.forDistance
-themes.forResolution = display.forResolution
-
-local definitions = defineThemes(neutral, themes.SCHEMA, themes.TYPE_ROLES)
-themes.define = definitions.define
-themes.checkCoverage = definitions.checkCoverage
-
-themes.resolveIcon = resolveIcon
+local definitions = defineThemes(neutral, SCHEMA, TYPE_ROLES)
 
 local function color(types: Engine.RobloxTypes, value: ThemeTypes.RGB | Color3?): Color3?
 	if typeof(value) == "table" and value.r ~= nil then
@@ -297,6 +288,35 @@ local paint: support.Paint = {
 
 local SEGMENT_INSET = segmentMetrics.inset
 
+local function mixed(types: Engine.RobloxTypes, from: ThemeTypes.RGB, to: ThemeTypes.RGB, amount: number): Color3
+	return types.Color3.new(
+		from.r + (to.r - from.r) * amount,
+		from.g + (to.g - from.g) * amount,
+		from.b + (to.b - from.b) * amount
+	)
+end
+
+local function tinted(types: Engine.RobloxTypes, from: Color3, to: Color3, amount: number): Color3
+	return types.Color3.new(
+		from.R + (to.R - from.R) * amount,
+		from.G + (to.G - from.G) * amount,
+		from.B + (to.B - from.B) * amount
+	)
+end
+
+local function reads(ink: Color3, plate: Color3, alternative: Color3, minimum: number): boolean
+	return contrast(ink, plate) >= minimum or contrast(ink, plate) >= contrast(alternative, plate)
+end
+
+local function authorsSelection(package: ThemeTypes.ReadOnlyThemePackage): boolean
+	for _, palette in package.style.themes do
+		if type(palette.extra) == "table" and palette.extra.selection ~= nil then
+			return true
+		end
+	end
+	return false
+end
+
 local function rulesFor(
 	package: ThemeTypes.ReadOnlyThemePackage,
 	selected: string?,
@@ -305,6 +325,26 @@ local function rulesFor(
 	local kit = ruleKit(package, selected, types, neutral, paint)
 	local extra, source, c, f, rule = kit.extra, kit.source, kit.c, kit.f, kit.rule
 	local resolved = kit.resolved
+	local function px(offset: number): UDim
+		return types.UDim.new(0, offset)
+	end
+	local function pad(selector: string, left: number, right: number, top: number?, bottom: number?)
+		rule(selector, {
+			PaddingLeft = px(left),
+			PaddingRight = px(right),
+			PaddingTop = if top then px(top) else nil,
+			PaddingBottom = if bottom then px(bottom) else nil,
+		})
+	end
+	local function inkContents(selector: string, ink: string?)
+		rule(selector .. " >> .facet-button-caption", { TextColor3 = ink })
+		rule(selector .. " >> .facet-text", { TextColor3 = ink })
+		rule(selector .. " >> .facet-icon", { ImageColor3 = ink })
+	end
+	local function stateFills(selector: string)
+		rule(selector .. ":Hover", { BackgroundTransparency = 0, BackgroundColor3 = c("controlHover") })
+		rule(selector .. ":Press", { BackgroundTransparency = 0, BackgroundColor3 = c("controlPressed") })
+	end
 	rule("ScrollingFrame", {
 		VerticalScrollBarInset = types.Enum.ScrollBarInset.Always,
 		HorizontalScrollBarInset = types.Enum.ScrollBarInset.ScrollBar,
@@ -323,7 +363,7 @@ local function rulesFor(
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 	})
-	for _, role in themes.TYPE_ROLES do
+	for _, role in TYPE_ROLES do
 		local typography = package.metrics.typography[role] or neutral.metrics.typography[role]
 		rule(".facet-type-" .. role, {
 			FontFace = f(typography.font),
@@ -400,9 +440,9 @@ local function rulesFor(
 				or role == "menu"
 			then package.metrics.radii.panel
 			else package.metrics.radii.control
-		rule(".facet-" .. role .. "::UICorner", { CornerRadius = types.UDim.new(0, radius) })
+		rule(".facet-" .. role .. "::UICorner", { CornerRadius = px(radius) })
 	end
-	rule(".facet-cooldown::UICorner", { CornerRadius = types.UDim.new(0, package.metrics.radii.control) })
+	rule(".facet-cooldown::UICorner", { CornerRadius = px(package.metrics.radii.control) })
 	rule(
 		".facet-cooldown-track",
 		{ BackgroundColor3 = c("content"), BackgroundTransparency = 0.75, BorderSizePixel = 0 }
@@ -410,7 +450,7 @@ local function rulesFor(
 	rule(".facet-cooldown-bar", { BackgroundColor3 = c("accent"), BackgroundTransparency = 0, BorderSizePixel = 0 })
 	rule(
 		".facet-cooldown-track::UICorner, .facet-cooldown-bar::UICorner",
-		{ CornerRadius = types.UDim.new(0, package.metrics.radii.pill) }
+		{ CornerRadius = px(package.metrics.radii.pill) }
 	)
 	rule(
 		".facet-accent >> .facet-cooldown-track, .facet-accent >> .facet-cooldown-bar",
@@ -422,7 +462,7 @@ local function rulesFor(
 		FontFace = f(package.metrics.typography.control.font),
 		TextSize = package.metrics.typography.control.size,
 	})
-	for _, role in themes.TYPE_ROLES do
+	for _, role in TYPE_ROLES do
 		local typography = package.metrics.typography[role] or neutral.metrics.typography[role]
 		rule(".facet-button.facet-type-" .. role, { FontFace = f(typography.font), TextSize = typography.size })
 	end
@@ -431,10 +471,15 @@ local function rulesFor(
 	do
 		rule(".facet-" .. role, { BackgroundColor3 = c("control"), BackgroundTransparency = 0, BorderSizePixel = 0 })
 	end
-	rule(".facet-chip::UICorner", { CornerRadius = types.UDim.new(0, package.metrics.radii.pill) })
+	rule(".facet-chip::UICorner", { CornerRadius = px(package.metrics.radii.pill) })
 	for _, role in { "toggle-mark", "slider-fill", "slider-thumb", "selection-indicator" } do
 		local ink = if role == "slider-fill" or role == "selection-indicator" then "selection" else "accent"
 		rule(".facet-" .. role, { BackgroundColor3 = c(ink), BackgroundTransparency = 0, BorderSizePixel = 0 })
+	end
+	local chrome: { read [string]: ThemeTypes.SkinLayer? } = package.chrome or {}
+	local function carved(slot: string): ThemeTypes.Insets
+		local recipe = chrome[slot]
+		return if recipe then recipe.contentInsets or {} else {}
 	end
 	local skinSlots: { [string]: string } = {
 		button = "control",
@@ -444,9 +489,7 @@ local function rulesFor(
 		["control.facet-skinned"] = "control",
 	}
 	for role, slot in skinSlots do
-		local chrome = package.chrome
-		local recipe = if chrome then chrome[slot] else nil
-		local inset: ThemeTypes.Insets = if recipe then recipe.contentInsets or {} else {}
+		local inset = carved(slot)
 		local regular = package.metrics.controlSizes.regular
 		local horizontal = if role == "button"
 			then if regular then regular.paddingX else 12
@@ -455,10 +498,7 @@ local function rulesFor(
 			else 0
 		local vertical = if role == "badge" then 3 elseif role == "panel" then package.metrics.space.m else 0
 		local function side(face: number, carve: number?): UDim
-			return types.UDim.new(
-				0,
-				if role == "badge" or role == "panel" then math.max(face, carve or 0) else face + (carve or 0)
-			)
+			return px(if role == "badge" or role == "panel" then math.max(face, carve or 0) else face + (carve or 0))
 		end
 		rule(".facet-" .. role .. "::UIPadding", {
 			PaddingLeft = side(horizontal, inset.left),
@@ -467,9 +507,9 @@ local function rulesFor(
 			PaddingBottom = side(vertical, inset.bottom),
 		})
 	end
-	local chrome: { read [string]: ThemeTypes.SkinLayer? } = package.chrome or {}
-	local control = chrome.control
-	local buttonInsets: ThemeTypes.Insets = if control then control.contentInsets or {} else {}
+	local button = carved("control")
+	local buttonLeft, buttonRight = button.left or 0, button.right or 0
+	local buttonTop, buttonBottom = button.top or 0, button.bottom or 0
 
 	rule(".facet-sheet >> .facet-card-body, .facet-panel >> .facet-card-body", { BackgroundColor3 = c("control") })
 	rule(".facet-sheet >> .facet-card-text, .facet-panel >> .facet-card-text", { BackgroundColor3 = c("control") })
@@ -480,21 +520,19 @@ local function rulesFor(
 	)
 	rule(".facet-card-text >> .facet-card-body, .facet-card-text >> .facet-card-inflow", { BackgroundTransparency = 1 })
 	rule(".facet-card-text::UIPadding", {
-		PaddingBottom = types.UDim.new(0, package.metrics.space.s),
-		PaddingLeft = types.UDim.new(0, 0),
-		PaddingRight = types.UDim.new(0, 0),
-		PaddingTop = types.UDim.new(0, 0),
+		PaddingBottom = px(package.metrics.space.s),
+		PaddingLeft = px(0),
+		PaddingRight = px(0),
+		PaddingTop = px(0),
 	})
 
-	rule(
+	pad(
 		".facet-panel.facet-card-body::UIPadding, .facet-panel.facet-card-body > UIPadding, "
 			.. ".facet-panel.facet-dialog::UIPadding, .facet-panel.facet-dialog > UIPadding",
-		{
-			PaddingLeft = types.UDim.new(0, 0),
-			PaddingRight = types.UDim.new(0, 0),
-			PaddingTop = types.UDim.new(0, 0),
-			PaddingBottom = types.UDim.new(0, 0),
-		}
+		0,
+		0,
+		0,
+		0
 	)
 
 	for _, pair in
@@ -503,7 +541,7 @@ local function rulesFor(
 		rule(".facet-" .. pair[1], { BackgroundColor3 = c(pair[2]), BackgroundTransparency = 0, BorderSizePixel = 0 })
 	end
 	for _, band in { "tablehead", "tablerow" } do
-		rule(".facet-" .. band .. "::UICorner", { CornerRadius = types.UDim.new(0, package.metrics.radii.control) })
+		rule(".facet-" .. band .. "::UICorner", { CornerRadius = px(package.metrics.radii.control) })
 	end
 	for _, row in { "tablerow", "row-action" } do
 		rule(".facet-" .. row .. "::UIStroke", {
@@ -535,100 +573,52 @@ local function rulesFor(
 		return math.max(0, 2 * rungMetric("compact", field) - rungMetric("regular", field))
 	end
 	local pill = math.floor(rungMetric("regular", "height") / 2 + 0.5)
-	rule(".facet-button.facet-chip::UIPadding", {
-		PaddingLeft = types.UDim.new(0, pill + (buttonInsets.left or 0)),
-		PaddingRight = types.UDim.new(0, pill + (buttonInsets.right or 0)),
-	})
+	pad(".facet-button.facet-chip::UIPadding", pill + buttonLeft, pill + buttonRight)
 	for _, rung in { "xsmall", "compact", "regular", "large" } do
 		local paddingX = rungMetric(rung, "paddingX")
-		rule(".facet-button.facet-size-" .. rung .. "::UIPadding", {
-			PaddingLeft = types.UDim.new(0, paddingX + (buttonInsets.left or 0)),
-			PaddingRight = types.UDim.new(0, paddingX + (buttonInsets.right or 0)),
-		})
+		pad(".facet-button.facet-size-" .. rung .. "::UIPadding", paddingX + buttonLeft, paddingX + buttonRight)
 	end
-	rule(".facet-button-tight::UIPadding", {
-		PaddingLeft = types.UDim.new(0, buttonInsets.left or 0),
-		PaddingRight = types.UDim.new(0, buttonInsets.right or 0),
-	})
-	local cellLeft, cellRight = 12 + (buttonInsets.left or 0), 12 + (buttonInsets.right or 0)
+	pad(".facet-button-tight::UIPadding", buttonLeft, buttonRight)
+	local cellLeft, cellRight = 12 + buttonLeft, 12 + buttonRight
 	for _, cell in { "tablevalue", "tableheading" } do
-		rule(".facet-" .. cell .. "::UIPadding", {
-			PaddingLeft = types.UDim.new(0, cellLeft),
-			PaddingRight = types.UDim.new(0, cellRight),
-		})
+		pad(".facet-" .. cell .. "::UIPadding", cellLeft, cellRight)
 	end
 	rule(".facet-tablecellinset", {
 		Position = types.UDim2.fromOffset(cellLeft, 0),
 		Size = types.UDim2.new(1, -(cellLeft + cellRight), 1, 0),
 	})
-	rule(".facet-button.facet-button-glyph::UIPadding", {
-		PaddingLeft = types.UDim.new(0, buttonInsets.left or 0),
-		PaddingRight = types.UDim.new(0, buttonInsets.right or 0),
-	})
-	rule(".facet-button-glyph.facet-appearance-utility::UIPadding", {
-		PaddingLeft = types.UDim.new(0, 0),
-		PaddingRight = types.UDim.new(0, 0),
-		PaddingTop = types.UDim.new(0, 0),
-		PaddingBottom = types.UDim.new(0, 0),
-	})
-	rule(".facet-disclosure::UIPadding", { PaddingRight = types.UDim.new(0, 32 + (buttonInsets.right or 0)) })
+	pad(".facet-button.facet-button-glyph::UIPadding", buttonLeft, buttonRight)
+	pad(".facet-button-glyph.facet-appearance-utility::UIPadding", 0, 0, 0, 0)
+	rule(".facet-disclosure::UIPadding", { PaddingRight = px(32 + buttonRight) })
 	rule(".facet-menu-mark::UIPadding", {
-		PaddingRight = types.UDim.new(
-			0,
-			8 + rungMetric("regular", "paddingX") + rungMetric("regular", "iconSize") + (buttonInsets.right or 0)
-		),
+		PaddingRight = px(8 + rungMetric("regular", "paddingX") + rungMetric("regular", "iconSize") + buttonRight),
 	})
 	rule(".facet-button-described::UIPadding", {
-		PaddingTop = types.UDim.new(0, 10 + (buttonInsets.top or 0)),
-		PaddingBottom = types.UDim.new(0, 10 + (buttonInsets.bottom or 0)),
+		PaddingTop = px(10 + buttonTop),
+		PaddingBottom = px(10 + buttonBottom),
 	})
-	rule(".facet-toggle-row::UIPadding", { PaddingLeft = types.UDim.new(0, 0), PaddingRight = types.UDim.new(0, 0) })
-	rule(".facet-toggle-settings::UIPadding", {
-		PaddingLeft = types.UDim.new(0, 12 + (buttonInsets.left or 0)),
-		PaddingRight = types.UDim.new(0, 12 + (buttonInsets.right or 0)),
-	})
-	rule(".facet-slider-settings::UIPadding", {
-		PaddingLeft = types.UDim.new(0, 12 + (buttonInsets.left or 0)),
-		PaddingRight = types.UDim.new(0, 12 + (buttonInsets.right or 0)),
-	})
+	pad(".facet-toggle-row::UIPadding", 0, 0)
+	pad(".facet-toggle-settings::UIPadding", 12 + buttonLeft, 12 + buttonRight)
+	pad(".facet-slider-settings::UIPadding", 12 + buttonLeft, 12 + buttonRight)
 	local space: { [string]: number } = package.metrics.space or neutral.metrics.space
 	local rowGap = space.xs or neutral.metrics.space.xs
-	rule(".facet-calendar-choice::UIPadding", {
-		PaddingLeft = types.UDim.new(0, rowGap),
-		PaddingRight = types.UDim.new(0, rowGap),
-	})
+	pad(".facet-calendar-choice::UIPadding", rowGap, rowGap)
 	for _, rung in { "", "xsmall", "compact", "regular", "large" } do
 		local step = if rung == "" then "regular" else rung
 		local paddingX = rungMetric(step, "paddingX")
 		local paddingY = math.max(0, (rungMetric(step, "height") - rungMetric(step, "iconSize") - rowGap) // 2)
 		rule(".facet-list-row" .. (if rung == "" then "" else ".facet-size-" .. rung) .. "::UIPadding", {
-			PaddingLeft = types.UDim.new(0, paddingX + (buttonInsets.left or 0)),
-			PaddingRight = types.UDim.new(0, paddingX + (buttonInsets.right or 0)),
-			PaddingTop = types.UDim.new(0, math.max(paddingY, buttonInsets.top or 0)),
-			PaddingBottom = types.UDim.new(0, math.max(paddingY, buttonInsets.bottom or 0)),
+			PaddingLeft = px(paddingX + buttonLeft),
+			PaddingRight = px(paddingX + buttonRight),
+			PaddingTop = px(math.max(paddingY, buttonTop)),
+			PaddingBottom = px(math.max(paddingY, buttonBottom)),
 		})
 	end
-	rule(".facet-menu-dense::UIPadding", { PaddingTop = types.UDim.new(0, 0), PaddingBottom = types.UDim.new(0, 0) })
-	rule(
-		".facet-busy.facet-busy-inset::UIPadding",
-		{ PaddingRight = types.UDim.new(0, 32 + (buttonInsets.right or 0)) }
-	)
-	rule(".facet-shape-circle::UIPadding", {
-		PaddingLeft = types.UDim.new(0, 0),
-		PaddingRight = types.UDim.new(0, 0),
-		PaddingTop = types.UDim.new(0, 0),
-		PaddingBottom = types.UDim.new(0, 0),
-	})
-	rule(".facet-button-media::UIPadding", {
-		PaddingLeft = types.UDim.new(0, buttonInsets.left or 0),
-		PaddingRight = types.UDim.new(0, buttonInsets.right or 0),
-		PaddingTop = types.UDim.new(0, buttonInsets.top or 0),
-		PaddingBottom = types.UDim.new(0, 10 + (buttonInsets.bottom or 0)),
-	})
-	rule(".facet-button-media-body::UIPadding", {
-		PaddingLeft = types.UDim.new(0, 12),
-		PaddingRight = types.UDim.new(0, 12),
-	})
+	rule(".facet-menu-dense::UIPadding", { PaddingTop = px(0), PaddingBottom = px(0) })
+	rule(".facet-busy.facet-busy-inset::UIPadding", { PaddingRight = px(32 + buttonRight) })
+	pad(".facet-shape-circle::UIPadding", 0, 0, 0, 0)
+	pad(".facet-button-media::UIPadding", buttonLeft, buttonRight, buttonTop, 10 + buttonBottom)
+	pad(".facet-button-media-body::UIPadding", 12, 12)
 	rule(".facet-button-captioned", { TextTransparency = 1 })
 	rule(".facet-badge-captioned", { TextTransparency = 1 })
 	rule(".facet-badge-caption", { TextTransparency = 0 })
@@ -674,7 +664,7 @@ local function rulesFor(
 	rule(".facet-drag-held >> .facet-icon", { ImageTransparency = 1 })
 	rule(".facet-accent", { BackgroundColor3 = c("accent"), TextColor3 = c("onAccent") })
 	rule(".facet-fill", { BackgroundColor3 = c("accent"), BackgroundTransparency = 0, BorderSizePixel = 0 })
-	rule(".facet-track >> .facet-fill::UICorner", { CornerRadius = types.UDim.new(0, package.metrics.radii.control) })
+	rule(".facet-track >> .facet-fill::UICorner", { CornerRadius = px(package.metrics.radii.control) })
 	rule(".facet-level-segment", { BackgroundColor3 = c("control"), BackgroundTransparency = 0, BorderSizePixel = 0 })
 	rule(".facet-level-on", { BackgroundColor3 = c("accent") })
 	rule(".facet-progress-ring-track", { Color3 = c("control") })
@@ -769,7 +759,7 @@ local function rulesFor(
 	rule(".facet-badge-status", { BackgroundColor3 = c("control"), TextColor3 = c("content") })
 	rule(".facet-badge-status > .facet-text", { TextColor3 = c("content") })
 	rule(".facet-badge-status > .facet-icon", { ImageColor3 = c("content") })
-	rule(".facet-badge-status::UIPadding", { PaddingLeft = types.UDim.new(0, 20) })
+	rule(".facet-badge-status::UIPadding", { PaddingLeft = px(20) })
 	rule(".facet-cutout", { Color = c("surface") })
 	local gradients: { [string]: ThemeTypes.Gradient } = extra.chromeGradient or {}
 	for role, gradient in gradients do
@@ -817,10 +807,7 @@ local function rulesFor(
 		TextSize = package.metrics.typography.caption.size,
 	})
 	rule(".facet-shortcut-glyph", { ImageColor3 = c("contentStrong") })
-	rule(
-		".facet-shortcut-hint::UICorner",
-		{ CornerRadius = types.UDim.new(0, math.min(6, package.metrics.radii.control)) }
-	)
+	rule(".facet-shortcut-hint::UICorner", { CornerRadius = px(math.min(6, package.metrics.radii.control)) })
 	local families: { [string]: { [string]: number } } = package.metrics.controls or {}
 	local hintFamily: { [string]: number } = families.shortcutHint or {}
 	local capStroke = hintFamily.capStroke or package.metrics.strokes.hairline or 1
@@ -832,14 +819,8 @@ local function rulesFor(
 			ApplyStrokeMode = types.Enum.ApplyStrokeMode.Border,
 		})
 	end
-	rule(".facet-shortcut-hint::UIPadding", {
-		PaddingLeft = types.UDim.new(0, 8),
-		PaddingRight = types.UDim.new(0, 8),
-	})
-	rule(".facet-shortcut-hint.facet-shortcut-hint-bare::UIPadding", {
-		PaddingLeft = types.UDim.new(0, 0),
-		PaddingRight = types.UDim.new(0, 0),
-	})
+	pad(".facet-shortcut-hint::UIPadding", 8, 8)
+	pad(".facet-shortcut-hint.facet-shortcut-hint-bare::UIPadding", 0, 0)
 	rule(".facet-shortcut-hint.facet-shortcut-hint-bare::UIStroke", { Transparency = 1 })
 	rule(".facet-toggle-row", { BackgroundTransparency = 1 })
 	rule(".facet-toggle-row:Hover", { BackgroundTransparency = 1 })
@@ -857,10 +838,7 @@ local function rulesFor(
 	rule(".facet-toggle-on", { BackgroundColor3 = c("selection") })
 	local knob, offTrack, loudKnob =
 		assert(resolved("onSelection")), assert(resolved("control")), assert(resolved("content"))
-	local offKnob = if contrast(knob, offTrack) >= 3
-			or contrast(knob, offTrack) >= contrast(loudKnob, offTrack)
-		then c("onSelection")
-		else c("content")
+	local offKnob = if reads(knob, offTrack, loudKnob, 3) then c("onSelection") else c("content")
 	rule(".facet-toggle-switch >> .facet-toggle-mark", { BackgroundColor3 = offKnob })
 	rule(".facet-toggle-checkbox >> .facet-toggle-mark", { BackgroundColor3 = c("onSelection") })
 	rule(".facet-toggle-on >> .facet-toggle-mark", { BackgroundColor3 = c("onSelection") })
@@ -878,24 +856,16 @@ local function rulesFor(
 	rule(".facet-disabled >> .facet-toggle-checkbox::UIStroke", { Transparency = math.max(0.2, dimmed) })
 	rule(".facet-disabled >> .facet-toggle-switch::UIStroke", { Transparency = math.max(0.2, dimmed) })
 	rule(".facet-tooltip", { BackgroundColor3 = c("surfaceStrong"), BackgroundTransparency = 0, BorderSizePixel = 0 })
-	rule(".facet-tooltip::UICorner", { CornerRadius = types.UDim.new(0, math.min(6, package.metrics.radii.control)) })
+	rule(".facet-tooltip::UICorner", { CornerRadius = px(math.min(6, package.metrics.radii.control)) })
 	rule(".facet-tooltip::UIStroke", { Color = c("hairline"), Transparency = 0.4, Thickness = 1 })
 	rule(".facet-appearance-utility", { BackgroundTransparency = 1 })
-	rule(".facet-appearance-utility:Hover", { BackgroundTransparency = 0, BackgroundColor3 = c("controlHover") })
-	rule(".facet-appearance-utility:Press", { BackgroundTransparency = 0, BackgroundColor3 = c("controlPressed") })
+	stateFills(".facet-appearance-utility")
 	local function tintInk(opacity: number)
 		local accent = assert(resolved("accent"))
 		for _, role in { "surface", "surfaceStrong" } do
 			local surface = resolved(role)
-			if surface then
-				local tint = types.Color3.new(
-					surface.R + (accent.R - surface.R) * opacity,
-					surface.G + (accent.G - surface.G) * opacity,
-					surface.B + (accent.B - surface.B) * opacity
-				)
-				if contrast(accent, tint) < 4.5 then
-					return c("content")
-				end
+			if surface and contrast(accent, tinted(types, surface, accent, opacity)) < 4.5 then
+				return c("content")
 			end
 		end
 		return c("accent")
@@ -926,35 +896,22 @@ local function rulesFor(
 	rule(".facet-appearance-link:Press >> .facet-button-caption", { TextTransparency = 0.3 })
 	rule(".facet-appearance-link:Press >> .facet-text", { TextTransparency = 0.3 })
 	rule(".facet-appearance-link:Press >> .facet-icon", { ImageTransparency = 0.3 })
-	rule(
-		".facet-appearance-link::UIPadding",
-		{ PaddingLeft = types.UDim.new(0, 0), PaddingRight = types.UDim.new(0, 0) }
-	)
-	rule(".facet-appearance-bare::UIPadding", {
-		PaddingLeft = types.UDim.new(0, 0),
-		PaddingRight = types.UDim.new(0, 0),
-		PaddingTop = types.UDim.new(0, 0),
-		PaddingBottom = types.UDim.new(0, 0),
-	})
+	pad(".facet-appearance-link::UIPadding", 0, 0)
+	pad(".facet-appearance-bare::UIPadding", 0, 0, 0, 0)
 	local inverse, onInverse = source("inverseSurface"), source("onInverse")
 	rule(
 		".facet-appearance-inverse",
 		{ BackgroundColor3 = c("inverseSurface"), BackgroundTransparency = 0, TextColor3 = c("onInverse") }
 	)
 	if inverse and onInverse then
-		local function toward(amount: number): Color3
-			return types.Color3.new(
-				inverse.r + (onInverse.r - inverse.r) * amount,
-				inverse.g + (onInverse.g - inverse.g) * amount,
-				inverse.b + (onInverse.b - inverse.b) * amount
-			)
+		for _, state in { { suffix = ":Hover", amount = 0.12 }, { suffix = ":Press", amount = 0.2 } } do
+			rule(".facet-appearance-inverse" .. state.suffix, {
+				BackgroundColor3 = mixed(types, inverse, onInverse, state.amount),
+				TextColor3 = c("onInverse"),
+			})
 		end
-		rule(".facet-appearance-inverse:Hover", { BackgroundColor3 = toward(0.12), TextColor3 = c("onInverse") })
-		rule(".facet-appearance-inverse:Press", { BackgroundColor3 = toward(0.2), TextColor3 = c("onInverse") })
 	end
-	rule(".facet-appearance-inverse >> .facet-button-caption", { TextColor3 = c("onInverse") })
-	rule(".facet-appearance-inverse >> .facet-text", { TextColor3 = c("onInverse") })
-	rule(".facet-appearance-inverse >> .facet-icon", { ImageColor3 = c("onInverse") })
+	inkContents(".facet-appearance-inverse", c("onInverse"))
 	local utilityStroke = package.metrics.strokes.utility
 	if type(utilityStroke) == "number" and utilityStroke > 0 then
 		rule(".facet-appearance-utility::UIStroke", {
@@ -964,19 +921,12 @@ local function rulesFor(
 			ApplyStrokeMode = types.Enum.ApplyStrokeMode.Border,
 		})
 	end
-	rule(".facet-button.facet-radial-label::UIPadding", {
-		PaddingLeft = types.UDim.new(0, 0),
-		PaddingRight = types.UDim.new(0, 0),
-		PaddingTop = types.UDim.new(0, 0),
-		PaddingBottom = types.UDim.new(0, 0),
-	})
+	pad(".facet-button.facet-radial-label::UIPadding", 0, 0, 0, 0)
 	rule(".facet-grabber", { BackgroundColor3 = c("contentSecondary"), BackgroundTransparency = 0.5 })
 	rule(".facet-menu-item", { BackgroundTransparency = 1 })
-	rule(".facet-menu-item:Hover", { BackgroundTransparency = 0, BackgroundColor3 = c("controlHover") })
-	rule(".facet-menu-item:Press", { BackgroundTransparency = 0, BackgroundColor3 = c("controlPressed") })
+	stateFills(".facet-menu-item")
 	rule(".facet-menu-destructive", { BackgroundTransparency = 1, TextColor3 = c("danger") })
-	rule(".facet-menu-destructive:Hover", { BackgroundTransparency = 0, BackgroundColor3 = c("controlHover") })
-	rule(".facet-menu-destructive:Press", { BackgroundTransparency = 0, BackgroundColor3 = c("controlPressed") })
+	stateFills(".facet-menu-destructive")
 	rule(".facet-menu-destructive >> .facet-button-caption", { TextColor3 = c("danger") })
 	rule(".facet-menu-destructive >> .facet-icon", { ImageColor3 = c("danger") })
 	rule(".facet-menu::UIStroke", {
@@ -986,11 +936,11 @@ local function rulesFor(
 		ApplyStrokeMode = types.Enum.ApplyStrokeMode.Border,
 	})
 	rule(".facet-menu::UIShadow", {
-		BlurRadius = types.UDim.new(0, 14),
+		BlurRadius = px(14),
 		Transparency = 0.35,
 		Offset = types.UDim2.fromOffset(0, 3),
 	})
-	rule(".facet-menu-group::UICorner", { CornerRadius = types.UDim.new(0, package.metrics.radii.panel) })
+	rule(".facet-menu-group::UICorner", { CornerRadius = px(package.metrics.radii.panel) })
 	rule(
 		".facet-menu-hairline",
 		{ BackgroundColor3 = c("hairline"), BackgroundTransparency = extra.hairlineOpacity, BorderSizePixel = 0 }
@@ -1002,20 +952,11 @@ local function rulesFor(
 			TextColor3 = c("onAccent"),
 		})
 	end
-	rule(".facet-menu-item.facet-selected >> .facet-button-caption", { TextColor3 = c("onAccent") })
-	rule(".facet-menu-item.facet-selected >> .facet-text", { TextColor3 = c("onAccent") })
-	rule(".facet-menu-item.facet-selected >> .facet-icon", { ImageColor3 = c("onAccent") })
+	inkContents(".facet-menu-item.facet-selected", c("onAccent"))
 	rule(".facet-radial-sector", { Color3 = c("surfaceStrong") })
 	rule(".facet-radial-sector.facet-radial-candidate", { Color3 = c("selection") })
-	rule(".facet-radial-item.facet-radial-candidate >> .facet-button-caption", { TextColor3 = c("onSelection") })
-	rule(".facet-radial-item.facet-radial-candidate >> .facet-text", { TextColor3 = c("onSelection") })
-	rule(".facet-radial-item.facet-radial-candidate >> .facet-icon", { ImageColor3 = c("onSelection") })
-	rule(".facet-radial-item::UIPadding", {
-		PaddingLeft = types.UDim.new(0, 0),
-		PaddingRight = types.UDim.new(0, 0),
-		PaddingTop = types.UDim.new(0, 0),
-		PaddingBottom = types.UDim.new(0, 0),
-	})
+	inkContents(".facet-radial-item.facet-radial-candidate", c("onSelection"))
+	pad(".facet-radial-item::UIPadding", 0, 0, 0, 0)
 	rule(".facet-button.facet-radial-row", { BackgroundTransparency = 0 })
 	rule(".facet-page-indicator", { BackgroundTransparency = 1 })
 	rule(".facet-page-indicator:Hover", { BackgroundTransparency = 1 })
@@ -1063,13 +1004,8 @@ local function rulesFor(
 	rule(".facet-card-option::UIStroke", { Color = c("hairline"), Thickness = 1 })
 	rule(".facet-color-picker", { BackgroundTransparency = 1 })
 	rule(".facet-color-swatch::UIStroke", { Color = c("hairline"), Transparency = 0, Thickness = 1 })
-	rule(".facet-color-swatch >> UICorner", { CornerRadius = types.UDim.new(0, package.metrics.radii.control) })
-	rule(".facet-color-cell::UIPadding", {
-		PaddingLeft = types.UDim.new(0, 0),
-		PaddingRight = types.UDim.new(0, 0),
-		PaddingTop = types.UDim.new(0, 0),
-		PaddingBottom = types.UDim.new(0, 0),
-	})
+	rule(".facet-color-swatch >> UICorner", { CornerRadius = px(package.metrics.radii.control) })
+	pad(".facet-color-cell::UIPadding", 0, 0, 0, 0)
 	for _, member in { ".facet-avatar", ".facet-button" } do
 		rule(".facet-avatar-stack > " .. member .. "::UIStroke", {
 			Color = c("surface"),
@@ -1084,7 +1020,7 @@ local function rulesFor(
 		rule(selector .. " > .facet-text", { TextColor3 = c(ink) })
 		rule(selector .. " > .facet-icon", { ImageColor3 = c(ink) })
 	end
-	local focus = if package.chrome then package.chrome.focus else nil
+	local focus = chrome.focus
 	local focusColor = if focus then focus.color else nil
 	rule(".facet-focus-ring", {
 		BackgroundColor3 = if type(focusColor) == "table"
@@ -1094,7 +1030,7 @@ local function rulesFor(
 			) or c("accent")
 			else c("accent"),
 	})
-	rule(".facet-focus-ring::UICorner", { CornerRadius = types.UDim.new(0, package.metrics.radii.control) })
+	rule(".facet-focus-ring::UICorner", { CornerRadius = px(package.metrics.radii.control) })
 	rule(".facet-drop-line", { BackgroundColor3 = c("accent") })
 	rule(".facet-drop-accepted", { Color = c("accent") })
 	rule(".facet-drop-rejected", { Color = c("danger") })
@@ -1109,13 +1045,8 @@ local function rulesFor(
 
 	local track, quiet, loud =
 		assert(resolved("control")), assert(resolved("contentSecondary")), assert(resolved("content"))
-	local segmentInk = if contrast(quiet, track) >= 4.5 or contrast(quiet, track) >= contrast(loud, track)
-		then c("contentSecondary")
-		else c("content")
-	rule(".facet-tab-item.facet-button-tight::UIPadding", {
-		PaddingLeft = types.UDim.new(0, rowGap + (buttonInsets.left or 0)),
-		PaddingRight = types.UDim.new(0, rowGap + (buttonInsets.right or 0)),
-	})
+	local segmentInk = if reads(quiet, track, loud, 4.5) then c("contentSecondary") else c("content")
+	pad(".facet-tab-item.facet-button-tight::UIPadding", rowGap + buttonLeft, rowGap + buttonRight)
 	rule(".facet-tab-item", { BackgroundTransparency = 1, TextColor3 = c("contentSecondary") })
 	rule(".facet-tab-item >> .facet-button-caption", { TextColor3 = c("contentSecondary") })
 	rule(".facet-tab-item.facet-skinned", { TextColor3 = segmentInk })
@@ -1136,21 +1067,18 @@ local function rulesFor(
 	rule(".facet-tab-filled >> .facet-icon", { ImageColor3 = c("onAccent") })
 	rule(".facet-tab-filled >> .facet-tab-glyph >> .facet-path", { Color3 = c("onAccent") })
 	rule(".facet-stepper-track", { BackgroundColor3 = c("control"), BackgroundTransparency = 0, BorderSizePixel = 0 })
-	rule(".facet-stepper-track::UICorner", { CornerRadius = types.UDim.new(0, package.metrics.radii.control) })
+	rule(".facet-stepper-track::UICorner", { CornerRadius = px(package.metrics.radii.control) })
 	rule(".facet-skinned > #Content > .facet-stepper-track", { BackgroundTransparency = 1 })
 	do
-		local recipe = if package.chrome then package.chrome.stepperPlate else nil
-		local inset: ThemeTypes.Insets = if recipe then recipe.contentInsets or {} else {}
+		local inset = carved("stepperPlate")
 		rule(".facet-skinned >> .facet-stepper-inset", {
-			PaddingLeft = types.UDim.new(0, math.max(12, inset.left or 0)),
+			PaddingLeft = px(math.max(12, inset.left or 0)),
 		})
 	end
 	rule(".facet-stepper-button", { BackgroundTransparency = 1 })
-	rule(".facet-stepper-button:Hover", { BackgroundTransparency = 0, BackgroundColor3 = c("controlHover") })
-	rule(".facet-stepper-button:Press", { BackgroundTransparency = 0, BackgroundColor3 = c("controlPressed") })
+	stateFills(".facet-stepper-button")
 	rule(".facet-choice", { BackgroundTransparency = 1, TextXAlignment = types.Enum.TextXAlignment.Left })
-	rule(".facet-choice:Hover", { BackgroundTransparency = 0, BackgroundColor3 = c("controlHover") })
-	rule(".facet-choice:Press", { BackgroundTransparency = 0, BackgroundColor3 = c("controlPressed") })
+	stateFills(".facet-choice")
 	rule(
 		".facet-choice-current",
 		{ BackgroundTransparency = 0.82, BackgroundColor3 = c("accent"), TextColor3 = c("accent") }
@@ -1161,38 +1089,30 @@ local function rulesFor(
 	rule(".facet-choice-current >> .facet-icon", { ImageColor3 = c("accent") })
 	rule(".facet-segmented", { BackgroundColor3 = c("control"), BackgroundTransparency = 0, BorderSizePixel = 0 })
 	local trackRadius = if package.metrics.radii.control > 0 then package.metrics.radii.control + 2 else 0
-	rule(".facet-segmented::UICorner", { CornerRadius = types.UDim.new(0, trackRadius) })
+	rule(".facet-segmented::UICorner", { CornerRadius = px(trackRadius) })
 
 	rule(".facet-tab-plate", { BackgroundColor3 = c("surfaceStrong") })
 	local tabRadius = package.metrics.radii.tab or package.metrics.radii.control
 	rule(".facet-top-tabs > .facet-tab-plate::UICorner", {
-		CornerRadius = types.UDim.new(0, if tabRadius > 0 then tabRadius + 2 else 0),
+		CornerRadius = px(if tabRadius > 0 then tabRadius + 2 else 0),
 	})
-	rule(".facet-top-tabs > #Tabs >> .facet-tab-item::UICorner", { CornerRadius = types.UDim.new(0, tabRadius) })
+	rule(".facet-top-tabs > #Tabs >> .facet-tab-item::UICorner", { CornerRadius = px(tabRadius) })
 	rule(".facet-tab-plate::UIStroke", {
 		Color = c("hairline"),
 		Transparency = extra.hairlineOpacity,
 		Thickness = package.metrics.strokes.hairline or 1,
 	})
-	rule(".facet-segmented::UIPadding", {
-		PaddingLeft = types.UDim.new(0, SEGMENT_INSET),
-		PaddingRight = types.UDim.new(0, SEGMENT_INSET),
-		PaddingTop = types.UDim.new(0, SEGMENT_INSET),
-		PaddingBottom = types.UDim.new(0, SEGMENT_INSET),
-	})
+	pad(".facet-segmented::UIPadding", SEGMENT_INSET, SEGMENT_INSET, SEGMENT_INSET, SEGMENT_INSET)
 	rule(".facet-segment", { BackgroundTransparency = 1, TextColor3 = segmentInk })
-	rule(".facet-segment::UICorner", { CornerRadius = types.UDim.new(0, math.max(0, trackRadius - SEGMENT_INSET)) })
+	rule(".facet-segment::UICorner", { CornerRadius = px(math.max(0, trackRadius - SEGMENT_INSET)) })
 	rule(".facet-segmented-pill >> .facet-segment::UICorner", { CornerRadius = types.UDim.new(1, 0) })
 	rule(".facet-stack-pill >> .facet-button::UICorner", { CornerRadius = types.UDim.new(1, 0) })
 	rule(".facet-stack-pill >> .facet-cooldown::UICorner", { CornerRadius = types.UDim.new(1, 0) })
-	rule(".facet-segmented-square >> .facet-segment::UICorner", { CornerRadius = types.UDim.new(0, 0) })
+	rule(".facet-segmented-square >> .facet-segment::UICorner", { CornerRadius = px(0) })
 	rule(".facet-segment-fill", { BackgroundColor3 = c("accent"), BackgroundTransparency = 0, BorderSizePixel = 0 })
-	rule(
-		".facet-segment-fill::UICorner",
-		{ CornerRadius = types.UDim.new(0, math.max(0, trackRadius - SEGMENT_INSET)) }
-	)
+	rule(".facet-segment-fill::UICorner", { CornerRadius = px(math.max(0, trackRadius - SEGMENT_INSET)) })
 	rule(".facet-segmented-pill >> .facet-segment-fill::UICorner", { CornerRadius = types.UDim.new(1, 0) })
-	rule(".facet-segmented-square >> .facet-segment-fill::UICorner", { CornerRadius = types.UDim.new(0, 0) })
+	rule(".facet-segmented-square >> .facet-segment-fill::UICorner", { CornerRadius = px(0) })
 	rule(".facet-segment >> .facet-button-caption", { TextColor3 = segmentInk })
 	rule(
 		".facet-segment:Hover",
@@ -1216,8 +1136,7 @@ local function rulesFor(
 	rule(".facet-appearance-link >> .facet-text", { TextColor3 = linkInk })
 	rule(".facet-quiet-destructive >> .facet-text", { TextColor3 = c("danger") })
 	rule(".facet-menu-item::UICorner", {
-		CornerRadius = types.UDim.new(
-			0,
+		CornerRadius = px(
 			math.max(0, package.metrics.radii.panel - (package.metrics.space or neutral.metrics.space).xs)
 		),
 	})
@@ -1226,16 +1145,12 @@ local function rulesFor(
 	rule(".facet-menu-destructive >> .facet-text", { TextColor3 = c("content") })
 	for _, state in { ":Hover", ":Press" } do
 		rule(".facet-menu-destructive" .. state, { BackgroundTransparency = 0, BackgroundColor3 = c("danger") })
-		rule(".facet-menu-destructive" .. state .. " >> .facet-button-caption", { TextColor3 = c("onDanger") })
-		rule(".facet-menu-destructive" .. state .. " >> .facet-text", { TextColor3 = c("onDanger") })
-		rule(".facet-menu-destructive" .. state .. " >> .facet-icon", { ImageColor3 = c("onDanger") })
+		inkContents(".facet-menu-destructive" .. state, c("onDanger"))
 	end
 	for _, state in { "", ":Hover", ":Press" } do
 		local selector = ".facet-menu-destructive.facet-disabled" .. state
 		rule(selector, { BackgroundTransparency = 1 })
-		rule(selector .. " >> .facet-button-caption", { TextColor3 = c("content") })
-		rule(selector .. " >> .facet-text", { TextColor3 = c("content") })
-		rule(selector .. " >> .facet-icon", { ImageColor3 = c("content") })
+		inkContents(selector, c("content"))
 	end
 	rule(".facet-choice-current >> .facet-text", { TextColor3 = c("accent") })
 	rule(".facet-tab-filled >> .facet-text", { TextColor3 = c("onAccent") })
@@ -1264,22 +1179,16 @@ local function rulesFor(
 		rule(".facet-button-outside >> .facet-text::UIStroke", halo)
 	end
 	rule(".facet-calendar-day", { BackgroundTransparency = 1 })
-	rule(".facet-calendar-day::UIPadding", {
-		PaddingLeft = types.UDim.new(0, 0),
-		PaddingRight = types.UDim.new(0, 0),
-		PaddingTop = types.UDim.new(0, 0),
-		PaddingBottom = types.UDim.new(0, 0),
-	})
-	local panel = chrome.panel
-	local calendarInsets: ThemeTypes.Insets = if panel then panel.contentInsets or {} else {}
-	rule(".facet-panel.facet-calendar-scroll::UIPadding", {
-		PaddingLeft = types.UDim.new(0, calendarInsets.left or 0),
-		PaddingRight = types.UDim.new(0, calendarInsets.right or 0),
-		PaddingTop = types.UDim.new(0, calendarInsets.top or 0),
-		PaddingBottom = types.UDim.new(0, calendarInsets.bottom or 0),
-	})
-	rule(".facet-calendar-day:Hover", { BackgroundTransparency = 0, BackgroundColor3 = c("controlHover") })
-	rule(".facet-calendar-day:Press", { BackgroundTransparency = 0, BackgroundColor3 = c("controlPressed") })
+	pad(".facet-calendar-day::UIPadding", 0, 0, 0, 0)
+	local calendarInsets = carved("panel")
+	pad(
+		".facet-panel.facet-calendar-scroll::UIPadding",
+		calendarInsets.left or 0,
+		calendarInsets.right or 0,
+		calendarInsets.top or 0,
+		calendarInsets.bottom or 0
+	)
+	stateFills(".facet-calendar-day")
 	rule(".facet-calendar-band", { BackgroundColor3 = c("controlSelected"), BackgroundTransparency = 0 })
 	rule(".facet-calendar-disc", { BackgroundColor3 = c("accent"), BackgroundTransparency = 0 })
 	rule(".facet-calendar-end", { BackgroundColor3 = c("content") })
@@ -1317,9 +1226,7 @@ local function rulesFor(
 			TextColor3 = if pressed then onSelected else nil,
 		})
 		rule(selector .. " > #SkinBoundary", { Visible = tinted or pressed })
-		rule(selector .. ".facet-skinned >> .facet-button-caption", if pressed then { TextColor3 = onSelected } else {})
-		rule(selector .. ".facet-skinned >> .facet-text", if pressed then { TextColor3 = onSelected } else {})
-		rule(selector .. ".facet-skinned >> .facet-icon", if pressed then { ImageColor3 = onSelected } else {})
+		inkContents(selector .. ".facet-skinned", if pressed then onSelected else nil)
 	end
 	rule(".facet-toggle-checkbox.facet-skinned::UIStroke", { Transparency = 1 })
 	rule(".facet-menu.facet-skinned::UIStroke", { Transparency = 1 })
@@ -1327,27 +1234,18 @@ local function rulesFor(
 	rule(".facet-segment-current > #SkinBoundary", if selectedArt then {} else { Visible = false })
 	rule(".facet-segment-fill", if selectedArt then { Visible = false } else {})
 	rule(".facet-segmented-slides > .facet-segment-current", if selectedArt then {} else { BackgroundTransparency = 1 })
-	local authoredSelection = false
-	for _, theme in package.style.themes do
-		if type(theme.extra) == "table" and theme.extra.selection ~= nil then
-			authoredSelection = true
-		end
-	end
+	local authoredSelection = authorsSelection(package)
 	local markPlate = if authoredSelection then c("selection") else c("controlSelected")
 	local markInk = if authoredSelection then c("onSelection") else onSelected
 	local markStates: { string } = if authoredSelection then { "", ":Hover", ":Press" } else { "" }
 	for _, suffix in markStates do
 		rule(".facet-selection-mark.facet-selected" .. suffix, { BackgroundColor3 = markPlate, TextColor3 = markInk })
 	end
-	rule(".facet-selection-mark.facet-selected >> .facet-button-caption", { TextColor3 = markInk })
-	rule(".facet-selection-mark.facet-selected >> .facet-text", { TextColor3 = markInk })
-	rule(".facet-selection-mark.facet-selected >> .facet-icon", { ImageColor3 = markInk })
+	inkContents(".facet-selection-mark.facet-selected", markInk)
 	if authoredSelection then
 		local linkInk = c("selection")
 		rule(".facet-appearance-link.facet-selected", { TextColor3 = linkInk })
-		rule(".facet-appearance-link.facet-selected >> .facet-button-caption", { TextColor3 = linkInk })
-		rule(".facet-appearance-link.facet-selected >> .facet-text", { TextColor3 = linkInk })
-		rule(".facet-appearance-link.facet-selected >> .facet-icon", { ImageColor3 = linkInk })
+		inkContents(".facet-appearance-link.facet-selected", linkInk)
 	end
 	if extra.dimDisabledPlates ~= true and extra.dimDisabledPlates ~= false then
 		rule(".facet-button.facet-disabled", { BackgroundTransparency = 0.6 })
@@ -1364,14 +1262,7 @@ local function rulesFor(
 			if plate == nil or base == nil then
 				return c(role)
 			end
-			return kit.derived(
-				role .. "Disabled",
-				types.Color3.new(
-					plate.r + (base.r - plate.r) * dim,
-					plate.g + (base.g - plate.g) * dim,
-					plate.b + (base.b - plate.b) * dim
-				)
-			)
+			return kit.derived(role .. "Disabled", mixed(types, plate, base, dim))
 		end
 		for _, entry in
 			{
@@ -1404,9 +1295,7 @@ local function rulesFor(
 			".facet-skinned.facet-selected > #SkinBoundary >> .facet-skin-art",
 			if on then { ImageColor3 = color(types, tint) or types.Color3.new(1, 1, 1) } else {}
 		)
-		rule(".facet-skinned.facet-selected >> .facet-button-caption", if on then { TextColor3 = onSelected } else {})
-		rule(".facet-skinned.facet-selected >> .facet-text", if on then { TextColor3 = onSelected } else {})
-		rule(".facet-skinned.facet-selected >> .facet-icon", if on then { ImageColor3 = onSelected } else {})
+		inkContents(".facet-skinned.facet-selected", if on then onSelected else nil)
 	end
 	rule(".facet-selected >> .facet-text.facet-field", { TextColor3 = c("content") })
 	rule(".facet-selected >> .facet-text-input >> .facet-text", { TextColor3 = c("content") })
@@ -1441,17 +1330,6 @@ local function rulesFor(
 	rule(".facet-button-captioned.facet-disabled", { TextTransparency = 1 })
 	return kit.finish()
 end
-
-local PALETTE_IGNORED: { [unknown]: unknown } = { style = { themes = true } }
-local TOKEN_FALLBACKS: { [string]: string } = {
-	selection = "accent",
-	onSelection = "onAccent",
-	inverseSurface = "contentStrong",
-	onInverse = "surface",
-	tableHeader = "control",
-	tableRow = "control",
-	tableRowAlternate = "controlHover",
-}
 
 local REVERSE_FALLBACKS: { [string]: { string } } = {
 	accent = { "selection" },
@@ -1492,15 +1370,7 @@ local function paletteOnlyTokens(
 	if previousExtra and (previousExtra.chromeGradient ~= nil or previousExtra.dimDisabledPlates == true) then
 		return nil, nil
 	end
-	local function hasSelectionExtra(pkg: ThemeTypes.ReadOnlyThemePackage): boolean
-		for _, entry in pkg.style.themes do
-			if type(entry.extra) == "table" and entry.extra.selection ~= nil then
-				return true
-			end
-		end
-		return false
-	end
-	if hasSelectionExtra(previousPackage) ~= hasSelectionExtra(package) then
+	if authorsSelection(previousPackage) ~= authorsSelection(package) then
 		return nil, nil
 	end
 	local function rawRole(
@@ -1512,22 +1382,17 @@ local function paletteOnlyTokens(
 		local paletteExtra = palette.extra
 		local baseColors = base.colors
 		local baseExtra = base.extra
-		local value: (ThemeTypes.RGB | Color3)? = (
-			(if paletteColors then paletteColors[role] else nil)
-			or (if baseColors then baseColors[role] else nil)
-			or (if paletteExtra then paletteExtra[role] else nil)
-			or (if baseExtra then baseExtra[role] else nil)
-		) :: (ThemeTypes.RGB | Color3)?
-		local fallback = TOKEN_FALLBACKS[role]
-		if value == nil and fallback then
-			value = (
-				(if paletteColors then paletteColors[fallback] else nil)
-				or (if baseColors then baseColors[fallback] else nil)
-				or (if paletteExtra then paletteExtra[fallback] else nil)
-				or (if baseExtra then baseExtra[fallback] else nil)
+		local function declared(name: string): (ThemeTypes.RGB | Color3)?
+			return (
+				(if paletteColors then paletteColors[name] else nil)
+				or (if baseColors then baseColors[name] else nil)
+				or (if paletteExtra then paletteExtra[name] else nil)
+				or (if baseExtra then baseExtra[name] else nil)
 			) :: (ThemeTypes.RGB | Color3)?
 		end
-		return value
+		local value = declared(role)
+		local fallback = support.ROLE_FALLBACKS[role]
+		return if value == nil and fallback then declared(fallback) else value
 	end
 	local function sameRawColor(left: (ThemeTypes.RGB | Color3)?, right: (ThemeTypes.RGB | Color3)?): boolean
 		if rawequal(left, right) then
@@ -1618,115 +1483,66 @@ local function paletteOnlyTokens(
 		end
 		return prevColor(role)
 	end
-	if changedRoles.onSelection or changedRoles.control or changedRoles.content then
-		local prevOnSel, prevCtrl, prevCont = prevColor("onSelection"), prevColor("control"), prevColor("content")
-		local nextOnSel, nextCtrl, nextCont = nextColor("onSelection"), nextColor("control"), nextColor("content")
-		local prevOff = contrast(prevOnSel, prevCtrl) >= 3
-			or contrast(prevOnSel, prevCtrl) >= contrast(prevCont, prevCtrl)
-		local nextOff = contrast(nextOnSel, nextCtrl) >= 3
-			or contrast(nextOnSel, nextCtrl) >= contrast(nextCont, nextCtrl)
-		if prevOff ~= nextOff then
-			return nil, nil
-		end
-	end
-	if changedRoles.control or changedRoles.surface then
-		if
-			(contrast(prevColor("control"), prevColor("surface")) < 1.5)
-			~= (contrast(nextColor("control"), nextColor("surface")) < 1.5)
-		then
-			return nil, nil
-		end
-	end
-	if changedRoles.accent or changedRoles.surface then
-		local prevAcc, prevSurf = prevColor("accent"), prevColor("surface")
-		local nextAcc, nextSurf = nextColor("accent"), nextColor("surface")
-		local prevSoft = contrast(
-			prevAcc,
-			types.Color3.new(
-				prevSurf.R + (prevAcc.R - prevSurf.R) * 0.2,
-				prevSurf.G + (prevAcc.G - prevSurf.G) * 0.2,
-				prevSurf.B + (prevAcc.B - prevSurf.B) * 0.2
-			)
-		) < 4.5
-		local nextSoft = contrast(
-			nextAcc,
-			types.Color3.new(
-				nextSurf.R + (nextAcc.R - nextSurf.R) * 0.2,
-				nextSurf.G + (nextAcc.G - nextSurf.G) * 0.2,
-				nextSurf.B + (nextAcc.B - nextSurf.B) * 0.2
-			)
-		) < 4.5
-		if prevSoft ~= nextSoft or (contrast(prevAcc, prevSurf) >= 4.5) ~= (contrast(nextAcc, nextSurf) >= 4.5) then
-			return nil, nil
-		end
-	end
-	if changedRoles.accent or changedRoles.surfaceStrong then
-		local prevAcc, prevStrong = prevColor("accent"), prevColor("surfaceStrong")
-		local nextAcc, nextStrong = nextColor("accent"), nextColor("surfaceStrong")
-		local prevSoft = contrast(
-			prevAcc,
-			types.Color3.new(
-				prevStrong.R + (prevAcc.R - prevStrong.R) * 0.2,
-				prevStrong.G + (prevAcc.G - prevStrong.G) * 0.2,
-				prevStrong.B + (prevAcc.B - prevStrong.B) * 0.2
-			)
-		) < 4.5
-		local nextSoft = contrast(
-			nextAcc,
-			types.Color3.new(
-				nextStrong.R + (nextAcc.R - nextStrong.R) * 0.2,
-				nextStrong.G + (nextAcc.G - nextStrong.G) * 0.2,
-				nextStrong.B + (nextAcc.B - nextStrong.B) * 0.2
-			)
-		) < 4.5
-		if prevSoft ~= nextSoft then
-			return nil, nil
-		end
-	end
-	if changedRoles.contentSecondary or changedRoles.control or changedRoles.content then
-		local prevSec, prevCtrl, prevCont = prevColor("contentSecondary"), prevColor("control"), prevColor("content")
-		local nextSec, nextCtrl, nextCont = nextColor("contentSecondary"), nextColor("control"), nextColor("content")
-		local prevSeg = contrast(prevSec, prevCtrl) >= 4.5
-			or contrast(prevSec, prevCtrl) >= contrast(prevCont, prevCtrl)
-		local nextSeg = contrast(nextSec, nextCtrl) >= 4.5
-			or contrast(nextSec, nextCtrl) >= contrast(nextCont, nextCtrl)
-		if prevSeg ~= nextSeg then
-			return nil, nil
-		end
-	end
+	local black = types.Color3.new(0, 0, 0)
 	local dim = (if previousExtra then previousExtra.disabledContentOpacity else nil) or 0.4
-	if changedRoles.onDanger or changedRoles.danger then
-		local black = types.Color3.new(0, 0, 0)
-		local prevOn, prevBg = prevColor("onDanger"), prevColor("danger")
-		local nextOn, nextBg = nextColor("onDanger"), nextColor("danger")
-		if
-			(contrast(prevOn, black) > contrast(prevBg, black))
-				~= (contrast(nextOn, black) > contrast(nextBg, black))
-			or support.readableTransparency(prevOn, prevBg, dim)
-				~= support.readableTransparency(nextOn, nextBg, dim)
-		then
-			return nil, nil
-		end
+	local decisions: { { roles: { string }, decide: ((string) -> Color3) -> boolean | number } } = {
+		{
+			roles = { "onSelection", "control", "content" },
+			decide = function(colorOf)
+				return reads(colorOf("onSelection"), colorOf("control"), colorOf("content"), 3)
+			end,
+		},
+		{
+			roles = { "contentSecondary", "control", "content" },
+			decide = function(colorOf)
+				return reads(colorOf("contentSecondary"), colorOf("control"), colorOf("content"), 4.5)
+			end,
+		},
+		{
+			roles = { "control", "surface" },
+			decide = function(colorOf)
+				return contrast(colorOf("control"), colorOf("surface")) < 1.5
+			end,
+		},
+		{
+			roles = { "accent", "surface" },
+			decide = function(colorOf)
+				return contrast(colorOf("accent"), colorOf("surface")) >= 4.5
+			end,
+		},
+	}
+	for _, ground in { "surface", "surfaceStrong" } do
+		table.insert(decisions, {
+			roles = { "accent", ground },
+			decide = function(colorOf)
+				local accent = colorOf("accent")
+				return contrast(accent, tinted(types, colorOf(ground), accent, 0.2)) < 4.5
+			end,
+		})
 	end
-	if changedRoles.onAccent or changedRoles.accent then
-		local black = types.Color3.new(0, 0, 0)
-		local prevOn, prevBg = prevColor("onAccent"), prevColor("accent")
-		local nextOn, nextBg = nextColor("onAccent"), nextColor("accent")
-		if
-			(contrast(prevOn, black) > contrast(prevBg, black))
-				~= (contrast(nextOn, black) > contrast(nextBg, black))
-			or support.readableTransparency(prevOn, prevBg, dim)
-				~= support.readableTransparency(nextOn, nextBg, dim)
-		then
-			return nil, nil
-		end
+	local grounds: { [string]: string } = { onDanger = "danger", onAccent = "accent" }
+	for ink, fill in grounds do
+		table.insert(decisions, {
+			roles = { ink, fill },
+			decide = function(colorOf)
+				return contrast(colorOf(ink), black) > contrast(colorOf(fill), black)
+			end,
+		})
 	end
-	if changedRoles.onInverse or changedRoles.inverseSurface then
-		if
-			support.readableTransparency(prevColor("onInverse"), prevColor("inverseSurface"), dim)
-			~= support.readableTransparency(nextColor("onInverse"), nextColor("inverseSurface"), dim)
-		then
-			return nil, nil
+	grounds.onInverse = "inverseSurface"
+	for ink, fill in grounds do
+		table.insert(decisions, {
+			roles = { ink, fill },
+			decide = function(colorOf)
+				return support.readableTransparency(colorOf(ink), colorOf(fill), dim)
+			end,
+		})
+	end
+	for _, decision in decisions do
+		for _, role in decision.roles do
+			if changedRoles[role] ~= nil and decision.decide(prevColor) ~= decision.decide(nextColor) then
+				return nil, nil
+			end
 		end
 	end
 	local updated = table.clone(previousTokens)
@@ -1750,16 +1566,16 @@ return function(Compose: typeof(ComposeTypes)): ThemeTypes.Themes
 		return definitions.define(definition, (Compose.easing :: unknown) :: { read [string]: unknown })
 	end
 	local surface: ThemeTypes.Themes = {
-		SCHEMA = themes.SCHEMA,
-		TYPE_ROLES = themes.TYPE_ROLES,
-		REQUIRED_TYPE_ROLES = themes.REQUIRED_TYPE_ROLES,
-		neutralPackage = themes.neutralPackage,
-		forDistance = themes.forDistance,
-		forResolution = themes.forResolution,
+		SCHEMA = SCHEMA,
+		TYPE_ROLES = TYPE_ROLES,
+		REQUIRED_TYPE_ROLES = TYPE_ROLES,
+		neutralPackage = neutralPackage,
+		forDistance = display.forDistance,
+		forResolution = display.forResolution,
 		define = define,
 		quick = quickThemes(neutral, define),
-		checkCoverage = themes.checkCoverage,
-		resolveIcon = themes.resolveIcon,
+		checkCoverage = definitions.checkCoverage,
+		resolveIcon = resolveIcon,
 		createStyleSheet = function(
 			runtime: ComposeTypes.Runtime,
 			packageOrReadable: Engine.Input<ThemeTypes.ReadOnlyThemePackage>?,
@@ -1768,7 +1584,7 @@ return function(Compose: typeof(ComposeTypes)): ThemeTypes.Themes
 			return createStyleSheet(
 				neutral,
 				rulesFor,
-				themes.forDistance,
+				display.forDistance,
 				Compose,
 				runtime,
 				packageOrReadable,

@@ -72,18 +72,9 @@ return function(
 	local colors = merge(base.colors, palette.colors)
 	local extra = merge(base.extra :: ThemeTypes.PaletteExtra, palette.extra)
 	local tokens: { [string]: Color3? }, typefaces: { [string]: Font? } = {}, {}
-	local fallbacks: { [string]: string } = {
-		selection = "accent",
-		onSelection = "onAccent",
-		inverseSurface = "contentStrong",
-		onInverse = "surface",
-		tableHeader = "control",
-		tableRow = "control",
-		tableRowAlternate = "controlHover",
-	}
 	local function source(role: string): ThemeTypes.RGB?
 		local value = (colors[role] or extra[role]) :: ThemeTypes.RGB?
-		local fallback = fallbacks[role]
+		local fallback = support.ROLE_FALLBACKS[role]
 		if value == nil and fallback then
 			value = (colors[fallback] or extra[fallback]) :: ThemeTypes.RGB?
 		end
