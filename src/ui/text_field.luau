@@ -11,6 +11,7 @@ local ThemeTypes = require("./theme_types")
 local InputTypes = require("./input_types")
 local Shared = require("./types")
 local ComposeTypes = require("../vendor/compose/src/core")
+local themeSupport = require("./theme_support")
 local ControlTypes = require("./control_types")
 
 type Spec = InputTypes.TextInputImplementationProps
@@ -104,9 +105,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 			return D.new(0, face + (if read(spec.appearance, use) == "utility" then 0 else insets[side] or 0))
 		end
 	end
-	local function dynamic(source: unknown): boolean
-		return Compose.isValue(source) or type(source) == "function"
-	end
+	local dynamic = ctx.live
 	local function writable(source: unknown): boolean
 		return type(source) == "table"
 			and Compose.isValue(source)
@@ -1037,7 +1036,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls): ()
 			setText(read<<string>>(spec.value, use))
 		end)
 		Compose.watch(function(use: ComposeTypes.Use)
-			chrome.tagWhile(node, "facet-disabled", not enabled(use))
+			themeSupport.setTag(ctx.runtime, node, "facet-disabled", not enabled(use))
 			if not enabled(use) and editing:peek() then
 				editing:set(false)
 				releaseFocus()

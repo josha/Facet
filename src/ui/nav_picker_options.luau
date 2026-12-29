@@ -35,16 +35,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 	local E, D2, V2, D = ctx.types.Enum, ctx.types.UDim2, ctx.types.Vector2, ctx.types.UDim
 	local pickerKeys, derive = shared.keys, shared.derive
 	local layoutWidth, sideChrome, wrapCaptions = shared.layoutWidth, shared.sideChrome, shared.wrapCaptions
-	local function setTag(node: GuiObject, name: string, active: boolean)
-		if active then
-			node:AddTag(name)
-			if game == nil then
-				themeSupport.noteTag(runtime, name)
-			end
-		elseif node:HasTag(name) then
-			node:RemoveTag(name)
-		end
-	end
 	local function slideSelection(
 		picker: GuiObject,
 		boxes: SegmentBoxes,
@@ -134,7 +124,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				and use(currentOrder) ~= 0
 		end)
 		Compose.watch(function(use: ComposeTypes.Use)
-			setTag(picker, "facet-segmented-slides", use(shown))
+			themeSupport.setTag(runtime, picker, "facet-segmented-slides", use(shown))
 		end)
 		runtime.mount(function()
 			return ctx.styled(
@@ -400,7 +390,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					}
 					if sealed then
 						Compose.watch(function(use: ComposeTypes.Use)
-							setTag(button, "facet-button-glyph", labelOf(use) == "")
+							themeSupport.setTag(runtime, button, "facet-button-glyph", labelOf(use) == "")
 						end)
 					end
 					local glyph = if sealed then button:FindFirstChild("LeadingIcon", true) else nil
@@ -608,7 +598,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					Compose.watch(function(use: ComposeTypes.Use)
 						local indicator = read(spec.indicator, use)
 						local chosen = selected(use)
-						setTag(
+						themeSupport.setTag(
+							runtime,
 							button,
 							currentTag,
 							chosen and indicator ~= "underline" and (indicator ~= "none" or style == "segmented")
@@ -894,8 +885,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			if spec.appearance ~= nil then
 				Compose.watch(function(use: ComposeTypes.Use)
 					local word = shared.appearanceFor("segmented", read(spec.appearance, use))
-					setTag(picker, "facet-segmented-stroke", word == "stroke")
-					setTag(picker, "facet-segmented-utility", word == "utility")
+					themeSupport.setTag(runtime, picker, "facet-segmented-stroke", word == "stroke")
+					themeSupport.setTag(runtime, picker, "facet-segmented-utility", word == "utility")
 				end)
 			end
 		end

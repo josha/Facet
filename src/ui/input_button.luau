@@ -1419,14 +1419,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			local function tag(name: string, active: boolean)
 				if (previousTags[name] == true) ~= active then
 					previousTags[name] = if active then true else nil
-					if active then
-						node:AddTag(name)
-						if game == nil then
-							themeSupport.noteTag(runtime, name)
-						end
-					else
-						node:RemoveTag(name)
-					end
+					themeSupport.setTag(runtime, node, name, active)
 				end
 			end
 			local setAttribute = node.SetAttribute

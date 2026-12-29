@@ -781,10 +781,7 @@ return function(ctx: Types.Context): Drag.Service
 						feedback:RemoveTag(hidden)
 					end
 					if not feedback:HasTag(shown) then
-						feedback:AddTag(shown)
-						if game == nil then
-							themeSupport.noteTag(ctx.runtime, shown)
-						end
+						themeSupport.setTag(ctx.runtime, feedback, shown, true)
 					end
 				end
 			end
@@ -1146,10 +1143,7 @@ return function(ctx: Types.Context): Drag.Service
 			end
 		end
 		if spec.mark ~= false then
-			source:AddTag("facet-drag-held")
-			if game == nil then
-				themeSupport.noteTag(ctx.runtime, "facet-drag-held")
-			end
+			themeSupport.setTag(ctx.runtime, source, "facet-drag-held", true)
 			source:SetAttribute("FacetDragHeld", true)
 		end
 		state:set(table.clone(created))

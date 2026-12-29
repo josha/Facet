@@ -523,7 +523,6 @@ return function(
 				Active = tallest,
 			})
 		end
-
 		local function firstIn(region: Instance?): GuiObject?
 			if region == nil then
 				return nil

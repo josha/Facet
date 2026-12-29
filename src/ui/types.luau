@@ -73,43 +73,24 @@ export type Flow = {
 	wrap: Engine.ValueBoolean?,
 }
 
-export type BillboardGuiProps = Engine.BillboardGuiProps
 export type BillboardGuiNativeProps = Engine.BillboardGuiNativeProps
 export type StyleLinkNativeProps = Engine.StyleLinkNativeProps
-export type CameraProps = Engine.CameraProps
-export type CameraNativeProps = Engine.CameraNativeProps
 export type CanvasGroupProps = Engine.CanvasGroupProps
 export type CanvasGroupNativeProps = Engine.CanvasGroupNativeProps
-export type FolderProps = Engine.FolderProps
 export type FolderNativeProps = Engine.FolderNativeProps
 export type FrameProps = Engine.FrameProps
 export type FrameNativeProps = Engine.FrameNativeProps
-export type GuiButtonProps = Engine.GuiButtonProps
-export type GuiButtonNativeProps = Engine.GuiButtonNativeProps
 export type GuiObjectProps = Engine.GuiObjectProps
 export type GuiObjectNativeProps = Engine.GuiObjectNativeProps
-export type ImageButtonProps = Engine.ImageButtonProps
-export type ImageButtonNativeProps = Engine.ImageButtonNativeProps
 export type ImageLabelProps = Engine.ImageLabelProps
 export type ImageLabelNativeProps = Engine.ImageLabelNativeProps
 export type InputActionProps = Engine.InputActionProps
-export type InputActionNativeProps = Engine.InputActionNativeProps
-export type InputBindingProps = Engine.InputBindingProps
 export type InputBindingNativeProps = Engine.InputBindingNativeProps
-export type InputContextProps = Engine.InputContextProps
-export type InputContextNativeProps = Engine.InputContextNativeProps
 export type Path2DProps = Engine.Path2DProps
-export type Path2DNativeProps = Engine.Path2DNativeProps
 export type ScreenGuiProps = Engine.ScreenGuiProps
 export type ScreenGuiNativeProps = Engine.ScreenGuiNativeProps
 export type ScrollingFrameProps = Engine.ScrollingFrameProps
 export type ScrollingFrameNativeProps = Engine.ScrollingFrameNativeProps
-export type StyleRuleProps = Engine.StyleRuleProps
-export type StyleRuleNativeProps = Engine.StyleRuleNativeProps
-export type StyleSheetProps = Engine.StyleSheetProps
-export type StyleSheetNativeProps = Engine.StyleSheetNativeProps
-export type SurfaceGuiProps = Engine.SurfaceGuiProps
-export type SurfaceGuiNativeProps = Engine.SurfaceGuiNativeProps
 export type TextBoxProps = Engine.TextBoxProps
 export type TextBoxNativeProps = Engine.TextBoxNativeProps
 export type TextButtonProps = Engine.TextButtonProps
@@ -117,35 +98,13 @@ export type TextButtonNativeProps = Engine.TextButtonNativeProps
 export type TextLabelProps = Engine.TextLabelProps
 export type TextLabelNativeProps = Engine.TextLabelNativeProps
 export type UIAspectRatioConstraintProps = Engine.UIAspectRatioConstraintProps
-export type UIAspectRatioConstraintNativeProps = Engine.UIAspectRatioConstraintNativeProps
-export type UICornerProps = Engine.UICornerProps
-export type UICornerNativeProps = Engine.UICornerNativeProps
-export type UIDragDetectorProps = Engine.UIDragDetectorProps
-export type UIDragDetectorNativeProps = Engine.UIDragDetectorNativeProps
-export type UIFlexItemProps = Engine.UIFlexItemProps
-export type UIFlexItemNativeProps = Engine.UIFlexItemNativeProps
-export type UIGradientProps = Engine.UIGradientProps
-export type UIGradientNativeProps = Engine.UIGradientNativeProps
 export type UIGridLayoutProps = Engine.UIGridLayoutProps
-export type UIGridLayoutNativeProps = Engine.UIGridLayoutNativeProps
 export type UIListLayoutProps = Engine.UIListLayoutProps
-export type UIListLayoutNativeProps = Engine.UIListLayoutNativeProps
-export type UIPaddingProps = Engine.UIPaddingProps
 export type UIPaddingNativeProps = Engine.UIPaddingNativeProps
-export type UIPageLayoutProps = Engine.UIPageLayoutProps
-export type UIPageLayoutNativeProps = Engine.UIPageLayoutNativeProps
-export type UIScaleProps = Engine.UIScaleProps
 export type UIScaleNativeProps = Engine.UIScaleNativeProps
 export type UIShadowProps = Engine.UIShadowProps
 export type UIShadowNativeProps = Engine.UIShadowNativeProps
-export type UISizeConstraintProps = Engine.UISizeConstraintProps
-export type UISizeConstraintNativeProps = Engine.UISizeConstraintNativeProps
-export type UIStrokeProps = Engine.UIStrokeProps
 export type UIStrokeNativeProps = Engine.UIStrokeNativeProps
-export type ViewportFrameProps = Engine.ViewportFrameProps
-export type ViewportFrameNativeProps = Engine.ViewportFrameNativeProps
-export type WorldModelProps = Engine.WorldModelProps
-export type WorldModelNativeProps = Engine.WorldModelNativeProps
 
 export type Services = {
 	GamepadService: GamepadService?,
@@ -295,6 +254,7 @@ export type Context = {
 	metrics: { textSize: number, controlHeight: number, gap: number, cornerRadius: number },
 	read: Read,
 	readSource: typeof(sourceRead),
+	live: (unknown) -> boolean,
 	haptic: (kind: unknown) -> HapticEffect?,
 	metric: (string, Use?, boolean?) -> number,
 	phrase: (key: string, source: string, args: { [string]: string | number }, Use?) -> string,

@@ -429,10 +429,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		local popping = false
 		local settles: { (ComposeTypes.Use?) -> () } = {}
 		local popNode = Host.UIScale "Pop" {}
-		popNode:AddTag(POP_TAG)
-		if game == nil then
-			themeSupport.noteTag(runtime, POP_TAG)
-		end
+		themeSupport.setTag(runtime, popNode, POP_TAG, true)
 		local popLater = if runtime.host.frames then runtime.scheduler() else nil
 		local function popIn()
 			local later = popLater

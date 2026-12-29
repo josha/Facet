@@ -20,9 +20,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 	local E, D2, D, V2 = types.Enum, types.UDim2, types.UDim, types.Vector2
 	local metric, controlSize = ctx.metric, ctx.controlSize
 	local skin = shared.skin
-	local function dynamic(value: unknown): boolean
-		return Compose.isValue(value) or type(value) == "function"
-	end
+	local dynamic = ctx.live
 	local function statusTag(node: GuiObject, source: Types.Input<Media.Status>?)
 		local previous: string?
 		local function apply(use: ComposeTypes.Use?)

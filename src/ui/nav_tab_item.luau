@@ -44,16 +44,6 @@ return function(
 	local wordWidths, stacked, crowded, labelLine, iconGap =
 		metrics.wordWidths, metrics.stacked, metrics.crowded, metrics.labelLine, metrics.iconGap
 	local badgeClearances, band, tabHeight = metrics.badgeClearances, metrics.band, metrics.tabHeight
-	local function setTag(button: GuiObject, name: string, active: boolean)
-		if active then
-			button:AddTag(name)
-			if game == nil then
-				themeSupport.noteTag(runtime, name)
-			end
-		elseif button:HasTag(name) then
-			button:RemoveTag(name)
-		end
-	end
 	return Compose.keyed({
 		from = visibleTabs,
 		key = function(tab: Nav.Tab): string
@@ -452,8 +442,8 @@ return function(
 						or string.find(place, "bottom") ~= nil
 						or (spec.style == "sidebarAdaptable" and metrics.segmentedTop(use))
 					)
-				setTag(button, "facet-tab-current", current)
-				setTag(button, "facet-tab-filled", filled)
+				themeSupport.setTag(runtime, button, "facet-tab-current", current)
+				themeSupport.setTag(runtime, button, "facet-tab-filled", filled)
 			end)
 			surfaces.attach(button, {
 				Host.UISizeConstraint {

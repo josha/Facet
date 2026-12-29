@@ -3,6 +3,7 @@ local ControlTypes = require("./control_types")
 local layoutKit = require("./layout_kit")
 local reorder = require("./collection_reorder")
 local policy = require("./collection_policy")
+local themeSupport = require("./theme_support")
 local activation = require("./activation")
 local TreeTypes = require("./collection_tree")
 local ComposeTypes = require("../vendor/compose/src/core")
@@ -59,7 +60,7 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 				row:SetAttribute("FacetSelected", on)
 			end
 			if on ~= painted:HasTag("facet-selected") then
-				policy.tag(ctx, painted, "facet-selected", on)
+				themeSupport.setTag(ctx.runtime, painted, "facet-selected", on)
 			end
 		end)
 		else nil
@@ -544,7 +545,7 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 			Compose.watch(function(use: ComposeTypes.Use)
 				local alternate = read(spec.alternatingRows, use) == true and use(placement).index % 2 == 0
 				if alternate or painted:HasTag("facet-tablerow-alternate") then
-					policy.tag(ctx, painted, "facet-tablerow-alternate", alternate)
+					themeSupport.setTag(ctx.runtime, painted, "facet-tablerow-alternate", alternate)
 				end
 			end)
 		end

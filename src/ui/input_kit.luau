@@ -31,7 +31,6 @@ export type Kit = {
 	writable: (unknown) -> boolean,
 	requireValue: (NumberSpec, "boolean" | "number" | "string", string) -> (),
 	changed: (NumberSpec, number) -> boolean,
-	tagWhile: (Instance, string, boolean) -> (),
 	attributes: (Instance, Shared.Attributes) -> Instance,
 	valueAttributes: (GuiObject, Shared.Input<number>, valueModel.Model, TextLabel) -> (),
 	adjustment: inputAdjustment.Adjustment,
@@ -83,9 +82,7 @@ return function(ctx: Shared.Context): Kit
 		strong = true,
 		numeral = true,
 	}
-	local function dynamic(source: unknown): boolean
-		return Compose.isValue(source) or type(source) == "function"
-	end
+	local dynamic = ctx.live
 	local function hasText(source: Shared.Input<string>?, use: ComposeTypes.Use?): boolean
 		local value = read(source, use)
 		return value ~= nil and value ~= ""
@@ -119,16 +116,6 @@ return function(ctx: Shared.Context): Kit
 			(spec.value :: ComposeTypes.Value<number>):set(nextValue)
 		end
 		return read(spec.value) == nextValue
-	end
-	local function tagWhile(node: Instance, tag: string, on: boolean): ()
-		if on then
-			node:AddTag(tag)
-			if game == nil then
-				themeSupport.noteTag(runtime, tag)
-			end
-		elseif node:HasTag(tag) then
-			node:RemoveTag(tag)
-		end
 	end
 	local function attributes(node: Instance, values: Shared.Attributes): Instance
 		runtime.decorate(node, { Attributes = values })
@@ -249,7 +236,6 @@ return function(ctx: Shared.Context): Kit
 		writable = writable,
 		requireValue = requireValue,
 		changed = changed,
-		tagWhile = tagWhile,
 		attributes = attributes,
 		valueAttributes = valueAttributes,
 		adjustment = adjustment,

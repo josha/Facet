@@ -4,6 +4,7 @@ local activation = require("./activation")
 local preparePaint = require("./collection_paint")
 local reorder = require("./collection_reorder")
 local policy = require("./collection_policy")
+local themeSupport = require("./theme_support")
 local travelEngine = require("./travel_engine")
 local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
@@ -58,7 +59,7 @@ return function<V, K>(
 				end
 			end
 			if paintSelection and (shownOn == true) ~= on then
-				policy.tag(ctx, mark.logical, "facet-selected", on)
+				themeSupport.setTag(ctx.runtime, mark.logical, "facet-selected", on)
 			end
 			local selected = mark.selected
 			if selected then

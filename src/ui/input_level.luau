@@ -3,6 +3,7 @@ local dragPointer = require("./drag_pointer")
 local inputKit = require("./input_kit")
 local InputTypes = require("./input_types")
 local Shared = require("./types")
+local themeSupport = require("./theme_support")
 local ControlTypes = require("./control_types")
 local ComposeTypes = require("../vendor/compose/src/core")
 
@@ -100,7 +101,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					), "BackgroundColor3"
 				local bar = mark
 				Compose.watch(function(use: ComposeTypes.Use)
-					kit.tagWhile(bar, "facet-level-on", filled(use))
+					themeSupport.setTag(ctx.runtime, bar, "facet-level-on", filled(use))
 				end)
 			end
 			if spec.tint then

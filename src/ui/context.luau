@@ -39,6 +39,7 @@ return function(Compose: Shared.ComposeModule, runtime: ComposeTypes.Runtime, op
 	local function live(value: unknown): boolean
 		return Compose.isValue(value) or type(value) == "function"
 	end
+	ctx.live = live
 	local themeMetrics = installMetrics(ctx, config, themes)
 	local observation = installObservation(ctx, config, services)
 	installEnvironment(ctx, config, themes, observation.preview, themeMetrics.metricAt, themeMetrics.setDistance)

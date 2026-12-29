@@ -114,9 +114,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 		ctx.Host, ctx.read, ctx.types, ctx.config, ctx.Compose, ctx.runtime
 	local Enum = types.Enum
 	local kit = {} :: Kit
-	local function live(value: unknown): boolean
-		return Compose.isValue(value) or type(value) == "function"
-	end
+	local live = ctx.live
 	local function derive<T>(compute: (ComposeTypes.Use?) -> T, ...: unknown): Shared.Input<T>
 		for index = 1, select("#", ...) do
 			if live((select(index, ...))) then

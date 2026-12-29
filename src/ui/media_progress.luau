@@ -145,9 +145,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			assert(({ ltr = true, rtl = true, ttb = true, btt = true })[value], "Facet progress invalid fill direction")
 			return value
 		end)
-		local function dynamic(source: unknown): boolean
-			return Compose.isValue(source) or type(source) == "function"
-		end
+		local dynamic = ctx.live
 		local settled = not (dynamic(spec.controlSize) or dynamic(spec.thickness) or dynamic(ctx.config.theme))
 		local function fixed<T>(body: (ComposeTypes.Use) -> T, changing: boolean?): Types.Input<T>
 			if not settled or changing then

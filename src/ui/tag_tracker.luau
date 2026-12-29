@@ -36,6 +36,17 @@ local function noteTag(runtime: unknown, tag: string)
 	end
 end
 
+local function setTag(runtime: unknown, node: Instance, tag: string, on: boolean)
+	if on then
+		node:AddTag(tag)
+		if game == nil then
+			noteTag(runtime, tag)
+		end
+	elseif node:HasTag(tag) then
+		node:RemoveTag(tag)
+	end
+end
+
 local function noteActiveTag(tag: string)
 	for _, tracker in tagTrackers do
 		record(tracker, tag)
@@ -66,6 +77,7 @@ return {
 	ensureTagTracker = ensureTagTracker,
 	tagTrackerOf = tagTrackerOf,
 	noteTag = noteTag,
+	setTag = setTag,
 	noteActiveTag = noteActiveTag,
 	noteTagsOn = noteTagsOn,
 	noteSubtreeTags = noteSubtreeTags,

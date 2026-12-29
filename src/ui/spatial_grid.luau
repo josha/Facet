@@ -202,10 +202,7 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 			outline:RemoveTag("facet-drop-accepted")
 			outline:RemoveTag("facet-drop-rejected")
 			local dropTag = if use(accepted) then "facet-drop-accepted" else "facet-drop-rejected"
-			outline:AddTag(dropTag)
-			if game == nil then
-				themeSupport.noteTag(runtime, dropTag)
-			end
+			themeSupport.setTag(runtime, outline, dropTag, true)
 		end)
 		runtime.mountFragment(function()
 			return {

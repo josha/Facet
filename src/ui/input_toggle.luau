@@ -4,6 +4,7 @@ local inputKit = require("./input_kit")
 local InputTypes = require("./input_types")
 local Shared = require("./types")
 local ThemeTypes = require("./theme_types")
+local themeSupport = require("./theme_support")
 local ControlTypes = require("./control_types")
 local InputProps = require("./input_props")
 local ComposeTypes = require("../vendor/compose/src/core")
@@ -181,7 +182,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					end
 				end
 				indicator:SetAttribute("selected", value or mixed)
-				kit.tagWhile(indicator, "facet-toggle-on", value or mixed)
+				themeSupport.setTag(ctx.runtime, indicator, "facet-toggle-on", value or mixed)
 			end
 			indicator:AddTag(if presentation == "switch" then "facet-toggle-switch" else "facet-toggle-checkbox")
 			if dynamic(spec.value) or dynamic(spec.mixed) then

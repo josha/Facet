@@ -5,7 +5,6 @@ local ComposeTypes = require("../vendor/compose/src/core")
 local sessionOf = require("./drag_session")
 local DragTypes = require("./drag_types")
 local activation = require("./activation")
-local themeSupport = require("./theme_support")
 local CollectionProps = require("./collection_props")
 local policy = {}
 local function armedTarget(service: DragTypes.Service, row: GuiObject): Instance?
@@ -33,16 +32,6 @@ function policy.keep<K, T>(ctx: Types.Context, map: { [K]: T }, key: K, value: T
 			map[key] = nil
 		end
 	end)
-end
-function policy.tag(ctx: Types.Context, node: Instance, name: string, on: boolean): ()
-	if on then
-		node:AddTag(name)
-		if game == nil then
-			themeSupport.noteTag(ctx.runtime, name)
-		end
-	else
-		node:RemoveTag(name)
-	end
 end
 function policy.selectionVisible(node: GuiObject): boolean
 	local position, size = node.AbsolutePosition, node.AbsoluteSize

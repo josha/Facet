@@ -552,6 +552,7 @@ return {
 	ensureTagTracker = tagTracker.ensureTagTracker,
 	tagTrackerOf = tagTracker.tagTrackerOf,
 	noteTag = tagTracker.noteTag,
+	setTag = tagTracker.setTag,
 	noteActiveTag = tagTracker.noteActiveTag,
 	noteTagsOn = tagTracker.noteTagsOn,
 	noteSubtreeTags = tagTracker.noteSubtreeTags,

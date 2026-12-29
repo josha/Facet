@@ -898,7 +898,6 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			local makeFit = Compose.bindOwner(function(): UIScale
 				return Host.UIScale { Name = "TextFit" }
 			end)
-
 			local function contentBox(use: ComposeTypes.Use, scale: number): Vector2
 				local box = use(assert(outer))
 				local pad = frame:FindFirstChildWhichIsA("UIPadding")
@@ -1063,7 +1062,6 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			local content = ctx.observe.AbsoluteContentSize(layout)
 			local unit = ctx.layoutUnit(frame)
 			local window = ctx.observe.AbsoluteWindowSize(frame)
-
 			local left = if insets then sideObserve.PaddingLeft(insets) else nil
 			local right = if insets then sideObserve.PaddingRight(insets) else nil
 			local mode = ctx.observe.AutomaticSize(frame)
