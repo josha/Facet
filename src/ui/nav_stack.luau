@@ -669,19 +669,9 @@ return function(
 				pop,
 				{ priority = 1000 + depth }
 			)
-			local function locate()
-				local count, at = 0, root.Parent
-				while at do
-					if at:GetAttribute("FacetNavigationStack") == true then
-						count += 1
-					end
-					at = at.Parent
-				end
+			layers.nest(root, context, function(count: number)
 				nesting:set(count)
-				context.Priority = 1000 + count
-			end
-			runtime.connect(root, "AncestryChanged", locate)
-			locate()
+			end)
 		end
 		Compose.watch(function(use: ComposeTypes.Use)
 			root:SetAttribute("FacetError", use(errorText))

@@ -31,6 +31,14 @@ return function(
 			spec.indicatorInset == nil or type(spec.indicatorInset) == "boolean",
 			"PageView.indicatorInset must be a boolean"
 		)
+		local function pageOf(current: number, use: ComposeTypes.Use): string
+			return ctx.phrase(
+				"Facet.PageOf",
+				"Page {current} of {count}",
+				{ current = current, count = #spec.pages },
+				use
+			)
+		end
 		local overlayIndicators = spec.indicatorPlacement == "overlay"
 		local reservesStrip = overlayIndicators and spec.indicators ~= false and spec.indicatorInset ~= false
 		local strip = Compose.cell(0)
@@ -350,12 +358,7 @@ return function(
 				ctx.text({
 					Name = "Summary",
 					Text = function(use: ComposeTypes.Use)
-						return ctx.phrase(
-							"Facet.PageOf",
-							"Page {current} of {count}",
-							{ current = indexById[use(spec.selection)], count = #spec.pages },
-							use
-						)
+						return pageOf(indexById[use(spec.selection)], use)
 					end,
 					AutomaticSize = E.AutomaticSize.XY,
 				})
@@ -367,12 +370,7 @@ return function(
 				local id = page.id
 				local dot = UI.Button(id)({
 					name = function(use: ComposeTypes.Use): string
-						return ctx.phrase(
-							"Facet.PageOf",
-							"Page {current} of {count}",
-							{ current = index, count = #spec.pages },
-							use
-						)
+						return pageOf(index, use)
 					end,
 					LayoutOrder = index,
 					Size = D2.fromOffset(if overlayIndicators then 24 else 44, 44),

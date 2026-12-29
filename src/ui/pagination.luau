@@ -188,12 +188,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			end
 			return table.concat(lines, "\n")
 		end)
-		local function caption(current: number, count: number?, use: ComposeTypes.Use): string
-			if format then
-				return named(current, count)
-			elseif form == "step" then
-				return if count ~= nil then `{current} / {count}` else tostring(current)
-			elseif count ~= nil then
+		local function phrase(current: number | string, count: number?, use: ComposeTypes.Use): string
+			if count ~= nil then
 				return ctx.phrase(
 					"Facet.PageOf",
 					"Page {current} of {count}",
@@ -202,6 +198,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 				)
 			end
 			return ctx.phrase("Facet.Page", "Page {current}", { current = current }, use)
+		end
+		local function caption(current: number, count: number?, use: ComposeTypes.Use): string
+			if format then
+				return named(current, count)
+			elseif form == "step" then
+				return if count ~= nil then `{current} / {count}` else tostring(current)
+			end
+			return phrase(current, count, use)
 		end
 		local widest = measure("LabelMeasure", function(use: ComposeTypes.Use): string
 			local st = use(state)
@@ -215,25 +219,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 				end
 				local own = named(st.current, st.count)
 				return if lines == "" then own else `{lines}\n{own}`
-			elseif form == "step" then
-				local zeros =
-					string.rep("0", if st.count ~= nil then #tostring(st.count) else math.max(4, #tostring(st.current)))
+			end
+			local zeros =
+				string.rep("0", if st.count ~= nil then #tostring(st.count) else math.max(4, #tostring(st.current)))
+			if form == "step" then
 				return if st.count ~= nil then `{zeros} / {st.count}` else zeros
 			end
-			if st.count ~= nil then
-				return ctx.phrase(
-					"Facet.PageOf",
-					"Page {current} of {count}",
-					{ current = string.rep("0", #tostring(st.count)), count = st.count },
-					use
-				)
-			end
-			return ctx.phrase(
-				"Facet.Page",
-				"Page {current}",
-				{ current = string.rep("0", math.max(4, #tostring(st.current))) },
-				use
-			)
+			return phrase(zeros, st.count, use)
 		end)
 		local unit = ctx.layoutUnit(digits)
 		local digitBounds, ellipsisBounds, widestBounds =
@@ -366,13 +358,16 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		local lostFocus = false
 		local lost = Compose.cell(0)
 		local pending = Compose.cell<<GuiObject?>>(nil)
+		local function loseFocus()
+			lostFocus = true
+			lost:update(function(count: number): number
+				return count + 1
+			end)
+		end
 		local function watchFocus(button: TextButton)
 			Compose.cleanup(function()
 				if gui and ctx.selection.get() == button then
-					lostFocus = true
-					lost:update(function(count: number): number
-						return count + 1
-					end)
+					loseFocus()
 				end
 			end)
 		end
@@ -637,10 +632,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 				local previous = held
 				held = if selected ~= nil and selected:IsDescendantOf(root) then selected else nil
 				if previous ~= nil and previous ~= selected and not previous:IsDescendantOf(root) then
-					lostFocus = true
-					lost:update(function(count: number): number
-						return count + 1
-					end)
+					loseFocus()
 				end
 			end)
 			Compose.watch(function(use: ComposeTypes.Use)

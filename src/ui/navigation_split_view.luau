@@ -99,17 +99,20 @@ return function(ctx: Shared.Context, UI: Registry, surfaces: Nav.Surfaces)
 			assert(value == "sidebar" or value == "detail", "NavigationSplitView column must be sidebar or detail")
 			return if use(shown) then value else "sidebar"
 		end)
+		local function bounded(value: number, use: Shared.Use?): number
+			return math.clamp(
+				value,
+				minimum,
+				math.max(minimum, math.min(maximum, along(ctx.readSource(size, use)) - detailMinimum - gutter(use)))
+			)
+		end
 		local actualExtent = Compose.formula(function(use: Shared.Use): number
 			local requested = use(extent)
 			assert(
 				requested == requested and math.abs(requested) < math.huge,
 				"NavigationSplitView sidebar size must be finite"
 			)
-			return math.clamp(
-				requested,
-				minimum,
-				math.max(minimum, math.min(maximum, along(use(size)) - detailMinimum - gutter(use)))
-			)
+			return bounded(requested, use)
 		end)
 		local function split(use: Shared.Use): boolean
 			return use(shown) and not use(compact)
@@ -137,6 +140,7 @@ return function(ctx: Shared.Context, UI: Registry, surfaces: Nav.Surfaces)
 		local function build(content: Nav.Content): Instance
 			return if type(content) == "function" then content() else content
 		end
+		local cursorIcon = if vertical then "rbxasset://SystemCursors/SizeNS" else "rbxasset://SystemCursors/SizeEW"
 		local startPosition, startExtent = 0, 0
 		local releaseScroll: (() -> ())? = nil
 		local function finish()
@@ -146,14 +150,10 @@ return function(ctx: Shared.Context, UI: Registry, surfaces: Nav.Surfaces)
 				releaseScroll = nil
 			end
 		end
-		local function setExtent(value: number)
-			extent:set(
-				math.clamp(
-					value,
-					minimum,
-					math.max(minimum, math.min(maximum, along(size:peek()) - detailMinimum - gutter()))
-				)
-			)
+		local function dragTo(position: Vector2)
+			if releaseScroll then
+				extent:set(bounded(startExtent + (along(position) - startPosition) / unit:peek()))
+			end
 		end
 		Compose.cleanup(finish)
 		if ctx.config.services.UserInputService then
@@ -250,26 +250,22 @@ return function(ctx: Shared.Context, UI: Registry, surfaces: Nav.Surfaces)
 				end,
 			})
 		end
+		sidebar = pane({
+			Name = "Sidebar",
+			BackgroundTransparency = 1,
+			Visible = function(use: Shared.Use): boolean
+				return not use(compact) or use(selectedColumn) == "sidebar"
+			end,
+			Position = function(use: Shared.Use)
+				return D2.fromOffset(0, chrome(use))
+			end,
+			Size = function(use: Shared.Use)
+				return if split(use) then dimensions(0, use(actualExtent), 1, 0) else D2.new(1, 0, 1, -chrome(use))
+			end,
+			build(spec.sidebar),
+		})
 		surfaces.attach(root, {
-			(function()
-				sidebar = pane({
-					Name = "Sidebar",
-					BackgroundTransparency = 1,
-					Visible = function(use: Shared.Use): boolean
-						return not use(compact) or use(selectedColumn) == "sidebar"
-					end,
-					Position = function(use: Shared.Use)
-						return D2.fromOffset(0, chrome(use))
-					end,
-					Size = function(use: Shared.Use)
-						return if split(use)
-							then dimensions(0, use(actualExtent), 1, 0)
-							else D2.new(1, 0, 1, -chrome(use))
-					end,
-					build(spec.sidebar),
-				})
-				return sidebar
-			end)(),
+			sidebar,
 			reveal(shown, function()
 				detail = pane({
 					Name = "Detail",
@@ -398,12 +394,8 @@ return function(ctx: Shared.Context, UI: Registry, surfaces: Nav.Surfaces)
 									or use(cursor) == true
 								)
 						end,
-						CursorIcon = if vertical
-							then "rbxasset://SystemCursors/SizeNS"
-							else "rbxasset://SystemCursors/SizeEW",
-						ActivatedCursorIcon = if vertical
-							then "rbxasset://SystemCursors/SizeNS"
-							else "rbxasset://SystemCursors/SizeEW",
+						CursorIcon = cursorIcon,
+						ActivatedCursorIcon = cursorIcon,
 						DragStyle = E.UIDragDetectorDragStyle.TranslateLine,
 						DragAxis = if vertical then V2.new(0, 1) else V2.new(1, 0),
 						ResponseStyle = E.UIDragDetectorResponseStyle.CustomOffset,
@@ -413,15 +405,9 @@ return function(ctx: Shared.Context, UI: Registry, surfaces: Nav.Surfaces)
 							startPosition, startExtent = along(position), actualExtent:peek()
 							releaseScroll = scrollLock.holdOwnedAncestors(root)
 						end,
-						DragContinue = function(position: Vector2)
-							if releaseScroll then
-								setExtent(startExtent + (along(position) - startPosition) / unit:peek())
-							end
-						end,
+						DragContinue = dragTo,
 						DragEnd = function(position: Vector2)
-							if releaseScroll then
-								setExtent(startExtent + (along(position) - startPosition) / unit:peek())
-							end
+							dragTo(position)
 							finish()
 						end,
 					},
@@ -543,18 +529,7 @@ return function(ctx: Shared.Context, UI: Registry, surfaces: Nav.Surfaces)
 			back,
 			{ priority = 1001 }
 		)
-		local function locate()
-			local depth, at = 0, root.Parent
-			while at do
-				if at:GetAttribute("FacetNavigationStack") == true then
-					depth += 1
-				end
-				at = at.Parent
-			end
-			actionContext.Priority = 1000 + depth
-		end
-		runtime.connect(root, "AncestryChanged", locate)
-		locate()
+		layers.nest(root, actionContext)
 		return root
 	end)
 end

@@ -19,6 +19,7 @@ export type PageLayers = {
 		ComposeTypes.ReadOnlyValue<boolean>?,
 		boolean?
 	) -> GuiObject,
+	nest: (GuiObject, InputContext, ((number) -> ())?) -> (),
 	checkedSelection: (ComposeTypes.Value<string>, { Nav.Tab }, string) -> { [string]: Nav.Tab },
 }
 
@@ -217,10 +218,28 @@ return function(ctx: Types.Context): PageLayers
 		assert(byId[selection:peek()], label .. ".selection must name an entry")
 		return byId
 	end
+	local function nest(root: GuiObject, context: InputContext, nested: ((number) -> ())?)
+		local function locate()
+			local depth, at = 0, root.Parent
+			while at do
+				if at:GetAttribute("FacetNavigationStack") == true then
+					depth += 1
+				end
+				at = at.Parent
+			end
+			if nested then
+				nested(depth)
+			end
+			context.Priority = 1000 + depth
+		end
+		runtime.connect(root, "AncestryChanged", locate)
+		locate()
+	end
 	return {
 		content = content,
 		checkTransition = checkTransition,
 		layer = layer,
+		nest = nest,
 		checkedSelection = checkedSelection,
 	}
 end
