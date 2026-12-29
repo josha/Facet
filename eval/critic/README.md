@@ -78,8 +78,6 @@ coherent theme. Its verdict and tag can calibrate that false positive; the
 owner supplied no numeric scores, so none are inferred. Reusing this case
 cannot establish that the revised guidance transfers to a new task.
 
-The [design history set](../design-history/README.md) preserves the references,
-concepts, runtime iterations and original reviews behind these judgments.
 Development cases also include Tidekeepers' clipped and repaired confirmation
 and Moon Market's small-phone draft before and after its fixed action bar.
 These labels identify owner reports and parent interpretations separately.

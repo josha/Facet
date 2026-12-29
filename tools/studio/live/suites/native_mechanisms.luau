@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type LiveEnvironment = typeof(require("@repo/tools/typecheck/live").MountEnvironment)
 type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
@@ -20,18 +21,8 @@ local storage = game:GetService("ReplicatedStorage")
 type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
-
-local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
-	for _, node in root:GetDescendants() do
-		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
-			return node
-		end
-	end
-	return nil
-end
+local add = Kit.add(cases)
+local visibleNamed = Kit.visibleNamed
 
 local function box(Host: RobloxHost, name: string, w: number, h: number, extra: { [string]: unknown }?): Frame
 	local props: { [string]: unknown } = { Name = name, Size = UDim2.fromOffset(w, h) }

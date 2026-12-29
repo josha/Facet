@@ -5,6 +5,7 @@ local stringext = require("@std/stringext")
 local Cli = require("../lib/cli")
 local Files = require("../lib/files")
 local Rule = require("../lib/rule")
+local Selftest = require("../lib/selftest")
 
 local SCANNED_DIRECTORIES = { "docs/guide", "docs/extending" }
 local SCANNED_FILES = { "README.md", "docs/MAINTAINERS.md" }
@@ -547,120 +548,79 @@ local function passes(test: Verify.Context, body: string, path: string?)
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
-	harness:case(prefix .. "an over-long numbered step is reported", {
-		id = prefix .. "an over-long numbered step is reported",
-		run = function(test: Verify.Context)
-			reports(
-				test,
-				"1. Open the place file, then find the client script, then read the mount call, then change the theme name, then save it and publish.\n",
-				"numbered step is"
-			)
-		end,
-	})
-	harness:case(prefix .. "an unexpanded acronym is reported", {
-		id = prefix .. "an unexpanded acronym is reported",
-		run = function(test: Verify.Context)
-			reports(test, "Turn on IAS before you mount anything.\n", "acronym 'IAS'")
-		end,
-	})
-	harness:case(prefix .. "an acronym expanded at its first use passes", {
-		id = prefix .. "an acronym expanded at its first use passes",
-		run = function(test: Verify.Context)
-			passes(test, "Turn on the Input Action System (IAS) first. Then IAS reads each binding.\n")
-		end,
-	})
-	harness:case(prefix .. "an acronym expanded only after its first use is reported", {
-		id = prefix .. "an acronym expanded only after its first use is reported",
-		run = function(test: Verify.Context)
-			reports(
-				test,
-				"Turn on IAS first.\n\nThe Input Action System (IAS) reads each binding.\n",
-				"probe_tmp.md:3: acronym 'IAS'"
-			)
-		end,
-	})
-	harness:case(prefix .. "a bare artifact row ID is reported", {
-		id = prefix .. "a bare artifact row ID is reported",
-		run = function(test: Verify.Context)
-			reports(test, "This behaviour is pinned by row TP-A12 in the ledger.\n", "'TP-A12' is internal shorthand")
-		end,
-	})
-	harness:case(prefix .. "a bare contract ID is reported", {
-		id = prefix .. "a bare contract ID is reported",
-		run = function(test: Verify.Context)
-			reports(test, "The contract themes-P5-41 still fails.\n", "'P5' is internal shorthand")
-		end,
-	})
-	harness:case(prefix .. "a date literal in a guide chapter is reported", {
-		id = prefix .. "a date literal in a guide chapter is reported",
-		run = function(test: Verify.Context)
-			reports(
-				test,
-				"The default flipped on 2026-08-21 and has stayed that way.\n",
-				"'2026-08-21' " .. EM_DASH .. " a date literal dates the page"
-			)
-		end,
-	})
-	harness:case(prefix .. "an internal reviewer named in a guide chapter is reported", {
-		id = prefix .. "an internal reviewer named in a guide chapter is reported",
-		run = function(test: Verify.Context)
-			reports(
-				test,
-				"The Director asked for the taller row, so the theme grew one.\n",
-				"'Director' " .. EM_DASH .. " names an internal reviewer"
-			)
-		end,
-	})
-	harness:case(prefix .. "archaeology outside the guide and in an exempt chapter passes", {
-		id = prefix .. "archaeology outside the guide and in an exempt chapter passes",
-		run = function(test: Verify.Context)
-			passes(test, "The default flipped on 2026-08-21.\n", "docs/extending/probe.md")
-			passes(test, "The default flipped on 2026-08-21.\n", "docs/guide/device-verification.md")
-		end,
-	})
-	harness:case(prefix .. "an identifier in inline code passes", {
-		id = prefix .. "an identifier in inline code passes",
-		run = function(test: Verify.Context)
-			passes(test, "The contract `themes-P5-41` and the blocker `B1` still fail.\n")
-		end,
-	})
-	harness:case(prefix .. "a standard text encoding and an allowed key name pass", {
-		id = prefix .. "a standard text encoding and an allowed key name pass",
-		run = function(test: Verify.Context)
-			passes(test, "The tool reads each file as UTF-8 text. Press L1 or F10.\n")
-		end,
-	})
-	harness:case(prefix .. "text in a code fence, a link target and a comment passes", {
-		id = prefix .. "text in a code fence, a link target and a comment passes",
-		run = function(test: Verify.Context)
-			passes(
-				test,
-				"```\nTurn on IAS at 2026-01-01 with TP-A12.\n```\n\nRead [the page](docs/TP-A12.md). <!-- IAS -->\n"
-			)
-		end,
-	})
-	harness:case(prefix .. "an over-long sentence and passive voice are warnings, not findings", {
-		id = prefix .. "an over-long sentence and passive voice are warnings, not findings",
-		run = function(test: Verify.Context)
-			local long = string.rep("word ", 30) .. "end."
-			local report = probe(test, long .. " The value is quickly computed. It was used.\n")
-			Verify.expect(#report.failures == 0)
-				:toBeTrueWith("expected no findings, got " .. Rule.describe(report.failures))
-			Verify.expect(Rule.contains(report.warnings, "probe_tmp.md:3: sentence is 31 words"))
-				:toBeTrueWith("the long sentence was not a warning: " .. Rule.describe(report.warnings))
-			Verify.expect(Rule.contains(report.warnings, "likely passive voice: 'is quickly computed'"))
-				:toBeTrueWith("the passive phrase was not a warning: " .. Rule.describe(report.warnings))
-			Verify.expect(not Rule.contains(report.warnings, "'was used'"))
-				:toBeTrueWith("a skipped participle was a warning: " .. Rule.describe(report.warnings))
-		end,
-	})
-	harness:case(prefix .. "CRLF line endings report the same lines as LF", {
-		id = prefix .. "CRLF line endings report the same lines as LF",
-		run = function(test: Verify.Context)
-			local body = "Line one.\r\n\r\nTurn on IAS before you mount anything.\r\n"
-			reports(test, body, "probe_tmp.md:5: acronym 'IAS'")
-		end,
-	})
+	local case = Selftest.cases(harness, prefix)
+	case("an over-long numbered step is reported", function(test: Verify.Context)
+		reports(
+			test,
+			"1. Open the place file, then find the client script, then read the mount call, then change the theme name, then save it and publish.\n",
+			"numbered step is"
+		)
+	end)
+	case("an unexpanded acronym is reported", function(test: Verify.Context)
+		reports(test, "Turn on IAS before you mount anything.\n", "acronym 'IAS'")
+	end)
+	case("an acronym expanded at its first use passes", function(test: Verify.Context)
+		passes(test, "Turn on the Input Action System (IAS) first. Then IAS reads each binding.\n")
+	end)
+	case("an acronym expanded only after its first use is reported", function(test: Verify.Context)
+		reports(
+			test,
+			"Turn on IAS first.\n\nThe Input Action System (IAS) reads each binding.\n",
+			"probe_tmp.md:3: acronym 'IAS'"
+		)
+	end)
+	case("a bare artifact row ID is reported", function(test: Verify.Context)
+		reports(test, "This behaviour is pinned by row TP-A12 in the ledger.\n", "'TP-A12' is internal shorthand")
+	end)
+	case("a bare contract ID is reported", function(test: Verify.Context)
+		reports(test, "The contract themes-P5-41 still fails.\n", "'P5' is internal shorthand")
+	end)
+	case("a date literal in a guide chapter is reported", function(test: Verify.Context)
+		reports(
+			test,
+			"The default flipped on 2026-08-21 and has stayed that way.\n",
+			"'2026-08-21' " .. EM_DASH .. " a date literal dates the page"
+		)
+	end)
+	case("an internal reviewer named in a guide chapter is reported", function(test: Verify.Context)
+		reports(
+			test,
+			"The Director asked for the taller row, so the theme grew one.\n",
+			"'Director' " .. EM_DASH .. " names an internal reviewer"
+		)
+	end)
+	case("archaeology outside the guide and in an exempt chapter passes", function(test: Verify.Context)
+		passes(test, "The default flipped on 2026-08-21.\n", "docs/extending/probe.md")
+		passes(test, "The default flipped on 2026-08-21.\n", "docs/guide/device-verification.md")
+	end)
+	case("an identifier in inline code passes", function(test: Verify.Context)
+		passes(test, "The contract `themes-P5-41` and the blocker `B1` still fail.\n")
+	end)
+	case("a standard text encoding and an allowed key name pass", function(test: Verify.Context)
+		passes(test, "The tool reads each file as UTF-8 text. Press L1 or F10.\n")
+	end)
+	case("text in a code fence, a link target and a comment passes", function(test: Verify.Context)
+		passes(
+			test,
+			"```\nTurn on IAS at 2026-01-01 with TP-A12.\n```\n\nRead [the page](docs/TP-A12.md). <!-- IAS -->\n"
+		)
+	end)
+	case("an over-long sentence and passive voice are warnings, not findings", function(test: Verify.Context)
+		local long = string.rep("word ", 30) .. "end."
+		local report = probe(test, long .. " The value is quickly computed. It was used.\n")
+		Verify.expect(#report.failures == 0)
+			:toBeTrueWith("expected no findings, got " .. Rule.describe(report.failures))
+		Verify.expect(Rule.contains(report.warnings, "probe_tmp.md:3: sentence is 31 words"))
+			:toBeTrueWith("the long sentence was not a warning: " .. Rule.describe(report.warnings))
+		Verify.expect(Rule.contains(report.warnings, "likely passive voice: 'is quickly computed'"))
+			:toBeTrueWith("the passive phrase was not a warning: " .. Rule.describe(report.warnings))
+		Verify.expect(not Rule.contains(report.warnings, "'was used'"))
+			:toBeTrueWith("a skipped participle was a warning: " .. Rule.describe(report.warnings))
+	end)
+	case("CRLF line endings report the same lines as LF", function(test: Verify.Context)
+		local body = "Line one.\r\n\r\nTurn on IAS before you mount anything.\r\n"
+		reports(test, body, "probe_tmp.md:5: acronym 'IAS'")
+	end)
 end
 
 local actions: { [string]: Rule.Action } = {}

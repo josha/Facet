@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
 type ThemeDefinition = typeof(require("@repo/tools/typecheck/aliases").ThemeDefinition)
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
@@ -17,9 +18,7 @@ local GuiService = game:GetService("GuiService")
 type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
+local add = Kit.add(cases)
 
 local function themeNamed(t: LiveTest, name: string)
 	for _, entry in t.themes do

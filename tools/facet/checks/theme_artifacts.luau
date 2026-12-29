@@ -11,6 +11,7 @@ local Rule = require("../lib/rule")
 local Run = require("../lib/run")
 local Strip = require("../lib/strip")
 local ThemeBuilds = require("../lib/theme_builds")
+local Selftest = require("../lib/selftest")
 
 type Plant = {
 	label: string,
@@ -349,58 +350,53 @@ local function artifact(name: string, properties: string, extra: string?): strin
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
-	harness:case(prefix .. "a single named ModuleScript with Source is accepted", {
-		id = prefix .. "a single named ModuleScript with Source is accepted",
-		run = function(test: Verify.Context)
-			local problems: { string } = {}
-			local source = artifactSource(
-				artifact(
-					"ClassicDesktop",
-					'<ProtectedString name="Source"><![CDATA[return { build = 1 }\n]]></ProtectedString>'
-				),
+	local case = Selftest.cases(harness, prefix)
+	case("a single named ModuleScript with Source is accepted", function(test: Verify.Context)
+		local problems: { string } = {}
+		local source = artifactSource(
+			artifact(
 				"ClassicDesktop",
-				problems
-			)
-			Verify.expect(problems):toEqual({})
-			Verify.expect(source):toBe("return { build = 1 }\n")
-		end,
-	})
-	harness:case(
-		prefix .. "a second root, a Folder root, child objects, a wrong name and an empty Source are refused",
-		{
-			id = prefix .. "a second root, a Folder root, child objects, a wrong name and an empty Source are refused",
-			run = function(test: Verify.Context)
-				local source = '<ProtectedString name="Source"><![CDATA[return {}]]></ProtectedString>'
-				local samples = {
-					{
-						`<roblox><Item class="ModuleScript"></Item><Item class="ModuleScript"></Item></roblox>`,
-						"holds 2 root objects",
-					},
-					{ `<roblox><Item class="Folder"></Item></roblox>`, "root is a Folder, not a ModuleScript" },
-					{
-						artifact("Theme", source, '<Item class="Folder"><Properties></Properties></Item>'),
-						"has 1 children",
-					},
-					{ artifact("Other", source), "ModuleScript is named 'Other'" },
-					{
-						artifact("Theme", '<ProtectedString name="Source"><![CDATA[  \n]]></ProtectedString>'),
-						"carries no Source",
-					},
-					{ artifact("Theme", ""), "carries no Source" },
-				}
-				for _, sample in samples do
-					local problems: { string } = {}
-					artifactSource(sample[1], "Theme", problems)
-					if not Rule.contains(problems, sample[2]) then
-						error(`expected '{sample[2]}', got {Rule.describe(problems)}`, 0)
-					end
+				'<ProtectedString name="Source"><![CDATA[return { build = 1 }\n]]></ProtectedString>'
+			),
+			"ClassicDesktop",
+			problems
+		)
+		Verify.expect(problems):toEqual({})
+		Verify.expect(source):toBe("return { build = 1 }\n")
+	end)
+	case(
+		"a second root, a Folder root, child objects, a wrong name and an empty Source are refused",
+		function(test: Verify.Context)
+			local source = '<ProtectedString name="Source"><![CDATA[return {}]]></ProtectedString>'
+			local samples = {
+				{
+					`<roblox><Item class="ModuleScript"></Item><Item class="ModuleScript"></Item></roblox>`,
+					"holds 2 root objects",
+				},
+				{ `<roblox><Item class="Folder"></Item></roblox>`, "root is a Folder, not a ModuleScript" },
+				{
+					artifact("Theme", source, '<Item class="Folder"><Properties></Properties></Item>'),
+					"has 1 children",
+				},
+				{ artifact("Other", source), "ModuleScript is named 'Other'" },
+				{
+					artifact("Theme", '<ProtectedString name="Source"><![CDATA[  \n]]></ProtectedString>'),
+					"carries no Source",
+				},
+				{ artifact("Theme", ""), "carries no Source" },
+			}
+			for _, sample in samples do
+				local problems: { string } = {}
+				artifactSource(sample[1], "Theme", problems)
+				if not Rule.contains(problems, sample[2]) then
+					error(`expected '{sample[2]}', got {Rule.describe(problems)}`, 0)
 				end
-			end,
-		}
+			end
+		end
 	)
-	harness:case(prefix .. "require calls in code are reported by line and comments and longer names are ignored", {
-		id = prefix .. "require calls in code are reported by line and comments and longer names are ignored",
-		run = function(test: Verify.Context)
+	case(
+		"require calls in code are reported by line and comments and longer names are ignored",
+		function(test: Verify.Context)
 			local source = table.concat({
 				"--!strict",
 				"-- require('commented')",
@@ -415,51 +411,45 @@ local function register(harness: Verify.Harness, prefix: string): ()
 			Verify.expect(#problems):toBe(2)
 			Verify.expect(Rule.contains(problems, "require() at line ~3.")):toBeTrueWith(Rule.describe(problems))
 			Verify.expect(Rule.contains(problems, "require() at line ~6.")):toBeTrueWith(Rule.describe(problems))
-		end,
-	})
-	harness:case(prefix .. "a missing artifact and a size that drifted from the manifest are reported", {
-		id = prefix .. "a missing artifact and a size that drifted from the manifest are reported",
-		run = function(test: Verify.Context)
-			Rule.within(test, {
-				["build/themes/Drifted.rbxm"] = "abc",
-			}, function(context: Rule.Context): ()
-				local problems: { string } = {}
-				local drifted = Json.decode(
-					'{"artifact": "Drifted", "module": "drifted", "file": "build/themes/Drifted.rbxm", "bytes": 5}'
-				)
-				local missing = Json.decode(
-					'{"artifact": "Missing", "module": "missing", "file": "build/themes/Missing.rbxm", "bytes": 5}'
-				)
-				local kept = measure(context, drifted, 1, problems)
-				local skipped = measure(context, missing, 2, problems)
-				Verify.expect(kept):toBeTrueWith("a drifted artifact was skipped")
-				Verify.expect(not skipped):toBeTrueWith("a missing artifact was inspected")
-				Verify.expect(problems):toEqual({
-					"Drifted: the manifest records 5 bytes and the artifact on disk is 3 — the manifest describes a different build",
-					"Missing: build/themes/Missing.rbxm was not built",
-				})
-			end)
-		end,
-	})
-	harness:case(prefix .. "every planted fault still finds its anchor in the shipped theme source", {
-		id = prefix .. "every planted fault still finds its anchor in the shipped theme source",
-		run = function(test: Verify.Context)
-			for _, plant in PLANTS do
-				local path = `examples/themes/{plant.module}.luau`
-				if not Files.isFile(path) then
-					error(`{path} is missing`, 0)
-				end
-				local source = Files.text(path)
-				local changed = planted(plant, plant.artifact, source)
-				if changed == source then
-					error(`the plant '{plant.label}' no longer changes {path}`, 0)
-				end
-				if planted(plant, "Other", source) ~= source then
-					error(`the plant '{plant.label}' changes another artifact`, 0)
-				end
+		end
+	)
+	case("a missing artifact and a size that drifted from the manifest are reported", function(test: Verify.Context)
+		Rule.within(test, {
+			["build/themes/Drifted.rbxm"] = "abc",
+		}, function(context: Rule.Context): ()
+			local problems: { string } = {}
+			local drifted = Json.decode(
+				'{"artifact": "Drifted", "module": "drifted", "file": "build/themes/Drifted.rbxm", "bytes": 5}'
+			)
+			local missing = Json.decode(
+				'{"artifact": "Missing", "module": "missing", "file": "build/themes/Missing.rbxm", "bytes": 5}'
+			)
+			local kept = measure(context, drifted, 1, problems)
+			local skipped = measure(context, missing, 2, problems)
+			Verify.expect(kept):toBeTrueWith("a drifted artifact was skipped")
+			Verify.expect(not skipped):toBeTrueWith("a missing artifact was inspected")
+			Verify.expect(problems):toEqual({
+				"Drifted: the manifest records 5 bytes and the artifact on disk is 3 — the manifest describes a different build",
+				"Missing: build/themes/Missing.rbxm was not built",
+			})
+		end)
+	end)
+	case("every planted fault still finds its anchor in the shipped theme source", function(test: Verify.Context)
+		for _, plant in PLANTS do
+			local path = `examples/themes/{plant.module}.luau`
+			if not Files.isFile(path) then
+				error(`{path} is missing`, 0)
 			end
-		end,
-	})
+			local source = Files.text(path)
+			local changed = planted(plant, plant.artifact, source)
+			if changed == source then
+				error(`the plant '{plant.label}' no longer changes {path}`, 0)
+			end
+			if planted(plant, "Other", source) ~= source then
+				error(`the plant '{plant.label}' changes another artifact`, 0)
+			end
+		end
+	end)
 	harness:case(prefix .. "the shipped artifacts pass the probe and every planted fault bites", {
 		id = prefix .. "the shipped artifacts pass the probe and every planted fault bites",
 		run = function(test: Verify.Context)
@@ -471,16 +461,13 @@ local function register(harness: Verify.Harness, prefix: string): ()
 		end,
 		tags = { "tier:full" },
 	})
-	harness:case(prefix .. "the planted require is the only require the stripped plant adds", {
-		id = prefix .. "the planted require is the only require the stripped plant adds",
-		run = function(test: Verify.Context)
-			local plant = PLANTS[1]
-			local source = "--!strict\nlocal classic_desktop = {}\nreturn classic_desktop\n"
-			local problems = requireProblems(plant.artifact, planted(plant, plant.artifact, source))
-			Verify.expect(#problems):toBe(1)
-			Verify.expect(Rule.contains(problems, "line ~2.")):toBeTrueWith(Rule.describe(problems))
-		end,
-	})
+	case("the planted require is the only require the stripped plant adds", function(test: Verify.Context)
+		local plant = PLANTS[1]
+		local source = "--!strict\nlocal classic_desktop = {}\nreturn classic_desktop\n"
+		local problems = requireProblems(plant.artifact, planted(plant, plant.artifact, source))
+		Verify.expect(#problems):toBe(1)
+		Verify.expect(Rule.contains(problems, "line ~2.")):toBeTrueWith(Rule.describe(problems))
+	end)
 end
 
 local rule: Rule.Rule = {

@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type PaletteExtra = typeof(require("@repo/tools/typecheck/aliases").PaletteExtra)
 type StringMenuItem = typeof(require("@repo/tools/typecheck/aliases").StringMenuItem)
 type VectorCell = typeof(require("@repo/tools/typecheck/aliases").VectorCell)
@@ -21,19 +22,8 @@ local UserInputService = game:GetService("UserInputService")
 type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
-
-local function interactive<V>(
-	id: string,
-	contracts: { string },
-	plan: string,
-	setup: (LiveTest) -> V,
-	steps: { read [string]: (LiveTest, V) -> () }
-)
-	table.insert(cases, { id = id, contracts = contracts, plan = plan, setup = setup, steps = steps })
-end
+local add = Kit.add(cases)
+local interactive = Kit.planned(cases)
 
 local INK = Color3.new(0.97, 0.97, 0.98)
 local ON_INK = Color3.new(0.07, 0.07, 0.08)
@@ -49,26 +39,9 @@ local function toColor(value: Color3 | { read r: number, read g: number, read b:
 	return Color3.new(value.r, value.g, value.b)
 end
 
-local function sameColor(a: unknown, b: unknown): boolean
-	return typeof(a) == "Color3"
-		and typeof(b) == "Color3"
-		and math.abs(a.R - b.R) <= 2.5 / 255
-		and math.abs(a.G - b.G) <= 2.5 / 255
-		and math.abs(a.B - b.B) <= 2.5 / 255
-end
-
-local function channel(value: number): number
-	return if value <= 0.03928 then value / 12.92 else ((value + 0.055) / 1.055) ^ 2.4
-end
-
-local function luminance(color: Color3): number
-	return 0.2126 * channel(color.R) + 0.7152 * channel(color.G) + 0.0722 * channel(color.B)
-end
-
-local function contrast(a: Color3, b: Color3): number
-	local x, y = luminance(a), luminance(b)
-	return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05)
-end
+local sameColor = Kit.sameColor
+local luminance = Kit.luminance
+local contrast = Kit.contrast
 
 local function distance(a: Color3, b: Color3): number
 	return math.abs(a.R - b.R) + math.abs(a.G - b.G) + math.abs(a.B - b.B)
@@ -102,25 +75,9 @@ local function paddingOf(node: Instance, property: string): UDim
 	return value
 end
 
-local function selectedName(): string
-	local selected = GuiService.SelectedObject
-	return if selected then selected.Name else "nil"
-end
-
-local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
-	for _, node in root:GetDescendants() do
-		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
-			return node
-		end
-	end
-	return nil
-end
-
-local function overlap(a: LiveRect, b: LiveRect): boolean
-	local w = math.min(a.r, b.r) - math.max(a.x, b.x)
-	local h = math.min(a.b, b.b) - math.max(a.y, b.y)
-	return w > 0.5 and h > 0.5
-end
+local selectedName = Kit.selectedName
+local visibleNamed = Kit.visibleNamed
+local overlap = Kit.overlap
 
 local function point(node: GuiObject): { number }
 	local inset = GuiService:GetGuiInset()

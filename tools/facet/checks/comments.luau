@@ -6,6 +6,7 @@ local Files = require("../lib/files")
 local Rule = require("../lib/rule")
 local Run = require("../lib/run")
 local Strip = require("../lib/strip")
+local Selftest = require("../lib/selftest")
 
 type Change = { path: string, updated: string, line: number }
 
@@ -153,107 +154,73 @@ local function sameBehavior(source: string, result: string?)
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
-	harness:case(prefix .. "nested interpolation only strips expression comments", {
-		id = prefix .. "nested interpolation only strips expression comments",
-		run = function(test: Verify.Context)
-			local source = "local s = `text -- literal {`nested {({ value = 4 -- remove\n }).value}`} end`\n"
-			equalText(
-				luau(source),
-				"local s = `text -- literal {`nested {({ value = 4\n }).value}`} end`\n",
-				"stripped"
-			)
-		end,
-	})
-	harness:case(prefix .. "strings, long brackets and escapes are unchanged", {
-		id = prefix .. "strings, long brackets and escapes are unchanged",
-		run = function(test: Verify.Context)
-			local source = 'local a = "a\\"--b"\nlocal b = [==[--[[ ]]\n-- text\n]==]\nlocal c = `\\{--literal\\}`\n'
-			equalText(luau(source), source, "stripped")
-		end,
-	})
-	harness:case(prefix .. "long comments do not join tokens", {
-		id = prefix .. "long comments do not join tokens",
-		run = function(test: Verify.Context)
-			equalText(luau("return not--[====[ ignored ]] ]=] ]====]bar\n"), "return not bar\n", "stripped")
-		end,
-	})
-	harness:case(prefix .. "directives and legal blocks survive", {
-		id = prefix .. "directives and legal blocks survive",
-		run = function(test: Verify.Context)
-			local result = luau(
-				"--!strict\n--!native\n-- stylua: ignore\n-- theme_sync:begin metrics\n-- Copyright (c) 2026 Example\n-- All rights reserved.\n\n-- remove\nreturn {}\n"
-			)
-			Verify.expect(contains(result, "--!strict\n--!native\n-- stylua: ignore"))
-				:toBeTrueWith("directives were removed")
-			Verify.expect(contains(result, "-- All rights reserved.")):toBeTrueWith("the legal block was removed")
-			Verify.expect(contains(result, "-- theme_sync:begin metrics"))
-				:toBeTrueWith("the theme_sync marker was removed")
-			Verify.expect(not contains(result, "-- remove")):toBeTrueWith("a plain comment survived")
-		end,
-	})
-	harness:case(prefix .. "a licence notice protects the three comments before it", {
-		id = prefix .. "a licence notice protects the three comments before it",
-		run = function(test: Verify.Context)
-			local source =
-				"--!strict\n\n-- Source: list\n--   https://example.com\n--   SHA-256 0\n-- Licence and required notices: PROVENANCE.md\n\n-- remove\nreturn {}\n"
-			equalText(
-				luau(source),
-				"--!strict\n\n-- Source: list\n--   https://example.com\n--   SHA-256 0\n-- Licence and required notices: PROVENANCE.md\n\n\nreturn {}\n",
-				"stripped"
-			)
-		end,
-	})
-	harness:case(prefix .. "unclosed lexical constructs fail closed", {
-		id = prefix .. "unclosed lexical constructs fail closed",
-		run = function(test: Verify.Context)
-			for _, source in { "--[=[oops", "[[oops", "local s = `a { b", 'local s = "oops' } do
-				local result = Strip.luau(source)
-				if result ~= nil then
-					error(("%q was accepted"):format(source), 0)
-				end
+	local case = Selftest.cases(harness, prefix)
+	case("nested interpolation only strips expression comments", function(test: Verify.Context)
+		local source = "local s = `text -- literal {`nested {({ value = 4 -- remove\n }).value}`} end`\n"
+		equalText(luau(source), "local s = `text -- literal {`nested {({ value = 4\n }).value}`} end`\n", "stripped")
+	end)
+	case("strings, long brackets and escapes are unchanged", function(test: Verify.Context)
+		local source = 'local a = "a\\"--b"\nlocal b = [==[--[[ ]]\n-- text\n]==]\nlocal c = `\\{--literal\\}`\n'
+		equalText(luau(source), source, "stripped")
+	end)
+	case("long comments do not join tokens", function(test: Verify.Context)
+		equalText(luau("return not--[====[ ignored ]] ]=] ]====]bar\n"), "return not bar\n", "stripped")
+	end)
+	case("directives and legal blocks survive", function(test: Verify.Context)
+		local result = luau(
+			"--!strict\n--!native\n-- stylua: ignore\n-- theme_sync:begin metrics\n-- Copyright (c) 2026 Example\n-- All rights reserved.\n\n-- remove\nreturn {}\n"
+		)
+		Verify.expect(contains(result, "--!strict\n--!native\n-- stylua: ignore"))
+			:toBeTrueWith("directives were removed")
+		Verify.expect(contains(result, "-- All rights reserved.")):toBeTrueWith("the legal block was removed")
+		Verify.expect(contains(result, "-- theme_sync:begin metrics")):toBeTrueWith("the theme_sync marker was removed")
+		Verify.expect(not contains(result, "-- remove")):toBeTrueWith("a plain comment survived")
+	end)
+	case("a licence notice protects the three comments before it", function(test: Verify.Context)
+		local source =
+			"--!strict\n\n-- Source: list\n--   https://example.com\n--   SHA-256 0\n-- Licence and required notices: PROVENANCE.md\n\n-- remove\nreturn {}\n"
+		equalText(
+			luau(source),
+			"--!strict\n\n-- Source: list\n--   https://example.com\n--   SHA-256 0\n-- Licence and required notices: PROVENANCE.md\n\n\nreturn {}\n",
+			"stripped"
+		)
+	end)
+	case("unclosed lexical constructs fail closed", function(test: Verify.Context)
+		for _, source in { "--[=[oops", "[[oops", "local s = `a { b", 'local s = "oops' } do
+			local result = Strip.luau(source)
+			if result ~= nil then
+				error(("%q was accepted"):format(source), 0)
 			end
-		end,
-	})
-	harness:case(prefix .. "CRLF and string whitespace are preserved", {
-		id = prefix .. "CRLF and string whitespace are preserved",
-		run = function(test: Verify.Context)
-			equalText(
-				luau("local x = [[first   \r\nlast   ]] -- gone\r\n"),
-				"local x = [[first   \r\nlast   ]]\r\n",
-				"stripped"
-			)
-		end,
-	})
-	harness:case(prefix .. "a block comment before code on the same line leaves one space", {
-		id = prefix .. "a block comment before code on the same line leaves one space",
-		run = function(test: Verify.Context)
-			equalText(luau("local a = 1 --[[ x ]] + 2\n"), "local a = 1   + 2\n", "stripped")
-		end,
-	})
-	harness:case(prefix .. "comments after list separators are stripped", {
-		id = prefix .. "comments after list separators are stripped",
-		run = function(test: Verify.Context)
-			equalText(
-				luau("local x = f(\n\ta,\n\t0, -- one\n\t40\n)\n"),
-				"local x = f(\n\ta,\n\t0,\n\t40\n)\n",
-				"call arguments"
-			)
-			equalText(
-				luau("local a, -- two\n\tb = 1, --[[three]] 2\n"),
-				"local a,\n\tb = 1,   2\n",
-				"local names and values"
-			)
-			equalText(luau("local function g(a, -- four\n\tb) end\n"), "local function g(a,\n\tb) end\n", "parameters")
-			equalText(luau("local t = { 1, -- five\n\t2 }\n"), "local t = { 1,\n\t2 }\n", "table entries")
-		end,
-	})
-	harness:case(prefix .. "the facet tool sources only hold directives", {
-		id = prefix .. "the facet tool sources only hold directives",
-		run = function(test: Verify.Context)
-			local source = '--!strict\n\nlocal Rule = require("../lib/rule")\n\nreturn Rule\n'
-			equalText(luau(source), source, "stripped")
-		end,
-	})
+		end
+	end)
+	case("CRLF and string whitespace are preserved", function(test: Verify.Context)
+		equalText(
+			luau("local x = [[first   \r\nlast   ]] -- gone\r\n"),
+			"local x = [[first   \r\nlast   ]]\r\n",
+			"stripped"
+		)
+	end)
+	case("a block comment before code on the same line leaves one space", function(test: Verify.Context)
+		equalText(luau("local a = 1 --[[ x ]] + 2\n"), "local a = 1   + 2\n", "stripped")
+	end)
+	case("comments after list separators are stripped", function(test: Verify.Context)
+		equalText(
+			luau("local x = f(\n\ta,\n\t0, -- one\n\t40\n)\n"),
+			"local x = f(\n\ta,\n\t0,\n\t40\n)\n",
+			"call arguments"
+		)
+		equalText(
+			luau("local a, -- two\n\tb = 1, --[[three]] 2\n"),
+			"local a,\n\tb = 1,   2\n",
+			"local names and values"
+		)
+		equalText(luau("local function g(a, -- four\n\tb) end\n"), "local function g(a,\n\tb) end\n", "parameters")
+		equalText(luau("local t = { 1, -- five\n\t2 }\n"), "local t = { 1,\n\t2 }\n", "table entries")
+	end)
+	case("the facet tool sources only hold directives", function(test: Verify.Context)
+		local source = '--!strict\n\nlocal Rule = require("../lib/rule")\n\nreturn Rule\n'
+		equalText(luau(source), source, "stripped")
+	end)
 	harness:case(prefix .. "shell literals, expansions, arithmetic and the shebang survive", {
 		id = prefix .. "shell literals, expansions, arithmetic and the shebang survive",
 		run = function(test: Verify.Context)
@@ -328,17 +295,14 @@ local function register(harness: Verify.Harness, prefix: string): ()
 		end,
 		tags = FULL,
 	})
-	harness:case(prefix .. "unterminated shell constructs fail closed", {
-		id = prefix .. "unterminated shell constructs fail closed",
-		run = function(test: Verify.Context)
-			for _, source in { "echo 'oops\n", 'echo "oops\n', "echo $(oops\n", "cat <<EOF\nbody\n" } do
-				local result = Strip.shell(source)
-				if result ~= nil then
-					error(("%q was accepted"):format(source), 0)
-				end
+	case("unterminated shell constructs fail closed", function(test: Verify.Context)
+		for _, source in { "echo 'oops\n", 'echo "oops\n', "echo $(oops\n", "cat <<EOF\nbody\n" } do
+			local result = Strip.shell(source)
+			if result ~= nil then
+				error(("%q was accepted"):format(source), 0)
 			end
-		end,
-	})
+		end
+	end)
 	harness:case(prefix .. "check, dry run and write are idempotent and skip vendor files", {
 		id = prefix .. "check, dry run and write are idempotent and skip vendor files",
 		run = function(test: Verify.Context)

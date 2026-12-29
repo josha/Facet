@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type MonitorActions = typeof(require("@repo/tools/typecheck/live").MonitorActions)
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
@@ -17,23 +18,9 @@ local loadScreens: (Instance) -> typeof(require("@repo/examples/virtual_monitors
 type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
-
-local function interactive<V>(
-	id: string,
-	contracts: { string },
-	setup: (LiveTest) -> V,
-	steps: { read [string]: (LiveTest, V) -> () }
-)
-	table.insert(cases, { id = id, contracts = contracts, setup = setup, steps = steps })
-end
-
-local function selectedName(): string
-	local selected = GuiService.SelectedObject
-	return if selected then selected.Name else "nil"
-end
+local add = Kit.add(cases)
+local interactive = Kit.interactive(cases)
+local selectedName = Kit.selectedName
 
 local function selectedPath(root: Instance?): string
 	local selected = GuiService.SelectedObject
@@ -152,14 +139,7 @@ local function reached(paths: { string }, fragment: string): boolean
 	return false
 end
 
-local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
-	for _, node in root:GetDescendants() do
-		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
-			return node
-		end
-	end
-	return nil
-end
+local visibleNamed = Kit.visibleNamed
 
 local function selectableIn(node: Instance): GuiObject?
 	if node:IsA("GuiObject") and node.Selectable then

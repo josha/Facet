@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
 type LiveRect = typeof(require("@repo/tools/typecheck/live").Rect)
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
@@ -31,18 +32,8 @@ type Pager = { pageNodes: { [string]: GuiObject }, selection: StringCell }
 type ThemeDefinition = typeof(require("@repo/tools/typecheck/aliases").ThemeDefinition)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
-
-local function interactive<V>(
-	id: string,
-	contracts: { string },
-	setup: (LiveTest) -> V,
-	steps: { read [string]: (LiveTest, V) -> () }
-)
-	table.insert(cases, { id = id, contracts = contracts, setup = setup, steps = steps })
-end
+local add = Kit.add(cases)
+local interactive = Kit.interactive(cases)
 
 local function tagged(root: Instance, tag: string): { Instance }
 	local out: { Instance } = {}

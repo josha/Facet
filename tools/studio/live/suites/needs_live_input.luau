@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type MailRow = typeof(require("@repo/tools/typecheck/live").MailRow)
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 type AlertAction = typeof(require("@repo/tools/typecheck/aliases").AlertAction)
@@ -54,10 +55,7 @@ local function t_visible(node: Instance): boolean
 	return true
 end
 
-local function selectedName(): string
-	local selected = GuiService.SelectedObject
-	return if selected then selected.Name else "nil"
-end
+local selectedName = Kit.selectedName
 
 local function rows(count: number): { { id: string } }
 	local list = {}

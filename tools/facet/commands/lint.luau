@@ -11,6 +11,7 @@ local Run = require("../lib/run")
 local lintRepository = require("@verify/src/checks/lint-repository")
 local UsageLint = require("../lib/usage_lint")
 local Static = require("../lib/static_findings")
+local Selftest = require("../lib/selftest")
 
 local USAGE =
 	[[usage: lute run tools/facet lint [paths...] [--repository] [--types] [--verbose] [--project FILE] [--solver new] [--rules] [--usage] [--json]
@@ -306,6 +307,7 @@ local function rulesOf(findings: { UsageLint.Finding }): { [string]: number }
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
+	local case = Selftest.cases(harness, prefix)
 	harness:case(prefix .. "repository lint reports each shared rule", {
 		id = prefix .. "repository lint reports each shared rule",
 		tags = { "tier:full" },
@@ -337,88 +339,76 @@ return (game:GetService("Players") :: any), "\q", result]]
 			end
 		end,
 	})
-	harness:case(prefix .. "clean Facet code has no findings, and strings and comments do not count", {
-		id = prefix .. "clean Facet code has no findings, and strings and comments do not count",
-		run = function(test: Verify.Context)
-			local findings = UsageLint.check("good.luau", GOOD)
-			Verify.expect(#findings):toBe(0)
-		end,
-	})
-	harness:case(prefix .. "each rule finds its planted fault on the right line", {
-		id = prefix .. "each rule finds its planted fault on the right line",
-		run = function(test: Verify.Context)
-			local seen = rulesOf(UsageLint.check("bad.luau", BAD))
-			Verify.expect(seen.strict):toBe(1)
-			Verify.expect(seen["native-gui-object"]):toBe(3)
-			Verify.expect(seen["literal-paint"]):toBe(4)
-			Verify.expect(seen["any-cast"]):toBe(5)
-			Verify.expect(seen["literal-font"]):toBe(5)
-			Verify.expect(seen["dot-cell-method"]):toBe(7)
-			Verify.expect(seen["deprecated-scheduler"]):toBe(8)
-			Verify.expect(seen["device-branch"]):toBe(9)
-			Verify.expect(seen["raw-input"]):toBe(10)
-			Verify.expect(seen["reserved-key"]):toBe(11)
-			Verify.expect(seen["literal-motion"]):toBe(13)
-		end,
-	})
-	harness:case(prefix .. "a second app or a second mounted root is a warning, and one of each is not", {
-		id = prefix .. "a second app or a second mounted root is a warning, and one of each is not",
-		run = function(test: Verify.Context)
-			local one = [[--!strict
+	case("clean Facet code has no findings, and strings and comments do not count", function(test: Verify.Context)
+		local findings = UsageLint.check("good.luau", GOOD)
+		Verify.expect(#findings):toBe(0)
+	end)
+	case("each rule finds its planted fault on the right line", function(test: Verify.Context)
+		local seen = rulesOf(UsageLint.check("bad.luau", BAD))
+		Verify.expect(seen.strict):toBe(1)
+		Verify.expect(seen["native-gui-object"]):toBe(3)
+		Verify.expect(seen["literal-paint"]):toBe(4)
+		Verify.expect(seen["any-cast"]):toBe(5)
+		Verify.expect(seen["literal-font"]):toBe(5)
+		Verify.expect(seen["dot-cell-method"]):toBe(7)
+		Verify.expect(seen["deprecated-scheduler"]):toBe(8)
+		Verify.expect(seen["device-branch"]):toBe(9)
+		Verify.expect(seen["raw-input"]):toBe(10)
+		Verify.expect(seen["reserved-key"]):toBe(11)
+		Verify.expect(seen["literal-motion"]):toBe(13)
+	end)
+	case("a second app or a second mounted root is a warning, and one of each is not", function(test: Verify.Context)
+		local one = [[--!strict
 local app = Facet.app({ name = "Game" })
 app.mount(function() return UI.Screen {} end)
 ]]
-			local two = [[--!strict
+		local two = [[--!strict
 local shop = Facet.app({ name = "Shop" })
 shop.mount(function() return UI.Screen {} end)
 ]]
-			local again = [[--!strict
+		local again = [[--!strict
 local app = Facet.app({ name = "Game" })
 app.mount(build)
 app.mount(other)
 Interface.mount(context)
 ]]
-			local single = UsageLint.project({ { file = "a.luau", source = one } })
-			local double =
-				rulesOf(UsageLint.project({ { file = "a.luau", source = one }, { file = "b.luau", source = two } }))
-			local mounts = rulesOf(UsageLint.project({ { file = "c.luau", source = again } }))
-			Verify.expect(#single):toBe(0)
-			Verify.expect(double["one-runtime"]):toBe(2)
-			Verify.expect(mounts["one-root"]):toBe(4)
-			Verify.expect(mounts["one-runtime"]):toBe(nil)
-		end,
-	})
-	harness:case(prefix .. "type errors that hide their cause get a hint, and other errors do not", {
-		id = prefix .. "type errors that hide their cause get a hint, and other errors do not",
-		run = function(test: Verify.Context)
-			local overload = hint(
-				"Available overloads: <V, K>(KeyedCollectionSpec<V, K>) -> ScrollingFrame; and <V, _K>(IdentityCollectionSpec<V>) -> ScrollingFrame"
-			)
-			local option = hint("Expected this to be 'number', but got '\"width\"'")
-			local record = hint("Cannot add indexer to table 'Record'")
-			local publicUse = hint("Unknown type 'Facet.Use'")
-			local reactive =
-				hint("Expected Cache<Entry> & { read cache: { read value: Entry }?, read peek: <T>(Cache<T>) -> T }")
-			local encoding = hint("rojo sourcemap failed: [ERROR rojo] File was not valid UTF-8: src/a.luau")
-			Verify.expect(overload ~= nil and string.find(overload, "KeyedCollectionSpec", 1, true) ~= nil)
-				:toBeTrueWith("no spec hint")
-			Verify.expect(option ~= nil and string.find(option, "width", 1, true) == 1):toBeTrueWith("no option hint")
-			Verify.expect(record ~= nil and string.find(record, "Narrow the key", 1, true) ~= nil)
-				:toBeTrueWith("no record hint")
-			Verify.expect(publicUse ~= nil and string.find(publicUse, "local Facet", 1, true) ~= nil)
-				:toBeTrueWith("no Use hint")
-			Verify.expect(reactive ~= nil and string.find(reactive, "source value type", 1, true) ~= nil)
-				:toBeTrueWith("no reactive source hint")
-			Verify.expect(encoding ~= nil and string.find(encoding, "without a byte order mark", 1, true) ~= nil)
-				:toBeTrueWith("no encoding hint")
-			Verify.expect(hint("Expected identifier when parsing expression, got Unicode character U+feff") ~= nil)
-				:toBeTrueWith("no byte order mark hint")
-			Verify.expect(hint("Type 'unknown' does not have key 'id'")):toBe(nil)
-		end,
-	})
-	harness:case(prefix .. "usage counts the controls and helpers through an alias, and skips strings and comments", {
-		id = prefix .. "usage counts the controls and helpers through an alias, and skips strings and comments",
-		run = function(test: Verify.Context)
+		local single = UsageLint.project({ { file = "a.luau", source = one } })
+		local double =
+			rulesOf(UsageLint.project({ { file = "a.luau", source = one }, { file = "b.luau", source = two } }))
+		local mounts = rulesOf(UsageLint.project({ { file = "c.luau", source = again } }))
+		Verify.expect(#single):toBe(0)
+		Verify.expect(double["one-runtime"]):toBe(2)
+		Verify.expect(mounts["one-root"]):toBe(4)
+		Verify.expect(mounts["one-runtime"]):toBe(nil)
+	end)
+	case("type errors that hide their cause get a hint, and other errors do not", function(test: Verify.Context)
+		local overload = hint(
+			"Available overloads: <V, K>(KeyedCollectionSpec<V, K>) -> ScrollingFrame; and <V, _K>(IdentityCollectionSpec<V>) -> ScrollingFrame"
+		)
+		local option = hint("Expected this to be 'number', but got '\"width\"'")
+		local record = hint("Cannot add indexer to table 'Record'")
+		local publicUse = hint("Unknown type 'Facet.Use'")
+		local reactive =
+			hint("Expected Cache<Entry> & { read cache: { read value: Entry }?, read peek: <T>(Cache<T>) -> T }")
+		local encoding = hint("rojo sourcemap failed: [ERROR rojo] File was not valid UTF-8: src/a.luau")
+		Verify.expect(overload ~= nil and string.find(overload, "KeyedCollectionSpec", 1, true) ~= nil)
+			:toBeTrueWith("no spec hint")
+		Verify.expect(option ~= nil and string.find(option, "width", 1, true) == 1):toBeTrueWith("no option hint")
+		Verify.expect(record ~= nil and string.find(record, "Narrow the key", 1, true) ~= nil)
+			:toBeTrueWith("no record hint")
+		Verify.expect(publicUse ~= nil and string.find(publicUse, "local Facet", 1, true) ~= nil)
+			:toBeTrueWith("no Use hint")
+		Verify.expect(reactive ~= nil and string.find(reactive, "source value type", 1, true) ~= nil)
+			:toBeTrueWith("no reactive source hint")
+		Verify.expect(encoding ~= nil and string.find(encoding, "without a byte order mark", 1, true) ~= nil)
+			:toBeTrueWith("no encoding hint")
+		Verify.expect(hint("Expected identifier when parsing expression, got Unicode character U+feff") ~= nil)
+			:toBeTrueWith("no byte order mark hint")
+		Verify.expect(hint("Type 'unknown' does not have key 'id'")):toBe(nil)
+	end)
+	case(
+		"usage counts the controls and helpers through an alias, and skips strings and comments",
+		function(test: Verify.Context)
 			local counts = UsageLint.usage({
 				{
 					file = "a.luau",
@@ -441,28 +431,21 @@ local steps = UI.sequence({})
 			Verify.expect(counts["UI.Toast"]):toBe(nil)
 			Verify.expect(table.find(names, "UI.Typewriter") ~= nil and #names > 40)
 				:toBeTrueWith("the Controls type list")
-		end,
-	})
-	harness:case(prefix .. "Facet-only rules stay quiet in code that does not use Facet", {
-		id = prefix .. "Facet-only rules stay quiet in code that does not use Facet",
-		run = function(test: Verify.Context)
-			local plain =
-				'--!strict\nlocal frame = Instance.new("Frame")\nframe.BackgroundColor3 = Color3.new(1, 1, 1)\n'
-			Verify.expect(#UsageLint.check("plain.luau", plain)):toBe(0)
-		end,
-	})
-	harness:case(prefix .. "the consumer example passes the lint", {
-		id = prefix .. "the consumer example passes the lint",
-		run = function(test: Verify.Context)
-			for _, file in sources({ "examples/consumer/src" }) do
-				for _, finding in UsageLint.check(file, Files.read(file)) do
-					if finding.severity == "error" then
-						error(`{file}:{finding.line} {finding.rule}`, 0)
-					end
+		end
+	)
+	case("Facet-only rules stay quiet in code that does not use Facet", function(test: Verify.Context)
+		local plain = '--!strict\nlocal frame = Instance.new("Frame")\nframe.BackgroundColor3 = Color3.new(1, 1, 1)\n'
+		Verify.expect(#UsageLint.check("plain.luau", plain)):toBe(0)
+	end)
+	case("the consumer example passes the lint", function(test: Verify.Context)
+		for _, file in sources({ "examples/consumer/src" }) do
+			for _, finding in UsageLint.check(file, Files.read(file)) do
+				if finding.severity == "error" then
+					error(`{file}:{finding.line} {finding.rule}`, 0)
 				end
 			end
-		end,
-	})
+		end
+	end)
 end
 
 local command: Cli.Command = {

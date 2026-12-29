@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type Typography = typeof(require("@repo/tools/typecheck/aliases").TypographyPatch)
 type ThemeDefinition = typeof(require("@repo/tools/typecheck/aliases").ThemeDefinition)
 type ThemeEntry = typeof(require("@repo/tools/typecheck/live").ThemeEntry)
@@ -39,9 +40,7 @@ local function register(case: Case)
 	table.insert(cases, case)
 end
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
+local add = Kit.add(cases)
 
 add("sheet-guarded-dismissal", {}, function(t)
 	local shown = t.Facet.Compose.cell(true)
@@ -194,33 +193,10 @@ add("sheet-placement-dismissal", {}, function(t)
 	end
 end)
 
-local function interactive<V>(
-	id: string,
-	contracts: { string },
-	plan: string,
-	setup: (LiveTest) -> V,
-	steps: { read [string]: (LiveTest, V) -> () }
-)
-	table.insert(cases, { id = id, contracts = contracts, plan = plan, setup = setup, steps = steps })
-end
-
-local function selectedName(): string
-	local selected = GuiService.SelectedObject
-	return if selected then selected.Name else "nil"
-end
-
-local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
-	for _, node in root:GetDescendants() do
-		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
-			return node
-		end
-	end
-	return nil
-end
-
-local function layerOf(stage: Frame)
-	return stage:FindFirstAncestorWhichIsA("LayerCollector")
-end
+local interactive = Kit.planned(cases)
+local selectedName = Kit.selectedName
+local visibleNamed = Kit.visibleNamed
+local layerOf = Kit.layerOf
 
 local function box(x: number, y: number, r: number, b: number)
 	return { x = x, y = y, w = r - x, h = b - y, r = r, b = b }
@@ -230,11 +206,7 @@ local function shrink(rect: LiveRect, left: number, top: number, right: number, 
 	return box(rect.x + left, rect.y + top, rect.r - right, rect.b - bottom)
 end
 
-local function overlap(a: LiveRect, b: LiveRect): boolean
-	local w = math.min(a.r, b.r) - math.max(a.x, b.x)
-	local h = math.min(a.b, b.b) - math.max(a.y, b.y)
-	return w > 0.5 and h > 0.5
-end
+local overlap = Kit.overlap
 
 local function whole(t: LiveTest, node: GuiObject): boolean
 	local seen = t.clipped(node)
@@ -267,20 +239,8 @@ local function numberOf(node: Instance, property: string): number
 	return value
 end
 
-local function luminance(color: Color3): number
-	local function channel(value: number): number
-		return if value <= 0.03928 then value / 12.92 else ((value + 0.055) / 1.055) ^ 2.4
-	end
-	return 0.2126 * channel(color.R) + 0.7152 * channel(color.G) + 0.0722 * channel(color.B)
-end
-
-local function contrast(a: Color3, b: Color3): number
-	local x, y = luminance(a), luminance(b)
-	if x < y then
-		x, y = y, x
-	end
-	return (x + 0.05) / (y + 0.05)
-end
+local luminance = Kit.luminance
+local contrast = Kit.contrast
 
 local function chain(node: Instance)
 	local list = {}

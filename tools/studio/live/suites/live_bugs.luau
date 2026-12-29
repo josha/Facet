@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type MailRow = typeof(require("@repo/tools/typecheck/live").MailRow)
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
@@ -13,9 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
+local add = Kit.add(cases)
 
 local function pointer(t: LiveTest)
 	local virtual = UserInputService:CreateVirtualInput()
@@ -88,9 +87,7 @@ local function pointer(t: LiveTest)
 	return mouse
 end
 
-local function centre(node: GuiObject): Vector2
-	return node.AbsolutePosition + node.AbsoluteSize / 2
-end
+local centre = Kit.centre
 
 add("mail-row-grip", {}, function(t: LiveTest)
 	local mouse = pointer(t)

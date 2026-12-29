@@ -1,6 +1,7 @@
 --!strict
 local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
+local Cases = require("./lib/cases")
 
 return function(verifyHarness: Verify.Harness)
 	type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
@@ -91,78 +92,73 @@ return function(verifyHarness: Verify.Harness)
 	end
 
 	verifyHarness:suite("native overlay bodies: long wrapped text measures outside the scroll window", function()
-		verifyHarness:case("Sheet keeps a fill-height Frame inside its body during keyboard resize", {
-			id = "native_scroll_measure::native overlay bodies: long wrapped text measures outside the scroll window::Sheet keeps a fill-height Frame inside its body during keyboard resize",
-			run = function()
-				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
-					return UI.Sheet "Conversation" {
-						isPresented = Compose.cell(true),
-						detent = "large",
-						content = function(): Instance
-							return Host.Frame "Page" { Size = UDim2.fromScale(1, 1) }
-						end,
-					}
-				end)
-				w.advance(1 / 60, 4)
-				local body, page = w.get("SheetContent", "ScrollingFrame"), w.get("Page", "Frame")
-				w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(400, 500))
-				Verify.expect(page.Size.Y.Scale):toBe(1)
-				Verify.expect(Nodes.as(page.Parent, "Frame").Size.Y.Offset):toBe(484)
-				w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(300, 250))
-				Verify.expect(Nodes.as(page.Parent, "Frame").Size.Y.Offset):toBe(234)
-				Verify.expect(page.AutomaticSize):toBe(Enum.AutomaticSize.None)
-				w.stop()
-			end,
-		})
-		verifyHarness:case("Sheet keeps a fill-height child scroll window inside its body", {
-			id = "native_scroll_measure::native overlay bodies: long wrapped text measures outside the scroll window::Sheet keeps a fill-height child scroll window inside its body",
-			run = function()
-				local w = assert(overlay.new(function(UI: FacetControls, Host: RobloxHost)
-					return UI.Sheet "Nested" {
-						isPresented = Compose.cell(true),
-						detent = Compose.cell("large"),
-						content = function(): Instance
-							return Host.ScrollingFrame "Page" {
-								Size = UDim2.fromScale(1, 1),
-								AutomaticCanvasSize = Enum.AutomaticSize.Y,
-							}
-						end,
-					}
-				end))
-				w.advance(1 / 60, 4)
-				local body, page = assert(w.find("SheetContent")), w.get("Page", "ScrollingFrame")
-				w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(400, 500))
-				Verify.expect(page.Size.Y.Scale):toBe(1)
-				Verify.expect(Nodes.as(w.find("SheetScrollViewport"), "Frame").Size.Y.Offset):toBe(484)
-				w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(300, 250))
-				Verify.expect(Nodes.as(w.find("SheetScrollViewport"), "Frame").Size.Y.Offset):toBe(234)
-				Verify.expect(page.AutomaticCanvasSize):toBe(Enum.AutomaticSize.Y)
-				w.stop()
-			end,
-		})
-		verifyHarness:case("Sheet preserves authored reactive scroll dimensions after viewport changes", {
-			id = "native_scroll_measure::native overlay bodies: long wrapped text measures outside the scroll window::Sheet preserves authored reactive scroll dimensions after viewport changes",
-			run = function()
-				local authored = Compose.cell(UDim2.fromScale(1, 1))
-				local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
-					return UI.Sheet {
-						isPresented = Compose.cell(true),
-						detent = Compose.cell("large"),
-						content = function(): Instance
-							return Host.ScrollingFrame "ReactivePage" { Size = authored }
-						end,
-					}
-				end)
-				w.advance(1 / 60, 4)
-				local body, page = assert(w.find("SheetContent")), w.get("ReactivePage", "ScrollingFrame")
-				w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(400, 500))
-				local nextSize = UDim2.new(0.5, 12, 0.75, -20)
-				authored:set(nextSize)
-				w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(300, 250))
-				Verify.expect(page.Size):toBe(nextSize)
-				w.stop()
-			end,
-		})
+		local case = Cases.harness(
+			verifyHarness,
+			"native_scroll_measure::native overlay bodies: long wrapped text measures outside the scroll window::"
+		)
+		case("Sheet keeps a fill-height Frame inside its body during keyboard resize", function()
+			local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+				return UI.Sheet "Conversation" {
+					isPresented = Compose.cell(true),
+					detent = "large",
+					content = function(): Instance
+						return Host.Frame "Page" { Size = UDim2.fromScale(1, 1) }
+					end,
+				}
+			end)
+			w.advance(1 / 60, 4)
+			local body, page = w.get("SheetContent", "ScrollingFrame"), w.get("Page", "Frame")
+			w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(400, 500))
+			Verify.expect(page.Size.Y.Scale):toBe(1)
+			Verify.expect(Nodes.as(page.Parent, "Frame").Size.Y.Offset):toBe(484)
+			w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(300, 250))
+			Verify.expect(Nodes.as(page.Parent, "Frame").Size.Y.Offset):toBe(234)
+			Verify.expect(page.AutomaticSize):toBe(Enum.AutomaticSize.None)
+			w.stop()
+		end)
+		case("Sheet keeps a fill-height child scroll window inside its body", function()
+			local w = assert(overlay.new(function(UI: FacetControls, Host: RobloxHost)
+				return UI.Sheet "Nested" {
+					isPresented = Compose.cell(true),
+					detent = Compose.cell("large"),
+					content = function(): Instance
+						return Host.ScrollingFrame "Page" {
+							Size = UDim2.fromScale(1, 1),
+							AutomaticCanvasSize = Enum.AutomaticSize.Y,
+						}
+					end,
+				}
+			end))
+			w.advance(1 / 60, 4)
+			local body, page = assert(w.find("SheetContent")), w.get("Page", "ScrollingFrame")
+			w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(400, 500))
+			Verify.expect(page.Size.Y.Scale):toBe(1)
+			Verify.expect(Nodes.as(w.find("SheetScrollViewport"), "Frame").Size.Y.Offset):toBe(484)
+			w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(300, 250))
+			Verify.expect(Nodes.as(w.find("SheetScrollViewport"), "Frame").Size.Y.Offset):toBe(234)
+			Verify.expect(page.AutomaticCanvasSize):toBe(Enum.AutomaticSize.Y)
+			w.stop()
+		end)
+		case("Sheet preserves authored reactive scroll dimensions after viewport changes", function()
+			local authored = Compose.cell(UDim2.fromScale(1, 1))
+			local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+				return UI.Sheet {
+					isPresented = Compose.cell(true),
+					detent = Compose.cell("large"),
+					content = function(): Instance
+						return Host.ScrollingFrame "ReactivePage" { Size = authored }
+					end,
+				}
+			end)
+			w.advance(1 / 60, 4)
+			local body, page = assert(w.find("SheetContent")), w.get("ReactivePage", "ScrollingFrame")
+			w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(400, 500))
+			local nextSize = UDim2.new(0.5, 12, 0.75, -20)
+			authored:set(nextSize)
+			w.engine.environment.poke(body, "AbsoluteWindowSize", Vector2.new(300, 250))
+			Verify.expect(page.Size):toBe(nextSize)
+			w.stop()
+		end)
 
 		for _, name in { "Dialog", "Sheet", "Popover", "Alert" } do
 			verifyHarness:case(

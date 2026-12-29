@@ -6,6 +6,7 @@ local Allowlist = require("../lib/allowlist")
 local Files = require("../lib/files")
 local Markdown = require("../lib/markdown")
 local Rule = require("../lib/rule")
+local Selftest = require("../lib/selftest")
 
 local ALLOWLIST = "tools/public_allowlist.txt"
 local VENDOR = ".lpm/"
@@ -232,106 +233,80 @@ local function expectClean(test: Verify.Context, extra: { [string]: string }): (
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
-	harness:case(prefix .. "a clean fixture passes and counts its links", {
-		id = prefix .. "a clean fixture passes and counts its links",
-		run = function(test: Verify.Context)
-			Rule.within(test, fixture({}), function(context)
-				local problems, counts = inspect(context)
-				Verify.expect(problems):toEqual({})
-				Verify.expect(counts.documents):toBe(4)
-				Verify.expect(counts.links):toBe(2)
-				Verify.expect(counts.anchors):toBe(2)
-			end)
-		end,
-	})
-	harness:case(prefix .. "a dead link is reported on its own line", {
-		id = prefix .. "a dead link is reported on its own line",
-		run = function(test: Verify.Context)
-			expectFindings(test, {
-				["AGENTS.md"] = "# Agents\n\n[a file that is not there](docs/guide/does-not-exist.md)\n",
-			}, { "AGENTS.md:3: dead link " .. EM_DASH .. " docs/guide/does-not-exist.md" })
-		end,
-	})
-	harness:case(prefix .. "a link into archived material is reported, with or without a title", {
-		id = prefix .. "a link into archived material is reported, with or without a title",
-		run = function(test: Verify.Context)
-			expectFindings(test, {
-				["AGENTS.md"] = '[the plan](docs/plans/distribution-readiness.md)\n[the handoff](docs/handoff/a-handoff.md "why it exists")\n[old](docs/reference/retired.md)\n',
-			}, {
-				"AGENTS.md:1: links into material that is not published "
-					.. EM_DASH
-					.. " docs/plans/distribution-readiness.md",
-				"AGENTS.md:2: links into material that is not published " .. EM_DASH .. " docs/handoff/a-handoff.md",
-				"resolves to docs/reference/retired.md",
-			})
-		end,
-	})
-	harness:case(prefix .. "a code-name link without a heading anchor is reported", {
-		id = prefix .. "a code-name link without a heading anchor is reported",
-		run = function(test: Verify.Context)
-			expectFindings(
-				test,
-				{ ["AGENTS.md"] = "[`Facet.bind`](docs/reference/api.md)\n" },
-				{ "`Facet.bind` names a specific part of docs/reference/api.md" }
-			)
-		end,
-	})
-	harness:case(prefix .. "a code-name label that names a file may link to the top of the page", {
-		id = prefix .. "a code-name label that names a file may link to the top of the page",
-		run = function(test: Verify.Context)
-			expectClean(test, { ["AGENTS.md"] = "[`docs/reference/api.md`](docs/reference/api.md)\n" })
-		end,
-	})
-	harness:case(prefix .. "a missing heading anchor is reported and a repeated heading gets a numbered anchor", {
-		id = prefix .. "a missing heading anchor is reported and a repeated heading gets a numbered anchor",
-		run = function(test: Verify.Context)
+	local case = Selftest.cases(harness, prefix)
+	case("a clean fixture passes and counts its links", function(test: Verify.Context)
+		Rule.within(test, fixture({}), function(context)
+			local problems, counts = inspect(context)
+			Verify.expect(problems):toEqual({})
+			Verify.expect(counts.documents):toBe(4)
+			Verify.expect(counts.links):toBe(2)
+			Verify.expect(counts.anchors):toBe(2)
+		end)
+	end)
+	case("a dead link is reported on its own line", function(test: Verify.Context)
+		expectFindings(test, {
+			["AGENTS.md"] = "# Agents\n\n[a file that is not there](docs/guide/does-not-exist.md)\n",
+		}, { "AGENTS.md:3: dead link " .. EM_DASH .. " docs/guide/does-not-exist.md" })
+	end)
+	case("a link into archived material is reported, with or without a title", function(test: Verify.Context)
+		expectFindings(test, {
+			["AGENTS.md"] = '[the plan](docs/plans/distribution-readiness.md)\n[the handoff](docs/handoff/a-handoff.md "why it exists")\n[old](docs/reference/retired.md)\n',
+		}, {
+			"AGENTS.md:1: links into material that is not published "
+				.. EM_DASH
+				.. " docs/plans/distribution-readiness.md",
+			"AGENTS.md:2: links into material that is not published " .. EM_DASH .. " docs/handoff/a-handoff.md",
+			"resolves to docs/reference/retired.md",
+		})
+	end)
+	case("a code-name link without a heading anchor is reported", function(test: Verify.Context)
+		expectFindings(
+			test,
+			{ ["AGENTS.md"] = "[`Facet.bind`](docs/reference/api.md)\n" },
+			{ "`Facet.bind` names a specific part of docs/reference/api.md" }
+		)
+	end)
+	case("a code-name label that names a file may link to the top of the page", function(test: Verify.Context)
+		expectClean(test, { ["AGENTS.md"] = "[`docs/reference/api.md`](docs/reference/api.md)\n" })
+	end)
+	case(
+		"a missing heading anchor is reported and a repeated heading gets a numbered anchor",
+		function(test: Verify.Context)
 			expectFindings(
 				test,
 				{ ["AGENTS.md"] = "[x](docs/reference/api.md#nowhere)\n" },
 				{ "no such heading " .. EM_DASH .. " docs/reference/api.md#nowhere" }
 			)
 			expectClean(test, { ["AGENTS.md"] = "[x](docs/reference/api.md#notes-1)\n" })
-		end,
-	})
-	harness:case(prefix .. "a dead link in a document widened by the allowlist is reported", {
-		id = prefix .. "a dead link in a document widened by the allowlist is reported",
-		run = function(test: Verify.Context)
-			expectFindings(
-				test,
-				{ ["docs/MAINTAINERS.md"] = "# Maintainers\n\n[a page](guide/no-such-topic.md)\n" },
-				{ "docs/MAINTAINERS.md:3: dead link " .. EM_DASH .. " guide/no-such-topic.md" }
-			)
-		end,
-	})
-	harness:case(prefix .. "links in code, external links and denied documents are not checked", {
-		id = prefix .. "links in code, external links and denied documents are not checked",
-		run = function(test: Verify.Context)
-			expectClean(test, {
-				["AGENTS.md"] = "```md\n[x](docs/nowhere.md)\n```\n\n`[y](docs/nowhere.md)`\n\n[z](https://example.com/nowhere.md)\n",
-				["docs/guide/secret.md"] = "[x](docs/nowhere.md)\n",
-			})
-		end,
-	})
-	harness:case(prefix .. "CRLF line endings report the same lines as LF", {
-		id = prefix .. "CRLF line endings report the same lines as LF",
-		run = function(test: Verify.Context)
-			expectFindings(
-				test,
-				{ ["AGENTS.md"] = "# Agents\r\n\r\n[dead](docs/nowhere.md)\r\n" },
-				{ "AGENTS.md:3: dead link" }
-			)
-		end,
-	})
-	harness:case(prefix .. "a missing allowlist is reported", {
-		id = prefix .. "a missing allowlist is reported",
-		run = function(test: Verify.Context)
-			Rule.within(test, { ["AGENTS.md"] = "# Agents\n" }, function(context)
-				local findings = check(context)
-				Verify.expect(#findings == 1 and Rule.contains(findings, ALLOWLIST .. " is missing"))
-					:toBeTrueWith("expected one missing-allowlist finding, got " .. Rule.describe(findings))
-			end)
-		end,
-	})
+		end
+	)
+	case("a dead link in a document widened by the allowlist is reported", function(test: Verify.Context)
+		expectFindings(
+			test,
+			{ ["docs/MAINTAINERS.md"] = "# Maintainers\n\n[a page](guide/no-such-topic.md)\n" },
+			{ "docs/MAINTAINERS.md:3: dead link " .. EM_DASH .. " guide/no-such-topic.md" }
+		)
+	end)
+	case("links in code, external links and denied documents are not checked", function(test: Verify.Context)
+		expectClean(test, {
+			["AGENTS.md"] = "```md\n[x](docs/nowhere.md)\n```\n\n`[y](docs/nowhere.md)`\n\n[z](https://example.com/nowhere.md)\n",
+			["docs/guide/secret.md"] = "[x](docs/nowhere.md)\n",
+		})
+	end)
+	case("CRLF line endings report the same lines as LF", function(test: Verify.Context)
+		expectFindings(
+			test,
+			{ ["AGENTS.md"] = "# Agents\r\n\r\n[dead](docs/nowhere.md)\r\n" },
+			{ "AGENTS.md:3: dead link" }
+		)
+	end)
+	case("a missing allowlist is reported", function(test: Verify.Context)
+		Rule.within(test, { ["AGENTS.md"] = "# Agents\n" }, function(context)
+			local findings = check(context)
+			Verify.expect(#findings == 1 and Rule.contains(findings, ALLOWLIST .. " is missing"))
+				:toBeTrueWith("expected one missing-allowlist finding, got " .. Rule.describe(findings))
+		end)
+	end)
 end
 
 local rule: Rule.Rule = {

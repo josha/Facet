@@ -5,6 +5,7 @@ local json = require("@std/json")
 local Cli = require("../lib/cli")
 local DocsIndex = require("../lib/docs_index")
 local Files = require("../lib/files")
+local Selftest = require("../lib/selftest")
 
 local USAGE = [[usage: lute run tools/facet info [--full] [--json]
 
@@ -163,9 +164,10 @@ local function run(invocation: Cli.Invocation): number
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
-	harness:case(prefix .. "the overview names the version, the mount recipe, the task map and the commands", {
-		id = prefix .. "the overview names the version, the mount recipe, the task map and the commands",
-		run = function(test: Verify.Context)
+	local case = Selftest.cases(harness, prefix)
+	case(
+		"the overview names the version, the mount recipe, the task map and the commands",
+		function(test: Verify.Context)
 			local text, facts = report(true)
 			Verify.expect(facts.version ~= "unknown"):toBeTrueWith("the version is unknown")
 			Verify.expect(facts.hasTasks == true):toBeTrueWith("the task-to-control map is missing")
@@ -176,26 +178,20 @@ local function register(harness: Verify.Harness, prefix: string): ()
 				:toBeTrueWith("the docs command is missing")
 			Verify.expect(string.find(text, "Compose.cell", 1, true) ~= nil)
 				:toBeTrueWith("the Compose essentials are missing")
-		end,
-	})
-	harness:case(prefix .. "the overview stays short", {
-		id = prefix .. "the overview stays short",
-		run = function(test: Verify.Context)
-			local _, facts = report()
-			Verify.expect(facts.tokens < 4000):toBeTrueWith(`the overview is {facts.tokens} tokens`)
-		end,
-	})
-	harness:case(prefix .. "every control that the overview recipe uses has a documented section", {
-		id = prefix .. "every control that the overview recipe uses has a documented section",
-		run = function(test: Verify.Context)
-			local sections = DocsIndex.load(".")
-			for _, name in { "Screen", "Button", "Sheet", "Text", "Mounting" } do
-				if DocsIndex.find(sections, name) == nil then
-					error(`{name} has no section`, 0)
-				end
+		end
+	)
+	case("the overview stays short", function(test: Verify.Context)
+		local _, facts = report()
+		Verify.expect(facts.tokens < 4000):toBeTrueWith(`the overview is {facts.tokens} tokens`)
+	end)
+	case("every control that the overview recipe uses has a documented section", function(test: Verify.Context)
+		local sections = DocsIndex.load(".")
+		for _, name in { "Screen", "Button", "Sheet", "Text", "Mounting" } do
+			if DocsIndex.find(sections, name) == nil then
+				error(`{name} has no section`, 0)
 			end
-		end,
-	})
+		end
+	end)
 end
 
 local command: Cli.Command = {

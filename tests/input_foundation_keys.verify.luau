@@ -1,5 +1,6 @@
 --!strict
 local Verify = require("@verify/src/core")
+local Cases = require("./lib/cases")
 local Bdd = require("@verify/src/bdd")
 
 return function(verifyHarness: Verify.Harness)
@@ -108,203 +109,182 @@ return function(verifyHarness: Verify.Harness)
 	end
 
 	describe("ctx.modifiers", function()
-		it("makes no input context of its own", {
-			id = "input_foundation_keys::ctx.modifiers::makes no input context of its own",
-			run = function()
-				local w = client()
-				local observers = 0
-				for _, node in w.model:GetDescendants() do
-					if node:IsA("InputContext") and node.Name == "FacetModifiers" then
-						observers += 1
-					end
+		local case = Cases.bdd(it, "input_foundation_keys::ctx.modifiers::")
+		case("makes no input context of its own", function()
+			local w = client()
+			local observers = 0
+			for _, node in w.model:GetDescendants() do
+				if node:IsA("InputContext") and node.Name == "FacetModifiers" then
+					observers += 1
 				end
-				expect(observers):toBe(0)
-				w.dispose()
-			end,
-		})
+			end
+			expect(observers):toBe(0)
+			w.dispose()
+		end)
 
-		it("of reads the InputObject when there is one", {
-			id = "input_foundation_keys::ctx.modifiers::of reads the InputObject when there is one",
-			run = function()
-				local w = client()
-				local modifiers = w.ctx.modifiers
-				w.engine.environment.fakeOn(w.input, "IsKeyDown", function(): boolean
-					return true
-				end)
-				local cases: { { key: string, modifier: Shared.Modifier } } = {
-					{ key = "Shift", modifier = "Shift" },
-					{ key = "Ctrl", modifier = "Control" },
-					{ key = "Alt", modifier = "Alt" },
-					{ key = "Meta", modifier = "Meta" },
-				}
-				for _, pair in cases do
-					local event = modified(w, w.E.KeyCode.Return, pair.key)
-					for _, other in cases do
-						expect(`{pair.key} {other.modifier} {modifiers.of(event, other.modifier)}`):toBe(
-							`{pair.key} {other.modifier} {other == pair}`
-						)
-					end
+		case("of reads the InputObject when there is one", function()
+			local w = client()
+			local modifiers = w.ctx.modifiers
+			w.engine.environment.fakeOn(w.input, "IsKeyDown", function(): boolean
+				return true
+			end)
+			local cases: { { key: string, modifier: Shared.Modifier } } = {
+				{ key = "Shift", modifier = "Shift" },
+				{ key = "Ctrl", modifier = "Control" },
+				{ key = "Alt", modifier = "Alt" },
+				{ key = "Meta", modifier = "Meta" },
+			}
+			for _, pair in cases do
+				local event = modified(w, w.E.KeyCode.Return, pair.key)
+				for _, other in cases do
+					expect(`{pair.key} {other.modifier} {modifiers.of(event, other.modifier)}`):toBe(
+						`{pair.key} {other.modifier} {other == pair}`
+					)
 				end
-				w.dispose()
-			end,
-		})
+			end
+			w.dispose()
+		end)
 
-		it("of reads the keyboard live, left or right, when there is no InputObject", {
-			id = "input_foundation_keys::ctx.modifiers::of reads the keyboard live, left or right, when there is no InputObject",
-			run = function()
-				local w = client()
-				local modifiers = w.ctx.modifiers
-				local down: string? = nil
-				w.engine.environment.fakeOn(w.input, "IsKeyDown", function(_: unknown, code: Enum.KeyCode): boolean
-					return code.Name == down
-				end)
-				local all: { Shared.Modifier } = { "Shift", "Control", "Meta", "Alt" }
-				for _, modifier in all do
-					for _, side in { "Left", "Right" } do
-						down = side .. modifier
-						for _, other in all do
-							expect(`{down} {other} {modifiers.of(nil, other)}`):toBe(
-								`{down} {other} {other == modifier}`
-							)
-						end
+		case("of reads the keyboard live, left or right, when there is no InputObject", function()
+			local w = client()
+			local modifiers = w.ctx.modifiers
+			local down: string? = nil
+			w.engine.environment.fakeOn(w.input, "IsKeyDown", function(_: unknown, code: Enum.KeyCode): boolean
+				return code.Name == down
+			end)
+			local all: { Shared.Modifier } = { "Shift", "Control", "Meta", "Alt" }
+			for _, modifier in all do
+				for _, side in { "Left", "Right" } do
+					down = side .. modifier
+					for _, other in all do
+						expect(`{down} {other} {modifiers.of(nil, other)}`):toBe(`{down} {other} {other == modifier}`)
 					end
 				end
-				down = nil
-				expect(modifiers.of(nil, "Shift")):toBe(false)
-				local none = client({ input = false })
-				expect(none.ctx.modifiers.of(nil, "Shift")):toBe(false)
-				expect(none.ctx.modifiers.of(modified(w, w.E.KeyCode.Return, "Shift"), "Shift")):toBe(true)
-				none.dispose()
-				w.dispose()
-			end,
-		})
+			end
+			down = nil
+			expect(modifiers.of(nil, "Shift")):toBe(false)
+			local none = client({ input = false })
+			expect(none.ctx.modifiers.of(nil, "Shift")):toBe(false)
+			expect(none.ctx.modifiers.of(modified(w, w.E.KeyCode.Return, "Shift"), "Shift")):toBe(true)
+			none.dispose()
+			w.dispose()
+		end)
 	end)
 
 	describe("selection keys", function()
-		it("reads held keys live from UserInputService, the keyboard and the navigation pads", {
-			id = "input_foundation_keys::selection keys::reads held keys live from UserInputService, the keyboard and the navigation pads",
-			run = function()
-				local w = client()
-				local E = w.E
-				local keys: { [string]: boolean } = {}
-				local pads: { [string]: { [string]: boolean } } = { Gamepad1 = {}, Gamepad2 = {} }
-				w.engine.environment.fakeOn(w.input, "IsKeyDown", function(_: unknown, code: Enum.KeyCode): boolean
-					return keys[code.Name] == true
-				end)
-				w.engine.environment.fakeOn(
-					w.input,
-					"IsGamepadButtonDown",
-					function(_: unknown, pad: Enum.UserInputType, code: Enum.KeyCode): boolean
-						local buttons = pads[pad.Name]
-						return buttons ~= nil and buttons[code.Name] == true
-					end
-				)
-				w.engine.environment.fakeOn(w.input, "GetNavigationGamepads", function(): { Enum.UserInputType }
-					return { E.UserInputType.Gamepad1 }
-				end)
-				expect(selectionKeys.held(w.ctx, E.KeyCode.W)):toBe(false)
-				keys.W = true
-				expect(selectionKeys.held(w.ctx, E.KeyCode.W)):toBe(true)
-				expect(selectionKeys.held(w.ctx, E.KeyCode.W, E.UserInputType.Gamepad1)):toBe(false)
-				pads.Gamepad2.DPadUp = true
-				expect(selectionKeys.held(w.ctx, E.KeyCode.DPadUp)):toBe(false)
-				expect(selectionKeys.held(w.ctx, E.KeyCode.DPadUp, E.UserInputType.Gamepad2)):toBe(true)
-				expect(selectionKeys.anyHeld(w.ctx, { E.KeyCode.Up, E.KeyCode.DPadUp })):toBe(false)
-				pads.Gamepad1.DPadUp = true
-				expect(selectionKeys.held(w.ctx, E.KeyCode.DPadUp)):toBe(true)
-				expect(selectionKeys.anyHeld(w.ctx, { E.KeyCode.Up, E.KeyCode.DPadUp })):toBe(true)
-				expect(selectionKeys.anyHeld(w.ctx, { E.KeyCode.Up, E.KeyCode.Down })):toBe(false)
-				keys.W, pads.Gamepad1.DPadUp = false, false
-				expect(selectionKeys.held(w.ctx, E.KeyCode.W)):toBe(false)
-				expect(selectionKeys.anyHeld(w.ctx, { E.KeyCode.Up, E.KeyCode.DPadUp })):toBe(false)
-				w.dispose()
-			end,
-		})
-
-		it("reads Thumbstick1 live from GetGamepadState per pad", {
-			id = "input_foundation_keys::selection keys::reads Thumbstick1 live from GetGamepadState per pad",
-			run = function()
-				local w = client()
-				local E, V2, V3 = w.E, w.engine.types.Vector2, w.engine.types.Vector3
-				local states: { [string]: { { KeyCode: Enum.KeyCode, Position: Vector3 } } } = {}
-				w.engine.environment.fakeOn(
-					w.input,
-					"GetGamepadState",
-					function(_: unknown, pad: Enum.UserInputType): { { KeyCode: Enum.KeyCode, Position: Vector3 } }
-						return states[pad.Name] or {}
-					end
-				)
-				local function at(pad: Enum.UserInputType, x: number, y: number): boolean
-					return selectionKeys.stick(w.ctx, pad) == V2.new(x, y)
+		local case = Cases.bdd(it, "input_foundation_keys::selection keys::")
+		case("reads held keys live from UserInputService, the keyboard and the navigation pads", function()
+			local w = client()
+			local E = w.E
+			local keys: { [string]: boolean } = {}
+			local pads: { [string]: { [string]: boolean } } = { Gamepad1 = {}, Gamepad2 = {} }
+			w.engine.environment.fakeOn(w.input, "IsKeyDown", function(_: unknown, code: Enum.KeyCode): boolean
+				return keys[code.Name] == true
+			end)
+			w.engine.environment.fakeOn(
+				w.input,
+				"IsGamepadButtonDown",
+				function(_: unknown, pad: Enum.UserInputType, code: Enum.KeyCode): boolean
+					local buttons = pads[pad.Name]
+					return buttons ~= nil and buttons[code.Name] == true
 				end
-				expect(at(E.UserInputType.Gamepad1, 0, 0)):toBe(true)
-				states.Gamepad1 = {
-					{ KeyCode = E.KeyCode.Thumbstick2, Position = V3.new(1, 1, 0) },
-					{ KeyCode = E.KeyCode.Thumbstick1, Position = V3.new(0.5, -0.25, 0) },
-				}
-				expect(at(E.UserInputType.Gamepad1, 0.5, -0.25)):toBe(true)
-				expect(at(E.UserInputType.Gamepad2, 0, 0)):toBe(true)
-				states.Gamepad1 = {}
-				expect(at(E.UserInputType.Gamepad1, 0, 0)):toBe(true)
-				w.dispose()
-			end,
-		})
+			)
+			w.engine.environment.fakeOn(w.input, "GetNavigationGamepads", function(): { Enum.UserInputType }
+				return { E.UserInputType.Gamepad1 }
+			end)
+			expect(selectionKeys.held(w.ctx, E.KeyCode.W)):toBe(false)
+			keys.W = true
+			expect(selectionKeys.held(w.ctx, E.KeyCode.W)):toBe(true)
+			expect(selectionKeys.held(w.ctx, E.KeyCode.W, E.UserInputType.Gamepad1)):toBe(false)
+			pads.Gamepad2.DPadUp = true
+			expect(selectionKeys.held(w.ctx, E.KeyCode.DPadUp)):toBe(false)
+			expect(selectionKeys.held(w.ctx, E.KeyCode.DPadUp, E.UserInputType.Gamepad2)):toBe(true)
+			expect(selectionKeys.anyHeld(w.ctx, { E.KeyCode.Up, E.KeyCode.DPadUp })):toBe(false)
+			pads.Gamepad1.DPadUp = true
+			expect(selectionKeys.held(w.ctx, E.KeyCode.DPadUp)):toBe(true)
+			expect(selectionKeys.anyHeld(w.ctx, { E.KeyCode.Up, E.KeyCode.DPadUp })):toBe(true)
+			expect(selectionKeys.anyHeld(w.ctx, { E.KeyCode.Up, E.KeyCode.Down })):toBe(false)
+			keys.W, pads.Gamepad1.DPadUp = false, false
+			expect(selectionKeys.held(w.ctx, E.KeyCode.W)):toBe(false)
+			expect(selectionKeys.anyHeld(w.ctx, { E.KeyCode.Up, E.KeyCode.DPadUp })):toBe(false)
+			w.dispose()
+		end)
 
-		it("delivers to subscribers in subscription order", {
-			id = "input_foundation_keys::selection keys::delivers to subscribers in subscription order",
-			run = function()
-				local w = client()
-				local E = w.E
-				local log: { string } = {}
-				local owner = Compose.createOwner(w.runtime.reactor)
-				local stopSecond: () -> () = function() end
-				Compose.withOwner(owner, function()
-					Compose.cleanup(selectionKeys.subscribe(w.ctx, {
-						codes = { W = true, Thumbstick1 = true },
-						began = function(code: Enum.KeyCode)
-							table.insert(log, `first began {code.Name}`)
-						end,
-						ended = function(code: Enum.KeyCode)
-							table.insert(log, `first ended {code.Name}`)
-							stopSecond()
-						end,
-						changed = function(code: Enum.KeyCode, event: InputObject)
-							table.insert(log, `first changed {code.Name} {event.Position.X}`)
-						end,
-					}))
-				end)
-				stopSecond = selectionKeys.subscribe(w.ctx, {
-					codes = { W = true, S = true },
+		case("reads Thumbstick1 live from GetGamepadState per pad", function()
+			local w = client()
+			local E, V2, V3 = w.E, w.engine.types.Vector2, w.engine.types.Vector3
+			local states: { [string]: { { KeyCode: Enum.KeyCode, Position: Vector3 } } } = {}
+			w.engine.environment.fakeOn(
+				w.input,
+				"GetGamepadState",
+				function(_: unknown, pad: Enum.UserInputType): { { KeyCode: Enum.KeyCode, Position: Vector3 } }
+					return states[pad.Name] or {}
+				end
+			)
+			local function at(pad: Enum.UserInputType, x: number, y: number): boolean
+				return selectionKeys.stick(w.ctx, pad) == V2.new(x, y)
+			end
+			expect(at(E.UserInputType.Gamepad1, 0, 0)):toBe(true)
+			states.Gamepad1 = {
+				{ KeyCode = E.KeyCode.Thumbstick2, Position = V3.new(1, 1, 0) },
+				{ KeyCode = E.KeyCode.Thumbstick1, Position = V3.new(0.5, -0.25, 0) },
+			}
+			expect(at(E.UserInputType.Gamepad1, 0.5, -0.25)):toBe(true)
+			expect(at(E.UserInputType.Gamepad2, 0, 0)):toBe(true)
+			states.Gamepad1 = {}
+			expect(at(E.UserInputType.Gamepad1, 0, 0)):toBe(true)
+			w.dispose()
+		end)
+
+		case("delivers to subscribers in subscription order", function()
+			local w = client()
+			local E = w.E
+			local log: { string } = {}
+			local owner = Compose.createOwner(w.runtime.reactor)
+			local stopSecond: () -> () = function() end
+			Compose.withOwner(owner, function()
+				Compose.cleanup(selectionKeys.subscribe(w.ctx, {
+					codes = { W = true, Thumbstick1 = true },
 					began = function(code: Enum.KeyCode)
-						table.insert(log, `second began {code.Name}`)
+						table.insert(log, `first began {code.Name}`)
 					end,
 					ended = function(code: Enum.KeyCode)
-						table.insert(log, `second ended {code.Name}`)
+						table.insert(log, `first ended {code.Name}`)
+						stopSecond()
 					end,
-				})
-				began(w, key(w, E.KeyCode.W))
-				began(w, key(w, E.KeyCode.S))
-				began(w, key(w, E.KeyCode.Up))
-				changed(
-					w,
-					key(w, E.KeyCode.Thumbstick1, E.UserInputType.Gamepad1, w.engine.types.Vector3.new(0.75, 0, 0))
-				)
-				ended(w, key(w, E.KeyCode.W))
-				ended(w, key(w, E.KeyCode.S))
-				expect(table.concat(log, "; ")):toBe(
-					"first began W; second began W; second began S; first changed Thumbstick1 0.75; first ended W"
-				)
-				table.clear(log)
-				Compose.owner.dispose(owner)
-				began(w, key(w, E.KeyCode.W))
-				expect(#log):toBe(0)
-				w.dispose()
-			end,
-		})
+					changed = function(code: Enum.KeyCode, event: InputObject)
+						table.insert(log, `first changed {code.Name} {event.Position.X}`)
+					end,
+				}))
+			end)
+			stopSecond = selectionKeys.subscribe(w.ctx, {
+				codes = { W = true, S = true },
+				began = function(code: Enum.KeyCode)
+					table.insert(log, `second began {code.Name}`)
+				end,
+				ended = function(code: Enum.KeyCode)
+					table.insert(log, `second ended {code.Name}`)
+				end,
+			})
+			began(w, key(w, E.KeyCode.W))
+			began(w, key(w, E.KeyCode.S))
+			began(w, key(w, E.KeyCode.Up))
+			changed(w, key(w, E.KeyCode.Thumbstick1, E.UserInputType.Gamepad1, w.engine.types.Vector3.new(0.75, 0, 0)))
+			ended(w, key(w, E.KeyCode.W))
+			ended(w, key(w, E.KeyCode.S))
+			expect(table.concat(log, "; ")):toBe(
+				"first began W; second began W; second began S; first changed Thumbstick1 0.75; first ended W"
+			)
+			table.clear(log)
+			Compose.owner.dispose(owner)
+			began(w, key(w, E.KeyCode.W))
+			expect(#log):toBe(0)
+			w.dispose()
+		end)
 
-		it("skips events for codes nobody subscribed and does not call a subscriber added during the dispatch", {
-			id = "input_foundation_keys::selection keys::skips events for codes nobody subscribed and does not call a subscriber added during the dispatch",
-			run = function()
+		case(
+			"skips events for codes nobody subscribed and does not call a subscriber added during the dispatch",
+			function()
 				local w = client()
 				local E = w.E
 				local log: { string } = {}
@@ -352,97 +332,88 @@ return function(verifyHarness: Verify.Harness)
 				began(w, key(w, E.KeyCode.W))
 				expect(table.concat(log, "; ")):toBe("first W")
 				w.dispose()
-			end,
-		})
-
-		it(
-			"keeps one InputBegan, InputEnded and InputChanged connection per UserInputService while anyone subscribes",
-			{
-				id = "input_foundation_keys::selection keys::keeps one InputBegan, InputEnded and InputChanged connection per UserInputService while anyone subscribes",
-				run = function()
-					local first = client()
-					local signals = { first.input.InputBegan, first.input.InputEnded, first.input.InputChanged }
-					local function counts(): { number }
-						local out = {}
-						for _, signal in signals do
-							table.insert(out, engineLib.connections(signal))
-						end
-						return out
-					end
-					local function above(base: { number }): string
-						local out = {}
-						for index, count in counts() do
-							table.insert(out, tostring(count - base[index]))
-						end
-						return table.concat(out, ",")
-					end
-					local base = counts()
-					local runtime: ComposeRuntime = Facet.Roblox.createRuntime(first.engine)
-					local second = context(Compose, runtime, {
-						types = first.engine.types,
-						services = { UserInputService = first.input },
-					})
-					expect(above(base)):toBe("0,0,0")
-					local stopFirst =
-						selectionKeys.subscribe(first.ctx, { codes = { A = true }, began = function() end })
-					expect(above(base)):toBe("1,1,1")
-					local stopSecond = selectionKeys.subscribe(second, { codes = { A = true }, began = function() end })
-					expect(above(base)):toBe("1,1,1")
-					stopFirst()
-					expect(above(base)):toBe("1,1,1")
-					stopSecond()
-					expect(above(base)):toBe("0,0,0")
-					runtime:dispose()
-					first.dispose()
-				end,
-			}
+			end
 		)
 
-		it("a subscriber that fails does not stop the next one, and the failure is reported once", {
-			id = "input_foundation_keys::selection keys::a subscriber that fails does not stop the next one, and the failure is reported once",
-			run = function()
-				local w = client()
-				local E = w.E
-				local log: { string } = {}
-				local stopFirst = selectionKeys.subscribe(w.ctx, {
-					codes = { W = true },
-					began = function()
-						error("listener-boom")
-					end,
+		case(
+			"keeps one InputBegan, InputEnded and InputChanged connection per UserInputService while anyone subscribes",
+			function()
+				local first = client()
+				local signals = { first.input.InputBegan, first.input.InputEnded, first.input.InputChanged }
+				local function counts(): { number }
+					local out = {}
+					for _, signal in signals do
+						table.insert(out, engineLib.connections(signal))
+					end
+					return out
+				end
+				local function above(base: { number }): string
+					local out = {}
+					for index, count in counts() do
+						table.insert(out, tostring(count - base[index]))
+					end
+					return table.concat(out, ",")
+				end
+				local base = counts()
+				local runtime: ComposeRuntime = Facet.Roblox.createRuntime(first.engine)
+				local second = context(Compose, runtime, {
+					types = first.engine.types,
+					services = { UserInputService = first.input },
 				})
-				local stopSecond = selectionKeys.subscribe(w.ctx, {
-					codes = { W = true },
-					began = function(code: Enum.KeyCode)
-						table.insert(log, `second {code.Name}`)
-					end,
-				})
-				expect(failedOnce(function()
-					began(w, key(w, E.KeyCode.W))
-				end)):toBe("false 1")
-				expect(table.concat(log, "; ")):toBe("second W")
+				expect(above(base)):toBe("0,0,0")
+				local stopFirst = selectionKeys.subscribe(first.ctx, { codes = { A = true }, began = function() end })
+				expect(above(base)):toBe("1,1,1")
+				local stopSecond = selectionKeys.subscribe(second, { codes = { A = true }, began = function() end })
+				expect(above(base)):toBe("1,1,1")
 				stopFirst()
+				expect(above(base)):toBe("1,1,1")
 				stopSecond()
-				w.dispose()
-			end,
-		})
+				expect(above(base)):toBe("0,0,0")
+				runtime:dispose()
+				first.dispose()
+			end
+		)
 
-		it("answers false and subscribes to nothing without a UserInputService", {
-			id = "input_foundation_keys::selection keys::answers false and subscribes to nothing without a UserInputService",
-			run = function()
-				local w = client()
-				local ctx = client({ input = false }).ctx
-				expect(ctx.config.userInputService):toBe(nil)
-				local stop = selectionKeys.subscribe(ctx, { codes = { W = true }, began = function() end })
-				began(w, key(w, w.E.KeyCode.W))
-				expect(selectionKeys.held(ctx, w.E.KeyCode.W)):toBe(false)
-				expect(selectionKeys.stick(ctx, w.E.UserInputType.Gamepad1) == w.engine.types.Vector2.zero):toBe(true)
-				stop()
-				w.dispose()
-			end,
-		})
+		case("a subscriber that fails does not stop the next one, and the failure is reported once", function()
+			local w = client()
+			local E = w.E
+			local log: { string } = {}
+			local stopFirst = selectionKeys.subscribe(w.ctx, {
+				codes = { W = true },
+				began = function()
+					error("listener-boom")
+				end,
+			})
+			local stopSecond = selectionKeys.subscribe(w.ctx, {
+				codes = { W = true },
+				began = function(code: Enum.KeyCode)
+					table.insert(log, `second {code.Name}`)
+				end,
+			})
+			expect(failedOnce(function()
+				began(w, key(w, E.KeyCode.W))
+			end)):toBe("false 1")
+			expect(table.concat(log, "; ")):toBe("second W")
+			stopFirst()
+			stopSecond()
+			w.dispose()
+		end)
+
+		case("answers false and subscribes to nothing without a UserInputService", function()
+			local w = client()
+			local ctx = client({ input = false }).ctx
+			expect(ctx.config.userInputService):toBe(nil)
+			local stop = selectionKeys.subscribe(ctx, { codes = { W = true }, began = function() end })
+			began(w, key(w, w.E.KeyCode.W))
+			expect(selectionKeys.held(ctx, w.E.KeyCode.W)):toBe(false)
+			expect(selectionKeys.stick(ctx, w.E.UserInputType.Gamepad1) == w.engine.types.Vector2.zero):toBe(true)
+			stop()
+			w.dispose()
+		end)
 	end)
 
 	describe("reserved keys", function()
+		local case = Cases.bdd(it, "input_foundation_keys::reserved keys::")
 		local function reserve(w: World, log: { string }): () -> ()
 			local owner = Compose.createOwner(w.runtime.reactor)
 			Compose.withOwner(owner, function()
@@ -467,38 +438,35 @@ return function(verifyHarness: Verify.Harness)
 			end
 		end
 
-		it("hands the press its InputObject", {
-			id = "input_foundation_keys::reserved keys::hands the press its InputObject",
-			run = function()
-				local w = client()
-				local seen: InputObject? = nil
-				local owner = Compose.createOwner(w.runtime.reactor)
-				Compose.withOwner(owner, function()
-					w.ctx.reserveKeys({
-						keys = { Tab = true },
-						priority = 2000,
-						sink = true,
-						enabled = function(): boolean
-							return true
-						end,
-						press = function(event: InputObject?)
-							seen = event
-						end,
-						release = function() end,
-					})
-				end)
-				local event = modified(w, w.E.KeyCode.Tab, "Shift")
-				began(w, event)
-				expect(seen == event):toBe(true)
-				ended(w, event)
-				Compose.owner.dispose(owner)
-				w.dispose()
-			end,
-		})
+		case("hands the press its InputObject", function()
+			local w = client()
+			local seen: InputObject? = nil
+			local owner = Compose.createOwner(w.runtime.reactor)
+			Compose.withOwner(owner, function()
+				w.ctx.reserveKeys({
+					keys = { Tab = true },
+					priority = 2000,
+					sink = true,
+					enabled = function(): boolean
+						return true
+					end,
+					press = function(event: InputObject?)
+						seen = event
+					end,
+					release = function() end,
+				})
+			end)
+			local event = modified(w, w.E.KeyCode.Tab, "Shift")
+			began(w, event)
+			expect(seen == event):toBe(true)
+			ended(w, event)
+			Compose.owner.dispose(owner)
+			w.dispose()
+		end)
 
-		it("a handler that fails does not stop the next press or release, and the failure is reported once", {
-			id = "input_foundation_keys::reserved keys::a handler that fails does not stop the next press or release, and the failure is reported once",
-			run = function()
+		case(
+			"a handler that fails does not stop the next press or release, and the failure is reported once",
+			function()
 				local w = client()
 				local log: { string } = {}
 				local owner = Compose.createOwner(w.runtime.reactor)
@@ -536,36 +504,33 @@ return function(verifyHarness: Verify.Harness)
 				expect(table.concat(log, "; ")):toBe("press 1; release 2")
 				Compose.owner.dispose(owner)
 				w.dispose()
-			end,
-		})
+			end
+		)
 
-		it("ignores Tab and Escape with Ctrl, Alt or Meta down on the event, and not with Shift", {
-			id = "input_foundation_keys::reserved keys::ignores Tab and Escape with Ctrl, Alt or Meta down on the event, and not with Shift",
-			run = function()
-				local w = client()
-				local log: { string } = {}
-				local stop = reserve(w, log)
-				for _, name in { "Tab", "Escape" } do
-					local code = assert(w.E.KeyCode:FromName(name))
-					for _, modifier in { "Ctrl", "Alt", "Meta" } do
-						local event = modified(w, code, modifier)
-						began(w, event)
-						ended(w, event)
-					end
-					local event = modified(w, code, "Shift")
+		case("ignores Tab and Escape with Ctrl, Alt or Meta down on the event, and not with Shift", function()
+			local w = client()
+			local log: { string } = {}
+			local stop = reserve(w, log)
+			for _, name in { "Tab", "Escape" } do
+				local code = assert(w.E.KeyCode:FromName(name))
+				for _, modifier in { "Ctrl", "Alt", "Meta" } do
+					local event = modified(w, code, modifier)
 					began(w, event)
 					ended(w, event)
-					local plain = modified(w, code, nil)
-					began(w, plain)
-					ended(w, plain)
 				end
-				expect(table.concat(log, ",")):toBe(
-					"release,release,release,press Tab,release,press Tab,release,"
-						.. "release,release,release,press Escape,release,press Escape,release"
-				)
-				stop()
-				w.dispose()
-			end,
-		})
+				local event = modified(w, code, "Shift")
+				began(w, event)
+				ended(w, event)
+				local plain = modified(w, code, nil)
+				began(w, plain)
+				ended(w, plain)
+			end
+			expect(table.concat(log, ",")):toBe(
+				"release,release,release,press Tab,release,press Tab,release,"
+					.. "release,release,release,press Escape,release,press Escape,release"
+			)
+			stop()
+			w.dispose()
+		end)
 	end)
 end

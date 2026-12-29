@@ -1,5 +1,6 @@
 --!strict
 local Verify = require("@verify/src/core")
+local Cases = require("./lib/cases")
 local Bdd = require("@verify/src/bdd")
 local hostSelection = require("../src/ui/host_selection")
 local Shared = require("../src/ui/types")
@@ -26,35 +27,33 @@ return function(verifyHarness: Verify.Harness)
 	local describe, it, expect = test.describe, test.it, test.expect
 
 	describe("host selection", function()
-		it("skips a target the engine would reject and selects it once it is on screen", {
-			id = "host_selection::host selection::skips a target the engine would reject and selects it once it is on screen",
-			run = function()
-				local engine = engineLib.new()
-				local gui: GuiService = make<<GuiService>>(engine, "GuiService")
-				local screen: ScreenGui = make<<ScreenGui>>(engine, "ScreenGui")
-				screen.Enabled = true
-				local panel: Frame = make<<Frame>>(engine, "Frame")
-				panel.Parent = screen
-				local field: TextButton = make<<TextButton>>(engine, "TextButton")
-				field.Parent = panel
-				local seam = selection(gui)
-				panel.Visible = false
-				seam.set(field)
-				expect(gui.SelectedObject):toBeNil()
-				panel.Visible = true
-				field.Parent = nil
-				seam.set(field)
-				expect(gui.SelectedObject):toBeNil()
-				field.Parent = panel
-				seam.set(field)
-				expect(gui.SelectedObject == field):toBe(true)
-				seam.set(nil)
-				expect(gui.SelectedObject):toBeNil()
-			end,
-		})
-		it("holds a target until its arriving sheet is interactive and on screen, and never past the deadline", {
-			id = "host_selection::host selection::holds a target until its arriving sheet is interactive and on screen, and never past the deadline",
-			run = function()
+		local case = Cases.bdd(it, "host_selection::host selection::")
+		case("skips a target the engine would reject and selects it once it is on screen", function()
+			local engine = engineLib.new()
+			local gui: GuiService = make<<GuiService>>(engine, "GuiService")
+			local screen: ScreenGui = make<<ScreenGui>>(engine, "ScreenGui")
+			screen.Enabled = true
+			local panel: Frame = make<<Frame>>(engine, "Frame")
+			panel.Parent = screen
+			local field: TextButton = make<<TextButton>>(engine, "TextButton")
+			field.Parent = panel
+			local seam = selection(gui)
+			panel.Visible = false
+			seam.set(field)
+			expect(gui.SelectedObject):toBeNil()
+			panel.Visible = true
+			field.Parent = nil
+			seam.set(field)
+			expect(gui.SelectedObject):toBeNil()
+			field.Parent = panel
+			seam.set(field)
+			expect(gui.SelectedObject == field):toBe(true)
+			seam.set(nil)
+			expect(gui.SelectedObject):toBeNil()
+		end)
+		case(
+			"holds a target until its arriving sheet is interactive and on screen, and never past the deadline",
+			function()
 				local engine = engineLib.new()
 				local poke = engine.environment.poke
 				local function place(object: GuiObject, x: number, y: number, width: number, height: number)
@@ -116,7 +115,7 @@ return function(verifyHarness: Verify.Harness)
 				seam.set(below)
 				expect(gui.SelectedObject == below):toBe(true)
 				expect(#listeners):toBe(0)
-			end,
-		})
+			end
+		)
 	end)
 end

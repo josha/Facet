@@ -1,21 +1,22 @@
 --!strict
-local CatalogTypes = require("./catalog_types")
-type Context = CatalogTypes.Context
-type Properties = CatalogTypes.Properties
-type PageDefinition = CatalogTypes.PageDefinition
+local T = require("./catalog_types")
+type Context = T.Context
+type Properties = T.Properties
+type PageDefinition = T.PageDefinition
 
-export type Shared = { sizes: CatalogTypes.Axis, none: Properties }
+export type Shared = {
+	sizes: T.Axis,
+	none: Properties,
+	state: T.StateMaker,
+	liveState: T.LiveStateMaker,
+}
 export type Pages = {
 	ShortcutHint: PageDefinition,
 	ButtonGuide: PageDefinition,
-	sheetGuide: CatalogTypes.Builder,
-	buttonHint: CatalogTypes.Builder,
-	circleHint: CatalogTypes.Builder,
+	sheetGuide: T.Builder,
+	buttonHint: T.Builder,
+	circleHint: T.Builder,
 }
-
-local function properties(values: Properties): Properties
-	return values
-end
 
 local function entries(): { Properties }
 	return {
@@ -26,7 +27,7 @@ local function entries(): { Properties }
 end
 
 return function(shared: Shared): Pages
-	local NONE = shared.none
+	local NONE, state, liveState = shared.none, shared.state, shared.liveState
 	local ShortcutHint: PageDefinition = {
 		family = "actions",
 		alias = "Shortcut",
@@ -39,37 +40,33 @@ return function(shared: Shared): Pages
 		end,
 		axes = { shared.sizes },
 		states = {
-			{
-				name = "action (device-adaptive)",
-				props = function(c: Context)
-					local hinted = c.Host.InputAction {
+			liveState("action (device-adaptive)", function(c: Context)
+				return {
+					keys = NONE,
+					action = c.Host.InputAction {
 						Name = "LabSave",
 						c.Host.InputBinding { KeyCode = Enum.KeyCode.F2, UIButton = nil },
-					}
-					return { keys = NONE, action = hinted }
-				end,
-			},
-			{
-				name = "adaptive key + gamepad",
-				props = function()
-					return {
-						keys = NONE,
-						key = Enum.KeyCode.E,
-						gamepad = Enum.KeyCode.ButtonX,
-						modifiers = { shift = true },
-					}
-				end,
-			},
-			{ name = "alternatives", props = properties { keys = { { "Ctrl", "S" }, { "F2" } }, separator = " or " } },
-			{ name = "label after", props = properties { label = "Save" } },
-			{ name = "label before", props = properties { label = "Save", labelPosition = "start" } },
-			{ name = "no cap", props = properties { cap = false } },
+					},
+				}
+			end),
+			liveState("adaptive key + gamepad", function(_: Context): Properties
+				return {
+					keys = NONE,
+					key = Enum.KeyCode.E,
+					gamepad = Enum.KeyCode.ButtonX,
+					modifiers = { shift = true },
+				}
+			end),
+			state("alternatives", { keys = { { "Ctrl", "S" }, { "F2" } }, separator = " or " }),
+			state("label after", { label = "Save" }),
+			state("label before", { label = "Save", labelPosition = "start" }),
+			state("no cap", { cap = false }),
 		},
 		valid = function(p: Properties)
-			local modes = (if p.action ~= nil then 1 else 0)
-				+ (if p.keys ~= nil then 1 else 0)
-				+ (if p.key ~= nil or p.gamepad ~= nil then 1 else 0)
-			return modes == 1
+			return (if p.action ~= nil then 1 else 0)
+					+ (if p.keys ~= nil then 1 else 0)
+					+ (if p.key ~= nil or p.gamepad ~= nil then 1 else 0)
+				== 1
 		end,
 	}
 	local ButtonGuide: PageDefinition = {
@@ -78,29 +75,20 @@ return function(shared: Shared): Pages
 		purpose = "A console legend for commands without a control of their own; a readout, never a focus stop.",
 		alternatives = "ShortcutHint with cap = false on a control that carries its own command.",
 		snippet = 'UI.ButtonGuide { entries = { { action = buy, label = "Buy" } } }',
-		base = function(c: Context)
+		base = function()
 			return { inputs = { "Gamepad", "KeyboardAndMouse" }, entries = entries() }
 		end,
 		axes = { shared.sizes },
 		states = {
-			{ name = "gamepad only (the default)", props = properties { inputs = NONE } },
-			{
-				name = "a disabled action hides",
-				props = function(c: Context)
-					local list = entries()
-					list[1] = { action = c.Host.InputAction { Name = "LabGuideBuy", Enabled = false }, label = "Buy" }
-					return { entries = list }
-				end,
-			},
-			{
-				name = "written keys",
-				props = properties { entries = { { keys = { { "Ctrl", "S" } }, label = "Save" } } },
-			},
+			state("gamepad only (the default)", { inputs = NONE }),
+			liveState("a disabled action hides", function(c: Context)
+				local list = entries()
+				list[1] = { action = c.Host.InputAction { Name = "LabGuideBuy", Enabled = false }, label = "Buy" }
+				return { entries = list }
+			end),
+			state("written keys", { entries = { { keys = { { "Ctrl", "S" } }, label = "Save" } } }),
 		},
 	}
-	local function sheetGuide(): Properties
-		return { guide = { inputs = { "Gamepad", "KeyboardAndMouse" }, entries = entries() }, guideAlignment = "start" }
-	end
 	local function boost(c: Context): unknown
 		return c.Host.InputAction {
 			Name = "LabBoost",
@@ -108,17 +96,20 @@ return function(shared: Shared): Pages
 			c.Host.InputBinding { KeyCode = Enum.KeyCode.B, UIButton = nil },
 		}
 	end
-	local function buttonHint(c: Context): Properties
-		return { label = "Boost", shortcutHint = boost(c) }
-	end
-	local function circleHint(c: Context): Properties
-		return { shape = "circle", icon = "flag", caption = "Boost", shortcutHint = boost(c) }
-	end
 	return {
 		ShortcutHint = ShortcutHint,
 		ButtonGuide = ButtonGuide,
-		sheetGuide = sheetGuide,
-		buttonHint = buttonHint,
-		circleHint = circleHint,
+		sheetGuide = function(): Properties
+			return {
+				guide = { inputs = { "Gamepad", "KeyboardAndMouse" }, entries = entries() },
+				guideAlignment = "start",
+			}
+		end,
+		buttonHint = function(c: Context): Properties
+			return { label = "Boost", shortcutHint = boost(c) }
+		end,
+		circleHint = function(c: Context): Properties
+			return { shape = "circle", icon = "flag", caption = "Boost", shortcutHint = boost(c) }
+		end,
 	}
 end
