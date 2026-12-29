@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type Step = typeof(require("@repo/tools/typecheck/aliases").Step)
 type Case = typeof(require("@repo/tools/typecheck/live").Case)
 type LiveEnvironment = typeof(require("@repo/tools/typecheck/live").MountEnvironment)
@@ -26,9 +27,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
+local add = Kit.add(cases)
 
 add("stage-draft-preview", {}, function(t)
 	local color = t.Facet.Compose.cell(Color3.fromRGB(40, 210, 230))
@@ -234,33 +233,14 @@ add("hug-sheet-card-hover-keeps-layout-stable", {}, function(t)
 	t.check("hover and exit keep sheet stable on every frame", movement <= 1, movement)
 end)
 
-local function interactive<V>(
-	id: string,
-	contracts: { string },
-	plan: string,
-	setup: (LiveTest) -> V,
-	steps: { read [string]: (LiveTest, V) -> () }
-)
-	table.insert(cases, { id = id, contracts = contracts, plan = plan, setup = setup, steps = steps })
-end
-
-local function selectedName(): string
-	local selected = GuiService.SelectedObject
-	return if selected then selected.Name else "nil"
-end
+local interactive = Kit.planned(cases)
+local selectedName = Kit.selectedName
 
 local function within(node: Instance?, root: Instance?): boolean
 	return node ~= nil and root ~= nil and (node == root or node:IsDescendantOf(root))
 end
 
-local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
-	for _, node in root:GetDescendants() do
-		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
-			return node
-		end
-	end
-	return nil
-end
+local visibleNamed = Kit.visibleNamed
 
 local function buttonNamed(root: Instance, name: string): TextButton?
 	for _, node in root:GetDescendants() do
@@ -271,11 +251,7 @@ local function buttonNamed(root: Instance, name: string): TextButton?
 	return nil
 end
 
-local function overlap(a: LiveRect, b: LiveRect): boolean
-	local w = math.min(a.r, b.r) - math.max(a.x, b.x)
-	local h = math.min(a.b, b.b) - math.max(a.y, b.y)
-	return w > 0.5 and h > 0.5
-end
+local overlap = Kit.overlap
 
 type NamedRect = { name: string, rect: LiveRect }
 

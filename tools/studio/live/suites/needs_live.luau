@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type MountSize = typeof(require("@repo/tools/typecheck/live").MountSize)
 type LiveRect = typeof(require("@repo/tools/typecheck/live").Rect)
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
@@ -16,9 +17,7 @@ type StepsBuild = typeof(require("@repo/tools/typecheck/live").ScenarioBuilds.ca
 type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
+local add = Kit.add(cases)
 
 local ZONES = { "Tasks", "Clock", "Rail", "Health", "Actions", "Feed", "Readout", "Weapon", "Rounds", "HudBody" }
 local SIZES = {

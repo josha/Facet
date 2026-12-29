@@ -4,6 +4,7 @@ local Verify = require("@verify/src/core")
 local Files = require("../lib/files")
 local Rule = require("../lib/rule")
 local ScenarioRequires = require("../lib/scenario_requires")
+local Selftest = require("../lib/selftest")
 
 local fileSystem: ScenarioRequires.FileSystem = {
 	isFile = Files.isFile,
@@ -63,105 +64,85 @@ local function within(test: Verify.Context, edit: (({ [string]: string }) -> ())
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
-	harness:case(prefix .. "the clean fixture passes and counts each relative module-scope require", {
-		id = prefix .. "the clean fixture passes and counts each relative module-scope require",
-		run = function(test: Verify.Context)
-			within(test, nil, function(context)
-				local result = inspect(context)
-				Verify.expect(check(context)):toEqual({})
-				Verify.expect(result.counts.files):toBe(12)
-				Verify.expect(result.counts.requiresChecked):toBe(6)
-			end)
-		end,
-	})
-	harness:case(prefix .. "an injected line is scanned once per require", {
-		id = prefix .. "an injected line is scanned once per require",
-		run = function(test: Verify.Context)
-			within(test, nil, function(context)
-				local base = inspect(context).counts.requiresChecked
-				local injected = inspect(context, {
-					injectFile = SCENARIO,
-					injectLine = 'local first = require("./common")\nlocal second = require("./common")',
-				})
-				Verify.expect(injected.counts.requiresChecked):toBe(base + 2)
-				Verify.expect(injected.ok):toBeTrueWith("the injected requires resolve")
-			end)
-		end,
-	})
-	harness:case(prefix .. "a module-scope escape above the instance root is reported", {
-		id = prefix .. "a module-scope escape above the instance root is reported",
-		run = function(test: Verify.Context)
-			within(test, nil, function(context)
-				local result = inspect(context, {
-					injectFile = SCENARIO,
-					injectLine = 'local mutationProbe = require("../../../src/tokens/chrome_slots")',
-				})
-				local found = false
-				for _, violation in result.violations do
-					if violation.file == SCENARIO and violation.require == "../../../src/tokens/chrome_slots" then
-						found = string.find(violation.reason, "could not get parent", 1, true) ~= nil
-					end
+	local case = Selftest.cases(harness, prefix)
+	case("the clean fixture passes and counts each relative module-scope require", function(test: Verify.Context)
+		within(test, nil, function(context)
+			local result = inspect(context)
+			Verify.expect(check(context)):toEqual({})
+			Verify.expect(result.counts.files):toBe(12)
+			Verify.expect(result.counts.requiresChecked):toBe(6)
+		end)
+	end)
+	case("an injected line is scanned once per require", function(test: Verify.Context)
+		within(test, nil, function(context)
+			local base = inspect(context).counts.requiresChecked
+			local injected = inspect(context, {
+				injectFile = SCENARIO,
+				injectLine = 'local first = require("./common")\nlocal second = require("./common")',
+			})
+			Verify.expect(injected.counts.requiresChecked):toBe(base + 2)
+			Verify.expect(injected.ok):toBeTrueWith("the injected requires resolve")
+		end)
+	end)
+	case("a module-scope escape above the instance root is reported", function(test: Verify.Context)
+		within(test, nil, function(context)
+			local result = inspect(context, {
+				injectFile = SCENARIO,
+				injectLine = 'local mutationProbe = require("../../../src/tokens/chrome_slots")',
+			})
+			local found = false
+			for _, violation in result.violations do
+				if violation.file == SCENARIO and violation.require == "../../../src/tokens/chrome_slots" then
+					found = string.find(violation.reason, "could not get parent", 1, true) ~= nil
 				end
-				Verify.expect(not result.ok and found):toBeTrueWith("the escape was not reported")
-			end)
-		end,
-	})
-	harness:case(prefix .. "a relative require to a missing instance is reported", {
-		id = prefix .. "a relative require to a missing instance is reported",
-		run = function(test: Verify.Context)
-			within(test, function(files)
-				files[SCENARIO] = 'local gone = require("./gone")\nreturn gone\n'
-			end, function(context)
-				Verify.expect(check(context)):toEqual({
-					SCENARIO
-						.. " (ReplicatedStorage.FacetScenarios.adaptive_controls): require(\"./gone\") \u{2014} resolves to 'ReplicatedStorage.FacetScenarios.gone', which does not exist in the Studio instance tree",
-				})
-			end)
-		end,
-	})
-	harness:case(prefix .. "the dual-route idiom inside a function is not reported", {
-		id = prefix .. "the dual-route idiom inside a function is not reported",
-		run = function(test: Verify.Context)
-			within(test, nil, function(context)
-				local result = inspect(context, {
-					injectFile = SCENARIO,
-					injectLine = 'local function mutationProbe()\n\tlocal ok, mod = pcall(function()\n\t\treturn require("../../../src/tokens/chrome_slots")\n\tend)\n\treturn ok and mod or nil\nend',
-				})
-				Verify.expect(result.ok):toBeTrueWith("the indented require was reported")
-			end)
-		end,
-	})
-	harness:case(prefix .. "a require with no relative path component is never flagged", {
-		id = prefix .. "a require with no relative path component is never flagged",
-		run = function(test: Verify.Context)
-			within(test, nil, function(context)
-				local result = inspect(context, {
-					injectFile = SCENARIO,
-					injectLine = 'local mutationProbe = require(game:GetService("ReplicatedStorage").Facet.tokens.chrome_slots)',
-				})
-				Verify.expect(result.ok):toBeTrueWith("a non-relative require was reported")
-			end)
-		end,
-	})
-	harness:case(prefix .. "CRLF line endings and a missing mapped file are handled", {
-		id = prefix .. "CRLF line endings and a missing mapped file are handled",
-		run = function(test: Verify.Context)
-			within(test, function(files)
-				files[SCENARIO] = 'local gone = require("./gone")\r\nreturn gone\r\n'
-				files["examples/consumer/src/screen.luau"] = nil
-			end, function(context)
-				local findings = check(context)
-				Verify.expect(
-					#findings == 2
-						and Rule.contains(findings, "which does not exist in the Studio instance tree")
-						and Rule.contains(
-							findings,
-							"examples/consumer/src/screen.luau (ReplicatedStorage.FacetConsumerScreen)"
-						)
-				):toBeTrueWith("expected the dead require and the missing file, got " .. Rule.describe(findings))
-			end)
-		end,
-	})
+			end
+			Verify.expect(not result.ok and found):toBeTrueWith("the escape was not reported")
+		end)
+	end)
+	case("a relative require to a missing instance is reported", function(test: Verify.Context)
+		within(test, function(files)
+			files[SCENARIO] = 'local gone = require("./gone")\nreturn gone\n'
+		end, function(context)
+			Verify.expect(check(context)):toEqual({
+				SCENARIO
+					.. " (ReplicatedStorage.FacetScenarios.adaptive_controls): require(\"./gone\") \u{2014} resolves to 'ReplicatedStorage.FacetScenarios.gone', which does not exist in the Studio instance tree",
+			})
+		end)
+	end)
+	case("the dual-route idiom inside a function is not reported", function(test: Verify.Context)
+		within(test, nil, function(context)
+			local result = inspect(context, {
+				injectFile = SCENARIO,
+				injectLine = 'local function mutationProbe()\n\tlocal ok, mod = pcall(function()\n\t\treturn require("../../../src/tokens/chrome_slots")\n\tend)\n\treturn ok and mod or nil\nend',
+			})
+			Verify.expect(result.ok):toBeTrueWith("the indented require was reported")
+		end)
+	end)
+	case("a require with no relative path component is never flagged", function(test: Verify.Context)
+		within(test, nil, function(context)
+			local result = inspect(context, {
+				injectFile = SCENARIO,
+				injectLine = 'local mutationProbe = require(game:GetService("ReplicatedStorage").Facet.tokens.chrome_slots)',
+			})
+			Verify.expect(result.ok):toBeTrueWith("a non-relative require was reported")
+		end)
+	end)
+	case("CRLF line endings and a missing mapped file are handled", function(test: Verify.Context)
+		within(test, function(files)
+			files[SCENARIO] = 'local gone = require("./gone")\r\nreturn gone\r\n'
+			files["examples/consumer/src/screen.luau"] = nil
+		end, function(context)
+			local findings = check(context)
+			Verify.expect(
+				#findings == 2
+					and Rule.contains(findings, "which does not exist in the Studio instance tree")
+					and Rule.contains(
+						findings,
+						"examples/consumer/src/screen.luau (ReplicatedStorage.FacetConsumerScreen)"
+					)
+			):toBeTrueWith("expected the dead require and the missing file, got " .. Rule.describe(findings))
+		end)
+	end)
 end
 
 local rule: Rule.Rule = {

@@ -5,6 +5,7 @@ local stringext = require("@std/stringext")
 local Files = require("../lib/files")
 local Luau = require("../lib/luau")
 local Rule = require("../lib/rule")
+local Selftest = require("../lib/selftest")
 
 local SCANNED = { "examples/gallery/examples", "examples/reference" }
 local SKIPPED = { "examples/gallery/examples/words" }
@@ -470,97 +471,65 @@ end
 local PLANT = "examples/gallery/examples/plant.luau"
 
 local function register(harness: Verify.Harness, prefix: string): ()
-	harness:case(prefix .. "a literal TextSize is reported", {
-		id = prefix .. "a literal TextSize is reported",
-		run = function(test: Verify.Context)
-			fires(test, "local a = { TextSize = 18 }\n", PLANT .. ":1: [R1] a literal TextSize")
-		end,
-	})
-	harness:case(prefix .. "a literal paint colour and a literal font are reported", {
-		id = prefix .. "a literal paint colour and a literal font are reported",
-		run = function(test: Verify.Context)
-			fires(test, "local a = { TextColor3 = ctx.types.Color3.fromRGB(1, 2, 3) }\n", "[R1] a literal paint colour")
-			fires(test, "frame.FontFace = Font.new('x')\n", "[R1] a literal font")
-			fires(test, "local a = { Font = Enum.Font.Gotham }\n", "[R1] a literal font")
-		end,
-	})
-	harness:case(prefix .. "an unknown textRole is reported", {
-		id = prefix .. "an unknown textRole is reported",
-		run = function(test: Verify.Context)
-			fires(
-				test,
-				'local b = UI.Label { textRole = "banner" }\n',
-				"[R2] an unknown textRole 'banner'; the roles are caption, label, title"
-			)
-		end,
-	})
-	harness:case(prefix .. "a raw colour is reported, even across lines", {
-		id = prefix .. "a raw colour is reported, even across lines",
-		run = function(test: Verify.Context)
-			fires(test, "local c = Color3.fromRGB(1, 2, 3)\n", PLANT .. ":1: [R3] a raw colour")
-			fires(test, "local c = C3.fromHex('#fff')\n", "[R3] a raw colour")
-			fires(test, "local c = Color3.new(\n\t-1,\n\t0,\n\t0\n)\n", PLANT .. ":1: [R3] a raw colour")
-		end,
-	})
-	harness:case(prefix .. "an engine reach-around is reported", {
-		id = prefix .. "an engine reach-around is reported",
-		run = function(test: Verify.Context)
-			fires(test, 'local d = Instance.new("Frame")\n', "[R4] an engine reach-around; use the Host")
-			fires(test, 'local s = game:GetService("RunService")\n', "[R4] an engine reach-around; receive")
-		end,
-	})
-	harness:case(prefix .. "computed values, comments and strings are not reported", {
-		id = prefix .. "computed values, comments and strings are not reported",
-		run = function(test: Verify.Context)
-			silent(
-				test,
-				'--!strict\n-- Instance.new("Frame")\nlocal a = { TextSize = size or 16, TextColor3 = Color3.new(r, g, b) }\nlocal t = "Instance.new(1)"\nlocal c = Color3.fromHSV(index / 7, 0.5, 0.8)\nreturn { a, t, c }\n'
-			)
-		end,
-	})
-	harness:case(prefix .. "an allowlisted line passes and its entry is used", {
-		id = prefix .. "an allowlisted line passes and its entry is used",
-		run = function(test: Verify.Context)
-			silent(test, "local e = Color3.new(1, 1, 1)\n", {
-				{ file = PLANT, match = "Color3.new(1, 1, 1)", why = "test" },
-			})
-		end,
-	})
-	harness:case(prefix .. "an allowlist entry never reaches an unknown textRole on its line", {
-		id = prefix .. "an allowlist entry never reaches an unknown textRole on its line",
-		run = function(test: Verify.Context)
-			local findings = planted(test, 'local e = { TextSize = 12, textRole = "banner" }\n', {
-				{ file = PLANT, match = "TextSize = 12", why = "test" },
-			})
-			Verify.expect(Rule.contains(findings, "[R1] a literal TextSize") and Rule.contains(findings, "[R2]"))
-				:toBeTrueWith("expected both findings, got " .. Rule.describe(findings))
-		end,
-	})
-	harness:case(prefix .. "a stale allowlist entry is reported", {
-		id = prefix .. "a stale allowlist entry is reported",
-		run = function(test: Verify.Context)
-			local findings =
-				planted(test, "return nil\n", { { file = PLANT, match = "Color3.new(1, 1, 1)", why = "test" } })
-			Verify.expect(findings):toEqual({ PLANT .. ": allowlist entry 'Color3.new(1, 1, 1)' matches nothing" })
-		end,
-	})
-	harness:case(prefix .. "a known textRole and CRLF line endings pass", {
-		id = prefix .. "a known textRole and CRLF line endings pass",
-		run = function(test: Verify.Context)
-			silent(test, 'local f = UI.Label {\r\n\ttextRole = "title",\r\n}\r\nreturn f\r\n')
-		end,
-	})
-	harness:case(prefix .. "an example that does not parse and a missing TYPE_ROLES are reported", {
-		id = prefix .. "an example that does not parse and a missing TYPE_ROLES are reported",
-		run = function(test: Verify.Context)
-			fires(test, "local = 1\n", PLANT .. ": cannot parse the example")
-			Rule.within(test, {
-				[THEMES] = "return {}\n",
-			}, function(context)
-				Verify.expect(check(context)):toEqual({ "cannot read TYPE_ROLES from " .. THEMES })
-			end)
-		end,
-	})
+	local case = Selftest.cases(harness, prefix)
+	case("a literal TextSize is reported", function(test: Verify.Context)
+		fires(test, "local a = { TextSize = 18 }\n", PLANT .. ":1: [R1] a literal TextSize")
+	end)
+	case("a literal paint colour and a literal font are reported", function(test: Verify.Context)
+		fires(test, "local a = { TextColor3 = ctx.types.Color3.fromRGB(1, 2, 3) }\n", "[R1] a literal paint colour")
+		fires(test, "frame.FontFace = Font.new('x')\n", "[R1] a literal font")
+		fires(test, "local a = { Font = Enum.Font.Gotham }\n", "[R1] a literal font")
+	end)
+	case("an unknown textRole is reported", function(test: Verify.Context)
+		fires(
+			test,
+			'local b = UI.Label { textRole = "banner" }\n',
+			"[R2] an unknown textRole 'banner'; the roles are caption, label, title"
+		)
+	end)
+	case("a raw colour is reported, even across lines", function(test: Verify.Context)
+		fires(test, "local c = Color3.fromRGB(1, 2, 3)\n", PLANT .. ":1: [R3] a raw colour")
+		fires(test, "local c = C3.fromHex('#fff')\n", "[R3] a raw colour")
+		fires(test, "local c = Color3.new(\n\t-1,\n\t0,\n\t0\n)\n", PLANT .. ":1: [R3] a raw colour")
+	end)
+	case("an engine reach-around is reported", function(test: Verify.Context)
+		fires(test, 'local d = Instance.new("Frame")\n', "[R4] an engine reach-around; use the Host")
+		fires(test, 'local s = game:GetService("RunService")\n', "[R4] an engine reach-around; receive")
+	end)
+	case("computed values, comments and strings are not reported", function(test: Verify.Context)
+		silent(
+			test,
+			'--!strict\n-- Instance.new("Frame")\nlocal a = { TextSize = size or 16, TextColor3 = Color3.new(r, g, b) }\nlocal t = "Instance.new(1)"\nlocal c = Color3.fromHSV(index / 7, 0.5, 0.8)\nreturn { a, t, c }\n'
+		)
+	end)
+	case("an allowlisted line passes and its entry is used", function(test: Verify.Context)
+		silent(test, "local e = Color3.new(1, 1, 1)\n", {
+			{ file = PLANT, match = "Color3.new(1, 1, 1)", why = "test" },
+		})
+	end)
+	case("an allowlist entry never reaches an unknown textRole on its line", function(test: Verify.Context)
+		local findings = planted(test, 'local e = { TextSize = 12, textRole = "banner" }\n', {
+			{ file = PLANT, match = "TextSize = 12", why = "test" },
+		})
+		Verify.expect(Rule.contains(findings, "[R1] a literal TextSize") and Rule.contains(findings, "[R2]"))
+			:toBeTrueWith("expected both findings, got " .. Rule.describe(findings))
+	end)
+	case("a stale allowlist entry is reported", function(test: Verify.Context)
+		local findings =
+			planted(test, "return nil\n", { { file = PLANT, match = "Color3.new(1, 1, 1)", why = "test" } })
+		Verify.expect(findings):toEqual({ PLANT .. ": allowlist entry 'Color3.new(1, 1, 1)' matches nothing" })
+	end)
+	case("a known textRole and CRLF line endings pass", function(test: Verify.Context)
+		silent(test, 'local f = UI.Label {\r\n\ttextRole = "title",\r\n}\r\nreturn f\r\n')
+	end)
+	case("an example that does not parse and a missing TYPE_ROLES are reported", function(test: Verify.Context)
+		fires(test, "local = 1\n", PLANT .. ": cannot parse the example")
+		Rule.within(test, {
+			[THEMES] = "return {}\n",
+		}, function(context)
+			Verify.expect(check(context)):toEqual({ "cannot read TYPE_ROLES from " .. THEMES })
+		end)
+	end)
 end
 
 local rule: Rule.Rule = {

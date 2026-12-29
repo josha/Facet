@@ -1,6 +1,7 @@
 --!strict
 local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
+local Cases = require("./lib/cases")
 local Bdd = require("@verify/src/bdd")
 local Facet = require("../src")
 local firstFrame = require("../src/ui/first_frame")
@@ -230,138 +231,121 @@ return function(verifyHarness: Verify.Harness)
 	local describe, it, expect = test.describe, test.it, test.expect
 
 	describe("first frame", function()
-		it("holds a subtree shown into a live tree until the engine has styled it", {
-			id = "first_frame::first frame::holds a subtree shown into a live tree until the engine has styled it",
-			run = function()
-				local w = world()
-				w.on:set(true)
-				local card = assert(w.built.card)
-				expect(card.Visible):toBe(false)
-				expect(assert(w.built.label).Visible):toBe(true)
-				expect(w.probes()):toBe(1)
-				expect(firstFrame.holding(w.built.label)):toBe(true)
-				w.frame()
-				expect(card.Visible):toBe(false)
-				w.styled.value = true
-				w.frame()
-				expect(card.Visible):toBe(true)
-				expect(w.probes()):toBe(0)
-				expect(firstFrame.holding(w.built.label)):toBe(false)
-				w.stop()
-			end,
-		})
+		local case = Cases.bdd(it, "first_frame::first frame::")
+		case("holds a subtree shown into a live tree until the engine has styled it", function()
+			local w = world()
+			w.on:set(true)
+			local card = assert(w.built.card)
+			expect(card.Visible):toBe(false)
+			expect(assert(w.built.label).Visible):toBe(true)
+			expect(w.probes()):toBe(1)
+			expect(firstFrame.holding(w.built.label)):toBe(true)
+			w.frame()
+			expect(card.Visible):toBe(false)
+			w.styled.value = true
+			w.frame()
+			expect(card.Visible):toBe(true)
+			expect(w.probes()):toBe(0)
+			expect(firstFrame.holding(w.built.label)):toBe(false)
+			w.stop()
+		end)
 
-		it("keeps an author's show that arrives during the hold for the reveal", {
-			id = "first_frame::first frame::keeps an author's show that arrives during the hold for the reveal",
-			run = function()
-				local w = world()
-				w.on:set(true)
-				local card = assert(w.built.card)
-				card.Visible = true
-				expect(card.Visible):toBe(false)
-				w.styled.value = true
-				w.frame()
-				expect(card.Visible):toBe(true)
-				w.stop()
-			end,
-		})
+		case("keeps an author's show that arrives during the hold for the reveal", function()
+			local w = world()
+			w.on:set(true)
+			local card = assert(w.built.card)
+			card.Visible = true
+			expect(card.Visible):toBe(false)
+			w.styled.value = true
+			w.frame()
+			expect(card.Visible):toBe(true)
+			w.stop()
+		end)
 
-		it("reveals after a bounded number of frames when nothing styles the probe", {
-			id = "first_frame::first frame::reveals after a bounded number of frames when nothing styles the probe",
-			run = function()
-				local w = world()
-				w.on:set(true)
-				local card = assert(w.built.card)
-				for _ = 1, firstFrame.LIMIT - 1 do
-					w.frame()
-				end
-				expect(card.Visible):toBe(false)
+		case("reveals after a bounded number of frames when nothing styles the probe", function()
+			local w = world()
+			w.on:set(true)
+			local card = assert(w.built.card)
+			for _ = 1, firstFrame.LIMIT - 1 do
 				w.frame()
-				expect(card.Visible):toBe(true)
-				expect(w.probes()):toBe(0)
-				w.stop()
-			end,
-		})
+			end
+			expect(card.Visible):toBe(false)
+			w.frame()
+			expect(card.Visible):toBe(true)
+			expect(w.probes()):toBe(0)
+			w.stop()
+		end)
 
-		it("does not hold a subtree mounted before the screen is watched or one already hidden", {
-			id = "first_frame::first frame::does not hold a subtree mounted before the screen is watched or one already hidden",
-			run = function()
-				local w = world()
-				local live = Nodes.as(w.screen:FindFirstChild("Live"), "Frame")
-				expect(live.Visible):toBe(true)
-				w.on:set(true)
-				w.styled.value = true
-				w.frame()
-				w.on:set(false)
-				w.on:set(true)
-				expect(assert(w.built.card).Visible):toBe(false)
-				w.frame()
-				expect(assert(w.built.card).Visible):toBe(true)
-				w.stop()
-			end,
-		})
+		case("does not hold a subtree mounted before the screen is watched or one already hidden", function()
+			local w = world()
+			local live = Nodes.as(w.screen:FindFirstChild("Live"), "Frame")
+			expect(live.Visible):toBe(true)
+			w.on:set(true)
+			w.styled.value = true
+			w.frame()
+			w.on:set(false)
+			w.on:set(true)
+			expect(assert(w.built.card).Visible):toBe(false)
+			w.frame()
+			expect(assert(w.built.card).Visible):toBe(true)
+			w.stop()
+		end)
 
-		it("leaves an entering region out of its zone's layout until it shows", {
-			id = "first_frame::first frame::leaves an entering region out of its zone's layout until it shows",
-			run = function()
-				local w = hud()
-				local region = w.region
-				assert(region:IsA("Frame"))
-				expect(w.root:GetAttribute("FacetUnfit")):toBeNil()
-				w.shown:set(true)
-				expect(region.Visible):toBe(false)
-				expect(w.root:GetAttribute("FacetUnfit")):toBeNil()
-				w.styled.value = true
-				w.frame()
-				expect(region.Visible):toBe(true)
-				expect(w.root:GetAttribute("FacetUnfit")):toBe(true)
-				w.shown:set(false)
-				expect(region.Visible):toBe(false)
-				expect(w.root:GetAttribute("FacetUnfit")):toBeNil()
-				w.stop()
-			end,
-		})
+		case("leaves an entering region out of its zone's layout until it shows", function()
+			local w = hud()
+			local region = w.region
+			assert(region:IsA("Frame"))
+			expect(w.root:GetAttribute("FacetUnfit")):toBeNil()
+			w.shown:set(true)
+			expect(region.Visible):toBe(false)
+			expect(w.root:GetAttribute("FacetUnfit")):toBeNil()
+			w.styled.value = true
+			w.frame()
+			expect(region.Visible):toBe(true)
+			expect(w.root:GetAttribute("FacetUnfit")):toBe(true)
+			w.shown:set(false)
+			expect(region.Visible):toBe(false)
+			expect(w.root:GetAttribute("FacetUnfit")):toBeNil()
+			w.stop()
+		end)
 
-		it("gives an arriving region its zone's settled place on its first visible frame", {
-			id = "first_frame::first frame::gives an arriving region its zone's settled place on its first visible frame",
-			run = function()
-				local w = zones()
-				local banner, center = w.region("Banner"), w.zone("Center")
-				local function size(node: Frame): { number }
-					return { node.Size.X.Offset, node.Size.Y.Offset }
-				end
-				w.styled.value = true
-				w.frame()
-				expect({ "1", table.unpack(size(center)) }):toEqual({ "1", 300, 1 })
-				w.count:set(true)
-				expect(banner.Visible):toBe(false)
-				expect({ "2", table.unpack(size(center)) }):toEqual({ "2", 0, 0 })
-				w.sized("Stack", 300, 105)
-				w.frame()
-				expect(banner.Visible):toBe(true)
-				expect({ "3", table.unpack(size(banner)) }):toEqual({ "3", 300, 105 })
-				expect({ "4", table.unpack(size(center)) }):toEqual({ "4", 300, 105 })
-				w.count:set(false)
-				w.sized("Stack", 300, 1)
-				w.frame()
-				expect({ "5", table.unpack(size(center)) }):toEqual({ "5", 300, 1 })
-				w.count:set(true)
-				w.sized("Stack", 300, 105)
-				w.frame()
-				expect(banner.Visible):toBe(true)
-				expect({ "6", table.unpack(size(center)) }):toEqual({ "6", 300, 105 })
-				w.note:set(true)
-				w.corner:set(true)
-				expect(w.region("Note").Visible):toBe(false)
-				expect({ "7", table.unpack(size(center)) }):toEqual({ "7", 300, 105 })
-				expect({ "8", table.unpack(size(w.zone("BottomRight"))) }):toEqual({ "8", 0, 0 })
-				w.frame()
-				expect(w.region("Note").Visible):toBe(true)
-				expect(w.region("Corner").Visible):toBe(true)
-				expect({ "9", table.unpack(size(center)) }):toEqual({ "9", 300, 105 + 8 + 40 })
-				expect({ "10", table.unpack(size(w.zone("BottomRight"))) }):toEqual({ "10", 120, 60 })
-				w.stop()
-			end,
-		})
+		case("gives an arriving region its zone's settled place on its first visible frame", function()
+			local w = zones()
+			local banner, center = w.region("Banner"), w.zone("Center")
+			local function size(node: Frame): { number }
+				return { node.Size.X.Offset, node.Size.Y.Offset }
+			end
+			w.styled.value = true
+			w.frame()
+			expect({ "1", table.unpack(size(center)) }):toEqual({ "1", 300, 1 })
+			w.count:set(true)
+			expect(banner.Visible):toBe(false)
+			expect({ "2", table.unpack(size(center)) }):toEqual({ "2", 0, 0 })
+			w.sized("Stack", 300, 105)
+			w.frame()
+			expect(banner.Visible):toBe(true)
+			expect({ "3", table.unpack(size(banner)) }):toEqual({ "3", 300, 105 })
+			expect({ "4", table.unpack(size(center)) }):toEqual({ "4", 300, 105 })
+			w.count:set(false)
+			w.sized("Stack", 300, 1)
+			w.frame()
+			expect({ "5", table.unpack(size(center)) }):toEqual({ "5", 300, 1 })
+			w.count:set(true)
+			w.sized("Stack", 300, 105)
+			w.frame()
+			expect(banner.Visible):toBe(true)
+			expect({ "6", table.unpack(size(center)) }):toEqual({ "6", 300, 105 })
+			w.note:set(true)
+			w.corner:set(true)
+			expect(w.region("Note").Visible):toBe(false)
+			expect({ "7", table.unpack(size(center)) }):toEqual({ "7", 300, 105 })
+			expect({ "8", table.unpack(size(w.zone("BottomRight"))) }):toEqual({ "8", 0, 0 })
+			w.frame()
+			expect(w.region("Note").Visible):toBe(true)
+			expect(w.region("Corner").Visible):toBe(true)
+			expect({ "9", table.unpack(size(center)) }):toEqual({ "9", 300, 105 + 8 + 40 })
+			expect({ "10", table.unpack(size(w.zone("BottomRight"))) }):toEqual({ "10", 120, 60 })
+			w.stop()
+		end)
 	end)
 end

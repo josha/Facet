@@ -1,5 +1,5 @@
 --!strict
-type ThemeDefinition = typeof(require("@repo/tools/typecheck/aliases").ThemeDefinition)
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
@@ -15,7 +15,6 @@ local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
 type Case = typeof(require("@repo/tools/typecheck/live").Case)
-type Typography = typeof(require("@repo/tools/typecheck/aliases").TypographyPatch)
 type ThemeEntry = typeof(require("@repo/tools/typecheck/live").ThemeEntry)
 type HudBuilt = typeof(require("@repo/tools/typecheck/live").ScenarioBuilds.hud)
 type Selection = { visited: { GuiObject | false }, connection: RBXScriptConnection }
@@ -37,18 +36,8 @@ type HudValue = {
 }
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
-
-local function interactive<V>(
-	id: string,
-	contracts: { string },
-	setup: (LiveTest) -> V,
-	steps: { read [string]: (LiveTest, V) -> () }
-)
-	table.insert(cases, { id = id, contracts = contracts, setup = setup, steps = steps })
-end
+local add = Kit.add(cases)
+local interactive = Kit.interactive(cases)
 
 local SHIPPED = {
 	"Neutral",
@@ -92,30 +81,8 @@ local function themeNamed(t: LiveTest, name: string): LiveTheme
 	error("no theme " .. name)
 end
 
-local function grown(t: LiveTest, base: LiveTheme, offset: number): LiveTheme
-	if offset == 0 then
-		return base
-	end
-	local typography: { [string]: Typography } = {}
-	for _, role in t.Facet.themes.TYPE_ROLES do
-		local entry = base.metrics.typography[role]
-		if entry then
-			typography[role] = { size = entry.size + offset, font = entry.font, lineHeight = entry.lineHeight }
-		end
-	end
-	local definition: ThemeDefinition = {
-		base = base,
-		identity = { id = `{base.identity.id}-plus-{offset}` },
-		metrics = { typography = typography },
-	}
-	local package, report = t.Facet.themes.define(definition)
-	return assert(package, report.errors[1] and report.errors[1].message)
-end
-
-local function selectedName(): string
-	local selected = GuiService.SelectedObject
-	return if selected then selected.Name else "nil"
-end
+local grown = Kit.grown
+local selectedName = Kit.selectedName
 
 local function within(node: Instance?, name: string): boolean
 	local at = node
@@ -1195,17 +1162,8 @@ add("rating-fits-a-table-cell", {}, function(t)
 	end
 end)
 
-local function luminance(color: Color3): number
-	local function channel(value: number): number
-		return if value <= 0.03928 then value / 12.92 else ((value + 0.055) / 1.055) ^ 2.4
-	end
-	return 0.2126 * channel(color.R) + 0.7152 * channel(color.G) + 0.0722 * channel(color.B)
-end
-
-local function contrast(a: Color3, b: Color3): number
-	local x, y = luminance(a), luminance(b)
-	return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05)
-end
+local luminance = Kit.luminance
+local contrast = Kit.contrast
 
 add("shortcut-hint-key-cap-anatomy", {}, function(t)
 	local neutral = {}

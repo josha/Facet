@@ -1,7 +1,7 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
 type LiveContext = typeof(require("@repo/tools/typecheck/live").Context)
-type LiveRect = typeof(require("@repo/tools/typecheck/live").Rect)
 type TextNode = typeof(require("@repo/tools/typecheck/live").TextNode)
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
@@ -23,9 +23,7 @@ type KeyInput = {
 type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
+local add = Kit.add(cases)
 
 local OFFSETS = { 0, 4, 10, 14 }
 
@@ -45,14 +43,7 @@ local function grow(root: Instance, offset: number, base: { [Instance]: number }
 	end
 end
 
-local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
-	for _, node in root:GetDescendants() do
-		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
-			return node
-		end
-	end
-	return nil
-end
+local visibleNamed = Kit.visibleNamed
 
 local function pseudo(text: string): string
 	local extra = math.ceil(#text * 0.4)
@@ -94,11 +85,7 @@ add("consumer-blurb-grows-with-text-size", {}, function(t)
 	end
 end)
 
-local function overlap(a: LiveRect, b: LiveRect): boolean
-	local w = math.min(a.r, b.r) - math.max(a.x, b.x)
-	local h = math.min(a.b, b.b) - math.max(a.y, b.y)
-	return w > 0.5 and h > 0.5
-end
+local overlap = Kit.overlap
 
 add("word-board-holds-glyphs-at-every-text-size", {}, function(t)
 	local phone = Vector2.new(390, 844)

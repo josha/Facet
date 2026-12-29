@@ -1,6 +1,6 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type LiveEnvironmentPreview = typeof(require("@repo/tools/typecheck/live").MountOptions.environment)
-type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type UDim2Cell = typeof(require("@repo/tools/typecheck/aliases").UDim2Cell)
 type CalloutEdgeCell = typeof(require("@repo/tools/typecheck/aliases").CalloutEdgeCell)
@@ -28,9 +28,7 @@ local HudView = (require :: (Instance) -> typeof(require("../hud_view")))(
 type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
+local add = Kit.add(cases)
 
 local function anchored(
 	UI: FacetControls,

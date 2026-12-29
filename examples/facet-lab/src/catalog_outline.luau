@@ -1,13 +1,17 @@
 --!strict
-local CatalogTypes = require("./catalog_types")
-type Context = CatalogTypes.Context
-type PageDefinition = CatalogTypes.PageDefinition
-type Properties = CatalogTypes.Properties
-type FacetControls = CatalogTypes.FacetControls
-type Source = CatalogTypes.Source
-
+local T = require("./catalog_types")
+type Context = T.Context
+type Properties = T.Properties
+type PageDefinition = T.PageDefinition
 type OutlineRow = { id: string, name: string, laps: number, children: { OutlineRow }? }
-return function(PAGE_DATA: { [string]: PageDefinition }, NONE: unknown, properties: (Properties) -> Source)
+return function(PAGE_DATA: { [string]: PageDefinition }, kit: T.Kit)
+	local NONE, state, liveState, axis = kit.NONE, kit.state, kit.liveState, kit.axis
+	local function onExpand(c: Context, expanded: T.Value<{ [string]: boolean }>)
+		return function(value: { [string]: boolean })
+			expanded:set(value)
+			c.log("onExpansionChange")(value)
+		end
+	end
 	local function hierarchyState(c: Context): Properties
 		local rows = c.cell(
 			"treeRows",
@@ -22,9 +26,7 @@ return function(PAGE_DATA: { [string]: PageDefinition }, NONE: unknown, properti
 							id = "nested",
 							name = "Time trials",
 							laps = 0,
-							children = {
-								{ id = "harbour", name = "Harbour Sprint", laps = 6 },
-							},
+							children = { { id = "harbour", name = "Harbour Sprint", laps = 6 } },
 						},
 					},
 				},
@@ -38,34 +40,9 @@ return function(PAGE_DATA: { [string]: PageDefinition }, NONE: unknown, properti
 			children = "children",
 			expanded = expanded,
 			indent = 24,
-			onExpansionChange = function(value)
-				expanded:set(value)
-				c.log("onExpansionChange")(value)
-			end,
+			onExpansionChange = onExpand(c, expanded),
 			onActivate = NONE,
 		}
-	end
-
-	local function outlineBase(c: Context): Properties
-		local spec: Properties = assert(PAGE_DATA.VirtualList.base)(c)
-		for key, value in hierarchyState(c) do
-			spec[key] = if value == NONE then nil else value
-		end
-		spec.selection = c.cell("outlineSelection", {})
-		return spec
-	end
-	local function expandedState(c: Context): Properties
-		local expanded = c.cell("expandedExample", { folder = true, nested = true })
-		return {
-			expanded = expanded,
-			onExpansionChange = function(value: { [string]: boolean })
-				expanded:set(value)
-				c.log("onExpansionChange")(value)
-			end,
-		}
-	end
-	local function folderDisabled(item: { id: string }): boolean
-		return item.id == "folder"
 	end
 
 	local outline: PageDefinition = {
@@ -78,19 +55,33 @@ return function(PAGE_DATA: { [string]: PageDefinition }, NONE: unknown, properti
 		note = "Expand a group with its arrow; Left/Right collapse or expand the focused row. Selection and expansion settings are below; events go to the log.",
 		alternatives = "VirtualList for flat rows. Table with children for hierarchy with columns.",
 		snippet = 'UI.Outline { from = roots, key = "id", children = "children", expanded = expanded, render = renderCell }',
-		base = outlineBase,
-		axes = { { key = "selectionMode", values = { "single", "multiple" }, matrix = false } },
+		base = function(c)
+			local spec: Properties = assert(PAGE_DATA.VirtualList.base)(c)
+			for key, value in hierarchyState(c) do
+				spec[key] = if value == NONE then nil else value
+			end
+			spec.selection = c.cell("outlineSelection", {})
+			return spec
+		end,
+		axes = { axis("selectionMode", { "single", "multiple" }, false) },
 		states = {
-			{ name = "no focus restore", props = properties { restoreFocus = false } },
-			{ name = "content clipped", props = properties { contentOverflow = "clip" } },
-			{ name = "content visible", props = properties { contentOverflow = "visible" } },
-			{ name = "at most 260 by 160 px", props = properties { maxWidth = 260, maxHeight = 160 } },
-			{ name = "grows with weight 1", props = properties { grow = 1 } },
-			{ name = "expanded", props = expandedState },
-			{ name = "large indentation", props = properties { indent = 48 } },
-			{ name = "reduced motion", props = properties { reducedMotion = true } },
-			{ name = "rebuilt rows", props = properties { recycle = false } },
-			{ name = "disabled folder", props = properties { disabled = folderDisabled } },
+			state("no focus restore", { restoreFocus = false }),
+			state("content clipped", { contentOverflow = "clip" }),
+			state("content visible", { contentOverflow = "visible" }),
+			state("at most 260 by 160 px", { maxWidth = 260, maxHeight = 160 }),
+			state("grows with weight 1", { grow = 1 }),
+			liveState("expanded", function(c: Context)
+				local expanded = c.cell("expandedExample", { folder = true, nested = true })
+				return { expanded = expanded, onExpansionChange = onExpand(c, expanded) }
+			end),
+			state("large indentation", { indent = 48 }),
+			state("reduced motion", { reducedMotion = true }),
+			state("rebuilt rows", { recycle = false }),
+			state("disabled folder", {
+				disabled = function(item: { id: string }): boolean
+					return item.id == "folder"
+				end,
+			}),
 		},
 	}
 
@@ -103,21 +94,18 @@ return function(PAGE_DATA: { [string]: PageDefinition }, NONE: unknown, properti
 		base = function(): Properties
 			return { pulse = true }
 		end,
-		axes = { { key = "pulse", values = { true, false } } },
+		axes = { axis("pulse", { true, false }) },
 		states = {
-			{ name = "reward sequence", props = properties {} },
-			{ name = "sweep only", props = properties { pulse = false } },
+			state("reward sequence", {}),
+			state("sweep only", { pulse = false }),
 		},
-		make = function(UI: FacetControls, p: Properties, c: Context): Instance
+		make = function(UI: T.FacetControls, p: Properties, c: Context): Instance
 			return require("./reward_sequence_demo")(UI, c.Host, c.Compose, p.pulse ~= false)
 		end,
 	}
 
 	for _, name in { "VirtualList", "Table" } do
-		table.insert(
-			assert(PAGE_DATA[name].states),
-			{ name = "expandable hierarchy", props = hierarchyState, across = false }
-		)
+		table.insert(assert(PAGE_DATA[name].states), liveState("expandable hierarchy", hierarchyState, false))
 	end
 
 	return { outline = outline, rewardSequence = rewardSequence }

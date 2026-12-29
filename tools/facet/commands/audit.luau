@@ -5,6 +5,7 @@ local json = require("@std/json")
 local Cli = require("../lib/cli")
 local Audit = require("@verify/src/roblox/ui-audit")
 local Look = require("../lib/look")
+local Selftest = require("../lib/selftest")
 
 local function designReview()
 	return require("../lib/design_review")
@@ -216,71 +217,55 @@ local function run(invocation: Cli.Invocation): number
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
-	harness:case(prefix .. "repeated audit rules keep their findings and scores but print their fix once", {
-		id = prefix .. "repeated audit rules keep their findings and scores but print their fix once",
-		run = function(test: Verify.Context)
-			local fixes: { [string]: boolean } = {}
-			local loaded = Look.decode(Look.sample(true))
-			local first, firstHigh, firstScore = report("desktop", "first", loaded, true, fixes)
-			local second, secondHigh, secondScore = report("desktop", "second", loaded, true, fixes)
-			local _, rules = string.gsub(first, "\n  [a-z]+ [a-z%-]+ %(%d+%)", "")
-			local _, repeated = string.gsub(second, "\n  [a-z]+ [a-z%-]+ %(%d+%)", "")
-			Verify.expect(rules > 0 and rules == repeated):toBeTrueWith("findings were lost")
-			Verify.expect(firstHigh):toBe(secondHigh)
-			Verify.expect(firstScore):toBe(secondScore)
-			Verify.expect(#second < #first):toBeTrueWith("the fixes were repeated")
-		end,
-	})
-	harness:case(prefix .. "a saved dump is audited for its device without Studio", {
-		id = prefix .. "a saved dump is audited for its device without Studio",
-		run = function(test: Verify.Context)
-			local text, _, score = report("desktop", "shop", Look.decode(Look.sample(false)), true)
-			Verify.expect(string.find(text, "desktop shop: score", 1, true) ~= nil)
-				:toBeTrueWith("the header is missing")
-			Verify.expect(score >= 0 and score <= 100):toBeTrueWith("the score is out of range")
-		end,
-	})
-	harness:case(prefix .. "the weak reference reports findings that the strong reference does not", {
-		id = prefix .. "the weak reference reports findings that the strong reference does not",
-		run = function(test: Verify.Context)
-			local _, _, strong = report("desktop", "shop", Look.decode(Look.sample(false)), true)
-			local weakText, _, weak = report("desktop", "shop", Look.decode(Look.sample(true)), true)
-			Verify.expect(weak < strong):toBeTrueWith(("weak %d is not below strong %d"):format(weak, strong))
-			Verify.expect(string.find(weakText, "no finding", 1, true) == nil)
-				:toBeTrueWith("the weak reference has no finding")
-		end,
-	})
-	harness:case(prefix .. "the design section reports joined facts without changing the score", {
-		id = prefix .. "the design section reports joined facts without changing the score",
-		run = function(test: Verify.Context)
-			local loaded = Look.decode(Look.sample(false))
-			loaded.elements[3].text = (
-				{
-					content = "Iron Sword • 250 Coins • +4 attack",
-					size = 20,
-					bounds = { width = 200, height = 24 },
-					scaled = false,
-					wrapped = false,
-					bold = false,
-					color = { r = 1, g = 1, b = 1 },
-					transparency = 0,
-				} :: unknown
-			) :: Audit.Text
-			local text, _, score = report("desktop", "shop", loaded, true)
-			local _, _, plain = report("desktop", "shop", Look.decode(Look.sample(false)), true)
-			Verify.expect(string.find(text, "joined-facts", 1, true) ~= nil)
-				:toBeTrueWith("the design section is missing")
-			Verify.expect(score):toBe(plain)
-		end,
-	})
-	harness:case(prefix .. "low findings are hidden unless --all is given", {
-		id = prefix .. "low findings are hidden unless --all is given",
-		run = function(test: Verify.Context)
-			local quiet = report("desktop", "shop", Look.decode(Look.sample(true)), false)
-			local loud = report("desktop", "shop", Look.decode(Look.sample(true)), true)
-			Verify.expect(#loud >= #quiet):toBeTrueWith("the full report is shorter than the quiet one")
-		end,
-	})
+	local case = Selftest.cases(harness, prefix)
+	case("repeated audit rules keep their findings and scores but print their fix once", function(test: Verify.Context)
+		local fixes: { [string]: boolean } = {}
+		local loaded = Look.decode(Look.sample(true))
+		local first, firstHigh, firstScore = report("desktop", "first", loaded, true, fixes)
+		local second, secondHigh, secondScore = report("desktop", "second", loaded, true, fixes)
+		local _, rules = string.gsub(first, "\n  [a-z]+ [a-z%-]+ %(%d+%)", "")
+		local _, repeated = string.gsub(second, "\n  [a-z]+ [a-z%-]+ %(%d+%)", "")
+		Verify.expect(rules > 0 and rules == repeated):toBeTrueWith("findings were lost")
+		Verify.expect(firstHigh):toBe(secondHigh)
+		Verify.expect(firstScore):toBe(secondScore)
+		Verify.expect(#second < #first):toBeTrueWith("the fixes were repeated")
+	end)
+	case("a saved dump is audited for its device without Studio", function(test: Verify.Context)
+		local text, _, score = report("desktop", "shop", Look.decode(Look.sample(false)), true)
+		Verify.expect(string.find(text, "desktop shop: score", 1, true) ~= nil):toBeTrueWith("the header is missing")
+		Verify.expect(score >= 0 and score <= 100):toBeTrueWith("the score is out of range")
+	end)
+	case("the weak reference reports findings that the strong reference does not", function(test: Verify.Context)
+		local _, _, strong = report("desktop", "shop", Look.decode(Look.sample(false)), true)
+		local weakText, _, weak = report("desktop", "shop", Look.decode(Look.sample(true)), true)
+		Verify.expect(weak < strong):toBeTrueWith(("weak %d is not below strong %d"):format(weak, strong))
+		Verify.expect(string.find(weakText, "no finding", 1, true) == nil)
+			:toBeTrueWith("the weak reference has no finding")
+	end)
+	case("the design section reports joined facts without changing the score", function(test: Verify.Context)
+		local loaded = Look.decode(Look.sample(false))
+		loaded.elements[3].text = (
+			{
+				content = "Iron Sword • 250 Coins • +4 attack",
+				size = 20,
+				bounds = { width = 200, height = 24 },
+				scaled = false,
+				wrapped = false,
+				bold = false,
+				color = { r = 1, g = 1, b = 1 },
+				transparency = 0,
+			} :: unknown
+		) :: Audit.Text
+		local text, _, score = report("desktop", "shop", loaded, true)
+		local _, _, plain = report("desktop", "shop", Look.decode(Look.sample(false)), true)
+		Verify.expect(string.find(text, "joined-facts", 1, true) ~= nil):toBeTrueWith("the design section is missing")
+		Verify.expect(score):toBe(plain)
+	end)
+	case("low findings are hidden unless --all is given", function(test: Verify.Context)
+		local quiet = report("desktop", "shop", Look.decode(Look.sample(true)), false)
+		local loud = report("desktop", "shop", Look.decode(Look.sample(true)), true)
+		Verify.expect(#loud >= #quiet):toBeTrueWith("the full report is shorter than the quiet one")
+	end)
 end
 
 local command: Cli.Command = {

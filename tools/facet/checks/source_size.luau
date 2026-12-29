@@ -3,6 +3,7 @@ local Verify = require("@verify/src/core")
 
 local Files = require("../lib/files")
 local Rule = require("../lib/rule")
+local Selftest = require("../lib/selftest")
 
 local ROOTS = { "src", "examples" }
 local SUFFIXES: { [string]: boolean } = { [".luau"] = true, [".lua"] = true }
@@ -43,41 +44,33 @@ local function source(characters: number, filler: string): string
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
-	harness:case(prefix .. "a source one character under the limit passes and one at the limit fails", {
-		id = prefix .. "a source one character under the limit passes and one at the limit fails",
-		run = function(test: Verify.Context)
-			Rule.within(test, {
-				["src/under.luau"] = source(MAX_CHARACTERS - 1, "a"),
-				["examples/at.lua"] = source(MAX_CHARACTERS, "a"),
-				["examples/notes.md"] = source(MAX_CHARACTERS, "a"),
-			}, function(context)
-				Verify.expect(check(context)):toEqual({
-					"examples/at.lua: 200000 characters; Studio Source assignments require fewer than 200000",
-				})
-			end)
-		end,
-	})
-	harness:case(prefix .. "characters are code points and CRLF counts as one line break", {
-		id = prefix .. "characters are code points and CRLF counts as one line break",
-		run = function(test: Verify.Context)
-			Rule.within(test, {
-				["src/wide.luau"] = source(MAX_CHARACTERS - 1, "é"),
-				["src/crlf.luau"] = source((MAX_CHARACTERS - 1) // 2, "a\r\n"),
-			}, function(context)
-				Verify.expect(check(context)):toEqual({})
-			end)
-		end,
-	})
-	harness:case(prefix .. "invalid UTF-8 is a finding", {
-		id = prefix .. "invalid UTF-8 is a finding",
-		run = function(test: Verify.Context)
-			Rule.within(test, { ["examples/nested/broken.luau"] = "return '\255'\n" }, function(context)
-				Verify.expect(check(context)):toEqual({
-					"examples/nested/broken.luau: the file is not valid UTF-8; Studio Source must be UTF-8 text",
-				})
-			end)
-		end,
-	})
+	local case = Selftest.cases(harness, prefix)
+	case("a source one character under the limit passes and one at the limit fails", function(test: Verify.Context)
+		Rule.within(test, {
+			["src/under.luau"] = source(MAX_CHARACTERS - 1, "a"),
+			["examples/at.lua"] = source(MAX_CHARACTERS, "a"),
+			["examples/notes.md"] = source(MAX_CHARACTERS, "a"),
+		}, function(context)
+			Verify.expect(check(context)):toEqual({
+				"examples/at.lua: 200000 characters; Studio Source assignments require fewer than 200000",
+			})
+		end)
+	end)
+	case("characters are code points and CRLF counts as one line break", function(test: Verify.Context)
+		Rule.within(test, {
+			["src/wide.luau"] = source(MAX_CHARACTERS - 1, "é"),
+			["src/crlf.luau"] = source((MAX_CHARACTERS - 1) // 2, "a\r\n"),
+		}, function(context)
+			Verify.expect(check(context)):toEqual({})
+		end)
+	end)
+	case("invalid UTF-8 is a finding", function(test: Verify.Context)
+		Rule.within(test, { ["examples/nested/broken.luau"] = "return '\255'\n" }, function(context)
+			Verify.expect(check(context)):toEqual({
+				"examples/nested/broken.luau: the file is not valid UTF-8; Studio Source must be UTF-8 text",
+			})
+		end)
+	end)
 end
 
 local rule: Rule.Rule = {

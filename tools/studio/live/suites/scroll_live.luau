@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type IdNameTableSpec = typeof(require("@repo/tools/typecheck/aliases").IdNameTableSpec)
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
@@ -20,9 +21,7 @@ local function register(case: Case)
 	table.insert(cases, case)
 end
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
+local add = Kit.add(cases)
 
 local function cell(Host: RobloxHost, name: string, size: UDim2)
 	return Host.Frame(name)({ Size = size, BackgroundTransparency = 0.5 })

@@ -1,6 +1,7 @@
 --!strict
 local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
+local Cases = require("./lib/cases")
 local VerifyRoblox = require("@verify/src/roblox")
 
 return function(verifyHarness: Verify.Harness)
@@ -62,6 +63,7 @@ return function(verifyHarness: Verify.Harness)
 	end
 
 	verifyHarness:suite("presented surfaces arrive styled", function()
+		local case = Cases.harness(verifyHarness, "native_overlay_arrival::presented surfaces arrive styled::")
 		verifyHarness:case("restores screen device clipping after the last modal closes", function()
 			local first, second = Compose.cell(false), Compose.cell(false)
 			local screen, _, stop = world(function(UI: FacetControls)
@@ -149,40 +151,37 @@ return function(verifyHarness: Verify.Harness)
 			stop()
 			Verify.expect(engine.environment.connectionsOf(render)):toBe(0)
 		end)
-		verifyHarness:case("holds a newly presented surface hidden until the next frame, when the theme styles apply", {
-			id = "native_overlay_arrival::presented surfaces arrive styled::holds a newly presented surface hidden until the next frame, when the theme styles apply",
-			run = function()
-				local kinds: { "Alert" | "Sheet" } = { "Sheet", "Alert" }
-				for _, kind in kinds do
-					local open = Compose.cell(false)
-					local screen, frames, stop, engine = world(function(UI: FacetControls)
-						if kind == "Sheet" then
-							return UI.Sheet "Market" {
-								title = "Seeds",
-								isPresented = open,
-								detent = Compose.cell("medium"),
-								content = function(): Instance
-									return UI.Text { text = "Wheat" }
-								end,
-							}
-						end
-						local confirm: Facet.AlertSpec = {
-							title = "Sell the crop?",
+		case("holds a newly presented surface hidden until the next frame, when the theme styles apply", function()
+			local kinds: { "Alert" | "Sheet" } = { "Sheet", "Alert" }
+			for _, kind in kinds do
+				local open = Compose.cell(false)
+				local screen, frames, stop, engine = world(function(UI: FacetControls)
+					if kind == "Sheet" then
+						return UI.Sheet "Market" {
+							title = "Seeds",
 							isPresented = open,
-							actions = { { id = "ok", label = "Sell" } },
+							detent = Compose.cell("medium"),
+							content = function(): Instance
+								return UI.Text { text = "Wheat" }
+							end,
 						}
-						return UI.Alert "Confirm"(confirm)
-					end)
-					local inner = if kind == "Sheet" then "SheetPanel" else "ok"
-					open:set(true)
-					Verify.expect(`{kind} hidden {hidden(screen, inner)}`):toBe(`{kind} hidden true`)
-					frames.Heartbeat:Fire(1 / 60)
-					Verify.expect(`{kind} hidden {hidden(screen, inner)}`):toBe(`{kind} hidden false`)
-					Verify.expect((engine.environment.connectionsOf(frames.Heartbeat))):toBe(0)
-					stop()
-				end
-			end,
-		})
+					end
+					local confirm: Facet.AlertSpec = {
+						title = "Sell the crop?",
+						isPresented = open,
+						actions = { { id = "ok", label = "Sell" } },
+					}
+					return UI.Alert "Confirm"(confirm)
+				end)
+				local inner = if kind == "Sheet" then "SheetPanel" else "ok"
+				open:set(true)
+				Verify.expect(`{kind} hidden {hidden(screen, inner)}`):toBe(`{kind} hidden true`)
+				frames.Heartbeat:Fire(1 / 60)
+				Verify.expect(`{kind} hidden {hidden(screen, inner)}`):toBe(`{kind} hidden false`)
+				Verify.expect((engine.environment.connectionsOf(frames.Heartbeat))):toBe(0)
+				stop()
+			end
+		end)
 
 		verifyHarness:case("help for a control inside a sheet stacks above the sheet", function()
 			local screen, frames, stop, engine = world(function(UI: FacetControls)
@@ -218,72 +217,66 @@ return function(verifyHarness: Verify.Harness)
 			Verify.expect(help.ZIndex > sheet.ZIndex):toBe(true)
 			stop()
 		end)
-		verifyHarness:case("releases its frame hook when the surface closes before the first frame", {
-			id = "native_overlay_arrival::presented surfaces arrive styled::releases its frame hook when the surface closes before the first frame",
-			run = function()
-				local open = Compose.cell(false)
-				local _, frames, stop, engine = world(function(UI: FacetControls)
-					local confirm: Facet.AlertSpec = {
-						title = "Sell the crop?",
-						isPresented = open,
-						actions = { { id = "ok", label = "Sell" } },
-					}
-					return UI.Alert "Confirm"(confirm)
-				end)
-				open:set(true)
-				Verify.expect(engine.environment.connectionsOf(frames.Heartbeat) >= 1):toBe(true)
-				open:set(false)
-				Verify.expect((engine.environment.connectionsOf(frames.Heartbeat))):toBe(0)
-				stop()
-			end,
-		})
+		case("releases its frame hook when the surface closes before the first frame", function()
+			local open = Compose.cell(false)
+			local _, frames, stop, engine = world(function(UI: FacetControls)
+				local confirm: Facet.AlertSpec = {
+					title = "Sell the crop?",
+					isPresented = open,
+					actions = { { id = "ok", label = "Sell" } },
+				}
+				return UI.Alert "Confirm"(confirm)
+			end)
+			open:set(true)
+			Verify.expect(engine.environment.connectionsOf(frames.Heartbeat) >= 1):toBe(true)
+			open:set(false)
+			Verify.expect((engine.environment.connectionsOf(frames.Heartbeat))):toBe(0)
+			stop()
+		end)
 
-		verifyHarness:case(
+		case(
 			"selects a presented surface's first control only once it is shown, never the hidden or panel node",
-			{
-				id = "native_overlay_arrival::presented surfaces arrive styled::selects a presented surface's first control only once it is shown, never the hidden or panel node",
-				run = function()
-					local kinds: { "Dialog" | "RadialMenu" } = { "RadialMenu", "Dialog" }
-					for _, kind in kinds do
-						local engine = engineLib.new()
-						local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-						local gui = engine.new("GuiService")
-						local frames = { Heartbeat = engine.environment.newSignal() }
-						local UI = Facet.controls(runtime, {
-							types = engine.types,
-							guiService = gui,
-							motionLevel = "none",
-							services = { GuiService = gui, RunService = Nodes.service(frames, "RunService") },
+			function()
+				local kinds: { "Dialog" | "RadialMenu" } = { "RadialMenu", "Dialog" }
+				for _, kind in kinds do
+					local engine = engineLib.new()
+					local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
+					local gui = engine.new("GuiService")
+					local frames = { Heartbeat = engine.environment.newSignal() }
+					local UI = Facet.controls(runtime, {
+						types = engine.types,
+						guiService = gui,
+						motionLevel = "none",
+						services = { GuiService = gui, RunService = Nodes.service(frames, "RunService") },
+					})
+					local open = Compose.cell(false)
+					local alpha: Facet.RadialAction = { id = "alpha", label = "Alpha", onSelect = function() end }
+					local radial: Facet.RadialMenuSpec = { launcher = false, isPresented = open, items = { alpha } }
+					local stop, screen = Nodes.mount(runtime, function()
+						return Facet.host(runtime).ScreenGui({
+							UI.Button "Opener" { label = "Open" },
+							if kind == "RadialMenu"
+								then buildRadial(UI, radial)
+								else UI.Dialog {
+									isPresented = open,
+									closeButton = false,
+									title = "Title",
+									content = function(): Instance
+										return UI.Button "Inside" { label = "Inside" }
+									end,
+								},
 						})
-						local open = Compose.cell(false)
-						local alpha: Facet.RadialAction = { id = "alpha", label = "Alpha", onSelect = function() end }
-						local radial: Facet.RadialMenuSpec = { launcher = false, isPresented = open, items = { alpha } }
-						local stop, screen = Nodes.mount(runtime, function()
-							return Facet.host(runtime).ScreenGui({
-								UI.Button "Opener" { label = "Open" },
-								if kind == "RadialMenu"
-									then buildRadial(UI, radial)
-									else UI.Dialog {
-										isPresented = open,
-										closeButton = false,
-										title = "Title",
-										content = function(): Instance
-											return UI.Button "Inside" { label = "Inside" }
-										end,
-									},
-							})
-						end, engine.new("Folder"), "ScreenGui")
-						gui.SelectedObject = Nodes.as(screen:FindFirstChild("Opener", true), "TextButton")
-						open:set(true)
-						frames.Heartbeat:Fire(1 / 60)
-						Verify.expect(#engine.rejectedSelections()):toBe(0)
-						local selected = gui.SelectedObject
-						Verify.expect(assert(selected).Name):toBe(if kind == "RadialMenu" then "alpha" else "Inside")
-						stop()
-						runtime:dispose()
-					end
-				end,
-			}
+					end, engine.new("Folder"), "ScreenGui")
+					gui.SelectedObject = Nodes.as(screen:FindFirstChild("Opener", true), "TextButton")
+					open:set(true)
+					frames.Heartbeat:Fire(1 / 60)
+					Verify.expect(#engine.rejectedSelections()):toBe(0)
+					local selected = gui.SelectedObject
+					Verify.expect(assert(selected).Name):toBe(if kind == "RadialMenu" then "alpha" else "Inside")
+					stop()
+					runtime:dispose()
+				end
+			end
 		)
 	end)
 

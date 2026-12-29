@@ -6,6 +6,7 @@ local Files = require("../lib/files")
 local Luau = require("../lib/luau")
 local Model = require("../lib/model")
 local Rule = require("../lib/rule")
+local Selftest = require("../lib/selftest")
 
 type Theme = { module: string, names: { string } }
 
@@ -343,6 +344,7 @@ local function afterFirstLine(source: string, line: string): string
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
+	local case = Selftest.cases(harness, prefix)
 	harness:case(prefix .. "the library sources are clean", {
 		id = prefix .. "the library sources are clean",
 		run = function(test: Verify.Context): ()
@@ -387,86 +389,71 @@ local function register(harness: Verify.Harness, prefix: string): ()
 		end,
 		tags = FULL,
 	})
-	harness:case(prefix .. "the pristine model carries only the neutral stamp", {
-		id = prefix .. "the pristine model carries only the neutral stamp",
-		run = function(test: Verify.Context): ()
-			local problems = inspect({
-				root = ".",
-				themes = "examples/themes",
-				model = syntheticModel(themesText(), true),
-				build = false,
-			})
-			Verify.expect(#problems == 0):toBeTrueWith("the pristine model is red: " .. Rule.describe(problems))
-		end,
-	})
-	harness:case(prefix .. "a supplied model is checked without a buildable checkout", {
-		id = prefix .. "a supplied model is checked without a buildable checkout",
-		run = function(test: Verify.Context): ()
-			local context = Rule.fixture(test, {
-				["examples/themes/reference.luau"] = 'return { id = "reference-theme" }',
-				["src/init.luau"] = "return {}",
-			})
-			Verify.expect(checkModel(context, syntheticModel(themesText(), true))):toEqual({})
-			bites(checkModel(context, syntheticModel("", false)), "carries no 'facet-neutral' package stamp")
-		end,
-	})
-	harness:case(prefix .. "a second package stamp in the built model bites", {
-		id = prefix .. "a second package stamp in the built model bites",
-		run = function(test: Verify.Context): ()
-			local model = syntheticModel(themesText(), true)
-			local anchor = '<string name="Source">'
-			local start, finish = string.find(model, anchor, 1, true)
-			if start == nil or finish == nil then
-				error("the synthetic model has no Source property", 0)
+	case("the pristine model carries only the neutral stamp", function(test: Verify.Context): ()
+		local problems = inspect({
+			root = ".",
+			themes = "examples/themes",
+			model = syntheticModel(themesText(), true),
+			build = false,
+		})
+		Verify.expect(#problems == 0):toBeTrueWith("the pristine model is red: " .. Rule.describe(problems))
+	end)
+	case("a supplied model is checked without a buildable checkout", function(test: Verify.Context): ()
+		local context = Rule.fixture(test, {
+			["examples/themes/reference.luau"] = 'return { id = "reference-theme" }',
+			["src/init.luau"] = "return {}",
+		})
+		Verify.expect(checkModel(context, syntheticModel(themesText(), true))):toEqual({})
+		bites(checkModel(context, syntheticModel("", false)), "carries no 'facet-neutral' package stamp")
+	end)
+	case("a second package stamp in the built model bites", function(test: Verify.Context): ()
+		local model = syntheticModel(themesText(), true)
+		local anchor = '<string name="Source">'
+		local start, finish = string.find(model, anchor, 1, true)
+		if start == nil or finish == nil then
+			error("the synthetic model has no Source property", 0)
+		end
+		local planted = string.sub(model, 1, finish)
+			.. 'local bundled = { identity = { id = "another-shipped-theme" } }\n'
+			.. string.sub(model, finish + 1)
+		local problems = inspect({
+			root = ".",
+			themes = "examples/themes",
+			model = planted,
+			build = false,
+		})
+		bites(problems, "stamps a second package, 'another-shipped-theme'")
+	end)
+	case("a model without the neutral stamp is refused", function(test: Verify.Context): ()
+		local problems = inspect({
+			root = ".",
+			themes = "examples/themes",
+			model = syntheticModel("", false),
+			build = false,
+		})
+		bites(problems, "carries no 'facet-neutral' package stamp")
+	end)
+	case("the vocabulary is each module with its id and display name", function(test: Verify.Context): ()
+		Rule.within(test, {
+			["examples/themes/sample_theme.luau"] = 'local package = {}\npackage.id = "sample-theme"\npackage.displayName = "Sample Theme"\nreturn package\n',
+			["examples/themes/notes.md"] = "sample_theme\n",
+			["src/init.luau"] = 'local label = "Sample Theme"\n-- sample-theme in a comment\nreturn label\n',
+		}, function(context: Rule.Context): ()
+			local themes = vocabulary(context.path("examples/themes"))
+			if #themes ~= 1 then
+				error(("expected one theme, got %d"):format(#themes), 0)
 			end
-			local planted = string.sub(model, 1, finish)
-				.. 'local bundled = { identity = { id = "another-shipped-theme" } }\n'
-				.. string.sub(model, finish + 1)
-			local problems = inspect({
-				root = ".",
-				themes = "examples/themes",
-				model = planted,
-				build = false,
-			})
-			bites(problems, "stamps a second package, 'another-shipped-theme'")
-		end,
-	})
-	harness:case(prefix .. "a model without the neutral stamp is refused", {
-		id = prefix .. "a model without the neutral stamp is refused",
-		run = function(test: Verify.Context): ()
-			local problems = inspect({
-				root = ".",
-				themes = "examples/themes",
-				model = syntheticModel("", false),
-				build = false,
-			})
-			bites(problems, "carries no 'facet-neutral' package stamp")
-		end,
-	})
-	harness:case(prefix .. "the vocabulary is each module with its id and display name", {
-		id = prefix .. "the vocabulary is each module with its id and display name",
-		run = function(test: Verify.Context): ()
-			Rule.within(test, {
-				["examples/themes/sample_theme.luau"] = 'local package = {}\npackage.id = "sample-theme"\npackage.displayName = "Sample Theme"\nreturn package\n',
-				["examples/themes/notes.md"] = "sample_theme\n",
-				["src/init.luau"] = 'local label = "Sample Theme"\n-- sample-theme in a comment\nreturn label\n',
-			}, function(context: Rule.Context): ()
-				local themes = vocabulary(context.path("examples/themes"))
-				if #themes ~= 1 then
-					error(("expected one theme, got %d"):format(#themes), 0)
-				end
-				local names = table.concat(themes[1].names, " | ")
-				if names ~= "Sample Theme | sample-theme | sample_theme" then
-					error("the vocabulary reads " .. names, 0)
-				end
-				local problems = inspect(inspection(context, false))
-				if #problems ~= 1 or string.find(problems[1], "src/init.luau:1:", 1, true) == nil then
-					error("expected exactly the line 1 string finding, got: " .. Rule.describe(problems), 0)
-				end
-				return
-			end)
-		end,
-	})
+			local names = table.concat(themes[1].names, " | ")
+			if names ~= "Sample Theme | sample-theme | sample_theme" then
+				error("the vocabulary reads " .. names, 0)
+			end
+			local problems = inspect(inspection(context, false))
+			if #problems ~= 1 or string.find(problems[1], "src/init.luau:1:", 1, true) == nil then
+				error("expected exactly the line 1 string finding, got: " .. Rule.describe(problems), 0)
+			end
+			return
+		end)
+	end)
 end
 
 local rule: Rule.Rule & { checkModel: (Rule.Context, string) -> { string } } = {

@@ -2,6 +2,7 @@
 local Nodes = require("./lib/nodes")
 local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
+local Cases = require("./lib/cases")
 
 return function(verifyHarness: Verify.Harness)
 	type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
@@ -110,431 +111,388 @@ return function(verifyHarness: Verify.Harness)
 	end
 
 	verifyHarness:suite("native Toast with an action: presentation", function()
-		verifyHarness:case(
-			"does not read a disposed presentation formula after its timeout callback removes the page",
-			{
-				id = "native_toast_action::native Toast with an action: presentation::does not read a disposed presentation formula after its timeout callback removes the page",
-				run = function()
-					local page, asked, dismissed = Compose.cell(true), 0, 0
-					local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
-						return Host.Frame {
-							Compose.show(page, function()
-								local presented = Compose.formula(function(use: Use)
-									return use(page)
-								end)
-								return UI.Toast {
-									message = "Saved",
-									isPresented = presented,
-									duration = 0.1,
-									onPresentedChange = function(value: boolean)
-										Verify.expect(value):toBe(false)
-										asked += 1
-										page:set(false)
-									end,
-									onDismiss = function()
-										dismissed += 1
-									end,
-								}
-							end),
+		local scenario =
+			Cases.harness(verifyHarness, "native_toast_action::native Toast with an action: presentation::")
+		scenario("does not read a disposed presentation formula after its timeout callback removes the page", function()
+			local page, asked, dismissed = Compose.cell(true), 0, 0
+			local w = overlay.new(function(UI: FacetControls, Host: RobloxHost)
+				return Host.Frame {
+					Compose.show(page, function()
+						local presented = Compose.formula(function(use: Use)
+							return use(page)
+						end)
+						return UI.Toast {
+							message = "Saved",
+							isPresented = presented,
+							duration = 0.1,
+							onPresentedChange = function(value: boolean)
+								Verify.expect(value):toBe(false)
+								asked += 1
+								page:set(false)
+							end,
+							onDismiss = function()
+								dismissed += 1
+							end,
 						}
-					end)
-					frames(w, 1)
-					Verify.expect(asked):toBe(1)
-					Verify.expect(dismissed):toBe(1)
-					frames(w, 1)
-					Verify.expect(asked):toBe(1)
-					w.stop()
-				end,
-			}
-		)
-
-		verifyHarness:case("excludes its placeholder from layout and preserves caller and ancestor availability", {
-			id = "native_toast_action::native Toast with an action: presentation::excludes its placeholder from layout and preserves caller and ancestor availability",
-			run = function()
-				local c, visible = caller(), Compose.cell(true)
-				c.shown:set(true)
-				local w = assert(mount({ { c = c, spec = { Visible = visible } } }))
-				Verify.expect(w.get("S1", "Frame").Visible):toBe(false)
-				Verify.expect(w.rows()):toBe(1)
-				visible:set(false)
-				Verify.expect(w.rows()):toBe(0)
-				visible:set(true)
-				Verify.expect(w.rows()):toBe(1)
-				Nodes.as(w.find("Holder"), "Frame").Visible = false
-				Verify.expect(w.rows()):toBe(0)
-				Nodes.as(w.find("Holder"), "Frame").Visible = true
-				Verify.expect(w.rows()):toBe(1)
-				Nodes.as(w.find("S1"), "Frame").Interactable = false
-				Verify.expect(w.rows()):toBe(0)
-				Nodes.as(w.find("S1"), "Frame").Interactable = true
-				Verify.expect(w.rows()):toBe(1)
-				w.gate:set(false)
-				Verify.expect(w.rows()):toBe(0)
-				w.stop()
-			end,
-		})
-
-		verifyHarness:case("a registration presents nothing and reserves nothing while its fact is false", {
-			id = "native_toast_action::native Toast with an action: presentation::a registration presents nothing and reserves nothing while its fact is false",
-			run = function()
-				local c = caller()
-				local w = assert(mount({ { c = c, spec = { closeButton = false, onPresentedChange = noop } } }))
-				Verify.expect((w.rows())):toBe(0)
-				Verify.expect(w.screen:GetAttribute("FacetInsetBottom") or 0):toBe(0)
-				Verify.expect((Nodes.as(w.find("S1"), "Frame"):GetAttribute("ToastQueued"))):toBe(false)
-				local stops: { string } = {}
-				local registration = Nodes.as(w.find("S1"), "Frame")
-				for _, node in w.screen:GetDescendants() do
-					if node:IsA("GuiObject") and node.Selectable and node:IsDescendantOf(registration) then
-						local shown, at = true, node
-						while at and at:IsA("GuiObject") do
-							shown = shown and at.Visible
-							at = at.Parent
-						end
-						if shown then
-							table.insert(stops, `{assert(node.Parent).Name}/{node.Name}:{node.ClassName}`)
-						end
-					end
-					if node:IsA("InputContext") and node.Enabled then
-						table.insert(stops, node.Name)
-					end
-				end
-				Verify.expect((table.concat(stops, ","))):toBe("")
-				Verify.expect(w.gui.SelectedObject):toBeNil()
-				w.stop()
-			end,
-		})
-
-		verifyHarness:case("shows a message when the caller's fact turns true, and close proposes", {
-			id = "native_toast_action::native Toast with an action: presentation::shows a message when the caller's fact turns true, and close proposes",
-			run = function()
-				local c = caller()
-				local w = assert(mount({ { c = c, message = "Saved to your garage" } }))
-				c.shown:set(true)
-				Verify.expect((w.rows())):toBe(1)
-				Verify.expect((w.message())):toBe("Saved to your garage")
-				local plates = 0
-				for _, node in w.screen:GetDescendants() do
-					if node:HasTag("facet-snackbar") and node:HasTag("facet-floating") then
-						plates += 1
-					end
-				end
-				Verify.expect(plates):toBe(1)
-				Nodes.fire(Nodes.as(w.find("Close"), "TextButton").Activated)
-				Verify.expect(c.changes):toEqual({ false })
-				Verify.expect(c.dismissed):toEqual({ "close" })
-				Verify.expect((w.rows())):toBe(0)
-				w.stop()
-			end,
-		})
-
-		verifyHarness:case("the four compositions pick their parts and take the strip's width", {
-			id = "native_toast_action::native Toast with an action: presentation::the four compositions pick their parts and take the strip's width",
-			run = function()
-				local cases: { { name: string, spec: { read closeButton: boolean?, read icon: string? } } } = {
-					{ name = "message+action", spec = { closeButton = false } },
-					{ name = "icon+message+action", spec = { closeButton = false, icon = "status.info" } },
-					{ name = "message+action+close", spec = {} },
-					{ name = "icon+message+action+close", spec = { icon = "status.info" } },
+					end),
 				}
-				for _, case in cases do
-					local c = caller()
-					c.shown:set(true)
-					local w = mount({ { c = c, message = "Saved", spec = case.spec } })
-					local row = w.get("Snack", "Frame")
-					Verify.expect(`{case.name} icon: {Nodes.find(row, "Icon") ~= nil}`)
-						:toBe(`{case.name} icon: {case.spec.icon ~= nil}`)
-					Verify.expect(`{case.name} action: {Nodes.find(row, "Action") ~= nil}`)
-						:toBe(`{case.name} action: true`)
-					Verify.expect(`{case.name} close: {Nodes.find(row, "Close") ~= nil}`)
-						:toBe(`{case.name} close: {case.spec.closeButton ~= false}`)
-					w.engine.environment.poke(
-						Nodes.as(Nodes.find(row, "MessageMeasure"), "TextLabel"),
-						"TextBounds",
-						Vector2.new(48, 18)
-					)
-					Verify.expect(`{case.name}: {row.Size.X.Offset}`):toBe(`{case.name}: {math.min(480, 390 - 32)}`)
-					local close = Nodes.maybe(Nodes.find(row, "Close"), "TextButton")
-					if close then
-						Verify.expect(close.Size.Y.Offset >= 44):toBe(true)
-					end
-					w.stop()
-				end
-			end,
-		})
+			end)
+			frames(w, 1)
+			Verify.expect(asked):toBe(1)
+			Verify.expect(dismissed):toBe(1)
+			frames(w, 1)
+			Verify.expect(asked):toBe(1)
+			w.stop()
+		end)
 
-		verifyHarness:case("long copy wraps and the action moves below it", {
-			id = "native_toast_action::native Toast with an action: presentation::long copy wraps and the action moves below it",
-			run = function()
+		scenario("excludes its placeholder from layout and preserves caller and ancestor availability", function()
+			local c, visible = caller(), Compose.cell(true)
+			c.shown:set(true)
+			local w = assert(mount({ { c = c, spec = { Visible = visible } } }))
+			Verify.expect(w.get("S1", "Frame").Visible):toBe(false)
+			Verify.expect(w.rows()):toBe(1)
+			visible:set(false)
+			Verify.expect(w.rows()):toBe(0)
+			visible:set(true)
+			Verify.expect(w.rows()):toBe(1)
+			Nodes.as(w.find("Holder"), "Frame").Visible = false
+			Verify.expect(w.rows()):toBe(0)
+			Nodes.as(w.find("Holder"), "Frame").Visible = true
+			Verify.expect(w.rows()):toBe(1)
+			Nodes.as(w.find("S1"), "Frame").Interactable = false
+			Verify.expect(w.rows()):toBe(0)
+			Nodes.as(w.find("S1"), "Frame").Interactable = true
+			Verify.expect(w.rows()):toBe(1)
+			w.gate:set(false)
+			Verify.expect(w.rows()):toBe(0)
+			w.stop()
+		end)
+
+		scenario("a registration presents nothing and reserves nothing while its fact is false", function()
+			local c = caller()
+			local w = assert(mount({ { c = c, spec = { closeButton = false, onPresentedChange = noop } } }))
+			Verify.expect((w.rows())):toBe(0)
+			Verify.expect(w.screen:GetAttribute("FacetInsetBottom") or 0):toBe(0)
+			Verify.expect((Nodes.as(w.find("S1"), "Frame"):GetAttribute("ToastQueued"))):toBe(false)
+			local stops: { string } = {}
+			local registration = Nodes.as(w.find("S1"), "Frame")
+			for _, node in w.screen:GetDescendants() do
+				if node:IsA("GuiObject") and node.Selectable and node:IsDescendantOf(registration) then
+					local shown, at = true, node
+					while at and at:IsA("GuiObject") do
+						shown = shown and at.Visible
+						at = at.Parent
+					end
+					if shown then
+						table.insert(stops, `{assert(node.Parent).Name}/{node.Name}:{node.ClassName}`)
+					end
+				end
+				if node:IsA("InputContext") and node.Enabled then
+					table.insert(stops, node.Name)
+				end
+			end
+			Verify.expect((table.concat(stops, ","))):toBe("")
+			Verify.expect(w.gui.SelectedObject):toBeNil()
+			w.stop()
+		end)
+
+		scenario("shows a message when the caller's fact turns true, and close proposes", function()
+			local c = caller()
+			local w = assert(mount({ { c = c, message = "Saved to your garage" } }))
+			c.shown:set(true)
+			Verify.expect((w.rows())):toBe(1)
+			Verify.expect((w.message())):toBe("Saved to your garage")
+			local plates = 0
+			for _, node in w.screen:GetDescendants() do
+				if node:HasTag("facet-snackbar") and node:HasTag("facet-floating") then
+					plates += 1
+				end
+			end
+			Verify.expect(plates):toBe(1)
+			Nodes.fire(Nodes.as(w.find("Close"), "TextButton").Activated)
+			Verify.expect(c.changes):toEqual({ false })
+			Verify.expect(c.dismissed):toEqual({ "close" })
+			Verify.expect((w.rows())):toBe(0)
+			w.stop()
+		end)
+
+		scenario("the four compositions pick their parts and take the strip's width", function()
+			local cases: { { name: string, spec: { read closeButton: boolean?, read icon: string? } } } = {
+				{ name = "message+action", spec = { closeButton = false } },
+				{ name = "icon+message+action", spec = { closeButton = false, icon = "status.info" } },
+				{ name = "message+action+close", spec = {} },
+				{ name = "icon+message+action+close", spec = { icon = "status.info" } },
+			}
+			for _, case in cases do
 				local c = caller()
 				c.shown:set(true)
-				local w = mount({
-					{
-						c = c,
-						message = "Your garage is full",
-						spec = { action = { label = "Open garage", onActivate = noop } },
-					},
-				})
+				local w = mount({ { c = c, message = "Saved", spec = case.spec } })
 				local row = w.get("Snack", "Frame")
-				local layout = assert(Nodes.as(Nodes.find(row, "Body"), "Frame"):FindFirstChildWhichIsA("UIListLayout"))
-				w.engine.environment.poke(
-					Nodes.as(Nodes.find(row, "Action"), "TextButton"),
-					"AbsoluteSize",
-					Vector2.new(100, 44)
-				)
-				w.engine.environment.poke(
-					Nodes.as(Nodes.find(row, "MessageMeasure"), "TextLabel"),
-					"TextBounds",
-					Vector2.new(120, 18)
-				)
-				Verify.expect(layout.FillDirection):toBe(w.Enum.FillDirection.Horizontal)
+				Verify.expect(`{case.name} icon: {Nodes.find(row, "Icon") ~= nil}`)
+					:toBe(`{case.name} icon: {case.spec.icon ~= nil}`)
+				Verify.expect(`{case.name} action: {Nodes.find(row, "Action") ~= nil}`):toBe(`{case.name} action: true`)
+				Verify.expect(`{case.name} close: {Nodes.find(row, "Close") ~= nil}`)
+					:toBe(`{case.name} close: {case.spec.closeButton ~= false}`)
 				w.engine.environment.poke(
 					Nodes.as(Nodes.find(row, "MessageMeasure"), "TextLabel"),
 					"TextBounds",
-					Vector2.new(600, 18)
+					Vector2.new(48, 18)
 				)
-				Verify.expect(layout.FillDirection):toBe(w.Enum.FillDirection.Vertical)
+				Verify.expect(`{case.name}: {row.Size.X.Offset}`):toBe(`{case.name}: {math.min(480, 390 - 32)}`)
+				local close = Nodes.maybe(Nodes.find(row, "Close"), "TextButton")
+				if close then
+					Verify.expect(close.Size.Y.Offset >= 44):toBe(true)
+				end
 				w.stop()
-			end,
-		})
+			end
+		end)
+
+		scenario("long copy wraps and the action moves below it", function()
+			local c = caller()
+			c.shown:set(true)
+			local w = mount({
+				{
+					c = c,
+					message = "Your garage is full",
+					spec = { action = { label = "Open garage", onActivate = noop } },
+				},
+			})
+			local row = w.get("Snack", "Frame")
+			local layout = assert(Nodes.as(Nodes.find(row, "Body"), "Frame"):FindFirstChildWhichIsA("UIListLayout"))
+			w.engine.environment.poke(
+				Nodes.as(Nodes.find(row, "Action"), "TextButton"),
+				"AbsoluteSize",
+				Vector2.new(100, 44)
+			)
+			w.engine.environment.poke(
+				Nodes.as(Nodes.find(row, "MessageMeasure"), "TextLabel"),
+				"TextBounds",
+				Vector2.new(120, 18)
+			)
+			Verify.expect(layout.FillDirection):toBe(w.Enum.FillDirection.Horizontal)
+			w.engine.environment.poke(
+				Nodes.as(Nodes.find(row, "MessageMeasure"), "TextLabel"),
+				"TextBounds",
+				Vector2.new(600, 18)
+			)
+			Verify.expect(layout.FillDirection):toBe(w.Enum.FillDirection.Vertical)
+			w.stop()
+		end)
 	end)
 
 	verifyHarness:suite("native Toast with an action: proposals and reasons", function()
-		verifyHarness:case("an action runs once and leaves the row mounted; closing inside it reports action", {
-			id = "native_toast_action::native Toast with an action: proposals and reasons::an action runs once and leaves the row mounted; closing inside it reports action",
-			run = function()
-				local c = caller()
-				local runs, closeIt = 0, false
-				c.shown:set(true)
-				local w = assert(mount({
-					{
-						c = c,
-						spec = {
-							action = {
-								label = "Undo",
-								onActivate = function()
-									runs += 1
-									if closeIt then
-										c.shown:set(false)
-									end
-								end,
-							},
+		local scenario =
+			Cases.harness(verifyHarness, "native_toast_action::native Toast with an action: proposals and reasons::")
+		scenario("an action runs once and leaves the row mounted; closing inside it reports action", function()
+			local c = caller()
+			local runs, closeIt = 0, false
+			c.shown:set(true)
+			local w = assert(mount({
+				{
+					c = c,
+					spec = {
+						action = {
+							label = "Undo",
+							onActivate = function()
+								runs += 1
+								if closeIt then
+									c.shown:set(false)
+								end
+							end,
 						},
 					},
-				}))
-				Nodes.fire(w.get("Action", "TextButton").Activated)
-				Verify.expect(runs):toBe(1)
-				Verify.expect((w.rows())):toBe(1)
-				Verify.expect(#c.dismissed):toBe(0)
-				closeIt = true
-				Nodes.fire(Nodes.as(w.find("Action"), "TextButton").Activated)
-				Verify.expect(runs):toBe(2)
-				Verify.expect(c.dismissed):toEqual({ "action" })
-				Verify.expect((w.rows())):toBe(0)
-				w.stop()
-			end,
-		})
+				},
+			}))
+			Nodes.fire(w.get("Action", "TextButton").Activated)
+			Verify.expect(runs):toBe(1)
+			Verify.expect((w.rows())):toBe(1)
+			Verify.expect(#c.dismissed):toBe(0)
+			closeIt = true
+			Nodes.fire(Nodes.as(w.find("Action"), "TextButton").Activated)
+			Verify.expect(runs):toBe(2)
+			Verify.expect(c.dismissed):toEqual({ "action" })
+			Verify.expect((w.rows())):toBe(0)
+			w.stop()
+		end)
 
-		verifyHarness:case("a refused close keeps the same row and reports nothing", {
-			id = "native_toast_action::native Toast with an action: proposals and reasons::a refused close keeps the same row and reports nothing",
-			run = function()
-				local c = caller(false)
-				c.shown:set(true)
-				local w = mount({ { c = c } })
-				local row = w.get("Snack", "Frame")
-				Nodes.fire(w.get("Close", "TextButton").Activated)
-				Verify.expect(c.changes):toEqual({ false })
-				Verify.expect((w.get("Snack", "Frame"))):toBe(row)
-				Verify.expect(#c.dismissed):toBe(0)
-				w.stop()
-			end,
-		})
+		scenario("a refused close keeps the same row and reports nothing", function()
+			local c = caller(false)
+			c.shown:set(true)
+			local w = mount({ { c = c } })
+			local row = w.get("Snack", "Frame")
+			Nodes.fire(w.get("Close", "TextButton").Activated)
+			Verify.expect(c.changes):toEqual({ false })
+			Verify.expect((w.get("Snack", "Frame"))):toBe(row)
+			Verify.expect(#c.dismissed):toBe(0)
+			w.stop()
+		end)
 
-		verifyHarness:case("an accepted timeout retires with reason timeout; nil duration never expires", {
-			id = "native_toast_action::native Toast with an action: proposals and reasons::an accepted timeout retires with reason timeout; nil duration never expires",
-			run = function()
-				local a = caller()
-				a.shown:set(true)
-				local w = mount({ { c = a, spec = { duration = 3 } } })
-				frames(w, 3.3)
-				Verify.expect(a.dismissed):toEqual({ "timeout" })
-				w.stop()
-				local b = caller()
-				b.shown:set(true)
-				local w2 = mount({ { c = b } })
-				frames(w2, 60)
-				Verify.expect((w2.rows())):toBe(1)
-				Verify.expect(#b.changes):toBe(0)
-				w2.stop()
-			end,
-		})
+		scenario("an accepted timeout retires with reason timeout; nil duration never expires", function()
+			local a = caller()
+			a.shown:set(true)
+			local w = mount({ { c = a, spec = { duration = 3 } } })
+			frames(w, 3.3)
+			Verify.expect(a.dismissed):toEqual({ "timeout" })
+			w.stop()
+			local b = caller()
+			b.shown:set(true)
+			local w2 = mount({ { c = b } })
+			frames(w2, 60)
+			Verify.expect((w2.rows())):toBe(1)
+			Verify.expect(#b.changes):toBe(0)
+			w2.stop()
+		end)
 
-		verifyHarness:case("hover and focus pause the dwell; queued time never counts", {
-			id = "native_toast_action::native Toast with an action: proposals and reasons::hover and focus pause the dwell; queued time never counts",
-			run = function()
-				local a, b = caller(), caller()
-				a.shown:set(true)
-				b.shown:set(true)
-				local w = mount({ { c = a, spec = { duration = 3 } }, { c = b, spec = { duration = 3 } } })
-				frames(w, 0.5)
-				local row = w.get("Snack", "Frame")
-				w.engine.environment.poke(row, "GuiState", w.Enum.GuiState.Hover)
-				frames(w, 5)
-				Verify.expect(#a.changes):toBe(0)
-				w.engine.environment.poke(row, "GuiState", w.Enum.GuiState.Idle)
-				w.gui.SelectedObject = w.get("Close", "TextButton")
-				frames(w, 5)
-				Verify.expect(#a.changes):toBe(0)
-				w.gui.SelectedObject = nil
-				frames(w, 2.6)
-				Verify.expect(a.dismissed):toEqual({ "timeout" })
-				Verify.expect((w.message())):toBe("Message 2")
-				frames(w, 2)
-				Verify.expect(#b.changes):toBe(0)
-				frames(w, 1.1)
-				Verify.expect(b.dismissed):toEqual({ "timeout" })
-				w.stop()
-			end,
-		})
+		scenario("hover and focus pause the dwell; queued time never counts", function()
+			local a, b = caller(), caller()
+			a.shown:set(true)
+			b.shown:set(true)
+			local w = mount({ { c = a, spec = { duration = 3 } }, { c = b, spec = { duration = 3 } } })
+			frames(w, 0.5)
+			local row = w.get("Snack", "Frame")
+			w.engine.environment.poke(row, "GuiState", w.Enum.GuiState.Hover)
+			frames(w, 5)
+			Verify.expect(#a.changes):toBe(0)
+			w.engine.environment.poke(row, "GuiState", w.Enum.GuiState.Idle)
+			w.gui.SelectedObject = w.get("Close", "TextButton")
+			frames(w, 5)
+			Verify.expect(#a.changes):toBe(0)
+			w.gui.SelectedObject = nil
+			frames(w, 2.6)
+			Verify.expect(a.dismissed):toEqual({ "timeout" })
+			Verify.expect((w.message())):toBe("Message 2")
+			frames(w, 2)
+			Verify.expect(#b.changes):toBe(0)
+			frames(w, 1.1)
+			Verify.expect(b.dismissed):toEqual({ "timeout" })
+			w.stop()
+		end)
 	end)
 
 	verifyHarness:suite("native Toast with an action: admission and lifetime", function()
-		verifyHarness:case("owner teardown never asks and reports cancel once, like Dialog and Popover", {
-			id = "native_toast_action::native Toast with an action: admission and lifetime::owner teardown never asks and reports cancel once, like Dialog and Popover",
-			run = function()
-				local a = caller()
-				a.shown:set(true)
-				local w = mount({ { c = a } })
-				w.gate:set(false)
-				Verify.expect(#a.changes):toBe(0)
-				Verify.expect((table.concat(a.dismissed, ","))):toBe("cancel")
-				Verify.expect((w.rows())):toBe(0)
-				w.stop()
-			end,
-		})
+		local scenario =
+			Cases.harness(verifyHarness, "native_toast_action::native Toast with an action: admission and lifetime::")
+		scenario("owner teardown never asks and reports cancel once, like Dialog and Popover", function()
+			local a = caller()
+			a.shown:set(true)
+			local w = mount({ { c = a } })
+			w.gate:set(false)
+			Verify.expect(#a.changes):toBe(0)
+			Verify.expect((table.concat(a.dismissed, ","))):toBe("cancel")
+			Verify.expect((w.rows())):toBe(0)
+			w.stop()
+		end)
 
-		verifyHarness:case("a visible row reserves its bottom rectangle, and releases it after it has slid out", {
-			id = "native_toast_action::native Toast with an action: admission and lifetime::a visible row reserves its bottom rectangle, and releases it after it has slid out",
-			run = function()
-				local a = caller()
-				a.shown:set(true)
-				local w = mount({ { c = a } }, { motionLevel = "normal" })
-				local row = w.get("Snack", "Frame")
-				w.engine.environment.poke(row, "AbsolutePosition", Vector2.new(16, 844 - 16 - 60))
-				w.engine.environment.poke(row, "AbsoluteSize", Vector2.new(358, 60))
-				Verify.expect((w.screen:GetAttribute("FacetInsetBottom"))):toBe(76)
-				a.shown:set(false)
-				Verify.expect((w.get("Snack", "Frame"))):toBe(row)
-				Verify.expect((w.screen:GetAttribute("FacetInsetBottom"))):toBe(76)
-				frames(w, 0.1)
-				Verify.expect((w.get("Snack", "Frame"))):toBe(row)
-				frames(w, 0.3)
-				Verify.expect((w.find("Snack"))):toBeNil()
-				Verify.expect((w.screen:GetAttribute("FacetInsetBottom"))):toBe(0)
-				local token = {}
-				reservations.set(w.screen, token, "bottom", 700, 60)
-				Verify.expect((w.screen:GetAttribute("FacetInsetBottom"))):toBe(844 - 700)
-				reservations.clear(w.screen, token)
-				Verify.expect((w.screen:GetAttribute("FacetInsetBottom"))):toBe(0)
-				w.stop()
-			end,
-		})
+		scenario("a visible row reserves its bottom rectangle, and releases it after it has slid out", function()
+			local a = caller()
+			a.shown:set(true)
+			local w = mount({ { c = a } }, { motionLevel = "normal" })
+			local row = w.get("Snack", "Frame")
+			w.engine.environment.poke(row, "AbsolutePosition", Vector2.new(16, 844 - 16 - 60))
+			w.engine.environment.poke(row, "AbsoluteSize", Vector2.new(358, 60))
+			Verify.expect((w.screen:GetAttribute("FacetInsetBottom"))):toBe(76)
+			a.shown:set(false)
+			Verify.expect((w.get("Snack", "Frame"))):toBe(row)
+			Verify.expect((w.screen:GetAttribute("FacetInsetBottom"))):toBe(76)
+			frames(w, 0.1)
+			Verify.expect((w.get("Snack", "Frame"))):toBe(row)
+			frames(w, 0.3)
+			Verify.expect((w.find("Snack"))):toBeNil()
+			Verify.expect((w.screen:GetAttribute("FacetInsetBottom"))):toBe(0)
+			local token = {}
+			reservations.set(w.screen, token, "bottom", 700, 60)
+			Verify.expect((w.screen:GetAttribute("FacetInsetBottom"))):toBe(844 - 700)
+			reservations.clear(w.screen, token)
+			Verify.expect((w.screen:GetAttribute("FacetInsetBottom"))):toBe(0)
+			w.stop()
+		end)
 
-		verifyHarness:case("the row docks above the app's bottom chrome, and its own reservation does not lift it", {
-			id = "native_toast_action::native Toast with an action: admission and lifetime::the row docks above the app's bottom chrome, and its own reservation does not lift it",
-			run = function()
-				local a = caller()
-				a.shown:set(true)
-				local w = mount({ { c = a } })
-				local bar = {}
-				reservations.set(w.screen, bar, "bottom", 844 - 60, 60)
-				frames(w, 0.1)
-				local row = w.get("Snack", "Frame")
-				w.engine.environment.poke(row, "AbsolutePosition", Vector2.new(16, 844 - 16 - 60 - 60))
-				w.engine.environment.poke(row, "AbsoluteSize", Vector2.new(358, 60))
-				frames(w, 0.1)
-				Verify.expect(row.Position.Y.Offset):toBe(-16 - 60)
-				reservations.clear(w.screen, bar)
-				frames(w, 0.1)
-				Verify.expect(row.Position.Y.Offset):toBe(-16)
-				w.stop()
-			end,
-		})
+		scenario("the row docks above the app's bottom chrome, and its own reservation does not lift it", function()
+			local a = caller()
+			a.shown:set(true)
+			local w = mount({ { c = a } })
+			local bar = {}
+			reservations.set(w.screen, bar, "bottom", 844 - 60, 60)
+			frames(w, 0.1)
+			local row = w.get("Snack", "Frame")
+			w.engine.environment.poke(row, "AbsolutePosition", Vector2.new(16, 844 - 16 - 60 - 60))
+			w.engine.environment.poke(row, "AbsoluteSize", Vector2.new(358, 60))
+			frames(w, 0.1)
+			Verify.expect(row.Position.Y.Offset):toBe(-16 - 60)
+			reservations.clear(w.screen, bar)
+			frames(w, 0.1)
+			Verify.expect(row.Position.Y.Offset):toBe(-16)
+			w.stop()
+		end)
 
-		verifyHarness:case("refuses a malformed spec before registering", {
-			id = "native_toast_action::native Toast with an action: admission and lifetime::refuses a malformed spec before registering",
-			run = function()
-				local invalid: { unknown } = {
-					{ isPresented = true, message = 4, action = UNDO, closeButton = false },
-					{ isPresented = true, message = "m", icon = "", action = UNDO, closeButton = false },
-					{ isPresented = true, message = "m", action = { label = "L" }, closeButton = false },
-					{ isPresented = true, message = "m", action = UNDO, closeButton = "no" },
-					{ isPresented = true, message = "m", action = UNDO },
-					{ isPresented = true, message = "m", action = UNDO, closeButton = false, duration = 3 },
-					{
-						isPresented = true,
-						message = "m",
-						action = UNDO,
-						closeButton = false,
-						duration = -1,
-						onPresentedChange = noop,
-					},
-					{ isPresented = true, message = "m", action = UNDO, closeButton = false, priority = 0 / 0 },
-					{ isPresented = true, message = "m", action = UNDO, closeButton = false, tone = "x" },
-					{ message = "m", closeButton = true },
-					{ message = "m", action = UNDO, position = "top" },
-					{ message = "m", action = UNDO, onPresentedChange = noop },
-					{ message = "m", reading = { duration = -1 } },
-					{ message = "m", reading = { duration = math.huge } },
-					{ message = "m", reading = { duration = 1, readFloor = 0 / 0 } },
-					{ message = "m", reading = { duration = 1 }, duration = 1 },
-					{ message = "m", reading = { duration = 1 }, readFloor = 1 },
-					{
-						message = "m",
-						action = UNDO,
-						isPresented = true,
-						closeButton = false,
-						reading = { duration = 1 },
-					},
-				}
-				for index, bad in invalid do
-					local ok = pcall(function()
-						overlay
-							.new(function(UI: FacetControls)
-								return UI.Toast(bad :: never)
-							end)
-							.stop()
-					end)
-					Verify.expect(`case {index}: {ok}`):toBe(`case {index}: false`)
-				end
-			end,
-		})
-
-		verifyHarness:case("a throwing caller callback is raised, and the row stays consistent", {
-			id = "native_toast_action::native Toast with an action: admission and lifetime::a throwing caller callback is raised, and the row stays consistent",
-			run = function()
-				local shown = Compose.cell(true)
-				local w = overlay.new(function(UI: FacetControls)
-					return UI.Toast "S1" {
-						isPresented = shown,
-						message = "Saved",
-						action = UNDO,
-						onPresentedChange = function(_: boolean): ()
-							error("proposal bug")
-						end,
-					}
-				end, { motionLevel = "none" })
-				local ok, failure = pcall(function()
-					Nodes.fire(w.get("Close", "TextButton").Activated)
+		scenario("refuses a malformed spec before registering", function()
+			local invalid: { unknown } = {
+				{ isPresented = true, message = 4, action = UNDO, closeButton = false },
+				{ isPresented = true, message = "m", icon = "", action = UNDO, closeButton = false },
+				{ isPresented = true, message = "m", action = { label = "L" }, closeButton = false },
+				{ isPresented = true, message = "m", action = UNDO, closeButton = "no" },
+				{ isPresented = true, message = "m", action = UNDO },
+				{ isPresented = true, message = "m", action = UNDO, closeButton = false, duration = 3 },
+				{
+					isPresented = true,
+					message = "m",
+					action = UNDO,
+					closeButton = false,
+					duration = -1,
+					onPresentedChange = noop,
+				},
+				{ isPresented = true, message = "m", action = UNDO, closeButton = false, priority = 0 / 0 },
+				{ isPresented = true, message = "m", action = UNDO, closeButton = false, tone = "x" },
+				{ message = "m", closeButton = true },
+				{ message = "m", action = UNDO, position = "top" },
+				{ message = "m", action = UNDO, onPresentedChange = noop },
+				{ message = "m", reading = { duration = -1 } },
+				{ message = "m", reading = { duration = math.huge } },
+				{ message = "m", reading = { duration = 1, readFloor = 0 / 0 } },
+				{ message = "m", reading = { duration = 1 }, duration = 1 },
+				{ message = "m", reading = { duration = 1 }, readFloor = 1 },
+				{
+					message = "m",
+					action = UNDO,
+					isPresented = true,
+					closeButton = false,
+					reading = { duration = 1 },
+				},
+			}
+			for index, bad in invalid do
+				local ok = pcall(function()
+					overlay
+						.new(function(UI: FacetControls)
+							return UI.Toast(bad :: never)
+						end)
+						.stop()
 				end)
-				Verify.expect(ok):toBe(false)
-				Verify.expect(string.find(tostring(failure), "proposal bug", 1, true) ~= nil):toBe(true)
-				Verify.expect(#w.all("Snack", "GuiObject")):toBe(1)
-				shown:set(false)
-				Verify.expect(#w.all("Snack", "GuiObject")):toBe(0)
-				w.stop()
-			end,
-		})
+				Verify.expect(`case {index}: {ok}`):toBe(`case {index}: false`)
+			end
+		end)
+
+		scenario("a throwing caller callback is raised, and the row stays consistent", function()
+			local shown = Compose.cell(true)
+			local w = overlay.new(function(UI: FacetControls)
+				return UI.Toast "S1" {
+					isPresented = shown,
+					message = "Saved",
+					action = UNDO,
+					onPresentedChange = function(_: boolean): ()
+						error("proposal bug")
+					end,
+				}
+			end, { motionLevel = "none" })
+			local ok, failure = pcall(function()
+				Nodes.fire(w.get("Close", "TextButton").Activated)
+			end)
+			Verify.expect(ok):toBe(false)
+			Verify.expect(string.find(tostring(failure), "proposal bug", 1, true) ~= nil):toBe(true)
+			Verify.expect(#w.all("Snack", "GuiObject")):toBe(1)
+			shown:set(false)
+			Verify.expect(#w.all("Snack", "GuiObject")):toBe(0)
+			w.stop()
+		end)
 	end)
 
 	verifyHarness:suite("native Toast with an action: the schedule under re-entrant callbacks", function()
@@ -565,109 +523,93 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("native Toast with an action: focus and input", function()
-		verifyHarness:case(
+		local scenario =
+			Cases.harness(verifyHarness, "native_toast_action::native Toast with an action: focus and input::")
+		scenario(
 			"arrival never steals focus; Cancel on a focused row returns focus to the content even when refused",
-			{
-				id = "native_toast_action::native Toast with an action: focus and input::arrival never steals focus; Cancel on a focused row returns focus to the content even when refused",
-				run = function()
-					local a = caller(false)
-					local w = mount({ { c = a } })
-					local content = w.get("Content", "TextButton")
-					w.gui.SelectedObject = content
-					a.shown:set(true)
-					Verify.expect(w.gui.SelectedObject):toBe(content)
-					w.gui.SelectedObject = w.get("Close", "TextButton")
-					Nodes.fire(w.action("ToastCancel").Pressed)
-					Verify.expect(a.changes):toEqual({ false })
-					Verify.expect(w.gui.SelectedObject):toBe(content)
-					Verify.expect((w.rows())):toBe(1)
-					w.stop()
-				end,
-			}
-		)
-
-		verifyHarness:case("accepted removal of the focused row puts focus back on the content", {
-			id = "native_toast_action::native Toast with an action: focus and input::accepted removal of the focused row puts focus back on the content",
-			run = function()
-				local a = caller()
+			function()
+				local a = caller(false)
 				local w = mount({ { c = a } })
 				local content = w.get("Content", "TextButton")
 				w.gui.SelectedObject = content
 				a.shown:set(true)
+				Verify.expect(w.gui.SelectedObject):toBe(content)
 				w.gui.SelectedObject = w.get("Close", "TextButton")
-				Nodes.fire(w.get("Close", "TextButton").Activated)
-				Verify.expect((w.rows())):toBe(0)
+				Nodes.fire(w.action("ToastCancel").Pressed)
+				Verify.expect(a.changes):toEqual({ false })
 				Verify.expect(w.gui.SelectedObject):toBe(content)
-				w.stop()
-			end,
-		})
-
-		verifyHarness:case("an owner teardown of the focused row puts focus back on the content", {
-			id = "native_toast_action::native Toast with an action: focus and input::an owner teardown of the focused row puts focus back on the content",
-			run = function()
-				local a = caller()
-				local w = mount({ { c = a } })
-				local content = w.get("Content", "TextButton")
-				w.gui.SelectedObject = content
-				a.shown:set(true)
-				w.gui.SelectedObject = w.get("Action", "TextButton")
-				w.gate:set(false)
-				Verify.expect((w.rows())):toBe(0)
-				Verify.expect(w.gui.SelectedObject):toBe(content)
-				w.stop()
-			end,
-		})
-
-		verifyHarness:case("one Down from the control that raised the row reaches it, and the link goes with the row", {
-			id = "native_toast_action::native Toast with an action: focus and input::one Down from the control that raised the row reaches it, and the link goes with the row",
-			run = function()
-				local a = caller()
-				local w = mount({ { c = a } })
-				local content = w.get("Content", "TextButton")
-				w.gui.SelectedObject = content
-				a.shown:set(true)
-				local undo = w.get("Action", "TextButton")
-				Verify.expect(undo ~= nil):toBe(true)
-				Verify.expect(content.NextSelectionDown):toBe(undo)
-				a.shown:set(false)
-				frames(w, 1)
-				Verify.expect(content.NextSelectionDown):toBe(nil)
-				w.stop()
-			end,
-		})
-
-		verifyHarness:case("the Down link from the raiser goes away once the selection moves on", {
-			id = "native_toast_action::native Toast with an action: focus and input::the Down link from the raiser goes away once the selection moves on",
-			run = function()
-				local a = caller()
-				local w = mount({ { c = a } })
-				local content = w.get("Content", "TextButton")
-				w.gui.SelectedObject = content
-				a.shown:set(true)
-				Verify.expect(content.NextSelectionDown):toBe(w.get("Action", "TextButton"))
-				w.gui.SelectedObject = w.get("Action", "TextButton")
-				Verify.expect(content.NextSelectionDown):toBe(w.get("Action", "TextButton"))
-				local page = w.get("Page", "Frame")
-				page.Selectable = true
-				w.gui.SelectedObject = page
-				Verify.expect(content.NextSelectionDown):toBe(nil)
 				Verify.expect((w.rows())):toBe(1)
 				w.stop()
-			end,
-		})
+			end
+		)
 
-		verifyHarness:case("a pointer press on Close leaves no click-eating catcher behind", {
-			id = "native_toast_action::native Toast with an action: focus and input::a pointer press on Close leaves no click-eating catcher behind",
-			run = function()
-				local a = caller()
-				a.shown:set(true)
-				local w = mount({ { c = a } })
-				Nodes.fire(w.get("Close", "TextButton").Activated)
-				Verify.expect((w.find("Scrim"))):toBeNil()
-				Verify.expect((w.find("ModalBack"))):toBeNil()
-				w.stop()
-			end,
-		})
+		scenario("accepted removal of the focused row puts focus back on the content", function()
+			local a = caller()
+			local w = mount({ { c = a } })
+			local content = w.get("Content", "TextButton")
+			w.gui.SelectedObject = content
+			a.shown:set(true)
+			w.gui.SelectedObject = w.get("Close", "TextButton")
+			Nodes.fire(w.get("Close", "TextButton").Activated)
+			Verify.expect((w.rows())):toBe(0)
+			Verify.expect(w.gui.SelectedObject):toBe(content)
+			w.stop()
+		end)
+
+		scenario("an owner teardown of the focused row puts focus back on the content", function()
+			local a = caller()
+			local w = mount({ { c = a } })
+			local content = w.get("Content", "TextButton")
+			w.gui.SelectedObject = content
+			a.shown:set(true)
+			w.gui.SelectedObject = w.get("Action", "TextButton")
+			w.gate:set(false)
+			Verify.expect((w.rows())):toBe(0)
+			Verify.expect(w.gui.SelectedObject):toBe(content)
+			w.stop()
+		end)
+
+		scenario("one Down from the control that raised the row reaches it, and the link goes with the row", function()
+			local a = caller()
+			local w = mount({ { c = a } })
+			local content = w.get("Content", "TextButton")
+			w.gui.SelectedObject = content
+			a.shown:set(true)
+			local undo = w.get("Action", "TextButton")
+			Verify.expect(undo ~= nil):toBe(true)
+			Verify.expect(content.NextSelectionDown):toBe(undo)
+			a.shown:set(false)
+			frames(w, 1)
+			Verify.expect(content.NextSelectionDown):toBe(nil)
+			w.stop()
+		end)
+
+		scenario("the Down link from the raiser goes away once the selection moves on", function()
+			local a = caller()
+			local w = mount({ { c = a } })
+			local content = w.get("Content", "TextButton")
+			w.gui.SelectedObject = content
+			a.shown:set(true)
+			Verify.expect(content.NextSelectionDown):toBe(w.get("Action", "TextButton"))
+			w.gui.SelectedObject = w.get("Action", "TextButton")
+			Verify.expect(content.NextSelectionDown):toBe(w.get("Action", "TextButton"))
+			local page = w.get("Page", "Frame")
+			page.Selectable = true
+			w.gui.SelectedObject = page
+			Verify.expect(content.NextSelectionDown):toBe(nil)
+			Verify.expect((w.rows())):toBe(1)
+			w.stop()
+		end)
+
+		scenario("a pointer press on Close leaves no click-eating catcher behind", function()
+			local a = caller()
+			a.shown:set(true)
+			local w = mount({ { c = a } })
+			Nodes.fire(w.get("Close", "TextButton").Activated)
+			Verify.expect((w.find("Scrim"))):toBeNil()
+			Verify.expect((w.find("ModalBack"))):toBeNil()
+			w.stop()
+		end)
 	end)
 
 	verifyHarness:suite("native Toast with an action: without a binding", function()

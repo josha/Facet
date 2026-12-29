@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type Palette = typeof(require("@repo/tools/typecheck/live").ThemePackage.style.themes[1])
 type DateRangePreset = typeof(require("@repo/tools/typecheck/aliases").DateRangePreset)
 type ColorPickerMode = typeof(require("@repo/tools/typecheck/aliases").ColorPickerMode)
@@ -37,39 +38,11 @@ local Verify = (require :: (ModuleScript) -> typeof(require("@verify/src/core"))
 type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
-
-local function interactive<V>(
-	id: string,
-	contracts: { string },
-	plan: string,
-	setup: (LiveTest) -> V,
-	steps: { read [string]: (LiveTest, V) -> () }
-)
-	table.insert(cases, { id = id, contracts = contracts, plan = plan, setup = setup, steps = steps })
-end
-
-local function selectedName(): string
-	local selected = GuiService.SelectedObject
-	return if selected then selected.Name else "nil"
-end
-
-local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
-	for _, node in root:GetDescendants() do
-		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
-			return node
-		end
-	end
-	return nil
-end
-
-local function overlap(a: LiveRect, b: LiveRect): boolean
-	local w = math.min(a.r, b.r) - math.max(a.x, b.x)
-	local h = math.min(a.b, b.b) - math.max(a.y, b.y)
-	return w > 0.5 and h > 0.5
-end
+local add = Kit.add(cases)
+local interactive = Kit.planned(cases)
+local selectedName = Kit.selectedName
+local visibleNamed = Kit.visibleNamed
+local overlap = Kit.overlap
 
 local function sameRect(a: LiveRect, b: LiveRect, tolerance: number?): boolean
 	local margin = tolerance or 0.5
@@ -109,13 +82,7 @@ local function weightOf(node: Instance): Enum.FontWeight
 	return value.Weight
 end
 
-local function sameColor(a: unknown, b: unknown): boolean
-	return typeof(a) == "Color3"
-		and typeof(b) == "Color3"
-		and math.abs(a.R - b.R) <= 2.5 / 255
-		and math.abs(a.G - b.G) <= 2.5 / 255
-		and math.abs(a.B - b.B) <= 2.5 / 255
-end
+local sameColor = Kit.sameColor
 
 local function themeNamed(t: LiveTest, name: string): LiveTheme?
 	local wanted = string.lower((string.gsub(name, "_", "")))
@@ -153,21 +120,8 @@ local function layerOf(stage: Frame)
 	return stage:FindFirstAncestorWhichIsA("ScreenGui")
 end
 
-local function partOf(root: Instance?, name: string): GuiObject?
-	local node = root and (root:FindFirstChild(name) or root:FindFirstChild(name, true))
-	return if node and node:IsA("GuiObject") then node else nil
-end
-
-local function found(t: LiveTest, label: string, names: { string }, nodes: { read [string]: unknown }): boolean
-	local missing: { string } = {}
-	for _, key in names do
-		if nodes[key] == nil then
-			table.insert(missing, key)
-		end
-	end
-	t.check(label, #missing == 0, missing)
-	return #missing == 0
-end
+local partOf = Kit.partOf
+local found = Kit.found
 
 local function gridIndex(t: LiveTest, year: number, month: number, day: number, weekStart: number?): number
 	for index, date in t.Facet.civilDate.monthGrid(year, month, weekStart or 1) do

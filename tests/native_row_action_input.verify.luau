@@ -1,7 +1,7 @@
 --!strict
-local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
+local Cases = require("./lib/cases")
 local Bdd = require("@verify/src/bdd")
 local VerifyRoblox = require("@verify/src/roblox")
 local Facet = require("../src")
@@ -14,7 +14,6 @@ return function(verifyHarness: Verify.Harness)
 	local cells = require("./lib/cells")
 	local pointerInput = require("./lib/pointer_input")
 
-	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 	type FrameConstructor = typeof(require("@repo/tools/typecheck/aliases").FrameConstructor)
 	type TextBoxConstructor = typeof(require("@repo/tools/typecheck/aliases").TextBoxConstructor)
 	type TextLabelConstructor = typeof(require("@repo/tools/typecheck/aliases").TextLabelConstructor)
@@ -27,145 +26,62 @@ return function(verifyHarness: Verify.Harness)
 	local FixtureEngineTypes = require("../src/ui/engine_types")
 	type Use = FixtureComposeTypes.Use
 	type Record = { id: number, label: string }
-	local SharedTypes = require("../src/ui/control_types")
-	local FacetTypes = require("../src/ui/types")
 
 	local Compose = require("../src/vendor/compose/src/core")
-	local Roblox = require("../src/vendor/compose/src/roblox")
-	local context = require("../src/ui/context")
-	local families = require("./lib/control_families")
-	local registerCollections = require("../src/ui/collections")
-	local registerRowActions = require("../src/ui/collection_row_actions")
-	local registerTable = require("../src/ui/collection_table")
-	local engineLib = require("./lib/native_engine")
-	local function idleInput(engine: engineLib.Engine, input: UserInputService)
-		for _, name in { "GetKeysPressed", "GetMouseButtonsPressed", "GetGamepadState", "GetNavigationGamepads" } do
-			engine.environment.fakeOn(VerifyRoblox.assertInstance(input), name, function()
-				return {}
-			end)
-		end
-		engine.environment.fakeOn(VerifyRoblox.assertInstance(input), "IsGamepadButtonDown", function()
-			return false
-		end)
-		engine.environment.fakeOn(VerifyRoblox.assertInstance(input), "GetLastInputType", function()
-			local E = engine.types.Enum
-			return if input.PreferredInput == E.PreferredInput.Touch
-				then E.UserInputType.Touch
-				elseif input.PreferredInput == E.PreferredInput.Gamepad then E.UserInputType.Gamepad1
-				else E.UserInputType.MouseMovement
-		end)
-	end
 
-	type SetupOptions = {
-		read clock: (() -> number)?,
-		read motionLevel: ("normal" | "limited" | "none")?,
-		read userInputService: Nodes.Fields?,
-	}
-
-	local function setup(options: SetupOptions?)
-		local given: SetupOptions = options or {}
-		local engine, fixture = engineLib.new()
-		local clock = given.clock
-		if clock then
-			engine.clock = clock
-		end
-		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
-		local gui = engine.new("GuiService")
-		gui.TouchControlsEnabled = true
-		local root = engine.new("ScreenGui")
-		engine.environment.fakeOn(VerifyRoblox.assertInstance(gui), "GetInsetArea", function()
-			return engine.types.Rect.new(0, 0, 800, 600)
-		end)
-		local services: FacetTypes.Services = { GuiService = gui }
-		local config: SharedTypes.Config = {
-			types = engine.types,
-			guiService = gui,
-			services = services,
-			inputParent = root,
-			motionLevel = given.motionLevel or "none",
-		}
-		Nodes.merge(config, { clock = clock })
-		local fields = given.userInputService
-		if fields then
-			local service = engine.new("UserInputService")
-			engine.environment.fakeOn(service, "IsKeyDown", function()
-				return false
-			end)
-			idleInput(engine, service)
-			for key, value in fields do
-				engine.environment.poke(service, key, value)
-			end
-			config.userInputService = service
-			services.UserInputService = service
-		end
-		local ctx = context(Compose, runtime, config)
-		local UI = ({} :: unknown) :: SharedTypes.Controls
-		families.inputs(ctx, UI)
-		local surfaces = require("../src/ui/nav_modal")(ctx)
-		require("../src/ui/nav_menu")(ctx, UI, surfaces)
-		families.surfaces(ctx, UI, surfaces)
-		require("../src/ui/nav_popover")(ctx, UI, surfaces)
-		families.pages(ctx, UI, surfaces)
-		require("../src/ui/nav_radial")(ctx, UI, surfaces)
-		local buildList = registerCollections(ctx, UI)
-		registerRowActions(ctx, UI)
-		registerTable(ctx, UI, buildList)
-		return engine, runtime, UI, root, gui, ctx, fixture
-	end
+	local setup = require("./lib/collection_setup").setup
 
 	describe("row action input", function()
-		it("listens to the input service only while a row action press is held", {
-			id = "native_row_action_input::row action input::listens to the input service only while a row action press is held",
-			run = function()
-				local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
-				local Host = Facet.host(runtime)
-				local service = VerifyRoblox.assertInstance(ctx.config.userInputService)
-				local count = engine.environment.connectionsOfInstance
-				local function rows(total: number): (() -> (), { Frame })
-					local nodes: { Frame } = {}
-					local stop = runtime.mount(function()
-						local list = {}
-						for index = 1, total do
-							local spec: FixtureCollectionProps.RowActionsSpec = {
-								content = Host.Frame {} :: GuiObject,
-								trailing = { { id = "Delete", label = "Delete", onActivate = function() end } },
-							}
-							local node = UI.RowActions(spec)
-							nodes[index] = node
-							list[index] = node
-						end
-						return Host.Frame(list)
-					end, target)
-					return stop, nodes
-				end
-				local stopOne = rows(1)
-				local one = count(service)
-				stopOne()
-				local stopMany, nodes = rows(5)
-				expect(count(service)):toBe(one)
-				local press = pointerInput.object(engine, {
-					UserInputType = engine.types.Enum.UserInputType.MouseButton1,
-					UserInputState = engine.types.Enum.UserInputState.Begin,
-					Position = engine.types.Vector3.new(10, 10, 0),
-				})
-				engine.environment.fire(VerifyRoblox.assertInstance(nodes[1]), "InputBegan", press)
-				local held = count(service)
-				expect(held > one):toBe(true)
-				press.UserInputState = engine.types.Enum.UserInputState.End
-				expect(count(service)):toBe(one)
-				press.UserInputState = engine.types.Enum.UserInputState.Begin
-				engine.environment.fire(VerifyRoblox.assertInstance(nodes[2]), "InputBegan", press)
-				expect(count(service)):toBe(held)
-				press.UserInputState = engine.types.Enum.UserInputState.Cancel
-				expect(count(service)):toBe(one)
-				stopMany()
-				runtime:dispose()
-			end,
-		})
+		local case = Cases.bdd(it, "native_row_action_input::row action input::")
+		case("listens to the input service only while a row action press is held", function()
+			local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
+			local Host = Facet.host(runtime)
+			local service = VerifyRoblox.assertInstance(ctx.config.userInputService)
+			local count = engine.environment.connectionsOfInstance
+			local function rows(total: number): (() -> (), { Frame })
+				local nodes: { Frame } = {}
+				local stop = runtime.mount(function()
+					local list = {}
+					for index = 1, total do
+						local spec: FixtureCollectionProps.RowActionsSpec = {
+							content = Host.Frame {} :: GuiObject,
+							trailing = { { id = "Delete", label = "Delete", onActivate = function() end } },
+						}
+						local node = UI.RowActions(spec)
+						nodes[index] = node
+						list[index] = node
+					end
+					return Host.Frame(list)
+				end, target)
+				return stop, nodes
+			end
+			local stopOne = rows(1)
+			local one = count(service)
+			stopOne()
+			local stopMany, nodes = rows(5)
+			expect(count(service)):toBe(one)
+			local press = pointerInput.object(engine, {
+				UserInputType = engine.types.Enum.UserInputType.MouseButton1,
+				UserInputState = engine.types.Enum.UserInputState.Begin,
+				Position = engine.types.Vector3.new(10, 10, 0),
+			})
+			engine.environment.fire(VerifyRoblox.assertInstance(nodes[1]), "InputBegan", press)
+			local held = count(service)
+			expect(held > one):toBe(true)
+			press.UserInputState = engine.types.Enum.UserInputState.End
+			expect(count(service)):toBe(one)
+			press.UserInputState = engine.types.Enum.UserInputState.Begin
+			engine.environment.fire(VerifyRoblox.assertInstance(nodes[2]), "InputBegan", press)
+			expect(count(service)):toBe(held)
+			press.UserInputState = engine.types.Enum.UserInputState.Cancel
+			expect(count(service)):toBe(one)
+			stopMany()
+			runtime:dispose()
+		end)
 
-		it("a cancelled press or a lost window drops a row drag, and an outside press closes revealed actions", {
-			id = "native_row_action_input::row action input::a cancelled press or a lost window drops a row drag, and an outside press closes revealed actions",
-			run = function()
+		case(
+			"a cancelled press or a lost window drops a row drag, and an outside press closes revealed actions",
+			function()
 				local engine, runtime, UI, target, _, ctx = setup({ userInputService = {} })
 				local E, V2, V3 = engine.types.Enum, engine.types.Vector2, engine.types.Vector3
 				local service = VerifyRoblox.assertInstance(ctx.config.userInputService)
@@ -222,7 +138,7 @@ return function(verifyHarness: Verify.Harness)
 				expect((open:peek())):toBeNil()
 				stop()
 				runtime:dispose()
-			end,
-		})
+			end
+		)
 	end)
 end

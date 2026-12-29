@@ -206,12 +206,14 @@ return function(harness: Verify.Harness)
 				return self
 			end,
 		}
-		local storage =
-			{ FacetLive = { zoom_travel_drivers = "zoom_travel_drivers" }, WaitForChild = service.WaitForChild }
+		local storage = {
+			FacetLive = { zoom_travel_drivers = "zoom_travel_drivers", suite_kit = "suite_kit" },
+			WaitForChild = service.WaitForChild,
+		}
 		local gameStub = {
 			ReplicatedStorage = storage,
-			GetService = function(_self: unknown, _name: string)
-				return service
+			GetService = function(_self: unknown, name: string): unknown
+				return if name == "ReplicatedStorage" then storage else service
 			end,
 		}
 		local travelFactory = Lute.chunk.load(fs.readFileToString("tools/studio/live/zoom_travel_drivers.luau"))()
@@ -265,6 +267,25 @@ return function(harness: Verify.Harness)
 		t:expect(down):toBe(false)
 		local count = 0
 		local missing: { string } = {}
+		local suiteFields: { [string]: unknown } = {
+			game = gameStub,
+			Enum = Roblox.Enum,
+			Vector2 = Roblox.Vector2,
+			typeof = datatypeName,
+			Vector3 = Roblox.Vector3,
+			Color3 = Roblox.Color3,
+			UDim2 = Roblox.UDim2,
+			UDim = Roblox.UDim,
+		}
+		local kit = Lute.chunk.load(
+			fs.readFileToString("tools/studio/live/suite_kit.luau"),
+			{ environment = scope(suiteFields) }
+		)()
+		local suiteScope = table.clone(suiteFields)
+		suiteScope.require = function(module: unknown): unknown
+			assert(module == "suite_kit", "a suite loaded an unexpected module")
+			return kit
+		end
 		for _, name in
 			{
 				"native_mechanisms_input",
@@ -280,21 +301,12 @@ return function(harness: Verify.Harness)
 		do
 			local file = name .. ".luau"
 			local source = fs.readFileToString("tools/studio/live/suites/" .. file)
-			if not string.find(source, "setup =", 1, true) then
+			local registersThroughKit = string.find(source, "= Kit%.interactive%(") ~= nil
+				or string.find(source, "= Kit%.planned%(") ~= nil
+			if not registersThroughKit and not string.find(source, "setup =", 1, true) then
 				continue
 			end
-			local cases = Lute.chunk.load(source, {
-				environment = scope({
-					game = gameStub,
-					Enum = Roblox.Enum,
-					Vector2 = Roblox.Vector2,
-					typeof = datatypeName,
-					Vector3 = Roblox.Vector3,
-					Color3 = Roblox.Color3,
-					UDim2 = Roblox.UDim2,
-					UDim = Roblox.UDim,
-				}),
-			})() :: { Case }
+			local cases = Lute.chunk.load(source, { environment = suiteScope })() :: { Case }
 			for _, case in cases do
 				if not case.setup then
 					continue

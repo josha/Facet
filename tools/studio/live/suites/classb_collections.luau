@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type RacerValue = typeof(require("@repo/tools/typecheck/live").RacerValue)
 type Racer = typeof(require("@repo/tools/typecheck/live").Racer)
 type ThemeEntry = typeof(require("@repo/tools/typecheck/live").ThemeEntry)
@@ -28,18 +29,8 @@ local VerifyRoblox = (require :: (Instance) -> typeof(require("@verify/src/roblo
 type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
-
-local function interactive<V>(
-	id: string,
-	contracts: { string },
-	setup: (LiveTest) -> V,
-	steps: { read [string]: (LiveTest, V) -> () }
-)
-	table.insert(cases, { id = id, contracts = contracts, setup = setup, steps = steps })
-end
+local add = Kit.add(cases)
+local interactive = Kit.interactive(cases)
 
 local function rows(count: number): { Racer }
 	local out: { Racer } = {}
@@ -58,10 +49,7 @@ local function rowOf(root: Instance, key: string)
 	return if items then items:FindFirstChild(key) else nil
 end
 
-local function selectedName(): string
-	local selected = GuiService.SelectedObject
-	return if selected then selected.Name else "nil"
-end
+local selectedName = Kit.selectedName
 
 local function selectedRow(): string
 	local node: Instance? = GuiService.SelectedObject

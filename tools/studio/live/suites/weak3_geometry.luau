@@ -1,69 +1,27 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type TextProps = typeof(require("@repo/tools/typecheck/aliases").TextProps)
 type TextSizeInput = index<TextProps, "textSize">
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
 type ThemeCell = typeof(require("@repo/tools/typecheck/aliases").ThemeCell)
 type NumberCell = typeof(require("@repo/tools/typecheck/aliases").NumberCell)
-type Typography = typeof(require("@repo/tools/typecheck/aliases").TypographyPatch)
-type ThemeDefinition = typeof(require("@repo/tools/typecheck/aliases").ThemeDefinition)
 type Case = typeof(require("@repo/tools/typecheck/live").Case)
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 type LiveTheme = typeof(require("@repo/tools/typecheck/live").ThemePackage)
 type LiveEnvironment = typeof(require("@repo/tools/typecheck/live").MountEnvironment)
-type LiveRect = typeof(require("@repo/tools/typecheck/live").Rect)
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 type Built = (() -> unknown) | { screen: () -> unknown }
-local GuiService = game:GetService("GuiService")
 
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
-
-local function interactive<V>(
-	id: string,
-	contracts: { string },
-	plan: string,
-	setup: (LiveTest) -> V,
-	steps: { read [string]: (LiveTest, V) -> () }
-)
-	table.insert(cases, { id = id, contracts = contracts, plan = plan, setup = setup, steps = steps })
-end
-
-local function selectedName(): string
-	local selected = GuiService.SelectedObject
-	return if selected then selected.Name else "nil"
-end
-
-local function grown(t: LiveTest, base: LiveTheme, offset: number): LiveTheme
-	if offset == 0 then
-		return base
-	end
-	local typography: { [string]: Typography } = {}
-	for _, role in t.Facet.themes.TYPE_ROLES do
-		local entry = base.metrics.typography[role]
-		if entry then
-			typography[role] = { size = entry.size + offset, font = entry.font, lineHeight = entry.lineHeight }
-		end
-	end
-	local definition: ThemeDefinition = {
-		base = base,
-		identity = { id = `{base.identity.id}-plus-{offset}` },
-		metrics = { typography = typography },
-	}
-	local package, report = t.Facet.themes.define(definition)
-	return assert(package, report.errors[1] and report.errors[1].message)
-end
-
-local function overlap(a: LiveRect, b: LiveRect): boolean
-	local w = math.min(a.r, b.r) - math.max(a.x, b.x)
-	local h = math.min(a.b, b.b) - math.max(a.y, b.y)
-	return w > 0.5 and h > 0.5
-end
+local add = Kit.add(cases)
+local interactive = Kit.planned(cases)
+local selectedName = Kit.selectedName
+local grown = Kit.grown
+local overlap = Kit.overlap
 
 local ELLIPSIS = "\u{2026}"
 local COASTAL = "Coastal circuit reverse night endurance race lap 14"

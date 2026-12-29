@@ -2,19 +2,6 @@
 
 See the [latest evidence and pass readout](latest/README.md).
 
-The separate [UI design history set](design-history/README.md) preserves the
-theme studies, references, design iterations and reviewer disagreements. It
-has its own frozen poker trial and does not rerun this full-game baseline.
-
-The [guidance trials](guidance-trials/README.md) keep the small paired trials
-that changed the use-facet guidance: one screen, fresh authors and blind
-reviews of captures. They are development evidence, not this baseline.
-
-The [controlled UI study](controlled-ui/README.md) holds the game, camera and
-server behavior fixed while comparing plain Roblox and old/new Facet guidance.
-It reports six Sol runs, native input checks and both-order visual judgments.
-It is a separate key-screen experiment, not the full-game baseline below.
-
 Build one complete Roblox game from a blank place in **30 minutes**.
 Compare Plain Roblox with Facet using the same brief, model, tools, deadline,
 and device requirements. There are no smaller modes or follow-up author turns.

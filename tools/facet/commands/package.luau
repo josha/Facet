@@ -11,6 +11,7 @@ local Json = require("../lib/json")
 local Model = require("../lib/model")
 local Rule = require("../lib/rule")
 local Run = require("../lib/run")
+local Selftest = require("../lib/selftest")
 local Snapshot = require("../lib/snapshot")
 local purity = require("../checks/library_purity")
 
@@ -2401,6 +2402,10 @@ local function revisionOf(stored: Stored?): string?
 	return Json.stringField(Json.field(stored.receipt, "assetRevision"), "revisionId")
 end
 
+local function canned(method: string, fragment: string, status: number, payload: unknown): Assets.Canned
+	return { method = method, fragment = fragment, status = status, payload = payload }
+end
+
 local function versionsPage(number: number): unknown
 	return {
 		assetVersions = {
@@ -2473,67 +2478,57 @@ local function readEvidence(test: Verify.Context, document: string?, want: Readi
 end
 
 register = function(harness: Verify.Harness, prefix: string): ()
+	local case = Selftest.cases(harness, prefix)
 	for _, op in { "create", "publish" } do
-		harness:case(prefix .. (("the all-good %s facts produce no refusal"):format(op)), {
-			id = prefix .. (("the all-good %s facts produce no refusal"):format(op)),
-			run = function(test: Verify.Context): ()
-				local codes = codesOf(decide(goodFacts(op)))
-				Verify.expect(codes):toEqual({})
-			end,
-		})
+		case(("the all-good %s facts produce no refusal"):format(op), function()
+			Verify.expect(codesOf(decide(goodFacts(op)))):toEqual({})
+		end)
 	end
 	for _, refusal in REFUSAL_CASES do
-		harness:case(prefix .. (("%s bites %s on %s"):format(refusal.op, refusal.code, refusal.label)), {
-			id = prefix .. (("%s bites %s on %s"):format(refusal.op, refusal.code, refusal.label)),
-			run = function(test: Verify.Context): ()
-				local facts = goodFacts(refusal.op)
-				refusal.change(facts)
-				Verify.expect(codesOf(decide(facts))):toEqual({ refusal.code })
-			end,
-		})
+		case(("%s bites %s on %s"):format(refusal.op, refusal.code, refusal.label), function()
+			local facts = goodFacts(refusal.op)
+			refusal.change(facts)
+			Verify.expect(codesOf(decide(facts))):toEqual({ refusal.code })
+		end)
 	end
-	harness:case(prefix .. "every guard has a refusal case", {
-		id = prefix .. "every guard has a refusal case",
-		run = function(test: Verify.Context): ()
-			local covered: { [string]: boolean } = {}
-			for _, refusal in REFUSAL_CASES do
-				covered[refusal.code] = true
+	case("every guard has a refusal case", function()
+		local covered: { [string]: boolean } = {}
+		for _, r in REFUSAL_CASES do
+			covered[r.code] = true
+		end
+		for _, g in GUARDS do
+			if not covered[g[2]] then
+				error("no case exercises " .. g[2], 0)
 			end
-			for _, guard in GUARDS do
-				if not covered[guard[2]] then
-					error("no case exercises " .. guard[2], 0)
-				end
-			end
-		end,
-	})
-	harness:case(prefix .. "the guard table prints every verdict", {
-		id = prefix .. "the guard table prints every verdict",
-		run = function(test: Verify.Context): ()
-			local lines: { string } = {}
-			local facts = goodFacts("create")
-			facts.gitDirty = true
-			printVerdicts(function(line: string)
-				table.insert(lines, line)
-			end, decide(facts))
-			local text = table.concat(lines, "\n")
-			Verify.expect(string.find(text, "  [REFUSE] working tree clean", 1, true) ~= nil):toBeTrueWith(text)
-			Verify.expect(string.find(text, "  [  ok  ] api key present (environment only)", 1, true) ~= nil)
-				:toBeTrueWith(text)
-			Verify.expect(string.find(text, "  [ n/a  ] moderation approved", 1, true) ~= nil):toBeTrueWith(text)
-			Verify.expect(string.find(text, "REFUSALS (1)", 1, true) ~= nil):toBeTrueWith(text)
-		end,
-	})
-	local readers: { Reader } = {
+		end
+	end)
+	case("the guard table prints every verdict", function()
+		local lines: { string } = {}
+		local facts = goodFacts("create")
+		facts.gitDirty = true
+		printVerdicts(function(l)
+			table.insert(lines, l)
+		end, decide(facts))
+		local text = table.concat(lines, "\n")
+		for _, want in
+			{
+				"  [REFUSE] working tree clean",
+				"  [  ok  ] api key present (environment only)",
+				"  [ n/a  ] moderation approved",
+				"REFUSALS (1)",
+			}
+		do
+			Verify.expect(string.find(text, want, 1, true) ~= nil):toBeTrueWith(text)
+		end
+	end)
+	local readers: { { label: string, document: string?, want: Reading? } } = {
 		{ label = "an absent file" },
 		{
 			label = "an outcome with no build binding",
 			document = '{"schemaVersion": 1, "gate": "facet", "acceptance": {"releasable": true}}',
 		},
 		{ label = "an unreadable file", document = "{ this is not json" },
-		{
-			label = "another gate's outcome",
-			document = Json.pretty(gateDocument({ { "gate", "another-gate" } })),
-		},
+		{ label = "another gate's outcome", document = Json.pretty(gateDocument({ { "gate", "another-gate" } })) },
 		{
 			label = "the releasable outcome",
 			document = Json.pretty(gateDocument()),
@@ -2555,296 +2550,222 @@ register = function(harness: Verify.Harness, prefix: string): ()
 			want = { tier = "release", status = "PASS", treeDirty = true },
 		},
 	}
-	for _, reader in readers do
-		harness:case(prefix .. ("the gate evidence reader reads " .. reader.label), {
-			id = prefix .. ("the gate evidence reader reads " .. reader.label),
-			run = function(test: Verify.Context): ()
-				readEvidence(test, reader.document, reader.want)
-			end,
-		})
+	for _, r in readers do
+		case("the gate evidence reader reads " .. r.label, function(test)
+			readEvidence(test, r.document, r.want)
+		end)
 	end
-	harness:case(prefix .. "real gate evidence clears every gate check", {
-		id = prefix .. "real gate evidence clears every gate check",
-		run = function(test: Verify.Context): ()
-			local directory = Files.temporaryDirectory("facet-package-gate-")
-			test:defer(function()
-				Files.remove(directory)
-			end)
-			local path = Files.join(directory, "evidence.json")
-			Files.write(path, Json.pretty(gateDocument()))
-			local publish = goodFacts("publish")
-			publish.gate = readGateEvidence(path)
-			Files.remove(directory)
-			local gateCodes: { string } = {}
-			for _, code in codesOf(decide(publish)) do
-				if string.sub(code, 1, 5) == "gate-" then
-					table.insert(gateCodes, code)
-				end
+	case("real gate evidence clears every gate check", function(test)
+		local dir = Files.temporaryDirectory("facet-package-gate-")
+		test:defer(function()
+			Files.remove(dir)
+		end)
+		local path = Files.join(dir, "evidence.json")
+		Files.write(path, Json.pretty(gateDocument()))
+		local publish = goodFacts("publish")
+		publish.gate = readGateEvidence(path)
+		Files.remove(dir)
+		local gateCodes: { string } = {}
+		for _, code in codesOf(decide(publish)) do
+			if string.sub(code, 1, 5) == "gate-" then
+				table.insert(gateCodes, code)
 			end
-			Verify.expect(gateCodes):toEqual({})
-		end,
-	})
-	harness:case(prefix .. "create --confirm under the real guards refuses with no transport call", {
-		id = prefix .. "create --confirm under the real guards refuses with no transport call",
-		run = function(test: Verify.Context): ()
-			local work = workspace(test, {}, decide)
-			saveConfig(work.env.config, baseConfig(nil, "open-cloud"))
-			local code = invoke(work, cmdCreate, argumentsFor("open-cloud", nil))
-			Verify.expect(code):toBe(1)
-			Verify.expect(#work.fake.calls):toBe(0)
-		end,
-	})
-	harness:case(prefix .. "create against the fake records the asset id and one version", {
-		id = prefix .. "create against the fake records the asset id and one version",
-		run = function(test: Verify.Context): ()
-			local work = workspace(test, {
-				{
-					method = "POST",
-					fragment = "/v1/assets",
-					status = 200,
-					payload = { path = "operations/op-create", done = false },
-				},
-				{
-					method = "GET",
-					fragment = "/v1/operations/op-create",
-					status = 200,
-					payload = { path = "operations/op-create", done = false },
-				},
-				{
-					method = "GET",
-					fragment = "/v1/operations/op-create",
-					status = 200,
-					payload = { path = "operations/op-create", done = true, response = CREATED_ASSET },
-				},
-			}, noRefusals)
-			saveConfig(work.env.config, baseConfig(nil, "open-cloud"))
-			Files.write(work.env.gate, Json.pretty(gateDocument()))
-			local code = invoke(work, cmdCreate, argumentsFor("open-cloud", nil))
-			local config = loadConfig(work.env.config)
-			local polls = 0
-			for _, call in work.fake.calls do
-				if string.find(call.url, "/operations/", 1, true) ~= nil then
-					polls += 1
-				end
+		end
+		Verify.expect(gateCodes):toEqual({})
+	end)
+	case("create --confirm under the real guards refuses with no transport call", function(test)
+		local work = workspace(test, {}, decide)
+		saveConfig(work.env.config, baseConfig(nil, "open-cloud"))
+		Verify.expect(invoke(work, cmdCreate, argumentsFor("open-cloud", nil))):toBe(1)
+		Verify.expect(#work.fake.calls):toBe(0)
+	end)
+	case("create against the fake records the asset id and one version", function(test)
+		local work = workspace(test, {
+			canned("POST", "/v1/assets", 200, { path = "operations/op-create", done = false }),
+			canned("GET", "/v1/operations/op-create", 200, { path = "operations/op-create", done = false }),
+			canned(
+				"GET",
+				"/v1/operations/op-create",
+				200,
+				{ path = "operations/op-create", done = true, response = CREATED_ASSET }
+			),
+		}, noRefusals)
+		saveConfig(work.env.config, baseConfig(nil, "open-cloud"))
+		Files.write(work.env.gate, Json.pretty(gateDocument()))
+		local code = invoke(work, cmdCreate, argumentsFor("open-cloud", nil))
+		local config, polls = loadConfig(work.env.config), 0
+		for _, call in work.fake.calls do
+			if string.find(call.url, "/operations/", 1, true) ~= nil then
+				polls += 1
 			end
-			local versions = Json.arrayField(config, "versions") or {}
-			local uploaded = work.fake.calls[1]
-			Verify.expect(code):toBe(0)
-			Verify.expect(raw(config, "assetId")):toBe(424242)
-			Verify.expect(polls):toBe(2)
-			Verify.expect(#versions):toBe(1)
-			Verify.expect(Json.stringField(versions[1], "version")):toBe(real().version)
-			local written = storedReceipts(work)
-			Verify.expect(#written):toBe(1)
-			Verify.expect(Json.field(versions[1], "assetRevision")):toBe(revisionOf(written[1]))
-			Verify.expect(work.output[#work.output]):toBe("  receipt " .. shown(work.env, written[1].path))
-			Verify.expect(uploaded ~= nil and uploaded.bodyBytes > Files.size(work.env.model))
-				:toBeTrueWith("the POST did not carry the model file")
-		end,
-	})
-	harness:case(prefix .. "publish against the fake writes a receipt bound to its gate evidence", {
-		id = prefix .. "publish against the fake writes a receipt bound to its gate evidence",
-		run = function(test: Verify.Context): ()
-			local published = table.clone(CREATED_ASSET)
-			published.revisionId = "2"
-			published.revisionCreateTime = "2026-08-30T01:00:00Z"
-			local work = workspace(test, {
-				{ method = "GET", fragment = "/v1/assets/424242", status = 200, payload = CREATED_ASSET },
-				{
-					method = "PATCH",
-					fragment = "/v1/assets/424242",
-					status = 200,
-					payload = { path = "operations/op-publish", done = false },
-				},
-				{
-					method = "GET",
-					fragment = "/v1/operations/op-publish",
-					status = 200,
-					payload = { path = "operations/op-publish", done = true, response = published },
-				},
-			}, noRefusals)
-			local facts = real()
-			saveConfig(work.env.config, baseConfig(424242, "open-cloud"))
-			Files.write(work.env.gate, Json.pretty(gateDocument({ { "build", gateBuild(true, facts) } })))
-			Files.write(
-				Files.join(work.env.receipts, "0.9.0-0000000.json"),
-				Json.encode(ordered({
-					{ "schema", RECEIPT_SCHEMA },
-					{ "version", "0.9.0" },
-					{ "sourceHash", "old" .. string.rep("0", 61) },
-					{ "operationPath", "operations/op-old" },
-					{ "assetRevision", ordered({ { "revisionId", "1" } }) },
-					{ "publishedAt", "2026-08-01T00:00:00Z" },
-				}))
-			)
-			local code = invoke(work, cmdPublish, argumentsFor("open-cloud", nil))
-			local written = storedReceipts(work, facts.version)
-			local latest = written[#written]
-			if code ~= 0 or latest == nil then
-				error(("exit %d with %d receipts for %s"):format(code, #written, facts.version), 0)
-			end
-			local gateRun = Json.field(latest.receipt, "gateRun")
-			Verify.expect(revisionOf(latest)):toBe("2")
-			local versions = Json.arrayField(loadConfig(work.env.config), "versions") or {}
-			Verify.expect(#versions):toBe(1)
-			Verify.expect(Json.field(versions[1], "assetRevision")):toBe("2")
-			Verify.expect(work.output[#work.output]):toBe("  receipt " .. shown(work.env, latest.path))
-			Verify.expect(Json.stringField(gateRun, "status")):toBe("PASS")
-			Verify.expect(Json.stringField(gateRun, "commit")):toBe(facts.commit)
-			Verify.expect(string.find(Files.read(latest.path), SELFTEST_KEY, 1, true) == nil)
-				:toBeTrueWith("the API key reached a receipt")
-		end,
-	})
-	local asset: Assets.Canned =
-		{ method = "GET", fragment = "/v1/assets/424242", status = 200, payload = CREATED_ASSET }
-	harness:case(prefix .. "studio create records an asset id only after reading it back", {
-		id = prefix .. "studio create records an asset id only after reading it back",
-		run = function(test: Verify.Context): ()
-			local work = workspace(test, { asset }, noRefusals)
-			saveConfig(work.env.config, baseConfig(nil, "studio"))
-			local arguments = argumentsFor("studio", nil)
-			arguments.assetId = "424242"
-			local code = invoke(work, cmdCreate, arguments)
-			Verify.expect(code):toBe(0)
-			Verify.expect(raw(loadConfig(work.env.config), "assetId")):toBe(424242)
-			Verify.expect(#work.fake.calls):toBe(1)
-		end,
-	})
-	harness:case(prefix .. "studio publish treats a pre-existing version as no publish", {
-		id = prefix .. "studio publish treats a pre-existing version as no publish",
-		run = function(test: Verify.Context): ()
-			local script: { Assets.Canned } = { asset }
-			for _ = 1, 6 do
-				table.insert(
-					script,
-					{ method = "GET", fragment = "/versions", status = 200, payload = versionsPage(5) }
-				)
-			end
-			studioCase(test, script, nil, 1, nil)
-		end,
-	})
-	harness:case(prefix .. "studio publish records the edge from 5 to 6", {
-		id = prefix .. "studio publish records the edge from 5 to 6",
-		run = function(test: Verify.Context): ()
-			studioCase(test, {
-				asset,
-				{ method = "GET", fragment = "/versions", status = 200, payload = versionsPage(5) },
-				{ method = "GET", fragment = "/versions", status = 200, payload = versionsPage(6) },
-			}, nil, 0, "6")
-		end,
-	})
-	harness:case(prefix .. "studio publish refuses an unreadable version list", {
-		id = prefix .. "studio publish refuses an unreadable version list",
-		run = function(test: Verify.Context): ()
-			studioCase(test, {
-				asset,
-				{ method = "GET", fragment = "/versions", status = 500, payload = { message = "boom" } },
-			}, nil, 1, nil)
-		end,
-	})
-	harness:case(prefix .. "studio publish uses --baseline-revision", {
-		id = prefix .. "studio publish uses --baseline-revision",
-		run = function(test: Verify.Context): ()
-			studioCase(test, {
-				asset,
-				{ method = "GET", fragment = "/versions", status = 200, payload = versionsPage(9) },
-			}, "8", 0, "9")
-		end,
-	})
-	harness:case(prefix .. "the multipart body carries the model bytes unchanged", {
-		id = prefix .. "the multipart body carries the model bytes unchanged",
-		run = function(test: Verify.Context): ()
-			local payload = "\0\1\2\255\r\n--not-a-boundary\r\n"
-			local body, contentType = Assets.form({
-				{ name = "request", value = '{"assetType": "Model"}' },
-				{ name = "fileContent", value = payload, filename = "Facet.rbxm", contentType = RBXM_CONTENT_TYPE },
-			}, "B")
-			local expected = '--B\r\nContent-Disposition: form-data; name="request"\r\n\r\n{"assetType": "Model"}\r\n'
-				.. '--B\r\nContent-Disposition: form-data; name="fileContent"; filename="Facet.rbxm"\r\n'
-				.. "Content-Type: model/x-rbxm\r\n\r\n"
-				.. payload
-				.. "\r\n--B--\r\n"
-			Verify.expect(contentType):toBe("multipart/form-data; boundary=B")
-			Verify.expect(body == expected):toBeTrueWith("the multipart body differs from the expected bytes")
-		end,
-	})
-	harness:case(prefix .. "the source hash uses slash paths and LF bodies", {
-		id = prefix .. "the source hash uses slash paths and LF bodies",
-		run = function(test: Verify.Context): ()
-			Rule.within(test, {
-				["src/init.luau"] = 'local VERSION = "1.2.3"\r\nreturn VERSION\r\n',
-				["src/ui/button.luau"] = "return {}\n",
-				["src/ui/button.verify.luau"] = "return nil\n",
-				["src/ui/notes.md"] = "not a module\n",
-			}, function(context: Rule.Context): ()
-				local expected = Hash.sha256(
-					'src/init.luau\nlocal VERSION = "1.2.3"\nreturn VERSION\nsrc/ui/button.luau\nreturn {}\n'
-				)
-				Verify.expect(Model.sourceFiles(context.root)):toEqual({ "src/init.luau", "src/ui/button.luau" })
-				Verify.expect(Model.sourceHash(context.root)):toBe(expected)
-				Verify.expect(Model.readVersion(context.root)):toBe("1.2.3")
-			end)
-		end,
-	})
-	harness:case(prefix .. "the manifest body hash matches the canonical instance list", {
-		id = prefix .. "the manifest body hash matches the canonical instance list",
-		run = function(test: Verify.Context): ()
-			local instances = Model.walkText(table.concat({
-				"<roblox>",
-				'<Item class="ModuleScript"><Properties><string name="Name">Facet</string>',
-				'<string name="Source"><![CDATA[return "caf\195\169"\r\n]]></string></Properties>',
-				'<Item class="Folder"><Properties><string name="Name">b &amp; c</string></Properties></Item>',
-				'<Item class="StringValue"><Properties><string name="Name"></string></Properties></Item>',
-				"</Item>",
-				"</roblox>",
+		end
+		local versions, uploaded, written =
+			Json.arrayField(config, "versions") or {}, work.fake.calls[1], storedReceipts(work)
+		Verify.expect(code):toBe(0)
+		Verify.expect(raw(config, "assetId")):toBe(424242)
+		Verify.expect(polls):toBe(2)
+		Verify.expect(#versions):toBe(1)
+		Verify.expect(Json.stringField(versions[1], "version")):toBe(real().version)
+		Verify.expect(#written):toBe(1)
+		Verify.expect(Json.field(versions[1], "assetRevision")):toBe(revisionOf(written[1]))
+		Verify.expect(work.output[#work.output]):toBe("  receipt " .. shown(work.env, written[1].path))
+		Verify.expect(uploaded ~= nil and uploaded.bodyBytes > Files.size(work.env.model))
+			:toBeTrueWith("the POST did not carry the model file")
+	end)
+	case("publish against the fake writes a receipt bound to its gate evidence", function(test)
+		local published = table.clone(CREATED_ASSET)
+		published.revisionId, published.revisionCreateTime = "2", "2026-08-30T01:00:00Z"
+		local work = workspace(test, {
+			canned("GET", "/v1/assets/424242", 200, CREATED_ASSET),
+			canned("PATCH", "/v1/assets/424242", 200, { path = "operations/op-publish", done = false }),
+			canned(
+				"GET",
+				"/v1/operations/op-publish",
+				200,
+				{ path = "operations/op-publish", done = true, response = published }
+			),
+		}, noRefusals)
+		local facts = real()
+		saveConfig(work.env.config, baseConfig(424242, "open-cloud"))
+		Files.write(work.env.gate, Json.pretty(gateDocument({ { "build", gateBuild(true, facts) } })))
+		Files.write(
+			Files.join(work.env.receipts, "0.9.0-0000000.json"),
+			Json.encode(ordered({
+				{ "schema", RECEIPT_SCHEMA },
+				{ "version", "0.9.0" },
+				{ "sourceHash", "old" .. string.rep("0", 61) },
+				{ "operationPath", "operations/op-old" },
+				{ "assetRevision", ordered({ { "revisionId", "1" } }) },
+				{ "publishedAt", "2026-08-01T00:00:00Z" },
 			}))
-			local paths: { string } = {}
-			for _, instance in instances do
-				table.insert(paths, instance.path)
-			end
-			Verify.expect(paths):toEqual({ "Facet", "Facet/StringValue", "Facet/b & c" })
-			Verify.expect(instances[1].sourceSha256)
-				:toBe("fb807541a393a9812f90a3151246f6e0c5ff9fa53e3a0a7a45210c6f46bae803")
-			Verify.expect(Model.bodyHash(instances))
-				:toBe("9abb63495b372f6883b1eb5a89fc99228a7deebe21f624f350d5d00c18860220")
-		end,
-	})
-	harness:case(prefix .. "the tree inspection accepts the declared tree and names strays", {
-		id = prefix .. "the tree inspection accepts the declared tree and names strays",
-		run = function(test: Verify.Context): ()
-			local instances: { Model.Instance } = {}
-			local modules, folders = expectedTree(".")
-			for path in modules do
-				table.insert(instances, { path = path, className = "ModuleScript" })
-			end
-			for path in folders do
-				table.insert(instances, { path = path, className = "Folder" })
-			end
-			for _, required in REQUIRED_DISTRIBUTION do
-				table.insert(instances, { path = required[1], className = required[2] })
-			end
-			local manifest: Model.Manifest = {
-				schema = Model.MANIFEST_SCHEMA,
-				version = "0",
-				sourceCommit = "0",
-				sourceHash = "0",
-				artifact = "x",
-				artifactSha256 = "0",
-				instanceCount = #instances,
-				moduleCount = 0,
-				bodyHash = "0",
-				instances = instances,
-			}
-			local clean = inspectTree(".", manifest)
-			table.insert(instances, { path = "Facet/tests/helper", className = "ModuleScript" })
-			local dirty = inspectTree(".", manifest)
-			Verify.expect(clean):toEqual({})
-			Verify.expect(dirty):toEqual({
-				"UNEXPECTED instance in the model: Facet/tests/helper (ModuleScript)",
-				"FORBIDDEN in the distribution: Facet/tests/helper (segment 'tests')",
-			})
-		end,
-	})
+		)
+		local code = invoke(work, cmdPublish, argumentsFor("open-cloud", nil))
+		local written = storedReceipts(work, facts.version)
+		local latest = written[#written]
+		if code ~= 0 or latest == nil then
+			error(("exit %d with %d receipts for %s"):format(code, #written, facts.version), 0)
+		end
+		local gateRun = Json.field(latest.receipt, "gateRun")
+		local versions = Json.arrayField(loadConfig(work.env.config), "versions") or {}
+		Verify.expect(revisionOf(latest)):toBe("2")
+		Verify.expect(#versions):toBe(1)
+		Verify.expect(Json.field(versions[1], "assetRevision")):toBe("2")
+		Verify.expect(work.output[#work.output]):toBe("  receipt " .. shown(work.env, latest.path))
+		Verify.expect(Json.stringField(gateRun, "status")):toBe("PASS")
+		Verify.expect(Json.stringField(gateRun, "commit")):toBe(facts.commit)
+		Verify.expect(string.find(Files.read(latest.path), SELFTEST_KEY, 1, true) == nil)
+			:toBeTrueWith("the API key reached a receipt")
+	end)
+	local asset = canned("GET", "/v1/assets/424242", 200, CREATED_ASSET)
+	case("studio create records an asset id only after reading it back", function(test)
+		local work = workspace(test, { asset }, noRefusals)
+		saveConfig(work.env.config, baseConfig(nil, "studio"))
+		local args = argumentsFor("studio", nil)
+		args.assetId = "424242"
+		Verify.expect(invoke(work, cmdCreate, args)):toBe(0)
+		Verify.expect(raw(loadConfig(work.env.config), "assetId")):toBe(424242)
+		Verify.expect(#work.fake.calls):toBe(1)
+	end)
+	case("studio publish treats a pre-existing version as no publish", function(test)
+		local script: { Assets.Canned } = { asset }
+		for _ = 1, 6 do
+			table.insert(script, canned("GET", "/versions", 200, versionsPage(5)))
+		end
+		studioCase(test, script, nil, 1, nil)
+	end)
+	case("studio publish records the edge from 5 to 6", function(test)
+		studioCase(test, {
+			asset,
+			canned("GET", "/versions", 200, versionsPage(5)),
+			canned("GET", "/versions", 200, versionsPage(6)),
+		}, nil, 0, "6")
+	end)
+	case("studio publish refuses an unreadable version list", function(test)
+		studioCase(test, { asset, canned("GET", "/versions", 500, { message = "boom" }) }, nil, 1, nil)
+	end)
+	case("studio publish uses --baseline-revision", function(test)
+		studioCase(test, { asset, canned("GET", "/versions", 200, versionsPage(9)) }, "8", 0, "9")
+	end)
+	case("the multipart body carries the model bytes unchanged", function()
+		local payload = "\0\1\2\255\r\n--not-a-boundary\r\n"
+		local body, contentType = Assets.form({
+			{ name = "request", value = '{"assetType": "Model"}' },
+			{ name = "fileContent", value = payload, filename = "Facet.rbxm", contentType = RBXM_CONTENT_TYPE },
+		}, "B")
+		local expected = '--B\r\nContent-Disposition: form-data; name="request"\r\n\r\n{"assetType": "Model"}\r\n'
+			.. '--B\r\nContent-Disposition: form-data; name="fileContent"; filename="Facet.rbxm"\r\n'
+			.. "Content-Type: model/x-rbxm\r\n\r\n"
+			.. payload
+			.. "\r\n--B--\r\n"
+		Verify.expect(contentType):toBe("multipart/form-data; boundary=B")
+		Verify.expect(body == expected):toBeTrueWith("the multipart body differs from the expected bytes")
+	end)
+	case("the source hash uses slash paths and LF bodies", function(test)
+		Rule.within(test, {
+			["src/init.luau"] = 'local VERSION = "1.2.3"\r\nreturn VERSION\r\n',
+			["src/ui/button.luau"] = "return {}\n",
+			["src/ui/button.verify.luau"] = "return nil\n",
+			["src/ui/notes.md"] = "not a module\n",
+		}, function(context)
+			local expected =
+				Hash.sha256('src/init.luau\nlocal VERSION = "1.2.3"\nreturn VERSION\nsrc/ui/button.luau\nreturn {}\n')
+			Verify.expect(Model.sourceFiles(context.root)):toEqual({ "src/init.luau", "src/ui/button.luau" })
+			Verify.expect(Model.sourceHash(context.root)):toBe(expected)
+			Verify.expect(Model.readVersion(context.root)):toBe("1.2.3")
+		end)
+	end)
+	case("the manifest body hash matches the canonical instance list", function()
+		local instances = Model.walkText(table.concat({
+			"<roblox>",
+			'<Item class="ModuleScript"><Properties><string name="Name">Facet</string>',
+			'<string name="Source"><![CDATA[return "caf\195\169"\r\n]]></string></Properties>',
+			'<Item class="Folder"><Properties><string name="Name">b &amp; c</string></Properties></Item>',
+			'<Item class="StringValue"><Properties><string name="Name"></string></Properties></Item>',
+			"</Item>",
+			"</roblox>",
+		}))
+		local paths: { string } = {}
+		for _, inst in instances do
+			table.insert(paths, inst.path)
+		end
+		Verify.expect(paths):toEqual({ "Facet", "Facet/StringValue", "Facet/b & c" })
+		Verify.expect(instances[1].sourceSha256)
+			:toBe("fb807541a393a9812f90a3151246f6e0c5ff9fa53e3a0a7a45210c6f46bae803")
+		Verify.expect(Model.bodyHash(instances))
+			:toBe("9abb63495b372f6883b1eb5a89fc99228a7deebe21f624f350d5d00c18860220")
+	end)
+	case("the tree inspection accepts the declared tree and names strays", function()
+		local instances: { Model.Instance } = {}
+		local modules, folders = expectedTree(".")
+		for path in modules do
+			table.insert(instances, { path = path, className = "ModuleScript" })
+		end
+		for path in folders do
+			table.insert(instances, { path = path, className = "Folder" })
+		end
+		for _, req in REQUIRED_DISTRIBUTION do
+			table.insert(instances, { path = req[1], className = req[2] })
+		end
+		local manifest: Model.Manifest = {
+			schema = Model.MANIFEST_SCHEMA,
+			version = "0",
+			sourceCommit = "0",
+			sourceHash = "0",
+			artifact = "x",
+			artifactSha256 = "0",
+			instanceCount = #instances,
+			moduleCount = 0,
+			bodyHash = "0",
+			instances = instances,
+		}
+		local clean = inspectTree(".", manifest)
+		table.insert(instances, { path = "Facet/tests/helper", className = "ModuleScript" })
+		Verify.expect(clean):toEqual({})
+		Verify.expect(inspectTree(".", manifest)):toEqual({
+			"UNEXPECTED instance in the model: Facet/tests/helper (ModuleScript)",
+			"FORBIDDEN in the distribution: Facet/tests/helper (segment 'tests')",
+		})
+	end)
 end
 
 local command: Cli.Command = {

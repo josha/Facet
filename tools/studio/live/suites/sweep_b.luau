@@ -1,4 +1,6 @@
 --!strict
+type ShowcaseReport = typeof(require("@repo/tools/typecheck/live").ShowcaseReport)
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type LiveModule = typeof(require("@repo/tools/studio/live"))
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
@@ -12,13 +14,9 @@ local storage = game:GetService("ReplicatedStorage")
 local loadScreen: (Instance) -> typeof(require("@repo/examples/gallery/client/screen")) = require
 
 type Case = typeof(require("@repo/tools/typecheck/live").Case)
-type ShowcaseReport = typeof(require("@repo/tools/typecheck/live").ShowcaseReport)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
-
+local add = Kit.add(cases)
 local function api(command: string, argument: unknown?): ShowcaseReport
 	local live = (require :: (Instance) -> { invoke: (Instance, string, unknown?) -> ShowcaseReport })(
 		game:GetService("ReplicatedStorage"):WaitForChild("FacetLive")

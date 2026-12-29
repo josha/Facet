@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type LiveEnvironment = typeof(require("@repo/tools/typecheck/live").MountEnvironment)
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
@@ -11,9 +12,7 @@ type UnknownCell = typeof(require("@repo/tools/typecheck/aliases").UnknownCell)
 type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
+local add = Kit.add(cases)
 
 local function first(root: Instance, name: string)
 	return root:FindFirstChild(name, true)

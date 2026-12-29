@@ -13,6 +13,7 @@ local Packages = require("../lib/packages")
 local Run = require("../lib/run")
 local Lute = require("@verify/src/lute")
 local Markdown = require("../lib/markdown")
+local Selftest = require("../lib/selftest")
 
 local USAGE = [[usage: lute run tools/facet kit --out DIR [--force] [--json]
 
@@ -373,39 +374,37 @@ local function run(invocation: Cli.Invocation): number
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
-	harness:case(prefix .. "exported guides link to relocated skills and back", {
-		id = prefix .. "exported guides link to relocated skills and back",
-		run = function(test: Verify.Context)
-			local root = Files.temporaryDirectory("facet-kit-links")
-			test:defer(function()
-				Files.remove(root)
-			end)
-			local original = Files.join(root, "source")
-			local out = Files.join(root, "export")
-			local guide = "[Theme](../../skills/use-facet/SKILL.md#theme)\n"
-			local skill = "[Guide](../../docs/guide/themes.md#art) [Runtime](references/runtime.md)\n"
+	local case = Selftest.cases(harness, prefix)
+	case("exported guides link to relocated skills and back", function(test: Verify.Context)
+		local root = Files.temporaryDirectory("facet-kit-links")
+		test:defer(function()
+			Files.remove(root)
+		end)
+		local original = Files.join(root, "source")
+		local out = Files.join(root, "export")
+		local guide = "[Theme](../../skills/use-facet/SKILL.md#theme)\n"
+		local skill = "[Guide](../../docs/guide/themes.md#art) [Runtime](references/runtime.md)\n"
+			.. "[Web](https://example.com/skills/) [Here](#theme)\n`[Code](../../docs/guide/themes.md)`\n"
+		local copies = {
+			["docs/guide/themes.md"] = Files.join(original, "docs/guide/themes.md"),
+			[".agents/skills/use-facet/SKILL.md"] = Files.join(original, "skills/use-facet/SKILL.md"),
+			[".agents/skills/use-facet/references/runtime.md"] = Files.join(
+				original,
+				"skills/use-facet/references/runtime.md"
+			),
+		}
+		Files.write(copies["docs/guide/themes.md"], guide)
+		Files.write(copies[".agents/skills/use-facet/SKILL.md"], skill)
+		Files.write(copies[".agents/skills/use-facet/references/runtime.md"], "Runtime\n")
+		local ok = write(out, { copies = copies, writes = {}, problems = {} }, false)
+		Verify.expect(ok):toBe(true)
+		Verify.expect(Files.read(Files.join(out, "docs/guide/themes.md")))
+			:toBe("[Theme](../../.agents/skills/use-facet/SKILL.md#theme)\n")
+		Verify.expect(Files.read(Files.join(out, ".agents/skills/use-facet/SKILL.md"))):toBe(
+			"[Guide](../../../docs/guide/themes.md#art) [Runtime](references/runtime.md)\n"
 				.. "[Web](https://example.com/skills/) [Here](#theme)\n`[Code](../../docs/guide/themes.md)`\n"
-			local copies = {
-				["docs/guide/themes.md"] = Files.join(original, "docs/guide/themes.md"),
-				[".agents/skills/use-facet/SKILL.md"] = Files.join(original, "skills/use-facet/SKILL.md"),
-				[".agents/skills/use-facet/references/runtime.md"] = Files.join(
-					original,
-					"skills/use-facet/references/runtime.md"
-				),
-			}
-			Files.write(copies["docs/guide/themes.md"], guide)
-			Files.write(copies[".agents/skills/use-facet/SKILL.md"], skill)
-			Files.write(copies[".agents/skills/use-facet/references/runtime.md"], "Runtime\n")
-			local ok = write(out, { copies = copies, writes = {}, problems = {} }, false)
-			Verify.expect(ok):toBe(true)
-			Verify.expect(Files.read(Files.join(out, "docs/guide/themes.md")))
-				:toBe("[Theme](../../.agents/skills/use-facet/SKILL.md#theme)\n")
-			Verify.expect(Files.read(Files.join(out, ".agents/skills/use-facet/SKILL.md"))):toBe(
-				"[Guide](../../../docs/guide/themes.md#art) [Runtime](references/runtime.md)\n"
-					.. "[Web](https://example.com/skills/) [Here](#theme)\n`[Code](../../docs/guide/themes.md)`\n"
-			)
-		end,
-	})
+		)
+	end)
 	harness:case(
 		prefix .. "the plan holds the library, the author commands and their libraries, and no maintainer command",
 		{
@@ -458,14 +457,11 @@ local function register(harness: Verify.Harness, prefix: string): ()
 			end,
 		}
 	)
-	harness:case(prefix .. "a relative require from an init module resolves from its parent directory", {
-		id = prefix .. "a relative require from an init module resolves from its parent directory",
-		run = function(test: Verify.Context)
-			Verify.expect(resolve("tools/facet/commands/init.luau", "./lib/cli")):toBe("tools/facet/lib/cli.luau")
-			Verify.expect(resolve("tools/facet/commands/docs.luau", "../lib/cli")):toBe("tools/facet/lib/cli.luau")
-			Verify.expect(resolve("tools/facet/init.luau", "@self/commands")):toBe("tools/facet/commands/init.luau")
-		end,
-	})
+	case("a relative require from an init module resolves from its parent directory", function(test: Verify.Context)
+		Verify.expect(resolve("tools/facet/commands/init.luau", "./lib/cli")):toBe("tools/facet/lib/cli.luau")
+		Verify.expect(resolve("tools/facet/commands/docs.luau", "../lib/cli")):toBe("tools/facet/lib/cli.luau")
+		Verify.expect(resolve("tools/facet/init.luau", "@self/commands")):toBe("tools/facet/commands/init.luau")
+	end)
 	harness:case(
 		prefix .. "a written kit runs the author commands on its own and refuses a second write without --force",
 		{
@@ -616,27 +612,24 @@ local function register(harness: Verify.Harness, prefix: string): ()
 			end,
 		}
 	)
-	harness:case(prefix .. "a forced kit write preserves consumer tool manifests", {
-		id = prefix .. "a forced kit write preserves consumer tool manifests",
-		run = function(test: Verify.Context)
-			local root = Files.temporaryDirectory("facet-kit-toolchain")
-			test:defer(function()
-				Files.remove(root)
-			end)
-			local contents = '[tools]\nlute = "consumer/lute@0.0.0"\n'
-			for _, manifest in { "rokit.toml", "aftman.toml" } do
-				local out = Files.join(root, manifest)
-				local original = Files.join(out, manifest)
-				Files.write(original, contents)
-				local chosen = { copies = { [AUTHOR_MANIFEST] = "rokit.toml" }, writes = {}, problems = {} }
-				Verify.expect((write(out, chosen, false))):toBe(true)
-				Verify.expect((write(out, chosen, true))):toBe(true)
-				Verify.expect(Files.read(original)):toBe(contents)
-				Verify.expect(Files.read(Files.join(out, AUTHOR_MANIFEST))):toBe(Files.read("rokit.toml"))
-				Verify.expect(Files.isFile(Files.join(out, "rokit.toml"))):toBe(manifest == "rokit.toml")
-			end
-		end,
-	})
+	case("a forced kit write preserves consumer tool manifests", function(test: Verify.Context)
+		local root = Files.temporaryDirectory("facet-kit-toolchain")
+		test:defer(function()
+			Files.remove(root)
+		end)
+		local contents = '[tools]\nlute = "consumer/lute@0.0.0"\n'
+		for _, manifest in { "rokit.toml", "aftman.toml" } do
+			local out = Files.join(root, manifest)
+			local original = Files.join(out, manifest)
+			Files.write(original, contents)
+			local chosen = { copies = { [AUTHOR_MANIFEST] = "rokit.toml" }, writes = {}, problems = {} }
+			Verify.expect((write(out, chosen, false))):toBe(true)
+			Verify.expect((write(out, chosen, true))):toBe(true)
+			Verify.expect(Files.read(original)):toBe(contents)
+			Verify.expect(Files.read(Files.join(out, AUTHOR_MANIFEST))):toBe(Files.read("rokit.toml"))
+			Verify.expect(Files.isFile(Files.join(out, "rokit.toml"))):toBe(manifest == "rokit.toml")
+		end
+	end)
 end
 
 local command: Cli.Command = {

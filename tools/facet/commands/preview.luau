@@ -4,6 +4,7 @@ local Verify = require("@verify/src/core")
 local json = require("@std/json")
 local Cli = require("../lib/cli")
 local Look = require("../lib/look")
+local Selftest = require("../lib/selftest")
 
 local USAGE = [[usage: lute run tools/facet preview [--device ID]... [--tap TEXT]... [--wait SECONDS]
                                     [--project FILE] [--out DIR] [--keep] [--outline] [--dump FILE] [--json]
@@ -132,9 +133,10 @@ local function run(invocation: Cli.Invocation): number
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
-	harness:case(prefix .. "the outline lists visible text and controls from top to bottom with their rectangles", {
-		id = prefix .. "the outline lists visible text and controls from top to bottom with their rectangles",
-		run = function(test: Verify.Context)
+	local case = Selftest.cases(harness, prefix)
+	case(
+		"the outline lists visible text and controls from top to bottom with their rectangles",
+		function(test: Verify.Context)
 			local lines = Look.outline(Look.decode(Look.sample(false)), 200)
 			local joined = table.concat(lines, "\n")
 			local firstY = tonumber(string.match(lines[1] or "", "at%s+%-?%d+,(%-?%d+)"))
@@ -144,44 +146,35 @@ local function register(harness: Verify.Harness, prefix: string): ()
 				:toBeTrueWith("no control is marked as a button")
 			Verify.expect(firstY ~= nil and lastY ~= nil and firstY <= lastY)
 				:toBeTrueWith("the lines are not in screen order")
-		end,
-	})
-	harness:case(prefix .. "the outline stops at its limit and says how many lines it left out", {
-		id = prefix .. "the outline stops at its limit and says how many lines it left out",
-		run = function(test: Verify.Context)
-			local lines = Look.outline(Look.decode(Look.sample(false)), 3)
-			Verify.expect(#lines):toBe(4)
-			Verify.expect(string.find(lines[4], "more", 1, true) ~= nil)
-				:toBeTrueWith("the last line does not count the rest")
-		end,
-	})
-	harness:case(
-		prefix .. "each tapped screen says whether its tap found a control, and the summary names the misses",
-		{
-			id = prefix .. "each tapped screen says whether its tap found a control, and the summary names the misses",
-			run = function(test: Verify.Context)
-				local screens: { Look.Screen } = {
-					{ device = "desktop", label = "1-start" },
-					{ device = "desktop", label = "2-shop", tap = "Shop", found = true, target = "Shop" },
-					{ device = "desktop", label = "3-buy", tap = "Buy", found = false, problem = "tap" },
-				}
-				Verify.expect(Look.tapLine(screens[1])):toBe(nil)
-				Verify.expect(Look.tapLine(screens[2])):toBe('tap "Shop": tapped the control "Shop"')
-				Verify.expect(Look.tapLine(screens[3])):toBe('tap "Buy": no control was tapped')
-				Verify.expect(Look.tapSummary(screens)):toBe('taps: 1 found their control, 1 did not: desktop "Buy"')
-				Verify.expect(Look.tapSummary({ screens[1] })):toBe(nil)
-			end,
-		}
+		end
 	)
-	harness:case(prefix .. "taps become steps that wait after each tap", {
-		id = prefix .. "taps become steps that wait after each tap",
-		run = function(test: Verify.Context)
-			local steps = Look.parseSteps({ "Shop", "Buy" }, 2)
-			Verify.expect(#steps):toBe(2)
-			Verify.expect(steps[2].tap):toBe("Buy")
-			Verify.expect(steps[1].wait):toBe(2)
-		end,
-	})
+	case("the outline stops at its limit and says how many lines it left out", function(test: Verify.Context)
+		local lines = Look.outline(Look.decode(Look.sample(false)), 3)
+		Verify.expect(#lines):toBe(4)
+		Verify.expect(string.find(lines[4], "more", 1, true) ~= nil)
+			:toBeTrueWith("the last line does not count the rest")
+	end)
+	case(
+		"each tapped screen says whether its tap found a control, and the summary names the misses",
+		function(test: Verify.Context)
+			local screens: { Look.Screen } = {
+				{ device = "desktop", label = "1-start" },
+				{ device = "desktop", label = "2-shop", tap = "Shop", found = true, target = "Shop" },
+				{ device = "desktop", label = "3-buy", tap = "Buy", found = false, problem = "tap" },
+			}
+			Verify.expect(Look.tapLine(screens[1])):toBe(nil)
+			Verify.expect(Look.tapLine(screens[2])):toBe('tap "Shop": tapped the control "Shop"')
+			Verify.expect(Look.tapLine(screens[3])):toBe('tap "Buy": no control was tapped')
+			Verify.expect(Look.tapSummary(screens)):toBe('taps: 1 found their control, 1 did not: desktop "Buy"')
+			Verify.expect(Look.tapSummary({ screens[1] })):toBe(nil)
+		end
+	)
+	case("taps become steps that wait after each tap", function(test: Verify.Context)
+		local steps = Look.parseSteps({ "Shop", "Buy" }, 2)
+		Verify.expect(#steps):toBe(2)
+		Verify.expect(steps[2].tap):toBe("Buy")
+		Verify.expect(steps[1].wait):toBe(2)
+	end)
 end
 
 local command: Cli.Command = {

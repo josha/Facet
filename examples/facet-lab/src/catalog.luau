@@ -1,78 +1,40 @@
 --!strict
-local CatalogTypes = require("./catalog_types")
+local T = require("./catalog_types")
 
-type ComposeModule = CatalogTypes.ComposeModule
-type RobloxHost = CatalogTypes.RobloxHost
-type RobloxTypes = CatalogTypes.RobloxTypes
-type CellFactory = CatalogTypes.CellFactory
-type BooleanCell = CatalogTypes.BooleanCell
-type FacetControls = CatalogTypes.FacetControls
-type FacetModule = CatalogTypes.FacetModule
-type App = CatalogTypes.App
-type ControlSize = CatalogTypes.ControlSize
-type MenuCheck = CatalogTypes.MenuCheck
-type MenuChoice = CatalogTypes.MenuChoice
-type MenuSubmenu = CatalogTypes.MenuSubmenu
-type ComposeRuntime = CatalogTypes.ComposeRuntime
-type MenuCommand = CatalogTypes.MenuCommand
-type MenuItem = CatalogTypes.MenuItem
-type PickerOption = CatalogTypes.PickerOption
-type OverlayAction = CatalogTypes.OverlayAction
-type DialogAction = CatalogTypes.DialogAction
-type StackProps = CatalogTypes.StackProps
-type SheetDetent = CatalogTypes.SheetDetent
-type DropInfo = CatalogTypes.DropInfo
-type ReadOnlyValue<T> = CatalogTypes.ReadOnlyValue<T>
-type Value<T> = CatalogTypes.Value<T>
-type Use = CatalogTypes.Use
+export type Context = T.Context
+export type Properties = T.Properties
+export type Builder = T.Builder
+export type Source = T.Source
+export type Axis = T.Axis
+export type State = T.State
+export type Make = T.Make
+export type Valid = T.Valid
+export type PageDefinition = T.PageDefinition
 
-type RadialMenuSpec = CatalogTypes.RadialMenuSpec
-type RadialItem = CatalogTypes.RadialItem
-type EditableRadialItem = RadialItem & { labelStyle: ("icon" | "text")? }
-type RadialLabProps = RadialMenuSpec & { labelStyle: ("icon" | "text")?, items: { EditableRadialItem } }
-type PopoverSpec = CatalogTypes.PopoverSpec
-type AdaptiveStackProps = CatalogTypes.AdaptiveStackProps
-type CivilDate = CatalogTypes.CivilDate
-type CivilLocale = CatalogTypes.CivilLocale
-type SliderProps = CatalogTypes.SliderProps
-type ToggleCellProps = CatalogTypes.ToggleCellProps
-type SliderCellProps = CatalogTypes.SliderCellProps
-type TextInputCellProps = CatalogTypes.TextInputCellProps
-type ChipCellProps = CatalogTypes.ChipCellProps
-type StringSinglePickerSpec = CatalogTypes.StringSinglePickerSpec
-type AvatarProps = CatalogTypes.AvatarProps
-type AvatarMember = CatalogTypes.AvatarMember
-type DialogSpec = CatalogTypes.DialogSpec
-type SheetSpec = CatalogTypes.SheetSpec
-type CalloutSpec = CatalogTypes.CalloutSpec
-type DisclosureGroupSpec = CatalogTypes.DisclosureGroupSpec
-type CardSpec = CatalogTypes.CardSpec
-type GridProps = CatalogTypes.GridProps
-type ScrollViewProps = CatalogTypes.ScrollViewProps
-type ButtonProps = CatalogTypes.ButtonProps
-type ToastSpec = CatalogTypes.ToastSpec
-type HelpSpec = CatalogTypes.HelpSpec
-type HapticKind = CatalogTypes.HapticKind
-type AdjustableOptions = CatalogTypes.AdjustableOptions
-type WorldAnchorOptions = CatalogTypes.WorldAnchorOptions
-type ControlStateProps = { controlSize: ControlSize?, enabled: boolean? }
-type SearchLabProps = ControlStateProps & { appearance: string?, corners: ("pill" | "square")? }
-type Presented = { isPresented: CatalogTypes.BooleanCell, onPresentedChange: (boolean) -> () }
-type NamedAlertSpec = CatalogTypes.NamedAlertSpec
-type AlertLabProps = NamedAlertSpec & {
+type FacetControls = T.FacetControls
+type Use = T.Use
+type ReadOnlyValue<T> = T.ReadOnlyValue<T>
+type Value<T> = T.Value<T>
+type StackProps = T.StackProps
+type SheetDetent = T.SheetDetent
+type EditableRadialItem = T.RadialItem & { labelStyle: ("icon" | "text")? }
+type RadialLabProps = T.RadialMenuSpec & { labelStyle: ("icon" | "text")?, items: { EditableRadialItem } }
+type ControlStateProps = { controlSize: T.ControlSize?, enabled: boolean? }
+type Presented = { isPresented: T.BooleanCell, onPresentedChange: (boolean) -> () }
+type AlertLabProps = T.NamedAlertSpec & {
 	form: string?,
 	item: Value<{ name: string }?>?,
 	title: ((data: { name: string }) -> string)?,
-	isPresented: CatalogTypes.BooleanCell?,
+	isPresented: T.BooleanCell?,
 	presenting: { name: string }?,
 }
-type DisclosureLabProps = DisclosureGroupSpec & {
+type DisclosureLabProps = T.DisclosureGroupSpec & {
 	singleOpen: boolean?,
 	label: string,
-	expanded: CatalogTypes.BooleanCell?,
+	expanded: T.BooleanCell?,
 	onToggle: ((boolean) -> ())?,
 }
-type CardLabProps = CardSpec & {
+type CardLabProps = T.CardSpec & {
 	row: boolean?,
 	title: string,
 	onActivate: ((...unknown) -> ())?,
@@ -88,22 +50,12 @@ type PickerValidity = {
 	indicatorPosition: string?,
 	valueAlignment: string?,
 }
-type HelpLabProps = {
-	plain: boolean?,
-	edge: ("top" | "bottom" | "leading" | "trailing")?,
-	align: ("start" | "center" | "end")?,
-}
-type BadgedLabProps = {
-	host: string?,
-	value: (string | number | boolean)?,
-	direction: ("ltr" | "rtl")?,
-	status: CatalogTypes.Status?,
-}
-type FocusSectionLabProps = {
-	entry: ("first" | "nearest" | "restore")?,
-	preferred: string?,
-	focusOnAppear: (boolean | string)?,
-	returnFocus: boolean?,
+type FieldGroupProps = {
+	layout: ("column" | "wrap")?,
+	controlSize: T.ControlSize?,
+	indicatorPosition: ("leading" | "trailing")?,
+	hints: boolean?,
+	enabled: boolean?,
 }
 type TransferLabProps = {
 	worldDrag: boolean?,
@@ -115,36 +67,18 @@ type TransferLabProps = {
 	statusLabels: boolean?,
 	reserveSlots: boolean?,
 }
-export type Context = CatalogTypes.Context
-export type Properties = CatalogTypes.Properties
-export type Builder = CatalogTypes.Builder
-export type Source = CatalogTypes.Source
-export type Axis = CatalogTypes.Axis
-export type State = CatalogTypes.State
-export type Make = CatalogTypes.Make
-export type Valid = CatalogTypes.Valid
-export type PageDefinition = CatalogTypes.PageDefinition
+type Row = { id: string, name: string, laps: number }
 
 local catalog = {}
-
 local empty: Properties = {}
 catalog.NONE = table.freeze(empty)
 local NONE = catalog.NONE
-local VIRTUAL_DEMOS = {
-	"selectionFrom",
-	"selectionIndicator",
-	"rowActions",
-	"minColumnWidth",
-	"minColumns",
-	"slots",
-	"slotControls",
-}
-
 catalog.DEFAULT = "(default)"
 local DEFAULT = catalog.DEFAULT
-
 local ART = "rbxassetid://75342910516929"
-type Row = { id: string, name: string, laps: number }
+local LONG = "A deliberately long label that has to wrap or truncate honestly in every theme"
+local VIRTUAL_DEMOS =
+	{ "selectionFrom", "selectionIndicator", "rowActions", "minColumnWidth", "minColumns", "slots", "slotControls" }
 local ROWS: { Row } = {
 	{ id = "1", name = "Coastal Circuit", laps = 3 },
 	{ id = "2", name = "Canyon Run", laps = 5 },
@@ -154,93 +88,166 @@ local ROWS: { Row } = {
 	{ id = "6", name = "Desert Dunes", laps = 3 },
 }
 
-local function toggleProps(props: ToggleCellProps): ToggleCellProps
-	return props
+local function EMPTY(): Properties
+	return {}
 end
-
-local function renderSlider(UI: FacetControls, props: SliderProps): Frame
-	if props.range == true then
-		return UI.Slider(props)
-	elseif props.onChange then
-		return UI.Slider(props)
-	else
-		return UI.Slider(props)
+local function axis(
+	key: string,
+	values: { unknown },
+	matrix: boolean?,
+	props: Source?,
+	implies: { [string]: Source }?
+): Axis
+	return { key = key, values = values, matrix = matrix, props = props, implies = implies }
+end
+local function state(
+	name: string,
+	props: Properties,
+	across: (string | boolean)?,
+	cw: number?,
+	ch: number?,
+	matrixOnly: boolean?
+): State
+	return { name = name, props = props, across = across, cellWidth = cw, cellHeight = ch, matrixOnly = matrixOnly }
+end
+local function liveState(name: string, fn: Builder, across: (string | boolean)?, cw: number?, ch: number?): State
+	return { name = name, props = fn, across = across, cellWidth = cw, cellHeight = ch }
+end
+local function cellState(
+	name: string,
+	prop: string,
+	key: string,
+	init: unknown,
+	extra: Properties?,
+	across: (string | boolean)?
+): State
+	return liveState(name, function(c)
+		local out: Properties = if extra then table.clone(extra) else {}
+		out[prop] = c.cell(key, init)
+		return out
+	end, across)
+end
+local function logState(name: string, events: { string }, extra: Properties?): State
+	return liveState(name, function(c)
+		local out: Properties = if extra then table.clone(extra) else {}
+		for _, event in events do
+			out[event] = c.log(event)
+		end
+		return out
+	end)
+end
+local function changeState(
+	name: string,
+	cb: string,
+	key: string,
+	init: unknown,
+	prop: string?,
+	extra: Properties?
+): State
+	return liveState(name, function(c)
+		local cell = c.cell(key, init)
+		local out: Properties = if extra then table.clone(extra) else {}
+		if prop then
+			out[prop] = cell
+		end
+		out[cb] = function(v: unknown)
+			cell:set(v)
+			c.log(cb)(v)
+		end
+		return out
+	end)
+end
+local function items(list: { Properties }): { Properties }
+	return list
+end
+local function fixed(w: number, h: number?): Properties
+	return {
+		Size = UDim2.fromOffset(w, h or 0),
+		AutomaticSize = if h then Enum.AutomaticSize.None else Enum.AutomaticSize.Y,
+	}
+end
+local function merged(a: Properties, b: Properties): Properties
+	local out = table.clone(a)
+	for k, v in b do
+		out[k] = v
 	end
+	return out
 end
-
-local function sliderProps(props: SliderCellProps): SliderCellProps
+local function plate(c: Context, tag: string, w: number, h: number): Frame
+	local node = c.Host.Frame { Size = UDim2.fromOffset(w, h), BorderSizePixel = 0 }
+	node:AddTag(tag)
+	return node
+end
+local function wrapText(
+	UI: FacetControls,
+	text: string,
+	role: T.TextRole?,
+	rich: boolean?,
+	textAlign: ("start" | "center")?
+): GuiObject
+	return UI.Text {
+		text = text,
+		role = role,
+		textAlign = textAlign,
+		rich = rich,
+		wrap = true,
+		Size = UDim2.fromScale(1, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+	}
+end
+local function stackDemo(c: Context, props: Properties): Properties
+	props.gap, props.padding = props.gap or "s", props.padding or "s"
+	for _, size in { { 40, 24 }, { 72, 48 }, { 56, 32 } } do
+		props[#props + 1] = plate(c, "facet-control", size[1], size[2])
+	end
+	props.ref = function(node: Instance)
+		node:AddTag("facet-panel")
+	end
 	return props
 end
-
-local function textInputProps(props: TextInputCellProps): TextInputCellProps
-	return props
+local function menuItems(c: Context): { Properties }
+	return {
+		{ id = "edit", label = "Edit", icon = "edit", onSelect = c.log("onSelect edit") },
+		{ id = "flag", label = "Report", icon = "flag", onSelect = c.log("onSelect flag") },
+		{ id = "d1", divider = true },
+		{ id = "delete", label = "Delete", icon = "trash", role = "destructive", onSelect = c.log("onSelect delete") },
+	}
 end
-
-local function chipProps(props: ChipCellProps): ChipCellProps
-	return props
+local function trigger(c: Context, label: string, overlay: (T.BooleanCell) -> Instance): Instance
+	local open = c.cell("open", false)
+	local body: StackProps = {
+		gap = "xs",
+		c.UI.Button {
+			label = label,
+			onActivate = function()
+				open:set(true)
+			end,
+		},
+		overlay(open),
+	}
+	return c.UI.VStack(body)
 end
-
-local function pickerProps(props: StringSinglePickerSpec): StringSinglePickerSpec
-	return props
+local function presentedState(cellName: string): State
+	return liveState("presented by the caller", function(c: Context)
+		local open = c.cell(cellName, false)
+		return {
+			isPresented = open,
+			onPresentedChange = function(v)
+				open:set(v)
+			end,
+			onDismiss = c.log("onDismiss"),
+		}
+	end)
 end
-
-local function properties(values: Properties): Properties
-	return values
+local function sharedResourceState(extra: Properties?): State
+	return liveState("shared resource", function(c: Context)
+		local out: Properties = if extra then table.clone(extra) else {}
+		out.resource = c.Compose.createSharedResource(function()
+			return { value = c.Compose.cell(ART), state = c.Compose.cell("ready") }, nil
+		end)
+		return out
+	end)
 end
-
-local nativeGlyph = require("./native_glyph")
-local splitBack = require("./split_back_demo")
-
-local function implied(choices: { [string]: Source }): { [string]: Source }
-	return choices
-end
-
-local function stacked(props: StackProps): StackProps
-	return props
-end
-
-local function menuCheck(item: MenuCheck): MenuCheck
-	return item
-end
-
-local function menuChoice(item: MenuChoice): MenuChoice
-	return item
-end
-
-local function menuSubmenu(item: MenuSubmenu): MenuSubmenu
-	return item
-end
-
-local function menuCommand(item: MenuCommand): MenuCommand
-	return item
-end
-
-local function menuDivider(id: string): MenuItem
-	local item: { id: string?, divider: true } = { id = id, divider = true }
-	return item
-end
-
-local function menuList(items: { MenuItem }): { MenuItem }
-	return items
-end
-
-local function optionList(options: { PickerOption }): { PickerOption }
-	return options
-end
-
-local function actionList(actions: { OverlayAction }): { OverlayAction }
-	return actions
-end
-
-local function dialogActions(actions: { DialogAction }): { DialogAction }
-	return actions
-end
-
-type TableColumn = typeof(require("@repo/tools/typecheck/aliases").TableColumnOf<<Row, string>>())
-local function columnList(columns: { TableColumn }): { TableColumn }
-	return columns
-end
-
 local function reorderRows(c: Context, rows: Value<{ Row }>)
 	return function(keys: { string }, slot: number)
 		local remaining: { Row }, moved: { Row } = {}, {}
@@ -254,11 +261,24 @@ local function reorderRows(c: Context, rows: Value<{ Row }>)
 		c.log("onReorder")(keys, slot)
 	end
 end
-
+local function deleteRows(c: Context, rows: Value<{ Row }>)
+	return function(keys: { string })
+		local gone: { [string]: boolean }, kept: { Row } = {}, {}
+		for _, key in keys do
+			gone[key] = true
+		end
+		for _, r in rows:peek() do
+			if not gone[r.id] then
+				table.insert(kept, r)
+			end
+		end
+		rows:set(kept)
+		c.log("onDelete")()
+	end
+end
 local function transferState(c: Context): Properties
 	return require("./collection_transfer_state")(c, ROWS)
 end
-
 local function rowDropState(c: Context): Properties
 	local rows: Value<{ Row }> = c.cell("lapCopies", ROWS)
 	local function rowLabel(item: Row): string
@@ -276,8 +296,8 @@ local function rowDropState(c: Context): Properties
 				wrap = true,
 			}
 		end,
-		drag = function(items: { Row })
-			return { payload = { route = items[1] }, operations = { "apply" } }
+		drag = function(list: { Row })
+			return { payload = { route = list[1] }, operations = { "apply" } }
 		end,
 		rowDrop = function(current: ReadOnlyValue<Row>, key: string)
 			return {
@@ -286,14 +306,10 @@ local function rowDropState(c: Context): Properties
 				end,
 				operation = "apply",
 				accepts = function(payload)
-					if type(payload) ~= "table" then
-						return false
-					end
-					local route = payload.route
-					return route ~= nil and route.id ~= key
+					return type(payload) == "table" and payload.route ~= nil and payload.route.id ~= key
 				end,
 				onDrop = function(payload)
-					local nextRows: { Row } = table.clone(rows:peek())
+					local nextRows = table.clone(rows:peek())
 					for index, item in nextRows do
 						if item.id == key then
 							nextRows[index] = { id = key, name = item.name, laps = payload.route.laps }
@@ -307,7 +323,6 @@ local function rowDropState(c: Context): Properties
 		end,
 	}
 end
-
 local function emptyStatus(c: Context)
 	return c.cell("status", {
 		mode = "windowed",
@@ -324,7 +339,37 @@ local function emptyStatus(c: Context)
 		measured = 0,
 	})
 end
-local LONG = "A deliberately long label that has to wrap or truncate honestly in every theme"
+local function fieldGroup(
+	UI: FacetControls,
+	p: FieldGroupProps,
+	c: Context,
+	presentation: "checkbox" | "switch"
+): Instance
+	local group: StackProps =
+		{ width = "fill", gap = if p.layout == "wrap" then "s" else "xs", wrap = p.layout == "wrap" }
+	for i, label in { "Tire wear", "Fuel use", "Damage" } do
+		local spec: T.ToggleCellProps = {
+			label = label,
+			presentation = presentation,
+			value = c.cell(`{presentation}{i}`, i == 1),
+			controlSize = p.controlSize,
+			indicatorPosition = p.indicatorPosition,
+			hint = if p.hints then "Shown in the pit panel" else nil,
+			enabled = p.enabled,
+			Size = if p.layout == "wrap" then nil else UDim2.fromScale(1, 0),
+		}
+		group[#group + 1] = UI.Toggle(spec)
+	end
+	return UI.VStack {
+		width = 260,
+		gap = "xs",
+		UI.Text { text = "Show in race", textRole = "label", role = "secondary" },
+		if p.layout == "wrap" then UI.HStack(group) else UI.VStack(group),
+	}
+end
+local function renderSlider(UI: FacetControls, p: T.SliderProps): Frame
+	return if p.range == true then UI.Slider(p) elseif p.onChange then UI.Slider(p) else UI.Slider(p)
+end
 
 catalog.FAMILIES = table.freeze({
 	{ id = "actions", label = "Actions" },
@@ -338,117 +383,21 @@ catalog.FAMILIES = table.freeze({
 	{ id = "facet", label = "Facet capabilities" },
 })
 
-local SIZES: Axis = { key = "controlSize", values = { DEFAULT, "xsmall", "compact", "regular", "large" } }
-local CORNERS: Axis = { key = "corners", values = { DEFAULT, "pill", "square" } }
-local FIELD_APPEARANCE: Axis = { key = "appearance", values = { "standard", "contrast", "utility" } }
-local DISABLED: State = { name = "disabled", props = properties { enabled = false } }
+local SIZES = axis("controlSize", { DEFAULT, "xsmall", "compact", "regular", "large" })
+local CORNERS = axis("corners", { DEFAULT, "pill", "square" })
+local FIELD_APPEARANCE = axis("appearance", { "standard", "contrast", "utility" })
+local DISABLED = state("disabled", { enabled = false })
+local ALIGN = axis("align", { "start", "center", "end", "stretch" })
+local DISTRIBUTE = axis("distribute", { "start", "center", "end", "spaceBetween", "spaceAround", "spaceEvenly" })
+local GAP = axis("gap", { "xs", "s", "m", "l", "xl" })
+
+local nativeGlyph = require("./native_glyph")
+local splitBack = require("./split_back_demo")
 local panes = require("./split_panes")
-local hintPages = require("./hint_pages")({ sizes = SIZES, none = NONE })
+local hintPages = require("./hint_pages")({ sizes = SIZES, none = NONE, state = state, liveState = liveState })
 local strips = require("./strip_overflow")(NONE)
-local function fixed(w: number, h: number?): Properties
-	return {
-		Size = UDim2.fromOffset(w, h or 0),
-		AutomaticSize = if h then Enum.AutomaticSize.None else Enum.AutomaticSize.Y,
-	}
-end
-local function merged(a: Properties, b: Properties): Properties
-	local out = table.clone(a)
-	for k, v in b do
-		out[k] = v
-	end
-	return out
-end
-
-local function plate(c: Context, tag: string, w: number, h: number): Frame
-	local node = c.Host.Frame { Size = UDim2.fromOffset(w, h), BorderSizePixel = 0 }
-	node:AddTag(tag)
-	return node
-end
-
-local ALIGN: Axis = { key = "align", values = { "start", "center", "end", "stretch" } }
-local DISTRIBUTE: Axis =
-	{ key = "distribute", values = { "start", "center", "end", "spaceBetween", "spaceAround", "spaceEvenly" } }
-local GAP: Axis = { key = "gap", values = { "xs", "s", "m", "l", "xl" } }
-
-local function stackDemo(c: Context, props: Properties): Properties
-	props.gap = props.gap or "s"
-	props.padding = props.padding or "s"
-	for _, size in { { 40, 24 }, { 72, 48 }, { 56, 32 } } do
-		props[#props + 1] = plate(c, "facet-control", size[1], size[2])
-	end
-	props.ref = function(node: Instance)
-		node:AddTag("facet-panel")
-	end
-	return props
-end
-
-local function menuItems(c: Context): { MenuItem }
-	return {
-		menuCommand { id = "edit", label = "Edit", icon = "edit", onSelect = c.log("onSelect edit") },
-		menuCommand { id = "flag", label = "Report", icon = "flag", onSelect = c.log("onSelect flag") },
-		menuDivider("d1"),
-		menuCommand {
-			id = "delete",
-			label = "Delete",
-			icon = "trash",
-			role = "destructive",
-			onSelect = c.log("onSelect delete"),
-		},
-	}
-end
-
-local function trigger(c: Context, label: string, overlay: (open: BooleanCell) -> Instance): Instance
-	local open = c.cell("open", false)
-	return c.UI.VStack(stacked({
-		gap = "xs",
-		c.UI.Button {
-			label = label,
-			onActivate = function()
-				open:set(true)
-			end,
-		},
-		overlay(open),
-	}))
-end
-
-type FieldGroupProps = {
-	layout: ("column" | "wrap")?,
-	controlSize: ControlSize?,
-	indicatorPosition: ("leading" | "trailing")?,
-	hints: boolean?,
-	enabled: boolean?,
-}
-
-local function fieldGroup(
-	UI: FacetControls,
-	p: FieldGroupProps,
-	c: Context,
-	presentation: "checkbox" | "switch"
-): Instance
-	local items: StackProps = { gap = if p.layout == "wrap" then "s" else "xs", wrap = p.layout == "wrap" }
-	for i, label in { "Tire wear", "Fuel use", "Damage" } do
-		items[#items + 1] = UI.Toggle(toggleProps {
-			label = label,
-			presentation = presentation,
-			value = c.cell(`{presentation}{i}`, i == 1),
-			controlSize = p.controlSize,
-			indicatorPosition = p.indicatorPosition,
-			hint = if p.hints then "Shown in the pit panel" else nil,
-			enabled = p.enabled,
-			Size = if p.layout == "wrap" then nil else UDim2.fromScale(1, 0),
-		})
-	end
-	items.width = "fill"
-	return UI.VStack {
-		width = 260,
-		gap = "xs",
-		UI.Text { text = "Show in race", textRole = "label", role = "secondary" },
-		if p.layout == "wrap" then UI.HStack(items) else UI.VStack(items),
-	}
-end
 
 local PAGE_DATA: { [string]: PageDefinition } = {
-
 	Button = {
 		family = "actions",
 		alias = "Button · IconButton · Link · ButtonGroup",
@@ -456,157 +405,96 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Toggle for an on/off setting; Picker for choosing one value; Menu for many actions.",
 		scenarios = { "action_controls", "shortcut_hint" },
 		snippet = 'UI.Button { label = "Save", appearance = "emphasis", onActivate = save }',
-		base = function(c: Context)
+		base = function(c)
 			return { label = "Button", onActivate = c.log("onActivate") }
 		end,
 		axes = {
-			{ key = "appearance", values = { "standard", "emphasis", "soft", "utility", "link", "inverse" } },
+			axis("appearance", { "standard", "emphasis", "soft", "utility", "link", "inverse" }),
 			SIZES,
 			CORNERS,
-			{ key = "role", values = { "default", "destructive", "cancel", "onIndicator" } },
-
-			{
-				key = "shape",
-				values = { DEFAULT, "rect", "circle" },
-				implies = implied { circle = properties { icon = "settings" } },
-			},
+			axis("role", { "default", "destructive", "cancel", "onIndicator" }),
+			axis("shape", { DEFAULT, "rect", "circle" }, nil, nil, { circle = { icon = "settings" } }),
 		},
 		states = {
-			{ name = "grows in its row", props = properties { grow = 1 } },
-			{ name = "native glyph", props = nativeGlyph },
-			{
-				name = "circle with caption",
-				props = properties { shape = "circle", icon = "settings", caption = "Settings" },
-			},
-			{ name = "shortcut hint", props = hintPages.buttonHint },
-			{ name = "circle with shortcut hint", props = hintPages.circleHint },
-			{ name = "discloses a truncated label", props = merged(fixed(120, 44), { label = LONG, disclose = true }) },
-			{ name = "fixed 140×64", props = fixed(140, 64) },
-			{
-				name = "reactive width (tap to change)",
-				props = function(c: Context)
-					return require("./button_width_demo")(c, false)
-				end,
-			},
-			{
-				name = "reactive width with subtitle",
-				props = function(c: Context)
-					return require("./button_width_demo")(c, true)
-				end,
-			},
-			{
-				name = "compact label (short room)",
-				props = merged(fixed(110, 44), { label = LONG, compactLabel = "Save" }),
-			},
-			{
-				name = "image button",
-				props = properties { image = ART, subtitle = "12 playing", imageAspectRatio = 16 / 9 },
-			},
-			{
-				name = "image, crop framing",
-				props = properties { image = ART, imageFraming = "crop", imageAspectRatio = 1 },
-			},
-			{
-				name = "settings row",
-				props = properties { row = { description = "Shown in the garage", icon = "settings", value = "On" } },
-			},
-			{ name = "hint line", props = properties { hint = "Saves your setup" } },
-			{ name = "thumb target (touch)", props = properties { label = "DRIFT", target = "thumb" } },
-			{
-				name = "inline target (touch)",
-				props = function(c: Context)
-					return merged(
-						merged(
-							fixed(24, 44),
-							{ label = "", target = "inline", controlSize = "xsmall", name = "Page one" }
-						),
-						nativeGlyph(c)
-					)
-				end,
-			},
-			{
-				name = "subtitle in a fixed 117 width (wraps)",
-				props = merged(fixed(117), { label = "Boost Board", subtitle = "HELP · 2 energy", icon = "settings" }),
-			},
-			{ name = "pop on press", props = properties { pop = true } },
-			{ name = "cooldown (3 of 8 left)", props = properties { cooldown = { remaining = 3, total = 8 } } },
-			{
-				name = "cooldown with 2 charges",
-				props = properties { cooldown = { remaining = 3, total = 8 }, charges = 2 },
-			},
-			{
-				name = "icon cooldown (3 of 8 left)",
-				props = properties {
-					icon = "settings",
-					shape = "circle",
-					name = "Settings",
-					cooldown = { remaining = 3, total = 8 },
+			state("grows in its row", { grow = 1 }),
+			liveState("native glyph", nativeGlyph),
+			state("circle with caption", { shape = "circle", icon = "settings", caption = "Settings" }),
+			liveState("shortcut hint", hintPages.buttonHint),
+			liveState("circle with shortcut hint", hintPages.circleHint),
+			state("discloses a truncated label", merged(fixed(120, 44), { label = LONG, disclose = true })),
+			state("fixed 140×64", fixed(140, 64)),
+			liveState("reactive width (tap to change)", function(c: Context)
+				return require("./button_width_demo")(c, false)
+			end),
+			liveState("reactive width with subtitle", function(c: Context)
+				return require("./button_width_demo")(c, true)
+			end),
+			state("compact label (short room)", merged(fixed(110, 44), { label = LONG, compactLabel = "Save" })),
+			state("image button", { image = ART, subtitle = "12 playing", imageAspectRatio = 16 / 9 }),
+			state("image, crop framing", { image = ART, imageFraming = "crop", imageAspectRatio = 1 }),
+			state("settings row", { row = { description = "Shown in the garage", icon = "settings", value = "On" } }),
+			state("hint line", { hint = "Saves your setup" }),
+			state("thumb target (touch)", { label = "DRIFT", target = "thumb" }),
+			liveState("inline target (touch)", function(c: Context)
+				return merged(
+					merged(fixed(24, 44), { label = "", target = "inline", controlSize = "xsmall", name = "Page one" }),
+					nativeGlyph(c)
+				)
+			end),
+			state(
+				"subtitle in a fixed 117 width (wraps)",
+				merged(fixed(117), { label = "Boost Board", subtitle = "HELP · 2 energy", icon = "settings" })
+			),
+			state("pop on press", { pop = true }),
+			state("cooldown (3 of 8 left)", { cooldown = { remaining = 3, total = 8 } }),
+			state("cooldown with 2 charges", { cooldown = { remaining = 3, total = 8 }, charges = 2 }),
+			state(
+				"icon cooldown (3 of 8 left)",
+				{ icon = "settings", shape = "circle", name = "Settings", cooldown = { remaining = 3, total = 8 } }
+			),
+			state("icon cooldown with 2 charges", {
+				icon = "settings",
+				shape = "circle",
+				name = "Settings",
+				cooldown = { remaining = 6, total = 8 },
+				charges = 2,
+			}),
+			state("haptic", { haptic = true }),
+			state("hold repeats", { repeatDelay = 0.4, repeatInterval = 0.1 }),
+			state("shortcut S", { shortcut = { keyCode = "S" } }),
+			state("dialog default (Return)", { dialogAction = "default" }),
+			state("help plate", { help = "Saves your setup" }),
+			state("help: title, shortcut, top edge", {
+				help = {
+					title = "Save",
+					body = "Saves your setup",
+					shortcut = { { "Ctrl", "S" } },
+					edge = "top",
+					align = "start",
 				},
-			},
-			{
-				name = "icon cooldown with 2 charges",
-				props = properties {
-					icon = "settings",
-					shape = "circle",
-					name = "Settings",
-					cooldown = { remaining = 6, total = 8 },
-					charges = 2,
-				},
-			},
-			{ name = "haptic", props = properties { haptic = true } },
-			{ name = "hold repeats", props = properties { repeatDelay = 0.4, repeatInterval = 0.1 } },
-			{ name = "shortcut S", props = properties { shortcut = { keyCode = "S" } } },
-			{ name = "dialog default (Return)", props = properties { dialogAction = "default" } },
-			{ name = "help plate", props = properties { help = "Saves your setup" } },
-			{
-				name = "help: title, shortcut, top edge",
-				props = properties {
-					help = {
-						title = "Save",
-						body = "Saves your setup",
-						shortcut = { { "Ctrl", "S" } },
-						edge = "top",
-						align = "start",
-					},
-				},
-			},
-			{
-				name = "pointer reported",
-				props = function(c: Context)
-					return {
-						onPointerDown = c.log("onPointerDown"),
-						onPointerUp = c.log("onPointerUp"),
-						onPointerCancel = c.log("onPointerCancel"),
-					}
-				end,
-			},
-			{ name = "label text size", props = properties { textSize = "label" } },
-			{
-				name = "reactive numeric text size",
-				props = function(c: Context)
-					local size = c.cell("buttonTextSize", 16)
-					return {
-						label = "Change text size",
-						textSize = size,
-						onActivate = function()
-							size:set(if size:peek() == 16 then 24 else 16)
-						end,
-					}
-				end,
-			},
-			{
-				name = "named icon (circle)",
-				props = properties { icon = "settings", shape = "circle", name = "Settings" },
-			},
+			}),
+			logState("pointer reported", { "onPointerDown", "onPointerUp", "onPointerCancel" }),
+			state("label text size", { textSize = "label" }),
+			liveState("reactive numeric text size", function(c: Context)
+				local size = c.cell("buttonTextSize", 16)
+				return {
+					label = "Change text size",
+					textSize = size,
+					onActivate = function()
+						size:set(if size:peek() == 16 then 24 else 16)
+					end,
+				}
+			end),
+			state("named icon (circle)", { icon = "settings", shape = "circle", name = "Settings" }),
 			DISABLED,
-			{ name = "disabled (alias)", props = properties { disabled = true } },
-			{ name = "selected", props = properties { selected = true } },
-			{ name = "busy", props = properties { busy = true } },
-			{ name = "icon", props = properties { icon = "settings" } },
-			{ name = "trailing icon", props = properties { trailingIcon = "chevron.trailing" } },
-			{ name = "underline always", props = properties { appearance = "link", underline = "always" } },
-			{ name = "underline on hover", props = properties { appearance = "link", underline = "hover" } },
-			{ name = "long text", props = properties { label = LONG } },
+			state("disabled (alias)", { disabled = true }),
+			state("selected", { selected = true }),
+			state("busy", { busy = true }),
+			state("icon", { icon = "settings" }),
+			state("trailing icon", { trailingIcon = "chevron.trailing" }),
+			state("underline always", { appearance = "link", underline = "always" }),
+			state("underline on hover", { appearance = "link", underline = "hover" }),
+			state("long text", { label = LONG }),
 		},
 		valid = function(p: Properties)
 			local forms = (if p.image then 1 else 0) + (if p.row then 1 else 0)
@@ -623,16 +511,16 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Button when there is one action; Menu when no action is primary.",
 		scenarios = { "action_controls", "menu" },
 		snippet = 'UI.SplitButton { label = "Start", onActivate = start, items = { … } }',
-		base = function(c: Context)
+		base = function(c)
 			return { label = "Start race", onActivate = c.log("onActivate"), items = menuItems(c) }
 		end,
 		axes = {},
 		states = {
-			{ name = "menu label", props = properties { menuLabel = "More start options" } },
-			{ name = "shortcut R", props = properties { shortcut = { keyCode = "R" } } },
+			state("menu label", { menuLabel = "More start options" }),
+			state("shortcut R", { shortcut = { keyCode = "R" } }),
 			DISABLED,
-			{ name = "busy", props = properties { busy = true } },
-			{ name = "long text", props = properties { label = LONG } },
+			state("busy", { busy = true }),
+			state("long text", { label = LONG }),
 		},
 	},
 	Menu = {
@@ -643,148 +531,90 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Picker (menu) to choose a value; RadialMenu for quick gamepad actions.",
 		scenarios = { "menu" },
 		snippet = 'UI.Menu { label = "More", items = { { id = "edit", label = "Edit", onSelect = edit } } }',
-		base = function(c: Context)
+		base = function(c)
 			return { label = "Actions", items = menuItems(c) }
 		end,
 		axes = {
-			{ key = "edge", values = { "bottom", "top", "leading", "trailing" }, matrix = false },
-			{ key = "align", values = { "start", "center", "end" }, matrix = false },
-			{ key = "presentation", values = { "automatic", "menu", "sheet" }, matrix = false },
+			axis("edge", { "bottom", "top", "leading", "trailing" }, false),
+			axis("align", { "start", "center", "end" }, false),
+			axis("presentation", { "automatic", "menu", "sheet" }, false),
 		},
 		states = {
-			{ name = "Close shown", props = properties { closeButton = true } },
-			{ name = "Close hidden", props = properties { closeButton = false } },
-			{
-				name = "diagnostics controls",
-				props = function(c: Context)
-					local controls: { diagnostics: (() -> { string })? } = {}
-					return {
-						controls = controls,
-						onOpen = function()
-							local diagnostics = controls.diagnostics
-							if diagnostics then
-								c.log("diagnostics")(table.concat(diagnostics(), "; "))
-							end
-						end,
-					}
-				end,
-			},
-			{
-				name = "custom trigger",
-				props = function(c: Context)
-					return {
-						label = NONE,
-						trigger = c.UI.Button { label = "More", icon = "more", shape = "circle" },
-					}
-				end,
-			},
-			{ name = "disclosure chevron", props = properties { disclosure = true } },
-			{
-				name = "opens on activate + secondary only",
-				props = properties { triggers = { "activate", "secondary" } },
-			},
-			{ name = "sheet back label", props = properties { presentation = "sheet", backLabel = "Previous" } },
-			{
-				name = "open / close reported",
-				props = function(c: Context)
-					return { onOpen = c.log("onOpen"), onClose = c.log("onClose") }
-				end,
-			},
-			{
-				name = "controlled open",
-				props = function(c: Context)
-					return { isPresented = c.cell("menuOpen", false) }
-				end,
-			},
+			state("Close shown", { closeButton = true }),
+			state("Close hidden", { closeButton = false }),
+			liveState("diagnostics controls", function(c: Context)
+				local controls: { diagnostics: (() -> { string })? } = {}
+				return {
+					controls = controls,
+					onOpen = function()
+						if controls.diagnostics then
+							c.log("diagnostics")(table.concat(controls.diagnostics(), "; "))
+						end
+					end,
+				}
+			end),
+			liveState("custom trigger", function(c: Context)
+				return { label = NONE, trigger = c.UI.Button { label = "More", icon = "more", shape = "circle" } }
+			end),
+			state("disclosure chevron", { disclosure = true }),
+			state("opens on activate + secondary only", { triggers = { "activate", "secondary" } }),
+			state("sheet back label", { presentation = "sheet", backLabel = "Previous" }),
+			logState("open / close reported", { "onOpen", "onClose" }),
+			cellState("controlled open", "isPresented", "menuOpen", false),
 			DISABLED,
-			{
-				name = "avatar, badge, meta, sections, disabled row",
-				props = function(c: Context)
-					return {
-						items = menuList {
-							menuCommand {
-								id = "ada",
-								label = "Ada Quill",
-								avatar = { name = "Ada Quill" },
-								onSelect = c.log("ada"),
-							},
-							menuDivider("d1"),
-							menuCommand {
-								id = "inbox",
-								label = "Inbox",
-								icon = "flag",
-								badge = 3,
-								onSelect = c.log("inbox"),
-							},
-							menuCommand {
-								id = "size",
-								label = "Garage",
-								meta = "12 cars",
-								description = "Your saved builds",
-								onSelect = c.log("garage"),
-							},
-							menuCommand {
-								id = "rename",
-								label = "Rename",
-								sectionTitle = "Edit",
-								icon = "edit",
-								onSelect = c.log("rename"),
-							},
-							menuCommand {
-								id = "locked",
-								label = "Locked item",
-								icon = "settings",
-								enabled = false,
-								onSelect = c.log("locked"),
-							},
+			liveState("avatar, badge, meta, sections, disabled row", function(c: Context)
+				return {
+					items = items {
+						{ id = "ada", label = "Ada Quill", avatar = { name = "Ada Quill" }, onSelect = c.log("ada") },
+						{ id = "d1", divider = true },
+						{ id = "inbox", label = "Inbox", icon = "flag", badge = 3, onSelect = c.log("inbox") },
+						{
+							id = "size",
+							label = "Garage",
+							meta = "12 cars",
+							description = "Your saved builds",
+							onSelect = c.log("garage"),
 						},
-					}
-				end,
-			},
-			{
-				name = "checked + selected items",
-				props = function(c: Context)
-					local mode = c.cell("menuMode", "rally")
-					return {
-						items = menuList {
-							menuCheck { id = "grid", label = "Show grid", checked = c.cell("menuGrid", true) },
-							menuDivider("d1"),
-							menuChoice { id = "road", label = "Road", selected = mode, value = "road" },
-							menuChoice { id = "rally", label = "Rally", selected = mode, value = "rally" },
+						{
+							id = "rename",
+							label = "Rename",
+							sectionTitle = "Edit",
+							icon = "edit",
+							onSelect = c.log("rename"),
 						},
-					}
-				end,
-			},
-			{ name = "width 320", props = properties { width = 320 } },
-			{ name = "maxHeight 140", props = properties { maxHeight = 140 } },
-			{
-				name = "searchable",
-				props = function(c: Context)
-					return { query = c.cell("menuQuery", "") }
-				end,
-			},
-			{
-				name = "submenu + shortcuts",
-				props = function(c: Context)
-					return {
-						items = menuList {
-							menuCommand {
-								id = "copy",
-								label = "Copy",
-								shortcutLabel = "Ctrl+C",
-								onSelect = c.log("copy"),
-							},
-							menuCommand {
-								id = "paste",
-								label = "Paste",
-								shortcutLabel = "Ctrl+V",
-								onSelect = c.log("paste"),
-							},
-							menuSubmenu { id = "share", label = "Share", children = menuItems(c) },
+						{
+							id = "locked",
+							label = "Locked item",
+							icon = "settings",
+							enabled = false,
+							onSelect = c.log("locked"),
 						},
-					}
-				end,
-			},
+					},
+				}
+			end),
+			liveState("checked + selected items", function(c: Context)
+				local mode = c.cell("menuMode", "rally")
+				return {
+					items = items {
+						{ id = "grid", label = "Show grid", checked = c.cell("menuGrid", true) },
+						{ id = "d1", divider = true },
+						{ id = "road", label = "Road", selected = mode, value = "road" },
+						{ id = "rally", label = "Rally", selected = mode, value = "rally" },
+					},
+				}
+			end),
+			state("width 320", { width = 320 }),
+			state("maxHeight 140", { maxHeight = 140 }),
+			cellState("searchable", "query", "menuQuery", ""),
+			liveState("submenu + shortcuts", function(c: Context)
+				return {
+					items = items {
+						{ id = "copy", label = "Copy", shortcutLabel = "Ctrl+C", onSelect = c.log("copy") },
+						{ id = "paste", label = "Paste", shortcutLabel = "Ctrl+V", onSelect = c.log("paste") },
+						{ id = "share", label = "Share", children = menuItems(c) },
+					},
+				}
+			end),
 		},
 	},
 	RadialMenu = {
@@ -797,80 +627,69 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		cellWidth = 240,
 		cellHeight = 480,
 		snippet = 'UI.RadialMenu { label = "Quick actions", items = { … } }',
-		base = function(c: Context)
-			local items: Properties = {}
+		base = function(c)
+			local list: Properties = {}
 			for _, name in { "settings", "edit", "flag", "trash", "person", "calendar" } do
-				items[#items + 1] = { id = name, label = name, icon = name, onSelect = c.log(`onSelect {name}`) }
+				list[#list + 1] = { id = name, label = name, icon = name, onSelect = c.log(`onSelect {name}`) }
 			end
-
-			items[1] = {
+			list[1] = {
 				id = "settings",
 				label = "settings",
 				icon = "settings",
-				children = {
-					menuCommand { id = "sound", label = "Sound", icon = "edit", onSelect = c.log("onSelect sound") },
-					menuCommand { id = "video", label = "Video", icon = "flag", onSelect = c.log("onSelect video") },
-					menuCommand { id = "input", label = "Input", icon = "person", onSelect = c.log("onSelect input") },
+				children = items {
+					{ id = "sound", label = "Sound", icon = "edit", onSelect = c.log("onSelect sound") },
+					{ id = "video", label = "Video", icon = "flag", onSelect = c.log("onSelect video") },
+					{ id = "input", label = "Input", icon = "person", onSelect = c.log("onSelect input") },
 				},
 			}
-			return { label = "Quick actions", icon = "menu", items = items, launcher = true }
+			return { label = "Quick actions", icon = "menu", items = list, launcher = true }
 		end,
-
 		make = function(UI: FacetControls, p: RadialLabProps): Instance
 			local style = p.labelStyle
 			p.labelStyle = nil
 			if style ~= nil then
-				local items: { EditableRadialItem } = {}
+				local list: { EditableRadialItem } = {}
 				for _, item in p.items do
 					local copy = table.clone(item)
 					copy.labelStyle = style
-					table.insert(items, copy)
+					table.insert(list, copy)
 				end
-				p.items = items
+				p.items = list
 			end
-			local radial: CatalogTypes.RadialMenuBuilder = UI.RadialMenu
+			local radial: T.RadialMenuBuilder = UI.RadialMenu
 			return radial<<string>>(p)
 		end,
 		demonstrates = { "labelStyle" },
 		axes = {
-			{
-				key = "preset",
-				values = { "donut", "top-left", "top-right", "bottom-left", "bottom-right" },
-				matrix = false,
-			},
-			{ key = "appearance", values = { "wedges", "buttons" }, matrix = false },
-			{
-				key = "distribution",
-				values = { "even", "compass" },
-				matrix = false,
-				implies = implied {
-					compass = function(c: Context)
-						local items: Properties = {}
-						for i, slot in { "N", "E", "S", "W", "NE", "SW" } do
-							local name = ({ "settings", "edit", "flag", "trash", "person", "calendar" })[i]
-							items[i] = {
-								id = name,
-								label = name,
-								icon = name,
-								slot = slot,
-								onSelect = c.log(`onSelect {name}`),
-							}
-						end
-						return { items = items }
-					end,
-				},
-			},
-			{ key = "center", values = { "back", "root", "close", "content", "empty" }, matrix = false },
-			{ key = "ringWidth", values = { DEFAULT, "narrow", "regular", "wide" }, matrix = false },
-			{ key = "contentFit", values = { "radial", "both", "angular", "none" }, matrix = false },
-			{ key = "buttonSurface", values = { DEFAULT, "native", "none" }, matrix = false },
-			{ key = "labelStyle", values = { DEFAULT, "text", "icon" }, matrix = false },
-			{ key = "navigation", values = { "replace", "expand" }, matrix = false },
-			{ key = "expansion", values = { "fan", "ring" }, matrix = false },
-			{ key = "completion", values = { "close", "stay", "root", "back" }, matrix = false },
-			{ key = "gestureSelection", values = { "bounded", "direction" }, matrix = false },
-			{ key = "scrim", values = { "dark", "light", "none" }, matrix = false },
-			{ key = "follow", values = { "idle", "always", "fixed" }, matrix = false },
+			axis("preset", { "donut", "top-left", "top-right", "bottom-left", "bottom-right" }, false),
+			axis("appearance", { "wedges", "buttons" }, false),
+			axis("distribution", { "even", "compass" }, false, nil, {
+				compass = function(c)
+					local list: Properties = {}
+					local names = { "settings", "edit", "flag", "trash", "person", "calendar" }
+					for i, slot in { "N", "E", "S", "W", "NE", "SW" } do
+						list[i] = {
+							id = names[i],
+							label = names[i],
+							icon = names[i],
+							slot = slot,
+							onSelect = c.log(`onSelect {names[i]}`),
+						}
+					end
+					return { items = list }
+				end,
+			}),
+			axis("center", { "back", "root", "close", "content", "empty" }, false),
+			axis("ringWidth", { DEFAULT, "narrow", "regular", "wide" }, false),
+			axis("contentFit", { "radial", "both", "angular", "none" }, false),
+			axis("buttonSurface", { DEFAULT, "native", "none" }, false),
+			axis("labelStyle", { DEFAULT, "text", "icon" }, false),
+			axis("navigation", { "replace", "expand" }, false),
+			axis("expansion", { "fan", "ring" }, false),
+			axis("completion", { "close", "stay", "root", "back" }, false),
+			axis("gestureSelection", { "bounded", "direction" }, false),
+			axis("scrim", { "dark", "light", "none" }, false),
+			axis("follow", { "idle", "always", "fixed" }, false),
 		},
 		valid = function(p: Properties)
 			return not (p.distribution == "compass" and p.preset ~= nil and p.preset ~= "donut")
@@ -879,82 +698,50 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		end,
 		states = {
 			DISABLED,
-			{
-				name = "list form (crowded ring)",
-				props = function(c: Context)
-					local items: Properties = {}
-					for i = 1, 20 do
-						items[i] = { id = `emote{i}`, label = `Emote {i}`, onSelect = c.log(`onSelect emote{i}`) }
-					end
-					return { items = items }
-				end,
-			},
-			{ name = "centre label", props = properties { centerLabel = "Pick one" } },
-			{
-				name = "centre content",
-				props = function(c: Context)
-					return {
-						center = "content",
-						centerContent = c.UI.Label {
-							title = "Kart",
-							icon = "person",
-							presentation = "iconOnly",
-						},
-					}
-				end,
-			},
-			{ name = "centre passes presses through", props = properties { centerPassThrough = true } },
-			{
-				name = "captions below the buttons",
-				props = properties { appearance = "buttons", captions = true, captionPlacement = "below" },
-				across = false,
-			},
-			{ name = "icon size 32", props = properties { iconSize = 32 } },
-			{ name = "clearance 40", props = properties { clearance = 40 } },
-			{ name = "no motion", props = properties { transition = false } },
-			{
-				name = "no launcher (controlled)",
-				props = function(c: Context)
-					return { launcher = false, isPresented = c.cell("radialOpen", true) }
-				end,
-			},
-			{
-				name = "open / close reported",
-				props = function(c: Context)
-					return { onOpen = c.log("onOpen"), onClose = c.log("onClose") }
-				end,
-			},
-			{
-				name = "hold action (InputAction)",
-				props = function(c: Context)
-					local action = c.Host.InputAction { Name = "LabRadialHold" }
-					c.Host.InputContext { Name = "LabRadialContext", Parent = workspace :: Instance, action }
-					return { holdAction = action }
-				end,
-			},
-			{
-				name = "anchored at a point",
-				props = properties { anchor = { x = 400, y = 300, visible = true } },
-			},
-			{
-				name = "skinned slots",
-				props = properties { skin = { item = { default = ART }, center = { default = ART } } },
-			},
+			liveState("list form (crowded ring)", function(c: Context)
+				local list: Properties = {}
+				for i = 1, 20 do
+					list[i] = { id = `emote{i}`, label = `Emote {i}`, onSelect = c.log(`onSelect emote{i}`) }
+				end
+				return { items = list }
+			end),
+			state("centre label", { centerLabel = "Pick one" }),
+			liveState("centre content", function(c: Context)
+				return {
+					center = "content",
+					centerContent = c.UI.Label { title = "Kart", icon = "person", presentation = "iconOnly" },
+				}
+			end),
+			state("centre passes presses through", { centerPassThrough = true }),
+			state(
+				"captions below the buttons",
+				{ appearance = "buttons", captions = true, captionPlacement = "below" },
+				false
+			),
+			state("icon size 32", { iconSize = 32 }),
+			state("clearance 40", { clearance = 40 }),
+			state("no motion", { transition = false }),
+			cellState("no launcher (controlled)", "isPresented", "radialOpen", true, { launcher = false }),
+			logState("open / close reported", { "onOpen", "onClose" }),
+			liveState("hold action (InputAction)", function(c: Context)
+				local action = c.Host.InputAction { Name = "LabRadialHold" }
+				c.Host.InputContext { Name = "LabRadialContext", Parent = workspace :: Instance, action }
+				return { holdAction = action }
+			end),
+			state("anchored at a point", { anchor = { x = 400, y = 300, visible = true } }),
+			state("skinned slots", { skin = { item = { default = ART }, center = { default = ART } } }),
 		},
 	},
 	ShortcutHint = hintPages.ShortcutHint,
 	ButtonGuide = hintPages.ButtonGuide,
-
 	TextInput = {
 		family = "inputs",
 		valid = function(p: Properties)
-			local presentation, multiline, leading, visibleLines =
-				p.presentation, p.multiline, p.leading, p.visibleLines
-			local stepButtons, prefix, scrub = p.stepButtons, p.prefix, p.scrub
-			return not (presentation == "number" and multiline)
-				and not (presentation == "search" and leading ~= nil)
-				and not (visibleLines ~= nil and not multiline)
-				and not ((stepButtons or prefix or scrub) and presentation ~= "number")
+			local presentation = p.presentation
+			return not (presentation == "number" and p.multiline)
+				and not (presentation == "search" and p.leading ~= nil)
+				and not (p.visibleLines ~= nil and not p.multiline)
+				and not ((p.stepButtons or p.prefix or p.scrub) and presentation ~= "number")
 		end,
 		cellWidth = 200,
 		alias = "TextInput · TextArea · SearchInput · InputLabel",
@@ -962,7 +749,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "NumberInput for numbers; ComboBox to pick-or-type; Picker for a closed list.",
 		scenarios = { "text_controls" },
 		snippet = 'UI.TextInput { label = "Name", value = name, placeholder = "Your name" }',
-		base = function(c: Context)
+		base = function(c)
 			return {
 				label = "Label",
 				value = c.cell("value", "Value"),
@@ -974,96 +761,53 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			FIELD_APPEARANCE,
 			SIZES,
 			CORNERS,
-			{
-				key = "presentation",
-				values = { "plain", "search", "number" },
-				implies = implied {
-					number = function(c: Context)
-						return { value = c.cell("draft", "42"), numericValue = c.cell("number", 42) }
-					end,
-				},
-			},
+			axis("presentation", { "plain", "search", "number" }, nil, nil, {
+				number = function(c)
+					return { value = c.cell("draft", "42"), numericValue = c.cell("number", 42) }
+				end,
+			}),
 		},
 		states = {
-			{ name = "min height 64", props = properties { minHeight = 64 } },
+			state("min height 64", { minHeight = 64 }),
 			DISABLED,
-			{ name = "disabled (alias)", props = properties { disabled = true } },
-			{ name = "read only", props = properties { readOnly = true } },
-			{ name = "error", props = properties { errorText = "That name is taken" } },
-			{
-				name = "invalid (readable)",
-				props = function(c: Context)
-					return { invalid = c.cell("invalid", true) }
+			state("disabled (alias)", { disabled = true }),
+			state("read only", { readOnly = true }),
+			state("error", { errorText = "That name is taken" }),
+			cellState("invalid (readable)", "invalid", "invalid", true),
+			state("hint + required", { hint = "Shown to other players", requiredMark = "required" }),
+			state("optional mark", { requiredMark = "optional" }),
+			cellState("empty", "value", "empty", ""),
+			state("clear button", { clearButton = true }),
+			state("clear while editing", { clearButton = true, clearButtonMode = "whileEditing" }),
+			liveState("leading + trailing", function(c: Context)
+				return {
+					leading = c.UI.Label { title = "Name", icon = "person", presentation = "iconOnly" },
+					trailing = c.UI.Text { text = "kg", role = "secondary" },
+				}
+			end),
+			state("select all on focus", { selectOnFocus = "all" }),
+			state("max 10 characters", { maxLength = 10 }),
+			state("validate: letters only", {
+				validate = function(text)
+					return if string.find(text, "%d") then nil else text
 				end,
-			},
-			{
-				name = "hint + required",
-				props = properties { hint = "Shown to other players", requiredMark = "required" },
-			},
-			{ name = "optional mark", props = properties { requiredMark = "optional" } },
-			{
-				name = "empty",
-				props = function(c: Context)
-					return { value = c.cell("empty", "") }
-				end,
-			},
-			{ name = "clear button", props = properties { clearButton = true } },
-			{
-				name = "clear while editing",
-				props = properties { clearButton = true, clearButtonMode = "whileEditing" },
-			},
-			{
-				name = "leading + trailing",
-				props = function(c: Context)
-					return {
-						leading = c.UI.Label {
-							title = "Name",
-							icon = "person",
-							presentation = "iconOnly",
-						},
-						trailing = c.UI.Text { text = "kg", role = "secondary" },
-					}
-				end,
-			},
-			{ name = "select all on focus", props = properties { selectOnFocus = "all" } },
-			{ name = "max 10 characters", props = properties { maxLength = 10 } },
-			{
-				name = "validate: letters only",
-				props = properties {
-					validate = function(text)
-						return if string.find(text, "%d") then nil else text
+			}),
+			logState("change, commit, cancel reported", { "onChange", "onCommit", "onCancel" }),
+			state("multiline, 3 lines", { multiline = true, visibleLines = 3 }),
+			liveState("number bounds + format", function(c: Context)
+				return {
+					presentation = "number",
+					value = c.cell("bounded", "5"),
+					numericValue = c.cell("boundedNumber", 5),
+					min = 0,
+					max = 10,
+					format = function(n)
+						return string.format("%.1f", n)
 					end,
-				},
-			},
-			{
-				name = "change, commit, cancel reported",
-				props = function(c: Context)
-					return { onChange = c.log("onChange"), onCommit = c.log("onCommit"), onCancel = c.log("onCancel") }
-				end,
-			},
-			{ name = "multiline, 3 lines", props = properties { multiline = true, visibleLines = 3 } },
-			{
-				name = "number bounds + format",
-				props = function(c: Context)
-					return {
-						presentation = "number",
-						value = c.cell("bounded", "5"),
-						numericValue = c.cell("boundedNumber", 5),
-						min = 0,
-						max = 10,
-						format = function(n)
-							return string.format("%.1f", n)
-						end,
-						parse = tonumber,
-					}
-				end,
-			},
-			{
-				name = "long text",
-				props = function(c: Context)
-					return { value = c.cell("long", LONG), label = LONG }
-				end,
-			},
+					parse = tonumber,
+				}
+			end),
+			cellState("long text", "value", "long", LONG, { label = LONG }),
 		},
 	},
 	NumberInput = {
@@ -1074,7 +818,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Stepper for small integer ranges; Slider for approximate values.",
 		scenarios = { "text_controls" },
 		snippet = "UI.NumberInput { value = draft, numericValue = speed, min = 0, max = 300, step = 5 }",
-		base = function(c: Context)
+		base = function(c)
 			return {
 				label = "Speed",
 				value = c.cell("draft", "120"),
@@ -1087,26 +831,18 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		end,
 		axes = { FIELD_APPEARANCE, SIZES },
 		states = {
-			{ name = "min height 64", props = properties { minHeight = 64 } },
+			state("min height 64", { minHeight = 64 }),
 			DISABLED,
-			{ name = "step buttons", props = properties { stepButtons = true } },
-			{ name = "prefix/suffix", props = properties { prefix = "$", suffix = "km/h" } },
-			{ name = "error", props = properties { errorText = "Out of range" } },
-			{ name = "scrub (drag)", props = properties { scrub = true } },
-			{ name = "precision 2", props = properties { precision = 2, step = 0.25 } },
-			{
-				name = "arithmetic parse (Facet.recipes)",
-				props = function(c: Context)
-					return { parse = c.Facet.recipes.arithmetic.parse, hint = "Try 2*60+5" }
-				end,
-			},
-			{
-				name = "commit reported",
-				props = function(c: Context)
-					return { onCommit = c.log("onCommit") }
-				end,
-			},
-			{ name = "select all on focus", props = properties { selectOnFocus = "all" } },
+			state("step buttons", { stepButtons = true }),
+			state("prefix/suffix", { prefix = "$", suffix = "km/h" }),
+			state("error", { errorText = "Out of range" }),
+			state("scrub (drag)", { scrub = true }),
+			state("precision 2", { precision = 2, step = 0.25 }),
+			liveState("arithmetic parse (Facet.recipes)", function(c: Context)
+				return { parse = c.Facet.recipes.arithmetic.parse, hint = "Try 2*60+5" }
+			end),
+			logState("commit reported", { "onCommit" }),
+			state("select all on focus", { selectOnFocus = "all" }),
 		},
 	},
 	ComboBox = {
@@ -1117,7 +853,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Picker (menu) when typing is not allowed.",
 		scenarios = { "selection_controls" },
 		snippet = "UI.ComboBox { value = id, text = text, options = optionList { … }, acceptCustom = validate }",
-		base = function(c: Context)
+		base = function(c)
 			return {
 				value = c.cell("value", "road"),
 				text = c.cell("text", "Road"),
@@ -1136,12 +872,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		axes = {},
 		states = {
 			DISABLED,
-			{
-				name = "change reported, commit on focus lost",
-				props = function(c: Context)
-					return { onChange = c.log("onChange"), commitOnFocusLost = true }
-				end,
-			},
+			logState("change reported, commit on focus lost", { "onChange" }, { commitOnFocusLost = true }),
 		},
 	},
 	Slider = {
@@ -1152,17 +883,16 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Stepper or NumberInput when exact values matter.",
 		scenarios = { "adaptive_controls" },
 		snippet = 'UI.Slider { label = "Volume", value = volume, min = 0, max = 100 }',
-		base = function(c: Context)
+		base = function(c)
 			return { label = "Volume", value = c.cell("value", 40), min = 0, max = 100, Size = UDim2.fromScale(1, 0) }
 		end,
-		make = function(UI: FacetControls, p: SliderProps, c: Context): Instance
+		make = function(UI: FacetControls, p: T.SliderProps, c: Context): Instance
 			local rotation = p.rotation or 0
 			assert(type(rotation) == "number", "Lab slider rotation must be a number")
 			if rotation % 180 == 0 then
 				return renderSlider(UI, p)
 			end
-			p.AnchorPoint = Vector2.new(0.5, 0.5)
-			p.Position = UDim2.fromScale(0.5, 0.5)
+			p.AnchorPoint, p.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
 			local stage = c.Host.Frame {
 				Name = "RotationStage",
 				Size = UDim2.fromScale(1, 0),
@@ -1180,78 +910,56 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		end,
 		axes = {
 			SIZES,
-			{ key = "thumb", values = { "always", "auto", "none" } },
-
-			{ key = "contained", values = { false, true } },
-			{ key = "rotation", values = { 0, 15, 45, 90 } },
+			axis("thumb", { "always", "auto", "none" }),
+			axis("contained", { false, true }),
+			axis("rotation", { 0, 15, 45, 90 }),
 		},
 		states = {
-			{
-				name = "settings row",
-				props = properties { row = { description = "Master volume", icon = "settings" } },
-			},
-			{
-				name = "percent format",
-				props = properties {
-					format = function(v)
-						return `{math.round(v)}%`
-					end,
-				},
-			},
-			{ name = "no tap-to-position", props = properties { tapToPosition = false } },
-			{
-				name = "change and commit reported",
-				props = function(c: Context)
-					return { onChange = c.log("onChange"), onCommit = c.log("onCommit") }
+			state("settings row", { row = { description = "Master volume", icon = "settings" } }),
+			state("percent format", {
+				format = function(v)
+					return `{math.round(v)}%`
 				end,
-			},
-			{
-				name = "range, min gap 20",
-				props = function(c: Context)
-					return { range = true, minGap = 20, value = c.cell("gapRange", { lower = 20, upper = 70 }) }
-				end,
-			},
-			{ name = "image knob and track", props = properties { thumbImage = ART, trackImage = ART } },
+			}),
+			state("no tap-to-position", { tapToPosition = false }),
+			logState("change and commit reported", { "onChange", "onCommit" }),
+			cellState(
+				"range, min gap 20",
+				"value",
+				"gapRange",
+				{ lower = 20, upper = 70 },
+				{ range = true, minGap = 20 }
+			),
+			state("image knob and track", { thumbImage = ART, trackImage = ART }),
 			DISABLED,
-			{ name = "stepped", props = properties { step = 10 } },
-			{
-				name = "custom knob",
-				props = function(c: Context)
-					return {
-						thumbContent = function()
-							return c.UI.Badge { label = "♦", appearance = "status", status = "accent" }
-						end,
-					}
-				end,
-			},
-			{
-				name = "colour track",
-				props = function(c: Context)
-					return {
-						trackContent = function()
-							return c.Host.Frame {
-								Size = UDim2.new(1, 0, 0, 6),
-								BorderSizePixel = 0,
-								BackgroundColor3 = Color3.new(1, 1, 1),
-								c.Host.UIGradient {
-									Color = ColorSequence.new({
-										ColorSequenceKeypoint.new(0, Color3.fromRGB(230, 57, 70)),
-										ColorSequenceKeypoint.new(0.5, Color3.fromRGB(242, 176, 30)),
-										ColorSequenceKeypoint.new(1, Color3.fromRGB(63, 184, 113)),
-									}),
-								},
-							}
-						end,
-					}
-				end,
-			},
-			{
-				name = "range",
-				props = function(c: Context)
-					return { range = true, value = c.cell("range", { lower = 20, upper = 70 }) }
-				end,
-			},
-			{ name = "vertical", props = properties { axis = "y", Size = UDim2.fromOffset(80, 200) } },
+			state("stepped", { step = 10 }),
+			liveState("custom knob", function(c: Context)
+				return {
+					thumbContent = function()
+						return c.UI.Badge { label = "♦", appearance = "status", status = "accent" }
+					end,
+				}
+			end),
+			liveState("colour track", function(c: Context)
+				return {
+					trackContent = function()
+						return c.Host.Frame {
+							Size = UDim2.new(1, 0, 0, 6),
+							BorderSizePixel = 0,
+							BackgroundColor3 = Color3.new(1, 1, 1),
+							c.Host.UIGradient {
+								Color = ColorSequence.new({
+									ColorSequenceKeypoint.new(0, Color3.fromRGB(230, 57, 70)),
+									ColorSequenceKeypoint.new(0.5, Color3.fromRGB(242, 176, 30)),
+									ColorSequenceKeypoint.new(1, Color3.fromRGB(63, 184, 113)),
+								}),
+							},
+						}
+					end,
+				}
+			end),
+			cellState("range", "value", "range", { lower = 20, upper = 70 }, { range = true }),
+			state("vertical", { axis = "y", Size = UDim2.fromOffset(80, 200) }),
 		},
 		valid = function(p: Properties)
 			return not (p.thumbContent and p.thumbImage)
@@ -1267,34 +975,20 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "NumberInput for typed values; StepIndicator for workflow steps (different control).",
 		scenarios = { "adaptive_controls", "level_picker" },
 		snippet = 'UI.Stepper { label = "Laps", value = laps, min = 1, max = 10 }',
-		base = function(c: Context)
+		base = function(c)
 			return { label = "Laps", value = c.cell("value", 3), min = 1, max = 10 }
 		end,
 		axes = {},
 		states = {
-			{ name = "step 2", props = properties { step = 2 } },
-			{ name = "slow repeat (1 s, then 0.5 s)", props = properties { repeatDelay = 1, repeatInterval = 0.5 } },
-			{
-				name = "format + change reported",
-				props = function(c: Context)
-					return {
-						format = function(v)
-							return `{v} laps`
-						end,
-						onChange = function(v)
-							c.cell("value", 3):set(v)
-							c.log("onChange")(v)
-						end,
-					}
+			state("step 2", { step = 2 }),
+			state("slow repeat (1 s, then 0.5 s)", { repeatDelay = 1, repeatInterval = 0.5 }),
+			changeState("format + change reported", "onChange", "value", 3, nil, {
+				format = function(v)
+					return `{v} laps`
 				end,
-			},
+			}),
 			DISABLED,
-			{
-				name = "at minimum",
-				props = function(c: Context)
-					return { value = c.cell("min", 1) }
-				end,
-			},
+			cellState("at minimum", "value", "min", 1),
 		},
 	},
 	ColorPicker = {
@@ -1305,7 +999,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "A Picker of named swatches for a small palette.",
 		scenarios = { "pickers" },
 		snippet = 'UI.ColorPicker { label = "Accent", value = color, onChange = function(v) color:set(v) end }',
-		base = function(c: Context)
+		base = function(c)
 			local value = c.cell("color", Color3.fromRGB(60, 94, 246))
 			return {
 				label = "Accent",
@@ -1317,77 +1011,35 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				Size = UDim2.fromScale(1, 0),
 			}
 		end,
-		axes = {
-			FIELD_APPEARANCE,
-			SIZES,
-			{ key = "style", values = { "automatic", "inline" } },
-		},
+		axes = { FIELD_APPEARANCE, SIZES, axis("style", { "automatic", "inline" }) },
 		states = {
-			{
-				name = "label, hint, required",
-				props = properties { label = "Team colour", hint = "Shown on your kart", requiredMark = "required" },
-			},
-			{
-				name = "empty with placeholder",
-				props = function(c: Context)
-					return { allowEmpty = true, placeholder = "No colour", value = c.cell("emptyColor", nil) }
-				end,
-			},
-			{ name = "square corners", props = properties { corners = "square" } },
-			{
-				name = "saved swatches",
-				props = function(c: Context)
-					return {
-						swatches = {
-							Color3.fromRGB(220, 60, 60) :: Color3 | { color: Color3, label: string },
-							{ color = Color3.fromRGB(60, 160, 90), label = "Pit green" },
-						},
-						onSaveSwatch = c.log("onSaveSwatch"),
-						onRemoveSwatch = c.log("onRemoveSwatch"),
-					}
-				end,
-			},
-			{
-				name = "commit reported",
-				props = function(c: Context)
-					return { onCommit = c.log("onCommit") }
-				end,
-			},
-			{
-				name = "presented by the caller",
-				props = function(c: Context)
-					local open = c.cell("pickerOpen", false)
-					return {
-						isPresented = open,
-						onPresentedChange = function(v)
-							open:set(v)
-						end,
-						onDismiss = c.log("onDismiss"),
-					}
-				end,
-			},
+			state(
+				"label, hint, required",
+				{ label = "Team colour", hint = "Shown on your kart", requiredMark = "required" }
+			),
+			cellState(
+				"empty with placeholder",
+				"value",
+				"emptyColor",
+				nil,
+				{ allowEmpty = true, placeholder = "No colour" }
+			),
+			state("square corners", { corners = "square" }),
+			logState("saved swatches", { "onSaveSwatch", "onRemoveSwatch" }, {
+				swatches = {
+					Color3.fromRGB(220, 60, 60) :: Color3 | { color: Color3, label: string },
+					{ color = Color3.fromRGB(60, 160, 90), label = "Pit green" },
+				},
+			}),
+			logState("commit reported", { "onCommit" }),
+			presentedState("pickerOpen"),
 			DISABLED,
-			{ name = "read only", props = properties { readOnly = true } },
-			{ name = "error", props = properties { errorText = "Too dark" } },
-			{ name = "draft (Cancel / Apply)", props = properties { draft = true } },
-			{ name = "brick colours", props = properties { modes = { "swatches", "brick" } } },
-			{
-				name = "all colour modes",
-				props = properties { modes = { "swatches", "spectrum", "sliders", "brick" } },
-			},
-			{
-				name = "alpha",
-				props = function(c: Context)
-					local alpha = c.cell("alpha", 0.8)
-					return {
-						alpha = alpha,
-						onAlphaChange = function(a)
-							alpha:set(a)
-							c.log("onAlphaChange")(a)
-						end,
-					}
-				end,
-			},
+			state("read only", { readOnly = true }),
+			state("error", { errorText = "Too dark" }),
+			state("draft (Cancel / Apply)", { draft = true }),
+			state("brick colours", { modes = { "swatches", "brick" } }),
+			state("all colour modes", { modes = { "swatches", "spectrum", "sliders", "brick" } }),
+			changeState("alpha", "onAlphaChange", "alpha", 0.8, "alpha"),
 		},
 	},
 	DateTimePicker = {
@@ -1401,7 +1053,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "A Picker of preset dates when only a few days apply.",
 		scenarios = { "pickers" },
 		snippet = 'UI.DateTimePicker { label = "Race day", value = day, onChange = function(v) day:set(v) end }',
-		base = function(c: Context)
+		base = function(c)
 			local value = c.cell("date", { year = 2026, month = 9, day = 24 })
 			return {
 				label = "Race day",
@@ -1416,146 +1068,91 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				Size = UDim2.fromScale(1, 0),
 			}
 		end,
-		axes = {
-			FIELD_APPEARANCE,
-			SIZES,
-			{ key = "style", values = { "automatic", "inline" } },
-		},
+		axes = { FIELD_APPEARANCE, SIZES, axis("style", { "automatic", "inline" }) },
 		states = {
-			{ name = "day-first locale", props = properties { locale = { order = "dmy", separator = "." } } },
-			{
-				name = "commit reported",
-				props = function(c: Context)
-					return { onCommit = c.log("onCommit") }
-				end,
-			},
-			{ name = "24-hour time", props = properties { time = true, hourCycle = 24 } },
-			{
-				name = "weekends disabled",
-				props = function(c: Context)
-					return {
-						isDateDisabled = function(d)
-							local weekday = c.Facet.civilDate.weekday(d)
-							return weekday == 1 or weekday == 7
-						end,
-					}
-				end,
-			},
-			{ name = "week starts Monday", props = properties { weekStart = 2 } },
-			{
-				name = "custom field format",
-				props = properties {
-					format = function(d)
-						return `{d.day}/{d.month}/{d.year}`
+			state("day-first locale", { locale = { order = "dmy", separator = "." } }),
+			logState("commit reported", { "onCommit" }),
+			state("24-hour time", { time = true, hourCycle = 24 }),
+			liveState("weekends disabled", function(c: Context)
+				return {
+					isDateDisabled = function(d)
+						local w = c.Facet.civilDate.weekday(d)
+						return w == 1 or w == 7
 					end,
-				},
-			},
-			{
-				name = "presented by the caller",
-				props = function(c: Context)
-					local open = c.cell("dateOpen", false)
-					return {
-						isPresented = open,
-						onPresentedChange = function(v)
-							open:set(v)
-						end,
-						onDismiss = c.log("onDismiss"),
-					}
+				}
+			end),
+			state("week starts Monday", { weekStart = 2 }),
+			state("custom field format", {
+				format = function(d)
+					return `{d.day}/{d.month}/{d.year}`
 				end,
-			},
-			{ name = "read only", props = properties { readOnly = true } },
-			{ name = "hint + required", props = properties { hint = "Pick a race day", requiredMark = "required" } },
-			{ name = "square corners", props = properties { corners = "square" } },
+			}),
+			presentedState("dateOpen"),
+			state("read only", { readOnly = true }),
+			state("hint + required", { hint = "Pick a race day", requiredMark = "required" }),
+			state("square corners", { corners = "square" }),
 			DISABLED,
-			{
-				name = "time, 15-minute grid",
-				props = function(c: Context)
-					local v = c.cell("datetime", { year = 2026, month = 9, day = 24, hour = 14, minute = 30 })
-					return {
-						time = true,
-						minuteStep = 15,
-						value = v,
-						onChange = function(x)
-							v:set(x)
-						end,
-					}
-				end,
-			},
-			{ name = "error", props = properties { errorText = "Pick a weekday" } },
-			{
-				name = "empty",
-				props = function(c: Context)
-					return { value = c.cell("none", nil), placeholder = "No date" }
-				end,
-			},
-			{
-				name = "min/max (Sep 10–30)",
-				props = properties {
-					min = { year = 2026, month = 9, day = 10 },
-					max = { year = 2026, month = 9, day = 30 },
-				},
-			},
-			{
-				name = "empty, opens on March",
-				props = function(c: Context)
-					return {
-						value = c.cell("noneRef", nil),
-						placeholder = "No date",
-						referenceDate = { year = 2027, month = 3, day = 1 },
-					}
-				end,
-			},
-			{
-				name = "range presets + draft",
-				props = function(c: Context)
-					local range = c.cell("presetRange", {
-						start = { year = 2026, month = 9, day = 20 },
-						finish = { year = 2026, month = 9, day = 27 },
-					})
-					return {
-						selection = "range",
-						value = NONE,
-						onChange = NONE,
-						range = range,
-						draft = true,
-						presets = {
-							{
-								id = "week",
-								label = "Next 7 days",
-								range = function(today)
-									return { start = today, finish = c.Facet.civilDate.addDays(today, 6) }
-								end,
-							},
+			liveState("time, 15-minute grid", function(c: Context)
+				local v = c.cell("datetime", { year = 2026, month = 9, day = 24, hour = 14, minute = 30 })
+				return {
+					time = true,
+					minuteStep = 15,
+					value = v,
+					onChange = function(x)
+						v:set(x)
+					end,
+				}
+			end),
+			state("error", { errorText = "Pick a weekday" }),
+			cellState("empty", "value", "none", nil, { placeholder = "No date" }),
+			state(
+				"min/max (Sep 10–30)",
+				{ min = { year = 2026, month = 9, day = 10 }, max = { year = 2026, month = 9, day = 30 } }
+			),
+			cellState("empty, opens on March", "value", "noneRef", nil, {
+				placeholder = "No date",
+				referenceDate = { year = 2027, month = 3, day = 1 },
+			}),
+			liveState("range presets + draft", function(c: Context)
+				local range = c.cell(
+					"presetRange",
+					{ start = { year = 2026, month = 9, day = 20 }, finish = { year = 2026, month = 9, day = 27 } }
+				)
+				return {
+					selection = "range",
+					value = NONE,
+					onChange = NONE,
+					range = range,
+					draft = true,
+					presets = {
+						{
+							id = "week",
+							label = "Next 7 days",
+							range = function(today)
+								return { start = today, finish = c.Facet.civilDate.addDays(today, 6) }
+							end,
 						},
-						onRangeChange = function(r)
-							range:set(r)
-						end,
-						onRangeCommit = c.log("onRangeCommit"),
-					}
-				end,
-			},
-			{
-				name = "range",
-				props = function(c: Context)
-					local range = c.cell("range", {
-						start = { year = 2026, month = 9, day = 20 },
-						finish = { year = 2026, month = 9, day = 27 },
-					})
-					return {
-						selection = "range",
-						value = NONE,
-						onChange = NONE,
-						range = range,
-						onRangeChange = function(r)
-							range:set(r)
-							c.log("onRangeChange")()
-						end,
-					}
-				end,
-			},
+					},
+					onRangeChange = function(r)
+						range:set(r)
+					end,
+					onRangeCommit = c.log("onRangeCommit"),
+				}
+			end),
+			changeState(
+				"range",
+				"onRangeChange",
+				"range",
+				{ start = { year = 2026, month = 9, day = 20 }, finish = { year = 2026, month = 9, day = 27 } },
+				"range",
+				{
+					selection = "range",
+					value = NONE,
+					onChange = NONE,
+				}
+			),
 		},
 	},
-
 	Toggle = {
 		family = "selection",
 		cellWidth = 180,
@@ -1566,59 +1163,30 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Button for a one-shot action; Picker for exclusive choices.",
 		scenarios = { "selection_controls" },
 		snippet = 'UI.Toggle { label = "Music", value = music }',
-		base = function(c: Context)
+		base = function(c)
 			return { label = "Label", value = c.cell("value", true) }
 		end,
 		axes = {
-			{ key = "presentation", values = { "switch", "checkbox", "button" } },
-			{ key = "controlSize", values = SIZES.values },
-			{ key = "indicatorPosition", values = { DEFAULT, "leading", "trailing" } },
-			{ key = "appearance", values = { DEFAULT, "plain" } },
+			axis("presentation", { "switch", "checkbox", "button" }),
+			SIZES,
+			axis("indicatorPosition", { DEFAULT, "leading", "trailing" }),
+			axis("appearance", { DEFAULT, "plain" }),
 		},
 		states = {
-			{
-				name = "fixed width 220",
-				props = properties { Size = UDim2.fromOffset(220, 0), AutomaticSize = Enum.AutomaticSize.Y },
-			},
-			{
-				name = "settings row",
-				props = properties { row = { description = "Plays in menus", icon = "settings" } },
-			},
-			{ name = "label text size", props = properties { textSize = "label" } },
-			{
-				name = "change reported",
-				props = function(c: Context)
-					local value = c.cell("value", true)
-					return {
-						onChange = function(v)
-							value:set(v)
-							c.log("onChange")(v)
-						end,
-					}
-				end,
-			},
+			state("fixed width 220", fixed(220)),
+			state("settings row", { row = { description = "Plays in menus", icon = "settings" } }),
+			state("label text size", { textSize = "label" }),
+			changeState("change reported", "onChange", "value", true),
 			DISABLED,
-			{
-				name = "off",
-				props = function(c: Context)
-					return { value = c.cell("off", false) }
-				end,
-			},
-			{
-				name = "mixed",
-				props = function(c: Context)
-					return { presentation = "checkbox", mixed = c.cell("mixed", true) }
-				end,
-			},
-			{ name = "hint", props = properties { hint = "Hint text" } },
-			{ name = "icon", props = properties { icon = "settings" } },
-			{ name = "long text", props = properties { label = LONG, Size = UDim2.fromScale(1, 0) } },
+			cellState("off", "value", "off", false),
+			cellState("mixed", "mixed", "mixed", true, { presentation = "checkbox" }),
+			state("hint", { hint = "Hint text" }),
+			state("icon", { icon = "settings" }),
+			state("long text", { label = LONG, Size = UDim2.fromScale(1, 0) }),
 		},
 		valid = function(p: { presentation: string?, mixed: boolean?, appearance: string? })
 			local shape: string = p.presentation or "switch"
-			local mixed = p.mixed == nil or shape == "checkbox"
-			local plainButton = shape == "button" and p.appearance == "plain"
-			return mixed and not plainButton
+			return (p.mixed == nil or shape == "checkbox") and not (shape == "button" and p.appearance == "plain")
 		end,
 	},
 	Chip = {
@@ -1629,65 +1197,30 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Toggle for a labelled setting; Badge for read-only status.",
 		scenarios = { "selection_controls", "action_controls" },
 		snippet = 'UI.Chip { label = "Rally", selected = rally }',
-		base = function(c: Context)
+		base = function(c)
 			return { label = "Chip", selected = c.cell("selected", false) }
 		end,
-		axes = { { key = "appearance", values = { "standard", "utility" } }, SIZES, CORNERS },
+		axes = { axis("appearance", { "standard", "utility" }), SIZES, CORNERS },
 		states = {
-			{
-				name = "toggle reported",
-				props = function(c: Context)
-					local selected = c.cell("selected", false)
-					return {
-						onToggle = function(v)
-							selected:set(v)
-							c.log("onToggle")(v)
-						end,
-					}
-				end,
-			},
+			changeState("toggle reported", "onToggle", "selected", false),
 			DISABLED,
-			{
-				name = "selected",
-				props = function(c: Context)
-					return { selected = c.cell("on", true) }
-				end,
-			},
-			{
-				name = "leading + trailing",
-				props = function(c: Context)
-					return {
-						leading = c.UI.Label {
-							title = "Rally",
-							icon = "flag",
-							presentation = "iconOnly",
-						},
-						trailing = c.UI.Label {
-							title = "More",
-							icon = "chevron.trailing",
-							presentation = "iconOnly",
-						},
-					}
-				end,
-			},
-			{
-				name = "removable (always editing)",
-				props = function(c: Context)
-					return { selected = NONE, onRemove = c.log("onRemove") }
-				end,
-			},
-			{
-				name = "selectable + removable in edit mode",
-				props = function(c: Context)
-					return {
-						onRemove = c.log("onRemove"),
-						editing = c.cell("editing", true),
-						removeLabel = "Remove Rally",
-						removeFocusFallback = c.cell("fallback", nil),
-					}
-				end,
-			},
-			{ name = "long text", props = properties { label = LONG } },
+			cellState("selected", "selected", "on", true),
+			liveState("leading + trailing", function(c: Context)
+				return {
+					leading = c.UI.Label { title = "Rally", icon = "flag", presentation = "iconOnly" },
+					trailing = c.UI.Label { title = "More", icon = "chevron.trailing", presentation = "iconOnly" },
+				}
+			end),
+			logState("removable (always editing)", { "onRemove" }, { selected = NONE }),
+			liveState("selectable + removable in edit mode", function(c: Context)
+				return {
+					onRemove = c.log("onRemove"),
+					editing = c.cell("editing", true),
+					removeLabel = "Remove Rally",
+					removeFocusFallback = c.cell("fallback", nil),
+				}
+			end),
+			state("long text", { label = LONG }),
 		},
 	},
 	Picker = {
@@ -1698,7 +1231,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "ComboBox when typing is allowed; TabView for destination pages.",
 		scenarios = { "selection_controls", "pickers" },
 		snippet = 'UI.Picker { label = "Mode", selected = mode, style = "segmented", options = { … } }',
-		base = function(c: Context)
+		base = function(c)
 			return {
 				label = "Mode",
 				selected = c.cell("selected", "rally"),
@@ -1710,19 +1243,12 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			}
 		end,
 		axes = {
-			{
-				key = "style",
-				values = { "automatic", "segmented", "radioGroup", "menu", "inline", "navigationLink", "cards" },
-			},
-			{ key = "controlSize", values = SIZES.values, props = properties { style = "segmented" } },
-			{
-				key = "appearance",
-				values = { DEFAULT, "standard", "contrast", "utility", "filled", "stroke" },
-				implies = implied {
-					filled = { style = "segmented" },
-					stroke = { style = "segmented" },
-				},
-			},
+			axis("style", { "automatic", "segmented", "radioGroup", "menu", "inline", "navigationLink", "cards" }),
+			axis("controlSize", SIZES.values, nil, { style = "segmented" }),
+			axis("appearance", { DEFAULT, "standard", "contrast", "utility", "filled", "stroke" }, nil, nil, {
+				filled = { style = "segmented" },
+				stroke = { style = "segmented" },
+			}),
 		},
 		valid = function(p: PickerValidity)
 			local style: string, word = p.style or "automatic", p.appearance
@@ -1736,14 +1262,12 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 					return false
 				end
 			end
-			local badHeight = p.maxHeight ~= nil
-				and style ~= "menu"
-				and style ~= "navigationLink"
-				and style ~= "automatic"
-			local badRequired = p.required == false and style ~= "cards"
-			local badIndicator = p.indicatorPosition ~= nil and style ~= "radioGroup"
-			local badAlignment = p.valueAlignment ~= nil and style ~= "menu"
-			if badHeight or badRequired or badIndicator or badAlignment then
+			if
+				(p.maxHeight ~= nil and style ~= "menu" and style ~= "navigationLink" and style ~= "automatic")
+				or (p.required == false and style ~= "cards")
+				or (p.indicatorPosition ~= nil and style ~= "radioGroup")
+				or (p.valueAlignment ~= nil and style ~= "menu")
+			then
 				return false
 			end
 			if word == nil then
@@ -1756,118 +1280,67 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			return style == "automatic"
 		end,
 		states = {
-			{
-				name = "change vetoed (Drift)",
-				props = function(c: Context)
-					return {
-						onChanging = function(new, old)
-							c.log("onChanging")(new, old)
-							return new ~= "drift"
-						end,
-						onChange = c.log("onChange"),
-					}
-				end,
-			},
-			{ name = "menu value at start", props = properties { style = "menu", valueAlignment = "start" } },
-			{
-				name = "searchable",
-				props = function(c: Context)
-					return { query = c.cell("pickerQuery", "") }
-				end,
-			},
-			{
-				name = "menu placeholder",
-				props = function(c: Context)
-					return { style = "menu", placeholder = "Choose a mode", selected = c.cell("none", nil) }
-				end,
-			},
-			{ name = "text size 13", props = properties { textSize = 13 } },
-			{ name = "required mark", props = properties { requiredMark = "required" } },
-			{ name = "pill corners", props = properties { style = "segmented", corners = "pill" } },
+			liveState("change vetoed (Drift)", function(c: Context)
+				return {
+					onChanging = function(new, old)
+						c.log("onChanging")(new, old)
+						return new ~= "drift"
+					end,
+					onChange = c.log("onChange"),
+				}
+			end),
+			state("menu value at start", { style = "menu", valueAlignment = "start" }),
+			cellState("searchable", "query", "pickerQuery", ""),
+			cellState("menu placeholder", "selected", "none", nil, { style = "menu", placeholder = "Choose a mode" }),
+			state("text size 13", { textSize = 13 }),
+			state("required mark", { requiredMark = "required" }),
+			state("pill corners", { style = "segmented", corners = "pill" }),
 			DISABLED,
-			{ name = "error", props = properties { errorText = "Pick a mode" } },
-			{ name = "hint", props = properties { hint = "You can change this later" } },
-			{ name = "menu sizes", props = properties { style = "menu" }, across = "controlSize", matrixOnly = true },
-			{ name = "underline indicator", props = properties { indicator = "underline" } },
-			{
-				name = "multiple",
-				props = function(c: Context)
-					return { multiple = true, selected = c.cell("many", { road = true, drift = true }) }
-				end,
-			},
-			{
-				name = "controlled open",
-				props = function(c: Context)
-					return { style = "menu", isPresented = c.cell("pickerOpen", false) }
-				end,
-			},
-			{
-				name = "menu: bounded, rich rows",
-				props = properties {
-					style = "menu",
-					maxHeight = 180,
-					options = optionList {
-						{
-							value = "ada",
-							label = "Ada Quill",
-							avatar = { name = "Ada Quill" },
-							sectionTitle = "Friends",
-						},
-						{ value = "rally", label = "Rally", badge = 2, indicator = { status = "success" } },
-						{ value = "road", label = "Road", meta = "12 km" },
-						{ value = "kart", label = "Kart (locked)", enabled = false, sectionTitle = "Locked" },
-						{ value = "drift", label = "Drift", description = "Hold the slide" },
-					},
+			state("error", { errorText = "Pick a mode" }),
+			state("hint", { hint = "You can change this later" }),
+			state("menu sizes", { style = "menu" }, "controlSize", nil, nil, true),
+			state("underline indicator", { indicator = "underline" }),
+			cellState("multiple", "selected", "many", { road = true, drift = true }, { multiple = true }),
+			cellState("controlled open", "isPresented", "pickerOpen", false, { style = "menu" }),
+			state("menu: bounded, rich rows", {
+				style = "menu",
+				maxHeight = 180,
+				options = items {
+					{ value = "ada", label = "Ada Quill", avatar = { name = "Ada Quill" }, sectionTitle = "Friends" },
+					{ value = "rally", label = "Rally", badge = 2, indicator = { status = "success" } },
+					{ value = "road", label = "Road", meta = "12 km" },
+					{ value = "kart", label = "Kart (locked)", enabled = false, sectionTitle = "Locked" },
+					{ value = "drift", label = "Drift", description = "Hold the slide" },
 				},
-				across = false,
-			},
-			{
-				name = "cards: meta, reselect clears",
-				props = properties {
-					style = "cards",
-					required = false,
-					options = optionList {
-						{
-							value = "road",
-							label = "Road",
-							icon = "edit",
-							meta = "12 km",
-							description = "Smooth tarmac",
-							badge = "New",
-						},
-						{ value = "rally", label = "Rally", icon = "flag", meta = "8 km", description = "Gravel" },
+			}, false),
+			state("cards: meta, reselect clears", {
+				style = "cards",
+				required = false,
+				options = items {
+					{
+						value = "road",
+						label = "Road",
+						icon = "edit",
+						meta = "12 km",
+						description = "Smooth tarmac",
+						badge = "New",
 					},
+					{ value = "rally", label = "Rally", icon = "flag", meta = "8 km", description = "Gravel" },
 				},
-				across = false,
-			},
-			{
-				name = "radio mark trailing",
-				props = properties { style = "radioGroup", indicatorPosition = "trailing" },
-				across = false,
-			},
-			{ name = "vertical", props = properties { axis = "y" } },
-			{ name = "hug", props = properties { sizing = "hug" } },
-			{ name = "strip scrolls", props = strips.scrolls, across = false },
-			{
-				name = "icon only",
-				props = properties {
-					iconOnly = true,
-					options = {
-						{ value = "road", label = "Road", icon = "edit" },
-						{ value = "rally", label = "Rally", icon = "flag" },
-						{ value = "drift", label = "Drift", icon = "settings" },
-					},
+			}, false),
+			state("radio mark trailing", { style = "radioGroup", indicatorPosition = "trailing" }, false),
+			state("vertical", { axis = "y" }),
+			state("hug", { sizing = "hug" }),
+			liveState("strip scrolls", strips.scrolls, false),
+			state("icon only", {
+				iconOnly = true,
+				options = {
+					{ value = "road", label = "Road", icon = "edit" },
+					{ value = "rally", label = "Rally", icon = "flag" },
+					{ value = "drift", label = "Drift", icon = "settings" },
 				},
-			},
-			{
-				name = "long text",
-				props = properties {
-					options = {
-						{ value = "a", label = LONG },
-						{ value = "rally", label = "Rally" },
-					},
-				},
-			},
+			}),
+			state("long text", { options = { { value = "a", label = LONG }, { value = "rally", label = "Rally" } } }),
 		},
 		demonstrates = { "Style" },
 	},
@@ -1878,33 +1351,17 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Vote for up/down reactions.",
 		scenarios = { "selection_controls" },
 		snippet = "UI.Rating { value = stars, count = 5 }",
-		base = function(c: Context)
+		base = function(c)
 			return { value = c.cell("value", 3), count = 5 }
 		end,
-		axes = { { key = "starSize", values = { "small", "medium", "large" } } },
+		axes = { axis("starSize", { "small", "medium", "large" }) },
 		states = {
-			{ name = "custom glyphs", props = properties { glyphs = { filled = "♥", empty = "♡" } } },
-			{
-				name = "change reported",
-				props = function(c: Context)
-					local value = c.cell("value", 3)
-					return {
-						onChange = function(v)
-							value:set(v)
-							c.log("onChange")(v)
-						end,
-					}
-				end,
-			},
+			state("custom glyphs", { glyphs = { filled = "♥", empty = "♡" } }),
+			changeState("change reported", "onChange", "value", 3),
 			DISABLED,
-			{ name = "read only", props = properties { readOnly = true } },
-			{
-				name = "zero, no zero allowed",
-				props = function(c: Context)
-					return { value = c.cell("zero", 1), allowZero = false }
-				end,
-			},
-			{ name = "ten stars", props = properties { count = 10 } },
+			state("read only", { readOnly = true }),
+			cellState("zero, no zero allowed", "value", "zero", 1, { allowZero = false }),
+			state("ten stars", { count = 10 }),
 		},
 	},
 	Vote = {
@@ -1914,7 +1371,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Rating for a scale.",
 		scenarios = { "selection_controls" },
 		snippet = "UI.Vote { value = vote, onChange = function(v) vote:set(v) end }",
-		base = function(c: Context)
+		base = function(c)
 			local value = c.cell("vote", "none")
 			return {
 				value = value,
@@ -1928,13 +1385,10 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		axes = { SIZES },
 		states = {
 			DISABLED,
-			{ name = "read only", props = properties { readOnly = true } },
-			{
-				name = "diagnostics table",
-				props = function(c: Context)
-					return { controls = {} }
-				end,
-			},
+			state("read only", { readOnly = true }),
+			liveState("diagnostics table", function(_: Context): Properties
+				return { controls = {} }
+			end),
 		},
 	},
 	LevelPicker = {
@@ -1945,51 +1399,36 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Slider for continuous values.",
 		scenarios = { "level_picker" },
 		snippet = "UI.LevelPicker { value = level, count = 5 }",
-		base = function(c: Context)
+		base = function(c)
 			return { value = c.cell("value", 3), count = 5 }
 		end,
 		axes = {
-			{
-				key = "segment",
-				values = { "bar", "glyph", "image" },
-				implies = implied { image = { images = { filled = ART, empty = ART } } },
-			},
-			{ key = "segmentSize", values = { "small", "medium", "large" }, props = properties { segment = "glyph" } },
+			axis(
+				"segment",
+				{ "bar", "glyph", "image" },
+				nil,
+				nil,
+				{ image = { images = { filled = ART, empty = ART } } }
+			),
+			axis("segmentSize", { "small", "medium", "large" }, nil, { segment = "glyph" }),
 		},
 		states = {
 			DISABLED,
-			{ name = "read only", props = properties { readOnly = true } },
-			{
-				name = "custom glyphs",
-				props = properties { segment = "glyph", glyphs = { filled = "●", empty = "○" } },
-			},
-			{
-				name = "tint pair",
-				props = properties {
-					tint = { filled = Color3.fromRGB(63, 184, 113), empty = Color3.fromRGB(80, 80, 90) },
-				},
-			},
-			{ name = "no zero", props = properties { allowZero = false } },
-			{
-				name = "change reported",
-				props = function(c: Context)
-					local value = c.cell("value", 3)
-					return {
-						onChange = function(v)
-							value:set(v)
-							c.log("onChange")(v)
-						end,
-					}
-				end,
-			},
+			state("read only", { readOnly = true }),
+			state("custom glyphs", { segment = "glyph", glyphs = { filled = "●", empty = "○" } }),
+			state(
+				"tint pair",
+				{ tint = { filled = Color3.fromRGB(63, 184, 113), empty = Color3.fromRGB(80, 80, 90) } }
+			),
+			state("no zero", { allowZero = false }),
+			changeState("change reported", "onChange", "value", 3),
 		},
 		valid = function(p: Properties)
-			local glyphs = p.glyphs == nil or p.segment == "glyph"
-			local images = (p.images == nil or p.segment == "image") and not (p.segment == "image" and p.images == nil)
-			return glyphs and images
+			return (p.glyphs == nil or p.segment == "glyph")
+				and (p.images == nil or p.segment == "image")
+				and not (p.segment == "image" and p.images == nil)
 		end,
 	},
-
 	Badge = {
 		family = "status",
 		alias = "Badge · StatusBadge",
@@ -2001,30 +1440,27 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			return { label = "Badge" }
 		end,
 		axes = {
-			{ key = "appearance", values = { "standard", "status", "utility" } },
+			axis("appearance", { "standard", "status", "utility" }),
 			SIZES,
-			{ key = "corners", values = { DEFAULT, "square", "rounded", "capsule", 4 } },
+			axis("corners", { DEFAULT, "square", "rounded", "capsule", 4 }),
 		},
 		states = {
-			{ name = "icon only (named)", props = properties { label = "", icon = "checkmark", name = "Verified" } },
-			{ name = "success", props = properties { appearance = "status", status = "success" } },
-			{ name = "warning", props = properties { appearance = "status", status = "warning" } },
-			{ name = "error", props = properties { appearance = "status", status = "error" } },
-			{ name = "info", props = properties { appearance = "status", status = "info" } },
-			{ name = "accent", props = properties { appearance = "status", status = "accent" } },
-			{ name = "neutral", props = properties { appearance = "status", status = "neutral" } },
-			{ name = "voice", props = properties { appearance = "status", status = "voice" } },
-			{ name = "contrast", props = properties { appearance = "status", status = "contrast" } },
-			{ name = "icon", props = properties { icon = "checkmark" } },
-			{ name = "trailing icon", props = properties { icon = "checkmark", iconPosition = "trailing" } },
-			{
-				name = "bound empty label (hidden)",
-				props = properties {
-					label = function(): string?
-						return nil
-					end,
-				},
-			},
+			state("icon only (named)", { label = "", icon = "checkmark", name = "Verified" }),
+			state("success", { appearance = "status", status = "success" }),
+			state("warning", { appearance = "status", status = "warning" }),
+			state("error", { appearance = "status", status = "error" }),
+			state("info", { appearance = "status", status = "info" }),
+			state("accent", { appearance = "status", status = "accent" }),
+			state("neutral", { appearance = "status", status = "neutral" }),
+			state("voice", { appearance = "status", status = "voice" }),
+			state("contrast", { appearance = "status", status = "contrast" }),
+			state("icon", { icon = "checkmark" }),
+			state("trailing icon", { icon = "checkmark", iconPosition = "trailing" }),
+			state("bound empty label (hidden)", {
+				label = function(): string?
+					return nil
+				end,
+			}),
 		},
 	},
 	badged = {
@@ -2035,18 +1471,18 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "An inline Badge in a row.",
 		scenarios = { "badge" },
 		snippet = 'UI.badged(UI.Button { icon = "flag", shape = "circle", label = "Inbox" }, count)',
-		base = function()
-			return {}
-		end,
-		axes = {
-			{ key = "value", values = { 3, 120, "1.2K", true, 0 } },
-			{ key = "host", values = { "icon button", "button", "avatar" } },
-		},
-		states = {
-			{ name = "right to left", props = properties { direction = "rtl" } },
-			{ name = "accent status", props = properties { status = "accent" } },
-		},
-		make = function(UI: FacetControls, p: BadgedLabProps): Instance
+		base = EMPTY,
+		axes = { axis("value", { 3, 120, "1.2K", true, 0 }), axis("host", { "icon button", "button", "avatar" }) },
+		states = { state("right to left", { direction = "rtl" }), state("accent status", { status = "accent" }) },
+		make = function(
+			UI: FacetControls,
+			p: {
+				host: string?,
+				value: (string | number | boolean)?,
+				direction: ("ltr" | "rtl")?,
+				status: T.Status?,
+			}
+		): Instance
 			local host = if p.host == "button"
 				then UI.Button { label = "Inbox" }
 				elseif p.host == "avatar" then UI.Avatar { name = "Ada Quill" }
@@ -2065,18 +1501,15 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			return { status = "success", name = "Online" }
 		end,
 		axes = {
-			{ key = "form", values = { "dot", "ring", "square", "dash" } },
+			axis("form", { "dot", "ring", "square", "dash" }),
 			SIZES,
-			{
-				key = "status",
-				values = { "neutral", "info", "success", "warning", "error", "accent", "voice", "contrast" },
-			},
+			axis("status", { "neutral", "info", "success", "warning", "error", "accent", "voice", "contrast" }),
 		},
 		states = {
-			{ name = "diameter 28", props = properties { diameter = 28 } },
-			{ name = "count", props = properties { count = 7 } },
-			{ name = "count over max", props = properties { count = 150, max = 99 } },
-			{ name = "cutout", props = properties { cutout = true } },
+			state("diameter 28", { diameter = 28 }),
+			state("count", { count = 7 }),
+			state("count over max", { count = 150, max = 99 }),
+			state("cutout", { cutout = true }),
 		},
 		stateAxis = "status",
 	},
@@ -2092,63 +1525,43 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			return { value = 0.4, label = "Uploading", Size = UDim2.fromScale(1, 0) }
 		end,
 		axes = {
-			{
-				key = "presentation",
-				values = { "bar", "circular", "gauge", "spinner" },
-				implies = implied { spinner = { value = NONE } },
-			},
-			{ key = "controlSize", values = { DEFAULT, "xsmall", "compact", "regular", "large" } },
+			axis("presentation", { "bar", "circular", "gauge", "spinner" }, nil, nil, { spinner = { value = NONE } }),
+			SIZES,
 		},
 		states = {
-			{ name = "indeterminate", props = properties { value = NONE } },
-			{ name = "value shown", props = properties { showValue = true } },
-			{ name = "end label", props = properties { endLabel = "3 of 7 files" } },
-			{ name = "complete", props = properties { value = 1 } },
-			{ name = "success role", props = properties { role = "success" } },
-			{ name = "danger role", props = properties { role = "danger" } },
-			{
-				name = "min/max 0–200, formatted",
-				props = properties {
-					value = 120,
-					min = 0,
-					max = 200,
-					showValue = true,
-					format = function(v)
-						return `{v} HP`
-					end,
-				},
-			},
-			{ name = "segments 5", props = properties { segments = 5 } },
-			{ name = "thickness 10", props = properties { thickness = 10 } },
-			{ name = "damage trail", props = properties { trail = { delay = 0.3, duration = 0.6 } } },
-			{
-				name = "ring sizes",
-				props = properties { presentation = "circular" },
-				across = "controlSize",
-				matrixOnly = true,
-			},
-			{
-				name = "spinner sizes",
-				props = properties { presentation = "spinner", value = NONE },
-				across = "controlSize",
-				matrixOnly = true,
-			},
-			{
-				name = "ring diameter 96, value shown",
-				props = properties { presentation = "circular", diameter = 96, showValue = true },
-				across = false,
-				matrixOnly = true,
-			},
-			{ name = "gauge, value shown", props = properties { presentation = "gauge", showValue = true } },
-			{ name = "gauge sweep 180", props = properties { presentation = "gauge", sweep = 180 } },
-			{ name = "gauge sweep 300", props = properties { presentation = "gauge", sweep = 300 } },
-			{ name = "gauge without needle", props = properties { presentation = "gauge", needle = false } },
-			{
-				name = "gauge sizes",
-				props = properties { presentation = "gauge" },
-				across = "controlSize",
-				matrixOnly = true,
-			},
+			state("indeterminate", { value = NONE }),
+			state("value shown", { showValue = true }),
+			state("end label", { endLabel = "3 of 7 files" }),
+			state("complete", { value = 1 }),
+			state("success role", { role = "success" }),
+			state("danger role", { role = "danger" }),
+			state("min/max 0–200, formatted", {
+				value = 120,
+				min = 0,
+				max = 200,
+				showValue = true,
+				format = function(v)
+					return `{v} HP`
+				end,
+			}),
+			state("segments 5", { segments = 5 }),
+			state("thickness 10", { thickness = 10 }),
+			state("damage trail", { trail = { delay = 0.3, duration = 0.6 } }),
+			state("ring sizes", { presentation = "circular" }, "controlSize", nil, nil, true),
+			state("spinner sizes", { presentation = "spinner", value = NONE }, "controlSize", nil, nil, true),
+			state(
+				"ring diameter 96, value shown",
+				{ presentation = "circular", diameter = 96, showValue = true },
+				false,
+				nil,
+				nil,
+				true
+			),
+			state("gauge, value shown", { presentation = "gauge", showValue = true }),
+			state("gauge sweep 180", { presentation = "gauge", sweep = 180 }),
+			state("gauge sweep 300", { presentation = "gauge", sweep = 300 }),
+			state("gauge without needle", { presentation = "gauge", needle = false }),
+			state("gauge sizes", { presentation = "gauge" }, "controlSize", nil, nil, true),
 		},
 		valid = function(p: Properties)
 			local shape = p.presentation or "bar"
@@ -2157,7 +1570,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				and not ((p.sweep ~= nil or p.needle ~= nil) and shape ~= "gauge")
 				and not (p.showValue and p.value == nil)
 				and not (p.segments ~= nil and shape ~= "bar")
-				and not (p.diameter ~= nil and shape == "bar")
+				and not (p.diameter ~= nil and shape ~= "bar")
 				and not (shape == "bar" and p.controlSize ~= nil and p.thickness ~= nil)
 				and not (p.trail ~= nil and p.value == nil)
 		end,
@@ -2170,21 +1583,17 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		scenarios = { "skeleton" },
 		snippet = 'UI.Skeleton { form = "line", lines = 3 }',
 		base = function()
-			return { form = "line", Size = UDim2.fromOffset(200, 0), AutomaticSize = Enum.AutomaticSize.Y }
+			return merged(fixed(200), { form = "line" })
 		end,
 		axes = {
-			{
-				key = "form",
-				values = { "box", "line", "circle" },
-				implies = implied {
-					circle = { Size = UDim2.fromOffset(64, 64) },
-					box = { Size = UDim2.fromOffset(200, 64) },
-				},
-			},
+			axis("form", { "box", "line", "circle" }, nil, nil, {
+				circle = { Size = UDim2.fromOffset(64, 64) },
+				box = { Size = UDim2.fromOffset(200, 64) },
+			}),
 			SIZES,
-			{ key = "corners", values = { DEFAULT, "square", 4, "control", "panel", "pill" } },
+			axis("corners", { DEFAULT, "square", 4, "control", "panel", "pill" }),
 		},
-		states = { { name = "3 lines", props = properties { lines = 3 } } },
+		states = { state("3 lines", { lines = 3 }) },
 	},
 	Avatar = {
 		family = "status",
@@ -2206,13 +1615,12 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			return { name = "Ada Lovelace" }
 		end,
 		axes = {
-
-			{ key = "content", values = { "initials", "image", "icon", "userId", "failed" } },
-			{ key = "controlSize", values = { DEFAULT, "xsmall", "compact", "regular", "large" } },
-			{ key = "form", values = { "standard", "icon" } },
-			{ key = "presence", values = { DEFAULT, "online", "away", "busy", "offline", "inExperience" } },
+			axis("content", { "initials", "image", "icon", "userId", "failed" }),
+			SIZES,
+			axis("form", { "standard", "icon" }),
+			axis("presence", { DEFAULT, "online", "away", "busy", "offline", "inExperience" }),
 		},
-		make = function(UI: FacetControls, p: AvatarProps & { content: string? }): Instance
+		make = function(UI: FacetControls, p: T.AvatarProps & { content: string? }): Instance
 			local content = p.content
 			p.content = nil
 			if content == "image" then
@@ -2228,41 +1636,21 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		end,
 		demonstrates = { "image", "userId", "icon" },
 		states = {
-			{ name = "diameter 72", props = properties { diameter = 72, controlSize = NONE } },
-			{ name = "localized presence", props = properties { presence = "online", presenceLabel = "En ligne" } },
-			{ name = "no presence mark", props = properties { presence = "online", presenceMark = false } },
-			{ name = "backplate", props = properties { backplate = true } },
-			{ name = "background: accent", props = properties { background = "accent" } },
-			{ name = "background: success", props = properties { background = "success" } },
-			{
-				name = "activatable",
-				props = function(c: Context)
-					return { onActivate = c.log("onActivate") }
+			state("diameter 72", { diameter = 72, controlSize = NONE }),
+			state("localized presence", { presence = "online", presenceLabel = "En ligne" }),
+			state("no presence mark", { presence = "online", presenceMark = false }),
+			state("backplate", { backplate = true }),
+			state("background: accent", { background = "accent" }),
+			state("background: success", { background = "success" }),
+			logState("activatable", { "onActivate" }),
+			logState("custom loader + status", { "onStatus" }, {
+				image = ART,
+				loader = function(source, resolve)
+					task.delay(0.5, resolve, source)
+					return nil
 				end,
-			},
-			{
-				name = "custom loader + status",
-				props = function(c: Context)
-					return {
-						loader = function(source, resolve)
-							task.delay(0.5, resolve, source)
-							return nil
-						end,
-						onStatus = c.log("onStatus"),
-						image = ART,
-					}
-				end,
-			},
-			{
-				name = "shared resource",
-				props = function(c: Context)
-					return {
-						resource = c.Compose.createSharedResource(function()
-							return { value = c.Compose.cell(ART), state = c.Compose.cell("ready") }, nil
-						end),
-					}
-				end,
-			},
+			}),
+			sharedResourceState(),
 		},
 	},
 	AvatarGroup = {
@@ -2273,31 +1661,23 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		scenarios = { "avatar_group" },
 		snippet = "UI.AvatarGroup { items = members, max = 3 }",
 		base = function()
-			local items: { AvatarMember } = {}
+			local members: { T.AvatarMember } = {}
 			for i, name in { "Ada", "Grace", "Linus", "Margaret", "Alan", "Barbara" } do
-				table.insert(items, { id = tostring(i), name = name })
+				table.insert(members, { id = tostring(i), name = name })
 			end
-			items[1].image = ART
-			items[2].userId = 156
-			items[3].presence = "online"
-			items[4].icon = "person"
-			return { items = items, max = 4 }
+			members[1].image, members[2].userId, members[3].presence, members[4].icon = ART, 156, "online", "person"
+			return { items = members, max = 4 }
 		end,
 		axes = {
-			{ key = "layout", values = { "stacked", "spread" } },
-			{ key = "overflow", values = { "count", "ellipsis" } },
+			axis("layout", { "stacked", "spread" }),
+			axis("overflow", { "count", "ellipsis" }),
 			SIZES,
-			{ key = "form", values = { "standard", "icon" } },
+			axis("form", { "standard", "icon" }),
 		},
 		states = {
-			{ name = "diameter 48", props = properties { diameter = 48 } },
-			{ name = "localized overflow", props = properties { overflowLabel = "et 2 autres" } },
-			{
-				name = "activatable overflow",
-				props = function(c: Context)
-					return { onOverflow = c.log("onOverflow") }
-				end,
-			},
+			state("diameter 48", { diameter = 48 }),
+			state("localized overflow", { overflowLabel = "et 2 autres" }),
+			logState("activatable overflow", { "onOverflow" }),
 		},
 		valid = function(p: Properties)
 			return not (p.diameter ~= nil and p.controlSize ~= nil)
@@ -2314,43 +1694,35 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			return { title = "Settings", icon = "settings" }
 		end,
 		axes = {
-			{ key = "presentation", values = { "titleAndIcon", "titleOnly", "iconOnly" } },
-			{ key = "iconPosition", values = { "leading", "trailing" } },
-			{
-				key = "icon",
-				values = {
-					"settings",
-					"star",
-					"heart",
-					"chat",
-					"gift",
-					"coin",
-					"gem",
-					"bag",
-					"trophy",
-					"crown",
-					"lock",
-					"bolt",
-					"wrench",
-					"timer",
-					"car",
-				},
-				props = properties { presentation = "iconOnly" },
-			},
+			axis("presentation", { "titleAndIcon", "titleOnly", "iconOnly" }),
+			axis("iconPosition", { "leading", "trailing" }),
+			axis("icon", {
+				"settings",
+				"star",
+				"heart",
+				"chat",
+				"gift",
+				"coin",
+				"gem",
+				"bag",
+				"trophy",
+				"crown",
+				"lock",
+				"bolt",
+				"wrench",
+				"timer",
+				"car",
+			}, nil, { presentation = "iconOnly" }),
 		},
 		states = {
-			{ name = "large icon", props = properties { iconSize = 32 } },
-			{
-				name = "grows between 80 and 200 px",
-				props = properties { title = LONG, grow = 1, minWidth = 80, maxWidth = 200 },
-			},
-			{ name = "wide gap", props = properties { gap = "m" } },
-			{ name = "long text", props = properties { title = LONG } },
-			{ name = "strong", props = properties { textSize = "strong" } },
-			{ name = "heading", props = properties { textSize = "heading" } },
-
-			{ name = "filled icon", props = properties { icon = "person.fill" } },
-			{ name = "error icon role", props = properties { icon = "heart", iconRole = "error" } },
+			state("large icon", { iconSize = 32 }),
+			state("grows between 80 and 200 px", { title = LONG, grow = 1, minWidth = 80, maxWidth = 200 }),
+			state("wide gap", { gap = "m" }),
+			state("long text", { title = LONG }),
+			state("strong", { textSize = "strong" }),
+			state("heading", { textSize = "heading" }),
+			state("filled icon", { icon = "person.fill" }),
+			state("error icon role", { icon = "heart", iconRole = "error" }),
 		},
 	},
 	Notice = {
@@ -2365,38 +1737,24 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			return { title = "Update available", message = "A new track pack is ready.", Size = UDim2.fromScale(1, 0) }
 		end,
 		axes = {
-			{ key = "severity", values = { "info", "success", "warning", "error" } },
-			{ key = "appearance", values = { "standard", "emphasis" } },
-			{ key = "placement", values = { "inline", "affixed" }, matrix = false },
-			{
-				key = "controlSize",
-				values = SIZES.values,
-				props = function(c: Context)
-					return {
-						actions = { { id = "install", label = "Install", onActivate = c.log("install") } },
-					}
-				end,
-			},
+			axis("severity", { "info", "success", "warning", "error" }),
+			axis("appearance", { "standard", "emphasis" }),
+			axis("placement", { "inline", "affixed" }, false),
+			axis("controlSize", SIZES.values, nil, function(c)
+				return { actions = { { id = "install", label = "Install", onActivate = c.log("install") } } }
+			end),
 		},
 		states = {
-			{ name = "no icon", props = properties { icon = false } },
-			{ name = "custom icon", props = properties { icon = "flag" } },
-			{
-				name = "actions + link",
-				props = function(c: Context)
-					return {
-						link = { label = "Release notes", onActivate = c.log("link") },
-						actions = { { id = "install", label = "Install", onActivate = c.log("install") } },
-					}
-				end,
-			},
-			{
-				name = "dismissable",
-				props = function(c: Context)
-					return { onDismiss = c.log("onDismiss") }
-				end,
-			},
-			{ name = "long text", props = properties { message = LONG .. ". " .. LONG } },
+			state("no icon", { icon = false }),
+			state("custom icon", { icon = "flag" }),
+			liveState("actions + link", function(c: Context)
+				return {
+					link = { label = "Release notes", onActivate = c.log("link") },
+					actions = { { id = "install", label = "Install", onActivate = c.log("install") } },
+				}
+			end),
+			logState("dismissable", { "onDismiss" }),
+			state("long text", { message = LONG .. ". " .. LONG }),
 		},
 	},
 	AsyncImage = {
@@ -2411,55 +1769,33 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		end,
 		axes = {},
 		states = {
-			{
-				name = "fit mode (imageProperties)",
-				props = properties { imageProperties = { ScaleType = Enum.ScaleType.Fit } },
-			},
-			{ name = "dimmed", props = properties { dimmed = true } },
-			{
-				name = "unavailable + label",
-				props = properties { source = "rbxassetid://999999999999999", failureLabel = "Picture unavailable" },
-			},
-			{ name = "image key", props = properties { source = NONE, image = ART } },
-			{
-				name = "custom placeholder",
-				props = function(c: Context)
-					return {
-						source = "rbxassetid://999999999999998",
-						placeholder = function(stateNow)
-							return c.UI.Text {
-								text = function(use: Use)
-									return `state: {use(stateNow)}`
-								end,
-								textRole = "caption",
-							}
-						end,
-					}
+			state("fit mode (imageProperties)", { imageProperties = { ScaleType = Enum.ScaleType.Fit } }),
+			state("dimmed", { dimmed = true }),
+			state(
+				"unavailable + label",
+				{ source = "rbxassetid://999999999999999", failureLabel = "Picture unavailable" }
+			),
+			state("image key", { source = NONE, image = ART }),
+			liveState("custom placeholder", function(c: Context)
+				return {
+					source = "rbxassetid://999999999999998",
+					placeholder = function(stateNow)
+						return c.UI.Text {
+							text = function(use: Use)
+								return `state: {use(stateNow)}`
+							end,
+							textRole = "caption",
+						}
+					end,
+				}
+			end),
+			logState("slow loader + status", { "onStatus" }, {
+				loader = function(source, resolve)
+					task.delay(1, resolve, source)
+					return nil
 				end,
-			},
-			{
-				name = "slow loader + status",
-				props = function(c: Context)
-					return {
-						loader = function(source, resolve)
-							task.delay(1, resolve, source)
-							return nil
-						end,
-						onStatus = c.log("onStatus"),
-					}
-				end,
-			},
-			{
-				name = "shared resource",
-				props = function(c: Context)
-					return {
-						source = NONE,
-						resource = c.Compose.createSharedResource(function()
-							return { value = c.Compose.cell(ART), state = c.Compose.cell("ready") }, nil
-						end),
-					}
-				end,
-			},
+			}),
+			sharedResourceState({ source = NONE }),
 		},
 	},
 	Image = {
@@ -2472,44 +1808,24 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		base = function()
 			return { image = ART, Size = UDim2.fromOffset(120, 80) }
 		end,
-		axes = { { key = "scaleMode", values = { "fit", "fill", "crop", "stretch" } } },
+		axes = { axis("scaleMode", { "fit", "fill", "crop", "stretch" }) },
 		states = {
-			{ name = "pixelated", props = properties { resample = "pixelated" } },
-			{ name = "tinted", props = properties { tint = Color3.fromRGB(60, 94, 246) } },
-			{
-				name = "width 160, height 90",
-				props = properties { Size = NONE, width = 160, height = 90 },
-				across = false,
-			},
-			{
-				name = "width 200, aspect ratio 2",
-				props = properties { Size = NONE, width = 200, aspectRatio = 2 },
-				across = false,
-			},
-			{
-				name = "paint rect (the bounds for review and a ground)",
-				props = properties { paintRect = { x0 = 16, y0 = 16, x1 = 240, y1 = 240, width = 256, height = 256 } },
-				across = false,
-			},
-			{
-				name = "circle",
-				props = properties { shape = "circle", Size = UDim2.fromOffset(80, 80) },
-				across = false,
-			},
-			{
-				name = "tiled 40x40",
-				props = properties { scaleMode = "tile", tileSize = { width = 40, height = 40 } },
-				across = false,
-			},
-			{
-				name = "nine-slice",
-				props = properties {
-					scaleMode = "slice",
-					sliceCenter = { x0 = 64, y0 = 64, x1 = 192, y1 = 192 },
-					sliceScale = 0.5,
-				},
-				across = false,
-			},
+			state("pixelated", { resample = "pixelated" }),
+			state("tinted", { tint = Color3.fromRGB(60, 94, 246) }),
+			state("width 160, height 90", { Size = NONE, width = 160, height = 90 }, false),
+			state("width 200, aspect ratio 2", { Size = NONE, width = 200, aspectRatio = 2 }, false),
+			state(
+				"paint rect (the bounds for review and a ground)",
+				{ paintRect = { x0 = 16, y0 = 16, x1 = 240, y1 = 240, width = 256, height = 256 } },
+				false
+			),
+			state("circle", { shape = "circle", Size = UDim2.fromOffset(80, 80) }, false),
+			state("tiled 40x40", { scaleMode = "tile", tileSize = { width = 40, height = 40 } }, false),
+			state(
+				"nine-slice",
+				{ scaleMode = "slice", sliceCenter = { x0 = 64, y0 = 64, x1 = 192, y1 = 192 }, sliceScale = 0.5 },
+				false
+			),
 		},
 		valid = function(p: Properties)
 			return (p.tileSize ~= nil) == (p.scaleMode == "tile") and (p.sliceCenter ~= nil) == (p.scaleMode == "slice")
@@ -2522,12 +1838,12 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Image for a flat picture.",
 		scenarios = { "cards", "card_rail" },
 		snippet = "UI.Stage { camera = CFrame.new(0, 2, 6), content = function(runtime, world, live) … end }",
-		base = function(c: Context)
+		base = function(c)
 			return {
 				Size = UDim2.fromOffset(240, 135),
 				camera = CFrame.lookAt(Vector3.new(4, 3, 6), Vector3.zero),
 				content = function(
-					_runtime: ComposeRuntime,
+					_runtime: T.ComposeRuntime,
 					world: WorldModel,
 					live: ReadOnlyValue<boolean>
 				): (() -> ())?
@@ -2548,10 +1864,9 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				end,
 			}
 		end,
-		axes = { { key = "fieldOfView", values = { 40, 70 } } },
-		states = { { name = "lazy", props = properties { lazy = true } } },
+		axes = { axis("fieldOfView", { 40, 70 }) },
+		states = { state("lazy", { lazy = true }) },
 	},
-
 	Alert = {
 		family = "overlays",
 		matrix = false,
@@ -2560,7 +1875,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Dialog for richer content; Notice for non-blocking status.",
 		scenarios = { "alert" },
 		snippet = 'UI.Alert { isPresented = open, title = "Leave?", message = "…", actions = { … } }',
-		base = function(c: Context)
+		base = function(c)
 			return {
 				title = "Start this race?",
 				message = "Your selected driver is ready.",
@@ -2571,66 +1886,51 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			}
 		end,
 		axes = {
-			{ key = "severity", values = { "information", "warning", "critical" } },
-
-			{ key = "form", values = { "isPresented", "item", "presenting" }, matrix = false },
+			axis("severity", { "information", "warning", "critical" }),
+			axis("form", { "isPresented", "item", "presenting" }, false),
 		},
 		states = {
-			{ name = "icon", props = properties { icon = "status.warning" } },
-			{
-				name = "custom content",
-				props = function(c: Context)
-					return {
-						content = function(): Instance
-							return c.UI.Text { text = "3 laps · Coastal Circuit", role = "secondary" }
-						end,
-					}
-				end,
-			},
-			{ name = "narrow (maxWidth 280)", props = properties { maxWidth = 280 } },
-			{ name = "roomy padding 24", props = properties { padding = 24 } },
-			{ name = "full screen", props = properties { surface = "fullScreen" } },
-			{ name = "no motion", props = properties { transition = false } },
-			{
-				name = "error cell cleared on dismiss",
-				props = function(c: Context)
-					return { error = c.cell("alertError", "Save failed") }
-				end,
-			},
-			{
-				name = "destructive + shortcut",
-				props = function(c: Context)
-					return {
-						actions = {
-							{
-								id = "Cancel",
-								label = "Cancel",
-								role = "cancel",
-								shortcut = "cancelAction",
-								onActivate = c.log("cancel"),
-							},
-							{
-								id = "Delete",
-								label = "Delete",
-								role = "destructive",
-								shortcut = "defaultAction",
-								onActivate = c.log("delete"),
-							},
+			state("icon", { icon = "status.warning" }),
+			liveState("custom content", function(c: Context)
+				return {
+					content = function(): Instance
+						return c.UI.Text { text = "3 laps · Coastal Circuit", role = "secondary" }
+					end,
+				}
+			end),
+			state("narrow (maxWidth 280)", { maxWidth = 280 }),
+			state("roomy padding 24", { padding = 24 }),
+			state("full screen", { surface = "fullScreen" }),
+			state("no motion", { transition = false }),
+			cellState("error cell cleared on dismiss", "error", "alertError", "Save failed"),
+			liveState("destructive + shortcut", function(c: Context)
+				return {
+					actions = {
+						{
+							id = "Cancel",
+							label = "Cancel",
+							role = "cancel",
+							shortcut = "cancelAction",
+							onActivate = c.log("cancel"),
 						},
-					}
-				end,
-			},
-			{ name = "long text", props = properties { message = LONG .. ". " .. LONG } },
-			{
-				name = "don't ask again",
-				props = function(c: Context)
-					return { suppression = { isSuppressed = c.cell("suppressed", false), label = "Don't ask again" } }
-				end,
-			},
+						{
+							id = "Delete",
+							label = "Delete",
+							role = "destructive",
+							shortcut = "defaultAction",
+							onActivate = c.log("delete"),
+						},
+					},
+				}
+			end),
+			state("long text", { message = LONG .. ". " .. LONG }),
+			liveState("don't ask again", function(c: Context)
+				return { suppression = { isSuppressed = c.cell("suppressed", false), label = "Don't ask again" } }
+			end),
 		},
 		demonstrates = { "isPresented", "item", "presenting" },
 		make = function(UI: FacetControls, p: AlertLabProps, c: Context): Instance
-			local alert: CatalogTypes.AlertBuilder = UI.Alert
+			local alert: T.AlertBuilder = UI.Alert
 			local form = p.form or "isPresented"
 			p.form = nil
 			if form == "item" then
@@ -2639,7 +1939,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				p.title = function(data: { name: string }): string
 					return `Delete {data.name}?`
 				end
-				return UI.VStack(stacked({
+				local body: StackProps = {
 					gap = "xs",
 					UI.Button {
 						label = "Show for an item",
@@ -2648,7 +1948,8 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 						end,
 					},
 					alert<<{ name: string }>>(p),
-				}))
+				}
+				return UI.VStack(body)
 			end
 			return trigger(c, "Show alert", function(open)
 				p.isPresented = open
@@ -2658,7 +1959,6 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 						return `Start {data.name}?`
 					end
 				end
-
 				return alert<<{ name: string }>>(p)
 			end)
 		end,
@@ -2672,108 +1972,76 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Alert for a short decision; Sheet for a task panel.",
 		scenarios = { "overlays" },
 		snippet = 'UI.Dialog { isPresented = open, title = "Terms", content = body, actions = { … } }',
-		base = function(c: Context)
+		base = function(c)
 			return {
 				title = "Leave the lobby?",
 				content = function(): Instance
-					return c.UI.Text {
-						text = "Your spot will be given to another player.",
-						wrap = true,
-						Size = UDim2.fromScale(1, 0),
-						AutomaticSize = Enum.AutomaticSize.Y,
-					}
+					return wrapText(c.UI, "Your spot will be given to another player.")
 				end,
 				actions = {
 					{ id = "Stay", label = "Stay", role = "cancel", onActivate = c.log("stay") },
-					{
-						id = "Leave",
-						label = "Leave",
-						role = "destructive",
-						onActivate = c.log("leave"),
-					},
+					{ id = "Leave", label = "Leave", role = "destructive", onActivate = c.log("leave") },
 				},
 				closeButton = false,
 			}
 		end,
 		axes = {
-			{ key = "width", values = { "automatic", "narrow", "wide" } },
-			{ key = "actionLayout", values = { "automatic", "row", "stacked" } },
+			axis("width", { "automatic", "narrow", "wide" }),
+			axis("actionLayout", { "automatic", "row", "stacked" }),
 		},
 		states = {
-			{ name = "close button", props = properties { closeButton = true } },
-			{ name = "no scrim", props = properties { scrim = false } },
-
-			{
-				name = "Apply keeps it open",
-				props = function(c: Context)
-					return {
-						actions = dialogActions {
-							{ id = "Stay", label = "Stay", role = "cancel", onActivate = c.log("stay") },
-							{
-								id = "Apply",
-								label = "Apply",
-								role = "default",
-								keepOpen = true,
-								onActivate = c.log("apply (stays open)"),
-							},
-							{
-								id = "Leave",
-								label = "Leave",
-								role = "destructive",
-								onActivate = c.log("leave"),
-							},
+			state("close button", { closeButton = true }),
+			state("no scrim", { scrim = false }),
+			liveState("Apply keeps it open", function(c: Context)
+				return {
+					actions = items {
+						{ id = "Stay", label = "Stay", role = "cancel", onActivate = c.log("stay") },
+						{
+							id = "Apply",
+							label = "Apply",
+							role = "default",
+							keepOpen = true,
+							onActivate = c.log("apply (stays open)"),
 						},
-					}
-				end,
-			},
-			{ name = "hero", props = properties { hero = { image = ART, aspectRatio = 2, scaleMode = "crop" } } },
-			{ name = "action label", props = properties { actionLabel = "Choose carefully: this cannot be undone." } },
-			{
-				name = "inset, a scrolling body 160 high",
-				props = function(c: Context): Properties
-					return {
-						presentation = "inset",
-						bodyHeight = 160,
-						content = function(): Instance
-							local rows: ScrollViewProps = { width = "fill", height = "fill", gap = "xs" }
-							for index = 1, 12 do
-								table.insert(rows, c.UI.Text { text = `Player {index} is in the lobby` })
-							end
-							return c.UI.ScrollView(rows)
-						end,
-					}
-				end,
-			},
-			{
-				name = "long rich body (selectable)",
-				props = function(c: Context)
-					return {
-						contentSelectable = true,
-						content = function(): Instance
-							return c.UI.Text {
-								rich = true,
-								wrap = true,
-								text = string.rep("<b>Rule.</b> " .. LONG .. ". ", 12),
-								Size = UDim2.fromScale(1, 0),
-								AutomaticSize = Enum.AutomaticSize.Y,
-							}
-						end,
-					}
-				end,
-			},
+						{ id = "Leave", label = "Leave", role = "destructive", onActivate = c.log("leave") },
+					},
+				}
+			end),
+			state("hero", { hero = { image = ART, aspectRatio = 2, scaleMode = "crop" } }),
+			state("action label", { actionLabel = "Choose carefully: this cannot be undone." }),
+			liveState("inset, a scrolling body 160 high", function(c: Context)
+				return {
+					presentation = "inset",
+					bodyHeight = 160,
+					content = function(): Instance
+						local rows: T.ScrollViewProps = { width = "fill", height = "fill", gap = "xs" }
+						for index = 1, 12 do
+							table.insert(rows, c.UI.Text { text = `Player {index} is in the lobby` })
+						end
+						return c.UI.ScrollView(rows)
+					end,
+				}
+			end),
+			liveState("long rich body (selectable)", function(c: Context)
+				return {
+					contentSelectable = true,
+					content = function(): Instance
+						return wrapText(c.UI, string.rep("<b>Rule.</b> " .. LONG .. ". ", 12), nil, true)
+					end,
+				}
+			end),
 		},
 		make = function(
 			UI: FacetControls,
-			p: DialogSpec & Presented & { onDismiss: ((...unknown) -> ())? },
+			p: T.DialogSpec & Presented & { onDismiss: ((...unknown) -> ())? },
 			c: Context
 		): Instance
 			return trigger(c, "Show dialog", function(open)
-				p.isPresented = open
+				p.isPresented, p.onDismiss = open, c.log("onDismiss")
 				p.onPresentedChange = function(v)
 					c.log("onPresentedChange")(v)
 					open:set(v)
 				end
-				p.onDismiss = c.log("onDismiss")
 				return UI.Dialog(p)
 			end)
 		end,
@@ -2787,107 +2055,72 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Dialog for a short modal; Popover for anchored content.",
 		scenarios = { "sheet" },
 		snippet = 'UI.Sheet { title = "Filters", isPresented = open, detent = detent, content = body }',
-		base = function(c: Context)
+		base = function(c)
 			return {
 				title = "Filters",
 				detent = c.cell("detent", "medium"),
 				detents = { "medium", "large" } :: { SheetDetent },
 				content = function(): Instance
-					return c.UI.VStack(stacked({
-						width = "fill",
-						gap = "s",
-						c.UI.Toggle(toggleProps { label = "Only friends", value = c.cell("friends", false) }),
-						c.UI.Slider(sliderProps {
-							Name = "Distance",
-							label = "Distance",
-							value = c.cell("dist", 5),
-							min = 0,
-							max = 10,
-							Size = UDim2.fromScale(1, 0),
-						}),
-					}))
+					local toggle: T.ToggleCellProps = { label = "Only friends", value = c.cell("friends", false) }
+					local slider: T.SliderCellProps = {
+						Name = "Distance",
+						label = "Distance",
+						value = c.cell("dist", 5),
+						min = 0,
+						max = 10,
+						Size = UDim2.fromScale(1, 0),
+					}
+					local body: StackProps = { width = "fill", gap = "s", c.UI.Toggle(toggle), c.UI.Slider(slider) }
+					return c.UI.VStack(body)
 				end,
 			}
 		end,
 		axes = {
-			{ key = "placement", values = { "adaptive", "automatic", "bottom", "side", "center" } },
-			{ key = "width", values = { "automatic", "narrow", "wide" } },
-			{ key = "dragIndicator", values = { "automatic", "visible", "hidden" } },
+			axis("placement", { "adaptive", "automatic", "bottom", "side", "center" }),
+			axis("width", { "automatic", "narrow", "wide" }),
+			axis("dragIndicator", { "automatic", "visible", "hidden" }),
 		},
 		states = {
-			{
-				name = "no interactive dismiss",
-				props = properties { interactiveDismissDisabled = true, closeButton = true },
-			},
-			{
-				name = "stacked actions",
-				props = function(c: Context)
-					return {
-						actionLayout = "stacked",
-						actions = actionList {
-							{
-								id = "Apply",
-								label = "Apply",
-								role = "default",
-								onActivate = c.log("apply"),
-							},
-							{ id = "Reset", label = "Reset", onActivate = c.log("reset") },
-						},
-					}
-				end,
-			},
-			{ name = "body pans the sheet", props = properties { scrollPolicy = "atLargestDetent" } },
-			{ name = "close button", props = properties { closeButton = true } },
-			{ name = "no scrim", props = properties { scrim = false } },
-			{ name = "starts on Distance", props = properties { initialFocus = "Distance" } },
-			{ name = "close label", props = properties { closeButton = "Close" } },
-			{ name = "no content inset", props = properties { contentInset = "none" } },
-			{
-				name = "full-bleed hero (sticky)",
-				props = properties { hero = { image = ART, aspectRatio = 2, sticky = true } },
-			},
-			{
-				name = "custom header",
-				props = function(c: Context)
-					return {
-						header = function()
-							return c.UI.Text { text = "Custom header", textRole = "heading" }
-						end,
-					}
-				end,
-			},
-			{ name = "no header", props = properties { header = false } },
-			{
-				name = "live header",
-				props = require("./sheet_header_demo"),
-			},
-			{
-				name = "live body height",
-				props = require("./sheet_content_demo"),
-			},
-			{
-				name = "hug + fraction + fixed detents",
-				props = function(c: Context)
-					return {
-						detents = {
-							"hug" :: SheetDetent,
-							{ id = "third", fraction = 0.33 },
-							{ id = "tall", height = 520 },
-						} :: { SheetDetent },
-						detent = c.cell("hugDetent", "hug"),
-					}
-				end,
-			},
-			{ name = "left edge", props = properties { placement = "side", edge = "left" } },
-			{ name = "no scrim", props = properties { scrim = false } },
-			{ name = "button guide", props = hintPages.sheetGuide },
+			state("no interactive dismiss", { interactiveDismissDisabled = true, closeButton = true }),
+			liveState("stacked actions", function(c: Context)
+				return {
+					actionLayout = "stacked",
+					actions = items {
+						{ id = "Apply", label = "Apply", role = "default", onActivate = c.log("apply") },
+						{ id = "Reset", label = "Reset", onActivate = c.log("reset") },
+					},
+				}
+			end),
+			state("body pans the sheet", { scrollPolicy = "atLargestDetent" }),
+			state("close button", { closeButton = true }),
+			state("no scrim", { scrim = false }),
+			state("starts on Distance", { initialFocus = "Distance" }),
+			state("close label", { closeButton = "Close" }),
+			state("no content inset", { contentInset = "none" }),
+			state("full-bleed hero (sticky)", { hero = { image = ART, aspectRatio = 2, sticky = true } }),
+			liveState("custom header", function(c: Context)
+				return {
+					header = function()
+						return c.UI.Text { text = "Custom header", textRole = "heading" }
+					end,
+				}
+			end),
+			state("no header", { header = false }),
+			liveState("live header", require("./sheet_header_demo")),
+			liveState("live body height", require("./sheet_content_demo")),
+			cellState("hug + fraction + fixed detents", "detent", "hugDetent", "hug", {
+				detents = { "hug" :: SheetDetent, { id = "third", fraction = 0.33 }, { id = "tall", height = 520 } } :: { SheetDetent },
+			}),
+			state("left edge", { placement = "side", edge = "left" }),
+			state("no scrim", { scrim = false }),
+			liveState("button guide", hintPages.sheetGuide),
 		},
 		valid = function(p: Properties)
 			return p.edge == nil or p.placement == "side" or p.placement == "adaptive"
 		end,
 		make = function(
 			UI: FacetControls,
-			p: SheetSpec & Presented & { edge: string?, placement: string? },
+			p: T.SheetSpec & Presented & { edge: string?, placement: string? },
 			c: Context
 		): Instance
 			local shown = trigger(c, "Show sheet", function(open)
@@ -2899,7 +2132,8 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				return UI.Sheet(p)
 			end)
 			if p.placement == "bottom" then
-				return UI.VStack(stacked({ gap = "xs", shown, require("./sheet_glass_demo")(c) }))
+				local body: StackProps = { gap = "xs", shown, require("./sheet_glass_demo")(c) }
+				return UI.VStack(body)
 			end
 			return shown
 		end,
@@ -2912,7 +2146,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Callout for teaching; Menu for actions.",
 		scenarios = { "overlays" },
 		snippet = "UI.Popover { isPresented = open, trigger = button, content = body }",
-		base = function(c: Context)
+		base = function(c)
 			local open = c.cell("open", false)
 			return {
 				isPresented = open,
@@ -2921,71 +2155,43 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				end,
 				trigger = c.UI.Button { label = "About" },
 				content = function(): Instance
-					return c.UI.Text {
-						text = "Anchored content with a tail.",
-						wrap = true,
-						Size = UDim2.fromScale(1, 0),
-						AutomaticSize = Enum.AutomaticSize.Y,
-					}
+					return wrapText(c.UI, "Anchored content with a tail.")
 				end,
 				maxWidth = 280,
 			}
 		end,
-		axes = {
-			{ key = "edge", values = { "bottom", "top", "leading", "trailing" } },
-			{ key = "align", values = { "start", "center", "end" } },
-		},
+		axes = { axis("edge", { "bottom", "top", "leading", "trailing" }), axis("align", { "start", "center", "end" }) },
 		states = {
-			{ name = "Close shown", props = properties { closeButton = true } },
-			{ name = "Close hidden", props = properties { closeButton = false } },
-			{
-				name = "HUD settings (non-modal on touch)",
-				props = properties { modal = false, compact = "popover", closeButton = true },
-			},
-			{ name = "cancel policy none", props = properties { cancelPolicy = "none" } },
-			{
-				name = "dismiss reported",
-				props = function(c: Context)
-					return { onDismiss = c.log("onDismiss") }
-				end,
-			},
-			{ name = "gap 24", props = properties { gap = 24 } },
-			{
-				name = "bounded height (scrolls)",
-				props = function(c: Context)
-					return {
-						maxHeight = 120,
-						content = function(): Instance
-							return c.UI.Text {
-								text = string.rep("Anchored content with a tail. ", 12),
-								wrap = true,
-								Size = UDim2.fromScale(1, 0),
-								AutomaticSize = Enum.AutomaticSize.Y,
-							}
-						end,
-					}
-				end,
-			},
-			{ name = "no tail", props = properties { tail = false } },
-			{ name = "stays a popover on touch", props = properties { compact = "popover" } },
-			{ name = "sheet title (compact touch)", props = properties { title = "About scoring" } },
-			{ name = "cross offset 24", props = properties { crossOffset = 24 } },
-			{
-				name = "rect source",
-				props = function(c: Context)
-					local open = c.cell("open", false)
-					return {
-						trigger = NONE,
-						source = { rect = { x = 600, y = 300, w = 40, h = 40 } },
-						isPresented = open,
-					}
-				end,
-			},
+			state("Close shown", { closeButton = true }),
+			state("Close hidden", { closeButton = false }),
+			state("HUD settings (non-modal on touch)", { modal = false, compact = "popover", closeButton = true }),
+			state("cancel policy none", { cancelPolicy = "none" }),
+			logState("dismiss reported", { "onDismiss" }),
+			state("gap 24", { gap = 24 }),
+			liveState("bounded height (scrolls)", function(c: Context)
+				return {
+					maxHeight = 120,
+					content = function(): Instance
+						return wrapText(c.UI, string.rep("Anchored content with a tail. ", 12))
+					end,
+				}
+			end),
+			state("no tail", { tail = false }),
+			state("stays a popover on touch", { compact = "popover" }),
+			state("sheet title (compact touch)", { title = "About scoring" }),
+			state("cross offset 24", { crossOffset = 24 }),
+			cellState(
+				"rect source",
+				"isPresented",
+				"open",
+				false,
+				{ trigger = NONE, source = { rect = { x = 600, y = 300, w = 40, h = 40 } } }
+			),
 		},
-		make = function(UI: FacetControls, p: PopoverSpec & { read isPresented: Value<boolean> }, c: Context): Instance
+		make = function(UI: FacetControls, p: T.PopoverSpec & { read isPresented: Value<boolean> }): Instance
 			if p.trigger == nil then
 				local open = p.isPresented
-				return UI.VStack(stacked({
+				local body: StackProps = {
 					gap = "xs",
 					UI.Button {
 						label = "Open at a rect",
@@ -2994,7 +2200,8 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 						end,
 					},
 					UI.Popover(p),
-				}))
+				}
+				return UI.VStack(body)
 			end
 			return UI.Popover(p)
 		end,
@@ -3009,7 +2216,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "help on a Button for a hover/focus tooltip; Popover for arbitrary content.",
 		scenarios = { "callout" },
 		snippet = 'UI.Callout { anchor = button, title = "New!", onRetire = retire }',
-		base = function(c: Context)
+		base = function(c)
 			return {
 				title = "New: lap counter",
 				content = function(): Instance
@@ -3018,59 +2225,40 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				onRetire = c.log("onRetire"),
 			}
 		end,
-
-		make = function(UI: FacetControls, p: CalloutSpec & { anchor: GuiObject }, c: Context): Instance
+		make = function(UI: FacetControls, p: T.CalloutSpec & { anchor: GuiObject }, c: Context): Instance
 			local anchor = UI.Button { label = "Plus", onActivate = c.log("plus") }
 			p.anchor = anchor
-			return UI.VStack(stacked({
-				gap = "xs",
-				padding = { top = 60, bottom = 60 },
-				anchor,
-				UI.Callout(p),
-			}))
+			local body: StackProps = { gap = "xs", padding = { top = 60, bottom = 60 }, anchor, UI.Callout(p) }
+			return UI.VStack(body)
 		end,
 		demonstrates = { "anchor" },
 		axes = {
-			{ key = "edge", values = { "bottom", "top", "leading", "trailing" } },
-			{ key = "align", values = { "leading", "center", "trailing" } },
+			axis("edge", { "bottom", "top", "leading", "trailing" }),
+			axis("align", { "leading", "center", "trailing" }),
 		},
 		states = {
-			{ name = "dismiss label", props = properties { dismissLabel = "Got it!" } },
-			{ name = "priority 2", props = properties { priority = 2 } },
-			{
-				name = "show / hide reported",
-				props = function(c: Context)
-					return { onShow = c.log("onShow"), onHide = c.log("onHide") }
-				end,
-			},
-			{ name = "already seen (retired)", props = properties { seen = true } },
-			{ name = "after 2 sessions (not yet)", props = properties { sessions = 1, afterSessions = 2 } },
-			{ name = "feature used (retired)", props = properties { featureUsed = true } },
-			{ name = "steps", props = properties { steps = { index = 1, count = 3 } } },
-			{ name = "close button", props = properties { closeButton = true } },
-			{ name = "no scrim", props = properties { scrim = false } },
-			{ name = "media", props = properties { media = { image = ART, aspectRatio = 2 } } },
-			{
-				name = "two actions",
-				props = function(c: Context)
-					return {
-						actions = actionList {
-							{ id = "Try", label = "Try it", role = "default", onActivate = c.log("try") },
-							{ id = "Later", label = "Later", onActivate = c.log("later") },
-						},
-					}
-				end,
-			},
-			{ name = "no tail", props = properties { tail = false } },
-			{
-				name = "controlled presentation",
-				props = function(c: Context)
-					return { isPresented = c.cell("calloutShown", true) }
-				end,
-			},
+			state("dismiss label", { dismissLabel = "Got it!" }),
+			state("priority 2", { priority = 2 }),
+			logState("show / hide reported", { "onShow", "onHide" }),
+			state("already seen (retired)", { seen = true }),
+			state("after 2 sessions (not yet)", { sessions = 1, afterSessions = 2 }),
+			state("feature used (retired)", { featureUsed = true }),
+			state("steps", { steps = { index = 1, count = 3 } }),
+			state("close button", { closeButton = true }),
+			state("no scrim", { scrim = false }),
+			state("media", { media = { image = ART, aspectRatio = 2 } }),
+			liveState("two actions", function(c: Context)
+				return {
+					actions = items {
+						{ id = "Try", label = "Try it", role = "default", onActivate = c.log("try") },
+						{ id = "Later", label = "Later", onActivate = c.log("later") },
+					},
+				}
+			end),
+			state("no tail", { tail = false }),
+			cellState("controlled presentation", "isPresented", "calloutShown", true),
 		},
 	},
-
 	TabView = {
 		family = "navigation",
 		cellWidth = 280,
@@ -3080,15 +2268,15 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Picker (segmented) for a value inside a page; NavigationStack for drill-down.",
 		scenarios = { "containers", "all_controls" },
 		snippet = 'UI.TabView { selection = tab, tabs = { { id = "a", label = "A", content = pageA } } }',
-		base = function(c: Context)
-			local function page(text)
+		base = function(c)
+			local function page(text: string)
 				return function()
 					return c.UI.Text { text = text }
 				end
 			end
 			return {
 				selection = c.cell("tab", "one"),
-				tabs = {
+				tabs = items {
 					{ id = "one", label = "One", icon = "flag", content = page("First page") },
 					{ id = "two", label = "Two", icon = "edit", badge = 3, content = page("Second page") },
 					{
@@ -3103,122 +2291,90 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			}
 		end,
 		axes = {
-			{ key = "indicator", values = { "automatic", "underline", "pill", "none" } },
+			axis("indicator", { "automatic", "underline", "pill", "none" }),
 			SIZES,
-			{ key = "placement", values = { "automatic", "topBar", "bottomBar", "bottomBarCompact", "sidebar" } },
+			axis("placement", { "automatic", "topBar", "bottomBar", "bottomBarCompact", "sidebar" }),
 		},
 		states = {
-			{
-				name = "floating phone track and icon mark",
-				props = properties {
+			state("floating phone track and icon mark", {
+				track = "floating",
+				indicator = "mark",
+				placement = "bottomBar",
+				labelPlacement = "belowIcon",
+				controlSize = "compact",
+			}, false),
+			state(
+				"floating rail and inset selection",
+				{ track = "floating", indicator = "mark", placement = "sidebar", railWidth = 120 },
+				false
+			),
+			liveState("floating mark and bottom badge anchor", function(c: Context)
+				return {
+					selection = c.cell("tab", "one"),
 					track = "floating",
 					indicator = "mark",
+					indicatorPlacement = "belowIcon",
 					placement = "bottomBar",
 					labelPlacement = "belowIcon",
-					controlSize = "compact",
-				},
-				across = false,
-			},
-			{
-				name = "floating rail and inset selection",
-				props = properties { track = "floating", indicator = "mark", placement = "sidebar", railWidth = 120 },
-				across = false,
-			},
-			{
-				name = "floating mark and bottom badge anchor",
-				props = function(c: Context)
-					return {
-						selection = c.cell("tab", "one"),
-						track = "floating",
-						indicator = "mark",
-						indicatorPlacement = "belowIcon",
-						placement = "bottomBar",
-						labelPlacement = "belowIcon",
-						tabs = {
-							{
-								id = "one",
-								label = "Games",
-								icon = "view.grid",
-								badge = 3,
-								badgeAnchor = "bottomTrailing",
-								content = function()
-									return c.UI.Text {
-										text = "The badge is below the icon. The mark has its own label gap.",
-										wrap = true,
-									}
-								end,
-							},
-							{
-								id = "two",
-								label = "Profile",
-								icon = "person",
-								content = function()
-									return c.UI.Text { text = "Profile page" }
-								end,
-							},
-						} :: {
-							{
-								id: string,
-								label: string,
-								icon: string,
-								badge: number?,
-								badgeAnchor: string?,
-								content: () -> Instance,
-							}
-						},
-					}
-				end,
-				across = false,
-			},
-			{ name = "labels below icons", props = properties { labelPlacement = "belowIcon" } },
-			{ name = "labels beside icons", props = properties { labelPlacement = "besideIcon" } },
-			{
-				name = "sidebar adaptable, expanded at ten feet",
-				props = function(c: Context)
-					return {
-						style = "sidebarAdaptable",
-						sidebarExpanded = c.cell("expanded", true),
-					}
-				end,
-				across = false,
-			},
-			DISABLED,
-			{ name = "icon only", props = properties { iconOnly = true } },
-			{ name = "text size 12", props = properties { textSize = 12 } },
-			{
-				name = "sidebar adaptable",
-				props = properties { style = "sidebarAdaptable", railWidth = 120 },
-				across = false,
-			},
-			{ name = "collapsible", props = properties { style = "collapsible" }, across = false },
-			{ name = "retain only the top page", props = properties { retention = "top" } },
-			{ name = "no motion", props = properties { transition = false } },
-			{ name = "slow crossfade", props = properties { transition = { seconds = 0.6 } } },
-			{
-				name = "sections + customization",
-				props = function(c: Context)
-					return {
-						style = "sidebarAdaptable",
-						sidebarPreference = "sidebar",
-						sections = { { id = "main", label = "Main" } },
-						customization = { order = { "three", "one", "two" }, hidden = {} },
-						accessories = {
-							foot = function()
-								return c.UI.Button { label = "Edit", appearance = "utility" }
+					tabs = items {
+						{
+							id = "one",
+							label = "Games",
+							icon = "view.grid",
+							badge = 3,
+							badgeAnchor = "bottomTrailing",
+							content = function()
+								return c.UI.Text {
+									text = "The badge is below the icon. The mark has its own label gap.",
+									wrap = true,
+								}
 							end,
 						},
-					}
-				end,
-				across = false,
-			},
-			{ name = "shoulders move the content", props = properties { shoulderNavigation = "content" } },
-			{ name = "no scroll/focus restore", props = properties { restoreScroll = false, restoreFocus = false } },
-			{
-				name = "change reported",
-				props = function(c: Context)
-					return { onChange = c.log("onChange") }
-				end,
-			},
+						{
+							id = "two",
+							label = "Profile",
+							icon = "person",
+							content = function()
+								return c.UI.Text { text = "Profile page" }
+							end,
+						},
+					},
+				}
+			end, false),
+			state("labels below icons", { labelPlacement = "belowIcon" }),
+			state("labels beside icons", { labelPlacement = "besideIcon" }),
+			cellState(
+				"sidebar adaptable, expanded at ten feet",
+				"sidebarExpanded",
+				"expanded",
+				true,
+				{ style = "sidebarAdaptable" },
+				false
+			),
+			DISABLED,
+			state("icon only", { iconOnly = true }),
+			state("text size 12", { textSize = 12 }),
+			state("sidebar adaptable", { style = "sidebarAdaptable", railWidth = 120 }, false),
+			state("collapsible", { style = "collapsible" }, false),
+			state("retain only the top page", { retention = "top" }),
+			state("no motion", { transition = false }),
+			state("slow crossfade", { transition = { seconds = 0.6 } }),
+			liveState("sections + customization", function(c: Context)
+				return {
+					style = "sidebarAdaptable",
+					sidebarPreference = "sidebar",
+					sections = { { id = "main", label = "Main" } },
+					customization = { order = { "three", "one", "two" }, hidden = {} },
+					accessories = {
+						foot = function()
+							return c.UI.Button { label = "Edit", appearance = "utility" }
+						end,
+					},
+				}
+			end, false),
+			state("shoulders move the content", { shoulderNavigation = "content" }),
+			state("no scroll/focus restore", { restoreScroll = false, restoreFocus = false }),
+			logState("change reported", { "onChange" }),
 		},
 		valid = function(p: Properties)
 			local placement = p.placement or "automatic"
@@ -3235,29 +2391,29 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "NavigationStack for a hierarchy; TabView for peer destinations.",
 		scenarios = { "collection_workbench" },
 		snippet = "UI.NavigationSplitView { sidebar = files, detail = linkedFiles }",
-		base = function(c: Context)
+		base = function(c)
+			local p = panes(c.UI)
 			return {
 				preferredCompactColumn = c.cell("column", "sidebar"),
 				backLabel = "Files",
 				detailLabel = "Linked files",
 				sidebarWidth = c.cell("width", 320),
 				sidebarHeight = c.cell("height", 220),
-				sidebar = panes(c.UI).sidebar,
-				detail = panes(c.UI).detail,
+				sidebar = p.sidebar,
+				detail = p.detail,
 			}
 		end,
 		axes = {
-			{ key = "axis", values = { "x", "y" } },
-			{ key = "resizable", values = { true, false } },
-			{ key = "alwaysShowResizeHandle", values = { true, false } },
+			axis("axis", { "x", "y" }),
+			axis("resizable", { true, false }),
+			axis("alwaysShowResizeHandle", { true, false }),
 		},
 		states = {
-			{ name = "compact: Files opens detail, no Show detail row", cellWidth = 380, props = splitBack(false) },
-			{ name = "compact: the detail NavBar owns Back (compactBack)", cellWidth = 380, props = splitBack(true) },
-			{ name = "compact: zoom between columns", cellWidth = 380, props = splitBack(false, true) },
+			liveState("compact: Files opens detail, no Show detail row", splitBack(false), nil, 380),
+			liveState("compact: the detail NavBar owns Back (compactBack)", splitBack(true), nil, 380),
+			liveState("compact: zoom between columns", splitBack(false, true), nil, 380),
 		},
 	},
-
 	NavigationStack = {
 		family = "navigation",
 		cellWidth = 320,
@@ -3267,7 +2423,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "TabView for peers.",
 		scenarios = { "navigation_stack" },
 		snippet = 'UI.NavigationStack { path = path, root = { title = "Garage", content = list }, destinations = { … } }',
-		base = function(c: Context)
+		base = function(c)
 			local path = c.cell("path", {})
 			return {
 				path = path,
@@ -3295,45 +2451,39 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				},
 			}
 		end,
-		axes = {
-			{ key = "transition", values = { DEFAULT, false }, matrix = false },
-		},
+		axes = { axis("transition", { DEFAULT, false }, false) },
 		states = {
-			{ name = "crossfade 0.3 s", props = properties { transition = { seconds = 0.3 } } },
-			{
-				name = "page owns its header",
-				across = false,
-				props = function(c: Context)
-					local path = c.cell("path", {})
-					return {
-						chrome = "hidden",
-						destinations = {
-							car = {
-								chrome = "hidden",
-								initialFocus = "Drive",
-								content = function(): Instance
-									return c.UI.VStack {
-										width = "fill",
-										height = "fill",
-										c.UI.Text { text = "My page header", textRole = "heading" },
-										c.UI.Button {
-											label = "Back",
-											onActivate = function()
-												path:set({})
-											end,
-										},
-										c.UI.Button "Drive" { label = "Drive (initialFocus selects it)" },
-										c.UI.Text {
-											text = "This page uses the whole stack rectangle. Back also uses Escape, B or a right swipe from the left edge.",
-											TextWrapped = true,
-										},
-									}
-								end,
-							},
+			state("crossfade 0.3 s", { transition = { seconds = 0.3 } }),
+			liveState("page owns its header", function(c: Context)
+				local path = c.cell("path", {})
+				return {
+					chrome = "hidden",
+					destinations = {
+						car = {
+							chrome = "hidden",
+							initialFocus = "Drive",
+							content = function(): Instance
+								return c.UI.VStack {
+									width = "fill",
+									height = "fill",
+									c.UI.Text { text = "My page header", textRole = "heading" },
+									c.UI.Button {
+										label = "Back",
+										onActivate = function()
+											path:set({})
+										end,
+									},
+									c.UI.Button "Drive" { label = "Drive (initialFocus selects it)" },
+									c.UI.Text {
+										text = "This page uses the whole stack rectangle. Back also uses Escape, B or a right swipe from the left edge.",
+										TextWrapped = true,
+									},
+								}
+							end,
 						},
-					}
-				end,
-			},
+					},
+				}
+			end, false),
 		},
 	},
 	NavBar = {
@@ -3344,7 +2494,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "A plain HStack when there is no navigation.",
 		scenarios = { "overlays" },
 		snippet = 'UI.NavBar { title = "Garage", onBack = back, trailing = tools }',
-		base = function(c: Context)
+		base = function(c)
 			return {
 				title = "Garage",
 				onBack = c.log("onBack"),
@@ -3353,45 +2503,24 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				Size = UDim2.fromScale(1, 0),
 			}
 		end,
-		axes = { { key = "surface", values = { DEFAULT, "surface", "panel", "pane" } } },
+		axes = { axis("surface", { DEFAULT, "surface", "panel", "pane" }) },
 		states = {
-			{ name = "heading title size", props = properties { titleSize = "heading" } },
-			{ name = "wide gap + padding", props = properties { gap = 24, padding = 16 } },
-			{ name = "long title", props = properties { title = LONG } },
-			{ name = "no back", props = properties { onBack = NONE } },
-			{
-				name = "back from a cell",
-				props = function(c: Context)
-					return { onBack = c.cell("navBack", true) }
-				end,
-			},
-			{
-				name = "leading slot",
-				props = function(c: Context)
-					return {
-						leading = c.UI.Label {
-							title = "Garage",
-							icon = "settings",
-							presentation = "iconOnly",
-						},
-					}
-				end,
-			},
-			{
-				name = "centre slot",
-				props = function(c: Context)
-					return {
-						center = c.UI.Picker(pickerProps {
-							selected = c.cell("navSeg", "a"),
-							style = "segmented",
-							options = optionList {
-								{ value = "a", label = "Cars" },
-								{ value = "b", label = "Parts" },
-							},
-						}),
-					}
-				end,
-			},
+			state("heading title size", { titleSize = "heading" }),
+			state("wide gap + padding", { gap = 24, padding = 16 }),
+			state("long title", { title = LONG }),
+			state("no back", { onBack = NONE }),
+			cellState("back from a cell", "onBack", "navBack", true),
+			liveState("leading slot", function(c: Context)
+				return { leading = c.UI.Label { title = "Garage", icon = "settings", presentation = "iconOnly" } }
+			end),
+			liveState("centre slot", function(c: Context)
+				local spec: T.StringSinglePickerSpec = {
+					selected = c.cell("navSeg", "a"),
+					style = "segmented",
+					options = { { value = "a", label = "Cars" }, { value = "b", label = "Parts" } },
+				}
+				return { center = c.UI.Picker(spec) }
+			end),
 		},
 	},
 	PageView = {
@@ -3406,26 +2535,18 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		base = require("./page_view_demo"),
 		axes = {},
 		states = {
-			{
-				name = "rotating carousel",
-				props = properties { autoAdvanceSeconds = 20, scrollWheel = true, controls = false, summary = false },
-			},
-			{ name = "no summary", props = properties { summary = false } },
-			{ name = "no controls", props = properties { controls = false } },
-			{ name = "no indicators", props = properties { indicators = false } },
-			{
-				name = "overlay indicators",
-				props = properties { indicatorPlacement = "overlay", summary = false, controls = false },
-			},
-			{
-				name = "overlay indicators over full-bleed content",
-				props = properties {
-					indicatorPlacement = "overlay",
-					indicatorInset = false,
-					summary = false,
-					controls = false,
-				},
-			},
+			state(
+				"rotating carousel",
+				{ autoAdvanceSeconds = 20, scrollWheel = true, controls = false, summary = false }
+			),
+			state("no summary", { summary = false }),
+			state("no controls", { controls = false }),
+			state("no indicators", { indicators = false }),
+			state("overlay indicators", { indicatorPlacement = "overlay", summary = false, controls = false }),
+			state(
+				"overlay indicators over full-bleed content",
+				{ indicatorPlacement = "overlay", indicatorInset = false, summary = false, controls = false }
+			),
 		},
 	},
 	StepIndicator = {
@@ -3436,19 +2557,11 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Stepper is a numeric control, not this.",
 		scenarios = { "steps" },
 		snippet = "UI.StepIndicator { steps = steps, current = current, onSelect = select }",
-		base = function(c: Context)
-			local current = c.cell("current", "ship")
-			local logSelect = c.log("onSelect")
+		base = function(c)
+			local current, logSelect = c.cell("current", "ship"), c.log("onSelect")
 			return {
-				steps = {
-					{ id = "cart", label = "Cart", state = "complete", navigable = true } :: {
-						id: string,
-						label: string,
-						state: string?,
-						navigable: boolean?,
-						description: string?,
-						enabled: boolean?,
-					},
+				steps = items {
+					{ id = "cart", label = "Cart", state = "complete", navigable = true },
 					{ id = "ship", label = "Shipping", description = "Address and speed", navigable = true },
 					{ id = "pay", label = "Payment", state = "error", navigable = true },
 					{ id = "review", label = "Review", enabled = false },
@@ -3461,14 +2574,11 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				Size = UDim2.fromScale(1, 0),
 			}
 		end,
-		axes = { SIZES, { key = "sizing", values = { "fill", "hug" } } },
+		axes = { SIZES, axis("sizing", { "fill", "hug" }) },
 		states = {
 			DISABLED,
-			{
-				name = "list label (narrow)",
-				props = properties { listLabel = "All steps", Size = UDim2.fromOffset(200, 0) },
-			},
-			{ name = "diagnostics table", props = properties { controls = {} } },
+			state("list label (narrow)", { listLabel = "All steps", Size = UDim2.fromOffset(200, 0) }),
+			state("diagnostics table", { controls = {} }),
 		},
 	},
 	DisclosureGroup = {
@@ -3479,76 +2589,57 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "CollapsibleView for a single expandable panel with its own chrome.",
 		scenarios = { "containers", "collapsible_view" },
 		snippet = 'UI.DisclosureGroup { label = "Race rules", expanded = open, outsideDismiss = true, content = body }',
-
-		base = function(c: Context)
+		base = function(c)
 			return {
 				label = "Race rules",
 				expanded = c.cell("expanded", true),
 				content = function(): Instance
-					return c.UI.VStack(stacked({
+					local t1: T.ToggleCellProps =
+						{ label = "Collisions", value = c.cell("collisions", true), Size = UDim2.fromScale(1, 0) }
+					local t2: T.ToggleCellProps =
+						{ label = "Catch-up boost", value = c.cell("boost", false), Size = UDim2.fromScale(1, 0) }
+					local body: StackProps = {
 						width = "fill",
 						gap = "xs",
-						c.UI.Toggle(toggleProps {
-							label = "Collisions",
-							value = c.cell("collisions", true),
-							Size = UDim2.fromScale(1, 0),
-						}),
-						c.UI.Toggle(toggleProps {
-							label = "Catch-up boost",
-							value = c.cell("boost", false),
-							Size = UDim2.fromScale(1, 0),
-						}),
-						c.UI.Text {
-							text = "Laps and items follow the track's defaults unless a host changes them.",
-							role = "secondary",
-							wrap = true,
-							Size = UDim2.fromScale(1, 0),
-							AutomaticSize = Enum.AutomaticSize.Y,
-						},
-					}))
+						c.UI.Toggle(t1),
+						c.UI.Toggle(t2),
+						wrapText(
+							c.UI,
+							"Laps and items follow the track's defaults unless a host changes them.",
+							"secondary"
+						),
+					}
+					return c.UI.VStack(body)
 				end,
 				Size = UDim2.fromScale(1, 0),
 			}
 		end,
 		axes = {
-			{ key = "appearance", values = { "plain", "contained", "divided", "outline" } },
-			{ key = "chevronPosition", values = { "leading", "trailing" } },
+			axis("appearance", { "plain", "contained", "divided", "outline" }),
+			axis("chevronPosition", { "leading", "trailing" }),
 		},
 		states = {
 			DISABLED,
-			{
-				name = "collapsed",
-				props = function(c: Context)
-					return { expanded = c.cell("shut", false) }
-				end,
-			},
-			{ name = "description", props = properties { description = "Three settings" } },
-			{ name = "icon", props = properties { icon = "settings" } },
-			{ name = "outline row type + indent", props = properties { textSize = "label", indent = "m" } },
-			{
-				name = "toggle reported",
-				props = function(c: Context)
-					return { onToggle = c.log("onToggle") }
-				end,
-			},
-
-			{ name = "single-open group", props = properties { singleOpen = true }, across = false },
+			cellState("collapsed", "expanded", "shut", false),
+			state("description", { description = "Three settings" }),
+			state("icon", { icon = "settings" }),
+			state("outline row type + indent", { textSize = "label", indent = "m" }),
+			logState("toggle reported", { "onToggle" }),
+			state("single-open group", { singleOpen = true }, false),
 		},
 		make = function(UI: FacetControls, p: DisclosureLabProps, c: Context): Instance
 			if not p.singleOpen then
 				return UI.DisclosureGroup(p)
 			end
 			p.singleOpen = nil
-			local sections = { "Rules", "Rewards", "Credits" }
-			local cells = {}
+			local sections, cells = { "Rules", "Rewards", "Credits" }, {}
 			for _, name in sections do
 				cells[name] = c.cell(`open{name}`, name == "Rules")
 			end
 			local list: StackProps = { width = "fill", gap = "xs" }
 			for _, name in sections do
 				local spec = table.clone(p)
-				spec.label = name
-				spec.expanded = cells[name]
+				spec.label, spec.expanded = name, cells[name]
 				spec.onToggle = function(open)
 					if open then
 						c.app.runtime:batch(function()
@@ -3572,7 +2663,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "DisclosureGroup inside lists.",
 		scenarios = { "collapsible_view" },
 		snippet = 'UI.CollapsibleView { label = "Filters", expanded = open, content = body }',
-		base = function(c: Context)
+		base = function(c)
 			return {
 				label = "Filters",
 				expanded = c.cell("expanded", false),
@@ -3586,24 +2677,18 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				end,
 			}
 		end,
-		axes = { { key = "appearance", values = { "standard", "emphasis", "soft", "utility" } } },
+		axes = { axis("appearance", { "standard", "emphasis", "soft", "utility" }) },
 		states = {
-			{ name = "native glyph", props = nativeGlyph },
+			liveState("native glyph", nativeGlyph),
 			DISABLED,
-			{ name = "icon", props = properties { icon = "settings" } },
-			{ name = "dismiss button", props = properties { dismissButton = true } },
-			{ name = "outside dismissal disabled", props = properties { outsideDismiss = false } },
-			{ name = "selected", props = properties { selected = true } },
-			{ name = "initial focus: Apply", props = properties { initialFocus = "Apply" } },
-			{
-				name = "activation reported",
-				props = function(c: Context)
-					return { onActivate = c.log("onActivate") }
-				end,
-			},
+			state("icon", { icon = "settings" }),
+			state("dismiss button", { dismissButton = true }),
+			state("outside dismissal disabled", { outsideDismiss = false }),
+			state("selected", { selected = true }),
+			state("initial focus: Apply", { initialFocus = "Apply" }),
+			logState("activation reported", { "onActivate" }),
 		},
 	},
-
 	Card = {
 		family = "collections",
 		cellWidth = 240,
@@ -3612,7 +2697,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Image Button for a single action.",
 		scenarios = { "cards", "card_rail" },
 		snippet = 'UI.Card { image = art, title = "Coast", primaryAction = { label = "Play", onActivate = play } }',
-		base = function(c: Context)
+		base = function(c)
 			return {
 				image = ART,
 				title = "Coastal Circuit",
@@ -3623,52 +2708,42 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				Size = UDim2.fromScale(1, 0),
 			}
 		end,
-		axes = {
-			{ key = "reveal", values = { "automatic", "always" } },
-
-			{ key = "ringTarget", values = { "card", "media" } },
-		},
+		axes = { axis("reveal", { "automatic", "always" }), axis("ringTarget", { "card", "media" }) },
 		states = {
 			DISABLED,
-			{ name = "long title", props = properties { title = LONG } },
-			{ name = "square artwork", props = properties { imageAspectRatio = 1 } },
-			{ name = "fit framing", props = properties { imageFraming = "fit" } },
-			{ name = "informational (no body action)", props = properties { onActivate = NONE } },
-			{ name = "no actions (ends at the body)", props = properties { primaryAction = NONE, menu = NONE } },
-			{
-				name = "badges",
-				props = properties {
-					badges = {
-						leading = { label = "Rare", status = "accent" },
-						trailing = { label = "Owned", status = "success", icon = "checkmark" },
-					},
+			state("long title", { title = LONG }),
+			state("square artwork", { imageAspectRatio = 1 }),
+			state("fit framing", { imageFraming = "fit" }),
+			state("informational (no body action)", { onActivate = NONE }),
+			state("no actions (ends at the body)", { primaryAction = NONE, menu = NONE }),
+			state("badges", {
+				badges = {
+					leading = { label = "Rare", status = "accent" },
+					trailing = { label = "Owned", status = "success", icon = "checkmark" },
 				},
-			},
-			{
-				name = "3D artwork",
-				props = function(c: Context)
-					return {
-						artwork = function()
-							return c.UI.Stage { camera = CFrame.lookAt(Vector3.new(4, 3, 6), Vector3.zero) }
-						end,
-					}
-				end,
-			},
-			{ name = "controls table", props = properties { controls = {} } },
-			{ name = "row layout", props = properties { layout = "row", menu = NONE }, cellWidth = 420 },
-			{
-				name = "row layout, action beside the title",
-				props = properties { layout = "row", reveal = "always", menu = NONE, onActivate = NONE },
-				across = false,
-				cellWidth = 420,
-			},
-			{
-				name = "row layout, glyph for the picture",
-				props = properties { image = NONE, glyph = "star", layout = "row", menu = NONE },
-				cellWidth = 420,
-			},
-
-			{ name = "row of cards", props = properties { row = true }, across = false, cellWidth = 740 },
+			}),
+			liveState("3D artwork", function(c: Context)
+				return {
+					artwork = function()
+						return c.UI.Stage { camera = CFrame.lookAt(Vector3.new(4, 3, 6), Vector3.zero) }
+					end,
+				}
+			end),
+			state("controls table", { controls = {} }),
+			state("row layout", { layout = "row", menu = NONE }, nil, 420),
+			state(
+				"row layout, action beside the title",
+				{ layout = "row", reveal = "always", menu = NONE, onActivate = NONE },
+				false,
+				420
+			),
+			state(
+				"row layout, glyph for the picture",
+				{ image = NONE, glyph = "star", layout = "row", menu = NONE },
+				nil,
+				420
+			),
+			state("row of cards", { row = true }, false, 740),
 		},
 		demonstrates = { "browseTarget" },
 		make = function(UI: FacetControls, p: CardLabProps, c: Context): Instance
@@ -3676,17 +2751,15 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				return UI.Card(p)
 			end
 			p.row = nil
-			local width = 720
-			local cards: GridProps = {
+			local cards: T.GridProps = {
 				gap = "m",
-				columns = c.Facet.adaptive.columnsFor(width, 200, 16),
+				columns = c.Facet.adaptive.columnsFor(720, 200, 16),
 				cellHeight = 240,
-				Size = UDim2.fromOffset(width, 0),
+				Size = UDim2.fromOffset(720, 0),
 			}
 			for i, name in { "Coastal Circuit", "Canyon Run", "City Loop" } do
 				local spec = table.clone(p)
-				spec.title = name
-				spec.onActivate = c.log(`open {i}`)
+				spec.title, spec.onActivate = name, c.log(`open {i}`)
 				spec.primaryAction = { label = "Play", onActivate = c.log(`play {i}`) }
 				table.insert(cards, UI.Card(spec))
 			end
@@ -3701,7 +2774,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "TextInput for immediate text changes.",
 		scenarios = { "table_virtualized" },
 		snippet = 'UI.CellEditor { editor = "text", value = name, draft = draft, onChange = save }',
-		base = function(c: Context)
+		base = function(c)
 			local value = c.cell("value", "Coast")
 			return {
 				editor = "text",
@@ -3716,67 +2789,30 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		end,
 		states = {
 			DISABLED,
-			{ name = "pending", props = properties { busy = true } },
-			{ name = "custom edit action", props = properties { editLabel = "Edit title" } },
-			{
-				name = "renaming",
-				props = function(c: Context)
-					return { editing = c.cell("cellEditing", true) }
+			state("pending", { busy = true }),
+			state("custom edit action", { editLabel = "Edit title" }),
+			cellState("renaming", "editing", "cellEditing", true),
+			state("validation", {
+				validate = function(v)
+					return if v == "" then "Enter a name." else nil
 				end,
-			},
-			{
-				name = "validation",
-				props = properties {
-					validate = function(v)
-						return if v == "" then "Enter a name." else nil
-					end,
-				},
-			},
-			{
-				name = "number",
-				props = function(c: Context)
-					return {
-						editor = "number",
-						value = c.cell("number", 10),
-						onChange = function(v)
-							c.cell("number", 10):set(v)
-						end,
-						min = 0,
-						max = 100,
-						step = 1,
-					}
-				end,
-			},
-			{
-				name = "menu",
-				props = function(c: Context)
-					return {
-						editor = "menu",
-						draft = NONE,
-						value = c.cell("menu", "Blue"),
-						options = { { value = "Blue", label = "Blue" }, { value = "Coral", label = "Coral" } },
-						onChange = function(v)
-							c.cell("menu", "Blue"):set(v)
-						end,
-					}
-				end,
-			},
-			{
-				name = "toggle",
-				props = function(c: Context)
-					return {
-						editor = "toggle",
-						draft = NONE,
-						value = c.cell("flag", true),
-						onChange = function(v)
-							c.cell("flag", true):set(v)
-						end,
-					}
-				end,
-			},
+			}),
+			changeState(
+				"number",
+				"onChange",
+				"number",
+				10,
+				"value",
+				{ editor = "number", min = 0, max = 100, step = 1 }
+			),
+			changeState("menu", "onChange", "menu", "Blue", "value", {
+				editor = "menu",
+				draft = NONE,
+				options = { { value = "Blue", label = "Blue" }, { value = "Coral", label = "Coral" } },
+			}),
+			changeState("toggle", "onChange", "flag", true, "value", { editor = "toggle", draft = NONE }),
 		},
 	},
-
 	Table = {
 		family = "collections",
 		demonstrates = {
@@ -3797,11 +2833,11 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "VirtualList for a single column.",
 		scenarios = { "table_virtualized", "row_actions", "collections" },
 		snippet = 'UI.Table { from = rows, key = "id", columns = { { id = "name", label = "Track", value = … } } }',
-		base = function(c: Context)
+		base = function(c)
 			return {
 				from = c.cell("rows", ROWS),
 				key = "id",
-				columns = columnList {
+				columns = items {
 					{
 						id = "name",
 						label = "Track",
@@ -3822,253 +2858,192 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				Size = UDim2.fromScale(1, 1),
 			}
 		end,
-		axes = { { key = "selectionMode", values = { "none", "single", "multiple" }, matrix = false } },
+		axes = { axis("selectionMode", { "none", "single", "multiple" }, false) },
 		states = {
-			{ name = "no focus restore", props = properties { restoreFocus = false } },
-			{ name = "copy rows by dragging into this collection", props = transferState },
-			{
-				name = "custom cell render",
-				props = function(c: Context)
-					return {
-						columns = columnList {
-							{
-								id = "name",
-								label = "Track",
-								render = function(current: ReadOnlyValue<Row>): GuiObject
-									return c.UI.Text {
-										text = function(use: Use)
-											return `▸ {use(current).name}`
-										end,
-									}
-								end,
-							},
-							{
-								id = "laps",
-								label = "Laps",
-								width = 72,
-								value = function(r)
-									return r.laps
-								end,
-							},
+			state("no focus restore", { restoreFocus = false }),
+			liveState("copy rows by dragging into this collection", transferState),
+			liveState("custom cell render", function(c: Context)
+				return {
+					columns = items {
+						{
+							id = "name",
+							label = "Track",
+							render = function(current: ReadOnlyValue<Row>): GuiObject
+								return c.UI.Text {
+									text = function(use: Use)
+										return `▸ {use(current).name}`
+									end,
+								}
+							end,
 						},
-					}
-				end,
-			},
-			{ name = "tall rows, header 56, gap 4", props = properties { itemSize = 56, headerHeight = 56, gap = 4 } },
-			{
-				name = "sorted (controlled)",
-				props = function(c: Context)
-					local sort = c.cell("sort", { column = "laps", direction = "descending" })
-					return {
-						sort = sort,
-						onSortChange = function(s)
-							sort:set(s)
-							c.log("onSortChange")(s.column, s.direction)
-						end,
-					}
-				end,
-			},
-			{
-				name = "widths (controlled)",
-				props = function(c: Context)
-					local widths = c.cell("widths", { name = 220, laps = 90 })
-					return {
-						widths = widths,
-						onWidthsChange = function(w)
-							widths:set(w)
-							c.log("onWidthsChange")()
-						end,
-						columns = columnList {
-							{
-								id = "name",
-								label = "Track",
-								minWidth = 120,
-								maxWidth = 320,
-								value = function(r)
-									return r.name
-								end,
-							},
-							{
-								id = "laps",
-								label = "Laps",
-								resizable = false,
-								sortable = false,
-								value = function(r)
-									return r.laps
-								end,
-							},
+						{
+							id = "laps",
+							label = "Laps",
+							width = 72,
+							value = function(r)
+								return r.laps
+							end,
 						},
-					}
-				end,
-			},
-			{ name = "page scrolls (all rows)", props = properties { scrolls = false, Size = UDim2.fromScale(1, 0) } },
-			{ name = "alternating rows", props = properties { alternatingRows = true } },
-			{
-				name = "reorderable (drag label)",
-				props = function(c: Context)
-					local rows = c.cell("rows", ROWS)
-					return {
-						reorderable = true,
-						movable = function(r)
-							return r.id ~= "1"
-						end,
-						onReorder = reorderRows(c, rows),
-						dragLabel = function(r)
+					},
+				}
+			end),
+			state("tall rows, header 56, gap 4", { itemSize = 56, headerHeight = 56, gap = 4 }),
+			liveState("sorted (controlled)", function(c: Context)
+				local sort = c.cell("sort", { column = "laps", direction = "descending" })
+				return {
+					sort = sort,
+					onSortChange = function(s)
+						sort:set(s)
+						c.log("onSortChange")(s.column, s.direction)
+					end,
+				}
+			end),
+			changeState("widths (controlled)", "onWidthsChange", "widths", { name = 220, laps = 90 }, "widths", {
+				columns = items {
+					{
+						id = "name",
+						label = "Track",
+						minWidth = 120,
+						maxWidth = 320,
+						value = function(r)
 							return r.name
 						end,
-						from = rows,
-					}
-				end,
-			},
-			{
-				name = "reorder + delete (drag, Delete key; Edit on touch/pad)",
-				props = function(c: Context)
-					local rows = c.cell("editRows", ROWS)
-					return {
-						from = rows,
-						selectionMode = "multiple",
-						reorderable = true,
-						onReorder = reorderRows(c, rows),
-						deletable = true,
-						rowDeletable = function(r)
-							return r.id ~= "1"
+					},
+					{
+						id = "laps",
+						label = "Laps",
+						resizable = false,
+						sortable = false,
+						value = function(r)
+							return r.laps
 						end,
-						onDelete = function(keys)
-							local gone: { [string]: boolean } = {}
-							local kept = {}
-							for _, key in keys do
-								gone[key] = true
-							end
-							for _, r in rows:peek() do
-								if not gone[r.id] then
-									table.insert(kept, r)
-								end
-							end
-							rows:set(kept)
-							c.log("onDelete")()
-						end,
-					}
-				end,
-			},
-			{
-				name = "activation + edit mode",
-				props = function(c: Context)
-					return {
-						selectionMode = "single",
-						onActivate = c.log("onActivate"),
-						editing = c.cell("tableEditing", true),
-					}
-				end,
-			},
-			{
-				name = "row actions",
-				props = function(c: Context)
-					return {
-						rowActions = function()
-							return {
-								trailing = {
-									{
-										id = "delete",
-										label = "Delete",
-										icon = "trash",
-										role = "destructive",
-										onActivate = c.log("delete"),
-									},
-								},
-							}
-						end,
-					}
-				end,
-			},
-			{
-				name = "selection (controlled), row 3 unselectable, row 4 disabled",
-				props = function(c: Context)
-					local selection = c.cell("selected", { ["2"] = true })
-					return {
-						selectionMode = "multiple",
-						selection = selection,
-						onSelectionChange = function(s)
-							selection:set(s)
-							c.log("onSelectionChange")()
-						end,
-						selectable = function(r)
-							return r.id ~= "3"
-						end,
-						disabled = function(r)
-							return r.id == "4"
-						end,
-					}
-				end,
-			},
-			{ name = "no header", props = properties { header = false } },
-			{ name = "windowed, overscan 1", props = properties { mode = "windowed", overscan = 1 } },
-			{ name = "measured rows", props = properties { measure = true } },
-			{ name = "snap to rows", props = properties { snap = "item" } },
-			{ name = "follows the end", props = properties { follow = "end", followThreshold = 24, arrival = "rise" } },
-			{ name = "rebuilt rows", props = properties { recycle = false, arrival = "rise" } },
-			{
-				name = "status + controls + focus",
-				props = function(c: Context)
-					return { status = emptyStatus(c), controls = {}, focus = {} }
-				end,
-			},
-			{ name = "measured map", props = properties { measured = { ["1"] = 72 } } },
-			{ name = "reduced motion", props = properties { reducedMotion = true } },
-
-			{
-				name = "editable cells",
-				props = function(c: Context)
-					local rows = c.cell("editRows", {
-						{ id = "1", name = "Coastal Circuit", laps = 3, night = false, surface = "road" },
-						{ id = "2", name = "Canyon Run", laps = 5, night = true, surface = "dirt" },
-						{ id = "3", name = "City Loop", laps = 4, night = false, surface = "road" },
-					})
-					return {
-						from = rows,
-						columns = columnList {
-							{ id = "name", label = "Track", editor = "text", editLabel = "Rename track" },
-							{ id = "laps", label = "Laps", width = 96, editor = "number", min = 1, max = 9, step = 1 },
-							{
-								id = "night",
-								label = "Night",
-								width = 64,
-								editor = "toggle",
-								editable = function(item)
-									return item.id ~= "2"
-								end,
-							},
-							{
-								id = "surface",
-								label = "Surface",
-								width = 110,
-								editor = "menu",
-								options = {
-									{ value = "road", label = "Road" },
-									{ value = "dirt", label = "Dirt" },
+					},
+				},
+			}),
+			state("page scrolls (all rows)", { scrolls = false, Size = UDim2.fromScale(1, 0) }),
+			state("alternating rows", { alternatingRows = true }),
+			liveState("reorderable (drag label)", function(c: Context)
+				local rows = c.cell("rows", ROWS)
+				return {
+					reorderable = true,
+					movable = function(r)
+						return r.id ~= "1"
+					end,
+					onReorder = reorderRows(c, rows),
+					dragLabel = function(r)
+						return r.name
+					end,
+					from = rows,
+				}
+			end),
+			liveState("reorder + delete (drag, Delete key; Edit on touch/pad)", function(c: Context)
+				local rows = c.cell("editRows", ROWS)
+				return {
+					from = rows,
+					selectionMode = "multiple",
+					reorderable = true,
+					onReorder = reorderRows(c, rows),
+					deletable = true,
+					rowDeletable = function(r)
+						return r.id ~= "1"
+					end,
+					onDelete = deleteRows(c, rows),
+				}
+			end),
+			liveState("activation + edit mode", function(c: Context)
+				return {
+					selectionMode = "single",
+					onActivate = c.log("onActivate"),
+					editing = c.cell("tableEditing", true),
+				}
+			end),
+			liveState("row actions", function(c: Context)
+				return {
+					rowActions = function()
+						return {
+							trailing = {
+								{
+									id = "delete",
+									label = "Delete",
+									icon = "trash",
+									role = "destructive",
+									onActivate = c.log("delete"),
 								},
 							},
+						}
+					end,
+				}
+			end),
+			changeState(
+				"selection (controlled), row 3 unselectable, row 4 disabled",
+				"onSelectionChange",
+				"selected",
+				{ ["2"] = true },
+				"selection",
+				{
+					selectionMode = "multiple",
+					selectable = function(r)
+						return r.id ~= "3"
+					end,
+					disabled = function(r)
+						return r.id == "4"
+					end,
+				}
+			),
+			state("no header", { header = false }),
+			state("windowed, overscan 1", { mode = "windowed", overscan = 1 }),
+			state("measured rows", { measure = true }),
+			state("snap to rows", { snap = "item" }),
+			state("follows the end", { follow = "end", followThreshold = 24, arrival = "rise" }),
+			state("rebuilt rows", { recycle = false, arrival = "rise" }),
+			liveState("status + controls + focus", function(c: Context)
+				return { status = emptyStatus(c), controls = {}, focus = {} }
+			end),
+			state("measured map", { measured = { ["1"] = 72 } }),
+			state("reduced motion", { reducedMotion = true }),
+			liveState("editable cells", function(c: Context)
+				local rows = c.cell("editRows", {
+					{ id = "1", name = "Coastal Circuit", laps = 3, night = false, surface = "road" },
+					{ id = "2", name = "Canyon Run", laps = 5, night = true, surface = "dirt" },
+					{ id = "3", name = "City Loop", laps = 4, night = false, surface = "road" },
+				})
+				return {
+					from = rows,
+					columns = items {
+						{ id = "name", label = "Track", editor = "text", editLabel = "Rename track" },
+						{ id = "laps", label = "Laps", width = 96, editor = "number", min = 1, max = 9, step = 1 },
+						{
+							id = "night",
+							label = "Night",
+							width = 64,
+							editor = "toggle",
+							editable = function(item)
+								return item.id ~= "2"
+							end,
 						},
-						onCellChange = function(key, column, value)
-							local nextRows = {}
-							for _, row in rows:peek() do
-								if row.id == key then
-									row = table.clone(row)
-									row[column] = value
-								end
-								table.insert(nextRows, row)
+						{
+							id = "surface",
+							label = "Surface",
+							width = 110,
+							editor = "menu",
+							options = { { value = "road", label = "Road" }, { value = "dirt", label = "Dirt" } },
+						},
+					},
+					onCellChange = function(key, column, value)
+						local nextRows = {}
+						for _, row in rows:peek() do
+							if row.id == key then
+								row = table.clone(row)
+								row[column] = value
 							end
-							rows:set(nextRows)
-							c.log("onCellChange")(key, column, value)
-						end,
-					}
-				end,
-			},
-			{
-				name = "empty",
-				props = function(c: Context)
-					return { from = c.cell("none", {}) }
-				end,
-			},
+							table.insert(nextRows, row)
+						end
+						rows:set(nextRows)
+						c.log("onCellChange")(key, column, value)
+					end,
+				}
+			end),
+			cellState("empty", "from", "none", {}),
 		},
 	},
 	VirtualList = {
@@ -4081,7 +3056,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "A plain VStack for a few rows.",
 		scenarios = { "collection_demo", "card_rail", "collections" },
 		snippet = 'UI.VirtualList { from = rows, key = "id", render = function(current) … end }',
-		base = function(c: Context)
+		base = function(c)
 			return {
 				from = c.cell("rows", ROWS),
 				key = "id",
@@ -4101,124 +3076,75 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			}
 		end,
 		axes = {
-			{ key = "selectionMode", values = { "none", "single", "multiple" }, matrix = false },
-			{ key = "snap", values = { "none", "item" }, matrix = false },
-			{ key = "mode", values = { "windowed", "all" }, matrix = false },
+			axis("selectionMode", { "none", "single", "multiple" }, false),
+			axis("snap", { "none", "item" }, false),
+			axis("mode", { "windowed", "all" }, false),
 		},
 		states = {
-			{ name = "no focus restore", props = properties { restoreFocus = false } },
-			{ name = "content clipped", props = properties { contentOverflow = "clip" } },
-			{ name = "content visible", props = properties { contentOverflow = "visible" } },
-			{ name = "at most 260 by 160 px", props = properties { maxWidth = 260, maxHeight = 160 } },
-			{ name = "grows with weight 1", props = properties { grow = 1 } },
-			{ name = "copy rows by dragging into this collection", props = transferState },
-			{ name = "no reorder autoscroll", props = properties { reorderable = true, autoscroll = false } },
-			{ name = "focus stays on the index", props = properties { focusPolicy = "index" } },
-			{
-				name = "cards rail",
-				props = properties {
-					direction = "horizontal",
-					itemSize = "cards",
-					cards = { perView = 2, peek = 24 },
-				},
-				across = false,
-			},
-			{ name = "horizontal", props = properties { direction = "horizontal", itemSize = 120 } },
-			{ name = "measured rows", props = properties { measure = true } },
-			{ name = "gap 8, overscan 3", props = properties { gap = 8, overscan = 3 } },
-			{ name = "follows the end", props = properties { follow = "end", followThreshold = 24, arrival = "rise" } },
-			{ name = "rebuilt rows", props = properties { recycle = false } },
-			{
-				name = "selection reported",
-				props = function(c: Context)
-					local selection = c.cell("selection", {})
-					return {
-						selection = selection,
-						onSelectionChange = function(s)
-							selection:set(s)
-							c.log("onSelectionChange")()
-						end,
-					}
-				end,
-			},
-			{
-				name = "reorder (row 1 fixed)",
-				props = function(c: Context)
-					local rows = c.cell("rows", ROWS)
-					return {
-						from = rows,
-						reorderable = true,
-						onReorder = reorderRows(c, rows),
-						movable = function(r)
-							return r.id ~= "1"
-						end,
-						dragLabel = function(r)
-							return r.name
-						end,
-					}
-				end,
-			},
-			{
-				name = "reorder + delete (caller Edit)",
-				props = function(c: Context)
-					local rows = c.cell("listEditRows", ROWS)
-					return {
-						from = rows,
-						selectionMode = "multiple",
-						reorderable = true,
-						onReorder = reorderRows(c, rows),
-						deletable = true,
-						editing = c.cell("listEditing", false),
-						onDelete = function(keys)
-							local gone: { [string]: boolean } = {}
-							local kept = {}
-							for _, key in keys do
-								gone[key] = true
-							end
-							for _, r in rows:peek() do
-								if not gone[r.id] then
-									table.insert(kept, r)
-								end
-							end
-							rows:set(kept)
-							c.log("onDelete")()
-						end,
-					}
-				end,
-			},
-			{
-				name = "row focus + wrap",
-				props = function(c: Context)
-					return { focus = {}, initialFocus = "2", autoFocus = false, wrapFocus = true }
-				end,
-			},
-			{
-				name = "row 3 unselectable, row 4 disabled",
-				props = properties {
-					selectionMode = "single",
-					selectable = function(r)
-						return r.id ~= "3"
+			state("no focus restore", { restoreFocus = false }),
+			state("content clipped", { contentOverflow = "clip" }),
+			state("content visible", { contentOverflow = "visible" }),
+			state("at most 260 by 160 px", { maxWidth = 260, maxHeight = 160 }),
+			state("grows with weight 1", { grow = 1 }),
+			liveState("copy rows by dragging into this collection", transferState),
+			state("no reorder autoscroll", { reorderable = true, autoscroll = false }),
+			state("focus stays on the index", { focusPolicy = "index" }),
+			state(
+				"cards rail",
+				{ direction = "horizontal", itemSize = "cards", cards = { perView = 2, peek = 24 } },
+				false
+			),
+			state("horizontal", { direction = "horizontal", itemSize = 120 }),
+			state("measured rows", { measure = true }),
+			state("gap 8, overscan 3", { gap = 8, overscan = 3 }),
+			state("follows the end", { follow = "end", followThreshold = 24, arrival = "rise" }),
+			state("rebuilt rows", { recycle = false }),
+			changeState("selection reported", "onSelectionChange", "selection", {}, "selection"),
+			liveState("reorder (row 1 fixed)", function(c: Context)
+				local rows = c.cell("rows", ROWS)
+				return {
+					from = rows,
+					reorderable = true,
+					onReorder = reorderRows(c, rows),
+					movable = function(r)
+						return r.id ~= "1"
 					end,
-					disabled = function(r)
-						return r.id == "4"
+					dragLabel = function(r)
+						return r.name
 					end,
-				},
-			},
-			{
-				name = "reach end reported",
-				props = function(c: Context)
-					return { onReachEnd = c.log("onReachEnd") }
+				}
+			end),
+			liveState("reorder + delete (caller Edit)", function(c: Context)
+				local rows = c.cell("listEditRows", ROWS)
+				return {
+					from = rows,
+					selectionMode = "multiple",
+					reorderable = true,
+					onReorder = reorderRows(c, rows),
+					deletable = true,
+					editing = c.cell("listEditing", false),
+					onDelete = deleteRows(c, rows),
+				}
+			end),
+			liveState("row focus + wrap", function(_: Context): Properties
+				return { focus = {}, initialFocus = "2", autoFocus = false, wrapFocus = true }
+			end),
+			state("row 3 unselectable, row 4 disabled", {
+				selectionMode = "single",
+				selectable = function(r)
+					return r.id ~= "3"
 				end,
-			},
-			{
-				name = "status + controls",
-				props = function(c: Context)
-					return { status = emptyStatus(c), controls = {}, maxRetained = 8 }
+				disabled = function(r)
+					return r.id == "4"
 				end,
-			},
-			{ name = "measured map", props = properties { measured = { ["1"] = 72 } } },
-			{ name = "reduced motion", props = properties { reducedMotion = true } },
-			{ name = "cross gap 4", props = properties { crossGap = 4 } },
+			}),
+			logState("reach end reported", { "onReachEnd" }),
+			liveState("status + controls", function(c: Context)
+				return { status = emptyStatus(c), controls = {}, maxRetained = 8 }
+			end),
+			state("measured map", { measured = { ["1"] = 72 } }),
+			state("reduced motion", { reducedMotion = true }),
+			state("cross gap 4", { crossGap = 4 }),
 		},
 	},
 	VirtualGrid = {
@@ -4231,7 +3157,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "UI.Grid for a few cells.",
 		scenarios = { "virtual_grid", "virtual_hgrid", "cards" },
 		snippet = 'UI.VirtualGrid { from = games, key = "id", columns = 3, itemSize = 208, render = … }',
-		base = function(c: Context)
+		base = function(c)
 			return {
 				from = c.cell("rows", ROWS),
 				key = "id",
@@ -4252,31 +3178,20 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				end,
 			}
 		end,
-		axes = {
-			{ key = "columns", values = { 3, 2, 1 } },
-			{ key = "snap", values = { "none", "item" }, matrix = false },
-		},
+		axes = { axis("columns", { 3, 2, 1 }), axis("snap", { "none", "item" }, false) },
 		states = {
-			{ name = "no focus restore", props = properties { restoreFocus = false } },
-			{ name = "rebuilt rows", props = properties { recycle = false } },
-			{ name = "content clipped", props = properties { contentOverflow = "clip" } },
-			{ name = "content visible", props = properties { contentOverflow = "visible" } },
-			{ name = "at most 260 by 160 px", props = properties { maxWidth = 260, maxHeight = 160 } },
-			{ name = "grows with weight 1", props = properties { grow = 1 } },
-			{ name = "copy rows by dragging into this collection", props = transferState },
-			{
-				name = "horizontal",
-				props = properties { direction = "horizontal", columns = 2, itemSize = 140 },
-				across = false,
-			},
-			{ name = "cross gap 16", props = properties { crossGap = 16 } },
-			{ name = "hug", props = require("./hug_state")(ROWS, NONE) },
-			{ name = "selected cards", props = require("./card_selection_state")(ART) },
-			{
-				name = "minColumns 2",
-				props = properties { columns = NONE, minColumnWidth = 260, minColumns = 2 },
-				across = false,
-			},
+			state("no focus restore", { restoreFocus = false }),
+			state("rebuilt rows", { recycle = false }),
+			state("content clipped", { contentOverflow = "clip" }),
+			state("content visible", { contentOverflow = "visible" }),
+			state("at most 260 by 160 px", { maxWidth = 260, maxHeight = 160 }),
+			state("grows with weight 1", { grow = 1 }),
+			liveState("copy rows by dragging into this collection", transferState),
+			state("horizontal", { direction = "horizontal", columns = 2, itemSize = 140 }, false),
+			state("cross gap 16", { crossGap = 16 }),
+			liveState("hug", require("./hug_state")(ROWS, NONE)),
+			liveState("selected cards", require("./card_selection_state")(ART)),
+			state("minColumns 2", { columns = NONE, minColumnWidth = 260, minColumns = 2 }, false),
 		},
 	},
 	RowActions = {
@@ -4289,7 +3204,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "A trailing More Menu button when there is one secondary action.",
 		scenarios = { "row_actions" },
 		snippet = 'UI.RowActions { content = row, trailing = { { id = "delete", label = "Delete", role = "destructive", onActivate = del } } }',
-		base = function(c: Context)
+		base = function(c)
 			return {
 				content = function(): Instance
 					return c.UI.Button {
@@ -4308,71 +3223,41 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 						onActivate = c.log("delete"),
 					},
 				},
-
 				Size = UDim2.new(1, 0, 0, 52),
 			}
 		end,
 		axes = {},
 		states = {
-			{
-				name = "bottom item actions",
-				props = function(c: Context)
-					local value = c.cell("cardName", "Environments")
-					return {
-						actionPlacement = "bottom",
-						Size = UDim2.new(1, 0, 0, 120),
-						content = function(): Instance
-							return c.UI.CellEditor {
-								editor = "text",
-								label = "File name",
-								value = value,
-								onChange = function(v)
-									if type(v) == "string" then
-										value:set(v)
-									end
-								end,
-								Size = UDim2.fromScale(1, 1),
-							}
-						end,
-					}
-				end,
-			},
-			{
-				name = "editing",
-				props = function(c: Context)
-					return { editing = c.cell("editing", true) }
-				end,
-			},
-			{ name = "no full swipe", props = properties { fullSwipe = false } },
-			{
-				name = "full swipe trailing only",
-				props = properties { fullSwipe = { leading = false, trailing = true } },
-			},
-			{ name = "action width 120", props = properties { actionWidth = 120 } },
-			{
-				name = "open (controlled)",
-				props = function(c: Context)
-					local open = c.cell("open", "trailing")
-					return {
-						open = open,
-						onOpenChange = function(edge)
-							open:set(edge)
-							c.log("onOpenChange")(edge)
-						end,
-					}
-				end,
-			},
-			{
-				name = "shared coordinator",
-				props = function(c: Context)
-					return { coordinator = c.cell("coordinator", nil) }
-				end,
-			},
+			liveState("bottom item actions", function(c: Context)
+				local value = c.cell("cardName", "Environments")
+				return {
+					actionPlacement = "bottom",
+					Size = UDim2.new(1, 0, 0, 120),
+					content = function(): Instance
+						return c.UI.CellEditor {
+							editor = "text",
+							label = "File name",
+							value = value,
+							onChange = function(v)
+								if type(v) == "string" then
+									value:set(v)
+								end
+							end,
+							Size = UDim2.fromScale(1, 1),
+						}
+					end,
+				}
+			end),
+			cellState("editing", "editing", "editing", true),
+			state("no full swipe", { fullSwipe = false }),
+			state("full swipe trailing only", { fullSwipe = { leading = false, trailing = true } }),
+			state("action width 120", { actionWidth = 120 }),
+			changeState("open (controlled)", "onOpenChange", "open", "trailing", "open"),
+			cellState("shared coordinator", "coordinator", "coordinator", nil),
 			DISABLED,
-			{ name = "reduced motion", props = properties { reducedMotion = true } },
+			state("reduced motion", { reducedMotion = true }),
 		},
 	},
-
 	ScrollView = {
 		family = "layout",
 		alias = "ScrollView",
@@ -4380,24 +3265,18 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "VirtualList for large data.",
 		scenarios = { "containers" },
 		snippet = 'UI.ScrollView { axis = "y", gap = "s", … }',
-		base = function(c: Context)
-			local rows: Properties = {}
+		base = function(c)
+			local rows: Properties = { width = 240, height = 180, gap = "xs" }
 			for i = 1, 12 do
 				rows[i] = c.UI.Button { label = `Row {i}`, appearance = "utility" }
 			end
-			rows.width = 240
-			rows.height = 180
-			rows.gap = "xs"
 			return rows
 		end,
-		axes = {
-			{ key = "axis", values = { "y", "x", "xy" } },
-			{ key = "align", values = { "start", "center", "end" } },
-		},
+		axes = { axis("axis", { "y", "x", "xy" }), axis("align", { "start", "center", "end" }) },
 		states = {
-			{ name = "padding m", props = properties { padding = "m" } },
-			{ name = "spread (distribute)", props = properties { distribute = "spaceBetween" } },
-			{ name = "hug, max height 120", props = properties { height = "hug", maxHeight = 120 }, across = false },
+			state("padding m", { padding = "m" }),
+			state("spread (distribute)", { distribute = "spaceBetween" }),
+			state("hug, max height 120", { height = "hug", maxHeight = 120 }, false),
 		},
 	},
 	focusRing = {
@@ -4406,9 +3285,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alias = "Focus ring",
 		purpose = "One theme focus ring replaces the engine selection glow after keyboard or gamepad input. Press Tab here.",
 		snippet = "UI.focusRing(playerGui)",
-		base = function()
-			return {}
-		end,
+		base = EMPTY,
 		make = function(UI: FacetControls): Instance
 			return UI.HStack {
 				gap = "s",
@@ -4424,18 +3301,21 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alias = "Focus section",
 		purpose = "Selection entering the sidebar from the detail returns to its last row (TV Left, arrow keys).",
 		snippet = "UI.focusSection(sidebar)",
-		base = function()
-			return {}
-		end,
-		axes = { { key = "entry", values = { "restore", "first", "nearest" } } },
+		base = EMPTY,
+		axes = { axis("entry", { "restore", "first", "nearest" }) },
 		states = {
-			{ name = "preferred Row 3", props = properties { preferred = "Row 3" } },
-			{
-				name = "takes the selection on appear, gives it back",
-				props = properties { focusOnAppear = true, returnFocus = true },
-			},
+			state("preferred Row 3", { preferred = "Row 3" }),
+			state("takes the selection on appear, gives it back", { focusOnAppear = true, returnFocus = true }),
 		},
-		make = function(UI: FacetControls, p: FocusSectionLabProps): Instance
+		make = function(
+			UI: FacetControls,
+			p: {
+				entry: ("first" | "nearest" | "restore")?,
+				preferred: string?,
+				focusOnAppear: (boolean | string)?,
+				returnFocus: boolean?,
+			}
+		): Instance
 			local rows: StackProps = { Name = "Sidebar", gap = "xs", width = 140, align = "stretch" }
 			for index = 1, 4 do
 				table.insert(
@@ -4453,11 +3333,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			return UI.HStack {
 				gap = "m",
 				sidebar,
-				UI.VStack "Detail" {
-					gap = "xs",
-					UI.Button { label = "Detail one" },
-					UI.Button { label = "Detail two" },
-				},
+				UI.VStack "Detail" { gap = "xs", UI.Button { label = "Detail one" }, UI.Button { label = "Detail two" } },
 			}
 		end,
 	},
@@ -4488,20 +3364,17 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			"fade",
 			"onDismiss",
 		},
-		base = function()
-			return {}
-		end,
+		base = EMPTY,
 		make = function(UI: FacetControls, _: Properties, c: Context): Instance
-			local shown = c.Compose.cell({} :: { { n: number, spec: ToastSpec } })
-			local count = 0
-			local onDismiss = c.log("onDismiss")
-			local function add(spec: ToastSpec)
+			local shown = c.Compose.cell({} :: { { n: number, spec: T.ToastSpec } })
+			local count, onDismiss = 0, c.log("onDismiss")
+			local function add(spec: T.ToastSpec)
 				count += 1
 				local list = table.clone(shown:peek())
 				table.insert(list, { n = count, spec = spec })
 				shown:set(list)
 			end
-			return UI.VStack(stacked({
+			local body: StackProps = {
 				gap = "xs",
 				UI.Button {
 					label = "Toast (top, 3 s)",
@@ -4537,14 +3410,14 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				UI.Button {
 					label = "Bound action toast (caller decides)",
 					onActivate = function()
-						local shown = c.Compose.cell(true)
+						local open = c.Compose.cell(true)
 						add({
 							onDismiss = onDismiss,
 							message = "Offline: times upload when you reconnect",
-							isPresented = shown,
+							isPresented = open,
 							onPresentedChange = function(v)
 								c.log("onPresentedChange")(v)
-								shown:set(v)
+								open:set(v)
 							end,
 							action = { label = "Retry", onActivate = c.log("retry") },
 						})
@@ -4564,15 +3437,16 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				},
 				c.Compose.keyed({
 					from = shown,
-					key = function(entry: { n: number, spec: ToastSpec }, _index: number): number
+					key = function(entry: { n: number, spec: T.ToastSpec }, _index: number): number
 						return entry.n
 					end,
-					render = function(entry: ReadOnlyValue<{ n: number, spec: ToastSpec }>): GuiObject
+					render = function(entry: ReadOnlyValue<{ n: number, spec: T.ToastSpec }>): GuiObject
 						return UI.Toast(entry:peek().spec)
 					end,
 				}),
 				require("./toast_host_demo")(c),
-			}))
+			}
+			return UI.VStack(body)
 		end,
 	},
 	draggable = {
@@ -4597,15 +3471,15 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			"onEnd",
 		},
 		axes = {
-			{ key = "transferScale", values = { 1, 0.75, 1.25 } },
-			{ key = "rejectTransfer", values = { false, true } },
-			{ key = "transferScrolled", values = { false, true } },
-			{ key = "reserveSlots", values = { false, true } },
+			axis("transferScale", { 1, 0.75, 1.25 }),
+			axis("rejectTransfer", { false, true }),
+			axis("transferScrolled", { false, true }),
+			axis("reserveSlots", { false, true }),
 		},
 		states = {
-			{ name = "world tile placement", props = properties { worldDrag = true } },
-			{ name = "without status labels", props = properties { statusLabels = false } },
-			{ name = "horizontal touch pickup", props = properties { touchPickup = "immediate", touchDragAxis = "X" } },
+			state("world tile placement", { worldDrag = true }),
+			state("without status labels", { statusLabels = false }),
+			state("horizontal touch pickup", { touchPickup = "immediate", touchDragAxis = "X" }),
 		},
 		base = function()
 			return { touchPickup = "longPress", touchDragAxis = "XY" }
@@ -4635,8 +3509,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		states = {},
 		make = function(UI: FacetControls, _p: Properties, c: Context): Instance
 			return UI.provide(function()
-				local inherited = c.Facet.controls(c.app.runtime)
-				return inherited.Button { label = "Continue", onActivate = c.log("activate") }
+				return c.Facet.controls(c.app.runtime).Button { label = "Continue", onActivate = c.log("activate") }
 			end)
 		end,
 	},
@@ -4648,11 +3521,11 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Button shortcuts for one action; collection focus for a list.",
 		demonstrates = { "targets", "commands", "enabled" },
 		snippet = "local scope = UI.commandScope(board, { targets = targets, commands = commands })",
-		axes = { { key = "typingEnabled", values = { true, false } } },
+		axes = { axis("typingEnabled", { true, false }) },
 		states = {
-			{ name = "two matching A tiles", props = properties {} },
-			{ name = "chat takes keys", props = properties {} },
-			{ name = "commands disabled", props = properties { typingEnabled = false } },
+			state("two matching A tiles", {}),
+			state("chat takes keys", {}),
+			state("commands disabled", { typingEnabled = false }),
 		},
 		base = function()
 			return { typingEnabled = true }
@@ -4690,13 +3563,10 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			"operation",
 			"passThrough",
 		},
-		base = function()
-			return {}
-		end,
+		base = EMPTY,
 		make = function(UI: FacetControls, _: Properties, c: Context): Instance
-			local card = UI.Button { label = "Card" }
-			local open = UI.Button { label = "Open slot" }
-			local full = UI.Button { label = "Full slot" }
+			local card, open, full =
+				UI.Button { label = "Card" }, UI.Button { label = "Open slot" }, UI.Button { label = "Full slot" }
 			UI.draggable(card, { payload = "card" })
 			UI.dropTarget(open, {
 				travel = true,
@@ -4736,19 +3606,12 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		purpose = "A game control takes the Slider's key and pad adjustment: shoulders, Comma/Period and arrows.",
 		snippet = 'UI.adjustable(row, { onAdjust = turn, axis = "none", repeats = true })',
 		demonstrates = { "onAdjust", "canAdjust", "enabled", "disabled", "busy" },
-		base = function()
-			return {}
-		end,
-		axes = { { key = "axis", values = { "horizontal", "vertical", "none" } } },
-		states = { { name = "repeats when held", props = properties { repeats = true } } },
-		make = function(UI: FacetControls, p: AdjustableOptions, c: Context): Instance
-			local angle = 0
-			local readout = UI.Text { text = "0°" } :: TextLabel
-			local row = UI.HStack(stacked({
-				gap = "xs",
-				UI.Button { label = "Dial" },
-				readout,
-			}))
+		base = EMPTY,
+		axes = { axis("axis", { "horizontal", "vertical", "none" }) },
+		states = { state("repeats when held", { repeats = true }) },
+		make = function(UI: FacetControls, p: T.AdjustableOptions, c: Context): Instance
+			local angle, readout = 0, UI.Text { text = "0°" } :: TextLabel
+			local row = UI.HStack { gap = "xs", UI.Button { label = "Dial" }, readout }
 			UI.adjustable(row, {
 				axis = p.axis,
 				repeats = p.repeats,
@@ -4767,11 +3630,9 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alias = "Haptic feedback",
 		purpose = "Plays a named feedback kind on the engine HapticEffect: selection, impact, success, warning or error.",
 		snippet = 'UI.feedback("success")',
-		base = function()
-			return {}
-		end,
-		axes = { { key = "kind", values = { "selection", "impact", "success", "warning", "error" } } },
-		make = function(UI: FacetControls, p: { kind: HapticKind? }, c: Context): Instance
+		base = EMPTY,
+		axes = { axis("kind", { "selection", "impact", "success", "warning", "error" }) },
+		make = function(UI: FacetControls, p: { kind: T.HapticKind? }, c: Context): Instance
 			local kind = p.kind or "success"
 			return UI.VStack {
 				gap = "xs",
@@ -4793,17 +3654,11 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		purpose = "A passive surface leaves Tab and Space to the game until the player selects or taps into it.",
 		snippet = "UI.responder(hud, { gameplayGuard = true })",
 		demonstrates = { "passive", "gameplayGuard", "traversalWrap" },
-		base = function()
-			return {}
-		end,
+		base = EMPTY,
 		make = function(UI: FacetControls, _: Properties, c: Context): Instance
-			local hud = UI.VStack {
-				gap = "xs",
-				UI.Button { label = "Map" },
-				UI.Button { label = "Bag" },
-			}
+			local hud = UI.VStack { gap = "xs", UI.Button { label = "Map" }, UI.Button { label = "Bag" } }
 			local responder = UI.responder(hud, { passive = true, gameplayGuard = true, traversalWrap = false })
-			return UI.VStack(stacked({
+			return UI.VStack {
 				gap = "xs",
 				UI.Button {
 					label = "Engage",
@@ -4813,7 +3668,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 					end,
 				},
 				hud,
-			}))
+			}
 		end,
 	},
 	scrollTo = {
@@ -4823,18 +3678,16 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		purpose = "Moves a ScrollingFrame to a position (animated unless reduced motion).",
 		alternatives = "scrollToVisible to reveal a node.",
 		snippet = 'UI.scrollTo(frame, "bottom")',
-		base = function()
-			return {}
-		end,
-		axes = { { key = "position", values = { "top", "bottom" } } },
-		states = { { name = "instant", props = properties { animated = false } } },
+		base = EMPTY,
+		axes = { axis("position", { "top", "bottom" }) },
+		states = { state("instant", { animated = false }) },
 		make = function(UI: FacetControls, p: { position: ("top" | "bottom")?, animated: boolean? }): Instance
-			local list: ScrollViewProps = { Name = "List", width = 220, height = 140, gap = "xs" }
+			local list: T.ScrollViewProps = { Name = "List", width = 220, height = 140, gap = "xs" }
 			for i = 1, 20 do
 				table.insert(list, UI.Text { text = `Line {i}` })
 			end
 			local view = UI.ScrollView(list)
-			return UI.VStack(stacked({
+			return UI.VStack {
 				gap = "xs",
 				UI.Button {
 					label = `Scroll to {p.position or "top"}`,
@@ -4843,7 +3696,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 					end,
 				},
 				view,
-			}))
+			}
 		end,
 	},
 	scrollToVisible = {
@@ -4853,14 +3706,12 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		purpose = "Brings a node (or a rect of it) into view through every scrolling ancestor.",
 		alternatives = "scrollTo for a fixed position.",
 		snippet = "UI.scrollToVisible(node)",
-		base = function()
-			return {}
-		end,
-		axes = { { key = "target", values = { 5, 15, 20 } } },
-		states = { { name = "instant", props = properties { animated = false } } },
+		base = EMPTY,
+		axes = { axis("target", { 5, 15, 20 }) },
+		states = { state("instant", { animated = false }) },
 		make = function(UI: FacetControls, p: { target: number?, animated: boolean? }): Instance
 			local target
-			local list: ScrollViewProps = { width = 220, height = 140, gap = "xs" }
+			local list: T.ScrollViewProps = { width = 220, height = 140, gap = "xs" }
 			for i = 1, 20 do
 				local line = UI.Text { text = `Line {i}` }
 				if i == (p.target or 5) then
@@ -4868,7 +3719,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				end
 				table.insert(list, line)
 			end
-			return UI.VStack(stacked({
+			return UI.VStack {
 				gap = "xs",
 				UI.Button {
 					label = `Reveal line {p.target or 5}`,
@@ -4877,7 +3728,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 					end,
 				},
 				UI.ScrollView(list),
-			}))
+			}
 		end,
 	},
 	Text = {
@@ -4891,75 +3742,33 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 			return { text = "The quick brown fox" }
 		end,
 		axes = {
-			{
-				key = "textRole",
-				values = { "caption", "label", "body", "control", "strong", "numeral", "heading", "title" },
-			},
-			{ key = "role", values = { "content", "secondary" } },
+			axis("textRole", { "caption", "label", "body", "control", "strong", "numeral", "heading", "title" }),
+			axis("role", { "content", "secondary" }),
 		},
 		states = {
-			{
-				name = "reveal auto (marquee)",
-				props = properties { text = LONG, reveal = "auto", Size = UDim2.fromOffset(200, 24) },
-			},
-			{
-				name = "discloses a truncated value",
-				props = properties { text = LONG, disclose = true, Size = UDim2.fromOffset(200, 24) },
-			},
-			{ name = "accent tint", props = properties { tint = Color3.fromRGB(60, 94, 246) } },
-			{
-				name = "grows between 120 and 240 px",
-				props = properties { text = LONG, wrap = true, grow = 1, minWidth = 120, maxWidth = 240 },
-			},
-			{
-				name = "centred",
-				props = properties {
-					textAlign = "center",
-					Size = UDim2.fromOffset(220, 0),
-					AutomaticSize = Enum.AutomaticSize.Y,
-				},
-			},
-			{
-				name = "wraps",
-				props = properties {
-					text = LONG,
-					wrap = true,
-					Size = UDim2.fromOffset(220, 0),
-					AutomaticSize = Enum.AutomaticSize.Y,
-				},
-			},
-			{
-				name = "truncate end",
-				props = properties {
-					text = LONG,
-					truncate = "end",
-					Size = UDim2.fromOffset(220, 24),
-					AutomaticSize = Enum.AutomaticSize.None,
-				},
-			},
-			{ name = "rich", props = properties { rich = true, text = "Plain, <b>bold</b> and <i>italic</i>" } },
-			{
-				name = "at most 2 lines",
-				props = properties { text = LONG .. ". " .. LONG, lines = 2, Size = UDim2.fromOffset(220, 0) },
-			},
-			{
-				name = "truncate middle",
-				props = properties {
-					text = "Coastal circuit — practice lap 14",
-					truncate = "middle",
-					Size = UDim2.fromOffset(160, 0),
-				},
-			},
-			{ name = "size 22 px", props = properties { textSize = 22, textRole = NONE } },
-			{
-				name = "fit to box",
-				props = properties {
-					textSize = { fit = { cap = "title", floor = "caption" } },
-					Size = UDim2.fromOffset(160, 40),
-				},
-				across = false,
-			},
-			{ name = "right to left", props = properties { text = "مرحبا بالعالم", direction = "rtl" } },
+			state("reveal auto (marquee)", { text = LONG, reveal = "auto", Size = UDim2.fromOffset(200, 24) }),
+			state("discloses a truncated value", { text = LONG, disclose = true, Size = UDim2.fromOffset(200, 24) }),
+			state("accent tint", { tint = Color3.fromRGB(60, 94, 246) }),
+			state(
+				"grows between 120 and 240 px",
+				{ text = LONG, wrap = true, grow = 1, minWidth = 120, maxWidth = 240 }
+			),
+			state("centred", merged(fixed(220), { textAlign = "center" })),
+			state("wraps", merged(fixed(220), { text = LONG, wrap = true })),
+			state("truncate end", merged(fixed(220, 24), { text = LONG, truncate = "end" })),
+			state("rich", { rich = true, text = "Plain, <b>bold</b> and <i>italic</i>" }),
+			state("at most 2 lines", { text = LONG .. ". " .. LONG, lines = 2, Size = UDim2.fromOffset(220, 0) }),
+			state(
+				"truncate middle",
+				{ text = "Coastal circuit — practice lap 14", truncate = "middle", Size = UDim2.fromOffset(160, 0) }
+			),
+			state("size 22 px", { textSize = 22, textRole = NONE }),
+			state(
+				"fit to box",
+				{ textSize = { fit = { cap = "title", floor = "caption" } }, Size = UDim2.fromOffset(160, 40) },
+				false
+			),
+			state("right to left", { text = "مرحبا بالعالم", direction = "rtl" }),
 		},
 		valid = function(p: Properties)
 			return not (p.textSize ~= nil and type(p.textSize) == "string" and p.textRole ~= nil)
@@ -4975,23 +3784,16 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "A GuiObject anchor for on-screen UI.",
 		scenarios = { "world_markers", "radial_menu" },
 		snippet = "local binding = UI.worldAnchor({ target = crate }); binding.anchor",
-		base = function()
-			return {}
-		end,
-		axes = { { key = "offscreen", values = { "hide", "retain" } } },
-		states = {
-			{ name = "occlusion ray", props = properties { occlusion = true } },
-			{ name = "padding 0.5", props = properties { padding = 0.5 } },
-		},
-		make = function(UI: FacetControls, p: WorldAnchorOptions, c: Context): Instance
+		base = EMPTY,
+		axes = { axis("offscreen", { "hide", "retain" }) },
+		states = { state("occlusion ray", { occlusion = true }), state("padding 0.5", { padding = 0.5 }) },
+		make = function(UI: FacetControls, p: T.WorldAnchorOptions, c: Context): Instance
 			local part: Part? = workspace:FindFirstChild("LabAnchorPart") :: Part?
 			if part == nil then
-				part = Instance.new("Part")
-				assert(part).Name = "LabAnchorPart"
-				assert(part).Anchored = true
-				assert(part).Size = Vector3.new(4, 4, 4)
-				assert(part).Position = Vector3.new(0, 4, -20)
-				assert(part).Parent = workspace
+				local created = Instance.new("Part")
+				created.Name, created.Anchored = "LabAnchorPart", true
+				created.Size, created.Position, created.Parent = Vector3.new(4, 4, 4), Vector3.new(0, 4, -20), workspace
+				part = created
 			end
 			local binding = UI.worldAnchor({
 				target = assert(part) :: BasePart,
@@ -5021,17 +3823,13 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "environment.gameplaySuspended to pause the game itself.",
 		snippet = "UI.gameplayInput(driving, { enabled = inVehicle })",
 		demonstrates = { "enabled" },
-		base = function()
-			return {}
-		end,
+		base = EMPTY,
 		make = function(UI: FacetControls, _: Properties, c: Context): Instance
-			local wanted = c.Compose.cell(true)
-			local live = c.Compose.cell(true)
-			local open = c.Compose.cell(false)
+			local wanted, live, open = c.Compose.cell(true), c.Compose.cell(true), c.Compose.cell(false)
 			UI.gameplayInput(function(enabled: boolean)
 				live:set(enabled)
 			end, { enabled = wanted })
-			return UI.VStack(stacked({
+			local body: StackProps = {
 				gap = "xs",
 				UI.Text {
 					text = function(use: Use)
@@ -5053,7 +3851,8 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 						return UI.Text { text = "Close this with Back or Escape." }
 					end,
 				},
-			}))
+			}
+			return UI.VStack(body)
 		end,
 	},
 	Compose = {
@@ -5064,19 +3863,17 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "Visible = false when the node must keep its place.",
 		snippet = "Compose.show(loaded, content, placeholder) · Compose.switch(mode, { a = …, b = … }) · Compose.keyed { from, key, render } · Compose.presence(open, build, { exit })",
 		surface = "Facet.Compose",
-		base = function()
-			return {}
-		end,
-		axes = { { key = "structure", values = { "show", "switch", "keyed", "presence" } } },
+		base = EMPTY,
+		axes = { axis("structure", { "show", "switch", "keyed", "presence" }) },
 		states = {},
 		make = function(UI: FacetControls, p: Properties, c: Context): Instance
-			local Compose: ComposeModule = c.Compose
-			local kind = p.structure or "show"
+			local Compose, kind = c.Compose, p.structure or "show"
 			if kind == "show" then
 				local loaded = Compose.cell(false)
-				return UI.VStack(stacked({
+				local toggle: T.ToggleCellProps = { label = "Loaded", value = loaded }
+				local body: StackProps = {
 					gap = "s",
-					UI.Toggle(toggleProps { label = "Loaded", value = loaded }),
+					UI.Toggle(toggle),
 					Compose.show(loaded, function()
 						return UI.Text { text = "Coastal Circuit · 3 laps" }
 					end, function()
@@ -5086,48 +3883,44 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 							AutomaticSize = Enum.AutomaticSize.Y,
 						}
 					end),
-				}))
+				}
+				return UI.VStack(body)
 			elseif kind == "switch" then
 				local mode = Compose.cell("road")
-				return UI.VStack(stacked({
+				local picker: T.StringSinglePickerSpec = {
+					selected = mode,
+					style = "segmented",
+					options = { { value = "road", label = "Road" }, { value = "rally", label = "Rally" } },
+				}
+				local body: StackProps = {
 					gap = "s",
-					UI.Picker(pickerProps {
-						selected = mode,
-						style = "segmented",
-						options = {
-							{ value = "road", label = "Road" },
-							{ value = "rally", label = "Rally" },
-						},
-					}),
+					UI.Picker(picker),
 					Compose.switch(mode, {
 						road = function()
 							return UI.Text { text = "Smooth tarmac" }
 						end,
 						rally = function()
-							return UI.Badge {
-								label = "Gravel",
-								appearance = "status",
-								status = "warning",
-							}
+							return UI.Badge { label = "Gravel", appearance = "status", status = "warning" }
 						end,
 					}),
-				}))
+				}
+				return UI.VStack(body)
 			elseif kind == "keyed" then
-				local items = Compose.cell({ ROWS[1], ROWS[2], ROWS[3] })
-				return UI.VStack(stacked({
+				local listCell = Compose.cell({ ROWS[1], ROWS[2], ROWS[3] })
+				local body: StackProps = {
 					gap = "xs",
 					UI.Button {
 						label = "Rotate",
 						controlSize = "compact",
 						onActivate = function()
-							local list = table.clone(items:peek())
+							local list = table.clone(listCell:peek())
 							table.insert(list, assert(table.remove(list, 1)))
-							items:set(list)
+							listCell:set(list)
 						end,
 					},
 					Compose.keyed({
-						from = items,
-						key = function(item: Row, _index: number): string
+						from = listCell,
+						key = function(item: Row): string
 							return item.id
 						end,
 						render = function(value: ReadOnlyValue<Row>, index: ReadOnlyValue<number>): GuiObject
@@ -5139,12 +3932,14 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 							}
 						end,
 					}),
-				}))
+				}
+				return UI.VStack(body)
 			end
 			local open = Compose.cell(true)
-			return UI.VStack(stacked({
+			local toggle: T.ToggleCellProps = { label = "Shown", value = open }
+			local body: StackProps = {
 				gap = "s",
-				UI.Toggle(toggleProps { label = "Shown", value = open }),
+				UI.Toggle(toggle),
 				Compose.presence(open, function(phase)
 					local fade = c.app.runtime.tween(function(use: Use)
 						return if use(phase.exiting) then 1 else 0
@@ -5160,7 +3955,8 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 						return { completed = completed }
 					end,
 				}),
-			}))
+			}
+			return UI.VStack(body)
 		end,
 	},
 	Motion = {
@@ -5172,38 +3968,34 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		scenarios = { "component_motion", "with_animation", "time_curves" },
 		snippet = "Size = runtime.spring(function(use: Use) return use(open) and 1 or 0 end, { period = 0.3 })",
 		surface = "app.runtime.tween / app.runtime.spring",
-		base = function()
-			return {}
-		end,
-		axes = {
-			{ key = "kind", values = { "tween", "spring" } },
-			{ key = "reducedMotion", values = { false, true } },
-		},
+		base = EMPTY,
+		axes = { axis("kind", { "tween", "spring" }), axis("reducedMotion", { false, true }) },
 		states = {},
 		make = function(UI: FacetControls, p: Properties, c: Context): Instance
-			local runtime = c.app.runtime
-			local at = c.Compose.cell(false)
-			local body = function(use: Use): number
+			local runtime, at, reduced = c.app.runtime, c.Compose.cell(false), c.Compose.cell(p.reducedMotion == true)
+			local function body(use: Use): number
 				return if use(at) then 1 else 0
 			end
-			local reduced = c.Compose.cell(p.reducedMotion == true)
 			local motion: ReadOnlyValue<number> = if p.kind == "spring"
 				then runtime.spring(body, { period = 0.4, damping = 0.6, reducedMotion = reduced })
 				else runtime.tween(
 					body,
 					{ seconds = 0.4, ease = c.Compose.easing.outQuad, reducedMotion = reduced }
 				)
-			local dot = UI.Badge {
-				label = "●",
-				appearance = "status",
-				status = "accent",
-				Position = function(use: Use)
-					return UDim2.new(use(motion) * 0.8, 0, 0, 0)
-				end,
+			local track = UI.ZStack {
+				width = 300,
+				height = 40,
+				UI.Badge {
+					label = "●",
+					appearance = "status",
+					status = "accent",
+					Position = function(use: Use)
+						return UDim2.new(use(motion) * 0.8, 0, 0, 0)
+					end,
+				},
 			}
-			local track = UI.ZStack { width = 300, height = 40, dot }
 			track:AddTag("facet-track")
-			return UI.VStack(stacked({
+			return UI.VStack {
 				gap = "s",
 				UI.Button {
 					label = "Move",
@@ -5212,7 +4004,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 					end,
 				},
 				track,
-			}))
+			}
 		end,
 	},
 	adaptive = {
@@ -5224,25 +4016,20 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "UI.environment for the live facts these decide from.",
 		surface = "Facet.adaptive",
 		snippet = "Facet.adaptive.sizeClass(width) · axisFor(width) · columnsFor(available, 200, 16)",
-		base = function()
-			return {}
-		end,
-		axes = { { key = "width", values = { 360, 700, 1200 } } },
+		base = EMPTY,
+		axes = { axis("width", { 360, 700, 1200 }) },
 		states = {},
 		make = function(UI: FacetControls, p: { width: number? }, c: Context): Instance
-			local a = c.Facet.adaptive
-			local w = p.width or 360
-			return UI.Text {
-				text = `sizeClass({w}) = {a.sizeClass(w)} · heightClass({w}) = {a.heightClass(w)} · orientationFor({w}, 600) = {a.orientationFor(
+			local a, w = c.Facet.adaptive, p.width or 360
+			return wrapText(
+				UI,
+				`sizeClass({w}) = {a.sizeClass(w)} · heightClass({w}) = {a.heightClass(w)} · orientationFor({w}, 600) = {a.orientationFor(
 					w,
 					600
 				)} · axisFor = {a.axisFor(w)} · columnsFor(…, 200, 16) = {a.columnsFor(w, 200, 16)} · atLeast regular = {tostring(
 					a.sizeClassAtLeast(a.sizeClass(w), "regular")
-				)} · breakpoints {a.BREAKPOINTS.regular}/{a.BREAKPOINTS.wide}`,
-				wrap = true,
-				Size = UDim2.fromScale(1, 0),
-				AutomaticSize = Enum.AutomaticSize.Y,
-			}
+				)} · breakpoints {a.BREAKPOINTS.regular}/{a.BREAKPOINTS.wide}`
+			)
 		end,
 	},
 	civilDate = {
@@ -5254,18 +4041,16 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "DateTimePicker for the player's choice.",
 		surface = "Facet.civilDate",
 		snippet = "civil.format(civil.addDays({ year = 2026, month = 2, day = 27 }, 3))",
-		base = function()
-			return {}
-		end,
-		axes = { { key = "order", values = { "mdy", "dmy", "ymd" } } },
+		base = EMPTY,
+		axes = { axis("order", { "mdy", "dmy", "ymd" }) },
 		states = {},
 		make = function(UI: FacetControls, p: { order: ("mdy" | "dmy" | "ymd")? }, c: Context): Instance
-			local civil = c.Facet.civilDate
-			local d: CivilDate = { year = 2026, month = 2, day = 27 }
-			local locale: CivilLocale = { order = p.order or "mdy", separator = "/" }
+			local civil, d: T.CivilDate = c.Facet.civilDate, { year = 2026, month = 2, day = 27 }
+			local locale: T.CivilLocale = { order = p.order or "mdy", separator = "/" }
 			local parsed, why = civil.parse("02/30/2026")
-			return UI.Text {
-				text = table.concat({
+			return wrapText(
+				UI,
+				table.concat({
 					`format(+3 days) = {civil.format(civil.addDays(d, 3), locale)}`,
 					`addMonths(Jan 31, 1) = {civil.format(
 						civil.addMonths({ year = 2026, month = 1, day = 31 }, 1),
@@ -5280,14 +4065,10 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 						{ year = 2026, month = 1, day = 1, hour = 14, minute = 5 },
 						12
 					)}`,
-				}, "\n"),
-				wrap = true,
-				Size = UDim2.fromScale(1, 0),
-				AutomaticSize = Enum.AutomaticSize.Y,
-			}
+				}, "\n")
+			)
 		end,
 	},
-
 	ButtonGroup = {
 		recipe = true,
 		family = "actions",
@@ -5295,18 +4076,12 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		purpose = "Two or three related actions in one row or column.",
 		alternatives = "Dialog/Sheet `actions` inside an overlay; a Menu for many actions.",
 		snippet = 'UI.HStack { gap = "s", UI.Button { label = "Cancel" }, UI.Button { label = "Save", appearance = "emphasis" } }',
-		base = function()
-			return {}
-		end,
-		axes = {
-			{ key = "axis", values = { "x", "y" } },
-			{ key = "sizing", values = { "fit", "fill" } },
-			{ key = "count", values = { 2, 3 } },
-		},
+		base = EMPTY,
+		axes = { axis("axis", { "x", "y" }), axis("sizing", { "fit", "fill" }), axis("count", { 2, 3 }) },
 		states = {},
 		make = function(UI: FacetControls, p: { sizing: string?, axis: string?, count: number? }, c: Context): Instance
 			local grow = p.sizing == "fill"
-			local function button(spec: ButtonProps)
+			local function button(spec: T.ButtonProps)
 				if grow then
 					table.insert(spec, UI.fill())
 				end
@@ -5340,15 +4115,9 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		purpose = "A legend over independent checkboxes sharing one rung and side.",
 		alternatives = "Picker radioGroup when exactly one may be chosen.",
 		snippet = 'UI.VStack { UI.Text { text = "Show" }, UI.Toggle { presentation = "checkbox", … }, … }',
-		base = function()
-			return {}
-		end,
-		axes = {
-			{ key = "controlSize", values = SIZES.values },
-			{ key = "indicatorPosition", values = { "leading", "trailing" } },
-			{ key = "layout", values = { "column", "wrap" } },
-		},
-		states = { DISABLED, { name = "hints", props = properties { hints = true } } },
+		base = EMPTY,
+		axes = { SIZES, axis("indicatorPosition", { "leading", "trailing" }), axis("layout", { "column", "wrap" }) },
+		states = { DISABLED, state("hints", { hints = true }) },
 		make = function(UI: FacetControls, p: FieldGroupProps, c: Context): Instance
 			return fieldGroup(UI, p, c, "checkbox")
 		end,
@@ -5360,15 +4129,9 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		purpose = "A legend over switches sharing one rung and side.",
 		alternatives = "CheckboxGroup for choices applied later.",
 		snippet = 'UI.VStack { UI.Text { text = "Audio" }, UI.Toggle { label = "Music", value = music }, … }',
-		base = function()
-			return {}
-		end,
-		axes = {
-			{ key = "controlSize", values = SIZES.values },
-			{ key = "indicatorPosition", values = { "leading", "trailing" } },
-			{ key = "layout", values = { "column", "wrap" } },
-		},
-		states = { DISABLED, { name = "hints", props = properties { hints = true } } },
+		base = EMPTY,
+		axes = { SIZES, axis("indicatorPosition", { "leading", "trailing" }), axis("layout", { "column", "wrap" }) },
+		states = { DISABLED, state("hints", { hints = true }) },
 		make = function(UI: FacetControls, p: FieldGroupProps, c: Context): Instance
 			return fieldGroup(UI, p, c, "switch")
 		end,
@@ -5380,23 +4143,19 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		purpose = "Filter chips in a wrapping block or one scrolling rail.",
 		alternatives = "Picker segmented for one exclusive choice.",
 		snippet = 'UI.HStack { wrap = true, gap = "s", UI.Chip { label = "Rain", selected = rain }, … }',
-		base = function()
-			return {}
-		end,
-		axes = { { key = "layout", values = { "wrap", "scroll" } }, SIZES },
+		base = EMPTY,
+		axes = { axis("layout", { "wrap", "scroll" }), SIZES },
 		states = { DISABLED },
 		make = function(UI: FacetControls, p: ControlStateProps & { layout: string? }, c: Context): Instance
 			local chips: { GuiObject } = {}
 			for _, tag in { "Rain", "Night", "Mirror", "Reverse", "Traffic", "Fog" } do
-				table.insert(
-					chips,
-					UI.Chip(chipProps {
-						label = tag,
-						selected = c.cell(`chip{tag}`, tag == "Night"),
-						controlSize = p.controlSize,
-						enabled = p.enabled,
-					})
-				)
+				local spec: T.ChipCellProps = {
+					label = tag,
+					selected = c.cell(`chip{tag}`, tag == "Night"),
+					controlSize = p.controlSize,
+					enabled = p.enabled,
+				}
+				table.insert(chips, UI.Chip(spec))
 			end
 			if p.layout == "scroll" then
 				return UI.ScrollView { axis = "x", gap = "s", width = 240, height = 56, table.unpack(chips) }
@@ -5413,10 +4172,8 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		purpose = "A header's trailing row of icon actions: an HStack of icon Buttons in NavBar `trailing`.",
 		alternatives = "A More Menu when there are more than three actions.",
 		snippet = 'UI.NavBar { title = "Garage", trailing = UI.HStack { UI.Button { label = "Edit", icon = "edit", shape = "circle" }, … } }',
-		base = function()
-			return {}
-		end,
-		axes = { { key = "count", values = { 1, 2, 3 } } },
+		base = EMPTY,
+		axes = { axis("count", { 1, 2, 3 }) },
 		states = {},
 		make = function(UI: FacetControls, p: { count: number? }, c: Context): Instance
 			local row: StackProps = { gap = "xs" }
@@ -5445,10 +4202,8 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		purpose = "A region placeholder: icon, title, message and one next action.",
 		alternatives = "Skeleton while loading; Notice for a transient condition.",
 		snippet = 'UI.VStack { align = "center", UI.Label { icon = "flag", … }, UI.Text { … }, UI.Button { appearance = "soft" } }',
-		base = function()
-			return {}
-		end,
-		axes = { { key = "kind", values = { "empty", "no results", "failed" } } },
+		base = EMPTY,
+		axes = { axis("kind", { "empty", "no results", "failed" }) },
 		states = {},
 		make = function(UI: FacetControls, p: Properties, c: Context): Instance
 			local copy = ({
@@ -5463,14 +4218,7 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				padding = "m",
 				UI.Label { title = copy[2], icon = copy[1], presentation = "iconOnly", iconSize = 32 },
 				UI.Text { text = copy[2], textRole = "strong", textAlign = "center" },
-				UI.Text {
-					text = copy[3],
-					role = "secondary",
-					textAlign = "center",
-					wrap = true,
-					Size = UDim2.fromScale(1, 0),
-					AutomaticSize = Enum.AutomaticSize.Y,
-				},
+				wrapText(UI, copy[3], "secondary", nil, "center"),
 				UI.Button { label = copy[4], appearance = "soft", onActivate = c.log(copy[4]) },
 			}
 		end,
@@ -5482,15 +4230,18 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		purpose = "Hover/focus help: `help` on a Button (title, body, shortcut, edge, align). Nothing on touch, by design.",
 		alternatives = "Callout to teach a feature; Popover for interactive content.",
 		snippet = 'UI.Button { label = "Plus", help = { title = "Laps", body = "Adds a lap", shortcut = { { "L" } } } }',
-		base = function()
-			return {}
-		end,
-		axes = {
-			{ key = "edge", values = { "bottom", "top", "leading", "trailing" } },
-			{ key = "align", values = { "start", "center", "end" } },
-		},
-		states = { { name = "one sentence", props = properties { plain = true }, across = false } },
-		make = function(UI: FacetControls, p: HelpLabProps, c: Context): Instance
+		base = EMPTY,
+		axes = { axis("edge", { "bottom", "top", "leading", "trailing" }), axis("align", { "start", "center", "end" }) },
+		states = { state("one sentence", { plain = true }, false) },
+		make = function(
+			UI: FacetControls,
+			p: {
+				plain: boolean?,
+				edge: ("top" | "bottom" | "leading" | "trailing")?,
+				align: ("start" | "center" | "end")?,
+			},
+			c: Context
+		): Instance
 			if p.plain then
 				return UI.Button { label = "Plus", help = "Adds a lap", onActivate = c.log("plus") }
 			end
@@ -5517,18 +4268,19 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		alternatives = "ComboBox to pick one suggestion; Picker with `query` for a searchable choice.",
 		scenarios = { "text_controls" },
 		snippet = 'UI.TextInput { presentation = "search", value = query, onCommit = run }',
-		base = function()
-			return {}
-		end,
+		base = EMPTY,
 		axes = { FIELD_APPEARANCE, SIZES, CORNERS },
 		states = { DISABLED },
-		make = function(UI: FacetControls, p: SearchLabProps, c: Context): Instance
+		make = function(
+			UI: FacetControls,
+			p: ControlStateProps & { appearance: string?, corners: ("pill" | "square")? },
+			c: Context
+		): Instance
 			local query = c.cell("query", "")
-			local function matches(use: Use, row): boolean
+			local function matches(use: Use, row: Row): boolean
 				local q = string.lower(use(query))
 				return q == "" or string.find(string.lower(row.name), q, 1, true) ~= nil
 			end
-
 			local list: StackProps = { width = "fill", gap = "xs" }
 			for _, row in ROWS do
 				table.insert(
@@ -5541,21 +4293,22 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 					}
 				)
 			end
-			return UI.VStack(stacked({
+			local search: T.TextInputCellProps = {
+				presentation = "search",
+				value = query,
+				placeholder = "Search tracks",
+				clearButton = true,
+				onCommit = c.log("onCommit"),
+				appearance = p.appearance,
+				controlSize = p.controlSize,
+				corners = p.corners,
+				enabled = p.enabled,
+				Size = UDim2.fromScale(1, 0),
+			}
+			local body: StackProps = {
 				width = "fill",
 				gap = "s",
-				UI.TextInput(textInputProps {
-					presentation = "search",
-					value = query,
-					placeholder = "Search tracks",
-					clearButton = true,
-					onCommit = c.log("onCommit"),
-					appearance = p.appearance,
-					controlSize = p.controlSize,
-					corners = p.corners,
-					enabled = p.enabled,
-					Size = UDim2.fromScale(1, 0),
-				}),
+				UI.TextInput(search),
 				UI.VStack(list),
 				c.Compose.show(function(use: Use)
 					for _, row in ROWS do
@@ -5567,7 +4320,8 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 				end, function()
 					return UI.Text { text = "No tracks match", role = "secondary" }
 				end),
-			}))
+			}
+			return UI.VStack(body)
 		end,
 	},
 	SettingsRows = {
@@ -5579,13 +4333,27 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 		purpose = "Button, Toggle and Slider rows share one leading edge: a settings list from public row options.",
 		alternatives = "Table for data.",
 		snippet = 'UI.Button { row = { title = "Garage", value = "12" } } · UI.Toggle { row = { … } } · UI.Slider { row = { … } }',
-		base = function()
-			return {}
-		end,
+		base = EMPTY,
 		axes = { SIZES },
 		states = { DISABLED },
 		make = function(UI: FacetControls, p: ControlStateProps, c: Context): Instance
-			return UI.VStack(stacked({
+			local toggle: T.ToggleCellProps = {
+				label = "Music",
+				row = { description = "Plays in menus", icon = "edit" },
+				value = c.cell("music", true),
+				enabled = p.enabled,
+				controlSize = p.controlSize,
+			}
+			local slider: T.SliderCellProps = {
+				label = "Volume",
+				row = { description = "Master", icon = "flag" },
+				value = c.cell("volume", 60),
+				min = 0,
+				max = 100,
+				enabled = p.enabled,
+				Size = UDim2.fromScale(1, 0),
+			}
+			local body: StackProps = {
 				width = "fill",
 				gap = 0,
 				UI.Button {
@@ -5596,76 +4364,63 @@ local PAGE_DATA: { [string]: PageDefinition } = {
 					controlSize = p.controlSize,
 				},
 				UI.Divider {},
-				UI.Toggle(toggleProps {
-					label = "Music",
-					row = { description = "Plays in menus", icon = "edit" },
-					value = c.cell("music", true),
-					enabled = p.enabled,
-					controlSize = p.controlSize,
-				}),
+				UI.Toggle(toggle),
 				UI.Divider {},
-				UI.Slider(sliderProps {
-					label = "Volume",
-					row = { description = "Master", icon = "flag" },
-					value = c.cell("volume", 60),
-					min = 0,
-					max = 100,
-					enabled = p.enabled,
-					Size = UDim2.fromScale(1, 0),
-				}),
-			}))
+				UI.Slider(slider),
+			}
+			return UI.VStack(body)
 		end,
 	},
 }
 
-require("./catalog_groups")(PAGE_DATA, plate, properties, ART, { sizes = SIZES, disabled = DISABLED, none = NONE })
-require("./catalog_layout")(PAGE_DATA, {
+local kit: T.Kit = {
+	SIZES = SIZES,
+	DISABLED = DISABLED,
 	ALIGN = ALIGN,
 	DISTRIBUTE = DISTRIBUTE,
 	GAP = GAP,
 	DEFAULT = DEFAULT,
 	NONE = NONE,
-	fixed = fixed,
+	ART = ART,
+	EMPTY = EMPTY,
 	plate = plate,
-	properties = properties,
 	stackDemo = stackDemo,
-	stacked = stacked,
 	strips = strips,
+	state = state,
+	liveState = liveState,
+	axis = axis,
 	Color3 = Color3,
 	Enum = Enum,
 	UDim2 = UDim2,
-})
-local outlines = require("./catalog_outline")(PAGE_DATA, NONE, properties)
+}
+require("./catalog_groups")(PAGE_DATA, kit)
+require("./catalog_layout")(PAGE_DATA, kit)
+local outlines = require("./catalog_outline")(PAGE_DATA, kit)
 PAGE_DATA.Outline = outlines.outline
 local rewardPage: PageDefinition = outlines.rewardSequence
+
 for _, name in { "VirtualList", "VirtualGrid", "Outline" } do
-	table.insert(assert(PAGE_DATA[name].axes), {
-		key = "scrollReset",
-		values = { "start", "once", "twice" },
-		matrix = false,
-	})
-	table.insert(assert(PAGE_DATA[name].states), {
-		name = "reserved key slot",
-		props = properties {
+	table.insert(assert(PAGE_DATA[name].axes), axis("scrollReset", { "start", "once", "twice" }, false))
+	table.insert(
+		assert(PAGE_DATA[name].states),
+		state("reserved key slot", {
 			slots = if name == "Outline" then { "folder", "reserved" } else { "1", "reserved", "2" },
 			slotControls = {},
-		},
-	})
+		})
+	)
 end
-
 for _, name in { "VirtualList", "VirtualGrid", "Table", "Outline" } do
-	table.insert(assert(PAGE_DATA[name].states), {
-		name = "drop a row onto another to copy its lap count",
-		props = function(c)
+	table.insert(
+		assert(PAGE_DATA[name].states),
+		liveState("drop a row onto another to copy its lap count", function(c: Context)
 			local props = rowDropState(c)
 			if name == "Table" then
 				props.render = nil
 			end
 			return props
-		end,
-	})
+		end)
+	)
 end
-
 for _, name in
 	{
 		"Screen",
@@ -5680,10 +4435,10 @@ for _, name in
 		"ErrorBoundary",
 	}
 do
-	table.insert(assert(PAGE_DATA[name].states), {
-		name = "width 480 capped at 280",
-		props = properties { width = 480, maxWidth = 280, Size = NONE },
-	})
+	table.insert(
+		assert(PAGE_DATA[name].states),
+		state("width 480 capped at 280", { width = 480, maxWidth = 280, Size = NONE })
+	)
 end
 
 PAGE_DATA.gestureArbiter = {
@@ -5707,11 +4462,9 @@ PAGE_DATA.DiegeticScreen = require("./diegetic_demo")
 PAGE_DATA.cameraRig = PAGE_DATA.DiegeticScreen
 require("./game_hud_demo")(PAGE_DATA)
 PAGE_DATA.Minimap = require("./minimap_demo").page
-
 PAGE_DATA.ZoomView = require("./zoom_page")
 PAGE_DATA.SpatialGrid = require("./spatial_grid_demo")
 PAGE_DATA.CustomTransitions = require("./custom_transition_demo")
-
 local travelPage: PageDefinition = {
 	family = "layout",
 	purpose = "Move one tile between clipped rows and show its destination.",
@@ -5721,45 +4474,37 @@ local travelPage: PageDefinition = {
 		return { path = "arc", many = false, shuffle = false, recycle = false }
 	end,
 	axes = {
-		{ key = "path", values = { "straight", "arc" } },
-		{ key = "many", values = { false, true } },
-		{ key = "shuffle", values = { false, true } },
-		{ key = "recycle", values = { false, true } },
+		axis("path", { "straight", "arc" }),
+		axis("many", { false, true }),
+		axis("shuffle", { false, true }),
+		axis("recycle", { false, true }),
 	},
 	states = {
-		{ name = "recycled destinations", props = properties { recycle = true } },
-		{ name = "shuffle a row", props = properties { shuffle = true } },
-		{ name = "many items, same container", props = properties { many = true } },
-		{ name = "straight", props = properties { path = "straight" } },
-		{ name = "arc", props = properties { path = "arc" } },
+		state("recycled destinations", { recycle = true }),
+		state("shuffle a row", { shuffle = true }),
+		state("many items, same container", { many = true }),
+		state("straight", { path = "straight" }),
+		state("arc", { path = "arc" }),
 	},
 	make = function(UI: FacetControls, p: Properties, c: Context): Instance
 		if p.recycle then
 			return require("./travel_recycle_demo")(UI, c.Host, c.Compose)
 		end
+		local demo = require("./zoom_travel_demo")
 		if p.shuffle then
-			return require("./zoom_travel_demo").shuffle(UI, c.Host, c.Compose)
+			return demo.shuffle(UI, c.Host, c.Compose)
+		elseif p.many then
+			return demo.many(UI, c.Host, c.Compose)
 		end
-		if p.many then
-			return require("./zoom_travel_demo").many(UI, c.Host, c.Compose)
-		end
-		return require("./zoom_travel_demo").travel(
-			UI,
-			c.Host,
-			c.Compose,
-			if p.path == "straight" then "straight" else "arc"
-		)
+		return demo.travel(UI, c.Host, c.Compose, if p.path == "straight" then "straight" else "arc")
 	end,
 }
-
 PAGE_DATA.Travel = travelPage
-
 PAGE_DATA.RewardSequence = rewardPage
 PAGE_DATA.sequence = rewardPage
 PAGE_DATA.shake = require("./shake_demo")
-PAGE_DATA.countUp = require("./motion_pages").countUp
-PAGE_DATA.follow = require("./motion_pages").follow
-PAGE_DATA.toward = require("./motion_pages").toward
+local motionPages = require("./motion_pages")
+PAGE_DATA.countUp, PAGE_DATA.follow, PAGE_DATA.toward = motionPages.countUp, motionPages.follow, motionPages.toward
 PAGE_DATA.Flash = {
 	family = "media",
 	purpose = "Pulse or sweep over a GUI target.",
@@ -5767,9 +4512,8 @@ PAGE_DATA.Flash = {
 	snippet = "UI.Flash { target = slot, progress = progress }",
 	axes = {},
 	states = {},
-	make = PAGE_DATA.RewardSequence.make,
+	make = rewardPage.make,
 }
-
 PAGE_DATA.format = {
 	facet = true,
 	family = "media",
@@ -5789,7 +4533,7 @@ PAGE_DATA.Timer = {
 	alternatives = "Use Facet.format.duration for a fixed duration.",
 	snippet = "UI.Timer { deadline = roundDeadline, now = os.clock }",
 	demonstrates = { "deadline", "start", "now", "onComplete", "textRole", "controls" },
-	axes = { { key = "hours", values = { false, true } }, { key = "elapsed", values = { false, true } } },
+	axes = { axis("hours", { false, true }), axis("elapsed", { false, true }) },
 	states = {},
 	make = function(_UI: FacetControls, p: Properties, c: Context): Instance
 		return require("./hud_demo").timer(c, p.hours == true, p.elapsed == true)
@@ -5814,13 +4558,13 @@ PAGE_DATA.Stat = {
 		"status",
 	},
 	axes = {
-		{ key = "layout", values = { "stacked", "inline" } },
-		{ key = "format", values = { "grouped", "compact", "integer", "duration" } },
-		{ key = "tier", values = { "primary", "secondary" } },
+		axis("layout", { "stacked", "inline" }),
+		axis("format", { "grouped", "compact", "integer", "duration" }),
+		axis("tier", { "primary", "secondary" }),
 	},
 	states = {},
 	make = function(_UI: FacetControls, p: Properties, c: Context): Instance
-		local layout = if p.layout == "inline" then "inline" else "stacked"
+		local layout: "inline" | "stacked" = if p.layout == "inline" then "inline" else "stacked"
 		local fmt: "grouped" | "compact" | "integer" | "duration" = if p.format == "compact"
 			then "compact"
 			elseif p.format == "integer" then "integer"
@@ -5856,10 +4600,7 @@ end
 export type Page = { id: string, title: string, family: string, kind: string, data: PageDefinition, helpers: { Page }? }
 
 function catalog.build(UI: { read [string]: unknown })
-	local pages: { [string]: Page } = {}
-	local missing: { string } = {}
-	local stale: { string } = {}
-	local ids: { string } = {}
+	local pages: { [string]: Page }, missing: { string }, stale: { string }, ids: { string } = {}, {}, {}, {}
 	for id in UI do
 		table.insert(ids, id)
 	end
@@ -5885,9 +4626,8 @@ function catalog.build(UI: { read [string]: unknown })
 			}
 			data = fallback
 		end
-		local definition = assert(data)
-		pages[id] =
-			{ id = id, title = definition.title or id, family = definition.family, kind = kind, data = definition }
+		local def = assert(data)
+		pages[id] = { id = id, title = def.title or id, family = def.family, kind = kind, data = def }
 	end
 	for id, page in pages do
 		local host = if page.data.host then pages[page.data.host] else nil

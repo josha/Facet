@@ -5,6 +5,7 @@ local Luau = require("@std/luau")
 local Files = require("./files")
 local Run = require("./run")
 local Snapshot = require("./snapshot")
+local Selftest = require("./selftest")
 
 local SnapshotCases = {}
 
@@ -169,18 +170,13 @@ local function executableModes(test: Verify.Context)
 end
 
 function SnapshotCases.register(harness: Verify.Harness, prefix: string): ()
-	harness:case(prefix .. "sync copies the installed package and check accepts the copy", {
-		id = prefix .. "sync copies the installed package and check accepts the copy",
-		run = function(test: Verify.Context)
-			copiesAndChecks(test, false)
-		end,
-	})
-	harness:case(prefix .. "sync copies nested guides and check accepts the copy", {
-		id = prefix .. "sync copies nested guides and check accepts the copy",
-		run = function(test: Verify.Context)
-			copiesAndChecks(test, true)
-		end,
-	})
+	local case = Selftest.cases(harness, prefix)
+	case("sync copies the installed package and check accepts the copy", function(test: Verify.Context)
+		copiesAndChecks(test, false)
+	end)
+	case("sync copies nested guides and check accepts the copy", function(test: Verify.Context)
+		copiesAndChecks(test, true)
+	end)
 	harness:case(prefix .. "check refuses edited, extra and missing files without writing", {
 		id = prefix .. "check refuses edited, extra and missing files without writing",
 		run = checkRefusesDrift,

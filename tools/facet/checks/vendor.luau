@@ -6,6 +6,7 @@ local Packages = require("../lib/packages")
 local Rule = require("../lib/rule")
 local Run = require("../lib/run")
 local Snapshot = require("../lib/snapshot")
+local Selftest = require("../lib/selftest")
 
 local APPROVED: { [string]: { string } } = {
 	["src/vendor"] = { "compose" },
@@ -180,139 +181,114 @@ local function tree(composeRevision: string?): { [string]: string }
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
-	harness:case(prefix .. "a 65-character package path fails", {
-		id = prefix .. "a 65-character package path fails",
-		run = function(test: Verify.Context)
-			local files = tree()
-			local path = string.rep("a", 60) .. ".luau"
-			files["pkg.luau"] =
-				'return { package = { name = "test/facet", version = "0.1.0", content_root = "src", files = { "**" } } }'
-			files["LICENSE"] = "MIT\n"
-			files["src/LICENSE"] = files["LICENSE"]
-			files["src/" .. path] = "return {}\n"
-			Rule.within(test, files, function(context)
-				for _, args in { { "init", "-q" }, { "add", "--chmod=-x", "src" } } do
-					local result = Run.git(args, context.root)
-					Verify.expect(result.ok):toBeTrueWith(result.stderr)
+	local case = Selftest.cases(harness, prefix)
+	case("a 65-character package path fails", function(test: Verify.Context)
+		local files = tree()
+		local path = string.rep("a", 60) .. ".luau"
+		files["pkg.luau"] =
+			'return { package = { name = "test/facet", version = "0.1.0", content_root = "src", files = { "**" } } }'
+		files["LICENSE"] = "MIT\n"
+		files["src/LICENSE"] = files["LICENSE"]
+		files["src/" .. path] = "return {}\n"
+		Rule.within(test, files, function(context)
+			for _, args in { { "init", "-q" }, { "add", "--chmod=-x", "src" } } do
+				local result = Run.git(args, context.root)
+				Verify.expect(result.ok):toBeTrueWith(result.stderr)
+			end
+			local findings = check(context)
+			Verify.expect(#findings == 1):toBeTrueWith(Rule.describe(findings))
+			Verify.expect(Rule.contains(findings, path .. " exceeds the 64-character"))
+				:toBeTrueWith(Rule.describe(findings))
+		end)
+	end)
+	case("a tracked Compose copy fails", function(test: Verify.Context)
+		local files = tree()
+		files[".gitignore"] = nil
+		files["pkg.luau"] =
+			'return { package = { name = "test/facet", version = "0.1.0", content_root = "src", files = { "**" } } }'
+		files["LICENSE"] = "MIT\n"
+		files["src/LICENSE"] = files["LICENSE"]
+		Rule.within(test, files, function(context)
+			for _, args in { { "init", "-q" }, { "add", "--chmod=-x", "src" } } do
+				local result = Run.git(args, context.root)
+				Verify.expect(result.ok):toBeTrueWith(result.stderr)
+			end
+			local findings = check(context)
+			Verify.expect(Rule.contains(findings, "src/vendor/compose/LICENSE: the Compose copy is generated"))
+				:toBeTrueWith(Rule.describe(findings))
+		end)
+	end)
+	case("a notice or COMPOSE_COMMIT that differs from the lock fails", function(test: Verify.Context)
+		local files = tree()
+		files["THIRD_PARTY_NOTICES.md"] = "Compose and Verify at an older commit.\n"
+		files["src/init.luau"] = 'local COMPOSE_COMMIT = "old"\n'
+		Rule.within(test, files, function(context)
+			local findings = table.concat(checkDependencies(context), "\n")
+			for _, expected in
+				{ "name the pinned compose revision", "name the pinned verify revision", "COMPOSE_COMMIT must be" }
+			do
+				if string.find(findings, expected, 1, true) == nil then
+					error("missing finding: " .. expected, 0)
 				end
-				local findings = check(context)
-				Verify.expect(#findings == 1):toBeTrueWith(Rule.describe(findings))
-				Verify.expect(Rule.contains(findings, path .. " exceeds the 64-character"))
-					:toBeTrueWith(Rule.describe(findings))
-			end)
-		end,
-	})
-	harness:case(prefix .. "a tracked Compose copy fails", {
-		id = prefix .. "a tracked Compose copy fails",
-		run = function(test: Verify.Context)
-			local files = tree()
-			files[".gitignore"] = nil
-			files["pkg.luau"] =
-				'return { package = { name = "test/facet", version = "0.1.0", content_root = "src", files = { "**" } } }'
-			files["LICENSE"] = "MIT\n"
-			files["src/LICENSE"] = files["LICENSE"]
-			Rule.within(test, files, function(context)
-				for _, args in { { "init", "-q" }, { "add", "--chmod=-x", "src" } } do
-					local result = Run.git(args, context.root)
-					Verify.expect(result.ok):toBeTrueWith(result.stderr)
-				end
-				local findings = check(context)
-				Verify.expect(Rule.contains(findings, "src/vendor/compose/LICENSE: the Compose copy is generated"))
-					:toBeTrueWith(Rule.describe(findings))
-			end)
-		end,
-	})
-	harness:case(prefix .. "a notice or COMPOSE_COMMIT that differs from the lock fails", {
-		id = prefix .. "a notice or COMPOSE_COMMIT that differs from the lock fails",
-		run = function(test: Verify.Context)
-			local files = tree()
-			files["THIRD_PARTY_NOTICES.md"] = "Compose and Verify at an older commit.\n"
-			files["src/init.luau"] = 'local COMPOSE_COMMIT = "old"\n'
-			Rule.within(test, files, function(context)
-				local findings = table.concat(checkDependencies(context), "\n")
-				for _, expected in
-					{ "name the pinned compose revision", "name the pinned verify revision", "COMPOSE_COMMIT must be" }
-				do
-					if string.find(findings, expected, 1, true) == nil then
-						error("missing finding: " .. expected, 0)
-					end
-				end
-				return
-			end)
-		end,
-	})
-	harness:case(prefix .. "a copy that matches the installed package passes", {
-		id = prefix .. "a copy that matches the installed package passes",
-		run = function(test: Verify.Context)
-			Rule.within(test, tree(), function(context)
-				local findings = checkDependencies(context)
-				Verify.expect(#findings == 0):toBeTrueWith(Rule.describe(findings))
-			end)
-		end,
-	})
-	harness:case(prefix .. "a release tag preserves the full Compose commit", {
-		id = prefix .. "a release tag preserves the full Compose commit",
-		run = function(test: Verify.Context)
-			local tag = "v0.3.0"
-			local files = tree(tag)
-			files["src/init.luau"] = ('local COMPOSE_COMMIT = "%s"\nlocal COMPOSE_VERSION = "0.3.0"\n'):format(COMPOSE)
-			files["THIRD_PARTY_NOTICES.md"] = ("Compose release `%s` (commit `%s`) and Verify at commit `%s`.\n"):format(
-				tag,
-				COMPOSE,
-				VERIFY
+			end
+			return
+		end)
+	end)
+	case("a copy that matches the installed package passes", function(test: Verify.Context)
+		Rule.within(test, tree(), function(context)
+			local findings = checkDependencies(context)
+			Verify.expect(#findings == 0):toBeTrueWith(Rule.describe(findings))
+		end)
+	end)
+	case("a release tag preserves the full Compose commit", function(test: Verify.Context)
+		local tag = "v0.3.0"
+		local files = tree(tag)
+		files["src/init.luau"] = ('local COMPOSE_COMMIT = "%s"\nlocal COMPOSE_VERSION = "0.3.0"\n'):format(COMPOSE)
+		files["THIRD_PARTY_NOTICES.md"] = ("Compose release `%s` (commit `%s`) and Verify at commit `%s`.\n"):format(
+			tag,
+			COMPOSE,
+			VERIFY
+		)
+		Rule.within(test, files, function(context)
+			local findings = checkDependencies(context)
+			Verify.expect(#findings == 0):toBeTrueWith(Rule.describe(findings))
+			Files.write(
+				context.path("src/init.luau"),
+				('local COMPOSE_COMMIT = "%s"\nlocal COMPOSE_VERSION = "0.2.9"\n'):format(COMPOSE)
 			)
-			Rule.within(test, files, function(context)
-				local findings = checkDependencies(context)
-				Verify.expect(#findings == 0):toBeTrueWith(Rule.describe(findings))
-				Files.write(
-					context.path("src/init.luau"),
-					('local COMPOSE_COMMIT = "%s"\nlocal COMPOSE_VERSION = "0.2.9"\n'):format(COMPOSE)
-				)
-				Verify.expect(
-					Rule.contains(checkDependencies(context), "COMPOSE_VERSION must be the pinned release 0.3.0")
-				)
-					:toBeTrueWith("a stale COMPOSE_VERSION passed")
-				Files.write(context.path("src/init.luau"), ('local COMPOSE_COMMIT = "%s"\n'):format(tag))
-				Verify.expect(Rule.contains(checkDependencies(context), "COMPOSE_COMMIT must be the pinned commit"))
-					:toBeTrueWith("the release tag passed as a commit")
-			end)
-		end,
-	})
-	harness:case(prefix .. "a modified vendored file fails", {
-		id = prefix .. "a modified vendored file fails",
-		run = function(test: Verify.Context)
-			Rule.within(test, tree(), function(context)
-				Files.write(context.path("src/vendor/compose/src/core/init.luau"), "return { changed = true }\n")
-				Verify.expect(
-					Rule.contains(checkDependencies(context), "Compose: src/vendor/compose/src/core/init.luau differs")
-				)
-					:toBeTrueWith("the change passed")
-			end)
-		end,
-	})
-	harness:case(prefix .. "a modified copied guide fails", {
-		id = prefix .. "a modified copied guide fails",
-		run = function(test: Verify.Context)
-			Rule.within(test, tree(), function(context)
-				Files.write(context.path("skills/compose/SKILL.md"), "Changed\n")
-				Verify.expect(Rule.contains(checkDependencies(context), "Compose: skills/compose/SKILL.md differs"))
-					:toBeTrueWith("the change passed")
-			end)
-		end,
-	})
-	harness:case(prefix .. "an unapproved vendor directory fails", {
-		id = prefix .. "an unapproved vendor directory fails",
-		run = function(test: Verify.Context)
-			local files = tree()
-			files["src/vendor/other/init.luau"] = "return {}\n"
-			files["tools/vendor/verify/src/core/init.luau"] = "return {}\n"
-			Rule.within(test, files, function(context)
-				local findings = checkDependencies(context)
-				Verify.expect(Rule.contains(findings, "src/vendor/other")):toBeTrueWith("the extra vendor passed")
-				Verify.expect(Rule.contains(findings, "tools/vendor:")):toBeTrueWith("a vendored Verify passed")
-			end)
-		end,
-	})
+			Verify.expect(Rule.contains(checkDependencies(context), "COMPOSE_VERSION must be the pinned release 0.3.0"))
+				:toBeTrueWith("a stale COMPOSE_VERSION passed")
+			Files.write(context.path("src/init.luau"), ('local COMPOSE_COMMIT = "%s"\n'):format(tag))
+			Verify.expect(Rule.contains(checkDependencies(context), "COMPOSE_COMMIT must be the pinned commit"))
+				:toBeTrueWith("the release tag passed as a commit")
+		end)
+	end)
+	case("a modified vendored file fails", function(test: Verify.Context)
+		Rule.within(test, tree(), function(context)
+			Files.write(context.path("src/vendor/compose/src/core/init.luau"), "return { changed = true }\n")
+			Verify.expect(
+				Rule.contains(checkDependencies(context), "Compose: src/vendor/compose/src/core/init.luau differs")
+			)
+				:toBeTrueWith("the change passed")
+		end)
+	end)
+	case("a modified copied guide fails", function(test: Verify.Context)
+		Rule.within(test, tree(), function(context)
+			Files.write(context.path("skills/compose/SKILL.md"), "Changed\n")
+			Verify.expect(Rule.contains(checkDependencies(context), "Compose: skills/compose/SKILL.md differs"))
+				:toBeTrueWith("the change passed")
+		end)
+	end)
+	case("an unapproved vendor directory fails", function(test: Verify.Context)
+		local files = tree()
+		files["src/vendor/other/init.luau"] = "return {}\n"
+		files["tools/vendor/verify/src/core/init.luau"] = "return {}\n"
+		Rule.within(test, files, function(context)
+			local findings = checkDependencies(context)
+			Verify.expect(Rule.contains(findings, "src/vendor/other")):toBeTrueWith("the extra vendor passed")
+			Verify.expect(Rule.contains(findings, "tools/vendor:")):toBeTrueWith("a vendored Verify passed")
+		end)
+	end)
 end
 
 local rule: Rule.Rule = {

@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
@@ -24,10 +25,7 @@ local function add<V>(
 	table.insert(cases, { id = id, contracts = contracts, setup = setup, steps = steps, keepGallery = keepGallery })
 end
 
-local function selectedName(): string
-	local selected = GuiService.SelectedObject
-	return if selected then selected.Name else "nil"
-end
+local selectedName = Kit.selectedName
 
 local function watch(): ({ string }, RBXScriptConnection)
 	local visited: { string } = {}
@@ -37,14 +35,7 @@ local function watch(): ({ string }, RBXScriptConnection)
 		end)
 end
 
-local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
-	for _, node in root:GetDescendants() do
-		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
-			return node
-		end
-	end
-	return nil
-end
+local visibleNamed = Kit.visibleNamed
 
 add("held-button-destruction-cancels", {}, function(t)
 	local value = { down = 0, cancelled = 0, up = 0 }
