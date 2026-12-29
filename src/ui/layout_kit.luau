@@ -94,6 +94,21 @@ function layoutKit.of(ctx: Shared.Context): Kit
 	return (assert(ctx.layoutKit :: Kit?, "Facet layout requires a controls context"))
 end
 
+function layoutKit.scope(Compose: Shared.ComposeModule, owner: ComposeTypes.Owner): (body: (() -> ())?) -> ()
+	local current: ComposeTypes.Owner? = nil
+	return function(body: (() -> ())?)
+		if current then
+			Compose.owner.dispose(current)
+			current = nil
+		end
+		if body then
+			local child = Compose.owner.createChild(owner)
+			current = child
+			Compose.withOwner(child, body)
+		end
+	end
+end
+
 function layoutKit.attach(ctx: Shared.Context): Kit
 	local Host, read, types, config, Compose, runtime =
 		ctx.Host, ctx.read, ctx.types, ctx.config, ctx.Compose, ctx.runtime
@@ -1345,15 +1360,12 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 			return
 		end
 		local owner = assert(Compose.currentOwner())
-		local watching: ComposeTypes.Owner? = nil
+		local rescope = layoutKit.scope(Compose, owner)
 		local function locate(excluded: Instance?)
 			if Compose.owner.isDisposed(owner) then
 				return
 			end
-			if watching then
-				Compose.owner.dispose(watching)
-				watching = nil
-			end
+			rescope()
 			clearance:set(0)
 			if areas then
 				areas:set({})
@@ -1362,9 +1374,7 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 			if player == nil or frame:FindFirstAncestorWhichIsA("ScreenGui") == nil then
 				return
 			end
-			local scope = Compose.owner.createChild(owner)
-			watching = scope
-			Compose.withOwner(scope, function()
+			rescope(function()
 				runtime.connect(player, "DescendantAdded", function(node: Instance)
 					if node.Name == "TouchGui" or node:FindFirstAncestor("TouchGui") then
 						locate()

@@ -212,10 +212,10 @@ local function checkActionList(
 	if actions == nil then
 		return 0
 	end
-	if type(actions) ~= "table" or #(actions :: { unknown }) > max then
+	local list = if type(actions) == "table" then actions :: { unknown } else nil
+	if list == nil or #list > max then
 		error(`Facet {where}: actions must be a list of at most {max} actions`, 0)
 	end
-	local list = actions :: { unknown }
 	local seen: { [string]: boolean } = {}
 	local defaults, cancels = 0, 0
 	for _, entry in list do
@@ -1018,7 +1018,7 @@ function parts.tail(
 		return plated and recipe ~= nil and recipe.kind ~= "native" and recipe.kind ~= "none"
 	end
 	local function geometry(use: ComposeTypes.Use): (Vector2?, string, number, number, number)
-		local box = use(panel.size) :: Vector2
+		local box = use(panel.size)
 		local point, edge = at(use)
 		local r = math.min(panel.radius(use), box.X / 2, box.Y / 2)
 		local d = (if art(use) then parts.tailWidth(ctx, use) else parts.tailSize(ctx, use) * math.sqrt(2)) / 2
@@ -1036,6 +1036,9 @@ function parts.tail(
 		t = math.clamp(t, reach, math.max(reach, along - reach))
 		local placed = if across then V2.new(point.X, corner.Y + t) else V2.new(corner.X + t, point.Y)
 		return placed, edge, r, d, t
+	end
+	local function transparency(use: ComposeTypes.Use): number
+		return 1 - amount(use)
 	end
 	local function rotation(use: ComposeTypes.Use): number
 		local _, edge = geometry(use)
@@ -1087,9 +1090,7 @@ function parts.tail(
 				local placed = pivot + (point - pivot) * panel.scale(use)
 				return D2.fromOffset(placed.X, placed.Y)
 			end,
-			GroupTransparency = function(use: ComposeTypes.Use)
-				return 1 - amount(use)
-			end,
+			GroupTransparency = transparency,
 		}),
 		"tail"
 	)
@@ -1145,9 +1146,7 @@ function parts.tail(
 								else D2.fromOffset(inward, t)
 						end,
 						Rotation = rotation,
-						GroupTransparency = function(use: ComposeTypes.Use)
-							return 1 - amount(use)
-						end,
+						GroupTransparency = transparency,
 					}
 					ctx.skin(graphic, "panelTail")
 					local chrome = Host.Frame(name .. "Chrome")({
@@ -1179,7 +1178,7 @@ function parts.tail(
 	)
 	ctx.styled(outline, "outline-" .. panel.role)
 	Compose.watch(function(use: ComposeTypes.Use)
-		local box = use(panel.size) :: Vector2
+		local box = use(panel.size)
 		if box.X <= 0 or box.Y <= 0 then
 			return
 		end
@@ -1228,9 +1227,7 @@ function parts.tail(
 			local box, pad = use(panel.size), inset(use)
 			return D2.fromOffset(box.X + pad * 2, box.Y + pad * 2)
 		end,
-		GroupTransparency = function(use: ComposeTypes.Use)
-			return 1 - amount(use)
-		end,
+		GroupTransparency = transparency,
 		border,
 	}
 	return { wedge, fade }

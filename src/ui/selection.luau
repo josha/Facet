@@ -3,6 +3,7 @@ local ComposeTypes = require("../vendor/compose/src/core")
 local Shared = require("./types")
 local Env = require("./environment_types")
 local activation = require("./activation")
+local layoutKit = require("./layout_kit")
 local outsidePress = require("./outside_press")
 local selectionKeys = require("./selection_keys")
 
@@ -386,27 +387,26 @@ return function(ctx: Shared.Context): Selection
 		return false
 	end
 
+	local function remaining(level: Level, index: number): { GuiObject }
+		local sibling = level.siblings[index]
+		return if sibling.Parent == level.parent then candidates(sibling) else {}
+	end
+
 	local function survivor(record: Snapshot): GuiObject?
 		for _, level in record.levels do
 			local parent = level.parent
 			if shown(parent) then
 				local at = table.find(level.siblings, level.child) or 0
 				for index = at + 1, #level.siblings do
-					local sibling = level.siblings[index]
-					if sibling.Parent == parent then
-						local list = candidates(sibling)
-						if list[1] then
-							return list[1]
-						end
+					local list = remaining(level, index)
+					if list[1] then
+						return list[1]
 					end
 				end
 				for index = at - 1, 1, -1 do
-					local sibling = level.siblings[index]
-					if sibling.Parent == parent then
-						local list = candidates(sibling)
-						if list[#list] then
-							return list[#list]
-						end
+					local list = remaining(level, index)
+					if list[1] then
+						return list[#list]
 					end
 				end
 			end
@@ -505,8 +505,7 @@ return function(ctx: Shared.Context): Selection
 			pending = true
 			wake:set(wake:peek() + 1)
 		end
-		local owner = assert(Compose.currentOwner())
-		local tracking: ComposeTypes.Owner? = nil
+		local rescope = layoutKit.scope(Compose, assert(Compose.currentOwner()))
 		local function forward(container: ScrollingFrame): boolean
 			if container:GetAttribute("FacetSelectionOwner") == true then
 				return false
@@ -519,12 +518,7 @@ return function(ctx: Shared.Context): Selection
 			return true
 		end
 		local function track(current: GuiObject): ()
-			if tracking then
-				Compose.owner.dispose(tracking)
-			end
-			local child = Compose.owner.createChild(owner)
-			tracking = child
-			Compose.withOwner(child, function()
+			rescope(function()
 				local sources: { ComposeTypes.ReadOnlyValue<unknown> } = { ctx.observe.Parent(current) }
 				local at: Instance? = current
 				while at do

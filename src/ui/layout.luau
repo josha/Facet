@@ -72,6 +72,10 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 		end
 		return automatic
 	end
+	local sideObserve = (ctx.observe :: unknown) :: {
+		PaddingLeft: (UIPadding) -> ComposeTypes.Value<UDim>,
+		PaddingRight: (UIPadding) -> ComposeTypes.Value<UDim>,
+	}
 	local function heldConnections(): ({ RBXScriptConnection }, () -> ())
 		local connections: { RBXScriptConnection } = {}
 		return connections,
@@ -756,23 +760,18 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			glass.ground(ctx, frame, art)
 		end
 		local owner = assert(Compose.currentOwner())
-		local observing: ComposeTypes.Owner? = nil
+		local rescope = layoutKit.scope(Compose, owner)
 		local function locate()
 			if Compose.owner.isDisposed(owner) then
 				return
 			end
-			if observing then
-				Compose.owner.dispose(observing)
-				observing = nil
-			end
+			rescope()
 			local layer = (ctx.config.overlayParent or frame:FindFirstAncestorWhichIsA("LayerCollector")) :: GuiBase2d?
 			if layer == nil or not needsInsets:peek() then
 				clearance:set(nil)
 				return
 			end
-			local child = Compose.owner.createChild(owner)
-			observing = child
-			Compose.withOwner(child, function()
+			rescope(function()
 				local position, size = ctx.observe.AbsolutePosition(frame), ctx.observe.AbsoluteSize(frame)
 				local origin, extent = ctx.observe.AbsolutePosition(layer), ctx.observe.AbsoluteSize(layer)
 				local unit = ctx.layoutUnit(frame)
@@ -901,12 +900,6 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			local makeFit = Compose.bindOwner(function(): UIScale
 				return Host.UIScale { Name = "TextFit" }
 			end)
-			local observe = (ctx.observe :: unknown) :: {
-				PaddingLeft: (UIPadding) -> ComposeTypes.Value<UDim>,
-				PaddingRight: (UIPadding) -> ComposeTypes.Value<UDim>,
-				PaddingTop: (UIPadding) -> ComposeTypes.Value<UDim>,
-				PaddingBottom: (UIPadding) -> ComposeTypes.Value<UDim>,
-			}
 
 			local function contentBox(use: ComposeTypes.Use, scale: number): Vector2
 				local box = use(assert(outer))
@@ -914,8 +907,8 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 				if pad == nil then
 					return box
 				end
-				local left, right = use(observe.PaddingLeft(pad)), use(observe.PaddingRight(pad))
-				local top, bottom = use(observe.PaddingTop(pad)), use(observe.PaddingBottom(pad))
+				local left, right = use(sideObserve.PaddingLeft(pad)), use(sideObserve.PaddingRight(pad))
+				local top, bottom = use(ctx.observe.PaddingTop(pad)), use(ctx.observe.PaddingBottom(pad))
 				return V2.new(
 					box.X - (left.Offset + right.Offset) * scale - (left.Scale + right.Scale) * box.X,
 					box.Y - (top.Offset + bottom.Offset) * scale - (top.Scale + bottom.Scale) * box.Y
@@ -1072,17 +1065,11 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			local content = ctx.observe.AbsoluteContentSize(layout)
 			local unit = ctx.layoutUnit(frame)
 			local window = ctx.observe.AbsoluteWindowSize(frame)
-			local observe = (ctx.observe :: unknown) :: {
-				PaddingLeft: (UIPadding) -> ComposeTypes.Value<UDim>,
-				PaddingRight: (UIPadding) -> ComposeTypes.Value<UDim>,
-			}
-			local left = if insets then observe.PaddingLeft(insets) else nil
-			local right = if insets then observe.PaddingRight(insets) else nil
+
+			local left = if insets then sideObserve.PaddingLeft(insets) else nil
+			local right = if insets then sideObserve.PaddingRight(insets) else nil
 			local mode = ctx.observe.AutomaticSize(frame)
-			local scrollStyle = (
-				ctx.observeStyled :: unknown
-			) :: { ScrollBarThickness: (ScrollingFrame) -> ComposeTypes.Value<number> }
-			local thickness = scrollStyle.ScrollBarThickness(frame)
+			local thickness = ctx.observeStyled.ScrollBarThickness(frame)
 			if limit ~= nil or frame:FindFirstChildWhichIsA("UISizeConstraint") == nil then
 				local minimum = function(use: ComposeTypes.Use): Vector2
 					local free = use(mode) == E.AutomaticSize.Y or use(mode) == E.AutomaticSize.XY

@@ -2,6 +2,7 @@
 local Types = require("./types")
 local Nav = require("./navigation_types")
 local ComposeTypes = require("../vendor/compose/src/core")
+local layoutKit = require("./layout_kit")
 local overlayPresence = require("./nav_overlay_presence")
 local regionPresence = require("./region_presence")
 local fontReadiness = require("./font_readiness")
@@ -34,15 +35,12 @@ return function(ctx: Types.Context, presence: overlayPresence.Presence): Portal
 	local function available(anchor: GuiObject, changed: (() -> ())?): ComposeTypes.ReadOnlyValue<boolean>
 		local owner = assert(Compose.currentOwner())
 		local value = Compose.cell(false)
-		local ancestryOwner: ComposeTypes.Owner?
+		local rescope = layoutKit.scope(Compose, owner)
 		local function locate()
 			if Compose.owner.isDisposed(owner) then
 				return
 			end
-			if ancestryOwner then
-				Compose.owner.dispose(ancestryOwner)
-				ancestryOwner = nil
-			end
+			rescope()
 			local root: Instance? = anchor
 			while root and not root:IsA("LayerCollector") do
 				root = root.Parent
@@ -51,9 +49,7 @@ return function(ctx: Types.Context, presence: overlayPresence.Presence): Portal
 				value:set(false)
 				return
 			end
-			local nextOwner = Compose.owner.createChild(owner)
-			ancestryOwner = nextOwner
-			Compose.withOwner(nextOwner, function()
+			rescope(function()
 				local sources: { ComposeTypes.ReadOnlyValue<boolean> } = {}
 				local at: Instance? = anchor
 				local attached = false

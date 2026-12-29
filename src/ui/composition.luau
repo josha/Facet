@@ -193,7 +193,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		local reach = Compose.cell(0)
 		local owner = assert(Compose.currentOwner())
 		local outside: { [Instance]: boolean } = {}
-		local scope: ComposeTypes.Owner? = nil
+		local rescope = layoutKit.scope(Compose, owner)
 		local pending: (() -> ())? = nil
 		local function measure()
 			pending = nil
@@ -229,17 +229,12 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			if Compose.owner.isDisposed(owner) then
 				return
 			end
-			if scope then
-				Compose.owner.dispose(scope)
-				scope = nil
-			end
+			rescope()
 			if next(outside) == nil then
 				reach:set(0)
 				return
 			end
-			local watching = Compose.owner.createChild(owner)
-			scope = watching
-			Compose.withOwner(watching, function()
+			rescope(function()
 				local places: { ComposeTypes.ReadOnlyValue<Vector2> } = {}
 				local shown: { ComposeTypes.ReadOnlyValue<boolean> } = {}
 				local function observe(node: GuiObject)
@@ -1095,7 +1090,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		end
 		do
 			local owner = assert(Compose.currentOwner())
-			local measuring: ComposeTypes.Owner? = nil
+			local rescope = layoutKit.scope(Compose, owner)
 			local framing = Compose.formula(function(use: ComposeTypes.Use): boolean
 				return readOverscan(overscan, use) ~= nil or distant(use)
 			end)
@@ -1103,10 +1098,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				if Compose.owner.isDisposed(owner) then
 					return
 				end
-				if measuring then
-					Compose.owner.dispose(measuring)
-					measuring = nil
-				end
+				rescope()
 				local layer = root:FindFirstAncestorWhichIsA("LayerCollector")
 				topGap:set(nil)
 				if layer == nil or not layer:IsA("GuiBase2d") or (root.Parent == layer and not framing:peek()) then
@@ -1114,9 +1106,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					nested:set(nil)
 					return
 				end
-				local scope = Compose.owner.createChild(owner)
-				measuring = scope
-				Compose.withOwner(scope, function()
+				rescope(function()
 					local position, size = ctx.observe.AbsolutePosition(root), ctx.observe.AbsoluteSize(root)
 					local origin = ctx.observe.AbsolutePosition(layer :: GuiBase2d)
 					local extent = ctx.observe.AbsoluteSize(layer :: GuiBase2d)
@@ -1198,7 +1188,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local holder = Compose.cell<<Instance?>>(nil)
 			local enabled = Compose.cell(true)
 			local owner = assert(Compose.currentOwner())
-			local chain: ComposeTypes.Owner? = nil
+			local rescope = layoutKit.scope(Compose, owner)
 			local function locate()
 				if Compose.owner.isDisposed(owner) then
 					return
@@ -1211,12 +1201,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 						host = source
 					end
 				end
-				if chain then
-					Compose.owner.dispose(chain)
-				end
-				local watching = Compose.owner.createChild(owner)
-				chain = watching
-				Compose.withOwner(watching, function()
+				rescope(function()
 					local sources: { ComposeTypes.ReadOnlyValue<boolean> } = {}
 					local at: Instance? = root
 					while at and not at:IsA("LayerCollector") do

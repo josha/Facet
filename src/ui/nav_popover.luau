@@ -4,6 +4,7 @@ local Types = require("./types")
 local Nav = require("./navigation_types")
 local Overlay = require("./overlay_types")
 local ComposeTypes = require("../vendor/compose/src/core")
+local layoutKit = require("./layout_kit")
 local parts = require("./overlay_parts")
 local placement = require("./overlay_placement")
 local activation = require("./activation")
@@ -227,17 +228,12 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Control
 			then ctx.observe.PreferredInput(input)
 			else nil
 		local layerSize = Compose.cell(V2.zero)
-		local layerOwner: ComposeTypes.Owner? = nil
+		local rescope = layoutKit.scope(Compose, owner)
 		local function locateLayer()
 			if Compose.owner.isDisposed(owner) then
 				return
 			end
-			if layerOwner then
-				Compose.owner.dispose(layerOwner)
-			end
-			local child = Compose.owner.createChild(owner)
-			layerOwner = child
-			Compose.withOwner(child, function()
+			rescope(function()
 				local layer = surfaces.parent(root)
 				if layer then
 					local size = ctx.observe.AbsoluteSize(layer)

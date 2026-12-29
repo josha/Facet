@@ -5,6 +5,7 @@ local Nav = require("./navigation_types")
 local Overlay = require("./overlay_types")
 local ComposeTypes = require("../vendor/compose/src/core")
 local Theme = require("./theme_types")
+local layoutKit = require("./layout_kit")
 local parts = require("./overlay_parts")
 local reservations = require("./reservations")
 local motion = require("./motion")
@@ -140,7 +141,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local offered = Compose.cell(0)
 		local copyNatural = Compose.cell(0)
 		local accessoryWidth = Compose.cell(0)
-		local function panelCarve(use: ComposeTypes.Use?): { left: number, right: number, top: number, bottom: number }
+		local function panelCarve(use: ComposeTypes.Use?): { [string]: number }
 			local package = if emphasis then nil else read<<Theme.ReadOnlyThemePackage?>>(ctx.config.theme, use)
 			local chrome: { [string]: Theme.SkinLayer } = if package then package.chrome or {} else {}
 			local recipe = chrome.panel
@@ -369,19 +370,16 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			native.AutomaticSize or E.AutomaticSize.Y,
 			native.ClipsDescendants,
 			native.Interactable
+		local function carved(side: string): (ComposeTypes.Use) -> UDim
+			return function(use: ComposeTypes.Use): UDim
+				return UD.new(0, panelCarve(use)[side])
+			end
+		end
 		local inset = Host.UIPadding {
-			PaddingLeft = function(use: ComposeTypes.Use)
-				return UD.new(0, panelCarve(use).left)
-			end,
-			PaddingRight = function(use: ComposeTypes.Use)
-				return UD.new(0, panelCarve(use).right)
-			end,
-			PaddingTop = function(use: ComposeTypes.Use)
-				return UD.new(0, panelCarve(use).top)
-			end,
-			PaddingBottom = function(use: ComposeTypes.Use)
-				return UD.new(0, panelCarve(use).bottom)
-			end,
+			PaddingLeft = carved("left"),
+			PaddingRight = carved("right"),
+			PaddingTop = carved("top"),
+			PaddingBottom = carved("bottom"),
 		}
 		local bodyExtent = ctx.observe.AbsoluteSize(body)
 		local function settled(use: ComposeTypes.Use): boolean
@@ -454,22 +452,18 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			local owner = assert(Compose.currentOwner())
 			local token = {}
 			local at = ctx.observe.AbsolutePosition(root)
-			local layerOwner: ComposeTypes.Owner? = nil
+			local rescope = layoutKit.scope(Compose, owner)
 			local current: Instance? = nil
 			local function locate()
 				if Compose.owner.isDisposed(owner) then
 					return
 				end
-				if layerOwner then
-					Compose.owner.dispose(layerOwner)
-				end
+				rescope()
 				if current then
 					reservations.clear(current, token)
 					current = nil
 				end
-				local child = Compose.owner.createChild(owner)
-				layerOwner = child
-				Compose.withOwner(child, function()
+				rescope(function()
 					local layer = root:FindFirstAncestorWhichIsA("LayerCollector")
 					if layer == nil then
 						return
