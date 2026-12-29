@@ -149,14 +149,16 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			end
 		end
 		local widths: ComposeTypes.Value<{ [string]: number }> = Compose.cell({})
+		local function isMarked(item: Nav.MenuAction<V>, use: ComposeTypes.Use?): boolean
+			return if item.selected ~= nil
+				then readSource(item.selected) == item.value
+				else readFlag(item.marked, use) == true
+		end
 		local function landing(items: { Nav.MenuItem<V> }): string?
 			for _, item in items do
 				if item.divider ~= true then
 					local action = actionItem(item)
-					local chosen = if action.selected ~= nil
-						then readSource(action.selected) == action.value
-						else readFlag(action.marked) == true
-					if chosen and readFlag(action.enabled) ~= false then
+					if isMarked(action) and readFlag(action.enabled) ~= false then
 						return tostring(item.id)
 					end
 				end
@@ -452,7 +454,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			timing.enter = if sheet then sheetTiming.enter else popoverTiming.enter
 			timing.exit = if sheet then sheetTiming.exit else popoverTiming.exit
 		end)
-		local guiService = surfaces.service("GuiService")
+		local gui = surfaces.service("GuiService")
 		local function originOf(use: ComposeTypes.Use): Vector2
 			use(origin)
 			use(surface)
@@ -461,7 +463,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			return modal.AbsolutePosition
 		end
 		local function insets(use: ComposeTypes.Use): (number, number, number, number)
-			local guiService = guiService
+			local guiService = gui
 			use(surface)
 			use(extent)
 			local layer = modal:FindFirstAncestorWhichIsA("ScreenGui")
@@ -633,7 +635,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				end,
 			})
 		end
-		local gui = surfaces.service("GuiService")
 		local selected: ComposeTypes.ReadOnlyValue<GuiObject?> = if gui
 			then ctx.selection.observe()
 			else Compose.cell(nil)
@@ -672,6 +673,25 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				end)
 			end),
 		})
+		local function firstReachable(
+			items: { Nav.MenuItem<V> },
+			use: ComposeTypes.Use,
+			onlyMarked: boolean
+		): GuiObject?
+			for _, item in items do
+				if
+					item.divider ~= true
+					and readFlag(item.enabled, use) ~= false
+					and (not onlyMarked or isMarked(actionItem(item), use))
+				then
+					local target = surfaces.firstSelectable(panel, tostring(item.id))
+					if target then
+						return target
+					end
+				end
+			end
+			return nil
+		end
 		local focusIn = surfaces.selecting()
 		local windowSize = ctx.observe.AbsoluteSize(scroller)
 		local rowLayout = rows:FindFirstChildWhichIsA("UIListLayout")
@@ -689,32 +709,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 						return
 					end
 				end
-				if not target then
-					for _, item in items do
-						if item.divider ~= true and readFlag(item.enabled, use) ~= false then
-							local live = actionItem(item)
-							local chosen = if live.selected
-								then live.selected:peek() == live.value
-								else readFlag(live.marked, use) == true
-							if chosen then
-								target = surfaces.firstSelectable(panel, tostring(live.id))
-								if target then
-									break
-								end
-							end
-						end
-					end
-				end
-				if not target then
-					for _, item in items do
-						if not item.divider and readFlag(item.enabled, use) ~= false then
-							target = surfaces.firstSelectable(panel, tostring(item.id))
-							if target then
-								break
-							end
-						end
-					end
-				end
+				target = target or firstReachable(items, use, true) or firstReachable(items, use, false)
 				if target and modal.Parent then
 					ctx.selection.set(target)
 				end

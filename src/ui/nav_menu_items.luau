@@ -2,6 +2,7 @@
 local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local Nav = require("./navigation_types")
+local InputProps = require("./input_props")
 local NavigationProps = require("./navigation_props")
 
 export type MenuEntry<V> = { key: string, heading: string?, item: Nav.MenuItem<V>?, ruled: boolean? }
@@ -10,6 +11,7 @@ export type BuildMenu = <V>(spec: NavigationProps.MenuSpec<V>, wrap: boolean) ->
 
 return function(ctx: Types.Context)
 	local read = ctx.read
+	local E, D2, V2 = ctx.types.Enum, ctx.types.UDim2, ctx.types.Vector2
 	local DIM_FIELDS: { [string]: { [string]: boolean } } = {
 		fixed = { px = true },
 		fill = { weight = true, min = true, max = true },
@@ -95,9 +97,21 @@ return function(ctx: Types.Context)
 		assert(item.divider ~= true, "Menu action cannot be a divider")
 		return item
 	end
-	local function commitItem<V>(item: Nav.MenuAction<V>): boolean
+	local function isChosen<V>(item: Nav.MenuAction<V>, use: ComposeTypes.Use): boolean
+		return if item.checked
+			then use(item.checked) == true
+			elseif item.selected then use(item.selected) == item.value
+			else read(item.marked, use) == true
+	end
+	local function trailingIcon<V>(item: Nav.MenuAction<V>): string?
+		return if item.children
+			then "chevron.trailing"
+			elseif item.checked ~= nil or item.selected ~= nil or item.marked ~= nil then "checkmark"
+			else nil
+	end
+	local function commitItem<V>(item: Nav.MenuAction<V>, close: () -> ())
 		if read(item.enabled) == false then
-			return false
+			return
 		end
 		if item.checked then
 			item.checked:set(not item.checked:peek())
@@ -114,7 +128,39 @@ return function(ctx: Types.Context)
 		if onSelect then
 			onSelect()
 		end
-		return true
+		if item.dismiss == true or (item.dismiss ~= false and not item.checked and not item.selected) then
+			close()
+		end
+	end
+	local function disclosure(): GuiObject
+		return ctx.icon("chevron.up.chevron.down", {
+			Name = "Disclosure",
+			Size = D2.fromOffset(12, 12),
+			AnchorPoint = V2.new(1, 0.5),
+			Position = D2.new(1, 20, 0.5, 0),
+			BackgroundTransparency = 1,
+		})
+	end
+	local function fillTrigger(
+		trigger: InputProps.ButtonProps,
+		automatic: Types.Input<Enum.AutomaticSize>,
+		controlSize: Types.Input<Types.ControlSize?>?
+	)
+		trigger.AutomaticSize = automatic
+		trigger.Size = function(use: ComposeTypes.Use)
+			local sizing = read(automatic, use)
+			local width = sizing == E.AutomaticSize.X or sizing == E.AutomaticSize.XY
+			local height = sizing == E.AutomaticSize.Y or sizing == E.AutomaticSize.XY
+			return D2.new(
+				if width then 0 else 1,
+				0,
+				if height then 0 else 1,
+				if height then ctx.controlSize(controlSize, "height", use) else 0
+			)
+		end
+		trigger.TextTruncate = E.TextTruncate.AtEnd
+		trigger.TextWrapped = false
+		trigger.ClipsDescendants = true
 	end
 	local function menuItems<V>(items: { Nav.MenuItem<V> }, use: ComposeTypes.Use?): { Nav.MenuItem<V> }
 		local readItems = read<<{ Nav.MenuItem<V> }>>
@@ -193,6 +239,10 @@ return function(ctx: Types.Context)
 		resolveWidth = resolveWidth,
 		actionItem = actionItem,
 		commitItem = commitItem,
+		isChosen = isChosen,
+		trailingIcon = trailingIcon,
+		disclosure = disclosure,
+		fillTrigger = fillTrigger,
 		menuItems = menuItems,
 		advice = advice,
 	}

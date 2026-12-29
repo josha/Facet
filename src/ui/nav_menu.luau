@@ -123,21 +123,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				onActivate = if allows("activate") then open else nil,
 			}
 			if spec.Size ~= nil then
-				triggerProps.AutomaticSize = automatic
-				triggerProps.Size = function(use: ComposeTypes.Use)
-					local sizing = read(automatic, use)
-					local width = sizing == E.AutomaticSize.X or sizing == E.AutomaticSize.XY
-					local height = sizing == E.AutomaticSize.Y or sizing == E.AutomaticSize.XY
-					return D2.new(
-						if width then 0 else 1,
-						0,
-						if height then 0 else 1,
-						if height then ctx.controlSize(nil, "height", use) else 0
-					)
-				end
-				triggerProps.TextTruncate = E.TextTruncate.AtEnd
-				triggerProps.TextWrapped = false
-				triggerProps.ClipsDescendants = true
+				itemModel.fillTrigger(triggerProps, automatic)
 				local attributes: Types.Attributes = {
 					FacetLabel = function(use: ComposeTypes.Use)
 						return readText(triggerProps.label, use)
@@ -146,13 +132,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				triggerProps.Attributes = attributes
 			end
 			if spec.disclosure then
-				triggerProps[#triggerProps + 1] = ctx.icon("chevron.up.chevron.down", {
-					Name = "Disclosure",
-					Size = D2.fromOffset(12, 12),
-					AnchorPoint = V2.new(1, 0.5),
-					Position = D2.new(1, 20, 0.5, 0),
-					BackgroundTransparency = 1,
-				})
+				triggerProps[#triggerProps + 1] = itemModel.disclosure()
 			end
 			local button = UI.Button(triggerProps)
 			if spec.disclosure then

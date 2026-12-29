@@ -17,7 +17,8 @@ return function(
 	local runtime, read = ctx.runtime, ctx.read
 	local readText = read<<string?>>
 	local readSize = read<<UDim2?>>
-	local E, D2, V2, D = ctx.types.Enum, ctx.types.UDim2, ctx.types.Vector2, ctx.types.UDim
+	local E, D2, D = ctx.types.Enum, ctx.types.UDim2, ctx.types.UDim
+	local itemModel = MenuItems(ctx)
 	local pickerKeys, appearanceFor = shared.keys, shared.appearanceFor
 	local function menuStyle<V>(spec: NavigationProps.PickerSpec<V>, choice: PickerParts.Choice<V>): GuiObject
 		local isSelected, select, options = choice.isSelected, choice.select, choice.options
@@ -52,31 +53,10 @@ return function(
 				end
 				else nil,
 			Attributes = { FacetLabel = valueText },
-			ctx.icon("chevron.up.chevron.down", {
-				Name = "Disclosure",
-				Size = D2.fromOffset(12, 12),
-				AnchorPoint = V2.new(1, 0.5),
-				Position = D2.new(1, 20, 0.5, 0),
-				BackgroundTransparency = 1,
-			}),
+			itemModel.disclosure(),
 		}
 		if spec.Size ~= nil and spec.label == nil then
-			local automatic = spec.AutomaticSize or E.AutomaticSize.None
-			triggerProps.AutomaticSize = automatic
-			triggerProps.Size = function(use: ComposeTypes.Use)
-				local sizing = read(automatic, use)
-				local width = sizing == E.AutomaticSize.X or sizing == E.AutomaticSize.XY
-				local height = sizing == E.AutomaticSize.Y or sizing == E.AutomaticSize.XY
-				return D2.new(
-					if width then 0 else 1,
-					0,
-					if height then 0 else 1,
-					if height then ctx.controlSize(spec.controlSize, "height", use) else 0
-				)
-			end
-			triggerProps.TextTruncate = E.TextTruncate.AtEnd
-			triggerProps.TextWrapped = false
-			triggerProps.ClipsDescendants = true
+			itemModel.fillTrigger(triggerProps, spec.AutomaticSize or E.AutomaticSize.None, spec.controlSize)
 		end
 		local trigger = UI.Button(triggerProps)
 		trigger:AddTag("facet-disclosure")
@@ -233,34 +213,19 @@ return function(
 			maxHeight = spec.maxHeight or 400,
 			title = spec.label,
 			content = function(): Instance
-				local choices: NavigationProps.PickerSpec<V>
-				if spec.multiple then
-					local source: NavigationProps.MultiplePickerSpec<V> = spec
-					local child = table.clone(source)
-					child.Name, child.style, child.isPresented = "Choices", "inline", nil
-					child.Size = D2.new(1, 0, 0, 0)
-					child.appearance, child.corners, child.maxHeight, child.requiredMark = nil, nil, nil, nil
-					child.indicator = "none"
-					child.onChange = function(value: { [V]: boolean })
-						if source.onChange then
-							source.onChange(value)
-						end
-					end
-					choices = child
-				else
-					local source: NavigationProps.SinglePickerSpec<V> = spec
-					local child = table.clone(source)
-					child.Name, child.style, child.isPresented = "Choices", "inline", nil
-					child.Size = D2.new(1, 0, 0, 0)
-					child.appearance, child.corners, child.maxHeight, child.requiredMark = nil, nil, nil, nil
-					child.indicator = "none"
-					child.onChange = function(value: V)
+				local choices: NavigationProps.PickerSpec<V> = table.clone(spec)
+				choices.Name, choices.style, choices.isPresented = "Choices", "inline", nil
+				choices.Size = D2.new(1, 0, 0, 0)
+				choices.appearance, choices.corners, choices.maxHeight, choices.requiredMark = nil, nil, nil, nil
+				choices.indicator = "none"
+				if not choices.multiple then
+					local onChange = choices.onChange
+					choices.onChange = function(value: V)
 						opened:set(false)
-						if source.onChange then
-							source.onChange(value)
+						if onChange then
+							onChange(value)
 						end
 					end
-					choices = child
 				end
 				local picker = UI.Picker
 				return ctx.column({ picker(choices) }, {

@@ -15,6 +15,14 @@ local themeSupport = require("./theme_support")
 
 local RADIO_MARK = 18 + 8
 
+type SegmentBoxes = {
+	[GuiObject]: {
+		order: ComposeTypes.ReadOnlyValue<number>,
+		size: ComposeTypes.ReadOnlyValue<Vector2>,
+		at: ComposeTypes.ReadOnlyValue<Vector2>,
+	},
+}
+
 local function asMap(value: unknown): { [string]: unknown }
 	return value :: { [string]: unknown }
 end
@@ -27,15 +35,19 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 	local E, D2, V2, D = ctx.types.Enum, ctx.types.UDim2, ctx.types.Vector2, ctx.types.UDim
 	local pickerKeys, derive = shared.keys, shared.derive
 	local layoutWidth, sideChrome, wrapCaptions = shared.layoutWidth, shared.sideChrome, shared.wrapCaptions
+	local function setTag(node: GuiObject, name: string, active: boolean)
+		if active then
+			node:AddTag(name)
+			if game == nil then
+				themeSupport.noteTag(runtime, name)
+			end
+		elseif node:HasTag(name) then
+			node:RemoveTag(name)
+		end
+	end
 	local function slideSelection(
 		picker: GuiObject,
-		boxes: {
-			[GuiObject]: {
-				order: ComposeTypes.ReadOnlyValue<number>,
-				size: ComposeTypes.ReadOnlyValue<Vector2>,
-				at: ComposeTypes.ReadOnlyValue<Vector2>,
-			},
-		},
+		boxes: SegmentBoxes,
 		currentOrder: ComposeTypes.ReadOnlyValue<number>,
 		indicator: Types.Input<Nav.Indicator?>?
 	): ()
@@ -122,16 +134,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				and use(currentOrder) ~= 0
 		end)
 		Compose.watch(function(use: ComposeTypes.Use)
-			if use(shown) then
-				if not picker:HasTag("facet-segmented-slides") then
-					picker:AddTag("facet-segmented-slides")
-					if game == nil then
-						themeSupport.noteTag(runtime, "facet-segmented-slides")
-					end
-				end
-			elseif picker:HasTag("facet-segmented-slides") then
-				picker:RemoveTag("facet-segmented-slides")
-			end
+			setTag(picker, "facet-segmented-slides", use(shown))
 		end)
 		runtime.mount(function()
 			return ctx.styled(
@@ -198,14 +201,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			local sizing = if strip then stripAutomatic(use) else segmentedAutomatic(use)
 			return sizing == E.AutomaticSize.X or sizing == E.AutomaticSize.XY
 		end
-		local segmentBoxes: {
-			[GuiObject]: {
-				order: ComposeTypes.ReadOnlyValue<number>,
-				size: ComposeTypes.ReadOnlyValue<Vector2>,
-				at: ComposeTypes.ReadOnlyValue<Vector2>,
-			},
-		} =
-			{}
+		local segmentBoxes: SegmentBoxes = {}
 		local multipleOrder = if spec.multiple == true then Compose.cell(0) else nil
 		local chosenOrder = multipleOrder
 			or Compose.formula(function(use: ComposeTypes.Use): number
@@ -374,8 +370,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 						subtitle = if source:peek().description ~= nil
 								or source:peek().badge ~= nil
 								or style == "radioGroup"
-								or Compose.isValue(spec.options)
-								or type(spec.options) == "function"
+								or not fixedOptions
 							then function(use: ComposeTypes.Use)
 								return readText(use(source).description, use) or ""
 							end
@@ -405,14 +400,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					}
 					if sealed then
 						Compose.watch(function(use: ComposeTypes.Use)
-							if labelOf(use) == "" then
-								button:AddTag("facet-button-glyph")
-								if game == nil then
-									themeSupport.noteTag(runtime, "facet-button-glyph")
-								end
-							else
-								button:RemoveTag("facet-button-glyph")
-							end
+							setTag(button, "facet-button-glyph", labelOf(use) == "")
 						end)
 					end
 					local glyph = if sealed then button:FindFirstChild("LeadingIcon", true) else nil
@@ -438,10 +426,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 						end
 					end
 					local badgeContent = button:FindFirstChild("Content")
-					if
-						badgeContent
-						and (current.badge ~= nil or Compose.isValue(spec.options) or type(spec.options) == "function")
-					then
+					if badgeContent and (current.badge ~= nil or not fixedOptions) then
 						runtime.mountFragment(function(): Types.ChildList
 							return {
 								Compose.show(function(use: ComposeTypes.Use)
@@ -490,11 +475,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 							}
 						end, (assert(button:FindFirstChild("Content"), "Picker radio rows use a content row")))
 					end
-					if
-						source:peek().indicator ~= nil
-						or Compose.isValue(spec.options)
-						or type(spec.options) == "function"
-					then
+					if source:peek().indicator ~= nil or not fixedOptions then
 						local statusUI = UI
 						surfaces.attach(button, {
 							Compose.show(function(use: ComposeTypes.Use)
@@ -627,19 +608,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					Compose.watch(function(use: ComposeTypes.Use)
 						local indicator = read(spec.indicator, use)
 						local chosen = selected(use)
-						local current = chosen
-							and indicator ~= "underline"
-							and (indicator ~= "none" or style == "segmented")
-						if current then
-							if not button:HasTag(currentTag) then
-								button:AddTag(currentTag)
-								if game == nil then
-									themeSupport.noteTag(runtime, currentTag)
-								end
-							end
-						elseif button:HasTag(currentTag) then
-							button:RemoveTag(currentTag)
-						end
+						setTag(
+							button,
+							currentTag,
+							chosen and indicator ~= "underline" and (indicator ~= "none" or style == "segmented")
+						)
 						if not trackMultiple then
 							return
 						end
@@ -921,23 +894,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			if spec.appearance ~= nil then
 				Compose.watch(function(use: ComposeTypes.Use)
 					local word = shared.appearanceFor("segmented", read(spec.appearance, use))
-					local stroke, utility = word == "stroke", word == "utility"
-					if stroke then
-						picker:AddTag("facet-segmented-stroke")
-						if game == nil then
-							themeSupport.noteTag(runtime, "facet-segmented-stroke")
-						end
-					elseif picker:HasTag("facet-segmented-stroke") then
-						picker:RemoveTag("facet-segmented-stroke")
-					end
-					if utility then
-						picker:AddTag("facet-segmented-utility")
-						if game == nil then
-							themeSupport.noteTag(runtime, "facet-segmented-utility")
-						end
-					elseif picker:HasTag("facet-segmented-utility") then
-						picker:RemoveTag("facet-segmented-utility")
-					end
+					setTag(picker, "facet-segmented-stroke", word == "stroke")
+					setTag(picker, "facet-segmented-utility", word == "utility")
 				end)
 			end
 		end

@@ -22,7 +22,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 	local readText = read<<string?>>
 	local E, D2, V2, D = ctx.types.Enum, ctx.types.UDim2, ctx.types.Vector2, ctx.types.UDim
 	local itemModel = MenuItems(ctx)
-	local actionItem, commitItem = itemModel.actionItem, itemModel.commitItem
+	local actionItem, commitItem, isChosen = itemModel.actionItem, itemModel.commitItem, itemModel.isChosen
 	local function trailingMark(
 		row: GuiObject,
 		name: string,
@@ -67,14 +67,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local content = button:FindFirstChild("Content")
 		local words = content and (content:FindFirstChild("Captions") or content:FindFirstChild("Title"))
 		if content and content:IsA("GuiObject") and content.Size.X.Scale == 0 then
-			content.Size = ctx.types.UDim2.new(1, 0, content.Size.Y.Scale, content.Size.Y.Offset)
-			content.AutomaticSize = if content.AutomaticSize == ctx.types.Enum.AutomaticSize.None
-				then ctx.types.Enum.AutomaticSize.None
-				else ctx.types.Enum.AutomaticSize.Y
+			content.Size = D2.new(1, 0, content.Size.Y.Scale, content.Size.Y.Offset)
+			content.AutomaticSize = if content.AutomaticSize == E.AutomaticSize.None
+				then E.AutomaticSize.None
+				else E.AutomaticSize.Y
 		end
 		if words and not words:FindFirstChildWhichIsA("UIFlexItem") then
 			runtime.mount(function()
-				return Host.UIFlexItem { FlexMode = ctx.types.Enum.UIFlexMode.Fill }
+				return Host.UIFlexItem { FlexMode = E.UIFlexMode.Fill }
 			end, words)
 		end
 	end
@@ -112,20 +112,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			return ctx.styled(Host.Frame "Divider" { Size = D2.new(1, 0, 0, 1), LayoutOrder = index }, "divider")
 		end
 		local rowKey = tostring(item.id or index:peek())
-		local trailing = if item.children
-			then "chevron.trailing"
-			elseif item.checked ~= nil or item.selected ~= nil or item.marked ~= nil then "checkmark"
-			else nil
+		local trailing = itemModel.trailingIcon(item)
 		local simple = item.icon == nil
 			and item.description == nil
 			and item.avatar == nil
 			and ctx.config.controlSize == nil
 		local function selected(use: ComposeTypes.Use): boolean
-			local live = actionItem(use(source))
-			return if live.checked
-				then use(live.checked)
-				elseif live.selected then use(live.selected) == live.value
-				else read(live.marked, use) == true
+			return isChosen(actionItem(use(source)), use)
 		end
 		local function enabled(use: ComposeTypes.Use): boolean
 			return read(actionItem(use(source)).enabled, use) ~= false
@@ -161,11 +154,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				end
 				if live.children then
 					enter(assert(live.id), row)
-				elseif
-					commitItem(live)
-					and (live.dismiss == true or (live.dismiss ~= false and not live.checked and not live.selected))
-				then
-					close()
+				else
+					commitItem(live, close)
 				end
 			end,
 		}
@@ -287,11 +277,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local check = if item.children then nil else row:FindFirstChild("TrailingIcon", true)
 		if check and check:IsA("GuiObject") then
 			Compose.watch(function(use: ComposeTypes.Use)
-				local live = actionItem(use(source))
-				check.Visible = if live.checked
-					then use(live.checked) == true
-					elseif live.selected then use(live.selected) == live.value
-					else read(live.marked, use) == true
+				check.Visible = selected(use)
 			end)
 		end
 		if item.role == "destructive" then
@@ -365,27 +351,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				return D2.new(1, 0, 0, hitFloor(use))
 			end,
 			selected = function(use: ComposeTypes.Use)
-				if use(path)[use(source).depth] == item.id then
-					return true
-				end
-				local live = actionItem(item)
-				return if live.checked
-					then use(live.checked)
-					elseif live.selected then use(live.selected) == live.value
-					else read(live.marked, use) == true
+				return use(path)[use(source).depth] == item.id or isChosen(item, use)
 			end,
-			trailingIcon = if item.children
-				then "chevron.trailing"
-				elseif item.checked ~= nil or item.selected ~= nil or item.marked ~= nil then "checkmark"
-				else nil,
+			trailingIcon = itemModel.trailingIcon(item),
 			onActivate = function()
 				if item.children then
 					enter(assert(item.id), button, source:peek().prefix)
-				elseif
-					commitItem(item)
-					and (item.dismiss == true or (item.dismiss ~= false and not item.checked and not item.selected))
-				then
-					close()
+				else
+					commitItem(item, close)
 				end
 			end,
 		}
@@ -397,11 +370,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local mark = if item.children then nil else button:FindFirstChild("TrailingIcon", true)
 		if mark and mark:IsA("GuiObject") then
 			Compose.watch(function(use: ComposeTypes.Use)
-				local live = actionItem(item)
-				mark.Visible = if live.checked
-					then use(live.checked) == true
-					elseif live.selected then use(live.selected) == live.value
-					else read(live.marked, use) == true
+				mark.Visible = isChosen(item, use)
 			end)
 		end
 		local content = button:FindFirstChild("Content")

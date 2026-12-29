@@ -58,6 +58,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		end
 		return nil
 	end
+	local function described<V>(list: Nav.PickerOptions<V>): boolean
+		for _, option in list do
+			if option.description ~= nil then
+				return true
+			end
+		end
+		return false
+	end
 	local chrome = fieldChrome(ctx)
 	local function buildPicker<V>(spec: NavigationProps.PickerSpec<V>): GuiObject
 		local readOptions = read<<Nav.PickerOptions<V>>>
@@ -274,15 +282,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				local list = readOptions(spec.options, use)
 				local count = #list
 				local available = use(width)
-				local described = false
-				for _, option in list do
-					if option.description ~= nil then
-						described = true
-					end
-				end
 				local needed = use(labelBounds).X + count * 24 + math.max(0, count - 1) * 4 + 6
 				local fits = (available == 0 or needed <= available) and not use(stripSpills)
-				if count <= 4 and not described and fits then
+				if count <= 4 and not described(list) and fits then
 					return "segmented"
 				end
 				local kind = use(preferred)
@@ -327,11 +329,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					if #list <= 6 then
 						choices[#choices + 1] = "inline"
 					end
-					local described = false
-					for _, option in list do
-						described = described or option.description ~= nil
-					end
-					if #list <= 4 and not described then
+					if #list <= 4 and not described(list) then
 						choices[#choices + 1] = "segmented"
 					end
 					return choices
