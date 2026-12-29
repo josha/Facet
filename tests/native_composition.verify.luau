@@ -1166,6 +1166,27 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
+		it("follows a live change of the viewing distance in its top margin", {
+			id = "native_composition::Composition::follows a live change of the viewing distance in its top margin",
+			run = function()
+				local distance = Compose.cell("near" :: ("automatic" | "near" | "ten-foot")?)
+				local root, engine, _, gui, stop = mount({ environment = { viewingDistance = distance } })
+				local T = engine.types
+				local layer = assert(root:FindFirstAncestorWhichIsA("ScreenGui"))
+				engine.environment.poke(layer, "AbsolutePosition", T.Vector2.zero)
+				sized(engine, layer, 1920, 1022)
+				sized(engine, root, 1920, 1022)
+				engine.environment.poke(gui, "TopbarInset", T.Rect.new(24, 0, 1920, 58))
+				local padding = assert(root:FindFirstChildWhichIsA("UIPadding"))
+				expect(padding.PaddingTop):toBe(T.UDim.new(0, 0))
+				distance:set("ten-foot")
+				expect(padding.PaddingTop):toBe(T.UDim.new(0, 2))
+				distance:set("near")
+				expect(padding.PaddingTop):toBe(T.UDim.new(0, 0))
+				stop()
+			end,
+		})
+
 		it("keeps the ends of the top bar strip inside the console side margins", {
 			id = "native_composition::Composition::keeps the ends of the top bar strip inside the console side margins",
 			run = function()

@@ -1099,6 +1099,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		do
 			local owner = assert(Compose.currentOwner())
 			local measuring: ComposeTypes.Owner? = nil
+			local framing = Compose.formula(function(use: ComposeTypes.Use): boolean
+				return readOverscan(overscan, use) ~= nil or distant(use)
+			end)
 			local function measure()
 				if Compose.owner.isDisposed(owner) then
 					return
@@ -1109,7 +1112,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				end
 				local layer = root:FindFirstAncestorWhichIsA("LayerCollector")
 				topGap:set(nil)
-				if layer == nil or not layer:IsA("GuiBase2d") then
+				if layer == nil or not layer:IsA("GuiBase2d") or (root.Parent == layer and not framing:peek()) then
+					bandEdges:set({ left = 0, right = 0 })
 					nested:set(nil)
 					return
 				end
@@ -1172,7 +1176,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				end)
 			end
 			runtime.connect(root, "AncestryChanged", measure)
-			measure()
+			Compose.watch(function(use: ComposeTypes.Use)
+				use(framing)
+				measure()
+			end)
 		end
 		local riding: (ComposeTypes.Use) -> boolean = function()
 			return false
