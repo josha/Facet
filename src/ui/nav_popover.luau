@@ -308,16 +308,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Control
 			end
 			local content: Instance
 			local contentScope = Compose.createRootOwner(function()
-				local raw: ComposeTypes.Child = parts.child(ctx, spec.content())
-				content = if typeof(raw) == "Instance"
-					then raw
-					else Host.Frame "PopoverContentHost" {
-						BackgroundTransparency = 1,
-						Size = D2.new(1, 0, 0, 0),
-						AutomaticSize = E.AutomaticSize.Y,
-						Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder },
-						raw,
-					}
+				content = parts.hosted(ctx, "PopoverContentHost", spec.content())
 			end, runtime.reactor)
 			Compose.cleanup(contentScope.dispose)
 			local function cap(use: ComposeTypes.Use): Vector2

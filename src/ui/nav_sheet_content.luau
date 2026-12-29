@@ -238,17 +238,11 @@ return function(
 		local bodyLayout = Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder }
 		local bodyPadding = contentPadding()
 		local bodyChildren: { Types.Child } = { bodyLayout }
-		local rawContent: ComposeTypes.Child =
-			parts.child(ctx, if type(spec.content) == "function" then spec.content() else spec.content)
-		local content: Instance = if typeof(rawContent) == "Instance"
-			then rawContent
-			else Host.Frame "SheetContentHost" {
-				BackgroundTransparency = 1,
-				Size = D2.new(1, 0, 0, 0),
-				AutomaticSize = E.AutomaticSize.Y,
-				Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder },
-				rawContent,
-			}
+		local content = parts.hosted(
+			ctx,
+			"SheetContentHost",
+			if type(spec.content) == "function" then spec.content() else spec.content
+		)
 		local scrollViewport: Frame? = nil
 		local bodyContent = content
 		if content:IsA("GuiObject") then
@@ -374,6 +368,12 @@ return function(
 					at = at.Parent
 				end
 			end
+			local function unlinkEntry()
+				if command and entry and entry.NextSelectionUp == command then
+					local links = (entry :: unknown) :: { NextSelectionUp: GuiObject? }
+					links.NextSelectionUp = previousUp
+				end
+			end
 			local function linkContent(use: ComposeTypes.Use?)
 				local nextCommand = if gesture.showGrabber(use)
 					then grabber
@@ -387,10 +387,7 @@ return function(
 				if nextEntry == entry and nextCommand == command then
 					return
 				end
-				if command and entry and entry.NextSelectionUp == command then
-					local links = (entry :: unknown) :: { NextSelectionUp: GuiObject? }
-					links.NextSelectionUp = previousUp
-				end
+				unlinkEntry()
 				if command then
 					local links = (
 						command :: unknown
@@ -420,10 +417,7 @@ return function(
 			end)
 			Compose.cleanup(function()
 				watch(nil)
-				if command and entry and entry.NextSelectionUp == command then
-					local links = (entry :: unknown) :: { NextSelectionUp: GuiObject? }
-					links.NextSelectionUp = previousUp
-				end
+				unlinkEntry()
 			end)
 		end
 		table.insert(regions, body)
@@ -529,16 +523,7 @@ return function(
 				Active = tallest,
 			})
 		end
-		local function usableWithin(node: GuiObject, region: Instance): boolean
-			local at: Instance? = node
-			while at and at ~= region do
-				if at:IsA("GuiObject") and (not at.Visible or not at.Interactable) then
-					return false
-				end
-				at = at.Parent
-			end
-			return at == region
-		end
+
 		local function firstIn(region: Instance?): GuiObject?
 			if region == nil then
 				return nil
@@ -547,7 +532,7 @@ return function(
 			if found and found == closeCommand then
 				found = surfaces.firstSelectable(content)
 			end
-			return if found and found ~= closeCommand and usableWithin(found, region) then found else nil
+			return if found and found ~= closeCommand and parts.usableWithin(found, region) then found else nil
 		end
 		local resolved: string | false | nil = nil
 		local function wantedName(): string?
@@ -569,7 +554,7 @@ return function(
 			for _, node in region:GetDescendants() do
 				if node.Name == name then
 					local found = surfaces.firstSelectable(node)
-					if found and found ~= closeCommand and usableWithin(found, region) then
+					if found and found ~= closeCommand and parts.usableWithin(found, region) then
 						return found
 					end
 				end

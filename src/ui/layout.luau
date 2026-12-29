@@ -23,8 +23,6 @@ local sizeLimits = require("./size_limits")
 local ROW_RETURN_MARGIN = 8
 local hugWarned: { [string]: boolean } = {}
 
-export type LayoutControls = ControlTypes.Controls
-
 return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTypes.Controls
 	local Host, read, Compose, runtime = ctx.Host, ctx.read, ctx.Compose, ctx.runtime
 	local kit = layoutKit.of(ctx)

@@ -1,7 +1,6 @@
 --!strict
 local ControlTypes = require("./control_types")
 local Types = require("./types")
-local Nav = require("./navigation_types")
 local surfaceKit = require("./nav_surface_kit")
 local overlayPresence = require("./nav_overlay_presence")
 local popoverPlacement = require("./nav_popover_placement")

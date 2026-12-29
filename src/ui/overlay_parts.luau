@@ -60,6 +60,20 @@ function parts.child(ctx: Types.Context, value: ComposeTypes.Child): ComposeType
 	return layoutKit.of(ctx).reactiveChild(value :: Types.Input<Instance?>)
 end
 
+function parts.hosted(ctx: Types.Context, name: string, value: ComposeTypes.Child): Instance
+	local E = ctx.types.Enum
+	local raw = parts.child(ctx, value)
+	return if typeof(raw) == "Instance"
+		then raw
+		else ctx.Host.Frame(name)({
+			BackgroundTransparency = 1,
+			Size = ctx.types.UDim2.new(1, 0, 0, 0),
+			AutomaticSize = E.AutomaticSize.Y,
+			ctx.Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder },
+			raw,
+		})
+end
+
 function parts.words(ctx: Types.Context, source: Types.Input<string?>?): (ComposeTypes.Use) -> string
 	return function(use: ComposeTypes.Use): string
 		return ctx.read<<string?>>(source, use) or ""
@@ -731,6 +745,17 @@ function parts.room(
 	return { frame = frame, pinned = pinned, tight = tight, bodyHeight = bodyHeight, overflowing = overflowing }
 end
 
+function parts.usableWithin(node: Instance, region: Instance): boolean
+	local at: Instance? = node
+	while at and at ~= region do
+		if at:IsA("GuiObject") and (not at.Visible or not at.Interactable) then
+			return false
+		end
+		at = at.Parent
+	end
+	return at == region
+end
+
 function parts.reach(
 	ctx: Types.Context,
 	scroller: ScrollingFrame,
@@ -743,16 +768,6 @@ function parts.reach(
 	local frames = ctx.runtime.host.frames
 	if gui == nil or ctx.config.userInputService == nil or frames == nil then
 		return
-	end
-	local function shown(node: Instance): boolean
-		local at: Instance? = node
-		while at and at ~= scroller do
-			if at:IsA("GuiObject") and (not at.Visible or not at.Interactable) then
-				return false
-			end
-			at = at.Parent
-		end
-		return at == scroller
 	end
 	local function nearest(from: GuiObject, direction: number): GuiObject?
 		local top, bottom = from.AbsolutePosition.Y, from.AbsolutePosition.Y + from.AbsoluteSize.Y
@@ -767,7 +782,7 @@ function parts.reach(
 				and not from:IsDescendantOf(node)
 				and node.AbsoluteSize.X > 0
 				and node.AbsoluteSize.Y > 0
-				and shown(node)
+				and parts.usableWithin(node, scroller)
 			then
 				local at, size = node.AbsolutePosition, node.AbsoluteSize
 				local gap = if direction > 0 then at.Y - bottom else top - (at.Y + size.Y)
