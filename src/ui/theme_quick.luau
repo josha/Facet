@@ -145,29 +145,11 @@ return function(
 				pill = 999,
 			}
 		elseif rawRadii ~= nil then
-			local copy: { [string]: number } = {}
-			if rawRadii.control ~= nil then
-				copy.control = rawRadii.control
-			end
-			if rawRadii.panel ~= nil then
-				copy.panel = rawRadii.panel
-			end
-			if rawRadii.pill ~= nil then
-				copy.pill = rawRadii.pill
-			end
-			if rawRadii.tab ~= nil then
-				copy.tab = rawRadii.tab
-			end
-			radii = copy
+			radii = { control = rawRadii.control, panel = rawRadii.panel, pill = rawRadii.pill, tab = rawRadii.tab }
 		end
-		local metrics: ThemeTypes.MetricsPatch? = nil
-		if typography ~= nil or radii ~= nil then
-			local patch: ThemeTypes.MetricsPatch = {
-				typography = typography,
-				radii = radii,
-			}
-			metrics = patch
-		end
+		local metrics: ThemeTypes.MetricsPatch? = if typography ~= nil or radii ~= nil
+			then { typography = typography, radii = radii }
+			else nil
 		local rawFinish = spec.finish
 		local finish: ThemeTypes.Finish? = if type(rawFinish) == "string" then { look = rawFinish } else rawFinish
 		local definition: ThemeTypes.ThemeDefinition = {

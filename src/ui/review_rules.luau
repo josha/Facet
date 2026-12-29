@@ -1609,16 +1609,17 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		end
 	end
 
+	local function pressable(element: ReviewElement): boolean
+		return element.interactive
+			and (element.class == "TextButton" or element.class == "ImageButton")
+			and onScreen(element)
+	end
 	local worded = 0
 	for _, button in snapshot.elements do
 		if worded >= 3 then
 			break
 		end
-		if
-			not button.interactive
-			or (button.class ~= "TextButton" and button.class ~= "ImageButton")
-			or not onScreen(button)
-		then
+		if not pressable(button) then
 			continue
 		end
 		local label = labelOf(button)
@@ -1676,11 +1677,7 @@ local function analyze(snapshot: ReviewSnapshot): ReviewReport
 		if doubled >= 3 then
 			break
 		end
-		if
-			not button.interactive
-			or (button.class ~= "TextButton" and button.class ~= "ImageButton")
-			or not onScreen(button)
-		then
+		if not pressable(button) then
 			continue
 		end
 		local label = labelOf(button)
