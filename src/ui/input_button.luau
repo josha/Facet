@@ -103,21 +103,13 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		}
 	end
 	local function splitHint(raw: InputTypes.ShortcutHintValue): ({
-		key: InputTypes.ShortcutKey?,
-		gamepad: InputTypes.ShortcutKey?,
-		modifiers: { shift: boolean? }?,
+		read key: InputTypes.ShortcutKey?,
+		read gamepad: InputTypes.ShortcutKey?,
+		read modifiers: { shift: boolean? }?,
 	}?, (InputAction | ComposeTypes.Source<InputAction?>)?)
 		if typeof(raw) == "table" then
 			if raw.peek == nil then
-				if raw.key ~= nil or raw.gamepad ~= nil then
-					return {
-						key = raw.key,
-						gamepad = raw.gamepad,
-						modifiers = raw.modifiers,
-					},
-						nil
-				end
-				return nil, nil
+				return if raw.key ~= nil or raw.gamepad ~= nil then raw else nil, nil
 			end
 			return nil, raw
 		end
@@ -125,14 +117,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			return nil, raw
 		end
 		if typeof(raw) == "EnumItem" then
-			local resolved = E.KeyCode:FromName(raw.Name)
-			if resolved then
-				if isGamepadKey(resolved) then
-					return { gamepad = resolved }, nil
-				end
-				return { key = resolved }, nil
-			end
-			return nil, nil
+			return normalizeShortcut(raw), nil
 		end
 		return nil, raw
 	end
@@ -180,14 +165,21 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		"underline",
 		"target",
 	})
-	local CONTROL_RUNGS = { "xsmall", "compact", "regular", "large" }
 	local SMALLER: { [string]: Shared.ControlSize } =
 		{ large = "regular", regular = "compact", compact = "xsmall", xsmall = "xsmall" }
 	local RIM = 0.5 + 0.5 * math.sqrt(0.5)
-	local rungTags: { string } = {}
-	for index, name in CONTROL_RUNGS do
-		rungTags[index] = "facet-size-" .. name
+	local rungTags: { [string]: string } = {}
+	for name in SMALLER do
+		rungTags[name] = "facet-size-" .. name
 	end
+	local appearanceTags: { [string]: string } = {
+		emphasis = "facet-accent",
+		soft = "facet-appearance-soft",
+		utility = "facet-appearance-utility",
+		link = "facet-appearance-link",
+		bare = "facet-appearance-bare",
+		inverse = "facet-appearance-inverse",
+	}
 	local escapeRich = richText.escape
 	local idle: ComposeTypes.Directive = function() end
 	local createNode = runtime.host.render.createNode
@@ -492,6 +484,11 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			end, node)
 		end)
 	end
+	local function validTextSize(value: (string | number)?): boolean
+		return value == nil
+			or (type(value) == "string" and typeRoles[value] == true)
+			or (type(value) == "number" and value > 0 and value < math.huge)
+	end
 	local function sized(label: TextLabel | TextButton, textSize: Shared.Input<(number | Shared.TextRole)?>?)
 		if textSize == nil then
 			return
@@ -505,12 +502,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		local activeRole: string? = fallback
 		local tenFoot = ctx.tenFoot()
 		local function apply(value: (string | number)?, use: ComposeTypes.Use?)
-			assert(
-				value == nil
-					or (type(value) == "string" and typeRoles[value])
-					or (type(value) == "number" and value > 0 and value < math.huge),
-				"Facet.Button: textSize must be a type role or a positive number"
-			)
+			assert(validTextSize(value), "Facet.Button: textSize must be a type role or a positive number")
 			local role = if type(value) == "string" then value elseif value == nil then fallback else nil
 			if role ~= activeRole then
 				if activeRole ~= nil then
@@ -587,12 +579,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			and hinted == nil
 			and spec.underline == nil
 		local declaredSize = read<<(number | Shared.TextRole)?>>(spec.textSize)
-		assert(
-			declaredSize == nil
-				or (type(declaredSize) == "string" and typeRoles[declaredSize])
-				or (type(declaredSize) == "number" and declaredSize > 0 and declaredSize < math.huge),
-			"Facet.Button: textSize must be a type role or a positive number"
-		)
+		assert(validTextSize(declaredSize), "Facet.Button: textSize must be a type role or a positive number")
 		local underline = spec.underline
 		assert(
 			underline == nil or underline == "always" or underline == "hover",
@@ -1232,19 +1219,19 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					end)
 				end
 				local function attachKeyboard()
-					ctx.action(node, "Activate", { E.KeyCode.Return }, function(use: ComposeTypes.Use)
-						local input = ctx.config.services.UserInputService
-						return read(selectedForKeyboard, use) == true
-							and isEnabled(use)
-							and node.Visible
-							and node.Parent ~= nil
-							and (not input or not input:GetFocusedTextBox())
-					end, function()
-						activate(nil, nil)
-					end, {
-						priority = 5000,
-						conditional = { binding = E.KeyCode.Space, when = ctx.spaceActivates(node) },
-					})
+					ctx.action(
+						node,
+						"Activate",
+						{ E.KeyCode.Return },
+						function(use: ComposeTypes.Use)
+							return read(selectedForKeyboard, use) == true and shortcutActive(use)
+						end,
+						activateShortcut,
+						{
+							priority = 5000,
+							conditional = { binding = E.KeyCode.Space, when = ctx.spaceActivates(node) },
+						}
+					)
 				end
 				if enabledLive or not lazyKeyboard then
 					Compose.watch(function(use: ComposeTypes.Use)
@@ -1405,29 +1392,16 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			if not available then
 				node:AddTag("facet-disabled")
 			end
-			if appearance == "emphasis" then
-				node:AddTag("facet-accent")
-			elseif appearance == "soft" then
-				node:AddTag("facet-appearance-soft")
-			elseif appearance == "utility" then
-				node:AddTag("facet-appearance-utility")
-			elseif appearance == "link" then
-				node:AddTag("facet-appearance-link")
-			elseif appearance == "bare" then
-				node:AddTag("facet-appearance-bare")
-			elseif appearance == "inverse" then
-				node:AddTag("facet-appearance-inverse")
+			local appearanceTag = appearanceTags[appearance]
+			if appearanceTag then
+				node:AddTag(appearanceTag)
 			end
 			if role == "destructive" and (appearance == "utility" or appearance == "link") then
 				node:AddTag("facet-quiet-destructive")
 			end
-			if rung ~= nil then
-				for index, name in CONTROL_RUNGS do
-					if rung == name then
-						node:AddTag(rungTags[index])
-						break
-					end
-				end
+			local rungTag = if rung then rungTags[rung] else nil
+			if rungTag then
+				node:AddTag(rungTag)
 			end
 			local setAttribute = node.SetAttribute
 			setAttribute(node, "selected", selected)
@@ -1498,12 +1472,9 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				end
 				tag("facet-disabled", not available)
 				if appearanceChanged then
-					tag("facet-accent", appearance == "emphasis")
-					tag("facet-appearance-soft", appearance == "soft")
-					tag("facet-appearance-utility", appearance == "utility")
-					tag("facet-appearance-link", appearance == "link")
-					tag("facet-appearance-bare", appearance == "bare")
-					tag("facet-appearance-inverse", appearance == "inverse")
+					for name: string, tagName in appearanceTags do
+						tag(tagName, appearance == name)
+					end
 				end
 				if roleChanged or appearanceChanged then
 					tag(
@@ -1513,8 +1484,8 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				end
 				local rung = read<<Shared.ControlSize?>>(spec.controlSize, use)
 				if not initialized or previousRung ~= rung then
-					for index, name in CONTROL_RUNGS do
-						tag(rungTags[index], rung == name)
+					for name: string, tagName in rungTags do
+						tag(tagName, rung == name)
 					end
 					previousRung = rung
 				end

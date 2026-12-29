@@ -117,8 +117,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 				mark(box, entry.side)
 				table.insert(marks, box)
 			end
-			local plate = strip("Plate", marks)
-			return plate
+			return strip("Plate", marks)
 		end, function()
 			local buttons: { Types.Child } = {}
 			for order, entry in SIDES do
@@ -159,8 +158,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			LayoutOrder = 2,
 			Text = summaryText,
 			Visible = function(use: ComposeTypes.Use): boolean
-				local text = summaryText(use)
-				return text ~= ""
+				return summaryText(use) ~= ""
 			end,
 			TextWrapped = false,
 			TextTruncate = E.TextTruncate.AtEnd,

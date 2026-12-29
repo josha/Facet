@@ -51,59 +51,31 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 	local zero = Compose.cell(0)
 	local unselected = Compose.cell<<GuiObject?>>(nil)
 	local noActions: ComposeTypes.Value<{ ComposeTypes.ReadOnlyValue<boolean> }> = Compose.cell({})
-	local sharedSpaceS: ComposeTypes.ReadOnlyValue<UDim>? = nil
-	local sharedSpaceXS: ComposeTypes.ReadOnlyValue<UDim>? = nil
-	local sharedNegTuck: ComposeTypes.ReadOnlyValue<UDim>? = nil
-	local sharedShortLandscape: ComposeTypes.ReadOnlyValue<boolean>? = nil
-	local function getSpaceS(): ComposeTypes.ReadOnlyValue<UDim>
-		local held = sharedSpaceS
-		if held == nil then
-			held = Compose.withOwner(ctx.lifetime, function()
-				return Compose.formula(function(use: ComposeTypes.Use): UDim
-					return D.new(0, ctx.metric("space.s", use))
+	local function sharedFormula<T>(compute: (ComposeTypes.Use) -> T): () -> ComposeTypes.ReadOnlyValue<T>
+		local held: ComposeTypes.ReadOnlyValue<T>? = nil
+		return function(): ComposeTypes.ReadOnlyValue<T>
+			if held == nil then
+				held = Compose.withOwner(ctx.lifetime, function()
+					return Compose.formula(compute)
 				end)
-			end)
-			sharedSpaceS = held
+			end
+			return assert(held)
 		end
-		return assert(held)
 	end
-	local function getSpaceXS(): ComposeTypes.ReadOnlyValue<UDim>
-		local held = sharedSpaceXS
-		if held == nil then
-			held = Compose.withOwner(ctx.lifetime, function()
-				return Compose.formula(function(use: ComposeTypes.Use): UDim
-					return D.new(0, ctx.metric("space.xs", use))
-				end)
-			end)
-			sharedSpaceXS = held
-		end
-		return assert(held)
+	local function spaceS(use: ComposeTypes.Use): UDim
+		return D.new(0, ctx.metric("space.s", use))
 	end
-	local function getNegTuck(): ComposeTypes.ReadOnlyValue<UDim>
-		local held = sharedNegTuck
-		if held == nil then
-			held = Compose.withOwner(ctx.lifetime, function()
-				return Compose.formula(function(use: ComposeTypes.Use): UDim
-					return D.new(0, -2 * ctx.metric("radii.panel", use))
-				end)
-			end)
-			sharedNegTuck = held
-		end
-		return assert(held)
-	end
-	local function getShortLandscape(): ComposeTypes.ReadOnlyValue<boolean>
-		local held = sharedShortLandscape
-		if held == nil then
-			held = Compose.withOwner(ctx.lifetime, function()
-				return Compose.formula(function(use: ComposeTypes.Use): boolean
-					local env = if UI.environment then UI.environment() else nil
-					return env ~= nil and use(env.isShort) and use(env.isLandscape)
-				end)
-			end)
-			sharedShortLandscape = held
-		end
-		return assert(held)
-	end
+	local getSpaceS = sharedFormula(spaceS)
+	local getSpaceXS = sharedFormula(function(use: ComposeTypes.Use): UDim
+		return D.new(0, ctx.metric("space.xs", use))
+	end)
+	local getNegTuck = sharedFormula(function(use: ComposeTypes.Use): UDim
+		return D.new(0, -2 * ctx.metric("radii.panel", use))
+	end)
+	local getShortLandscape = sharedFormula(function(use: ComposeTypes.Use): boolean
+		local env = if UI.environment then UI.environment() else nil
+		return env ~= nil and use(env.isShort) and use(env.isLandscape)
+	end)
 	local function nonempty(value: unknown): boolean
 		return type(value) == "string" and string.find(value, "%S") ~= nil
 	end
@@ -434,15 +406,17 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			return {}
 		end
 		if badges then
-			local function gap(use: ComposeTypes.Use): UDim
-				return D.new(0, ctx.metric("space.s", use))
-			end
 			local layerProps: Types.FrameProps = {
 				Name = "Badges",
 				BackgroundTransparency = 1,
 				Size = D2.fromScale(1, 1),
 				ZIndex = 2,
-				Host.UIPadding { PaddingLeft = gap, PaddingRight = gap, PaddingTop = gap, PaddingBottom = gap },
+				Host.UIPadding {
+					PaddingLeft = spaceS,
+					PaddingRight = spaceS,
+					PaddingTop = spaceS,
+					PaddingBottom = spaceS,
+				},
 			}
 			local widths: { [string]: ComposeTypes.Value<number> } =
 				{ Leading = Compose.cell(0), Trailing = Compose.cell(0) }
@@ -843,9 +817,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 					SortOrder = E.SortOrder.LayoutOrder,
 					VerticalAlignment = E.VerticalAlignment.Center,
 					Wraps = not beside,
-					Padding = function(use: ComposeTypes.Use)
-						return D.new(0, ctx.metric("space.s", use))
-					end,
+					Padding = spaceS,
 				},
 			}
 			for _, child in rowChildren do
@@ -853,16 +825,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			end
 			rowProps.ZIndex = 2
 			if reveal == "automatic" then
-				local function side(use: ComposeTypes.Use): UDim
-					return D.new(0, ctx.metric("space.s", use))
-				end
 				rowProps[#rowProps + 1] = Host.UIPadding {
-					PaddingLeft = side,
-					PaddingRight = side,
+					PaddingLeft = spaceS,
+					PaddingRight = spaceS,
 					PaddingTop = function(use: ComposeTypes.Use): UDim
 						return D.new(0, ctx.metric("space.s", use) + tuck(use))
 					end,
-					PaddingBottom = side,
+					PaddingBottom = spaceS,
 				}
 			end
 			local row = Host.Frame(rowProps)
