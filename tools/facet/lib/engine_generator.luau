@@ -477,16 +477,15 @@ function Generator.generate(definitions: string, schema: Schema, classes: { stri
 	end
 	table.insert(result, "}")
 	table.insert(result, "")
-	for _, host in { { "Host", "NamedConstructor" }, { "NamedHost", "NamedConstructor" } } do
-		table.insert(result, ("export type %s = {"):format(host[1]))
-		for _, name in selected do
-			if name ~= "GuiObject" and name ~= "GuiButton" then
-				table.insert(result, ("\t%s: %s<%sNativeProps, %s>,"):format(name, host[2], name, name))
-			end
+	table.insert(result, "export type Host = {")
+	for _, name in selected do
+		if name ~= "GuiObject" and name ~= "GuiButton" then
+			table.insert(result, ("\t%s: NamedConstructor<%sNativeProps, %s>,"):format(name, name, name))
 		end
-		table.insert(result, "}")
-		table.insert(result, "")
 	end
+	table.insert(result, "}")
+	table.insert(result, "export type NamedHost = Host")
+	table.insert(result, "")
 	table.insert(result, "return {}")
 	table.insert(result, "")
 	return table.concat(result, "\n"), ordered
