@@ -581,6 +581,10 @@ return function(verifyHarness: Verify.Harness)
 		bridge.close()
 	end)
 
+	local function compositionEnv(): { [string]: unknown }
+		return (getfenv(require("../src/ui/composition"))) :: { [string]: unknown }
+	end
+
 	local function make(options: Nodes.Fields?)
 		local engine = engineLib.new()
 		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
@@ -947,7 +951,7 @@ return function(verifyHarness: Verify.Harness)
 		it("warns for a real overlap and not when only the gap is short", {
 			id = "native_composition::Composition::warns for a real overlap and not when only the gap is short",
 			run = function()
-				local env = (getfenv(require("../src/ui/composition"))) :: { [string]: unknown }
+				local env = compositionEnv()
 				local warnings: { string } = {}
 				env.warn = function(message: string)
 					table.insert(warnings, message)
@@ -991,9 +995,12 @@ return function(verifyHarness: Verify.Harness)
 				root.Parent = holder
 				expect(inset.PaddingLeft):toBe(T.UDim.new(0, inset.PaddingLeft.Offset))
 				local bare = inset.PaddingLeft.Offset
-				sized(engine, assert(root:FindFirstAncestorWhichIsA("ScreenGui")), 1920, 1080)
-				sized(engine, holder, 1920, 1080)
-				sized(engine, root, 1920, 1080)
+				local layer = assert(root:FindFirstAncestorWhichIsA("ScreenGui"))
+				local nodes: { Instance } = { layer, holder, root }
+				for _, node in nodes do
+					engine.environment.poke(node, "AbsolutePosition", T.Vector2.new(0, -58))
+					sized(engine, node, 1920, 1080)
+				end
 				expect(inset.PaddingLeft.Scale):toBe(0)
 				expect(inset.PaddingLeft.Offset):toBe(bare + 90)
 				expect(inset.PaddingTop.Offset >= 60):toBe(true)
@@ -1104,6 +1111,125 @@ return function(verifyHarness: Verify.Harness)
 				expect(assert(region.Parent).Name):toBe("Middle")
 				expect(forms.peek().Strip):toBe(1)
 				stop()
+			end,
+		})
+
+		local function console(studio: boolean?, height: number)
+			local engine, runtime, UI, gui = make({ tenFootInterface = true, studio = studio })
+			local T = engine.types
+			local layer = engine.new("ScreenGui")
+			layer.Parent = engine.new("Folder")
+			engine.environment.poke(layer, "AbsolutePosition", T.Vector2.zero)
+			engine.environment.poke(layer, "AbsoluteSize", T.Vector2.new(1920, 1022))
+			local _, root = Nodes.mount(runtime, function()
+				local Host = Facet.host(runtime)
+				return UI.Composition "Hud" {
+					gap = 8,
+					padding = 0,
+					UI.Region "Gear" { zone = "topbar", rank = 1, leading = true, form(Host, "GearFull") },
+					UI.Region "Score" { zone = "topLeft", rank = 2, form(Host, "ScoreFull") },
+				}
+			end, layer, "Frame")
+			sized(engine, root, 1920, 1022)
+			sized(engine, root:FindFirstChild("GearFull", true), 66, height)
+			sized(engine, root:FindFirstChild("ScoreFull", true), 200, 66)
+			engine.environment.poke(gui, "TopbarInset", T.Rect.new(24, 0, 1920, 87))
+			local gear = Nodes.as(
+				root:FindFirstChild("Gear", true) or assert(layer.Parent):FindFirstChild("Gear", true),
+				"Frame"
+			)
+			local strip = assert(gear:FindFirstAncestorWhichIsA("ScreenGui"))
+			sized(engine, strip, 1896, 87)
+			sized(engine, root:FindFirstChild("Zones"), 1740, 933)
+			return {
+				engine = engine,
+				runtime = runtime,
+				T = T,
+				gui = gui,
+				root = root,
+				strip = strip,
+				gear = gear,
+				layer = layer,
+			}
+		end
+
+		it("counts the Roblox top bar as part of the console top margin", {
+			id = "native_composition::Composition::counts the Roblox top bar as part of the console top margin",
+			run = function()
+				local w = console(nil, 66)
+				local padding = assert(w.root:FindFirstChildWhichIsA("UIPadding"))
+				expect(padding.PaddingTop):toBe(w.T.UDim.new(0, 29))
+				w.engine.environment.poke(w.gui, "TopbarInset", w.T.Rect.new(24, 0, 1920, 58))
+				expect(padding.PaddingTop):toBe(w.T.UDim.new(0, 2))
+				expect(padding.PaddingBottom):toBe(w.T.UDim.new(60 / 1080, 0))
+				w.runtime:dispose()
+			end,
+		})
+
+		it("keeps the ends of the top bar strip inside the console side margins", {
+			id = "native_composition::Composition::keeps the ends of the top bar strip inside the console side margins",
+			run = function()
+				local w = console(nil, 66)
+				local row =
+					assert(Nodes.as(w.strip:FindFirstChild("Topbar"), "Frame"):FindFirstChildWhichIsA("UIPadding"))
+				expect(row.PaddingLeft):toBe(w.T.UDim.new(0, 66))
+				expect(row.PaddingRight):toBe(w.T.UDim.new(0, 90))
+				w.engine.environment.poke(w.gui, "TopbarInset", w.T.Rect.new(246, 0, 1920, 87))
+				expect(row.PaddingLeft):toBe(w.T.UDim.new(0, 12))
+				w.runtime:dispose()
+			end,
+		})
+
+		it("keeps a control the theme rounded up in the scaled top bar", {
+			id = "native_composition::Composition::keeps a control the theme rounded up in the scaled top bar",
+			run = function()
+				local lines = 1080 * 1.15
+				local root, engine, _, gui, stop = mount({
+					tenFootInterface = true,
+					theme = Facet.themes.forResolution(Facet.themes.neutralPackage(), lines, lines),
+				}, true)
+				local region = Nodes.as(root:FindFirstChild("Strip", true), "Frame")
+				sized(engine, root:FindFirstChild("Objective", true), 76, 76)
+				engine.environment.poke(gui, "TopbarInset", engine.types.Rect.new(0, 0, 1920, 87))
+				sized(engine, region:FindFirstAncestorWhichIsA("ScreenGui"), 1920, 87)
+				sized(engine, root:FindFirstChild("Zones"), 1920, 993)
+				expect(assert(region.Parent).Name):toBe("Middle")
+				sized(engine, region:FindFirstChild("Objective", true), 76, 77)
+				expect(assert(region.Parent).Name):toBe("Landed")
+				stop()
+			end,
+		})
+
+		it("warns once in Studio when a region at an end of the top bar does not fit it", {
+			id = "native_composition::Composition::warns once in Studio when a region at an end of the top bar does not fit it",
+			run = function()
+				local env = compositionEnv()
+				local warnings: { string } = {}
+				env.warn = function(message: string)
+					table.insert(warnings, message)
+				end
+				local ok, err = pcall(function()
+					for _, height in { 66, 80 } do
+						local w = console(true, height)
+						expect(assert(w.gear.Parent).Name):toBe(if height == 66 then "Leading" else "LandedLeading")
+						w.engine.heartbeat:Fire(2.5)
+						w.engine.heartbeat:Fire(2.5)
+						w.runtime:dispose()
+					end
+					expect(#warnings):toBe(1)
+					expect(
+						string.find(
+							warnings[1],
+							"Region 'Gear' (66 by 80 at its last form) does not fit the free part of the Roblox top bar",
+							1,
+							true
+						) ~= nil
+					):toBe(true)
+				end)
+				env.warn = nil
+				if not ok then
+					error(err, 0)
+				end
 			end,
 		})
 
@@ -3050,7 +3176,7 @@ return function(verifyHarness: Verify.Harness)
 		})
 
 		it("separates cached preview scopes while warning about duplicate zones within one scope", function()
-			local env = (getfenv(require("../src/ui/composition"))) :: { [string]: unknown }
+			local env = compositionEnv()
 			local warnings: { string } = {}
 			env.warn = function(message: string)
 				table.insert(warnings, message)
@@ -3109,7 +3235,7 @@ return function(verifyHarness: Verify.Harness)
 		it("warns once when two Compositions on one screen place regions in the same zone", {
 			id = "native_composition::Composition::warns once when two Compositions on one screen place regions in the same zone",
 			run = function()
-				local env = (getfenv(require("../src/ui/composition"))) :: { [string]: unknown }
+				local env = compositionEnv()
 				local warnings: { string } = {}
 				env.warn = function(...)
 					local parts = {}

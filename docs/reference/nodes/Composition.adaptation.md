@@ -25,6 +25,8 @@ Top-bar strip layout, fallback and overlays.
   With equal ranks, the later region moves first. The other regions stay in
   the strip. Thus a long row of chips on a portrait phone moves below the bar
   and does not cover the Roblox buttons.
+  In Studio, a warning names a leading or trailing region that moves out of the
+  strip, with its size and the size of the strip.
 - The strip ScreenGui stays in place while empty. The composition can measure
   it and return regions when the strip becomes wider, for example after a rotation.
 - The strip row aligns with the Roblox buttons. It is 44 pixels high and sits
@@ -38,6 +40,8 @@ Top-bar strip layout, fallback and overlays.
   The leading row starts one `gap` after the Roblox buttons.
   The strip's far end keeps the composition's own edge `padding`, or one `gap` when
   the padding is smaller, so trailing regions line up with the zones below.
+  At ten feet both ends also keep the side `overscanInsets`. Roblox can hide its
+  buttons from a player with a gamepad, and the leading row then starts at the margin.
   Give a button beside the Roblox buttons a 44 pixel height.
   A `regular` Button in the neutral theme has this height with every input;
   a `compact` Button is 36 pixels with a pointer.

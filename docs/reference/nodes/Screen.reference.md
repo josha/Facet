@@ -15,7 +15,8 @@ The band covers the full width, as `CoreUISafeInsets` does. The background of
 the screen still fills its parent. A Screen in a SurfaceGui takes no top bar
 padding. At ten feet the Screen also clears the environment's `overscanInsets`
 (see [environment](environment.md)). It adds only the part of each margin that
-its native bounds still overlap. Nested screens do not add the same margin
+its native bounds still overlap. The Roblox top bar is part of the top margin:
+the content starts below the bar or below the margin, whichever is lower. Nested screens do not add the same margin
 again. A configured `overlayParent` supplies the preview viewport bounds.
 Options: `gap`, `padding`, `align`,
 `distribute`, `width`, `height`, `chrome`, `surface` and `ground`.

@@ -2448,6 +2448,16 @@ return function(verifyHarness: Verify.Harness)
 					expect((top("device"))):toBe(T.UDim.new(60 / 1080, 24 + 58))
 					expect((top("band"))):toBe(T.UDim.new(60 / 1080, 24))
 					expect((top("edge"))):toBe(T.UDim.new(0, 24))
+					engine.environment.poke(layer, "AbsolutePosition", T.Vector2.new(0, -58))
+					local nodes: { Instance } = { layer, roots.device, roots.band }
+					for _, node in nodes do
+						engine.environment.poke(node, "AbsoluteSize", T.Vector2.new(1920, 1080))
+					end
+					expect((top("device"))):toBe(T.UDim.new(0, 24 + 60))
+					expect((top("band"))):toBe(T.UDim.new(0, 24 + 60))
+					engine.environment.poke(gui, "TopbarInset", T.Rect.new(104, 0, 1000, 87))
+					expect((top("device"))):toBe(T.UDim.new(0, 24 + 87))
+					expect((top("band"))):toBe(T.UDim.new(0, 24 + 60))
 					expect(Nodes.as(child(roots.edge, "UIPadding"), "UIPadding").PaddingLeft):toBe(T.UDim.new(0, 24))
 					expect((pcall(function()
 						runtime.mount(function()

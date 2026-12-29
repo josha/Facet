@@ -856,6 +856,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		local touchAreas: ComposeTypes.Value<{ resolver.Area }> = Compose.cell({}, sameAreas)
 		local direct = Compose.cell(false)
 		local nested: ComposeTypes.Value<{ [string]: number }?> = Compose.cell(nil :: { [string]: number }?)
+		local topGap = Compose.cell<<number?>>(nil)
 		local distant = ctx.tenFoot()
 		local overscan = ctx.config.environment and ctx.config.environment.overscanInsets
 		local FRACTION = { top = 60 / 1080, bottom = 60 / 1080, left = 90 / 1920, right = 90 / 1920 }
@@ -888,9 +889,15 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				end
 				return D.new(if framed and margins == nil and distant(use) then FRACTION[name] else 0, pixels)
 			end
+			local function top(pixels: number): UDim
+				local clear = use(topGap)
+				return if clear
+					then D.new(0, pixels + math.max(clear, use(under)))
+					else side("top", pixels + use(under))
+			end
 			return (
 				{
-					top = side("top", kit.spacing(sides.top, use, literalPadding) + use(under)),
+					top = top(kit.spacing(sides.top, use, literalPadding)),
 					right = side("right", kit.spacing(sides.right, use, literalPadding)),
 					bottom = side("bottom", kit.spacing(sides.bottom, use, literalPadding)),
 					left = side("left", kit.spacing(sides.left, use, literalPadding)),
@@ -923,10 +930,22 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			trailsAny = trailsAny or declared[region].trailing
 		end
 		local stripLanes = 1 + (if leadsAny then 1 else 0) + (if trailsAny then 1 else 0)
+		local bandEdges = Compose.cell({ left = 0, right = 0 }, function(a, b): boolean
+			return a.left == b.left and a.right == b.right
+		end)
 		local function stripEnd(use: ComposeTypes.Use): number
 			local value = readPadding(base, use)
 			local right: Types.Space? = if type(value) == "table" then value.right else value
-			return math.max(kit.spacing(gap, use), kit.spacing(right, use, literalPadding))
+			return math.max(kit.spacing(gap, use), kit.spacing(right, use, literalPadding) + use(bandEdges).right)
+		end
+		local function stripStart(use: ComposeTypes.Use, scale: number): number
+			local clear, start = use(bandEdges).left, kit.spacing(gap, use)
+			if clear <= 0 then
+				return start
+			end
+			local value = readPadding(base, use)
+			local left: Types.Space? = if type(value) == "table" then value.left else value
+			return math.max(start, (clear + kit.spacing(left, use, literalPadding)) / scale)
 		end
 		local function landingFrame(name: string, alignment: Enum.HorizontalAlignment): Frame
 			return Host.Frame(name)({
@@ -1089,7 +1108,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					measuring = nil
 				end
 				local layer = root:FindFirstAncestorWhichIsA("LayerCollector")
-				if layer == nil or root.Parent == layer or not layer:IsA("GuiBase2d") then
+				topGap:set(nil)
+				if layer == nil or not layer:IsA("GuiBase2d") then
 					nested:set(nil)
 					return
 				end
@@ -1100,6 +1120,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					local origin = ctx.observe.AbsolutePosition(layer :: GuiBase2d)
 					local extent = ctx.observe.AbsoluteSize(layer :: GuiBase2d)
 					local unit = ctx.layoutUnit(root)
+					local screenTop = kit.screenTop(layer)
+					local bar = if #stripRegions > 0 and ctx.config.guiService
+						then ctx.observe.TopbarInset(ctx.config.guiService)
+						else nil
 					Compose.watch(function(use: ComposeTypes.Use)
 						local margins = readOverscan(overscan, use)
 						local at, box, start, bounds = use(position), use(size), use(origin), use(extent)
@@ -1109,9 +1133,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 							or bounds.X <= 0
 						then
 							nested:set(nil)
+							topGap:set(nil)
+							bandEdges:set({ left = 0, right = 0 })
 							return
 						end
-						local scale = use(unit)
+						local scale, down = use(unit), use(screenTop)
 						local function remaining(
 							name: "top" | "right" | "bottom" | "left",
 							span: number,
@@ -1123,10 +1149,23 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 								else span * fraction
 							return math.max(0, inset - gap) / scale
 						end
+						local clear = remaining("top", bounds.Y + down, at.Y - start.Y + down)
+						topGap:set(clear)
+						local rect: Rect? = if bar then use(bar) else nil
+						bandEdges:set(if rect and rect.Width > 0
+							then {
+								left = remaining("left", bounds.X, rect.Min.X) * scale,
+								right = remaining("right", bounds.X, start.X + bounds.X - rect.Max.X) * scale,
+							}
+							else { left = 0, right = 0 })
+						if root.Parent == layer then
+							nested:set(nil)
+							return
+						end
 						nested:set({
-							top = remaining("top", bounds.Y, at.Y - start.Y),
+							top = clear,
 							left = remaining("left", bounds.X, at.X - start.X),
-							bottom = remaining("bottom", bounds.Y, start.Y + bounds.Y - at.Y - box.Y),
+							bottom = remaining("bottom", bounds.Y + down, start.Y + bounds.Y - at.Y - box.Y),
 							right = remaining("right", bounds.X, start.X + bounds.X - at.X - box.X),
 						})
 					end)
@@ -1252,7 +1291,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 						return D.new(0, ENGINE_MARGIN * kit.lengthScale(use))
 					end,
 					PaddingLeft = function(use: ComposeTypes.Use): UDim
-						return D.new(0, kit.spacing(gap, use))
+						return D.new(0, stripStart(use, stripScale(use)))
 					end,
 					PaddingRight = function(use: ComposeTypes.Use): UDim
 						return D.new(0, stripEnd(use) / stripScale(use))
@@ -1741,6 +1780,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		local warned: { [Frame]: boolean } = {}
 		local overflowing: { [Frame]: boolean } = {}
 		local streaks: { [Frame]: number } = {}
+		local landedNow: { [Frame]: boolean } = {}
+		local landWarned: { [Frame]: boolean } = {}
 		local later = runtime.scheduler()
 		local last: Vector2? = nil
 		local placement = Compose.cell<<{ string }>>({}, function(a: { string }, b: { string }): boolean
@@ -1800,8 +1841,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			local scale, length = stripScale(use), kit.lengthScale(use)
 			local band: resolver.Strip? = if strip
 				then {
-					x = (strip.X - stripEnd(use)) / scale - kit.spacing(gap, use),
-					y = math.min(strip.Y / scale - ENGINE_MARGIN * length, ENGINE_BUTTON * length),
+					x = (strip.X - stripEnd(use)) / scale - stripStart(use, scale),
+					y = math.min(strip.Y / scale - ENGINE_MARGIN * length, math.floor(ENGINE_BUTTON * length + 0.5)),
 					lanes = stripLanes,
 				}
 				else nil
@@ -2004,6 +2045,37 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 					end)
 				end
 			end
+			local fallen: { [Frame]: boolean } = {}
+			for index, region in regions do
+				local entry = list[index]
+				local least = entry.sizes[#entry.sizes]
+				if
+					studio
+					and band
+					and band.x > 0
+					and down[index]
+					and (entry.leading or entry.trailing)
+					and least
+					and least.x > 0
+				then
+					fallen[region] = true
+					if not landedNow[region] and not landWarned[region] then
+						later.after(2, function()
+							if landedNow[region] and not landWarned[region] then
+								landWarned[region] = true
+								warn(
+									`Facet Composition: Region '{region.Name}' ({math.ceil(least.x)} by {math.ceil(
+										least.y
+									)} at its last form) does not fit the free part of the Roblox top bar ({math.floor(
+										band.x
+									)} by {math.floor(band.y)}), so it moved below the bar. Give it a smaller form or fewer neighbors in the bar`
+								)
+							end
+						end)
+					end
+				end
+			end
+			landedNow = fallen
 			overflowing = still
 			local resized = last ~= nil and last.X > 0 and last ~= extent
 			last = extent
