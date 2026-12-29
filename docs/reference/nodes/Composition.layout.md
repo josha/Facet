@@ -46,7 +46,9 @@ Region measurement, authored sizes and layout boundaries.
   zones above and below it.
 - At ten feet, a Composition that is the root of its ScreenGui keeps every
   zone inside the TV safe area: it adds the environment's `overscanInsets` to
-  its padding. A Composition inside `UI.Screen` uses the margins of the Screen.
+  its padding. The Roblox top bar is part of the top margin: the zones start
+  below the bar or below the margin, whichever is lower.
+  A Composition inside `UI.Screen` uses the margins of the Screen.
   Do not offset a zone by hand.
 
 [Composition.layout.fit-report](Composition.layout.fit-report.md) gives the fit reports.

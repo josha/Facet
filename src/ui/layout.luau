@@ -700,22 +700,25 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 					then value :: Types.Sides
 					else { top = value, right = value, bottom = value, left = value }
 				local margins = read<<(Environment.SafeInsets | "none")?>>(authored, use)
-				local function side(name: "top" | "right" | "bottom" | "left", extra: number): UDim
+				local function side(name: "top" | "right" | "bottom" | "left", extra: number, bar: number?): UDim
 					local pixels = kit.spacing((sides :: { [string]: Types.Space? })[name], use, authoredPadding)
 						+ extra
 					local available = use(clearance)
 					if available and chrome ~= "edge" then
-						return ctx.types.UDim.new(0, pixels + available[name])
+						return ctx.types.UDim.new(0, pixels + math.max(available[name], bar or 0))
 					end
 					if type(margins) == "table" and chrome ~= "edge" then
-						return ctx.types.UDim.new(0, pixels + ((margins :: { [string]: number })[name] or 0))
+						return ctx.types.UDim.new(
+							0,
+							pixels + math.max((margins :: { [string]: number })[name] or 0, bar or 0)
+						)
 					end
 					local fraction = if margins == nil and chrome ~= "edge" and distant(use) then FRACTION[name] else 0
-					return ctx.types.UDim.new(fraction, pixels)
+					return ctx.types.UDim.new(fraction, pixels + (bar or 0))
 				end
 				return (
 					{
-						top = side("top", if chrome == "device" then use(under) else 0),
+						top = side("top", 0, if chrome == "device" then use(under) else 0),
 						right = side("right", 0),
 						bottom = side("bottom", if chrome == "device" then use(touch) else 0),
 						left = side("left", 0),
@@ -765,13 +768,14 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 				local position, size = ctx.observe.AbsolutePosition(frame), ctx.observe.AbsoluteSize(frame)
 				local origin, extent = ctx.observe.AbsolutePosition(layer), ctx.observe.AbsoluteSize(layer)
 				local unit = ctx.layoutUnit(frame)
+				local screenTop = kit.screenTop(layer)
 				Compose.watch(function(use: ComposeTypes.Use)
 					local at, box, start, bounds = use(position), use(size), use(origin), use(extent)
 					if box.X <= 0 or box.Y <= 0 or bounds.X <= 0 or bounds.Y <= 0 then
 						clearance:set(nil)
 						return
 					end
-					local scale = use(unit)
+					local scale, down = use(unit), use(screenTop)
 					local margins = read<<(Environment.SafeInsets | "none")?>>(authored, use)
 					local function remaining(
 						name: "top" | "right" | "bottom" | "left",
@@ -785,9 +789,9 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 						return if inset > 0 then math.max(0, inset - gap) / scale else 0
 					end
 					clearance:set({
-						top = remaining("top", bounds.Y, at.Y - start.Y),
+						top = remaining("top", bounds.Y + down, at.Y - start.Y + down),
 						left = remaining("left", bounds.X, at.X - start.X),
-						bottom = remaining("bottom", bounds.Y, start.Y + bounds.Y - at.Y - box.Y),
+						bottom = remaining("bottom", bounds.Y + down, start.Y + bounds.Y - at.Y - box.Y),
 						right = remaining("right", bounds.X, start.X + bounds.X - at.X - box.X),
 					})
 				end)

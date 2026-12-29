@@ -44,6 +44,7 @@ export type Kit = {
 	literal: (unknown) -> boolean,
 	list: (Shared.Flow, Shared.Input<boolean>, boolean?, Shared.Input<UDim>?) -> UIListLayout,
 	underTopbar: (GuiObject, ComposeTypes.Value<number>) -> (),
+	screenTop: (GuiBase2d) -> ComposeTypes.ReadOnlyValue<number>,
 	touchClearance: (GuiObject, ComposeTypes.Value<number>, ComposeTypes.Value<{ TouchArea }>?) -> (),
 	ordered: (Shared.ChildList, Place?) -> { ComposeTypes.Child },
 	assemble: <P>(P, unknown?, { Instance? }, Shared.ChildList, Place?) -> P,
@@ -1654,6 +1655,23 @@ function layoutKit.attach(ctx: Shared.Context): Kit
 			end
 		end)
 		return insetY or 0
+	end
+	function kit.screenTop(layer: GuiBase2d): ComposeTypes.ReadOnlyValue<number>
+		local gui = config.guiService
+		local down = Compose.cell(0)
+		if gui == nil or not layer:IsA("ScreenGui") then
+			return down
+		end
+		local origin = ctx.observe.AbsolutePosition(layer)
+		local function measure()
+			down:set(math.max(0, origin:peek().Y + readInset(gui)))
+		end
+		watchInset(gui, measure)
+		Compose.watch(function(use: ComposeTypes.Use)
+			use(origin)
+			measure()
+		end)
+		return down
 	end
 	function kit.underTopbar(frame: GuiObject, under: ComposeTypes.Value<number>)
 		local gui = config.guiService
