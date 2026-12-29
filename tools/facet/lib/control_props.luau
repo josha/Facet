@@ -3,8 +3,15 @@ local Files = require("./files")
 local Run = require("./run")
 local Luau = require("./luau")
 local DesignFields = require("./design_fields")
+local TypeFields = require("./type_fields")
 
-type Variant = { name: string, parts: { string } }
+type Variant = {
+	name: string,
+	parts: { string },
+	params: string?,
+	arguments: string?,
+	inputs: { [string]: string }?,
+}
 type Recipe = {
 	name: string,
 	params: string?,
@@ -13,7 +20,8 @@ type Recipe = {
 	variants: { Variant }?,
 	alias: string?,
 	overrides: { [string]: string }?,
-	optionalInputKey: boolean?,
+	hidden: boolean?,
+	flat: boolean?,
 }
 export type Family = { output: string, modules: { [string]: string }, recipes: { Recipe } }
 
@@ -26,6 +34,14 @@ local function with(base: { string }, ...: string): { string }
 		table.insert(result, part)
 	end
 	return result
+end
+
+local function keyed(name: string, children: string): Variant
+	return { name = name, parts = { children, "Collections.Keyed<V, K>" } }
+end
+
+local function identity(name: string, children: string): Variant
+	return { name = name, params = "V", arguments = "V, V", parts = { children, "Collections.Identity" } }
 end
 
 local FAMILIES: { Family } = {
@@ -89,7 +105,7 @@ local FAMILIES: { Family } = {
 			{ name = "AsyncImageProps", native = "FrameProps", parts = { "Media.AsyncImageOptions" } },
 			{ name = "AvatarProps", native = "TextButtonProps", parts = { "Media.AvatarOptions" } },
 			{ name = "AvatarGroupProps", native = "FrameProps", parts = { "Media.AvatarGroupOptions" } },
-			{ name = "StageProps", native = "ViewportFrameProps", parts = { "Media.StageOptions" } },
+			{ name = "StageProps", flat = true, native = "ViewportFrameProps", parts = { "Media.StageOptions" } },
 		},
 	},
 	{
@@ -295,7 +311,8 @@ local FAMILIES: { Family } = {
 		modules = { Collections = "./collection_types" },
 		recipes = {
 			{
-				name = "KeyedCollectionSpec",
+				name = "CollectionShape",
+				hidden = true,
 				params = "V, K",
 				overrides = { rowActions = "((current: Compose.ReadOnlyValue<V>, key: K) -> RowActionsOptionsInput?)?" },
 				native = "ScrollingFrameProps",
@@ -304,50 +321,12 @@ local FAMILIES: { Family } = {
 					"Collections.ReorderOptions<V, K>",
 					"Collections.HierarchyOptions<V, K>",
 					"Collections.CollectionOptions<V, K>",
-					"Collections.OptionalChildren<V>",
-					"Collections.Keyed<V, K>",
 				},
-			},
-			{
-				name = "IdentityCollectionSpec",
-				params = "V",
-				overrides = { rowActions = "((current: Compose.ReadOnlyValue<V>, key: V) -> RowActionsOptionsInput?)?" },
-				native = "ScrollingFrameProps",
-				parts = {
-					"Collections.SelectionOptions<V, V>",
-					"Collections.ReorderOptions<V, V>",
-					"Collections.HierarchyOptions<V, V>",
-					"Collections.CollectionOptions<V, V>",
-					"Collections.OptionalChildren<V>",
-					"Collections.Identity",
-				},
-			},
-			{
-				name = "KeyedOutlineSpec",
-				params = "V, K",
-				overrides = { rowActions = "((current: Compose.ReadOnlyValue<V>, key: K) -> RowActionsOptionsInput?)?" },
-				native = "ScrollingFrameProps",
-				parts = {
-					"Collections.SelectionOptions<V, K>",
-					"Collections.ReorderOptions<V, K>",
-					"Collections.HierarchyOptions<V, K>",
-					"Collections.CollectionOptions<V, K>",
-					"Collections.RequiredChildren<V>",
-					"Collections.Keyed<V, K>",
-				},
-			},
-			{
-				name = "IdentityOutlineSpec",
-				params = "V",
-				overrides = { rowActions = "((current: Compose.ReadOnlyValue<V>, key: V) -> RowActionsOptionsInput?)?" },
-				native = "ScrollingFrameProps",
-				parts = {
-					"Collections.SelectionOptions<V, V>",
-					"Collections.ReorderOptions<V, V>",
-					"Collections.HierarchyOptions<V, V>",
-					"Collections.CollectionOptions<V, V>",
-					"Collections.RequiredChildren<V>",
-					"Collections.Identity",
+				variants = {
+					keyed("KeyedCollectionSpec", "Collections.OptionalChildren<V>"),
+					identity("IdentityCollectionSpec", "Collections.OptionalChildren<V>"),
+					keyed("KeyedOutlineSpec", "Collections.RequiredChildren<V>"),
+					identity("IdentityOutlineSpec", "Collections.RequiredChildren<V>"),
 				},
 			},
 			{ name = "RowActionsOptions", native = "FrameProps", parts = { "Collections.RowActionsFields" } },
@@ -358,8 +337,8 @@ local FAMILIES: { Family } = {
 			},
 			{ name = "CellEditorSpec", native = "FrameProps", parts = { "Collections.CellEditorOptions" } },
 			{
-				name = "KeyedTableSpec",
-				optionalInputKey = true,
+				name = "TableShape",
+				hidden = true,
 				params = "V, K",
 				overrides = { rowActions = "((current: Compose.ReadOnlyValue<V>, key: K) -> RowActionsOptionsInput?)?" },
 				native = "FrameProps",
@@ -368,22 +347,14 @@ local FAMILIES: { Family } = {
 					"Collections.ReorderOptions<V, K>",
 					"Collections.HierarchyOptions<V, K>",
 					"Collections.TableOptions<V, K>",
-					"Collections.OptionalChildren<V>",
-					"Collections.Keyed<V, K>",
 				},
-			},
-			{
-				name = "IdentityTableSpec",
-				params = "V",
-				overrides = { rowActions = "((current: Compose.ReadOnlyValue<V>, key: V) -> RowActionsOptionsInput?)?" },
-				native = "FrameProps",
-				parts = {
-					"Collections.SelectionOptions<V, V>",
-					"Collections.ReorderOptions<V, V>",
-					"Collections.HierarchyOptions<V, V>",
-					"Collections.TableOptions<V, V>",
-					"Collections.OptionalChildren<V>",
-					"Collections.Identity",
+				variants = {
+					{
+						name = "KeyedTableSpec",
+						parts = { "Collections.OptionalChildren<V>", "Collections.Keyed<V, K>" },
+						inputs = { key = "(((item: V, index: number) -> K) | string)?" },
+					},
+					identity("IdentityTableSpec", "Collections.OptionalChildren<V>"),
 				},
 			},
 			{
@@ -458,7 +429,7 @@ local function tableFields(): FieldReader
 	end
 end
 
-export type Imports = { aliasOf: { [string]: string }, pathOf: { [string]: string }, lines: { string } }
+export type Imports = { aliasOf: { [string]: string }, pathOf: { [string]: string } }
 
 local function splitArguments(text: string?): { string }
 	if text == nil then
@@ -555,15 +526,49 @@ local function declaredFields(): (
 			end
 			assert(imports.pathOf[prefix] == nil, `control_props: alias {prefix} names two modules`)
 			imports.aliasOf[target], imports.pathOf[prefix] = prefix, target
-			table.insert(imports.lines, `local {prefix} = require("{target}")`)
 			return prefix
 		end
 		local result: { [string]: string } = {}
 		local access: { [string]: string } = {}
-		for _, entry in Luau.items(assert(Luau.child(statement, "type")), "entries") do
+		local entries: { Luau.Node } = {}
+		local function gather(node: Luau.Node)
+			if Luau.tag(node) == "table" then
+				for _, entry in Luau.items(node, "entries") do
+					table.insert(entries, entry)
+				end
+			elseif Luau.tag(node) == "intersection" then
+				for _, part in Luau.items(node, "types") do
+					gather(part)
+				end
+			elseif Luau.tag(node) == "reference" and Luau.child(node, "prefix") == nil then
+				local key = assert(Luau.tokenText(node, "name"))
+				local parameters = Luau.items(node, "parameters")
+				local target = declared.types[key]
+				if key == "index" then
+					local class = string.gsub(string.gsub(name, "Props$", ""), "Native$", "")
+					local call = assert(declared.types[assert(Luau.tokenText(parameters[1], "name"))], name)
+					local forms = Luau.items(assert(Luau.child(call, "type")), "parameters")[1]
+					for _, form in Luau.items(forms, "entries") do
+						if Luau.tokenText(form, "key") == class then
+							gather(assert(Luau.child(form, "value")))
+						end
+					end
+				elseif target then
+					for index, generic in Luau.items(target, "generics") do
+						local argument = if parameters[index] then Luau.tokenText(parameters[index], "name") else nil
+						if argument then
+							generics[assert(Luau.tokenText(generic, "name"))] = argument
+						end
+					end
+					gather(assert(Luau.child(target, "type")))
+				end
+			end
+		end
+		gather(assert(Luau.child(statement, "type")))
+		for _, entry in entries do
 			local key = Luau.tokenText(entry, "key")
 			local value = Luau.child(entry, "value")
-			if key == nil or value == nil then
+			if key == nil or value == nil or (key == "ref" and string.sub(name, -11) == "NativeProps") then
 				continue
 			end
 			local first, last = slice(declared, value)
@@ -619,28 +624,13 @@ end
 local function generate(family: Family): string
 	local readFields = tableFields()
 	local readDeclared = declaredFields()
-	local lines = {
-		"--!strict",
-		'local Compose = require("../vendor/compose/src/core")',
-		'local Engine = require("./engine_types")',
-	}
 	local imports: Imports = {
 		aliasOf = { ["../vendor/compose/src/core"] = "Compose", ["./engine_types"] = "Engine" },
 		pathOf = { Compose = "../vendor/compose/src/core", Engine = "./engine_types" },
-		lines = {},
 	}
 	for alias, path in family.modules do
 		imports.aliasOf[path], imports.pathOf[alias] = alias, path
 	end
-	local aliases = {}
-	for alias in family.modules do
-		table.insert(aliases, alias)
-	end
-	table.sort(aliases)
-	for _, alias in aliases do
-		table.insert(lines, `local {alias} = require("{family.modules[alias]}")`)
-	end
-	table.insert(lines, "")
 	local blocks = {}
 	local function readOnly(line: string): string
 		local field = string.gsub(string.gsub(line, "^\tread ", "\t"), "^\t", "\tread ")
@@ -650,8 +640,13 @@ local function generate(family: Family): string
 		local out = {}
 		local seen: { [string]: string } = {}
 		local native = assert(recipe.native, `control_props: {recipe.name} has no native root props`)
-		local nativeTypes, nativeAccess = readDeclared(ENGINE, native, nil, "Engine", imports)
-		for _, field in readFields(ENGINE, native) do
+		local nativeTypes = readDeclared(ENGINE, native, nil, "Engine", imports)
+		local nativeNames: { string } = {}
+		for field in nativeTypes do
+			table.insert(nativeNames, field)
+		end
+		table.sort(nativeNames)
+		for _, field in nativeNames do
 			seen[field] = native
 			table.insert(out, `\t{field}: {nativeTypes[field]},`)
 		end
@@ -678,14 +673,14 @@ local function generate(family: Family): string
 		if tail then
 			table.move(tail, 1, #tail, #out + 1, out)
 		end
-		table.insert(out, "\t[number]: Compose.Child?,")
+		table.insert(out, "\t[number]: Engine.Child?,")
 		return out
 	end
 	local function shapeBlocks(recipe: Recipe, variants: { Variant }, params: string, arguments: string)
 		local order: { string } = {}
-		local types: { { [string]: string } } = {}
+		local variantTypes: { [string]: { [string]: string } } = {}
 		local modes: { [string]: string } = {}
-		for index, variant in variants do
+		for _, variant in variants do
 			local fields: { [string]: string } = {}
 			for _, text in variant.parts do
 				local part = parsePart(text)
@@ -706,10 +701,25 @@ local function generate(family: Family): string
 					fields[field] = declared[field]
 				end
 			end
-			types[index] = fields
+			variantTypes[variant.name] = fields
 		end
-		local shape = string.gsub(string.gsub(recipe.name, "Props$", ""), "Spec$", "") .. "Shape"
+		local shape = if recipe.hidden
+			then recipe.name
+			else string.gsub(string.gsub(recipe.name, "Props$", ""), "Spec$", "") .. "Shape"
 		local leading = if recipe.params then string.sub(arguments, 2, -2) .. ", " else ""
+		local function named(variant: Variant, suffix: string): string
+			local values: { string } = {}
+			for _, field in order do
+				local own = if suffix == "Input" and variant.inputs then variant.inputs[field] else nil
+				table.insert(values, own or variantTypes[variant.name][field] or "nil")
+			end
+			local given = if variant.arguments then variant.arguments .. ", " else leading
+			local declaredParams = if variant.params then `<{variant.params}>` else params
+			return `export type {variant.name}{suffix}{declaredParams} = {shape}{suffix}<{given}{table.concat(
+				values,
+				", "
+			)}>`
+		end
 		local generics: { string } = {}
 		local tail: { string } = {}
 		for _, field in order do
@@ -723,33 +733,120 @@ local function generate(family: Family): string
 		end
 		table.insert(blocks, "}")
 		local names: { string } = {}
-		for index, variant in variants do
-			local values: { string } = {}
-			for _, field in order do
-				table.insert(values, types[index][field] or "nil")
-			end
-			table.insert(blocks, `export type {variant.name}{params} = {shape}<{leading}{table.concat(values, ", ")}>`)
+		local inputs: { string } = {}
+		for _, variant in variants do
+			table.insert(blocks, named(variant, ""))
 			table.insert(names, variant.name .. arguments)
+			table.insert(inputs, variant.name .. "Input" .. arguments)
 		end
-		table.insert(blocks, `export type {recipe.name}{params} = {table.concat(names, " | ")}`)
+		if not recipe.hidden then
+			table.insert(blocks, `export type {recipe.name}{params} = {table.concat(names, " | ")}`)
+		end
 		table.insert(blocks, `type {shape}Input<{leading}{table.concat(generics, ", ")}> = \{`)
 		for _, line in body(recipe, {}, tail) do
 			table.insert(blocks, readOnly(line))
 		end
 		table.insert(blocks, "}")
-		local inputs: { string } = {}
-		for index, variant in variants do
-			local values: { string } = {}
-			for _, field in order do
-				table.insert(values, types[index][field] or "nil")
-			end
-			table.insert(
-				blocks,
-				`export type {variant.name}Input{params} = {shape}Input<{leading}{table.concat(values, ", ")}>`
-			)
-			table.insert(inputs, variant.name .. "Input" .. arguments)
+		for _, variant in variants do
+			table.insert(blocks, named(variant, "Input"))
 		end
-		table.insert(blocks, `export type {recipe.name}Input{params} = {table.concat(inputs, " | ")}`)
+		if not recipe.hidden then
+			table.insert(blocks, `export type {recipe.name}Input{params} = {table.concat(inputs, " | ")}`)
+		end
+	end
+	local function claim(
+		recipe: Recipe,
+		parts: { string },
+		seen: { [string]: string },
+		modes: { [string]: string }?
+	): { string }
+		local overrides: { string } = {}
+		for _, text in parts do
+			local part = parsePart(text)
+			local path = family.modules[part.alias]
+			assert(path, `control_props: {family.output} has no module alias {part.alias}`)
+			local file = "src/ui/" .. string.sub(path, 3) .. ".luau"
+			local declared, access = readDeclared(file, part.name, part.arguments, part.alias, imports)
+			for _, field in readFields(file, part.name) do
+				assert(
+					seen[field] == nil,
+					`control_props: {recipe.name} receives {field} from {seen[field]} and {text}`
+				)
+				seen[field] = text
+				if modes then
+					modes[field] = access[field]
+				end
+				local item, optional = string.match(declared[field], "^{ ([%w_.]+) }(%??)$")
+				if item then
+					table.insert(overrides, `read {field}: \{ read [number]: {item} }{optional}`)
+				end
+			end
+		end
+		return overrides
+	end
+	local forms: { string } = {}
+	local commons: { string } = {}
+	local function composed(recipe: Recipe)
+		local native = assert(recipe.native, `control_props: {recipe.name} has no native root props`)
+		local seen: { [string]: string } = {}
+		for field in readDeclared(ENGINE, native, nil, "Engine", imports) do
+			seen[field] = native
+		end
+		local parts = recipe.parts or {}
+		local reads = claim(recipe, parts, seen)
+		local class = string.gsub(string.gsub(native, "Props$", ""), "Native$", "")
+		local isNative = string.sub(native, -11) == "NativeProps"
+		local common = table.concat({ `Engine.{class}Fields`, table.unpack(parts) }, " & ")
+		local stem = string.gsub(string.gsub(recipe.name, "Props$", ""), "Spec$", "")
+		local variants: { Variant } = recipe.variants or { { name = recipe.name, parts = {} } }
+		local order: { string } = {}
+		local modes: { [string]: string } = {}
+		local owned: { [string]: { [string]: string } } = {}
+		for _, variant in variants do
+			local fields = table.clone(seen)
+			claim(recipe, variant.parts, fields, modes)
+			for field in seen do
+				fields[field] = nil
+			end
+			for field in fields do
+				if not table.find(order, field) then
+					table.insert(order, field)
+				end
+			end
+			owned[variant.name] = fields
+		end
+		table.sort(order)
+		if recipe.variants then
+			table.insert(commons, `type {stem}Common = {common}`)
+			common = stem .. "Common"
+		end
+		local names: { string } = {}
+		for _, variant in variants do
+			local absent: { string } = {}
+			for _, field in order do
+				if owned[variant.name][field] == nil then
+					table.insert(absent, `{modes[field]}{field}: nil`)
+				end
+			end
+			local root = if isNative then `Engine.Leaf<"{variant.name}">` else `Engine.Root<"{variant.name}", {class}>`
+			local form = table.concat({ root, common, table.unpack(variant.parts) }, " & ")
+			if #absent > 0 then
+				form ..= ` & \{ {table.concat(absent, ", ")} }`
+			end
+			table.insert(forms, `{variant.name}: {form}`)
+			if #reads > 0 then
+				table.insert(forms, `{variant.name}Input: \{ {table.concat(reads, ", ")} }`)
+			end
+			table.insert(names, variant.name)
+		end
+		for _, name in names do
+			table.insert(blocks, `export type {name} = index<Forms, "{name}">`)
+			table.insert(blocks, `export type {name}Input = index<Forms, "{name}Input">`)
+		end
+		if recipe.variants then
+			table.insert(blocks, `export type {recipe.name} = {table.concat(names, " | ")}`)
+			table.insert(blocks, `export type {recipe.name}Input = {table.concat(names, "Input | ")}Input`)
+		end
 	end
 	for _, recipe in family.recipes do
 		local params = if recipe.params then `<{recipe.params}>` else ""
@@ -764,6 +861,8 @@ local function generate(family: Family): string
 					else name
 			end)
 			table.insert(blocks, `export type {recipe.name}Input{params} = {aliasInput}`)
+		elseif recipe.params == nil and not recipe.flat then
+			composed(recipe)
 		elseif recipe.variants then
 			shapeBlocks(recipe, recipe.variants, params, arguments)
 		else
@@ -774,23 +873,30 @@ local function generate(family: Family): string
 			table.insert(blocks, "}")
 			table.insert(blocks, `export type {recipe.name}Input{params} = \{`)
 			for _, line in body(recipe, {}) do
-				local input = readOnly(line)
-				if recipe.optionalInputKey then
-					input = string.gsub(input, "^\tread key: (.*),$", "\tread key: (%1)?,")
-				end
-				table.insert(blocks, input)
+				table.insert(blocks, readOnly(line))
 			end
 			table.insert(blocks, "}")
 		end
 	end
-	table.sort(imports.lines)
-	for _, line in imports.lines do
-		table.insert(lines, line)
+	if #forms > 0 then
+		table.insert(blocks, 1, `type Forms = Engine.Forms<\{\n{table.concat(forms, ",\n")},\n}>`)
+		table.move(blocks, 1, #blocks, #commons + 1)
+		table.move(commons, 1, #commons, 1, blocks)
+	end
+	local text = table.concat(blocks, "\n")
+	local lines = { "--!strict" }
+	local aliases: { string } = {}
+	for alias in imports.pathOf do
+		if string.find(text, "%f[%w_]" .. alias .. "%.") then
+			table.insert(aliases, alias)
+		end
+	end
+	table.sort(aliases)
+	for _, alias in aliases do
+		table.insert(lines, `local {alias} = require("{imports.pathOf[alias]}")`)
 	end
 	table.insert(lines, "")
-	for _, line in blocks do
-		table.insert(lines, line)
-	end
+	table.insert(lines, text)
 	table.insert(lines, "")
 	table.insert(lines, "return {}")
 	table.insert(lines, "")
@@ -817,6 +923,7 @@ ControlProps.FAMILIES = FAMILIES
 
 function ControlProps.optionOrigins(root: string): { [string]: { [string]: string } }
 	local readFields = tableFields()
+	local cache: { [string]: TypeFields.Module } = {}
 	local origins: { [string]: { [string]: string } } = {}
 	for _, family in FAMILIES do
 		local function fields(parts: { string }): { [string]: string }
@@ -836,7 +943,8 @@ function ControlProps.optionOrigins(root: string): { [string]: { [string]: strin
 		for _, recipe in family.recipes do
 			local base = fields(recipe.parts or {})
 			if recipe.native then
-				for _, field in readFields(Files.join(root, ENGINE), recipe.native) do
+				local native = assert(TypeFields.fields(root, cache, ENGINE, recipe.native), recipe.native)
+				for field in native.named do
 					if string.match(field, "^[a-z]") then
 						base[field] = recipe.native
 					end
@@ -863,7 +971,9 @@ function ControlProps.optionOrigins(root: string): { [string]: { [string]: strin
 					end
 				end
 			end
-			origins[recipe.name] = base
+			if not recipe.hidden then
+				origins[recipe.name] = base
+			end
 		end
 	end
 	return origins

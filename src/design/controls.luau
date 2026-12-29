@@ -1,21 +1,79 @@
 --!strict
 
+local Design = require("../vendor/compose/src/design/types")
 local Types = require("./types")
 
 type Literal = Types.Literal
+type Kind = { type: Design.FieldType, format: string?, options: string? }
+
+local KINDS: { [string]: Kind } = {
+	string = { type = "string" },
+	number = { type = "number" },
+	boolean = { type = "boolean" },
+	event = { type = "event" },
+	content = { type = "content" },
+	color = { type = "color", format = "color" },
+	json = { type = "value", format = "json" },
+	extent = { type = "value", format = "extent" },
+	inset = { type = "value", format = "padding" },
+	spacing = { type = "choice", format = "spacing", options = "xs,s,m,l,xl" },
+	padding = { type = "choice", format = "padding", options = "xs,s,m,l,xl" },
+	["@size"] = { type = "choice", options = "xsmall,compact,regular,large" },
+	["@align"] = { type = "choice", options = "start,center,end,stretch" },
+	["@edges"] = { type = "choice", options = "start,center,end" },
+	["@distribute"] = { type = "choice", options = "start,center,end,spaceBetween,spaceAround,spaceEvenly" },
+	["@role"] = { type = "choice", options = "default,cancel,destructive,onIndicator" },
+	["@status"] = { type = "choice", options = "neutral,info,success,warning,error,accent" },
+	["@field"] = { type = "choice", options = "standard,contrast,utility" },
+	["@selection"] = { type = "choice", options = "none,single,multiple" },
+	["@indicator"] = { type = "choice", options = "automatic,pill,underline,none" },
+	["@corners"] = { type = "choice", options = "pill,square,control,panel" },
+	["@clear"] = { type = "choice", options = "never,always,whileEditing,unlessEditing" },
+}
+local NATIVE = "BackgroundColor3 color 0 Background color; BackgroundTransparency number 1; Visible boolean 2; "
+	.. "Rotation number 3; ClipsDescendants boolean 4 Clip contents; LayoutOrder number 5"
+
+local function humanize(key: string): string
+	local rest = string.gsub(string.sub(key, 2), "%u", function(letter: string): string
+		return " " .. string.lower(letter)
+	end)
+	return string.upper(string.sub(key, 1, 1)) .. rest
+end
+
+local function schema(source: string): { [string]: Types.FieldSpec }
+	local fields: { [string]: Types.FieldSpec } = {}
+	local native, entries = string.match(source, "^%s*%+(%d+);(.*)$")
+	for entry in string.gmatch(entries or source, "[^;]+") do
+		local key, kind, order, flags, label = string.match(entry, "^%s*(%w+) (%S+) (%d+)(%S*) ?(.-)%s*$")
+		assert(key and kind and flags and label, "Malformed design field: " .. entry)
+		local listed = string.match(kind, "^=(.+)$")
+		local spec: Kind = if listed then { type = "choice", options = listed } else KINDS[kind]
+		fields[key] = {
+			type = spec.type,
+			label = if label == "" then humanize(key) else label,
+			order = assert(tonumber(order), entry),
+			options = if spec.options then string.split(spec.options, ",") else nil,
+			format = spec.format,
+			default = tonumber(string.match(flags, "!default=(%d+)")),
+			perRow = if string.find(flags, "!perRow", 1, true) then true else nil,
+			tokens = if string.find(flags, "!tokens", 1, true) then true else nil,
+		}
+	end
+	if native then
+		for key, field in schema(NATIVE) do
+			field.order += assert(tonumber(native))
+			fields[key] = field
+		end
+	end
+	return fields
+end
 
 local function seed(kind: string, props: { [string]: Literal }, children: { Types.Seed }): Types.Seed
 	return { kind = kind, props = props, children = children }
 end
 
-local function nativeFields(order: number, fields: { [string]: Types.FieldSpec }): { [string]: Types.FieldSpec }
-	fields.BackgroundColor3 = { type = "color", label = "Background color", order = order, format = "color" }
-	fields.BackgroundTransparency = { type = "number", label = "Background transparency", order = order + 1 }
-	fields.Visible = { type = "boolean", label = "Visible", order = order + 2 }
-	fields.Rotation = { type = "number", label = "Rotation", order = order + 3 }
-	fields.ClipsDescendants = { type = "boolean", label = "Clip contents", order = order + 4 }
-	fields.LayoutOrder = { type = "number", label = "Layout order", order = order + 5 }
-	return fields
+local function placeholder(): Types.Seed
+	return seed("Text", { text = "Make this content yours", wrap = true }, {})
 end
 
 local controls: { [string]: Types.ControlSpec } = {
@@ -23,40 +81,11 @@ local controls: { [string]: Types.ControlSpec } = {
 		category = "Layout",
 		container = true,
 		defaults = { gap = "s" },
-		fields = nativeFields(6, {
-			grow = { type = "number", label = "Grow", order = 40 },
-			width = { type = "value", label = "Width", order = 1, format = "extent" },
-			height = { type = "value", label = "Height", order = 2, format = "extent" },
-			gap = {
-				type = "choice",
-				label = "Spacing",
-				order = 3,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "spacing",
-			},
-			padding = {
-				type = "choice",
-				label = "Padding",
-				order = 4,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "padding",
-			},
-			align = {
-				type = "choice",
-				label = "Alignment",
-				order = 5,
-				options = { "start", "center", "end", "stretch" },
-			},
-			maxWidth = { type = "number", label = "Maximum width", order = 12 },
-			maxHeight = { type = "number", label = "Maximum height", order = 17 },
-			distribute = {
-				type = "choice",
-				label = "Distribution",
-				order = 13,
-				options = { "start", "center", "end", "spaceBetween", "spaceAround", "spaceEvenly" },
-			},
-			axis = { type = "choice", label = "Axis", order = 14, options = { "x", "y" } },
-		}),
+		fields = schema([[
+			+6; width extent 1; height extent 2; gap spacing 3 Spacing; padding padding 4; align @align 5 Alignment;
+			maxWidth number 12 Maximum width; distribute @distribute 13 Distribution; axis =x,y 14;
+			maxHeight number 17 Maximum height; grow number 40
+		]]),
 	},
 	Alert = {
 		category = "Overlays",
@@ -68,180 +97,66 @@ local controls: { [string]: Types.ControlSpec } = {
 			severity = "information",
 			title = "Ready to continue?",
 		},
-		fields = nativeFields(8, {
-			isPresented = { type = "boolean", label = "Presented", order = 1 },
-			title = { type = "string", label = "Title", order = 2 },
-			message = { type = "string", label = "Message", order = 3 },
-			actions = { type = "value", label = "Actions", order = 4, format = "json" },
-			severity = {
-				type = "choice",
-				label = "Severity",
-				order = 5,
-				options = { "information", "warning", "critical" },
-			},
-			surface = { type = "choice", label = "Surface", order = 6, options = { "dialog", "fullScreen" } },
-			maxWidth = { type = "number", label = "Maximum width", order = 7 },
-			icon = { type = "string", label = "Icon", order = 14 },
-			padding = { type = "number", label = "Padding", order = 15 },
-		}),
+		fields = schema([[
+			+8; isPresented boolean 1 Presented; title string 2; message string 3; actions json 4;
+			severity =information,warning,critical 5; surface =dialog,fullScreen 6; maxWidth number 7 Maximum width;
+			icon string 14; padding number 15
+		]]),
 	},
 	AsyncImage = {
 		category = "Content",
 		nativeSize = true,
 		defaults = { failureLabel = "Image unavailable", height = 140, source = "rbxassetid://0", width = 240 },
-		fields = nativeFields(7, {
-			source = { type = "string", label = "Image URI", order = 1 },
-			failureLabel = { type = "string", label = "Failure label", order = 2 },
-			dimmed = { type = "boolean", label = "Dimmed", order = 3 },
-			width = { type = "number", label = "Width", order = 4 },
-			height = { type = "number", label = "Height", order = 5 },
-			imageProperties = { type = "value", label = "Image properties", order = 6, format = "json" },
-		}),
+		fields = schema([[
+			+7; source string 1 Image URI; failureLabel string 2; dimmed boolean 3; width number 4; height number 5;
+			imageProperties json 6
+		]]),
 	},
 	Avatar = {
 		category = "Content",
 		defaults = { diameter = 52, name = "Alex", presence = "online" },
-		fields = nativeFields(9, {
-			name = { type = "string", label = "Name", order = 1 },
-			image = { type = "string", label = "Image URI", order = 2 },
-			userId = { type = "number", label = "User ID", order = 3 },
-			presence = {
-				type = "choice",
-				label = "Presence",
-				order = 4,
-				options = { "online", "away", "busy", "offline", "inExperience" },
-			},
-			diameter = { type = "number", label = "Diameter", order = 5 },
-			presenceMark = { type = "boolean", label = "Presence mark", order = 6 },
-			form = { type = "choice", label = "Form", order = 7, options = { "standard", "icon" } },
-			icon = { type = "string", label = "Icon", order = 8 },
-			presenceLabel = { type = "string", label = "Presence label", order = 15 },
-			backplate = { type = "boolean", label = "Backplate", order = 16 },
-			background = {
-				type = "choice",
-				label = "Background role",
-				order = 17,
-				options = {
-					"surface",
-					"surfaceStrong",
-					"control",
-					"contentStrong",
-					"accent",
-					"success",
-					"warning",
-					"danger",
-				},
-			},
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 18,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-		}),
+		fields = schema([[
+			+9; name string 1; image string 2 Image URI; userId number 3 User ID;
+			presence =online,away,busy,offline,inExperience 4; diameter number 5; presenceMark boolean 6;
+			form =standard,icon 7; icon string 8; presenceLabel string 15; backplate boolean 16;
+			background =surface,surfaceStrong,control,contentStrong,accent,success,warning,danger 17 Background role;
+			controlSize @size 18
+		]]),
 	},
 	AvatarGroup = {
 		category = "Content",
 		defaults = {
 			diameter = 40,
-			items = {
-				{ id = "alex", name = "Alex" },
-				{ id = "sam", name = "Sam" },
-				{ id = "jo", name = "Jo" },
-			},
+			items = { { id = "alex", name = "Alex" }, { id = "sam", name = "Sam" }, { id = "jo", name = "Jo" } },
 			max = 3,
 		},
-		fields = nativeFields(6, {
-			items = { type = "value", label = "People", order = 1, format = "json" },
-			max = { type = "number", label = "Maximum visible", order = 2 },
-			diameter = { type = "number", label = "Diameter", order = 3 },
-			layout = { type = "choice", label = "Layout", order = 4, options = { "stacked", "spread" } },
-			overflow = { type = "choice", label = "Overflow", order = 5, options = { "count", "ellipsis" } },
-			form = { type = "choice", label = "Form", order = 12, options = { "standard", "icon" } },
-			overflowLabel = { type = "string", label = "Overflow label", order = 13 },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 14,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-		}),
+		fields = schema([[
+			+6; items json 1 People; max number 2 Maximum visible; diameter number 3; layout =stacked,spread 4;
+			overflow =count,ellipsis 5; form =standard,icon 12; overflowLabel string 13; controlSize @size 14
+		]]),
 	},
 	Badge = {
 		category = "Status",
 		defaults = { label = "NEW", status = "success" },
-		fields = nativeFields(3, {
-			label = { type = "string", label = "Label", order = 1 },
-			status = {
-				type = "choice",
-				label = "Status",
-				order = 2,
-				options = { "neutral", "info", "success", "warning", "error", "accent" },
-			},
-			icon = { type = "string", label = "Icon", order = 9 },
-			iconPosition = { type = "choice", label = "Icon position", order = 10, options = { "leading", "trailing" } },
-			appearance = {
-				type = "choice",
-				label = "Appearance",
-				order = 11,
-				options = { "standard", "status", "utility" },
-			},
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 12,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-		}),
+		fields = schema([[
+			+3; label string 1; status @status 2; icon string 9; iconPosition =leading,trailing 10;
+			appearance =standard,status,utility 11; controlSize @size 12
+		]]),
 	},
 	Button = {
 		category = "Input",
 		container = true,
 		seeds = {},
 		defaults = { appearance = "emphasis", label = "Continue" },
-		fields = nativeFields(6, {
-			grow = { type = "number", label = "Grow", order = 40 },
-			label = { type = "string", label = "Label", order = 1 },
-			appearance = {
-				type = "choice",
-				label = "Appearance",
-				order = 2,
-				options = { "standard", "emphasis", "soft", "utility", "link", "inverse" },
-			},
-			enabled = { type = "boolean", label = "Enabled", order = 3 },
-			icon = { type = "string", label = "Icon", order = 4 },
-			corners = { type = "choice", label = "Corners", order = 5, options = { "pill", "square" } },
-			subtitle = { type = "string", label = "Subtitle", order = 12 },
-			hint = { type = "string", label = "Hint", order = 13 },
-			trailingIcon = { type = "string", label = "Trailing icon", order = 14 },
-			image = { type = "string", label = "Image URI", order = 15 },
-			imageAspectRatio = { type = "number", label = "Image ratio", order = 16 },
-			imageFraming = { type = "choice", label = "Image framing", order = 17, options = { "fit", "crop" } },
-			compactLabel = { type = "string", label = "Compact label", order = 18 },
-			busy = { type = "boolean", label = "Busy", order = 19 },
-			shape = { type = "choice", label = "Shape", order = 20, options = { "rect", "circle" } },
-			role = {
-				type = "choice",
-				label = "Role",
-				order = 21,
-				options = { "default", "cancel", "destructive", "onIndicator" },
-			},
-			disclose = { type = "boolean", label = "Disclosure indicator", order = 22 },
-			textSize = { type = "number", label = "Text size", order = 23 },
-			help = { type = "value", label = "Help", order = 24, format = "json" },
-			cooldown = { type = "value", label = "Cooldown", order = 35, format = "json" },
-			charges = { type = "number", label = "Charges", order = 36 },
-			MouseEnter = { type = "event", label = "Pointer entered", order = 37 },
-			MouseLeave = { type = "event", label = "Pointer left", order = 38 },
-			SelectionGained = { type = "event", label = "Focus gained", order = 39 },
-			row = { type = "value", label = "Row content", order = 25, format = "json" },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 26,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-		}),
+		fields = schema([[
+			+6; label string 1; appearance =standard,emphasis,soft,utility,link,inverse 2; enabled boolean 3;
+			icon string 4; corners =pill,square 5; subtitle string 12; hint string 13; trailingIcon string 14;
+			image string 15 Image URI; imageAspectRatio number 16 Image ratio; imageFraming =fit,crop 17;
+			compactLabel string 18; busy boolean 19; shape =rect,circle 20; role @role 21;
+			disclose boolean 22 Disclosure indicator; textSize number 23; help json 24; row json 25 Row content;
+			controlSize @size 26; cooldown json 35; charges number 36; MouseEnter event 37 Pointer entered;
+			MouseLeave event 38 Pointer left; SelectionGained event 39 Focus gained; grow number 40
+		]]),
 	},
 	Callout = {
 		category = "Overlays",
@@ -249,25 +164,15 @@ local controls: { [string]: Types.ControlSpec } = {
 		content = "content",
 		state = "isPresented",
 		anchor = "anchor",
-		seeds = { seed("Text", { text = "Make this content yours", wrap = true }, {}) },
+		seeds = { placeholder() },
 		defaults = { anchorLabel = "Explore", closeButton = true, isPresented = true, title = "A new possibility" },
-		fields = nativeFields(7, {
-			isPresented = { type = "boolean", label = "Presented", order = 1 },
-			title = { type = "string", label = "Title", order = 2 },
-			anchorLabel = { type = "string", label = "Anchor label", order = 3 },
-			closeButton = { type = "boolean", label = "Close button", order = 4 },
-			edge = { type = "choice", label = "Edge", order = 5, options = { "top", "bottom" } },
-			align = { type = "choice", label = "Alignment", order = 6, options = { "leading", "center", "trailing" } },
-			dismissLabel = { type = "string", label = "Dismiss label", order = 13 },
-			priority = { type = "number", label = "Priority", order = 14 },
-			seen = { type = "boolean", label = "Seen", order = 15 },
-			featureUsed = { type = "boolean", label = "Feature used", order = 16 },
-			sessions = { type = "number", label = "Sessions", order = 17 },
-			afterSessions = { type = "number", label = "Show after sessions", order = 18 },
-			steps = { type = "value", label = "Step progress", order = 19, format = "json" },
-			media = { type = "value", label = "Media", order = 20, format = "json" },
-			actions = { type = "value", label = "Actions", order = 21, format = "json" },
-		}),
+		fields = schema([[
+			+7; isPresented boolean 1 Presented; title string 2; anchorLabel string 3; closeButton boolean 4;
+			edge =top,bottom 5; align =leading,center,trailing 6 Alignment; dismissLabel string 13;
+			priority number 14; seen boolean 15; featureUsed boolean 16; sessions number 17;
+			afterSessions number 18 Show after sessions; steps json 19 Step progress; media json 20;
+			actions json 21
+		]]),
 	},
 	Card = {
 		category = "Content",
@@ -279,168 +184,76 @@ local controls: { [string]: Types.ControlSpec } = {
 			imageAspectRatio = 1.6,
 			title = "A place worth discovering",
 		},
-		fields = nativeFields(8, {
-			title = { type = "string", label = "Title", order = 1 },
-			caption = { type = "string", label = "Caption", order = 2 },
-			image = { type = "string", label = "Image URI", order = 3 },
-			glyph = { type = "string", label = "Glyph", order = 17 },
-			layout = { type = "choice", label = "Layout", order = 18, options = { "stack", "row" } },
-			imageAspectRatio = { type = "number", label = "Artwork ratio", order = 4 },
-			imageFraming = { type = "choice", label = "Image framing", order = 5, options = { "fit", "crop" } },
-			reveal = { type = "choice", label = "Reveal", order = 6, options = { "automatic", "always" } },
-			enabled = { type = "boolean", label = "Enabled", order = 7 },
-			primaryAction = { type = "value", label = "Primary action", order = 14, format = "json" },
-			menu = { type = "value", label = "Menu", order = 15, format = "json" },
-			ringTarget = { type = "choice", label = "Focus ring target", order = 16, options = { "card", "media" } },
-		}),
+		fields = schema([[
+			+8; title string 1; caption string 2; image string 3 Image URI; imageAspectRatio number 4 Artwork ratio;
+			imageFraming =fit,crop 5; reveal =automatic,always 6; enabled boolean 7; primaryAction json 14;
+			menu json 15; ringTarget =card,media 16 Focus ring target; glyph string 17; layout =stack,row 18
+		]]),
 	},
 	CellEditor = {
 		category = "Collections",
 		state = "value",
 		defaults = { editor = "text", value = "Name" },
-		fields = nativeFields(4, {
-			editor = { type = "choice", label = "Editor", order = 1, options = { "text" } },
-			value = { type = "string", label = "Initial text", order = 2 },
-			label = { type = "string", label = "Field label", order = 3 },
-		}),
+		fields = schema("+4; editor =text 1; value string 2 Initial text; label string 3 Field label"),
 	},
 	Chip = {
 		category = "Input",
 		state = "selected",
 		defaults = { label = "Adventure", selected = false },
-		fields = nativeFields(4, {
-			label = { type = "string", label = "Label", order = 1 },
-			icon = { type = "string", label = "Icon", order = 2 },
-			selected = { type = "boolean", label = "Selected", order = 3 },
-			subtitle = { type = "string", label = "Subtitle", order = 10 },
-			hint = { type = "string", label = "Hint", order = 11 },
-			trailingIcon = { type = "string", label = "Trailing icon", order = 12 },
-			image = { type = "string", label = "Image URI", order = 13 },
-			imageAspectRatio = { type = "number", label = "Image ratio", order = 14 },
-			imageFraming = { type = "choice", label = "Image framing", order = 15, options = { "fit", "crop" } },
-			compactLabel = { type = "string", label = "Compact label", order = 16 },
-			busy = { type = "boolean", label = "Busy", order = 17 },
-			enabled = { type = "boolean", label = "Enabled", order = 18 },
-			shape = { type = "choice", label = "Shape", order = 19, options = { "rect", "circle" } },
-			role = {
-				type = "choice",
-				label = "Role",
-				order = 20,
-				options = { "default", "cancel", "destructive", "onIndicator" },
-			},
-			disclose = { type = "boolean", label = "Disclosure indicator", order = 21 },
-			textSize = { type = "number", label = "Text size", order = 22 },
-			help = { type = "string", label = "Help", order = 23 },
-			row = { type = "value", label = "Row content", order = 24, format = "json" },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 25,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-		}),
+		fields = schema([[
+			+4; label string 1; icon string 2; selected boolean 3; subtitle string 10; hint string 11;
+			trailingIcon string 12; image string 13 Image URI; imageAspectRatio number 14 Image ratio;
+			imageFraming =fit,crop 15; compactLabel string 16; busy boolean 17; enabled boolean 18;
+			shape =rect,circle 19; role @role 20; disclose boolean 21 Disclosure indicator; textSize number 22;
+			help string 23; row json 24 Row content; controlSize @size 25
+		]]),
 	},
 	CollapsibleView = {
 		category = "Navigation",
 		container = true,
 		content = "content",
 		state = "expanded",
-		seeds = { seed("Text", { text = "Make this content yours", wrap = true }, {}) },
+		seeds = { placeholder() },
 		defaults = { expanded = false, label = "Expand content" },
-		fields = nativeFields(5, {
-			label = { type = "string", label = "Label", order = 1 },
-			expanded = { type = "boolean", label = "Expanded", order = 2 },
-			dismissButton = { type = "boolean", label = "Dismiss button", order = 3 },
-			appearance = {
-				type = "choice",
-				label = "Appearance",
-				order = 4,
-				options = { "standard", "emphasis", "soft", "utility" },
-			},
-		}),
+		fields = schema([[
+			+5; label string 1; expanded boolean 2; dismissButton boolean 3;
+			appearance =standard,emphasis,soft,utility 4
+		]]),
 	},
 	ColorPicker = {
 		category = "Input",
 		state = "value",
 		defaults = { label = "Accent color", style = "automatic", value = "#3B82F6" },
-		fields = nativeFields(8, {
-			value = { type = "color", label = "Initial color", order = 1, format = "color" },
-			label = { type = "string", label = "Label", order = 2 },
-			style = { type = "choice", label = "Presentation", order = 3, options = { "automatic", "inline" } },
-			draft = { type = "boolean", label = "Apply and cancel", order = 4 },
-			alpha = { type = "number", label = "Alpha", order = 5 },
-			readOnly = { type = "boolean", label = "Read only", order = 6 },
-			modes = { type = "value", label = "Modes", order = 7, format = "json" },
-			enabled = { type = "boolean", label = "Enabled", order = 14 },
-			hint = { type = "string", label = "Hint", order = 15 },
-			errorText = { type = "string", label = "Error text", order = 16 },
-			requiredMark = { type = "choice", label = "Requirement", order = 17, options = { "required", "optional" } },
-			appearance = {
-				type = "choice",
-				label = "Appearance",
-				order = 18,
-				options = { "standard", "contrast", "utility" },
-			},
-			corners = { type = "choice", label = "Corners", order = 19, options = { "pill", "square" } },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 20,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-			allowEmpty = { type = "boolean", label = "Allow empty", order = 21 },
-			placeholder = { type = "string", label = "Placeholder", order = 22 },
-		}),
+		fields = schema([[
+			+8; value color 1 Initial color; label string 2; style =automatic,inline 3 Presentation;
+			draft boolean 4 Apply and cancel; alpha number 5; readOnly boolean 6; modes json 7; enabled boolean 14;
+			hint string 15; errorText string 16; requiredMark =required,optional 17 Requirement;
+			appearance @field 18; corners =pill,square 19; controlSize @size 20; allowEmpty boolean 21;
+			placeholder string 22
+		]]),
 	},
 	ComboBox = {
 		category = "Navigation",
 		states = { "value", "text" },
 		defaults = {
-			options = {
-				{ label = "First option", value = "first" },
-				{ label = "Second option", value = "second" },
-			},
+			options = { { label = "First option", value = "first" }, { label = "Second option", value = "second" } },
 			placeholder = "Choose or type",
 			text = "First option",
 			value = "first",
 		},
-		fields = nativeFields(6, {
-			value = { type = "string", label = "Initial value", order = 1 },
-			text = { type = "string", label = "Initial text", order = 2 },
-			options = { type = "value", label = "Options", order = 3, format = "json" },
-			placeholder = { type = "string", label = "Placeholder", order = 4 },
-			commitOnFocusLost = { type = "boolean", label = "Commit on blur", order = 5 },
-			enabled = { type = "boolean", label = "Enabled", order = 12 },
-		}),
+		fields = schema([[
+			+6; value string 1 Initial value; text string 2 Initial text; options json 3; placeholder string 4;
+			commitOnFocusLost boolean 5 Commit on blur; enabled boolean 12
+		]]),
 	},
 	Composition = {
 		category = "Layout",
 		container = true,
 		seeds = {
-			seed(
-				"Region",
-				{ rank = 1, zone = "center" },
-				{ seed("Text", { text = "Make this content yours", wrap = true }, {}) }
-			),
+			seed("Region", { rank = 1, zone = "center" }, { placeholder() }),
 		},
 		defaults = { gap = "m", padding = "m" },
-		fields = nativeFields(4, {
-			gap = {
-				type = "choice",
-				label = "Gap",
-				order = 1,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "spacing",
-			},
-			padding = {
-				type = "choice",
-				label = "Padding",
-				order = 2,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "padding",
-			},
-			topbar = { type = "boolean", label = "Top bar", order = 3 },
-		}),
+		fields = schema("+4; gap spacing 1; padding padding 2; topbar boolean 3 Top bar"),
 	},
 	DateTimePicker = {
 		category = "Input",
@@ -450,352 +263,147 @@ local controls: { [string]: Types.ControlSpec } = {
 			style = "automatic",
 			value = { day = 30, hour = 0, minute = 0, month = 9, year = 2026 },
 		},
-		fields = nativeFields(10, {
-			value = { type = "value", label = "Initial civil date", order = 1, format = "json" },
-			label = { type = "string", label = "Label", order = 2 },
-			style = { type = "choice", label = "Presentation", order = 3, options = { "automatic", "inline" } },
-			time = { type = "boolean", label = "Include time", order = 4 },
-			draft = { type = "boolean", label = "Apply and cancel", order = 5 },
-			minuteStep = { type = "number", label = "Minute step", order = 6 },
-			weekStart = { type = "number", label = "Week starts", order = 7 },
-			min = { type = "value", label = "Earliest date", order = 8, format = "json" },
-			max = { type = "value", label = "Latest date", order = 9, format = "json" },
-			enabled = { type = "boolean", label = "Enabled", order = 16 },
-			readOnly = { type = "boolean", label = "Read only", order = 17 },
-			hint = { type = "string", label = "Hint", order = 18 },
-			errorText = { type = "string", label = "Error text", order = 19 },
-			requiredMark = { type = "choice", label = "Requirement", order = 20, options = { "required", "optional" } },
-			appearance = {
-				type = "choice",
-				label = "Appearance",
-				order = 21,
-				options = { "standard", "contrast", "utility" },
-			},
-			corners = { type = "choice", label = "Corners", order = 22, options = { "pill", "square" } },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 23,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-			hourCycle = { type = "number", label = "Hour cycle", order = 24, default = 12 },
-			placeholder = { type = "string", label = "Placeholder", order = 25 },
-			referenceDate = { type = "value", label = "Reference date", order = 26, format = "json" },
-			locale = { type = "value", label = "Date words", order = 27, format = "json" },
-		}),
+		fields = schema([[
+			+10; value json 1 Initial civil date; label string 2; style =automatic,inline 3 Presentation;
+			time boolean 4 Include time; draft boolean 5 Apply and cancel; minuteStep number 6;
+			weekStart number 7 Week starts; min json 8 Earliest date; max json 9 Latest date; enabled boolean 16;
+			readOnly boolean 17; hint string 18; errorText string 19;
+			requiredMark =required,optional 20 Requirement; appearance @field 21; corners =pill,square 22;
+			controlSize @size 23; hourCycle number 24!default=12; placeholder string 25; referenceDate json 26;
+			locale json 27 Date words
+		]]),
 	},
 	Dialog = {
 		category = "Overlays",
 		container = true,
 		content = "content",
 		state = "isPresented",
-		seeds = { seed("Text", { text = "Make this content yours", wrap = true }, {}) },
+		seeds = { placeholder() },
 		defaults = { actionLabel = "Continue", closeButton = true, isPresented = true, title = "Make it yours" },
-		fields = nativeFields(7, {
-			isPresented = { type = "boolean", label = "Presented", order = 1 },
-			title = { type = "string", label = "Title", order = 2 },
-			actionLabel = { type = "string", label = "Action label", order = 3 },
-			closeButton = { type = "boolean", label = "Close button", order = 4 },
-			width = { type = "choice", label = "Width", order = 5, options = { "automatic", "narrow", "wide" } },
-			actionLayout = {
-				type = "choice",
-				label = "Action layout",
-				order = 6,
-				options = { "automatic", "row", "stacked" },
-			},
-			actions = { type = "value", label = "Actions", order = 13, format = "json" },
-			contentSelectable = { type = "boolean", label = "Selectable content", order = 14 },
-			hero = { type = "value", label = "Hero image", order = 15, format = "json" },
-			presentation = { type = "choice", label = "Presentation", order = 16, options = { "automatic", "inset" } },
-			bodyHeight = { type = "choice", label = "Body height", order = 17, options = { "fill" } },
-		}),
+		fields = schema([[
+			+7; isPresented boolean 1 Presented; title string 2; actionLabel string 3; closeButton boolean 4;
+			width =automatic,narrow,wide 5; actionLayout =automatic,row,stacked 6; actions json 13;
+			contentSelectable boolean 14 Selectable content; hero json 15 Hero image;
+			presentation =automatic,inset 16; bodyHeight =fill 17
+		]]),
 	},
 	DisclosureGroup = {
 		category = "Navigation",
 		container = true,
 		content = "content",
 		state = "expanded",
-		seeds = { seed("Text", { text = "Make this content yours", wrap = true }, {}) },
+		seeds = { placeholder() },
 		defaults = { appearance = "contained", expanded = true, label = "More details" },
-		fields = nativeFields(6, {
-			label = { type = "string", label = "Label", order = 1 },
-			description = { type = "string", label = "Description", order = 2 },
-			expanded = { type = "boolean", label = "Expanded", order = 3 },
-			appearance = {
-				type = "choice",
-				label = "Appearance",
-				order = 4,
-				options = { "plain", "contained", "divided", "outline" },
-			},
-			chevronPosition = {
-				type = "choice",
-				label = "Chevron position",
-				order = 5,
-				options = { "leading", "trailing" },
-			},
-			enabled = { type = "boolean", label = "Enabled", order = 12 },
-			icon = { type = "string", label = "Icon", order = 13 },
-			textSize = { type = "number", label = "Text size", order = 14 },
-			indent = {
-				type = "choice",
-				label = "Indent",
-				order = 15,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "spacing",
-			},
-		}),
+		fields = schema([[
+			+6; label string 1; description string 2; expanded boolean 3; appearance =plain,contained,divided,outline 4;
+			chevronPosition =leading,trailing 5; enabled boolean 12; icon string 13; textSize number 14;
+			indent spacing 15
+		]]),
 	},
 	Divider = {
 		category = "Layout",
 		defaults = {},
-		fields = nativeFields(1, {
-			axis = { type = "choice", label = "Axis", order = 7, options = { "x", "y" } },
-			thickness = { type = "number", label = "Thickness", order = 8 },
-			appearance = { type = "choice", label = "Appearance", order = 9, options = { "standard", "strong" } },
-		}),
+		fields = schema("+1; axis =x,y 7; thickness number 8; appearance =standard,strong 9"),
 	},
 	ErrorBoundary = {
 		category = "Layout",
 		container = true,
-		seeds = { seed("Text", { text = "Make this content yours", wrap = true }, {}) },
+		seeds = { placeholder() },
 		defaults = { width = "fill" },
-		fields = nativeFields(2, {
-			width = { type = "value", label = "Width", order = 1, format = "extent" },
-			height = { type = "value", label = "Height", order = 8, format = "extent" },
-			maxWidth = { type = "number", label = "Maximum width", order = 9 },
-		}),
+		fields = schema("+2; width extent 1; height extent 8; maxWidth number 9 Maximum width"),
 	},
 	Grid = {
 		category = "Layout",
 		container = true,
 		defaults = { cellHeight = 72, columns = 2, gap = "s" },
-		fields = nativeFields(4, {
-			grow = { type = "number", label = "Grow", order = 40 },
-			columns = { type = "number", label = "Columns", order = 1 },
-			minCellWidth = { type = "number", label = "Minimum cell width", order = 18 },
-			gap = {
-				type = "choice",
-				label = "Spacing",
-				order = 2,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "spacing",
-			},
-			cellHeight = { type = "number", label = "Cell height", order = 3 },
-			width = { type = "value", label = "Width", order = 10, format = "extent" },
-			height = { type = "value", label = "Height", order = 11, format = "extent" },
-			maxWidth = { type = "number", label = "Maximum width", order = 12 },
-			padding = {
-				type = "choice",
-				label = "Padding",
-				order = 13,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "padding",
-			},
-			rowGap = {
-				type = "choice",
-				label = "Row spacing",
-				order = 14,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "spacing",
-			},
-			aspectRatio = { type = "number", label = "Cell aspect ratio", order = 15 },
-			flow = { type = "choice", label = "Flow", order = 16, options = { "row", "column" } },
-			align = { type = "choice", label = "Alignment", order = 17, options = { "start", "center", "end" } },
-		}),
+		fields = schema([[
+			+4; columns number 1; gap spacing 2 Spacing; cellHeight number 3; width extent 10; height extent 11;
+			maxWidth number 12 Maximum width; padding padding 13; rowGap spacing 14 Row spacing;
+			aspectRatio number 15 Cell aspect ratio; flow =row,column 16; align @edges 17 Alignment;
+			minCellWidth number 18 Minimum cell width; grow number 40
+		]]),
 	},
 	HStack = {
 		category = "Layout",
 		container = true,
 		defaults = { gap = "s" },
-		fields = nativeFields(6, {
-			grow = { type = "number", label = "Grow", order = 40 },
-			accessibleLabel = { type = "string", label = "Accessible label", order = 41 },
-			width = { type = "value", label = "Width", order = 1, format = "extent" },
-			height = { type = "value", label = "Height", order = 2, format = "extent" },
-			gap = {
-				type = "choice",
-				label = "Spacing",
-				order = 3,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "spacing",
-			},
-			padding = {
-				type = "choice",
-				label = "Padding",
-				order = 4,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "padding",
-			},
-			align = {
-				type = "choice",
-				label = "Alignment",
-				order = 5,
-				options = { "start", "center", "end", "stretch" },
-			},
-			maxWidth = { type = "number", label = "Maximum width", order = 12 },
-			maxHeight = { type = "number", label = "Maximum height", order = 17 },
-			distribute = {
-				type = "choice",
-				label = "Distribution",
-				order = 13,
-				options = { "start", "center", "end", "spaceBetween", "spaceAround", "spaceEvenly" },
-			},
-			wrap = { type = "boolean", label = "Wrap children", order = 14 },
-		}),
+		fields = schema([[
+			+6; width extent 1; height extent 2; gap spacing 3 Spacing; padding padding 4; align @align 5 Alignment;
+			maxWidth number 12 Maximum width; distribute @distribute 13 Distribution; wrap boolean 14 Wrap children;
+			maxHeight number 17 Maximum height; grow number 40; accessibleLabel string 41
+		]]),
 	},
 	Image = {
 		category = "Content",
 		defaults = { height = 140, image = "rbxassetid://0", scaleMode = "crop", width = 240 },
-		fields = nativeFields(5, {
-			image = { type = "string", label = "Asset URI", order = 1 },
-			width = { type = "number", label = "Width", order = 2 },
-			height = { type = "number", label = "Height", order = 3 },
-			scaleMode = {
-				type = "choice",
-				label = "Framing",
-				order = 4,
-				options = { "fit", "fill", "crop", "stretch", "tile", "slice" },
-			},
-			tint = { type = "color", label = "Image tint", order = 11, format = "color" },
-			resample = { type = "choice", label = "Sampling", order = 12, options = { "default", "pixelated" } },
-			shape = { type = "choice", label = "Shape", order = 13, options = { "rect", "circle" } },
-			tileSize = { type = "value", label = "Tile size", order = 14, format = "json" },
-			sliceCenter = { type = "value", label = "Slice center", order = 15, format = "json" },
-			sliceScale = { type = "number", label = "Slice scale", order = 16 },
-			paintRect = { type = "value", label = "Painted rectangle", order = 17, format = "json" },
-		}),
+		fields = schema([[
+			+5; image string 1 Asset URI; width number 2; height number 3;
+			scaleMode =fit,fill,crop,stretch,tile,slice 4 Framing; tint color 11 Image tint;
+			resample =default,pixelated 12 Sampling; shape =rect,circle 13; tileSize json 14; sliceCenter json 15;
+			sliceScale number 16; paintRect json 17 Painted rectangle
+		]]),
 	},
 	Label = {
 		category = "Content",
 		defaults = { icon = "settings", title = "Explore" },
-		fields = nativeFields(3, {
-			title = { type = "string", label = "Title", order = 1 },
-			icon = { type = "string", label = "Icon", order = 2 },
-			presentation = {
-				type = "choice",
-				label = "Presentation",
-				order = 9,
-				options = { "titleAndIcon", "titleOnly", "iconOnly" },
-			},
-			iconSize = { type = "number", label = "Icon size", order = 10 },
-			textSize = { type = "number", label = "Text size", order = 11 },
-			gap = {
-				type = "choice",
-				label = "Spacing",
-				order = 12,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "spacing",
-			},
-			iconPosition = { type = "choice", label = "Icon position", order = 13, options = { "leading", "trailing" } },
-			grow = { type = "number", label = "Grow", order = 40 },
-			minWidth = { type = "number", label = "Minimum width", order = 14 },
-			maxWidth = { type = "number", label = "Maximum width", order = 15 },
-		}),
+		fields = schema([[
+			+3; title string 1; icon string 2; presentation =titleAndIcon,titleOnly,iconOnly 9; iconSize number 10;
+			textSize number 11; gap spacing 12 Spacing; iconPosition =leading,trailing 13;
+			minWidth number 14 Minimum width; maxWidth number 15 Maximum width; grow number 40
+		]]),
 	},
 	LevelPicker = {
 		category = "Input",
 		state = "value",
-		defaults = {
-			count = 5,
-			glyphs = { empty = "☆", filled = "★" },
-			segment = "bar",
-			value = 3,
-		},
-		fields = nativeFields(7, {
-			value = { type = "number", label = "Initial value", order = 1 },
-			count = { type = "number", label = "Segments", order = 2 },
-			segment = { type = "choice", label = "Segment", order = 3, options = { "bar", "glyph", "image" } },
-			images = { type = "value", label = "Segment images", order = 4, format = "json" },
-			glyphs = { type = "value", label = "Segment glyphs", order = 5, format = "json" },
-			allowZero = { type = "boolean", label = "Allow zero", order = 6 },
-			readOnly = { type = "boolean", label = "Read only", order = 13 },
-			enabled = { type = "boolean", label = "Enabled", order = 14 },
-			segmentSize = {
-				type = "choice",
-				label = "Segment size",
-				order = 15,
-				options = { "small", "medium", "large" },
-			},
-		}),
+		defaults = { count = 5, glyphs = { empty = "☆", filled = "★" }, segment = "bar", value = 3 },
+		fields = schema([[
+			+7; value number 1 Initial value; count number 2 Segments; segment =bar,glyph,image 3;
+			images json 4 Segment images; glyphs json 5 Segment glyphs; allowZero boolean 6; readOnly boolean 13;
+			enabled boolean 14; segmentSize =small,medium,large 15
+		]]),
 	},
 	Menu = {
 		category = "Navigation",
 		defaults = {
-			items = {
-				{ id = "first", label = "Explore" },
-				{ id = "second", label = "Save for later" },
-			},
+			items = { { id = "first", label = "Explore" }, { id = "second", label = "Save for later" } },
 			label = "Actions",
 		},
-		fields = nativeFields(6, {
-			label = { type = "string", label = "Label", order = 1 },
-			items = { type = "value", label = "Menu items", order = 2, format = "json" },
-			presentation = {
-				type = "choice",
-				label = "Presentation",
-				order = 3,
-				options = { "automatic", "menu", "sheet" },
-			},
-			edge = { type = "choice", label = "Edge", order = 4, options = { "top", "bottom", "leading", "trailing" } },
-			maxHeight = { type = "number", label = "Maximum height", order = 5 },
-			disclosure = { type = "boolean", label = "Disclosure indicator", order = 12 },
-			enabled = { type = "boolean", label = "Enabled", order = 13 },
-			backLabel = { type = "string", label = "Back label", order = 14 },
-			align = { type = "choice", label = "Alignment", order = 15, options = { "start", "center", "end" } },
-			width = { type = "number", label = "Menu width", order = 16 },
-			triggers = { type = "value", label = "Open gestures", order = 17, format = "json" },
-		}),
+		fields = schema([[
+			+6; label string 1; items json 2 Menu items; presentation =automatic,menu,sheet 3;
+			edge =top,bottom,leading,trailing 4; maxHeight number 5 Maximum height;
+			disclosure boolean 12 Disclosure indicator; enabled boolean 13; backLabel string 14;
+			align @edges 15 Alignment; width number 16 Menu width; triggers json 17 Open gestures
+		]]),
 	},
 	NavBar = {
 		category = "Navigation",
 		defaults = { backLabel = "Back", surface = "pane", title = "Discover" },
-		fields = nativeFields(7, {
-			title = { type = "string", label = "Title", order = 1 },
-			backLabel = { type = "string", label = "Back label", order = 2 },
-			surface = { type = "choice", label = "Surface", order = 3, options = { "surface", "panel", "pane" } },
-			gap = { type = "number", label = "Gap", order = 4 },
-			padding = { type = "number", label = "Padding", order = 5 },
-			trailing = { type = "content", label = "Trailing content", order = 6 },
-		}),
+		fields = schema([[
+			+7; title string 1; backLabel string 2; surface =surface,panel,pane 3; gap number 4; padding number 5;
+			trailing content 6 Trailing content
+		]]),
 	},
 	NavigationSplitView = {
 		category = "Navigation",
 		container = true,
 		states = { "preferredCompactColumn", "sidebarWidth", "sidebarHeight" },
-		seeds = { seed("Text", { text = "Make this content yours", wrap = true }, {}) },
+		seeds = { placeholder() },
 		defaults = { preferredCompactColumn = "sidebar", resizable = true, sidebarHeight = 240, sidebarWidth = 360 },
-		fields = nativeFields(9, {
-			preferredCompactColumn = {
-				type = "choice",
-				label = "Compact column",
-				order = 1,
-				options = { "sidebar", "detail" },
-			},
-			axis = { type = "choice", label = "Split axis", order = 2, options = { "x", "y" } },
-			resizable = { type = "boolean", label = "Resizable", order = 3 },
-			alwaysShowResizeHandle = { type = "boolean", label = "Always show resize handle", order = 4 },
-			sidebarWidth = { type = "number", label = "Sidebar width", order = 5 },
-			sidebarHeight = { type = "number", label = "Sidebar height", order = 6 },
-			backLabel = { type = "string", label = "Back label", order = 7 },
-			detailLabel = { type = "string", label = "Detail label", order = 8 },
-		}),
+		fields = schema([[
+			+9; preferredCompactColumn =sidebar,detail 1 Compact column; axis =x,y 2 Split axis; resizable boolean 3;
+			alwaysShowResizeHandle boolean 4; sidebarWidth number 5; sidebarHeight number 6; backLabel string 7;
+			detailLabel string 8
+		]]),
 	},
 	NavigationStack = {
 		category = "Navigation",
 		container = true,
 		state = "path",
-		seeds = { seed("Text", { text = "Make this content yours", wrap = true }, {}) },
-		defaults = {
-			destinations = { details = { title = "Details" } },
-			path = {},
-			root = { title = "Home" },
-		},
-		fields = nativeFields(5, {
-			path = { type = "value", label = "Initial route", order = 1, format = "json" },
-			root = { type = "value", label = "Root page", order = 2, format = "json" },
-			destinations = { type = "value", label = "Destinations", order = 3, format = "json" },
-			backLabel = { type = "string", label = "Back label", order = 4 },
-		}),
+		seeds = { placeholder() },
+		defaults = { destinations = { details = { title = "Details" } }, path = {}, root = { title = "Home" } },
+		fields = schema([[
+			+5; path json 1 Initial route; root json 2 Root page; destinations json 3; backLabel string 4
+		]]),
 	},
 	Notice = {
 		category = "Status",
@@ -804,75 +412,23 @@ local controls: { [string]: Types.ControlSpec } = {
 			severity = "success",
 			title = "You’re all set",
 		},
-		fields = nativeFields(4, {
-			title = { type = "string", label = "Title", order = 1 },
-			message = { type = "string", label = "Message", order = 2 },
-			severity = {
-				type = "choice",
-				label = "Severity",
-				order = 3,
-				options = { "info", "success", "warning", "error" },
-			},
-			appearance = { type = "choice", label = "Appearance", order = 10, options = { "standard", "emphasis" } },
-			placement = { type = "choice", label = "Placement", order = 11, options = { "inline", "affixed" } },
-			actions = { type = "value", label = "Actions", order = 12, format = "json" },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 13,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-		}),
+		fields = schema([[
+			+4; title string 1; message string 2; severity =info,success,warning,error 3;
+			appearance =standard,emphasis 10; placement =inline,affixed 11; actions json 12; controlSize @size 13
+		]]),
 	},
 	NumberInput = {
 		category = "Input",
 		state = "numericValue",
 		defaults = { max = 100, min = 0, numericValue = 3 },
-		fields = nativeFields(5, {
-			numericValue = { type = "number", label = "Initial value", order = 1 },
-			min = { type = "number", label = "Minimum", order = 2 },
-			max = { type = "number", label = "Maximum", order = 3 },
-			step = { type = "number", label = "Step", order = 4 },
-			enabled = { type = "boolean", label = "Enabled", order = 11 },
-			readOnly = { type = "boolean", label = "Read only", order = 12 },
-			hint = { type = "string", label = "Hint", order = 13 },
-			errorText = { type = "string", label = "Error text", order = 14 },
-			requiredMark = { type = "choice", label = "Requirement", order = 15, options = { "required", "optional" } },
-			appearance = {
-				type = "choice",
-				label = "Appearance",
-				order = 16,
-				options = { "standard", "contrast", "utility" },
-			},
-			corners = { type = "choice", label = "Corners", order = 17, options = { "pill", "square" } },
-			label = { type = "string", label = "Label", order = 18 },
-			placeholder = { type = "string", label = "Placeholder", order = 19 },
-			maxLength = { type = "number", label = "Maximum length", order = 21 },
-			clearButton = { type = "boolean", label = "Clear button", order = 22 },
-			clearButtonMode = {
-				type = "choice",
-				label = "Clear button mode",
-				order = 23,
-				options = { "never", "always", "whileEditing", "unlessEditing" },
-			},
-			selectOnFocus = {
-				type = "choice",
-				label = "Select on focus",
-				order = 24,
-				options = { "none", "all", "end" },
-			},
-			precision = { type = "number", label = "Precision", order = 25 },
-			stepButtons = { type = "boolean", label = "Step buttons", order = 26 },
-			prefix = { type = "string", label = "Prefix", order = 27 },
-			suffix = { type = "string", label = "Suffix", order = 28 },
-			scrub = { type = "boolean", label = "Scrub", order = 29 },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 30,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-		}),
+		fields = schema([[
+			+5; numericValue number 1 Initial value; min number 2 Minimum; max number 3 Maximum; step number 4;
+			enabled boolean 11; readOnly boolean 12; hint string 13; errorText string 14;
+			requiredMark =required,optional 15 Requirement; appearance @field 16; corners =pill,square 17;
+			label string 18; placeholder string 19; maxLength number 21 Maximum length; clearButton boolean 22;
+			clearButtonMode @clear 23; selectOnFocus =none,all,end 24; precision number 25; stepButtons boolean 26;
+			prefix string 27; suffix string 28; scrub boolean 29; controlSize @size 30
+		]]),
 	},
 	Outline = {
 		category = "Collections",
@@ -890,55 +446,32 @@ local controls: { [string]: Types.ControlSpec } = {
 			key = "id",
 			Size = { 0, 320, 0, 220 },
 		},
-		fields = nativeFields(13, {
-			grow = { type = "number", label = "Grow", order = 40 },
-			from = { type = "value", label = "Rows", order = 1, format = "json" },
-			children = { type = "string", label = "Children field", order = 2 },
-			indent = { type = "number", label = "Indentation", order = 3 },
-			key = { type = "string", label = "Identity field", order = 4 },
-			itemSize = { type = "number", label = "Row height", order = 5 },
-			gap = { type = "number", label = "Gap", order = 6 },
-			overscan = { type = "number", label = "Overscan", order = 7 },
-			selectionMode = {
-				type = "choice",
-				label = "Selection mode",
-				order = 8,
-				options = { "none", "single", "multiple" },
-			},
-			reorderable = { type = "boolean", label = "Reorder rows", order = 9 },
-			deletable = { type = "boolean", label = "Delete rows", order = 10 },
-			editing = { type = "boolean", label = "Editing", order = 19 },
-			measure = { type = "boolean", label = "Measure rows", order = 20 },
-			reducedMotion = { type = "boolean", label = "Reduced motion", order = 21 },
-			follow = { type = "choice", label = "Follow additions", order = 22, options = { "end", "none" } },
-			followThreshold = { type = "number", label = "Follow threshold", order = 23 },
-			snap = { type = "choice", label = "Snapping", order = 24, options = { "none", "item" } },
-			autoscroll = { type = "boolean", label = "Drag scrolling", order = 25 },
-			maxRetained = { type = "number", label = "Retained rows", order = 26 },
-			focusPolicy = { type = "choice", label = "Focus policy", order = 27, options = { "key", "index" } },
-			autoFocus = { type = "boolean", label = "Initial focus", order = 28 },
-			wrapFocus = { type = "boolean", label = "Wrap focus", order = 29 },
-			initialFocus = { type = "string", label = "Initial focus key", order = 30 },
-		}),
+		fields = schema([[
+			+13; from json 1 Rows; children string 2 Children field; indent number 3 Indentation;
+			key string 4 Identity field; itemSize number 5 Row height; gap number 6; overscan number 7;
+			selectionMode @selection 8; reorderable boolean 9 Reorder rows; deletable boolean 10 Delete rows;
+			editing boolean 19; measure boolean 20 Measure rows; reducedMotion boolean 21;
+			follow =end,none 22 Follow additions; followThreshold number 23; snap =none,item 24 Snapping;
+			autoscroll boolean 25 Drag scrolling; maxRetained number 26 Retained rows; focusPolicy =key,index 27;
+			autoFocus boolean 28 Initial focus; wrapFocus boolean 29; initialFocus string 30 Initial focus key;
+			grow number 40
+		]]),
 	},
 	PageView = {
 		category = "Navigation",
 		container = true,
 		state = "selection",
-		seeds = { seed("Text", { text = "Make this content yours", wrap = true }, {}) },
+		seeds = { placeholder() },
 		defaults = {
 			controls = true,
 			indicators = true,
 			pages = { { id = "first", label = "Discover" }, { id = "second", label = "Favorites" } },
 			selection = "first",
 		},
-		fields = nativeFields(6, {
-			selection = { type = "string", label = "Initial page", order = 1 },
-			pages = { type = "value", label = "Pages", order = 2, format = "json" },
-			indicators = { type = "boolean", label = "Indicators", order = 3 },
-			controls = { type = "boolean", label = "Navigation controls", order = 4 },
-			summary = { type = "boolean", label = "Summary", order = 5 },
-		}),
+		fields = schema([[
+			+6; selection string 1 Initial page; pages json 2; indicators boolean 3;
+			controls boolean 4 Navigation controls; summary boolean 5
+		]]),
 	},
 	Pagination = {
 		category = "Navigation",
@@ -946,27 +479,11 @@ local controls: { [string]: Types.ControlSpec } = {
 		seeds = {},
 		state = "page",
 		defaults = { form = "numbers", page = 1, pageCount = 8 },
-		fields = nativeFields(7, {
-			grow = { type = "number", label = "Grow", order = 40 },
-			page = { type = "number", label = "Initial page", order = 1 },
-			pageCount = { type = "number", label = "Page count", order = 2 },
-			form = {
-				type = "choice",
-				label = "Presentation",
-				order = 3,
-				options = { "numbers", "arrows", "label", "step" },
-			},
-			siblingCount = { type = "number", label = "Sibling count", order = 4 },
-			boundaryCount = { type = "number", label = "Boundary count", order = 5 },
-			showFirstLast = { type = "boolean", label = "First and last", order = 6 },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 13,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-			enabled = { type = "boolean", label = "Enabled", order = 14 },
-		}),
+		fields = schema([[
+			+7; page number 1 Initial page; pageCount number 2; form =numbers,arrows,label,step 3 Presentation;
+			siblingCount number 4; boundaryCount number 5; showFirstLast boolean 6 First and last;
+			controlSize @size 13; enabled boolean 14; grow number 40
+		]]),
 	},
 	Path = {
 		category = "Content",
@@ -979,15 +496,10 @@ local controls: { [string]: Types.ControlSpec } = {
 			thickness = 2,
 			width = 240,
 		},
-		fields = nativeFields(7, {
-			points = { type = "value", label = "Bezier points", order = 1, format = "json", tokens = true },
-			width = { type = "number", label = "Width", order = 2 },
-			height = { type = "number", label = "Height", order = 3 },
-			thickness = { type = "number", label = "Thickness", order = 4 },
-			closed = { type = "boolean", label = "Closed path", order = 5 },
-			role = { type = "choice", label = "Color role", order = 6, options = { "content", "secondary", "accent" } },
-			tint = { type = "color", label = "Path color", order = 13, format = "color" },
-		}),
+		fields = schema([[
+			+7; points json 1!tokens Bezier points; width number 2; height number 3; thickness number 4;
+			closed boolean 5 Closed path; role =content,secondary,accent 6 Color role; tint color 13 Path color
+		]]),
 	},
 	Picker = {
 		category = "Navigation",
@@ -1000,48 +512,15 @@ local controls: { [string]: Types.ControlSpec } = {
 			selected = "first",
 			style = "segmented",
 		},
-		fields = nativeFields(8, {
-			onChange = { type = "event", label = "Changed", order = 25 },
-			query = { type = "string", label = "Search text", order = 26 },
-			selected = { type = "string", label = "Initial selection", order = 1 },
-			options = { type = "value", label = "Options", order = 2, format = "json" },
-			style = {
-				type = "choice",
-				label = "Presentation",
-				order = 3,
-				options = { "automatic", "menu", "navigationLink", "segmented", "inline", "radioGroup", "cards" },
-			},
-			label = { type = "string", label = "Label", order = 4 },
-			placeholder = { type = "string", label = "Placeholder", order = 5 },
-			axis = { type = "choice", label = "Axis", order = 6, options = { "x", "y" } },
-			sizing = { type = "choice", label = "Sizing", order = 7, options = { "fill", "hug" } },
-			required = { type = "boolean", label = "Required", order = 14 },
-			enabled = { type = "boolean", label = "Enabled", order = 15 },
-			iconOnly = { type = "boolean", label = "Icons only", order = 16 },
-			textSize = { type = "number", label = "Text size", order = 17 },
-			maxHeight = { type = "number", label = "Maximum height", order = 18 },
-			indicator = {
-				type = "choice",
-				label = "Indicator",
-				order = 19,
-				options = { "automatic", "pill", "underline", "none" },
-			},
-			indicatorPosition = {
-				type = "choice",
-				label = "Indicator position",
-				order = 20,
-				options = { "leading", "trailing" },
-			},
-			valueAlignment = { type = "choice", label = "Value alignment", order = 21, options = { "start", "end" } },
-			hint = { type = "string", label = "Hint", order = 22 },
-			errorText = { type = "string", label = "Error text", order = 23 },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 24,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-		}),
+		fields = schema([[
+			+8; selected string 1 Initial selection; options json 2;
+			style =automatic,menu,navigationLink,segmented,inline,radioGroup,cards 3 Presentation; label string 4;
+			placeholder string 5; axis =x,y 6; sizing =fill,hug 7; required boolean 14; enabled boolean 15;
+			iconOnly boolean 16 Icons only; textSize number 17; maxHeight number 18 Maximum height;
+			indicator @indicator 19; indicatorPosition =leading,trailing 20; valueAlignment =start,end 21;
+			hint string 22; errorText string 23; controlSize @size 24; onChange event 25 Changed;
+			query string 26 Search text
+		]]),
 	},
 	Popover = {
 		category = "Overlays",
@@ -1049,7 +528,7 @@ local controls: { [string]: Types.ControlSpec } = {
 		content = "content",
 		state = "isPresented",
 		anchor = "trigger",
-		seeds = { seed("Text", { text = "Make this content yours", wrap = true }, {}) },
+		seeds = { placeholder() },
 		defaults = {
 			anchorLabel = "Show details",
 			edge = "bottom",
@@ -1057,49 +536,22 @@ local controls: { [string]: Types.ControlSpec } = {
 			tail = true,
 			title = "Details",
 		},
-		fields = nativeFields(9, {
-			isPresented = { type = "boolean", label = "Presented", order = 1 },
-			title = { type = "string", label = "Title", order = 2 },
-			anchorLabel = { type = "string", label = "Trigger label", order = 3 },
-			edge = { type = "choice", label = "Edge", order = 4, options = { "top", "bottom", "leading", "trailing" } },
-			align = { type = "choice", label = "Alignment", order = 5, options = { "start", "center", "end" } },
-			tail = { type = "boolean", label = "Tail", order = 6 },
-			gap = { type = "number", label = "Gap", order = 7 },
-			compact = { type = "choice", label = "Compact form", order = 8, options = { "sheet", "popover" } },
-			crossOffset = { type = "number", label = "Cross offset", order = 15 },
-			maxWidth = { type = "number", label = "Maximum width", order = 16 },
-			maxHeight = { type = "number", label = "Maximum height", order = 17 },
-			modal = { type = "boolean", label = "Modal", order = 18 },
-			cancelPolicy = { type = "choice", label = "Cancel policy", order = 19, options = { "dismiss", "none" } },
-		}),
+		fields = schema([[
+			+9; isPresented boolean 1 Presented; title string 2; anchorLabel string 3 Trigger label;
+			edge =top,bottom,leading,trailing 4; align @edges 5 Alignment; tail boolean 6; gap number 7;
+			compact =sheet,popover 8 Compact form; crossOffset number 15; maxWidth number 16 Maximum width;
+			maxHeight number 17 Maximum height; modal boolean 18; cancelPolicy =dismiss,none 19
+		]]),
 	},
 	ProgressView = {
 		category = "Status",
 		defaults = { label = "Getting ready", presentation = "bar", value = 0.65 },
-		fields = nativeFields(4, {
-			value = { type = "number", label = "Progress", order = 1 },
-			label = { type = "string", label = "Label", order = 2 },
-			presentation = {
-				type = "choice",
-				label = "Presentation",
-				order = 3,
-				options = { "bar", "circular", "gauge", "spinner" },
-			},
-			min = { type = "number", label = "Minimum", order = 10 },
-			max = { type = "number", label = "Maximum", order = 11 },
-			endLabel = { type = "string", label = "End label", order = 12 },
-			showValue = { type = "boolean", label = "Show value", order = 13 },
-			diameter = { type = "number", label = "Diameter", order = 14 },
-			thickness = { type = "number", label = "Thickness", order = 15 },
-			segments = { type = "number", label = "Segments", order = 16 },
-			trail = { type = "value", label = "Progress trail", order = 17, format = "json" },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 18,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-		}),
+		fields = schema([[
+			+4; value number 1 Progress; label string 2; presentation =bar,circular,gauge,spinner 3;
+			min number 10 Minimum; max number 11 Maximum; endLabel string 12; showValue boolean 13;
+			diameter number 14; thickness number 15; segments number 16; trail json 17 Progress trail;
+			controlSize @size 18
+		]]),
 	},
 	RadialMenu = {
 		category = "Navigation",
@@ -1107,328 +559,138 @@ local controls: { [string]: Types.ControlSpec } = {
 		defaults = {
 			appearance = "wedges",
 			isPresented = false,
-			items = {
-				{ id = "first", label = "Explore" },
-				{ id = "second", label = "Save for later" },
-			},
+			items = { { id = "first", label = "Explore" }, { id = "second", label = "Save for later" } },
 			label = "Actions",
 			preset = "donut",
 		},
-		fields = nativeFields(8, {
-			label = { type = "string", label = "Label", order = 1 },
-			items = { type = "value", label = "Radial items", order = 2, format = "json" },
-			preset = {
-				type = "choice",
-				label = "Preset",
-				order = 3,
-				options = { "donut", "top-left", "top-right", "bottom-left", "bottom-right" },
-			},
-			appearance = { type = "choice", label = "Appearance", order = 4, options = { "wedges", "buttons" } },
-			distribution = { type = "choice", label = "Distribution", order = 5, options = { "even", "compass" } },
-			isPresented = { type = "boolean", label = "Presented", order = 6 },
-			scrim = { type = "choice", label = "Scrim", order = 7, options = { "dark", "light", "none" } },
-			skin = { type = "value", label = "Skin", order = 14, format = "json", tokens = true },
-		}),
+		fields = schema([[
+			+8; label string 1; items json 2 Radial items; preset =donut,top-left,top-right,bottom-left,bottom-right 3;
+			appearance =wedges,buttons 4; distribution =even,compass 5; isPresented boolean 6 Presented;
+			scrim =dark,light,none 7; skin json 14!tokens
+		]]),
 	},
 	Rating = {
 		category = "Input",
 		state = "value",
 		defaults = { count = 5, value = 4 },
-		fields = nativeFields(3, {
-			value = { type = "number", label = "Initial value", order = 1 },
-			count = { type = "number", label = "Stars", order = 2 },
-			readOnly = { type = "boolean", label = "Read only", order = 9 },
-			enabled = { type = "boolean", label = "Enabled", order = 10 },
-			allowZero = { type = "boolean", label = "Allow zero", order = 11 },
-			glyphs = { type = "value", label = "Star glyphs", order = 12, format = "json" },
-			starSize = { type = "choice", label = "Star size", order = 13, options = { "small", "medium", "large" } },
-		}),
+		fields = schema([[
+			+3; value number 1 Initial value; count number 2 Stars; readOnly boolean 9; enabled boolean 10;
+			allowZero boolean 11; glyphs json 12 Star glyphs; starSize =small,medium,large 13
+		]]),
 	},
 	Region = {
 		category = "Layout",
 		container = true,
-		seeds = { seed("Text", { text = "Make this content yours", wrap = true }, {}) },
+		seeds = { placeholder() },
 		defaults = { rank = 1, zone = "center" },
-		fields = nativeFields(5, {
-			zone = {
-				type = "choice",
-				label = "Zone",
-				order = 1,
-				options = {
-					"topLeft",
-					"top",
-					"topRight",
-					"left",
-					"center",
-					"right",
-					"bottomLeft",
-					"bottom",
-					"bottomRight",
-					"topbar",
-				},
-			},
-			rank = { type = "number", label = "Priority", order = 2 },
-			mayDrop = { type = "boolean", label = "May drop", order = 3 },
-			reveal = { type = "boolean", label = "Reveal", order = 4 },
-			plate = { type = "boolean", label = "Plate", order = 5 },
-		}),
+		fields = schema([[
+			+5; zone =topLeft,top,topRight,left,center,right,bottomLeft,bottom,bottomRight,topbar 1;
+			rank number 2 Priority; mayDrop boolean 3; reveal boolean 4; plate boolean 5
+		]]),
 	},
 	RowActions = {
 		category = "Collections",
 		container = true,
 		content = "content",
-		seeds = { seed("Text", { text = "Make this content yours", wrap = true }, {}) },
+		seeds = { placeholder() },
 		defaults = {
 			trailing = {
 				{ id = "archive", label = "Archive" },
 				{ id = "delete", label = "Delete", role = "destructive" },
 			},
 		},
-		fields = nativeFields(6, {
-			leading = { type = "value", label = "Leading actions", order = 1, format = "json" },
-			trailing = { type = "value", label = "Trailing actions", order = 2, format = "json" },
-			actionWidth = { type = "number", label = "Action width", order = 3 },
-			fullSwipe = { type = "boolean", label = "Full swipe", order = 4 },
-			editing = { type = "boolean", label = "Editing", order = 5 },
-			enabled = { type = "boolean", label = "Enabled", order = 12 },
-			reducedMotion = { type = "boolean", label = "Reduced motion", order = 13 },
-		}),
+		fields = schema([[
+			+6; leading json 1 Leading actions; trailing json 2 Trailing actions; actionWidth number 3;
+			fullSwipe boolean 4; editing boolean 5; enabled boolean 12; reducedMotion boolean 13
+		]]),
 	},
 	Screen = {
 		category = "Layout",
 		container = true,
 		defaults = { gap = "m" },
-		fields = nativeFields(6, {
-			width = { type = "value", label = "Width", order = 1, format = "extent" },
-			height = { type = "value", label = "Height", order = 2, format = "extent" },
-			gap = {
-				type = "choice",
-				label = "Spacing",
-				order = 3,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "spacing",
-			},
-			padding = {
-				type = "choice",
-				label = "Padding",
-				order = 4,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "padding",
-			},
-			align = {
-				type = "choice",
-				label = "Alignment",
-				order = 5,
-				options = { "start", "center", "end", "stretch" },
-			},
-			maxWidth = { type = "number", label = "Maximum width", order = 12 },
-			distribute = {
-				type = "choice",
-				label = "Distribution",
-				order = 13,
-				options = { "start", "center", "end", "spaceBetween", "spaceAround", "spaceEvenly" },
-			},
-		}),
+		fields = schema([[
+			+6; width extent 1; height extent 2; gap spacing 3 Spacing; padding padding 4; align @align 5 Alignment;
+			maxWidth number 12 Maximum width; distribute @distribute 13 Distribution
+		]]),
 	},
 	ScrollView = {
 		category = "Layout",
 		container = true,
 		defaults = { gap = "s", height = 240, width = "fill" },
-		fields = nativeFields(6, {
-			grow = { type = "number", label = "Grow", order = 40 },
-			width = { type = "value", label = "Width", order = 1, format = "extent" },
-			height = { type = "value", label = "Height", order = 2, format = "extent" },
-			gap = {
-				type = "choice",
-				label = "Spacing",
-				order = 3,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "spacing",
-			},
-			padding = {
-				type = "choice",
-				label = "Padding",
-				order = 4,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "padding",
-			},
-			align = {
-				type = "choice",
-				label = "Alignment",
-				order = 5,
-				options = { "start", "center", "end", "stretch" },
-			},
-			maxWidth = { type = "number", label = "Maximum width", order = 12 },
-			maxHeight = { type = "number", label = "Maximum height", order = 16 },
-			distribute = {
-				type = "choice",
-				label = "Distribution",
-				order = 13,
-				options = { "start", "center", "end", "spaceBetween", "spaceAround", "spaceEvenly" },
-			},
-			axis = { type = "choice", label = "Scroll axis", order = 14, options = { "x", "y", "xy" } },
-			ScrollBarThickness = { type = "number", label = "Scroll bar width", order = 15 },
-		}),
+		fields = schema([[
+			+6; width extent 1; height extent 2; gap spacing 3 Spacing; padding padding 4; align @align 5 Alignment;
+			maxWidth number 12 Maximum width; distribute @distribute 13 Distribution; axis =x,y,xy 14 Scroll axis;
+			ScrollBarThickness number 15 Scroll bar width; maxHeight number 16 Maximum height; grow number 40
+		]]),
 	},
 	Sheet = {
 		category = "Overlays",
 		container = true,
 		content = "content",
 		states = { "isPresented", "detent" },
-		seeds = { seed("Text", { text = "Make this content yours", wrap = true }, {}) },
+		seeds = { placeholder() },
 		defaults = { detent = "medium", isPresented = true, title = "A little more detail" },
-		fields = nativeFields(8, {
-			isPresented = { type = "boolean", label = "Presented", order = 1 },
-			title = { type = "string", label = "Title", order = 2 },
-			detent = { type = "choice", label = "Initial detent", order = 3, options = { "medium", "large", "hug" } },
-			detents = { type = "value", label = "Available detents", order = 4, format = "json" },
-			placement = {
-				type = "choice",
-				label = "Placement",
-				order = 5,
-				options = { "automatic", "adaptive", "bottom", "side", "center" },
-			},
-			interactiveDismissDisabled = { type = "boolean", label = "Disable dismissal", order = 6 },
-			dragIndicator = {
-				type = "choice",
-				label = "Drag indicator",
-				order = 7,
-				options = { "automatic", "visible", "hidden" },
-			},
-			edge = { type = "choice", label = "Side edge", order = 14, options = { "left", "right" } },
-			width = { type = "choice", label = "Width", order = 15, options = { "automatic", "narrow", "wide" } },
-			closeButton = { type = "boolean", label = "Close button", order = 16 },
-			actionLayout = {
-				type = "choice",
-				label = "Action layout",
-				order = 17,
-				options = { "automatic", "row", "stacked" },
-			},
-			contentInset = { type = "choice", label = "Content inset", order = 18, options = { "standard", "none" } },
-			scrollPolicy = {
-				type = "choice",
-				label = "Scrolling",
-				order = 19,
-				options = { "always", "atLargestDetent" },
-			},
-			hero = { type = "value", label = "Hero image", order = 20, format = "json" },
-			actions = { type = "value", label = "Actions", order = 21, format = "json" },
-			initialFocus = { type = "string", label = "Initial focus name", order = 22 },
-		}),
+		fields = schema([[
+			+8; isPresented boolean 1 Presented; title string 2; detent =medium,large,hug 3 Initial detent;
+			detents json 4 Available detents; placement =automatic,adaptive,bottom,side,center 5;
+			interactiveDismissDisabled boolean 6 Disable dismissal; dragIndicator =automatic,visible,hidden 7;
+			edge =left,right 14 Side edge; width =automatic,narrow,wide 15; closeButton boolean 16;
+			actionLayout =automatic,row,stacked 17; contentInset =standard,none 18;
+			scrollPolicy =always,atLargestDetent 19 Scrolling; hero json 20 Hero image; actions json 21;
+			initialFocus string 22 Initial focus name
+		]]),
 	},
 	ShortcutHint = {
 		category = "Input",
 		defaults = { keys = { { "Ctrl", "S" } }, label = "Save" },
-		fields = nativeFields(4, {
-			keys = { type = "value", label = "Key combinations", order = 1, format = "json" },
-			label = { type = "string", label = "Label", order = 2 },
-			labelPosition = { type = "choice", label = "Label position", order = 3, options = { "start", "end" } },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 10,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-		}),
+		fields = schema([[
+			+4; keys json 1 Key combinations; label string 2; labelPosition =start,end 3; controlSize @size 10
+		]]),
 	},
 	Skeleton = {
 		category = "Content",
 		defaults = { form = "line", lines = 3 },
-		fields = nativeFields(4, {
-			form = { type = "choice", label = "Form", order = 1, options = { "box", "circle", "line" } },
-			lines = { type = "number", label = "Lines", order = 2 },
-			controlSize = {
-				type = "choice",
-				label = "Size",
-				order = 3,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-		}),
+		fields = schema("+4; form =box,circle,line 1; lines number 2; controlSize @size 3 Size"),
 	},
 	Slider = {
 		category = "Input",
 		state = "value",
 		defaults = { max = 1, min = 0, value = 0.65 },
-		fields = nativeFields(5, {
-			value = { type = "number", label = "Initial value", order = 1 },
-			min = { type = "number", label = "Minimum", order = 2 },
-			max = { type = "number", label = "Maximum", order = 3 },
-			step = { type = "number", label = "Step", order = 4 },
-			enabled = { type = "boolean", label = "Enabled", order = 11 },
-			label = { type = "string", label = "Label", order = 12 },
-			tapToPosition = { type = "boolean", label = "Tap to set", order = 13 },
-			axis = { type = "choice", label = "Axis", order = 14, options = { "x", "y" } },
-			thumb = { type = "choice", label = "Thumb", order = 15, options = { "always", "auto", "none" } },
-			contained = { type = "boolean", label = "Contained", order = 16 },
-			rotation = { type = "number", label = "Rotation", order = 17 },
-			thumbImage = { type = "string", label = "Thumb image", order = 18 },
-			trackImage = { type = "string", label = "Track image", order = 19 },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 20,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-		}),
+		fields = schema([[
+			+5; value number 1 Initial value; min number 2 Minimum; max number 3 Maximum; step number 4;
+			enabled boolean 11; label string 12; tapToPosition boolean 13 Tap to set; axis =x,y 14;
+			thumb =always,auto,none 15; contained boolean 16; rotation number 17; thumbImage string 18;
+			trackImage string 19; controlSize @size 20
+		]]),
 	},
 	Spacer = {
 		category = "Layout",
 		defaults = { minLength = 16 },
-		fields = nativeFields(2, {
-			minLength = { type = "number", label = "Minimum length", order = 1 },
-		}),
+		fields = schema("+2; minLength number 1 Minimum length"),
 	},
 	SplitButton = {
 		category = "Navigation",
 		defaults = {
-			items = {
-				{ id = "first", label = "Explore" },
-				{ id = "second", label = "Save for later" },
-			},
+			items = { { id = "first", label = "Explore" }, { id = "second", label = "Save for later" } },
 			label = "Continue",
 		},
-		fields = nativeFields(6, {
-			label = { type = "string", label = "Label", order = 1 },
-			items = { type = "value", label = "Menu items", order = 2, format = "json" },
-			menuLabel = { type = "string", label = "Menu label", order = 3 },
-			enabled = { type = "boolean", label = "Enabled", order = 4 },
-			busy = { type = "boolean", label = "Busy", order = 5 },
-		}),
+		fields = schema([[
+			+6; label string 1; items json 2 Menu items; menuLabel string 3; enabled boolean 4; busy boolean 5
+		]]),
 	},
 	Stage = {
 		category = "Content",
 		nativeSize = true,
 		defaults = { fieldOfView = 45, height = 180, width = 240 },
-		fields = nativeFields(5, {
-			fieldOfView = { type = "number", label = "Field of view", order = 1 },
-			width = { type = "number", label = "Width", order = 2 },
-			height = { type = "number", label = "Height", order = 3 },
-			lazy = { type = "boolean", label = "Lazy rendering", order = 4 },
-		}),
+		fields = schema("+5; fieldOfView number 1; width number 2; height number 3; lazy boolean 4 Lazy rendering"),
 	},
 	StatusIndicator = {
 		category = "Status",
 		defaults = { name = "Online", status = "success" },
-		fields = nativeFields(4, {
-			name = { type = "string", label = "Label", order = 1 },
-			status = {
-				type = "choice",
-				label = "Status",
-				order = 2,
-				options = { "neutral", "info", "success", "warning", "error", "accent" },
-			},
-			form = { type = "choice", label = "Shape", order = 3, options = { "dot", "ring", "square", "dash" } },
-			count = { type = "number", label = "Count", order = 10 },
-			max = { type = "number", label = "Maximum", order = 11 },
-			diameter = { type = "number", label = "Diameter", order = 12 },
-			cutout = { type = "boolean", label = "Cutout", order = 13 },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 14,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-		}),
+		fields = schema([[
+			+4; name string 1 Label; status @status 2; form =dot,ring,square,dash 3 Shape; count number 10;
+			max number 11 Maximum; diameter number 12; cutout boolean 13; controlSize @size 14
+		]]),
 	},
 	StepIndicator = {
 		category = "Navigation",
@@ -1441,94 +703,39 @@ local controls: { [string]: Types.ControlSpec } = {
 				{ id = "third", label = "Finish" },
 			},
 		},
-		fields = nativeFields(5, {
-			current = { type = "string", label = "Current step", order = 1 },
-			steps = { type = "value", label = "Steps", order = 2, format = "json" },
-			sizing = { type = "choice", label = "Sizing", order = 3, options = { "fill", "hug" } },
-			listLabel = { type = "string", label = "Accessible label", order = 4 },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 11,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-			enabled = { type = "boolean", label = "Enabled", order = 12 },
-		}),
+		fields = schema([[
+			+5; current string 1 Current step; steps json 2; sizing =fill,hug 3; listLabel string 4 Accessible label;
+			controlSize @size 11; enabled boolean 12
+		]]),
 	},
 	Stepper = {
 		category = "Input",
 		state = "value",
 		defaults = { max = 10, min = 0, value = 3 },
-		fields = nativeFields(5, {
-			value = { type = "number", label = "Initial value", order = 1 },
-			min = { type = "number", label = "Minimum", order = 2 },
-			max = { type = "number", label = "Maximum", order = 3 },
-			step = { type = "number", label = "Step", order = 4 },
-			enabled = { type = "boolean", label = "Enabled", order = 11 },
-			label = { type = "string", label = "Label", order = 12 },
-			repeatDelay = { type = "number", label = "Repeat delay", order = 13 },
-			repeatInterval = { type = "number", label = "Repeat interval", order = 14 },
-		}),
+		fields = schema([[
+			+5; value number 1 Initial value; min number 2 Minimum; max number 3 Maximum; step number 4;
+			enabled boolean 11; label string 12; repeatDelay number 13; repeatInterval number 14
+		]]),
 	},
 	TabView = {
 		category = "Navigation",
 		container = true,
 		state = "selection",
-		seeds = { seed("Text", { text = "Make this content yours", wrap = true }, {}) },
+		seeds = { placeholder() },
 		defaults = {
 			placement = "topBar",
 			selection = "first",
 			tabs = { { id = "first", label = "Discover" }, { id = "second", label = "Favorites" } },
 		},
-		fields = nativeFields(8, {
-			selection = { type = "string", label = "Initial tab", order = 1 },
-			tabs = { type = "value", label = "Tabs", order = 2, format = "json" },
-			placement = {
-				type = "choice",
-				label = "Placement",
-				order = 3,
-				options = { "automatic", "topBar", "sidebar", "bottomBar", "bottomBarCompact", "none" },
-			},
-			style = {
-				type = "choice",
-				label = "Style",
-				order = 4,
-				options = { "automatic", "sidebarAdaptable", "collapsible" },
-			},
-			retention = { type = "choice", label = "Retention", order = 5, options = { "all", "top" } },
-			restoreScroll = { type = "boolean", label = "Restore scroll", order = 6 },
-			restoreFocus = { type = "boolean", label = "Restore focus", order = 7 },
-			railWidth = { type = "number", label = "Sidebar width", order = 14 },
-			sidebarPreference = {
-				type = "choice",
-				label = "Sidebar preference",
-				order = 15,
-				options = { "automatic", "topBar", "sidebar" },
-			},
-			shoulderNavigation = {
-				type = "choice",
-				label = "Shoulder navigation",
-				order = 16,
-				options = { "strip", "content" },
-			},
-			indicator = {
-				type = "choice",
-				label = "Indicator",
-				order = 17,
-				options = { "automatic", "pill", "underline", "none" },
-			},
-			iconOnly = { type = "boolean", label = "Icons only", order = 18 },
-			textSize = { type = "number", label = "Text size", order = 19 },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 20,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-			enabled = { type = "boolean", label = "Enabled", order = 21 },
-			sections = { type = "value", label = "Sections", order = 22, format = "json" },
-			customization = { type = "value", label = "Tab customization", order = 23, format = "json" },
-		}),
+		fields = schema([[
+			+8; selection string 1 Initial tab; tabs json 2;
+			placement =automatic,topBar,sidebar,bottomBar,bottomBarCompact,none 3;
+			style =automatic,sidebarAdaptable,collapsible 4; retention =all,top 5; restoreScroll boolean 6;
+			restoreFocus boolean 7; railWidth number 14 Sidebar width;
+			sidebarPreference =automatic,topBar,sidebar 15; shoulderNavigation =strip,content 16;
+			indicator @indicator 17; iconOnly boolean 18 Icons only; textSize number 19; controlSize @size 20;
+			enabled boolean 21; sections json 22; customization json 23 Tab customization
+		]]),
 	},
 	Table = {
 		category = "Collections",
@@ -1547,109 +754,41 @@ local controls: { [string]: Types.ControlSpec } = {
 			key = "id",
 			Size = { 0, 320, 0, 240 },
 		},
-		fields = nativeFields(10, {
-			from = { type = "value", label = "Rows", order = 1, format = "json" },
-			columns = { type = "value", label = "Columns", order = 2, format = "json" },
-			key = { type = "string", label = "Identity field", order = 3 },
-			itemSize = { type = "number", label = "Row height", order = 4 },
-			headerHeight = { type = "number", label = "Header height", order = 5 },
-			header = { type = "boolean", label = "Show header", order = 6 },
-			alternatingRows = { type = "boolean", label = "Alternating rows", order = 7 },
-			overscan = { type = "number", label = "Overscan", order = 16 },
-			gap = { type = "number", label = "Spacing", order = 17 },
-			editing = { type = "boolean", label = "Editing", order = 18 },
-			measure = { type = "boolean", label = "Measure rows", order = 19 },
-			reducedMotion = { type = "boolean", label = "Reduced motion", order = 20 },
-			follow = { type = "choice", label = "Follow additions", order = 21, options = { "end", "none" } },
-			followThreshold = { type = "number", label = "Follow threshold", order = 22 },
-			snap = { type = "choice", label = "Snapping", order = 23, options = { "none", "item" } },
-			reorderable = { type = "boolean", label = "Reorder rows", order = 24 },
-			deletable = { type = "boolean", label = "Delete rows", order = 25 },
-			scrolls = { type = "boolean", label = "Scrollable", order = 26 },
-			selectionMode = {
-				type = "choice",
-				label = "Selection mode",
-				order = 27,
-				options = { "none", "single", "multiple" },
-			},
-			rowActions = { type = "value", label = "Row actions", order = 30, format = "json", perRow = true },
-		}),
+		fields = schema([[
+			+10; from json 1 Rows; columns json 2; key string 3 Identity field; itemSize number 4 Row height;
+			headerHeight number 5; header boolean 6 Show header; alternatingRows boolean 7; overscan number 16;
+			gap number 17 Spacing; editing boolean 18; measure boolean 19 Measure rows; reducedMotion boolean 20;
+			follow =end,none 21 Follow additions; followThreshold number 22; snap =none,item 23 Snapping;
+			reorderable boolean 24 Reorder rows; deletable boolean 25 Delete rows; scrolls boolean 26 Scrollable;
+			selectionMode @selection 27; rowActions json 30!perRow
+		]]),
 	},
 	Text = {
 		category = "Content",
 		container = true,
 		seeds = {},
 		defaults = { text = "A little possibility", textRole = "body", wrap = true },
-		fields = nativeFields(6, {
-			text = { type = "string", label = "Text", order = 1 },
-			textRole = {
-				type = "choice",
-				label = "Typography",
-				order = 2,
-				options = { "body", "title", "heading", "caption", "label", "strong", "control", "numeral" },
-			},
-			role = { type = "choice", label = "Color role", order = 3, options = { "content", "secondary" } },
-			wrap = { type = "boolean", label = "Wrap text", order = 4 },
-			textAlign = { type = "choice", label = "Alignment", order = 5, options = { "start", "center", "end" } },
-			truncate = { type = "choice", label = "Truncation", order = 12, options = { "end", "middle" } },
-			textSize = { type = "number", label = "Text size", order = 13 },
-			lines = { type = "number", label = "Maximum lines", order = 14 },
-			rich = { type = "boolean", label = "Rich text", order = 15 },
-			direction = { type = "choice", label = "Text direction", order = 16, options = { "auto", "ltr", "rtl" } },
-			tint = { type = "color", label = "Text color", order = 17, format = "color" },
-			grow = { type = "number", label = "Grow", order = 40 },
-			minWidth = { type = "number", label = "Minimum width", order = 18 },
-			maxWidth = { type = "number", label = "Maximum width", order = 19 },
-		}),
+		fields = schema([[
+			+6; text string 1; textRole =body,title,heading,caption,label,strong,control,numeral 2 Typography;
+			role =content,secondary 3 Color role; wrap boolean 4 Wrap text; textAlign @edges 5 Alignment;
+			truncate =end,middle 12 Truncation; textSize number 13; lines number 14 Maximum lines;
+			rich boolean 15 Rich text; direction =auto,ltr,rtl 16 Text direction; tint color 17 Text color;
+			minWidth number 18 Minimum width; maxWidth number 19 Maximum width; grow number 40
+		]]),
 	},
 	TextInput = {
 		category = "Input",
 		state = "value",
 		defaults = { placeholder = "Your name", value = "" },
-		fields = nativeFields(7, {
-			onChange = { type = "event", label = "Text changed", order = 25 },
-			Focused = { type = "event", label = "Focused", order = 26 },
-			onCommit = { type = "event", label = "Committed", order = 27 },
-			value = { type = "string", label = "Initial text", order = 1 },
-			placeholder = { type = "string", label = "Placeholder", order = 2 },
-			label = { type = "string", label = "Field label", order = 3 },
-			hint = { type = "string", label = "Hint", order = 4 },
-			multiline = { type = "boolean", label = "Multiline", order = 5 },
-			clearButton = { type = "boolean", label = "Clear button", order = 6 },
-			enabled = { type = "boolean", label = "Enabled", order = 13 },
-			readOnly = { type = "boolean", label = "Read only", order = 14 },
-			errorText = { type = "string", label = "Error text", order = 15 },
-			requiredMark = { type = "choice", label = "Requirement", order = 16, options = { "required", "optional" } },
-			appearance = {
-				type = "choice",
-				label = "Appearance",
-				order = 17,
-				options = { "standard", "contrast", "utility" },
-			},
-			corners = { type = "choice", label = "Corners", order = 18, options = { "pill", "square" } },
-			visibleLines = { type = "number", label = "Visible lines", order = 19 },
-			maxLength = { type = "number", label = "Maximum length", order = 20 },
-			clearButtonMode = {
-				type = "choice",
-				label = "Clear button mode",
-				order = 21,
-				options = { "never", "always", "whileEditing", "unlessEditing" },
-			},
-			selectOnFocus = {
-				type = "choice",
-				label = "Select on focus",
-				order = 22,
-				options = { "none", "all", "end" },
-			},
-			presentation = { type = "choice", label = "Presentation", order = 23, options = { "plain", "search" } },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 24,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-			trailing = { type = "content", label = "Trailing content", order = 27 },
-		}),
+		fields = schema([[
+			+7; value string 1 Initial text; placeholder string 2; label string 3 Field label; hint string 4;
+			multiline boolean 5; clearButton boolean 6; enabled boolean 13; readOnly boolean 14;
+			errorText string 15; requiredMark =required,optional 16 Requirement; appearance @field 17;
+			corners =pill,square 18; visibleLines number 19; maxLength number 20 Maximum length;
+			clearButtonMode @clear 21; selectOnFocus =none,all,end 22; presentation =plain,search 23;
+			controlSize @size 24; onChange event 25 Text changed; Focused event 26; onCommit event 27 Committed;
+			trailing content 27 Trailing content
+		]]),
 	},
 	Toast = {
 		category = "Overlays",
@@ -1661,120 +800,43 @@ local controls: { [string]: Types.ControlSpec } = {
 			isPresented = true,
 			message = "Saved. You’re all set.",
 		},
-		fields = nativeFields(9, {
-			message = { type = "string", label = "Message", order = 1 },
-			action = { type = "value", label = "Action", order = 2, format = "json" },
-			isPresented = { type = "boolean", label = "Presented", order = 3 },
-			duration = { type = "number", label = "Duration", order = 4 },
-			closeButton = { type = "boolean", label = "Close button", order = 5 },
-			position = { type = "choice", label = "Position without action", order = 6, options = { "top", "bottom" } },
-			width = { type = "choice", label = "Width without action", order = 7, options = { "fill", "hug" } },
-			fade = { type = "boolean", label = "Fade", order = 8 },
-			icon = { type = "string", label = "Icon", order = 15 },
-			key = { type = "string", label = "Identity", order = 16 },
-			priority = { type = "number", label = "Priority", order = 17 },
-			readFloor = { type = "number", label = "Reading time", order = 18 },
-		}),
+		fields = schema([[
+			+9; message string 1; action json 2; isPresented boolean 3 Presented; duration number 4;
+			closeButton boolean 5; position =top,bottom 6 Position without action;
+			width =fill,hug 7 Width without action; fade boolean 8; icon string 15; key string 16 Identity;
+			priority number 17; readFloor number 18 Reading time
+		]]),
 	},
 	Toggle = {
 		category = "Input",
 		state = "value",
 		defaults = { label = "Notifications", value = true },
-		fields = nativeFields(4, {
-			onChange = { type = "event", label = "Change requested", order = 28 },
-			label = { type = "string", label = "Label", order = 1 },
-			value = { type = "boolean", label = "Initial value", order = 2 },
-			presentation = {
-				type = "choice",
-				label = "Presentation",
-				order = 3,
-				options = { "switch", "checkbox", "button" },
-			},
-			subtitle = { type = "string", label = "Subtitle", order = 10 },
-			hint = { type = "string", label = "Hint", order = 11 },
-			trailingIcon = { type = "string", label = "Trailing icon", order = 12 },
-			image = { type = "string", label = "Image URI", order = 13 },
-			imageAspectRatio = { type = "number", label = "Image ratio", order = 14 },
-			imageFraming = { type = "choice", label = "Image framing", order = 15, options = { "fit", "crop" } },
-			compactLabel = { type = "string", label = "Compact label", order = 16 },
-			busy = { type = "boolean", label = "Busy", order = 17 },
-			enabled = { type = "boolean", label = "Enabled", order = 18 },
-			shape = { type = "choice", label = "Shape", order = 19, options = { "rect", "circle" } },
-			role = {
-				type = "choice",
-				label = "Role",
-				order = 20,
-				options = { "default", "cancel", "destructive", "onIndicator" },
-			},
-			disclose = { type = "boolean", label = "Disclosure indicator", order = 21 },
-			textSize = { type = "number", label = "Text size", order = 22 },
-			help = { type = "string", label = "Help", order = 23 },
-			row = { type = "value", label = "Row content", order = 24, format = "json" },
-			mixed = { type = "boolean", label = "Mixed value", order = 25 },
-			indicatorPosition = {
-				type = "choice",
-				label = "Indicator position",
-				order = 26,
-				options = { "leading", "trailing" },
-			},
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 27,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-		}),
+		fields = schema([[
+			+4; label string 1; value boolean 2 Initial value; presentation =switch,checkbox,button 3;
+			subtitle string 10; hint string 11; trailingIcon string 12; image string 13 Image URI;
+			imageAspectRatio number 14 Image ratio; imageFraming =fit,crop 15; compactLabel string 16;
+			busy boolean 17; enabled boolean 18; shape =rect,circle 19; role @role 20;
+			disclose boolean 21 Disclosure indicator; textSize number 22; help string 23; row json 24 Row content;
+			mixed boolean 25 Mixed value; indicatorPosition =leading,trailing 26; controlSize @size 27;
+			onChange event 28 Change requested
+		]]),
 	},
 	VStack = {
 		category = "Layout",
 		container = true,
 		defaults = { gap = "s", width = "fill" },
-		fields = nativeFields(6, {
-			grow = { type = "number", label = "Grow", order = 40 },
-			accessibleLabel = { type = "string", label = "Accessible label", order = 41 },
-			width = { type = "value", label = "Width", order = 1, format = "extent" },
-			height = { type = "value", label = "Height", order = 2, format = "extent" },
-			gap = {
-				type = "choice",
-				label = "Spacing",
-				order = 3,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "spacing",
-			},
-			padding = {
-				type = "choice",
-				label = "Padding",
-				order = 4,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "padding",
-			},
-			align = {
-				type = "choice",
-				label = "Alignment",
-				order = 5,
-				options = { "start", "center", "end", "stretch" },
-			},
-			maxWidth = { type = "number", label = "Maximum width", order = 12 },
-			maxHeight = { type = "number", label = "Maximum height", order = 17 },
-			distribute = {
-				type = "choice",
-				label = "Distribution",
-				order = 13,
-				options = { "start", "center", "end", "spaceBetween", "spaceAround", "spaceEvenly" },
-			},
-			wrap = { type = "boolean", label = "Wrap children", order = 14 },
-		}),
+		fields = schema([[
+			+6; width extent 1; height extent 2; gap spacing 3 Spacing; padding padding 4; align @align 5 Alignment;
+			maxWidth number 12 Maximum width; distribute @distribute 13 Distribution; wrap boolean 14 Wrap children;
+			maxHeight number 17 Maximum height; grow number 40; accessibleLabel string 41
+		]]),
 	},
 	ViewThatFits = {
 		category = "Layout",
 		container = true,
-		seeds = { seed("Text", { text = "Make this content yours", wrap = true }, {}) },
+		seeds = { placeholder() },
 		defaults = { height = 80, width = "fill" },
-		fields = nativeFields(3, {
-			width = { type = "value", label = "Width", order = 1, format = "extent" },
-			height = { type = "value", label = "Height", order = 2, format = "extent" },
-			maxWidth = { type = "number", label = "Maximum width", order = 9 },
-		}),
+		fields = schema("+3; width extent 1; height extent 2; maxWidth number 9 Maximum width"),
 	},
 	VirtualGrid = {
 		category = "Collections",
@@ -1792,38 +854,16 @@ local controls: { [string]: Types.ControlSpec } = {
 			key = "id",
 			Size = { 0, 320, 0, 220 },
 		},
-		fields = nativeFields(10, {
-			grow = { type = "number", label = "Grow", order = 40 },
-			from = { type = "value", label = "Items", order = 1, format = "json" },
-			key = { type = "string", label = "Identity field", order = 2 },
-			itemSize = { type = "number", label = "Cell height", order = 3 },
-			columns = { type = "number", label = "Columns", order = 4 },
-			gap = { type = "number", label = "Gap", order = 5 },
-			crossGap = { type = "number", label = "Column gap", order = 6 },
-			selectionMode = {
-				type = "choice",
-				label = "Selection mode",
-				order = 7,
-				options = { "none", "single", "multiple" },
-			},
-			overscan = { type = "number", label = "Overscan", order = 16 },
-			editing = { type = "boolean", label = "Editing", order = 17 },
-			measure = { type = "boolean", label = "Measure rows", order = 18 },
-			reducedMotion = { type = "boolean", label = "Reduced motion", order = 19 },
-			follow = { type = "choice", label = "Follow additions", order = 20, options = { "end", "none" } },
-			followThreshold = { type = "number", label = "Follow threshold", order = 21 },
-			snap = { type = "choice", label = "Snapping", order = 22, options = { "none", "item" } },
-			reorderable = { type = "boolean", label = "Reorder rows", order = 23 },
-			deletable = { type = "boolean", label = "Delete rows", order = 24 },
-			autoscroll = { type = "boolean", label = "Drag scrolling", order = 25 },
-			maxRetained = { type = "number", label = "Retained rows", order = 26 },
-			focusPolicy = { type = "choice", label = "Focus policy", order = 27, options = { "key", "index" } },
-			autoFocus = { type = "boolean", label = "Initial focus", order = 28 },
-			wrapFocus = { type = "boolean", label = "Wrap focus", order = 29 },
-			initialFocus = { type = "string", label = "Initial focus key", order = 30 },
-			maxWidth = { type = "number", label = "Maximum width", order = 31 },
-			maxHeight = { type = "number", label = "Maximum height", order = 32 },
-		}),
+		fields = schema([[
+			+10; from json 1 Items; key string 2 Identity field; itemSize number 3 Cell height; columns number 4;
+			gap number 5; crossGap number 6 Column gap; selectionMode @selection 7; overscan number 16;
+			editing boolean 17; measure boolean 18 Measure rows; reducedMotion boolean 19;
+			follow =end,none 20 Follow additions; followThreshold number 21; snap =none,item 22 Snapping;
+			reorderable boolean 23 Reorder rows; deletable boolean 24 Delete rows;
+			autoscroll boolean 25 Drag scrolling; maxRetained number 26 Retained rows; focusPolicy =key,index 27;
+			autoFocus boolean 28 Initial focus; wrapFocus boolean 29; initialFocus string 30 Initial focus key;
+			maxWidth number 31 Maximum width; maxHeight number 32 Maximum height; grow number 40
+		]]),
 	},
 	VirtualList = {
 		category = "Collections",
@@ -1840,97 +880,42 @@ local controls: { [string]: Types.ControlSpec } = {
 			key = "id",
 			Size = { 0, 320, 0, 220 },
 		},
-		fields = nativeFields(11, {
-			grow = { type = "number", label = "Grow", order = 40 },
-			from = { type = "value", label = "Rows", order = 1, format = "json" },
-			key = { type = "string", label = "Identity field", order = 2 },
-			itemSize = { type = "number", label = "Row height", order = 3 },
-			gap = { type = "number", label = "Gap", order = 4 },
-			overscan = { type = "number", label = "Overscan", order = 5 },
-			selectionMode = {
-				type = "choice",
-				label = "Selection mode",
-				order = 6,
-				options = { "none", "single", "multiple" },
-			},
-			reorderable = { type = "boolean", label = "Reorder rows", order = 7 },
-			deletable = { type = "boolean", label = "Delete rows", order = 8 },
-			editing = { type = "boolean", label = "Editing", order = 17 },
-			measure = { type = "boolean", label = "Measure rows", order = 18 },
-			reducedMotion = { type = "boolean", label = "Reduced motion", order = 19 },
-			follow = { type = "choice", label = "Follow additions", order = 20, options = { "end", "none" } },
-			followThreshold = { type = "number", label = "Follow threshold", order = 21 },
-			snap = { type = "choice", label = "Snapping", order = 22, options = { "none", "item" } },
-			autoscroll = { type = "boolean", label = "Drag scrolling", order = 23 },
-			maxRetained = { type = "number", label = "Retained rows", order = 24 },
-			focusPolicy = { type = "choice", label = "Focus policy", order = 25, options = { "key", "index" } },
-			autoFocus = { type = "boolean", label = "Initial focus", order = 26 },
-			wrapFocus = { type = "boolean", label = "Wrap focus", order = 27 },
-			initialFocus = { type = "string", label = "Initial focus key", order = 28 },
-		}),
+		fields = schema([[
+			+11; from json 1 Rows; key string 2 Identity field; itemSize number 3 Row height; gap number 4;
+			overscan number 5; selectionMode @selection 6; reorderable boolean 7 Reorder rows;
+			deletable boolean 8 Delete rows; editing boolean 17; measure boolean 18 Measure rows;
+			reducedMotion boolean 19; follow =end,none 20 Follow additions; followThreshold number 21;
+			snap =none,item 22 Snapping; autoscroll boolean 23 Drag scrolling; maxRetained number 24 Retained rows;
+			focusPolicy =key,index 25; autoFocus boolean 26 Initial focus; wrapFocus boolean 27;
+			initialFocus string 28 Initial focus key; grow number 40
+		]]),
 	},
 	Vote = {
 		category = "Input",
 		state = "value",
 		defaults = { summary = "Was this helpful?", value = "none" },
-		fields = nativeFields(4, {
-			value = { type = "choice", label = "Initial vote", order = 1, options = { "up", "down", "none" } },
-			summary = { type = "string", label = "Summary", order = 2 },
-			readOnly = { type = "boolean", label = "Read only", order = 3 },
-			controlSize = {
-				type = "choice",
-				label = "Control size",
-				order = 10,
-				options = { "xsmall", "compact", "regular", "large" },
-			},
-		}),
+		fields = schema([[
+			+4; value =up,down,none 1 Initial vote; summary string 2; readOnly boolean 3; controlSize @size 10
+		]]),
 	},
 	Group = {
 		category = "Layout",
 		container = true,
 		defaults = { height = 160, width = "fill", groupTransparency = 0 },
-		fields = {
-			grow = { type = "number", label = "Grow", order = 40 },
-			groupTransparency = { type = "number", label = "Group transparency", order = 1 },
-			width = { type = "value", label = "Width", order = 2, format = "extent" },
-			height = { type = "value", label = "Height", order = 3, format = "extent" },
-			padding = { type = "value", label = "Padding", order = 4, format = "padding" },
-			maxWidth = { type = "number", label = "Maximum width", order = 5 },
-			corners = {
-				type = "choice",
-				label = "Corners",
-				order = 6,
-				options = { "pill", "square", "control", "panel" },
-			},
-		},
+		fields = schema([[
+			groupTransparency number 1; width extent 2; height extent 3; padding inset 4;
+			maxWidth number 5 Maximum width; corners @corners 6; grow number 40
+		]]),
 	},
 	ZStack = {
 		category = "Layout",
 		container = true,
 		defaults = { height = 160, width = "fill" },
-		fields = nativeFields(6, {
-			grow = { type = "number", label = "Grow", order = 40 },
-			accessibleLabel = { type = "string", label = "Accessible label", order = 41 },
-			width = { type = "value", label = "Width", order = 1, format = "extent" },
-			height = { type = "value", label = "Height", order = 2, format = "extent" },
-			padding = {
-				type = "choice",
-				label = "Padding",
-				order = 3,
-				options = { "xs", "s", "m", "l", "xl" },
-				format = "padding",
-			},
-			alignH = { type = "choice", label = "Horizontal", order = 4, options = { "start", "center", "end" } },
-			alignV = { type = "choice", label = "Vertical", order = 5, options = { "start", "center", "end" } },
-			maxWidth = { type = "number", label = "Maximum width", order = 12 },
-			maxHeight = { type = "number", label = "Maximum height", order = 13 },
-			corners = {
-				type = "choice",
-				label = "Corners",
-				order = 14,
-				options = { "pill", "square", "control", "panel" },
-			},
-		}),
+		fields = schema([[
+			+6; width extent 1; height extent 2; padding padding 3; alignH @edges 4 Horizontal;
+			alignV @edges 5 Vertical; maxWidth number 12 Maximum width; maxHeight number 13 Maximum height;
+			corners @corners 14; grow number 40; accessibleLabel string 41
+		]]),
 	},
 }
 

@@ -5,6 +5,7 @@ local Effects = require("./effect_types")
 local Inputs = require("./input_types")
 local Content = require("./content_types")
 local Env = require("./environment_types")
+local Navigation = require("./navigation_types")
 local LayoutProps = require("./layout_props")
 local MediaProps = require("./media_props")
 local HudProps = require("./hud_props")
@@ -25,6 +26,10 @@ local effectControls: Effects.Controls
 local environmentControls: Env.EnvironmentControls
 
 type Constructor<P, N> = Shared.Constructor<P, N>
+
+export type SheetSurfaces = Navigation.Surfaces & {
+	sheetModal: ((NavigationProps.SheetSpec, Navigation.SheetRequest, Navigation.PresencePhase?) -> Frame)?,
+}
 
 export type PickerConstructor =
 	(<V>(NavigationProps.PickerSpecInput<V>, string?) -> GuiObject)

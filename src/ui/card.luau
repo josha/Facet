@@ -201,7 +201,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			assert(nonempty(read(primary.label)), "Facet UI.Card: primaryAction.label must be a nonempty string")
 			assert(type(primary.onActivate) == "function", "Facet UI.Card: primaryAction.onActivate is required")
 		end
-		local menu = spec.menu
+		local menu: Content.CardMenu? = spec.menu
 		if menu ~= nil then
 			fields(menu, MENU_KEYS, "menu")
 			assert(menu.items ~= nil, "Facet UI.Card: menu.items is required")

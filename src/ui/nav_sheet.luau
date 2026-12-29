@@ -42,7 +42,7 @@ local KEYS = {
 	"guide",
 	"guideAlignment",
 }
-return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Surfaces): ()
+return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: ControlTypes.SheetSurfaces): ()
 	local Compose, Host, runtime = ctx.Compose, ctx.Host, ctx.runtime
 	local readSource = ctx.readSource
 	local E, D2, V2 = ctx.types.Enum, ctx.types.UDim2, ctx.types.Vector2

@@ -5,7 +5,6 @@ local InputTypes = require("./input_types")
 local Shared = require("./types")
 local themeSupport = require("./theme_support")
 local ControlTypes = require("./control_types")
-local InputProps = require("./input_props")
 local ComposeTypes = require("../vendor/compose/src/core")
 
 type LevelSpec = Shared.TextButtonProps & inputKit.NumberSpec & {
@@ -26,8 +25,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 	local readColor = ctx.read<<Color3?>>
 	local D, D2, V2, E = ctx.types.UDim, ctx.types.UDim2, ctx.types.Vector2, ctx.types.Enum
 	local enabled, changed = kit.enabled, kit.changed
-	local function level(source: InputProps.RatingProps | InputProps.LevelPickerProps, rating: boolean): TextButton
-		local spec: LevelSpec = source
+	local function level(spec: LevelSpec, rating: boolean): TextButton
 		kit.requireValue(spec, "number", if rating then "Rating" else "LevelPicker")
 		local count = spec.count or 5
 		assert(
@@ -333,10 +331,10 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		return root
 	end
 
-	UI.Rating = ctx.construct("Rating", function(spec: InputProps.RatingProps): TextButton
+	UI.Rating = ctx.construct("Rating", function(spec: LevelSpec): TextButton
 		return level(spec, true)
 	end)
-	UI.LevelPicker = ctx.construct("LevelPicker", function(spec: InputProps.LevelPickerProps): TextButton
+	UI.LevelPicker = ctx.construct("LevelPicker", function(spec: LevelSpec): TextButton
 		return level(spec, false)
 	end)
 end

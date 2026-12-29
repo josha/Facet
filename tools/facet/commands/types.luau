@@ -1108,12 +1108,17 @@ return {}
 				["src/vendor/compose/src/core/init.luau"] = "--!strict\nreturn {}\n",
 			})
 			local generated = DesignFields.generate(fixture.root)
-			for _, kind in { "Direct", "Indirect", "Plain" } do
-				Verify.expect(generated):toContain("\t\t" .. kind .. " = {")
+			local codes: { [string]: string } = {}
+			local index = 0
+			for line in string.gmatch(assert(string.match(generated, "local FIELDS = %[%[\n(.-)%]%]")), "[^\n]+") do
+				index += 1
+				codes[line] = tostring(index)
 			end
-			Verify.expect(generated):toContain('caption = { type = "string" }')
-			Verify.expect(generated):toContain('enabled = { type = "boolean" }')
-			Verify.expect(generated):toContain('count = { type = "number" }')
+			local text, boolean = assert(codes["string:::"]), assert(codes["boolean:::"])
+			local number, value = assert(codes["number:::"]), assert(codes["value:::"])
+			Verify.expect(generated):toContain(`\nDirect - {text}:caption {value}:value\n`)
+			Verify.expect(generated):toContain(`\nIndirect - {boolean}:enabled {value}:value\n`)
+			Verify.expect(generated):toContain(`\nPlain - {number}:count\n`)
 		end,
 	})
 	harness:case(prefix .. "control option origins retain native hooks, binding variants and aliases", {
@@ -1157,6 +1162,26 @@ return {}
 			Verify.expect(generated):toContain("read title: Nav.AlertText<P>?")
 			Verify.expect(generated):toContain("read title: TitleField")
 			Verify.expect(generated):toContain("\n\tName: Engine.ValueString?")
+			local composed = ControlProps.generate({
+				output = "access_props.luau",
+				modules = { Inputs = "./input_types", Dates = "./date_time_picker_types" },
+				recipes = {
+					{ name = "FlatProps", native = "FrameProps", parts = { "Dates.DateTimePickerOptions" } },
+					{
+						name = "ChoiceProps",
+						native = "TextButtonProps",
+						variants = {
+							{ name = "FirstProps", parts = { "Inputs.LevelCellBinding" } },
+							{ name = "SecondProps", parts = { "Inputs.LevelReadOnlyBinding" } },
+						},
+					},
+				},
+			}, fixture.root)
+			Verify.expect(composed)
+				:toContain('Engine.Root<"FlatProps", Frame> & Engine.FrameFields & Dates.DateTimePickerOptions')
+			Verify.expect(composed):toContain("read presets: { read [number]: Dates.Preset }?")
+			Verify.expect(composed):toContain('export type FirstPropsInput = index<Forms, "FirstPropsInput">')
+			Verify.expect(composed):toContain("export type ChoiceProps = FirstProps | SecondProps")
 		end,
 	})
 	harness:case(prefix .. "Studio verification uses plugin definitions without widening game code", {
@@ -1549,16 +1574,18 @@ return {}
 			Verify.expect(ordered):toEqual({ "Instance", "GuiObject", "Frame" })
 			has("export type ValueBoolean = Input<boolean>")
 			has("export type ValueInstanceOptional = Input<Instance?>")
-			has("export type ValueEnumFrameStyle = Input<Enum.FrameStyle>")
+			has("\tStyle: Input<Enum.FrameStyle>?,")
 			has("\tParent: (ValueInstanceOptional | StaticValue)?,")
 			has("\tChanged: ((string) -> ())?,")
 			has("\tInputBegan: ((InputObject, Enum.UserInputState, unknown) -> ())?,")
 			has("\tAttributes: Attributes?,")
-			has("\tref: ((Frame) -> ())?,")
+			has('\tFrame: Root<"Frame", Frame> & FrameFields,')
+			has('export type FrameNativeProps = index<Natives, "FrameNativeProps">')
+			has('export type FrameProps = index<Natives, "FrameProps">')
 			has("\tFrame: NamedConstructor<FrameNativeProps, Frame>,")
 			has("\tAbsoluteSize: ((GuiObject) -> Compose.ReadOnlyValue<Vector2>),")
 			has("\tParent: ((Instance) -> Compose.ReadOnlyValue<Instance?>),")
-			Verify.expect(table.find(lines, "export type InstanceNativeProps = {") == nil)
+			Verify.expect(string.find(text, "InstanceNativeProps", 1, true) == nil)
 				:toBeTrueWith("an unselected class was exported")
 			Verify.expect(table.find(lines, "\tGuiObject: Constructor<GuiObjectNativeProps, GuiObject>,") == nil)
 				:toBeTrueWith("the abstract GuiObject gained a constructor")

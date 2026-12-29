@@ -1,5 +1,6 @@
 --!strict
 local ComposeTypes = require("../vendor/compose/src/core")
+local Engine = require("./engine_types")
 local Types = require("./types")
 local Inputs = require("./input_types")
 local Overlay = require("./overlay_types")
@@ -306,7 +307,7 @@ export type SheetOptions = {
 	detent: (ComposeTypes.Value<string> | string)?,
 	detents: { SheetDetent }?,
 	title: Types.ValueString?,
-	content: Content | (() -> ComposeTypes.Child),
+	content: Content | (() -> Engine.Child),
 	interactiveDismissDisabled: Types.ValueBoolean?,
 	dragIndicator: ("automatic" | "visible" | "hidden")?,
 	placement: ("automatic" | "adaptive" | "bottom" | "side" | "center")?,
@@ -498,7 +499,6 @@ export type Surfaces = {
 		{ GuiObject },
 		((ComposeTypes.Use) -> string)?
 	) -> ({ ComposeTypes.ReadOnlyValue<Vector2> }, ComposeTypes.ReadOnlyValue<boolean>),
-	sheetModal: ((Types.FrameProps & SheetOptions, SheetRequest, PresencePhase?) -> Frame)?,
 }
 export type SplitColumn = "sidebar" | "detail"
 export type NavigationSplitViewOptions = {

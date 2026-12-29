@@ -1,14 +1,9 @@
 --!strict
 local Files = require("./files")
 local Luau = require("./luau")
+local TypeFields = require("./type_fields")
 
-type Module = {
-	source: string,
-	parsed: Luau.Parsed,
-	types: { [string]: Luau.Node },
-	imports: { [string]: string },
-	locals: { [string]: string },
-}
+type Module = TypeFields.Module
 export type Option = { name: string, type: string, shapes: { string }? }
 local Props = {}
 local DEFAULTS: { [string]: { [string]: string } } = {
@@ -45,47 +40,15 @@ local function load(root: string, cellExamples: boolean): { [string]: { Option }
 	local directory = if Files.isDirectory(Files.join(root, "Packages/Facet/ui")) then "Packages/Facet/ui" else "src/ui"
 	local modules: { [string]: Module } = {}
 	local function module(name: string): Module
-		if modules[name] then
-			return modules[name]
-		end
-		local source = Files.text(Files.join(root, directory, name .. ".luau"))
-		local parsed = assert(Luau.parse(source))
-		local found: Module = { source = source, parsed = parsed, types = {}, imports = {}, locals = {} }
-		modules[name] = found
-		for alias, target in string.gmatch(source, 'local ([%w_]+) = require%("%./([%w_]+)"%)') do
-			found.imports[alias] = assert(target)
-		end
-		for alias, target in string.gmatch(source, "local ([%w_]+) = %(nil :: unknown%) :: ([%w_.]+)") do
-			found.locals[alias] = assert(target)
-		end
-		for _, statement in Luau.items(parsed.root, "statements") do
-			if Luau.tag(statement) == "typealias" then
-				local key, value = Luau.tokenText(statement, "name"), Luau.child(statement, "type")
-				if key and value then
-					found.types[key] = value
-				end
-			end
-		end
-		return found
+		return TypeFields.load(root, modules, `{directory}/{name}.luau`)
 	end
 	local function text(owner: Module, node: Luau.Node): string
-		local at = Luau.location(node)
-		return (
-			string.gsub(
-				string.sub(
-					owner.source,
-					Luau.offset(owner.parsed, at.beginLine, at.beginColumn),
-					Luau.offset(owner.parsed, at.endLine, at.endColumn) - 1
-				),
-				"%s+",
-				" "
-			)
-		)
+		return (string.gsub(TypeFields.text(owner, node), "%s+", " "))
 	end
 	local function reference(owner: Module, name: string): (Module, string)
 		local alias, key = string.match(name, "^([%w_]+)%.([%w_]+)$")
 		if alias and key and owner.imports[alias] then
-			return module(owner.imports[alias]), key
+			return TypeFields.load(root, modules, owner.imports[alias]), key
 		end
 		return owner, name
 	end
@@ -104,7 +67,7 @@ local function load(root: string, cellExamples: boolean): { [string]: { Option }
 					shapes[name] = name .. " = " .. (string.gsub(expand(target, value, depth + 1), "[%w_]+%.", ""))
 				end
 			end
-			if node and Luau.tag(node) ~= "table" and Luau.tag(node) ~= "function" then
+			if node and name ~= "Child" and Luau.tag(node) ~= "table" and Luau.tag(node) ~= "function" then
 				local value = text(target, node)
 				if
 					#value < 180
@@ -121,46 +84,16 @@ local function load(root: string, cellExamples: boolean): { [string]: { Option }
 			return replacements[word] or word
 		end))
 	end
-	local function fields(owner: Module, node: Luau.Node, output: { [string]: string }, depth: number)
-		if depth > 12 then
-			return
-		end
-		if Luau.tag(node) == "table" then
-			for _, entry in Luau.items(node, "entries") do
-				local key, value = Luau.tokenText(entry, "key"), Luau.child(entry, "value")
-				if key and value and string.match(key, "^[a-z]") then
-					local raw = text(owner, value)
-					local alias, field = string.match(raw, "^typeof%(([%w_]+)%.([%w_]+)%)$")
-					local cast, castField =
-						string.match(raw, "^typeof%(%(%(nil :: unknown%) :: ([%w_.]+)[^)]*%)%.([%w_]+)%)$")
-					local origin = if alias then owner.locals[alias] else cast
-					field = field or castField
-					if origin and field then
-						local target, name = reference(owner, origin)
-						local nested: { [string]: string } = {}
-						if target.types[name] then
-							fields(target, target.types[name], nested, depth + 1)
-						end
-						raw = nested[field] or raw
-					end
-					raw = expand(owner, raw, 0)
-					raw = string.gsub(raw, "[%w_]+%.", "")
-					output[key] = if output[key] and output[key] ~= raw then output[key] .. " | " .. raw else raw
-				end
-			end
-		elseif Luau.tag(node) == "union" or Luau.tag(node) == "intersection" then
-			for _, part in Luau.items(node, "types") do
-				fields(owner, part, output, depth + 1)
-			end
-		else
-			local raw = string.match(text(owner, node), "^([%w_.]+)")
-			if raw then
-				local target, name = reference(owner, raw)
-				if target.types[name] then
-					fields(target, target.types[name], output, depth + 1)
-				end
+	local function fields(owner: Module, name: string): { [string]: string }
+		local output: { [string]: string } = {}
+		local found = assert(TypeFields.fields(root, modules, owner.path, name), name)
+		for key, field in found.named do
+			if string.match(key, "^[a-z]") then
+				local raw = expand(field.owner, string.gsub(field.text, "%s+", " "), 0)
+				output[key] = string.gsub(raw, "[%w_]+%.", "")
 			end
 		end
+		return output
 	end
 	local controls = module("control_types")
 	local result: { [string]: { Option } } = {}
@@ -189,30 +122,8 @@ local function load(root: string, cellExamples: boolean): { [string]: { Option }
 			end
 		end
 		if owner and owner.types[key] then
-			local collected: { [string]: string } = {}
 			table.clear(shapes)
-			fields(owner, owner.types[key], collected, 0)
-			if cellExamples and cellControls[name] then
-				local shape = name .. "Shape"
-				local cell = assert(owner.types[name .. "CellProps"])
-				assert(Luau.tokenText(cell, "name") == shape, name)
-				local parameters = Luau.items(cell, "parameters")
-				local substitutions: { [string]: string } = {}
-				for _, statement in Luau.items(owner.parsed.root, "statements") do
-					if Luau.tag(statement) == "typealias" and Luau.tokenText(statement, "name") == shape then
-						for index, generic in Luau.items(statement, "generics") do
-							local parameter = text(owner, parameters[index])
-							substitutions[assert(Luau.tokenText(generic, "name"))] =
-								string.gsub(parameter, "[%w_]+%.", "")
-						end
-					end
-				end
-				for field, signature in collected do
-					if string.match(signature, "Field$") then
-						collected[field] = assert(substitutions[signature], name .. "." .. field)
-					end
-				end
-			end
+			local collected = fields(owner, if cellExamples and cellControls[name] then name .. "CellProps" else key)
 			local options: { Option } = {}
 			for field, kind in collected do
 				table.insert(options, { name = field, type = kind })
@@ -222,13 +133,16 @@ local function load(root: string, cellExamples: boolean): { [string]: { Option }
 			end)
 			if name == "Picker" then
 				local ref = collected.ref
-				collected = {}
-				if ref then
-					collected.ref = ref
-				end
 				local nav = module("navigation_types")
-				for _, kind in { "PickerCommon", "SingleSelection", "MultipleSelection" } do
-					fields(nav, assert(nav.types[kind]), collected, 0)
+				collected = fields(nav, "PickerCommon")
+				collected.ref = ref
+				for _, kind in { "SingleSelection", "MultipleSelection" } do
+					for field, signature in fields(nav, kind) do
+						local other = collected[field]
+						collected[field] = if other ~= nil and other ~= signature
+							then `{other} | {signature}`
+							else signature
+					end
 				end
 				options = {}
 				for field, kind in collected do
