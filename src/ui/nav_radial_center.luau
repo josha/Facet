@@ -224,40 +224,38 @@ return function<V>(
 			return D2.fromOffset(0, math.max(0, (paint.headerHeight(use) - previewSize(use).Y) / 2)), V2.zero
 		end
 		local at = use(center)
-		do
-			local key = use(candidate)
-			local near: Radial.Sector<V>? = nil
-			for _, sector in ring.sectors do
-				if sector.key == key then
-					near = sector
-				end
+		local key = use(candidate)
+		local near: Radial.Sector<V>? = nil
+		for _, sector in ring.sectors do
+			if sector.key == key then
+				near = sector
 			end
-			local point = use(touchPoint)
-			if near and (point or (preferred and use(preferred) == E.PreferredInput.Touch)) then
-				local room = use(viewport)
-				local contact = if point then V2.new(point.X, point.Y) - use(origin) else at + V2.new(near.x, near.y)
-				local size = previewSize(use)
-				local box = placement.touch(
-					{ x = contact.X, y = contact.Y },
-					{ w = size.X, h = size.Y },
-					{ x = 8, y = 8, w = math.max(0, room.X - 16), h = math.max(0, room.Y - 16) },
-					ctx.metric("targetSizes.minimum", use) + ctx.metric("space.s", use)
-				)
-				return D2.fromOffset(box.x + box.w / 2, box.y + box.h), V2.new(0.5, 1)
-			end
-			local angle = math.rad(if near then near.angle else geometry.arc(spec.preset or "donut") + 45)
-			local dx, dy = math.sin(angle), -math.cos(angle)
-			local reach = if near
-				then math.sqrt(near.x * near.x + near.y * near.y) + math.max(44, near.size) / 2 + ctx.metric(
-					"space.xs",
-					use
-				)
-				else reachOf(ring) + ctx.metric("space.s", use)
-			local function side(value: number): number
-				return if value > 0.3 then 0 elseif value < -0.3 then 1 else 0.5
-			end
-			return D2.fromOffset(at.X + dx * reach, at.Y + dy * reach), V2.new(side(dx), side(dy))
 		end
+		local point = use(touchPoint)
+		if near and (point or (preferred and use(preferred) == E.PreferredInput.Touch)) then
+			local room = use(viewport)
+			local contact = if point then V2.new(point.X, point.Y) - use(origin) else at + V2.new(near.x, near.y)
+			local size = previewSize(use)
+			local box = placement.touch(
+				{ x = contact.X, y = contact.Y },
+				{ w = size.X, h = size.Y },
+				{ x = 8, y = 8, w = math.max(0, room.X - 16), h = math.max(0, room.Y - 16) },
+				ctx.metric("targetSizes.minimum", use) + ctx.metric("space.s", use)
+			)
+			return D2.fromOffset(box.x + box.w / 2, box.y + box.h), V2.new(0.5, 1)
+		end
+		local angle = math.rad(if near then near.angle else geometry.arc(spec.preset or "donut") + 45)
+		local dx, dy = math.sin(angle), -math.cos(angle)
+		local reach = if near
+			then math.sqrt(near.x * near.x + near.y * near.y) + math.max(44, near.size) / 2 + ctx.metric(
+				"space.xs",
+				use
+			)
+			else reachOf(ring) + ctx.metric("space.s", use)
+		local function side(value: number): number
+			return if value > 0.3 then 0 elseif value < -0.3 then 1 else 0.5
+		end
+		return D2.fromOffset(at.X + dx * reach, at.Y + dy * reach), V2.new(side(dx), side(dy))
 	end
 	local function previewWidth(use: ComposeTypes.Use): number
 		if use(touchPoint) or preferred and use(preferred) == E.PreferredInput.Touch then

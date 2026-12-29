@@ -36,17 +36,10 @@ return function<V>(ctx: Types.Context, menu: MenuTypes.Menu<V>, root: Frame): Ar
 	local V2 = ctx.types.Vector2
 	local spec: RadialProps.RadialMenuSpec<V> = menu.spec
 	local session = menu.session
-	local corner: boolean = menu.corner
-	local ringWidth: (use: ComposeTypes.Use?) -> number? = menu.ringWidth
-	local follow: string = menu.follow
-	local reduced: (use: ComposeTypes.Use?) -> boolean = menu.reduced
-	local glyphOnly: (item: Radial.RadialItemBase<V>) -> boolean = menu.glyphOnly
-	local appearance: string = menu.appearance
+	local corner, ringWidth, follow, reduced = menu.corner, menu.ringWidth, menu.follow, menu.reduced
+	local glyphOnly, appearance, gestureSelection = menu.glyphOnly, menu.appearance, menu.gestureSelection
 	local contentFit: Radial.ContentFit = menu.contentFit
-	local gestureSelection: string = menu.gestureSelection
-	local interacting: ComposeTypes.Value<boolean> = menu.interacting
-	local path: ComposeTypes.Value<{ string }> = menu.path
-	local candidate: ComposeTypes.Value<string?> = menu.candidate
+	local interacting, path, candidate = menu.interacting, menu.path, menu.candidate
 	local parent = ctx.config.overlayParent or root:FindFirstAncestorWhichIsA("LayerCollector")
 	local layer: GuiBase2d? = nil
 	if parent then
