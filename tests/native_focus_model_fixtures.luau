@@ -14,6 +14,10 @@ local function setup(
 	withoutInputParent: boolean?
 )
 	local engine = engineLib.new()
+	local clock = 0
+	engine.clock = function(): number
+		return clock
+	end
 	local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
 	local gui = engine.new("GuiService")
 	local input = engine.new("UserInputService")
@@ -43,6 +47,9 @@ local function setup(
 	local world = { engine = engine, runtime = runtime, gui = gui, input = input, screen = screen, parent = parent }
 	function world.find(name: string, root: Instance?): Instance?
 		return Nodes.find(root or screen, name)
+	end
+	function world.wait(seconds: number)
+		clock += seconds
 	end
 	function world.tab(shift: boolean?)
 		local E = engine.types.Enum

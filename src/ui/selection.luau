@@ -173,6 +173,22 @@ return function(ctx: Shared.Context): Selection
 				end))
 			end
 			if settings.resignOnActivate then
+				local function activated(button: GuiObject)
+					if ctx.selection.get() ~= button or not inside(button) then
+						return
+					end
+					local function settle()
+						if ctx.selection.get() == button and ctx.withinModal(root) then
+							resign()
+						end
+					end
+					if task and task.defer then
+						task.defer(settle)
+					else
+						settle()
+					end
+				end
+				record.activated = activated
 				local listening: { [Instance]: boolean } = setmetatable({}, { __mode = "ks" })
 				local function listen(node: Instance): ()
 					if not node:IsA("GuiButton") or listening[node] then
@@ -184,19 +200,7 @@ return function(ctx: Shared.Context): Selection
 						if event == nil or event.KeyCode ~= E.KeyCode.ButtonA then
 							return
 						end
-						if ctx.selection.get() ~= button or not inside(button) then
-							return
-						end
-						local function settle()
-							if ctx.selection.get() == button and ctx.withinModal(root) then
-								resign()
-							end
-						end
-						if task and task.defer then
-							task.defer(settle)
-						else
-							settle()
-						end
+						activated(button)
 					end)
 				end
 				listen(root)

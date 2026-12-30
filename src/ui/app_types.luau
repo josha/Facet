@@ -26,6 +26,7 @@ export type AppOptions = {
 	environment: Types.EnvironmentPreview?,
 	keyboardNavigation: boolean?,
 	escapeNavigation: boolean?,
+	stickPress: Types.Input<boolean>?,
 	translator: Types.Input<Translator?>?,
 	pressHaptic: (HapticEffect | Types.HapticKind)?,
 	onError: ((unknown) -> ())?,

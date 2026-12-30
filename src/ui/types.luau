@@ -145,6 +145,7 @@ export type Config = {
 	environment: EnvironmentPreview?,
 	keyboardNavigation: boolean?,
 	escapeNavigation: boolean?,
+	stickPress: Input<boolean>?,
 	translator: Input<Translator?>?,
 	buttonGuides: Input<boolean>?,
 	suspendGameplay: boolean?,

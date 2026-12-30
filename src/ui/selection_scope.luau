@@ -5,7 +5,12 @@ local Shared = require("./types")
 type Level = { child: Instance, parent: Instance, siblings: { Instance } }
 export type Snapshot = { node: GuiObject, levels: { Level }, modal: boolean }
 
-export type Record = { root: Instance, passive: boolean, engaged: ComposeTypes.Value<boolean> }
+export type Record = {
+	root: Instance,
+	passive: boolean,
+	engaged: ComposeTypes.Value<boolean>,
+	activated: ((GuiObject) -> ())?,
+}
 export type Scope = {
 	shown: (Instance?) -> boolean,
 	hidden: (Instance) -> boolean,

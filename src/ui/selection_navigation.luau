@@ -6,6 +6,8 @@ local layoutKit = require("./layout_kit")
 local selectionKeys = require("./selection_keys")
 local selectionScope = require("./selection_scope")
 
+local SLIP_SECONDS = 0.15
+
 return function(
 	ctx: Shared.Context,
 	scope: selectionScope.Scope,
@@ -177,6 +179,65 @@ return function(
 						end
 					end,
 					ctx.Host.InputBinding { KeyCode = E.KeyCode.Thumbstick1 },
+				},
+			}
+			local frames = ctx.runtime.host.frames
+			local now = if frames then frames.now else os.clock
+			local current: GuiObject?, before: GuiObject?, movedAt = ctx.selection.get(), nil, -math.huge
+			Compose.watch(function(use: ComposeTypes.Use)
+				local selected = use(selectedObject)
+				if selected and selected ~= current then
+					if now() - movedAt >= SLIP_SECONDS then
+						before = current
+					end
+					current, movedAt = selected, now()
+				end
+			end)
+			ctx.Host.InputContext {
+				Name = "FacetStickPress",
+				Parent = host,
+				Priority = 5000,
+				Sink = true,
+				Enabled = function(use: ComposeTypes.Use): boolean
+					local selected = use(selectedObject)
+					return ctx.read(config.stickPress, use) ~= false
+						and selected ~= nil
+						and activation.has(selected)
+						and ownedByFacet(selected)
+				end,
+				ctx.Host.InputAction {
+					Name = "Press",
+					Type = E.InputActionType.Bool,
+					Pressed = function()
+						if service.MenuIsOpen then
+							return
+						end
+						local target = ctx.selection.get()
+						local slipped = before
+						if
+							slipped
+							and slipped ~= target
+							and now() - movedAt < SLIP_SECONDS
+							and activation.has(slipped)
+							and ctx.available(slipped)
+						then
+							ctx.selection.set(slipped)
+							target = slipped
+						end
+						if target and ctx.available(target) then
+							local haptic = if target:IsA("GuiButton") then target.PressHapticEffect else nil
+							if haptic then
+								haptic:Play()
+							end
+							activation.trigger(target)
+							for _, record in responders:peek() do
+								if record.activated then
+									record.activated(target)
+								end
+							end
+						end
+					end,
+					ctx.Host.InputBinding { KeyCode = E.KeyCode.ButtonL3 },
 				},
 			}
 			local traversable = Compose.formula(function(use: ComposeTypes.Use): boolean

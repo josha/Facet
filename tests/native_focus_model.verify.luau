@@ -336,4 +336,6 @@ return function(verifyHarness: Verify.Harness)
 	require("./native_focus_model_responder")(verifyHarness)
 
 	require("./native_focus_model_traversal")(verifyHarness)
+
+	require("./native_focus_model_stick_press")(verifyHarness)
 end
