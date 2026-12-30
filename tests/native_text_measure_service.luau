@@ -145,4 +145,52 @@ return function(harness: Verify.Harness)
 		text:set("")
 		t:expect(label.AutomaticSize):toBe(E.AutomaticSize.Y)
 	end)
+
+	harness:case("wrapped text that stops wrapping in a reactive update lets go of its measured height", function(t)
+		local engine = engineLib.new()
+		local runtime = Facet.Roblox.createRuntime(engine)
+		local service: TextService = engine.new("TextService")
+		engine.environment.fake("TextService.GetTextBoundsAsync", function(_self: unknown, params: GetTextBoundsParams)
+			return engine.types.Vector2.new(params.Width, 3 * params.Size)
+		end)
+		local UI = Facet.controls(runtime, { types = engine.types, services = { TextService = service } })
+		local E, V2 = engine.types.Enum, engine.types.Vector2
+		local wrap, wanted = Facet.Compose.cell(true), Facet.Compose.cell(true)
+		local mounted: GuiObject? = nil
+		local stop = runtime.mount(function()
+			Facet.Compose.watch(function(use)
+				wrap:set(use(wanted))
+			end)
+			mounted = UI.Text {
+				text = "A caption that wraps",
+				wrap = wrap,
+				TextSize = 20,
+				Size = engine.types.UDim2.fromScale(1, 0),
+				AutomaticSize = E.AutomaticSize.Y,
+			}
+			return mounted
+		end, engine.new("ScreenGui"))
+		t:defer(function()
+			stop()
+			runtime:dispose()
+			t:expect(engine.census().connections):toBe(0)
+		end)
+		local label = assert(mounted)
+		assert(label:IsA("TextLabel"))
+		local target = VerifyRoblox.assertInstance(label)
+		engine.environment.poke(target, "AbsoluteSize", V2.new(200, 20))
+		for _, held in { false, true } do
+			engine.environment.poke(target, "TextBounds", if held then V2.new(150, 80) else V2.new(200, 60))
+			t:expect(label.AutomaticSize):toBe(if held then E.AutomaticSize.None else E.AutomaticSize.Y)
+			wanted:set(false)
+			t:expect(label.TextWrapped):toBe(false)
+			t:expect(label.AutomaticSize):toBe(E.AutomaticSize.Y)
+			t:expect(label:FindFirstChild("TextBoundsFloor")):toBeNil()
+			engine.environment.poke(target, "TextBounds", V2.new(180, 20))
+			t:expect(label.AutomaticSize):toBe(E.AutomaticSize.Y)
+			wanted:set(true)
+			t:expect(label.TextWrapped):toBe(true)
+			t:expect(Nodes.as(label:FindFirstChild("TextBoundsFloor"), "UISizeConstraint").MinSize.Y):toBe(60)
+		end
+	end)
 end
