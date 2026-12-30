@@ -20,94 +20,96 @@ admission decisions, the blind judgments, the player scripts, the sanitized
 author results, and the comparison reports.
 
 **In interactive mode, Facet sweeps Plain 5W–0T–0L across all 5 devices
-(0.92–0.96 confidence in both orders), passes 21/21 (100%) Play cases vs. Plain
-13/21, cuts total tokens by `29.2%` (`0.71x`) and wall time by `17.6%`, needs
-`33.3%` fewer model turns with zero tool errors (vs. Plain 7), and leaves zero
-retained GUI instance leaks (`-26..-25` vs. Plain `0..+78`). In single-pass
-mode, Facet builds a working 5-device game in `487.2s` (`-35.5%` wall time,
-`0.64x`), `603K` tokens (`-62.1%`, `0.38x`), 10 turns, and 0 tool errors
-(`19/21` Play cases, `28/30` admitted captures, zero leaks), while Plain fails
-to mount its UI across all 5 devices (`0` GUI instances, `1/21` Play cases,
-`5–0` forfeit to Facet).**
+(0.92–0.96 confidence in both orders), passes 20/21 Play cases vs. Plain 13/21,
+cuts total tokens by `39.8%` (`0.60x`, `1.52M` vs. `2.52M`) and wall time by
+`13.6%` (`633.5s` vs. `733.2s`), uses `45.7%` fewer model turns (`19` vs. `35`,
+`1` vs. `7` tool errors), reaches `30/30` (100%) admitted screens vs. Plain
+`21/30`, and leaves zero retained GUI instance leaks (`-28..-27` vs. Plain
+`+29..+50`). In single-pass mode, Facet builds a 5-device game in `451.1s`
+(`-32.2%`, `0.68x`), `500K` tokens (`-49.8%`, `0.50x`), `10` turns, and `20/21`
+Play cases (`29/30` admitted screens, `-26..-25` GUI delta), while Plain fails
+to mount UI on 4 of 5 devices (`2/21` Play cases, `2/30` admitted screens on
+phone portrait only).**
 
 ## Design judgment
 
-The Neon 4 Medium (`gemini-4-neon-medium`) blind judge compared admitted
+The Neon 4 Medium (`gemini-4-neon-medium`) blind judge compared dump-verified
 matched-pair screenshots for each device in both presentation orders against the
 principles of the
 [game UI design guide](../../skills/use-facet/references/GAME_UI_DESIGN_GUIDE.md).
-Only dump-verified matched pairs entered judging (**23/30** pairs in
-interactive; **0/30** matched pairs in single-pass because Plain failed to mount
-UI on all 5 devices, resulting in a 5–0 forfeit).
+Only dump-verified matched pairs entered judging (**21/30** pairs in
+interactive; **2/30** matched pairs on phone portrait only in single-pass).
 
-### Interactive (`v0.27.0`, 23/30 matched pairs)
+### Interactive (`v0.27.0`, 21/30 matched pairs)
 
 | Device | Matched pairs | Result across both orders | Confidence | What decided it |
 | --- | ---: | --- | ---: | --- |
-| Desktop | 6/6 | Facet wins | 0.93, 0.93 | Live 3D kart previews and clear swatch selection in Garage and Livery, Roblox top-bar clearance, and dimmed modal backdrops; Plain omits kart previews and active color indicators, overlaps the top-left bar, and leaves a 10-button dock competing behind open panels. |
-| Phone portrait | 4/6 | Facet wins | 0.96, 0.95 | Clean 390x844 reflow with zero clipping and full touch-control clearance; Plain clips top HUD text, tabs, sort controls, and livery status, overflows Shop and Race buttons off-screen, and overlaps the thumbstick and jump button with its bottom bar and Save button. |
-| Phone landscape | 5/6 | Facet wins | 0.96, 0.95 | All HUD pills and driving controls stay clear of touch controls, with 3D kart previews in Garage and Livery; Plain buries steering, gas, dock tabs, and modal buttons under touch controls, overflows Shop off-screen, and leaves stray focus outlines. |
-| Tablet | 6/6 | Facet wins | 0.95, 0.96 | Cohesive sci-fi hierarchy with live 3D kart previews, stat bars, and full clearance around the top bar and touch controls; Plain overlaps Drift, steering, and modal controls with touch controls and places its modal Close button over Roblox CoreGUI. |
-| Console | 2/6 | Facet wins | 0.95, 0.92 | Crisp console-readable type, gamepad `Y` hints, fewer focus hops, and working navigation across all 6 screens; Plain mixes keyboard (`CHAT (Q)`) and touch (`Tap ?`) hints, renders a broken close-button glyph, and fails to activate Shop, Garage, Livery, or Race via gamepad. |
+| Desktop | 6/6 | Facet wins | 0.96, 0.95 | Live 3D kart previews and clear color swatches in Garage and Livery; Plain relies on text-only lists, leaves the hub top bar covering the race lap/position HUD, and misaligns Livery headers at the bottom of the panel. |
+| Phone portrait | 3/6 | Facet wins | 0.96, 0.95 | Clean 390x844 reflow with compact icon nav and full touch-control clearance; Plain clips `SORT: A-Z`, `CORES 65`, and kart titles, places `RACE` under the touch jump button, and shows desktop `CHAT [Q]` hints. |
+| Phone landscape | 4/6 | Facet wins | 0.95, 0.95 | Keeps touch controls and center view clear across all screens; Plain places its bottom bar under the thumbstick/jump button, overlaps `CHAT [Q]` over `LIVERY/QUESTS`, and severely clips Garage and Livery modals. |
+| Tablet | 6/6 | Facet wins | 0.96, 0.96 | Live 3D kart previews, clear touch-control clearance, and cohesive race HUD; Plain overlaps the race `LAP` readout under the hub bar, puts `DRIFT` over the jump button, omits kart visuals, and leaks raw `twin_stripe` text. |
+| Console | 2/6 | Facet wins | 0.93, 0.92 | Corner-grouped HUD, Garage-anchored tutorial popover, console-readable type, and gamepad `Y` hints; Plain shows `CHAT [Q]` and `"click"`, fails gamepad activation on 4 screens, and leaves focus on `RACE` during tutorial. |
 
-### Single-pass (`v0.27.0`, 0/30 matched pairs — 5–0 forfeit)
+### Single-pass (`v0.27.0`, 2/30 matched pairs — Plain failed to mount 4 of 5 devices)
 
-Facet mounted cleanly across all 5 devices (`mountTimedOut = 0`), producing
-`28/30` admitted UI captures (`19/21` Play cases passed; only `phone-landscape`
-and `console` race queue failed to join under generic locators). Plain hit the
-20-second mount settle limit with `0` GUI instances on every device (`0/30`
-admitted captures, `1/21` Play cases), forfeiting all 5 device comparisons to
-Facet.
+Facet mounted cleanly across all 5 devices (`mountTimedOut = 0`), passing
+`20/21` Play cases with `29/30` admitted captures (`console/livery` missed
+navigation). Plain timed out with `0` GUI objects on desktop, phone landscape,
+tablet, and console (`mountTimedOut = 1`), passing `2/21` Play cases (`2/30`
+admitted on phone portrait, where its shop probe also failed JSON export). On
+those 2 matched phone-portrait screens, Facet won `identity`, `facts`, `play`,
+and `adaptation`, while Plain edged overall (`0.65`, `0.65`) because Facet's
+unverified single-pass code triggered one `UI.Sheet` runtime banner across the
+top bar.
 
 ## Cost, latency, and reachability
 
 | Metric | Single-pass Plain | Single-pass Facet `v0.27.0` | Interactive Plain | Interactive Facet `v0.27.0` |
 | --- | ---: | ---: | ---: | ---: |
-| Blind visual preference | — | **5–0 forfeit (Plain 0 UI)** | — | **1.00 (`5W-0T-0L`, 0.92–0.96)** |
+| Blind visual preference | 0.65 (1/5 devices only) | **4/5 devices unmounted by Plain** | — | **1.00 (`5W-0T-0L`, 0.92–0.96)** |
 | Completion status | Completed early | Completed early | Completed early | Completed early |
-| Wall time | 755.9s (12m 36s) | **487.2s (8m 7s, -35.5%)** | 738.6s (12m 19s) | **608.9s (10m 9s, -17.6%)** |
-| Total tokens | 1.59M | **603K (-62.1%, 0.38x)** | 2.64M | **1.87M (-29.2%, 0.71x)** |
-| Input / Cache / Output tokens | 170K / 1.29M / 129K | **106K / 410K / 86K** | 187K / 2.33M / 117K | **133K / 1.64M / 93K** |
-| Model turns | 23 | **10 (-56.5%)** | 33 | **22 (-33.3%)** |
-| Median turn latency | **27.2s** | 52.9s | **7.0s** | 12.6s |
-| Tool calls (errors) | 23 (3) | **9 (0)** | 35 (7) | **21 (0)** |
-| Play cases passed | 1/21 | **19/21** | 13/21 | **21/21 (100%)** |
-| Admitted screens | 0/30 | **28/30** | 23/30 | **30/30 (100%)** |
+| Wall time | 665.2s (11m 5s) | **451.1s (7m 31s, -32.2%)** | 733.2s (12m 13s) | **633.5s (10m 34s, -13.6%)** |
+| Total tokens | 997K | **500K (-49.8%, 0.50x)** | 2.52M | **1.52M (-39.8%, 0.60x)** |
+| Input / Cache / Output tokens | 146K / 736K / 115K | **103K / 317K / 80K** | 161K / 2.25M / 109K | **130K / 1.29M / 93K** |
+| Model turns | 15 | **10 (-33.3%)** | 35 | **19 (-45.7%)** |
+| Median turn latency | 50.9s | **27.1s (-46.8%)** | **10.2s** | 10.8s |
+| Tool calls (errors) | 14 (0) | **9 (1)** | 38 (7) | **18 (1)** |
+| Play cases passed | 2/21 | **20/21** | 13/21 | **20/21** |
+| Admitted screens | 2/30 | **29/30** | 21/30 | **30/30 (100%)** |
 
-Play failures: single-pass Plain fails to mount any UI on all 5 devices;
-single-pass Facet passes 19/21, missing race queue entry on phone landscape and
-console. Interactive Facet passes **21/21 (100%)** across all 5 devices, whereas
-interactive Plain fails 8/21 (off-screen Shop/Race on phones, CoreGUI Close
-collision on tablet, and non-activating gamepad controls on console).
+Play failures: single-pass Plain fails to mount UI on 4/5 devices and fails
+shop/garage/race on phone portrait; single-pass and interactive Facet each pass
+20/21, missing only `console/visual/garage_livery` navigation. Interactive Plain
+fails 8/21 (missing Shop/Race on phones and non-activating gamepad controls on
+console).
 
 ## Runtime performance
 
 Facet settled cleanly on initial mount across all 5 devices (`mountTimedOut = 0`)
 in both configurations on Studio 0.751:
 
-- **Single-pass**: Facet `18.47–19.18ms` race p95 and **`-26` to `-21`** GUI
-  object delta across the 4 returning devices (zero leaks); Plain failed to
-  mount UI (`mountTimedOut = 1`, `0` GUI objects on all 5 devices).
-- **Interactive**: Facet **`18.56–18.65ms`** race p95 (vs. Plain
-  `18.09–20.54ms`) and **`-26` to `-25`** GUI object delta across all 5 devices
-  (zero leaks, desktop `guiReturnRatio = 0.93`) vs. Plain **`0` to `+78`** GUI
-  object leaks (`+78` on desktop and tablet, `+68` phone landscape, `+42` phone
-  portrait).
+- **Single-pass**: Facet `17.91–18.72ms` race p95 and **`-26` to `-25`** GUI
+  object delta across all 5 devices (zero leaks); Plain timed out mounting UI on
+  4 of 5 devices and leaked **`+40`** GUI objects on phone portrait.
+- **Interactive**: Facet **`17.69–18.77ms`** race p95 (vs. Plain
+  `17.34–19.39ms`) and **`-28` to `-27`** GUI object delta across all 5 devices
+  (zero leaks) vs. Plain **`+29` to `+50`** GUI object leaks across all 5
+  devices (`+50` phone portrait, `+32` phone landscape, `+29` desktop, tablet,
+  and console).
 
 ## Comparison checks
 
 `facetbench compare` passes `pair/identity`, `cost/complete-usage`, and
-`cost/tokens` (`0.38x`) single-pass (3 passed, 15 failed), and `pair/identity`,
-`cost/complete-usage`, and `visual/preference` (**1.00**, `5W-0T-0L`)
-interactive (3 passed, 15 failed):
+`cost/turn-latency` (`0.53x`) single-pass (3 passed, 15 failed), and
+`pair/identity`, `cost/complete-usage`, and `visual/preference` (**1.00**,
+`5W-0T-0L`) interactive (3 passed, 15 failed):
 
-- `cost/wall` is `0.64x` single-pass and `0.82x` interactive vs. the `0.60x`
-  bar, and `cost/tokens` is `0.71x` interactive vs. the `0.50x` bar.
-- `facet/completion`, `facet/behavior/*`, and `runtime/*` fail because the
-  author results carry only the seal check and no attached Play scores in
-  `result.json`, so the required Verify player-outcome check and `play.perf.*`
-  scores are absent.
+- `cost/tokens` is `0.5015x` single-pass and `0.6021x` interactive vs. the
+  `0.50x` bar; `cost/wall` is `0.68x` single-pass and `0.86x` interactive vs.
+  the `0.60x` bar.
+- `facet/completion`, `facet/behavior/*`, and `runtime/*` fail because author
+  `result.json` carries only the seal check without attached Play Verify case
+  records or `play.perf.*` prefixed keys.
 - `visual/coverage` fails because neither arm reached `results` within the
-  140-second automated driving window (and single-pass Plain mounted no UI,
-  making single-pass `visual/preference` a 5–0 forfeit rather than a judged
-  win).
+  140-second automated driving window (and single-pass Plain failed to mount 4
+  of 5 devices).
