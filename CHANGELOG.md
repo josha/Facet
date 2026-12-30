@@ -1,6 +1,7 @@
 # Unreleased
 
 - Put a `Dialog` at one side of the screen with `align = "start"` or `"end"`, and give its `width` a number in logical units. The default stays the centered panel.
+- Widen wrapped text in a parent that hugs it when its words get longer. While the height floor held the label, the label kept the width of its old words and broke a longer word into lines.
 
 # 0.27.1
 

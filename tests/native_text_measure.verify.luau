@@ -132,6 +132,13 @@ return function(harness: Verify.Harness)
 		t:expect(node.Size):toEqual(D2.fromOffset(320, 0))
 		t:expect(node.AutomaticSize):toBe(E.AutomaticSize.Y)
 		t:expect(other.Size):toEqual(D2.fromScale(1, 0))
+		-- the height floor holds the label (AutomaticSize None) while the engine wraps it differently
+		words:set("Slicks")
+		t:expect(node.Size):toEqual(D2.fromOffset(math.min(6 * node.TextSize + 1, 320), 0))
+		node.AutomaticSize = E.AutomaticSize.None
+		words:set("Normalmotor")
+		t:expect(node.Size):toEqual(D2.fromOffset(math.min(11 * node.TextSize + 1, 320), 0))
+		t:expect(node.AutomaticSize):toBe(E.AutomaticSize.None)
 	end)
 
 	harness:case(
