@@ -56,6 +56,11 @@ return function(ctx: Shared.Context): Selection
 			return
 		end
 		registry[node] = true
+		if Compose.currentOwner() ~= nil then
+			Compose.cleanup(function()
+				registry[node] = nil
+			end)
+		end
 		acquire()
 	end
 
