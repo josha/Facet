@@ -19,6 +19,24 @@ type RegisterOptions = {
 }
 type Register = (unknown, string, RegisterOptions) -> Catalog
 
+local parts = setmetatable({}, {
+	__index = function(_: unknown, name: string): string
+		return `part:{name}`
+	end,
+})
+
+local function withParts(environment: { [string]: unknown }, fallback: (unknown) -> unknown): { [string]: unknown }
+	environment.require = function(module: unknown): unknown
+		local part = if type(module) == "string" then string.match(module, "^part:(.+)$") else nil
+		if part == nil then
+			return fallback(module)
+		end
+		local source = fs.readFileToString(`tools/studio/live/parts/{part}.luau`)
+		return (Lute.chunk.load(source, { environment = environment })())
+	end
+	return environment
+end
+
 return function(harness: Verify.Harness)
 	harness:case("Xbox drivers use native controller input for transfer recall zoom travel and shuffle", function(t)
 		local json = require("@std/json")
@@ -48,6 +66,7 @@ return function(harness: Verify.Harness)
 			content = { Parent = { Parent = root } },
 		}
 		local service = {
+			FacetLive = { parts = parts },
 			WaitForChild = function(self: unknown): unknown
 				return self
 			end,
@@ -88,7 +107,7 @@ return function(harness: Verify.Harness)
 		}
 		local travelFactory = Lute.chunk.load(fs.readFileToString("tools/studio/live/zoom_travel_drivers.luau"))()
 		local register = Lute.chunk.load(fs.readFileToString("tools/studio/live/interactive.luau"), {
-			environment = scope({
+			environment = withParts({
 				game = {
 					ReplicatedStorage = {
 						FacetLive = { zoom_travel_drivers = "travel" },
@@ -103,10 +122,9 @@ return function(harness: Verify.Harness)
 				Enum = Roblox.Enum,
 				Vector2 = Roblox.Vector2,
 				typeof = datatypeName,
-				require = function(name: unknown): unknown
-					return if name == "travel" then travelFactory else Verify
-				end,
-			}),
+			}, function(name: unknown): unknown
+				return if name == "travel" then travelFactory else Verify
+			end),
 		})() :: Register
 		local catalog = register(live, "", { device = "keep", registerOnly = true })
 		local io = {
@@ -207,7 +225,7 @@ return function(harness: Verify.Harness)
 			end,
 		}
 		local storage = {
-			FacetLive = { zoom_travel_drivers = "zoom_travel_drivers", suite_kit = "suite_kit" },
+			FacetLive = { zoom_travel_drivers = "zoom_travel_drivers", suite_kit = "suite_kit", parts = parts },
 			WaitForChild = service.WaitForChild,
 		}
 		local gameStub = {
@@ -218,15 +236,14 @@ return function(harness: Verify.Harness)
 		}
 		local travelFactory = Lute.chunk.load(fs.readFileToString("tools/studio/live/zoom_travel_drivers.luau"))()
 		local register = Lute.chunk.load(fs.readFileToString("tools/studio/live/interactive.luau"), {
-			environment = scope({
+			environment = withParts({
 				game = gameStub,
 				Enum = Roblox.Enum,
 				Vector2 = Roblox.Vector2,
 				typeof = datatypeName,
-				require = function(name: unknown): unknown
-					return if name == "zoom_travel_drivers" then travelFactory else Verify
-				end,
-			}),
+			}, function(name: unknown): unknown
+				return if name == "zoom_travel_drivers" then travelFactory else Verify
+			end),
 		})() :: Register
 		local pointerCatalog = register({}, "", { device = "none", registerOnly = true })
 		local ordinary = Verify.createHarness({ source = "in24", prefixIds = false, now = os.clock })
@@ -281,11 +298,10 @@ return function(harness: Verify.Harness)
 			fs.readFileToString("tools/studio/live/suite_kit.luau"),
 			{ environment = scope(suiteFields) }
 		)()
-		local suiteScope = table.clone(suiteFields)
-		suiteScope.require = function(module: unknown): unknown
+		local suiteScope = withParts(table.clone(suiteFields), function(module: unknown): unknown
 			assert(module == "suite_kit", "a suite loaded an unexpected module")
 			return kit
-		end
+		end)
 		for _, name in
 			{
 				"native_mechanisms_input",
@@ -303,7 +319,8 @@ return function(harness: Verify.Harness)
 			local source = fs.readFileToString("tools/studio/live/suites/" .. file)
 			local registersThroughKit = string.find(source, "= Kit%.interactive%(") ~= nil
 				or string.find(source, "= Kit%.planned%(") ~= nil
-			if not registersThroughKit and not string.find(source, "setup =", 1, true) then
+			local split = string.find(source, "FacetLive.parts.", 1, true) ~= nil
+			if not registersThroughKit and not split and not string.find(source, "setup =", 1, true) then
 				continue
 			end
 			local cases = Lute.chunk.load(source, { environment = suiteScope })() :: { Case }

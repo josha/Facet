@@ -406,8 +406,8 @@ export type StyleTags = SurfaceTypes.StyleTags
 export type Facet = SurfaceTypes.Facet
 
 local VERSION = "0.27.0"
-local COMPOSE_COMMIT = "06b599f9fe2ae0c5edf18794ea2ef4f7e1a4173f"
-local COMPOSE_VERSION = "0.14.1"
+local COMPOSE_COMMIT = "413ba481e5265f9edcbd6758ec5d0abbfdfb6ac4"
+local COMPOSE_VERSION = "0.15.1"
 
 local function host(runtimeOrApp: Runtime | { read runtime: Runtime }): Host
 	if type(runtimeOrApp) == "table" then

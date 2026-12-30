@@ -120,7 +120,7 @@
         "$path": "../../tools/studio/live"
       },
       "FacetVerify": {
-        "$path": "../../.lpm/verify@v0.32.1/src"
+        "$path": "../../.lpm/verify@v0.34.0/src"
       }
     }
   }
