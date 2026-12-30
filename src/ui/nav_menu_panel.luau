@@ -8,7 +8,11 @@ local parts = require("./overlay_parts")
 local NavigationProps = require("./navigation_props")
 local MenuItems = require("./nav_menu_items")
 local MenuRows = require("./nav_menu_rows")
+local MenuPlacement = require("./nav_menu_placement")
+local MenuFocus = require("./nav_menu_focus")
 local arrival = require("./overlay_arrival")
+
+local ancestorModule: typeof(require("./nav_menu_ancestors"))? = nil
 
 type MenuEntry<V> = MenuItems.MenuEntry<V>
 
@@ -25,12 +29,12 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 	local Host, Compose, runtime, read = ctx.Host, ctx.Compose, ctx.runtime, ctx.read
 	local readSource = ctx.readSource
 	local readText = read<<string?>>
-	local readFlag = read<<boolean?>>
-	local readWidth = read<<Nav.MenuWidth?>>
-	local E, D2, V2, D = ctx.types.Enum, ctx.types.UDim2, ctx.types.Vector2, ctx.types.UDim
+	local E, D2, D = ctx.types.Enum, ctx.types.UDim2, ctx.types.UDim
 	local itemModel = MenuItems(ctx)
-	local actionItem, menuItems, resolveWidth = itemModel.actionItem, itemModel.menuItems, itemModel.resolveWidth
+	local actionItem, menuItems = itemModel.actionItem, itemModel.menuItems
 	local menuRow = MenuRows(ctx, UI, surfaces)
+	local placePanel = MenuPlacement(ctx, surfaces, itemModel.resolveWidth)
+	local focus = MenuFocus(ctx, surfaces)
 	local function padding(use: ComposeTypes.Use): UDim
 		return D.new(0, ctx.metric("space.xs", use))
 	end
@@ -47,11 +51,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local readItems = read<<{ Nav.MenuItem<V> }>>
 		local actionItem = actionItem<<V>>
 		local menuItems = menuItems<<V>>
-		local popoverTiming, sheetTiming = ctx.motionTiming("menu"), ctx.motionTiming("sheet")
+		local popoverTiming = ctx.motionTiming("menu")
 		local timing: Nav.MotionTiming = motion or { enter = popoverTiming.enter, exit = popoverTiming.exit }
 		local present = ctx.motionEase("present")
 		local slide = ctx.metric("motion.distances.menuSlide")
-		local materialize = ctx.metric("motion.materialize.menu")
 		local entered = Compose.cell(false)
 		if phase then
 			arrival.prepare(phase, entered)
@@ -149,20 +152,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			end
 		end
 		local widths: ComposeTypes.Value<{ [string]: number }> = Compose.cell({})
-		local function landing(items: { Nav.MenuItem<V> }): string?
-			for _, item in items do
-				if item.divider ~= true then
-					local action = actionItem(item)
-					local chosen = if action.selected ~= nil
-						then readSource(action.selected) == action.value
-						else readFlag(action.marked) == true
-					if chosen and readFlag(action.enabled) ~= false then
-						return tostring(item.id)
-					end
-				end
-			end
-			return nil
-		end
 		local entries = Compose.formula(function(use: ComposeTypes.Use): { MenuEntry<V> }
 			local out: { MenuEntry<V> } = {}
 			local afterRow = false
@@ -261,21 +250,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					}
 				end),
 			})
-		end
-		local room = Compose.cell(0)
-		local function panelWidth(use: ComposeTypes.Use): number
-			local widest = 0
-			for _, width in use(widths) do
-				widest = math.max(widest, width)
-			end
-			local natural = math.clamp(widest + 48, 220, 400)
-			local authored = readWidth(spec.width, use)
-			local space = use(room)
-			if authored == nil then
-				return if space > 0 then math.min(natural, space) else natural
-			end
-			local resolved = resolveWidth(authored, natural, space, use)
-			return if space > 0 then math.min(resolved, space) else resolved
 		end
 		runtime.decorate(rows, {
 			Position = function(use: ComposeTypes.Use)
@@ -394,12 +368,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		Compose.watch(function(use: ComposeTypes.Use)
 			levelReady:set(use(rested))
 		end)
-		local position = ctx.observe.AbsolutePosition(anchor)
-		local size = ctx.observe.AbsoluteSize(anchor)
-		local function anchorBounds(use: ComposeTypes.Use): (Vector2, Vector2)
-			local point = if pointer then use(pointer) else nil
-			return if point then point else use(position), if point then V2.zero else use(size)
-		end
 		local modal = if nonmodal
 			then Host.Frame "SuggestionsOverlay" {
 				BackgroundTransparency = 1,
@@ -419,383 +387,32 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					appearance = if shown then shown.opacity else nil,
 					onOutside = close,
 					exiting = if phase then phase.exiting else nil,
-					initialFocus = landing(current:peek()),
+					initialFocus = focus.landing(current:peek()),
 				}
 			)
 		if nonmodal then
 			ctx.modalPortal(modal, anchor)
 			runtime.decorate(panel, { ZIndex = 101 })
 		end
-		local extent = ctx.observe.AbsoluteSize(modal)
-		local origin = ctx.observe.AbsolutePosition(modal)
-		local input = surfaces.service("UserInputService")
-		local preferred: ComposeTypes.ReadOnlyValue<Enum.PreferredInput?> = if input
-			then ctx.observe.PreferredInput(input)
-			else Compose.cell(nil)
-		local surface = ctx.observe.Parent(modal)
-		local asSheet = Compose.formula(function(use: ComposeTypes.Use)
-			local presentation = read(spec.presentation, use)
-			if presentation and presentation ~= "automatic" then
-				return presentation == "sheet"
-			end
-			local layer = use(surface)
-			if layer and layer:IsA("SurfaceGui") then
-				return false
-			end
-			return (use(extent).X > 0 and use(extent).X < math.max(600, #use(path) * 288 + panelWidth(use) + 16))
-				or use(preferred) == E.PreferredInput.Touch
-				or use(preferred) == E.PreferredInput.Gamepad
-		end)
-		Compose.watch(function(use: ComposeTypes.Use)
-			local sheet = use(asSheet)
-			sheeted:set(sheet)
-			timing.enter = if sheet then sheetTiming.enter else popoverTiming.enter
-			timing.exit = if sheet then sheetTiming.exit else popoverTiming.exit
-		end)
-		local guiService = surfaces.service("GuiService")
-		local function originOf(use: ComposeTypes.Use): Vector2
-			use(origin)
-			use(surface)
-			use(extent)
-			use(position)
-			return modal.AbsolutePosition
-		end
-		local function insets(use: ComposeTypes.Use): (number, number, number, number)
-			local guiService = guiService
-			use(surface)
-			use(extent)
-			local layer = modal:FindFirstAncestorWhichIsA("ScreenGui")
-			if guiService == nil or layer == nil or not layer:IsA("ScreenGui") then
-				return 0, 0, 0, 0
-			end
-			local screen = layer
-			local measured, container, safe = pcall(function(): (Rect, Rect)
-				return guiService:GetInsetArea(screen.ScreenInsets),
-					guiService:GetInsetArea(E.ScreenInsets.CoreUISafeInsets)
-			end)
-			if measured then
-				local near, far = safe.Min - container.Min, container.Max - safe.Max
-				return math.max(0, near.X), math.max(0, near.Y), math.max(0, far.X), math.max(0, far.Y)
-			end
-			if not (screen.IgnoreGuiInset == true or screen.ScreenInsets == E.ScreenInsets.None) then
-				return 0, 0, 0, 0
-			end
-			local ok, topLeft, bottomRight = pcall(function(): (Vector2, Vector2)
-				return guiService:GetGuiInset()
-			end)
-			if ok and typeof(topLeft) == "Vector2" and typeof(bottomRight) == "Vector2" then
-				return topLeft.X, topLeft.Y, bottomRight.X, bottomRight.Y
-			end
-			return 0, 0, 0, 0
-		end
-		Compose.watch(function(use: ComposeTypes.Use)
-			local left, _, right = insets(use)
-			room:set(math.max(0, use(extent).X - left - right - 16))
-		end)
-		local function designed(use: ComposeTypes.Use): (number, number)
-			local function carve(side: string): number
-				return surfaces.inset(0, side, nil, use)
-			end
-			local _, insetTop, _, insetBottom = insets(use)
-			local height = math.min(
-				use(rowExtent).Y + carve("top") + carve("bottom"),
-				math.max(44, use(extent).Y - 24 - insetTop - insetBottom),
-				if spec.maxHeight then math.max(60, spec.maxHeight) else math.huge
-			)
-			return panelWidth(use) + carve("left") + carve("right"), height
-		end
-		local presented = Compose.formula(function(use: ComposeTypes.Use): Vector2
-			local box = use(measured)
-			local width, height = designed(use)
-			if box.X > 0 and box.Y <= 0 and width > 0 and not use(asSheet) then
-				return V2.new(box.X, height * box.X / width)
-			end
-			return box
-		end)
-		local presentedPlace: Vector2? = nil
-		local presentedPivot = V2.zero
-		local function place(use: ComposeTypes.Use): (Vector2, Vector2)
-			if phase and use(phase.exiting) and presentedPlace then
-				return presentedPlace, presentedPivot
-			end
-			local at, bounds = anchorBounds(use)
-			local offer, panelSize, offset = use(extent), use(presented), originOf(use)
-			local insetLeft, insetTop, insetRight, insetBottom = insets(use)
-			local low, high =
-				V2.new(insetLeft + 8, insetTop + 8), V2.new(offer.X - insetRight - 8, offer.Y - insetBottom - 8)
-			if use(asSheet) then
-				local at = V2.new(12 + insetLeft, math.max(12 + insetTop, offer.Y - insetBottom - panelSize.Y - 12))
-				presentedPlace, presentedPivot = at, V2.zero
-				return at, V2.zero
-			end
-			local x, y = at.X - offset.X, at.Y - offset.Y
-			local depth = #use(path)
-			local gap = if pointer and use(pointer) then 0 else 4
-			local left, top = x + depth * 288, y + bounds.Y + gap
-			local above, after = false, true
-			local edge, align = spec.edge or "bottom", spec.align or "start"
-			local function along(start: number, extentAcross: number, extentAlong: number): number
-				return if align == "center"
-					then start + (extentAcross - extentAlong) / 2
-					elseif align == "end" then start + extentAcross - extentAlong
-					else start
-			end
-			local vertical = depth > 0 or edge == "top" or edge == "bottom"
-			if depth > 0 or (edge == "bottom" and align == "start") then
-				if offer.Y > 0 and top + panelSize.Y > high.Y then
-					top = y - panelSize.Y - gap
-					above = true
-				end
-			elseif vertical then
-				left = along(x, bounds.X, panelSize.X)
-				local below, over = y + bounds.Y + gap, y - panelSize.Y - gap
-				above = edge == "top"
-				if edge == "bottom" and offer.Y > 0 and below + panelSize.Y > high.Y and over >= low.Y then
-					above = true
-				elseif edge == "top" and over < low.Y and (offer.Y <= 0 or below + panelSize.Y <= high.Y) then
-					above = false
-				end
-				top = if above then over else below
-			else
-				top = along(y, bounds.Y, panelSize.Y)
-				local beyond, before = x + bounds.X + 4, x - panelSize.X - 4
-				after = edge == "trailing"
-				if edge == "trailing" and offer.X > 0 and beyond + panelSize.X > high.X and before >= low.X then
-					after = false
-				elseif edge == "leading" and before < low.X and (offer.X <= 0 or beyond + panelSize.X <= high.X) then
-					after = true
-				end
-				left = if after then beyond else before
-				if offer.Y > 0 then
-					top = math.clamp(top, low.Y, math.max(low.Y, high.Y - panelSize.Y))
-				end
-			end
-			if offer.X > 0 then
-				left = if depth > 0
-					then math.clamp(x, low.X, math.max(low.X, high.X - panelSize.X - depth * 288)) + depth * 288
-					else math.clamp(left, low.X, math.max(low.X, high.X - panelSize.X))
-			end
-			if offer.Y > 0 then
-				top = math.clamp(top, low.Y, math.max(low.Y, high.Y - panelSize.Y))
-			end
-			top = math.max(low.Y, top)
-			local pivot: Vector2
-			local leaving = if phase then use(phase.exiting) else false
-			if vertical and (depth > 0 or use(levelDirection) < 0) and not (leaving and depth == 0) then
-				local back = use(levelDirection) < 0
-				local y = use(branchYs)[if back then depth + 1 else depth] or 0
-				pivot = V2.new(if back then panelSize.X else 0, math.clamp(y, 0, panelSize.Y))
-			elseif vertical then
-				local reach = if depth > 0 or align == "start"
-					then x + depth * 288
-					elseif align == "end" then x + bounds.X
-					else x + bounds.X / 2
-				pivot = V2.new(math.clamp(reach - left, 0, panelSize.X), if above then panelSize.Y else 0)
-			else
-				local reach = if align == "start" then y elseif align == "end" then y + bounds.Y else y + bounds.Y / 2
-				pivot = V2.new(if after then 0 else panelSize.X, math.clamp(reach - top, 0, panelSize.Y))
-			end
-			local at = V2.new(left, top)
-			presentedPlace, presentedPivot = at, pivot
-			return at, pivot
-		end
-		local panelGeometry: Types.FrameNativeProps = {
-			Size = function(use: ComposeTypes.Use)
-				local width, height = designed(use)
-				if use(asSheet) then
-					local insetLeft, _, insetRight = insets(use)
-					return D2.new(1, -24 - insetLeft - insetRight, 0, height)
-				end
-				return D2.fromOffset(width, height)
-			end,
-		}
-		runtime.decorate(panel, panelGeometry)
-		if shown then
-			surfaces.popover(panel, shown.travel, place, {
-				pinned = true,
-				from = materialize,
-				rested = rested,
-				size = presented,
-				geometry = { Size = panelGeometry.Size, AutomaticSize = panelGeometry.AutomaticSize },
-				rise = function(use: ComposeTypes.Use): number?
-					if not use(asSheet) then
-						return nil
-					end
-					local _, _, _, insetBottom = insets(use)
-					return use(measured).Y + 12 + insetBottom
-				end,
-			})
-		else
-			runtime.decorate(panel, {
-				Position = function(use: ComposeTypes.Use)
-					local at = place(use)
-					return D2.fromOffset(at.X, at.Y)
-				end,
-			})
-		end
-		local gui = surfaces.service("GuiService")
-		local selected: ComposeTypes.ReadOnlyValue<GuiObject?> = if gui
-			then ctx.selection.observe()
-			else Compose.cell(nil)
-		local function selectedBranch(use: ComposeTypes.Use?): Nav.MenuAction<V>?
-			local node = ctx.readSource(selected, use)
-			for _, item in ctx.readSource(current, use) do
-				if
-					item.divider ~= true
-					and node
-					and item.id == node.Name
-					and item.children
-					and readFlag(item.enabled, use) ~= false
-				then
-					return item
-				end
-			end
-			return nil
-		end
-		surfaces.attach(modal, {
-			Compose.show(function(use: ComposeTypes.Use)
-				return selectedBranch(use) ~= nil or #use(path) > 0
-			end, function()
-				ctx.action(modal, "MenuRight", { E.KeyCode.Right, E.KeyCode.DPadRight }, function(use: ComposeTypes.Use)
-					return selectedBranch(use) ~= nil
-				end, function()
-					local item = selectedBranch()
-					if item then
-						enter(assert(item.id))
-					end
-				end, { priority = 2100, capture = true })
-				ctx.action(modal, "MenuLeft", { E.KeyCode.Left, E.KeyCode.DPadLeft }, function(use: ComposeTypes.Use)
-					return #use(path) > 0
-				end, back, { priority = 2100, capture = true })
-				return Compose.fragment(function(): { ComposeTypes.Node }
-					return {}
-				end)
-			end),
-		})
-		local focusIn = surfaces.selecting()
-		local windowSize = ctx.observe.AbsoluteSize(scroller)
-		local rowLayout = rows:FindFirstChildWhichIsA("UIListLayout")
-		local laidOut = if rowLayout then ctx.observe.AbsoluteContentSize(rowLayout) else Compose.cell(V2.zero)
-		Compose.watch(function(use: ComposeTypes.Use)
-			local items = use(current)
-			use(surface)
-			if gui and not nonmodal and focusIn(use) then
-				local target = if pendingFocus then surfaces.firstSelectable(panel, pendingFocus) else nil
-				if not target then
-					local chosen = landing(items)
-					target = if chosen then surfaces.firstSelectable(panel, chosen) else nil
-					if chosen and not target and rows:FindFirstChild(chosen) == nil then
-						use(laidOut)
-						return
-					end
-				end
-				if not target then
-					for _, item in items do
-						if item.divider ~= true and readFlag(item.enabled, use) ~= false then
-							local live = actionItem(item)
-							local chosen = if live.selected
-								then live.selected:peek() == live.value
-								else readFlag(live.marked, use) == true
-							if chosen then
-								target = surfaces.firstSelectable(panel, tostring(live.id))
-								if target then
-									break
-								end
-							end
-						end
-					end
-				end
-				if not target then
-					for _, item in items do
-						if not item.divider and readFlag(item.enabled, use) ~= false then
-							target = surfaces.firstSelectable(panel, tostring(item.id))
-							if target then
-								break
-							end
-						end
-					end
-				end
-				if target and modal.Parent then
-					ctx.selection.set(target)
-				end
-			end
-		end)
-		local centered: string? = nil
-		local settling: RBXScriptConnection? = nil
-		local function stopSettling()
-			if settling then
-				settling:Disconnect()
-				settling = nil
-			end
-		end
-		Compose.cleanup(stopSettling)
-		Compose.watch(function(use: ComposeTypes.Use)
-			local content = use(laidOut)
-			local level = table.concat(use(path), "/") .. "@" .. tostring(if content then content.Y else 0)
-			if centered == level then
-				return
-			end
-			local chosen = landing(use(current))
-			if chosen == nil then
-				centered = level
-				return
-			end
-			use(windowSize)
-			use(rowSize)
-			local row = rows:FindFirstChild(chosen)
-			if row == nil or not row:IsA("GuiObject") then
-				return
-			end
-			local function target(): number?
-				local window, canvas = scroller.AbsoluteSize.Y, rows.AbsoluteSize.Y
-				if window <= 0 or canvas <= 0 or row.Parent ~= rows then
-					return nil
-				end
-				local gap = if rowLayout then rowLayout.Padding.Offset else 0
-				local top = rows.AbsolutePosition.Y - scroller.AbsolutePosition.Y + scroller.CanvasPosition.Y
-				canvas = math.max(canvas + top, scroller.AbsoluteCanvasSize.Y)
-				local inset = rows:FindFirstChildWhichIsA("UIPadding")
-				if inset then
-					local ok, styled = pcall(function(): UDim
-						return inset:GetStyled("PaddingTop")
-					end)
-					top += if ok then styled.Offset else inset.PaddingTop.Offset
-				end
-				local offset = top
-				for _, sibling in rows:GetChildren() do
-					if
-						sibling ~= row
-						and sibling:IsA("GuiObject")
-						and sibling.Visible
-						and sibling.LayoutOrder < row.LayoutOrder
-					then
-						offset += sibling.AbsoluteSize.Y + gap
-					end
-				end
-				return math.clamp(offset + row.AbsoluteSize.Y / 2 - window / 2, 0, math.max(0, canvas - window))
-			end
-			local first = target()
-			if first == nil then
-				return
-			end
-			scroller.CanvasPosition = V2.new(scroller.CanvasPosition.X, first)
-			centered = level
-			local services = ctx.config.services
-			local frames = services and services.RunService
-			if frames then
-				local remaining = 2
-				stopSettling()
-				settling = frames.Heartbeat:Connect(function()
-					remaining -= 1
-					local fresh = target()
-					if fresh and scroller.CanvasPosition.Y ~= fresh then
-						scroller.CanvasPosition = V2.new(scroller.CanvasPosition.X, fresh)
-					end
-					if remaining <= 0 then
-						stopSettling()
-					end
-				end)
-			end
+		local place, insets, asSheet, extent, surface = placePanel(
+			spec,
+			phase,
+			pointer,
+			anchor,
+			modal,
+			panel,
+			rowState,
+			sheeted,
+			branchYs,
+			levelDirection,
+			rowExtent,
+			measured,
+			rested,
+			shown,
+			timing
+		)
+		focus.bind(modal, panel, rows, scroller, rowSize, surface, current, rowState, back, nonmodal, function()
+			return pendingFocus
 		end)
 		surfaces.attach(modal, {
 			Compose.keyed({
@@ -826,69 +443,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					return level.id
 				end,
 				render = function(source: ComposeTypes.ReadOnlyValue<MenuRows.AncestorLevel<V>>)
-					local ancestorHeight = Compose.cell(0)
-					local ancestor = ctx.styled(
-						Host.ScrollingFrame "AncestorMenu" {
-							ZIndex = 103,
-							CanvasSize = D2.fromOffset(0, 0),
-							AutomaticCanvasSize = E.AutomaticSize.Y,
-							ScrollingDirection = E.ScrollingDirection.Y,
-							ScrollBarThickness = 4,
-							Selectable = false,
-							BorderSizePixel = 0,
-							Size = D2.fromOffset(280, 0),
-							AutomaticSize = E.AutomaticSize.Y,
-							Position = function(use: ComposeTypes.Use)
-								local at = place(use)
-								local _, insetTop, _, insetBottom = insets(use)
-								local height = use(ancestorHeight)
-								return D2.fromOffset(
-									at.X - (#use(path) - use(source).depth + 1) * 288,
-									math.clamp(
-										at.Y,
-										insetTop + 8,
-										math.max(insetTop + 8, use(extent).Y - insetBottom - 8 - height)
-									)
-								)
-							end,
-							Host.UISizeConstraint {
-								MaxSize = function(use: ComposeTypes.Use)
-									local _, top, _, bottom = insets(use)
-									return V2.new(280, math.max(44, use(extent).Y - top - bottom - 16))
-								end,
-							},
-							Host.UIListLayout {
-								FillDirection = E.FillDirection.Vertical,
-								SortOrder = E.SortOrder.LayoutOrder,
-							},
-							Host.UIPadding {
-								PaddingTop = padding,
-								PaddingBottom = padding,
-								PaddingLeft = padding,
-								PaddingRight = padding,
-							},
-							Compose.keyed({
-								from = function(use: ComposeTypes.Use)
-									return use(source).items
-								end,
-								key = function(item: Nav.MenuItem<V>, index: number)
-									return item.id or index
-								end,
-								render = function(
-									row: ComposeTypes.ReadOnlyValue<Nav.MenuItem<V>>,
-									index: ComposeTypes.ReadOnlyValue<number>
-								)
-									return menuRow.ancestor(row, index, source, rowState)
-								end,
-							}),
-						},
-						"menu"
-					)
-					local ancestorSize = ctx.observe.AbsoluteSize(ancestor)
-					Compose.watch(function(use: ComposeTypes.Use)
-						ancestorHeight:set(use(ancestorSize).Y)
-					end)
-					return ancestor
+					local ancestor = ancestorModule or require("./nav_menu_ancestors")
+					ancestorModule = ancestor
+					return ancestor(ctx, menuRow, source, rowState, place, insets, extent, padding)
 				end,
 			}),
 		})

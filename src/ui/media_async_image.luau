@@ -8,6 +8,20 @@ local MediaProps = require("./media_props")
 local MediaShared = require("./media_shared")
 local memo = require("./media_memo")
 
+local ASYNC_IMAGE_KEYS = table.freeze({
+	"image",
+	"source",
+	"resource",
+	"loader",
+	"onStatus",
+	"failureLabel",
+	"placeholder",
+	"dimmed",
+	"imageProperties",
+})
+local NO_KEYS: { string } = {}
+table.freeze(NO_KEYS)
+
 return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShared.Shared)
 	local Host, Compose = ctx.Host, ctx.Compose
 	local types, read = ctx.types, ctx.read
@@ -17,19 +31,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 		local state = Compose.cell<<Media.ImageState>>("loading")
 		local loaded = Compose.cell("")
 		local failure = Compose.cell<<unknown>>(nil)
-		local rootOptions = ctx.props(spec, {
-			"image",
-			"source",
-			"resource",
-			"loader",
-			"onStatus",
-			"failureLabel",
-			"placeholder",
-			"dimmed",
-			"imageProperties",
-		}, { BackgroundTransparency = 1, Size = D2.fromOffset(48, 48) })
+		local rootOptions =
+			ctx.props(spec, ASYNC_IMAGE_KEYS, { BackgroundTransparency = 1, Size = D2.fromOffset(48, 48) })
 		local imageProperties: Engine.ImageLabelProps = spec.imageProperties or {}
-		local imageOptions: Engine.ImageLabelProps = ctx.props(imageProperties, {}, {
+		local imageOptions: Engine.ImageLabelProps = ctx.props(imageProperties, NO_KEYS, {
 			Name = "Image",
 			Size = D2.fromScale(1, 1),
 			BackgroundTransparency = 1,

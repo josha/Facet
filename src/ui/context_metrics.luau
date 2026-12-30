@@ -181,6 +181,20 @@ return function(ctx: Shared.Context, config: Shared.Config, themes: Theme.Themes
 		local style = assert(types.Enum.EasingStyle:FromName(name), `Facet motion style {name} is not an EasingStyle`)
 		return style
 	end
+	local rungPaths: { [string]: { [string]: string } } = {}
+	local function rungPath(rung: string, field: string): string
+		local fields = rungPaths[rung]
+		if fields == nil then
+			fields = {}
+			rungPaths[rung] = fields
+		end
+		local path = fields[field]
+		if path == nil then
+			path = `controlSizes.{rung}.{field}`
+			fields[field] = path
+		end
+		return path
+	end
 	function ctx.controlSize(
 		source: Shared.Input<Shared.ControlSize?>?,
 		field: "height" | "paddingX" | "iconSize",
@@ -194,14 +208,14 @@ return function(ctx: Shared.Context, config: Shared.Config, themes: Theme.Themes
 		)
 		if rung == "xsmall" then
 			local package = ctx.read<<Theme.ReadOnlyThemePackage?>>(config.theme, use)
-			local authored = metricAt(if package then package.metrics else nil, "controlSizes.xsmall." .. field)
+			local authored = metricAt(if package then package.metrics else nil, rungPath("xsmall", field))
 			if authored then
 				return authored
 			end
-			local compact = ctx.metric("controlSizes.compact." .. field, use)
-			return math.max(0, 2 * compact - ctx.metric("controlSizes.regular." .. field, use))
+			local compact = ctx.metric(rungPath("compact", field), use)
+			return math.max(0, 2 * compact - ctx.metric(rungPath("regular", field), use))
 		end
-		return ctx.metric("controlSizes." .. rung .. "." .. field, use)
+		return ctx.metric(rungPath(rung, field), use)
 	end
 	return {
 		metricAt = metricAt,

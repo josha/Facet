@@ -8,8 +8,39 @@ local CollectionProps = require("./collection_props")
 local ControlTypes = require("./control_types")
 local InputProps = require("./input_props")
 local NavigationProps = require("./navigation_props")
+
+local TABLE_EDITORS_KEYS = table.freeze({
+	"editor",
+	"value",
+	"onChange",
+	"draft",
+	"editing",
+	"editLabel",
+	"validate",
+	"label",
+	"enabled",
+	"busy",
+	"options",
+	"min",
+	"max",
+	"step",
+})
 local EDITORS = { text = true, number = true, toggle = true, menu = true }
 local SETTINGS = { "options", "min", "max", "step", "draft", "validate", "editLabel", "editable" }
+
+local function reject(
+	draft: ComposeTypes.Value<CollectionTypes.CellDraft?>,
+	errorText: ComposeTypes.Value<string>,
+	message: string
+)
+	errorText:set(message)
+	local current = draft:peek()
+	if current then
+		local nextDraft = table.clone(current)
+		nextDraft.error = message
+		draft:set(nextDraft)
+	end
+end
 
 return function(ctx: Types.Context, UI: ControlTypes.Controls)
 	local Compose, read = ctx.Compose, ctx.read
@@ -54,13 +85,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			end
 			local failure = if spec.validate then spec.validate(nextValue) else nil
 			if failure then
-				errorText:set(failure)
-				local current = draft:peek()
-				if current then
-					local nextDraft = table.clone(current)
-					nextDraft.error = failure
-					draft:set(nextDraft)
-				end
+				reject(draft, errorText, failure)
 				return
 			end
 			errorText:set("")
@@ -70,13 +95,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			if value() == nextValue then
 				draft:set(nil)
 			elseif read(spec.busy) ~= true then
-				errorText:set("Change not accepted. Try again or cancel.")
-				local current = draft:peek()
-				if current then
-					local nextDraft = table.clone(current)
-					nextDraft.error = errorText:peek()
-					draft:set(nextDraft)
-				end
+				reject(draft, errorText, "Change not accepted. Try again or cancel.")
 			end
 		end
 		local child: GuiObject
@@ -377,22 +396,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				}
 				else nil,
 		}
-		local root = ctx.Host.Frame(ctx.props(spec, {
-			"editor",
-			"value",
-			"onChange",
-			"draft",
-			"editing",
-			"editLabel",
-			"validate",
-			"label",
-			"enabled",
-			"busy",
-			"options",
-			"min",
-			"max",
-			"step",
-		}, defaults))
+		local root = ctx.Host.Frame(ctx.props(spec, TABLE_EDITORS_KEYS, defaults))
 		if spec.editor == "text" or spec.editor == "number" then
 			Compose.cleanup(activation.provideEdit(root, {
 				label = spec.editLabel or "Edit value",

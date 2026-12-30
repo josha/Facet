@@ -1,53 +1,26 @@
 --!strict
-local CatalogTypes = require("./catalog_types")
-
-type FacetControls = CatalogTypes.FacetControls
-type AdaptiveStackProps = CatalogTypes.AdaptiveStackProps
-type Value<T> = CatalogTypes.Value<T>
-type Use = CatalogTypes.Use
-type Context = CatalogTypes.Context
-type Properties = CatalogTypes.Properties
-type Axis = CatalogTypes.Axis
-type PageDefinition = CatalogTypes.PageDefinition
-
-type StackProps = CatalogTypes.StackProps
-type ScreenProps = CatalogTypes.ScreenProps
-type ScrollViewProps = CatalogTypes.ScrollViewProps
+local T = require("./catalog_types")
+type FacetControls = T.FacetControls
+type Use = T.Use
+type Context = T.Context
+type Properties = T.Properties
+type PageDefinition = T.PageDefinition
+type StackProps = T.StackProps
+type ScrollViewProps = T.ScrollViewProps
 type ErrorBoundaryLabProps = { fails: boolean?, width: (number | "fill" | "hug")?, maxWidth: number? }
-type CompositionLabProps = CatalogTypes.CompositionProps & { captions: boolean?, room: (number | "fill" | "hug")? }
-type RegionLabProps = {
-	room: (number | "fill" | "hug")?,
-	zone: CatalogTypes.Zone,
-	rank: number,
-	leading: boolean?,
-	trailing: boolean?,
-	mayDrop: boolean?,
-	reveal: boolean?,
-	label: string?,
-	icon: string?,
-}
-
-type Kit = {
-	ALIGN: Axis,
-	DISTRIBUTE: Axis,
-	GAP: Axis,
-	DEFAULT: string,
-	NONE: Properties,
-	plate: (Context, string, number, number) -> Frame,
-	properties: (Properties) -> Properties,
-	stackDemo: (Context, Properties) -> Properties,
-	stacked: (StackProps) -> StackProps,
-	strips: { scrolls: CatalogTypes.Builder, fallback: CatalogTypes.Builder },
-	Color3: typeof(Color3),
-	Enum: typeof(Enum),
-	UDim2: typeof(UDim2),
-}
-
-return function(pages: { [string]: PageDefinition }, kit: Kit)
-	local ALIGN, DISTRIBUTE, GAP, DEFAULT, NONE = kit.ALIGN, kit.DISTRIBUTE, kit.GAP, kit.DEFAULT, kit.NONE
-	local plate, properties, stackDemo = kit.plate, kit.properties, kit.stackDemo
-	local stacked, strips = kit.stacked, kit.strips
+return function(pages: { [string]: PageDefinition }, kit: T.Kit)
+	local DEFAULT, NONE, EMPTY, state, liveState, axis =
+		kit.DEFAULT, kit.NONE, kit.EMPTY, kit.state, kit.liveState, kit.axis
 	local Color3, Enum, UDim2 = kit.Color3, kit.Enum, kit.UDim2
+	local function wtext(UI: FacetControls, text: T.TextValue, role: ("heading" | "caption")?): GuiObject
+		return UI.Text {
+			text = text,
+			textRole = role,
+			wrap = true,
+			Size = UDim2.fromScale(1, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+		}
+	end
 	local layout: { [string]: PageDefinition } = {
 		Divider = {
 			family = "layout",
@@ -56,24 +29,18 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 			alternatives = "Spacing alone when the grouping is already clear.",
 			scenarios = { "containers" },
 			snippet = "UI.Divider {}",
-			base = function()
-				return {}
-			end,
+			base = EMPTY,
 			axes = {
-				{ key = "appearance", values = { "standard", "strong" } },
-				{ key = "thickness", values = { DEFAULT, 3, "strokes.hairline" } },
+				axis("appearance", { "standard", "strong" }),
+				axis("thickness", { DEFAULT, 3, "strokes.hairline" }),
 			},
 			states = {
-				{ name = "vertical (in an HStack)", props = properties { vertical = true }, across = false },
-				{
-					name = "orientation vertical",
-					props = properties { vertical = true, orientation = "vertical" },
-					across = false,
-				},
-				{ name = "orientation horizontal", props = properties { orientation = "horizontal" }, across = false },
-				{ name = "axis x forced", props = properties { axis = "x", Size = UDim2.fromOffset(1, 40) } },
+				state("vertical (in an HStack)", { vertical = true }, false),
+				state("orientation vertical", { vertical = true, orientation = "vertical" }, false),
+				state("orientation horizontal", { orientation = "horizontal" }, false),
+				state("axis x forced", { axis = "x", Size = UDim2.fromOffset(1, 40) }),
 			},
-			make = function(UI: FacetControls, p: CatalogTypes.DividerProps & { vertical: boolean? }): Instance
+			make = function(UI: FacetControls, p: T.DividerProps & { vertical: boolean? }): Instance
 				local vertical = p.vertical
 				p.vertical = nil
 				if vertical then
@@ -101,38 +68,27 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 			alternatives = "VirtualGrid for large data.",
 			scenarios = { "container_grid" },
 			snippet = 'UI.Grid { columns = 3, gap = "s", … }',
-			base = function(c: Context)
+			base = function(c)
 				local cells: Properties = { columns = 3, gap = "xs", Size = UDim2.fromOffset(300, 0) }
 				for i = 1, 6 do
 					cells[i] = c.UI.Button { label = `Cell {i}`, Size = UDim2.fromScale(1, 1) }
 				end
 				return cells
 			end,
-			axes = {
-				{ key = "columns", values = { 1, 2, 3, 4 } },
-				{ key = "align", values = { "start", "center", "end" } },
-			},
+			axes = { axis("columns", { 1, 2, 3, 4 }), axis("align", { "start", "center", "end" }) },
 			states = {
-				{ name = "row gap l", props = properties { rowGap = "l" } },
-				{ name = "cell height 64", props = properties { cellHeight = 64 } },
-				{ name = "square cells", props = properties { aspectRatio = 1 } },
-				{ name = "padding s", props = properties { padding = "s" } },
-				{
-					name = "width 200, height 160 (extents)",
-					props = properties { Size = NONE, width = 200, height = 160 },
-					across = false,
-				},
-				{ name = "column flow", props = properties { flow = "column" } },
-				{
-					name = "min cell width 120 (as many columns as fit)",
-					props = properties { columns = NONE, minCellWidth = 120 },
-					across = false,
-				},
-				{
-					name = "fit items (clamp columns to visible item count)",
-					props = properties { columns = NONE, minCellWidth = 120, fitItems = true },
-					across = false,
-				},
+				state("row gap l", { rowGap = "l" }),
+				state("cell height 64", { cellHeight = 64 }),
+				state("square cells", { aspectRatio = 1 }),
+				state("padding s", { padding = "s" }),
+				state("width 200, height 160 (extents)", { Size = NONE, width = 200, height = 160 }, false),
+				state("column flow", { flow = "column" }),
+				state("min cell width 120 (as many columns as fit)", { columns = NONE, minCellWidth = 120 }, false),
+				state(
+					"fit items (clamp columns to visible item count)",
+					{ columns = NONE, minCellWidth = 120, fitItems = true },
+					false
+				),
 			},
 		},
 		Path = {
@@ -142,7 +98,7 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 			alternatives = "ProgressView circular for a progress ring.",
 			scenarios = { "progress_ring" },
 			snippet = 'UI.Path { points = Facet.pathShapes.ring({ radius = 0.4 }), closed = true, thickness = 4, role = "accent" }',
-			base = function(c: Context)
+			base = function(c)
 				return {
 					points = c.Facet.pathShapes.ring({ radius = 0.4 }),
 					closed = true,
@@ -151,27 +107,18 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 					height = 64,
 				}
 			end,
-			axes = {
-				{ key = "role", values = { "accent", "secondary", "content" } },
-				{ key = "thickness", values = { 2, 4, 8 } },
-			},
+			axes = { axis("role", { "accent", "secondary", "content" }), axis("thickness", { 2, 4, 8 }) },
 			states = {
-				{
-					name = "arc 250°",
-					props = function(c: Context)
-						return { points = c.Facet.pathShapes.arc(0, 250, { radius = 0.4 }), closed = false }
-					end,
-				},
-				{
-					name = "needle at 45°",
-					props = function(c: Context)
-						return {
-							points = c.Facet.pathShapes.needle(45, { innerRadius = 0.1, radius = 0.45 }),
-							closed = false,
-						}
-					end,
-				},
-				{ name = "tint", props = properties { tint = Color3.fromRGB(63, 184, 113) } },
+				liveState("arc 250°", function(c: Context)
+					return { points = c.Facet.pathShapes.arc(0, 250, { radius = 0.4 }), closed = false }
+				end),
+				liveState("needle at 45°", function(c: Context)
+					return {
+						points = c.Facet.pathShapes.needle(45, { innerRadius = 0.1, radius = 0.45 }),
+						closed = false,
+					}
+				end),
+				state("tint", { tint = Color3.fromRGB(63, 184, 113) }),
 			},
 		},
 		HStack = {
@@ -181,33 +128,17 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 			alternatives = "VStack for a column; Grid for aligned columns.",
 			scenarios = { "flow_wrap" },
 			snippet = 'UI.HStack { gap = "s", align = "center", distribute = "spaceBetween", a, b, c }',
-			base = function(c: Context)
-				return stackDemo(c, { width = 300, height = 80 })
+			base = function(c)
+				return kit.stackDemo(c, { width = 300, height = 80 })
 			end,
-			axes = { ALIGN, DISTRIBUTE, GAP },
+			axes = { kit.ALIGN, kit.DISTRIBUTE, kit.GAP },
 			states = {
-				{
-					name = "wrap (narrow)",
-					props = properties { wrap = true, width = 120, height = "hug" },
-					across = false,
-				},
-				{ name = "panel surface", props = properties { surface = "panel", padding = "s" }, across = false },
-				{
-					name = "pill surface",
-					props = properties { surface = "panel", corners = "pill", padding = "s" },
-					across = false,
-				},
-				{
-					name = "warning status",
-					props = properties { surface = "panel", status = "warning", padding = "s" },
-					across = false,
-				},
-				{
-					name = "tail at the bottom",
-					props = properties { surface = "panel", padding = "s", tail = "bottom" },
-					across = false,
-				},
-				{ name = "accessible label", props = properties { accessibleLabel = "Three actions" }, across = false },
+				state("wrap (narrow)", { wrap = true, width = 120, height = "hug" }, false),
+				state("panel surface", { surface = "panel", padding = "s" }, false),
+				state("pill surface", { surface = "panel", corners = "pill", padding = "s" }, false),
+				state("warning status", { surface = "panel", status = "warning", padding = "s" }, false),
+				state("tail at the bottom", { surface = "panel", padding = "s", tail = "bottom" }, false),
+				state("accessible label", { accessibleLabel = "Three actions" }, false),
 			},
 			demonstrates = { "grow" },
 		},
@@ -218,40 +149,20 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 			alternatives = "HStack for a row; ScrollView when the column can outgrow its box.",
 			scenarios = { "containers" },
 			snippet = 'UI.VStack { gap = "s", align = "start", a, b, c }',
-			base = function(c: Context)
-				return stackDemo(c, { width = 160, height = 240 })
+			base = function(c)
+				return kit.stackDemo(c, { width = 160, height = 240 })
 			end,
-			axes = { ALIGN, DISTRIBUTE, GAP },
+			axes = { kit.ALIGN, kit.DISTRIBUTE, kit.GAP },
 			states = {
-				{
-					name = "wrap (short)",
-					props = properties { wrap = true, height = 80, width = "hug" },
-					across = false,
-				},
-				{ name = "panel surface", props = properties { surface = "panel", padding = "s" }, across = false },
-				{
-					name = "pane, 6 px corners",
-					props = properties { surface = "pane", corners = 6, padding = "s" },
-					across = false,
-				},
-				{
-					name = "success status",
-					props = properties { surface = "panel", status = "success", padding = "s" },
-					across = false,
-				},
-				{
-					name = "height 240 held to max height 180",
-					props = properties { maxHeight = 180 },
-					across = false,
-				},
-				{ name = "accessible label", props = properties { accessibleLabel = "Three items" }, across = false },
-				{
-					name = "ground behind the content",
-					props = function(c: Context): Properties
-						return { ground = plate(c, "facet-status-info", 10, 10) }
-					end,
-					across = false,
-				},
+				state("wrap (short)", { wrap = true, height = 80, width = "hug" }, false),
+				state("panel surface", { surface = "panel", padding = "s" }, false),
+				state("pane, 6 px corners", { surface = "pane", corners = 6, padding = "s" }, false),
+				state("success status", { surface = "panel", status = "success", padding = "s" }, false),
+				state("height 240 held to max height 180", { maxHeight = 180 }, false),
+				state("accessible label", { accessibleLabel = "Three items" }, false),
+				liveState("ground behind the content", function(c: Context)
+					return { ground = kit.plate(c, "facet-status-info", 10, 10) }
+				end, false),
 			},
 		},
 		Spacer = {
@@ -261,28 +172,20 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 			alternatives = "distribute on the stack when every gap should grow alike; UI.fill() to grow a child.",
 			scenarios = { "navigation_stack" },
 			snippet = "UI.HStack { back, UI.Spacer {}, done }",
-			base = function()
-				return {}
-			end,
-			axes = {
-				{ key = "minLength", values = { 0, 24, "l" } },
-				{ key = "room", values = { "hug", 360 } },
-			},
+			base = EMPTY,
+			axes = { axis("minLength", { 0, 24, "l" }), axis("room", { "hug", 360 }) },
 			states = {},
-			make = function(
-				UI: FacetControls,
-				p: CatalogTypes.SpacerProps & { room: (number | string)? },
-				c: Context
-			): Instance
+			make = function(UI: FacetControls, p: T.SpacerProps & { room: (number | string)? }, c: Context): Instance
 				local room = p.room
 				p.room = nil
-				return UI.HStack(stacked({
+				local props: StackProps = {
 					align = "center",
-					width = (if room == 360 then 360 else "hug") :: number | "hug",
+					width = if room == 360 then 360 else "hug",
 					UI.Button { label = "Back", onActivate = c.log("back") },
 					UI.Spacer(p),
-					UI.Button { label = "Done", appearance = "emphasis" :: string, onActivate = c.log("done") },
-				}))
+					UI.Button { label = "Done", appearance = "emphasis", onActivate = c.log("done") },
+				}
+				return UI.HStack(props)
 			end,
 		},
 		fill = {
@@ -292,12 +195,10 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 			purpose = "Makes one child grow along its stack's main axis; a weight shares the free space.",
 			alternatives = 'Spacer for empty space; width = "fill" on the cross axis.',
 			snippet = 'UI.Button { label = "Grows", UI.fill() }',
-			base = function()
-				return {}
-			end,
-			axes = { { key = "weight", values = { DEFAULT, 1, 3 } } },
+			base = EMPTY,
+			axes = { axis("weight", { DEFAULT, 1, 3 }) },
 			states = {},
-			make = function(UI: FacetControls, p: { weight: number? }, c: Context): Instance
+			make = function(UI: FacetControls, p: { weight: number? }): Instance
 				return UI.VStack {
 					gap = "s",
 					UI.HStack {
@@ -327,69 +228,36 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 			snippet = 'app.mount(function() return UI.Screen { Name = "Main", UI.Text { … }, UI.ScrollView { UI.fill(), … } } end)',
 			cellWidth = 380,
 			cellHeight = 320,
-			base = function()
-				return {}
-			end,
+			base = EMPTY,
 			axes = {
-				{ key = "padding", values = { DEFAULT, 0, "xl" } },
-				{ key = "align", values = { DEFAULT, "start", "center", "end" } },
-				{ key = "distribute", values = { DEFAULT, "start", "center", "spaceBetween" } },
+				axis("padding", { DEFAULT, 0, "xl" }),
+				axis("align", { DEFAULT, "start", "center", "end" }),
+				axis("distribute", { DEFAULT, "start", "center", "spaceBetween" }),
 			},
 			states = {
-				{ name = "chrome band", props = properties { chrome = "band" } },
-				{ name = "chrome edge", props = properties { chrome = "edge" } },
-				{ name = "surface (reaches the glass at safe edges)", props = properties { surface = "surface" } },
-				{ name = "gap l", props = properties { gap = "l" } },
-				{ name = "fixed 300×200 (width/height)", props = properties { width = 300, height = 200 } },
-				{
-					name = "ground behind the content",
-					props = function(c: Context): Properties
-						return { ground = plate(c, "facet-status-info", 10, 10) }
-					end,
-				},
+				state("chrome band", { chrome = "band" }),
+				state("chrome edge", { chrome = "edge" }),
+				state("surface (reaches the glass at safe edges)", { surface = "surface" }),
+				state("gap l", { gap = "l" }),
+				state("fixed 300×200 (width/height)", { width = 300, height = 200 }),
+				liveState("ground behind the content", function(c: Context)
+					return { ground = kit.plate(c, "facet-status-info", 10, 10) }
+				end),
 			},
-
-			make = function(UI: FacetControls, p: ScreenProps, c: Context): Instance
+			make = function(UI: FacetControls, p: T.ScreenProps, c: Context): Instance
 				local env = UI.environment()
 				local facts = c.Compose.formula(function(use: Use)
-					local inset = use(env.safeInsets)
-					local size = use(env.viewportSize)
+					local inset, size = use(env.safeInsets), use(env.viewportSize)
 					return `Environment: {math.floor(size.X)}×{math.floor(size.Y)} {use(env.sizeClass)}, input {use(
 						env.effectiveInput
-					)}; ` .. `safe insets top {inset.top} (the top bar) — the ScreenGui keeps the root below it`
+					)}; safe insets top {inset.top} (the top bar) — the ScreenGui keeps the root below it`
 				end)
 				local rows: ScrollViewProps = { width = "fill", gap = "xs", UI.fill() }
 				for i = 1, 8 do
-					table.insert(
-						rows,
-						UI.Text {
-							wrap = true,
-							Size = UDim2.fromScale(1, 0),
-							AutomaticSize = Enum.AutomaticSize.Y,
-							text = `Body row {i} — scrolls inside the remaining height`,
-						}
-					)
+					table.insert(rows, wtext(UI, `Body row {i} — scrolls inside the remaining height`))
 				end
-				table.insert(
-					p,
-					UI.Text {
-						wrap = true,
-						Size = UDim2.fromScale(1, 0),
-						AutomaticSize = Enum.AutomaticSize.Y,
-						text = "Screen title (first child)",
-						textRole = "heading",
-					}
-				)
-				table.insert(
-					p,
-					UI.Text {
-						wrap = true,
-						Size = UDim2.fromScale(1, 0),
-						AutomaticSize = Enum.AutomaticSize.Y,
-						text = facts,
-						textRole = "caption",
-					}
-				)
+				table.insert(p, wtext(UI, "Screen title (first child)", "heading"))
+				table.insert(p, wtext(UI, facts, "caption"))
 				if p.surface then
 					table.insert(p, require("./full_bleed_demo")(c))
 				end
@@ -400,13 +268,11 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 				return UI.VStack {
 					gap = "xs",
 					width = "fill",
-					UI.Text {
-						wrap = true,
-						Size = UDim2.fromScale(1, 0),
-						AutomaticSize = Enum.AutomaticSize.Y,
-						text = "The plate is the Screen's box (it fills this cell like a ScreenGui); its padding is the gap to the plate edge.",
-						textRole = "caption",
-					},
+					wtext(
+						UI,
+						"The plate is the Screen's box (it fills this cell like a ScreenGui); its padding is the gap to the plate edge.",
+						"caption"
+					),
 					UI.VStack { width = "fill", height = 260, screen },
 				}
 			end,
@@ -417,11 +283,9 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 			purpose = "Contains a failing view: its fallback shows in its place, with retry; the rest of the screen lives.",
 			alternatives = "Validate data before it reaches the view when the failure is expected.",
 			snippet = "UI.ErrorBoundary { view = risky, fallback = function(err, retry) … end }",
-			base = function()
-				return {}
-			end,
+			base = EMPTY,
 			axes = {},
-			states = { { name = "view fails", props = properties { fails = true } } },
+			states = { state("view fails", { fails = true }) },
 			make = function(UI: FacetControls, p: ErrorBoundaryLabProps, c: Context): Instance
 				local fail = c.Compose.cell(p.fails == true)
 				return UI.ErrorBoundary {
@@ -451,7 +315,6 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 			end,
 			demonstrates = { "view", "fallback", "onError", "width", "height" },
 		},
-
 		AdaptiveStack = {
 			family = "layout",
 			fills = true,
@@ -462,7 +325,7 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 			scenarios = { "hud" },
 			snippet = 'UI.AdaptiveStack { gap = "s", start, garage, leaderboard }',
 			cellWidth = 460,
-			base = function(c: Context)
+			base = function(c)
 				return {
 					width = "fill",
 					gap = "s",
@@ -472,37 +335,32 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 					c.UI.Button { label = "Settings" },
 				}
 			end,
-			make = function(UI: FacetControls, p: AdaptiveStackProps): Instance
+			make = function(UI: FacetControls, p: T.AdaptiveStackProps): Instance
 				if p.axis ~= "x" then
 					return UI.AdaptiveStack(p)
 				end
 				local row = table.clone(p)
-				row.width = "hug"
-				row.height = "hug"
-				local window: ScrollViewProps = {
-					axis = "x",
-					width = p.width or "fill",
-					height = p.height or "hug",
-					UI.AdaptiveStack(row),
-				}
+				row.width, row.height = "hug", "hug"
+				local window: ScrollViewProps =
+					{ axis = "x", width = p.width or "fill", height = p.height or "hug", UI.AdaptiveStack(row) }
 				return UI.ScrollView(window)
 			end,
 			axes = {
-				{ key = "width", values = { "fill", 460, 240 } },
-				{ key = "axis", values = { DEFAULT, "x", "y" } },
-				{ key = "gap", values = { "xs", "s", "l" } },
+				axis("width", { "fill", 460, 240 }),
+				axis("axis", { DEFAULT, "x", "y" }),
+				axis("gap", { "xs", "s", "l" }),
 			},
 			states = {
-				{ name = "padding s", props = properties { padding = "s" } },
-				{ name = "align center", props = properties { align = "center" } },
-				{ name = "distribute spaceBetween", props = properties { distribute = "spaceBetween" } },
-				{ name = "height 160", props = properties { height = 160 } },
-				{ name = "grows with weight 1", props = properties { grow = 1 } },
-				{
-					name = "column, height 400 held to max height 240",
-					props = properties { axis = "y", height = 400, maxHeight = 240 },
-					across = false,
-				},
+				state("padding s", { padding = "s" }),
+				state("align center", { align = "center" }),
+				state("distribute spaceBetween", { distribute = "spaceBetween" }),
+				state("height 160", { height = 160 }),
+				state("grows with weight 1", { grow = 1 }),
+				state(
+					"column, height 400 held to max height 240",
+					{ axis = "y", height = 400, maxHeight = 240 },
+					false
+				),
 			},
 		},
 		ViewThatFits = {
@@ -515,7 +373,7 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 			scenarios = { "hud" },
 			snippet = "UI.ViewThatFits { fullToolbar, shortToolbar, menuButton }",
 			cellWidth = 380,
-			base = function(c: Context)
+			base = function(c)
 				local UI = c.UI
 				return {
 					width = "fill",
@@ -534,238 +392,16 @@ return function(pages: { [string]: PageDefinition }, kit: Kit)
 					UI.Button { label = "Menu" },
 				}
 			end,
-			axes = { { key = "width", values = { "fill", 360, 200, 110 } } },
+			axes = { axis("width", { "fill", 360, 200, 110 }) },
 			states = {
-				{ name = "height 32 (too short for any)", props = properties { height = 32 } },
-				{ name = "segmented, then menu", props = strips.fallback },
+				state("height 32 (too short for any)", { height = 32 }),
+				liveState("segmented, then menu", kit.strips.fallback),
 			},
-		},
-		Composition = {
-			family = "layout",
-			fills = true,
-			alias = "Composition (HUD zones)",
-			purpose = "A HUD with ranked regions. Narrow the plate: higher ranks give way first. "
-				.. "The caption names each form; tap a short form to expand it.",
-			note = "Room sets the plate width; gap and padding set spacing. Enable topbar for the real Roblox strip. "
-				.. "In the captioned bottom row, captioned circles and the Race Button share one baseline. "
-				.. "The leading Settings button opens a popup. Resize Studio to see strip regions land in the top zone. "
-				.. "With topbar, a trailing badge keeps the padding from the screen edge.",
-			alternatives = "A Screen with stacks when nothing competes for the same edge.",
-			scenarios = { "hud", "radial_menu" },
-			snippet = 'UI.Composition { UI.Region { zone = "topLeft", rank = 1, full, short }, … }',
-			cellWidth = 380,
-			cellHeight = 300,
-			base = function()
-				return { topbar = false, passive = false }
-			end,
-			axes = {
-				{ key = "room", values = { "fill", 300, 200 } },
-				{ key = "gap", values = { DEFAULT, "xs", "m" } },
-				{ key = "padding", values = { DEFAULT, 0, "l" } },
-				{ key = "rows", values = { DEFAULT, "fit" }, matrix = false },
-
-				{ key = "topbar", values = { false, true }, matrix = false },
-			},
-			states = { { name = "captioned bottom row", props = properties { captions = true } } },
-			make = function(UI: FacetControls, p: CompositionLabProps, c: Context): Instance
-				local room = p.room or "fill"
-				local captions = p.captions == true
-				p.room, p.captions = nil, nil
-				local forms: { Value<number> } = {}
-				local names: { string } = {}
-				local function region(name: string, zone, rank, mayDrop, ...)
-					local form = c.cell("form" .. name, 1)
-					table.insert(forms, form)
-					table.insert(names, name)
-					return UI.Region {
-						Name = name,
-						zone = zone,
-						rank = rank,
-						mayDrop = mayDrop,
-						form = form,
-						expand = if name == "Round"
-							then function(): Instance
-								return UI.Text { text = "Round 3 · Capture the flag · 2:14 left" }
-							end
-							else nil,
-						...,
-					}
-				end
-				table.insert(
-					p,
-					region("Menu", "topLeft", 1, false, UI.Button { label = "Open menu" }, UI.Button { label = "Menu" })
-				)
-				table.insert(
-					p,
-					region(
-						"Round",
-						"top",
-						2,
-						false,
-						UI.Badge { label = "Round 3 · Capture the flag" },
-						UI.Badge { label = "R3" }
-					)
-				)
-				table.insert(
-					p,
-					region(
-						"Weapons",
-						"topRight",
-						3,
-						true,
-						UI.HStack {
-							gap = "xs",
-							UI.Badge { label = "Rifle 24/90" },
-							UI.Badge { label = "Pistol 7/21" },
-						}
-					)
-				)
-				table.insert(p, region("Strip", "topbar", 5, true, UI.Badge { label = "Top bar strip" }))
-				for _, strip in require("./topbar_demo")(c, p.topbar == true) do
-					table.insert(p, strip)
-				end
-				if captions then
-					for _, item in require("./caption_row_demo")(UI) do
-						table.insert(p, item)
-					end
-				else
-					table.insert(
-						p,
-						region("Ready", "bottom", 1, false, UI.Button { label = "Ready up", appearance = "emphasis" })
-					)
-					table.insert(
-						p,
-						region("Fps", "bottomRight", 4, true, UI.Text { text = "60 FPS", textRole = "caption" })
-					)
-				end
-				local composition = UI.Composition(p)
-				local plate = UI.VStack { width = room, height = "fill", composition }
-				plate:AddTag("facet-panel")
-				return UI.VStack {
-					width = "fill",
-					height = 260,
-					gap = "xs",
-					UI.Text {
-						text = function(use: Use)
-							local parts = {}
-							for i, form in forms do
-								local shown = use(form)
-								table.insert(
-									parts,
-									`{names[i]}: {if shown == 0 then "hidden" elseif shown == 1 then "full" else "short"}`
-								)
-							end
-							return "Showing now — " .. table.concat(parts, " · ")
-						end,
-						textRole = "caption",
-						wrap = true,
-						Size = UDim2.fromScale(1, 0),
-						AutomaticSize = Enum.AutomaticSize.Y,
-					},
-					plate,
-				}
-			end,
-		},
-		Region = {
-			family = "layout",
-			fills = true,
-			alias = "Region (a Composition zone member)",
-			purpose = "A full and short form compete with a rank 1 neighbour. Narrow the plate to change forms; "
-				.. "tap a short form to expand it. Choose topbar to compare strip placements.",
-			note = "Higher ranks give way first. Form is 1 for full, 2 for short, 0 for hidden. "
-				.. 'A hidden mayDrop region has a "…" reveal button unless reveal is false.',
-			alternatives = "A plain child of a Screen when it never competes for room.",
-			scenarios = { "hud" },
-			snippet = 'UI.Region { zone = "topRight", rank = 2, mayDrop = true, form = formCell, full, short }',
-			cellWidth = 380,
-			cellHeight = 220,
-			base = function()
-				return { zone = "top", rank = 2 }
-			end,
-			axes = {
-				{
-					key = "zone",
-					values = {
-						"topLeft",
-						"top",
-						"topRight",
-						"left",
-						"center",
-						"right",
-						"bottomLeft",
-						"bottom",
-						"bottomRight",
-						"topbar",
-						"action",
-					},
-				},
-				{ key = "rank", values = { 1, 2, 3 } },
-				{ key = "room", values = { "fill", 200 } },
-			},
-			states = {
-				{ name = "mayDrop", props = properties { mayDrop = true } },
-				{ name = "noReveal", props = properties { mayDrop = true, reveal = false } },
-				{ name = "leading top bar", props = properties { zone = "topbar", leading = true } },
-				{ name = "trailing", props = properties { zone = "topbar", trailing = true } },
-				{
-					name = "label and icon on the mark of a hidden region",
-					props = properties { mayDrop = true, label = "Map", icon = "flag", room = 120 },
-					across = false,
-				},
-			},
-			make = function(UI: FacetControls, p: RegionLabProps, c: Context): Instance
-				local form = c.cell("form", 1)
-				local room = p.room or "fill"
-				local composition = UI.Composition {
-					topbar = p.zone == "topbar",
-					UI.Region "Neighbour" {
-						zone = "top",
-						rank = 1,
-						UI.Badge { label = "Neighbour · rank 1 · top" },
-					},
-					UI.Region "UnderTest" {
-						zone = p.zone,
-						rank = p.rank,
-						leading = if p.zone == "topbar" then p.leading else nil,
-						trailing = if p.zone == "topbar" then p.trailing else nil,
-						mayDrop = p.mayDrop,
-						reveal = p.reveal,
-						label = p.label,
-						icon = p.icon,
-						form = form,
-						expand = function(): Instance
-							return UI.Text { text = "Region under test — the full form, disclosed in place" }
-						end,
-						UI.Badge { label = "Region under test (full form)" },
-						UI.Badge { label = "Short form" },
-					},
-				}
-				local plate = UI.VStack { width = room, height = "fill", composition }
-				plate:AddTag("facet-panel")
-				return UI.VStack {
-					width = "fill",
-					height = 200,
-					gap = "xs",
-					UI.Text {
-						text = function(use: Use)
-							local shown = use(form)
-							return `Showing now: {if shown == 0
-								then "hidden (form 0)"
-								elseif shown == 1 then "full form (form 1)"
-								else "short form (form 2) — tap it to expand"}`
-						end,
-						textRole = "caption",
-						wrap = true,
-						Size = UDim2.fromScale(1, 0),
-						AutomaticSize = Enum.AutomaticSize.Y,
-					},
-					plate,
-				}
-			end,
-			demonstrates = { "form", "expand", "leading", "trailing" },
 		},
 	}
 	for id, page in layout do
 		pages[id] = page
 	end
+
+	require("./catalog_regions")(pages, kit)
 end

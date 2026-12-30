@@ -5,6 +5,12 @@ local Theme = require("./theme_types")
 local adaptive = require("./adaptive")
 local support = require("./theme_support")
 
+local function always<T>(value: T): () -> T
+	return function()
+		return value
+	end
+end
+
 return function(
 	ctx: Shared.Context,
 	config: Shared.Config,
@@ -86,10 +92,11 @@ return function(
 	end
 	local readTheme = ctx.read<<Theme.ReadOnlyThemePackage>>
 	local authored = config.theme
+	local distance: (ComposeTypes.Use?) -> boolean
 	ctx.runtime:watch(function()
 		local distant = Compose.formula(ctx.tenFoot())
-		local function distance(use: ComposeTypes.Use?): boolean
-			return ctx.readSource(distant, use)
+		distance = function(use: ComposeTypes.Use?): boolean
+			return if use then use(distant) else distant:peek()
 		end
 		setDistance(distance)
 		if authored ~= nil then
@@ -114,24 +121,21 @@ return function(
 	end
 	function ctx.effectiveInput(): (ComposeTypes.Use?) -> "Touch" | "Gamepad" | "KeyboardAndMouse"
 		local input = config.userInputService
-		local function watch(property: string): ComposeTypes.ReadOnlyValue<unknown>?
+		local function watch<T>(
+			observe: (UserInputService) -> ComposeTypes.ReadOnlyValue<T>
+		): ComposeTypes.ReadOnlyValue<T>?
 			if input == nil then
 				return nil
 			end
-			local ok, value = pcall(
-				({
-					PreferredInput = ctx.observe.PreferredInput,
-					MouseEnabled = ctx.observe.MouseEnabled,
-					TouchEnabled = ctx.observe.TouchEnabled,
-					GamepadEnabled = ctx.observe.GamepadEnabled,
-				} :: { [string]: (UserInputService) -> ComposeTypes.ReadOnlyValue<unknown> })[property],
-				input
-			)
+			local ok, value = pcall(observe, input)
 			return if ok then value else nil
 		end
 		local preferred, mouse, touch, gamepad =
-			watch("PreferredInput"), watch("MouseEnabled"), watch("TouchEnabled"), watch("GamepadEnabled")
-		local function on(source: ComposeTypes.ReadOnlyValue<unknown>?, use: ComposeTypes.Use?): boolean
+			watch(ctx.observe.PreferredInput),
+			watch(ctx.observe.MouseEnabled),
+			watch(ctx.observe.TouchEnabled),
+			watch(ctx.observe.GamepadEnabled)
+		local function on(source: ComposeTypes.ReadOnlyValue<boolean>?, use: ComposeTypes.Use?): boolean
 			return source ~= nil and ctx.readSource(source, use) == true
 		end
 		return function(use: ComposeTypes.Use?): "Touch" | "Gamepad" | "KeyboardAndMouse"
@@ -178,29 +182,22 @@ return function(
 		end
 	end
 	ctx.runtime:watch(function()
-		local effectiveInput = ctx.effectiveInput()
-		ctx.effectiveInput = function()
-			return effectiveInput
+		local function share<T>(compute: (ComposeTypes.Use?) -> T): (ComposeTypes.Use?) -> T
+			local value = Compose.formula(function(use: ComposeTypes.Use): T
+				return compute(use)
+			end)
+			return function(use: ComposeTypes.Use?): T
+				return if use then use(value) else value:peek()
+			end
 		end
-		local pointerOnly, tenFoot, hitFloor, touchFloor =
-			ctx.pointerOnly(), ctx.tenFoot(), ctx.hitFloor(), ctx.touchFloor()
-		ctx.pointerOnly = function()
-			return pointerOnly
-		end
-		ctx.tenFoot = function()
-			return tenFoot
-		end
-		ctx.hitFloor = function()
-			return hitFloor
-		end
-		ctx.touchFloor = function()
-			return touchFloor
-		end
-		local touchFloorActive = ctx.Compose.formula(function(use: ComposeTypes.Use): boolean
+		ctx.effectiveInput = always(share(ctx.effectiveInput()))
+		ctx.pointerOnly = always(share(ctx.pointerOnly()))
+		ctx.tenFoot = always(distance)
+		ctx.hitFloor = always(share(ctx.hitFloor()))
+		local touchFloor = share(ctx.touchFloor())
+		ctx.touchFloor = always(touchFloor)
+		ctx.touchFloorActive = always(ctx.Compose.formula(function(use: ComposeTypes.Use): boolean
 			return touchFloor(use) > 0
-		end)
-		ctx.touchFloorActive = function()
-			return touchFloorActive
-		end
+		end))
 	end)
 end

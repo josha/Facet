@@ -1,5 +1,8 @@
 --!strict
 local ThemeTypes = require("./theme_types")
+local support = require("./theme_support")
+
+local luminance, contrastRatio = support.rgbLuminance, support.rgbContrast
 
 local function toRgb(value: ThemeTypes.QuickColor): ThemeTypes.RGB
 	if typeof(value) == "Color3" then
@@ -14,19 +17,6 @@ local function toRgb(value: ThemeTypes.QuickColor): ThemeTypes.RGB
 		return { r = r / 255, g = g / 255, b = b / 255 }
 	end
 	return { r = value.r, g = value.g, b = value.b }
-end
-
-local function linear(channel: number): number
-	return if channel <= 0.04045 then channel / 12.92 else ((channel + 0.055) / 1.055) ^ 2.4
-end
-
-local function luminance(value: ThemeTypes.RGB): number
-	return 0.2126 * linear(value.r) + 0.7152 * linear(value.g) + 0.0722 * linear(value.b)
-end
-
-local function contrastRatio(a: ThemeTypes.RGB, b: ThemeTypes.RGB): number
-	local la, lb = luminance(a), luminance(b)
-	return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05)
 end
 
 local function mix(from: ThemeTypes.RGB, to: ThemeTypes.RGB, amount: number): ThemeTypes.RGB
@@ -155,29 +145,11 @@ return function(
 				pill = 999,
 			}
 		elseif rawRadii ~= nil then
-			local copy: { [string]: number } = {}
-			if rawRadii.control ~= nil then
-				copy.control = rawRadii.control
-			end
-			if rawRadii.panel ~= nil then
-				copy.panel = rawRadii.panel
-			end
-			if rawRadii.pill ~= nil then
-				copy.pill = rawRadii.pill
-			end
-			if rawRadii.tab ~= nil then
-				copy.tab = rawRadii.tab
-			end
-			radii = copy
+			radii = { control = rawRadii.control, panel = rawRadii.panel, pill = rawRadii.pill, tab = rawRadii.tab }
 		end
-		local metrics: ThemeTypes.MetricsPatch? = nil
-		if typography ~= nil or radii ~= nil then
-			local patch: ThemeTypes.MetricsPatch = {
-				typography = typography,
-				radii = radii,
-			}
-			metrics = patch
-		end
+		local metrics: ThemeTypes.MetricsPatch? = if typography ~= nil or radii ~= nil
+			then { typography = typography, radii = radii }
+			else nil
 		local rawFinish = spec.finish
 		local finish: ThemeTypes.Finish? = if type(rawFinish) == "string" then { look = rawFinish } else rawFinish
 		local definition: ThemeTypes.ThemeDefinition = {

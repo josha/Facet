@@ -1,22 +1,21 @@
 --!strict
 local Types = require("./types")
 local Nav = require("./navigation_types")
-local dragSession = require("./drag_session")
 local ComposeTypes = require("../vendor/compose/src/core")
-local parts = require("./overlay_parts")
 local motion = require("./motion")
 local reducedMotion = motion.reduced
-local adaptive = require("./adaptive")
 local ControlTypes = require("./control_types")
 local NavigationProps = require("./navigation_props")
 local pageLayers = require("./nav_page_layers")
-local fontReadiness = require("./font_readiness")
-local textMeasure = require("./text_measure")
 local presentationReadiness = require("./presentation_readiness")
 local glass = require("./glass")
-local gameplayHold = require("./gameplay_hold")
-local entryUpgrade = require("./entry_upgrade")
+local bindFocus = require("./nav_stack_focus")
+local stackChrome = require("./nav_stack_chrome")
 local preparation = require("./preparation")
+
+local STACK_KEYS = table.freeze({ "path", "root", "destinations", "backLabel", "chrome", "transition" })
+
+local loadedGameplay: typeof(require("./nav_stack_gameplay"))? = nil
 
 return function(
 	ctx: Types.Context,
@@ -25,7 +24,7 @@ return function(
 	layers: pageLayers.PageLayers
 ): ()
 	local Host, Compose, runtime, read = ctx.Host, ctx.Compose, ctx.runtime, ctx.read
-	local E, D2, V2 = ctx.types.Enum, ctx.types.UDim2, ctx.types.Vector2
+	local E, D2 = ctx.types.Enum, ctx.types.UDim2
 	local content, checkTransition, layer = layers.content, layers.checkTransition, layers.layer
 	local navigationDepth = 0
 	local function navigationStack<P>(spec: NavigationProps.NavigationStackSpec<P>): Frame
@@ -73,8 +72,10 @@ return function(
 		type Departure = { entry: Nav.NavigationEntry<P>, behind: boolean }
 		local leaving = Compose.cell<<Departure?>>(nil)
 		local root: Frame
-		local handoff = false
-		local changedFrom: { selected: GuiObject? }? = nil
+		local transfer: bindFocus.Transfer = { handoff = false, changedFrom = nil }
+		local function rootOf(): Frame
+			return root
+		end
 		if gui or animated or timing then
 			local shownList = entries:peek()
 			Compose.watch(function(use: ComposeTypes.Use)
@@ -83,12 +84,12 @@ return function(
 				shownList = list
 				local top = former[#former]
 				if top ~= list[#list] and gui and root and surfaces.within(ctx.selection.get(), root) then
-					handoff = true
+					transfer.handoff = true
 					root:SetAttribute("FacetSelectionOwner", true)
 					ctx.selection.set(nil)
 				end
 				if top ~= list[#list] and gui then
-					changedFrom = { selected = ctx.selection.get() }
+					transfer.changedFrom = { selected = ctx.selection.get() }
 				end
 				local departing = leaving:peek()
 				if table.find(list, top) == nil and (animated or timing ~= nil) and level() ~= "none" then
@@ -152,7 +153,7 @@ return function(
 			end
 			backdrop:set(nil)
 		end)
-		root = Host.Frame(ctx.props(spec, { "path", "root", "destinations", "backLabel", "chrome", "transition" }, {
+		root = Host.Frame(ctx.props(spec, STACK_KEYS, {
 			Name = "NavigationStack",
 			BackgroundTransparency = 1,
 			Size = D2.fromScale(1, 1),
@@ -246,66 +247,16 @@ return function(
 						local place, moved = placement(use)
 						return if place == "beneath" then moved + parallax * (1 - moved) else 1
 					end
-					local prepareTitle = runtime.host.frames ~= nil and ctx.config.services.RunService ~= nil
-					local titleReady = Compose.cell(not prepareTitle)
-					local title = ctx.text({
-						Visible = titleReady,
-						Name = "Title",
-						Text = destination.title or "",
-						Size = D2.fromScale(1, 1),
-						TextTruncate = E.TextTruncate.AtEnd,
-						TextXAlignment = if entry ~= rootEntry then E.TextXAlignment.Center else E.TextXAlignment.Left,
-					})
-					runtime.mount(function()
-						local function inset(use: ComposeTypes.Use): UDim
-							return ctx.types.UDim.new(0, ctx.controlSize(nil, "paddingX", use))
-						end
-						return Host.UIPadding { PaddingLeft = inset, PaddingRight = inset }
-					end, title)
-					local navigationBar = Host.Frame "NavigationBar" {
-						BackgroundTransparency = 1,
-						Size = function(use: ComposeTypes.Use)
-							return D2.new(1, 0, 0, chrome(use))
-						end,
-						Visible = chromeVisible,
-						title,
-						Compose.show(function(use: ComposeTypes.Use)
-							return chromeVisible(use) and entry ~= rootEntry
-						end, function()
-							return parts.back(ctx, UI, spec.backLabel, pop, {
-								AnchorPoint = V2.new(0, 0.5),
-								Position = D2.fromScale(0, 0.5),
-							})
-						end),
-					}
-					if entry == rootEntry then
-						local barSize = ctx.observe.AbsoluteSize(navigationBar)
-						Compose.watch(function(use: ComposeTypes.Use)
-							local large = adaptive.sizeClass(use(barSize).X) ~= "compact"
-							ctx.textRole(title, if large then "title" else "heading")
-						end)
-					else
-						ctx.textRole(title, "heading")
-					end
-					if prepareTitle then
-						local fontsReady = fontReadiness(ctx, { title })
-						local settled = runtime.settled {
-							ready = function(): boolean
-								return navigationBar.AbsoluteSize.X > 0
-									and fontsReady()
-									and not textMeasure.pending(title)
-									and (title.Text == "" or title.TextBounds.X > 0 and title.TextBounds.Y > 0)
-							end,
-							sample = function(): string
-								return `{navigationBar.AbsoluteSize}:{title.AbsoluteSize}:{title.TextBounds}:{title:GetStyled(
-									"TextSize"
-								)}:{title:GetStyled("FontFace")}`
-							end,
-						}
-						Compose.watch(function(use: ComposeTypes.Use)
-							titleReady:set(use(settled))
-						end)
-					end
+					local navigationBar = stackChrome.bar(
+						ctx,
+						UI,
+						entry ~= rootEntry,
+						destination.title,
+						spec.backLabel,
+						chrome,
+						chromeVisible,
+						pop
+					)
 					local destinationFrame = Host.Frame "Destination" {
 						BackgroundTransparency = 1,
 						Position = function(use: ComposeTypes.Use)
@@ -465,7 +416,7 @@ return function(
 								return
 							end
 							if gui and surfaces.within(ctx.selection.get(), panel) then
-								handoff = true
+								transfer.handoff = true
 								root:SetAttribute("FacetSelectionOwner", true)
 								ctx.selection.set(nil)
 							end
@@ -485,119 +436,20 @@ return function(
 						end)
 					end
 					if gui then
-						local guiService: GuiService = gui
-						local visible, parent = ctx.observe.Visible(panel), ctx.observe.Parent(panel)
-						local interactable = ctx.observe.Interactable(panel)
-						local remembered: GuiObject?
-						local rememberedPath: { string } = {}
-						local previousTop: boolean?
-						local focusing = surfaces.selecting()
-						Compose.watch(function(use: ComposeTypes.Use)
-							local selected = use(selectedObject)
-							if selected and selected:IsA("GuiObject") and surfaces.within(selected, panel) then
-								remembered = selected
-								table.clear(rememberedPath)
-								local at: Instance? = selected
-								while at and at ~= panel do
-									table.insert(rememberedPath, 1, at.Name)
-									at = at.Parent
-								end
-							end
-						end)
-						local function recall(): GuiObject?
-							if remembered and remembered.Parent then
-								return remembered
-							end
-							local at: Instance? = panel
-							for _, name in rememberedPath do
-								at = if at then at:FindFirstChild(name) else nil
-							end
-							return if at and at ~= panel and at:IsA("GuiObject") then at else nil
-						end
-						local function contentEntry(): GuiObject?
-							return surfaces.firstSelectable(destinationFrame, nil, function(node: Instance): boolean
-								return node:GetAttribute("FacetNavBar") == true
-							end)
-						end
-						local resolved: string | false | nil = nil
-						local function landing(): GuiObject?
-							if resolved == nil then
-								local wanted = destination.initialFocus
-								local name = if type(wanted) == "function" then wanted() else wanted
-								assert(
-									name == nil or type(name) == "string",
-									"Facet.NavigationStack: initialFocus must return a control's name or nil"
-								)
-								resolved = if name then name else false
-							end
-							if resolved then
-								for _, node in panel:GetDescendants() do
-									if node.Name == resolved then
-										local found = surfaces.firstSelectable(node)
-										if found then
-											return found
-										end
-									end
-								end
-							end
-							return contentEntry()
-								or surfaces.firstSelectable(destinationFrame)
-								or surfaces.firstSelectable(panel)
-						end
-						local function claims(selected: GuiObject?, pushed: boolean): boolean
-							return selected ~= nil and (pushed or surfaces.within(selected, root))
-						end
-						local function claimedElsewhere(selected: GuiObject?): boolean
-							local origin = changedFrom
-							return origin ~= nil
-								and selected ~= nil
-								and selected ~= origin.selected
-								and not surfaces.within(selected, root)
-						end
-						local provisional = Compose.cell<<GuiObject?>>(nil)
-						Compose.watch(function(use: ComposeTypes.Use)
-							local top = use(role) == "top"
-							if top and (use(moving) or not use(visible) or not use(interactable)) then
-								return
-							end
-							if not use(parent) then
-								return
-							end
-							if
-								top
-								and previousTop ~= true
-								and (previousTop == false or use(state).index > 1)
-								and (handoff or focusing(use) or claims(ctx.selection.get(), previousTop == nil))
-							then
-								handoff = false
-								if claimedElsewhere(ctx.selection.get()) then
-									root:SetAttribute("FacetSelectionOwner", false)
-									previousTop = top
-									return
-								end
-								local back = recall()
-								local usable = back and back.Visible and back.Selectable and back.Interactable
-								local target = if usable then back else landing()
-								if target ~= nil or surfaces.within(ctx.selection.get(), root) then
-									ctx.selection.set(target)
-								end
-								provisional:set(
-									if not usable and not resolved and target ~= contentEntry() then target else nil
-								)
-								root:SetAttribute("FacetSelectionOwner", false)
-							end
-							previousTop = top
-						end)
-						entryUpgrade(ctx, {
-							gui = guiService,
-							panel = destinationFrame,
-							held = provisional,
-							entry = contentEntry,
-							displayed = surfaces.displayed,
-							ready = function(use: ComposeTypes.Use): boolean
-								return use(role) == "top" and not use(moving) and use(visible) and use(interactable)
-							end,
-						})
+						bindFocus(
+							ctx,
+							surfaces,
+							gui,
+							rootOf,
+							transfer,
+							panel,
+							destinationFrame,
+							destination,
+							state,
+							role,
+							moving,
+							selectedObject
+						)
 					end
 					surfaces.keep(destination.content)
 					return panel
@@ -605,126 +457,14 @@ return function(
 			},
 		}))
 		stackReady = true
-		local swipeOrigin: number? = nil
-		local swipeBlocked = false
-		local drag = dragSession(ctx)
-		local stackUnit = ctx.layoutUnit(root)
-		runtime.decorate(root, {
-			Active = function(use: ComposeTypes.Use): boolean
-				local path = use(spec.path)
-				local entry = path[#path]
-				local destination = if entry then spec.destinations[entry.id] else spec.root
-				return read(spec.Active, use) == true
-					or (
-						entry ~= nil
-						and destination ~= nil
-						and (read(destination.chrome, use) or read(spec.chrome, use)) == "hidden"
-					)
-			end,
-		})
-		runtime.connect(root, "InputBegan", function(input: InputObject)
-			swipeOrigin = if input.UserInputType == E.UserInputType.Touch then input.Position.X else nil
-			swipeBlocked = drag.state:peek() ~= nil
-		end)
-		Compose.watch(function(use: ComposeTypes.Use)
-			if use(drag.state) ~= nil and swipeOrigin ~= nil then
-				swipeBlocked = true
-			end
-		end)
-		runtime.connect(root, "TouchSwipe", function(direction: Enum.SwipeDirection, touches: number)
-			local path = spec.path:peek()
-			local entry = path[#path]
-			local destination = if entry then spec.destinations[entry.id] else spec.root
-			local origin = swipeOrigin
-			swipeOrigin = nil
-			if
-				direction == E.SwipeDirection.Right
-				and touches == 1
-				and entry
-				and destination ~= nil
-				and origin ~= nil
-				and origin >= root.AbsolutePosition.X
-				and origin <= root.AbsolutePosition.X + ctx.metric("controls.navigationBack.swipeEdge") * stackUnit:peek()
-				and not moving:peek()
-				and not swipeBlocked
-				and (read(destination.chrome) or read(spec.chrome)) == "hidden"
-				and dragSession(ctx).state:peek() == nil
-			then
-				pop()
-			end
-		end)
-		if ctx.action then
-			local drag = dragSession(ctx)
-			root:SetAttribute("FacetNavigationStack", true)
-			local nesting = Compose.cell(depth)
-			local _, context = ctx.action(
-				root,
-				"NavigationBack",
-				{ "Escape", "ButtonB" },
-				function(use: ComposeTypes.Use)
-					return use(drag.state) == nil
-						and #use(spec.path) > 0
-						and (use(nesting) == 0 or surfaces.within(use(selectedObject), root))
-				end,
-				pop,
-				{ priority = 1000 + depth }
-			)
-			local function locate()
-				local count, at = 0, root.Parent
-				while at do
-					if at:GetAttribute("FacetNavigationStack") == true then
-						count += 1
-					end
-					at = at.Parent
-				end
-				nesting:set(count)
-				context.Priority = 1000 + count
-			end
-			runtime.connect(root, "AncestryChanged", locate)
-			locate()
-		end
+		stackChrome.back(ctx, surfaces, layers, spec, root, depth, selectedObject, moving, pop)
 		Compose.watch(function(use: ComposeTypes.Use)
 			root:SetAttribute("FacetError", use(errorText))
 		end)
 		if ctx.config.suspendGameplay then
-			local ancestry = Compose.cell(0)
-			local shown = Compose.cell(false)
-			runtime.connect(root, "AncestryChanged", function()
-				ancestry:set(ancestry:peek() + 1)
-			end)
-			Compose.watch(function(use: ComposeTypes.Use)
-				use(ancestry)
-				local sources: { ComposeTypes.ReadOnlyValue<boolean> } = {}
-				local attached = false
-				local at: Instance? = root
-				while at do
-					if at:IsA("GuiObject") then
-						table.insert(sources, ctx.observe.Visible(at))
-					elseif at:IsA("LayerCollector") then
-						table.insert(sources, ctx.observe.Enabled(at))
-						attached = true
-						break
-					end
-					at = at.Parent
-				end
-				Compose.watch(function(use: ComposeTypes.Use)
-					local on = attached
-					for _, source in sources do
-						if not use(source) then
-							on = false
-						end
-					end
-					shown:set(on)
-				end)
-			end)
-			local open = Compose.formula(function(use: ComposeTypes.Use): boolean
-				return #use(spec.path) > 0 and use(shown)
-			end)
-			Compose.watch(function(use: ComposeTypes.Use)
-				if use(open) then
-					Compose.cleanup(gameplayHold.hold(ctx, ctx.config.guiService, true))
-				end
-			end)
+			local suspend = loadedGameplay or require("./nav_stack_gameplay")
+			loadedGameplay = suspend
+			suspend(ctx, root, spec.path)
 		end
 		return root
 	end

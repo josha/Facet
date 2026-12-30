@@ -8,6 +8,7 @@ local parts = require("./overlay_parts")
 local NavigationProps = require("./navigation_props")
 local InputProps = require("./input_props")
 local sheetGesture = require("./nav_sheet_gesture")
+local createHeader = require("./nav_sheet_header")
 
 export type SheetContent = {
 	plaqued: ComposeTypes.Value<boolean>,
@@ -26,186 +27,17 @@ return function(
 	UI: ControlTypes.Controls,
 	surfaces: Nav.Surfaces
 ): (NavigationProps.SheetSpec, sheetGesture.Gesture) -> SheetContent
-	local Compose, Host, runtime, read = ctx.Compose, ctx.Host, ctx.runtime, ctx.read
-	local readString = read<<string?>>
-	local readBoolean = read<<boolean?>>
+	local Compose, Host, runtime = ctx.Compose, ctx.Host, ctx.runtime
 	local E, D2, V2 = ctx.types.Enum, ctx.types.UDim2, ctx.types.Vector2
 	return function(spec: NavigationProps.SheetSpec, gesture: sheetGesture.Gesture): SheetContent
-		local grabber, canDismiss, close, unit, extent =
-			gesture.grabber, gesture.canDismiss, gesture.close, gesture.unit, gesture.extent
+		local grabber, unit = gesture.grabber, gesture.unit
 		local pad, standing, hugHeight, tallest = gesture.pad, gesture.standing, gesture.hugHeight, gesture.tallest
 		local regions: { GuiObject } = {}
 		local plaqued = Compose.cell(false)
 		local actionRegion: Frame? = nil
 		local hero = spec.hero
 		local sticky = hero ~= nil and hero.sticky == true
-		local overHero = spec.header == false and hero ~= nil
-		local closeCommand: TextButton? = nil
-		local function showHeader(use: ComposeTypes.Use?): boolean
-			return readBoolean(spec.headerVisible, use) ~= false
-		end
-		local function showClose(use: ComposeTypes.Use?): boolean
-			return (overHero or showHeader(use))
-				and spec.closeButton ~= false
-				and (spec.closeButton ~= nil or (not gesture.showGrabber(use) and canDismiss(use)))
-		end
-		local function linkClose(button: TextButton): TextButton
-			closeCommand = button
-			button.SelectionOrder = -1
-			return button
-		end
-		local function closeControl(): TextButton?
-			local explicit = spec.closeButton
-			local function activate()
-				close("close")
-			end
-			if explicit == false then
-				return nil
-			end
-			if explicit ~= nil and explicit ~= true then
-				return linkClose(UI.Button "Close" {
-					Visible = showClose,
-					label = explicit :: Types.Input<string>,
-					icon = "close",
-					appearance = if overHero then "inverse" else "utility",
-					LayoutOrder = 3,
-					onActivate = activate,
-				})
-			end
-			return linkClose(UI.Button "Close" {
-				name = "Close",
-				Visible = showClose,
-				icon = "close",
-				appearance = if overHero then "inverse" else nil,
-				LayoutOrder = 3,
-				Size = parts.closeTarget(ctx),
-				AutomaticSize = E.AutomaticSize.None,
-				onActivate = activate,
-			})
-		end
-		local function dismissHintControl(): GuiObject
-			return UI.ShortcutHint "DismissHint" {
-				gamepad = E.KeyCode.ButtonB,
-				controlSize = "compact",
-				LayoutOrder = 2,
-				Visible = function(use: ComposeTypes.Use): boolean
-					return showClose(use) and canDismiss(use)
-				end,
-			}
-		end
-		local function heroFrame(): Frame
-			local current = assert(hero)
-			local frame = parts.media(ctx, current, "Hero")
-			if current.content then
-				local children: { Types.Child } = {
-					Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder },
-					Host.UIPadding {
-						PaddingLeft = ctx.types.UDim.new(0, 16),
-						PaddingRight = ctx.types.UDim.new(0, 16),
-						PaddingBottom = ctx.types.UDim.new(0, 12),
-					},
-				}
-				if overHero then
-					table.insert(
-						children,
-						Host.Frame "Strip" {
-							BackgroundTransparency = 1,
-							LayoutOrder = 0,
-							Size = function(use: ComposeTypes.Use)
-								return D2.new(1, 0, 0, math.max(44, ctx.metric("targetSizes.minimum", use)) + 8)
-							end,
-						}
-					)
-				end
-				local content = current.content
-				local node: Instance = if type(content) == "function" then content() else content
-				if node:IsA("GuiObject") then
-					runtime.decorate(node, { LayoutOrder = 1 })
-				end
-				table.insert(children, node)
-				surfaces.attach(frame, {
-					Host.Frame "Art" {
-						BackgroundTransparency = 1,
-						Size = D2.fromScale(1, 1),
-						table.unpack(children),
-					},
-				})
-			end
-			if overHero then
-				local close = closeControl()
-				if close then
-					surfaces.attach(frame, {
-						Host.Frame "Utilities" {
-							BackgroundTransparency = 1,
-							AnchorPoint = V2.new(1, 0),
-							Position = D2.new(1, -8, 0, 8),
-							Size = D2.fromOffset(0, 0),
-							AutomaticSize = E.AutomaticSize.XY,
-							ZIndex = 3,
-							close,
-						},
-					})
-				end
-			end
-			return frame
-		end
-		if sticky then
-			table.insert(regions, heroFrame())
-		end
-		if not overHero then
-			local header: { Types.Child } = {}
-			if spec.header == nil then
-				table.insert(
-					header,
-					ctx.text({
-						Name = "Title",
-						LayoutOrder = 1,
-						Visible = function(use: ComposeTypes.Use)
-							return not use(plaqued)
-						end,
-						Text = function(use: ComposeTypes.Use)
-							return readString(spec.title, use) or ""
-						end,
-						TextWrapped = true,
-						Size = D2.new(1, 0, 0, 0),
-						AutomaticSize = E.AutomaticSize.Y,
-						Host.UIFlexItem { FlexMode = E.UIFlexMode.Fill },
-					}, nil, "heading")
-				)
-			elseif spec.header ~= false then
-				local custom = spec.header
-				local node: Instance = if type(custom) == "function" then custom() else custom
-				if node:IsA("GuiObject") then
-					surfaces.attach(node, { Host.UIFlexItem { FlexMode = E.UIFlexMode.Fill } })
-				end
-				table.insert(header, node)
-			end
-			local close = closeControl()
-			if close then
-				table.insert(header, dismissHintControl())
-				table.insert(header, close)
-			end
-			if #header > 0 then
-				local row: Types.FrameProps = {
-					Name = "Header",
-					Visible = showHeader,
-					BackgroundTransparency = 1,
-					Size = D2.new(1, 0, 0, 0),
-					AutomaticSize = E.AutomaticSize.Y,
-				}
-				row[#row + 1] = Host.UIListLayout {
-					FillDirection = E.FillDirection.Horizontal,
-					HorizontalAlignment = E.HorizontalAlignment.Right,
-					VerticalAlignment = E.VerticalAlignment.Center,
-					SortOrder = E.SortOrder.LayoutOrder,
-					Padding = ctx.types.UDim.new(0, 8),
-				}
-				for _, child in header do
-					row[#row + 1] = child
-				end
-				table.insert(regions, Host.Frame(row))
-			end
-		end
+		local showClose, heroFrame, closeCommand = createHeader(ctx, UI, surfaces, spec, gesture, plaqued, regions)
 		local inset = if spec.contentInset == "none" then 0 else 8
 		local hugged = Compose.cell(0)
 		local panelWidth = Compose.formula(function(use: ComposeTypes.Use): number
@@ -241,17 +73,11 @@ return function(
 		local bodyLayout = Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder }
 		local bodyPadding = contentPadding()
 		local bodyChildren: { Types.Child } = { bodyLayout }
-		local rawContent: ComposeTypes.Child =
-			parts.child(ctx, if type(spec.content) == "function" then spec.content() else spec.content)
-		local content: Instance = if typeof(rawContent) == "Instance"
-			then rawContent
-			else Host.Frame "SheetContentHost" {
-				BackgroundTransparency = 1,
-				Size = D2.new(1, 0, 0, 0),
-				AutomaticSize = E.AutomaticSize.Y,
-				Host.UIListLayout { SortOrder = E.SortOrder.LayoutOrder },
-				rawContent,
-			}
+		local content = parts.hosted(
+			ctx,
+			"SheetContentHost",
+			if type(spec.content) == "function" then spec.content() else spec.content
+		)
 		local scrollViewport: Frame? = nil
 		local bodyContent = content
 		if content:IsA("GuiObject") then
@@ -278,7 +104,9 @@ return function(
 			end
 		end
 		if hero and not sticky then
-			table.insert(bodyChildren, heroFrame())
+			local frame, command = heroFrame()
+			closeCommand = command or closeCommand
+			table.insert(bodyChildren, frame)
 			local inner: Types.FrameProps = {
 				Name = "Inset",
 				BackgroundTransparency = 1,
@@ -377,6 +205,12 @@ return function(
 					at = at.Parent
 				end
 			end
+			local function unlinkEntry()
+				if command and entry and entry.NextSelectionUp == command then
+					local links = (entry :: unknown) :: { NextSelectionUp: GuiObject? }
+					links.NextSelectionUp = previousUp
+				end
+			end
 			local function linkContent(use: ComposeTypes.Use?)
 				local nextCommand = if gesture.showGrabber(use)
 					then grabber
@@ -390,10 +224,7 @@ return function(
 				if nextEntry == entry and nextCommand == command then
 					return
 				end
-				if command and entry and entry.NextSelectionUp == command then
-					local links = (entry :: unknown) :: { NextSelectionUp: GuiObject? }
-					links.NextSelectionUp = previousUp
-				end
+				unlinkEntry()
 				if command then
 					local links = (
 						command :: unknown
@@ -423,10 +254,7 @@ return function(
 			end)
 			Compose.cleanup(function()
 				watch(nil)
-				if command and entry and entry.NextSelectionUp == command then
-					local links = (entry :: unknown) :: { NextSelectionUp: GuiObject? }
-					links.NextSelectionUp = previousUp
-				end
+				unlinkEntry()
 			end)
 		end
 		table.insert(regions, body)
@@ -532,16 +360,6 @@ return function(
 				Active = tallest,
 			})
 		end
-		local function usableWithin(node: GuiObject, region: Instance): boolean
-			local at: Instance? = node
-			while at and at ~= region do
-				if at:IsA("GuiObject") and (not at.Visible or not at.Interactable) then
-					return false
-				end
-				at = at.Parent
-			end
-			return at == region
-		end
 		local function firstIn(region: Instance?): GuiObject?
 			if region == nil then
 				return nil
@@ -550,7 +368,7 @@ return function(
 			if found and found == closeCommand then
 				found = surfaces.firstSelectable(content)
 			end
-			return if found and found ~= closeCommand and usableWithin(found, region) then found else nil
+			return if found and found ~= closeCommand and parts.usableWithin(found, region) then found else nil
 		end
 		local resolved: string | false | nil = nil
 		local function wantedName(): string?
@@ -572,7 +390,7 @@ return function(
 			for _, node in region:GetDescendants() do
 				if node.Name == name then
 					local found = surfaces.firstSelectable(node)
-					if found and found ~= closeCommand and usableWithin(found, region) then
+					if found and found ~= closeCommand and parts.usableWithin(found, region) then
 						return found
 					end
 				end

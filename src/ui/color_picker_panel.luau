@@ -48,20 +48,12 @@ return function(
 		end
 		local builders: { [string]: () -> Frame } =
 			{ swatches = swatchesView, spectrum = planeView, sliders = slidersView, brick = brickView }
-		local shows: { Frame } = {}
+		local heights: { ComposeTypes.ReadOnlyValue<Vector2> } = {}
 		local technique: Shared.FrameProps = {
 			Name = "Technique",
 			BackgroundTransparency = 1,
 		}
 		for _, mode in modes do
-			local visited = Compose.cell(modeCell:peek() == mode)
-			if not visited:peek() then
-				Compose.watch(function(use: Use)
-					if use(modeCell) == mode then
-						visited:set(true)
-					end
-				end)
-			end
 			local show = Host.Frame(`Show{MODE_LABEL[mode]}`)({
 				Size = D2.new(1, 0, 0, 0),
 				AutomaticSize = E.AutomaticSize.Y,
@@ -69,14 +61,10 @@ return function(
 				Visible = function(use: Use)
 					return use(modeCell) == mode
 				end,
-				Compose.show(visited, builders[mode]),
+				Compose.show(kit.visited(modeCell, mode), builders[mode]),
 			})
-			table.insert(shows, show)
-			technique[#technique + 1] = show
-		end
-		local heights: { ComposeTypes.ReadOnlyValue<Vector2> } = {}
-		for _, show in shows do
 			table.insert(heights, ctx.observe.AbsoluteSize(show))
+			technique[#technique + 1] = show
 		end
 		local techniqueNode = Host.Frame(technique)
 		local unit = ctx.layoutUnit(techniqueNode)
@@ -209,11 +197,7 @@ return function(
 				LayoutOrder = 6,
 				Size = D2.new(1, 0, 0, 0),
 				AutomaticSize = E.AutomaticSize.Y,
-				Visible = if draft
-					then true
-					else function(use: Use)
-						return sheet(use)
-					end,
+				Visible = if draft then true else sheet,
 			})
 			assert(row:FindFirstChildWhichIsA("UIListLayout")).HorizontalAlignment = E.HorizontalAlignment.Right
 			table.insert(children, measure(row))

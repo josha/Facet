@@ -63,10 +63,7 @@ return function(ctx: Types.Context): Detents
 			"Sheet.scrollPolicy must be always or atLargestDetent"
 		)
 		assert(
-			spec.dragIndicator == nil
-				or spec.dragIndicator == "automatic"
-				or spec.dragIndicator == "visible"
-				or spec.dragIndicator == "hidden",
+			spec.dragIndicator == nil or table.find({ "automatic", "visible", "hidden" }, spec.dragIndicator) ~= nil,
 			"Sheet.dragIndicator must be automatic, visible or hidden"
 		)
 		parts.checkScrim("UI.Sheet", spec.scrim)

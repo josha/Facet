@@ -8,6 +8,7 @@ local Cli = require("../lib/cli")
 local Files = require("../lib/files")
 local Rule = require("../lib/rule")
 local Run = require("../lib/run")
+local Selftest = require("../lib/selftest")
 
 local LIST = "tools/public_allowlist.txt"
 local PRIVATE = { "docs/plans/", "docs/superpowers/", "artifacts/distribution-readiness/" }
@@ -130,76 +131,61 @@ local function report(context: Rule.Context, _invocation: Cli.Invocation): numbe
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
-	harness:case(prefix .. "allowed paths pass and denied or unlisted paths are strays", {
-		id = prefix .. "allowed paths pass and denied or unlisted paths are strays",
-		run = function(test: Verify.Context)
-			local list = Allowlist.parse("src/\nREADME.md\n!src/core/fusion_adapter.luau\n")
-			local clean = { "src/init.luau", "README.md", "src/core/services.luau" }
-			local planted = table.clone(clean)
-			table.insert(planted, "docs/plans/secret-plan.md")
-			table.insert(planted, "src/core/fusion_adapter.luau")
-			Verify.expect(strays(clean, list)):toEqual({})
-			Verify.expect(strays(planted, list))
-				:toEqual({ "docs/plans/secret-plan.md", "src/core/fusion_adapter.luau" })
-		end,
-	})
-	harness:case(prefix .. "private trees are strays even when a broad line allows them", {
-		id = prefix .. "private trees are strays even when a broad line allows them",
-		run = function(test: Verify.Context)
-			local broad = Allowlist.parse("docs/\nartifacts/\n")
-			local privatePaths =
-				{ "docs/plans/goal.md", "docs/superpowers/specs/x.md", "artifacts/distribution-readiness/owner.md" }
-			local candidates = table.clone(privatePaths)
-			table.insert(candidates, "docs/guide/a.md")
-			Verify.expect(strays(candidates, broad)):toEqual(privatePaths)
-		end,
-	})
-	harness:case(prefix .. "glob, character set and negated patterns match like fnmatch", {
-		id = prefix .. "glob, character set and negated patterns match like fnmatch",
-		run = function(test: Verify.Context)
-			local list = Allowlist.parse(
-				"# comment\r\n  tools/  \r\n*.md\r\n!*.env\r\n!!tools/secret_[0-9].txt\r\n!tools/[!a-m]*.key\r\n"
-			)
-			Verify.expect(strays({
-				"tools/run.luau",
-				"docs/guide/deep/page.md",
-				"tools/config/.env",
-				"tools/secret_7.txt",
-				"tools/secret_x.txt",
-				"tools/zeta.key",
-				"tools/alpha.key",
-				"bench/x.luau",
-			}, list)):toEqual({ "tools/config/.env", "tools/secret_7.txt", "tools/zeta.key", "bench/x.luau" })
-		end,
-	})
-	harness:case(prefix .. "deleted paths are not working paths and present files are", {
-		id = prefix .. "deleted paths are not working paths and present files are",
-		run = function(test: Verify.Context)
-			Rule.within(test, { ["docs/plans/present.md"] = "private" }, function(context)
-				local broad = Allowlist.parse("docs/\n")
-				local candidates = { "docs/plans/deleted.md", "docs/plans/present.md" }
-				local linked = false
-				local made = pcall(fs.symbolicLink, context.path("missing.md"), context.path("docs/plans/dangling.md"))
-				if made then
-					linked = true
-					table.insert(candidates, "docs/plans/dangling.md")
-				end
-				local expected = { "docs/plans/present.md" }
-				if linked then
-					table.insert(expected, "docs/plans/dangling.md")
-				end
-				Verify.expect(strays(workingPaths(context, candidates), broad)):toEqual(expected)
-			end)
-		end,
-	})
-	harness:case(prefix .. "a missing allowlist is reported", {
-		id = prefix .. "a missing allowlist is reported",
-		run = function(test: Verify.Context)
-			Rule.within(test, { ["README.md"] = "" }, function(context)
-				Verify.expect(check(context)):toEqual({ LIST .. " is missing" })
-			end)
-		end,
-	})
+	local case = Selftest.cases(harness, prefix)
+	case("allowed paths pass and denied or unlisted paths are strays", function(test: Verify.Context)
+		local list = Allowlist.parse("src/\nREADME.md\n!src/core/fusion_adapter.luau\n")
+		local clean = { "src/init.luau", "README.md", "src/core/services.luau" }
+		local planted = table.clone(clean)
+		table.insert(planted, "docs/plans/secret-plan.md")
+		table.insert(planted, "src/core/fusion_adapter.luau")
+		Verify.expect(strays(clean, list)):toEqual({})
+		Verify.expect(strays(planted, list)):toEqual({ "docs/plans/secret-plan.md", "src/core/fusion_adapter.luau" })
+	end)
+	case("private trees are strays even when a broad line allows them", function(test: Verify.Context)
+		local broad = Allowlist.parse("docs/\nartifacts/\n")
+		local privatePaths =
+			{ "docs/plans/goal.md", "docs/superpowers/specs/x.md", "artifacts/distribution-readiness/owner.md" }
+		local candidates = table.clone(privatePaths)
+		table.insert(candidates, "docs/guide/a.md")
+		Verify.expect(strays(candidates, broad)):toEqual(privatePaths)
+	end)
+	case("glob, character set and negated patterns match like fnmatch", function(test: Verify.Context)
+		local list = Allowlist.parse(
+			"# comment\r\n  tools/  \r\n*.md\r\n!*.env\r\n!!tools/secret_[0-9].txt\r\n!tools/[!a-m]*.key\r\n"
+		)
+		Verify.expect(strays({
+			"tools/run.luau",
+			"docs/guide/deep/page.md",
+			"tools/config/.env",
+			"tools/secret_7.txt",
+			"tools/secret_x.txt",
+			"tools/zeta.key",
+			"tools/alpha.key",
+			"bench/x.luau",
+		}, list)):toEqual({ "tools/config/.env", "tools/secret_7.txt", "tools/zeta.key", "bench/x.luau" })
+	end)
+	case("deleted paths are not working paths and present files are", function(test: Verify.Context)
+		Rule.within(test, { ["docs/plans/present.md"] = "private" }, function(context)
+			local broad = Allowlist.parse("docs/\n")
+			local candidates = { "docs/plans/deleted.md", "docs/plans/present.md" }
+			local linked = false
+			local made = pcall(fs.symbolicLink, context.path("missing.md"), context.path("docs/plans/dangling.md"))
+			if made then
+				linked = true
+				table.insert(candidates, "docs/plans/dangling.md")
+			end
+			local expected = { "docs/plans/present.md" }
+			if linked then
+				table.insert(expected, "docs/plans/dangling.md")
+			end
+			Verify.expect(strays(workingPaths(context, candidates), broad)):toEqual(expected)
+		end)
+	end)
+	case("a missing allowlist is reported", function(test: Verify.Context)
+		Rule.within(test, { ["README.md"] = "" }, function(context)
+			Verify.expect(check(context)):toEqual({ LIST .. " is missing" })
+		end)
+	end)
 end
 
 local rule: Rule.Rule = {

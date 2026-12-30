@@ -7,6 +7,7 @@ local process = require("@std/process")
 local Lute = require("@verify/src/lute")
 local Verify = require("@verify/src/core")
 local LiveProject = require("../lib/live_project")
+local LiveSource = require("../lib/live_source")
 local Packages = require("../lib/packages")
 local Zlib = require("../lib/zlib")
 
@@ -230,16 +231,15 @@ local function run(invocation: Cli.Invocation): number
 						"%q",
 						suite
 					)})`,
-					`local currentCases = (function(script)\n{fs.readFileToString(
-						"tools/studio/live/suites/" .. suite .. ".luau"
-					)}\nend)(caseModule)`,
+					"local currentCases = "
+						.. LiveSource.expression("tools/studio/live/suites/" .. suite .. ".luau", "caseModule"),
 					`local placedCases = live.cases({string.format("%q", suite)})`,
 					"table.clear(placedCases)",
 					"table.move(currentCases, 1, #currentCases, 1, placedCases)",
 				}, "\n")
 				else "",
 			if interactive
-				then `local drive = (function()\n{fs.readFileToString("tools/studio/live/interactive.luau")}\nend)()`
+				then "local drive = " .. LiveSource.expression("tools/studio/live/interactive.luau", "nil")
 				else "",
 			`local report = {if interactive then "drive(live, " else "live.report("}{string.format("%q", suite)}, {options})`,
 			`report.environment.caseSource = {string.format("%q", if casesFromTree then "working-tree" else "place")}`,

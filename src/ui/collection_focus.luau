@@ -104,17 +104,12 @@ return function<V, K>(
 		priorKeys, knownKeys = knownKeys, keys
 		knownRows, knownSet = rows, nil
 	end)
-	local function peekRows(): { V }
-		return source(function<T>(value: ComposeTypes.ReadOnlyValue<T>): T
-			return value:peek()
-		end)
-	end
 	local function neighbourOf(lost: K): K?
 		local ancestor = if tree then tree.ancestor(lost) else nil
 		if ancestor ~= nil then
 			return ancestor
 		end
-		local rows = peekRows()
+		local rows = source(State.peek)
 		if rows == knownRows then
 			local set = knownSet
 			if set == nil then
@@ -154,23 +149,20 @@ return function<V, K>(
 	assert(focusPolicy == "key" or focusPolicy == "index", "Facet collection focusPolicy must be key or index")
 	if focusPolicy == "index" then
 		local slot: number? = nil
-		local function indexOf(rows: { V }, wanted: K): number?
-			for index, item in rows do
-				if keyOf(item, index) == wanted then
-					return index
-				end
-			end
-			return nil
-		end
 		Compose.watch(function(use: ComposeTypes.Use)
 			local key = use(focusScope.current)
-			slot = if key ~= nil then indexOf(peekRows(), key) else nil
+			slot = if key ~= nil then State.indexOf(source(State.peek), keyOf, key) else nil
 		end)
 		Compose.watch(function(use: ComposeTypes.Use)
 			local rows = source(use)
 			local key = focusScope.current:peek()
 			local wanted = slot
-			if key == nil or wanted == nil or (editor and editor.busy()) or indexOf(rows, key) == wanted then
+			if
+				key == nil
+				or wanted == nil
+				or (editor and editor.busy())
+				or State.indexOf(rows, keyOf, key) == wanted
+			then
 				return
 			end
 			local at = math.min(wanted, #rows)
@@ -278,13 +270,7 @@ return function<V, K>(
 		for row, held in view.slotKeys do
 			if belongsTo(node, row) then
 				view.focusOwned = true
-				local path: { string } = {}
-				local current: Instance? = node
-				while current and current ~= row do
-					table.insert(path, 1, current.Name)
-					current = current.Parent
-				end
-				view.focusedPath = path
+				view.focusedPath = State.pathWithin(node, row)
 				focusScope.focus(held:peek())
 				break
 			end

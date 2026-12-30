@@ -61,7 +61,7 @@ return function(
 		hapticPool[kind] = effect
 		return effect
 	end
-	function ctx.playWhileShown(timeline: Shared.Playback, node: Instance)
+	function ctx.watchShown(node: Instance, changed: (boolean) -> ())
 		local ancestry = Compose.cell(0)
 		runtime.connect(node, "AncestryChanged", function()
 			ancestry:set(ancestry:peek() + 1)
@@ -82,13 +82,36 @@ return function(
 			Compose.watch(function(use: ComposeTypes.Use)
 				for _, source in sources do
 					if not use(source) then
-						timeline:pause()
+						changed(false)
 						return
 					end
 				end
-				timeline:play()
+				changed(true)
 			end)
 		end)
+	end
+	function ctx.playWhileShown(timeline: Shared.Playback, node: Instance)
+		ctx.watchShown(node, function(shown: boolean)
+			if shown then
+				timeline:play()
+			else
+				timeline:pause()
+			end
+		end)
+	end
+	function ctx.pathPoints(points: { Shared.PathPoint }): { Path2DControlPoint }
+		local native: { Path2DControlPoint } = {}
+		for _, point in points do
+			table.insert(
+				native,
+				types.Path2DControlPoint.new(
+					types.UDim2.fromScale(point.x, point.y),
+					types.UDim2.fromScale(point.inX, point.inY),
+					types.UDim2.fromScale(point.outX, point.outY)
+				)
+			)
+		end
+		return native
 	end
 	local fades = (setmetatable({}, { __mode = "ks" }) :: unknown) :: {
 		[Instance]: { source: ComposeTypes.Value<{ Shared.Input<number> }>, transparency: (ComposeTypes.Use) -> number },

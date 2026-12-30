@@ -219,6 +219,17 @@ return function<V>(ctx: Types.Context, surfaces: Navigation.Surfaces, spec: Radi
 			spec.onOpen()
 		end
 	end
+	local function show(entries: { string }, returnKey: string?)
+		local function change()
+			path:set(entries)
+			candidate:set(nil)
+		end
+		if session.returnSelection then
+			session.returnSelection(change, returnKey)
+		else
+			change()
+		end
+	end
 	local function back()
 		cancel()
 		local entries = table.clone(path:peek())
@@ -228,16 +239,9 @@ return function<V>(ctx: Types.Context, surfaces: Navigation.Surfaces, spec: Radi
 			local leaving = table.concat(path:peek(), "/")
 			local popped = table.remove(entries)
 			local shape = origins[leaving]
-			session.branchOrigin = if shape then { path = table.concat(entries, "/"), shape = shape } else nil
-			local function change()
-				path:set(entries)
-				candidate:set(nil)
-			end
-			if session.returnSelection then
-				session.returnSelection(change, table.concat(entries, "/") .. "/" .. tostring(popped))
-			else
-				change()
-			end
+			local parent = table.concat(entries, "/")
+			session.branchOrigin = if shape then { path = parent, shape = shape } else nil
+			show(entries, parent .. "/" .. tostring(popped))
 		end
 	end
 	local function activate(sector: Radial.Sector<V>?)
@@ -259,15 +263,7 @@ return function<V>(ctx: Types.Context, surfaces: Navigation.Surfaces, spec: Radi
 			local key = table.concat(entries, "/")
 			session.branchOrigin = { path = key, shape = sector :: Radial.SectorShape }
 			origins[key] = sector :: Radial.SectorShape
-			local function change()
-				path:set(entries)
-				candidate:set(nil)
-			end
-			if session.returnSelection then
-				session.returnSelection(change)
-			else
-				change()
-			end
+			show(entries)
 			return
 		end
 		local state = item.checked or item.selected

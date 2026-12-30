@@ -4,7 +4,7 @@ local Compose = Facet.Compose
 
 local system = require("@std/system")
 local Verify = require("@verify/src/core")
-local Json = require("../tools/facet/lib/json")
+
 local engineLib = require("../tests/lib/native_engine")
 local perf_profiles = require("./perf_profiles")
 
@@ -65,214 +65,23 @@ export type Budgets = {
 	read deviceBudgets: { read [string]: DeviceBudget }?,
 }
 
-local perf_runner = {}
-
+local budgets = require("./perf_budgets")
+local perf_runner = { ceilingMsFor = budgets.ceilingMsFor, checkBudgets = budgets.checkBudgets }
+local evidence = require("./perf_evidence")
+perf_runner.EVIDENCE_CLASSES = evidence.EVIDENCE_CLASSES
+perf_runner.DEVICE_CLASSES = evidence.DEVICE_CLASSES
+perf_runner.CLASS = evidence.CLASS
+perf_runner.LEVEL = evidence.LEVEL
+perf_runner.provenanceProblems = evidence.provenanceProblems
+export type Violation = budgets.Violation
+export type ViolationKind = budgets.ViolationKind
+export type BudgetReport = budgets.BudgetReport
 local ENGINE = "lute 1.0.1 (Luau)"
 local QUALITY = "headless (no engine render; property writes only)"
 local HEADLESS_NOTE = "Headless Lute timing is trend screening only — NOT an authoritative device result (§14.3). "
 	.. "deviceMeasurement is the empty slot a real on-device capture fills."
 
-type BudgetRow = {
-	read evidenceClass: string?,
-	read device: string?,
-	read scene: string,
-	read metrics: {
-		read frameWorkMs: { read measured: boolean?, read p95_ms: number? }?,
-		read updateMs: { read instrumented: boolean? }?,
-	}?,
-	read phases: { read total: { read p95_ms: number } }?,
-}
-export type BudgetReport = {
-	read runs: { read [number]: BudgetRow },
-	read environment: { read evidenceClass: string? }?,
-}
-export type ViolationKind =
-	"foreign-reference-row"
-	| "trend"
-	| "frame-ceiling"
-	| "class-mismatch"
-	| "unmeasured-device-row"
-	| "device"
-export type Violation = {
-	kind: ViolationKind,
-	scene: string,
-	device: string,
-	requirement: string,
-	observedMs: number,
-	budgetMs: number,
-	hint: string,
-}
-
-type EvidenceClass = {
-	id: string,
-	level: string,
-	instrument: string,
-	proves: string,
-	cannotProve: string,
-	rows: number?,
-}
-
-local EVIDENCE_CLASSES: { EvidenceClass } = {
-	{
-		id = "lute",
-		level = "E1",
-		instrument = "headless Lute on the development host",
-		proves = "deterministic regressions in Facet's own decision/commit cost",
-		cannotProve = "engine frame work, GPU/paint cost, or any device performance claim",
-	},
-	{
-		id = "studio-emulated",
-		level = "E3",
-		instrument = "Roblox Studio Play session with a simulated device profile",
-		proves = "the integrated adapter's real Instance/connection cost and frame work ON THE HOST",
-		cannotProve = "low-end CPU/GPU, memory pressure, thermal or battery behavior",
-	},
-	{
-		id = "desktop-retail",
-		level = "E4",
-		instrument = "retail Roblox client on the development desktop",
-		proves = "non-Studio client behavior and desktop frame work",
-		cannotProve = "mobile or console hardware behavior",
-	},
-	{
-		id = "phone-physical",
-		level = "E4",
-		instrument = "the weakest supported physical Android device",
-		proves = "the supported device floor",
-		cannotProve = "console/ten-foot behavior or subjective feel",
-	},
-	{
-		id = "console-physical",
-		level = "E4",
-		instrument = "the supported physical console / ten-foot path",
-		proves = "gamepad delivery, overscan and console frame work",
-		cannotProve = "mobile device behavior or subjective feel",
-	},
-}
-
-perf_runner.EVIDENCE_CLASSES = EVIDENCE_CLASSES
-
 local noNumber: number? = nil
-
-local DEVICE_CLASSES: { [string]: boolean } = {
-	["desktop-retail"] = true,
-	["phone-physical"] = true,
-	["console-physical"] = true,
-}
-perf_runner.DEVICE_CLASSES = DEVICE_CLASSES
-
-perf_runner.CLASS = "lute"
-perf_runner.LEVEL = "E1"
-
-local PHYSICAL_REQUIRED_METRICS = {
-	{ "updateMs", "M2_updateMs" },
-	{ "instances", "M3_instances" },
-	{ "connections", "M4_connections" },
-	{ "memoryKb", "M5_memory", "memory" },
-	{ "inputToVisibleMs", "M6_inputToCommittedWrite" },
-}
-
-local function fields(value: unknown): Json.Object
-	local empty: Json.Object = {}
-	return Json.asObject(value) or empty
-end
-
-function perf_runner.provenanceProblems(value: unknown): { string }
-	local problems: { string } = {}
-	if type(value) ~= "table" then
-		return { "row is not a table" }
-	end
-	local row = fields(value)
-	if DEVICE_CLASSES[tostring(row.evidenceClass)] ~= true then
-		return problems
-	end
-	if row.evidenceLevel ~= "E4" then
-		table.insert(
-			problems,
-			`evidenceLevel is {tostring(row.evidenceLevel)}; every physical class is published as E4 and E3 is the Studio level`
-		)
-	end
-
-	local provenance = Json.asObject(row.provenance)
-	if provenance == nil then
-		table.insert(
-			problems,
-			"carries no `provenance` block; a physical row has to say affirmatively what measured it"
-		)
-	else
-		if provenance.isStudio ~= false then
-			table.insert(problems, "provenance.isStudio must be the boolean false, stated, not absent")
-		end
-		if provenance.clientKind ~= "retail" then
-			table.insert(problems, `provenance.clientKind is {tostring(provenance.clientKind)}; expected "retail"`)
-		end
-		for _, field in { "instrument", "deviceModel", "capturedAt", "attestedBy" } do
-			local value = provenance[field]
-			if type(value) ~= "string" or value == "" then
-				table.insert(problems, `provenance.{field} is missing or empty`)
-			end
-		end
-	end
-	local identity = fields(row.identity)
-	if identity.studioVersion ~= nil then
-		table.insert(
-			problems,
-			`carries identity.studioVersion '{tostring(identity.studioVersion)}'; a retail client on real hardware has none`
-		)
-	end
-	local device = fields(row.device)
-	local live = fields(device.live)
-	if live.deviceId ~= nil then
-		table.insert(
-			problems,
-			`carries device.live.deviceId '{tostring(live.deviceId)}'; that is a Studio device-simulator preset id`
-		)
-	end
-	if type(live.source) == "string" and string.find(live.source, "StudioDeviceSimulator", 1, true) ~= nil then
-		table.insert(problems, `device.live.source names the Studio device simulator: '{live.source}'`)
-	end
-
-	if type(live.scalingMode) == "string" and string.find(live.scalingMode, "DeviceSimulator", 1, true) ~= nil then
-		table.insert(problems, `device.live.scalingMode is a Studio simulator value: '{live.scalingMode}'`)
-	end
-
-	if
-		provenance ~= nil
-		and type(provenance.deviceModel) == "string"
-		and provenance.deviceModel ~= ""
-		and type(device.name) == "string"
-		and device.name ~= ""
-		and provenance.deviceModel ~= device.name
-	then
-		table.insert(
-			problems,
-			`provenance.deviceModel '{provenance.deviceModel}' disagrees with device.name '{device.name}'`
-		)
-	end
-	local metrics = fields(row.metrics)
-	local frameWork = fields(metrics.frameWorkMs or metrics.M1_frameWorkMs)
-	if frameWork.measured ~= true then
-		table.insert(problems, "carries no MEASURED frame-work metric (M1)")
-	else
-		local p95 = frameWork.p95_ms
-		if type(p95) ~= "number" or p95 ~= p95 or p95 < 0 then
-			table.insert(problems, `M1 p95_ms is {tostring(p95)}; a device row needs a finite, non-negative number`)
-		end
-	end
-	for _, names in PHYSICAL_REQUIRED_METRICS do
-		local found = false
-		for _, name in names do
-			if metrics[name] ~= nil then
-				found = true
-				break
-			end
-		end
-		if not found then
-			table.insert(problems, `metric {names[1]} is absent; an absent metric reads as a free one`)
-		end
-	end
-	return problems
-end
 
 local DEFAULT_WARMUP = 60
 local DEFAULT_SAMPLES = 240
@@ -283,7 +92,9 @@ end
 perf_runner.blind = blind
 
 local function nowIso(): string
-	return os.date("!%Y-%m-%dT%H:%M:%SZ") :: string
+	local stamp = os.date("!%Y-%m-%dT%H:%M:%SZ")
+	assert(type(stamp) == "string")
+	return stamp
 end
 
 local function hostOs(): string
@@ -525,6 +336,7 @@ function perf_runner.runScene<S>(scene: Scene<S>, profile: Profile, opts: Option
 	}
 end
 
+local noProfile: string? = nil
 function perf_runner.run<S>(scenes: { read [number]: Scene<S> }, profiles: { read [number]: Profile }, opts: Options?)
 	local auditOnly = opts ~= nil and opts.timing == false
 	assert(not auditOnly or (opts ~= nil and opts.memory == true), "an audit-only run requires resource measurements")
@@ -575,169 +387,9 @@ function perf_runner.run<S>(scenes: { read [number]: Scene<S> }, profiles: { rea
 		},
 
 		evidenceClasses = classes,
-		referenceProfile = nil :: string?,
+		referenceProfile = noProfile,
 		runs = runs,
 	}
-end
-
-function perf_runner.ceilingMsFor(frameTargetHz: number, uiShare: number): number
-	assert(frameTargetHz > 0, "frameTargetHz must be positive")
-	return (1000 / frameTargetHz) * uiShare
-end
-
-function perf_runner.checkBudgets(report: BudgetReport, budgets: Budgets, referenceTiming: boolean?)
-	local ref = budgets.referenceProfile
-	local violations: { Violation } = {}
-	local function violate(entry: Violation)
-		table.insert(violations, entry)
-	end
-	local skipped: { { class: string, reason: string, budgetMs: number } } = {}
-
-	local byScene: { [string]: BudgetRow } = {}
-	local displaced: { { scene: string, evidenceClass: string? } } = {}
-	for _, r in report.runs do
-		if referenceTiming == false then
-			continue
-		end
-		if r.device == ref then
-			if DEVICE_CLASSES[tostring(r.evidenceClass)] == true then
-				table.insert(displaced, { scene = r.scene, evidenceClass = r.evidenceClass })
-			else
-				assert(
-					not (r.metrics and r.metrics.updateMs and r.metrics.updateMs.instrumented == true),
-					"historical timing budgets require uninstrumented scene rows"
-				)
-				byScene[r.scene] = r
-			end
-		end
-	end
-
-	for _, d in displaced do
-		violate({
-			kind = "foreign-reference-row",
-			scene = d.scene,
-			device = ref,
-			requirement = "UI-PERF-002",
-			observedMs = -1,
-			budgetMs = 0,
-			hint = `a row of class '{tostring(d.evidenceClass)}' names the reference device '{ref}' for scene `
-				.. `'{tostring(d.scene)}'. Only headless rows are the trend reference; a device row cannot stand in `
-				.. `for the run it would displace.`,
-		})
-	end
-	for scene, budget in budgets.scenes do
-		if referenceTiming == false then
-			continue
-		end
-		local run = byScene[scene]
-		if run == nil then
-			violate({
-				kind = "trend",
-				scene = scene,
-				device = ref,
-				requirement = budget.requirement,
-				observedMs = -1,
-				budgetMs = budget.total_p95_ms,
-				hint = `no reference-device run recorded for scene '{scene}' — is it registered in bench/perf_scenes.luau?`,
-			})
-		else
-			local observed = assert(run.phases).total.p95_ms
-			if observed > budget.total_p95_ms then
-				violate({
-					kind = "trend",
-					scene = scene,
-					device = ref,
-					requirement = budget.requirement,
-					observedMs = observed,
-					budgetMs = budget.total_p95_ms,
-					hint = budget.hint,
-				})
-			end
-
-			if budget.ceilingMs ~= nil and observed > budget.ceilingMs then
-				violate({
-					kind = "frame-ceiling",
-					scene = scene,
-					device = ref,
-					requirement = budget.requirement,
-					observedMs = observed,
-					budgetMs = budget.ceilingMs,
-					hint = `scene '{scene}' costs more than {budget.ceilingMs}ms — the share of a `
-						.. `{budget.frameTargetHz}Hz frame Facet may occupy — on a host FASTER than every `
-						.. `supported device, so it cannot hold the frame target anywhere. Fix the scene's `
-						.. `hot path; re-baselining does not make this one go away.`,
-				})
-			end
-		end
-	end
-
-	local deviceBudgets: { read [string]: DeviceBudget } = budgets.deviceBudgets or {}
-	for className, budget in deviceBudgets do
-		local rows: { BudgetRow } = {}
-		for _, r in report.runs do
-			if r.evidenceClass == className then
-				table.insert(rows, r)
-			end
-		end
-		if budget.measured ~= true then
-			table.insert(skipped, {
-				class = className,
-				reason = "budget declared but not yet measured on that hardware (PENDING_PHYSICAL)",
-				budgetMs = budget.budgetMs,
-			})
-		elseif #rows == 0 then
-			violate({
-				kind = "class-mismatch",
-				scene = "*",
-				device = className,
-				requirement = budget.requirement or "UI-PERF-002",
-				observedMs = -1,
-				budgetMs = budget.budgetMs,
-
-				hint = `device budget '{className}' cannot be enforced: this report contains no rows of `
-					.. `that evidence class (it has {#report.runs} rows, class `
-					.. `'{if report.environment ~= nil then tostring(report.environment.evidenceClass) else "unstated"}'). `
-					.. `Emulator or headless data must never fill a physical row.`,
-			})
-		else
-			for _, r in rows do
-				local frameWork = r.metrics and r.metrics.frameWorkMs
-				local observed = if type(frameWork) == "table" and frameWork.measured == true
-					then frameWork.p95_ms
-					else nil
-
-				if type(observed) == "number" and (observed ~= observed or observed < 0) then
-					observed = nil
-				end
-				if type(observed) ~= "number" then
-					violate({
-						kind = "unmeasured-device-row",
-						scene = r.scene or "*",
-						device = className,
-						requirement = budget.requirement or "UI-PERF-002",
-						observedMs = -1,
-						budgetMs = budget.budgetMs,
-						hint = `a row labelled '{className}' carries no usable measured frame work (absent, blind, `
-							.. `negative or NaN), so it cannot satisfy `
-							.. `that device's budget. A device budget is met by a NUMBER, not by an evidence-class `
-							.. `string — relabelling a row has never been, and must never become, a way to pass.`,
-					})
-				elseif observed > budget.budgetMs then
-					violate({
-						kind = "device",
-						scene = r.scene,
-						device = className,
-						requirement = budget.requirement or "UI-PERF-002",
-						observedMs = observed,
-						budgetMs = budget.budgetMs,
-						hint = `scene '{r.scene}' exceeded the {className} frame budget`,
-					})
-				end
-			end
-		end
-	end
-
-	return { ok = #violations == 0, violations = violations, skipped = skipped }
 end
 
 return perf_runner

@@ -70,7 +70,9 @@ return function(ctx: Types.Context, surfaces: Nav.Surfaces): Parts
 		local owner = assert(Compose.currentOwner(), "Facet UI.Picker wraps captions inside a Compose owner")
 		local probe: TextLabel? = nil
 		local restore: Enum.TextTruncate? = nil
-		local boundFor, boundWidth = "", 0
+		local boundFor, boundRest, boundWidth, boundSize = "", "", 0, 0
+		local keyedFace: Font? = nil
+		local faceKey = ""
 		local pending: thread? = nil
 		local function widestWord(): number
 			if Compose.owner.isDisposed(owner) then
@@ -139,11 +141,24 @@ return function(ctx: Types.Context, surfaces: Nav.Surfaces): Parts
 		Compose.cleanup(cancel)
 		Compose.watch(function(use: ComposeTypes.Use)
 			use(fits)
-			local width = use(extent).X
-			local inputs = `{space(use)}|{use(words)}|{use(points)}|{use(face)}`
-			if text.TextWrapped or restore ~= nil then
-				if inputs == boundFor and width <= boundWidth then
-					if truncates then
+			local width, room, caption, size, font = use(extent).X, space(use), use(words), use(points), use(face)
+			local wrapped = text.TextWrapped or restore ~= nil
+			if not wrapped and text.TextFits then
+				return
+			end
+			if not rawequal(font, keyedFace) then
+				keyedFace, faceKey = font, tostring(font)
+			end
+			local rest = `{room}|{caption}|{faceKey}`
+			local inputs = `{rest}|{size}`
+			if wrapped then
+				if rest == boundRest and width <= boundWidth and size >= boundSize then
+					if size > boundSize then
+						boundFor, boundSize = inputs, size
+						if truncates and restore == nil then
+							recheck(inputs)
+						end
+					elseif truncates then
 						checkWords(inputs)
 					end
 					return
@@ -156,7 +171,7 @@ return function(ctx: Types.Context, surfaces: Nav.Surfaces): Parts
 			end
 			if not text.TextFits then
 				text.TextWrapped = true
-				boundFor, boundWidth = inputs, width
+				boundFor, boundRest, boundWidth, boundSize = inputs, rest, width, size
 				if truncates then
 					recheck(inputs)
 				end

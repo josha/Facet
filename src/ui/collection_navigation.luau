@@ -15,11 +15,6 @@ return function<V, K>(
 	local spec, kind, keyOf, horizontal = view.spec, view.kind, view.keyOf, view.horizontal
 	local extendSelection = view.extendSelection
 	local tree = view.tree
-	local function current(): { V }
-		return view.source(function<T>(readable: ComposeTypes.ReadOnlyValue<T>): T
-			return readable:peek()
-		end)
-	end
 	local function usable(item: V, index: number): boolean
 		return not (tree ~= nil and not tree.visible(keyOf(item, index))) and not policy.disabled(spec.disabled, item)
 	end
@@ -30,14 +25,8 @@ return function<V, K>(
 		{ name = "Down", direction = "down", keys = { E.KeyCode.Down, E.KeyCode.DPadDown } },
 	}
 	local function atEdge(key: K, step: number): boolean
-		local rows = current()
-		local at: number? = nil
-		for index, item in rows do
-			if keyOf(item, index) == key then
-				at = index
-				break
-			end
-		end
+		local rows = view.source(State.peek)
+		local at = State.indexOf(rows, keyOf, key)
 		if at == nil then
 			return false
 		end
@@ -49,6 +38,12 @@ return function<V, K>(
 			index += step
 		end
 		return true
+	end
+	local function extendFrom(before: K?)
+		local landed = focusScope.current:peek()
+		if landed ~= nil then
+			extendSelection(before, landed)
+		end
 	end
 	local function wrapStep(direction: ComposeTypes.FocusDirection): number
 		local along = if kind == "grid"
@@ -70,15 +65,9 @@ return function<V, K>(
 			local before = focusScope.current:peek()
 			local after = focusScope.move(binding.direction)
 			if kind == "grid" and spec.wrapFocus and before ~= nil and after == before then
-				local rows = current()
+				local rows = view.source(State.peek)
 				local columns = view.gridColumns(nil, math.max(0, view.cross:peek() - 2 * view.crossEdge()))
-				local at: number? = nil
-				for index, item in rows do
-					if keyOf(item, index) == before then
-						at = index
-						break
-					end
-				end
+				local at = State.indexOf(rows, keyOf, before)
 				if at ~= nil then
 					local column = (at - 1) % columns
 					local rowStart = at - column
@@ -103,20 +92,14 @@ return function<V, K>(
 			elseif step < 0 then
 				focusScope.previous()
 			end
-			local landed = focusScope.current:peek()
-			if landed ~= nil then
-				extendSelection(before, landed)
-			end
+			extendFrom(before)
 		end, { priority = 200 })
 	end
 	local function jump(move: () -> K?): () -> ()
 		return function()
 			local before = focusScope.current:peek()
 			move()
-			local landed = focusScope.current:peek()
-			if landed ~= nil then
-				extendSelection(before, landed)
-			end
+			extendFrom(before)
 		end
 	end
 	local controls = view.controls
@@ -128,7 +111,7 @@ return function<V, K>(
 				return
 			end
 			local at = indexOfKey(before)
-			local rows = current()
+			local rows = view.source(State.peek)
 			if at == nil or rows[at] == nil then
 				return
 			end
@@ -166,10 +149,7 @@ return function<V, K>(
 			end
 			if target ~= nil then
 				focusScope.focus(keyOf(rows[target], target))
-				local landed = focusScope.current:peek()
-				if landed ~= nil then
-					extendSelection(before, landed)
-				end
+				extendFrom(before)
 			end
 		end
 	end
@@ -177,22 +157,9 @@ return function<V, K>(
 	local function armPaging()
 		view.armPaging = nil
 		Compose.withOwner(Compose.owner.createChild(owner), function()
-			ctx.action(
-				root,
-				"CollectionPageDown",
-				{ E.KeyCode.PageDown, E.KeyCode.ButtonR2 },
-				eligible,
-				page(1),
-				{ priority = 200 }
-			)
-			ctx.action(
-				root,
-				"CollectionPageUp",
-				{ E.KeyCode.PageUp, E.KeyCode.ButtonL2 },
-				eligible,
-				page(-1),
-				{ priority = 200 }
-			)
+			local down, up = { E.KeyCode.PageDown, E.KeyCode.ButtonR2 }, { E.KeyCode.PageUp, E.KeyCode.ButtonL2 }
+			ctx.action(root, "CollectionPageDown", down, eligible, page(1), { priority = 200 })
+			ctx.action(root, "CollectionPageUp", up, eligible, page(-1), { priority = 200 })
 		end)
 	end
 	view.armPaging = armPaging

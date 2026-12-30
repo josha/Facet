@@ -54,7 +54,6 @@ export type Session = {
 	pendingTarget: Instance?,
 	executing: boolean?,
 	ghost: GuiObject?,
-	highlight: Highlight?,
 	status: TextLabel?,
 	previewSize: Vector2?,
 	liftScale: number?,

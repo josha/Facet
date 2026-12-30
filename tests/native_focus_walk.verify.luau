@@ -1,5 +1,6 @@
 --!strict
 local Verify = require("@verify/src/core")
+local Cases = require("./lib/cases")
 
 return function(verifyHarness: Verify.Harness)
 	local fs = require("@std/fs")
@@ -164,66 +165,50 @@ return function(verifyHarness: Verify.Harness)
 	end
 
 	verifyHarness:suite("focus recording scenes", function()
-		verifyHarness:case("reads raw and gzip recordings without changing their JSON bytes", {
-			id = "native_focus_walk::focus recording scenes::reads raw and gzip recordings without changing their JSON bytes",
-			run = function()
-				local source =
-					'{"path":"PreviewRoot/Tea/é","rect":[0,-0.5,1436.000015258789],"stops":[],"entry":null}\n'
-				Verify.expect(recordingText(source)):toBe(source)
-				local compressed = buffer.tostring(Zlib.gzip(buffer.fromstring(source)))
-				Verify.expect(recordingText(compressed)):toBe(source)
-				Verify.expect(Lute.parse(recordingText(compressed))):toEqual(Lute.parse(source))
-			end,
-		})
-		verifyHarness:case("keeps discovery on the recorded page after a sibling tab receives focus", {
-			id = "native_focus_walk::focus recording scenes::keeps discovery on the recorded page after a sibling tab receives focus",
-			run = function()
-				local identity = require("../tools/studio/live/focus_page")
-				local before = identity({ current = "all-controls", demo = { active = "shortcuts" } })
-				Verify.expect(identity({ current = "all-controls", demo = { active = "menus" } }) == before)
-					:toEqual(false)
-				Verify.expect(identity({ current = "all-controls", demo = { active = "shortcuts" } }) == before)
-					:toEqual(true)
-				Verify.expect(identity({ current = "hud" }) == before):toEqual(false)
-			end,
-		})
-		verifyHarness:case("records past the boundary of a 360-step slider", {
-			id = "native_focus_walk::focus recording scenes::records past the boundary of a 360-step slider",
-			run = function()
-				local budget = require("../tools/studio/live/focus_boundary")
-				Verify.expect(budget(-180, 180, 0, -1)):toEqual(362)
-				Verify.expect(budget(0, 1, 0.5, 0.51)):toEqual(128)
-				Verify.expect(budget(nil, nil, 0, 1)):toEqual(128)
-				Verify.expect(budget(-180, 180, 0, 0)):toEqual(128)
-			end,
-		})
-		verifyHarness:case("rejects an unknown compact scene stop", {
-			id = "native_focus_walk::focus recording scenes::rejects an unknown compact scene stop",
-			run = function()
-				local atlas: Atlas = {
-					stops = { { path = "Start", chain = {} } },
-					containers = {},
-					moves = { dpad = {} },
-					scenes = { dpad = { Start = { DPadDown = { goneStopIndices = { 2 } } } } },
-				}
-				Verify.expect(problemsOf(atlas)):toEqual({ "unknown scene stop: Start DPadDown 2" })
-			end,
-		})
-		verifyHarness:case("requires a route to a later visible stop", {
-			id = "native_focus_walk::focus recording scenes::requires a route to a later visible stop",
-			run = function()
-				local rows: { [string]: { [string]: string } } = { Start = {}, Later = { DPadLeft = "Start" } }
-				local atlas: Atlas = {
-					stops = { { path = "Start", chain = {} }, { path = "Later", chain = {} } },
-					containers = {},
-					moves = { dpad = rows },
-					scenes = { dpad = {} },
-				}
-				Verify.expect(problemsOf(atlas)):toEqual({ "unreachable: Later" })
-				rows.Start.DPadDown = "Later"
-				Verify.expect(problemsOf(atlas)):toEqual({})
-			end,
-		})
+		local case = Cases.harness(verifyHarness, "native_focus_walk::focus recording scenes::")
+		case("reads raw and gzip recordings without changing their JSON bytes", function()
+			local source = '{"path":"PreviewRoot/Tea/é","rect":[0,-0.5,1436.000015258789],"stops":[],"entry":null}\n'
+			Verify.expect(recordingText(source)):toBe(source)
+			local compressed = buffer.tostring(Zlib.gzip(buffer.fromstring(source)))
+			Verify.expect(recordingText(compressed)):toBe(source)
+			Verify.expect(Lute.parse(recordingText(compressed))):toEqual(Lute.parse(source))
+		end)
+		case("keeps discovery on the recorded page after a sibling tab receives focus", function()
+			local identity = require("../tools/studio/live/focus_page")
+			local before = identity({ current = "all-controls", demo = { active = "shortcuts" } })
+			Verify.expect(identity({ current = "all-controls", demo = { active = "menus" } }) == before):toEqual(false)
+			Verify.expect(identity({ current = "all-controls", demo = { active = "shortcuts" } }) == before)
+				:toEqual(true)
+			Verify.expect(identity({ current = "hud" }) == before):toEqual(false)
+		end)
+		case("records past the boundary of a 360-step slider", function()
+			local budget = require("../tools/studio/live/focus_boundary")
+			Verify.expect(budget(-180, 180, 0, -1)):toEqual(362)
+			Verify.expect(budget(0, 1, 0.5, 0.51)):toEqual(128)
+			Verify.expect(budget(nil, nil, 0, 1)):toEqual(128)
+			Verify.expect(budget(-180, 180, 0, 0)):toEqual(128)
+		end)
+		case("rejects an unknown compact scene stop", function()
+			local atlas: Atlas = {
+				stops = { { path = "Start", chain = {} } },
+				containers = {},
+				moves = { dpad = {} },
+				scenes = { dpad = { Start = { DPadDown = { goneStopIndices = { 2 } } } } },
+			}
+			Verify.expect(problemsOf(atlas)):toEqual({ "unknown scene stop: Start DPadDown 2" })
+		end)
+		case("requires a route to a later visible stop", function()
+			local rows: { [string]: { [string]: string } } = { Start = {}, Later = { DPadLeft = "Start" } }
+			local atlas: Atlas = {
+				stops = { { path = "Start", chain = {} }, { path = "Later", chain = {} } },
+				containers = {},
+				moves = { dpad = rows },
+				scenes = { dpad = {} },
+			}
+			Verify.expect(problemsOf(atlas)):toEqual({ "unreachable: Later" })
+			rows.Start.DPadDown = "Later"
+			Verify.expect(problemsOf(atlas)):toEqual({})
+		end)
 	end)
 
 	local atlases: { string } = {}

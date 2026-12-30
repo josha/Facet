@@ -135,6 +135,25 @@ return function(harness: Verify.Harness)
 		t:expect(clipping.inspect(label)[1].reason):toBe("TextFits is false")
 		label:Destroy()
 	end)
+	harness:case("wrapped text counts as cut unless a measurement shows that it fits", function(t)
+		local engine = engineLib.new()
+		local lines, measures = 1, true
+		local clipping = inspector(engine)
+		local function measure(node: TextLabel | TextButton | TextBox, width: number): Vector2
+			assert(measures, "no measurement")
+			return engine.types.Vector2.new(width, lines * node.TextSize)
+		end
+		local label = engine.new("TextLabel")
+		label.Text, label.TextWrapped, label.TextSize = "40 credits", true, 18
+		engine.environment.poke(label, "TextFits", false)
+		engine.environment.poke(label, "AbsoluteSize", engine.types.Vector2.new(68, 18))
+		t:expect(#clipping.inspect(label, measure)):toBe(0)
+		lines = 2
+		t:expect(clipping.inspect(label, measure)[1].reason):toBe("TextFits is false")
+		lines, measures = 1, false
+		t:expect(clipping.inspect(label, measure)[1].reason):toBe("TextFits is false")
+		label:Destroy()
+	end)
 	harness:case("explicit state changes start a new baseline and retain earlier faults", function(t)
 		local tracker = stability.new()
 		stability.push(tracker, { { path = "Value", rect = { 0, 0, 100, 20 } } })

@@ -1,21 +1,14 @@
 --!strict
 local ThemeTypes = require("./theme_types")
 local ComposeTypes = require("../vendor/compose/src/core")
+local InputTypes = require("./input_types")
 local Shared = require("./types")
 local themeSupport = require("./theme_support")
 
 export type Mark = "required" | "optional"
 export type Appearance = "standard" | "contrast" | "utility"
 export type Corners = "pill" | "square"
-export type Options = {
-	read label: Shared.Input<string>?,
-	requiredMark: Mark?,
-	hint: Shared.Input<string>?,
-	errorText: Shared.Input<string>?,
-	read controlSize: Shared.Input<Shared.ControlSize?>?,
-	appearance: Shared.Input<string>?,
-	corners: Corners?,
-}
+export type Options = InputTypes.FieldChrome
 export type Wrap = {
 	control: string,
 	spec: Options,
@@ -47,9 +40,7 @@ return function(ctx: Shared.Context): Chrome
 	local Host, Compose, runtime, read = ctx.Host, ctx.Compose, ctx.runtime, ctx.read
 	local E, D, D2, V2 = ctx.types.Enum, ctx.types.UDim, ctx.types.UDim2, ctx.types.Vector2
 	local readString = read<<string?>>
-	local function dynamic(source: unknown): boolean
-		return Compose.isValue(source) or type(source) == "function"
-	end
+	local dynamic = ctx.live
 	local function present(spec: Options): boolean
 		return spec.label ~= nil
 			or spec.requiredMark ~= nil
@@ -105,16 +96,6 @@ return function(ctx: Shared.Context): Chrome
 			return if type(own) == "string" then own else ""
 		end
 	end
-	local function tagWhile(node: Instance, tag: string, on: boolean)
-		if on then
-			node:AddTag(tag)
-			if game == nil then
-				themeSupport.noteTag(ctx.runtime, tag)
-			end
-		elseif node:HasTag(tag) then
-			node:RemoveTag(tag)
-		end
-	end
 	local function paint(control: string, plate: GuiObject, spec: Options, failing: ((ComposeTypes.Use?) -> boolean)?)
 		local applied: string? = nil
 		local function apply(use: ComposeTypes.Use?)
@@ -123,10 +104,7 @@ return function(ctx: Shared.Context): Chrome
 				if applied then
 					plate:RemoveTag(applied)
 				end
-				plate:AddTag(tag)
-				if game == nil then
-					themeSupport.noteTag(ctx.runtime, tag)
-				end
+				themeSupport.setTag(ctx.runtime, plate, tag, true)
 				applied = tag
 			end
 		end
@@ -142,7 +120,7 @@ return function(ctx: Shared.Context): Chrome
 		end
 		if failing then
 			Compose.watch(function(use: ComposeTypes.Use)
-				tagWhile(plate, "facet-invalid", failing(use))
+				themeSupport.setTag(ctx.runtime, plate, "facet-invalid", failing(use))
 			end)
 		end
 	end
@@ -163,9 +141,7 @@ return function(ctx: Shared.Context): Chrome
 				BorderSizePixel = 0,
 				Size = D2.new(1, 0, 0, 0),
 				AutomaticSize = E.AutomaticSize.Y,
-				Interactable = function(use: ComposeTypes.Use)
-					return options.enabled(use)
-				end,
+				Interactable = options.enabled,
 				Activated = function()
 					if options.enabled() then
 						options.focus()
@@ -239,7 +215,7 @@ return function(ctx: Shared.Context): Chrome
 					Host.UIFlexItem { FlexMode = E.UIFlexMode.Fill },
 				}, nil, "caption")
 				Compose.watch(function(use: ComposeTypes.Use)
-					tagWhile(words, "facet-validation", failure(use) ~= "")
+					themeSupport.setTag(ctx.runtime, words, "facet-validation", failure(use) ~= "")
 				end)
 				local lineSize = ctx.observeStyled.TextSize(words)
 				local mark = ctx.icon("status.error", {

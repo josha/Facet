@@ -7,8 +7,6 @@ local context = require("../src/ui/context")
 local measure = require("../src/ui/text_measure")
 local engineLib = require("./lib/native_engine")
 local Shared = require("../src/ui/types")
-local ComposeTypes = require("../src/vendor/compose/src/core")
-type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 
 return function(harness: Verify.Harness)
 	harness:case("fixed and width-filled text use one change listener without measurement resources", function(t)
@@ -63,6 +61,7 @@ return function(harness: Verify.Harness)
 		t:expect(calls):toBe(0)
 		t:expect(requests):toBe(0)
 	end)
+
 	harness:case("text requests reuse idle metric shapes and isolate concurrent measurements", function(t)
 		local engine = engineLib.new()
 		local runtime = Facet.Roblox.createRuntime(engine)
@@ -94,6 +93,7 @@ return function(harness: Verify.Harness)
 		runtime:dispose()
 		t:expect(engine.census().connections):toBe(0)
 	end)
+
 	harness:case("wrapped text in a parent that hugs takes the width of its line up to a measure", function(t)
 		local engine = engineLib.new()
 		local runtime = Facet.Roblox.createRuntime(engine)
@@ -133,6 +133,7 @@ return function(harness: Verify.Harness)
 		t:expect(node.AutomaticSize):toBe(E.AutomaticSize.Y)
 		t:expect(other.Size):toEqual(D2.fromScale(1, 0))
 	end)
+
 	harness:case(
 		"a row that fills inside a parent that hugs gives its filling part the width of its content",
 		function(t)
@@ -148,7 +149,7 @@ return function(harness: Verify.Harness)
 			local UI = Facet.controls(runtime, { types = engine.types, services = { TextService = service } })
 			local E, D2, V2 = engine.types.Enum, engine.types.UDim2, engine.types.Vector2
 			local words = Facet.Compose.cell("Pulse")
-			local stretch = Facet.Compose.cell("start" :: "start" | "stretch")
+			local stretch = Facet.Compose.cell<<"start" | "stretch">>("start")
 			local root: GuiObject? = nil
 			local stop = runtime.mount(function()
 				local Host = runtime.constructors
@@ -205,6 +206,7 @@ return function(harness: Verify.Harness)
 			t:expect(part("Facts").AutomaticSize):toBe(E.AutomaticSize.Y)
 		end
 	)
+
 	harness:case("deferred text floors keep their owner across nested callback threads", function(t)
 		local engine = engineLib.new()
 		local runtime = Facet.Roblox.createRuntime(engine)
@@ -215,7 +217,7 @@ return function(harness: Verify.Harness)
 		local ctx = context(Facet.Compose, runtime, { types = engine.types, services = { TextService = service } })
 		local label: TextLabel? = nil
 		local stop = runtime.mount(function()
-			local Host = (runtime.constructors :: unknown) :: RobloxHost
+			local Host = require("../src").host(runtime)
 			local node = Host.TextLabel {
 				Text = "Owned 100",
 				TextSize = 16,
@@ -253,6 +255,7 @@ return function(harness: Verify.Harness)
 		t:expect(floor.MinSize.X):toBe(144)
 		t:expect(engine.environment.errors):toEqual({})
 	end)
+
 	harness:case("badges defer static measurement and retain yielding equal-length widths and padding", function(t)
 		local engine = engineLib.new()
 		local environment: { [string]: unknown } = assert(getmetatable(getfenv(0))).__index
@@ -313,6 +316,7 @@ return function(harness: Verify.Harness)
 		t:expect(engine.environment.scheduler.pending()):toBe(0)
 		t:expect(engine.census().connections):toBe(0)
 	end)
+
 	harness:case("stable badge floors include changing native padding without clipping", function(t)
 		local engine = engineLib.new()
 		local runtime = Facet.Roblox.createRuntime(engine)
@@ -321,14 +325,10 @@ return function(harness: Verify.Harness)
 				return engine.types.Vector2.new(#params.Text * params.Size, params.Size)
 			end,
 		}
-		local ctx = context(
-			Facet.Compose,
-			runtime,
-			{
-				types = engine.types,
-				services = { TextService = (service :: unknown) :: TextService },
-			} :: Shared.Config
-		)
+		local ctx = context(Facet.Compose, runtime, {
+			types = engine.types,
+			services = { TextService = Nodes.service(service, "TextService") },
+		})
 		local label: TextLabel? = nil
 		local inset: UIPadding? = nil
 		local stop = runtime.mount(function()
@@ -351,7 +351,7 @@ return function(harness: Verify.Harness)
 			return node
 		end, engine.new("ScreenGui"))
 		local node = assert(label)
-		local floor = assert(node:FindFirstChild("TextBoundsFloor")) :: UISizeConstraint
+		local floor = Nodes.as(assert(node:FindFirstChild("TextBoundsFloor")), "UISizeConstraint")
 		t:expect(floor.MinSize):toEqual(engine.types.Vector2.new(96, 22))
 		node.Text = "12345"
 		t:expect(floor.MinSize):toEqual(engine.types.Vector2.new(96, 22))
@@ -363,6 +363,7 @@ return function(harness: Verify.Harness)
 		runtime:dispose()
 		t:expect(engine.census().connections):toBe(0)
 	end)
+
 	harness:case(
 		"mounted readout floors hold their widest value until the length changes and reset with font metrics",
 		function(t)
@@ -374,14 +375,10 @@ return function(harness: Verify.Harness)
 					return engine.types.Vector2.new((#params.Text - narrow / 2) * params.Size, params.Size)
 				end,
 			}
-			local ctx = context(
-				Facet.Compose,
-				runtime,
-				{
-					types = engine.types,
-					services = { TextService = (service :: unknown) :: TextService },
-				} :: Shared.Config
-			)
+			local ctx = context(Facet.Compose, runtime, {
+				types = engine.types,
+				services = { TextService = Nodes.service(service, "TextService") },
+			})
 			local label: TextLabel? = nil
 			local function mount()
 				return runtime.mount(function()
@@ -400,7 +397,7 @@ return function(harness: Verify.Harness)
 				{ { text = "1111", width = 56 }, { text = "9999", width = 64 }, { text = "1011", width = 64 } }
 			do
 				node.Text = sample.text
-				floor = assert(node:FindFirstChild("TextBoundsFloor")) :: UISizeConstraint
+				floor = Nodes.as(assert(node:FindFirstChild("TextBoundsFloor")), "UISizeConstraint")
 				t:expect(floor.MinSize.X):toBe(sample.width)
 				t:expect(floor.MaxSize.X):toBe(sample.width)
 			end
@@ -423,533 +420,15 @@ return function(harness: Verify.Harness)
 			stop = mount()
 			t:expect(assert(label):FindFirstChild("TextBoundsFloor")):toBeNil()
 			assert(label).Text = "1001"
-			t:expect((assert(assert(label):FindFirstChild("TextBoundsFloor")) :: UISizeConstraint).MinSize.X):toBe(56)
+			t:expect((Nodes.as(assert(assert(label):FindFirstChild("TextBoundsFloor")), "UISizeConstraint")).MinSize.X)
+				:toBe(56)
 			stop()
 			runtime:dispose()
 			t:expect(engine.census().connections):toBe(0)
 		end
 	)
-	harness:case("native metric floors do not schedule a reflow for each live readout", function(t)
-		local engine = engineLib.new({
-			getStyled = function(node: Instance, property: string): unknown
-				return if property == "TextSize" then 24 else Nodes.double(node)[property]
-			end,
-		})
-		local runtime = Facet.Roblox.createRuntime(engine)
-		local service = {
-			GetTextBoundsAsync = function(_self: unknown, params: GetTextBoundsParams): Vector2
-				return engine.types.Vector2.new(#params.Text * params.Size, params.Size)
-			end,
-		}
-		local ctx = context(
-			Facet.Compose,
-			runtime,
-			{
-				types = engine.types,
-				services = {
-					TextService = (service :: unknown) :: TextService,
-					RunService = ({ Heartbeat = engine.heartbeat } :: unknown) :: RunService,
-				},
-			} :: Shared.Config
-		)
-		local label: TextLabel? = nil
-		local stop = runtime.mount(function()
-			label = ctx.text { Text = "Coins 100", TextSize = 16, AutomaticSize = engine.types.Enum.AutomaticSize.XY }
-			return label
-		end, engine.new("ScreenGui"))
-		engine.heartbeat:Fire(1 / 60)
-		local node = assert(label)
-		local initialFloor = assert(node:FindFirstChild("TextBoundsFloor")) :: UISizeConstraint
-		t:expect(initialFloor.MinSize.X):toBe(216)
-		t:expect(initialFloor.MaxSize.X):toBe(216)
-		local writes = 0
-		local connection = engine.onWrite(function(target: Instance, property: string, _value: unknown)
-			if target == node and property == "AutomaticSize" then
-				writes += 1
-			end
-		end)
-		node.Text = "Coins 101"
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", engine.types.Vector2.new(216, 24))
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "TextBounds", engine.types.Vector2.new(9000, 999))
-		engine.heartbeat:Fire(1 / 60)
-		t:expect(writes):toBe(0)
-		t:expect((assert(node:FindFirstChild("TextBoundsFloor")) :: UISizeConstraint).MinSize.X):toBe(216)
-		local Host = Facet.host(runtime)
-		local stopOverride = runtime.mount(function()
-			return Host.UISizeConstraint { Name = "Authored" }
-		end, node)
-		writes = 0
-		node.Text = "Coins 102"
-		engine.heartbeat:Fire(1 / 60)
-		t:expect(writes):toBe(2)
-		stopOverride()
-		connection:Disconnect()
-		stop()
-		runtime:dispose()
-		t:expect(engine.census().connections):toBe(0)
-	end)
-	harness:case("text updates retain the measured floor until replacement metrics arrive", function(t)
-		local engine = engineLib.new()
-		local runtime = Facet.Roblox.createRuntime(engine)
-		local service = {
-			GetTextBoundsAsync = function(_self: unknown, params: GetTextBoundsParams): Vector2
-				return engine.types.Vector2.new(80, if params.Width > 0 then 32 else 16)
-			end,
-		}
-		local ctx = context(
-			Facet.Compose,
-			runtime,
-			{
-				types = engine.types,
-				services = { TextService = (service :: unknown) :: TextService },
-			} :: Shared.Config
-		)
-		local labels: { TextLabel } = {}
-		local stop = runtime.mount(function()
-			local Host = Facet.host(runtime)
-			for _, wrapped in { false, true } do
-				local label = ctx.text {
-					Text = "Coins 100",
-					TextWrapped = wrapped,
-					TextSize = 16,
-					Size = engine.types.UDim2.fromOffset(if wrapped then 120 else 0, 0),
-					AutomaticSize = if wrapped
-						then engine.types.Enum.AutomaticSize.Y
-						else engine.types.Enum.AutomaticSize.XY,
-				}
-				engine.environment.poke(
-					VerifyRoblox.assertInstance(label),
-					"AbsoluteSize",
-					engine.types.Vector2.new(120, 32)
-				)
-				table.insert(labels, label)
-			end
-			return Host.Frame { table.unpack(labels) }
-		end, engine.new("ScreenGui"))
-		for _, label in labels do
-			label.Text = "Coins 102"
-		end
-		local writes = 0
-		local connection = engine.onWrite(function(node: Instance, property: string, _value: unknown)
-			if node.Name == "TextBoundsFloor" and (property == "MinSize" or property == "MaxSize") then
-				writes += 1
-			end
-		end)
-		for _, label in labels do
-			label.Text = "Coins 101"
-		end
-		t:expect(writes == 0):toBeTrueWith(`equal-length replacements made {writes} floor writes`)
-		connection:Disconnect()
-		stop()
-		runtime:dispose()
-		t:expect(engine.census().connections):toBe(0)
-	end)
-	harness:case("wrapped glyph floors use native width and preserve fractional heights", function(t)
-		local engine = engineLib.new()
-		local runtime = Facet.Roblox.createRuntime(engine)
-		local height = 47.2
-		local service = {
-			GetTextBoundsAsync = function(_self: unknown, params: GetTextBoundsParams): Vector2
-				return engine.types.Vector2.new(80, if params.Width > 0 then height else 16)
-			end,
-		}
-		local ctx = context(
-			Facet.Compose,
-			runtime,
-			{
-				types = engine.types,
-				services = { TextService = (service :: unknown) :: TextService },
-			} :: Shared.Config
-		)
-		local observeSize = ctx.observe.AbsoluteSize
-		local stale = Facet.Compose.cell(engine.types.Vector2.zero)
-		ctx.observe.AbsoluteSize = function(node: GuiBase2d)
-			return if node.Name == "WrappedCaption" then stale else observeSize(node)
-		end
-		local mounted: TextLabel? = nil
-		local stop = runtime.mount(function()
-			local node = ctx.text {
-				Name = "WrappedCaption",
-				Text = "Wrapped caption",
-				TextSize = 16,
-				TextWrapped = true,
-				Size = engine.types.UDim2.fromOffset(120, 0),
-				AutomaticSize = engine.types.Enum.AutomaticSize.Y,
-			}
-			mounted = node
-			return node
-		end, engine.new("ScreenGui"))
-		local node = assert(mounted)
-		engine.environment.poke(
-			VerifyRoblox.assertInstance(node),
-			"AbsoluteSize",
-			engine.types.Vector2.new(120, height)
-		)
-		local floor = assert(node:FindFirstChild("TextBoundsFloor")) :: UISizeConstraint
-		t:expect(floor.MinSize.Y):toBe(engine.types.Vector2.new(0, height).Y)
-		height = 19.2
-		node.Text = "Short"
-		t:expect(floor.MinSize.Y):toBe(engine.types.Vector2.new(0, height).Y)
-		t:expect(stale:peek()):toBe(engine.types.Vector2.zero)
-		stop()
-		runtime:dispose()
-		t:expect(engine.census().connections):toBe(0)
-	end)
-	harness:case("wrapped text and width share a frame before publishing a height floor", function(t)
-		local engine = engineLib.new()
-		local runtime = Facet.Roblox.createRuntime(engine)
-		local words = Facet.Compose.cell("Small")
-		local size = Facet.Compose.cell(engine.types.Vector2.new(80, 18))
-		local observe = runtime.observe
-		runtime.observe = function(node, property, options): Facet.ReadOnlyValue<unknown>
-			if (node :: Instance).Name == "Wallet" then
-				if property == "Text" then
-					return words
-				elseif property == "AbsoluteSize" then
-					return size
-				end
-			end
-			return observe(node, property, options)
-		end
-		local service = {
-			GetTextBoundsAsync = function(_self: unknown, params: GetTextBoundsParams): Vector2
-				local width = if params.Text == "Small" then 80 else 96
-				return engine.types.Vector2.new(width, if params.Width > 0 and params.Width < width then 40 else 18)
-			end,
-		}
-		local ctx = context(
-			Facet.Compose,
-			runtime,
-			{
-				types = engine.types,
-				services = { TextService = (service :: unknown) :: TextService },
-			} :: Shared.Config
-		)
-		local label: TextLabel? = nil
-		local stop = runtime.mount(function()
-			local node = ctx.text {
-				Name = "Wallet",
-				Text = "Small",
-				TextWrapped = true,
-				AutomaticSize = engine.types.Enum.AutomaticSize.XY,
-			}
-			label = node
-			return node
-		end, engine.new("ScreenGui"))
-		local node = assert(label)
-		local floor = assert(node:FindFirstChild("TextBoundsFloor")) :: UISizeConstraint
-		local tall = 0
-		engine.onWrite(function(target, property, value)
-			if target == floor and property == "MinSize" and typeof(value) == "Vector2" and value.Y == 40 then
-				tall += 1
-			end
-		end)
-		node.Text = "Larger"
-		t:expect(floor.MinSize.Y):toBe(18)
-		runtime:batch(function()
-			words:set("Larger")
-			size:set(engine.types.Vector2.new(96, 18))
-		end)
-		t:expect(tall):toBe(0)
-		t:expect(floor.MinSize.Y):toBe(18)
-		stop()
-		runtime:dispose()
-		t:expect(engine.census().connections):toBe(0)
-	end)
-	harness:case("text readiness retains every outstanding measurement", function(t)
-		local engine = engineLib.new()
-		local label = engine.new("TextLabel")
-		local first, second = measure.hold(label), measure.hold(label)
-		t:expect(measure.pending(label)):toBe(true)
-		first()
-		first()
-		t:expect(measure.pending(label)):toBe(true)
-		second()
-		t:expect(measure.pending(label)):toBe(false)
-	end)
-	harness:case("glyph constraints use font metrics while rendered bounds lag, with no unit probe", function(t)
-		local engine = engineLib.new()
-		local runtime = Facet.Roblox.createRuntime(engine)
-		local service = {
-			GetTextBoundsAsync = function(_self: unknown, params: GetTextBoundsParams): Vector2
-				return engine.types.Vector2.new(#params.Text * params.Size, params.Size)
-			end,
-		}
-		local ctx = context(
-			Facet.Compose,
-			runtime,
-			{
-				types = engine.types,
-				services = { TextService = (service :: unknown) :: TextService },
-			} :: Shared.Config
-		)
-		local label: TextLabel? = nil
-		local stop = runtime.mount(function()
-			local node = ctx.text { Text = "Saved", TextSize = 16, AutomaticSize = engine.types.Enum.AutomaticSize.XY }
-			label = node
-			return node
-		end, engine.new("ScreenGui"))
-		local node = assert(label)
-		t:expect(node:FindFirstChild("TextBoundsFloor")):toBeNil()
-		node.Text = "Saved!"
-		node.Text = "Saved"
-		local floor = assert(node:FindFirstChild("TextBoundsFloor")) :: UISizeConstraint
-		t:expect(node:FindFirstChild("TextBoundsUnit")):toBeNil()
-		t:expect(floor.MinSize):toEqual(engine.types.Vector2.new(80, 16))
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "TextBounds", engine.types.Vector2.new(9000, 999))
-		t:expect(floor.MinSize):toEqual(engine.types.Vector2.new(80, 16))
-		t:expect(floor.MaxSize):toEqual(engine.types.Vector2.new(80, 16))
-		node.TextSize = 24
-		t:expect(floor.MinSize):toEqual(engine.types.Vector2.new(120, 24))
-		node.LineHeight = 1.5
-		t:expect(floor.MaxSize.Y):toBe(math.huge)
-		stop()
-		runtime:dispose()
-		t:expect(engine.census().connections):toBe(0)
-	end)
-	harness:case("wrapped line spacing rounds its native height floor up", function(t)
-		local engine = engineLib.new()
-		local runtime = Facet.Roblox.createRuntime(engine)
-		local service = {
-			GetTextBoundsAsync = function(_self: unknown, params: GetTextBoundsParams): Vector2
-				return engine.types.Vector2.new(219, if params.Width > 0 then 360 else 36)
-			end,
-		}
-		local ctx = context(
-			Facet.Compose,
-			runtime,
-			{
-				types = engine.types,
-				services = { TextService = (service :: unknown) :: TextService },
-			} :: Shared.Config
-		)
-		local label: TextLabel? = nil
-		local stop = runtime.mount(function()
-			label = ctx.text {
-				Text = "Wrapped body copy",
-				TextSize = 36,
-				LineHeight = 1.45,
-				TextWrapped = true,
-				Size = engine.types.UDim2.new(1, 0, 0, 0),
-				AutomaticSize = engine.types.Enum.AutomaticSize.Y,
-			}
-			return label
-		end, engine.new("ScreenGui"))
-		local node = assert(label)
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", engine.types.Vector2.new(228, 20))
-		local floor = assert(node:FindFirstChild("TextBoundsFloor")) :: UISizeConstraint
-		t:expect(floor.MinSize.Y):toBe(506)
-		stop()
-		runtime:dispose()
-		t:expect(engine.census().connections):toBe(0)
-	end)
 
-	harness:case("wrapped text height is pending until its native measurement completes", function(t)
-		local engine = engineLib.new()
-		local runtime = Facet.Roblox.createRuntime(engine)
-		local calls, blocked = 0, 0
-		local label: TextLabel? = nil
-		local service = {
-			GetTextBoundsAsync = function(_self: unknown, params: GetTextBoundsParams): Vector2
-				if params.Width == 0 then
-					return engine.types.Vector2.new(#params.Text * params.Size, params.Size)
-				end
-				calls += 1
-				if label and measure.pending(label) then
-					blocked += 1
-				end
-				t:expect(params.Width > 0):toBe(true)
-				return engine.types.Vector2.new(90, 144)
-			end,
-		}
-		local ctx = context(
-			Facet.Compose,
-			runtime,
-			{
-				types = engine.types,
-				services = { TextService = (service :: unknown) :: TextService },
-			} :: Shared.Config
-		)
-		local stop = runtime.mount(function()
-			label = ctx.text {
-				Text = "Wrapped body copy",
-				TextWrapped = true,
-				Size = engine.types.UDim2.new(1, 0, 0, 0),
-				AutomaticSize = engine.types.Enum.AutomaticSize.Y,
-			}
-			return label
-		end, engine.new("ScreenGui"))
-		local node = assert(label)
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "TextFits", false)
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", engine.types.Vector2.new(100, 20))
-		t:expect(calls > 0):toBe(true)
-		t:expect(blocked):toBe(calls)
-		t:expect(measure.pending(node)):toBe(false)
-		t:expect(node.TextFits):toBe(false)
-		t:expect((assert(node:FindFirstChild("TextBoundsFloor")) :: UISizeConstraint).MinSize.Y):toBe(144)
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", engine.types.Vector2.new(100, 144))
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "TextFits", true)
-		t:expect(measure.pending(node)):toBe(false)
-		stop()
-		runtime:dispose()
-	end)
+	require("./native_text_measure_metrics")(harness)
 
-	harness:case("completed wrapped measurements stay complete through native fit and geometry changes", function(t)
-		local engine = engineLib.new()
-		local node = engine.new("TextLabel")
-		node.Text = "Saved"
-		node.TextWrapped = true
-		node.AutomaticSize = engine.types.Enum.AutomaticSize.Y
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "TextFits", false)
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "TextBounds", engine.types.Vector2.new(90, 14))
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", engine.types.Vector2.new(100, 14))
-		t:expect(measure.pending(node)):toBe(false)
-		local floor = engine.new("UISizeConstraint")
-		floor.Name = "TextBoundsFloor"
-		floor.MinSize = engine.types.Vector2.new(0, 14)
-		floor.Parent = node
-		t:expect(measure.pending(node)):toBe(false)
-		local release = measure.hold(node)
-		t:expect(measure.pending(node)):toBe(true)
-		release()
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", engine.types.Vector2.new(100, 13))
-		t:expect(measure.pending(node)):toBe(false)
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", engine.types.Vector2.new(80, 14))
-		t:expect(measure.pending(node)):toBe(false)
-		local unit = engine.new("Frame")
-		unit.Name = "TextBoundsUnit"
-		engine.environment.poke(VerifyRoblox.assertInstance(unit), "AbsoluteSize", engine.types.Vector2.new(200, 2))
-		unit.Parent = node
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "TextBounds", engine.types.Vector2.new(180, 28))
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", engine.types.Vector2.new(200, 28))
-		t:expect(measure.pending(node)):toBe(false)
-		floor.MinSize = engine.types.Vector2.new(0, 28)
-		t:expect(measure.pending(node)):toBe(false)
-		t:expect(node.TextFits):toBe(false)
-	end)
-	harness:case("natural text metrics use native font inputs and ignore rendered geometry", function(t)
-		local engine = engineLib.new()
-		local runtime = Facet.Roblox.createRuntime(engine)
-		local calls, blocked = 0, 0
-		local label: TextLabel? = nil
-		local service = {
-			GetTextBoundsAsync = function(_self: unknown, params: GetTextBoundsParams): Vector2
-				calls += 1
-				if label and measure.pending(label) then
-					blocked += 1
-				end
-				t:expect(params.Width):toBe(0)
-				return engine.types.Vector2.new(#params.Text * params.Size, params.Size)
-			end,
-		}
-		local ctx = context(
-			Facet.Compose,
-			runtime,
-			{
-				types = engine.types,
-				services = { TextService = (service :: unknown) :: TextService },
-			} :: Shared.Config
-		)
-		local result: ComposeTypes.ReadOnlyValue<Vector2>? = nil
-		local stop = runtime.mount(function()
-			local Host = Facet.host(runtime)
-			local node = Host.TextLabel { Text = "Saved", TextSize = 16 }
-			label = node
-			result = measure.natural(ctx, node)
-			t:expect(measure.natural(ctx, node)):toBe(result)
-			return node
-		end, engine.new("ScreenGui"))
-		local node = assert(label)
-		local metrics = assert(result)
-		t:expect(metrics:peek().X):toBe(80)
-		t:expect(blocked):toBe(calls)
-		t:expect(measure.pending(node)):toBe(false)
-		local before = calls
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "TextBounds", engine.types.Vector2.new(9000, 999))
-		engine.environment.poke(VerifyRoblox.assertInstance(node), "AbsoluteSize", engine.types.Vector2.new(200, 50))
-		t:expect(calls):toBe(before)
-		t:expect(metrics:peek().X):toBe(80)
-		node.Text = "Updated"
-		t:expect(metrics:peek().X):toBe(112)
-		stop()
-		runtime:dispose()
-		t:expect(measure.pending(node)):toBe(false)
-	end)
-	for _, sample in
-		{
-			{ name = "a static emoji", words = "📷", bound = false },
-			{ name = "a bound word", words = "Pit stop", bound = true },
-		}
-	do
-		harness:case(`{sample.name} measured before its glyphs load is measured again when it does not fit`, function(t)
-			local engine = engineLib.new({
-				getStyled = function(node: Instance, property: string): unknown
-					return if property == "TextSize" then 24 else Nodes.double(node)[property]
-				end,
-			})
-			local environment: { [string]: unknown } = assert(getmetatable(getfenv(0))).__index
-			local originalTask = environment.task
-			environment.task = engine.environment.task
-			t:defer(function()
-				environment.task = originalTask
-			end)
-			local runtime = Facet.Roblox.createRuntime(engine)
-			local service: TextService = engine.new("TextService")
-			local width, calls = 10, 0
-			engine.environment.fake(
-				"TextService.GetTextBoundsAsync",
-				function(_self: unknown, params: GetTextBoundsParams)
-					calls += 1
-					engine.environment.task.wait()
-					return engine.types.Vector2.new(width, params.Size)
-				end
-			)
-			local UI = Facet.controls(runtime, { types = engine.types, services = { TextService = service } })
-			local words = Facet.Compose.cell(sample.words)
-			local function mount(): (TextLabel, () -> ())
-				local label: GuiObject? = nil
-				local stop = runtime.mount(function()
-					label = UI.Text { text = if sample.bound then words else sample.words, textRole = "label" }
-					return label
-				end, engine.new("ScreenGui"))
-				engine.environment.step(0)
-				engine.environment.step(0)
-				local node = assert(label)
-				assert(node:IsA("TextLabel"))
-				return node, stop
-			end
-			local function floorOf(node: TextLabel): number
-				local floor = assert(node:FindFirstChild("TextBoundsFloor"))
-				assert(floor:IsA("UISizeConstraint"))
-				t:expect(floor.MaxSize.X):toBe(floor.MinSize.X)
-				return floor.MinSize.X
-			end
-			local function render(node: TextLabel, box: number, glyphs: number)
-				local target = VerifyRoblox.assertInstance(node)
-				engine.environment.poke(target, "TextFits", glyphs <= box)
-				engine.environment.poke(target, "AbsoluteSize", engine.types.Vector2.new(box, 24))
-				engine.environment.poke(target, "TextBounds", engine.types.Vector2.new(glyphs, 24))
-				engine.environment.step(0)
-				engine.environment.step(0)
-			end
-			local node, stop = mount()
-			t:expect(floorOf(node)):toBe(10)
-			width = 21
-			render(node, 10, 21)
-			t:expect(floorOf(node)):toBe(21)
-			local settled = calls
-			render(node, 21, 21)
-			render(node, 15, 21)
-			render(node, 12, 21)
-			t:expect(calls):toBe(settled)
-			local later, stopLater = mount()
-			t:expect(floorOf(later)):toBe(21)
-			t:expect(calls):toBe(settled)
-			stopLater()
-			stop()
-			runtime:dispose()
-			t:expect(engine.environment.scheduler.pending()):toBe(0)
-			t:expect(engine.census().connections):toBe(0)
-		end)
-	end
+	require("./native_text_measure_service")(harness)
 end

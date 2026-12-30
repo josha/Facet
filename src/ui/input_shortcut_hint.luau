@@ -6,6 +6,10 @@ local Shared = require("./types")
 local ControlTypes = require("./control_types")
 local ComposeTypes = require("../vendor/compose/src/core")
 
+local KEYS = { "action", "keys", "key", "gamepad", "modifiers", "separator", "controlSize", "cap" }
+local LABELLED_KEYS = { "label", "labelPosition", table.unpack(KEYS) }
+local ADAPTIVE_KEYS = { "Visible", table.unpack(KEYS) }
+
 return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Kit): ()
 	local runtime, Host, Compose = ctx.runtime, ctx.Host, ctx.Compose
 	local read, props = ctx.read, ctx.props
@@ -37,7 +41,6 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		assert(modeCount == 1, "Facet.ShortcutHint: supply action, keys, or key/gamepad")
 		assert(spec.action == nil or spec.separator == nil, "Facet.ShortcutHint: separator applies only to keys")
 		assert(spec.cap == nil or type(spec.cap) == "boolean", "Facet.ShortcutHint: cap must be a boolean")
-		local semantic = { "action", "keys", "key", "gamepad", "modifiers", "separator", "controlSize", "cap" }
 		local function capped<N>(node: N): N
 			ctx.styled(node, "shortcut-hint")
 			if spec.cap == false then
@@ -57,18 +60,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			)
 			return ctx.row(
 				if spec.labelPosition == "start" then { caption, hint } else { hint, caption },
-				props(spec :: Shared.GuiObjectNativeProps, {
-					"action",
-					"keys",
-					"key",
-					"gamepad",
-					"modifiers",
-					"separator",
-					"controlSize",
-					"label",
-					"labelPosition",
-					"cap",
-				}, {
+				props(spec :: Shared.GuiObjectNativeProps, LABELLED_KEYS, {
 					Name = "ShortcutHint",
 					Size = D2.fromOffset(0, 0),
 					AutomaticSize = E.AutomaticSize.XY,
@@ -104,18 +96,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				end
 				return nil, nil
 			end
-			local adaptiveSemantic = {
-				"action",
-				"keys",
-				"key",
-				"gamepad",
-				"modifiers",
-				"separator",
-				"controlSize",
-				"cap",
-				"Visible",
-			}
-			local p = props(hostSpec, adaptiveSemantic, {
+			local p = props(hostSpec, ADAPTIVE_KEYS, {
 				Size = D2.fromOffset(0, 0),
 				AutomaticSize = E.AutomaticSize.XY,
 				Visible = function(use: ComposeTypes.Use): boolean
@@ -144,9 +125,9 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			return capped(Host.Frame(p :: Shared.FrameNativeProps))
 		end
 		if spec.keys then
-			local cap = capped(
-				ctx.styled(
-					Host.TextLabel(props(if bareName ~= nil then { Name = bareName } else spec, semantic, {
+			local cap =
+				capped(ctx.styled(
+					Host.TextLabel(props(if bareName ~= nil then { Name = bareName } else spec, KEYS, {
 						Text = function(use: ComposeTypes.Use)
 							local chords = read<<{ { string } }>>(assert(spec.keys), use)
 							assert(
@@ -188,8 +169,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 						Host.UIPadding {},
 					})),
 					"Text"
-				)
-			)
+				))
 			ctx.textRole(cap, "caption")
 			ctx.textLayout(cap, nil, true)
 			if bareName ~= nil or spec.Size == nil then
@@ -214,13 +194,9 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				return value
 			end
 			local key = value.KeyCode
-			local name = if key then key.Name else ""
-			local pad = string.find(name, "^Button") ~= nil
-				or string.find(name, "^DPad") ~= nil
-				or string.find(name, "^Thumbstick") ~= nil
-			return if pad then value else nil
+			return if key and isGamepadKey(key) then value else nil
 		end
-		local p = props(hostSpec, semantic, {
+		local p = props(hostSpec, KEYS, {
 			Size = D2.fromOffset(0, 0),
 			AutomaticSize = E.AutomaticSize.XY,
 			BackgroundTransparency = function(use: ComposeTypes.Use): number

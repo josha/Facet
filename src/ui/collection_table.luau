@@ -4,10 +4,12 @@ local createTree = require("./collection_tree")
 local ListTypes = require("./collections")
 local layoutKit = require("./layout_kit")
 local reorder = require("./collection_reorder")
+local reorderState = require("./collection_reorder_state")
 local createMetrics = require("./collection_table_metrics")
 local createColumns = require("./collection_table_columns")
 local createHeader = require("./collection_table_header")
 local createRows = require("./collection_table_rows")
+local createSort = require("./collection_table_sort")
 local createToolbar = require("./collection_table_toolbar")
 local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
@@ -16,21 +18,7 @@ local tableEditors = require("./collection_table_editors")
 local CollectionProps = require("./collection_props")
 local ControlTypes = require("./control_types")
 local preparePaint = require("./collection_paint")
-
-local EMPTY_STATUS: ComposeTypes.OrderedCollectionStatus = {
-	mode = "windowed",
-	direction = "vertical",
-	total = 0,
-	retained = 0,
-	first = 0,
-	last = 0,
-	firstRow = 0,
-	lastRow = 0,
-	rowCount = 0,
-	extent = 0,
-	following = false,
-	measured = 0,
-}
+local State = require("./collection_state")
 
 return function(ctx: Types.Context, UI: ControlTypes.Controls, buildList: ListTypes.BuildList): ()
 	local lists = layoutKit.of(ctx)
@@ -115,12 +103,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, buildList: ListTy
 		local sort = spec.sort or Compose.cell<<CollectionTypes.Sort?>>(nil)
 		local widths = spec.widths or Compose.cell<<{ [string]: number }>>({})
 		local selection = spec.selection or Compose.cell<<CollectionTypes.Selection<K>>>({})
-		local status = (
-			spec.status or Compose.cell(EMPTY_STATUS)
-		) :: ComposeTypes.Value<ComposeTypes.OrderedCollectionStatus>
-		if status:peek() == nil then
-			status:set(EMPTY_STATUS)
-		end
+		local status = State.statusOf(ctx, spec.status)
 		local contentExtent = Compose.formula(function(use: ComposeTypes.Use): number
 			local current = use(status)
 			return if current then current.extent else 0
@@ -146,106 +129,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, buildList: ListTy
 			end
 			return nil
 		end
-		local ascending: {
-			rows: { V },
-			column: CollectionTypes.TableColumn<V, K>,
-			items: { V },
-			values: { unknown },
-		}? =
-			nil
-		local function sortRows(rows: { V }, use: ComposeTypes.Use): { V }
-			local order = use(sort)
-			if order == nil then
-				return rows
-			end
-			local column: CollectionTypes.TableColumn<V, K>?
-			for _, candidate in read<<{ CollectionTypes.TableColumn<V, K> }>>(spec.columns, use) do
-				if candidate.id == order.column then
-					column = candidate
-					break
-				end
-			end
-			if column == nil then
-				return rows
-			end
-			local items: { V }, values: { unknown }
-			local cached = ascending
-			if cached ~= nil and cached.rows == rows and cached.column == column then
-				items = cached.items
-				values = cached.values
-			else
-				local count = #rows
-				local order = table.create<<number>>(count)
-				local rawValues = table.create<<unknown>>(count)
-				local numValues = table.create<<number>>(count)
-				local allNumbers = true
-				for index = 1, count do
-					order[index] = index
-					local value = field(rows[index], column)
-					rawValues[index] = value
-					if type(value) == "number" then
-						numValues[index] = value
-					else
-						allNumbers = false
-					end
-				end
-				if allNumbers then
-					table.sort(order, function(a: number, b: number): boolean
-						local va, vb = numValues[a], numValues[b]
-						if va == vb then
-							return a < b
-						end
-						return va < vb
-					end)
-				else
-					local texts: { [number]: string } = {}
-					for index = 1, count do
-						local value = rawValues[index]
-						if value ~= nil and type(value) ~= "number" then
-							texts[index] = if type(value) == "string" then value else tostring(value)
-						end
-					end
-					table.sort(order, function(a: number, b: number): boolean
-						local va, vb = rawValues[a], rawValues[b]
-						if va == vb then
-							return a < b
-						end
-						if va == nil then
-							return true
-						elseif vb == nil then
-							return false
-						end
-						if type(va) == "number" and type(vb) == "number" then
-							return va < vb
-						end
-						local la = texts[a] or tostring(va)
-						local lb = texts[b] or tostring(vb)
-						return la < lb
-					end)
-				end
-				items = table.create<<V>>(count)
-				values = table.create<<unknown>>(count)
-				for index = 1, count do
-					local src = order[index]
-					items[index], values[index] = rows[src], rawValues[src]
-				end
-				ascending = { rows = rows, column = column, items = items, values = values }
-			end
-			if order.direction ~= "descending" then
-				return table.clone(items)
-			end
-			local result: { V } = table.create(#items)
-			local stop = #items
-			while stop >= 1 do
-				local first = stop
-				while first > 1 and values[first - 1] == values[stop] do
-					first -= 1
-				end
-				table.move(items, first, stop, #result + 1, result)
-				stop = first - 1
-			end
-			return result
-		end
+		local sortRows = createSort(ctx, spec, sort, field)
 		local tree = if spec.children then createTree(ctx, UI, spec, keyOf, sortRows) else nil
 		if tree then
 			tree.columnar = true
@@ -274,28 +158,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, buildList: ListTy
 				truncatedRows:set(kept)
 			end
 		end)
-		Compose.watch(function(use: ComposeTypes.Use)
-			local rows = read(if tree then tree.all else spec.from, use)
-			if next(rowMeasures:peek()) == nil then
-				return
-			end
-			local valid: { [K]: boolean } = {}
-			for index, item in rows do
-				valid[keyOf(item, index)] = true
-			end
-			local sizes: { [K]: number } = {}
-			local changed = false
-			for key, height in rowMeasures:peek() do
-				if valid[key] then
-					sizes[key] = height
-				else
-					changed = true
-				end
-			end
-			if changed then
-				rowMeasures:set(sizes)
-			end
-		end)
+		State.pruneSizes(ctx, function(use: ComposeTypes.Use): { V }
+			return read<<{ V }>>(if tree then tree.all else spec.from, use)
+		end, keyOf, rowMeasures)
 		local viewportWidth, narrowest, disclosureWidth = layout.viewportWidth, layout.narrowest, layout.disclosureWidth
 		local headerCells = createHeader(ctx, UI, spec, sort, widths, headerMeasures, metrics, layout)
 		local editor: reorder.Editor<V, K>? = nil
@@ -308,6 +173,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, buildList: ListTy
 				gutter = math.max(gutter, width)
 			end
 			return (if editor then use(editor.trailing) else 0) + gutter
+		end
+		local function gutters(use: ComposeTypes.Use): number
+			return reorderGutter(use) + trailingGutter(use)
 		end
 		local window = Compose.cell(V2.zero)
 		local scrolledX = Compose.cell(0)
@@ -337,9 +205,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, buildList: ListTy
 			spec.selectionMode or (if spec.selection or spec.onSelectionChange then "single" else "none")
 		) ~= "none"
 		if spec.drag or spec.drop or manageable or (spec.editing ~= nil and selectable) then
-			editor = reorder(ctx, UI, spec, ordered, keyOf, queries, function()
+			editor = reorder(reorderState(ctx, UI, spec, ordered, keyOf, queries, function()
 				return body
-			end, selection, sort, editing, false, if tree then tree.location else nil, true)
+			end, selection, sort, editing, false, if tree then tree.location else nil, true))
 		end
 		local rows = createRows<<V, K>>(ctx, UI, {
 			spec = spec,
@@ -377,10 +245,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, buildList: ListTy
 			VerticalScrollBarInset = if spec.scrolls == false then E.ScrollBarInset.None else E.ScrollBarInset.Always,
 			CanvasSize = function(use: ComposeTypes.Use)
 				return D2.fromOffset(
-					use(headerExtent).X / use(unitScale)
-						+ reorderGutter(use)
-						+ trailingGutter(use)
-						+ use(disclosureWidth),
+					use(headerExtent).X / use(unitScale) + gutters(use) + use(disclosureWidth),
 					use(contentExtent)
 				)
 			end,
@@ -490,13 +355,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, buildList: ListTy
 		end)
 		Compose.watch(function(use: ComposeTypes.Use)
 			use(position)
-			viewportWidth:set(math.max(0, use(window).X - reorderGutter(use) - trailingGutter(use)))
+			viewportWidth:set(math.max(0, use(window).X - gutters(use)))
 			coordinator:set(nil)
 		end)
 		Compose.watch(function(use: ComposeTypes.Use)
-			layout.fillWidth:set(
-				math.max(0, (use(rendered) / use(unitScale)).X - reorderGutter(use) - trailingGutter(use))
-			)
+			layout.fillWidth:set(math.max(0, (use(rendered) / use(unitScale)).X - gutters(use)))
 		end)
 		Compose.watch(function(use: ComposeTypes.Use)
 			scrolledX:set(use(position).X / use(unitScale))
@@ -521,16 +384,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, buildList: ListTy
 			Size = function(use: ComposeTypes.Use)
 				local width = (use(rendered) / use(unitScale)).X
 				return if width > 0
-					then D2.fromOffset(
-						math.max(0, width - reorderGutter(use) - trailingGutter(use) - use(disclosureWidth)),
-						use(headerHeight)
-					)
-					else D2.new(
-						1,
-						-reorderGutter(use) - trailingGutter(use) - use(disclosureWidth),
-						0,
-						use(headerHeight)
-					)
+					then D2.fromOffset(math.max(0, width - gutters(use) - use(disclosureWidth)), use(headerHeight))
+					else D2.new(1, -gutters(use) - use(disclosureWidth), 0, use(headerHeight))
 			end,
 		})
 		local prepare = ctx.config.services.RunService ~= nil
@@ -610,21 +465,10 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, buildList: ListTy
 		return root
 	end
 	local function constructor<V, K>(spec: CollectionProps.TableSpec<V, K>): Frame
-		if spec.key == nil then
-			return create((spec :: unknown) :: CollectionTypes.TableShape<V, V>, function(item: V, _index: number): V
-				return item
-			end)
-		end
-		local key: unknown = spec.key
-		if type(key) == "string" then
-			assert(key ~= "", "Facet UI.Table: key field must not be empty")
-			local fieldSpec = (spec :: unknown) :: CollectionTypes.TableShape<V, string>
-			return create(fieldSpec, function(item: V, _index: number): string
-				return tostring(((item :: unknown) :: { [string]: unknown })[key])
-			end)
-		end
-		assert(type(key) == "function", "Facet UI.Table: key must be a function or a field name")
-		return create((spec :: unknown) :: CollectionTypes.TableShape<V, K>, key :: (V, number) -> K)
+		return create(
+			(spec :: unknown) :: CollectionTypes.TableShape<V, K>,
+			State.keyReader(spec.key, "Facet UI.Table") :: (V, number) -> K
+		)
 	end
 	UI.Table = ctx.construct("Table", constructor)
 end

@@ -276,9 +276,7 @@ return function(
 				end
 				local label = wrap(ctx.text({
 					Name = "HelpText",
-					Text = function(use: ComposeTypes.Use)
-						return readText(text, use) or ""
-					end,
+					Text = parts.words(ctx, text),
 					TextWrapped = true,
 					AutomaticSize = E.AutomaticSize.XY,
 				}))
@@ -300,9 +298,7 @@ return function(
 					local heading = wrap(ctx.text({
 						Name = "HelpTitle",
 						LayoutOrder = 1,
-						Text = function(use: ComposeTypes.Use)
-							return readText(title, use) or ""
-						end,
+						Text = parts.words(ctx, title),
 						AutomaticSize = E.AutomaticSize.XY,
 					}))
 					ctx.textRole(heading, "heading")
@@ -378,12 +374,13 @@ return function(
 						use(at), use(bounds), use(extent), use(origin), use(measured)
 					local side = parts.tailSize(ctx, use)
 					local contact = use(touchOffset)
+					local safe = { x = 8, y = 8, w = math.max(0, offer.X - 16), h = math.max(0, offer.Y - 16) }
 					if contact then
 						local point = anchorAt + contact - offset
 						return placement.touch(
 							{ x = point.X, y = point.Y },
 							{ w = box.X, h = box.Y },
-							{ x = 8, y = 8, w = math.max(0, offer.X - 16), h = math.max(0, offer.Y - 16) },
+							safe,
 							ctx.metric("targetSizes.minimum", use) + ctx.metric("space.s", use)
 						)
 					end
@@ -395,7 +392,7 @@ return function(
 							h = anchorSize.Y,
 						},
 						size = { w = box.X, h = box.Y },
-						safe = { x = 8, y = 8, w = math.max(0, offer.X - 16), h = math.max(0, offer.Y - 16) },
+						safe = safe,
 						edge = edge,
 						align = align,
 						gap = 6 + side * math.sqrt(2) / 2,
@@ -409,12 +406,7 @@ return function(
 					local solved = use(solution)
 					local centerX = anchorAt.X - offset.X + anchorSize.X / 2 - solved.x
 					local centerY = anchorAt.Y - offset.Y + anchorSize.Y / 2 - solved.y
-					local origin = if solved.edge == "bottom"
-						then V2.new(math.clamp(centerX, 0, box.X), 0)
-						elseif solved.edge == "top" then V2.new(math.clamp(centerX, 0, box.X), box.Y)
-						elseif solved.edge == "right" then V2.new(0, math.clamp(centerY, 0, box.Y))
-						else V2.new(box.X, math.clamp(centerY, 0, box.Y))
-					return V2.new(solved.x, solved.y), origin
+					return V2.new(solved.x, solved.y), parts.facing(ctx, solved.edge, centerX, centerY, box)
 				end, {
 					pinned = true,
 					rested = rested,
@@ -425,11 +417,7 @@ return function(
 					ctx,
 					"HelpTail",
 					function(use: ComposeTypes.Use): (Vector2?, string)
-						local solved = use(solution)
-						if solved.tailSuppressed or solved.tailX == nil or solved.tailY == nil then
-							return nil, solved.edge
-						end
-						return V2.new(solved.tailX, solved.tailY), solved.edge
+						return parts.tailPoint(ctx, use(solution))
 					end,
 					presence.opacity,
 					function()

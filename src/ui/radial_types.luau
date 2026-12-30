@@ -141,22 +141,13 @@ export type SectorShape = {
 	size: number,
 	gap: number?,
 }
-export type Sector<V = string> = {
-	angle: number,
-	span: number,
-	inner: number,
-	outer: number,
-	x: number,
-	y: number,
-	size: number,
-	gap: number?,
+export type Sector<V = string> = SectorShape & {
 	id: string,
 	item: RadialItem<V>,
 	path: { string },
 	key: string,
 	index: number,
 	list: boolean,
-
 	sharedIcon: boolean?,
 }
 export type Layout<V = string> = { sectors: { Sector<V> }, list: boolean, inner: number, path: { string } }

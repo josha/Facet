@@ -1,347 +1,51 @@
 --!strict
-
 type ExampleContext = typeof(require("@repo/examples/types").Context)
 type Child = typeof(require("@repo/tools/typecheck/aliases").Child)
 
 local assets = require("./assets")
 
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
-type Value<T> = typeof(require("@repo/src/vendor/compose/src/core").cell<<T>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/examples/types").ReadOnlyValue<<T>>())
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
 
 local ROWS = 6
 local COLS = 6
-local KINDS = { "a", "b", "c", "d", "e" }
-local DEFAULT_SEED = 20260720
-
-local PHASE_SECONDS: { [string]: number } = {
-	swap = 0.2,
-	revert = 0.2,
-	mark = 0.16,
-	remove = 0.24,
-	gravity = 0.26,
-	refill = 0.1,
-	land = 0.26,
-}
-
-local function makeRng(seed: number): () -> number
-	local state = seed % 2147483647
-	if state <= 0 then
-		state += 2147483646
-	end
-	return function(): number
-		state = (state * 16807) % 2147483647
-		return state / 2147483647
-	end
-end
-
-local function findMatchesIn(grid: { { string } }): { [string]: boolean }
-	local matched: { [string]: boolean } = {}
-	local function same(a: string?, b: string?): boolean
-		return a ~= nil and a ~= "" and a == b
-	end
-	for r = 1, ROWS do
-		local run = 1
-		for c = 2, COLS + 1 do
-			if c <= COLS and same(grid[r][c], grid[r][c - 1]) then
-				run += 1
-			else
-				if run >= 3 then
-					for k = c - run, c - 1 do
-						matched[r .. "," .. k] = true
-					end
-				end
-				run = 1
-			end
-		end
-	end
-	for c = 1, COLS do
-		local run = 1
-		for r = 2, ROWS + 1 do
-			if r <= ROWS and same(grid[r][c], grid[r - 1][c]) then
-				run += 1
-			else
-				if run >= 3 then
-					for k = r - run, r - 1 do
-						matched[k .. "," .. c] = true
-					end
-				end
-				run = 1
-			end
-		end
-	end
-	return matched
-end
-
-local function hasLegalMoveIn(grid: { { string } }): boolean
-	local function trySwap(r1: number, c1: number, r2: number, c2: number): boolean
-		grid[r1][c1], grid[r2][c2] = grid[r2][c2], grid[r1][c1]
-		local found = next(findMatchesIn(grid)) ~= nil
-		grid[r1][c1], grid[r2][c2] = grid[r2][c2], grid[r1][c1]
-		return found
-	end
-	for r = 1, ROWS do
-		for c = 1, COLS do
-			if c < COLS and trySwap(r, c, r, c + 1) then
-				return true
-			end
-			if r < ROWS and trySwap(r, c, r + 1, c) then
-				return true
-			end
-		end
-	end
-	return false
-end
-
-local function cellOf(key: string): (number, number)
-	local rs, cs = key:match("(%d+),(%d+)")
-	return assert(tonumber(rs)), assert(tonumber(cs))
-end
 
 local function build(ctx: ExampleContext)
-	local UI, Compose, Host = ctx.UI, ctx.Compose, ctx.Host
-	local UDim2, Vector2, Color3, Enum = ctx.types.UDim2, ctx.types.Vector2, ctx.types.Color3, ctx.types.Enum
-	local reducedMotion = ctx.reducedMotion
-	local seed = DEFAULT_SEED
-
-	local rng = makeRng(seed)
-	local function nextKind(): string
-		return KINDS[math.floor(rng() * #KINDS) + 1]
-	end
-	local function collapseIn(grid: { { string } })
-		for c = 1, COLS do
-			local stack: { string } = {}
-			for r = ROWS, 1, -1 do
-				if grid[r][c] ~= "" then
-					table.insert(stack, grid[r][c])
-				end
-			end
-			for r = ROWS, 1, -1 do
-				local idx = ROWS - r + 1
-				grid[r][c] = if stack[idx] ~= nil then stack[idx] else nextKind()
-			end
-		end
-	end
-	local function dealKinds(): { { string } }
-		local grid: { { string } } = {}
-		for r = 1, ROWS do
-			grid[r] = {}
-			for c = 1, COLS do
-				grid[r][c] = nextKind()
-			end
-		end
-		for _ = 1, 64 do
-			while true do
-				local matched = findMatchesIn(grid)
-				if next(matched) == nil then
-					break
-				end
-				for key in matched do
-					local r, c = cellOf(key)
-					grid[r][c] = ""
-				end
-				collapseIn(grid)
-			end
-			if hasLegalMoveIn(grid) then
-				return grid
-			end
-			for r = 1, ROWS do
-				for c = 1, COLS do
-					grid[r][c] = nextKind()
-				end
-			end
-		end
-		return grid
-	end
-	type Links = { left: GuiObject?, right: GuiObject?, up: GuiObject?, down: GuiObject? }
-	type Tile = {
-		id: number,
-		kind: string,
-		row: number,
-		col: number,
-		spawnRow: number?,
-		setKind: ((string) -> ())?,
-		setPosition: (({ row: number, col: number }) -> ())?,
-		setMarked: ((boolean) -> ())?,
-		setLeaving: ((boolean) -> ())?,
-		hit: GuiObject?,
-	}
-	local board: { { Tile? } } = {}
-	for r = 1, ROWS do
-		board[r] = {}
-	end
-	local nextTileId = 0
-	local function newTile(kind: string, row: number, col: number): Tile
-		nextTileId += 1
-		return {
-			id = nextTileId,
-			kind = kind,
-			row = row,
-			col = col,
-			spawnRow = nil,
-			setKind = nil,
-			setPosition = nil,
-			setMarked = nil,
-			setLeaving = nil,
-		}
-	end
-	local function kindGrid(): { { string } }
-		local grid: { { string } } = {}
-		for r = 1, ROWS do
-			grid[r] = {}
-			for c = 1, COLS do
-				local tile = board[r][c]
-				grid[r][c] = if tile ~= nil then tile.kind else ""
-			end
-		end
-		return grid
-	end
-	local function findMatches(): { [string]: boolean }
-		return findMatchesIn(kindGrid())
-	end
-	local function hasLegalMove(): boolean
-		return hasLegalMoveIn(kindGrid())
-	end
-	local syncSelection: () -> ()
-	local noItems: { { id: number } } = {}
-	local items = Compose.cell(noItems)
-
-	local leaving: { Tile } = {}
-	local function publish()
-		local out: { { id: number } } = {}
-		for _, tile in leaving do
-			table.insert(out, { id = tile.id })
-		end
-		for r = 1, ROWS do
-			for c = 1, COLS do
-				local tile = board[r][c]
-				if tile ~= nil then
-					table.insert(out, { id = tile.id })
-				end
-			end
-		end
-		items:set(out)
-		if syncSelection then
-			syncSelection()
-		end
-	end
-	local function syncPositions()
-		for r = 1, ROWS do
-			for c = 1, COLS do
-				local tile = board[r][c]
-				if tile ~= nil and tile.setPosition ~= nil then
-					tile.setPosition({ row = tile.row, col = tile.col })
-				end
-			end
-		end
-	end
-	local function syncKinds()
-		for r = 1, ROWS do
-			for c = 1, COLS do
-				local tile = board[r][c]
-				if tile ~= nil and tile.setKind ~= nil then
-					tile.setKind(tile.kind)
-				end
-			end
-		end
-	end
-	local score = Compose.cell(0)
-	local moves = Compose.cell(0)
-	local message = Compose.cell("")
-	local resolving = Compose.cell(false)
-	local unselected: { number }? = nil
-	local selected: Value<{ number }?> = Compose.cell(unselected)
-	local kindHandle: { [string]: { state: Value<string>, value: Value<string?> } } = {}
-	for _, kind in KINDS do
-		local image: string? = assets.match3Tiles[kind].image
-		local value: Value<string?> = Compose.cell(image)
-		kindHandle[kind] = { state = Compose.cell("ready"), value = value }
-	end
-	local PENDING = assets.pending
-	local function deliverArt()
-		local delivered = 0
-		for kind, held in kindHandle do
-			if held.state:peek() == "pending" then
-				held.value:set(assets.match3Tiles[kind].image)
-				held.state:set("ready")
-				delivered += 1
-			end
-		end
-		return delivered
-	end
-	local function requestArt(kind: string)
-		kindHandle[kind].value:set(nil)
-		kindHandle[kind].state:set("pending")
-	end
-	local function reloadArt()
-		for _, kind in KINDS do
-			requestArt(kind)
-		end
-		message:set("Artwork re-requested — the tiles show the loading placeholder until it arrives.")
-	end
-	local function failArt()
-		kindHandle[KINDS[1]].state:set("failed")
-		message:set("One tile kind failed to load. Reload art, then deliver art.")
-	end
-	local artStatus = Compose.formula(function(use: Use)
-		local pending, failed, ready = 0, 0, 0
-		for _, kind in KINDS do
-			local state = use(kindHandle[kind].state)
-			if state == "ready" then
-				ready += 1
-			elseif state == "failed" then
-				failed += 1
-			else
-				pending += 1
-			end
-		end
-		if failed > 0 then
-			return `Artwork: {failed} failed, {ready} ready`
-		end
-		if pending > 0 then
-			return `Artwork: loading {pending} of {#KINDS}`
-		end
-		return `Artwork: all {ready} ready`
+	local round = require("./match_phases")(ctx, function()
+		return ctx.runService or game:GetService("RunService")
 	end)
-	local activateTile: (tile: Tile) -> ()
-	local beginSwap: (number, number, number, number) -> ()
-	local tilesById: { [number]: Tile } = {}
-	local noLinks: { [number]: Links } = {}
-	local links = Compose.cell(noLinks)
-	syncSelection = function()
-		local nextLinks: { [number]: Links } = {}
-		for row = 1, ROWS do
-			for col = 1, COLS do
-				local tile = board[row][col]
-				local hit = if tile then tile.hit else nil
-				if tile and hit then
-					local left, right = board[row][col - 1], board[row][col + 1]
-					local up, down =
-						if row > 1 then board[row - 1][col] else nil, if row < ROWS then board[row + 1][col] else nil
-					nextLinks[tile.id] = {
-						left = if left then left.hit else hit,
-						right = if right then right.hit else hit,
-						up = if up then up.hit else nil,
-						down = if down then down.hit else nil,
-					}
-				end
-			end
-		end
-		links:set(nextLinks)
-	end
-	local function link(id: number, side: "left" | "right" | "up" | "down"): (Use) -> GuiObject?
-		return function(use: Use): GuiObject?
-			local current = use(links)[id]
-			if current == nil then
-				return nil
-			end
-			return if side == "left"
-				then current.left
-				elseif side == "right" then current.right
-				elseif side == "up" then current.up
-				else current.down
-		end
-	end
+
+	local UI = round.gridState.UI
+	local Compose = round.gridState.Compose
+	local Host = round.gridState.Host
+	local UDim2 = round.gridState.UDim2
+	local Vector2 = round.gridState.Vector2
+	local Color3 = round.gridState.Color3
+	local Enum = round.gridState.Enum
+	local board = round.gridState.board
+	local findMatches = round.gridState.findMatches
+	local hasLegalMove = round.gridState.hasLegalMove
+	local syncSelection = round.gridState.syncSelection
+	local items = round.gridState.items
+	local syncKinds = round.gridState.syncKinds
+	local score = round.gridState.score
+	local moves = round.gridState.moves
+	local message = round.gridState.message
+	local resolving = round.gridState.resolving
+	local selected = round.gridState.selected
+	local kindHandle = round.gridState.kindHandle
+	local PENDING = round.gridState.PENDING
+	local deliverArt = round.gridState.deliverArt
+	local reloadArt = round.gridState.reloadArt
+	local failArt = round.gridState.failArt
+	local artStatus = round.gridState.artStatus
+	local tilesById = round.gridState.tilesById
+	local link = round.gridState.link
+	local phaseLog = round.phaseLog
+	local stopTicking = round.stopTicking
+	local beginSwap = round.beginSwap
+	local activateTile = round.activateTile
+	local reset = round.reset
 	local slots: { [string]: GuiObject } = {}
 	local function TileView(item: ReadOnlyValue<{ id: number }>)
 		local tile = tilesById[item:peek().id]
@@ -550,263 +254,6 @@ local function build(ctx: ExampleContext)
 		syncSelection()
 		return node
 	end
-	local function dealBoard()
-		local grid = dealKinds()
-		tilesById = {}
-		table.clear(leaving)
-		for r = 1, ROWS do
-			for c = 1, COLS do
-				local tile = newTile(grid[r][c], r, c)
-				board[r][c] = tile
-				tilesById[tile.id] = tile
-			end
-		end
-		publish()
-	end
-	dealBoard()
-	local phase = "idle"
-	local elapsed = 0
-	local phaseLog: { string } = {}
-	local pendingSwap: { number }? = nil
-	local unsubTick: (() -> ())? = nil
-	local enterPhase: (name: string) -> ()
-	local function stopTicking()
-		if unsubTick ~= nil then
-			unsubTick()
-			unsubTick = nil
-		end
-	end
-	Compose.cleanup(stopTicking)
-	local function tileAt(r: number, c: number): Tile?
-		return board[r][c]
-	end
-	local clearedThisRun = 0
-	local swapScored = false
-	local function settleMessage()
-		if not swapScored then
-			return
-		end
-		local cleared = clearedThisRun
-		message:set(`Cleared {cleared} tiles.`)
-		if not hasLegalMove() then
-			dealBoard()
-			message:set(`Cleared {cleared} tiles — no moves left, so the board was re-dealt.`)
-		end
-	end
-	local PHASE_ACTION: { [string]: () -> () } = {
-		swap = function()
-			local move = assert(pendingSwap)
-			ctx.runtime:batch(function()
-				local a, b = assert(tileAt(move[1], move[2])), assert(tileAt(move[3], move[4]))
-				a.row, a.col, b.row, b.col = b.row, b.col, a.row, a.col
-				board[a.row][a.col], board[b.row][b.col] = a, b
-				syncPositions()
-				publish()
-			end)
-		end,
-		revert = function()
-			local move = assert(pendingSwap)
-			ctx.runtime:batch(function()
-				local a, b = assert(tileAt(move[1], move[2])), assert(tileAt(move[3], move[4]))
-				a.row, a.col, b.row, b.col = b.row, b.col, a.row, a.col
-				board[a.row][a.col], board[b.row][b.col] = a, b
-				syncPositions()
-				publish()
-			end)
-			message:set("That swap makes no run of three. Try a different pair.")
-		end,
-		mark = function()
-			for key in findMatches() do
-				local r, c = cellOf(key)
-				local tile = board[r][c]
-				if tile ~= nil and tile.setMarked ~= nil then
-					tile.setMarked(true)
-				end
-			end
-		end,
-		remove = function()
-			local cleared = 0
-			for key in findMatches() do
-				local r, c = cellOf(key)
-				local tile = board[r][c]
-				if tile ~= nil then
-					tilesById[tile.id] = nil
-					board[r][c] = nil
-					table.insert(leaving, tile)
-					if tile.setLeaving ~= nil then
-						tile.setLeaving(true)
-					end
-					cleared += 1
-				end
-			end
-			clearedThisRun += cleared
-			if cleared > 0 then
-				score:set(score:peek() + cleared)
-			end
-			publish()
-			phaseLog[#phaseLog] = `remove:{cleared}`
-		end,
-		gravity = function()
-			ctx.runtime:batch(function()
-				table.clear(leaving)
-				for c = 1, COLS do
-					local stack: { Tile } = {}
-					for r = ROWS, 1, -1 do
-						local tile = board[r][c]
-						if tile ~= nil then
-							table.insert(stack, tile)
-						end
-						board[r][c] = nil
-					end
-					for i, tile in stack do
-						local r = ROWS - i + 1
-						tile.row = r
-						board[r][c] = tile
-					end
-				end
-				syncPositions()
-				publish()
-			end)
-		end,
-		refill = function()
-			local added = 0
-			for c = 1, COLS do
-				local holes = 0
-				for r = 1, ROWS do
-					if board[r][c] == nil then
-						holes += 1
-					end
-				end
-				for r = holes, 1, -1 do
-					local tile = newTile(nextKind(), r, c)
-					tile.spawnRow = r - holes
-					board[r][c] = tile
-					tilesById[tile.id] = tile
-					added += 1
-				end
-			end
-			publish()
-			phaseLog[#phaseLog] = `refill:{added}`
-		end,
-		land = function()
-			ctx.runtime:batch(function()
-				for r = 1, ROWS do
-					for c = 1, COLS do
-						local tile = board[r][c]
-						if tile ~= nil then
-							tile.spawnRow = nil
-						end
-					end
-				end
-				syncPositions()
-			end)
-		end,
-		idle = function()
-			pendingSwap = nil
-			stopTicking()
-			resolving:set(false)
-			settleMessage()
-			clearedThisRun = 0
-			swapScored = false
-		end,
-	}
-	enterPhase = function(name: string)
-		phase = name
-		elapsed = 0
-		table.insert(phaseLog, name)
-		local action = PHASE_ACTION[name]
-		if action ~= nil then
-			action()
-		end
-	end
-	local function advance()
-		if phase == "swap" then
-			if next(findMatches()) ~= nil then
-				moves:set(moves:peek() + 1)
-				swapScored = true
-				enterPhase("mark")
-			else
-				enterPhase("revert")
-			end
-		elseif phase == "revert" then
-			enterPhase("idle")
-		elseif phase == "mark" then
-			enterPhase("remove")
-		elseif phase == "remove" then
-			enterPhase("gravity")
-		elseif phase == "gravity" then
-			enterPhase("refill")
-		elseif phase == "refill" then
-			enterPhase("land")
-		elseif phase == "land" then
-			if next(findMatches()) ~= nil then
-				enterPhase("mark")
-			else
-				enterPhase("idle")
-			end
-		end
-	end
-	local function onFrame(dt: number)
-		local duration = PHASE_SECONDS[phase]
-		if duration == nil then
-			return
-		end
-		elapsed += dt
-		if elapsed >= duration then
-			advance()
-		end
-	end
-	beginSwap = function(r1: number, c1: number, r2: number, c2: number)
-		pendingSwap = { r1, c1, r2, c2 }
-		clearedThisRun = 0
-		swapScored = false
-		resolving:set(true)
-		if unsubTick == nil then
-			local connection = (ctx.runService or game:GetService("RunService")).Heartbeat:Connect(onFrame)
-			unsubTick = function()
-				connection:Disconnect()
-			end
-		end
-		enterPhase("swap")
-	end
-	activateTile = function(tile: Tile)
-		if resolving:peek() then
-			message:set("The board is still settling — wait for the tiles to land.")
-			return
-		end
-		local r, c = tile.row, tile.col
-		local sel = selected:peek()
-		if sel == nil then
-			selected:set({ r, c })
-			message:set("")
-		elseif sel[1] == r and sel[2] == c then
-			selected:set(nil)
-			message:set("")
-		elseif math.abs(sel[1] - r) + math.abs(sel[2] - c) == 1 then
-			selected:set(nil)
-			message:set("")
-			beginSwap(sel[1], sel[2], r, c)
-		else
-			selected:set({ r, c })
-			message:set("Tiles have to touch to swap. Pick a neighbour of the tile you chose.")
-		end
-	end
-	local function reset()
-		stopTicking()
-		phase = "idle"
-		elapsed = 0
-		pendingSwap = nil
-		clearedThisRun = 0
-		swapScored = false
-		table.clear(phaseLog)
-		resolving:set(false)
-		selected:set(nil)
-		score:set(0)
-		moves:set(0)
-		rng = makeRng(seed)
-		dealBoard()
-		message:set("")
-	end
 	local hintSig: ReadOnlyValue<string>? = nil
 	local function Match3()
 		local hint = Compose.formula(function(use: Use): string
@@ -921,18 +368,14 @@ local function build(ctx: ExampleContext)
 			return out
 		end,
 		tilePath = tilePath,
-		phase = function(): string
-			return phase
-		end,
+		phase = round.phase,
 		phaseLog = function(): { string }
 			return table.clone(phaseLog)
 		end,
 		isResolving = function(): boolean
 			return resolving:peek()
 		end,
-		tickHookActive = function(): boolean
-			return unsubTick ~= nil
-		end,
+		tickHookActive = round.tickHookActive,
 		cellPath = function(r: number, c: number): string
 			local tile = board[r][c]
 			return if tile ~= nil then `{tilePath(tile.id)}/hit` else "/Match3/Page/board/tiles/none/hit"

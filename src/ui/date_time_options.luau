@@ -13,8 +13,6 @@ export type Options = {
 	isRange: boolean,
 	withTime: boolean,
 	draft: boolean,
-	proposeSingle: DTP.DateCallback?,
-	proposeRange: DTP.RangeCallback?,
 	hasProposer: boolean,
 	minuteStep: number,
 	weekStart: number,
@@ -82,9 +80,7 @@ return function(ctx: Shared.Context, chrome: fieldChrome.Chrome, spec: Spec): Op
 	if readOnlyNow ~= nil and type(readOnlyNow) ~= "boolean" then
 		refuse("readOnly is a boolean or a readable boolean.")
 	end
-	local proposeSingle = spec.onChange
-	local proposeRange = spec.onRangeChange
-	local hasProposer = if isRange then proposeRange ~= nil else proposeSingle ~= nil
+	local hasProposer = if isRange then spec.onRangeChange ~= nil else spec.onChange ~= nil
 	if not hasProposer and readOnlyNow ~= true then
 		refuse(
 			`an interactive picker needs {if isRange then "onRangeChange" else "onChange"}; only a readOnly one may omit it.`
@@ -201,23 +197,13 @@ return function(ctx: Shared.Context, chrome: fieldChrome.Chrome, spec: Spec): Op
 			table.insert(presets, p)
 		end
 	end
-	chrome.check("DateTimePicker", {
-		label = spec.label,
-		requiredMark = spec.requiredMark,
-		hint = spec.hint,
-		errorText = spec.errorText,
-		controlSize = spec.controlSize,
-		appearance = spec.appearance,
-		corners = spec.corners,
-	})
+	chrome.check("DateTimePicker", spec)
 	local clock: () -> CivilDate = spec.clock or civil.systemClock()
 
 	return {
 		isRange = isRange,
 		withTime = withTime,
 		draft = draft,
-		proposeSingle = proposeSingle,
-		proposeRange = proposeRange,
 		hasProposer = hasProposer,
 		minuteStep = minuteStep,
 		weekStart = weekStart,

@@ -52,17 +52,11 @@ return function<V, K>(shared: State.Reorder<V, K>, body: ScrollingFrame): ()
 				remaining = move.remaining
 				return
 			end
-			remaining = {}
 			local included: { [K]: boolean } = {}
 			for _, key in carried do
 				included[key] = true
 			end
-			for index, item in rows do
-				local key = shared.keyOf(item, index)
-				if not included[key] then
-					table.insert(remaining, key)
-				end
-			end
+			remaining = shared.remainingOf(rows, included)
 		end
 	end
 	local function pointerSlot(position: Vector2?): number

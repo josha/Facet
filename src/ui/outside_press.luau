@@ -90,22 +90,15 @@ local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch
 		end
 	end
 	watch.held:set(next(watch.buttons) ~= nil)
-	table.insert(
-		watch.connections,
+	watch.connections = {
 		input.InputBegan:Connect(function(event: InputObject, processed: boolean)
 			local failures = listenerCalls.each(watch.starts, nil, event)
 			listenerCalls.report(dispatch(event, processed == true, "Begin", failures))
-		end)
-	)
-	table.insert(
-		watch.connections,
+		end),
 		input.InputEnded:Connect(function(event: InputObject, processed: boolean)
 			local failures = listenerCalls.each(watch.ends, nil, event)
 			listenerCalls.report(dispatch(event, processed == true, "End", failures))
-		end)
-	)
-	table.insert(
-		watch.connections,
+		end),
 		input.InputChanged:Connect(function(event: InputObject, processed: boolean)
 			if event.UserInputType == E.UserInputType.MouseWheel then
 				listenerCalls.report(listenerCalls.each(watch.wheels, nil, event, processed == true))
@@ -114,8 +107,8 @@ local function refresh(ctx: Types.Context, input: UserInputService, watch: Watch
 					listenerCalls.each(watch.movers, nil, ctx.types.Vector2.new(event.Position.X, event.Position.Y))
 				)
 			end
-		end)
-	)
+		end),
+	}
 end
 
 local function add<T>(ctx: Types.Context, list: (Watch) -> { T }, listener: T): () -> ()

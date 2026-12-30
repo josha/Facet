@@ -6,23 +6,25 @@ local ControlTypes = require("./control_types")
 local ZoomTravelProps = require("./zoom_travel_props")
 local reducedMotion = require("./motion").reduced
 
+local TRAVEL_KEYS = table.freeze({
+	"destination",
+	"content",
+	"path",
+	"onLanded",
+	"motion",
+	"transparency",
+	"stagger",
+	"lift",
+	"onStarted",
+})
+
 return function(ctx: Shared.Context, UI: ControlTypes.Controls, surfaces: Nav.Surfaces)
 	local Compose, Host, runtime = ctx.Compose, ctx.Host, ctx.runtime
 	local readDestination = ctx.read<<GuiObject>>
 	local D2, V2 = ctx.types.UDim2, ctx.types.Vector2
 	local function build(spec: ZoomTravelProps.TravelProps): Frame
 		assert(type(spec.content) == "function", "Facet UI.Travel: content is required")
-		local anchor = Host.Frame(ctx.props(spec, {
-			"destination",
-			"content",
-			"path",
-			"onLanded",
-			"motion",
-			"transparency",
-			"stagger",
-			"lift",
-			"onStarted",
-		}, {
+		local anchor = Host.Frame(ctx.props(spec, TRAVEL_KEYS, {
 			Name = "Travel",
 			BackgroundTransparency = 1,
 			Size = D2.fromOffset(0, 0),
@@ -69,6 +71,13 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, surfaces: Nav.Su
 		local moving = false
 		local motion: engine.Handle
 		local units: { [GuiBase2d]: Shared.ReadOnlyValue<number> } = {}
+		local function measureUnit(container: GuiBase2d)
+			if not units[container] then
+				Compose.withOwner(owner, function()
+					units[container] = ctx.layoutUnit(container)
+				end)
+			end
+		end
 		local function contentInsets(slot: GuiObject): (number, number, number, number)
 			local unit: number = 1
 			local at: Instance? = slot
@@ -213,11 +222,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, surfaces: Nav.Su
 			liftStart, lifted = 1, 1
 			if not inPlace then
 				parent = destination
-				if not units[destination] then
-					Compose.withOwner(owner, function()
-						units[destination] = ctx.layoutUnit(destination)
-					end)
-				end
+				measureUnit(destination)
 			end
 			motion.snap(target)
 			previous = destination
@@ -318,12 +323,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, surfaces: Nav.Su
 				end
 				return
 			end
-			if not units[parent] then
-				local container = parent
-				Compose.withOwner(owner, function()
-					units[container] = ctx.layoutUnit(container)
-				end)
-			end
+			measureUnit(parent)
 			if previous == nil and not moving then
 				land()
 			else
@@ -339,11 +339,8 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, surfaces: Nav.Su
 		end
 		local portal = surfaces.overlay(anchor, true, function(): Instance
 			overlay = surfaces.parent(anchor)
-			if overlay and not units[overlay] then
-				local container = overlay
-				Compose.withOwner(owner, function()
-					units[container] = ctx.layoutUnit(container)
-				end)
+			if overlay then
+				measureUnit(overlay)
 			end
 			local holder = Host.Folder { Name = "TravelPortal" }
 			runtime.connect(

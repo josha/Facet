@@ -6,6 +6,21 @@ local ComposeTypes = require("../vendor/compose/src/core")
 local NavigationProps = require("./navigation_props")
 local surfaceParts = require("./nav_surface_parts")
 
+local DISCLOSURE_KEYS = table.freeze({
+	"label",
+	"expanded",
+	"content",
+	"enabled",
+	"onToggle",
+	"description",
+	"icon",
+	"chevronPosition",
+	"appearance",
+	"controlSize",
+	"textSize",
+	"indent",
+})
+
 return function(
 	ctx: Types.Context,
 	UI: ControlTypes.Controls,
@@ -162,20 +177,11 @@ return function(
 					end,
 				}),
 			},
-			ctx.props(spec, {
-				"label",
-				"expanded",
-				"content",
-				"enabled",
-				"onToggle",
-				"description",
-				"icon",
-				"chevronPosition",
-				"appearance",
-				"controlSize",
-				"textSize",
-				"indent",
-			}, { Name = "DisclosureGroup", Size = D2.new(1, 0, 0, 0), AutomaticSize = E.AutomaticSize.Y })
+			ctx.props(
+				spec,
+				DISCLOSURE_KEYS,
+				{ Name = "DisclosureGroup", Size = D2.new(1, 0, 0, 0), AutomaticSize = E.AutomaticSize.Y }
+			)
 		)
 		local rhythm = root:FindFirstChildWhichIsA("UIListLayout")
 		if rhythm then

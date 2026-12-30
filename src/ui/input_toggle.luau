@@ -3,8 +3,8 @@ local reducedMotion = require("./motion").reduced
 local inputKit = require("./input_kit")
 local InputTypes = require("./input_types")
 local Shared = require("./types")
-local themeSupport = require("./theme_support")
 local ThemeTypes = require("./theme_types")
+local themeSupport = require("./theme_support")
 local ControlTypes = require("./control_types")
 local InputProps = require("./input_props")
 local ComposeTypes = require("../vendor/compose/src/core")
@@ -77,7 +77,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				or spec.image ~= nil
 			local trailing = spec.indicatorPosition == "trailing" or (spec.indicatorPosition == nil and spec.row ~= nil)
 			local sizeLive = dynamic(ctx.config.theme) or dynamic(spec.controlSize)
-			local function track(use: ComposeTypes.Use?): (number, number)
+			local function measure(use: ComposeTypes.Use?): (number, number)
 				if presentation == "switch" then
 					local height = ctx.controlSize(spec.controlSize, "iconSize", use) + 4
 					return math.round(38 * height / 24), height
@@ -85,10 +85,17 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				local side = ctx.controlSize(spec.controlSize, "iconSize", use) + ctx.metric("space.xs", use)
 				return side, side
 			end
-			local function sizedValue<T>(compute: (ComposeTypes.Use?) -> T): Shared.Input<T>
-				return if sizeLive then compute else compute()
+			local fixedWide: number?, fixedTall: number? = nil, nil
+			if not sizeLive then
+				fixedWide, fixedTall = measure()
 			end
-			local function rounded(compute: (ComposeTypes.Use?) -> UDim): Shared.Input<UDim>
+			local function track(use: ComposeTypes.Use?): (number, number)
+				if fixedWide and fixedTall then
+					return fixedWide, fixedTall
+				end
+				return measure(use)
+			end
+			local function sizedValue<T>(compute: (ComposeTypes.Use?) -> T): Shared.Input<T>
 				return if sizeLive then compute else compute()
 			end
 			local function boxed<T>(compute: (number) -> T): Shared.Input<T>
@@ -111,7 +118,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 						else D2.fromOffset(12, 12),
 					Position = if presentation == "switch" then nil else D2.fromScale(0.5, 0.5),
 					Host.UICorner {
-						CornerRadius = rounded(function(use)
+						CornerRadius = sizedValue(function(use)
 							local _, height = track(use)
 							return ctx.round(use, D.new(0, if presentation == "switch" then (height - 6) / 2 else 2))
 						end),
@@ -127,9 +134,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				end, {
 					period = spring.period,
 					damping = spring.damping,
-					reducedMotion = function(use: ComposeTypes.Use): boolean
-						return knobReduced(use)
-					end,
+					reducedMotion = knobReduced,
 				})
 				runtime.decorate(mark, {
 					Position = function(use: ComposeTypes.Use)
@@ -167,7 +172,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 							return D2.new(0, -reserve(use), 0.5, 0)
 						end),
 					Host.UICorner {
-						CornerRadius = rounded(function(use)
+						CornerRadius = sizedValue(function(use)
 							local _, height = track(use)
 							return ctx.round(use, D.new(0, if presentation == "switch" then height / 2 else 4))
 						end),
@@ -187,14 +192,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					end
 				end
 				indicator:SetAttribute("selected", value or mixed)
-				if value or mixed then
-					indicator:AddTag("facet-toggle-on")
-					if game == nil then
-						themeSupport.noteTag(ctx.runtime, "facet-toggle-on")
-					end
-				elseif indicator:HasTag("facet-toggle-on") then
-					indicator:RemoveTag("facet-toggle-on")
-				end
+				themeSupport.setTag(ctx.runtime, indicator, "facet-toggle-on", value or mixed)
 			end
 			indicator:AddTag(if presentation == "switch" then "facet-toggle-switch" else "facet-toggle-checkbox")
 			if dynamic(spec.value) or dynamic(spec.mixed) then
@@ -266,8 +264,9 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			else
 				p.Text = spec.Text or spec.label or ""
 				p.TextXAlignment = spec.TextXAlignment or E.TextXAlignment.Left
-				local reactive = sizeLive
-				local function paddingAmount(side: "left" | "right" | "top" | "bottom"): Shared.Input<UDim>
+				local padding: Shared.UIPaddingNativeProps = {}
+				local fields = (padding :: unknown) :: { [string]: Shared.Input<UDim> }
+				local function inset(side: "left" | "right" | "top" | "bottom", key: string)
 					local function amount(use: ComposeTypes.Use?): UDim
 						local package = read<<ThemeTypes.ReadOnlyThemePackage?>>(ctx.config.theme, use)
 						local skin = package and package.chrome and package.chrome.control
@@ -284,14 +283,13 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 						end
 						return D.new(0, offset)
 					end
-					return if reactive then amount else amount()
-				end
-				local padding: Shared.UIPaddingNativeProps = {}
-				local fields = (padding :: unknown) :: { [string]: Shared.Input<UDim> }
-				local function inset(side: "left" | "right" | "top" | "bottom", key: string)
-					local amount = paddingAmount(side)
-					if reactive or ((amount :: unknown) :: UDim).Offset ~= 0 then
+					if sizeLive then
 						fields[key] = amount
+						return
+					end
+					local fixed = amount()
+					if fixed.Offset ~= 0 then
+						fields[key] = fixed
 					end
 				end
 				inset("left", "PaddingLeft")

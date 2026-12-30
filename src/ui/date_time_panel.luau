@@ -29,7 +29,6 @@ return function(
 ): ((Use) -> string) -> Frame
 	local Compose = ctx.Compose
 	local E, D, D2, V2 = ctx.types.Enum, ctx.types.UDim, ctx.types.UDim2, ctx.types.Vector2
-	local frame = parts.frame
 	local isRange, withTime, draft, overlay, presets =
 		options.isRange, options.withTime, options.draft, options.overlay, options.presets
 	local range = state.range
@@ -77,17 +76,24 @@ return function(
 		return ctx.row(chips, { Name = "Presets" })
 	end
 
+	local function rule(name: string, visible: Shared.ValueBoolean?): Frame
+		return ctx.styled(
+			parts.frame(name, {
+				Size = D2.new(1, 0, 0, 1),
+				AnchorPoint = V2.zero,
+				Position = D2.fromScale(0, 0),
+				Visible = visible,
+			}),
+			"divider"
+		)
+	end
+
 	local function panelView(route: (Use) -> string): Frame
-		local children: { Shared.Child } = {
-			header(),
-			ctx.styled(
-				frame("HeaderRule", { Size = D2.new(1, 0, 0, 1), AnchorPoint = V2.zero, Position = D2.fromScale(0, 0) }),
-				"divider"
-			),
-		}
-		local second = Compose.show(function(use: Use)
-			return use(state.dual)
-		end, function()
+		local function inSheet(use: Use): boolean
+			return route(use) == "sheet"
+		end
+		local children: { Shared.Child } = { header(), rule("HeaderRule") }
+		local second = Compose.show(state.dual, function()
 			local p = pane(2)
 			p.LayoutOrder = 2
 			return p
@@ -97,7 +103,7 @@ return function(
 		table.insert(children, panesRow)
 		local hintOrder = #children + 1
 		local hint = Compose.show(function(use: Use)
-			return state.prefers(E.PreferredInput.Gamepad, use)
+			return use(state.preferred) == E.PreferredInput.Gamepad
 		end, function()
 			local keys: InputProps.ShortcutHintKeysProps = {
 				Name = "PageKeys",
@@ -122,9 +128,7 @@ return function(
 					fn()
 				end,
 				appearance = look,
-				enabled = function(use: Use)
-					return interactive(use)
-				end,
+				enabled = interactive,
 			})
 		end
 		local actions: Frame? = nil
@@ -139,9 +143,8 @@ return function(
 			end)
 			local apply = action("Apply", "Apply", function()
 				if isRange then
-					local r = range:peek()
 					if spec.onRangeCommit ~= nil then
-						spec.onRangeCommit(r)
+						spec.onRangeCommit(range:peek())
 					end
 				else
 					commit()
@@ -156,9 +159,7 @@ return function(
 			)
 			downTarget:set(downTarget:peek() or reset)
 		elseif overlay then
-			local done = Compose.show(function(use: Use)
-				return route(use) == "sheet"
-			end, function()
+			local done = Compose.show(inSheet, function()
 				local button = action("Done", "Done", function()
 					close("activate")
 				end)
@@ -176,9 +177,7 @@ return function(
 				Name = "Actions",
 				Size = D2.new(1, 0, 0, 0),
 				AutomaticSize = E.AutomaticSize.Y,
-				Visible = function(use: Use)
-					return route(use) == "sheet"
-				end,
+				Visible = inSheet,
 			})
 		end
 		if actions then
@@ -186,26 +185,13 @@ return function(
 			layout.VerticalAlignment = E.VerticalAlignment.Center
 			layout.HorizontalFlex = if draft then E.UIFlexAlignment.SpaceBetween else E.UIFlexAlignment.None
 			layout.HorizontalAlignment = E.HorizontalAlignment.Right
-			local footer = ctx.styled(
-				frame("FooterRule", {
-					Size = D2.new(1, 0, 0, 1),
-					AnchorPoint = V2.zero,
-					Position = D2.fromScale(0, 0),
-					Visible = if draft
-						then true
-						else function(use: Use)
-							return route(use) == "sheet"
-						end,
-				}),
-				"divider"
-			)
-			table.insert(children, footer)
+			table.insert(children, rule("FooterRule", if draft then true else inSheet))
 			table.insert(children, actions)
 		end
 		local panel = ctx.column(children, {
 			Name = "Calendar",
 			Size = if overlay then nil else D2.new(1, 0, 0, 0),
-			AutomaticSize = if overlay then E.AutomaticSize.Y else E.AutomaticSize.Y,
+			AutomaticSize = E.AutomaticSize.Y,
 			ctx.padding(16, 16),
 		})
 		assert(panel:FindFirstChildWhichIsA("UIListLayout")).Padding = D.new(0, 12)

@@ -24,6 +24,8 @@ lute run tools/facet perf paired report artifacts/paired base candidate --rounds
 
 The runner interleaves arms and reverses order each round, sharing measurement code while loading each tree's own source. CI supplies the candidate reflection fixture to both trees.
 
+Each scene finishes a full garbage collection, including the sweep, after setup and before its warm-up. Without this step, the start point of the collector changes with heap size, and heap size changes with the length of the checkout path. The same source then measured up to 40% slower in a different directory.
+
 Missing rounds, command failures, unstable calibration, and missing samples fail as incomplete evidence. A slowdown fails only when the median ratio AND every paired ratio exceed 1.05 (p50/p95 are medians of per-run percentiles). Rounds within 5% do not flag a regression, so inspect full measurements for variable slowdowns.
 
 CI compares scenes and microbenchmarks on Linux; releases also run macOS and Windows under the required Verify check. A statistical slowdown triggers a 6-round recheck, then one fresh confirmation run; the gate fails only if slower in both. Execution failures cannot narrow to a pass. CPU calibration checks median yardstick drift (25% limit) with one full retry preserving the failed attempt; a second failure fails the job. Check the workflow and producer catalog for exact CI commands.

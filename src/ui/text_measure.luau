@@ -51,8 +51,15 @@ local requests: { [ComposeTypes.Owner]: ComposeTypes.AcquireSharedResource<Reque
 	{ __mode = "ks" }
 )
 local POOL_CAP = 4
+local widths: { [GetTextBoundsParams]: number } = setmetatable({}, { __mode = "k" })
 
-local function prepare(ctx: Types.Context): (string, boolean, Font, number, number) -> (GetTextBoundsParams, () -> ())
+type Prepare = (string, boolean, Font, number, number, string?) -> (GetTextBoundsParams, () -> ())
+
+local function shapeOf(face: Font, size: number, markup: boolean): string
+	return `{face.Family}|{face.Weight.Name}|{face.Style.Name}|{size}|{markup}`
+end
+
+local function prepare(ctx: Types.Context): Prepare
 	local acquire = requests[ctx.lifetime]
 	if acquire == nil then
 		acquire = ctx.Compose.createSharedResource(function(): (RequestPool, (() -> ())?)
@@ -80,9 +87,10 @@ local function prepare(ctx: Types.Context): (string, boolean, Font, number, numb
 		markup: boolean,
 		face: Font,
 		size: number,
-		width: number
+		width: number,
+		known: string?
 	): (GetTextBoundsParams, () -> ())
-		local shape = `{face.Family}|{face.Weight.Name}|{face.Style.Name}|{size}|{markup}`
+		local shape = known or shapeOf(face, size, markup)
 		local list = available[shape]
 		local request: GetTextBoundsParams? = nil
 		if list ~= nil then
@@ -103,14 +111,13 @@ local function prepare(ctx: Types.Context): (string, boolean, Font, number, numb
 				}
 			end)
 		else
-			if request.Text ~= words then
-				request.Text = words
-			end
-			if request.Width ~= width then
+			request.Text = words
+			if widths[request] ~= width then
 				request.Width = width
 			end
 		end
 		local held = assert(request)
+		widths[held] = width
 		local released = false
 		return held,
 			function()
@@ -240,8 +247,7 @@ local function inline(
 			return current
 		end
 		if geometry ~= lastGeometry then
-			local face = style.face
-			measurement = `{face.Family}|{face.Weight.Name}|{face.Style.Name}|{style.size}|{style.rich}`
+			measurement = shapeOf(style.face, style.size, style.rich)
 		end
 		lastWords, lastGeometry = words, geometry
 		serial += 1
@@ -264,7 +270,7 @@ local function inline(
 		if task and task.spawn then
 			local completed = hold(label)
 			release = completed
-			local request, recycle = prepare(words, style.rich, style.face, style.size, 0)
+			local request, recycle = prepare(words, style.rich, style.face, style.size, 0, measurement)
 			releaseRequest = recycle
 			local shape = measurement
 			local settled = false
@@ -289,7 +295,7 @@ local function inline(
 			thread = task.spawn(measure)
 			settled = true
 		else
-			local request, recycle = prepare(words, style.rich, style.face, style.size, 0)
+			local request, recycle = prepare(words, style.rich, style.face, style.size, 0, measurement)
 			local ok, value = pcall(service.GetTextBoundsAsync, service, request)
 			recycle()
 			if ok then

@@ -1,6 +1,7 @@
 --!strict
 local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
+local Cases = require("./lib/cases")
 local Bdd = require("@verify/src/bdd")
 
 return function(verifyHarness: Verify.Harness)
@@ -152,62 +153,57 @@ return function(verifyHarness: Verify.Harness)
 		end
 
 		describe("Foyer", function()
-			it("section cards fit the local window and grow to their content", {
-				id = "native_reference_apps::Foyer::section cards fit the local window and grow to their content",
-				run = function()
-					local w = world(foyer)
-					press(pages(w), "home", "Sections", "picked", "SeeAll")
-					local grid = Nodes.as(find(w.screen, "Worlds"), "ScrollingFrame")
-					w.engine.environment.poke(grid, "AbsoluteWindowSize", w.engine.types.Vector2.new(500, 400))
-					local items = Nodes.as(find(grid, "Items"), "Frame")
-					local row: Frame?
-					for _, child in assert(items:GetChildren()) do
-						if child:IsA("Frame") and child.Name ~= "LayoutUnit" then
-							row = child
-							break
-						end
+			local case = Cases.bdd(it, "native_reference_apps::Foyer::")
+			case("section cards fit the local window and grow to their content", function()
+				local w = world(foyer)
+				press(pages(w), "home", "Sections", "picked", "SeeAll")
+				local grid = Nodes.as(find(w.screen, "Worlds"), "ScrollingFrame")
+				w.engine.environment.poke(grid, "AbsoluteWindowSize", w.engine.types.Vector2.new(500, 400))
+				local items = Nodes.as(find(grid, "Items"), "Frame")
+				local row: Frame?
+				for _, child in assert(items:GetChildren()) do
+					if child:IsA("Frame") and child.Name ~= "LayoutUnit" then
+						row = child
+						break
 					end
-					expect(row ~= nil):toBe(true)
-					assert(row)
-					expect(row.Size.X.Offset >= 232):toBe(true)
-					local card = assert(row:FindFirstChild(row.Name, true))
-					w.engine.environment.poke(card, "AbsoluteSize", w.engine.types.Vector2.new(row.Size.X.Offset, 360))
-					expect(row.Size.Y.Offset):toBe(360)
-					w.engine.environment.poke(grid, "AbsoluteWindowSize", w.engine.types.Vector2.new(340, 400))
-					expect(row.Size.X.Offset >= 232 and row.Size.X.Offset <= 340):toBe(true)
-					w.stop()
-				end,
-			})
-			it("reference columns keep dynamic content after their commands", {
-				id = "native_reference_apps::Foyer::reference columns keep dynamic content after their commands",
-				run = function()
-					local shown = Compose.cell(true)
-					local w = world({
-						build = function(ctx)
-							local view = require("../examples/reference/view")(ctx)
-							return {
-								screen = function()
-									return view.column("Commands", {
-										ctx.Host.TextLabel "Title" {},
-										ctx.Host.TextButton "Search" {},
-										Compose.show(shown, function()
-											return ctx.Host.Frame "Collection" {}
-										end),
-									})
-								end,
-							}
-						end,
-					})
-					local title, search =
-						Nodes.as(find(w.root, "Title"), "TextLabel"), Nodes.as(find(w.root, "Search"), "TextButton")
-					expect(title.LayoutOrder < search.LayoutOrder):toBe(true)
-					expect(search.LayoutOrder < Nodes.as(find(w.root, "Collection"), "Frame").LayoutOrder):toBe(true)
-					shown:set(false)
-					shown:set(true)
-					expect(search.LayoutOrder < Nodes.as(find(w.root, "Collection"), "Frame").LayoutOrder):toBe(true)
-					w.stop()
-				end,
-			})
+				end
+				expect(row ~= nil):toBe(true)
+				assert(row)
+				expect(row.Size.X.Offset >= 232):toBe(true)
+				local card = assert(row:FindFirstChild(row.Name, true))
+				w.engine.environment.poke(card, "AbsoluteSize", w.engine.types.Vector2.new(row.Size.X.Offset, 360))
+				expect(row.Size.Y.Offset):toBe(360)
+				w.engine.environment.poke(grid, "AbsoluteWindowSize", w.engine.types.Vector2.new(340, 400))
+				expect(row.Size.X.Offset >= 232 and row.Size.X.Offset <= 340):toBe(true)
+				w.stop()
+			end)
+			case("reference columns keep dynamic content after their commands", function()
+				local shown = Compose.cell(true)
+				local w = world({
+					build = function(ctx)
+						local view = require("../examples/reference/view")(ctx)
+						return {
+							screen = function()
+								return view.column("Commands", {
+									ctx.Host.TextLabel "Title" {},
+									ctx.Host.TextButton "Search" {},
+									Compose.show(shown, function()
+										return ctx.Host.Frame "Collection" {}
+									end),
+								})
+							end,
+						}
+					end,
+				})
+				local title, search =
+					Nodes.as(find(w.root, "Title"), "TextLabel"), Nodes.as(find(w.root, "Search"), "TextButton")
+				expect(title.LayoutOrder < search.LayoutOrder):toBe(true)
+				expect(search.LayoutOrder < Nodes.as(find(w.root, "Collection"), "Frame").LayoutOrder):toBe(true)
+				shown:set(false)
+				shown:set(true)
+				expect(search.LayoutOrder < Nodes.as(find(w.root, "Collection"), "Frame").LayoutOrder):toBe(true)
+				w.stop()
+			end)
 		end)
 
 		describe("Documentation and tooling", function()

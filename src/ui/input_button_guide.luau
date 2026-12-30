@@ -49,13 +49,22 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		end
 		return tostring(value)
 	end
+	local function horizontal(space: string): UIListLayout
+		return Host.UIListLayout {
+			FillDirection = E.FillDirection.Horizontal,
+			VerticalAlignment = E.VerticalAlignment.Center,
+			SortOrder = E.SortOrder.LayoutOrder,
+			Padding = function(use: ComposeTypes.Use): UDim
+				return UDim.new(0, ctx.metric(space, use))
+			end,
+		}
+	end
 	local function keyOf(entry: Entry): unknown
-		local fields = entry
-		if fields.action ~= nil then
-			return fields.action
+		if entry.action ~= nil then
+			return entry.action
 		end
-		if fields.keyCode ~= nil then
-			local codes = codesOf(fields.keyCode)
+		if entry.keyCode ~= nil then
+			local codes = codesOf(entry.keyCode)
 			if #codes == 1 then
 				return codes[1]
 			end
@@ -65,7 +74,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			end
 			return "keyCode:" .. table.concat(names, ",")
 		end
-		return `keys:{textOf(fields.keys)}:{textOf(fields.label)}`
+		return `keys:{textOf(entry.keys)}:{textOf(entry.label)}`
 	end
 	local function check(entries: unknown): { Entry }
 		assert(type(entries) == "table", "Facet.ButtonGuide: entries must be a list of entries")
@@ -136,14 +145,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				Size = D2.fromOffset(0, 0),
 				AutomaticSize = E.AutomaticSize.XY,
 				BackgroundTransparency = if bare:peek() then 1 else 0,
-				Host.UIListLayout {
-					FillDirection = E.FillDirection.Horizontal,
-					VerticalAlignment = E.VerticalAlignment.Center,
-					SortOrder = E.SortOrder.LayoutOrder,
-					Padding = function(use: ComposeTypes.Use): UDim
-						return UDim.new(0, ctx.metric("space.xs", use))
-					end,
-				},
+				horizontal("space.xs"),
 			}
 			for order, code in codes do
 				local key = glyph("KeyCode", spec.controlSize, { key = code })
@@ -163,7 +165,6 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			index: ComposeTypes.ReadOnlyValue<number>
 		): GuiObject
 			local entry = value:peek()
-			local fields = entry
 			local action = entry.action
 			local live: ComposeTypes.ReadOnlyValue<boolean>? = nil
 			if action then
@@ -191,8 +192,8 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 			local function visible(use: ComposeTypes.Use): boolean
 				return live == nil or use(live)
 			end
-			if fields.keyCode ~= nil then
-				return keyCodeHint(codesOf(fields.keyCode), label, {
+			if entry.keyCode ~= nil then
+				return keyCodeHint(codesOf(entry.keyCode), label, {
 					Name = "Entry",
 					Size = D2.fromOffset(0, 0),
 					AutomaticSize = E.AutomaticSize.XY,
@@ -243,14 +244,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 						AutomaticSize = E.AutomaticSize.XY,
 						BackgroundTransparency = 1,
 						Selectable = false,
-						Host.UIListLayout {
-							FillDirection = E.FillDirection.Horizontal,
-							VerticalAlignment = E.VerticalAlignment.Center,
-							SortOrder = E.SortOrder.LayoutOrder,
-							Padding = function(use: ComposeTypes.Use): UDim
-								return UDim.new(0, ctx.metric("space.m", use))
-							end,
-						},
+						horizontal("space.m"),
 						Compose.keyed({
 							from = function(use: ComposeTypes.Use): { Entry }
 								return readEntries(entries, use)

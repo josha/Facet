@@ -23,6 +23,9 @@
         "screens": {
           "$path": "screens.luau"
         },
+        "farm_plots": {
+          "$path": "farm_plots.luau"
+        },
         "theme": {
           "$path": "theme.luau"
         },

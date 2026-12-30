@@ -1,6 +1,7 @@
 --!strict
 local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
+local Cases = require("./lib/cases")
 
 return function(verifyHarness: Verify.Harness)
 	local Vector3 = require("./lib/native_engine").types.Vector3
@@ -83,6 +84,7 @@ return function(verifyHarness: Verify.Harness)
 	end
 
 	verifyHarness:suite("native nested scroll handoff", function()
+		local case = Cases.harness(verifyHarness, "native_scroll_chain::native nested scroll handoff::")
 		for _, touch in { false, true } do
 			verifyHarness:case(
 				`a Sheet shield blocks {if touch then "touch" else "wheel"} input to nested background panes until it closes`,
@@ -122,62 +124,53 @@ return function(verifyHarness: Verify.Harness)
 			Verify.expect(w.middle.ScrollingEnabled):toBe(true)
 			w.stop()
 		end)
-		verifyHarness:case("keeps a moving inner pane, then yields at either edge until touch release", {
-			id = "native_scroll_chain::native nested scroll handoff::keeps a moving inner pane, then yields at either edge until touch release",
-			run = function()
-				for _, bottom in { false, true } do
-					local w = world()
-					local touch = w.begin()
-					local direction = if bottom then -1 else 1
-					w.move(touch, 50, 50 + direction * 20)
-					Verify.expect(w.inner.ScrollingEnabled):toBe(true)
-					w.inner.CanvasPosition = w.engine.types.Vector2.new(0, if bottom then 200 else 0)
-					w.move(touch, 50, 50 + direction * 40)
-					Verify.expect(w.inner.ScrollingEnabled):toBe(false)
-					Verify.expect(w.middle.ScrollingEnabled and w.root.ScrollingEnabled):toBe(true)
-					w.lift(touch)
-					Verify.expect(w.inner.ScrollingEnabled):toBe(true)
-					w.stop()
-				end
-			end,
-		})
-
-		verifyHarness:case("passes an exhausted intermediate pane and respects the scroll axis", {
-			id = "native_scroll_chain::native nested scroll handoff::passes an exhausted intermediate pane and respects the scroll axis",
-			run = function()
+		case("keeps a moving inner pane, then yields at either edge until touch release", function()
+			for _, bottom in { false, true } do
 				local w = world()
-				w.root.ScrollingDirection = w.engine.types.Enum.ScrollingDirection.X
-				w.engine.environment.poke(w.root, "AbsoluteCanvasSize", w.engine.types.Vector2.new(300, 100))
-				w.root.CanvasPosition = w.engine.types.Vector2.new(100, 0)
 				local touch = w.begin()
-				w.move(touch, 20, 50)
-				Verify.expect(w.inner.ScrollingEnabled or w.middle.ScrollingEnabled):toBe(false)
-				Verify.expect(w.root.ScrollingEnabled):toBe(true)
+				local direction = if bottom then -1 else 1
+				w.move(touch, 50, 50 + direction * 20)
+				Verify.expect(w.inner.ScrollingEnabled):toBe(true)
+				w.inner.CanvasPosition = w.engine.types.Vector2.new(0, if bottom then 200 else 0)
+				w.move(touch, 50, 50 + direction * 40)
+				Verify.expect(w.inner.ScrollingEnabled):toBe(false)
+				Verify.expect(w.middle.ScrollingEnabled and w.root.ScrollingEnabled):toBe(true)
 				w.lift(touch)
-				Verify.expect(w.inner.ScrollingEnabled and w.middle.ScrollingEnabled):toBe(true)
+				Verify.expect(w.inner.ScrollingEnabled):toBe(true)
 				w.stop()
-			end,
-		})
+			end
+		end)
 
-		verifyHarness:case("keeps root elasticity when no ancestor can move and yields empty panes", {
-			id = "native_scroll_chain::native nested scroll handoff::keeps root elasticity when no ancestor can move and yields empty panes",
-			run = function()
-				local w = world()
-				local frames: { ScrollingFrame } = { w.inner, w.middle, w.root }
-				for _, frame in frames do
-					frame.CanvasPosition = w.engine.types.Vector2.zero
-				end
-				w.engine.environment.poke(w.inner, "AbsoluteCanvasSize", w.inner.AbsoluteWindowSize)
-				local touch = w.begin()
-				w.move(touch, 50, 80)
-				Verify.expect(w.inner.ScrollingEnabled and w.middle.ScrollingEnabled):toBe(true)
-				w.root.CanvasPosition = w.engine.types.Vector2.new(0, 100)
-				w.move(touch, 50, 100)
-				Verify.expect(w.inner.ScrollingEnabled or w.middle.ScrollingEnabled):toBe(false)
-				w.lift(touch)
-				w.stop()
-			end,
-		})
+		case("passes an exhausted intermediate pane and respects the scroll axis", function()
+			local w = world()
+			w.root.ScrollingDirection = w.engine.types.Enum.ScrollingDirection.X
+			w.engine.environment.poke(w.root, "AbsoluteCanvasSize", w.engine.types.Vector2.new(300, 100))
+			w.root.CanvasPosition = w.engine.types.Vector2.new(100, 0)
+			local touch = w.begin()
+			w.move(touch, 20, 50)
+			Verify.expect(w.inner.ScrollingEnabled or w.middle.ScrollingEnabled):toBe(false)
+			Verify.expect(w.root.ScrollingEnabled):toBe(true)
+			w.lift(touch)
+			Verify.expect(w.inner.ScrollingEnabled and w.middle.ScrollingEnabled):toBe(true)
+			w.stop()
+		end)
+
+		case("keeps root elasticity when no ancestor can move and yields empty panes", function()
+			local w = world()
+			local frames: { ScrollingFrame } = { w.inner, w.middle, w.root }
+			for _, frame in frames do
+				frame.CanvasPosition = w.engine.types.Vector2.zero
+			end
+			w.engine.environment.poke(w.inner, "AbsoluteCanvasSize", w.inner.AbsoluteWindowSize)
+			local touch = w.begin()
+			w.move(touch, 50, 80)
+			Verify.expect(w.inner.ScrollingEnabled and w.middle.ScrollingEnabled):toBe(true)
+			w.root.CanvasPosition = w.engine.types.Vector2.new(0, 100)
+			w.move(touch, 50, 100)
+			Verify.expect(w.inner.ScrollingEnabled or w.middle.ScrollingEnabled):toBe(false)
+			w.lift(touch)
+			w.stop()
+		end)
 
 		verifyHarness:case("does not escape a disabled ancestor or release a concurrent gesture hold", {
 			id = "native_scroll_chain::native nested scroll handoff::does not escape a disabled ancestor or release a concurrent modal lock",
@@ -202,123 +195,111 @@ return function(verifyHarness: Verify.Harness)
 			end,
 		})
 
-		verifyHarness:case("does not scroll through an overlay or an unowned scrolling frame", {
-			id = "native_scroll_chain::native nested scroll handoff::does not scroll through an overlay or an unowned scrolling frame",
-			run = function()
-				for _, className in { "TextButton", "ScrollingFrame" } do
-					local w = world()
-					w.inner.CanvasPosition = w.engine.types.Vector2.zero
-					local blocker = w.engine.new(className)
-					blocker.Parent = w.screen
-					local touch = w.begin({ blocker, w.inner, w.middle, w.root })
-					Verify.expect((w.following(touch))):toBe(0)
-					w.move(touch, 50, 80)
-					Verify.expect(w.inner.ScrollingEnabled and w.middle.ScrollingEnabled):toBe(true)
-					w.lift(touch)
-					w.stop()
-				end
-			end,
-		})
-
-		verifyHarness:case(
-			"a touch reported on a child and on its pane chains once; one inside an unowned pane does not chain",
-			{
-				id = "native_scroll_chain::native nested scroll handoff::a touch reported on a child and on its pane chains once; one inside an unowned pane does not chain",
-				run = function()
-					local w = world()
-					w.inner.CanvasPosition = w.engine.types.Vector2.zero
-					local label = w.engine.new("TextLabel")
-					label.Parent = w.inner
-					local touch = w.begin({ label, w.inner, w.middle, w.root }, { w.inner, w.middle, w.root })
-					Verify.expect((w.following(touch))):toBe(2)
-					w.move(touch, 50, 80)
-					Verify.expect(w.inner.ScrollingEnabled):toBe(false)
-					w.lift(touch)
-					Verify.expect(w.inner.ScrollingEnabled and w.middle.ScrollingEnabled):toBe(true)
-					local unowned = w.engine.new("ScrollingFrame")
-					unowned.Parent = w.inner
-					local tile = w.engine.new("TextButton")
-					tile.Parent = unowned
-					local nested = w.begin({ tile, unowned, w.inner, w.middle, w.root })
-					Verify.expect((w.following(nested))):toBe(0)
-					w.move(nested, 50, 80)
-					Verify.expect(w.inner.ScrollingEnabled and w.middle.ScrollingEnabled):toBe(true)
-					w.lift(nested)
-					w.stop()
-				end,
-			}
-		)
-
-		verifyHarness:case("descendants add no listeners, and a moved node chains for its new pane", {
-			id = "native_scroll_chain::native nested scroll handoff::descendants add no listeners, and a moved node chains for its new pane",
-			run = function()
+		case("does not scroll through an overlay or an unowned scrolling frame", function()
+			for _, className in { "TextButton", "ScrollingFrame" } do
 				local w = world()
 				w.inner.CanvasPosition = w.engine.types.Vector2.zero
-				local base = w.engine.census().connections
-				local labels: { Instance } = {}
-				for index = 1, 200 do
-					local label = w.engine.new("TextLabel")
-					label.Name = `Row{index}`
-					label.Parent = w.inner
-					labels[index] = label
-				end
-				Verify.expect(w.engine.census().connections):toBe(base)
-				local listened = 0
-				for _, label in labels do
-					if label:IsA("GuiObject") then
-						listened += engines.connections(label.InputBegan)
-					end
-				end
-				Verify.expect(listened):toBe(0)
-				for _, label in labels do
-					label.Parent = nil
-				end
-				Verify.expect(w.engine.census().connections):toBe(base)
+				local blocker = w.engine.new(className)
+				blocker.Parent = w.screen
+				local touch = w.begin({ blocker, w.inner, w.middle, w.root })
+				Verify.expect((w.following(touch))):toBe(0)
+				w.move(touch, 50, 80)
+				Verify.expect(w.inner.ScrollingEnabled and w.middle.ScrollingEnabled):toBe(true)
+				w.lift(touch)
+				w.stop()
+			end
+		end)
+
+		case(
+			"a touch reported on a child and on its pane chains once; one inside an unowned pane does not chain",
+			function()
+				local w = world()
+				w.inner.CanvasPosition = w.engine.types.Vector2.zero
 				local label = w.engine.new("TextLabel")
 				label.Parent = w.inner
-				local touch = w.begin({ label, w.inner, w.middle, w.root })
+				local touch = w.begin({ label, w.inner, w.middle, w.root }, { w.inner, w.middle, w.root })
 				Verify.expect((w.following(touch))):toBe(2)
+				w.move(touch, 50, 80)
+				Verify.expect(w.inner.ScrollingEnabled):toBe(false)
 				w.lift(touch)
+				Verify.expect(w.inner.ScrollingEnabled and w.middle.ScrollingEnabled):toBe(true)
 				local unowned = w.engine.new("ScrollingFrame")
 				unowned.Parent = w.inner
-				label.Parent = unowned
-				local moved = w.begin({ label, unowned, w.inner, w.middle, w.root })
-				Verify.expect((w.following(moved))):toBe(0)
-				w.lift(moved)
+				local tile = w.engine.new("TextButton")
+				tile.Parent = unowned
+				local nested = w.begin({ tile, unowned, w.inner, w.middle, w.root })
+				Verify.expect((w.following(nested))):toBe(0)
+				w.move(nested, 50, 80)
+				Verify.expect(w.inner.ScrollingEnabled and w.middle.ScrollingEnabled):toBe(true)
+				w.lift(nested)
 				w.stop()
-			end,
-		})
+			end
+		)
 
-		verifyHarness:case("releases gesture connections on cancellation, focus loss and disposal", {
-			id = "native_scroll_chain::native nested scroll handoff::releases gesture connections on cancellation, focus loss and disposal",
-			run = function()
-				for _, reason in { "cancel", "blur", "dispose" } do
-					local w = world()
-					w.inner.CanvasPosition = w.engine.types.Vector2.zero
-					local baseline = engines.connections(w.input.InputChanged)
-					local focus = engines.connections(w.input.WindowFocusReleased)
-					local touch = w.begin()
-					w.move(touch, 50, 80)
-					Verify.expect(w.inner.ScrollingEnabled):toBe(false)
-					Verify.expect(w.following(touch) > 0):toBe(true)
-					if reason == "cancel" then
-						touch.UserInputState = w.engine.types.Enum.UserInputState.Cancel
-					elseif reason == "blur" then
-						Nodes.fire(w.input.WindowFocusReleased)
-					else
-						w.stop()
-					end
-					if reason ~= "dispose" then
-						Verify.expect(w.inner.ScrollingEnabled):toBe(true)
-						Verify.expect((engines.connections(w.input.InputChanged))):toBe(baseline)
-						Verify.expect((engines.connections(w.input.WindowFocusReleased))):toBe(focus)
-						w.stop()
-					end
-					Verify.expect((w.following(touch))):toBe(0)
-					Verify.expect((engines.connections(w.input.InputChanged))):toBe(w.standing.changed)
-					Verify.expect((engines.connections(w.input.InputBegan))):toBe(w.standing.began)
+		case("descendants add no listeners, and a moved node chains for its new pane", function()
+			local w = world()
+			w.inner.CanvasPosition = w.engine.types.Vector2.zero
+			local base = w.engine.census().connections
+			local labels: { Instance } = {}
+			for index = 1, 200 do
+				local label = w.engine.new("TextLabel")
+				label.Name = `Row{index}`
+				label.Parent = w.inner
+				labels[index] = label
+			end
+			Verify.expect(w.engine.census().connections):toBe(base)
+			local listened = 0
+			for _, label in labels do
+				if label:IsA("GuiObject") then
+					listened += engines.connections(label.InputBegan)
 				end
-			end,
-		})
+			end
+			Verify.expect(listened):toBe(0)
+			for _, label in labels do
+				label.Parent = nil
+			end
+			Verify.expect(w.engine.census().connections):toBe(base)
+			local label = w.engine.new("TextLabel")
+			label.Parent = w.inner
+			local touch = w.begin({ label, w.inner, w.middle, w.root })
+			Verify.expect((w.following(touch))):toBe(2)
+			w.lift(touch)
+			local unowned = w.engine.new("ScrollingFrame")
+			unowned.Parent = w.inner
+			label.Parent = unowned
+			local moved = w.begin({ label, unowned, w.inner, w.middle, w.root })
+			Verify.expect((w.following(moved))):toBe(0)
+			w.lift(moved)
+			w.stop()
+		end)
+
+		case("releases gesture connections on cancellation, focus loss and disposal", function()
+			for _, reason in { "cancel", "blur", "dispose" } do
+				local w = world()
+				w.inner.CanvasPosition = w.engine.types.Vector2.zero
+				local baseline = engines.connections(w.input.InputChanged)
+				local focus = engines.connections(w.input.WindowFocusReleased)
+				local touch = w.begin()
+				w.move(touch, 50, 80)
+				Verify.expect(w.inner.ScrollingEnabled):toBe(false)
+				Verify.expect(w.following(touch) > 0):toBe(true)
+				if reason == "cancel" then
+					touch.UserInputState = w.engine.types.Enum.UserInputState.Cancel
+				elseif reason == "blur" then
+					Nodes.fire(w.input.WindowFocusReleased)
+				else
+					w.stop()
+				end
+				if reason ~= "dispose" then
+					Verify.expect(w.inner.ScrollingEnabled):toBe(true)
+					Verify.expect((engines.connections(w.input.InputChanged))):toBe(baseline)
+					Verify.expect((engines.connections(w.input.WindowFocusReleased))):toBe(focus)
+					w.stop()
+				end
+				Verify.expect((w.following(touch))):toBe(0)
+				Verify.expect((engines.connections(w.input.InputChanged))):toBe(w.standing.changed)
+				Verify.expect((engines.connections(w.input.InputBegan))):toBe(w.standing.began)
+			end
+		end)
 	end)
 end

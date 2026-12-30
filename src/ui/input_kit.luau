@@ -3,6 +3,7 @@ local layoutKit = require("./layout_kit")
 local valueModel = require("./input_value")
 local inputAdjustment = require("./input_adjustment")
 local Shared = require("./types")
+local themeSupport = require("./theme_support")
 local ComposeTypes = require("../vendor/compose/src/core")
 
 export type NumberSpec = {
@@ -81,9 +82,7 @@ return function(ctx: Shared.Context): Kit
 		strong = true,
 		numeral = true,
 	}
-	local function dynamic(source: unknown): boolean
-		return Compose.isValue(source) or type(source) == "function"
-	end
+	local dynamic = ctx.live
 	local function hasText(source: Shared.Input<string>?, use: ComposeTypes.Use?): boolean
 		local value = read(source, use)
 		return value ~= nil and value ~= ""

@@ -20,39 +20,44 @@ local function tagTrackerOf(runtime: unknown): TagTracker?
 	return tagTrackers[runtime]
 end
 
+local function record(tracker: TagTracker, tag: string)
+	if not tracker.tags[tag] then
+		tracker.tags[tag] = true
+		for _, listener in tracker.listeners do
+			listener(tag)
+		end
+	end
+end
+
 local function noteTag(runtime: unknown, tag: string)
 	local tracker = tagTrackers[runtime]
-	if tracker == nil or tracker.tags[tag] then
-		return
+	if tracker ~= nil then
+		record(tracker, tag)
 	end
-	tracker.tags[tag] = true
-	for _, listener in tracker.listeners do
-		listener(tag)
+end
+
+local function setTag(runtime: unknown, node: Instance, tag: string, on: boolean)
+	if on then
+		node:AddTag(tag)
+		if game == nil then
+			noteTag(runtime, tag)
+		end
+	elseif node:HasTag(tag) then
+		node:RemoveTag(tag)
 	end
 end
 
 local function noteActiveTag(tag: string)
 	for _, tracker in tagTrackers do
-		if not tracker.tags[tag] then
-			tracker.tags[tag] = true
-			for _, listener in tracker.listeners do
-				listener(tag)
-			end
-		end
+		record(tracker, tag)
 	end
 end
 
 local function noteTagsOn(runtime: unknown, node: Instance)
 	local tracker = tagTrackers[runtime]
-	if tracker == nil then
-		return
-	end
-	for _, tag in node:GetTags() do
-		if not tracker.tags[tag] then
-			tracker.tags[tag] = true
-			for _, listener in tracker.listeners do
-				listener(tag)
-			end
+	if tracker ~= nil then
+		for _, tag in node:GetTags() do
+			record(tracker, tag)
 		end
 	end
 end
@@ -72,6 +77,7 @@ return {
 	ensureTagTracker = ensureTagTracker,
 	tagTrackerOf = tagTrackerOf,
 	noteTag = noteTag,
+	setTag = setTag,
 	noteActiveTag = noteActiveTag,
 	noteTagsOn = noteTagsOn,
 	noteSubtreeTags = noteSubtreeTags,

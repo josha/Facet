@@ -16,6 +16,8 @@ export type DialogAction = typeof(require("@repo/tools/typecheck/aliases").Dialo
 export type StackProps = typeof(require("@repo/tools/typecheck/aliases").StackProps)
 export type SheetDetent = typeof(require("@repo/tools/typecheck/aliases").SheetDetent)
 export type DropInfo = typeof(require("@repo/tools/typecheck/aliases").DropInfo)
+export type TextValue = typeof(require("@repo/tools/typecheck/aliases").TextPropsText)
+export type TextRole = typeof(require("@repo/tools/typecheck/aliases").TextProps.role)
 type ExampleContext = typeof(require("@repo/examples/types").Context)
 export type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
 
@@ -59,6 +61,9 @@ export type State = {
 	cellWidth: number?,
 	cellHeight: number?,
 }
+export type AxisMaker = (string, { unknown }, boolean?, Source?, { [string]: Source }?) -> Axis
+export type StateMaker = (string, Properties, (string | boolean)?, number?, number?, boolean?) -> State
+export type LiveStateMaker = (string, Builder, (string | boolean)?, number?, number?) -> State
 export type Make = (FacetControls, never, Context) -> Instance
 export type Valid = (never) -> boolean
 export type PageDefinition = {
@@ -136,4 +141,25 @@ export type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core
 	nil :: never
 ))
 export type Value<T> = typeof(require("@repo/src/vendor/compose/src/core").cell<<T>>(nil :: never))
+export type Kit = {
+	SIZES: Axis,
+	DISABLED: State,
+	ALIGN: Axis,
+	DISTRIBUTE: Axis,
+	GAP: Axis,
+	DEFAULT: string,
+	NONE: Properties,
+	ART: string,
+	EMPTY: Builder,
+	plate: (Context, string, number, number) -> Frame,
+	stackDemo: (Context, Properties) -> Properties,
+	strips: { scrolls: Builder, fallback: Builder },
+	state: StateMaker,
+	liveState: LiveStateMaker,
+	axis: AxisMaker,
+	Color3: typeof(Color3),
+	Enum: typeof(Enum),
+	UDim2: typeof(UDim2),
+}
+
 return {}

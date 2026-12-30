@@ -198,6 +198,9 @@ return function(ctx: Types.Context, kit: surfaceKit.Kit): Modal
 				end,
 			})
 		end
+		local function returnable(target: GuiObject?): boolean
+			return target ~= nil and target.Parent ~= nil and not within(target, root)
+		end
 		local released = false
 		local heldTouch: (() -> ())? = nil
 		local function holdTouch()
@@ -270,11 +273,9 @@ return function(ctx: Types.Context, kit: surfaceKit.Kit): Modal
 			if gui then
 				local selected = ctx.selection.get()
 				if reclaimable(selected) then
-					local target = if previous
-							and previous.Parent ~= nil
-							and not within(previous, root)
+					local target = if returnable(previous)
 						then previous
-						elseif requested and requested.Parent ~= nil and not within(requested, root) then requested
+						elseif returnable(requested) then requested
 						else nil
 					if
 						target == nil
@@ -380,9 +381,7 @@ return function(ctx: Types.Context, kit: surfaceKit.Kit): Modal
 				local current = ctx.selection.get()
 				if not use(rootInteractive) or not use(panelInteractive) then
 					if reclaimable(current) then
-						ctx.selection.set(
-							if previous and previous.Parent ~= nil and not within(previous, root) then previous else nil
-						)
+						ctx.selection.set(if returnable(previous) then previous else nil)
 					end
 				elseif
 					focusIn(use)

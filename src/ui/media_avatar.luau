@@ -5,6 +5,36 @@ local ComposeTypes = require("../vendor/compose/src/core")
 local ControlTypes = require("./control_types")
 local MediaProps = require("./media_props")
 
+local AVATAR_KEYS = table.freeze({
+	"name",
+	"image",
+	"userId",
+	"presence",
+	"presenceLabel",
+	"diameter",
+	"onActivate",
+	"form",
+	"controlSize",
+	"backplate",
+	"presenceMark",
+	"loader",
+	"onStatus",
+	"resource",
+	"icon",
+	"background",
+})
+local AVATAR_GROUP_KEYS = table.freeze({
+	"items",
+	"max",
+	"diameter",
+	"layout",
+	"onOverflow",
+	"overflow",
+	"controlSize",
+	"form",
+	"overflowLabel",
+})
+
 return function(ctx: Types.Context, UI: ControlTypes.Controls)
 	local Host, runtime, Compose = ctx.Host, ctx.runtime, ctx.Compose
 	local types, read = ctx.types, ctx.read
@@ -29,24 +59,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			return read<<number?>>(spec.diameter, use)
 				or controlSize(spec.controlSize, if spec.form == "icon" then "iconSize" else "height", use)
 		end
-		local native = ctx.props(spec, {
-			"name",
-			"image",
-			"userId",
-			"presence",
-			"presenceLabel",
-			"diameter",
-			"onActivate",
-			"form",
-			"controlSize",
-			"backplate",
-			"presenceMark",
-			"loader",
-			"onStatus",
-			"resource",
-			"icon",
-			"background",
-		}, {
+		local native = ctx.props(spec, AVATAR_KEYS, {
 			Size = function(use: ComposeTypes.Use)
 				local pixels = diameter(use)
 				return D2.fromOffset(pixels, pixels)
@@ -309,17 +322,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		end
 		local spacing = if spec.layout == "spread" then 8 else -10
 		local floor = ctx.touchFloor()
-		local native = ctx.props(spec, {
-			"items",
-			"max",
-			"diameter",
-			"layout",
-			"onOverflow",
-			"overflow",
-			"controlSize",
-			"form",
-			"overflowLabel",
-		}, {
+		local native = ctx.props(spec, AVATAR_GROUP_KEYS, {
 			BackgroundTransparency = 1,
 			Size = function(use: ComposeTypes.Use)
 				return D2.fromOffset(0, size(use))

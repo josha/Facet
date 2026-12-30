@@ -1,10 +1,7 @@
 --!strict
-local layoutKit = require("./layout_kit")
 local Types = require("./types")
 local Engine = require("./engine_types")
 local Media = require("./media_types")
-local Theme = require("./theme_types")
-local standardIcons = require("./icons")
 local ComposeTypes = require("../vendor/compose/src/core")
 local bindThemes = require("./themes")
 local help = require("./help")
@@ -12,107 +9,28 @@ local textReveal = require("./text_reveal")
 local ControlTypes = require("./control_types")
 local MediaProps = require("./media_props")
 local MediaShared = require("./media_shared")
-local textChanges = require("./text_changes")
-local textMeasure = require("./text_measure")
-local textFit = require("./text_fit")
+local textHug = require("./text_hug")
 local textDirection = require("./text_direction")
 local sizeLimits = require("./size_limits")
 local adaptive = require("./adaptive")
 
-local LOOSE_MEASURE = 320
-local ICON_ROLES: { [string]: boolean } =
-	{ info = true, success = true, warning = true, error = true, accent = true, neutral = true, contrast = true }
+type Cut = typeof(require("./text_cut"))
+local loadedCut: Cut? = nil
+local function loadCut(): Cut
+	local cut = loadedCut or require("./text_cut")
+	loadedCut = cut
+	return cut
+end
 
 return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShared.Shared)
-	local Host, runtime, Compose = ctx.Host, ctx.runtime, ctx.Compose
+	local Host, Compose = ctx.Host, ctx.Compose
 	local themes = bindThemes(Compose)
-	local lists = layoutKit.of(ctx)
 	local limits = sizeLimits(ctx)
 	local types, read = ctx.types, ctx.read
-	local E, D2, D = types.Enum, types.UDim2, types.UDim
-	local ZERO_SIZE, FILL_WIDTH = D2.fromOffset(0, 0), D2.fromScale(1, 0)
+	local E, D2 = types.Enum, types.UDim2
+	local hugText = textHug(ctx)
 	local metric = ctx.metric
 	local bind = shared.bind
-	local ELLIPSIS = "\u{2026}"
-	local function evaluateFit(
-		label: TextLabel,
-		owner: ComposeTypes.Owner?,
-		refit: () -> (),
-		settled: { key: string? },
-		scaled: boolean?
-	)
-		if label.Parent == nil then
-			return
-		end
-		local fits = label.TextFits
-		if fits and not scaled then
-			return
-		end
-		local own = if scaled then textFit.current(label) else 1
-		if (fits and own >= 1) or textFit.eligible(ctx, label) == nil then
-			return
-		end
-		local chain = textFit.chainScale(label.Parent)
-		local room = label.AbsoluteSize.X / chain
-		local key = `{math.round(room)}|{label.Text}|{label.FontFace.Family}|{label.TextSize}`
-		if fits and key == settled.key then
-			return
-		end
-		settled.key = key
-		local width = label.TextBounds.X / (chain * math.max(own, 1e-3))
-		if width <= 0 then
-			return
-		end
-		local inset = label:FindFirstChildWhichIsA("UIPadding")
-		if inset then
-			width += inset.PaddingLeft.Offset + inset.PaddingRight.Offset
-		end
-		textFit.apply(label, textFit.target(ctx, label, room, width), function(): UIScale
-			if owner ~= nil then
-				return Compose.withOwner(owner, function(): UIScale
-					return Host.UIScale { Name = "TextFit" }
-				end)
-			end
-			return Host.UIScale { Name = "TextFit" }
-		end)
-		refit()
-	end
-	local function middle(label: TextLabel, text: string, width: number): string
-		local function fits(candidate: string): boolean
-			label.Text = candidate
-			return label.TextBounds.X <= width
-		end
-		if text == "" or width <= 0 or fits(text) then
-			return text
-		end
-		local offsets: { number } = {}
-		for position, _ in utf8.codes(text) do
-			table.insert(offsets, position)
-		end
-		local total = #offsets
-		local function form(keep: number): string
-			if keep <= 0 then
-				return ELLIPSIS
-			end
-			local head = math.ceil(keep / 2)
-			local tail = keep - head
-			local headEnd = if offsets[head + 1] ~= nil then offsets[head + 1] - 1 else #text
-			return string.sub(text, 1, headEnd)
-				.. ELLIPSIS
-				.. (if tail > 0 then string.sub(text, offsets[total - tail + 1]) else "")
-		end
-		local low, high, best = 0, total - 1, 0
-		while low <= high do
-			local keep = (low + high) // 2
-			if fits(form(keep)) then
-				best = keep
-				low = keep + 1
-			else
-				high = keep - 1
-			end
-		end
-		return form(best)
-	end
 	local function fitOf(value: Media.TextSize?): { read cap: Media.TextFitBound?, read floor: Media.TextFitBound? }?
 		if value == nil then
 			return nil
@@ -326,7 +244,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 		local label = ctx.text(
 			ctx.props(spec, TEXT_KEYS, defaults),
 			true,
-			if pixels == nil and nativeSize == nil then roleSource else nil
+			if pixels == nil and nativeSize == nil then roleSource else nil,
+			lines,
+			true
 		)
 		if (pixels ~= nil or nativeSize ~= nil) and roleSource ~= nil then
 			ctx.textRole(label, roleSource)
@@ -334,7 +254,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 		if spec.textAlign ~= nil then
 			label:AddTag("facet-text-aligned")
 		end
-		local filling = false
 		local canFit = not lines
 			and not cut
 			and not fit
@@ -351,261 +270,16 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			label:AddTag("facet-text-fits")
 		end
 		if not lines and not cut and not fit and spec.Size == nil and spec.AutomaticSize == nil then
-			local owner = Compose.currentOwner()
-			local wrapped = spec.TextWrapped == true or (spec.TextWrapped == nil and spec.wrap == true)
-			local placed = spec.Position ~= nil or spec.AnchorPoint ~= nil
-			local aligned = spec.textAlign ~= nil
-			local appliedSize, appliedMode = label.Size, label.AutomaticSize
-			local connection: (() -> ())? = nil
-			local parentWatch: RBXScriptConnection? = nil
-			local watchedParent: Instance? = nil
-			local parentCleanup = false
-			local bend: UIFlexItem? = nil
-			local natural: ComposeTypes.ReadOnlyValue<Vector2>? = nil
-			local hugActive = true
-			local scaled = false
-			local schedule: (() -> ())? = nil
-			local settled: { key: string? }? = nil
-			local function refit()
-				local scale = textFit.current(label)
-				scaled = scale < 1
-				if filling and label.Size == appliedSize then
-					appliedSize = if scale == 1 then FILL_WIDTH else D2.fromScale(1 / scale, 0)
-					label.Size = appliedSize
-				end
-			end
-			local function hug()
-				if not hugActive then
-					return
-				end
-				if label.Size ~= appliedSize or label.AutomaticSize ~= appliedMode then
-					hugActive = false
-					if not canFit and connection then
-						connection()
-						connection = nil
-					end
-					return
-				end
-				local parent = label.Parent
-				local frame = parent ~= nil and parent:IsA("GuiObject")
-				local automatic = if parent and frame then (parent :: GuiObject).AutomaticSize else nil
-				local hugsX = automatic == E.AutomaticSize.X or automatic == E.AutomaticSize.XY
-				if wrapped and frame and hugsX and parent ~= nil and parent ~= watchedParent then
-					if parentWatch ~= nil then
-						parentWatch:Disconnect()
-						parentWatch = nil
-					end
-					watchedParent = parent
-					local watched = parent
-					if not parentCleanup and owner ~= nil then
-						parentCleanup = true
-						Compose.withOwner(owner, function()
-							Compose.cleanup(function()
-								if parentWatch ~= nil then
-									parentWatch:Disconnect()
-									parentWatch = nil
-								end
-								watchedParent = nil
-							end)
-						end)
-					end
-					parentWatch = watched:GetPropertyChangedSignal("Parent"):Connect(function()
-						if watched.Parent ~= nil and label.Parent == watched then
-							hug()
-						end
-					end)
-				elseif parentWatch ~= nil and (not wrapped or not frame or not hugsX or parent ~= watchedParent) then
-					parentWatch:Disconnect()
-					parentWatch = nil
-					watchedParent = nil
-				end
-				local list = if parent then parent:FindFirstChildWhichIsA("UIListLayout") else nil
-				local across = list ~= nil and list.FillDirection == E.FillDirection.Horizontal
-				local parentStretchedX = false
-				if wrapped and frame and hugsX and parent ~= nil then
-					local grandparent = parent.Parent
-					local grandList = if grandparent then grandparent:FindFirstChildWhichIsA("UIListLayout") else nil
-					if
-						grandList ~= nil
-						and grandList.FillDirection == E.FillDirection.Vertical
-						and grandList.HorizontalFlex == E.UIFlexAlignment.Fill
-					then
-						parentStretchedX = true
-					end
-				end
-				local row = if wrapped
-					then not parentStretchedX
-						and (automatic == E.AutomaticSize.X or (automatic == E.AutomaticSize.XY and across))
-					else parent ~= nil
-						and (
-							not frame
-							or across
-							or automatic == E.AutomaticSize.X
-							or automatic == E.AutomaticSize.XY
-							or (list == nil and (placed or label:GetAttribute("FacetPlaced") == true))
-						)
-				local own = bend ~= nil and bend.Parent == label
-				local bends = wrapped
-					and across
-					and not row
-					and (own or label:FindFirstChildWhichIsA("UIFlexItem") == nil)
-				if bends and not own then
-					local item = bend
-					if item == nil then
-						local created: UIFlexItem = if owner ~= nil
-							then Compose.withOwner(owner, function(): UIFlexItem
-								return Host.UIFlexItem { Name = "Bend", FlexMode = E.UIFlexMode.Shrink }
-							end)
-							else Host.UIFlexItem { Name = "Bend", FlexMode = E.UIFlexMode.Shrink }
-						bend = created
-						item = created
-					end
-					assert(item).Parent = label
-				elseif bend and not bends and parent ~= nil then
-					bend.Parent = nil
-				end
-				row = row or bends
-				local loose = wrapped
-					and frame
-					and not parentStretchedX
-					and (automatic == E.AutomaticSize.X or automatic == E.AutomaticSize.XY)
-				if loose and natural == nil and owner ~= nil then
-					Compose.withOwner(owner, function()
-						local bounds = textMeasure.natural(ctx, label)
-						local primed = false
-						natural = bounds
-						Compose.watch(function(use: ComposeTypes.Use)
-							use(bounds)
-							if primed then
-								hug()
-							end
-							primed = true
-						end)
-					end)
-				end
-				local line = if loose and natural then natural:peek().X else math.huge
-				if line < math.huge then
-					appliedSize = D2.fromOffset(math.min(math.ceil(line) + 1, LOOSE_MEASURE), 0)
-					appliedMode = E.AutomaticSize.Y
-				else
-					appliedSize = if row
-						then ZERO_SIZE
-						elseif scaled then D2.fromScale(1 / textFit.current(label), 0)
-						else FILL_WIDTH
-					appliedMode = if row then E.AutomaticSize.XY else E.AutomaticSize.Y
-				end
-				filling = not row and line == math.huge
-				if label.Size ~= appliedSize then
-					label.Size = appliedSize
-				end
-				if label.AutomaticSize ~= appliedMode then
-					label.AutomaticSize = appliedMode
-				end
-				if not wrapped and not aligned and list ~= nil and not across then
-					local targetAlign = if list.HorizontalAlignment == E.HorizontalAlignment.Center
-						then E.TextXAlignment.Center
-						elseif list.HorizontalAlignment == E.HorizontalAlignment.Right then E.TextXAlignment.Right
-						else E.TextXAlignment.Left
-					if label.TextXAlignment ~= targetAlign then
-						label.TextXAlignment = targetAlign
-					end
-				end
-			end
-			connection = textChanges(ctx, label, function(property: string)
-				if property == "Parent" then
-					hug()
-				end
-				if
-					canFit
-					and filling
-					and (
-						property == "TextFits"
-						or property == "TextBounds"
-						or property == "AbsoluteSize"
-						or property == "AutomaticSize"
-						or property == "Parent"
-					)
-				then
-					local run = schedule
-					if run == nil then
-						local state = settled
-						if state == nil then
-							local fresh: { key: string? } = {}
-							settled = fresh
-							state = fresh
-						end
-						local held = assert(state)
-						local function evaluate()
-							if filling then
-								evaluateFit(label, owner, refit, held, scaled)
-							end
-						end
-						local created: () -> () = if owner ~= nil
-							then Compose.withOwner(owner, function(): () -> ()
-								return ctx.afterLayout(evaluate)
-							end)
-							else ctx.afterLayout(evaluate)
-						schedule = created
-						run = created
-					end
-					assert(run)()
-				end
-			end)
-			hug()
-		end
-		if lines then
-			ctx.clampLines(label, lines, true)
+			hugText(label, {
+				canFit = canFit,
+				wrapped = spec.TextWrapped == true or (spec.TextWrapped == nil and spec.wrap == true),
+				placed = spec.Position ~= nil or spec.AnchorPoint ~= nil,
+				aligned = spec.textAlign ~= nil,
+			})
 		end
 		if cut then
-			local measured = ctx.layoutSize(label)
-			local insets = Compose.cell({ left = D.new(0, 0), right = D.new(0, 0) })
-			local sideConnections: { RBXScriptConnection } = {}
-			local function paddingChanged()
-				for _, connection in sideConnections do
-					connection:Disconnect()
-				end
-				table.clear(sideConnections)
-				local inset = label:FindFirstChildWhichIsA("UIPadding")
-				local function refresh()
-					insets:set(
-						if inset
-							then { left = inset.PaddingLeft, right = inset.PaddingRight }
-							else { left = D.new(0, 0), right = D.new(0, 0) }
-					)
-				end
-				if inset then
-					table.insert(sideConnections, inset:GetPropertyChangedSignal("PaddingLeft"):Connect(refresh))
-					table.insert(sideConnections, inset:GetPropertyChangedSignal("PaddingRight"):Connect(refresh))
-				end
-				refresh()
-			end
-			runtime.connect(label, "ChildAdded", paddingChanged)
-			runtime.connect(label, "ChildRemoved", paddingChanged)
-			Compose.cleanup(function()
-				for _, connection in sideConnections do
-					connection:Disconnect()
-				end
-			end)
-			paddingChanged()
-			local width = Compose.formula(function(use: ComposeTypes.Use): number
-				local box = use(measured).X
-				local inset = use(insets)
-				return math.max(
-					0,
-					box - inset.left.Scale * box - inset.left.Offset - inset.right.Scale * box - inset.right.Offset
-				)
-			end)
-			local textSize = ctx.observe.TextSize(label)
-			local face = ctx.observe.FontFace(label)
-			local styledSize = ctx.observeStyled.TextSize(label)
-			local styledFace = ctx.observeStyled.FontFace(label)
-			Compose.watch(function(use: ComposeTypes.Use)
-				local value = read<<string?>>(source, use) or ""
-				use(textSize)
-				use(face)
-				use(styledSize)
-				use(styledFace)
-				label.Text = middle(label, value, use(width))
+			loadCut()(ctx, label, function(use: ComposeTypes.Use): string
+				return read<<string?>>(source, use) or ""
 			end)
 		end
 		assert(spec.disclose == nil or type(spec.disclose) == "boolean", "Facet Text disclose must be a boolean")
@@ -640,123 +314,5 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			end)
 		end
 		return label
-	end)
-
-	local PRESENTATIONS = { titleAndIcon = true, titleOnly = true, iconOnly = true }
-	local LABEL_KEYS = table.freeze({
-		"title",
-		"icon",
-		"presentation",
-		"iconSize",
-		"textSize",
-		"gap",
-		"iconPosition",
-		"iconRole",
-		"grow",
-		"minWidth",
-		"maxWidth",
-	})
-	UI.Label = ctx.construct("Label", function(spec: MediaProps.LabelProps): Frame
-		local initial = read<<string?>>(spec.title)
-		assert(
-			type(initial) == "string",
-			"Facet UI.Label: title is required. For plain text without an icon, use UI.Text."
-		)
-		local presentation = spec.presentation or "titleAndIcon"
-		if not PRESENTATIONS[presentation] then
-			error(`Facet UI.Label: unknown presentation '{presentation}'. Use iconOnly | titleAndIcon | titleOnly.`, 0)
-		end
-		assert(
-			spec.iconPosition == nil or spec.iconPosition == "leading" or spec.iconPosition == "trailing",
-			"Facet UI.Label: iconPosition must be leading or trailing"
-		)
-		local effective = if spec.icon == nil then "titleOnly" else presentation
-		local icon = spec.icon
-		if type(icon) == "string" and not string.match(icon, "^rbx") then
-			local package: Theme.IconRegistry = read<<Theme.ReadOnlyThemePackage?>>(ctx.config.theme) or {}
-			local overrides = read<<{ [string]: Theme.IconEntry }?>>(ctx.config.icons)
-			if overrides then
-				package = { icons = overrides, assets = package.assets }
-			end
-			local known = themes.resolveIcon(package, icon)
-			assert(
-				known ~= nil or standardIcons.registered(icon) or standardIcons.textGlyph(icon),
-				`Facet UI.Label: unknown icon '{icon}'. Use a theme icon name, an rbx asset, an emoji or a short symbol.`
-			)
-		end
-		local children: { ComposeTypes.Child } = {}
-		if effective ~= "titleOnly" then
-			local iconSize = spec.iconSize
-			local iconProps: Engine.ImageLabelProps = { Name = "Icon" }
-			if iconSize ~= nil then
-				assert(
-					(type(iconSize) == "number" and iconSize > 0) or type(iconSize) == "string",
-					"Facet UI.Label: iconSize must be a positive number or a theme metric name"
-				)
-				iconProps.Size = function(use: ComposeTypes.Use): UDim2
-					local pixels = if type(iconSize) == "number" then iconSize else metric(iconSize, use)
-					return D2.fromOffset(pixels, pixels)
-				end
-			end
-			local mark = ctx.icon(assert(icon), iconProps)
-			local role = spec.iconRole
-			if role ~= nil then
-				local normalized = if role == "danger" then "error" else role
-				assert(
-					ICON_ROLES[normalized] == true,
-					"Facet UI.Label: iconRole must be info, success, warning, error, accent, neutral or contrast"
-				)
-				mark:AddTag("facet-icon-" .. normalized)
-			end
-			table.insert(children, mark)
-		end
-		if effective ~= "iconOnly" then
-			local titleSize: Media.TextSize = spec.textSize or "body"
-			table.insert(
-				children,
-				UI.Text "Title" {
-					text = function(use: ComposeTypes.Use): string
-						return read<<string?>>(spec.title, use) or ""
-					end,
-					textSize = titleSize,
-					Visible = function(use: ComposeTypes.Use): boolean
-						local current = read<<string?>>(spec.title, use)
-						return type(current) == "string" and current ~= ""
-					end,
-				}
-			)
-		end
-		if spec.iconPosition == "trailing" then
-			local reversed: { ComposeTypes.Child } = {}
-			for index = #children, 1, -1 do
-				table.insert(reversed, children[index])
-			end
-			children = reversed
-		end
-		local properties = ctx.props(spec, LABEL_KEYS, { Name = "Label" })
-		for _, child in limits.children(spec) do
-			properties[#properties + 1] = child
-		end
-		local root = ctx.row(children, properties)
-		local layout = assert(root:FindFirstChildWhichIsA("UIListLayout"))
-		layout.VerticalAlignment = E.VerticalAlignment.Center
-		local gap = spec.gap
-		if gap ~= nil then
-			runtime.decorate(layout, {
-				Padding = function(use: ComposeTypes.Use)
-					return D.new(0, lists.spacing(gap, use))
-				end,
-			})
-		end
-		root:SetAttribute("FacetPresentation", effective)
-		local iconFallback = if type(icon) == "string" then icon else ""
-		Compose.watch(function(use: ComposeTypes.Use)
-			local current = read<<string?>>(spec.title, use)
-			root:SetAttribute(
-				"AccessibleLabel",
-				if type(current) == "string" and current ~= "" then current else iconFallback
-			)
-		end)
-		return root
 	end)
 end

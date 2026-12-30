@@ -2,72 +2,21 @@
 type TableBuilder = typeof(require("@repo/tools/typecheck/aliases").TableBuilder)
 local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
+local Cases = require("./lib/cases")
 
 return function(verifyHarness: Verify.Harness)
 	type Step = typeof(require("@repo/tools/typecheck/aliases").Step)
-	type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
-	type ScreenGuiConstructor = typeof(require("@repo/tools/typecheck/aliases").ScreenGuiConstructor)
-	local cells = require("./lib/cells")
-
 	local Facet = require("../src")
 	local engines = require("./lib/native_engine")
-	local Roblox = require("./lib/native_engine").types
-	local Vector2, UDim2 = Roblox.Vector2, Roblox.UDim2
-	local Compose: ComposeModule = Facet.Compose
-	local themes = Facet.themes
-	local expect = Verify.expect
-
-	local find = Nodes.find
-
-	type WorldOptions = {
-		read theme: Facet.Input<Facet.ReadOnlyThemePackage>?,
-		read environment: typeof(require("@repo/tools/typecheck/aliases").ControlOptions.environment),
-	}
-
-	local function world(build: (Facet.Controls, Facet.Host, engines.Engine) -> Facet.Child, options: WorldOptions?)
-		local o: WorldOptions = options or {}
-		local engine = engines.new({
-			measureText = function(node: engines.TextNode)
-				local text = node.Text or ""
-				return Vector2.new(#text * 11, if #text > 0 then 20 else 0)
-			end,
-		})
-		local gui = engine.new("GuiService")
-		local input = engine.new("UserInputService")
-		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
-			return nil
-		end)
-		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-		local UI = Facet.controls(runtime, {
-			types = engine.types,
-			services = { GuiService = gui, UserInputService = input },
-			theme = o.theme,
-			environment = o.environment,
-		})
-		local stop, screen = Nodes.mount(runtime, function()
-			return Facet.host(runtime).ScreenGui({
-				build(UI, Facet.host(runtime), engine),
-			})
-		end, engine.new("Folder"), "ScreenGui")
-		return {
-			engine = engine,
-			runtime = runtime,
-			screen = screen,
-			UI = UI,
-			step = function(count: number?)
-				for _ = 1, count or 1 do
-					engine.heartbeat:Fire(1 / 60)
-				end
-			end,
-			stop = function()
-				stop()
-				runtime:dispose()
-			end,
-		}
-	end
-
-	type World = typeof(world(nil :: never))
+	local Vector2 = require("./native_ported_behaviours_fixtures").Vector2
+	local UDim2 = require("./native_ported_behaviours_fixtures").UDim2
+	local Compose = require("./native_ported_behaviours_fixtures").Compose
+	local expect = require("./native_ported_behaviours_fixtures").expect
+	local find = require("./native_ported_behaviours_fixtures").find
+	local world = require("./native_ported_behaviours_fixtures").world
+	type World = typeof(world(error("type only")))
+	type Row = { [string]: unknown }
 
 	verifyHarness:suite("Card ring", function()
 		verifyHarness:case(
@@ -107,7 +56,10 @@ return function(verifyHarness: Verify.Harness)
 					end
 					expect(function()
 						local w = world(function(UI)
-							return UI.Card({ image = "rbxassetid://1", title = "T", ringTarget = "shadow" } :: never)
+							return Nodes.invoke(
+								UI.Card,
+								{ image = "rbxassetid://1", title = "T", ringTarget = "shadow" }
+							)
 						end)
 						w.stop()
 					end):toThrow()
@@ -115,8 +67,6 @@ return function(verifyHarness: Verify.Harness)
 			}
 		)
 	end)
-
-	type Row = { [string]: unknown }
 
 	verifyHarness:suite("Table editable cells", function()
 		verifyHarness:case("each editor proposes through onCellChange, a no-op commit proposes nothing, rows re-seed", {
@@ -228,19 +178,19 @@ return function(verifyHarness: Verify.Harness)
 				w.step()
 				expect(box.Text):toBe("Zed")
 				expect(function()
-					return w.UI.Table({
+					return Nodes.invoke(w.UI.Table, {
 						from = rows,
 						key = "id",
 						columns = { { id = "x", editor = "text" } },
-					} :: never)
+					})
 				end):toThrow()
 				expect(function()
-					return w.UI.Table({
+					return Nodes.invoke(w.UI.Table, {
 						from = rows,
 						key = "id",
 						onCellChange = print,
 						columns = { { id = "x", editor = "menu" } },
-					} :: never)
+					})
 				end):toThrow()
 				w.stop()
 			end,
@@ -248,6 +198,7 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("Table edit mode", function()
+		local case = Cases.harness(verifyHarness, "native_ported_behaviours::Table edit mode::")
 		local function editableTable(input: string, editing: Facet.Input<boolean>?): (World, { string })
 			local seed: { Row } = { { id = "a", ready = false } }
 			local rows = Compose.cell(seed)
@@ -288,110 +239,94 @@ return function(verifyHarness: Verify.Harness)
 			end
 			return nil
 		end
-		verifyHarness:case("touch and gamepad fields stay editable independently of collection Edit and Done", {
-			id = "native_ported_behaviours::Table edit mode::touch and gamepad fields stay editable independently of collection Edit and Done",
-			run = function()
-				for _, input in { "Touch", "Gamepad" } do
-					local w, proposals = editableTable(input)
-					local button = Nodes.as(find(w.screen, "Edit"), "TextButton")
-					expect(button ~= nil):toBe(true)
-					expect(button.Text):toBe("Edit")
-					Nodes.fire(Nodes.as(editorOf(w), "TextButton").Activated)
-					expect(#proposals):toBe(1)
-					Nodes.fire(button.Activated)
-					w.step()
-					expect(button.Text):toBe("Done")
-					Nodes.fire(Nodes.as(editorOf(w), "TextButton").Activated)
-					expect(proposals[1]):toBe("a.ready=true")
-					Nodes.fire(button.Activated)
-					w.step()
-					expect(button.Text):toBe("Edit")
-					Nodes.fire(Nodes.as(editorOf(w), "TextButton").Activated)
-					expect(#proposals):toBe(3)
-					w.stop()
-				end
-			end,
-		})
-		verifyHarness:case(
-			"a pointer edits cells in place and gets no Edit toggle; a caller's editing cell owns the mode",
-			{
-				id = "native_ported_behaviours::Table edit mode::a pointer edits cells in place and gets no Edit toggle; a caller's editing cell owns the mode",
-				run = function()
-					local w, proposals = editableTable("KeyboardAndMouse")
-					Nodes.fire(Nodes.as(editorOf(w), "TextButton").Activated)
-					expect(proposals[1]):toBe("a.ready=true")
-					expect((find(w.screen, "Edit"))):toBe(nil)
-					w.stop()
-					local owned = editableTable("Touch", Compose.cell(false))
-					expect((find(owned.screen, "Edit"))):toBe(nil)
-					owned.stop()
-				end,
-			}
-		)
+		case("touch and gamepad fields stay editable independently of collection Edit and Done", function()
+			for _, input in { "Touch", "Gamepad" } do
+				local w, proposals = editableTable(input)
+				local button = Nodes.as(find(w.screen, "Edit"), "TextButton")
+				expect(button ~= nil):toBe(true)
+				expect(button.Text):toBe("Edit")
+				Nodes.fire(Nodes.as(editorOf(w), "TextButton").Activated)
+				expect(#proposals):toBe(1)
+				Nodes.fire(button.Activated)
+				w.step()
+				expect(button.Text):toBe("Done")
+				Nodes.fire(Nodes.as(editorOf(w), "TextButton").Activated)
+				expect(proposals[1]):toBe("a.ready=true")
+				Nodes.fire(button.Activated)
+				w.step()
+				expect(button.Text):toBe("Edit")
+				Nodes.fire(Nodes.as(editorOf(w), "TextButton").Activated)
+				expect(#proposals):toBe(3)
+				w.stop()
+			end
+		end)
+		case("a pointer edits cells in place and gets no Edit toggle; a caller's editing cell owns the mode", function()
+			local w, proposals = editableTable("KeyboardAndMouse")
+			Nodes.fire(Nodes.as(editorOf(w), "TextButton").Activated)
+			expect(proposals[1]):toBe("a.ready=true")
+			expect((find(w.screen, "Edit"))):toBe(nil)
+			w.stop()
+			local owned = editableTable("Touch", Compose.cell(false))
+			expect((find(owned.screen, "Edit"))):toBe(nil)
+			owned.stop()
+		end)
 	end)
 
 	verifyHarness:suite("bounded text buttons", function()
-		verifyHarness:case(
+		local case = Cases.harness(verifyHarness, "native_ported_behaviours::bounded text buttons::")
+		case(
 			"a long Button label wraps in a supplied phone cell width and keeps its natural width without one",
-			{
-				id = "native_ported_behaviours::bounded text buttons::a long Button label wraps in a supplied phone cell width and keeps its natural width without one",
-				run = function()
-					local w = world(function(UI, Host)
-						local label = "Allow friends to join my race from the lobby and choose their next race"
-						return Host.Frame {
-							Size = UDim2.fromOffset(180, 400),
-							UI.Button "BoundedLong" { label = label, Size = UDim2.fromScale(1, 0) },
-							UI.Button "NaturalLong" { label = label },
-						}
-					end)
-					local bounded, natural =
-						Nodes.as(find(w.screen, "BoundedLong"), "TextButton"),
-						Nodes.as(find(w.screen, "NaturalLong"), "TextButton")
-					expect(bounded.Size.X.Scale):toBe(1)
-					expect(bounded.AutomaticSize.Name):toBe("Y")
-					expect(bounded.TextWrapped):toBe(true)
-					expect(natural.AutomaticSize.Name):toBe("XY")
-					expect(natural.TextTruncate.Name):toBe("None")
-					w.stop()
-				end,
-			}
-		)
-		verifyHarness:case("a Button with a subtitle keeps its authored width and wraps both captions inside it", {
-			id = "native_ported_behaviours::bounded text buttons::a Button with a subtitle keeps its authored width and wraps both captions inside it",
-			run = function()
+			function()
 				local w = world(function(UI, Host)
+					local label = "Allow friends to join my race from the lobby and choose their next race"
 					return Host.Frame {
-						Size = UDim2.fromOffset(401, 400),
-						UI.Button "Card" {
-							label = "Boost Board",
-							subtitle = "HELP · 2 energy",
-							controlSize = "large",
-							Size = UDim2.fromOffset(117, 0),
-						},
-						UI.Button "Loose" { label = "Boost Board", subtitle = "HELP · 2 energy" },
+						Size = UDim2.fromOffset(180, 400),
+						UI.Button "BoundedLong" { label = label, Size = UDim2.fromScale(1, 0) },
+						UI.Button "NaturalLong" { label = label },
 					}
 				end)
-				local card, loose =
-					Nodes.as(find(w.screen, "Card"), "TextButton"), Nodes.as(find(w.screen, "Loose"), "TextButton")
-				expect(card.Size.X.Offset):toBe(117)
-				expect(card.AutomaticSize.Name):toBe("Y")
-				local captions = Nodes.as(find(card, "Captions"), "Frame")
-				expect(captions.AutomaticSize.Name):toBe("Y")
-				expect(assert(captions:FindFirstChildWhichIsA("UIFlexItem")).FlexMode.Name):toBe("Fill")
-				for _, name in { "Title", "Description" } do
-					local caption = Nodes.as(find(captions, name), "TextLabel")
-					expect(caption.TextWrapped):toBe(true)
-					expect(caption.Size.X.Scale):toBe(1)
-					expect(caption.AutomaticSize.Name):toBe("Y")
-				end
-				expect(Nodes.as(find(card, "Content"), "Frame").Size.X.Scale):toBe(1)
-				expect(loose.AutomaticSize.Name):toBe("XY")
-				expect(Nodes.as(find(assert(find(loose, "Captions")), "Description"), "TextLabel").TextWrapped):toBe(
-					false
-				)
+				local bounded, natural =
+					Nodes.as(find(w.screen, "BoundedLong"), "TextButton"),
+					Nodes.as(find(w.screen, "NaturalLong"), "TextButton")
+				expect(bounded.Size.X.Scale):toBe(1)
+				expect(bounded.AutomaticSize.Name):toBe("Y")
+				expect(bounded.TextWrapped):toBe(true)
+				expect(natural.AutomaticSize.Name):toBe("XY")
+				expect(natural.TextTruncate.Name):toBe("None")
 				w.stop()
-			end,
-		})
+			end
+		)
+		case("a Button with a subtitle keeps its authored width and wraps both captions inside it", function()
+			local w = world(function(UI, Host)
+				return Host.Frame {
+					Size = UDim2.fromOffset(401, 400),
+					UI.Button "Card" {
+						label = "Boost Board",
+						subtitle = "HELP · 2 energy",
+						controlSize = "large",
+						Size = UDim2.fromOffset(117, 0),
+					},
+					UI.Button "Loose" { label = "Boost Board", subtitle = "HELP · 2 energy" },
+				}
+			end)
+			local card, loose =
+				Nodes.as(find(w.screen, "Card"), "TextButton"), Nodes.as(find(w.screen, "Loose"), "TextButton")
+			expect(card.Size.X.Offset):toBe(117)
+			expect(card.AutomaticSize.Name):toBe("Y")
+			local captions = Nodes.as(find(card, "Captions"), "Frame")
+			expect(captions.AutomaticSize.Name):toBe("Y")
+			expect(assert(captions:FindFirstChildWhichIsA("UIFlexItem")).FlexMode.Name):toBe("Fill")
+			for _, name in { "Title", "Description" } do
+				local caption = Nodes.as(find(captions, name), "TextLabel")
+				expect(caption.TextWrapped):toBe(true)
+				expect(caption.Size.X.Scale):toBe(1)
+				expect(caption.AutomaticSize.Name):toBe("Y")
+			end
+			expect(Nodes.as(find(card, "Content"), "Frame").Size.X.Scale):toBe(1)
+			expect(loose.AutomaticSize.Name):toBe("XY")
+			expect(Nodes.as(find(assert(find(loose, "Captions")), "Description"), "TextLabel").TextWrapped):toBe(false)
+			w.stop()
+		end)
 	end)
 
 	verifyHarness:suite("StepIndicator room", function()
@@ -468,75 +403,68 @@ return function(verifyHarness: Verify.Harness)
 	end)
 
 	verifyHarness:suite("controls by name", function()
-		verifyHarness:case("an app prewarms named control families and cancels with the app", {
-			id = "native_ported_behaviours::controls by name::an app prewarms named control families and cancels with the app",
-			run = function()
-				local engine = engines.new()
-				local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-				local playerGui = engine.new("PlayerGui")
-				local app = Facet.app({ runtime = runtime, types = engine.types, parent = playerGui })
-				local cancel = app.prewarm({ "VirtualList", "Picker", "NoSuchControl" })
-				expect(type(cancel)):toBe("function")
-				cancel()
-				cancel()
-				local built: Instance? = nil
-				local stop = app.mount(function()
-					local node = app.construct("Button", { Name = "Play", label = "Play" })
-					built = node
-					return node
-				end)
-				expect(built ~= nil):toBe(true)
-				stop()
-				app.prewarm({ "Sheet" })
-				app.dispose()
-				expect(pcall(app.prewarm, { "Sheet" })):toBe(false)
-			end,
-		})
-		verifyHarness:case("an app lists its control names and constructs a control by name", {
-			id = "native_ported_behaviours::controls by name::an app lists its control names and constructs a control by name",
-			run = function()
-				local engine = engines.new()
-				local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-				local playerGui = engine.new("PlayerGui")
-				local app = Facet.app({ runtime = runtime, types = engine.types, parent = playerGui })
-				local names = app.controlNames()
-				expect(table.find(names, "Button") ~= nil):toBe(true)
-				expect(table.find(names, "environment") ~= nil):toBe(true)
-				local sorted = table.clone(names)
-				table.sort(sorted)
-				expect(table.concat(names, ",")):toBe(table.concat(sorted, ","))
-				local built: Instance? = nil
-				local refused: unknown = nil
-				local unlisted: unknown = nil
-				local stop = app.mount(function()
-					local _, failure = pcall(app.construct, "Button", { label = "Play", bogus = true })
-					refused = failure
-					local _, layoutFailure = pcall(app.construct, "ZStack", { surface = "panel" })
-					unlisted = layoutFailure
-					local node = app.construct("Button", { Name = "Play", label = "Play" })
-					built = node
-					return node
-				end)
-				local node = assert(built)
-				expect(node.Name):toBe("Play")
-				expect(node.ClassName):toBe("TextButton")
-				local ok, failure = pcall(app.construct, "environment", {})
-				expect(ok):toBe(false)
-				expect(string.find(tostring(failure), "there is no control named 'environment'", 1, true) ~= nil):toBe(
-					true
-				)
-				ok, failure = pcall(app.construct, "Missing", {})
-				expect(ok):toBe(false)
-				expect(string.find(tostring(failure), "there is no control named 'Missing'", 1, true) ~= nil):toBe(true)
-				expect(string.find(tostring(refused), "unknown option 'bogus'", 1, true) ~= nil):toBe(true)
-				local listed =
-					"Facet UI.ZStack: unknown option 'surface'. Its options include accessibleLabel, alignH, alignV, corners, ground, height, padding, width."
-				expect(string.find(tostring(unlisted), listed, 1, true) ~= nil):toBe(true)
-				expect(string.find(tostring(unlisted), "A plate belongs to a VStack", 1, true) ~= nil):toBe(true)
-				stop()
-				app.dispose()
-				runtime:dispose()
-			end,
-		})
+		local case = Cases.harness(verifyHarness, "native_ported_behaviours::controls by name::")
+		case("an app prewarms named control families and cancels with the app", function()
+			local engine = engines.new()
+			local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
+			local playerGui = engine.new("PlayerGui")
+			local app = Facet.app({ runtime = runtime, types = engine.types, parent = playerGui })
+			local cancel = app.prewarm({ "VirtualList", "Picker", "NoSuchControl" })
+			expect(type(cancel)):toBe("function")
+			cancel()
+			cancel()
+			local built: Instance? = nil
+			local stop = app.mount(function()
+				local node = app.construct("Button", { Name = "Play", label = "Play" })
+				built = node
+				return node
+			end)
+			expect(built ~= nil):toBe(true)
+			stop()
+			app.prewarm({ "Sheet" })
+			app.dispose()
+			expect(pcall(app.prewarm, { "Sheet" })):toBe(false)
+		end)
+		case("an app lists its control names and constructs a control by name", function()
+			local engine = engines.new()
+			local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
+			local playerGui = engine.new("PlayerGui")
+			local app = Facet.app({ runtime = runtime, types = engine.types, parent = playerGui })
+			local names = app.controlNames()
+			expect(table.find(names, "Button") ~= nil):toBe(true)
+			expect(table.find(names, "environment") ~= nil):toBe(true)
+			local sorted = table.clone(names)
+			table.sort(sorted)
+			expect(table.concat(names, ",")):toBe(table.concat(sorted, ","))
+			local built: Instance? = nil
+			local refused: unknown = nil
+			local unlisted: unknown = nil
+			local stop = app.mount(function()
+				local _, failure = pcall(app.construct, "Button", { label = "Play", bogus = true })
+				refused = failure
+				local _, layoutFailure = pcall(app.construct, "ZStack", { surface = "panel" })
+				unlisted = layoutFailure
+				local node = app.construct("Button", { Name = "Play", label = "Play" })
+				built = node
+				return node
+			end)
+			local node = assert(built)
+			expect(node.Name):toBe("Play")
+			expect(node.ClassName):toBe("TextButton")
+			local ok, failure = pcall(app.construct, "environment", {})
+			expect(ok):toBe(false)
+			expect(string.find(tostring(failure), "there is no control named 'environment'", 1, true) ~= nil):toBe(true)
+			ok, failure = pcall(app.construct, "Missing", {})
+			expect(ok):toBe(false)
+			expect(string.find(tostring(failure), "there is no control named 'Missing'", 1, true) ~= nil):toBe(true)
+			expect(string.find(tostring(refused), "unknown option 'bogus'", 1, true) ~= nil):toBe(true)
+			local listed =
+				"Facet UI.ZStack: unknown option 'surface'. Its options include accessibleLabel, alignH, alignV, corners, ground, height, padding, width."
+			expect(string.find(tostring(unlisted), listed, 1, true) ~= nil):toBe(true)
+			expect(string.find(tostring(unlisted), "A plate belongs to a VStack", 1, true) ~= nil):toBe(true)
+			stop()
+			app.dispose()
+			runtime:dispose()
+		end)
 	end)
 end

@@ -10,6 +10,19 @@ local ControlTypes = require("./control_types")
 local MediaProps = require("./media_props")
 local MediaShared = require("./media_shared")
 
+local BADGE_KEYS = table.freeze({
+	"label",
+	"status",
+	"icon",
+	"iconPosition",
+	"name",
+	"appearance",
+	"corners",
+	"controlSize",
+	"Visible",
+})
+local STATUS_KEYS = table.freeze({ "status", "form", "count", "max", "name", "diameter", "controlSize", "cutout" })
+
 return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShared.Shared)
 	local Host, runtime, Compose = ctx.Host, ctx.runtime, ctx.Compose
 	local lists = layoutKit.of(ctx)
@@ -20,9 +33,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 	local E, D2, D, V2 = types.Enum, types.UDim2, types.UDim, types.Vector2
 	local metric, controlSize = ctx.metric, ctx.controlSize
 	local skin = shared.skin
-	local function dynamic(value: unknown): boolean
-		return Compose.isValue(value) or type(value) == "function"
-	end
+	local dynamic = ctx.live
 	local function statusTag(node: GuiObject, source: Types.Input<Media.Status>?)
 		local previous: string?
 		local function apply(use: ComposeTypes.Use?)
@@ -73,17 +84,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 		local size: Types.Input<UDim2> = if dynamic(ctx.config.theme) or dynamic(spec.controlSize)
 			then height
 			else height()
-		local native = ctx.props(
-			spec,
-			{ "label", "status", "icon", "iconPosition", "name", "appearance", "corners", "controlSize", "Visible" },
-			{
-				Text = label,
-				Attributes = { AccessibleLabel = spec.name or label },
-				AutoLocalize = if dynamic(spec.label) then false else nil,
-				AutomaticSize = E.AutomaticSize.XY,
-				Size = size,
-			}
-		)
+		local native = ctx.props(spec, BADGE_KEYS, {
+			Text = label,
+			Attributes = { AccessibleLabel = spec.name or label },
+			AutoLocalize = if dynamic(spec.label) then false else nil,
+			AutomaticSize = E.AutomaticSize.XY,
+			Size = size,
+		})
 		assert(
 			named or type(spec.label) == "function" or Compose.isValue(spec.label) or caption() ~= "",
 			"Facet Badge requires meaningful text or a named icon"
@@ -322,8 +329,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 				)
 			end),
 		}
-		local native =
-			ctx.props(spec, { "status", "form", "count", "max", "name", "diameter", "controlSize", "cutout" }, defaults)
+		local native = ctx.props(spec, STATUS_KEYS, defaults)
 		if spec.count ~= nil and spec.Size == nil then
 			native[#native + 1] = Host.UISizeConstraint {
 				MinSize = function(use: ComposeTypes.Use)

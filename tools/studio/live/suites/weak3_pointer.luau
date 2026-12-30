@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type PlaneValue = {
 	commits: { string },
 	changes: { count: number },
@@ -57,10 +58,7 @@ local function host(t: LiveTest)
 	})
 end
 
-local function partOf(root: Instance?, name: string): GuiObject?
-	local node = root and (root:FindFirstChild(name) or root:FindFirstChild(name, true))
-	return if node and node:IsA("GuiObject") then node else nil
-end
+local partOf = Kit.partOf
 
 interactive(
 	"range-slider-drag",

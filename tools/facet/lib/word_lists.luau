@@ -3,6 +3,7 @@ local Verify = require("@verify/src/core")
 
 local Files = require("./files")
 local Hash = require("./hash")
+local Selftest = require("./selftest")
 
 export type Mismatch = { name: string, problem: string }
 
@@ -112,67 +113,53 @@ local function manifestFor(files: { [string]: string }): string
 end
 
 function WordLists.register(harness: Verify.Harness, prefix: string): ()
-	harness:case(prefix .. "word data: a file whose hash does not match is refused", {
-		id = prefix .. "word data: a file whose hash does not match is refused",
-		run = function(test: Verify.Context): ()
-			fixture(test, {
-				["manifest.luau"] = 'return { files = { ["len5.luau"] = "' .. string.rep("0", 64) .. '" } }\n',
-				["len5.luau"] = "return {}\n",
-			}, function(root: string): ()
-				local verification = WordLists.verify(root)
-				Verify.expect(#verification.mismatches):toBe(1)
-				Verify.expect(#WordLists.findings(root) == 1):toBeTrueWith("the rule reported no finding")
-			end)
-		end,
-	})
-	harness:case(prefix .. "word data: a manifest recording nothing is refused", {
-		id = prefix .. "word data: a manifest recording nothing is refused",
-		run = function(test: Verify.Context): ()
-			fixture(test, { ["manifest.luau"] = "return { files = {} }\n" }, function(root: string): ()
-				local verification = WordLists.verify(root)
-				Verify.expect(verification.refusal ~= nil):toBeTrueWith("an empty manifest passed")
-				Verify.expect(#WordLists.findings(root) == 1):toBeTrueWith("the rule reported no finding")
-			end)
-		end,
-	})
-	harness:case(prefix .. "word data: a missing manifest is refused", {
-		id = prefix .. "word data: a missing manifest is refused",
-		run = function(test: Verify.Context): ()
-			fixture(test, { ["len5.luau"] = "return {}\n" }, function(root: string): ()
-				local findings = WordLists.findings(root)
-				Verify.expect(#findings == 1 and string.find(findings[1], "is missing", 1, true) ~= nil)
-					:toBeTrueWith("a missing manifest passed")
-			end)
-		end,
-	})
-	harness:case(prefix .. "word data: a missing generated file is refused", {
-		id = prefix .. "word data: a missing generated file is refused",
-		run = function(test: Verify.Context): ()
-			local files = { ["len5.luau"] = "return {}\n" }
-			fixture(test, { ["manifest.luau"] = manifestFor(files) }, function(root: string): ()
-				local verification = WordLists.verify(root)
-				Verify.expect(#verification.mismatches):toBe(1)
-				Verify.expect(verification.mismatches[1] and verification.mismatches[1].problem):toBe("missing")
-			end)
-		end,
-	})
-	harness:case(prefix .. "word data: matching files pass and CRLF hashes as LF", {
-		id = prefix .. "word data: matching files pass and CRLF hashes as LF",
-		run = function(test: Verify.Context): ()
-			local files = { ["len2.luau"] = "--!strict\nreturn {}\n", ["solutions.luau"] = "return {\n}\n" }
-			fixture(test, {
-				["manifest.luau"] = manifestFor(files),
-				["len2.luau"] = "--!strict\r\nreturn {}\r\n",
-				["solutions.luau"] = files["solutions.luau"],
-			}, function(root: string): ()
-				local verification = WordLists.verify(root)
-				Verify.expect(verification.refusal):toBe(nil)
-				Verify.expect(verification.recorded):toBe(2)
-				Verify.expect(#verification.mismatches):toBe(0)
-				Verify.expect(WordLists.findings(root)):toEqual({})
-			end)
-		end,
-	})
+	local case = Selftest.cases(harness, prefix)
+	case("word data: a file whose hash does not match is refused", function(test: Verify.Context): ()
+		fixture(test, {
+			["manifest.luau"] = 'return { files = { ["len5.luau"] = "' .. string.rep("0", 64) .. '" } }\n',
+			["len5.luau"] = "return {}\n",
+		}, function(root: string): ()
+			local verification = WordLists.verify(root)
+			Verify.expect(#verification.mismatches):toBe(1)
+			Verify.expect(#WordLists.findings(root) == 1):toBeTrueWith("the rule reported no finding")
+		end)
+	end)
+	case("word data: a manifest recording nothing is refused", function(test: Verify.Context): ()
+		fixture(test, { ["manifest.luau"] = "return { files = {} }\n" }, function(root: string): ()
+			local verification = WordLists.verify(root)
+			Verify.expect(verification.refusal ~= nil):toBeTrueWith("an empty manifest passed")
+			Verify.expect(#WordLists.findings(root) == 1):toBeTrueWith("the rule reported no finding")
+		end)
+	end)
+	case("word data: a missing manifest is refused", function(test: Verify.Context): ()
+		fixture(test, { ["len5.luau"] = "return {}\n" }, function(root: string): ()
+			local findings = WordLists.findings(root)
+			Verify.expect(#findings == 1 and string.find(findings[1], "is missing", 1, true) ~= nil)
+				:toBeTrueWith("a missing manifest passed")
+		end)
+	end)
+	case("word data: a missing generated file is refused", function(test: Verify.Context): ()
+		local files = { ["len5.luau"] = "return {}\n" }
+		fixture(test, { ["manifest.luau"] = manifestFor(files) }, function(root: string): ()
+			local verification = WordLists.verify(root)
+			Verify.expect(#verification.mismatches):toBe(1)
+			Verify.expect(verification.mismatches[1] and verification.mismatches[1].problem):toBe("missing")
+		end)
+	end)
+	case("word data: matching files pass and CRLF hashes as LF", function(test: Verify.Context): ()
+		local files = { ["len2.luau"] = "--!strict\nreturn {}\n", ["solutions.luau"] = "return {\n}\n" }
+		fixture(test, {
+			["manifest.luau"] = manifestFor(files),
+			["len2.luau"] = "--!strict\r\nreturn {}\r\n",
+			["solutions.luau"] = files["solutions.luau"],
+		}, function(root: string): ()
+			local verification = WordLists.verify(root)
+			Verify.expect(verification.refusal):toBe(nil)
+			Verify.expect(verification.recorded):toBe(2)
+			Verify.expect(#verification.mismatches):toBe(0)
+			Verify.expect(WordLists.findings(root)):toEqual({})
+		end)
+	end)
 end
 
 return table.freeze(WordLists)

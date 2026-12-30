@@ -17,6 +17,7 @@ export type Kit = {
 	BLACK: Color3,
 	LIGHT: Color3,
 	DARK: Color3,
+	visited: (ComposeTypes.Value<string>, string) -> ComposeTypes.Value<boolean>,
 	normalize: (unknown) -> ({ Item }?, string?),
 	ring: (string) -> Frame,
 	solid: (string, Shared.Input<UDim2>, (Use) -> Color3) -> Frame,
@@ -50,6 +51,18 @@ local function new(ctx: Shared.Context): Kit
 	local color = colorValue({ Color3 = C3, BrickColor = ctx.types.BrickColor })
 	local WHITE, BLACK = C3.new(1, 1, 1), C3.new(0, 0, 0)
 	local LIGHT, DARK, MUTED = C3.fromRGB(255, 255, 255), C3.fromRGB(204, 204, 204), C3.fromRGB(128, 128, 128)
+
+	local function visited(current: ComposeTypes.Value<string>, word: string): ComposeTypes.Value<boolean>
+		local seen = ctx.Compose.cell(current:peek() == word)
+		if not seen:peek() then
+			ctx.Compose.watch(function(use: Use)
+				if use(current) == word then
+					seen:set(true)
+				end
+			end)
+		end
+		return seen
+	end
 
 	local function normalize(list: unknown): ({ Item }?, string?)
 		if type(list) ~= "table" then
@@ -124,19 +137,15 @@ local function new(ctx: Shared.Context): Kit
 					})
 				)
 			end
-			local checker: Shared.FrameProps = {
-				Name = "Checker",
+			return Host.Frame "Checker" {
 				Size = D2.fromScale(1, 1),
 				BackgroundTransparency = 1,
 				Visible = function(use: Use)
 					local p = paint(use)
 					return p.color ~= nil and p.alpha < 1
 				end,
+				table.unpack(cells),
 			}
-			for _, cell in cells do
-				checker[#checker + 1] = cell
-			end
-			return Host.Frame(checker)
 		end
 		return ctx.styled(
 			Host.Frame(name)({
@@ -212,6 +221,7 @@ local function new(ctx: Shared.Context): Kit
 		BLACK = BLACK,
 		LIGHT = LIGHT,
 		DARK = DARK,
+		visited = visited,
 		normalize = normalize,
 		ring = ring,
 		solid = solid,

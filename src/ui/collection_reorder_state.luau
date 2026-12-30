@@ -1,123 +1,22 @@
 --!strict
 local ControlTypes = require("./control_types")
 local policy = require("./collection_policy")
-local activation = require("./activation")
-local scrollLock = require("./scroll_lock")
 local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local CollectionTypes = require("./collection_types")
 local gestureOf = require("./gesture_service")
-local arbitration = require("./gesture_arbitration")
 local sessionOf = require("./drag_session")
-local DragTypes = require("./drag_types")
 local Env = require("./environment_types")
 local reducedMotion = require("./motion").reduced
 local DragLift = require("./drag_lift")
+local Shapes = require("./collection_reorder_types")
+local createSession = require("./collection_reorder_session")
+local createSteps = require("./collection_reorder_steps")
 
 local rawField = (rawget :: unknown) :: (unknown, unknown) -> unknown
-local cloneSource: (Env.DraggableSpec) -> DragTypes.SourceSpec = table.clone
-export type Move<V, K> = {
-	preview: GuiObject?,
-	key: K,
-	keys: { K },
-	included: { [K]: boolean },
-	remaining: { K },
-	slot: ComposeTypes.Value<number>,
-	pointer: boolean,
-	keyboard: boolean,
-	tap: boolean,
-	navigationCross: number?,
-}
-export type Gesture<V, K> = {
-	captured: InputObject?,
-	recycled: boolean,
-	selectedPickup: boolean,
-	lastTap: { key: K, position: Vector2, at: number }?,
-	pendingInput: InputObject?,
-	pickupPosition: Vector2?,
-	origin: Vector2?,
-	travel: number,
-	keyboardTarget: TextButton?,
-	touchKey: K?,
-	touchOrigin: Vector2?,
-	touchHold: (() -> ())?,
-	pressTransfer: { key: K, pointer: InputObject, options: DragTypes.SourceSpec, keys: { K }, items: { V } }?,
-	releaseScrollers: (() -> ())?,
-	gestureOwner: GuiObject?,
-}
-export type Reorder<V, K> = {
-	ctx: Types.Context,
-	UI: ControlTypes.Controls,
-	spec: CollectionTypes.ReorderShape<V, K>,
-	source: ComposeTypes.Source<{ V }>,
-	keyOf: (V, number) -> K,
-	controls: ComposeTypes.OrderedCollectionControls<K>,
-	bodyOf: () -> ScrollingFrame,
-	selection: ComposeTypes.Value<CollectionTypes.Selection<K>>,
-	sort: ComposeTypes.Value<CollectionTypes.Sort?>,
-	editing: Types.ValueBoolean?,
-	grid: boolean?,
-	location: (({ K }, number) -> (boolean, number, K?))?,
-	instantLayout: boolean?,
-	reservedSlots: Types.Input<{ K }>?,
-	gesture: Gesture<V, K>,
-	moving: ComposeTypes.Value<Move<V, K>?>,
-	active: ComposeTypes.ReadOnlyValue<boolean>,
-	keyboard: ComposeTypes.ReadOnlyValue<boolean>,
-	pointerPosition: ComposeTypes.Value<Vector2?>,
-	choosingDestination: ComposeTypes.Value<boolean>,
-	incoming: ComposeTypes.Value<Env.DropInsertion?>,
-	reorderable: boolean,
-	drag: DragTypes.Service,
-	arbiter: arbitration.Arbiter,
-	collectionId: unknown,
-	rowNodes: { [K]: Frame },
-	deletable: boolean,
-	preferred: ComposeTypes.ReadOnlyValue<Enum.PreferredInput>?,
-	controlsShown: ComposeTypes.Value<boolean>,
-	mode: string,
-	marked: boolean,
-	minusShown: boolean,
-	markShown: ComposeTypes.Value<boolean>,
-	leading: ComposeTypes.Value<number>,
-	trailing: ComposeTypes.Value<number>,
-	header: ComposeTypes.Value<number>,
-	motionReduced: (ComposeTypes.Use?) -> boolean,
-	horizontal: boolean,
-	axis: (Vector2) -> number,
-	crossAxis: (Vector2) -> number,
-	scaleOf: (ScrollingFrame) -> number,
-	alongBody: (ScrollingFrame, Vector2) -> number,
-	canvasOffset: (ScrollingFrame, number) -> (),
-	input: UserInputService?,
-	rowKeys: { [Instance]: K },
-	gui: GuiService?,
-	focus: ComposeTypes.ReadOnlyValue<GuiObject?>,
-	pluginGui: Instance?,
-	disarm: () -> (),
-	lifts: { [K]: DragLift.Lift },
-	liftScale: ComposeTypes.Value<number>,
-	lift: (K, number?) -> (),
-	settle: () -> (),
-	cancel: () -> (),
-	movable: (V) -> boolean,
-	leads: (K) -> ComposeTypes.ReadOnlyValue<boolean>,
-	itemOf: (K) -> V?,
-	recall: (unknown, ComposeTypes.Use?) -> K?,
-	slotGap: (unknown, Env.DropInsertion, ComposeTypes.Use?) -> (number?, number?),
-	begin: (K, Vector2?, boolean?, boolean?) -> (),
-	commitLocal: ({ K }, number) -> (),
-	commit: (...unknown) -> (),
-	movePointer: (Vector2) -> (),
-	setPointerSlot: ((Vector2) -> number?) -> (),
-	place: (boolean?) -> (),
-	setPlacement: ((boolean?) -> ()) -> (),
-	step: (number, boolean?) -> (),
-	chosen: (ComposeTypes.Use?, boolean?, boolean?) -> { K },
-	canDelete: (ComposeTypes.Use?) -> boolean,
-	canDeleteSelected: (ComposeTypes.Use?) -> boolean,
-	remove: (boolean?) -> (),
-}
+export type Move<V, K> = Shapes.Move<V, K>
+export type Gesture<V, K> = Shapes.Gesture<V, K>
+export type Reorder<V, K> = Shapes.Reorder<V, K>
 return function<V, K>(
 	ctx: Types.Context,
 	UI: ControlTypes.Controls,
@@ -139,7 +38,6 @@ return function<V, K>(
 	local readSource = ctx.readSource
 	local V2, E = ctx.types.Vector2, ctx.types.Enum
 	local moving = Compose.cell<<Move<V, K>?>>(nil)
-	local movingRows: { V }? = nil
 	local noPointer: Vector2? = nil
 	local pointerPosition = Compose.cell(noPointer)
 	local active = Compose.formula(function(use: ComposeTypes.Use): boolean
@@ -156,11 +54,10 @@ return function<V, K>(
 	local arbiter = gestureOf(ctx)
 	local collectionId = spec.collectionId or source
 	local rowNodes: { [K]: Frame } = {}
-	local stopLocal: () -> () = function() end
-	local pointerSlot: (Vector2) -> number? = function()
-		return nil
-	end
 	local place: (boolean?) -> () = function() end
+	local function placeRows(accepted: boolean?): ()
+		place(accepted)
+	end
 	local deletable = spec.deletable == true
 	local preferred: ComposeTypes.ReadOnlyValue<Enum.PreferredInput>? = if ctx.config.userInputService
 		then ctx.observe.PreferredInput(ctx.config.userInputService)
@@ -226,8 +123,6 @@ return function<V, K>(
 	local input = ctx.config.userInputService
 	local gesture: Gesture<V, K> = {
 		captured = nil,
-		recycled = false,
-		selectedPickup = false,
 		lastTap = nil,
 		pendingInput = nil,
 		pickupPosition = nil,
@@ -255,79 +150,6 @@ return function<V, K>(
 	Compose.cleanup(disarm)
 	local lifts: { [K]: DragLift.Lift } = {}
 	local liftScale = Compose.cell(1)
-	local lifted: K? = nil
-	local function settle()
-		local key = lifted
-		lifted = nil
-		local raised = if key ~= nil then lifts[key] else nil
-		if raised then
-			raised.release()
-		end
-	end
-	local function lift(key: K, scale: number?)
-		settle()
-		local raised = lifts[key]
-		if raised == nil or scale == nil or scale == 1 then
-			return
-		end
-		liftScale:set(scale)
-		lifted = key
-		raised.press()
-	end
-	local function clearMove()
-		if gesture.gestureOwner then
-			arbiter.cancelOwner(gesture.gestureOwner)
-			gesture.gestureOwner = nil
-		end
-		local move, selected = moving:peek(), gui and ctx.selection.get()
-		local restore = move ~= nil and move.keyboard and selected == gesture.keyboardTarget
-		gesture.captured = nil
-		gesture.pressTransfer = nil
-		gesture.selectedPickup = false
-		disarm()
-		settle()
-		if gesture.releaseScrollers then
-			gesture.releaseScrollers()
-			gesture.releaseScrollers = nil
-		end
-		if restore and move and gui then
-			ctx.selection.set(nil)
-			local index = assert(controls.indexOfKey)(move.key)
-			if index then
-				local body = bodyOf()
-				canvasOffset(
-					body,
-					assert(controls.offsetOf)(index, "center", axis(body.AbsoluteWindowSize) / scaleOf(body))
-				)
-			end
-		end
-		moving:set(nil)
-		movingRows = nil
-		place(false)
-		pointerPosition:set(nil)
-		if move and move.preview then
-			move.preview:Destroy()
-		end
-		if restore and move and gui then
-			local row = rowNodes[move.key]
-			local handle = row and row:FindFirstChild("Move")
-			if handle and handle:IsA("GuiObject") and handle.Visible then
-				ctx.selection.set(handle)
-			end
-		end
-	end
-	stopLocal = clearMove
-	local function cancel()
-		local session = drag.state:peek()
-		if session and session.executing then
-			return
-		end
-		if session and session.source == bodyOf() then
-			drag.finish(false, "Cancelled")
-		end
-		clearMove()
-	end
-	Compose.cleanup(cancel)
 	local function movable(item: V): boolean
 		return policy.allows(spec.movable, item) and not policy.disabled(spec.disabled, item)
 	end
@@ -406,401 +228,61 @@ return function<V, K>(
 		end
 		return target, empty
 	end
-	local function begin(key: K, position: Vector2?, quiet: boolean?, tap: boolean?): ()
-		gesture.lastTap = nil
-		local session = drag.state:peek()
-		if session and session.source ~= bodyOf() then
-			return
-		end
-		if
-			not reorderable
-			or readSource(sort) ~= nil
-			or (not spec.onReorder and not spec.drag)
-			or (position ~= nil and gesture.captured ~= nil and moving:peek() ~= nil)
-		then
-			return
-		end
-		if position and gesture.pendingInput then
-			local node = rowNodes[key]
-			local decision = arbiter.get(gesture.pendingInput)
-			if decision and (decision.owner ~= node or (decision.kind ~= "pending" and decision.kind ~= "drag")) then
-				return
-			end
-			if node then
-				if not decision then
-					arbiter.begin(
-						gesture.pendingInput,
-						node,
-						gesture.pickupPosition or position,
-						{ pickup = "immediate" }
-					)
-				end
-				if not arbiter.claim(gesture.pendingInput, node, "drag") then
-					return
-				end
-				gesture.gestureOwner = node
-			end
-		end
-		local rows, selected = readSource(source), readSource(selection)
-		for index, item in rows do
-			if keyOf(item, index) == key then
-				if not movable(item) then
-					return
-				end
-				break
-			end
-		end
-		local keys: { K } = {}
-		local indices: { [K]: boolean } = {}
-		local items: { V } = {}
-		for index, item in read(spec.selectionFrom or source) do
-			local candidate = keyOf(item, index)
-			if movable(item) and (candidate == key or (selected[key] and selected[candidate])) then
-				table.insert(keys, candidate)
-				table.insert(items, item)
-				indices[candidate] = true
-				if not selected[key] then
-					break
-				end
-			end
-		end
-		local prepared = if position ~= nil or tap then gesture.pressTransfer else nil
-		if prepared and prepared.key == key and prepared.pointer == gesture.pendingInput then
-			keys = table.clone(prepared.keys)
-			items = table.clone(prepared.items)
-			table.clear(indices)
-			for _, capturedKey in keys do
-				indices[capturedKey] = true
-			end
-		end
+	local function remainingOf(rows: { V }, included: { [K]: boolean }): { K }
 		local remaining: { K } = {}
-		local before, started = 0, false
-		for index, item in rows do
-			local candidate = keyOf(item, index)
-			if indices[candidate] then
-				started = true
-			else
-				table.insert(remaining, candidate)
-				if not started then
-					before += 1
-				end
-			end
-		end
-		if #keys > 0 then
-			local supplied: Env.DraggableSpec = if prepared
-					and prepared.key == key
-					and prepared.pointer == gesture.pendingInput
-				then prepared.options
-				elseif spec.drag then spec.drag(items, keys)
-				else {
-					payload = { collection = collectionId, keys = keys, items = items },
-					operations = { "move" },
-				}
-			if tap and not supplied.armOnTap then
-				return
-			end
-			local live = gesture.pendingInput ~= nil
-				and gesture.pendingInput.UserInputState ~= E.UserInputState.End
-				and gesture.pendingInput.UserInputState ~= E.UserInputState.Cancel
-			gesture.captured = if position and live then gesture.pendingInput else nil
-			local row = rowNodes[key]
-			if
-				gesture.captured
-				and gesture.captured.UserInputType == E.UserInputType.Touch
-				and row
-				and not gesture.releaseScrollers
-			then
-				gesture.releaseScrollers = scrollLock.holdAncestors(row)
-			end
-			gesture.recycled = false
-			activation.consume(gesture.captured)
-			local nextMove: Move<V, K> = {
-				preview = if supplied.preview then supplied.preview:Clone() else nil,
-				key = key,
-				keys = keys,
-				included = indices,
-				remaining = remaining,
-				slot = Compose.cell(before),
-				pointer = position ~= nil,
-				keyboard = position == nil,
-				tap = tap == true,
-			}
-			local valid, ended = supplied.valid, supplied.onEnd
-			local options = cloneSource(supplied)
-			options.mark = false
-			local raised = if lifted == key then lifts[key] else nil
-			if raised then
-				options.liftValue = raised.value
-				options.liftCarry = raised.carry
-			end
-			choosingDestination:set(false)
-			if spec.drag and (spec.onReorder or spec.drop) then
-				options.navigationHint = "Y: choose destination"
-			end
-			local original = rowNodes[key]
-			local origin = if original then original.AbsolutePosition + original.AbsoluteSize / 2 else position
-			options.returnPosition = function()
-				local row = rowNodes[key]
-				return if row and row.Parent then row.AbsolutePosition + row.AbsoluteSize / 2 else origin or V2.zero
-			end
-			options.valid = function()
-				if valid and not valid() then
-					return false
-				end
-				for _, key in keys do
-					local item = itemOf(key)
-					if item == nil or not movable(item) then
-						return false
-					end
-				end
-				return true
-			end
-			options.onEnd = function(accepted, reason)
-				stopLocal()
-				if ended then
-					ended(accepted, reason)
-				end
-			end
-			drag.begin(
-				bodyOf(),
-				options,
-				if position then "pointer" else "armed",
-				gesture.captured,
-				false,
-				if original
-					then {
-						position = if position
-							then gesture.pickupPosition or position
-							else original.AbsolutePosition + original.AbsoluteSize / 2,
-						source = original,
-					}
-					else nil
-			)
-			pointerPosition:set(position)
-			movingRows = rows
-			moving:set(nextMove)
-			if position then
-				drag.update(position)
-			end
-			local destination = drag.state:peek()
-			place(destination ~= nil and destination.target == bodyOf() and destination.accepted == true)
-			if
-				position == nil
-				and not quiet
-				and gesture.keyboardTarget
-				and gesture.keyboardTarget.Visible
-				and ctx.config.guiService
-			then
-				ctx.selection.set(gesture.keyboardTarget)
-			end
-		end
-	end
-	local function commitLocal(keys: { K }, slot: number)
-		if location then
-			local accepted, siblingSlot, parentKey = location(keys, slot)
-			if accepted then
-				assert(spec.onReorder)(keys, siblingSlot, parentKey)
-			end
-			return
-		end
-		local rows = readSource(source)
-		local included, reordered = {}, {}
-		for _, key in keys do
-			included[key] = true
-		end
 		for index, item in rows do
 			local key = keyOf(item, index)
 			if not included[key] then
-				table.insert(reordered, key)
+				table.insert(remaining, key)
 			end
 		end
-		local count = 0
-		for index, item in rows do
-			local key = keyOf(item, index)
-			if included[key] then
-				count += 1
-				table.insert(reordered, slot + count, key)
-			end
-		end
-		for index, item in rows do
-			if not movable(item) and keyOf(item, index) ~= reordered[index] then
-				return
-			end
-		end
-		for index, item in rows do
-			if keyOf(item, index) ~= reordered[index] then
-				assert(spec.onReorder)(keys, slot)
-				return
-			end
-		end
+		return remaining
 	end
-	local function commit()
-		local move = moving:peek()
-		if move == nil then
-			return
-		end
-		local session = drag.state:peek()
-		if move.keyboard and (session == nil or session.target == nil) then
-			drag.commit(bodyOf())
-		else
-			drag.commit(nil)
-		end
-	end
-	local function movePointer(position: Vector2): ()
-		local move = moving:peek()
-		if move == nil then
-			return
-		end
-		pointerPosition:set(position)
-		if not move.pointer then
-			local nextMove = table.clone(move)
-			nextMove.pointer = true
-			moving:set(nextMove)
-		end
-		drag.update(position)
-		local session, live = drag.state:peek(), moving:peek()
-		if session and session.target ~= bodyOf() and live then
-			local slot = pointerSlot(position)
-			if slot then
-				live.slot:set(slot)
-				place(nil)
-			end
-		end
-	end
-	local function step(delta: number, along: boolean?): ()
-		local current = moving:peek()
-		local session = drag.state:peek()
-		if current and not (session and session.pending) then
-			local before = current.slot:peek()
-			local target = math.clamp(before + delta, 0, #current.remaining)
-			if grid and along then
-				local function point(slot: number): (number, number)
-					local candidate = current.remaining[slot + 1]
-					local index = if candidate then assert(controls.indexOfKey)(candidate) else #readSource(source)
-					local at = assert(controls.placementOf)(index or 1)
-					return at.offset, at.crossOffset + (if candidate then 0 else at.crossSize)
-				end
-				local origin, across = point(before)
-				across = current.navigationCross or across
-				local nearest, distance = math.huge, math.huge
-				target, current.navigationCross = before, across
-				for slot = 0, #current.remaining do
-					local offset, cross = point(slot)
-					local forward, side = (offset - origin) * delta, math.abs(cross - across)
-					if forward > 0 and (forward < nearest or (forward == nearest and side < distance)) then
-						nearest, distance, target = forward, side, slot
-					end
-				end
-			else
-				current.navigationCross = nil
-			end
-			current.slot:set(target)
-			local body = bodyOf()
-			local at: K? = current.remaining[target + 1] or current.remaining[target]
-			local index = if at then assert(controls.indexOfKey)(at) else nil
-			if index then
-				canvasOffset(
-					body,
-					assert(controls.offsetOf)(index, "center", axis(body.AbsoluteWindowSize) / scaleOf(body))
-				)
-			end
-			if current.keyboard then
-				drag.hover(body, nil)
-			end
-		end
-	end
-	Compose.watch(function(use: ComposeTypes.Use)
-		local rows, order = readSource(source, use), readSource(sort, use)
-		if reservedSlots then
-			read(reservedSlots, use)
-		end
-		local move = moving:peek()
-		if move then
-			local found = 0
-			for index, item in read(spec.selectionFrom or source, use) do
-				if move.included[keyOf(item, index)] and movable(item) then
-					found += 1
-				end
-			end
-			if order ~= nil or found ~= #move.keys then
-				cancel()
-			elseif rows ~= movingRows then
-				move = table.clone(move)
-				movingRows, move.remaining = rows, {}
-				for index, item in rows do
-					local key = keyOf(item, index)
-					if not move.included[key] then
-						table.insert(move.remaining, key)
-					end
-				end
-				move.slot:set(math.min(move.slot:peek(), #move.remaining))
-				moving:set(move)
-			end
-		end
-		place(nil)
-	end)
-	local leadCells: { [K]: ComposeTypes.Value<boolean> } = {}
-	setmetatable(leadCells, { __mode = "vs" })
-	local function leads(key: K): ComposeTypes.ReadOnlyValue<boolean>
-		local entry = leadCells[key]
-		if entry == nil then
-			local move = moving:peek()
-			local made = Compose.cell(move ~= nil and move.key == key)
-			leadCells[key], entry = made, made
-		end
-		return entry
-	end
-	local carried = Compose.formula(function(use: ComposeTypes.Use): { [K]: boolean }?
-		local move = use(moving)
-		return if move then move.included else nil
-	end)
-	local publishedIncluded: { [K]: boolean }? = nil
-	local publishedLead: K? = nil
-	local function carry(key: K, held: boolean)
-		local row = rowNodes[key]
-		if row then
-			row:SetAttribute("FacetDragging", held)
-			local cells = row:FindFirstChild("Cells")
-			if cells and cells:IsA("GuiObject") then
-				cells.Visible = not held
-			end
-		end
-	end
-	Compose.watch(function(use: ComposeTypes.Use)
-		local included = use(carried)
-		local move = moving:peek()
-		local lead = if move then move.key else nil
-		if lead ~= publishedLead then
-			local before = if publishedLead ~= nil then leadCells[publishedLead] else nil
-			local after = if lead ~= nil then leadCells[lead] else nil
-			publishedLead = lead
-			if before then
-				before:set(false)
-			end
-			if after then
-				after:set(true)
-			end
-		end
-		local previous = publishedIncluded
-		if included == previous then
-			return
-		end
-		publishedIncluded = included
-		if previous then
-			for key in previous do
-				if not (included and included[key]) then
-					carry(key, false)
-				end
-			end
-		end
-		if included then
-			for key, on in included do
-				if on then
-					carry(key, true)
-				end
-			end
-		end
-	end)
+	local begin, carriedBy, lift, settle, cancel, leads = createSession(
+		ctx,
+		spec,
+		source,
+		keyOf,
+		controls,
+		bodyOf,
+		selection,
+		sort,
+		reservedSlots,
+		gesture,
+		moving,
+		pointerPosition,
+		choosingDestination,
+		rowNodes,
+		lifts,
+		liftScale,
+		axis,
+		scaleOf,
+		canvasOffset,
+		disarm,
+		movable,
+		itemOf,
+		remainingOf,
+		placeRows
+	)
+	local slotAt, commitLocal, commit, movePointer, setPointerSlot, step = createSteps(
+		ctx,
+		spec,
+		source,
+		keyOf,
+		controls,
+		bodyOf,
+		grid,
+		location,
+		drag,
+		moving,
+		pointerPosition,
+		axis,
+		scaleOf,
+		canvasOffset,
+		movable,
+		remainingOf,
+		placeRows
+	)
 	local pluginGui = ctx.config.inputParent
 	if pluginGui and not pluginGui:IsA("PluginGui") then
 		pluginGui = nil
@@ -932,18 +414,17 @@ return function<V, K>(
 		movable = movable,
 		leads = leads,
 		itemOf = itemOf,
+		remainingOf = remainingOf,
+		carriedBy = carriedBy,
+		slotAt = slotAt,
 		recall = recall,
 		slotGap = slotGap,
 		begin = begin,
 		commitLocal = commitLocal,
 		commit = commit,
 		movePointer = movePointer,
-		setPointerSlot = function(slotAt: (Vector2) -> number?)
-			pointerSlot = slotAt
-		end,
-		place = function(accepted)
-			place(accepted)
-		end,
+		setPointerSlot = setPointerSlot,
+		place = placeRows,
 		setPlacement = function(layout)
 			place = layout
 		end,

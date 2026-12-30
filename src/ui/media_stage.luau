@@ -7,6 +7,8 @@ local ControlTypes = require("./control_types")
 local MediaProps = require("./media_props")
 local MediaShared = require("./media_shared")
 
+local STAGE_KEYS = table.freeze({ "content", "camera", "fieldOfView", "lazy" })
+
 local SETTLE_SECONDS = 0.15
 local VISIBLE_FRACTION = 0.5
 
@@ -177,7 +179,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 				CFrame = (spec.camera :: Types.Input<CFrame>?)
 					or types.CFrame.lookAt(types.Vector3.new(0, 2, 8), types.Vector3.new(0, 0, 0)),
 			}
-		local native = ctx.props(spec, { "content", "camera", "fieldOfView", "lazy" }, {
+		local native = ctx.props(spec, STAGE_KEYS, {
 			Size = D2.fromOffset(240, 180),
 			Ambient = types.Color3.new(1, 1, 1),
 			LightColor = types.Color3.new(1, 1, 1),
@@ -193,33 +195,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 			else function(): Camera?
 				return initialCamera
 			end
-		local ancestry = Compose.cell(0)
 		local displayed = Compose.cell(true)
-		runtime.connect(stage, "AncestryChanged", function()
-			ancestry:set(ancestry:peek() + 1)
-		end)
-		Compose.watch(function(use: ComposeTypes.Use)
-			use(ancestry)
-			local sources: { ComposeTypes.ReadOnlyValue<boolean> } = {}
-			local at: Instance? = stage
-			while at do
-				if at:IsA("GuiObject") then
-					table.insert(sources, ctx.observe.Visible(at))
-				elseif at:IsA("LayerCollector") then
-					table.insert(sources, ctx.observe.Enabled(at))
-					break
-				end
-				at = at.Parent
-			end
-			Compose.watch(function(read: ComposeTypes.Use)
-				for _, source in sources do
-					if not read(source) then
-						displayed:set(false)
-						return
-					end
-				end
-				displayed:set(true)
-			end)
+		ctx.watchShown(stage, function(shown: boolean)
+			displayed:set(shown)
 		end)
 		runtime.decorate(stage, {
 			CurrentCamera = function(use: ComposeTypes.Use): Camera?

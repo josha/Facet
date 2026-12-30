@@ -1,1750 +1,332 @@
 --!strict
 
+local Design = require("../vendor/compose/src/design/types")
 local Types = require("./types")
 
-local F: { Types.DerivedField } = {
-	{ type = "boolean" },
-	{
-		type = "choice",
-		also = { "number" },
-		options = { "caption", "label", "body", "heading", "title", "control", "strong", "numeral" },
-	},
-	{ type = "choice", also = { "number" }, options = { "fill", "hug" } },
-	{ type = "choice", also = { "number" }, options = { "pill", "square", "control", "panel" } },
-	{ type = "choice", options = { "all", "windowed" } },
-	{ type = "choice", options = { "caption", "label", "body", "heading", "title", "control", "strong", "numeral" } },
-	{ type = "choice", options = { "end", "none" } },
-	{ type = "choice", options = { "key", "index" } },
-	{
-		type = "choice",
-		options = { "neutral", "info", "success", "warning", "error", "danger", "accent", "voice", "contrast" },
-	},
-	{ type = "choice", options = { "none", "item" } },
-	{ type = "choice", options = { "none", "single", "multiple" } },
-	{ type = "choice", options = { "pill", "square" } },
-	{ type = "choice", options = { "start", "center", "end" } },
-	{ type = "choice", options = { "start", "center", "end", "spaceBetween", "spaceAround", "spaceEvenly" } },
-	{ type = "choice", options = { "start", "center", "end", "stretch" } },
-	{ type = "choice", options = { "surface", "panel", "pane" } },
-	{ type = "choice", options = { "vertical", "horizontal" } },
-	{ type = "choice", options = { "xsmall", "compact", "regular", "large" } },
-	{ type = "color" },
-	{ type = "content" },
-	{ type = "datatype", datatype = "Enum.AutomaticSize" },
-	{ type = "datatype", datatype = "Enum.BorderMode" },
-	{ type = "datatype", datatype = "Enum.ButtonStyle" },
-	{ type = "datatype", datatype = "Enum.ElasticBehavior" },
-	{ type = "datatype", datatype = "Enum.Font" },
-	{ type = "datatype", datatype = "Enum.FrameStyle" },
-	{ type = "datatype", datatype = "Enum.InputSink" },
-	{ type = "datatype", datatype = "Enum.ScrollBarInset" },
-	{ type = "datatype", datatype = "Enum.ScrollingDirection" },
-	{ type = "datatype", datatype = "Enum.SelectionBehavior" },
-	{ type = "datatype", datatype = "Enum.SizeConstraint" },
-	{ type = "datatype", datatype = "Enum.TextDirection" },
-	{ type = "datatype", datatype = "Enum.TextTruncate" },
-	{ type = "datatype", datatype = "Enum.TextXAlignment" },
-	{ type = "datatype", datatype = "Enum.TextYAlignment" },
-	{ type = "datatype", datatype = "Enum.VerticalScrollBarPosition" },
-	{ type = "datatype", datatype = "Font" },
-	{ type = "datatype", datatype = "UDim" },
-	{ type = "datatype", datatype = "UDim2" },
-	{ type = "datatype", datatype = "Vector2" },
-	{ type = "datatype", datatype = "Vector3" },
-	{ type = "event" },
-	{ type = "node" },
-	{ type = "number" },
-	{ type = "string" },
-	{ type = "value" },
+local TYPES: { [string]: Design.FieldType } = {
+	boolean = "boolean",
+	choice = "choice",
+	color = "color",
+	content = "content",
+	datatype = "datatype",
+	event = "event",
+	node = "node",
+	number = "number",
+	string = "string",
+	value = "value",
 }
+local FIELDS = [[
+boolean:::
+choice:::aboveIcon,belowIcon,inset
+choice:::accent,success,warning,danger
+choice:::all,top
+choice:::all,windowed
+choice:::always,atLargestDetent
+choice:::always,hover
+choice:::auto,ltr,rtl
+choice:::automatic,adaptive,bottom,side,center
+choice:::automatic,always
+choice:::automatic,floating
+choice:::automatic,hidden
+choice:::automatic,inline
+choice:::automatic,inset
+choice:::automatic,menu,sheet
+choice:::automatic,narrow,wide
+choice:::automatic,pill,underline,none,mark
+choice:::automatic,row,stacked
+choice:::automatic,sidebarAdaptable,collapsible
+choice:::automatic,topBar,sidebar
+choice:::automatic,topBar,sidebar,bottomBar,bottomBarCompact,none
+choice:::automatic,visible,hidden
+choice:::back,root,close,content,empty
+choice:::bar,circular,gauge,spinner
+choice:::below,above,leading,trailing,topLeading,topTrailing
+choice:::besideIcon,belowIcon
+choice:::both,radial,angular,none
+choice:::bounded,direction
+choice:::box,circle,line
+choice:::caption,label,body,heading,title,control,strong,numeral
+choice:::card,media
+choice:::clamp,hide
+choice:::close,back,root,stay
+choice:::content,secondary,accent
+choice:::count,ellipsis
+choice:::dark,light,none
+choice:::default,cancel
+choice:::default,cancel,destructive,onIndicator
+choice:::default,pixelated
+choice:::device,band,edge
+choice:::dialog,fullScreen
+choice:::dismiss,none
+choice:::donut,top-left,top-right,bottom-left,bottom-right
+choice:::dot,ring,square,dash
+choice:::ease,spring
+choice:::end,middle
+choice:::end,none
+choice:::even,compass
+choice:::fan,ring
+choice:::fill,hug
+choice:::fit,crop
+choice:::fit,fill,crop,stretch,tile,slice
+choice:::footer,overlay
+choice:::grouped,compact,integer,duration
+choice:::hit,thumb,inline
+choice:::horizontal,vertical
+choice:::idle,always,fixed
+choice:::info,success,warning,error
+choice:::info,success,warning,error,danger,accent,neutral,contrast
+choice:::information,warning,critical
+choice:::inline,affixed
+choice:::key,index
+choice:::leading,center,trailing
+choice:::leading,trailing
+choice:::left,right
+choice:::ltr,rtl
+choice:::match,fit
+choice:::native,none
+choice:::neutral,info,success,warning,error,danger,accent,voice,contrast
+choice:::none
+choice:::none,item
+choice:::none,rise
+choice:::none,single,multiple
+choice:::numbers,arrows,label,step
+choice:::online,away,busy,offline,inExperience
+choice:::pill,square
+choice:::pill,square,rounded,control,panel
+choice:::plain,contained,divided,outline
+choice:::primary,secondary
+choice:::pulse,sweep
+choice:::rect,circle
+choice:::replace,expand
+choice:::required,optional
+choice:::row,column
+choice:::secondary,content
+choice:::selection,impact,success,warning,error
+choice:::sheet,popover
+choice:::single,range
+choice:::stack,row
+choice:::stacked,inline
+choice:::stacked,spread
+choice:::standard,emphasis
+choice:::standard,icon
+choice:::standard,none
+choice:::standard,status,utility
+choice:::standard,strong
+choice:::start,center,end
+choice:::start,center,end,spaceBetween,spaceAround,spaceEvenly
+choice:::start,center,end,stretch
+choice:::start,end
+choice:::straight,arc
+choice:::strip,content
+choice:::surface,panel,pane
+choice:::text,number,toggle,menu
+choice:::titleAndIcon,titleOnly,iconOnly
+choice:::top,bottom
+choice:::top,bottom,leading,trailing
+choice:::top,bottom,left,right
+choice:::topLeft,top,topRight,left,center,right,bottomLeft,bottom,bottomRight,topbar,action
+choice:::trailing,bottom
+choice:::up,down,none
+choice:::vertical,horizontal
+choice:::visible,clip,grow
+choice:::wedges,buttons
+choice:::x,y
+choice:::x,y,xy
+choice:::xsmall,compact,regular,large
+choice::number:caption,label,body,heading,title,control,strong,numeral
+choice::number:caption,label,body,heading,title,control,strong,numeral,fit
+choice::number:cards
+choice::number:fill
+choice::number:fill,hug
+choice::number:fit
+choice::number:narrow,regular,wide
+choice::number:pill,square,control,panel
+choice::number:square,rounded,capsule
+choice::number:xs,s,m,l,xl
+color:::
+content:::
+datatype:Enum.ApplyStrokeMode::
+datatype:Enum.AspectType::
+datatype:Enum.AutomaticSize::
+datatype:Enum.BorderMode::
+datatype:Enum.BorderStrokePosition::
+datatype:Enum.ButtonStyle::
+datatype:Enum.DominantAxis::
+datatype:Enum.ElasticBehavior::
+datatype:Enum.FillDirection::
+datatype:Enum.Font::
+datatype:Enum.FrameStyle::
+datatype:Enum.GradientTileMode::
+datatype:Enum.GradientType::
+datatype:Enum.HorizontalAlignment::
+datatype:Enum.InputSink::
+datatype:Enum.ItemLineAlignment::
+datatype:Enum.KeyCode::
+datatype:Enum.LineJoinMode::
+datatype:Enum.NormalId::
+datatype:Enum.ResamplerMode::
+datatype:Enum.ScaleType::
+datatype:Enum.ScrollBarInset::
+datatype:Enum.ScrollingDirection::
+datatype:Enum.SelectionBehavior::
+datatype:Enum.SizeConstraint::
+datatype:Enum.SortOrder::
+datatype:Enum.StartCorner::
+datatype:Enum.StrokeSizingMode::
+datatype:Enum.SurfaceGuiSizingMode::
+datatype:Enum.TextDirection::
+datatype:Enum.TextTruncate::
+datatype:Enum.TextXAlignment::
+datatype:Enum.TextYAlignment::
+datatype:Enum.UIFlexAlignment::
+datatype:Enum.UIFlexMode::
+datatype:Enum.VerticalAlignment::
+datatype:Enum.VerticalScrollBarPosition::
+datatype:Enum.ZIndexBehavior::
+datatype:Font::
+datatype:Rect::
+datatype:UDim2::
+datatype:UDim::
+datatype:Vector2::
+datatype:Vector3::
+event:::
+node:::
+number:::
+string:::
+value:::
+]]
+local HOST = [[
+BillboardGui + 1:Active,AlwaysOnTop,Archivable,AutoLocalize,ClipsDescendants,Enabled,ResetOnSpawn,Sandboxed,SelectionGroup 153:SelectionBehaviorDown,SelectionBehaviorLeft,SelectionBehaviorRight,SelectionBehaviorUp 167:ZIndexBehavior 170:Size 172:SizeOffset 173:ExtentsOffset,ExtentsOffsetWorldSpace,StudsOffset,StudsOffsetWorldSpace 176:Brightness,DistanceStep,LightInfluence,MaxDistance
+_Gui + 1:Active,Archivable,AutoLocalize,ClipsDescendants,Interactable,Sandboxed,Selectable,SelectionGroup,Visible 128:BackgroundColor3,BorderColor3 132:AutomaticSize 133:BorderMode 144:InputSink 153:SelectionBehaviorDown,SelectionBehaviorLeft,SelectionBehaviorRight,SelectionBehaviorUp 154:SizeConstraint 170:Position,Size 172:AnchorPoint 176:BackgroundTransparency,BorderSizePixel,LayoutOrder,Rotation,SelectionOrder,ZIndex
+CanvasGroup +_Gui 128:GroupColor3 176:GroupTransparency
+Frame +_Gui 140:Style
+ImageLabel +_Gui 128:ImageColor3 149:ResampleMode 150:ScaleType 169:SliceCenter 170:TileSize 172:ImageRectOffset,ImageRectSize 176:ImageTransparency,SliceScale 177:Image
+ImageButton +ImageLabel 1:AutoButtonColor,Modal,Selected 135:Style 177:HoverImage,PressedImage
+ScrollingFrame +_Gui 1:ScrollingEnabled 128:ScrollBarImageColor3 132:AutomaticCanvasSize 137:ElasticBehavior 151:HorizontalScrollBarInset,VerticalScrollBarInset 152:ScrollingDirection 166:VerticalScrollBarPosition 170:CanvasSize 172:CanvasPosition 176:ScrollBarImageTransparency,ScrollBarThickness 177:BottomImage,MidImage,TopImage
+SurfaceGui + 1:Active,AlwaysOnTop,Archivable,AutoLocalize,ClipsDescendants,Enabled,ResetOnSpawn,Sandboxed,SelectionGroup 148:Face 153:SelectionBehaviorDown,SelectionBehaviorLeft,SelectionBehaviorRight,SelectionBehaviorUp 158:SizingMode 167:ZIndexBehavior 172:CanvasSize 176:Brightness,LightInfluence,MaxDistance,PixelsPerStud,ToolPunchThroughDistance,ZOffset
+TextLabel +_Gui 1:RichText,TextScaled,TextWrapped 128:TextColor3,TextStrokeColor3 139:Font 159:TextDirection 160:TextTruncate 161:TextXAlignment 162:TextYAlignment 168:FontFace 176:LineHeight,MaxVisibleGraphemes,TextSize,TextStrokeTransparency,TextTransparency 177:OpenTypeFeatures,Text
+TextBox +TextLabel 1:ClearTextOnFocus,MultiLine,ShowNativeInput,TextEditable 128:PlaceholderColor3 176:CursorPosition,SelectionStart 177:PlaceholderText
+TextButton +TextLabel 1:AutoButtonColor,Modal,Selected 135:Style
+UIAspectRatioConstraint + 1:Archivable,Sandboxed 131:AspectType 136:DominantAxis 176:AspectRatio
+UICorner + 1:Archivable,Sandboxed 171:BottomLeftRadius,BottomRightRadius,CornerRadius,TopLeftRadius,TopRightRadius
+UIFlexItem + 1:Archivable,Sandboxed 145:ItemLineAlignment 164:FlexMode 176:GrowRatio,ShrinkRatio
+UIGradient + 1:Archivable,Enabled,Sandboxed 141:TileMode 142:Type 172:Offset 176:Rotation,Scale 178:Color,Transparency
+UIGridLayout + 1:Archivable,Sandboxed 138:FillDirection 143:HorizontalAlignment 155:SortOrder 156:StartCorner 165:VerticalAlignment 170:CellPadding,CellSize 176:FillDirectionMaxCells
+UIListLayout + 1:Archivable,Sandboxed,Wraps 138:FillDirection 143:HorizontalAlignment 145:ItemLineAlignment 155:SortOrder 163:HorizontalFlex,VerticalFlex 165:VerticalAlignment 171:Padding
+UIPadding + 1:Archivable,Sandboxed 171:PaddingBottom,PaddingLeft,PaddingRight,PaddingTop
+UIScale + 1:Archivable,Sandboxed 176:Scale
+UISizeConstraint + 1:Archivable,Sandboxed 172:MaxSize,MinSize
+UIStroke + 1:Archivable,Enabled,Sandboxed 128:Color 130:ApplyStrokeMode 134:BorderStrokePosition 147:LineJoinMode 157:StrokeSizingMode 171:BorderOffset 176:Thickness,Transparency,ZIndex
+ViewportFrame +_Gui 128:Ambient,ImageColor3,LightColor 173:LightDirection 176:ImageTransparency
+]]
+local CONTROLS = [[
+AdaptiveStack +Frame 98:distribute 99:align 115:axis 122:height,width 176:grow,maxHeight,maxWidth 177:gap,padding
+Alert +Frame 41:surface 60:severity 176:maxWidth,padding 177:icon 178:error,isPresented,item,message,presenting,suppression,title,transition
+AsyncImage +Frame 1:dimmed 174:onStatus 177:failureLabel,image,source 178:imageProperties,loader
+Avatar +TextButton 1:backplate,presenceMark 75:presence 93:form 117:controlSize 174:onActivate,onStatus 176:diameter,userId 177:background,icon,image,name,presenceLabel 178:loader
+AvatarGroup +Frame 35:overflow 91:layout 93:form 117:controlSize 174:onOverflow 176:diameter,max 177:overflowLabel 178:items
+Badge +TextLabel 64:iconPosition 69:status 95:appearance 117:controlSize 126:corners 177:icon,label,name
+Button +TextButton 1:busy,disabled,disclose,enabled,pop,selected 7:underline 37:dialogAction 38:role 51:imageFraming 55:target 76:corners 81:shape 86:haptic 117:controlSize 118:textSize 129:glyph 146:shortcut 174:onActivate,onPointerCancel,onPointerDown,onPointerUp 176:charges,grow,imageAspectRatio,repeatDelay,repeatInterval 177:appearance,caption,compactLabel,help,hint,icon,image,label,name,subtitle,trailingIcon 178:cooldown,row,shortcutHint
+ButtonGuide +Frame 117:controlSize 178:entries,inputs
+Callout +Frame 1:closeButton,featureUsed,isPresented,seen 63:align 70:tail 107:edge 174:onHide,onRetire,onShow 175:anchor 176:afterSessions,priority,sessions 177:dismissLabel,title 178:actions,content,media,steps
+Card +Frame 1:enabled 10:reveal 31:ringTarget 51:imageFraming 89:layout 129:artwork 174:onActivate 176:imageAspectRatio 177:caption,glyph,image,plate,title 178:badges,controls,menu,primaryAction
+CellEditor +Frame 1:busy,enabled 104:editor 174:onChange 176:max,min,step 177:editLabel,label 178:draft,editing,options,value
+CollapsibleView +TextButton 1:busy,disabled,disclose,dismissButton,enabled,outsideDismiss,pop,selected 37:dialogAction 38:role 51:imageFraming 55:target 76:corners 81:shape 86:haptic 117:controlSize 118:textSize 129:glyph 146:shortcut 174:onActivate,onPointerCancel,onPointerDown,onPointerUp 176:imageAspectRatio,repeatDelay,repeatInterval 177:appearance,help,hint,icon,image,initialFocus,label,name,subtitle,trailingIcon 178:content,expanded,row
+ColorPicker +Frame 1:allowEmpty,draft,enabled,isPresented,readOnly 13:style 76:corners 83:requiredMark 117:controlSize 128:value 174:onAlphaChange,onChange,onCommit,onDismiss,onPresentedChange,onRemoveSwatch,onSaveSwatch 176:alpha 177:appearance,errorText,hint,label,placeholder 178:modes,swatches
+ComboBox +Frame 1:commitOnFocusLost,enabled 174:onChange 177:placeholder 178:options,text,value
+Composition +Frame 1:passive,topbar 67:rows 177:gap,padding
+DateTimePicker +Frame 1:draft,enabled,isPresented,readOnly,time 13:style 76:corners 83:requiredMark 88:selection 117:controlSize 174:onChange,onCommit,onDismiss,onPresentedChange,onRangeChange,onRangeCommit 176:hourCycle,minuteStep,weekStart 177:appearance,errorText,hint,label,placeholder 178:locale,max,min,presets,range,referenceDate,value
+Dialog +Frame 1:closeButton,contentSelectable,isPresented 14:presentation 16:width 18:actionLayout 36:scrim 121:bodyHeight 174:onDismiss,onPresentedChange 177:actionLabel,title 178:actions,hero
+DiegeticScreen - 1:interactive,retainScene 172:bounds 174:onUnavailable 176:fieldOfView 177:motion 178:camera,isPresented,layers,surface
+DisclosureGroup +Frame 1:enabled 64:chevronPosition 78:appearance 118:textSize 127:indent 174:onToggle 177:description,icon,label 178:content,expanded
+Divider +Frame 56:orientation 96:appearance 115:axis 177:thickness
+ErrorBoundary +Frame 122:height,width 174:onError 176:maxWidth
+Flash +Frame 80:mode 128:color 175:target 176:progress
+Grid +Frame 1:fitItems 84:flow 97:align 122:height,width 176:aspectRatio,cellHeight,columns,grow,maxWidth,minCellWidth 177:gap,padding,rowGap
+Group +CanvasGroup 122:height,width 125:corners 176:groupTransparency,grow,maxWidth 177:padding
+HStack +Frame 1:wrap 69:status 98:distribute 99:align 103:surface 108:tail 122:height,width 125:corners 176:grow,maxHeight,maxWidth 177:accessibleLabel,gap,padding,plate 178:ground
+Image +ImageLabel 39:resample 52:scaleMode 81:shape 121:height,width 128:tint 176:aspectRatio,sliceScale 177:image 178:paintRect,sliceCenter,tileSize
+Label +Frame 59:iconRole 64:iconPosition 105:presentation 118:textSize 176:grow,maxWidth,minWidth 177:gap,icon,iconSize,title
+Menu +Frame 1:closeButton,disclosure,enabled 15:presentation 97:align 107:edge 129:trigger 174:onClose,onOpen 176:maxHeight,width 177:backLabel,label 178:isPresented,items,query,triggers
+NavBar +Frame 30:titleSize 103:surface 174:onBack 176:gap,padding 177:backLabel,title 178:center,leading
+NavigationSplitView +Frame 1:alwaysShowResizeHandle,detailVisible,resizable 115:axis 176:compactHeight,compactWidth,maxSidebarHeight,maxSidebarWidth,minDetailHeight,minDetailWidth,minSidebarHeight,minSidebarWidth 177:backLabel,detailLabel 178:compactBack,detail,preferredCompactColumn,sidebar,sidebarHeight,sidebarWidth,transition
+NavigationStack +Frame 12:chrome 177:backLabel 178:destinations,path,root,transition
+Notice +Frame 58:severity 61:placement 92:appearance 117:controlSize 174:onDismiss 177:icon,message,title 178:actions
+Outline +ScrollingFrame 1:autoFocus,autoscroll,deletable,editing,hug,measure,recycle,reducedMotion,reorderable,restoreFocus,selectionIndicator,wrapFocus 5:mode 47:follow 62:focusPolicy 71:snap 72:arrival 73:selectionMode 112:direction 113:contentOverflow 120:itemSize 174:onActivate,onDelete,onExpansionChange,onReachEnd,onReorder,onSelectionChange 176:columns,crossGap,followThreshold,gap,grow,indent,maxHeight,maxRetained,maxWidth,minColumnWidth,minColumns,overscan 177:scrollReset 178:cards,children,collectionId,controls,disabled,drop,expanded,focus,from,initialFocus,measured,movable,render,rowDeletable,selectable,selection,selectionFrom,slotControls,slots,status
+PageView +Frame 1:controls,indicatorInset,indicators,scrollWheel,summary 53:indicatorPlacement 176:autoAdvanceSeconds 178:pages,selection
+Pagination +Frame 1:enabled,hasNext,hasPrevious,showFirstLast 66:direction 74:form 117:controlSize 174:onChange 176:boundaryCount,grow,page,pageCount,siblingCount 178:controls
+Path +Frame 1:closed 34:role 128:tint 176:height,width 177:thickness 178:points
+Popover +Frame 1:closeButton,isPresented,modal,tail 42:cancelPolicy 87:compact 97:align 107:edge 174:onDismiss,onPresentedChange 176:crossOffset,gap,maxHeight,maxWidth 177:title 178:source,trigger
+ProgressView +Frame 1:needle,showValue 3:role 24:presentation 117:controlSize 176:diameter,max,min,segments,sweep,thickness,value 177:endLabel,label 178:trail
+RadialMenu +Frame 1:captions,centerPassThrough,enabled,launcher,transition 23:center 25:captionPlacement 27:contentFit 28:gestureSelection 33:completion 36:scrim 43:preset 48:distribution 49:expansion 57:follow 68:buttonSurface 82:navigation 114:appearance 124:ringWidth 129:centerContent 174:onClose,onOpen 176:clearance,iconSize 177:centerLabel,icon,label 178:anchor,holdAction,isPresented,items,skin
+Region +Frame 1:leading,mayDrop,plate,reveal,trailing 109:zone 176:rank 177:icon,label 178:form
+RowActions +Frame 1:editing,enabled,fullSwipe,reducedMotion,swipeEnabled 110:actionPlacement 129:content 174:onOpenChange 176:actionWidth 178:coordinator,leading,open,trailing
+Screen +Frame 40:chrome 98:distribute 99:align 103:surface 122:height,width 176:maxWidth 177:gap,padding 178:ground
+ScrollView +ScrollingFrame 98:distribute 99:align 116:axis 122:height,width 176:grow,maxHeight,maxWidth 177:gap,padding
+Sheet +Frame 1:headerVisible,interactiveDismissDisabled,isPresented 6:scrollPolicy 9:placement 16:width 18:actionLayout 22:dragIndicator 36:scrim 65:edge 94:contentInset 100:guideAlignment 174:onPresentedChange 177:closeButton,detent,title 178:actions,detents,guide,header,hero,transition
+Skeleton +Frame 29:form 77:corners 117:controlSize 176:lines
+Spacer +Frame 177:minLength
+SpatialGrid +Frame 176:cellSize,columns,gap,rows 178:drop,from
+SplitButton +Frame 1:busy,enabled 146:shortcut 174:onActivate 177:label,menuLabel 178:items
+Stage +ViewportFrame 1:lazy 176:fieldOfView 178:camera
+Stat +Frame 54:format 69:status 79:tier 90:layout 103:surface 176:decimals 177:icon,label,prefix,suffix,value
+StatusIndicator +TextLabel 1:cutout 44:form 69:status 117:controlSize 176:count,diameter,max 177:name
+StepIndicator +Frame 1:enabled 50:sizing 117:controlSize 174:onSelect 177:current,listLabel 178:controls,steps
+TabView +Frame 1:enabled,iconOnly,restoreFocus,restoreScroll 2:indicatorPlacement 4:retention 11:track 17:indicator 19:style 20:sidebarPreference 21:placement 26:labelPlacement 102:shoulderNavigation 117:controlSize 123:textSize 174:onChange 176:railWidth 178:customization,sections,selection,sidebarExpanded,tabs,transition
+Table +Frame 1:alternatingRows,autoFocus,autoscroll,deletable,editing,header,measure,recycle,reducedMotion,reorderable,restoreFocus,scrolls,selectionIndicator,wrapFocus 5:mode 47:follow 62:focusPolicy 71:snap 73:selectionMode 112:direction 174:onActivate,onCellChange,onDelete,onExpansionChange,onReachEnd,onReorder,onSelectionChange,onSortChange,onWidthsChange 176:followThreshold,gap,headerHeight,indent,itemSize,maxRetained,overscan 178:children,collectionId,columns,controls,disabled,drop,expanded,focus,from,initialFocus,measured,movable,rowDeletable,selectable,selection,selectionFrom,sort,status,widths
+Text +TextLabel 1:disclose,rich,wrap 8:direction 30:textRole 46:truncate 85:role 97:textAlign 119:textSize 128:tint 176:grow,lines,maxWidth,minWidth 177:text 178:reveal
+Timer +TextLabel 1:hours 8:direction 30:textRole 97:textAlign 174:onComplete 176:deadline,start 178:controls
+Toast +Frame 1:closeButton,fade,isPresented 50:width 106:position 174:onDismiss,onPresentedChange 176:duration,priority,readFloor 177:icon,key,message 178:action,reading
+Travel +Frame 1:lift 45:motion 101:path 129:content 174:onLanded,onStarted 175:destination 176:transparency
+Typewriter +TextLabel 1:disclose,rich,wrap 8:direction 30:textRole 46:truncate 85:role 97:textAlign 119:textSize 128:tint 174:onRevealed 176:grow,lines,maxWidth,minWidth 177:text 178:controls,reveal
+VStack +Frame 1:wrap 69:status 98:distribute 99:align 103:surface 108:tail 122:height,width 125:corners 176:grow,maxHeight,maxWidth 177:accessibleLabel,gap,padding,plate 178:ground
+ViewThatFits +Frame 122:height,width 176:maxWidth
+VirtualGrid +ScrollingFrame 1:autoFocus,autoscroll,deletable,editing,hug,measure,recycle,reducedMotion,reorderable,restoreFocus,selectionIndicator,wrapFocus 5:mode 47:follow 62:focusPolicy 71:snap 72:arrival 73:selectionMode 112:direction 113:contentOverflow 120:itemSize 174:onActivate,onDelete,onExpansionChange,onReachEnd,onReorder,onSelectionChange 176:columns,crossGap,followThreshold,gap,grow,indent,maxHeight,maxRetained,maxWidth,minColumnWidth,minColumns,overscan 177:scrollReset 178:cards,children,collectionId,controls,disabled,drop,expanded,focus,from,initialFocus,measured,movable,render,rowDeletable,selectable,selection,selectionFrom,slotControls,slots,status
+VirtualList +ScrollingFrame 1:autoFocus,autoscroll,deletable,editing,hug,measure,recycle,reducedMotion,reorderable,restoreFocus,selectionIndicator,wrapFocus 5:mode 47:follow 62:focusPolicy 71:snap 72:arrival 73:selectionMode 112:direction 113:contentOverflow 120:itemSize 174:onActivate,onDelete,onExpansionChange,onReachEnd,onReorder,onSelectionChange 176:columns,crossGap,followThreshold,gap,grow,indent,maxHeight,maxRetained,maxWidth,minColumnWidth,minColumns,overscan 177:scrollReset 178:cards,children,collectionId,controls,disabled,drop,expanded,focus,from,initialFocus,measured,movable,render,rowDeletable,selectable,selection,selectionFrom,slotControls,slots,status
+Vote +Frame 1:enabled,readOnly 111:value 117:controlSize 174:onChange 177:summary 178:controls
+WorldMarker +Frame 1:arrow 32:edge 177:margin 178:anchor
+ZStack +Frame 97:alignH,alignV 122:height,width 125:corners 176:grow,maxHeight,maxWidth 177:accessibleLabel,padding 178:ground
+ZoomView +ScrollingFrame 1:enabled,followTransition 129:content 172:contentSize,focus 175:preferredSelection 176:doubleTapZoom,maxZoom,minZoom 178:controls,zoom
+]]
 
-local function extend(
-	base: { [string]: Types.DerivedField },
-	extra: { [string]: Types.DerivedField }
-): { [string]: Types.DerivedField }
-	local out = table.clone(base)
-	for key, value in extra do
-		out[key] = value
-	end
-	return out
+local fields: { Types.DerivedField } = {}
+for line in string.gmatch(FIELDS, "[^\n]+") do
+	local parts = string.split(line, ":")
+	table.insert(fields, {
+		type = assert(TYPES[parts[1]], line),
+		datatype = if parts[2] ~= "" then parts[2] else nil,
+		also = if parts[3] ~= "" then string.split(parts[3], ",") else nil,
+		options = if parts[4] ~= "" then string.split(parts[4], ",") else nil,
+	})
 end
 
-local H: { [string]: { [string]: Types.DerivedField } } = {}
-H._Gui = {
-	Active = F[1],
-	AnchorPoint = F[40],
-	Archivable = F[1],
-	AutoLocalize = F[1],
-	AutomaticSize = F[21],
-	BackgroundColor3 = F[19],
-	BackgroundTransparency = F[44],
-	BorderColor3 = F[19],
-	BorderMode = F[22],
-	BorderSizePixel = F[44],
-	ClipsDescendants = F[1],
-	InputSink = F[27],
-	Interactable = F[1],
-	LayoutOrder = F[44],
-	Position = F[39],
-	Rotation = F[44],
-	Sandboxed = F[1],
-	Selectable = F[1],
-	SelectionBehaviorDown = F[30],
-	SelectionBehaviorLeft = F[30],
-	SelectionBehaviorRight = F[30],
-	SelectionBehaviorUp = F[30],
-	SelectionGroup = F[1],
-	SelectionOrder = F[44],
-	Size = F[39],
-	SizeConstraint = F[31],
-	Visible = F[1],
-	ZIndex = F[44],
-}
-H.BillboardGui = {
-	Active = F[1],
-	AlwaysOnTop = F[1],
-	Archivable = F[1],
-	AutoLocalize = F[1],
-	Brightness = F[44],
-	ClipsDescendants = F[1],
-	DistanceStep = F[44],
-	Enabled = F[1],
-	ExtentsOffset = F[41],
-	ExtentsOffsetWorldSpace = F[41],
-	LightInfluence = F[44],
-	MaxDistance = F[44],
-	ResetOnSpawn = F[1],
-	Sandboxed = F[1],
-	SelectionBehaviorDown = F[30],
-	SelectionBehaviorLeft = F[30],
-	SelectionBehaviorRight = F[30],
-	SelectionBehaviorUp = F[30],
-	SelectionGroup = F[1],
-	Size = F[39],
-	SizeOffset = F[40],
-	StudsOffset = F[41],
-	StudsOffsetWorldSpace = F[41],
-	ZIndexBehavior = { type = "datatype", datatype = "Enum.ZIndexBehavior" },
-}
-H.CanvasGroup = extend(H._Gui, {
-	GroupColor3 = F[19],
-	GroupTransparency = F[44],
-})
-H.Frame = extend(H._Gui, {
-	Style = F[26],
-})
-H.ImageLabel = extend(H._Gui, {
-	Image = F[45],
-	ImageColor3 = F[19],
-	ImageRectOffset = F[40],
-	ImageRectSize = F[40],
-	ImageTransparency = F[44],
-	ResampleMode = { type = "datatype", datatype = "Enum.ResamplerMode" },
-	ScaleType = { type = "datatype", datatype = "Enum.ScaleType" },
-	SliceCenter = { type = "datatype", datatype = "Rect" },
-	SliceScale = F[44],
-	TileSize = F[39],
-})
-H.ImageButton = extend(H.ImageLabel, {
-	AutoButtonColor = F[1],
-	HoverImage = F[45],
-	Modal = F[1],
-	PressedImage = F[45],
-	Selected = F[1],
-	Style = F[23],
-})
-H.ScrollingFrame = extend(H._Gui, {
-	AutomaticCanvasSize = F[21],
-	BottomImage = F[45],
-	CanvasPosition = F[40],
-	CanvasSize = F[39],
-	ElasticBehavior = F[24],
-	HorizontalScrollBarInset = F[28],
-	MidImage = F[45],
-	ScrollBarImageColor3 = F[19],
-	ScrollBarImageTransparency = F[44],
-	ScrollBarThickness = F[44],
-	ScrollingDirection = F[29],
-	ScrollingEnabled = F[1],
-	TopImage = F[45],
-	VerticalScrollBarInset = F[28],
-	VerticalScrollBarPosition = F[36],
-})
-H.SurfaceGui = {
-	Active = F[1],
-	AlwaysOnTop = F[1],
-	Archivable = F[1],
-	AutoLocalize = F[1],
-	Brightness = F[44],
-	CanvasSize = F[40],
-	ClipsDescendants = F[1],
-	Enabled = F[1],
-	Face = { type = "datatype", datatype = "Enum.NormalId" },
-	LightInfluence = F[44],
-	MaxDistance = F[44],
-	PixelsPerStud = F[44],
-	ResetOnSpawn = F[1],
-	Sandboxed = F[1],
-	SelectionBehaviorDown = F[30],
-	SelectionBehaviorLeft = F[30],
-	SelectionBehaviorRight = F[30],
-	SelectionBehaviorUp = F[30],
-	SelectionGroup = F[1],
-	SizingMode = { type = "datatype", datatype = "Enum.SurfaceGuiSizingMode" },
-	ToolPunchThroughDistance = F[44],
-	ZIndexBehavior = { type = "datatype", datatype = "Enum.ZIndexBehavior" },
-	ZOffset = F[44],
-}
-H.TextLabel = extend(H._Gui, {
-	Font = F[25],
-	FontFace = F[37],
-	LineHeight = F[44],
-	MaxVisibleGraphemes = F[44],
-	OpenTypeFeatures = F[45],
-	RichText = F[1],
-	Text = F[45],
-	TextColor3 = F[19],
-	TextDirection = F[32],
-	TextScaled = F[1],
-	TextSize = F[44],
-	TextStrokeColor3 = F[19],
-	TextStrokeTransparency = F[44],
-	TextTransparency = F[44],
-	TextTruncate = F[33],
-	TextWrapped = F[1],
-	TextXAlignment = F[34],
-	TextYAlignment = F[35],
-})
-H.TextBox = extend(H.TextLabel, {
-	ClearTextOnFocus = F[1],
-	CursorPosition = F[44],
-	MultiLine = F[1],
-	PlaceholderColor3 = F[19],
-	PlaceholderText = F[45],
-	SelectionStart = F[44],
-	ShowNativeInput = F[1],
-	TextEditable = F[1],
-})
-H.TextButton = extend(H.TextLabel, {
-	AutoButtonColor = F[1],
-	Modal = F[1],
-	Selected = F[1],
-	Style = F[23],
-})
-H.UIAspectRatioConstraint = {
-	Archivable = F[1],
-	AspectRatio = F[44],
-	AspectType = { type = "datatype", datatype = "Enum.AspectType" },
-	DominantAxis = { type = "datatype", datatype = "Enum.DominantAxis" },
-	Sandboxed = F[1],
-}
-H.UICorner = {
-	Archivable = F[1],
-	BottomLeftRadius = F[38],
-	BottomRightRadius = F[38],
-	CornerRadius = F[38],
-	Sandboxed = F[1],
-	TopLeftRadius = F[38],
-	TopRightRadius = F[38],
-}
-H.UIFlexItem = {
-	Archivable = F[1],
-	FlexMode = { type = "datatype", datatype = "Enum.UIFlexMode" },
-	GrowRatio = F[44],
-	ItemLineAlignment = { type = "datatype", datatype = "Enum.ItemLineAlignment" },
-	Sandboxed = F[1],
-	ShrinkRatio = F[44],
-}
-H.UIGradient = {
-	Archivable = F[1],
-	Color = F[46],
-	Enabled = F[1],
-	Offset = F[40],
-	Rotation = F[44],
-	Sandboxed = F[1],
-	Scale = F[44],
-	TileMode = { type = "datatype", datatype = "Enum.GradientTileMode" },
-	Transparency = F[46],
-	Type = { type = "datatype", datatype = "Enum.GradientType" },
-}
-H.UIGridLayout = {
-	Archivable = F[1],
-	CellPadding = F[39],
-	CellSize = F[39],
-	FillDirection = { type = "datatype", datatype = "Enum.FillDirection" },
-	FillDirectionMaxCells = F[44],
-	HorizontalAlignment = { type = "datatype", datatype = "Enum.HorizontalAlignment" },
-	Sandboxed = F[1],
-	SortOrder = { type = "datatype", datatype = "Enum.SortOrder" },
-	StartCorner = { type = "datatype", datatype = "Enum.StartCorner" },
-	VerticalAlignment = { type = "datatype", datatype = "Enum.VerticalAlignment" },
-}
-H.UIListLayout = {
-	Archivable = F[1],
-	FillDirection = { type = "datatype", datatype = "Enum.FillDirection" },
-	HorizontalAlignment = { type = "datatype", datatype = "Enum.HorizontalAlignment" },
-	HorizontalFlex = { type = "datatype", datatype = "Enum.UIFlexAlignment" },
-	ItemLineAlignment = { type = "datatype", datatype = "Enum.ItemLineAlignment" },
-	Padding = F[38],
-	Sandboxed = F[1],
-	SortOrder = { type = "datatype", datatype = "Enum.SortOrder" },
-	VerticalAlignment = { type = "datatype", datatype = "Enum.VerticalAlignment" },
-	VerticalFlex = { type = "datatype", datatype = "Enum.UIFlexAlignment" },
-	Wraps = F[1],
-}
-H.UIPadding = {
-	Archivable = F[1],
-	PaddingBottom = F[38],
-	PaddingLeft = F[38],
-	PaddingRight = F[38],
-	PaddingTop = F[38],
-	Sandboxed = F[1],
-}
-H.UIScale = {
-	Archivable = F[1],
-	Sandboxed = F[1],
-	Scale = F[44],
-}
-H.UISizeConstraint = {
-	Archivable = F[1],
-	MaxSize = F[40],
-	MinSize = F[40],
-	Sandboxed = F[1],
-}
-H.UIStroke = {
-	ApplyStrokeMode = { type = "datatype", datatype = "Enum.ApplyStrokeMode" },
-	Archivable = F[1],
-	BorderOffset = F[38],
-	BorderStrokePosition = { type = "datatype", datatype = "Enum.BorderStrokePosition" },
-	Color = F[19],
-	Enabled = F[1],
-	LineJoinMode = { type = "datatype", datatype = "Enum.LineJoinMode" },
-	Sandboxed = F[1],
-	StrokeSizingMode = { type = "datatype", datatype = "Enum.StrokeSizingMode" },
-	Thickness = F[44],
-	Transparency = F[44],
-	ZIndex = F[44],
-}
-H.ViewportFrame = extend(H._Gui, {
-	Ambient = F[19],
-	ImageColor3 = F[19],
-	ImageTransparency = F[44],
-	LightColor = F[19],
-	LightDirection = F[41],
-})
+local function decode(
+	source: string,
+	bases: { [string]: { [string]: Types.DerivedField } }
+): { [string]: Types.DerivedKind }
+	local kinds: { [string]: Types.DerivedKind } = {}
+	for line in string.gmatch(source, "[^\n]+") do
+		local name, children, base, rest = string.match(line, "^(%S+) ([+-])(%S*) ?(.*)$")
+		assert(name and base and rest, line)
+		local own: { [string]: Types.DerivedField } = if base == "" then {} else table.clone(bases[base])
+		for code, keys in string.gmatch(rest, "(%d+):(%S+)") do
+			for _, key in string.split(assert(keys), ",") do
+				own[key] = assert(fields[assert(tonumber(code))], line)
+			end
+		end
+		bases[name] = bases[name] or own
+		kinds[name] = { children = children == "+", fields = own }
+	end
+	return kinds
+end
 
-local derived: Types.Derived = {
-	controls = {
-		AdaptiveStack = {
-			children = true,
-			fields = extend(H.Frame, {
-				align = F[15],
-				axis = { type = "choice", options = { "x", "y" } },
-				distribute = F[14],
-				gap = F[45],
-				grow = F[44],
-				height = F[3],
-				maxHeight = F[44],
-				maxWidth = F[44],
-				padding = F[45],
-				width = F[3],
-			}),
-		},
-		Alert = {
-			children = true,
-			fields = extend(H.Frame, {
-				error = F[46],
-				icon = F[45],
-				isPresented = F[46],
-				item = F[46],
-				maxWidth = F[44],
-				message = F[46],
-				padding = F[44],
-				presenting = F[46],
-				severity = { type = "choice", options = { "information", "warning", "critical" } },
-				suppression = F[46],
-				surface = { type = "choice", options = { "dialog", "fullScreen" } },
-				title = F[46],
-				transition = F[46],
-			}),
-		},
-		AsyncImage = {
-			children = true,
-			fields = extend(H.Frame, {
-				dimmed = F[1],
-				failureLabel = F[45],
-				image = F[45],
-				imageProperties = F[46],
-				loader = F[46],
-				onStatus = F[42],
-				source = F[45],
-			}),
-		},
-		Avatar = {
-			children = true,
-			fields = extend(H.TextButton, {
-				background = F[45],
-				backplate = F[1],
-				controlSize = F[18],
-				diameter = F[44],
-				form = { type = "choice", options = { "standard", "icon" } },
-				icon = F[45],
-				image = F[45],
-				loader = F[46],
-				name = F[45],
-				onActivate = F[42],
-				onStatus = F[42],
-				presence = { type = "choice", options = { "online", "away", "busy", "offline", "inExperience" } },
-				presenceLabel = F[45],
-				presenceMark = F[1],
-				userId = F[44],
-			}),
-		},
-		AvatarGroup = {
-			children = true,
-			fields = extend(H.Frame, {
-				controlSize = F[18],
-				diameter = F[44],
-				form = { type = "choice", options = { "standard", "icon" } },
-				items = F[46],
-				layout = { type = "choice", options = { "stacked", "spread" } },
-				max = F[44],
-				onOverflow = F[42],
-				overflow = { type = "choice", options = { "count", "ellipsis" } },
-				overflowLabel = F[45],
-			}),
-		},
-		Badge = {
-			children = true,
-			fields = extend(H.TextLabel, {
-				appearance = { type = "choice", options = { "standard", "status", "utility" } },
-				controlSize = F[18],
-				corners = { type = "choice", also = { "number" }, options = { "square", "rounded", "capsule" } },
-				icon = F[45],
-				iconPosition = { type = "choice", options = { "leading", "trailing" } },
-				label = F[45],
-				name = F[45],
-				status = F[9],
-			}),
-		},
-		Button = {
-			children = true,
-			fields = extend(H.TextButton, {
-				appearance = F[45],
-				busy = F[1],
-				caption = F[45],
-				charges = F[44],
-				compactLabel = F[45],
-				controlSize = F[18],
-				cooldown = F[46],
-				corners = F[12],
-				dialogAction = { type = "choice", options = { "default", "cancel" } },
-				disabled = F[1],
-				disclose = F[1],
-				enabled = F[1],
-				glyph = F[20],
-				grow = F[44],
-				haptic = { type = "choice", options = { "selection", "impact", "success", "warning", "error" } },
-				help = F[45],
-				hint = F[45],
-				icon = F[45],
-				image = F[45],
-				imageAspectRatio = F[44],
-				imageFraming = { type = "choice", options = { "fit", "crop" } },
-				label = F[45],
-				name = F[45],
-				onActivate = F[42],
-				onPointerCancel = F[42],
-				onPointerDown = F[42],
-				onPointerUp = F[42],
-				pop = F[1],
-				repeatDelay = F[44],
-				repeatInterval = F[44],
-				role = { type = "choice", options = { "default", "cancel", "destructive", "onIndicator" } },
-				row = F[46],
-				selected = F[1],
-				shape = { type = "choice", options = { "rect", "circle" } },
-				shortcut = { type = "datatype", datatype = "Enum.KeyCode" },
-				shortcutHint = F[46],
-				subtitle = F[45],
-				target = { type = "choice", options = { "hit", "thumb", "inline" } },
-				textSize = F[2],
-				trailingIcon = F[45],
-				underline = { type = "choice", options = { "always", "hover" } },
-			}),
-		},
-		ButtonGuide = {
-			children = true,
-			fields = extend(H.Frame, {
-				controlSize = F[18],
-				entries = F[46],
-				inputs = F[46],
-			}),
-		},
-		Callout = {
-			children = true,
-			fields = extend(H.Frame, {
-				actions = F[46],
-				afterSessions = F[44],
-				align = { type = "choice", options = { "leading", "center", "trailing" } },
-				anchor = F[43],
-				closeButton = F[1],
-				content = F[46],
-				dismissLabel = F[45],
-				edge = { type = "choice", options = { "top", "bottom", "leading", "trailing" } },
-				featureUsed = F[1],
-				isPresented = F[1],
-				media = F[46],
-				onHide = F[42],
-				onRetire = F[42],
-				onShow = F[42],
-				priority = F[44],
-				seen = F[1],
-				sessions = F[44],
-				steps = F[46],
-				tail = { type = "choice", options = { "none" } },
-				title = F[45],
-			}),
-		},
-		Card = {
-			children = true,
-			fields = extend(H.Frame, {
-				artwork = F[20],
-				badges = F[46],
-				caption = F[45],
-				controls = F[46],
-				enabled = F[1],
-				glyph = F[45],
-				image = F[45],
-				imageAspectRatio = F[44],
-				imageFraming = { type = "choice", options = { "fit", "crop" } },
-				layout = { type = "choice", options = { "stack", "row" } },
-				menu = F[46],
-				onActivate = F[42],
-				plate = F[45],
-				primaryAction = F[46],
-				reveal = { type = "choice", options = { "automatic", "always" } },
-				ringTarget = { type = "choice", options = { "card", "media" } },
-				title = F[45],
-			}),
-		},
-		CellEditor = {
-			children = true,
-			fields = extend(H.Frame, {
-				busy = F[1],
-				draft = F[46],
-				editLabel = F[45],
-				editing = F[46],
-				editor = { type = "choice", options = { "text", "number", "toggle", "menu" } },
-				enabled = F[1],
-				label = F[45],
-				max = F[44],
-				min = F[44],
-				onChange = F[42],
-				options = F[46],
-				step = F[44],
-				value = F[46],
-			}),
-		},
-		CollapsibleView = {
-			children = true,
-			fields = extend(H.TextButton, {
-				appearance = F[45],
-				busy = F[1],
-				content = F[46],
-				controlSize = F[18],
-				corners = F[12],
-				dialogAction = { type = "choice", options = { "default", "cancel" } },
-				disabled = F[1],
-				disclose = F[1],
-				dismissButton = F[1],
-				enabled = F[1],
-				expanded = F[46],
-				glyph = F[20],
-				haptic = { type = "choice", options = { "selection", "impact", "success", "warning", "error" } },
-				help = F[45],
-				hint = F[45],
-				icon = F[45],
-				image = F[45],
-				imageAspectRatio = F[44],
-				imageFraming = { type = "choice", options = { "fit", "crop" } },
-				initialFocus = F[45],
-				label = F[45],
-				name = F[45],
-				onActivate = F[42],
-				onPointerCancel = F[42],
-				onPointerDown = F[42],
-				onPointerUp = F[42],
-				outsideDismiss = F[1],
-				pop = F[1],
-				repeatDelay = F[44],
-				repeatInterval = F[44],
-				role = { type = "choice", options = { "default", "cancel", "destructive", "onIndicator" } },
-				row = F[46],
-				selected = F[1],
-				shape = { type = "choice", options = { "rect", "circle" } },
-				shortcut = { type = "datatype", datatype = "Enum.KeyCode" },
-				subtitle = F[45],
-				target = { type = "choice", options = { "hit", "thumb", "inline" } },
-				textSize = F[2],
-				trailingIcon = F[45],
-			}),
-		},
-		ColorPicker = {
-			children = true,
-			fields = extend(H.Frame, {
-				allowEmpty = F[1],
-				alpha = F[44],
-				appearance = F[45],
-				controlSize = F[18],
-				corners = F[12],
-				draft = F[1],
-				enabled = F[1],
-				errorText = F[45],
-				hint = F[45],
-				isPresented = F[1],
-				label = F[45],
-				modes = F[46],
-				onAlphaChange = F[42],
-				onChange = F[42],
-				onCommit = F[42],
-				onDismiss = F[42],
-				onPresentedChange = F[42],
-				onRemoveSwatch = F[42],
-				onSaveSwatch = F[42],
-				placeholder = F[45],
-				readOnly = F[1],
-				requiredMark = { type = "choice", options = { "required", "optional" } },
-				style = { type = "choice", options = { "automatic", "inline" } },
-				swatches = F[46],
-				value = F[19],
-			}),
-		},
-		ComboBox = {
-			children = true,
-			fields = extend(H.Frame, {
-				commitOnFocusLost = F[1],
-				enabled = F[1],
-				onChange = F[42],
-				options = F[46],
-				placeholder = F[45],
-				text = F[46],
-				value = F[46],
-			}),
-		},
-		Composition = {
-			children = true,
-			fields = extend(H.Frame, {
-				gap = F[45],
-				padding = F[45],
-				passive = F[1],
-				rows = { type = "choice", options = { "match", "fit" } },
-				topbar = F[1],
-			}),
-		},
-		DateTimePicker = {
-			children = true,
-			fields = extend(H.Frame, {
-				appearance = F[45],
-				controlSize = F[18],
-				corners = F[12],
-				draft = F[1],
-				enabled = F[1],
-				errorText = F[45],
-				hint = F[45],
-				hourCycle = F[44],
-				isPresented = F[1],
-				label = F[45],
-				locale = F[46],
-				max = F[46],
-				min = F[46],
-				minuteStep = F[44],
-				onChange = F[42],
-				onCommit = F[42],
-				onDismiss = F[42],
-				onPresentedChange = F[42],
-				onRangeChange = F[42],
-				onRangeCommit = F[42],
-				placeholder = F[45],
-				presets = F[46],
-				range = F[46],
-				readOnly = F[1],
-				referenceDate = F[46],
-				requiredMark = { type = "choice", options = { "required", "optional" } },
-				selection = { type = "choice", options = { "single", "range" } },
-				style = { type = "choice", options = { "automatic", "inline" } },
-				time = F[1],
-				value = F[46],
-				weekStart = F[44],
-			}),
-		},
-		Dialog = {
-			children = true,
-			fields = extend(H.Frame, {
-				actionLabel = F[45],
-				actionLayout = { type = "choice", options = { "automatic", "row", "stacked" } },
-				actions = F[46],
-				bodyHeight = { type = "choice", also = { "number" }, options = { "fill" } },
-				closeButton = F[1],
-				contentSelectable = F[1],
-				hero = F[46],
-				isPresented = F[1],
-				onDismiss = F[42],
-				onPresentedChange = F[42],
-				presentation = { type = "choice", options = { "automatic", "inset" } },
-				scrim = { type = "choice", options = { "dark", "light", "none" } },
-				title = F[45],
-				width = { type = "choice", options = { "automatic", "narrow", "wide" } },
-			}),
-		},
-		DiegeticScreen = {
-			children = false,
-			fields = {
-				bounds = F[40],
-				camera = F[46],
-				fieldOfView = F[44],
-				interactive = F[1],
-				isPresented = F[46],
-				layers = F[46],
-				motion = F[45],
-				onUnavailable = F[42],
-				retainScene = F[1],
-				surface = F[46],
-			},
-		},
-		DisclosureGroup = {
-			children = true,
-			fields = extend(H.Frame, {
-				appearance = { type = "choice", options = { "plain", "contained", "divided", "outline" } },
-				chevronPosition = { type = "choice", options = { "leading", "trailing" } },
-				content = F[46],
-				description = F[45],
-				enabled = F[1],
-				expanded = F[46],
-				icon = F[45],
-				indent = { type = "choice", also = { "number" }, options = { "xs", "s", "m", "l", "xl" } },
-				label = F[45],
-				onToggle = F[42],
-				textSize = F[2],
-			}),
-		},
-		Divider = {
-			children = true,
-			fields = extend(H.Frame, {
-				appearance = { type = "choice", options = { "standard", "strong" } },
-				axis = { type = "choice", options = { "x", "y" } },
-				orientation = { type = "choice", options = { "horizontal", "vertical" } },
-				thickness = F[45],
-			}),
-		},
-		ErrorBoundary = {
-			children = true,
-			fields = extend(H.Frame, {
-				height = F[3],
-				maxWidth = F[44],
-				onError = F[42],
-				width = F[3],
-			}),
-		},
-		Flash = {
-			children = true,
-			fields = extend(H.Frame, {
-				color = F[19],
-				mode = { type = "choice", options = { "pulse", "sweep" } },
-				progress = F[44],
-				target = F[43],
-			}),
-		},
-		Grid = {
-			children = true,
-			fields = extend(H.Frame, {
-				align = F[13],
-				aspectRatio = F[44],
-				cellHeight = F[44],
-				columns = F[44],
-				fitItems = F[1],
-				flow = { type = "choice", options = { "row", "column" } },
-				gap = F[45],
-				grow = F[44],
-				height = F[3],
-				maxWidth = F[44],
-				minCellWidth = F[44],
-				padding = F[45],
-				rowGap = F[45],
-				width = F[3],
-			}),
-		},
-		Group = {
-			children = true,
-			fields = extend(H.CanvasGroup, {
-				corners = F[4],
-				groupTransparency = F[44],
-				grow = F[44],
-				height = F[3],
-				maxWidth = F[44],
-				padding = F[45],
-				width = F[3],
-			}),
-		},
-		HStack = {
-			children = true,
-			fields = extend(H.Frame, {
-				accessibleLabel = F[45],
-				align = F[15],
-				corners = F[4],
-				distribute = F[14],
-				gap = F[45],
-				ground = F[46],
-				grow = F[44],
-				height = F[3],
-				maxHeight = F[44],
-				maxWidth = F[44],
-				padding = F[45],
-				plate = F[45],
-				status = F[9],
-				surface = F[16],
-				tail = { type = "choice", options = { "top", "bottom", "left", "right" } },
-				width = F[3],
-				wrap = F[1],
-			}),
-		},
-		Image = {
-			children = true,
-			fields = extend(H.ImageLabel, {
-				aspectRatio = F[44],
-				height = { type = "choice", also = { "number" }, options = { "fill" } },
-				image = F[45],
-				paintRect = F[46],
-				resample = { type = "choice", options = { "default", "pixelated" } },
-				scaleMode = { type = "choice", options = { "fit", "fill", "crop", "stretch", "tile", "slice" } },
-				shape = { type = "choice", options = { "rect", "circle" } },
-				sliceCenter = F[46],
-				sliceScale = F[44],
-				tileSize = F[46],
-				tint = F[19],
-				width = { type = "choice", also = { "number" }, options = { "fill" } },
-			}),
-		},
-		Label = {
-			children = true,
-			fields = extend(H.Frame, {
-				gap = F[45],
-				grow = F[44],
-				icon = F[45],
-				iconPosition = { type = "choice", options = { "leading", "trailing" } },
-				iconRole = {
-					type = "choice",
-					options = { "info", "success", "warning", "error", "danger", "accent", "neutral", "contrast" },
-				},
-				iconSize = F[45],
-				maxWidth = F[44],
-				minWidth = F[44],
-				presentation = { type = "choice", options = { "titleAndIcon", "titleOnly", "iconOnly" } },
-				textSize = F[2],
-				title = F[45],
-			}),
-		},
-		Menu = {
-			children = true,
-			fields = extend(H.Frame, {
-				align = F[13],
-				backLabel = F[45],
-				closeButton = F[1],
-				disclosure = F[1],
-				edge = { type = "choice", options = { "top", "bottom", "leading", "trailing" } },
-				enabled = F[1],
-				isPresented = F[46],
-				items = F[46],
-				label = F[45],
-				maxHeight = F[44],
-				onClose = F[42],
-				onOpen = F[42],
-				presentation = { type = "choice", options = { "automatic", "menu", "sheet" } },
-				query = F[46],
-				trigger = F[20],
-				triggers = F[46],
-				width = F[44],
-			}),
-		},
-		NavBar = {
-			children = true,
-			fields = extend(H.Frame, {
-				backLabel = F[45],
-				center = F[46],
-				gap = F[44],
-				leading = F[46],
-				onBack = F[42],
-				padding = F[44],
-				surface = F[16],
-				title = F[45],
-				titleSize = F[6],
-			}),
-		},
-		NavigationSplitView = {
-			children = true,
-			fields = extend(H.Frame, {
-				alwaysShowResizeHandle = F[1],
-				axis = { type = "choice", options = { "x", "y" } },
-				backLabel = F[45],
-				compactBack = F[46],
-				compactHeight = F[44],
-				compactWidth = F[44],
-				detail = F[46],
-				detailLabel = F[45],
-				detailVisible = F[1],
-				maxSidebarHeight = F[44],
-				maxSidebarWidth = F[44],
-				minDetailHeight = F[44],
-				minDetailWidth = F[44],
-				minSidebarHeight = F[44],
-				minSidebarWidth = F[44],
-				preferredCompactColumn = F[46],
-				resizable = F[1],
-				sidebar = F[46],
-				sidebarHeight = F[46],
-				sidebarWidth = F[46],
-				transition = F[46],
-			}),
-		},
-		NavigationStack = {
-			children = true,
-			fields = extend(H.Frame, {
-				backLabel = F[45],
-				chrome = { type = "choice", options = { "automatic", "hidden" } },
-				destinations = F[46],
-				path = F[46],
-				root = F[46],
-				transition = F[46],
-			}),
-		},
-		Notice = {
-			children = true,
-			fields = extend(H.Frame, {
-				actions = F[46],
-				appearance = { type = "choice", options = { "standard", "emphasis" } },
-				controlSize = F[18],
-				icon = F[45],
-				message = F[45],
-				onDismiss = F[42],
-				placement = { type = "choice", options = { "inline", "affixed" } },
-				severity = { type = "choice", options = { "info", "success", "warning", "error" } },
-				title = F[45],
-			}),
-		},
-		Outline = {
-			children = true,
-			fields = extend(H.ScrollingFrame, {
-				arrival = { type = "choice", options = { "none", "rise" } },
-				autoFocus = F[1],
-				autoscroll = F[1],
-				cards = F[46],
-				children = F[46],
-				collectionId = F[46],
-				columns = F[44],
-				contentOverflow = { type = "choice", options = { "visible", "clip", "grow" } },
-				controls = F[46],
-				crossGap = F[44],
-				deletable = F[1],
-				direction = F[17],
-				disabled = F[46],
-				drop = F[46],
-				editing = F[1],
-				expanded = F[46],
-				focus = F[46],
-				focusPolicy = F[8],
-				follow = F[7],
-				followThreshold = F[44],
-				from = F[46],
-				gap = F[44],
-				grow = F[44],
-				hug = F[1],
-				indent = F[44],
-				initialFocus = F[46],
-				itemSize = { type = "choice", also = { "number" }, options = { "cards" } },
-				maxHeight = F[44],
-				maxRetained = F[44],
-				maxWidth = F[44],
-				measure = F[1],
-				measured = F[46],
-				minColumnWidth = F[44],
-				minColumns = F[44],
-				mode = F[5],
-				movable = F[46],
-				onActivate = F[42],
-				onDelete = F[42],
-				onExpansionChange = F[42],
-				onReachEnd = F[42],
-				onReorder = F[42],
-				onSelectionChange = F[42],
-				overscan = F[44],
-				recycle = F[1],
-				reducedMotion = F[1],
-				render = F[46],
-				reorderable = F[1],
-				restoreFocus = F[1],
-				rowDeletable = F[46],
-				scrollReset = F[45],
-				selectable = F[46],
-				selection = F[46],
-				selectionFrom = F[46],
-				selectionIndicator = F[1],
-				selectionMode = F[11],
-				slotControls = F[46],
-				slots = F[46],
-				snap = F[10],
-				status = F[46],
-				wrapFocus = F[1],
-			}),
-		},
-		PageView = {
-			children = true,
-			fields = extend(H.Frame, {
-				autoAdvanceSeconds = F[44],
-				controls = F[1],
-				indicatorInset = F[1],
-				indicatorPlacement = { type = "choice", options = { "footer", "overlay" } },
-				indicators = F[1],
-				pages = F[46],
-				scrollWheel = F[1],
-				selection = F[46],
-				summary = F[1],
-			}),
-		},
-		Pagination = {
-			children = true,
-			fields = extend(H.Frame, {
-				boundaryCount = F[44],
-				controlSize = F[18],
-				controls = F[46],
-				direction = { type = "choice", options = { "ltr", "rtl" } },
-				enabled = F[1],
-				form = { type = "choice", options = { "numbers", "arrows", "label", "step" } },
-				grow = F[44],
-				hasNext = F[1],
-				hasPrevious = F[1],
-				onChange = F[42],
-				page = F[44],
-				pageCount = F[44],
-				showFirstLast = F[1],
-				siblingCount = F[44],
-			}),
-		},
-		Path = {
-			children = true,
-			fields = extend(H.Frame, {
-				closed = F[1],
-				height = F[44],
-				points = F[46],
-				role = { type = "choice", options = { "content", "secondary", "accent" } },
-				thickness = F[45],
-				tint = F[19],
-				width = F[44],
-			}),
-		},
-		Popover = {
-			children = true,
-			fields = extend(H.Frame, {
-				align = F[13],
-				cancelPolicy = { type = "choice", options = { "dismiss", "none" } },
-				closeButton = F[1],
-				compact = { type = "choice", options = { "sheet", "popover" } },
-				crossOffset = F[44],
-				edge = { type = "choice", options = { "top", "bottom", "leading", "trailing" } },
-				gap = F[44],
-				isPresented = F[1],
-				maxHeight = F[44],
-				maxWidth = F[44],
-				modal = F[1],
-				onDismiss = F[42],
-				onPresentedChange = F[42],
-				source = F[46],
-				tail = F[1],
-				title = F[45],
-				trigger = F[46],
-			}),
-		},
-		ProgressView = {
-			children = true,
-			fields = extend(H.Frame, {
-				controlSize = F[18],
-				diameter = F[44],
-				endLabel = F[45],
-				label = F[45],
-				max = F[44],
-				min = F[44],
-				needle = F[1],
-				presentation = { type = "choice", options = { "bar", "circular", "gauge", "spinner" } },
-				role = { type = "choice", options = { "accent", "success", "warning", "danger" } },
-				segments = F[44],
-				showValue = F[1],
-				sweep = F[44],
-				thickness = F[44],
-				trail = F[46],
-				value = F[44],
-			}),
-		},
-		RadialMenu = {
-			children = true,
-			fields = extend(H.Frame, {
-				anchor = F[46],
-				appearance = { type = "choice", options = { "wedges", "buttons" } },
-				buttonSurface = { type = "choice", options = { "native", "none" } },
-				captionPlacement = {
-					type = "choice",
-					options = { "below", "above", "leading", "trailing", "topLeading", "topTrailing" },
-				},
-				captions = F[1],
-				center = { type = "choice", options = { "back", "root", "close", "content", "empty" } },
-				centerContent = F[20],
-				centerLabel = F[45],
-				centerPassThrough = F[1],
-				clearance = F[44],
-				completion = { type = "choice", options = { "close", "back", "root", "stay" } },
-				contentFit = { type = "choice", options = { "both", "radial", "angular", "none" } },
-				distribution = { type = "choice", options = { "even", "compass" } },
-				enabled = F[1],
-				expansion = { type = "choice", options = { "fan", "ring" } },
-				follow = { type = "choice", options = { "idle", "always", "fixed" } },
-				gestureSelection = { type = "choice", options = { "bounded", "direction" } },
-				holdAction = F[46],
-				icon = F[45],
-				iconSize = F[44],
-				isPresented = F[46],
-				items = F[46],
-				label = F[45],
-				launcher = F[1],
-				navigation = { type = "choice", options = { "replace", "expand" } },
-				onClose = F[42],
-				onOpen = F[42],
-				preset = {
-					type = "choice",
-					options = { "donut", "top-left", "top-right", "bottom-left", "bottom-right" },
-				},
-				ringWidth = { type = "choice", also = { "number" }, options = { "narrow", "regular", "wide" } },
-				scrim = { type = "choice", options = { "dark", "light", "none" } },
-				skin = F[46],
-				transition = F[1],
-			}),
-		},
-		Region = {
-			children = true,
-			fields = extend(H.Frame, {
-				form = F[46],
-				icon = F[45],
-				label = F[45],
-				leading = F[1],
-				mayDrop = F[1],
-				plate = F[1],
-				rank = F[44],
-				reveal = F[1],
-				trailing = F[1],
-				zone = {
-					type = "choice",
-					options = {
-						"topLeft",
-						"top",
-						"topRight",
-						"left",
-						"center",
-						"right",
-						"bottomLeft",
-						"bottom",
-						"bottomRight",
-						"topbar",
-						"action",
-					},
-				},
-			}),
-		},
-		RowActions = {
-			children = true,
-			fields = extend(H.Frame, {
-				actionPlacement = { type = "choice", options = { "trailing", "bottom" } },
-				actionWidth = F[44],
-				content = F[20],
-				coordinator = F[46],
-				editing = F[1],
-				enabled = F[1],
-				fullSwipe = F[1],
-				leading = F[46],
-				onOpenChange = F[42],
-				open = F[46],
-				reducedMotion = F[1],
-				swipeEnabled = F[1],
-				trailing = F[46],
-			}),
-		},
-		Screen = {
-			children = true,
-			fields = extend(H.Frame, {
-				align = F[15],
-				chrome = { type = "choice", options = { "device", "band", "edge" } },
-				distribute = F[14],
-				gap = F[45],
-				ground = F[46],
-				height = F[3],
-				maxWidth = F[44],
-				padding = F[45],
-				surface = F[16],
-				width = F[3],
-			}),
-		},
-		ScrollView = {
-			children = true,
-			fields = extend(H.ScrollingFrame, {
-				align = F[15],
-				axis = { type = "choice", options = { "x", "y", "xy" } },
-				distribute = F[14],
-				gap = F[45],
-				grow = F[44],
-				height = F[3],
-				maxHeight = F[44],
-				maxWidth = F[44],
-				padding = F[45],
-				width = F[3],
-			}),
-		},
-		Sheet = {
-			children = true,
-			fields = extend(H.Frame, {
-				actionLayout = { type = "choice", options = { "automatic", "row", "stacked" } },
-				actions = F[46],
-				closeButton = F[45],
-				contentInset = { type = "choice", options = { "standard", "none" } },
-				detent = F[45],
-				detents = F[46],
-				dragIndicator = { type = "choice", options = { "automatic", "visible", "hidden" } },
-				edge = { type = "choice", options = { "left", "right" } },
-				guide = F[46],
-				guideAlignment = { type = "choice", options = { "start", "end" } },
-				header = F[46],
-				headerVisible = F[1],
-				hero = F[46],
-				interactiveDismissDisabled = F[1],
-				isPresented = F[1],
-				onPresentedChange = F[42],
-				placement = { type = "choice", options = { "automatic", "adaptive", "bottom", "side", "center" } },
-				scrim = { type = "choice", options = { "dark", "light", "none" } },
-				scrollPolicy = { type = "choice", options = { "always", "atLargestDetent" } },
-				title = F[45],
-				transition = F[46],
-				width = { type = "choice", options = { "automatic", "narrow", "wide" } },
-			}),
-		},
-		Skeleton = {
-			children = true,
-			fields = extend(H.Frame, {
-				controlSize = F[18],
-				corners = { type = "choice", options = { "pill", "square", "rounded", "control", "panel" } },
-				form = { type = "choice", options = { "box", "circle", "line" } },
-				lines = F[44],
-			}),
-		},
-		Spacer = {
-			children = true,
-			fields = extend(H.Frame, {
-				minLength = F[45],
-			}),
-		},
-		SpatialGrid = {
-			children = true,
-			fields = extend(H.Frame, {
-				cellSize = F[44],
-				columns = F[44],
-				drop = F[46],
-				from = F[46],
-				gap = F[44],
-				rows = F[44],
-			}),
-		},
-		SplitButton = {
-			children = true,
-			fields = extend(H.Frame, {
-				busy = F[1],
-				enabled = F[1],
-				items = F[46],
-				label = F[45],
-				menuLabel = F[45],
-				onActivate = F[42],
-				shortcut = { type = "datatype", datatype = "Enum.KeyCode" },
-			}),
-		},
-		Stage = {
-			children = true,
-			fields = extend(H.ViewportFrame, {
-				camera = F[46],
-				fieldOfView = F[44],
-				lazy = F[1],
-			}),
-		},
-		Stat = {
-			children = true,
-			fields = extend(H.Frame, {
-				decimals = F[44],
-				format = { type = "choice", options = { "grouped", "compact", "integer", "duration" } },
-				icon = F[45],
-				label = F[45],
-				layout = { type = "choice", options = { "stacked", "inline" } },
-				prefix = F[45],
-				status = F[9],
-				suffix = F[45],
-				surface = F[16],
-				tier = { type = "choice", options = { "primary", "secondary" } },
-				value = F[45],
-			}),
-		},
-		StatusIndicator = {
-			children = true,
-			fields = extend(H.TextLabel, {
-				controlSize = F[18],
-				count = F[44],
-				cutout = F[1],
-				diameter = F[44],
-				form = { type = "choice", options = { "dot", "ring", "square", "dash" } },
-				max = F[44],
-				name = F[45],
-				status = F[9],
-			}),
-		},
-		StepIndicator = {
-			children = true,
-			fields = extend(H.Frame, {
-				controlSize = F[18],
-				controls = F[46],
-				current = F[45],
-				enabled = F[1],
-				listLabel = F[45],
-				onSelect = F[42],
-				sizing = { type = "choice", options = { "fill", "hug" } },
-				steps = F[46],
-			}),
-		},
-		TabView = {
-			children = true,
-			fields = extend(H.Frame, {
-				controlSize = F[18],
-				customization = F[46],
-				enabled = F[1],
-				iconOnly = F[1],
-				indicator = { type = "choice", options = { "automatic", "pill", "underline", "none", "mark" } },
-				indicatorPlacement = { type = "choice", options = { "aboveIcon", "belowIcon", "inset" } },
-				labelPlacement = { type = "choice", options = { "besideIcon", "belowIcon" } },
-				onChange = F[42],
-				placement = {
-					type = "choice",
-					options = { "automatic", "topBar", "sidebar", "bottomBar", "bottomBarCompact", "none" },
-				},
-				railWidth = F[44],
-				restoreFocus = F[1],
-				restoreScroll = F[1],
-				retention = { type = "choice", options = { "all", "top" } },
-				sections = F[46],
-				selection = F[46],
-				shoulderNavigation = { type = "choice", options = { "strip", "content" } },
-				sidebarExpanded = F[46],
-				sidebarPreference = { type = "choice", options = { "automatic", "topBar", "sidebar" } },
-				style = { type = "choice", options = { "automatic", "sidebarAdaptable", "collapsible" } },
-				tabs = F[46],
-				textSize = { type = "choice", also = { "number" }, options = { "fit" } },
-				track = { type = "choice", options = { "automatic", "floating" } },
-				transition = F[46],
-			}),
-		},
-		Table = {
-			children = true,
-			fields = extend(H.Frame, {
-				alternatingRows = F[1],
-				autoFocus = F[1],
-				autoscroll = F[1],
-				children = F[46],
-				collectionId = F[46],
-				columns = F[46],
-				controls = F[46],
-				deletable = F[1],
-				direction = F[17],
-				disabled = F[46],
-				drop = F[46],
-				editing = F[1],
-				expanded = F[46],
-				focus = F[46],
-				focusPolicy = F[8],
-				follow = F[7],
-				followThreshold = F[44],
-				from = F[46],
-				gap = F[44],
-				header = F[1],
-				headerHeight = F[44],
-				indent = F[44],
-				initialFocus = F[46],
-				itemSize = F[44],
-				maxRetained = F[44],
-				measure = F[1],
-				measured = F[46],
-				mode = F[5],
-				movable = F[46],
-				onActivate = F[42],
-				onCellChange = F[42],
-				onDelete = F[42],
-				onExpansionChange = F[42],
-				onReachEnd = F[42],
-				onReorder = F[42],
-				onSelectionChange = F[42],
-				onSortChange = F[42],
-				onWidthsChange = F[42],
-				overscan = F[44],
-				recycle = F[1],
-				reducedMotion = F[1],
-				reorderable = F[1],
-				restoreFocus = F[1],
-				rowDeletable = F[46],
-				scrolls = F[1],
-				selectable = F[46],
-				selection = F[46],
-				selectionFrom = F[46],
-				selectionIndicator = F[1],
-				selectionMode = F[11],
-				snap = F[10],
-				sort = F[46],
-				status = F[46],
-				widths = F[46],
-				wrapFocus = F[1],
-			}),
-		},
-		Text = {
-			children = true,
-			fields = extend(H.TextLabel, {
-				direction = { type = "choice", options = { "auto", "ltr", "rtl" } },
-				disclose = F[1],
-				grow = F[44],
-				lines = F[44],
-				maxWidth = F[44],
-				minWidth = F[44],
-				reveal = F[46],
-				rich = F[1],
-				role = { type = "choice", options = { "secondary", "content" } },
-				text = F[45],
-				textAlign = F[13],
-				textRole = F[6],
-				textSize = {
-					type = "choice",
-					also = { "number" },
-					options = { "caption", "label", "body", "heading", "title", "control", "strong", "numeral", "fit" },
-				},
-				tint = F[19],
-				truncate = { type = "choice", options = { "end", "middle" } },
-				wrap = F[1],
-			}),
-		},
-		Timer = {
-			children = true,
-			fields = extend(H.TextLabel, {
-				controls = F[46],
-				deadline = F[44],
-				direction = { type = "choice", options = { "auto", "ltr", "rtl" } },
-				hours = F[1],
-				onComplete = F[42],
-				start = F[44],
-				textAlign = F[13],
-				textRole = F[6],
-			}),
-		},
-		Toast = {
-			children = true,
-			fields = extend(H.Frame, {
-				action = F[46],
-				closeButton = F[1],
-				duration = F[44],
-				fade = F[1],
-				icon = F[45],
-				isPresented = F[1],
-				key = F[45],
-				message = F[45],
-				onDismiss = F[42],
-				onPresentedChange = F[42],
-				position = { type = "choice", options = { "top", "bottom" } },
-				priority = F[44],
-				readFloor = F[44],
-				reading = F[46],
-				width = { type = "choice", options = { "fill", "hug" } },
-			}),
-		},
-		Travel = {
-			children = true,
-			fields = extend(H.Frame, {
-				content = F[20],
-				destination = F[43],
-				lift = F[1],
-				motion = { type = "choice", options = { "ease", "spring" } },
-				onLanded = F[42],
-				onStarted = F[42],
-				path = { type = "choice", options = { "straight", "arc" } },
-				transparency = F[44],
-			}),
-		},
-		Typewriter = {
-			children = true,
-			fields = extend(H.TextLabel, {
-				controls = F[46],
-				direction = { type = "choice", options = { "auto", "ltr", "rtl" } },
-				disclose = F[1],
-				grow = F[44],
-				lines = F[44],
-				maxWidth = F[44],
-				minWidth = F[44],
-				onRevealed = F[42],
-				reveal = F[46],
-				rich = F[1],
-				role = { type = "choice", options = { "secondary", "content" } },
-				text = F[45],
-				textAlign = F[13],
-				textRole = F[6],
-				textSize = {
-					type = "choice",
-					also = { "number" },
-					options = { "caption", "label", "body", "heading", "title", "control", "strong", "numeral", "fit" },
-				},
-				tint = F[19],
-				truncate = { type = "choice", options = { "end", "middle" } },
-				wrap = F[1],
-			}),
-		},
-		VStack = {
-			children = true,
-			fields = extend(H.Frame, {
-				accessibleLabel = F[45],
-				align = F[15],
-				corners = F[4],
-				distribute = F[14],
-				gap = F[45],
-				ground = F[46],
-				grow = F[44],
-				height = F[3],
-				maxHeight = F[44],
-				maxWidth = F[44],
-				padding = F[45],
-				plate = F[45],
-				status = F[9],
-				surface = F[16],
-				tail = { type = "choice", options = { "top", "bottom", "left", "right" } },
-				width = F[3],
-				wrap = F[1],
-			}),
-		},
-		ViewThatFits = {
-			children = true,
-			fields = extend(H.Frame, {
-				height = F[3],
-				maxWidth = F[44],
-				width = F[3],
-			}),
-		},
-		VirtualGrid = {
-			children = true,
-			fields = extend(H.ScrollingFrame, {
-				arrival = { type = "choice", options = { "none", "rise" } },
-				autoFocus = F[1],
-				autoscroll = F[1],
-				cards = F[46],
-				children = F[46],
-				collectionId = F[46],
-				columns = F[44],
-				contentOverflow = { type = "choice", options = { "visible", "clip", "grow" } },
-				controls = F[46],
-				crossGap = F[44],
-				deletable = F[1],
-				direction = F[17],
-				disabled = F[46],
-				drop = F[46],
-				editing = F[1],
-				expanded = F[46],
-				focus = F[46],
-				focusPolicy = F[8],
-				follow = F[7],
-				followThreshold = F[44],
-				from = F[46],
-				gap = F[44],
-				grow = F[44],
-				hug = F[1],
-				indent = F[44],
-				initialFocus = F[46],
-				itemSize = { type = "choice", also = { "number" }, options = { "cards" } },
-				maxHeight = F[44],
-				maxRetained = F[44],
-				maxWidth = F[44],
-				measure = F[1],
-				measured = F[46],
-				minColumnWidth = F[44],
-				minColumns = F[44],
-				mode = F[5],
-				movable = F[46],
-				onActivate = F[42],
-				onDelete = F[42],
-				onExpansionChange = F[42],
-				onReachEnd = F[42],
-				onReorder = F[42],
-				onSelectionChange = F[42],
-				overscan = F[44],
-				recycle = F[1],
-				reducedMotion = F[1],
-				render = F[46],
-				reorderable = F[1],
-				restoreFocus = F[1],
-				rowDeletable = F[46],
-				scrollReset = F[45],
-				selectable = F[46],
-				selection = F[46],
-				selectionFrom = F[46],
-				selectionIndicator = F[1],
-				selectionMode = F[11],
-				slotControls = F[46],
-				slots = F[46],
-				snap = F[10],
-				status = F[46],
-				wrapFocus = F[1],
-			}),
-		},
-		VirtualList = {
-			children = true,
-			fields = extend(H.ScrollingFrame, {
-				arrival = { type = "choice", options = { "none", "rise" } },
-				autoFocus = F[1],
-				autoscroll = F[1],
-				cards = F[46],
-				children = F[46],
-				collectionId = F[46],
-				columns = F[44],
-				contentOverflow = { type = "choice", options = { "visible", "clip", "grow" } },
-				controls = F[46],
-				crossGap = F[44],
-				deletable = F[1],
-				direction = F[17],
-				disabled = F[46],
-				drop = F[46],
-				editing = F[1],
-				expanded = F[46],
-				focus = F[46],
-				focusPolicy = F[8],
-				follow = F[7],
-				followThreshold = F[44],
-				from = F[46],
-				gap = F[44],
-				grow = F[44],
-				hug = F[1],
-				indent = F[44],
-				initialFocus = F[46],
-				itemSize = { type = "choice", also = { "number" }, options = { "cards" } },
-				maxHeight = F[44],
-				maxRetained = F[44],
-				maxWidth = F[44],
-				measure = F[1],
-				measured = F[46],
-				minColumnWidth = F[44],
-				minColumns = F[44],
-				mode = F[5],
-				movable = F[46],
-				onActivate = F[42],
-				onDelete = F[42],
-				onExpansionChange = F[42],
-				onReachEnd = F[42],
-				onReorder = F[42],
-				onSelectionChange = F[42],
-				overscan = F[44],
-				recycle = F[1],
-				reducedMotion = F[1],
-				render = F[46],
-				reorderable = F[1],
-				restoreFocus = F[1],
-				rowDeletable = F[46],
-				scrollReset = F[45],
-				selectable = F[46],
-				selection = F[46],
-				selectionFrom = F[46],
-				selectionIndicator = F[1],
-				selectionMode = F[11],
-				slotControls = F[46],
-				slots = F[46],
-				snap = F[10],
-				status = F[46],
-				wrapFocus = F[1],
-			}),
-		},
-		Vote = {
-			children = true,
-			fields = extend(H.Frame, {
-				controlSize = F[18],
-				controls = F[46],
-				enabled = F[1],
-				onChange = F[42],
-				readOnly = F[1],
-				summary = F[45],
-				value = { type = "choice", options = { "up", "down", "none" } },
-			}),
-		},
-		WorldMarker = {
-			children = true,
-			fields = extend(H.Frame, {
-				anchor = F[46],
-				arrow = F[1],
-				edge = { type = "choice", options = { "clamp", "hide" } },
-				margin = F[45],
-			}),
-		},
-		ZStack = {
-			children = true,
-			fields = extend(H.Frame, {
-				accessibleLabel = F[45],
-				alignH = F[13],
-				alignV = F[13],
-				corners = F[4],
-				ground = F[46],
-				grow = F[44],
-				height = F[3],
-				maxHeight = F[44],
-				maxWidth = F[44],
-				padding = F[45],
-				width = F[3],
-			}),
-		},
-		ZoomView = {
-			children = true,
-			fields = extend(H.ScrollingFrame, {
-				content = F[20],
-				contentSize = F[40],
-				controls = F[46],
-				doubleTapZoom = F[44],
-				enabled = F[1],
-				focus = F[40],
-				followTransition = F[1],
-				maxZoom = F[44],
-				minZoom = F[44],
-				preferredSelection = F[43],
-				zoom = F[46],
-			}),
-		},
-	},
-	host = {
-		BillboardGui = { children = true, fields = H.BillboardGui },
-		CanvasGroup = { children = true, fields = H.CanvasGroup },
-		Frame = { children = true, fields = H.Frame },
-		ImageButton = { children = true, fields = H.ImageButton },
-		ImageLabel = { children = true, fields = H.ImageLabel },
-		ScrollingFrame = { children = true, fields = H.ScrollingFrame },
-		SurfaceGui = { children = true, fields = H.SurfaceGui },
-		TextBox = { children = true, fields = H.TextBox },
-		TextButton = { children = true, fields = H.TextButton },
-		TextLabel = { children = true, fields = H.TextLabel },
-		UIAspectRatioConstraint = { children = true, fields = H.UIAspectRatioConstraint },
-		UICorner = { children = true, fields = H.UICorner },
-		UIFlexItem = { children = true, fields = H.UIFlexItem },
-		UIGradient = { children = true, fields = H.UIGradient },
-		UIGridLayout = { children = true, fields = H.UIGridLayout },
-		UIListLayout = { children = true, fields = H.UIListLayout },
-		UIPadding = { children = true, fields = H.UIPadding },
-		UIScale = { children = true, fields = H.UIScale },
-		UISizeConstraint = { children = true, fields = H.UISizeConstraint },
-		UIStroke = { children = true, fields = H.UIStroke },
-		ViewportFrame = { children = true, fields = H.ViewportFrame },
-	},
-}
+local host = decode(HOST, {})
+local bases: { [string]: { [string]: Types.DerivedField } } = {}
+for name, kind in host do
+	bases[name] = kind.fields
+end
+host._Gui = nil
+
+local derived: Types.Derived = { controls = decode(CONTROLS, bases), host = host }
 
 return derived

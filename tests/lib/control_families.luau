@@ -35,6 +35,10 @@ local callout = require("../../src/ui/nav_callout")
 
 local families = {}
 
+function families.blank(): ControlTypes.Controls
+	return {} :: ControlTypes.Controls
+end
+
 function families.inputs(ctx: Types.Context, UI: ControlTypes.Controls): ()
 	local kit = inputKit(ctx)
 	inputButton(ctx, UI, kit)
@@ -50,7 +54,7 @@ function families.inputs(ctx: Types.Context, UI: ControlTypes.Controls): ()
 end
 
 function families.media(ctx: Types.Context): ControlTypes.Controls
-	local UI: ControlTypes.Controls = {} :: ControlTypes.Controls
+	local UI = families.blank()
 	local shared = mediaShared(ctx)
 	mediaText(ctx, UI, shared)
 	mediaImage(ctx, UI, shared)

@@ -1,6 +1,7 @@
 --!strict
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
+local Cases = require("./lib/cases")
 
 return function(verifyHarness: Verify.Harness)
 	type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
@@ -99,66 +100,58 @@ return function(verifyHarness: Verify.Harness)
 	end
 
 	verifyHarness:suite("native performance invariants", function()
-		verifyHarness:case("shares ancestor visibility subscriptions until the last consumer leaves", {
-			id = "native_perf_principles::native performance invariants::shares ancestor visibility subscriptions until the last consumer leaves",
-			run = function()
-				local engine = engineLib.new()
-				local runtime = Facet.Roblox.createRuntime(engine)
-				local ctx = context(Compose, runtime, { types = engine.types })
-				local node = engine.new("Frame")
-				local owners, values = {}, {}
-				for index = 1, 40 do
-					owners[index] = Compose.createRootOwner(function()
-						values[index] = ctx.observe.Visible(node)
-					end, runtime.reactor)
-				end
-				Verify.expect((engineLib.connections(node:GetPropertyChangedSignal("Visible")))):toBe(1)
-				for index = 1, 39 do
-					owners[index].dispose()
-				end
-				node.Visible = false
-				Verify.expect((values[40]:peek())):toBe(false)
-				Verify.expect((engineLib.connections(node:GetPropertyChangedSignal("Visible")))):toBe(1)
-				owners[40].dispose()
-				Verify.expect((engineLib.connections(node:GetPropertyChangedSignal("Visible")))):toBe(0)
-				node.Visible = true
-				local stop = Compose.createRootOwner(function()
-					Verify.expect((ctx.observe.Visible(node):peek())):toBe(true)
+		local case = Cases.harness(verifyHarness, "native_perf_principles::native performance invariants::")
+		case("shares ancestor visibility subscriptions until the last consumer leaves", function()
+			local engine = engineLib.new()
+			local runtime = Facet.Roblox.createRuntime(engine)
+			local ctx = context(Compose, runtime, { types = engine.types })
+			local node = engine.new("Frame")
+			local owners, values = {}, {}
+			for index = 1, 40 do
+				owners[index] = Compose.createRootOwner(function()
+					values[index] = ctx.observe.Visible(node)
 				end, runtime.reactor)
-				stop.dispose()
-				Verify.expect((engineLib.connections(node:GetPropertyChangedSignal("Visible")))):toBe(0)
-				runtime:dispose()
-			end,
-		})
+			end
+			Verify.expect((engineLib.connections(node:GetPropertyChangedSignal("Visible")))):toBe(1)
+			for index = 1, 39 do
+				owners[index].dispose()
+			end
+			node.Visible = false
+			Verify.expect((values[40]:peek())):toBe(false)
+			Verify.expect((engineLib.connections(node:GetPropertyChangedSignal("Visible")))):toBe(1)
+			owners[40].dispose()
+			Verify.expect((engineLib.connections(node:GetPropertyChangedSignal("Visible")))):toBe(0)
+			node.Visible = true
+			local stop = Compose.createRootOwner(function()
+				Verify.expect((ctx.observe.Visible(node):peek())):toBe(true)
+			end, runtime.reactor)
+			stop.dispose()
+			Verify.expect((engineLib.connections(node:GetPropertyChangedSignal("Visible")))):toBe(0)
+			runtime:dispose()
+		end)
 
-		verifyHarness:case("idle heartbeat and identical state perform no native writes", {
-			id = "native_perf_principles::native performance invariants::idle heartbeat and identical state perform no native writes",
-			run = function()
-				local state = world(400)
+		case("idle heartbeat and identical state perform no native writes", function()
+			local state = world(400)
+			state.items[2].value:set(55)
+			local changed = state.delta(function()
+				state.engine.heartbeat:Fire(1 / 60)
 				state.items[2].value:set(55)
-				local changed = state.delta(function()
-					state.engine.heartbeat:Fire(1 / 60)
-					state.items[2].value:set(55)
-				end)
-				Verify.expect(changed.writes):toBe(0)
-				Verify.expect(changed.creates):toBe(0)
-				Verify.expect(changed.destroys):toBe(0)
-				state.dispose()
-			end,
-		})
-		verifyHarness:case("toggle changes its row without mounting another node", {
-			id = "native_perf_principles::native performance invariants::toggle changes its row without mounting another node",
-			run = function()
-				local state = world(400)
-				local changed = state.delta(function()
-					state.items[1].ready:set(true)
-					state.engine.heartbeat:Fire(1 / 60)
-				end)
-				Verify.expect(changed.writes > 0 and changed.writes < 12):toBe(true)
-				Verify.expect(changed.creates):toBe(0)
-				Verify.expect(changed.destroys):toBe(0)
-				state.dispose()
-			end,
-		})
+			end)
+			Verify.expect(changed.writes):toBe(0)
+			Verify.expect(changed.creates):toBe(0)
+			Verify.expect(changed.destroys):toBe(0)
+			state.dispose()
+		end)
+		case("toggle changes its row without mounting another node", function()
+			local state = world(400)
+			local changed = state.delta(function()
+				state.items[1].ready:set(true)
+				state.engine.heartbeat:Fire(1 / 60)
+			end)
+			Verify.expect(changed.writes > 0 and changed.writes < 12):toBe(true)
+			Verify.expect(changed.creates):toBe(0)
+			Verify.expect(changed.destroys):toBe(0)
+			state.dispose()
+		end)
 	end)
 end

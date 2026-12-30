@@ -40,20 +40,16 @@ return function(
 		local surface: Frame
 		local plane: Frame
 		local planeSize: ComposeTypes.ReadOnlyValue<Vector2>
-		local function fractions(position: Vector2): (number?, number?)
+		local function setFrom(position: Vector2)
 			local at, size = surface.AbsolutePosition, surface.AbsoluteSize
 			if size.X <= 0 or size.Y <= 0 then
-				return nil, nil
-			end
-			return math.clamp((position.X - at.X) / size.X, 0, 1), math.clamp((position.Y - at.Y) / size.Y, 0, 1)
-		end
-		local function setFrom(position: Vector2)
-			local fx, fy = fractions(position)
-			if fx == nil or fy == nil then
 				return
 			end
-			local now = canon:peek()
-			propose({ h = now.h, s = fx, v = 1 - fy })
+			propose({
+				h = canon:peek().h,
+				s = math.clamp((position.X - at.X) / size.X, 0, 1),
+				v = 1 - math.clamp((position.Y - at.Y) / size.Y, 0, 1),
+			})
 		end
 		local function beginDrag(position: Vector2)
 			if not mayEdit() or (gamepad() and ctx.readSource(selected) == surface) then
@@ -109,9 +105,7 @@ return function(
 			Size = D2.fromScale(1, 1),
 			BackgroundTransparency = 1,
 			ZIndex = 5,
-			Selectable = function(use: Use)
-				return interactive(use)
-			end,
+			Selectable = interactive,
 			Host.UIDragDetector "Drag" {
 				ResponseStyle = E.UIDragDetectorResponseStyle.CustomOffset,
 				Enabled = function(use: Use)

@@ -17,6 +17,7 @@ local rules: { Rule.Rule } = {
 	require("@self/selection_seam"),
 	require("@self/input_routes"),
 	require("@self/source_size"),
+	require("@self/bloat"),
 	require("@self/theme_drift"),
 	require("@self/theme_artifacts"),
 	require("@self/doc_style"),

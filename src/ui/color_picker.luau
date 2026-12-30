@@ -48,10 +48,8 @@ return function(ctx: Shared.Context, UI: Deps, surfaces: Nav.Surfaces): ()
 
 	local function build(spec: Spec): Frame
 		local state = createState(ctx, kit, spec)
-		local style, labelled, diagnostics = state.style, state.labelled, state.diagnostics
-		local held, canon, presented = state.held, state.canon, state.presented
-		local placement, hexError = state.placement, state.hexError
-		local columns, editing, enabled = state.columns, state.editing, state.enabled
+		local style, labelled = state.style, state.labelled
+		local held, canon = state.held, state.canon
 		local panelView = createPanel(ctx, UI, surfaces, kit, state)
 
 		local rootProps = ctx.props(spec, KEYS, {
@@ -77,7 +75,7 @@ return function(ctx: Shared.Context, UI: Deps, surfaces: Nav.Surfaces): ()
 					},
 					plate = view.panel,
 					focus = function() end,
-					enabled = enabled,
+					enabled = state.enabled,
 					native = rootProps,
 				})
 			else
@@ -92,9 +90,7 @@ return function(ctx: Shared.Context, UI: Deps, surfaces: Nav.Surfaces): ()
 					local value = use(held)
 					return if value == nil then "" else color.hex(value)
 				end,
-				text = function(use: Use): string
-					return state.valueText(use)
-				end,
+				text = state.valueText,
 				hue = function(use: Use): number
 					return use(canon).h * 360
 				end,
@@ -104,29 +100,15 @@ return function(ctx: Shared.Context, UI: Deps, surfaces: Nav.Surfaces): ()
 				brightness = function(use: Use): number
 					return use(canon).v * 100
 				end,
-				mode = function(use: Use): string
-					return use(state.modeCell)
-				end,
-				format = function(use: Use): string
-					return use(state.formatCell)
-				end,
-				presented = function(use: Use): boolean
-					return presented(use)
-				end,
-				placement = function(use: Use): string
-					return use(placement)
-				end,
-				hexError = function(use: Use): string
-					return use(hexError)
-				end,
-				columns = function(use: Use): number
-					return use(columns)
-				end,
-				editing = function(use: Use): boolean
-					return use(editing)
-				end,
+				mode = state.modeCell,
+				format = state.formatCell,
+				presented = state.presented,
+				placement = state.placement,
+				hexError = state.hexError,
+				columns = state.columns,
+				editing = state.editing,
 				diagnostics = function(use: Use): string
-					return table.concat(use(diagnostics), "\n")
+					return table.concat(use(state.diagnostics), "\n")
 				end,
 			},
 		})

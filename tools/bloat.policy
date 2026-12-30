@@ -1,0 +1,25 @@
+return {
+	exclude = {
+		".lpm",
+		".lpm/",
+		"artifacts/",
+		"build/",
+		"eval/latest/",
+		"src/vendor/",
+		"CHANGELOG.md",
+		"THIRD_PARTY_NOTICES.md",
+	},
+	files = {
+		-- Machine-generated Roblox reflection and control prop declarations
+		{ match = "src/ui/engine_types.luau", lines = 1081 },
+		{ match = "src/ui/navigation_props.luau", lines = 896 },
+		{ match = "src/ui/collection_props.luau", lines = 628 },
+		-- Verbatim skill examples preserved for FacetBench guidance parity
+		{ match = "skills/use-facet/examples/collection.luau", lines = 600 },
+		{ match = "skills/use-facet/references/visual-translations/recipes/Recipes.luau", lines = 565 },
+		{ match = "**/*.luau", lines = 500 },
+		{ match = "**/*.md", lines = 500 },
+		{ match = "**/*.yml", lines = 500 },
+	},
+	ratchets = {},
+}

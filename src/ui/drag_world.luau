@@ -37,6 +37,7 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 	local heldMouse: InputObject? = nil
 	local hits: { [InputObject]: () -> () } = {}
 	local function release()
+		arbiter.cancelOwner(source)
 		press = nil
 	end
 	local function held(): boolean
@@ -68,7 +69,6 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 		return source.Parent ~= nil and enabled(nil)
 	end
 	owned.onEnd = function(accepted, reason)
-		arbiter.cancelOwner(source)
 		release()
 		if spec.onEnd then
 			spec.onEnd(accepted, reason)
@@ -198,7 +198,6 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 				service.commit(nil)
 			end
 		end
-		arbiter.cancelOwner(source)
 		release()
 		detected = false
 	end
@@ -252,7 +251,6 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 					service.commit(nil)
 				end
 			end
-			arbiter.cancelOwner(source)
 			release()
 		end,
 	}
@@ -381,7 +379,6 @@ return function(ctx: Types.Context, source: BasePart | Model, spec: Env.Draggabl
 	end))
 	if input then
 		ctx.runtime.connect(input, "WindowFocusReleased", function()
-			arbiter.cancelOwner(source)
 			release()
 			detected = false
 			if held() then

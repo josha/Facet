@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
 
 type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
@@ -8,9 +9,7 @@ type ThemeDefinition = typeof(require("@repo/tools/typecheck/aliases").ThemeDefi
 type Case = typeof(require("@repo/tools/typecheck/live").Case)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
+local add = Kit.add(cases)
 
 local function drawn(root: Instance, text: string): (TextLabel | TextButton)?
 	local best: (TextLabel | TextButton)? = nil

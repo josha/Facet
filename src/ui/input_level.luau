@@ -5,19 +5,25 @@ local InputTypes = require("./input_types")
 local Shared = require("./types")
 local themeSupport = require("./theme_support")
 local ControlTypes = require("./control_types")
-local InputProps = require("./input_props")
 local ComposeTypes = require("../vendor/compose/src/core")
 
-type LevelSpec = Shared.TextButtonProps & inputKit.NumberSpec & {
-	read count: number?,
-	read allowZero: boolean?,
-	read enabled: Shared.ValueBoolean?,
-	read segment: ("bar" | "glyph" | "image")?,
-	read segmentSize: InputTypes.LevelSize?,
+local LEVEL_KEYS = table.freeze({
+	"value",
+	"count",
+	"allowZero",
+	"enabled",
+	"readOnly",
+	"glyphs",
+	"images",
+	"tint",
+	"segment",
+	"starSize",
+	"segmentSize",
+	"onChange",
+})
+
+type LevelSpec = Shared.TextButtonProps & inputKit.NumberSpec & InputTypes.LevelPickerOptions & {
 	read starSize: InputTypes.LevelSize?,
-	read glyphs: InputTypes.Glyphs?,
-	read images: InputTypes.Images?,
-	read tint: InputTypes.Tint?,
 }
 
 return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Kit): ()
@@ -26,8 +32,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 	local readColor = ctx.read<<Color3?>>
 	local D, D2, V2, E = ctx.types.UDim, ctx.types.UDim2, ctx.types.Vector2, ctx.types.Enum
 	local enabled, changed = kit.enabled, kit.changed
-	local function level(source: InputProps.RatingProps | InputProps.LevelPickerProps, rating: boolean): TextButton
-		local spec: LevelSpec = source
+	local function level(spec: LevelSpec, rating: boolean): TextButton
 		kit.requireValue(spec, "number", if rating then "Rating" else "LevelPicker")
 		local count = spec.count or 5
 		assert(
@@ -111,14 +116,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 					), "BackgroundColor3"
 				local bar = mark
 				Compose.watch(function(use: ComposeTypes.Use)
-					if filled(use) then
-						bar:AddTag("facet-level-on")
-						if game == nil then
-							themeSupport.noteTag(ctx.runtime, "facet-level-on")
-						end
-					elseif bar:HasTag("facet-level-on") then
-						bar:RemoveTag("facet-level-on")
-					end
+					themeSupport.setTag(ctx.runtime, bar, "facet-level-on", filled(use))
 				end)
 			end
 			if spec.tint then
@@ -243,20 +241,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				end,
 			},
 		}
-		local p = ctx.props(spec, {
-			"value",
-			"count",
-			"allowZero",
-			"enabled",
-			"readOnly",
-			"glyphs",
-			"images",
-			"tint",
-			"segment",
-			"starSize",
-			"segmentSize",
-			"onChange",
-		}, defaults)
+		local p = ctx.props(spec, LEVEL_KEYS, defaults)
 		p.Activated = function(input: InputObject, clickCount: number)
 			if suppressActivation then
 				suppressActivation = false
@@ -333,10 +318,10 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 		return root
 	end
 
-	UI.Rating = ctx.construct("Rating", function(spec: InputProps.RatingProps): TextButton
+	UI.Rating = ctx.construct("Rating", function(spec: LevelSpec): TextButton
 		return level(spec, true)
 	end)
-	UI.LevelPicker = ctx.construct("LevelPicker", function(spec: InputProps.LevelPickerProps): TextButton
+	UI.LevelPicker = ctx.construct("LevelPicker", function(spec: LevelSpec): TextButton
 		return level(spec, false)
 	end)
 end

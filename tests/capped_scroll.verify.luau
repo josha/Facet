@@ -84,6 +84,52 @@ return function(harness: Verify.Harness)
 		end)
 	end
 
+	harness:case("ScrollView owns its height and canvas once content passes its maximum height", function(context)
+		local height = Compose.cell(240)
+		local root, engine = mount(context, function(UI)
+			return UI.ScrollView { height = "hug", maxHeight = height, padding = 10 }
+		end)
+		assert(root:IsA("ScrollingFrame"))
+		local E, V2 = engine.types.Enum, engine.types.Vector2
+		local layout = VerifyRoblox.assertInstance(assert(root:FindFirstChildWhichIsA("UIListLayout")))
+		local function content(extent: number)
+			engine.environment.poke(layout, "AbsoluteContentSize", V2.new(300, extent))
+		end
+		content(120)
+		Verify.expect(root.AutomaticSize):toBe(E.AutomaticSize.Y)
+		Verify.expect(root.Size.Y.Offset):toBe(0)
+		Verify.expect(root.CanvasSize.Y.Offset):toBe(0)
+		content(800)
+		Verify.expect(root.AutomaticSize):toBe(E.AutomaticSize.None)
+		Verify.expect(root.Size.Y.Offset):toBe(240)
+		Verify.expect(root.CanvasSize.Y.Offset):toBe(820)
+		height:set(300)
+		Verify.expect(root.Size.Y.Offset):toBe(300)
+		content(200)
+		Verify.expect(root.Size.Y.Offset):toBe(220)
+		content(60)
+		Verify.expect(root.AutomaticSize):toBe(E.AutomaticSize.Y)
+		Verify.expect(root.Size.Y.Offset):toBe(0)
+		Verify.expect(root.CanvasSize.Y.Offset):toBe(0)
+	end)
+
+	harness:case(
+		"ScrollView with a fixed height keeps all its content inside the canvas under a maximum",
+		function(context)
+			local root, engine = mount(context, function(UI)
+				return UI.ScrollView { height = 400, maxHeight = 240 }
+			end)
+			assert(root:IsA("ScrollingFrame"))
+			engine.environment.poke(
+				VerifyRoblox.assertInstance(assert(root:FindFirstChildWhichIsA("UIListLayout"))),
+				"AbsoluteContentSize",
+				engine.types.Vector2.new(300, 800)
+			)
+			Verify.expect(root.Size.Y.Offset):toBe(400)
+			Verify.expect(root.CanvasSize.Y.Offset):toBe(800)
+		end
+	)
+
 	harness:case("ScrollView reserves horizontal scroll bar room within its maximum height", function(context)
 		local height = Compose.cell(80)
 		local root, engine = mount(context, function(UI)

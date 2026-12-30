@@ -21,6 +21,22 @@ export type Columns<V, K> = {
 		GuiObject?
 	) -> Frame,
 }
+local function sameEntries<T>(current: { [string]: T }?, incoming: { [string]: T }): boolean
+	if current == nil then
+		return false
+	end
+	for id, value in current do
+		if incoming[id] ~= value then
+			return false
+		end
+	end
+	for id, value in incoming do
+		if current[id] ~= value then
+			return false
+		end
+	end
+	return true
+end
 return function<V, K>(
 	ctx: Types.Context,
 	spec: CollectionTypes.TableShape<V, K>,
@@ -99,13 +115,7 @@ return function<V, K>(
 			return
 		end
 		local style = typography(use(font), use(points), use(unitScale))
-		local padding = metrics.textInsets:FindFirstChildWhichIsA("UIPadding")
-		local inset = math.max(metrics.cellPadding, use(metrics.textInsetSize).X / use(unitScale))
-		if padding then
-			local left: UDim = padding:GetStyled("PaddingLeft")
-			local right: UDim = padding:GetStyled("PaddingRight")
-			inset = left.Offset + right.Offset
-		end
+		local inset = metrics.textInset(metrics.textInsets, use)
 		local current = use(rows)
 		if textCache.size() == 0 then
 			return
@@ -163,22 +173,7 @@ return function<V, K>(
 			end
 		end
 		return hidden
-	end, function(current: { [string]: boolean }?, incoming: { [string]: boolean }): boolean
-		if current == nil then
-			return false
-		end
-		for id, hidden in current do
-			if incoming[id] ~= hidden then
-				return false
-			end
-		end
-		for id, hidden in incoming do
-			if current[id] ~= hidden then
-				return false
-			end
-		end
-		return true
-	end)
+	end, sameEntries)
 	local disclosureWidth = Compose.formula(function(use: ComposeTypes.Use)
 		if next(use(collapsed)) ~= nil then
 			return 48
@@ -206,22 +201,7 @@ return function<V, K>(
 			shares[id] = width / #flexible
 		end
 		return shares
-	end, function(current: { [string]: number }?, incoming: { [string]: number }): boolean
-		if current == nil then
-			return false
-		end
-		for id, share in current do
-			if incoming[id] ~= share then
-				return false
-			end
-		end
-		for id, share in incoming do
-			if current[id] ~= share then
-				return false
-			end
-		end
-		return true
-	end)
+	end, sameEntries)
 	local narrowest = Compose.formula(function(use: ComposeTypes.Use): number
 		local hidden, resized, total = use(collapsed), readSource(widths, use), 0
 		for _, column in readColumns(spec.columns, use) do
@@ -231,6 +211,9 @@ return function<V, K>(
 		end
 		return total
 	end)
+	local function weightOf(column: CollectionTypes.TableColumn<V, K>): number
+		return 1 + math.max(0, if type(column.priority) == "number" then column.priority else 0)
+	end
 	local owner = assert(Compose.currentOwner())
 	local allocatedWidths = Compose.formula(function(use: ComposeTypes.Use): { [string]: number }
 		local filled = use(fillWidth)
@@ -268,13 +251,11 @@ return function<V, K>(
 		while remaining > 0 and #flexible > 0 do
 			local weight = 0
 			for _, column in flexible do
-				weight += 1 / (1 + math.max(0, if type(column.priority) == "number" then column.priority else 0))
+				weight += 1 / weightOf(column)
 			end
 			local spent, nextFlexible = 0, {}
 			for _, column in flexible do
-				local share = remaining
-					/ weight
-					/ (1 + math.max(0, if type(column.priority) == "number" then column.priority else 0))
+				local share = remaining / weight / weightOf(column)
 				local extra =
 					math.floor(math.min(share, math.max(0, (column.maxWidth or math.huge) - result[column.id])))
 				result[column.id] += extra

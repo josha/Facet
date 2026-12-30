@@ -79,48 +79,39 @@ local function connect(
 	name: string,
 	touch: Enum.UserInputType
 ): { RBXScriptConnection }
-	local function emit(event: InputObject, processed: boolean?, phase: Phase)
-		if event.UserInputType ~= touch then
-			return
+	local function emit(phase: Phase): (InputObject, boolean?) -> ()
+		return function(event: InputObject, processed: boolean?)
+			if event.UserInputType == touch then
+				listenerCalls.report(listenerCalls.each(watch.contacts, nil, event, processed == true, phase))
+			end
 		end
-		listenerCalls.report(listenerCalls.each(watch.contacts, nil, event, processed == true, phase))
 	end
-	local function lift(event: InputObject)
+	local function tell(action: (Tracker, InputObject) -> (), event: InputObject)
 		local failures: { string }? = nil
 		for _, tracker in table.clone(watch.trackers) do
 			if table.find(watch.trackers, tracker) then
-				failures = listenerCalls.call(failures, lifted, tracker, event)
+				failures = listenerCalls.call(failures, action, tracker, event)
 			end
 		end
 		listenerCalls.report(failures)
 	end
 	if name == "contacts" then
 		return {
-			input.InputBegan:Connect(function(event: InputObject, processed: boolean)
-				emit(event, processed, "Begin")
-			end),
-			input.InputChanged:Connect(function(event: InputObject, processed: boolean)
-				emit(event, processed, "Change")
-			end),
-			input.InputEnded:Connect(function(event: InputObject, processed: boolean)
-				emit(event, processed, "End")
-			end),
+			input.InputBegan:Connect(emit("Begin")),
+			input.InputChanged:Connect(emit("Change")),
+			input.InputEnded:Connect(emit("End")),
 		}
 	elseif name == "fingers" then
 		return {
 			input.TouchStarted:Connect(function(event: InputObject)
-				local failures: { string }? = nil
-				for _, tracker in table.clone(watch.trackers) do
-					if table.find(watch.trackers, tracker) then
-						failures = listenerCalls.call(failures, landed, tracker, event)
-					end
-				end
-				listenerCalls.report(failures)
+				tell(landed, event)
 			end),
-			input.TouchEnded:Connect(lift),
+			input.TouchEnded:Connect(function(event: InputObject)
+				tell(lifted, event)
+			end),
 			input.InputEnded:Connect(function(event: InputObject)
 				if event.UserInputType == touch then
-					lift(event)
+					tell(lifted, event)
 				end
 			end),
 		}

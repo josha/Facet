@@ -2,21 +2,19 @@
 local pointerDragOf = require("./pointer_drag")
 local policy = require("./collection_policy")
 local activation = require("./activation")
-local scrollLock = require("./scroll_lock")
 local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 local pointerOf = require("./drag_pointer")
 local State = require("./collection_reorder_state")
 local Pointer = require("./collection_reorder_pointer")
 local liftOf = require("./drag_lift")
-local TAP = 3
+local Handle = require("./collection_reorder_handle")
 return function<V, K>(
 	shared: State.Reorder<V, K>,
 	pointer: Pointer.Pointer<K>
 ): (GuiObject, ComposeTypes.ReadOnlyValue<V>, K, boolean?) -> Frame
 	local ctx, UI, spec, gesture = shared.ctx, shared.UI, shared.spec, shared.gesture
 	local Compose, Host = ctx.Compose, ctx.Host
-	local read = ctx.read
 	local pointerInput = pointerDragOf(ctx)
 	local D2, V2, E = ctx.types.UDim2, ctx.types.Vector2, ctx.types.Enum
 	local moving, selection, sort = shared.moving, shared.selection, shared.sort
@@ -30,7 +28,7 @@ return function<V, K>(
 		then D2.new(1, 0, 1, -header:peek())
 		else D2.new(1, -leading:peek() - trailing:peek(), 1, 0)
 	local rowNodes, rowKeys = shared.rowNodes, shared.rowKeys
-	local gui, movable = shared.gui, shared.movable
+	local movable = shared.movable
 	local begin, commit, movePointer = shared.begin, shared.commit, shared.movePointer
 	local axis, crossAxis = shared.axis, shared.crossAxis
 	local selectedObject: ComposeTypes.ReadOnlyValue<unknown>? = if ctx.config.guiService
@@ -43,15 +41,7 @@ return function<V, K>(
 	local trailingEdge: ComposeTypes.ReadOnlyValue<number> = ctx.runtime.spring(function(use: ComposeTypes.Use): number
 		return use(trailing)
 	end, { period = edgeSpring.period, damping = edgeSpring.damping })
-	type Access = {
-		current: ComposeTypes.ReadOnlyValue<V>,
-		detector: UIDragDetector?,
-		handleDetector: UIDragDetector?,
-		handle: TextButton?,
-		enabled: boolean?,
-		rowEnabled: boolean?,
-		handleEnabled: boolean?,
-	}
+	type Access = Handle.Access<V>
 	local entries: { [K]: Access } = {}
 	local allowed, rowsAllowed, unsorted = false, false, false
 	local focused: unknown = nil
@@ -93,26 +83,13 @@ return function<V, K>(
 			refresh(entry, items[key])
 		end
 	end)
+	local createHandle = Handle(shared, pointer, refresh)
 	local function wrap(row: GuiObject, current: ComposeTypes.ReadOnlyValue<V>, key: K, painted: boolean?): Frame
 		rowKeys[row] = key
 		local entry: Access = { current = current }
-		entries[key] = entry
-		Compose.cleanup(function()
-			if entries[key] == entry then
-				entries[key] = nil
-			end
-		end)
+		policy.keep(ctx, entries, key, entry)
 		local move = moving:peek()
 		local carried = move ~= nil and move.included[key] == true
-		local handleNode: Instance? = nil
-		local function toggle()
-			if moving:peek() then
-				commit()
-			else
-				begin(key)
-			end
-		end
-		local armed = false
 		local confirming = if minusShown then Compose.cell(false) else nil
 		if confirming then
 			Compose.watch(function(use: ComposeTypes.Use)
@@ -122,148 +99,7 @@ return function<V, K>(
 			end)
 		end
 		local function makeHandle(): TextButton
-			local lead = shared.leads(key)
-			local handleDetector = Host.UIDragDetector {
-				Archivable = false,
-				DragStyle = if grid
-					then E.UIDragDetectorDragStyle.TranslatePlane
-					else E.UIDragDetectorDragStyle.TranslateLine,
-				DragAxis = if shared.horizontal then V2.new(1, 0) else V2.new(0, 1),
-				ResponseStyle = E.UIDragDetectorResponseStyle.CustomOffset,
-				Enabled = false,
-				DragStart = function(position)
-					position = pointerOf(ctx, position)
-					local current = moving:peek()
-					gesture.origin, gesture.travel = position, 0
-					gesture.pickupPosition = position
-					armed = current ~= nil and current.keyboard
-					if not armed then
-						begin(key, position)
-						gesture.selectedPickup = moving:peek() ~= nil
-							and gui ~= nil
-							and handleNode ~= nil
-							and rawequal(ctx.selection.get(), handleNode)
-					end
-				end,
-				DragContinue = function(position)
-					position = pointerOf(ctx, position)
-					if gesture.origin then
-						gesture.travel = math.max(gesture.travel, (position - gesture.origin).Magnitude)
-					end
-					if not armed or gesture.travel >= TAP then
-						movePointer(position)
-					end
-				end,
-				DragEnd = function()
-					local tapped = gesture.origin ~= nil and gesture.travel < TAP
-					gesture.origin = nil
-					if armed then
-						armed = false
-						commit()
-						return
-					end
-					if tapped then
-						shared.cancel()
-						toggle()
-					else
-						commit()
-					end
-				end,
-			}
-			local handle: TextButton
-			local function activate(input: InputObject?, clicks: number?)
-				if
-					activation.consumed(input)
-					or activation.intercepted(handle, input)
-					or not movable(current:peek())
-					or read(sort) ~= nil
-					or not ctx.available(handle)
-				then
-					return
-				end
-				if
-					input == nil
-					or (
-						input.UserInputType ~= E.UserInputType.MouseButton1
-						and input.UserInputType ~= E.UserInputType.Touch
-					)
-				then
-					toggle()
-				end
-				activation.notify(handle, input, clicks)
-			end
-			local handleProps: Types.TextButtonProps = {
-				Name = "Move",
-				Archivable = false,
-				Visible = if shared.editing == nil and confirming == nil
-					then true
-					else function(use: ComposeTypes.Use)
-						return use(controlsShown) and (confirming == nil or not use(confirming))
-					end,
-				AnchorPoint = V2.new(1, 0),
-				Position = D2.fromScale(1, 0),
-				Size = if grid then D2.fromOffset(44, 44) else D2.new(0, 44, 1, 0),
-				AutomaticSize = E.AutomaticSize.None,
-				Text = "",
-				AutoButtonColor = false,
-				Selectable = unsorted and movable(current:peek()),
-				Interactable = unsorted and movable(current:peek()),
-				Attributes = {
-					appearance = "utility",
-					controlSize = "regular",
-					role = "default",
-					label = "",
-					selected = false,
-					busy = false,
-				},
-				ctx.icon(function(use: ComposeTypes.Use)
-					return if use(lead) then "checkmark" elseif grid then "view.grid" else "menu"
-				end, {
-					Name = "ReorderIcon",
-					AnchorPoint = V2.new(0.5, 0.5),
-					Position = D2.fromScale(0.5, 0.5),
-				}),
-				Activated = activate,
-				handleDetector,
-			}
-			handle = ctx.styled(Host.TextButton(handleProps), "button")
-			handle:AddTag("facet-appearance-utility")
-			local effect = ctx.haptic(nil)
-			if effect then
-				handle.PressHapticEffect = effect
-			end
-			Compose.cleanup(activation.mark(handle))
-			Compose.cleanup(activation.provide(handle, activate))
-			handleNode = handle
-			rowKeys[handle] = key
-			entry.handle, entry.handleDetector = handle, handleDetector
-			entry.enabled, entry.handleEnabled = nil, nil
-			refresh(entry)
-			Compose.cleanup(function()
-				if entry.handle == handle then
-					entry.handle, entry.handleDetector, handleNode = nil, nil, nil
-				end
-			end)
-			if handle then
-				ctx.runtime.connect(handle, "InputBegan", function(value: InputObject)
-					if
-						value.UserInputType == E.UserInputType.MouseButton1
-						or value.UserInputType == E.UserInputType.Touch
-					then
-						gesture.pendingInput = value
-						pointer.track(value)
-						local move = moving:peek()
-						if move and move.pointer and gesture.captured == nil then
-							gesture.captured = value
-							activation.consume(value)
-							if value.UserInputType == E.UserInputType.Touch and not gesture.releaseScrollers then
-								gesture.releaseScrollers = scrollLock.holdAncestors(handle)
-							end
-						end
-					end
-				end)
-			end
-			return handle
+			return createHandle(key, current, entry, confirming, unsorted)
 		end
 		local handle = if not reorderable
 			then nil
@@ -294,10 +130,11 @@ return function<V, K>(
 				}
 			end)
 			else nil
+		local function confirmShown(use: ComposeTypes.Use): boolean
+			return use(controlsShown) and confirming ~= nil and use(confirming)
+		end
 		local confirm = if minusShown
-			then Compose.show(function(use: ComposeTypes.Use): boolean
-				return use(controlsShown) and confirming ~= nil and use(confirming)
-			end, function()
+			then Compose.show(confirmShown, function()
 				return UI.Button {
 					Name = "Delete",
 					Archivable = false,
@@ -307,9 +144,7 @@ return function<V, K>(
 					Position = D2.fromScale(1, 0),
 					Size = if grid then D2.fromOffset(88, 44) else D2.new(0, 88, 1, 0),
 					AutomaticSize = E.AutomaticSize.None,
-					Visible = function(use: ComposeTypes.Use)
-						return use(controlsShown) and confirming ~= nil and use(confirming)
-					end,
+					Visible = confirmShown,
 					enabled = deletableRow,
 					onActivate = function()
 						assert(confirming):set(false)
@@ -520,12 +355,7 @@ return function<V, K>(
 		end))
 		if spec.drag then
 			local lift = liftOf(ctx, row, shared.liftScale)
-			shared.lifts[key] = lift
-			Compose.cleanup(function()
-				if shared.lifts[key] == lift then
-					shared.lifts[key] = nil
-				end
-			end)
+			policy.keep(ctx, shared.lifts, key, lift)
 		end
 		Compose.cleanup(function()
 			if rowNodes[key] == frame then
@@ -533,24 +363,16 @@ return function<V, K>(
 					shared.disarm()
 				end
 				rowNodes[key] = nil
-				local move = moving:peek()
-				if move and move.key == key then
-					gesture.recycled = true
-				end
 			end
 		end)
 		ctx.runtime.connect(row, "InputBegan", function(value: InputObject)
 			pointer.press(key, value)
 		end)
-		if row:IsA("GuiButton") then
-			if shared.pluginGui then
-				ctx.runtime.connect(row, "MouseButton1Down", function(x: number, y: number)
-					pointer.mouseDown(V2.new(x, y))
-				end)
-				ctx.runtime.connect(row, "InputEnded", function(value: InputObject)
-					pointer.finish(value)
-				end)
-			end
+		if row:IsA("GuiButton") and shared.pluginGui then
+			ctx.runtime.connect(row, "MouseButton1Down", function(x: number, y: number)
+				pointer.mouseDown(V2.new(x, y))
+			end)
+			ctx.runtime.connect(row, "InputEnded", pointer.finish)
 		end
 		rowKeys[frame] = key
 		return frame

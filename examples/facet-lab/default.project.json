@@ -82,6 +82,12 @@
         "screen": {
           "$path": "../gallery/client/screen.luau"
         },
+        "screen_config": {
+          "$path": "../gallery/client/screen_config.luau"
+        },
+        "preview_labels": {
+          "$path": "../gallery/client/preview_labels.luau"
+        },
         "demo_picker": {
           "$path": "../gallery/client/demo_picker.luau"
         }
@@ -114,7 +120,7 @@
         "$path": "../../tools/studio/live"
       },
       "FacetVerify": {
-        "$path": "../../.lpm/verify@v0.27.1/src"
+        "$path": "../../.lpm/verify@v0.35.0/src"
       }
     }
   }

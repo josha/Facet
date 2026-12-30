@@ -1,8 +1,10 @@
 --!strict
 local ComposeTypes = require("../vendor/compose/src/core")
+local Engine = require("./engine_types")
 local Types = require("./types")
 local Inputs = require("./input_types")
 local Overlay = require("./overlay_types")
+local Surface = require("./navigation_surface_types")
 
 export type Input<T> = Types.Input<T>
 export type Content = Instance | Types.GuiInstance | (() -> Instance)
@@ -306,7 +308,7 @@ export type SheetOptions = {
 	detent: (ComposeTypes.Value<string> | string)?,
 	detents: { SheetDetent }?,
 	title: Types.ValueString?,
-	content: Content | (() -> ComposeTypes.Child),
+	content: Content | (() -> Engine.Child),
 	interactiveDismissDisabled: Types.ValueBoolean?,
 	dragIndicator: ("automatic" | "visible" | "hidden")?,
 	placement: ("automatic" | "adaptive" | "bottom" | "side" | "center")?,
@@ -426,80 +428,16 @@ export type PageViewOptions = {
 	summary: boolean?,
 	controls: boolean?,
 }
-export type PresencePhase = { exiting: ComposeTypes.ReadOnlyValue<boolean> }
-export type MotionTiming = { enter: number, exit: number }
-export type Appearance = (ComposeTypes.Use?) -> number
-export type Presence = { opacity: Appearance, travel: Appearance }
-export type PopoverOptions = {
-	geometry: { Size: Types.Input<UDim2>?, AutomaticSize: Types.Input<Enum.AutomaticSize>? }?,
-	from: number?,
-	pinned: boolean?,
-	rested: ComposeTypes.ReadOnlyValue<boolean>?,
-	size: ComposeTypes.ReadOnlyValue<Vector2>?,
-	rise: ((ComposeTypes.Use) -> number?)?,
-}
-export type ModalOptions = {
-	exiting: ComposeTypes.ReadOnlyValue<boolean>?,
-	appearance: Appearance?,
-	Name: string?,
-	ZIndex: number?,
-	priority: number?,
-	initialFocus: string?,
-	entry: (() -> GuiObject?)?,
-	backgroundTransparency: Types.ValueNumber?,
-	outsideDismiss: Types.ValueBoolean?,
-	outsideMargin: number?,
-	canDismiss: Types.ValueBoolean?,
-	onOutside: (() -> ())?,
-	keepsGameplay: boolean?,
-}
-export type OverlayOptions = {
-	parent: (() -> GuiBase2d?)?,
-	presence: ComposeTypes.PresenceOptions?,
-	motion: MotionTiming?,
-	identity: ((ComposeTypes.Use) -> number)?,
-	failure: ((unknown) -> Instance)?,
-}
-export type PanelSkin = {
-	fullPanelArtFade: boolean?,
-	padding: (UIPadding | false)?,
-	reserve: ((string, ComposeTypes.Use) -> number)?,
-	title: Types.ValueString?,
-	onCaption: ((boolean) -> ())?,
-}
-export type Attach = (Instance, Types.ChildList) -> ()
-export type Surfaces = {
-	parent: (Instance) -> GuiBase2d?,
-	service: (("GuiService") -> GuiService?) & (("UserInputService") -> UserInputService?),
-	within: (Instance?, Instance) -> boolean,
-	keep: (...unknown) -> (),
-	entries: { [Instance]: (ComposeTypes.Use?) -> string? },
-	firstSelectable: (Instance, string?, ((Instance) -> boolean)?) -> GuiObject?,
-	displayed: (Instance) -> boolean,
-	preference: () -> (ComposeTypes.Use) -> number,
-	selecting: () -> (ComposeTypes.Use) -> boolean,
-	attach: Attach,
-	available: (GuiObject) -> ComposeTypes.ReadOnlyValue<boolean>,
-	centered: (GuiObject, number) -> GuiObject,
-	skin: (GuiObject, string?, PanelSkin?) -> GuiObject,
-	inset: (number, string, string?, ComposeTypes.Use?) -> number,
-	modal: (() -> GuiObject, (string?) -> (), ModalOptions?) -> Frame,
-	overlay: (GuiObject, Types.ValueBoolean, (PresencePhase?) -> Instance, OverlayOptions?) -> Types.Child,
-	appearance: (PresencePhase?, MotionTiming, ComposeTypes.ReadOnlyValue<boolean>?) -> Presence,
-	popover: (
-		GuiObject,
-		Appearance,
-		(ComposeTypes.Use) -> (Vector2, Vector2),
-		PopoverOptions?
-	) -> (ComposeTypes.Use) -> number,
-	atRest: (
-		Appearance,
-		ComposeTypes.Value<boolean>,
-		{ GuiObject },
-		((ComposeTypes.Use) -> string)?
-	) -> ({ ComposeTypes.ReadOnlyValue<Vector2> }, ComposeTypes.ReadOnlyValue<boolean>),
-	sheetModal: ((Types.FrameProps & SheetOptions, SheetRequest, PresencePhase?) -> Frame)?,
-}
+export type PresencePhase = Surface.PresencePhase
+export type MotionTiming = Surface.MotionTiming
+export type Appearance = Surface.Appearance
+export type Presence = Surface.Presence
+export type PopoverOptions = Surface.PopoverOptions
+export type ModalOptions = Surface.ModalOptions
+export type OverlayOptions = Surface.OverlayOptions
+export type PanelSkin = Surface.PanelSkin
+export type Attach = Surface.Attach
+export type Surfaces = Surface.Surfaces
 export type SplitColumn = "sidebar" | "detail"
 export type NavigationSplitViewOptions = {
 	axis: ("x" | "y")?,

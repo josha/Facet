@@ -2,6 +2,7 @@
 local Types = require("./types")
 local Nav = require("./navigation_types")
 local ComposeTypes = require("../vendor/compose/src/core")
+local layoutKit = require("./layout_kit")
 local overlayPresence = require("./nav_overlay_presence")
 local regionPresence = require("./region_presence")
 local fontReadiness = require("./font_readiness")
@@ -34,15 +35,12 @@ return function(ctx: Types.Context, presence: overlayPresence.Presence): Portal
 	local function available(anchor: GuiObject, changed: (() -> ())?): ComposeTypes.ReadOnlyValue<boolean>
 		local owner = assert(Compose.currentOwner())
 		local value = Compose.cell(false)
-		local ancestryOwner: ComposeTypes.Owner?
+		local rescope = layoutKit.scope(Compose, owner)
 		local function locate()
 			if Compose.owner.isDisposed(owner) then
 				return
 			end
-			if ancestryOwner then
-				Compose.owner.dispose(ancestryOwner)
-				ancestryOwner = nil
-			end
+			rescope()
 			local root: Instance? = anchor
 			while root and not root:IsA("LayerCollector") do
 				root = root.Parent
@@ -51,9 +49,7 @@ return function(ctx: Types.Context, presence: overlayPresence.Presence): Portal
 				value:set(false)
 				return
 			end
-			local nextOwner = Compose.owner.createChild(owner)
-			ancestryOwner = nextOwner
-			Compose.withOwner(nextOwner, function()
+			rescope(function()
 				local sources: { ComposeTypes.ReadOnlyValue<boolean> } = {}
 				local at: Instance? = anchor
 				local attached = false
@@ -204,20 +200,20 @@ return function(ctx: Types.Context, presence: overlayPresence.Presence): Portal
 		if node:GetAttribute("FacetArrivalGroup") == true then
 			return node
 		end
+		local function depthOf(target: GuiObject): ComposeTypes.ReadOnlyValue<number>
+			local depth = Compose.cell(target.ZIndex)
+			Compose.cleanup(assert(runtime.host.observation).observeProperty(target, "ZIndex", function()
+				depth:set(target.ZIndex)
+			end))
+			return depth
+		end
 		local depths: { ComposeTypes.ReadOnlyValue<number> } = {}
 		for _, surface in surfaces do
-			local depth = Compose.cell(surface.ZIndex)
-			Compose.cleanup(assert(runtime.host.observation).observeProperty(surface, "ZIndex", function()
-				depth:set(surface.ZIndex)
-			end))
-			table.insert(depths, depth)
+			table.insert(depths, depthOf(surface))
 		end
 		local host = anchor:FindFirstAncestor("OverlayArrival")
 		if host and host:IsA("GuiObject") then
-			local hostDepth = Compose.cell(host.ZIndex)
-			Compose.cleanup(assert(runtime.host.observation).observeProperty(host, "ZIndex", function()
-				hostDepth:set(host.ZIndex)
-			end))
+			local hostDepth = depthOf(host)
 			table.insert(
 				depths,
 				Compose.formula(function(use: ComposeTypes.Use): number

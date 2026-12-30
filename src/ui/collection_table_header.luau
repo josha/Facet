@@ -50,11 +50,7 @@ return function<V, K>(
 				Size = D2.fromScale(1, 1),
 				AutomaticSize = E.AutomaticSize.None,
 				TextXAlignment = function(use: ComposeTypes.Use)
-					local align = use(current).align or "start"
-					return if align == "end"
-						then E.TextXAlignment.Right
-						elseif align == "center" then E.TextXAlignment.Center
-						else E.TextXAlignment.Left
+					return metrics.alignment(use(current).align)
 				end,
 				label = function(use: ComposeTypes.Use): string
 					local value, order = use(current), readSource(sort, use)
@@ -92,6 +88,12 @@ return function<V, K>(
 				local value = use(current)
 				return if value.width ~= nil then value.minWidth or 48 else layout.minimumOf(value)
 			end)
+			local function resizeTo(width: number)
+				local value = current:peek()
+				local nextWidths = table.clone(readSource(widths))
+				nextWidths[value.id] = math.clamp(width, minimum:peek(), value.maxWidth or 1000000)
+				setWidths(nextWidths)
+			end
 			if column.resizable ~= false then
 				local startingPosition, startingWidth = 0, 0
 				local releaseScrollers: (() -> ())? = nil
@@ -140,14 +142,7 @@ return function<V, K>(
 							releaseScrollers = scrollLock.holdOwnedAncestors(frame)
 						end,
 						DragContinue = function(position)
-							local value = current:peek()
-							local nextWidths = table.clone(readSource(widths))
-							nextWidths[value.id] = math.clamp(
-								startingWidth + (position.X - startingPosition) / resizeUnit:peek(),
-								minimum:peek(),
-								value.maxWidth or 1000000
-							)
-							setWidths(nextWidths)
+							resizeTo(startingWidth + (position.X - startingPosition) / resizeUnit:peek())
 						end,
 						DragEnd = finishResize,
 					},
@@ -180,22 +175,20 @@ return function<V, K>(
 			end, frame)))
 			metrics.recordHeight(headerMeasures, column.id, button, 16)
 			if grip then
-				local selected = Compose.cell(false)
-				runtime.connect(grip, "SelectionGained", function()
-					selected:set(true)
-				end)
-				runtime.connect(grip, "SelectionLost", function()
-					selected:set(false)
-				end)
+				local function selectionOf(node: GuiObject): ComposeTypes.Value<boolean>
+					local held = Compose.cell(false)
+					runtime.connect(node, "SelectionGained", function()
+						held:set(true)
+					end)
+					runtime.connect(node, "SelectionLost", function()
+						held:set(false)
+					end)
+					return held
+				end
+				local selected = selectionOf(grip)
 				local function adjust(delta: number): ()
-					local value = current:peek()
-					local nextWidths = table.clone(readSource(widths))
-					nextWidths[value.id] = math.clamp(
-						(nextWidths[value.id] or frame.AbsoluteSize.X / resizeUnit:peek()) + delta,
-						minimum:peek(),
-						value.maxWidth or 1000000
-					)
-					setWidths(nextWidths)
+					local width = readSource(widths)[current:peek().id]
+					resizeTo((width or frame.AbsoluteSize.X / resizeUnit:peek()) + delta)
 				end
 				ctx.action(grip, "NarrowColumn", { E.KeyCode.Left, E.KeyCode.DPadLeft }, selected, function()
 					adjust(-8)
@@ -203,13 +196,7 @@ return function<V, K>(
 				ctx.action(grip, "WidenColumn", { E.KeyCode.Right, E.KeyCode.DPadRight }, selected, function()
 					adjust(8)
 				end, { priority = 300, capture = true })
-				local heading = Compose.cell(false)
-				runtime.connect(button, "SelectionGained", function()
-					heading:set(true)
-				end)
-				runtime.connect(button, "SelectionLost", function()
-					heading:set(false)
-				end)
+				local heading = selectionOf(button)
 				local function engaged(use: ComposeTypes.Use): boolean
 					return use(selected) or use(heading)
 				end

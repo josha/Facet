@@ -1,6 +1,6 @@
 --!strict
+local ControlTypes = require("./control_types")
 local Types = require("./types")
-local Nav = require("./navigation_types")
 local surfaceKit = require("./nav_surface_kit")
 local overlayPresence = require("./nav_overlay_presence")
 local popoverPlacement = require("./nav_popover_placement")
@@ -8,7 +8,7 @@ local modalStack = require("./nav_modal_stack")
 local overlayPortal = require("./nav_overlay_portal")
 local navHelp = require("./nav_help")
 
-return function(ctx: Types.Context): Nav.Surfaces
+return function(ctx: Types.Context): ControlTypes.SheetSurfaces
 	local runtime = ctx.runtime
 	local function attach(node: Instance, children: Types.ChildList)
 		runtime.mountFragment(function()

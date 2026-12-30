@@ -93,37 +93,18 @@ return function<V, K>(shared: State.Reorder<V, K>, root: Frame, body: ScrollingF
 			end
 		end, { priority = 400 })
 	end
-	local earlier = if horizontal then { E.KeyCode.Left, E.KeyCode.DPadLeft } else { E.KeyCode.Up, E.KeyCode.DPadUp }
-	local later = if horizontal
-		then { E.KeyCode.Right, E.KeyCode.DPadRight }
-		else { E.KeyCode.Down, E.KeyCode.DPadDown }
-	ctx.action(root, "ReorderUp", earlier, keyboardActive, function()
-		step(-1, true)
-	end, { priority = 400, capture = true })
-	ctx.action(root, "ReorderDown", later, keyboardActive, function()
-		step(1, true)
-	end, { priority = 400, capture = true })
+	local function stepAction(name: string, keys: { Enum.KeyCode }, delta: number, along: boolean?)
+		ctx.action(root, name, keys, keyboardActive, function()
+			step(delta, along)
+		end, { priority = 400, capture = true })
+	end
+	local left, right = { E.KeyCode.Left, E.KeyCode.DPadLeft }, { E.KeyCode.Right, E.KeyCode.DPadRight }
+	local up, down = { E.KeyCode.Up, E.KeyCode.DPadUp }, { E.KeyCode.Down, E.KeyCode.DPadDown }
+	stepAction("ReorderUp", if horizontal then left else up, -1, true)
+	stepAction("ReorderDown", if horizontal then right else down, 1, true)
 	if shared.grid then
-		ctx.action(
-			root,
-			"ReorderCrossEarlier",
-			if horizontal then { E.KeyCode.Up, E.KeyCode.DPadUp } else { E.KeyCode.Left, E.KeyCode.DPadLeft },
-			keyboardActive,
-			function()
-				step(-1)
-			end,
-			{ priority = 400, capture = true }
-		)
-		ctx.action(
-			root,
-			"ReorderCrossLater",
-			if horizontal then { E.KeyCode.Down, E.KeyCode.DPadDown } else { E.KeyCode.Right, E.KeyCode.DPadRight },
-			keyboardActive,
-			function()
-				step(1)
-			end,
-			{ priority = 400, capture = true }
-		)
+		stepAction("ReorderCrossEarlier", if horizontal then up else left, -1)
+		stepAction("ReorderCrossLater", if horizontal then down else right, 1)
 	end
 	ctx.action(root, "ReorderCancel", { E.KeyCode.Escape, E.KeyCode.ButtonB }, busy, shared.cancel, { priority = 400 })
 	ctx.action(root, "ReorderDrop", { E.KeyCode.Return, E.KeyCode.ButtonA }, function(use)
@@ -133,23 +114,21 @@ return function<V, K>(shared: State.Reorder<V, K>, root: Frame, body: ScrollingF
 		reorderable
 		and (spec.selection ~= nil or shared.mode ~= "none" or (shared.editing ~= nil and shared.editing ~= false))
 	then
-		local function nudge(delta: number)
-			local keys = chosen()
-			if #keys > 0 then
-				begin(keys[1], nil, true)
-				step(delta)
-				commit()
-			end
-		end
 		local ready = ctx.Compose.formula(function(use: ComposeTypes.Use): boolean
 			return not use(busy) and #chosen(use) > 0
 		end)
-		ctx.action(root, "MoveRowsEarlier", { E.KeyCode.ButtonL1 }, ready, function()
-			nudge(-1)
-		end, { priority = 400 })
-		ctx.action(root, "MoveRowsLater", { E.KeyCode.ButtonR1 }, ready, function()
-			nudge(1)
-		end, { priority = 400 })
+		local function nudgeAction(name: string, key: Enum.KeyCode, delta: number)
+			ctx.action(root, name, { key }, ready, function()
+				local keys = chosen()
+				if #keys > 0 then
+					begin(keys[1], nil, true)
+					step(delta)
+					commit()
+				end
+			end, { priority = 400 })
+		end
+		nudgeAction("MoveRowsEarlier", E.KeyCode.ButtonL1, -1)
+		nudgeAction("MoveRowsLater", E.KeyCode.ButtonR1, 1)
 	end
 	if deletable then
 		ctx.action(

@@ -36,17 +36,10 @@ return function<V>(ctx: Types.Context, menu: MenuTypes.Menu<V>, root: Frame): Ar
 	local V2 = ctx.types.Vector2
 	local spec: RadialProps.RadialMenuSpec<V> = menu.spec
 	local session = menu.session
-	local corner: boolean = menu.corner
-	local ringWidth: (use: ComposeTypes.Use?) -> number? = menu.ringWidth
-	local follow: string = menu.follow
-	local reduced: (use: ComposeTypes.Use?) -> boolean = menu.reduced
-	local glyphOnly: (item: Radial.RadialItemBase<V>) -> boolean = menu.glyphOnly
-	local appearance: string = menu.appearance
+	local corner, ringWidth, follow, reduced = menu.corner, menu.ringWidth, menu.follow, menu.reduced
+	local glyphOnly, appearance, gestureSelection = menu.glyphOnly, menu.appearance, menu.gestureSelection
 	local contentFit: Radial.ContentFit = menu.contentFit
-	local gestureSelection: string = menu.gestureSelection
-	local interacting: ComposeTypes.Value<boolean> = menu.interacting
-	local path: ComposeTypes.Value<{ string }> = menu.path
-	local candidate: ComposeTypes.Value<string?> = menu.candidate
+	local interacting, path, candidate = menu.interacting, menu.path, menu.candidate
 	local parent = ctx.config.overlayParent or root:FindFirstAncestorWhichIsA("LayerCollector")
 	local layer: GuiBase2d? = nil
 	if parent then
@@ -145,6 +138,20 @@ return function<V>(ctx: Types.Context, menu: MenuTypes.Menu<V>, root: Frame): Ar
 
 	local wordWidths: ComposeTypes.Value<{ [string]: number }> = Compose.cell({})
 	local captionWidths: ComposeTypes.Value<{ [string]: number }> = Compose.cell({})
+	local function prune(widths: ComposeTypes.Value<{ [string]: number }>, captions: { [string]: boolean })
+		local retained: { [string]: number } = {}
+		local changed = false
+		for key, width in widths:peek() do
+			if captions[key] then
+				retained[key] = width
+			else
+				changed = true
+			end
+		end
+		if changed then
+			widths:set(retained)
+		end
+	end
 	Compose.watch(function(use: ComposeTypes.Use)
 		local captions: { [string]: boolean } = {}
 		local function visit(items: { Radial.RadialItem<V> }, prefix: string)
@@ -157,30 +164,8 @@ return function<V>(ctx: Types.Context, menu: MenuTypes.Menu<V>, root: Frame): Ar
 			end
 		end
 		visit(readItems(spec.items, use), "")
-		local retained: { [string]: number } = {}
-		local changed = false
-		for key, width in wordWidths:peek() do
-			if captions[key] then
-				retained[key] = width
-			else
-				changed = true
-			end
-		end
-		if changed then
-			wordWidths:set(retained)
-		end
-		local measuredRetained: { [string]: number } = {}
-		local measuredChanged = false
-		for key, width in captionWidths:peek() do
-			if captions[key] then
-				measuredRetained[key] = width
-			else
-				measuredChanged = true
-			end
-		end
-		if measuredChanged then
-			captionWidths:set(measuredRetained)
-		end
+		prune(wordWidths, captions)
+		prune(captionWidths, captions)
 	end)
 	local function solve(use: ComposeTypes.Use, flatten: boolean): Radial.Layout<V>
 		local size, at, inner = use(viewport), use(centerTarget), use(innerTarget)
@@ -383,22 +368,20 @@ return function<V>(ctx: Types.Context, menu: MenuTypes.Menu<V>, root: Frame): Ar
 				local sector = level[sectorIndex]
 				list = list or sector.size < 44 or sector.outer > room
 				if
-					appearance == "wedges"
-					and (not sector.item.icon or sector.sharedIcon == true)
+					(not sector.item.icon or sector.sharedIcon == true)
+					and (appearance == "buttons" or contentFit ~= "none")
 					and not glyphOnly(sector.item)
-					and contentFit ~= "none"
 				then
 					local width, height = estimate(sector.item, sector.key)
-					local bounds = geometry.labelBounds(sector, height)
-					local captionReady = (measuredCaptions[sector.key] or 0) > 0
-					list = list or room - inner < width or (captionReady and (bounds.w < width or bounds.h < height))
-				elseif
-					appearance == "buttons"
-					and (not sector.item.icon or sector.sharedIcon == true)
-					and not glyphOnly(sector.item)
-				then
-					local width = estimate(sector.item, sector.key)
-					list = list or (sector.inner + sector.outer) / 2 + math.max(44, sector.size, width) / 2 > room
+					if appearance == "buttons" then
+						list = list or (sector.inner + sector.outer) / 2 + math.max(44, sector.size, width) / 2 > room
+					else
+						local bounds = geometry.labelBounds(sector, height)
+						local captionReady = (measuredCaptions[sector.key] or 0) > 0
+						list = list
+							or room - inner < width
+							or (captionReady and (bounds.w < width or bounds.h < height))
+					end
 				end
 				table.insert(result, sector)
 			end

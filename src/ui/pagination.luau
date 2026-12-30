@@ -4,79 +4,41 @@ local ControlTypes = require("./control_types")
 local Types = require("./types")
 local Content = require("./content_types")
 local ComposeTypes = require("../vendor/compose/src/core")
-local window = require("./pagination_window")
 local values = require("./content_values")
 local ContentProps = require("./content_props")
+local model = require("./pagination_model")
+local repairFocus = require("./pagination_focus")
 local sizeLimits = require("./size_limits")
 
-type Entry = { kind: "page" | "gap" | "label" | "first" | "previous" | "next" | "last", key: string, page: number? }
-type State = { current: number?, count: number?, hasPrevious: boolean, hasNext: boolean }
-
-local MAX_SAFE = 9007199254740991
-local MAX_WINDOW = 20
-local SAMPLED = 64
-local ARROWS = { "first", "previous", "next", "last" }
+local PAGINATION_KEYS = table.freeze({
+	"page",
+	"onChange",
+	"pageCount",
+	"hasNext",
+	"hasPrevious",
+	"siblingCount",
+	"boundaryCount",
+	"showFirstLast",
+	"form",
+	"label",
+	"direction",
+	"controlSize",
+	"enabled",
+	"controls",
+	"grow",
+})
 
 return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 	local Host, Compose, read = ctx.Host, ctx.Compose, ctx.read
 	local readSource = ctx.readSource
 	local E, D2, V2 = ctx.types.Enum, ctx.types.UDim2, ctx.types.Vector2
 	local limits = sizeLimits(ctx)
-	local function isPage(value: unknown): boolean
-		return type(value) == "number" and value == value and value % 1 == 0 and math.abs(value) <= MAX_SAFE
-	end
-	local function isCount(value: unknown): boolean
-		return value == nil or (type(value) == "number" and isPage(value) and value >= 0)
-	end
-	local function isFlag(value: unknown): boolean
-		return value == nil or type(value) == "boolean"
-	end
-	local function flag(key: string, source: unknown)
-		assert(isFlag(read(source)), `Facet UI.Pagination: {key} is a boolean or a readable boolean`)
-	end
-	local function windowCount(key: string, value: number?)
-		assert(
-			value == nil or (isPage(value) and value >= 0 and value <= MAX_WINDOW),
-			`Facet UI.Pagination: {key} is a whole number from 0 to {MAX_WINDOW}`
-		)
-	end
 
 	UI.Pagination = ctx.construct("Pagination", function(spec: ContentProps.PaginationSpec): Frame
-		assert(
-			isPage(read(spec.page)),
-			"Facet UI.Pagination: page is required: a finite whole number or a readable of one"
-		)
-		assert(type(spec.onChange) == "function", "Facet UI.Pagination: onChange(nextPage) is required")
-		assert(
-			isCount(read(spec.pageCount)),
-			"Facet UI.Pagination: pageCount is a whole number of 0 or more, or nil for an unknown count"
-		)
-		flag("hasNext", spec.hasNext)
-		flag("hasPrevious", spec.hasPrevious)
-		flag("enabled", spec.enabled)
-		windowCount("siblingCount", spec.siblingCount)
-		windowCount("boundaryCount", spec.boundaryCount)
-		assert(
-			spec.showFirstLast == nil or type(spec.showFirstLast) == "boolean",
-			"Facet UI.Pagination: showFirstLast is a boolean"
-		)
+		model.check(ctx, spec)
 		local form: Content.PaginationForm = spec.form or "numbers"
-		assert(
-			form == "numbers" or form == "arrows" or form == "label" or form == "step",
-			"Facet UI.Pagination: form is numbers, arrows, label or step"
-		)
 		local format = spec.label
-		assert(
-			format == nil or type(format) == "function",
-			"Facet UI.Pagination: label is a function (page, count) that returns a string"
-		)
 		local direction = spec.direction or "ltr"
-		assert(direction == "ltr" or direction == "rtl", "Facet UI.Pagination: direction is ltr or rtl")
-		local automatic = read(spec.AutomaticSize)
-		assert(
-			automatic ~= E.AutomaticSize.X and automatic ~= E.AutomaticSize.XY,
-			"Facet UI.Pagination: AutomaticSize cannot include X. The window narrows to the width that it is offered"
-		)
 		local sibling, boundary = spec.siblingCount or 1, spec.boundaryCount or 1
 		local showFirstLast = spec.showFirstLast == true
 		local onChange = spec.onChange
@@ -84,16 +46,20 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		if spec.controls then
 			spec.controls.diagnostics = checks.list
 		end
-		local pageIn = checks.legal<<number>>("page", spec.page, isPage, "must be a finite whole number")
-		local countIn =
-			checks.legal<<number?>>("pageCount", spec.pageCount, isCount, "must be a whole number of 0 or more, or nil")
-		local nextIn = checks.legal<<boolean?>>("hasNext", spec.hasNext, isFlag, "must be a boolean")
-		local previousIn = checks.legal<<boolean?>>("hasPrevious", spec.hasPrevious, isFlag, "must be a boolean")
+		local pageIn = checks.legal<<number>>("page", spec.page, model.isPage, "must be a finite whole number")
+		local countIn = checks.legal<<number?>>(
+			"pageCount",
+			spec.pageCount,
+			model.isCount,
+			"must be a whole number of 0 or more, or nil"
+		)
+		local nextIn = checks.legal<<boolean?>>("hasNext", spec.hasNext, model.isFlag, "must be a boolean")
+		local previousIn = checks.legal<<boolean?>>("hasPrevious", spec.hasPrevious, model.isFlag, "must be a boolean")
 		local enabled = function(use: ComposeTypes.Use?): boolean
 			return read(spec.enabled, use) ~= false
 		end
 		local lastClamp: string? = nil
-		local state = Compose.formula(function(use: ComposeTypes.Use): State
+		local state = Compose.formula(function(use: ComposeTypes.Use): model.State
 			local page, count = use(pageIn), use(countIn)
 			local current: number?
 			if count == 0 then
@@ -117,7 +83,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 				current = current,
 				count = nil,
 				hasPrevious = use(previousIn) == true and current > 1,
-				hasNext = use(nextIn) == true and current < MAX_SAFE,
+				hasNext = use(nextIn) == true and current < model.MAX_SAFE,
 			}
 		end)
 		local function target(kind: string, page: number?, use: ComposeTypes.Use?): number?
@@ -183,17 +149,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 				return ""
 			end
 			local lines: { string } = {}
-			for page = 1, math.min(count, SAMPLED) do
+			for page = 1, math.min(count, model.SAMPLED) do
 				lines[page] = named(page, count)
 			end
 			return table.concat(lines, "\n")
 		end)
-		local function caption(current: number, count: number?, use: ComposeTypes.Use): string
-			if format then
-				return named(current, count)
-			elseif form == "step" then
-				return if count ~= nil then `{current} / {count}` else tostring(current)
-			elseif count ~= nil then
+		local function phrase(current: number | string, count: number?, use: ComposeTypes.Use): string
+			if count ~= nil then
 				return ctx.phrase(
 					"Facet.PageOf",
 					"Page {current} of {count}",
@@ -203,6 +165,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			end
 			return ctx.phrase("Facet.Page", "Page {current}", { current = current }, use)
 		end
+		local function caption(current: number, count: number?, use: ComposeTypes.Use): string
+			if format then
+				return named(current, count)
+			elseif form == "step" then
+				return if count ~= nil then `{current} / {count}` else tostring(current)
+			end
+			return phrase(current, count, use)
+		end
 		local widest = measure("LabelMeasure", function(use: ComposeTypes.Use): string
 			local st = use(state)
 			if st.current == nil then
@@ -210,30 +180,18 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			end
 			if format then
 				local lines = use(sampled)
-				if form == "arrows" or (st.count ~= nil and st.current <= SAMPLED) then
+				if form == "arrows" or (st.count ~= nil and st.current <= model.SAMPLED) then
 					return lines
 				end
 				local own = named(st.current, st.count)
 				return if lines == "" then own else `{lines}\n{own}`
-			elseif form == "step" then
-				local zeros =
-					string.rep("0", if st.count ~= nil then #tostring(st.count) else math.max(4, #tostring(st.current)))
+			end
+			local zeros =
+				string.rep("0", if st.count ~= nil then #tostring(st.count) else math.max(4, #tostring(st.current)))
+			if form == "step" then
 				return if st.count ~= nil then `{zeros} / {st.count}` else zeros
 			end
-			if st.count ~= nil then
-				return ctx.phrase(
-					"Facet.PageOf",
-					"Page {current} of {count}",
-					{ current = string.rep("0", #tostring(st.count)), count = st.count },
-					use
-				)
-			end
-			return ctx.phrase(
-				"Facet.Page",
-				"Page {current}",
-				{ current = string.rep("0", math.max(4, #tostring(st.current))) },
-				use
-			)
+			return phrase(zeros, st.count, use)
 		end)
 		local unit = ctx.layoutUnit(digits)
 		local digitBounds, ellipsisBounds, widestBounds =
@@ -252,92 +210,21 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		local function slotWidth(page: number, use: ComposeTypes.Use?): number
 			return math.max(floor(use), pageWidth(page, use))
 		end
-		local entries = Compose.formula(function(use: ComposeTypes.Use): { Entry }
-			local st = use(state)
-			local out: { Entry } = {}
-			local current = st.current
-			if current == nil then
-				out[#out + 1] = { kind = "label", key = "label" }
-				return out
-			end
-			local chosen: Content.PaginationForm = form
-			if chosen == "numbers" and st.count == nil then
-				chosen = "label"
-			end
-			local pages: { window.Entry } = {}
-			if chosen == "numbers" then
-				pages = window(current, assert(st.count), sibling, boundary)
-				local spacing = gap(use)
-				local arrows = 2 + (if showFirstLast then 2 else 0)
-				local function need(): number
-					local total, previous: number? = arrows * (floor(use) + spacing), nil
-					for _, entry in pages do
-						if previous ~= nil and entry.page > previous + 1 then
-							total += use(ellipsisBounds).X + spacing
-						end
-						total += slotWidth(entry.page, use) + spacing
-						previous = entry.page
-					end
-					return total
-				end
-				local width = use(offered)
-				local room = if width > 0 then width else math.huge
-				while need() > room do
-					local drop: number? = nil
-					for _, role in { "boundary", "neighbor" } do
-						for index, entry in pages do
-							if entry.role == role then
-								local distance = math.abs(entry.page - current)
-								local best = if drop ~= nil then math.abs(pages[drop].page - current) else -1
-								if
-									distance > best
-									or (distance == best and drop ~= nil and entry.page > pages[drop].page)
-								then
-									drop = index
-								end
-							end
-						end
-						if drop ~= nil then
-							break
-						end
-					end
-					if drop == nil then
-						break
-					end
-					table.remove(pages, drop)
-				end
-				if need() > room then
-					chosen = "label"
-				end
-			end
-			if showFirstLast then
-				out[#out + 1] = { kind = "first", key = "first" }
-			end
-			out[#out + 1] = { kind = "previous", key = "previous" }
-			if chosen == "numbers" then
-				local previous: number? = nil
-				for _, entry in pages do
-					if previous ~= nil and entry.page > previous + 1 then
-						out[#out + 1] = { kind = "gap", key = `gap-{previous}` }
-					end
-					out[#out + 1] = { kind = "page", key = tostring(entry.page), page = entry.page }
-					previous = entry.page
-				end
-			elseif chosen == "label" or chosen == "step" then
-				out[#out + 1] = { kind = "label", key = "label" }
-			end
-			out[#out + 1] = { kind = "next", key = "next" }
-			if showFirstLast and st.count ~= nil then
-				out[#out + 1] = { kind = "last", key = "last" }
-			end
-			if direction == "rtl" then
-				local reversed: { Entry } = {}
-				for index = #out, 1, -1 do
-					table.insert(reversed, out[index])
-				end
-				out = reversed
-			end
-			return out
+		local entries = Compose.formula(function(use: ComposeTypes.Use): { model.Entry }
+			return model.arrange(
+				use(state),
+				form,
+				sibling,
+				boundary,
+				showFirstLast,
+				direction,
+				floor,
+				gap,
+				ellipsisBounds,
+				offered,
+				slotWidth,
+				use
+			)
 		end)
 		local disposed = false
 		Compose.cleanup(function()
@@ -363,26 +250,26 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		local gui = ctx.config.services.GuiService
 		local pageButtons: { [number]: TextButton } = {}
 		local arrowButtons: { [string]: TextButton } = {}
-		local lostFocus = false
 		local lost = Compose.cell(0)
-		local pending = Compose.cell<<GuiObject?>>(nil)
+		local function loseFocus()
+			lost:update(function(count: number): number
+				return count + 1
+			end)
+		end
 		local function watchFocus(button: TextButton)
 			Compose.cleanup(function()
 				if gui and ctx.selection.get() == button then
-					lostFocus = true
-					lost:update(function(count: number): number
-						return count + 1
-					end)
+					loseFocus()
 				end
 			end)
 		end
 		local items = Compose.keyed({
 			from = entries,
-			key = function(entry: Entry): string
+			key = function(entry: model.Entry): string
 				return entry.key
 			end,
 			render = function(
-				source: ComposeTypes.ReadOnlyValue<Entry>,
+				source: ComposeTypes.ReadOnlyValue<model.Entry>,
 				index: ComposeTypes.ReadOnlyValue<number>
 			): Instance
 				local entry = source:peek()
@@ -510,23 +397,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			local current = use(state).current
 			row:SetAttribute("FacetEntry", if current then `Page-{current}` else nil)
 		end)
-		local rootProps = ctx.props(spec, {
-			"page",
-			"onChange",
-			"pageCount",
-			"hasNext",
-			"hasPrevious",
-			"siblingCount",
-			"boundaryCount",
-			"showFirstLast",
-			"form",
-			"label",
-			"direction",
-			"controlSize",
-			"enabled",
-			"controls",
-			"grow",
-		}, {
+		local rootProps = ctx.props(spec, PAGINATION_KEYS, {
 			Name = "Pagination",
 			BackgroundTransparency = 1,
 			Size = function(use: ComposeTypes.Use)
@@ -564,104 +435,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 				offered:set(width)
 			end
 		end)
-		local function neighbour(): GuiObject?
-			local layer = root:FindFirstAncestorWhichIsA("LayerCollector")
-			if layer == nil then
-				return nil
-			end
-			local centre = root.AbsolutePosition + root.AbsoluteSize / 2
-			local best: GuiObject?, distance = nil, math.huge
-			for _, node in layer:GetDescendants() do
-				if
-					node:IsA("GuiObject")
-					and node.Selectable
-					and node.Visible
-					and not node:IsDescendantOf(root)
-					and node.AbsoluteSize.X > 0
-					and node.AbsoluteSize.Y > 0
-				then
-					local gap = (node.AbsolutePosition + node.AbsoluteSize / 2 - centre).Magnitude
-					if gap < distance then
-						best, distance = node, gap
-					end
-				end
-			end
-			return best
-		end
-		Compose.watch(function(use: ComposeTypes.Use)
-			use(entries)
-			use(lost)
-			local st = use(state)
-			if not gui then
-				return
-			end
-			local selected = ctx.selection.get()
-			local dead = false
-			for kind, button in arrowButtons do
-				if selected == button and target(kind) == nil then
-					dead = true
-				end
-			end
-			if not lostFocus and not dead then
-				return
-			end
-			lostFocus = false
-			local landing: GuiObject? = if st.current then pageButtons[st.current] else nil
-			if landing and landing.Parent == nil then
-				landing = nil
-			end
-			if landing == nil then
-				for _, kind in ARROWS do
-					local button = arrowButtons[kind]
-					if button and target(kind) ~= nil then
-						landing = button
-						break
-					end
-				end
-			end
-			if landing == nil then
-				landing = neighbour()
-			end
-			if landing then
-				pcall(function()
-					ctx.selection.set(landing)
-				end)
-				pending:set(if landing.AbsoluteSize.X <= 0 then landing else nil)
-			end
-		end)
-		if gui and gui.GetPropertyChangedSignal then
-			local selection = ctx.selection.observe()
-			local held: Instance? = nil
-			Compose.watch(function(use: ComposeTypes.Use)
-				local selected = use(selection)
-				local previous = held
-				held = if selected ~= nil and selected:IsDescendantOf(root) then selected else nil
-				if previous ~= nil and previous ~= selected and not previous:IsDescendantOf(root) then
-					lostFocus = true
-					lost:update(function(count: number): number
-						return count + 1
-					end)
-				end
-			end)
-			Compose.watch(function(use: ComposeTypes.Use)
-				local landing = use(pending)
-				if landing == nil then
-					return
-				end
-				local extent = use(ctx.observe.AbsoluteSize(landing))
-				local selected = use(selection)
-				if landing.Parent == nil then
-					pending:set(nil)
-				elseif extent.X > 0 then
-					pending:set(nil)
-					if selected ~= landing then
-						pcall(function()
-							ctx.selection.set(landing)
-						end)
-					end
-				end
-			end)
-		end
+		repairFocus(ctx, root, state, entries, target, pageButtons, arrowButtons, lost, loseFocus)
 		root:SetAttribute("FacetSelectionOwner", true)
 		return root
 	end)

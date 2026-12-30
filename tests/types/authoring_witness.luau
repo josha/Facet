@@ -1,5 +1,7 @@
 --!strict
 local Facet = require("../../src")
+local ChildTypes = require("../../src/ui/child_types")
+local Core = require("../../src/vendor/compose/src/core")
 local Compose = Facet.Compose
 local runtime = Facet.Roblox.createRuntime()
 local UI = Facet.controls(runtime)
@@ -106,4 +108,24 @@ local function anchored(): Frame
 	}
 end
 
-return { panel = panel, anchored = anchored }
+local function composeChild(child: ChildTypes.Child): Core.Child
+	return child
+end
+local function facetChild(child: Core.Child): ChildTypes.Child
+	return child
+end
+local function composeMountPoint(point: ChildTypes.MountPoint): Core.MountPoint
+	return point
+end
+local function facetMountPoint(point: Core.MountPoint): ChildTypes.MountPoint
+	return point
+end
+
+return {
+	panel = panel,
+	anchored = anchored,
+	composeChild = composeChild,
+	facetChild = facetChild,
+	composeMountPoint = composeMountPoint,
+	facetMountPoint = facetMountPoint,
+}

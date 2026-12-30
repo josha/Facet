@@ -4,6 +4,7 @@ local Verify = require("@verify/src/core")
 local Files = require("../lib/files")
 local Json = require("../lib/json")
 local Rule = require("../lib/rule")
+local Selftest = require("../lib/selftest")
 
 local function specSources(context: Rule.Context, root: string, suffix: string): ({ [string]: string }, { string })
 	local sources: { [string]: string } = {}
@@ -101,123 +102,98 @@ local function same(actual: { string }, expected: { string }): string?
 end
 
 local function register(harness: Verify.Harness, prefix: string): ()
-	harness:case(prefix .. "live source additions and removals must update the committed plan", {
-		id = prefix .. "live source additions and removals must update the committed plan",
-		run = function(test: Verify.Context)
-			Rule.within(test, {
-				["tools/studio/live/suites/added.luau"] = "return {}",
-				["tools/studio/live/plan.json"] = plan({
-					{ id = "removed", locator = "tools/studio/live/suites/removed.luau" },
-				}),
-			}, function(context)
-				Verify.expect(
-					same(checkPlan(context, "tools/studio/live/plan.json", "tools/studio/live/suites", ".luau"), {
-						"Verify plan spec is not on disk: removed",
-						"spec is missing from the Verify plan: added",
-					})
-				)
-					:toBeNil()
-			end)
-		end,
-	})
-	harness:case(prefix .. "every nested Verify file is accepted once", {
-		id = prefix .. "every nested Verify file is accepted once",
-		run = function(test: Verify.Context)
-			Rule.within(test, {
-				["tests/native.verify.luau"] = "return {}",
-				["tests/nested/control.verify.luau"] = "return {}",
-				["tests/lib/helper.luau"] = "return {}",
-				["tests/plan.json"] = plan({
-					{ id = "native", locator = "tests/native.verify.luau" },
-					{ id = "nested/control", locator = "tests/nested/control.verify.luau" },
-				}),
-			}, function(context)
-				Verify.expect(same(check(context), {})):toBeNil()
-			end)
-		end,
-	})
-	harness:case(prefix .. "a missing source and an undeclared spec are rejected", {
-		id = prefix .. "a missing source and an undeclared spec are rejected",
-		run = function(test: Verify.Context)
-			Rule.within(test, {
-				["tests/added.verify.luau"] = "return {}",
-				["tests/plan.json"] = plan({ { id = "removed", locator = "tests/removed.verify.luau" } }),
-			}, function(context)
-				Verify.expect(same(check(context), {
-					"Verify plan spec is not on disk: removed",
-					"spec is missing from the Verify plan: added",
-				})):toBeNil()
-			end)
-		end,
-	})
-	harness:case(prefix .. "duplicate IDs and locators are rejected", {
-		id = prefix .. "duplicate IDs and locators are rejected",
-		run = function(test: Verify.Context)
-			local unit = { id = "native", locator = "tests/native.verify.luau" }
-			Rule.within(test, {
-				["tests/native.verify.luau"] = "return {}",
-				["tests/plan.json"] = plan({ unit, unit }),
-			}, function(context)
-				Verify.expect(same(check(context), {
-					"duplicate Verify plan ID: native",
-					"duplicate Verify plan locator: tests/native.verify.luau",
-				})):toBeNil()
-			end)
-		end,
-	})
-	harness:case(prefix .. "a locator that does not match its source ID is rejected", {
-		id = prefix .. "a locator that does not match its source ID is rejected",
-		run = function(test: Verify.Context)
-			Rule.within(test, {
-				["tests/native.verify.luau"] = "return {}",
-				["tests/plan.json"] = plan({ { id = "native", locator = "tests/other.verify.luau" } }),
-			}, function(context)
-				Verify.expect(
-					same(check(context), { "Verify plan locator for native must be tests/native.verify.luau" })
-				)
-					:toBeNil()
-			end)
-		end,
-	})
-	harness:case(prefix .. "unreadable, malformed and incomplete plans are rejected", {
-		id = prefix .. "unreadable, malformed and incomplete plans are rejected",
-		run = function(test: Verify.Context)
-			Rule.within(test, { ["tests/keep.txt"] = "" }, function(context)
-				local absent = check(context)[1] or ""
-				if string.find(absent, "cannot read tests/plan.json", 1, true) == nil then
-					error("an absent plan: " .. absent, 0)
-				end
-				Files.write(context.path("tests/plan.json"), "{")
-				local broken = check(context)[1] or ""
-				if string.find(broken, "cannot read tests/plan.json", 1, true) == nil then
-					error("a malformed plan: " .. broken, 0)
-				end
-				Files.write(context.path("tests/plan.json"), "[]")
-				local shapeless = same(check(context), { "Verify plan must contain a units list" })
-				if shapeless ~= nil then
-					Verify.expect(shapeless):toBeNil()
-					return
-				end
-				Files.write(context.path("tests/plan.json"), '{"units": [null, {"id": "native"}]}')
-				Verify.expect(same(check(context), {
-					"Verify plan unit 1 needs a nonempty ID",
-					"Verify plan unit native needs a locator",
-				})):toBeNil()
-			end)
-		end,
-	})
-	harness:case(prefix .. "a file with the old spec suffix is not a Verify file", {
-		id = prefix .. "a file with the old spec suffix is not a Verify file",
-		run = function(test: Verify.Context)
-			Rule.within(test, {
-				["tests/native.verify.luau"] = "return {}",
-				["tests/old.spec.luau"] = "return {}",
-				["tests/plan.json"] = plan({ { id = "native", locator = "tests/native.verify.luau" } }),
-			}, function(context)
-				Verify.expect(same(check(context), {})):toBeNil()
-			end)
-		end,
-	})
+	local case = Selftest.cases(harness, prefix)
+	case("live source additions and removals must update the committed plan", function(test: Verify.Context)
+		Rule.within(test, {
+			["tools/studio/live/suites/added.luau"] = "return {}",
+			["tools/studio/live/plan.json"] = plan({
+				{ id = "removed", locator = "tools/studio/live/suites/removed.luau" },
+			}),
+		}, function(context)
+			Verify.expect(same(checkPlan(context, "tools/studio/live/plan.json", "tools/studio/live/suites", ".luau"), {
+				"Verify plan spec is not on disk: removed",
+				"spec is missing from the Verify plan: added",
+			})):toBeNil()
+		end)
+	end)
+	case("every nested Verify file is accepted once", function(test: Verify.Context)
+		Rule.within(test, {
+			["tests/native.verify.luau"] = "return {}",
+			["tests/nested/control.verify.luau"] = "return {}",
+			["tests/lib/helper.luau"] = "return {}",
+			["tests/plan.json"] = plan({
+				{ id = "native", locator = "tests/native.verify.luau" },
+				{ id = "nested/control", locator = "tests/nested/control.verify.luau" },
+			}),
+		}, function(context)
+			Verify.expect(same(check(context), {})):toBeNil()
+		end)
+	end)
+	case("a missing source and an undeclared spec are rejected", function(test: Verify.Context)
+		Rule.within(test, {
+			["tests/added.verify.luau"] = "return {}",
+			["tests/plan.json"] = plan({ { id = "removed", locator = "tests/removed.verify.luau" } }),
+		}, function(context)
+			Verify.expect(same(check(context), {
+				"Verify plan spec is not on disk: removed",
+				"spec is missing from the Verify plan: added",
+			})):toBeNil()
+		end)
+	end)
+	case("duplicate IDs and locators are rejected", function(test: Verify.Context)
+		local unit = { id = "native", locator = "tests/native.verify.luau" }
+		Rule.within(test, {
+			["tests/native.verify.luau"] = "return {}",
+			["tests/plan.json"] = plan({ unit, unit }),
+		}, function(context)
+			Verify.expect(same(check(context), {
+				"duplicate Verify plan ID: native",
+				"duplicate Verify plan locator: tests/native.verify.luau",
+			})):toBeNil()
+		end)
+	end)
+	case("a locator that does not match its source ID is rejected", function(test: Verify.Context)
+		Rule.within(test, {
+			["tests/native.verify.luau"] = "return {}",
+			["tests/plan.json"] = plan({ { id = "native", locator = "tests/other.verify.luau" } }),
+		}, function(context)
+			Verify.expect(same(check(context), { "Verify plan locator for native must be tests/native.verify.luau" }))
+				:toBeNil()
+		end)
+	end)
+	case("unreadable, malformed and incomplete plans are rejected", function(test: Verify.Context)
+		Rule.within(test, { ["tests/keep.txt"] = "" }, function(context)
+			local absent = check(context)[1] or ""
+			if string.find(absent, "cannot read tests/plan.json", 1, true) == nil then
+				error("an absent plan: " .. absent, 0)
+			end
+			Files.write(context.path("tests/plan.json"), "{")
+			local broken = check(context)[1] or ""
+			if string.find(broken, "cannot read tests/plan.json", 1, true) == nil then
+				error("a malformed plan: " .. broken, 0)
+			end
+			Files.write(context.path("tests/plan.json"), "[]")
+			local shapeless = same(check(context), { "Verify plan must contain a units list" })
+			if shapeless ~= nil then
+				Verify.expect(shapeless):toBeNil()
+				return
+			end
+			Files.write(context.path("tests/plan.json"), '{"units": [null, {"id": "native"}]}')
+			Verify.expect(same(check(context), {
+				"Verify plan unit 1 needs a nonempty ID",
+				"Verify plan unit native needs a locator",
+			})):toBeNil()
+		end)
+	end)
+	case("a file with the old spec suffix is not a Verify file", function(test: Verify.Context)
+		Rule.within(test, {
+			["tests/native.verify.luau"] = "return {}",
+			["tests/old.spec.luau"] = "return {}",
+			["tests/plan.json"] = plan({ { id = "native", locator = "tests/native.verify.luau" } }),
+		}, function(context)
+			Verify.expect(same(check(context), {})):toBeNil()
+		end)
+	end)
 end
 
 local rule: Rule.Rule = {

@@ -1,4 +1,5 @@
 --!strict
+local Kit = require(game:GetService("ReplicatedStorage").FacetLive.suite_kit)
 type LiveContext = typeof(require("@repo/tools/typecheck/live").Context)
 type LiveModule = typeof(require("@repo/tools/studio/live"))
 type LiveTest = typeof(require("@repo/tools/typecheck/live").Test)
@@ -13,9 +14,7 @@ type Case = typeof(require("@repo/tools/typecheck/live").Case)
 type ShowcaseReport = typeof(require("@repo/tools/typecheck/live").ShowcaseReport)
 local cases: { Case } = {}
 
-local function add(id: string, contracts: { string }, run: (LiveTest) -> ())
-	table.insert(cases, { id = id, contracts = contracts, run = run })
-end
+local add = Kit.add(cases)
 
 local function api(command: string, argument: unknown?): ShowcaseReport
 	local live = (require :: (Instance) -> { invoke: (Instance, string, unknown?) -> ShowcaseReport })(
@@ -33,14 +32,7 @@ local function screenRect(t: LiveTest)
 	return t.rect(layer)
 end
 
-local function visibleNamed(t: LiveTest, root: Instance, name: string): GuiObject?
-	for _, node in root:GetDescendants() do
-		if node.Name == name and node:IsA("GuiObject") and t.visible(node) then
-			return node
-		end
-	end
-	return nil
-end
+local visibleNamed = Kit.visibleNamed
 
 local function showing(t: LiveTest, id: string)
 	local result = api("show", id)

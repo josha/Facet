@@ -11,8 +11,6 @@ export type CameraPose = CameraRigTypes.CameraPose
 export type CameraRigOptions = CameraRigTypes.CameraRigOptions
 export type CameraRig = CameraRigTypes.CameraRig
 local SharedTypes = require("@self/ui/types")
-local updateStyleTags = require("@self/ui/style_tags")
-local boundRoblox = require("@self/ui/bound_roblox")
 local CollectionProps = require("@self/ui/collection_props")
 local SpatialProps = require("@self/ui/spatial_grid_props")
 local ContentProps = require("@self/ui/content_props")
@@ -84,8 +82,6 @@ local NavigationProps = require("@self/ui/navigation_props")
 local OverlayProps = require("@self/ui/overlay_props")
 local RadialProps = require("@self/ui/radial_props")
 local ZoomTravelProps = require("@self/ui/zoom_travel_props")
-local createControls: ControlTypes.Factory = require("@self/ui")
-local bindThemes = require("@self/ui/themes")
 local InputTypes = require("@self/ui/input_types")
 local CommandTypes = require("@self/ui/command_types")
 export type CommandTarget<K> = CommandTypes.CommandTarget<K>
@@ -99,20 +95,17 @@ local MediaTypes = require("@self/ui/media_types")
 local ContentTypes = require("@self/ui/content_types")
 local ThemeTypes = require("@self/ui/theme_types")
 local LayoutTypes = require("@self/ui/layout_types")
-local createApp = require("@self/ui/app")
+local AppTypes = require("@self/ui/app_types")
+local SurfaceTypes = require("@self/surface_types")
+local createSurface = require("@self/surface")
+local freeze = require("@self/ui/freeze")
 local OverlayTypes = require("@self/ui/overlay_types")
 local ColorPickerTypes = require("@self/ui/color_picker_types")
 local DateTimePickerTypes = require("@self/ui/date_time_picker_types")
-local civilDate = require("@self/ui/civil_date")
 local CivilTypes = require("@self/ui/civil_date_types")
-local arithmetic = require("@self/ui/arithmetic")
 local adaptive = require("@self/ui/adaptive")
-local gamepadContention = require("@self/ui/gamepad_contention")
-local pathShapes = require("@self/ui/nav_path_shapes")
-local richText = require("@self/ui/rich_text")
 local GestureTypes = require("@self/ui/gesture_arbitration")
 local EnvironmentTypes = require("@self/ui/environment_types")
-local freeze = require("@self/ui/freeze")
 local EffectTypes = require("@self/ui/effect_types")
 export type SequenceStep = EffectTypes.SequenceStep
 export type SequenceSpec = EffectTypes.SequenceSpec
@@ -335,12 +328,12 @@ export type DropInsertion = EnvironmentTypes.DropInsertion
 export type AdjustableOptions = InputTypes.AdjustableOptions
 export type HapticKind = InputTypes.HapticKind
 export type Adaptive = adaptive.Adaptive
-export type App = createApp.App
-export type AppOptions = createApp.AppOptions
-export type Component = createApp.Component
-export type AnchoredOptions = createApp.AnchoredOptions
-export type ToastOptions = createApp.ToastOptions
-export type MountOptions = createApp.MountOptions
+export type App = AppTypes.App
+export type AppOptions = AppTypes.AppOptions
+export type Component = AppTypes.Component
+export type AnchoredOptions = AppTypes.AnchoredOptions
+export type ToastOptions = AppTypes.ToastOptions
+export type MountOptions = AppTypes.MountOptions
 export type ControlOptions = ControlTypes.Config
 export type TouchReservation = SharedTypes.TouchReservation
 export type ThemePackage = ThemeTypes.ThemePackage
@@ -371,11 +364,11 @@ export type Activate = (InputObject?, number?) -> ()
 export type Runtime = Compose.Runtime
 export type Owner = Compose.Owner
 export type Use = Compose.Use
-export type ComposeModule = typeof(Compose)
-export type ComposeRobloxModule = typeof(Roblox)
-export type DesignModule = typeof(require("@self/vendor/compose/src/design"))
+export type ComposeModule = SurfaceTypes.ComposeModule
+export type ComposeRobloxModule = SurfaceTypes.ComposeRobloxModule
+export type DesignModule = SurfaceTypes.DesignModule
 export type DesignEditorModule = FacetDesign.EditorModule
-export type DesignModules = { design: DesignModule, editor: (() -> DesignEditorModule)? }
+export type DesignModules = SurfaceTypes.DesignModules
 export type DesignContext = FacetDesign.Context
 export type DesignControlSpec = FacetDesign.ControlSpec
 export type DesignSeed = FacetDesign.Seed
@@ -408,389 +401,56 @@ export type DesignState = ComposeDesign.State
 export type DesignSequence = ComposeDesign.Sequence
 export type DesignPlayer = ComposeDesign.Player
 export type DesignEmitOptions = ComposeDesign.EmitOptions
-export type DesignKit = {
-	Design: DesignModule,
-	library: (DesignContext) -> ComposeDesign.Library,
-	controls: { [string]: DesignControlSpec },
-	seeds: (kind: string) -> { DesignSeed },
-	motion: (Controls) -> DesignMotion,
-}
-export type StyleTags = SharedTypes.Input<string | { string }>
-export type Facet = {
-	VERSION: string,
-	COMPOSE_COMMIT: string,
-	COMPOSE_VERSION: string,
-	Compose: ComposeModule,
-	Roblox: ComposeRobloxModule,
-	design: () -> DesignKit,
-	composeDesign: (DesignStudioOptions?) -> DesignStudioEditorKit,
-	designEditor: (load: () -> DesignEditorModule) -> (),
-	tag: <T>(instance: T, tags: StyleTags) -> T,
-	present: <T>(active: Compose.Value<T?>, value: T) -> Compose.Value<boolean>,
-	controls: (Runtime, ControlOptions?) -> Controls,
-	host: (Runtime | { read runtime: Runtime }) -> Host,
-	app: (AppOptions?) -> App,
-	themes: ThemeTypes.Themes,
-	civilDate: CivilTypes.Module,
-	adaptive: adaptive.Adaptive,
-	gamepadContention: gamepadContention.GamepadContention,
-	pathShapes: typeof(pathShapes),
-	richText: typeof(richText),
-	format: typeof(format),
-	review: ReviewModule,
-	recipes: { arithmetic: { parse: (unknown) -> number? } },
-	inputPriority: { read belowControls: number, read aboveFacet: number },
-	bind: (ComposeModule, ComposeRobloxModule, DesignModules?) -> Facet,
-}
+export type DesignKit = SurfaceTypes.DesignKit
+export type StyleTags = SurfaceTypes.StyleTags
+export type Facet = SurfaceTypes.Facet
 
-local VERSION = "0.26.1"
-local INPUT_PRIORITY = table.freeze({ belowControls = 25, aboveFacet = 12000 })
-local COMPOSE_COMMIT = "38c25d65a58f8894d571236a457efcaee6f2419f"
-local COMPOSE_VERSION = "0.12.3"
-local COMPOSE_MINIMUM = "0.9.0"
-local USED = {
-	"boundary",
-	"cell",
-	"cleanup",
-	"createContext",
-	"createFocusScope",
-	"createPool",
-	"createSharedResource",
-	"currentOwner",
-	"focusNeighbor",
-	"formula",
-	"fragment",
-	"isValue",
-	"keyed",
-	"portal",
-	"presence",
-	"sharedCell",
-	"show",
-	"static",
-	"switch",
-	"watch",
-	"withOwner",
-	"withRootOwner",
-}
+local VERSION = "0.27.0"
+local COMPOSE_COMMIT = "e4e8855cde2b8915b84d36f4ce8bcede9a08bbee"
+local COMPOSE_VERSION = "0.15.2"
 
-local recipes: { arithmetic: { parse: (unknown) -> number? } } =
-	freeze({ arithmetic = freeze({ parse = arithmetic.parse }) })
-
-local wrappedHosts: { [unknown]: unknown } = {}
-setmetatable(wrappedHosts, { __mode = "ks" })
-local function wrapHost(raw: { [string]: (unknown) -> unknown }): Host
-	local cached = wrappedHosts[raw]
-	if cached == nil then
-		cached = table.freeze(setmetatable({}, {
-			__index = raw,
-			__call = function(
-				_: unknown,
-				className: string,
-				props: { [unknown]: unknown }?,
-				children: { unknown }?
-			): unknown
-				local ctor = raw[className]
-				assert(type(ctor) == "function", `Facet.host: unknown Roblox class '{tostring(className)}'`)
-				local merged: { [unknown]: unknown } = if type(props) == "table" then table.clone(props) else {}
-				if type(children) == "table" then
-					local count = #merged
-					for index = 1, #children do
-						merged[count + index] = children[index]
-					end
-				end
-				return ctor(merged)
-			end,
-		}))
-		wrappedHosts[raw] = cached
+local function host(runtimeOrApp: Runtime | { read runtime: Runtime }): Host
+	if type(runtimeOrApp) == "table" then
+		local bag = (runtimeOrApp :: unknown) :: {
+			runtime: { constructors: { [string]: (unknown) -> unknown }? }?,
+			constructors: { [string]: (unknown) -> unknown }?,
+		}
+		local resolved = if type(bag.runtime) == "table" then bag.runtime else bag
+		if resolved ~= nil and type(resolved.constructors) == "table" then
+			return createSurface.wrapHost(resolved.constructors) :: Host
+		end
 	end
-	return cached :: Host
+	error("Facet.host: pass a Compose runtime or Facet app (for example, Facet.host(app.runtime))", 2)
 end
-
-local checkedCores: { [unknown]: true } = setmetatable({}, { __mode = "ks" })
 
 local function bind(core: ComposeModule, roblox: ComposeRobloxModule, designModules: DesignModules?): Facet
 	local fields = (core :: unknown) :: { [string]: unknown }
-	if not checkedCores[core] then
-		if fields.version ~= COMPOSE_VERSION then
-			require("@self/ui/compose_version")(fields.version, COMPOSE_MINIMUM, COMPOSE_VERSION, VERSION, false, 3)
-		end
-		checkedCores[core] = true
-	end
-	for _, name in USED do
-		if type(fields[name]) ~= "function" then
-			error(
-				`Facet.bind: this Compose has no function '{name}'. Facet {VERSION} supports Compose `
-					.. `{string.sub(COMPOSE_COMMIT, 1, 7)} and later commits that keep the functions Facet uses.`,
-				2
-			)
-		end
-	end
-	if type(roblox) ~= "table" or type(roblox.createRuntime) ~= "function" then
-		error("Facet.bind: pass the Compose Roblox module from the same Compose copy as the second argument", 2)
-	end
-	if designModules ~= nil then
-		local Design = if type(designModules) == "table" then designModules.design else nil
-		if type(Design) ~= "table" or type(Design.extend) ~= "function" or type(Design.document) ~= "table" then
-			error(
-				"Facet.bind: the third argument is { design = ComposeDesign, editor = function() return ComposeDesignEditor end? } from the same Compose copy",
-				2
-			)
-		end
-		if designModules.editor ~= nil and type(designModules.editor) ~= "function" then
-			error(
-				"Facet.bind: editor is a function that returns the Compose Design editor module, so only Studio loads it",
-				2
-			)
-		end
-	end
-	boundRoblox.set(core, roblox)
-	local themes = bindThemes(core)
-	local readTags = require("@self/ui/input_read")(core.isValue)
-	local function tag<T>(instance: T, tags: StyleTags): T
-		if typeof(instance) == "Instance" then
-			local tagged: Instance = instance
-			local previous: { [string]: true } = {}
-			local function apply(current: string | { string })
-				previous = updateStyleTags(tagged, current, previous)
-				if next(previous) ~= nil and tagged:IsA("GuiObject") and tagged:HasTag("facet-layout") then
-					tagged:ResetPropertyToDefault("BackgroundTransparency")
-					tagged:ResetPropertyToDefault("BorderSizePixel")
-				end
-			end
-			if core.isValue(tags) or type(tags) == "function" then
-				core.watch(function(use: Use)
-					apply(readTags<<string | { string }>>(tags, use))
-				end)
-			else
-				apply(readTags<<string | { string }>>(tags))
-			end
-		end
-		return instance
-	end
-	local function controls(runtime: Runtime, options: ControlOptions?): Controls
-		return createControls(core, runtime, options)
-	end
-	local function designModule(): DesignModule
-		return if designModules ~= nil then designModules.design else require("@self/vendor/compose/src/design")
-	end
-	local loadedEditor: DesignEditorModule? = nil
-	local editorLoader: (() -> DesignEditorModule)? = if designModules ~= nil then designModules.editor else nil
-	local function designEditor(load: () -> DesignEditorModule)
-		if type(load) ~= "function" then
-			error("Facet.designEditor: pass a function that returns the Compose Design editor module", 2)
-		end
-		editorLoader = load
-		loadedEditor = nil
-	end
-	local function loadEditor(): DesignEditorModule
-		local load = editorLoader
-		if load == nil then
-			error(
-				"Facet: no Design editor. Call Facet.designEditor(function() return ComposeDesignEditor end) in the authoring host, or pass editor = function() return ComposeDesignEditor end in the third Facet.bind argument",
-				4
-			)
-		end
-		local loaded = load()
-		if type(loaded) ~= "table" or type(loaded.create) ~= "function" then
-			error("Facet: the editor function must return the Compose Design editor module", 4)
-		end
-		return loaded
-	end
-	local function editorModule(): DesignEditorModule
-		local editor = loadedEditor or loadEditor()
-		loadedEditor = editor
-		return editor
-	end
-	local function roblox3DSchema(): ComposeDesign.Library
-		return require("@self/vendor/compose/src/design/roblox-3d-library").schema()
-	end
-	local designKit: DesignKit? = nil
-	local function design(): DesignKit
-		local kit = designKit
-		if kit == nil then
-			local FacetDesignModule = require("@self/design")
-			local Design = designModule()
-			local dependencies = { core = core, design = Design, roblox3DSchema = roblox3DSchema }
-			local made: DesignKit = freeze({
-				Design = Design,
-				library = function(context: DesignContext): ComposeDesign.Library
-					return FacetDesignModule.library(context, dependencies)
-				end,
-				controls = FacetDesignModule.controls,
-				seeds = FacetDesignModule.seeds,
-				motion = FacetDesignModule.motion,
-			})
-			designKit = made
-			return made
-		end
-		return kit
-	end
+	local parts = createSurface.create(core, fields, roblox, designModules, VERSION, COMPOSE_COMMIT, COMPOSE_VERSION)
 	local surface: Facet
-	local function composeDesign(options: DesignStudioOptions?): DesignStudioEditorKit
-		local DesignEditor = editorModule()
-		local studio = require("@self/design/studio")
-		return studio(function(workspaceThemes: { studio.WorkspaceTheme }): studio.Workspace
-			local runtime = roblox.createRuntime()
-			local ok, result = pcall(function(): studio.Workspace
-				local Host = runtime.constructors
-				local themeChoices: { string } = {}
-				local byName: { [string]: studio.WorkspaceTheme } = {}
-				for _, choice in workspaceThemes do
-					table.insert(themeChoices, choice.name)
-					byName[choice.name] = choice
-				end
-				local selectedTheme = core.cell(workspaceThemes[1])
-				local theme = core.formula(function(use: Use): ReadOnlyThemePackage
-					return use(selectedTheme).theme
-				end)
-				local palette = core.formula(function(use: Use): string
-					return use(selectedTheme).palette
-				end)
-				local textSize = core.cell("Medium")
-				local UI = controls(runtime, { theme = theme, environment = { preferredTextSize = textSize } })
-				local kit = design()
-				local authored = kit.library({
-					theme = if options and options.theme then options.theme else workspaceThemes[1].theme,
-					UI = UI,
-					designs = if options then options.registry else nil,
-					extension = if options then options.extension else nil,
-					tokens = if options then options.tokens else nil,
-					motion = kit.motion(UI),
-					host = function(className: string, name: string, props: { [unknown]: unknown }): unknown
-						return runtime.constructors[className](props, name)
-					end,
-					provide = function(content: unknown): unknown
-						local sheet = themes.createStyleSheet(runtime, theme, { theme = palette })
-						local styles: Compose.Child = sheet
-						local linkProps: SharedTypes.StyleLinkNativeProps = { StyleSheet = core.static(sheet) }
-						local link: Compose.Child = Host.StyleLink(linkProps)
-						local design: Compose.Child? = if typeof(content) == "Instance" then content else nil
-						local themeProps: SharedTypes.FrameNativeProps = {
-							Name = "FacetTheme",
-							ClipsDescendants = true,
-							Size = UDim2.fromScale(1, 1),
-							BorderSizePixel = 0,
-							styles,
-							link,
-							design,
-						}
-						return tag(Host.Frame(themeProps), { "facet-surface", "facet-design-preview" })
-					end,
-				})
-				local inheriting: { [string]: DesignKind } = {}
-				for name, kind in authored.kinds do
-					local build = kind.build
-					local copy = table.clone(kind)
-					copy.build = function(
-						props: { [string]: DesignResolved },
-						children: { unknown },
-						node: string
-					): unknown
-						return UI.provide(function(): unknown
-							return build(props, children, node)
-						end)
-					end
-					inheriting[name] = copy
-				end
-				local library = table.clone(authored)
-				library.kinds = inheriting
-				return {
-					UI = UI,
-					runtime = runtime,
-					environment = roblox.designEnvironment(),
-					library = library,
-					root = "Screen",
-					resolveToken = if options then options.resolveToken else nil,
-					tokens = if options then options.tokenPaths else nil,
-					devices = if options and options.resolution
-						then { DesignEditor.devices.custom("Canvas", options.resolution) }
-						elseif options then options.stages
-						else nil,
-					previews = {
-						{
-							name = "Theme",
-							choices = themeChoices,
-							select = function(choice: string)
-								selectedTheme:set(assert(byName[choice], "Unknown workspace theme: " .. choice))
-							end,
-						},
-						{
-							name = "Text size",
-							choices = if options and options.textSizes
-								then options.textSizes
-								else { "Medium", "Large", "Larger", "Largest" },
-							select = function(choice: string)
-								textSize:set(choice)
-							end,
-						},
-					},
-					dispose = function()
-						runtime:dispose()
-					end,
-				}
-			end)
-			if not ok then
-				runtime:dispose()
-				error(result, 0)
-			end
-			return result
-		end, options, themes.neutralPackage(), { core = core, design = designModule(), editor = DesignEditor })
-	end
 	surface = freeze({
 		VERSION = VERSION,
 		COMPOSE_COMMIT = COMPOSE_COMMIT,
 		COMPOSE_VERSION = COMPOSE_VERSION,
 		Compose = core,
 		Roblox = roblox,
-		design = design,
-		composeDesign = composeDesign,
-		designEditor = designEditor,
-		tag = tag,
-		present = function<T>(active: Compose.Value<T?>, value: T): Compose.Value<boolean>
-			local open = core.cell(active:peek() == value)
-			core.watch(function(use: Use)
-				local matched = use(active) == value
-				if open:peek() ~= matched then
-					open:set(matched)
-				end
-			end)
-			core.watch(function(use: Use)
-				local want = use(open)
-				if want and active:peek() ~= value then
-					active:set(value)
-				elseif not want and active:peek() == value then
-					active:set(nil)
-				end
-			end)
-			return open
-		end,
-		controls = controls,
-		host = function(runtimeOrApp: Runtime | { read runtime: Runtime }): Host
-			if type(runtimeOrApp) == "table" then
-				local bag = (runtimeOrApp :: unknown) :: {
-					runtime: { constructors: { [string]: (unknown) -> unknown }? }?,
-					constructors: { [string]: (unknown) -> unknown }?,
-				}
-				local resolved = if type(bag.runtime) == "table" then bag.runtime else bag
-				if resolved ~= nil and type(resolved.constructors) == "table" then
-					return wrapHost(resolved.constructors)
-				end
-			end
-			error("Facet.host: pass a Compose runtime or Facet app (for example, Facet.host(app.runtime))", 2)
-		end,
-		app = function(options: AppOptions?): App
-			return createApp(core, roblox, createControls, themes, options)
-		end,
-		themes = themes,
-		civilDate = civilDate,
-		adaptive = adaptive,
-		gamepadContention = gamepadContention,
-		pathShapes = pathShapes,
-		richText = richText,
-		format = format,
+		design = parts.design,
+		composeDesign = parts.composeDesign,
+		designEditor = parts.designEditor,
+		tag = parts.tag,
+		present = parts.present,
+		controls = parts.controls,
+		host = host,
+		app = parts.app,
+		themes = parts.themes,
+		civilDate = parts.civilDate,
+		adaptive = parts.adaptive,
+		gamepadContention = parts.gamepadContention,
+		pathShapes = parts.pathShapes,
+		richText = parts.richText,
+		format = parts.format,
 		review = lazyReview,
-		recipes = recipes,
-		inputPriority = INPUT_PRIORITY,
+		recipes = parts.recipes,
+		inputPriority = parts.inputPriority,
 		bind = bind,
 	})
 	return surface
@@ -798,19 +458,11 @@ end
 
 local defaultSurface: Facet? = nil
 local function defaultFields(): { [unknown]: unknown }
-	local made = defaultSurface
-	if made == nil then
-		if not checkedCores[Compose] then
-			if Compose.version ~= COMPOSE_VERSION then
-				require("@self/ui/compose_version")(Compose.version, COMPOSE_MINIMUM, COMPOSE_VERSION, VERSION, true, 4)
-			end
-			checkedCores[Compose] = true
-		end
-		local built = bind(Compose, Roblox)
-		defaultSurface = built
-		made = built
+	if defaultSurface == nil then
+		createSurface.verify(Compose, Compose.version, COMPOSE_VERSION, VERSION, true)
+		defaultSurface = bind(Compose, Roblox)
 	end
-	return (made :: unknown) :: { [unknown]: unknown }
+	return (defaultSurface :: unknown) :: { [unknown]: unknown }
 end
 
 local lazy: { [string]: unknown } = {}

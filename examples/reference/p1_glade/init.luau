@@ -1,158 +1,65 @@
 --!strict
-
-type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 type Child = typeof(require("@repo/tools/typecheck/aliases").Child)
 type StringPickerOption = typeof(require("@repo/tools/typecheck/aliases").StringPickerOption)
 type Tab = typeof(require("@repo/tools/typecheck/aliases").Tab)
 type AlertAction = typeof(require("@repo/tools/typecheck/aliases").AlertAction)
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
-type Value<T> = typeof(require("@repo/src/vendor/compose/src/core").cell<<T>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/examples/types").ReadOnlyValue<<T>>())
 type Use = <T>(ReadOnlyValue<T>) -> T
 type ExampleContext = typeof(require("@repo/examples/types").Context)
 local seed = require("@self/content/seed")
 local strings = require("@self/content/strings")
-local supplyService = require("@self/services/supply")
-local commerceService = require("@self/services/commerce")
 local visitsService = require("@self/services/visits")
-local referenceView = require("./view")
+
 local Glade = { title = "Glade" }
 function Glade.build(ctx: ExampleContext)
-	local Compose, Host, UI, runtime = ctx.Compose, ctx.Host, ctx.UI, ctx.runtime
-	local D2, V2, C3, E = ctx.types.UDim2, ctx.types.Vector2, ctx.types.Color3, ctx.types.Enum
-	local view = referenceView(ctx)
-	local owner = assert(Compose.currentOwner())
-	local now, locale = Compose.cell(0), Compose.cell("en")
-	local function rooted<T>(body: () -> T): T
-		return Compose.withOwner(owner, body)
-	end
-	local supply = supplyService.new({ Compose = Compose, now = now, rooted = rooted })
-	local commerce = commerceService.new({ Compose = Compose, now = now })
-	local visits =
-		visitsService.new({ Compose = Compose, now = now, rooted = rooted, charmTier = commerce.charmTier() })
-	local section, search = Compose.cell("glades"), Compose.cell("")
-	local selected, detailOpen, shopOpen, wispOpen =
-		Compose.cell("mossholm"), Compose.cell(false), Compose.cell(false), Compose.cell(false)
-	local noWisp: string? = nil
-	local wisp: Value<string?> = Compose.cell(noWisp)
-	local notice, complete = Compose.cell(""), Compose.cell(false)
-	local keeperName, keeperContact = Compose.cell(seed.KEEPER.displayName), Compose.cell(seed.KEEPER.contact)
-	local draftName, draftContact = Compose.cell(seed.KEEPER.displayName), Compose.cell(seed.KEEPER.contact)
-	local editOpen, resetOpen = Compose.cell(false), Compose.cell(false)
-	local reducedMotion = Compose.cell(false)
-	local guiService = ctx.guiService
-	if guiService then
-		reducedMotion:set(guiService.ReducedMotionEnabled)
-		local preference = guiService:GetPropertyChangedSignal("ReducedMotionEnabled"):Connect(function()
-			reducedMotion:set(guiService.ReducedMotionEnabled)
-		end)
-		Compose.cleanup(function()
-			preference:Disconnect()
-		end)
-	end
-	local favorites = {}
-	for _, glade in seed.GLADES do
-		favorites[glade.id] = Compose.cell(glade.favourite)
-	end
-	local function L(key: string, subs: { [string]: string }?): string
-		return strings.get(locale:peek(), key, subs)
-	end
-	local function text(key: string, subs: { [string]: string }?): (Use) -> string
-		return function(use: Use): string
-			return strings.get(use(locale), key, subs)
-		end
-	end
-	local function advance(dt)
-		now:update(function(value)
-			return value + math.max(0, dt)
-		end)
-		commerce.update(now:peek())
-	end
-	local heartbeat: RBXScriptSignal? = ctx.heartbeat or (if game then game:GetService("RunService").Heartbeat else nil)
-	if heartbeat then
-		local beat = heartbeat:Connect(advance)
-		Compose.cleanup(function()
-			beat:Disconnect()
-		end)
-	end
-	local ready = Compose.formula(function(use: Use)
-		return use(supply.state(seed.TASK.glade, "dew")) == "full"
-			and use(supply.nectarOf(seed.TASK.glade)) == seed.TASK_NECTAR
-			and use(supply.state(seed.TASK.glade, "nectar")) == "full"
-	end)
-	Compose.watch(function(use: Use)
-		if use(ready) and not complete:peek() then
-			complete:set(true)
-			local visitor = visits.current(seed.TASK.glade):peek()
-			if visitor and visitor.wisp == seed.TASK.wisp then
-				visits.markPresented(visitor.id)
-			end
-			notice:set(L("task.toast", { wisp = L("wisp." .. seed.TASK.wisp), glade = L("glade." .. seed.TASK.glade) }))
-		end
-	end)
-	local function reset()
-		runtime:batch(function()
-			supply.reset()
-			commerce.reset()
-			visits.reset()
-			now:set(0)
-			complete:set(false)
-			keeperName:set(seed.KEEPER.displayName)
-			keeperContact:set(seed.KEEPER.contact)
-			for _, item in seed.GLADES do
-				favorites[item.id]:set(item.favourite)
-			end
-			search:set("")
-			notice:set("")
-			detailOpen:set(false)
-			shopOpen:set(false)
-			section:set("glades")
-		end)
-	end
-	local function saveKeeper()
-		keeperName:set(draftName:peek())
-		keeperContact:set(draftContact:peek())
-		editOpen:set(false)
-	end
-	local function refill(id)
-		supply.refill(id, "dew")
-		notice:set(L("toast.refill", { glade = L("glade." .. id) }))
-	end
-	local function choose(id, nectarId)
-		local nectar = seed.NECTAR_BY_ID[nectarId]
-		if not nectar then
-			return false
-		end
-		if nectar.premium then
-			local held = commerce.satchelOf(nectarId)
-			if held:peek() <= 0 then
-				shopOpen:set(true)
-				return false
-			end
-			held:update(function(count: number)
-				return count - 1
+	local parts = require("@self/glade_model")(ctx, function(advance)
+		local heartbeat: RBXScriptSignal? = ctx.heartbeat
+			or (if game then game:GetService("RunService").Heartbeat else nil)
+		if heartbeat then
+			local beat = heartbeat:Connect(advance)
+			ctx.Compose.cleanup(function()
+				beat:Disconnect()
 			end)
 		end
-		supply.assign(id, nectarId)
-		return true
-	end
-	local function open(id: string)
-		selected:set(id)
-		detailOpen:set(true)
-	end
-	local filtered = Compose.formula(function(use: Use): { seed.Glade }
-		local query, which = string.lower(use(search)), use(section)
-		local result: { seed.Glade } = {}
-		for _, glade in seed.GLADES do
-			local favorite = use(favorites[glade.id])
-			if
-				(which ~= "favorites" or favorite)
-				and string.find(string.lower(strings.get(use(locale), "glade." .. glade.id)), query, 1, true)
-			then
-				table.insert(result, glade)
-			end
-		end
-		return result
 	end)
+	local Compose = parts.Compose
+	local Host = parts.Host
+	local UI = parts.UI
+	local D2 = parts.D2
+	local V2 = parts.V2
+	local C3 = parts.C3
+	local view = parts.view
+	local now = parts.now
+	local locale = parts.locale
+	local supply = parts.supply
+	local commerce = parts.commerce
+	local visits = parts.visits
+	local section = parts.section
+	local search = parts.search
+	local selected = parts.selected
+	local detailOpen = parts.detailOpen
+	local shopOpen = parts.shopOpen
+	local wispOpen = parts.wispOpen
+	local wisp = parts.wisp
+	local notice = parts.notice
+	local complete = parts.complete
+	local keeperName = parts.keeperName
+	local keeperContact = parts.keeperContact
+	local draftName = parts.draftName
+	local draftContact = parts.draftContact
+	local editOpen = parts.editOpen
+	local resetOpen = parts.resetOpen
+	local reducedMotion = parts.reducedMotion
+	local favorites = parts.favorites
+	local L = parts.L
+	local text = parts.text
+	local advance = parts.advance
+	local reset = parts.reset
+	local saveKeeper = parts.saveKeeper
+	local refill = parts.refill
+	local choose = parts.choose
+	local open = parts.open
+	local filtered = parts.filtered
 	local function scene(gladeId: string): Frame
 		local visitor = visits.current(gladeId)
 		return Host.Frame "LivingGlade" {

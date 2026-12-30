@@ -1,6 +1,7 @@
 --!strict
 local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
+local Cases = require("./lib/cases")
 local Bdd = require("@verify/src/bdd")
 local VerifyRoblox = require("@verify/src/roblox")
 local Lute = require("@verify/src/lute")
@@ -217,6 +218,7 @@ return function(harness: Verify.Harness)
 	end
 
 	describe("layout change signals", function()
+		local case = Cases.bdd(it, "native_layout_reads::layout change signals::")
 		it("a truncated caption that reports TextFits false while its bounds fit reflows once, not every frame", {
 			id = "native_layout_reads::a truncated caption that reports TextFits false while its bounds fit reflows once, not every frame",
 			run = function()
@@ -252,138 +254,126 @@ return function(harness: Verify.Harness)
 			end,
 		})
 
-		it("the guard records a layout read inside a layout change handler", {
-			id = "native_layout_reads::layout change signals::the guard records a layout read inside a layout change handler",
-			run = function()
-				local engine = engines.new({ guardLayoutReads = true })
-				local frame = engine.new("Frame")
-				local seen: Vector2? = nil
-				local connection = frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-					seen = frame.AbsoluteSize
-				end)
-				engine.environment.poke(
-					VerifyRoblox.assertInstance(frame),
-					"AbsoluteSize",
-					engine.types.Vector2.new(40, 20)
-				)
-				connection:Disconnect()
-				expect(seen):toEqual(engine.types.Vector2.new(40, 20))
-				expect(#engine.layoutReadsInChange()):toBe(1)
-				local _ = frame.AbsoluteSize
-				expect(#engine.layoutReadsInChange()):toBe(1)
-			end,
-		})
-		it("a filled one-line text fits its room after the layout settles", {
-			id = "native_layout_reads::layout change signals::a filled one-line text fits its room after the layout settles",
-			run = function()
-				local world = live()
-				local UI = world.UI
-				local V2 = world.engine.types.Vector2
-				local poke = world.engine.environment.poke
-				local root = world.mount(function(): Instance
-					return UI.VStack { width = 80, UI.Text "Caption" { text = "Ready to race", textSize = 15 } }
-				end)
-				local label = VerifyRoblox.assertInstance(assert(root:FindFirstChild("Caption")))
-				local function settle(size: Vector2, bounds: Vector2, fits: boolean, text: string?)
-					if text then
-						poke(label, "Text", text)
-					end
-					poke(label, "AbsoluteSize", size)
-					poke(label, "TextBounds", bounds)
-					poke(label, "TextFits", fits)
-					world.step(1)
+		case("the guard records a layout read inside a layout change handler", function()
+			local engine = engines.new({ guardLayoutReads = true })
+			local frame = engine.new("Frame")
+			local seen: Vector2? = nil
+			local connection = frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+				seen = frame.AbsoluteSize
+			end)
+			engine.environment.poke(
+				VerifyRoblox.assertInstance(frame),
+				"AbsoluteSize",
+				engine.types.Vector2.new(40, 20)
+			)
+			connection:Disconnect()
+			expect(seen):toEqual(engine.types.Vector2.new(40, 20))
+			expect(#engine.layoutReadsInChange()):toBe(1)
+			local _ = frame.AbsoluteSize
+			expect(#engine.layoutReadsInChange()):toBe(1)
+		end)
+		case("a filled one-line text fits its room after the layout settles", function()
+			local world = live()
+			local UI = world.UI
+			local V2 = world.engine.types.Vector2
+			local poke = world.engine.environment.poke
+			local root = world.mount(function(): Instance
+				return UI.VStack { width = 80, UI.Text "Caption" { text = "Ready to race", textSize = 15 } }
+			end)
+			local label = VerifyRoblox.assertInstance(assert(root:FindFirstChild("Caption")))
+			local function settle(size: Vector2, bounds: Vector2, fits: boolean, text: string?)
+				if text then
+					poke(label, "Text", text)
 				end
-				local function width(): number
-					return math.round(((label :: unknown) :: TextLabel).Size.X.Scale * 100)
-				end
-				local function scale(): number
-					local fit = Nodes.as(((label :: unknown) :: Instance):FindFirstChild("TextFit"), "UIScale")
-					return if fit ~= nil and fit:IsA("UIScale") then fit.Scale else 1
-				end
-				settle(V2.new(80, 15), V2.new(100, 15), false)
-				local shrunk, wide = scale(), width()
-				settle(V2.new(80, 12), V2.new(80, 12), true)
-				local held = scale()
-				settle(V2.new(80, 12), V2.new(48, 9), true, "Ready")
-				expect({
-					shrunk = math.round(shrunk * 100),
-					wide = wide,
-					held = math.round(held * 100),
-					grown = scale(),
-					restored = width(),
-				}):toEqual({ shrunk = 80, wide = 125, held = 80, grown = 1, restored = 100 })
-				expect(world.engine.layoutReadsInChange()):toEqual({})
-				world.stop()
-			end,
-		})
-		it("a measured collection resized quickly reads layout only after the change", {
-			id = "native_layout_reads::layout change signals::a measured collection resized quickly reads layout only after the change",
-			run = function()
-				local world = live()
-				local UI = world.UI
-				local records: { Record } = {}
-				for index = 1, 30 do
-					records[index] = { id = index, label = `Row {index}` }
-				end
-				local list = world.mount(function(): Instance
-					return UI.VirtualList {
-						from = records,
-						key = "id",
-						itemSize = 24,
-						measure = true,
-						render = function(current: Facet.ReadOnlyValue<Record>): GuiObject
-							return UI.Text {
-								text = function(use: Facet.Use): string
-									return use(current).label
-								end,
-							}
-						end,
-					}
-				end)
-				shake(world, list)
-				expect(world.engine.layoutReadsInChange()):toEqual({})
-				world.stop()
-			end,
-		})
-		it("tab, button and navigation chrome read layout only after the change", {
-			id = "native_layout_reads::layout change signals::tab, button and navigation chrome read layout only after the change",
-			run = function()
-				local world = live()
-				local UI, Host, Compose = world.UI, world.Host, world.Compose
-				local screen = world.mount(function(): Instance
-					return Host.ScreenGui {
-						UI.TabView {
-							selection = Compose.cell("one"),
-							tabs = {
-								{
-									id = "one",
-									label = "One",
-									glyph = function()
-										return Host.Frame {}
-									end,
-									badge = "9",
-									content = UI.Text { text = "Body" },
-								},
-								{ id = "two", label = "Two", content = UI.Text { text = "Other" } },
-							},
-						},
-						UI.Button { label = "Continue to checkout", compactLabel = "Continue" },
-						UI.NavigationStack {
-							path = Compose.cell({} :: { Navigation.NavigationEntry<unknown> }),
-							root = {
-								title = "Recipe book",
-								content = function(): GuiBase2d
+				poke(label, "AbsoluteSize", size)
+				poke(label, "TextBounds", bounds)
+				poke(label, "TextFits", fits)
+				world.step(1)
+			end
+			local function width(): number
+				return math.round(((label :: unknown) :: TextLabel).Size.X.Scale * 100)
+			end
+			local function scale(): number
+				local fit = Nodes.as(((label :: unknown) :: Instance):FindFirstChild("TextFit"), "UIScale")
+				return if fit ~= nil and fit:IsA("UIScale") then fit.Scale else 1
+			end
+			settle(V2.new(80, 15), V2.new(100, 15), false)
+			local shrunk, wide = scale(), width()
+			settle(V2.new(80, 12), V2.new(80, 12), true)
+			local held = scale()
+			settle(V2.new(80, 12), V2.new(48, 9), true, "Ready")
+			expect({
+				shrunk = math.round(shrunk * 100),
+				wide = wide,
+				held = math.round(held * 100),
+				grown = scale(),
+				restored = width(),
+			}):toEqual({ shrunk = 80, wide = 125, held = 80, grown = 1, restored = 100 })
+			expect(world.engine.layoutReadsInChange()):toEqual({})
+			world.stop()
+		end)
+		case("a measured collection resized quickly reads layout only after the change", function()
+			local world = live()
+			local UI = world.UI
+			local records: { Record } = {}
+			for index = 1, 30 do
+				records[index] = { id = index, label = `Row {index}` }
+			end
+			local list = world.mount(function(): Instance
+				return UI.VirtualList {
+					from = records,
+					key = "id",
+					itemSize = 24,
+					measure = true,
+					render = function(current: Facet.ReadOnlyValue<Record>): GuiObject
+						return UI.Text {
+							text = function(use: Facet.Use): string
+								return use(current).label
+							end,
+						}
+					end,
+				}
+			end)
+			shake(world, list)
+			expect(world.engine.layoutReadsInChange()):toEqual({})
+			world.stop()
+		end)
+		case("tab, button and navigation chrome read layout only after the change", function()
+			local world = live()
+			local UI, Host, Compose = world.UI, world.Host, world.Compose
+			local screen = world.mount(function(): Instance
+				return Host.ScreenGui {
+					UI.TabView {
+						selection = Compose.cell("one"),
+						tabs = {
+							{
+								id = "one",
+								label = "One",
+								glyph = function()
 									return Host.Frame {}
 								end,
+								badge = "9",
+								content = UI.Text { text = "Body" },
 							},
-							destinations = {},
+							{ id = "two", label = "Two", content = UI.Text { text = "Other" } },
 						},
-					}
-				end)
-				shake(world, screen)
-				expect(world.engine.layoutReadsInChange()):toEqual({})
-				world.stop()
-			end,
-		})
+					},
+					UI.Button { label = "Continue to checkout", compactLabel = "Continue" },
+					UI.NavigationStack {
+						path = Compose.cell({} :: { Navigation.NavigationEntry<unknown> }),
+						root = {
+							title = "Recipe book",
+							content = function(): GuiBase2d
+								return Host.Frame {}
+							end,
+						},
+						destinations = {},
+					},
+				}
+			end)
+			shake(world, screen)
+			expect(world.engine.layoutReadsInChange()):toEqual({})
+			world.stop()
+		end)
 	end)
 end

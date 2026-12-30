@@ -2,6 +2,7 @@
 local Nodes = require("./lib/nodes")
 local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
+local Cases = require("./lib/cases")
 local VerifyRoblox = require("@verify/src/roblox")
 
 return function(verifyHarness: Verify.Harness)
@@ -164,110 +165,102 @@ return function(verifyHarness: Verify.Harness)
 	end
 
 	verifyHarness:suite("layout decisions under a preview UIScale", function()
-		verifyHarness:case("a nested TabView collapses and places its strip as it does unscaled", {
-			id = "native_layout_unit::layout decisions under a preview UIScale::a nested TabView collapses and places its strip as it does unscaled",
-			run = function()
-				for _, height in { 360, 240 } do
-					both(`TabView {height}`, function(factor)
-						local world = worlds.new(function(UI: FacetControls, Host: RobloxHost)
-							return UI.TabView {
-								selection = Compose.cell("a"),
-								tabs = {
-									{
-										id = "a",
-										content = function(): Instance
-											return UI.TabView "Inner" {
-												selection = Compose.cell("x"),
-												tabs = {
-													{
-														id = "x",
-														label = "Swipe actions",
-														content = Host.Frame "X" {},
-													} :: FixtureNavigationTypes.Tab,
-													{ id = "y", label = "Permissions", content = Host.Frame "Y" {} } :: FixtureNavigationTypes.Tab,
-												},
-											}
-										end,
-									} :: FixtureNavigationTypes.Tab,
-								},
-							}
-						end)
-						local nested = world.get("Inner", "Frame")
-						scaleProbes(world, factor)
-						world.engine.environment.poke(nested, "AbsoluteSize", world.V2(705 * factor, height * factor))
-						local out = `menu {world.get("TabsMenu", "Frame", nested) ~= nil}`
-						world.stop()
-						return out
+		local case = Cases.harness(verifyHarness, "native_layout_unit::layout decisions under a preview UIScale::")
+		case("a nested TabView collapses and places its strip as it does unscaled", function()
+			for _, height in { 360, 240 } do
+				both(`TabView {height}`, function(factor)
+					local world = worlds.new(function(UI: FacetControls, Host: RobloxHost)
+						return UI.TabView {
+							selection = Compose.cell("a"),
+							tabs = {
+								{
+									id = "a",
+									content = function(): Instance
+										return UI.TabView "Inner" {
+											selection = Compose.cell("x"),
+											tabs = {
+												{
+													id = "x",
+													label = "Swipe actions",
+													content = Host.Frame "X" {},
+												} :: FixtureNavigationTypes.Tab,
+												{ id = "y", label = "Permissions", content = Host.Frame "Y" {} } :: FixtureNavigationTypes.Tab,
+											},
+										}
+									end,
+								} :: FixtureNavigationTypes.Tab,
+							},
+						}
 					end)
-				end
-			end,
-		})
+					local nested = world.get("Inner", "Frame")
+					scaleProbes(world, factor)
+					world.engine.environment.poke(nested, "AbsoluteSize", world.V2(705 * factor, height * factor))
+					local out = `menu {world.get("TabsMenu", "Frame", nested) ~= nil}`
+					world.stop()
+					return out
+				end)
+			end
+		end)
 
-		verifyHarness:case("an environment read from a scaled frame keeps its size class", {
-			id = "native_layout_unit::layout decisions under a preview UIScale::an environment read from a scaled frame keeps its size class",
-			run = function()
-				for _, width in { 389, 700, 1200 } do
-					both(`environment {width}`, function(factor)
-						local class = "?"
-						local world = worlds.new(function(UI: FacetControls, Host: RobloxHost)
-							local frame = Host.Frame "Region" {}
-							local env = UI.environment(frame)
-							Compose.watch(function(use: Use)
-								class = use(env.sizeClass)
-							end)
-							return frame
+		case("an environment read from a scaled frame keeps its size class", function()
+			for _, width in { 389, 700, 1200 } do
+				both(`environment {width}`, function(factor)
+					local class = "?"
+					local world = worlds.new(function(UI: FacetControls, Host: RobloxHost)
+						local frame = Host.Frame "Region" {}
+						local env = UI.environment(frame)
+						Compose.watch(function(use: Use)
+							class = use(env.sizeClass)
 						end)
-						scaleProbes(world, factor)
-						world.engine.environment.poke(
-							world.get("Region", "Frame"),
-							"AbsoluteSize",
-							world.V2(width * factor, 800 * factor)
-						)
-						local out = class
-						world.stop()
-						return out
+						return frame
 					end)
-				end
-			end,
-		})
+					scaleProbes(world, factor)
+					world.engine.environment.poke(
+						world.get("Region", "Frame"),
+						"AbsoluteSize",
+						world.V2(width * factor, 800 * factor)
+					)
+					local out = class
+					world.stop()
+					return out
+				end)
+			end
+		end)
 
-		verifyHarness:case("a Toast with an action places it beside or below the copy as it does unscaled", {
-			id = "native_layout_unit::layout decisions under a preview UIScale::a Toast with an action places it beside or below the copy as it does unscaled",
-			run = function()
-				for _, copy in { 120, 250 } do
-					both(`Toast {copy}`, function(factor)
-						local w = overlay.new(function(UI: FacetControls)
-							return UI.Toast "Saved" {
-								isPresented = Compose.cell(true),
-								onPresentedChange = function() end,
-								message = "Saved to garage",
-								action = { label = "Undo", onActivate = function() end },
-							}
-						end, { motionLevel = "none" }, { size = Vector2.new(390 * factor, 844 * factor) })
-						for _, node in w.screen:GetDescendants() do
-							if node.Name == "LayoutUnit" then
-								w.engine.environment.poke(node, "AbsoluteSize", w.Vector2.new(100 * factor, factor))
-							end
+		case("a Toast with an action places it beside or below the copy as it does unscaled", function()
+			for _, copy in { 120, 250 } do
+				both(`Toast {copy}`, function(factor)
+					local w = overlay.new(function(UI: FacetControls)
+						return UI.Toast "Saved" {
+							isPresented = Compose.cell(true),
+							onPresentedChange = function() end,
+							message = "Saved to garage",
+							action = { label = "Undo", onActivate = function() end },
+						}
+					end, { motionLevel = "none" }, { size = Vector2.new(390 * factor, 844 * factor) })
+					for _, node in w.screen:GetDescendants() do
+						if node.Name == "LayoutUnit" then
+							w.engine.environment.poke(node, "AbsoluteSize", w.Vector2.new(100 * factor, factor))
 						end
-						local row = w.get("Snack", "Frame")
-						w.engine.environment.poke(
-							Nodes.as(Nodes.find(row, "Action"), "TextButton"),
-							"AbsoluteSize",
-							w.Vector2.new(100 * factor, 44 * factor)
-						)
-						w.engine.environment.poke(
-							Nodes.as(Nodes.find(row, "MessageMeasure"), "TextLabel"),
-							"TextBounds",
-							w.Vector2.new(copy * factor, 18 * factor)
-						)
-						local out = tostring(
-							assert(Nodes.as(Nodes.find(row, "Body"), "Frame"):FindFirstChildWhichIsA("UIListLayout")).FillDirection
-						)
-						w.stop()
-						return out
-					end)
-				end
-			end,
-		})
+					end
+					local row = w.get("Snack", "Frame")
+					w.engine.environment.poke(
+						Nodes.as(Nodes.find(row, "Action"), "TextButton"),
+						"AbsoluteSize",
+						w.Vector2.new(100 * factor, 44 * factor)
+					)
+					w.engine.environment.poke(
+						Nodes.as(Nodes.find(row, "MessageMeasure"), "TextLabel"),
+						"TextBounds",
+						w.Vector2.new(copy * factor, 18 * factor)
+					)
+					local out = tostring(
+						assert(Nodes.as(Nodes.find(row, "Body"), "Frame"):FindFirstChildWhichIsA("UIListLayout")).FillDirection
+					)
+					w.stop()
+					return out
+				end)
+			end
+		end)
 	end)
 end

@@ -25,7 +25,6 @@ return function(
 	local Host, Compose, runtime = ctx.Host, ctx.Compose, ctx.runtime
 	local E, D2 = ctx.types.Enum, ctx.types.UDim2
 	local viewMonth, minDate, maxDate = state.viewMonth, state.minDate, state.maxDate
-	local peekMonth = state.peekMonth
 	local interactive = state.interactive
 	local upTarget = calendar.upTarget
 
@@ -36,7 +35,7 @@ return function(
 		set: (number) -> (),
 		maxHeight: number?
 	): GuiObject
-		local pick: ComposeTypes.Value<number> = Compose.cell(get(peekMonth()))
+		local pick: ComposeTypes.Value<number> = Compose.cell(get(viewMonth:peek()))
 		Compose.watch(function(use: Use)
 			pick:set(get(use(viewMonth)))
 		end)
@@ -71,9 +70,7 @@ return function(
 				label = wordsOf,
 				trailingIcon = "chevron.down",
 				appearance = "utility",
-				enabled = function(use: Use)
-					return interactive(use)
-				end,
+				enabled = interactive,
 			},
 			"calendar-choice"
 		)
@@ -83,9 +80,7 @@ return function(
 			presentation = "menu",
 			align = "center",
 			maxHeight = maxHeight,
-			enabled = function(use: Use)
-				return interactive(use)
-			end,
+			enabled = interactive,
 		}
 	end
 	local function landIn(m: CivilDate)
@@ -113,7 +108,7 @@ return function(
 		end, function(m: CivilDate): number
 			return m.month
 		end, function(v: number)
-			landIn({ year = peekMonth().year, month = v, day = 1 })
+			landIn({ year = viewMonth:peek().year, month = v, day = 1 })
 		end)
 		local yearMenu = menu("Year", function(use: Use)
 			local centre = use(viewMonth).year
@@ -133,7 +128,7 @@ return function(
 		end, function(m: CivilDate): number
 			return m.year
 		end, function(v: number)
-			landIn({ year = v, month = peekMonth().month, day = 1 })
+			landIn({ year = v, month = viewMonth:peek().month, day = 1 })
 		end, 5 * CELL)
 		upTarget:set(monthMenu)
 		local function arrow(name: string, icon: string, words_: string, delta: number): TextButton

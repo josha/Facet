@@ -319,67 +319,43 @@ local function apply(
 	end
 
 	local rules = table.clone(package.rules or {})
+	local function rule(selector: string, properties: ThemeTypes.AuthoredRuleProperties)
+		table.insert(rules, { selector = selector, properties = properties })
+	end
+	local function edgeRule(selector: string, role: string, thickness: number, transparency: number, radius: string)
+		rule(selector, {
+			Color = { role = role },
+			Thickness = thickness,
+			Transparency = transparency,
+			BorderStrokePosition = "Inner",
+			LineJoinMode = if package.metrics.radii[radius] == 0 then "Miter" else nil,
+		})
+	end
 	if width > 0 then
-		table.insert(rules, {
-			selector = PLATES,
-			properties = {
-				Color = { role = line },
-				Thickness = width,
-				Transparency = faint,
-				BorderStrokePosition = "Inner",
-				LineJoinMode = if package.metrics.radii.panel == 0 then "Miter" else nil,
-			},
-		})
+		edgeRule(PLATES, line, width, faint, "panel")
 
-		table.insert(rules, {
-			selector = ".facet-outline-floating",
-			properties = { Color3 = { role = line }, Thickness = width, Transparency = faint },
-		})
-		table.insert(rules, { selector = ".facet-outlined::UIStroke", properties = { Transparency = 1 } })
+		rule(".facet-outline-floating", { Color3 = { role = line }, Thickness = width, Transparency = faint })
+		rule(".facet-outlined::UIStroke", { Transparency = 1 })
 		if width >= 2 and line ~= "hairline" then
-			table.insert(rules, {
-				selector = ".facet-sheet >> .facet-panel::UIStroke",
-				properties = {
-					Color = { role = "hairline" },
-					Thickness = package.metrics.strokes.hairline,
-					Transparency = math.max(faint, 0.25),
-					BorderStrokePosition = "Inner",
-				},
+			rule(".facet-sheet >> .facet-panel::UIStroke", {
+				Color = { role = "hairline" },
+				Thickness = package.metrics.strokes.hairline,
+				Transparency = math.max(faint, 0.25),
+				BorderStrokePosition = "Inner",
 			})
 		end
 	end
 	if glow > 0 then
-		table.insert(rules, {
-			selector = ".facet-sheet >> .facet-panel::UIShadow",
-			properties = { Enabled = false },
-		})
+		rule(".facet-sheet >> .facet-panel::UIShadow", { Enabled = false })
 	end
 	if (onControls == true or own ~= nil) and controlWidth > 0 then
-		table.insert(rules, {
-			selector = CONTROLS,
-			properties = {
-				Color = { role = controlLine },
-				Thickness = controlWidth,
-				Transparency = controlFaint,
-				BorderStrokePosition = "Inner",
-				LineJoinMode = if package.metrics.radii.control == 0 then "Miter" else nil,
-			},
-		})
-		table.insert(rules, {
-			selector = ".facet-button.facet-disabled::UIStroke",
-			properties = { Transparency = math.max(controlFaint, DISABLED_EDGE) },
-		})
+		edgeRule(CONTROLS, controlLine, controlWidth, controlFaint, "control")
+		rule(".facet-button.facet-disabled::UIStroke", { Transparency = math.max(controlFaint, DISABLED_EDGE) })
 		local utility = package.metrics.strokes.utility
 		local outlined = type(utility) == "number" and utility > 0
-		table.insert(rules, {
-			selector = if outlined then PLAIN else PLAIN .. ", " .. UTILITY,
-			properties = { Transparency = 1 },
-		})
+		rule(if outlined then PLAIN else PLAIN .. ", " .. UTILITY, { Transparency = 1 })
 		if outlined then
-			table.insert(rules, {
-				selector = UTILITY,
-				properties = { Color = { role = "hairline" }, Thickness = utility },
-			})
+			rule(UTILITY, { Color = { role = "hairline" }, Thickness = utility })
 		end
 	end
 	if #rules > #(package.rules or {}) then
@@ -393,21 +369,13 @@ local function apply(
 	local chrome = package.chrome :: { [string]: Table }
 	local pending: { { variant: Variant, key: string } } = {}
 	for _, variant in variants do
-		table.insert(rules, {
-			selector = `.facet-plate-{variant.name}::UIStroke`,
-			properties = {
-				Color = { role = variant.line },
-				Thickness = variant.width,
-				Transparency = if variant.width > 0 then variant.faint else 1,
-				BorderStrokePosition = "Inner",
-				LineJoinMode = if package.metrics.radii.panel == 0 then "Miter" else nil,
-			},
-		})
+		local seen = if variant.width > 0 then variant.faint else 1
+		edgeRule(`.facet-plate-{variant.name}::UIStroke`, variant.line, variant.width, seen, "panel")
 		if variant.width > 0 then
-			table.insert(rules, {
-				selector = `.facet-plate-{variant.name}.facet-disabled::UIStroke`,
-				properties = { Transparency = math.max(variant.faint, DISABLED_EDGE) },
-			})
+			rule(
+				`.facet-plate-{variant.name}.facet-disabled::UIStroke`,
+				{ Transparency = math.max(variant.faint, DISABLED_EDGE) }
+			)
 		end
 		local key = PLATE_SHADOW .. variant.name
 		shadows[key] = variant.shadow
@@ -444,9 +412,7 @@ local function apply(
 		local slots: { [string]: string? } = { panel = if shadow then SHADOW else nil }
 		if held == true then
 			slots.control = if shadow then SHADOW else nil
-		elseif low ~= nil and glow > 0 and controlGlow > 0 then
-			slots.control = if near then CONTROL_SHADOW elseif shadow then SHADOW else nil
-		elseif low ~= nil and glow <= 0 and controlLift > 0 then
+		elseif low ~= nil and (if glow > 0 then controlGlow else controlLift) > 0 then
 			slots.control = if near then CONTROL_SHADOW elseif shadow then SHADOW else nil
 		end
 		for slot, name in slots do

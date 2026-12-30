@@ -151,9 +151,74 @@ return function(ctx: Shared.Context, config: Shared.Config, services: Shared.Ser
 		end
 		return if keys.PreferredInput == Enum.PreferredInput.Gamepad and not pointed then "Gamepad" else "Pointer"
 	end
-	local function observe(node: Instance, property: string): ComposeTypes.ReadOnlyValue<unknown>
+	local function inputSource(node: Instance, property: string): ComposeTypes.ReadOnlyValue<unknown>
 		local selection = property == "SelectedObject"
 		local seam = selection and node == config.guiService
+		local preferred = not selection
+		local input = if preferred then config.userInputService else nil
+		local observation = assert(runtime.host.observation)
+		local source = if selection then nil else runtime.observe(node, property)
+		local function read(): unknown
+			return if seam then ctx.selection.get() else observation.readProperty(node, property)
+		end
+		local initial = if source then source:peek() else read()
+		local value = Compose.cell(initial)
+		local keyService = config.userInputService
+		if selection and keyService and keyService.GetLastInputType then
+			pointed = false
+			runtime.connect(keyService, "LastInputTypeChanged", function(kind: Enum.UserInputType)
+				pointed = kind == Enum.UserInputType.Touch or string.find(kind.Name, "^Mouse") ~= nil
+			end)
+		end
+		local stopNudges: (() -> ())? = nil
+		local function clearNudges()
+			if stopNudges then
+				stopNudges()
+				stopNudges = nil
+			end
+		end
+		local publish: (unknown, boolean?) -> ()
+		publish = function(current: unknown, changed: boolean?)
+			local keys, gui = config.userInputService, config.guiService
+			if selection and gui and keys and keys.PreferredInput == Enum.PreferredInput.Touch and current ~= nil then
+				ctx.selection.set(nil)
+				current = nil
+			elseif preferred and gui and current == Enum.PreferredInput.Touch and ctx.selection.get() ~= nil then
+				ctx.selection.set(nil)
+			end
+			if input and preferredInput.withheld(input, current, Enum.PreferredInput.KeyboardAndMouse) then
+				stopNudges = stopNudges
+					or preferredInput.nudges(input, Enum, function()
+						publish(assert(source):peek())
+					end)
+				return
+			end
+			clearNudges()
+			value:set(current)
+			if selection and changed ~= false then
+				for _, hook in ctx.selectionHooks do
+					hook(current)
+				end
+			end
+		end
+		if selection then
+			local function refresh()
+				publish(read())
+			end
+			Compose.cleanup(
+				if seam then ctx.selection.changed(refresh) else observation.observeProperty(node, property, refresh)
+			)
+			publish(initial, false)
+		else
+			Compose.watch(function(use: ComposeTypes.Use)
+				publish(use(assert(source)))
+			end)
+		end
+		Compose.cleanup(clearNudges)
+		return value
+	end
+	local function observe(node: Instance, property: string): ComposeTypes.ReadOnlyValue<unknown>
+		local selection = property == "SelectedObject"
 		local preferred = property == "PreferredInput" and node == config.userInputService
 		local singleton = not selection
 			and not preferred
@@ -161,7 +226,6 @@ return function(ctx: Shared.Context, config: Shared.Config, services: Shared.Ser
 		if not selection and not preferred and not singleton then
 			return previewed(property, runtime.observe(node, property, if framed then GEOMETRY[property] else nil))
 		end
-		local input = if preferred then config.userInputService else nil
 		local byProperty = sharedObservations[node]
 		if byProperty == nil then
 			byProperty = {}
@@ -169,109 +233,21 @@ return function(ctx: Shared.Context, config: Shared.Config, services: Shared.Ser
 		end
 		local acquire = byProperty[property]
 		if not acquire then
-			if singleton then
-				acquire = Compose.createSharedResource(function(): (ComposeTypes.ReadOnlyValue<unknown>, (() -> ())?)
-					local cell: ComposeTypes.ReadOnlyValue<unknown>? = nil
-					local scope = Compose.createRootOwner(function()
-						cell = runtime.observe(node, property, if framed then GEOMETRY[property] else nil)
-						Compose.cleanup(function()
-							byProperty[property] = nil
-							if next(byProperty) == nil then
-								sharedObservations[node] = nil
-							end
-						end)
-					end, runtime.reactor)
-					return assert(cell), scope.dispose
-				end)
-			else
-				acquire = Compose.createSharedResource(function(): (ComposeTypes.ReadOnlyValue<unknown>, (() -> ())?)
-					local cell: ComposeTypes.Value<unknown>? = nil
-					local scope = Compose.createRootOwner(function()
-						local observation = assert(runtime.host.observation)
-						local source = if selection then nil else runtime.observe(node, property)
-						local function read(): unknown
-							return if seam then ctx.selection.get() else observation.readProperty(node, property)
+			acquire = Compose.createSharedResource(function(): (ComposeTypes.ReadOnlyValue<unknown>, (() -> ())?)
+				local cell: ComposeTypes.ReadOnlyValue<unknown>? = nil
+				local scope = Compose.createRootOwner(function()
+					cell = if singleton
+						then runtime.observe(node, property, if framed then GEOMETRY[property] else nil)
+						else inputSource(node, property)
+					Compose.cleanup(function()
+						byProperty[property] = nil
+						if next(byProperty) == nil then
+							sharedObservations[node] = nil
 						end
-						local initial = if source then source:peek() else read()
-						local value = Compose.cell(initial)
-						local keyService = config.userInputService
-						if selection and keyService and keyService.GetLastInputType then
-							pointed = false
-							runtime.connect(keyService, "LastInputTypeChanged", function(kind: Enum.UserInputType)
-								pointed = kind == Enum.UserInputType.Touch or string.find(kind.Name, "^Mouse") ~= nil
-							end)
-						end
-						local stopNudges: (() -> ())? = nil
-						local function clearNudges()
-							if stopNudges then
-								stopNudges()
-								stopNudges = nil
-							end
-						end
-						local publish: (unknown, boolean?) -> ()
-						publish = function(current: unknown, changed: boolean?)
-							local keys, gui = config.userInputService, config.guiService
-							if
-								selection
-								and gui
-								and keys
-								and keys.PreferredInput == Enum.PreferredInput.Touch
-								and current ~= nil
-							then
-								ctx.selection.set(nil)
-								current = nil
-							elseif
-								preferred
-								and gui
-								and current == Enum.PreferredInput.Touch
-								and ctx.selection.get() ~= nil
-							then
-								ctx.selection.set(nil)
-							end
-							if
-								input and preferredInput.withheld(input, current, Enum.PreferredInput.KeyboardAndMouse)
-							then
-								stopNudges = stopNudges
-									or preferredInput.nudges(input, Enum, function()
-										publish(assert(source):peek())
-									end)
-								return
-							end
-							clearNudges()
-							value:set(current)
-							if selection and changed ~= false then
-								for _, hook in ctx.selectionHooks do
-									hook(current)
-								end
-							end
-						end
-						if selection then
-							local function refresh()
-								publish(read())
-							end
-							Compose.cleanup(
-								if seam
-									then ctx.selection.changed(refresh)
-									else observation.observeProperty(node, property, refresh)
-							)
-							publish(initial, false)
-						else
-							Compose.watch(function(use: ComposeTypes.Use)
-								publish(use(assert(source)))
-							end)
-						end
-						Compose.cleanup(clearNudges)
-						Compose.cleanup(function()
-							byProperty[property] = nil
-							if next(byProperty) == nil then
-								sharedObservations[node] = nil
-							end
-						end)
-						cell = value
-					end, runtime.reactor)
-					return assert(cell), scope.dispose
-				end)
-			end
+					end)
+				end, runtime.reactor)
+				return assert(cell), scope.dispose
+			end)
 			byProperty[property] = acquire
 		end
 		return previewed(property, assert(acquire)())
