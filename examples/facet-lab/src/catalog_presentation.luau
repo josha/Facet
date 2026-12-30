@@ -195,6 +195,7 @@ return function(helpers: Helpers)
 			end,
 			axes = {
 				axis("width", { "automatic", "narrow", "wide" }),
+				axis("align", { "start", "center", "end" }),
 				axis("actionLayout", { "automatic", "row", "stacked" }),
 			},
 			states = {

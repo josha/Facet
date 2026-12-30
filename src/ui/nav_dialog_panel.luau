@@ -37,7 +37,9 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 	): (Nav.PresencePhase?) -> Surface
 		local unit = ctx.layoutUnit(layer)
 		local extent = ctx.layoutSize(layer, unit)
-		local metricScale = if spec.bodyHeight ~= nil then UI.environment(layer).metricScale else Compose.cell(1)
+		local metricScale = if spec.bodyHeight ~= nil or (spec.width ~= nil and type(spec.width) ~= "string")
+			then UI.environment(layer).metricScale
+			else Compose.cell(1)
 		local function inset(use: ComposeTypes.Use): boolean
 			local policy = ctx.read<<Overlay.DialogPresentation?>>(spec.presentation, use) or "automatic"
 			assert(policy == "automatic" or policy == "inset", "Facet UI.Dialog: invalid presentation")
@@ -51,7 +53,12 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			return ctx.metric("space.m", use)
 		end
 		local function widthPx(use: ComposeTypes.Use): number
-			local preset = ctx.read<<Overlay.WidthPreset?>>(spec.width, use) or "automatic"
+			local limit = math.max(0, use(extent).X - 2 * margin(use))
+			local width: Overlay.DialogWidth = ctx.read<<Overlay.DialogWidth?>>(spec.width, use) or "automatic"
+			if type(width) == "number" then
+				return math.min(width * use(metricScale), limit)
+			end
+			local preset: Overlay.WidthPreset = width
 			if
 				spec.bodyHeight ~= nil
 				and preset == "automatic"
@@ -59,7 +66,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			then
 				preset = "wide"
 			end
-			return math.max(0, math.min(parts.width(ctx, preset, use), use(extent).X - 2 * margin(use)))
+			return math.min(parts.width(ctx, preset, use), limit)
 		end
 		local covering = Compose.cell(false)
 		local function available(use: ComposeTypes.Use): number
@@ -309,6 +316,15 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				end),
 			})
 		end
+		local function side(use: ComposeTypes.Use): Overlay.Align
+			local align = ctx.read<<Overlay.Align?>>(spec.align, use) or "center"
+			return if use(covering) then "center" else align
+		end
+		local function offset(use: ComposeTypes.Use): number
+			local spare = (use(extent).X - widthPx(use)) / 2
+			local shift = math.max(0, spare - ctx.metric("space.xl", use))
+			return if side(use) == "start" then -shift else shift
+		end
 		return function(phase: Nav.PresencePhase?): Surface
 			local settled = Compose.cell(false)
 			local shown = surfaces.appearance(phase, ctx.motionTiming("dialog"), settled)
@@ -318,9 +334,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			end)
 			local panelProps: Types.CanvasGroupProps = {
 				Name = "Panel",
-				AnchorPoint = V2.new(0.5, 0.5),
+				AnchorPoint = function(use: ComposeTypes.Use)
+					return V2.new(0.5, if side(use) == "center" then 0.5 else 0)
+				end,
 				Position = function(use: ComposeTypes.Use)
-					return D2.new(0.5, 0, 0.5, -keyboard(use) / 2)
+					if side(use) == "center" then
+						return D2.new(0.5, 0, 0.5, -keyboard(use) / 2)
+					end
+					return D2.new(0.5, offset(use), 0, margin(use))
 				end,
 				Size = function(use: ComposeTypes.Use)
 					if use(covering) then

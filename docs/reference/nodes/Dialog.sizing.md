@@ -25,7 +25,14 @@ leave clear margins. Inset presentation keeps the theme's `space.m` outer margin
 and caps the body inside it. Use inset presentation when the player needs to
 see the context around a modal form, including on a short landscape screen.
 
-`width` keeps the `automatic`, `narrow` and `wide` presets. For a bounded body,
+`align` accepts `"center"` (the default), `"start"` or `"end"`, fixed or readable.
+Start and end move the panel to that side of the layer, the theme's `space.xl`
+from its edge, and hang it from the top margin, so its top edge stays still
+when its height changes. Use them when the player must see something beside the panel. A
+panel that covers the safe area ignores `align`.
+
+`width` accepts a finite positive number in logical units, scaled as
+`bodyHeight` is, or the `automatic`, `narrow` and `wide` presets. For a bounded body,
 automatic width uses the wide preset at the wide size class and the automatic
 preset otherwise. The size class uses the layer width divided by the active
 metric scale. Every preset is capped by the layer width less the outer margins.

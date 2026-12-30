@@ -23,6 +23,7 @@ local KEYS = {
 	"closeButton",
 	"scrim",
 	"width",
+	"align",
 	"presentation",
 	"bodyHeight",
 	"contentSelectable",
@@ -77,7 +78,16 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				0
 			)
 		end
-		parts.checkPreset(ctx, where, "width", spec.width, parts.WIDTH_PRESETS)
+		local width = ctx.read<<Overlay.DialogWidth?>>(spec.width)
+		if type(width) == "number" then
+			assert(
+				width == width and width > 0 and width < math.huge,
+				"Facet UI.Dialog: width must be a preset or a finite positive logical width"
+			)
+		else
+			parts.checkPreset(ctx, where, "width", spec.width, parts.WIDTH_PRESETS)
+		end
+		parts.checkPreset(ctx, where, "align", spec.align, { "start", "center", "end" })
 		parts.checkPreset(ctx, where, "presentation", spec.presentation, { "automatic", "inset" })
 		local function requestedHeight(use: ComposeTypes.Use?): Overlay.DialogBodyHeight?
 			local value = ctx.read<<Overlay.DialogBodyHeight?>>(spec.bodyHeight, use)

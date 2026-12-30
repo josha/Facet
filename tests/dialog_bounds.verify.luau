@@ -129,6 +129,50 @@ return function(harness: Verify.Harness)
 		end,
 	})
 
+	harness:case("align puts a numbered width at either side and a covering panel ignores it", {
+		id = "dialog-bounds-align",
+		run = function(t: Verify.Context)
+			local align = Compose.cell<<"start" | "center" | "end">>("end")
+			local width = Compose.cell<<number | "wide">>(600)
+			local policy = Compose.cell<<Facet.DialogPresentation>>("inset")
+			local w = assert(world.new(function(UI)
+				return UI.Dialog {
+					isPresented = Compose.cell(true),
+					closeButton = false,
+					align = align,
+					width = width,
+					presentation = policy,
+					bodyHeight = 240,
+					content = function()
+						return UI.ScrollView { height = "fill", width = "fill" }
+					end,
+				}
+			end, { motionLevel = "none" }, { size = Vector2.new(1200, 700) }))
+			t:defer(w.stop)
+			local panel = w.get("Panel", "Frame")
+			local edge = Facet.themes.neutralPackage().metrics.space.xl
+			t:expect(panel.Size.X.Offset):toBe(600)
+			t:expect(panel.Position.X.Offset):toBe(300 - edge)
+			t:expect(panel.AnchorPoint.Y):toBe(0)
+			t:expect(panel.Position.Y.Offset):toBe(Facet.themes.neutralPackage().metrics.space.m)
+			align:set("start")
+			t:expect(panel.Position.X.Offset):toBe(edge - 300)
+			align:set("center")
+			t:expect(panel.Position.X.Offset):toBe(0)
+			t:expect(panel.Position.Y.Scale):toBe(0.5)
+			t:expect(panel.AnchorPoint.Y):toBe(0.5)
+			align:set("end")
+			width:set("wide")
+			t:expect(panel.Size.X.Offset):toBe(800)
+			t:expect(panel.Position.X.Offset):toBe(200 - edge)
+			width:set(5000)
+			t:expect(panel.Position.X.Offset):toBe(0)
+			policy:set("automatic")
+			w.size(w.screen, 844, 180)
+			t:expect(panel.Position.X.Offset):toBe(0)
+		end,
+	})
+
 	harness:case("logical body height follows reactive resolution and ten-foot scaling once", {
 		id = "dialog-bounds-logical-scale",
 		run = function(t: Verify.Context)
