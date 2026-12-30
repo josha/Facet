@@ -55,6 +55,11 @@ local function buildWrapped(
 		active = false
 		self.rewidth = nil
 		settling[self] = nil
+		self.wrappedText, self.wrappedUnit = nil, nil
+		self.wrappedBox, self.wrappedInset = nil, nil
+		if self.alive then
+			holdHeight(self, false)
+		end
 		finish()
 	end)
 	local function run(width: number, text: string)
