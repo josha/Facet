@@ -18,7 +18,9 @@ Motion.Fade option values and behavior.
   `S > .facet-fade-stroke` with the same properties, so the stroke resolves
   exactly like the node's theme stroke. While a fade runs the node is tagged
   `facet-fading`: its `::UIStroke` is disabled and `FadeStroke` is enabled in
-  the same style pass, so the outline fades with the fill and the content. A
+  the same style pass, so the outline fades with the fill and the content. When
+  the fade ends, `FadeStroke` stays for two more frames, until the style pass
+  has enabled the `::UIStroke` again. A
   game rule on `S::UIStroke` gets the same twin. `FindFirstChildWhichIsA("UIStroke")`
   on a faded node returns `FadeStroke`.
 - A presentation's fade leads its travel. An Alert, Dialog, Popover, Menu,

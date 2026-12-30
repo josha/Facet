@@ -145,30 +145,51 @@ return function(
 			return types.NumberSequence.new(transparency(use))
 		end
 		local latched = Compose.cell(true)
+		local function fading(use: ComposeTypes.Use): boolean
+			return chrome ~= false and use(shown) and transparency(use) > 0
+		end
+		local edged = Compose.cell(false)
+		local held: RBXScriptConnection? = nil
+		local function release()
+			if held then
+				held:Disconnect()
+				held = nil
+			end
+		end
 		local stop = runtime.mountFragment(function()
 			return {
-				Compose.show(function(use: ComposeTypes.Use)
-					return chrome ~= false and use(shown) and transparency(use) > 0
-				end, function()
+				Compose.show(fading, function()
+					release()
+					edged:set(true)
 					node:AddTag("facet-fading")
 					Compose.cleanup(function()
 						node:RemoveTag("facet-fading")
+						if frames == nil then
+							edged:set(false)
+							return
+						end
+						local beats = 0
+						held = frames.Heartbeat:Connect(function()
+							beats += 1
+							if beats >= 2 then
+								release()
+								edged:set(false)
+							end
+						end)
 					end)
-					return Compose.fragment(function()
-						return {
-							Host.UIGradient "FadePaint" { Transparency = paint },
-							ctx.styled(
-								Host.UIStroke "FadeStroke" {
-									Host.UIGradient "FadePaint" {
-										Transparency = function(use: ComposeTypes.Use): NumberSequence
-											return if use(latched) then types.NumberSequence.new(1) else paint(use)
-										end,
-									},
-								},
-								"fade-stroke"
-							),
-						}
-					end)
+					return Host.UIGradient "FadePaint" { Transparency = paint }
+				end),
+				Compose.show(edged, function()
+					return ctx.styled(
+						Host.UIStroke "FadeStroke" {
+							Host.UIGradient "FadePaint" {
+								Transparency = function(use: ComposeTypes.Use): NumberSequence
+									return if use(latched) then types.NumberSequence.new(1) else paint(use)
+								end,
+							},
+						},
+						"fade-stroke"
+					)
 				end),
 				Compose.show(function(use: ComposeTypes.Use)
 					return use(shown) and (persistent == true or amount(use) > 0)
@@ -300,7 +321,10 @@ return function(
 				end),
 			}
 		end, node)
-		Compose.cleanup(stop)
+		Compose.cleanup(function()
+			stop()
+			release()
+		end)
 		return node
 	end
 	local liveAuthoredTheme = Compose.isValue(authoredTheme) or type(authoredTheme) == "function"

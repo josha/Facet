@@ -50,6 +50,22 @@ return function(verifyHarness: Verify.Harness)
 			expect(panel:HasTag("facet-fading")):toBe(false)
 		end)
 
+		case("holds the fading outline until the theme stroke is back", function(own)
+			local w = openDialog(own, nil, nil, { runService = true })
+			local panel = w.get("Panel", "Frame")
+			w.size(panel, 560, 200)
+			for _ = 1, 120 do
+				if panel:HasTag("facet-fading") then
+					expect(panel:FindFirstChild("FadeStroke") ~= nil):toBe(true)
+					w.advance(1 / 60)
+				end
+			end
+			expect(panel:HasTag("facet-fading")):toBe(false)
+			expect(panel:FindFirstChild("FadeStroke") ~= nil):toBe(true)
+			w.advance(1 / 60, 3)
+			expect(panel:FindFirstChild("FadeStroke")):toBe(nil)
+		end)
+
 		case("keeps the panel slot fixed while its paint appears", function(own)
 			local w = openDialog(own)
 			local panel = w.get("Panel", "Frame")
