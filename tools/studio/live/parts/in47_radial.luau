@@ -140,13 +140,13 @@ end
 
 add("pad-radial-held-dpad-steps-once", {}, function(t: LiveTest)
 	local io = device(t)
+	io.warm()
 	local menu = radial(t)
 	local north, east = t.maybe(menu.sectors.N.button, "GuiObject"), menu.sectors.E.button
 	if not (north and east) then
 		t.check("the compass buttons mount", false)
 		return
 	end
-	io.warm()
 	GuiService.SelectedObject = north
 	t.settle(4)
 	local visited: { string } = {}
@@ -182,13 +182,13 @@ end)
 
 add("pad-radial-held-stick-rests", {}, function(t: LiveTest)
 	local io = device(t)
+	io.warm()
 	local menu = radial(t)
 	local south = t.maybe(menu.sectors.S.button, "GuiObject")
 	if not south then
 		t.check("the compass buttons mount", false)
 		return
 	end
-	io.warm()
 	GuiService.SelectedObject = south
 	t.settle(4)
 	local visited: { string } = {}

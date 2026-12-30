@@ -118,7 +118,7 @@ add("playlist-pad-reorder-and-tray-walk", {}, function(t)
 		return table.concat(out, ",")
 	end
 	local body = t.maybe(t.find(stage, "Body"), "GuiBase2d")
-	local edit = t.maybe(visibleNamed(t, stage, "Edit"), "TextLabel")
+	local edit = t.maybe(visibleNamed(t, stage, "Edit"), "TextButton")
 	if edit then
 		GuiService.SelectedObject = edit
 		t.settle(2)
