@@ -1,8 +1,10 @@
 # 0.27.0
 
-- Repinned Compose to `v0.14.1` and Verify to `v0.32.1`.
-- Removed about 21,100 net lines from `src/`. Controls compose shared prop and engine types and share helpers for tags, menus, overlays, collections, sliders, dates and reordering. The public surface does not change.
-- Removed 82 MB (86,200 lines) of archived evaluation evidence, and about 9,600 net lines from tests, examples and tools through shared test, live-suite and lab catalog scaffolding.
+- Repinned Compose to `v0.15.2` and Verify to `v0.35.0`.
+- Removed ~21,100 net lines from `src/` and ~9,600 net lines from tests, examples, and tools while preserving the exact public surface, and added `tools/bloat.policy` (zero ratchets) to keep source, test, tool, and doc files bounded.
+- Optimized hot runtime, layout, collection, and focus paths (with Compose `v0.15.2`): `-5.8%` geomean time and `-4.7%` geomean heap across the 30 `ui-components` workloads (now sharded across 4 required CI jobs in `.github/workflows/library-benchmarks.yml`).
+- Fixed focus-registry teardown when unmounting overlapping scopes, stabilized paired-perf GC settling, and fixed `ZoomEnter` D-pad navigation in `src/ui/zoom_view_targets.luau` to set `capture = true`.
+- Removed 82 MB (86,200 lines) of archived evaluation evidence.
 - **Shows measured collections that stayed hidden.** A `VirtualList` or `VirtualGrid` with `measure = true` could build a row two times, or wait for a row that had already left its window. Its rows then stayed invisible, and a page around it waited for the 60 frame limit.
 - Keep a `ScrollView` with `height = "hug"` inside its `maxHeight`. Roblox does not apply a maximum size to an automatic height, and it cuts the automatic canvas to the maximum. The view grew past its limit, or its last rows could not be reached.
 - Give wrapped text its measured height when the engine wraps it at a different width. A `Menu` row, a list title of a `RadialMenu` and text that shares a row with other parts were cut to one or two lines, or were one line too tall.
