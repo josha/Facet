@@ -30,6 +30,27 @@
         "screens": {
           "$path": "screens.luau"
         },
+        "app_shell": {
+          "$path": "app_shell.luau"
+        },
+        "avatar_scene": {
+          "$path": "avatar_scene.luau"
+        },
+        "chat_messages": {
+          "$path": "chat_messages.luau"
+        },
+        "discovery": {
+          "$path": "discovery.luau"
+        },
+        "game_detail": {
+          "$path": "game_detail.luau"
+        },
+        "model_types": {
+          "$path": "model_types.luau"
+        },
+        "screen_elements": {
+          "$path": "screen_elements.luau"
+        },
         "scenes": {
           "$path": "scenes.luau"
         },
