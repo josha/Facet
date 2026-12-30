@@ -59,6 +59,54 @@ return function(verifyHarness: Verify.Harness)
 			expect((w.selected())):toBe("A")
 			w.stop()
 		end)
+		case("a tilt that the game takes back leaves the control that was selected", function()
+			local w, select, press = page()
+			select("A")
+			w.wait(1)
+			select("B")
+			select("A")
+			w.wait(0.05)
+			expect((press())):toBe("A")
+			w.stop()
+		end)
+		case("a native button in a Facet container keeps the press for the game", function()
+			local w = setup(function(UI)
+				return UI.VStack "Page" { UI.Button "A" { label = "A" } }
+			end)
+			local native = w.engine.new("TextButton")
+			native.Name = "Native"
+			native.Selectable = true
+			native.Parent = w.find("Page")
+			w.gui.SelectedObject = Nodes.as(w.find("A"), "TextButton")
+			w.wait(1)
+			w.gui.SelectedObject = native
+			expect(#w.press(w.engine.types.Enum.KeyCode.ButtonL3)):toBe(0)
+			expect((w.selected())):toBe("Native")
+			w.stop()
+		end)
+		case("a Composition HUD button returns the selection to the game after the press", function()
+			local boosts = 0
+			local w = setup(function(UI)
+				return UI.Composition "Hud" {
+					UI.Region "Boost" {
+						zone = "bottomRight",
+						rank = 1,
+						UI.Button "BoostButton" {
+							label = "Boost",
+							onActivate = function()
+								boosts += 1
+							end,
+						},
+					},
+				}
+			end)
+			w.gui.SelectedObject = Nodes.as(w.find("BoostButton"), "TextButton")
+			w.wait(1)
+			w.press(w.engine.types.Enum.KeyCode.ButtonL3)
+			expect(boosts):toBe(1)
+			expect((w.selected())):toBe("nil")
+			w.stop()
+		end)
 		case("the press plays the control's own press haptic", function()
 			local w, select, press = page()
 			local played = 0

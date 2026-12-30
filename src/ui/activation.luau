@@ -125,6 +125,10 @@ function activation.provide(node: Instance, activate: Listener): () -> ()
 	end
 end
 
+function activation.has(node: Instance): boolean
+	return activators[node] ~= nil
+end
+
 function activation.trigger(node: Instance, input: InputObject?, clicks: number?): boolean
 	local activate = activators[node]
 	if activate == nil then

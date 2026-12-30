@@ -10,8 +10,8 @@ Factory-options.stickPress option values and behavior.
   game, for example during a race.
 - A press can also tilt the stick. When the selection moved less than 0.15
   seconds before the press, Facet selects and activates the control that was
-  selected before.
+  selected before. A move that the game takes back at once does not count.
 - A text field, a RadialMenu, a drag and your own native buttons do not read
-  the press.
+  the press, and the game's own actions get it.
 - Remove a listener of the game that presses a Facet Button on `ButtonL3`.
   With it, one press activates the Button two times.

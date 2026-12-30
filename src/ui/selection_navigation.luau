@@ -187,7 +187,10 @@ return function(
 			Compose.watch(function(use: ComposeTypes.Use)
 				local selected = use(selectedObject)
 				if selected and selected ~= current then
-					before, current, movedAt = current, selected, now()
+					if now() - movedAt >= SLIP_SECONDS then
+						before = current
+					end
+					current, movedAt = selected, now()
 				end
 			end)
 			ctx.Host.InputContext {
@@ -196,7 +199,11 @@ return function(
 				Priority = 5000,
 				Sink = true,
 				Enabled = function(use: ComposeTypes.Use): boolean
-					return ctx.read(config.stickPress, use) ~= false and ownedByFacet(use(selectedObject))
+					local selected = use(selectedObject)
+					return ctx.read(config.stickPress, use) ~= false
+						and selected ~= nil
+						and activation.has(selected)
+						and ownedByFacet(selected)
 				end,
 				ctx.Host.InputAction {
 					Name = "Press",
@@ -211,6 +218,7 @@ return function(
 							slipped
 							and slipped ~= target
 							and now() - movedAt < SLIP_SECONDS
+							and activation.has(slipped)
 							and ctx.available(slipped)
 						then
 							ctx.selection.set(slipped)
@@ -222,6 +230,11 @@ return function(
 								haptic:Play()
 							end
 							activation.trigger(target)
+							for _, record in responders:peek() do
+								if record.activated then
+									record.activated(target)
+								end
+							end
 						end
 					end,
 					ctx.Host.InputBinding { KeyCode = E.KeyCode.ButtonL3 },
