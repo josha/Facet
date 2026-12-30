@@ -145,6 +145,14 @@ local function planned(cases: { Case })
 	end
 end
 
+local function joined<T>(groups: { { T } }): { T }
+	local cases: { T } = {}
+	for _, group in groups do
+		table.move(group, 1, #group, #cases + 1, cases)
+	end
+	return cases
+end
+
 local PAD: { [string]: Enum.KeyCode } = {
 	ButtonA = Enum.KeyCode.Nine,
 	ButtonB = Enum.KeyCode.Zero,
@@ -324,6 +332,7 @@ return {
 	gamepadWatch = gamepadWatch,
 	grown = grown,
 	interactive = interactive,
+	joined = joined,
 	layerOf = layerOf,
 	luminance = luminance,
 	overlap = overlap,
