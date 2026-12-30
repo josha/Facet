@@ -14,6 +14,7 @@ local Engine = require("../../src/ui/engine_types")
 local Theme = require("../../src/ui/theme_types")
 local PathShapes = require("../../src/ui/nav_path_shapes")
 local Compose = require("../../src/vendor/compose/src/core")
+local ComposeTypes = require("../../src/vendor/compose/src/core/types")
 local Dataset = require("../../examples/performance/lab/dataset")
 local Runtime = require("../../src/vendor/compose/src/core/runtime")
 export type Classes = {
@@ -315,7 +316,7 @@ local function exports(): {
 	ThemePackage: Facet.ThemePackage,
 	ReadOnlyThemePackage: Facet.ReadOnlyThemePackage,
 	CFrameReadOnlyValue: Compose.ReadOnlyValue<CFrame>,
-	Timeline: Runtime.Timeline,
+	Timeline: ComposeTypes.Timeline,
 	UIPaddingConstructor: Engine.NamedConstructor<Engine.UIPaddingNativeProps, UIPadding>,
 	UIScaleConstructor: Engine.NamedConstructor<Engine.UIScaleNativeProps, UIScale>,
 	UIStrokeConstructor: Engine.NamedConstructor<Engine.UIStrokeNativeProps, UIStroke>,

@@ -230,7 +230,7 @@ return function(opts: MountOpts)
 				table.insert(parts, `{k}={tostring(x)}`)
 			end
 			table.sort(parts)
-			return `\{{table.concat(parts, ", ")}\}`
+			return `\{{table.concat(parts, ", ")}}`
 		end
 		return tostring(v)
 	end

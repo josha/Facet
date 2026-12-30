@@ -72,15 +72,26 @@ local function sliceCenter(module: string, asset: string): { number }?
 	local path = ("examples/themes/%s.luau"):format(module)
 	local source = string.gsub(fs.readFileToString(path), "\r\n", "\n")
 	local at = string.find(source, "\t" .. asset .. " = {", 1, true)
-	if at == nil then
-		error(("%s.luau declares no art entry '%s'"):format(module, asset), 0)
+	local x0: string?, y0: string?, x1: string?, y1: string?
+	if at ~= nil then
+		local block = string.sub(source, at, at + 599)
+		x0, y0, x1, y1 = string.match(block, "sliceCenter = { x0 = (%d+), y0 = (%d+), x1 = (%d+), y1 = (%d+) }")
+	else
+		local line = string.match(source, "\t" .. asset .. " = sliced%([^%)]+%)")
+		if line == nil then
+			error(("%s.luau declares no art entry '%s'"):format(module, asset), 0)
+		end
+		x0, y0, x1, y1 = string.match(line, ",%s*(%d+),%s*(%d+),%s*(%d+),%s*(%d+)%)")
 	end
-	local block = string.sub(source, at, at + 599)
-	local x0, y0, x1, y1 = string.match(block, "sliceCenter = { x0 = (%d+), y0 = (%d+), x1 = (%d+), y1 = (%d+) }")
-	if x0 == nil or y0 == nil or x1 == nil or y1 == nil then
+	local n0, n1, n2, n3 =
+		if x0 then tonumber(x0) else nil,
+		if y0 then tonumber(y0) else nil,
+		if x1 then tonumber(x1) else nil,
+		if y1 then tonumber(y1) else nil
+	if n0 == nil or n1 == nil or n2 == nil or n3 == nil then
 		return nil
 	end
-	return { tonumber(x0) :: number, tonumber(y0) :: number, tonumber(x1) :: number, tonumber(y1) :: number }
+	return { n0, n1, n2, n3 }
 end
 
 function Sample.measure(image: Raster.Image, rect: { number }?): (number, number, number, number)

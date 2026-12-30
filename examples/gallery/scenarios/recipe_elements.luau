@@ -282,7 +282,6 @@ return function(ctx: ExampleContext, wrapLabels: { string })
 		UI = UI,
 		Compose = Compose,
 		Host = Host,
-		Compose = Compose,
 		UDim = UDim,
 		UDim2 = UDim2,
 		Vector2 = Vector2,

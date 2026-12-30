@@ -36,6 +36,8 @@ local function build(suites: { string }): Project
 		storage.FacetShowcase = {
 			["$className"] = "Folder",
 			screen = { ["$path"] = "gallery/client/screen.luau" },
+			screen_config = { ["$path"] = "gallery/client/screen_config.luau" },
+			preview_labels = { ["$path"] = "gallery/client/preview_labels.luau" },
 			demo_picker = { ["$path"] = "gallery/client/demo_picker.luau" },
 		}
 	end
