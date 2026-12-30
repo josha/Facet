@@ -155,7 +155,8 @@ return function(ctx: Types.Context): (label: TextLabel, options: Options) -> ()
 			return
 		end
 		local label, wrap = self.label, self.wrap
-		if label.Size ~= self.size or label.AutomaticSize ~= self.mode then
+		local heldByHeightFloor = label.AutomaticSize == E.AutomaticSize.None
+		if label.Size ~= self.size or label.AutomaticSize ~= self.mode and not heldByHeightFloor then
 			self.active = false
 			local stop = self.stop
 			if not self.canFit and stop then
