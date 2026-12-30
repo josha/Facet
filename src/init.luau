@@ -405,7 +405,7 @@ export type DesignKit = SurfaceTypes.DesignKit
 export type StyleTags = SurfaceTypes.StyleTags
 export type Facet = SurfaceTypes.Facet
 
-local VERSION = "0.27.0"
+local VERSION = "0.27.1"
 local COMPOSE_COMMIT = "e4e8855cde2b8915b84d36f4ce8bcede9a08bbee"
 local COMPOSE_VERSION = "0.15.2"
 

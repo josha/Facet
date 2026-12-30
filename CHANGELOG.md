@@ -1,7 +1,8 @@
-# Unreleased
+# 0.27.1
 
-- Activate the selected control when the player presses the left stick in, as ButtonA does. When that press also tilted the stick and moved the selection, the control that was selected before is activated. **Takes `ButtonL3` from the game while a Facet control is selected.** Set the new option `stickPress` of `Facet.app` and `Facet.controls` to `false`, or to a readable that is `false` during play, to keep it.
-- Keep a panel's outline on in every frame of `Motion.Fade`. The fade took its own outline away two frames before Roblox drew the theme's stroke again, so a white edge blinked at the end of a fade in.
+- Keep the fading outline until the theme stroke returns so the panel edge no longer flashes white at the end of `Motion.Fade` (#707).
+- Press the left stick to activate the selected control. If the press tilts the stick and moves selection, the original control still activates. **Facet takes `ButtonL3` while a control is selected.** Set `stickPress` to `false` on `Facet.app` or `Facet.controls` to keep the button for the game (#708).
+- Clear the text measurement and held height when the wrapped text height floor is released. Turning off wrapping during a reactive update no longer raises `reactive/disposed-formula` (#710).
 
 # 0.27.0
 
