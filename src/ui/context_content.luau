@@ -6,6 +6,7 @@ local Theme = require("./theme_types")
 local standardIcons = require("./icons")
 local iconStrokes = require("./icon_strokes")
 local layoutKit = require("./layout_kit")
+local sizeFloor = require("./size_floor")
 local textMeasure = require("./text_measure")
 local textChanges = require("./text_changes")
 local support = require("./theme_support")
@@ -49,6 +50,12 @@ type MeasuredLayout = {
 	remeasure: (() -> ())?,
 	floorApply: ((ComposeTypes.Use?) -> ())?,
 	overridden: boolean?,
+	wrappedText: Vector2?,
+	wrappedBox: number?,
+	wrappedInset: number?,
+	rewidth: ((number) -> ())?,
+	held: boolean?,
+	wrappedUnit: (() -> ComposeTypes.ReadOnlyValue<number>)?,
 	hasFloorHost: boolean?,
 	kind: string?,
 	scope: { dispose: () -> () }?,
@@ -152,7 +159,7 @@ end
 local function reflow(self: MeasuredLayout, metrics: boolean?)
 	local automatic = self.snapMode
 	local E = self.ctx.types.Enum
-	if automatic ~= E.AutomaticSize.None then
+	if automatic ~= E.AutomaticSize.None and not self.held then
 		self.refreshing = true
 		local style = textStyle(self)
 		if metrics then
@@ -356,7 +363,11 @@ local function handleChanged(self: MeasuredLayout, property: string)
 	elseif property == "FontFace" or property == "TextSize" then
 		styleChanged(self)
 	elseif property == "AutomaticSize" then
-		if not self.refreshing then
+		if
+			not self.refreshing
+			and not (self.held and self.label.AutomaticSize == self.ctx.types.Enum.AutomaticSize.None)
+		then
+			self.held = nil
 			self.snapMode = self.label.AutomaticSize
 			invalidate(self)
 		end
@@ -373,6 +384,56 @@ local function handleChanged(self: MeasuredLayout, property: string)
 	end
 end
 
+local function flexed(self: MeasuredLayout): boolean
+	local parent = self.label.Parent
+	local layout = if parent then parent:FindFirstChildWhichIsA("UIListLayout") else nil
+	local flex = self.label:FindFirstChildWhichIsA("UIFlexItem")
+	return layout ~= nil
+		and flex ~= nil
+		and layout.FillDirection == self.ctx.types.Enum.FillDirection.Horizontal
+		and flex.FlexMode ~= self.ctx.types.Enum.UIFlexMode.None
+end
+
+local function whole(self: MeasuredLayout): boolean
+	local E = self.ctx.types.Enum
+	return self.snapMode == E.AutomaticSize.Y and textStyle(self).truncate == E.TextTruncate.None
+end
+
+local function holds(self: MeasuredLayout): boolean
+	return whole(self) and flexed(self)
+end
+
+local function miswrapped(self: MeasuredLayout): boolean
+	local expected, unit = self.wrappedText, self.wrappedUnit
+	if expected == nil or unit == nil or not whole(self) then
+		return false
+	end
+	local glyph = self.label.TextBounds
+	local scale, slack = unit():peek(), textStyle(self).size / 2
+	local seen, tall = glyph / scale, self.label.AbsoluteSize.Y / scale
+	if tall - (self.wrappedBox or tall) > slack then
+		return true
+	end
+	return flexed(self)
+		or (glyph.Y > 0 and (math.abs(seen.Y - expected.Y) > slack or math.abs(seen.X - expected.X) > slack))
+end
+
+local function floorOf(self: MeasuredLayout, height: number): number
+	return if self.held then height else math.max(0, height - (self.wrappedInset or 0))
+end
+
+local function holdHeight(self: MeasuredLayout, held: boolean)
+	if (self.held == true) == held then
+		return
+	end
+	local E = self.ctx.types.Enum
+	self.held = held
+	self.refreshing = true
+	runFloor(self)
+	self.label.AutomaticSize = if held then E.AutomaticSize.None else self.snapMode
+	self.refreshing = false
+end
+
 checkStale = function(self: MeasuredLayout)
 	local glyph, mode, box = self.lastBounds, self.snapMode, self.box
 	local E = self.ctx.types.Enum
@@ -387,6 +448,10 @@ checkStale = function(self: MeasuredLayout)
 			self.clippedAttempt = attempt
 			remeasure()
 		end
+	end
+	if self.wrappedText ~= nil and miswrapped(self) then
+		holdHeight(self, true)
+		return
 	end
 	local stale = (measured or self.ctx.config.services.TextService ~= nil)
 		and freeX
@@ -412,6 +477,49 @@ checkStale = function(self: MeasuredLayout)
 	end
 end
 
+local settling: { [MeasuredLayout]: boolean } = {}
+local settlePending, settleRunning = false, false
+
+local function settleWrapped()
+	local widths: { [MeasuredLayout]: number } = {}
+	for entry in settling do
+		if entry.alive then
+			widths[entry] = entry.label.AbsoluteSize.X
+		end
+	end
+	table.clear(settling)
+	settlePending, settleRunning = false, true
+	for entry, width in widths do
+		local rewidth = entry.rewidth
+		if rewidth then
+			rewidth(width)
+		end
+	end
+	settleRunning = false
+	local wrong: { MeasuredLayout } = {}
+	for entry in widths do
+		if entry.alive and miswrapped(entry) then
+			table.insert(wrong, entry)
+		end
+	end
+	for _, entry in wrong do
+		holdHeight(entry, true)
+	end
+end
+
+local function settleLater(self: MeasuredLayout)
+	if settleRunning then
+		return
+	end
+	settling[self] = true
+	if task == nil then
+		settleWrapped()
+	elseif not settlePending then
+		settlePending = true
+		task.defer(settleWrapped)
+	end
+end
+
 local function buildWrapped(
 	self: MeasuredLayout,
 	wrappedHeight: ComposeTypes.Value<number>,
@@ -434,33 +542,29 @@ local function buildWrapped(
 		serial += 1
 		last = ""
 		wrappedHeight:set(0)
+		self.wrappedText = nil
 		runFloor(self)
+		holdHeight(self, false)
 		finish()
 	end
 	local words = runtime.observe(label, "Text", if self.framed then { frame = true } else nil)
 	local wrappedSize = runtime.observe(label, "AbsoluteSize", if self.framed then { frame = true } else nil)
+	local seen, wanted = 0, false
 	Compose.cleanup(function()
 		active = false
+		self.rewidth = nil
+		settling[self] = nil
 		finish()
 	end)
-	Compose.watch(function(use: ComposeTypes.Use)
-		use(ensureRevision(self))
-		local mode = self.snapMode
-		if not isWrapped(self) or not (mode == E.AutomaticSize.Y or mode == E.AutomaticSize.XY) then
-			clear()
-			return
-		end
-		local size = use(wrappedSize)
-		assert(typeof(size) == "Vector2")
-		local wide = size.X / use(unit())
+	local function run(width: number, text: string)
+		seen = width
+		local wide = width / unit():peek()
 		local padding = label:FindFirstChildWhichIsA("UIPadding")
 		if padding then
 			local left: UDim = padding:GetStyled("PaddingLeft")
 			local right: UDim = padding:GetStyled("PaddingRight")
 			wide -= left.Offset + right.Offset + wide * (left.Scale + right.Scale)
 		end
-		local text = use(words)
-		assert(type(text) == "string")
 		local style = textStyle(self)
 		local font, points, spacing = style.face, style.size, style.lineHeight
 		if wide <= 0 or text == "" then
@@ -494,10 +598,21 @@ local function buildWrapped(
 				end
 				local height = measured.Y + math.ceil((lineCount - 1) * points * (math.max(spacing, 1) - 1)) + vertical
 				local shrinking = height < wrappedHeight:peek()
+				self.wrappedText = ctx.types.Vector2.new(measured.X, height - vertical)
+				self.wrappedBox, self.wrappedInset = height, vertical
 				wrappedHeight:set(height)
+				self.wrappedUnit = unit
 				runFloor(self)
-				if shrinking then
+				if shrinking and self.held then
+					holdHeight(self, false)
 					deferReflow(self)
+				elseif if self.framed then holds(self) else miswrapped(self) then
+					holdHeight(self, true)
+				elseif shrinking then
+					deferReflow(self)
+				end
+				if self.framed then
+					settleLater(self)
 				end
 			end
 			if ticket == serial then
@@ -508,6 +623,33 @@ local function buildWrapped(
 			task.spawn(measure)
 		else
 			measure()
+		end
+	end
+	self.rewidth = function(width: number)
+		local text = words:peek()
+		if type(text) == "string" and wanted then
+			run(if width > 0 then width else seen, text)
+		end
+	end
+	Compose.watch(function(use: ComposeTypes.Use)
+		use(ensureRevision(self))
+		local mode = self.snapMode
+		if not isWrapped(self) or not (mode == E.AutomaticSize.Y or mode == E.AutomaticSize.XY) then
+			wanted = false
+			clear()
+			return
+		end
+		local size = use(wrappedSize)
+		assert(typeof(size) == "Vector2")
+		use(unit())
+		local text = use(words)
+		assert(type(text) == "string")
+		seen = size.X
+		wanted = true
+		if self.framed then
+			settleLater(self)
+		else
+			run(size.X, text)
 		end
 	end)
 end
@@ -655,7 +797,7 @@ local function buildFloor(
 		local minimumX = if freeX then x else 0
 		local minimumY = if freeY
 			then y
-			elseif wrappedHeight then (if use then use(wrappedHeight) else wrappedHeight:peek())
+			elseif wrappedHeight then floorOf(self, if use then use(wrappedHeight) else wrappedHeight:peek())
 			else 0
 		local sameHigh = highX == maximumX and highY == maximumY
 		local maximum = if sameHigh
@@ -709,6 +851,22 @@ local function buildFloor(
 	end)
 end
 
+local function buildBorrowed(self: MeasuredLayout, height: ComposeTypes.Value<number>)
+	local ctx, label = self.ctx, self.label
+	local floor = sizeFloor.of(label, ctx.Compose.cell)
+	local unit = ctx.layoutUnit(label, "TextBoundsUnit")
+	self.floorApply = function()
+		floor.y:set(floorOf(self, height:peek()))
+	end
+	ctx.Compose.cleanup(function()
+		self.floorApply = nil
+		floor.y:set(0)
+	end)
+	buildWrapped(self, height, function()
+		return unit
+	end)
+end
+
 local function ownFloor(self: MeasuredLayout, body: (ComposeTypes.Owner) -> ()): ComposeTypes.RootScope
 	local Compose, runtime = self.ctx.Compose, self.ctx.runtime
 	local owner = self.floorOwner
@@ -733,7 +891,8 @@ end
 
 refloor = function(self: MeasuredLayout)
 	local next: string? = nil
-	if not self.overridden and self.alive then
+	local borrowed = self.overridden == true and self.label:FindFirstChild("TargetFloor") ~= nil
+	if self.alive and (borrowed or not self.overridden) then
 		local E = self.ctx.types.Enum
 		local measuring = self.ctx.config.services.TextService ~= nil
 		local mode = self.snapMode
@@ -741,9 +900,10 @@ refloor = function(self: MeasuredLayout)
 		local freeY = mode == E.AutomaticSize.Y or mode == E.AutomaticSize.XY
 		local retained = self.floor ~= nil and mode == E.AutomaticSize.None
 		if measuring and isWrapped(self) and (freeY or retained) then
-			next = "wrapped"
+			next = if borrowed then "borrowed" else "wrapped"
 		elseif
-			(self.textChanged or not measuring)
+			not borrowed
+			and (self.textChanged or not measuring)
 			and (freeX or (freeY and self.snapSize.X.Scale == 0) or retained)
 			and not isWrapped(self)
 			and textStyle(self).truncate == E.TextTruncate.None
@@ -754,13 +914,22 @@ refloor = function(self: MeasuredLayout)
 	if next == self.kind then
 		return
 	end
+	local borrowing = self.kind == "borrowed" or next == "borrowed"
 	self.kind = next
-	if next == nil then
+	if next == nil or borrowing then
 		releaseFloor(self)
 		local parts = self.parts
 		if parts ~= nil then
 			parts:set({})
 		end
+		if next == nil then
+			return
+		end
+	end
+	if next == "borrowed" then
+		self.scope = ownFloor(self, function()
+			buildBorrowed(self, self.ctx.Compose.cell(0))
+		end)
 		return
 	end
 	if self.inner then
@@ -811,7 +980,9 @@ local function attachMeasuredLayout(
 	local Compose, runtime = ctx.Compose, ctx.runtime
 	local framed = ctx.config.services.RunService ~= nil and dataModel() ~= nil
 	local currentText = label.Text
-	local hasFloorHost = label:FindFirstChildWhichIsA("UISizeConstraint") == nil
+	local limit = label:FindFirstChildWhichIsA("UISizeConstraint")
+	local borrows = limit ~= nil and limit.Name == "TargetFloor"
+	local hasFloorHost = limit == nil or borrows
 	local self: MeasuredLayout = {
 		ctx = ctx,
 		label = label,
@@ -849,6 +1020,7 @@ local function attachMeasuredLayout(
 	end
 	if hasFloorHost then
 		self.hasFloorHost = true
+		self.overridden = borrows
 		self.floorOwner = Compose.currentOwner()
 	end
 	local styled = label.StyledPropertiesChanged:Connect(function()
@@ -885,6 +1057,7 @@ local function attachMeasuredLayout(
 	end
 	checkStale(self)
 	local added: RBXScriptConnection? = nil
+	local removed: RBXScriptConnection? = nil
 	if hasFloorHost then
 		added = label.ChildAdded:Connect(function(child: Instance)
 			if child:IsA("UIPadding") then
@@ -892,6 +1065,13 @@ local function attachMeasuredLayout(
 			elseif child ~= self.floor and child:IsA("UISizeConstraint") and not self.overridden then
 				self.overridden = true
 				refloor(self)
+				removed = removed
+					or label.ChildRemoved:Connect(function(gone: Instance)
+						if gone:IsA("UISizeConstraint") and label:FindFirstChildWhichIsA("UISizeConstraint") == nil then
+							self.overridden = false
+							refloor(self)
+						end
+					end)
 			end
 		end)
 		refloor(self)
@@ -903,6 +1083,9 @@ local function attachMeasuredLayout(
 		changed()
 		if added then
 			added:Disconnect()
+			if removed then
+				removed:Disconnect()
+			end
 			releaseFloor(self)
 		end
 		local pending = self.pending

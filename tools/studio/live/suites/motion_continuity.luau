@@ -171,19 +171,31 @@ local checkerCase1: Case = {
 						Text = "This label cannot fit",
 						TextSize = 24,
 					},
+					Host.TextLabel "WrappedOverflow" {
+						Size = UDim2.fromOffset(120, 24),
+						Text = "This wrapped label needs more than one line",
+						TextWrapped = true,
+						TextSize = 24,
+					},
 				},
 			}
 		end)
 		local faults = clipping.inspect(stage)
 		local groupPath = t.get(stage, "ClippingGroup", "CanvasGroup"):GetFullName()
 		local framePath = t.get(stage, "ClippingFault", "Frame"):GetFullName()
-		local label, group, frame = false, false, false
+		local label, wrapped, group, frame = false, false, false, false
 		for _, fault in faults do
+			wrapped = wrapped
+				or (
+					fault.reason == "TextFits is false"
+					and string.find(fault.element, "WrappedOverflow", 1, true) ~= nil
+				)
 			label = label or string.find(fault.element, "TextOverflow", 1, true) ~= nil
 			group = group or fault.ancestor == groupPath
 			frame = frame or fault.ancestor == framePath
 		end
 		t.check("rejects text that does not fit", label, faults)
+		t.check("rejects wrapped text that is cut", wrapped, faults)
 		t.check("rejects CanvasGroup clipping", group, faults)
 		t.check("rejects ClipsDescendants clipping", frame, faults)
 		t.cleanup()

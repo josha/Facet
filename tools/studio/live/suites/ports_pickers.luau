@@ -3683,6 +3683,24 @@ local function scrimOf(t: LiveTest, name: string, modal: Instance?, layer: GuiBa
 	t.inside(`{name} dismissal target covers the screen`, layer, catcher, 1)
 end
 
+local PRESENT_FRAMES = 60
+
+local function presented(t: LiveTest, modal: Instance)
+	for _ = 1, PRESENT_FRAMES do
+		local scrim = modal:FindFirstChild("Scrim", true)
+		local selected = GuiService.SelectedObject
+		if
+			scrim
+			and numberOf(scrim, "BackgroundTransparency") < 0.95
+			and selected ~= nil
+			and selected:IsDescendantOf(modal)
+		then
+			return
+		end
+		t.settle(1)
+	end
+end
+
 add("dtp-ten-foot", {}, function(t)
 	if not tenFootCheck(t) then
 		return
@@ -3707,6 +3725,7 @@ add("dtp-ten-foot", {}, function(t)
 		t.as(root, "Frame"):GetAttribute("route") == "sheet",
 		t.as(root, "Frame"):GetAttribute("route")
 	)
+	presented(t, assert(modal))
 	centred(t, "the calendar sheet", assert(surface), assert(layer))
 	scrimOf(t, "the calendar", modal, assert(layer))
 	t.check("Done is shown and selectable", assert(done).Selectable and t.clipped(done) ~= nil, assert(done).Selectable)

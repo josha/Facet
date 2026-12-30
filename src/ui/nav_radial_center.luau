@@ -334,11 +334,15 @@ return function<V>(
 	})
 	ctx.textRole(preview, "caption")
 	surfaces.attach(preview, {
-		Host.UISizeConstraint {
-			MaxSize = function(use: ComposeTypes.Use): Vector2
-				return V2.new(if use(layout).list then math.huge else previewWidth(use), math.huge)
-			end,
-		},
+		Compose.show(function(use: ComposeTypes.Use): boolean
+			return not use(layout).list
+		end, function()
+			return Host.UISizeConstraint {
+				MaxSize = function(use: ComposeTypes.Use): Vector2
+					return V2.new(previewWidth(use), math.huge)
+				end,
+			}
+		end),
 	})
 	local textBounds = ctx.layoutSize(preview, layoutUnit)
 	Compose.watch(function(use: ComposeTypes.Use)

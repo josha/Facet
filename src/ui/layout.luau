@@ -1058,6 +1058,56 @@ return function(ctx: Types.Context, controls: ControlTypes.Controls?): ControlTy
 			Compose.cleanup(assert(runtime.host.observation).observeProperty(frame, "AbsoluteCanvasSize", queue))
 			refresh()
 		end
+		if axis ~= "x" and spec.maxHeight ~= nil then
+			local sized = properties.Size ~= nil or properties.AutomaticSize ~= nil
+			local cap = spec.maxHeight
+			local content, unit = ctx.observe.AbsoluteContentSize(layout), ctx.layoutUnit(frame)
+			local top = if insets then ctx.observe.PaddingTop(insets) else nil
+			local bottom = if insets then ctx.observe.PaddingBottom(insets) else nil
+			local needed = Compose.formula(function(use: ComposeTypes.Use): number
+				local height = use(content).Y / use(unit)
+				if top and bottom then
+					height += use(top).Offset + use(bottom).Offset
+				end
+				return math.ceil(height)
+			end)
+			local function hugs(use: ComposeTypes.Use): boolean
+				local mode = read<<Enum.AutomaticSize>>(automatic, use)
+				return not sized and (mode == E.AutomaticSize.Y or mode == E.AutomaticSize.XY)
+			end
+			local held = false
+			local capped = Compose.formula(function(use: ComposeTypes.Use): boolean
+				local limit, height = read<<number>>(cap, use), use(needed)
+				held = hugs(use) and (height > limit or (held and height > limit / 2))
+				return held
+			end)
+			if properties.CanvasSize == nil then
+				runtime.decorate(frame, {
+					CanvasSize = function(use: ComposeTypes.Use): UDim2
+						return if use(capped) or not hugs(use) then D2.fromOffset(0, use(needed)) else D2.new()
+					end,
+				})
+			end
+			if not sized then
+				runtime.decorate(frame, {
+					Size = function(use: ComposeTypes.Use): UDim2
+						local base = read<<UDim2>>(size, use)
+						if not use(capped) then
+							return base
+						end
+						local height = math.min(use(needed), read<<number>>(cap, use))
+						return D2.new(base.X.Scale, base.X.Offset, 0, height)
+					end,
+					AutomaticSize = function(use: ComposeTypes.Use): Enum.AutomaticSize
+						local mode = read<<Enum.AutomaticSize>>(automatic, use)
+						if not use(capped) then
+							return mode
+						end
+						return if mode == E.AutomaticSize.XY then E.AutomaticSize.X else E.AutomaticSize.None
+					end,
+				})
+			end
+		end
 		if axis == "x" and properties.CanvasSize == nil and properties.AutomaticCanvasSize == nil then
 			local content = ctx.observe.AbsoluteContentSize(layout)
 			local unit = ctx.layoutUnit(frame)

@@ -748,14 +748,24 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				local scale = use(unit)
 				return if scale > 0 then scale else 1
 			end
+			local moved = Compose.cell(0)
+			runtime.connect(scroller, "AncestryChanged", function()
+				moved:set(moved:peek() + 1)
+			end)
+			local placed = 0
 			Compose.watch(function(use: ComposeTypes.Use)
+				local place = use(moved)
 				if not across(use) then
 					spilling:set(false)
 					return
 				end
-				local view = use(window).X
+				local view, length = use(window).X, use(extent).X
+				if place ~= placed then
+					placed = place
+					view, length = scroller.AbsoluteWindowSize.X, layout.AbsoluteContentSize.X
+				end
 				local room = view - 2 * segmentMetrics.inset * scaleOf(use)
-				spilling:set(room > 0 and use(extent).X > room + 1)
+				spilling:set(room > 0 and length > room + 1)
 			end)
 			local spills: ComposeTypes.ReadOnlyValue<boolean> = spilling
 			overflows = spills

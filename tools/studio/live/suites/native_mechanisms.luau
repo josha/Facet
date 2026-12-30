@@ -43,6 +43,12 @@ local function mountModule(
 	local function build(UI: FacetControls, Host: RobloxHost, Compose: ComposeModule, env: LiveEnvironment)
 		controls = UI
 		local context = t.context(UI, Host, Compose, env)
+		if name == "outpost_terminal" then
+			context.outpostRemote = {
+				FireServer = function() end,
+				OnClientEvent = Instance.new("BindableEvent").Event,
+			} :: never
+		end
 		if context.reducedMotion == nil then
 			context.reducedMotion = Compose.cell(true)
 		end
@@ -176,6 +182,7 @@ local function fitRun(t: LiveTest, kind: string, name: string, size: Vector2, th
 	t.check(where .. " no undisclosed text clip", #found.clipped == 0, found.clipped)
 	t.check(where .. " no visible selectable control has a zero rectangle", #zero == 0, zero)
 	t.cleanup()
+	t.settle(2)
 	messages:Disconnect()
 	t.check(where .. " has no native errors", next(errors) == nil, errors)
 end
@@ -204,9 +211,7 @@ add("every-scenario-and-example-fits", {}, function(t)
 end)
 
 add("native-identity-adaptive-layout", { "UI.Picker", "UI.AvatarGroup" }, function(t)
-	local registry = (require :: (ModuleScript) -> { order: { string } })(
-		storage:WaitForChild("FacetScenarios") :: ModuleScript
-	)
+	local registry = (require :: (Instance) -> { order: { string } })(storage:WaitForChild("FacetScenarios"))
 	local neutral = t.themes[1]
 	for _, name in registry.order do
 		fitRun(t, "scenario", name, Vector2.new(390, 844), neutral.package, neutral.name)

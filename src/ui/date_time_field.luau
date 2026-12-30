@@ -332,7 +332,26 @@ return function(
 					close("outside")
 				end,
 			})
-			local content = ctx.observe.AbsoluteSize(panel)
+			local panelSize = ctx.observe.AbsoluteSize(panel)
+			local messages: ComposeTypes.Value<{ TextLabel }> = Compose.cell({})
+			local function noteMessage(node: Instance)
+				if node.Name == "Validation" and node:IsA("TextLabel") then
+					local next = table.clone(messages:peek())
+					table.insert(next, node)
+					messages:set(next)
+				end
+			end
+			for _, node in panel:GetDescendants() do
+				noteMessage(node)
+			end
+			runtime.connect(panel, "DescendantAdded", noteMessage)
+			local content = Compose.formula(function(use: Use): Vector2
+				use(panelSize)
+				for _, message in use(messages) do
+					use(ctx.observe.Text(message))
+				end
+				return panel.AbsoluteSize
+			end)
 			local function sheet(use: Use): boolean
 				return use(route) == "sheet" and not atTenFoot
 			end

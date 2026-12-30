@@ -18,6 +18,7 @@ export type Preparing = {
 	painted: boolean,
 	shown: ComposeTypes.Value<boolean>?,
 	settle: (() -> ())?,
+	born: number,
 }
 export type View<V, K> = {
 	spec: CollectionTypes.CollectionShape<V, K>,
@@ -64,6 +65,8 @@ export type View<V, K> = {
 	preparing: { [Frame]: Preparing },
 	retiring: { [Frame]: () -> () },
 	waiting: ComposeTypes.Value<number>,
+	layouts: ComposeTypes.Value<number>,
+	nextFrame: (work: () -> ()) -> () -> (),
 	pool: ComposeTypes.Pool<PooledRow>,
 	mainEdge: (ComposeTypes.Use?, number?) -> number,
 	crossEdge: (ComposeTypes.Use?) -> number,
@@ -278,8 +281,34 @@ local function create<V, K>(
 	local retiring: { [Frame]: () -> () } = {}
 	local waiting = Compose.cell(0)
 	local resume: (() -> ())? = nil
-	local function required(entry: Preparing): boolean
-		return inView(spec.mode, entry.placement:peek(), viewport:peek())
+	local layouts = Compose.cell(0)
+	local function nextFrame(work: () -> ()): () -> ()
+		local stop: (() -> ())? = nil
+		local function cancel()
+			local held = stop
+			stop = nil
+			if held then
+				held()
+			end
+		end
+		Compose.cleanup(cancel)
+		return function()
+			if stop == nil then
+				stop = frames.onFrame(function()
+					cancel()
+					work()
+				end)
+			end
+		end
+	end
+	local laidOut = nextFrame(function()
+		layouts:set(layouts:peek() + 1)
+	end)
+	local seenSizes: { [K]: number }? = nil
+	local seenCross = -1
+	local function required(node: Frame, entry: Preparing): boolean
+		local idle = node.Parent == nil and entry.born ~= layouts:peek()
+		return not idle and inView(spec.mode, entry.placement:peek(), viewport:peek())
 	end
 	local function reveal(entry: Preparing): ()
 		entry.painted = true
@@ -317,9 +346,15 @@ local function create<V, K>(
 	Compose.watch(function(use: ComposeTypes.Use)
 		use(waiting)
 		use(viewport)
+		use(layouts)
 		local pending = tree ~= nil and use(tree.preparing)
-		for _, entry in preparing do
-			if required(entry) and not use(entry.ready) then
+		for node, entry in preparing do
+			if required(node, entry) and not use(entry.ready) then
+				local sizes, across = use(measured), use(cross)
+				if node.Parent == nil or sizes ~= seenSizes or across ~= seenCross then
+					seenSizes, seenCross = sizes, across
+					laidOut()
+				end
 				return
 			end
 		end
@@ -343,8 +378,8 @@ local function create<V, K>(
 			resume = frames.onFrame(function()
 				assert(resume)()
 				resume = nil
-				for _, entry in preparing do
-					if required(entry) and not entry.ready:peek() then
+				for node, entry in preparing do
+					if required(node, entry) and not entry.ready:peek() then
 						return
 					end
 				end
@@ -499,6 +534,8 @@ local function create<V, K>(
 		preparing = preparing,
 		retiring = retiring,
 		waiting = waiting,
+		layouts = layouts,
+		nextFrame = nextFrame,
 		pool = pool,
 		mainEdge = mainEdge,
 		crossEdge = crossEdge,

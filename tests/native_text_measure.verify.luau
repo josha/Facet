@@ -5,6 +5,7 @@ local VerifyRoblox = require("@verify/src/roblox")
 local Facet = require("../src")
 local context = require("../src/ui/context")
 local measure = require("../src/ui/text_measure")
+local sizeFloor = require("../src/ui/size_floor")
 local engineLib = require("./lib/native_engine")
 local Shared = require("../src/ui/types")
 local ComposeTypes = require("../src/vendor/compose/src/core")
@@ -952,4 +953,107 @@ return function(harness: Verify.Harness)
 			t:expect(engine.census().connections):toBe(0)
 		end)
 	end
+	local function wrappedLabel(t: Verify.Context, lines: () -> number)
+		local engine = engineLib.new()
+		local runtime = Facet.Roblox.createRuntime(engine)
+		local service: TextService = engine.new("TextService")
+		engine.environment.fake("TextService.GetTextBoundsAsync", function(_self: unknown, params: GetTextBoundsParams)
+			return engine.types.Vector2.new(params.Width, lines() * params.Size)
+		end)
+		local ctx = context(Facet.Compose, runtime, { types = engine.types, services = { TextService = service } })
+		local D2, E = engine.types.UDim2, engine.types.Enum
+		local text = Facet.Compose.cell("A caption that wraps")
+		local function mount(floor: string?, inset: number?): TextButton
+			local label: TextButton = engine.new("TextButton")
+			local stop = runtime.mount(function()
+				runtime.decorate(label, {
+					Text = text,
+					TextWrapped = true,
+					TextSize = 20,
+					Size = D2.fromScale(1, 0),
+					AutomaticSize = E.AutomaticSize.Y,
+				})
+				if floor then
+					local limit = engine.new("UISizeConstraint")
+					limit.Name = floor
+					limit.Parent = label
+				end
+				if inset then
+					local padding = engine.new("UIPadding")
+					padding.PaddingTop = engine.types.UDim.new(0, inset)
+					padding.PaddingBottom = engine.types.UDim.new(0, inset)
+					padding.Parent = label
+				end
+				engine.environment.poke(
+					VerifyRoblox.assertInstance(label),
+					"AbsoluteSize",
+					engine.types.Vector2.new(200, 20)
+				)
+				ctx.textLayout(label)
+				return label
+			end, engine.new("ScreenGui"))
+			t:defer(function()
+				stop()
+				runtime:dispose()
+				t:expect(engine.census().connections):toBe(0)
+			end)
+			return label
+		end
+		return engine, text, mount
+	end
+	harness:case("wrapped text lends its measured height to the target floor of a button", function(t)
+		local _, text, mount = wrappedLabel(t, function()
+			return 3
+		end)
+		local label = mount("TargetFloor")
+		local floor = assert(sizeFloor.peek(label))
+		t:expect(floor.y:peek()):toBe(60)
+		t:expect(label:FindFirstChild("TextBoundsFloor")):toBeNil()
+		text:set("")
+		t:expect(floor.y:peek()):toBe(0)
+	end)
+	harness:case("wrapped text leaves its padding to the engine until it holds its own height", function(t)
+		local engine, _, mount = wrappedLabel(t, function()
+			return 3
+		end)
+		local label = mount(nil, 6)
+		local function height(): number
+			return Nodes.as(label:FindFirstChild("TextBoundsFloor"), "UISizeConstraint").MinSize.Y
+		end
+		t:expect(height()):toBe(60)
+		engine.environment.poke(VerifyRoblox.assertInstance(label), "TextBounds", engine.types.Vector2.new(150, 80))
+		t:expect(label.AutomaticSize):toBe(engine.types.Enum.AutomaticSize.None)
+		t:expect(height()):toBe(72)
+	end)
+	harness:case("wrapped text takes its measured floor back when another size limit goes away", function(t)
+		local engine, _, mount = wrappedLabel(t, function()
+			return 3
+		end)
+		local label = mount()
+		local function height(): number
+			return Nodes.as(label:FindFirstChild("TextBoundsFloor"), "UISizeConstraint").MinSize.Y
+		end
+		t:expect(height()):toBe(60)
+		local limit = engine.new("UISizeConstraint")
+		limit.Parent = label
+		t:expect(label:FindFirstChild("TextBoundsFloor")):toBeNil()
+		limit.Parent = nil
+		t:expect(height()):toBe(60)
+		limit:Destroy()
+	end)
+	harness:case("wrapped text holds its measured height while the engine wraps it differently", function(t)
+		local engine, text, mount = wrappedLabel(t, function()
+			return 3
+		end)
+		local label = mount()
+		local E = engine.types.Enum
+		t:expect(label.AutomaticSize):toBe(E.AutomaticSize.Y)
+		engine.environment.poke(VerifyRoblox.assertInstance(label), "TextBounds", engine.types.Vector2.new(200, 60))
+		t:expect(label.AutomaticSize):toBe(E.AutomaticSize.Y)
+		engine.environment.poke(VerifyRoblox.assertInstance(label), "TextBounds", engine.types.Vector2.new(150, 80))
+		t:expect(label.AutomaticSize):toBe(E.AutomaticSize.None)
+		t:expect(Nodes.as(label:FindFirstChild("TextBoundsFloor"), "UISizeConstraint").MinSize.Y):toBe(60)
+		text:set("")
+		t:expect(label.AutomaticSize):toBe(E.AutomaticSize.Y)
+	end)
 end

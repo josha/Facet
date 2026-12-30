@@ -207,6 +207,15 @@ return function<V, K>(
 		rekey: ((K) -> ())?,
 	}
 	local restoring: Retiring? = nil
+	local unmountedSizes: { [K]: number } = {}
+	local recordSizes = view.nextFrame(function()
+		local sizes = table.clone(measured:peek())
+		for key, extent in unmountedSizes do
+			sizes[key] = extent
+		end
+		table.clear(unmountedSizes)
+		measured:set(sizes)
+	end)
 	local function bump(value: number): number
 		return value + 1
 	end
@@ -358,6 +367,7 @@ return function<V, K>(
 		local lease = view.pool.acquire()
 		local node = lease.value.node
 		runtime.borrow(node)
+		local building = true
 		local contentOwner: ComposeTypes.Owner
 		local retained = if follows or directRows then nil else Compose.cell(rowItem:peek())
 		local current = retained or rowItem
@@ -962,9 +972,16 @@ return function<V, K>(
 				if previous and (lifting or (liftScale ~= 1 and math.abs(extent - previous) <= 1)) then
 					return
 				end
+				local key = keyCell:peek()
+				unmountedSizes[key] = nil
 				if extent > 0 and previous ~= extent then
+					if building then
+						unmountedSizes[key] = extent
+						recordSizes()
+						return
+					end
 					local nextSizes = table.clone(measured:peek())
-					nextSizes[keyCell:peek()] = extent
+					nextSizes[key] = extent
 					measured:set(nextSizes)
 				end
 			end
@@ -995,6 +1012,7 @@ return function<V, K>(
 			painted = false,
 			shown = shown,
 			settle = settle,
+			born = view.layouts:peek(),
 		}
 		preparing[node] = paint
 		waiting:update(bump)
@@ -1002,6 +1020,7 @@ return function<V, K>(
 		Compose.cleanup(function()
 			retireRow(r)
 		end)
+		building = false
 		return node
 	end
 	local function share(room: number, columns: number): number

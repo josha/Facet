@@ -1,5 +1,14 @@
-# Unreleased
+# 0.27.0
 
+- Repinned Compose to `v0.14.1` and Verify to `v0.32.1`.
+- Removed about 21,100 net lines from `src/`. Controls compose shared prop and engine types and share helpers for tags, menus, overlays, collections, sliders, dates and reordering. The public surface does not change.
+- Removed 82 MB (86,200 lines) of archived evaluation evidence, and about 9,600 net lines from tests, examples and tools through shared test, live-suite and lab catalog scaffolding.
+- **Shows measured collections that stayed hidden.** A `VirtualList` or `VirtualGrid` with `measure = true` could build a row two times, or wait for a row that had already left its window. Its rows then stayed invisible, and a page around it waited for the 60 frame limit.
+- Keep a `ScrollView` with `height = "hug"` inside its `maxHeight`. Roblox does not apply a maximum size to an automatic height, and it cuts the automatic canvas to the maximum. The view grew past its limit, or its last rows could not be reached.
+- Give wrapped text its measured height when the engine wraps it at a different width. A `Menu` row, a list title of a `RadialMenu` and text that shares a row with other parts were cut to one or two lines, or were one line too tall.
+- Do not build collection rows while a screen closes. Roblox reports false sizes for a tree that has left its layer, and the collection logged `The Parent property of Frame is locked`.
+- Paint a segmented `Picker` at its final width in the first frame.
+- Move the calendar of a `DateTimePicker` and its time message in the same frame.
 - **Moves content on every TV screen.** Count the Roblox top bar as part of the ten-foot top margin of a root or nested `Composition` and of a `Screen`. They added the margin below the bar, so everything started about 60 pixels too low at 1080 lines. Phones, tablets and desktops do not change. To keep the old position, add the difference to the top `padding`.
 - Keep both ends of the top bar row inside the side `overscanInsets` at ten feet. With a gamepad, Roblox hides its own buttons and a leading region moved to the edge of the screen.
 - Keep a control in the top bar when the theme rounded its height up. At a resolution scale such as 1.15, a 76 pixel button did not fit a row of 75.9 pixels and moved below the bar.

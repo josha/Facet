@@ -309,6 +309,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): BuildList
 		local size = ctx.observe.AbsoluteWindowSize(root)
 		local outer = ctx.observe.AbsoluteSize(root)
 		local measuredOuter, reservingBar = V2.zero, false
+		local attached, layered, placed = false, false, -1
 		local position = observe.CanvasPosition(root)
 		local mountParent = observe.Parent(root)
 		local ancestryVersion = Compose.cell(0)
@@ -323,8 +324,16 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): BuildList
 			use(position)
 			local scale = view.unit.AbsoluteSize.X
 			local dimensions, at = root.AbsoluteWindowSize, root.CanvasPosition
-			use(ancestryVersion)
+			local place = use(ancestryVersion)
 			local ancestor = use(mountParent)
+			if place ~= placed then
+				placed = place
+				layered = root:FindFirstAncestorWhichIsA("LayerCollector") ~= nil
+			end
+			if attached and not layered then
+				return
+			end
+			attached = layered
 			if dimensions.X <= 0 or dimensions.Y <= 0 then
 				while ancestor do
 					if ancestor:IsA("GuiObject") and ancestor.AbsoluteSize.X > 0 and ancestor.AbsoluteSize.Y > 0 then
