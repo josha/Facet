@@ -44,6 +44,7 @@ export type WidthPreset = "automatic" | "narrow" | "wide"
 export type ModalScrim = boolean | "dark" | "light" | "none"
 export type DialogPresentation = "automatic" | "inset"
 export type DialogBodyHeight = number | "fill"
+export type DialogWidth = WidthPreset | number
 export type Edge = "top" | "bottom" | "leading" | "trailing"
 export type Align = "start" | "center" | "end"
 
@@ -60,7 +61,8 @@ export type DialogOptions = {
 	actionLayout: Input<ActionLayout?>?,
 	closeButton: boolean?,
 	scrim: ModalScrim?,
-	width: Input<WidthPreset?>?,
+	width: Input<DialogWidth?>?,
+	align: Input<Align?>?,
 	presentation: Input<DialogPresentation>?,
 	bodyHeight: Input<DialogBodyHeight>?,
 	contentSelectable: boolean?,

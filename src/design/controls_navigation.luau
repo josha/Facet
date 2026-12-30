@@ -75,7 +75,7 @@ local controls: { [string]: Types.ControlSpec } = {
 			+7; isPresented boolean 1 Presented; title string 2; actionLabel string 3; closeButton boolean 4;
 			width =automatic,narrow,wide 5; actionLayout =automatic,row,stacked 6; actions json 13;
 			contentSelectable boolean 14 Selectable content; hero json 15 Hero image;
-			presentation =automatic,inset 16; bodyHeight =fill 17
+			presentation =automatic,inset 16; bodyHeight =fill 17; align =start,center,end 18
 		]]),
 	},
 	DisclosureGroup = {

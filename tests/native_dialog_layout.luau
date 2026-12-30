@@ -84,6 +84,10 @@ return function(verifyHarness: Verify.Harness)
 			for _, height in typed<<{ unknown }>>({ -1, math.huge, math.nan, "hug" }) do
 				refuses({ isPresented = fact, closeButton = false, title = "T", bodyHeight = height }, "bodyHeight")
 			end
+			for _, width in typed<<{ unknown }>>({ 0, -1, math.huge, math.nan }) do
+				refuses({ isPresented = fact, closeButton = false, title = "T", width = width }, "width")
+			end
+			refuses({ isPresented = fact, closeButton = false, title = "T", align = "left" }, "align")
 		end)
 
 		local function sized(w: overlay.World, bodyHeight: number)

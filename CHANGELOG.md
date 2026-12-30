@@ -1,3 +1,7 @@
+# Unreleased
+
+- Put a `Dialog` at one side of the screen with `align = "start"` or `"end"`, and give its `width` a number in logical units. The default stays the centered panel.
+
 # 0.27.1
 
 - Keep the fading outline until the theme stroke returns so the panel edge no longer flashes white at the end of `Motion.Fade` (#707).
