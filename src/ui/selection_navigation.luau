@@ -6,6 +6,8 @@ local layoutKit = require("./layout_kit")
 local selectionKeys = require("./selection_keys")
 local selectionScope = require("./selection_scope")
 
+local SLIP_SECONDS = 0.15
+
 return function(
 	ctx: Shared.Context,
 	scope: selectionScope.Scope,
@@ -177,6 +179,47 @@ return function(
 						end
 					end,
 					ctx.Host.InputBinding { KeyCode = E.KeyCode.Thumbstick1 },
+				},
+			}
+			local frames = ctx.runtime.host.frames
+			local now = if frames then frames.now else os.clock
+			local current: GuiObject?, before: GuiObject?, movedAt = ctx.selection.get(), nil, -math.huge
+			Compose.watch(function(use: ComposeTypes.Use)
+				local selected = use(selectedObject)
+				if selected and selected ~= current then
+					before, current, movedAt = current, selected, now()
+				end
+			end)
+			ctx.Host.InputContext {
+				Name = "FacetStickPress",
+				Parent = host,
+				Priority = 5000,
+				Sink = true,
+				Enabled = function(use: ComposeTypes.Use): boolean
+					return ctx.read(config.stickPress, use) ~= false and ownedByFacet(use(selectedObject))
+				end,
+				ctx.Host.InputAction {
+					Name = "Press",
+					Type = E.InputActionType.Bool,
+					Pressed = function()
+						if service.MenuIsOpen then
+							return
+						end
+						local target = ctx.selection.get()
+						local slipped = before
+						if slipped and slipped ~= target and now() - movedAt < SLIP_SECONDS and ctx.available(slipped) then
+							ctx.selection.set(slipped)
+							target = slipped
+						end
+						if target and ctx.available(target) then
+							local haptic = if target:IsA("GuiButton") then target.PressHapticEffect else nil
+							if haptic then
+								haptic:Play()
+							end
+							activation.trigger(target)
+						end
+					end,
+					ctx.Host.InputBinding { KeyCode = E.KeyCode.ButtonL3 },
 				},
 			}
 			local traversable = Compose.formula(function(use: ComposeTypes.Use): boolean

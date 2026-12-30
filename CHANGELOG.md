@@ -1,5 +1,6 @@
 # Unreleased
 
+- Activate the selected control when the player presses the left stick in, as ButtonA does. When that press also tilted the stick and moved the selection, the control that was selected before is activated. **Takes `ButtonL3` from the game while a Facet control is selected.** Set the new option `stickPress` of `Facet.app` and `Facet.controls` to `false`, or to a readable that is `false` during play, to keep it.
 - Keep a panel's outline on in every frame of `Motion.Fade`. The fade took its own outline away two frames before Roblox drew the theme's stroke again, so a white edge blinked at the end of a fade in.
 
 # 0.27.0
