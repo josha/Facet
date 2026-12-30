@@ -130,7 +130,7 @@ local function bindActions(
 		E.KeyCode.DPadLeft,
 		E.KeyCode.DPadRight,
 		E.KeyCode.ButtonA,
-	}, active, enterContent, { sink = true, priority = 250 })
+	}, active, enterContent, { sink = true, priority = 250, capture = true })
 	for _, entry in
 		{
 			{ name = "ZoomIn", key = E.KeyCode.Equals, pad = E.KeyCode.ButtonR1, direction = 1 },
