@@ -9,13 +9,6 @@ Factory-options.keyboardNavigation option values and behavior.
 - `escapeNavigation`: `true` (default) binds Escape to Back and Cancel on
   controls and responders. `false` leaves Escape to the Roblox menu while
   keeping ButtonB and explicit command bindings.
-- `stickPress`: a boolean or a readable boolean, `true` by default. A press of
-  the left stick (`ButtonL3`) activates the selected Facet control, as ButtonA
-  does, and the game does not get that press. A press can also tilt the stick:
-  when the selection moved less than 0.15 seconds before the press, Facet
-  selects and activates the control that was selected before. Pass a readable
-  that is `false` while `ButtonL3` belongs to the game. Text fields, the
-  RadialMenu, drag and native buttons of your own do not read it.
 - `translator`: a native `Translator` or a readable of one, for example from
   `LocalizationService:GetTranslatorForPlayerAsync(player)`. Facet localizes
   with the Roblox mechanism:

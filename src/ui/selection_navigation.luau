@@ -207,7 +207,12 @@ return function(
 						end
 						local target = ctx.selection.get()
 						local slipped = before
-						if slipped and slipped ~= target and now() - movedAt < SLIP_SECONDS and ctx.available(slipped) then
+						if
+							slipped
+							and slipped ~= target
+							and now() - movedAt < SLIP_SECONDS
+							and ctx.available(slipped)
+						then
 							ctx.selection.set(slipped)
 							target = slipped
 						end
