@@ -31,6 +31,24 @@ local plantedOnlyWhileMounted = process.args[5] == "released"
 assert(plantedBytes ~= nil and plantedBytes >= 0 and plantedBytes <= 16 * 1024 * 1024 and plantedBytes % 1 == 0)
 assert(memoryOnly or plantedBytes == 0, "retained allocation controls require the memory-only diagnostic")
 
+local SWEPT_GROWTH_KB = 8192
+local SWEEP_ALLOCATION_BYTES = 1024
+local SWEEP_ALLOCATION_LIMIT = 1000000
+
+local function settleCollector()
+	Lute.memory.settle({ cycles = Retained.CYCLES })
+	local low = gcinfo()
+	for _ = 1, SWEEP_ALLOCATION_LIMIT do
+		buffer.create(SWEEP_ALLOCATION_BYTES)
+		local heap = gcinfo()
+		low = math.min(low, heap)
+		if heap >= low + SWEPT_GROWTH_KB then
+			return
+		end
+	end
+	error("the collector did not finish its sweep before the paired timing pass")
+end
+
 local function findScene(sceneName: string, profile: perf_profiles.Profile): Scene?
 	for _, candidate in perf_scenes do
 		if candidate.name == sceneName then
@@ -44,7 +62,13 @@ local function findScene(sceneName: string, profile: perf_profiles.Profile): Sce
 				samples = samples,
 				warmup = warmup,
 				timing = function(): unknown
-					return perf_runner.runScene(candidate, profile)
+					local settled = table.clone(candidate)
+					settled.setup = function(device: perf_profiles.Profile): perf_scenes.SceneState
+						local state = candidate.setup(device)
+						settleCollector()
+						return state
+					end
+					return perf_runner.runScene(settled, profile)
 				end,
 				setup = candidate.setup,
 				run = candidate.run,
