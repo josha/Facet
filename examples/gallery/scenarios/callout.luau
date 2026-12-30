@@ -1,11 +1,6 @@
 --!strict
-
-type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
-type BooleanCell = typeof(require("@repo/tools/typecheck/aliases").BooleanCell)
 type ExampleContext = typeof(require("@repo/examples/types").Context)
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
-type Mark = { id: string, requested: BooleanCell, showing: BooleanCell, retired: BooleanCell }
-
 local COPY = {
 	title = "Two plates, and who raised them",
 	intro = "A tooltip is pulled by the player and shows nothing on touch. A coach mark is pushed by the app and shows on every input class.",
@@ -39,256 +34,31 @@ return {
 	ledgerRows = {},
 	copy = COPY,
 	build = function(ctx: ExampleContext)
-		local UI, Compose: ComposeModule = ctx.UI, ctx.Compose
-		local Host = ctx.Host
-		local nativeTypes = ctx.types
-		local UDim, UDim2, Vector2, Color3, Enum =
-			nativeTypes.UDim, nativeTypes.UDim2, nativeTypes.Vector2, nativeTypes.Color3, nativeTypes.Enum
-
-		local seen = Compose.cell(false)
-		local featureUsed = Compose.cell(false)
-		local saved = Compose.cell(COPY.saveNothing)
-		local reported = Compose.cell("—")
-		local presses = Compose.cell(0)
-		local pressLine = Compose.formula(function(use: Use)
-			return COPY.pressed .. tostring(use(presses))
-		end)
-
-		local function plate(title: string, sub: string): Frame
-			return Host.Frame "Body" {
-				BackgroundTransparency = 1,
-				Size = UDim2.new(1, 0, 0, 0),
-				AutomaticSize = Enum.AutomaticSize.Y,
-				Host.UIListLayout {
-					FillDirection = Enum.FillDirection.Vertical,
-					SortOrder = Enum.SortOrder.LayoutOrder,
-					Padding = UDim.new(0, 4),
-				},
-				UI.Text "Title" {
-					LayoutOrder = 1,
-					BackgroundTransparency = 1,
-					BorderSizePixel = 0,
-					Size = UDim2.new(1, 0, 0, 0),
-					AutomaticSize = Enum.AutomaticSize.Y,
-					text = title,
-					textRole = "body",
-					TextWrapped = true,
-					TextYAlignment = Enum.TextYAlignment.Top,
-					textAlign = "start",
-				},
-				UI.Text "Sub" {
-					LayoutOrder = 2,
-					BackgroundTransparency = 1,
-					BorderSizePixel = 0,
-					Size = UDim2.new(1, 0, 0, 0),
-					AutomaticSize = Enum.AutomaticSize.Y,
-					text = sub,
-					textRole = "caption",
-					TextWrapped = true,
-					TextYAlignment = Enum.TextYAlignment.Top,
-					textAlign = "start",
-				},
-			}
-		end
-
-		local generation = Compose.cell(1)
-
-		local function mark(id: string): Mark
-			return {
-				id = id,
-				requested = Compose.cell(false),
-				showing = Compose.cell(false),
-				retired = Compose.cell(false),
-			}
-		end
-		local tip, second = mark("AvatarTip"), mark("ShareTip")
-		local function stateOf(entry: Mark): string
-			if entry.retired:peek() then
-				return "retired"
-			elseif entry.showing:peek() then
-				return "showing"
-			elseif entry.requested:peek() then
-				return "queued"
-			end
-			return "waiting"
-		end
-		local function ask(entry: Mark)
-			if not entry.retired:peek() then
-				entry.requested:set(true)
-			end
-		end
-		local function callbacks(entry: Mark, onRetire: (string) -> ())
-			return {
-				onShow = function()
-					entry.showing:set(true)
-				end,
-				onHide = function(reason: string)
-					entry.showing:set(false)
-
-					if reason ~= "hidden" then
-						entry.requested:set(false)
-					end
-				end,
-				onRetire = function(reason: string)
-					entry.retired:set(true)
-					entry.requested:set(false)
-					onRetire(reason)
-				end,
-			}
-		end
-
-		local function avatarTip()
-			local events = callbacks(tip, function(reason: string)
-				reported:set(reason)
-
-				seen:set(true)
-				saved:set(`seen = true (because the framework reported "{reason}")`)
-			end)
-			local anchor = UI.Button "Plus" {
-				label = COPY.plus,
-				name = COPY.plusName,
-				help = COPY.helpPlus,
-				onActivate = function()
-					presses:set(presses:peek() + 1)
-				end,
-			}
-			return Host.Frame "PlusSlot" {
-				BackgroundTransparency = 1,
-				Size = UDim2.new(0, 0, 0, 0),
-				AutomaticSize = Enum.AutomaticSize.XY,
-				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, 0, 0, 0),
-				Host.UIListLayout {
-					FillDirection = Enum.FillDirection.Horizontal,
-					SortOrder = Enum.SortOrder.LayoutOrder,
-					Padding = UDim.new(0, 0),
-				},
-				anchor,
-				Compose.keyed({
-					from = function(use: Use)
-						return { use(generation) }
-					end,
-					render = function(): GuiObject
-						return UI.Callout "AvatarTip" {
-							LayoutOrder = 2,
-							anchor = anchor,
-							content = function(): Instance
-								return plate(COPY.tipTitle, COPY.tipSub)
-							end,
-							dismissLabel = COPY.dismiss,
-							isPresented = tip.requested,
-							seen = seen,
-							featureUsed = featureUsed,
-							priority = 1,
-							onShow = events.onShow,
-							onHide = events.onHide,
-							onRetire = events.onRetire,
-							AnchorPoint = Vector2.new(0, 0),
-							Position = UDim2.new(0, 0, 0, 0),
-						}
-					end,
-				}),
-			}
-		end
-
-		local function shareTip()
-			local events = callbacks(second, function() end)
-			local anchor = UI.Button "Share" {
-				label = COPY.share,
-				help = COPY.helpShare,
-				onActivate = function() end,
-			}
-			return Host.Frame "ShareSlot" {
-				BackgroundTransparency = 1,
-				Size = UDim2.new(0, 0, 0, 0),
-				AutomaticSize = Enum.AutomaticSize.XY,
-				AnchorPoint = Vector2.new(0, 0),
-				Position = UDim2.new(0, 0, 0, 0),
-				Host.UIListLayout {
-					FillDirection = Enum.FillDirection.Horizontal,
-					SortOrder = Enum.SortOrder.LayoutOrder,
-					Padding = UDim.new(0, 0),
-				},
-				anchor,
-				Compose.keyed({
-					from = function(use: Use)
-						return { use(generation) }
-					end,
-					render = function(): GuiObject
-						return UI.Callout "ShareTip" {
-							LayoutOrder = 2,
-							anchor = anchor,
-							content = function(): Instance
-								return plate(COPY.secondTitle, COPY.secondSub)
-							end,
-							dismissLabel = COPY.dismiss,
-							isPresented = second.requested,
-							priority = 0,
-							onShow = events.onShow,
-							onHide = events.onHide,
-							onRetire = events.onRetire,
-							AnchorPoint = Vector2.new(0, 0),
-							Position = UDim2.new(0, 0, 0, 0),
-						}
-					end,
-				}),
-			}
-		end
-
-		local queueLine = Compose.cell("—")
-		local stateLine = Compose.cell("—")
-		local function queue()
-			local showing, waiting
-			for _, entry in { tip, second } do
-				if entry.showing:peek() then
-					showing = entry.id
-				elseif entry.requested:peek() then
-					waiting = entry.id
-				end
-			end
-			return {
-				showing = showing,
-				waiting = waiting,
-				text = `Showing: {showing or "none"}; waiting: {waiting or "none"}`,
-			}
-		end
-		local function readState()
-			queueLine:set(queue().text)
-			stateLine:set(`{tip.id}: {stateOf(tip)}\n{second.id}: {stateOf(second)}`)
-		end
-		Compose.watch(function(use: Use)
-			for _, entry in { tip, second } do
-				use(entry.retired)
-				use(entry.showing)
-				use(entry.requested)
-			end
-			readState()
-		end)
-
-		local function resetSession()
-			seen:set(false)
-			featureUsed:set(false)
-			saved:set(COPY.saveNothing)
-			reported:set("—")
-			for _, entry in { tip, second } do
-				entry.requested:set(false)
-				entry.showing:set(false)
-				entry.retired:set(false)
-			end
-			generation:set(generation:peek() + 1)
-		end
-
-		local function pick(id: string, label: string, onPress: () -> ()): TextButton
-			return UI.Button {
-				Name = id,
-				label = label,
-				onActivate = function()
-					onPress()
-					readState()
-				end,
-			}
-		end
-
+		local parts = require("./callout_session")(ctx)
+		local UI = parts.UI
+		local Host = parts.Host
+		local UDim = parts.UDim
+		local UDim2 = parts.UDim2
+		local Enum = parts.Enum
+		local seen = parts.seen
+		local featureUsed = parts.featureUsed
+		local saved = parts.saved
+		local reported = parts.reported
+		local presses = parts.presses
+		local pressLine = parts.pressLine
+		local generation = parts.generation
+		local tip = parts.tip
+		local second = parts.second
+		local stateOf = parts.stateOf
+		local ask = parts.ask
+		local avatarTip = parts.avatarTip
+		local shareTip = parts.shareTip
+		local queueLine = parts.queueLine
+		local stateLine = parts.stateLine
+		local queue = parts.queue
+		local readState = parts.readState
+		local resetSession = parts.resetSession
+		local pick = parts.pick
 		local function Example()
 			return Host.Frame "CalloutDemo" {
 				BackgroundTransparency = 1,

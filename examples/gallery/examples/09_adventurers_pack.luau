@@ -1,16 +1,8 @@
 --!strict
-
 type ExampleContext = typeof(require("@repo/examples/types").Context)
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
+type ReadOnlyValue<T> = typeof(require("@repo/examples/types").ReadOnlyValue<<T>>())
 type Use = typeof(require("@repo/tools/typecheck/aliases").Use)
 type StringPickerOption = typeof(require("@repo/tools/typecheck/aliases").StringPickerOption)
-type Child = typeof(require("@repo/tools/typecheck/aliases").Child)
-type StackProps = typeof(require("@repo/tools/typecheck/aliases").StackProps)
-type ZStackProps = typeof(require("@repo/tools/typecheck/aliases").ZStackProps)
-type ScrollViewProps = typeof(require("@repo/tools/typecheck/aliases").ScrollViewProps)
-type GridProps = typeof(require("@repo/tools/typecheck/aliases").GridProps)
-type CardSpec = typeof(require("@repo/tools/typecheck/aliases").CardSpec)
-type TextInputProps = typeof(require("@repo/tools/typecheck/aliases").TextInputProps)
 type Item = {
 	id: string,
 	name: string,
@@ -22,108 +14,40 @@ type Item = {
 }
 type Entry = { id: string, value: string? }
 local searchPresentation: "search" = "search"
-local makeView = require("./showcase_view")
 local art = require("./showcase_art")
-local items: { Item } = {
-	{ id = "traveler", name = "Traveler's coat", slot = "coat", warmth = 1, power = 0, color = { 117, 89, 63 } },
-	{ id = "frostcoat", name = "Frostguard coat", slot = "coat", warmth = 6, power = 0, color = { 77, 156, 189 } },
-	{ id = "embercoat", name = "Ember cloak", slot = "coat", warmth = 3, power = 2, color = { 209, 107, 70 } },
-	{ id = "boots", name = "Trail boots", slot = "boots", warmth = 1, power = 0, color = { 124, 91, 57 } },
-	{ id = "snowboots", name = "Snowstep boots", slot = "boots", warmth = 4, power = 0, color = { 181, 211, 223 } },
-	{ id = "sword", name = "Iron sword", slot = "tool", warmth = 0, power = 5, color = { 178, 191, 201 } },
-	{ id = "lantern", name = "Sunstone lantern", slot = "tool", warmth = 2, power = 1, color = { 247, 193, 82 } },
-	{ id = "pick", name = "Glacier pick", slot = "tool", warmth = 0, power = 8, color = { 113, 199, 211 } },
-}
-local byId: { [string]: Item } = {}
-for index, item in items do
-	item.artIndex = index - 1
-	byId[item.id] = item
-end
+
 return {
 	title = "Adventurer's Pack",
 	build = function(ctx: ExampleContext)
-		local UI, Host, C = ctx.UI, ctx.Host, ctx.Compose
-		local V3, C3, E, D2 = ctx.types.Vector3, ctx.types.Color3, ctx.types.Enum, ctx.types.UDim2
+		local parts = require("./pack_model")(ctx)
+		local UI = parts.UI
+		local Host = parts.Host
+		local C = parts.C
+		local V3 = parts.V3
+		local C3 = parts.C3
+		local E = parts.E
+		local D2 = parts.D2
+		local view, byId = parts.view, parts.byId
+		local equipped = parts.equipped
+		local query = parts.query
+		local filter = parts.filter
+		local path = parts.path
+		local resetVersion = parts.resetVersion
+		local hotbar = parts.hotbar
+		local width = parts.width
+		local loadoutOpen = parts.loadoutOpen
+		local roomy = parts.roomy
+		local toolPayloads = parts.toolPayloads
+		local toolOf = parts.toolOf
+		local wide = parts.wide
+		local notice = parts.notice
+		local warmth = parts.warmth
+		local filtered = parts.filtered
+		local equip = parts.equip
+		local assign = parts.assign
+		local reset = parts.reset
 		local function paint(color: { number }): Color3
 			return C3.fromRGB(color[1], color[2], color[3])
-		end
-		local view = makeView(ctx)
-		local outfit: { [string]: string } = { coat = "traveler", boots = "boots", tool = "sword" }
-		local entries: { Entry } = {}
-		local equipped = C.cell(outfit)
-		local query, filter, path = C.cell(""), C.cell("all"), C.cell(entries)
-		local resetVersion = C.cell(0)
-		local hotbar = C.cell({ "sword", "lantern", "pick" })
-		local width, loadoutOpen, roomy = C.cell(1100), C.cell(false), C.cell(true)
-		local wideAt = UI.environment().scaled(850)
-		local toolPayloads: { [string]: { kind: string, id: string } } = {}
-		local toolOf: { [unknown]: string } = {}
-		for _, item in items do
-			if item.slot == "tool" then
-				local payload = { kind = "tool", id = item.id }
-				toolPayloads[item.id] = payload
-				toolOf[payload] = item.id
-			end
-		end
-		local wide = C.formula(function(use: Use)
-			return use(width) >= use(wideAt)
-		end)
-		local notice = C.cell("The frost cave needs 10 warmth. Find a warmer outfit.")
-		local warmth = C.formula(function(use: Use)
-			local total = 0
-			for _, id in use(equipped) do
-				total += byId[id].warmth
-			end
-			return total
-		end)
-		local filtered = C.formula(function(use: Use)
-			local found = {}
-			local search, category = string.lower(use(query)), use(filter)
-			for _, item in items do
-				if
-					(category == "all" or item.slot == category)
-					and string.find(string.lower(item.name), search, 1, true)
-				then
-					table.insert(found, item)
-				end
-			end
-			return found
-		end)
-		local function equip(id: string)
-			local item = byId[id]
-			if not item then
-				return false
-			end
-			local nextEquipment = table.clone(equipped:peek())
-			nextEquipment[item.slot] = id
-			equipped:set(nextEquipment)
-			notice:set("Equipped " .. item.name .. ".")
-			return true
-		end
-		local function assign(id: string, slot: number)
-			if not byId[id] or byId[id].slot ~= "tool" or slot < 1 or slot > 3 then
-				return false
-			end
-			local nextBar = table.clone(hotbar:peek())
-			for index, value in nextBar do
-				if value == id then
-					nextBar[index] = nextBar[slot]
-					break
-				end
-			end
-			nextBar[slot] = id
-			hotbar:set(nextBar)
-			notice:set(`Assigned {byId[id].name} to slot {slot}.`)
-			return true
-		end
-		local function reset()
-			resetVersion:set(resetVersion:peek() + 1)
-			equipped:set({ coat = "traveler", boots = "boots", tool = "sword" })
-			hotbar:set({ "sword", "lantern", "pick" })
-			query:set("")
-			filter:set("all")
-			path:set({})
-			notice:set("The frost cave needs 10 warmth. Find a warmer outfit.")
 		end
 		local function portrait()
 			return view.stage("Explorer", function()
@@ -217,8 +141,8 @@ return {
 								view.button("Assign3", "Slot 3", function()
 									assign(item.id, 3)
 								end),
-							} :: GridProps),
-						} :: StackProps)
+							}),
+						})
 						else nil,
 				}
 			end
@@ -243,9 +167,9 @@ return {
 						UI.ZStack({
 							width = "fill",
 							height = "fill",
-							UI.fill() :: Child,
-							equipmentArt(item, 420) :: Child,
-						} :: ZStackProps) :: Child,
+							UI.fill(),
+							equipmentArt(item, 420),
+						}),
 						UI.ScrollView({
 							width = 300,
 							height = "fill",
@@ -256,8 +180,8 @@ return {
 								distribute = "center",
 								decision(),
 							},
-						} :: ScrollViewProps) :: Child,
-					} :: StackProps)
+						}),
+					})
 				end, function()
 					return UI.ScrollView({
 						width = "fill",
@@ -270,11 +194,11 @@ return {
 								return math.max(80, math.min(160, use(room.viewportHeight) * 0.3))
 							end,
 							equipmentArt(item),
-						} :: ZStackProps),
+						}),
 						decision(),
-					} :: ScrollViewProps)
+					})
 				end),
-			} :: ZStackProps)
+			})
 			return body
 		end
 		local function bag()
@@ -307,20 +231,17 @@ return {
 										max = 10,
 										showValue = true,
 									},
-								} :: StackProps)
+								})
 							end),
 							UI.HStack({
 								width = "fill",
 								gap = "s",
-								UI.TextInput(
-									{
-										presentation = searchPresentation,
-										value = query,
-										placeholder = "Find equipment…",
-										UI.fill(),
-									} :: TextInputProps,
-									"SearchEquipment"
-								) :: Child,
+								UI.TextInput({
+									presentation = searchPresentation,
+									value = query,
+									placeholder = "Find equipment…",
+									UI.fill(),
+								}, "SearchEquipment"),
 								view.button("EquipmentFilters", function(use: Use)
 									local selected = use(filter)
 									for _, category in categories do
@@ -331,8 +252,8 @@ return {
 									return "Filters"
 								end, function()
 									path:set({ { id = "filters" } })
-								end) :: Child,
-							} :: StackProps),
+								end),
+							}),
 							C.show(function(use: Use)
 								return #use(filtered) == 0
 							end, function()
@@ -364,7 +285,7 @@ return {
 										width = "fill",
 										gap = "s",
 										align = "center",
-										UI.ZStack({ width = 80, height = 80, equipmentArt(item) } :: ZStackProps),
+										UI.ZStack({ width = 80, height = 80, equipmentArt(item) }),
 										UI.Card({
 											title = item.name,
 											caption = function(use: Use)
@@ -379,7 +300,7 @@ return {
 											onActivate = function()
 												path:set({ { id = "item", value = item.id } })
 											end,
-										} :: CardSpec),
+										}),
 										if item.slot == "tool"
 											then C.show(wide, function()
 												local move = UI.Button("Move_" .. item.id)({
@@ -413,7 +334,7 @@ return {
 								view.button("ShowEquipment", "Show equipment", function()
 									path:set({})
 								end),
-							} :: ScrollViewProps)
+							})
 						end,
 					},
 				},
@@ -501,7 +422,7 @@ return {
 							loadoutOpen:set(true)
 						end),
 						view.button("ResetInventory", "Start over", reset),
-					} :: StackProps)
+					})
 				end),
 				Host.Frame "EquipmentWorkbench" {
 					BackgroundTransparency = 1,

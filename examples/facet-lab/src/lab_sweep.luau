@@ -1,15 +1,10 @@
 --!strict
 
 local Audit = require("./lab_audit")
-local Visible = require("./audit_visible")
 type ReservedKeys = typeof(require("@repo/src/ui/reserved_keys"))
 type VerifyCore = typeof(require("@verify/src/core"))
-type VerifyRoblox = typeof(require("@verify/src/roblox"))
 type InputHostModule = typeof(require("@verify/src/roblox").inputHost)
 type InputBackend = typeof(require("@verify/src/roblox").inputHost.native())
-local loadCore: (Instance?) -> VerifyCore = require
-local loadRoblox: (Instance?) -> VerifyRoblox = require
-type Point = { x: number, y: number }
 type Bucket = "faults" | "unsupported" | "disabled"
 export type Row = {
 	id: string,
@@ -43,569 +38,56 @@ export type Dependencies = {
 	read reservedKeys: ReservedKeys?,
 	read progress: ((Row, boolean) -> ())?,
 }
-local Sweep = {}
-
-function Sweep.failure(node: Instance): string?
-	local failure = node:GetAttribute("FacetError")
-	if type(failure) == "string" and failure ~= "" and not node:HasTag("facet-layout") then
-		return failure
-	end
-	if node:IsA("TextLabel") then
-		local text = (node :: TextLabel).Text
-		if node.Name == "DestinationError" or string.find(text, "Page failed:", 1, true) then
-			return text
-		end
-	end
-	return nil
-end
-
-function Sweep.dismissCommand(node: Instance): boolean
-	return node:IsA("GuiButton")
-		and (
-			node.Name == "Close"
-			or node.Name == "CloseCommand"
-			or node.Name == "Cancel"
-			or node.Name == "Done"
-			or node.Name == "Collapse"
-			or node:GetAttribute("AccessibleLabel") == "Close"
-			or node:HasTag("facet-role-cancel")
-		)
-end
-
-function Sweep.dismissalResult(delivered: boolean, closed: boolean): Bucket?
-	return if closed then nil elseif delivered then "faults" else "unsupported"
-end
-
-function Sweep.escapeInput(
-	input: UserInputService,
-	gui: GuiService,
-	modifiers: { Enum.ModifierKey },
-	reservedKeys: ReservedKeys,
-	send: () -> ()
-): boolean
-	local delivered = false
-	local release = reservedKeys.add(input, modifiers, {
-		keys = { Escape = true },
-		priority = math.huge,
-		sink = false,
-		gui = gui,
-		enabled = function()
-			return true
-		end,
-		press = function()
-			delivered = true
-		end,
-		release = function() end,
-	})
-	local ok, err = pcall(function(): boolean
-		send()
-		return true
-	end)
-	release()
-	if not ok then
-		error(err)
-	end
-	return delivered
-end
-
-function Sweep.controlInput(
-	command: string,
-	locate: (string) -> GuiButton?,
-	press: (GuiButton) -> boolean,
-	config: () -> { [string]: string | boolean }
-): Bucket | "passed"
-	local sign, flag = string.match(command, "^([%+%-])(.+)$")
-	local key, value = string.match(command, "^([^=]+)=(.*)$")
-	local name = if sign then `State_{flag}` else `Axis_{key}`
-	local node = locate(name)
-	if not node or not press(node) then
-		return "unsupported"
-	end
-	if key then
-		local optionId = string.gsub(assert(value), "[^%w_%-]", "_")
-		local option = locate(optionId)
-		if not option then
-			return "faults"
-		end
-		if not press(option) then
-			return "unsupported"
-		end
-	end
-	local actual = config()
-	local matches = if sign then (actual[`+{flag}`] == true) == (sign == "+") else actual[assert(key)] == value
-	return if matches then "passed" else "faults"
-end
-
-function Sweep.engineFault(message: string, kind: string): boolean
-	return kind == "MessageError" or string.find(message, "unexpectedly tried to set the parent", 1, true) ~= nil
-end
-
-function Sweep.sections(page: Instance): { string }
-	local sections = {}
-	for _, child in page:GetChildren() do
-		if
-			child:IsA("GuiObject")
-			and child.Name ~= "Header"
-			and child.Name ~= "Controls"
-			and child.Name ~= "Content"
-		then
-			table.insert(sections, child.Name)
-		end
-	end
-	return sections
-end
-
-function Sweep.identity(node: Instance, root: Instance): string
-	local parts = {}
-	local at: Instance? = node
-	while at and at ~= root do
-		local parent = at.Parent
-		local index = 0
-		if parent then
-			for _, sibling in parent:GetChildren() do
-				if sibling.Name == at.Name then
-					index += 1
-				end
-				if sibling == at then
-					break
-				end
-			end
-		end
-		table.insert(parts, 1, `{at.Name}[{index}]`)
-		at = parent
-	end
-	return table.concat(parts, ".")
-end
-
-function Sweep.scrollStops(scroll: ScrollingFrame): { { x: number, y: number } }
-	local x = math.max(0, scroll.AbsoluteCanvasSize.X - scroll.AbsoluteWindowSize.X)
-	local y = math.max(0, scroll.AbsoluteCanvasSize.Y - scroll.AbsoluteWindowSize.Y)
-	local positions = { { x = 0, y = 0 } }
-	if x > 0 or y > 0 then
-		table.insert(positions, { x = x / 2, y = y / 2 })
-		table.insert(positions, { x = x, y = y })
-	end
-	return positions
-end
-
-function Sweep.targetVisible(node: Instance, includeOutsideWindow: boolean?): boolean
-	local painted = if node:IsA("UIDragDetector") then node.Parent else node
-	return painted ~= nil and painted:IsA("GuiObject") and Visible(painted :: GuiObject, includeOutsideWindow)
-end
-
-function Sweep.inventory(
-	group: Instance,
-	page: Instance,
-	visibleOnly: boolean?,
-	outsideCollections: boolean?
-): { [string]: boolean }
-	local inventory = {}
-	for _, node in group:GetDescendants() do
-		if node:IsA("GuiButton") or node:IsA("TextBox") or node:IsA("UIDragDetector") then
-			local inside = false
-			if outsideCollections then
-				local parent = node.Parent
-				while parent and parent ~= group do
-					if parent:IsA("ScrollingFrame") and parent:HasTag("facet-collection") then
-						inside = true
-						break
-					end
-					parent = parent.Parent
-				end
-			end
-			if not inside and (not visibleOnly or Sweep.targetVisible(node)) then
-				inventory[Sweep.identity(node, page)] = true
-			end
-		end
-	end
-	return inventory
-end
-
-function Sweep.options(data: Page): { string }
-	local commands: { string } = {}
-	for _, axis in data.axes or {} do
-		for _, value in axis.values do
-			table.insert(commands, `{axis.key}={tostring(value)}`)
-		end
-		table.insert(commands, `{axis.key}={tostring(axis.values[1])}`)
-	end
-	for _, state in data.states or {} do
-		if not state.matrixOnly then
-			table.insert(commands, `+{state.name}`)
-			table.insert(commands, `-{state.name}`)
-		end
-	end
-	return commands
-end
-
-function Sweep.snapshot(root: Instance): { string }
-	local rows = {}
-	for _, node in root:GetDescendants() do
-		if node:IsA("GuiObject") then
-			local tags = node:GetTags()
-			table.sort(tags)
-			local text = if node:IsA("TextLabel")
-					or node:IsA("TextButton")
-					or node:IsA("TextBox")
-				then (node :: TextLabel).Text
-				else ""
-			local path = string.sub(node:GetFullName(), #root:GetFullName() + 2)
-			table.insert(
-				rows,
-				`{path}|{node.ClassName}|{node.Visible}|{node.Size}|{node.Position}|{node.AnchorPoint}|{node.BackgroundTransparency}|{text}|{table.concat(
-					tags,
-					","
-				)}`
-			)
-		end
-	end
-	table.sort(rows)
-	return rows
-end
-
-function Sweep.same(a: { string }, b: { string }): boolean
-	return #a == #b and table.concat(a, "\n") == table.concat(b, "\n")
-end
-
-function Sweep.difference(a: { string }, b: { string }): { string }
-	local old, new, changed = {}, {}, {}
-	for _, row in a do
-		old[row] = true
-	end
-	for _, row in b do
-		new[row] = true
-	end
-	for _, row in a do
-		if not new[row] and #changed < 10 then
-			table.insert(changed, `before: {string.sub(row, 1, 500)}`)
-		end
-	end
-	for _, row in b do
-		if not old[row] and #changed < 10 then
-			table.insert(changed, `after: {string.sub(row, 1, 500)}`)
-		end
-	end
-	return changed
-end
-
-function Sweep.detached(selected: Instance?, root: Instance): boolean
-	return selected ~= nil and not selected:IsDescendantOf(root)
-end
+local checks = require("./sweep_checks")
+local Sweep = {
+	failure = checks.failure,
+	dismissCommand = checks.dismissCommand,
+	dismissalResult = checks.dismissalResult,
+	escapeInput = checks.escapeInput,
+	controlInput = checks.controlInput,
+	engineFault = checks.engineFault,
+	sections = checks.sections,
+	identity = checks.identity,
+	scrollStops = checks.scrollStops,
+	targetVisible = checks.targetVisible,
+	inventory = checks.inventory,
+	options = checks.options,
+	snapshot = checks.snapshot,
+	same = checks.same,
+	difference = checks.difference,
+	detached = checks.detached,
+}
 
 function Sweep.run(lab: Lab, playerGui: PlayerGui, ids: { string }, supplied: Dependencies?)
-	local deps: Dependencies = supplied or {}
-	local modules = game:GetService("ReplicatedStorage"):FindFirstChild("FacetVerify")
-	local Verify: VerifyCore = deps.Verify or loadCore(assert(modules):FindFirstChild("core"))
-	local InputHost: InputHostModule = deps.InputHost or loadRoblox(assert(modules):FindFirstChild("roblox")).inputHost
-	local suppliedInput: InputBackend = deps.input or InputHost.native()
-	local input = assert(suppliedInput, "native virtual input is unavailable")
-	local screenCenter = (InputHost.screenCenter :: unknown) :: (GuiObject) -> { x: number, y: number }
-	local wait: (number?) -> number = deps.wait or task.wait
-	local gui = game:GetService("GuiService")
-	local frames = game:GetService("RunService")
-	local inputService = game:GetService("UserInputService")
-	local touchInset: Vector2? = nil
-	local virtual = game:GetService("UserInputService"):CreateVirtualInput()
-	assert(virtual:IsA("VirtualInput"))
-	local observations: { [string]: Row } = {}
-	local currentRow: Row? = nil
-	local logged = game:GetService("LogService").MessageOut:Connect(function(message, kind)
-		local row = currentRow
-		if row and Sweep.engineFault(message, kind.Name) then
-			local issue = `engine error: {string.sub(message, 1, 300)}`
-			if not table.find(row.faults, issue) then
-				table.insert(row.faults, issue)
-			end
-		end
-	end)
-	local audited = {
-		open = lab.open,
-		report = function(): { errors: { [string]: string } }
-			return { errors = lab.report().errors }
-		end,
-	}
-	local harness = Verify.createHarness({ now = os.clock, source = "FacetLab/sweep" })
-	local function present(node: Instance): boolean
-		return node.Parent ~= nil and node:IsA("GuiObject") and Visible(node :: GuiObject)
-	end
-	local function shown(node: Instance): boolean
-		local at: Instance? = node
-		while at do
-			if at:IsA("GuiObject") and not (at :: GuiObject).Visible then
-				return false
-			end
-			at = at.Parent
-		end
-		return node.Parent ~= nil
-	end
-	local function pageFor(id: string): Instance?
-		return playerGui:FindFirstChild(`Page_{id}`, true)
-	end
-	local function liveFor(id: string): Instance?
-		local page = pageFor(id)
-		local playground = page and page:FindFirstChild("Playground")
-		return playground and playground:FindFirstChild("Live")
-	end
-	local function settledSnapshot(id: string): { string }
-		local live = liveFor(id)
-		local last = if live then Sweep.snapshot(live) else {}
-		local deadline = os.clock() + 3
-		while os.clock() < deadline do
-			wait(0.2)
-			live = liveFor(id)
-			if live == nil then
-				return {}
-			end
-			local loading = false
-			for _, node in live:GetDescendants() do
-				if (node:IsA("ImageLabel") or node:IsA("ImageButton")) and node.Image ~= "" and not node.IsLoaded then
-					loading = true
-				end
-			end
-			local current = Sweep.snapshot(live)
-			if not loading and Sweep.same(last, current) then
-				return current
-			end
-			last = current
-		end
-		return last
-	end
-	local function reveal(node: GuiObject)
-		gui.SelectedObject = nil
-		for _ = 1, 3 do
-			local at = node.Parent
-			while at do
-				if at:IsA("ScrollingFrame") then
-					local scroll = at :: ScrollingFrame
-					scroll.CanvasPosition = Vector2.new(
-						scroll.CanvasPosition.X,
-						math.max(0, node.AbsolutePosition.Y - scroll.AbsolutePosition.Y + scroll.CanvasPosition.Y - 80)
-					)
-				end
-				at = at.Parent
-			end
-			frames.PreRender:Wait()
-			if present(node) and node.AbsoluteSize.X > 0 and node.AbsoluteSize.Y > 0 then
-				break
-			end
-		end
-	end
-	local function pointer(point: Point, down: boolean)
-		input.pointer({ x = point.x, y = point.y, button = "left", down = down })
-	end
-	local function key(code: string): boolean
-		local function send()
-			input.key({ code = code, down = true })
-			wait(0.02)
-			input.key({ code = code, down = false })
-			wait(0.02)
-		end
-		if code == "Escape" then
-			local module = game:GetService("ReplicatedStorage")
-				:WaitForChild("Facet")
-				:WaitForChild("ui")
-				:WaitForChild("reserved_keys")
-			assert(module:IsA("ModuleScript"))
-			local loadModule = (require :: unknown) :: (ModuleScript) -> ReservedKeys
-			local reservedKeys: ReservedKeys = deps.reservedKeys or loadModule(module)
-			return Sweep.escapeInput(
-				inputService,
-				gui,
-				{ Enum.ModifierKey.Ctrl, Enum.ModifierKey.Alt, Enum.ModifierKey.Meta },
-				reservedKeys,
-				send
-			)
-		end
-		send()
-		return false
-	end
-	local function press(node: GuiObject): boolean
-		reveal(node)
-		if not present(node) or node.AbsoluteSize.X < 1 or node.AbsoluteSize.Y < 1 then
-			return false
-		end
-		local hits = 0
-		local connection = if node:IsA("GuiButton")
-			then (node :: GuiButton).Activated:Connect(function()
-				hits += 1
-			end)
-			else nil
-		local point = screenCenter(node)
-		if touchInset then
-			point = {
-				x = node.AbsolutePosition.X + node.AbsoluteSize.X / 2 + touchInset.X,
-				y = node.AbsolutePosition.Y + node.AbsoluteSize.Y / 2 + touchInset.Y,
-			}
-		end
-		local calibrated = inputService.InputBegan:Connect(function(event)
-			if
-				event.UserInputType == Enum.UserInputType.Touch
-				or event.UserInputType == Enum.UserInputType.MouseButton1
-			then
-				local inset = Vector2.new(point.x - event.Position.X, point.y - event.Position.Y)
-				if inset.Magnitude <= gui:GetGuiInset().Magnitude + 8 then
-					touchInset = inset
-				end
-			end
-		end)
-		local ok, err = pcall(function()
-			pointer(point, true)
-			wait(0.03)
-			pointer(point, false)
-			wait(0.08)
-			if hits == 0 and node:IsA("GuiButton") and node.Parent and touchInset then
-				local center = node.AbsolutePosition + node.AbsoluteSize / 2 + touchInset
-				point = { x = center.X, y = center.Y }
-				pointer(point, true)
-				wait(0.03)
-				pointer(point, false)
-				wait(0.08)
-			end
-		end)
-		calibrated:Disconnect()
-		if connection then
-			connection:Disconnect()
-		end
-		if not ok then
-			error(err)
-		end
-		return if node:IsA("GuiButton") then hits > 0 else inputService:GetFocusedTextBox() == node
-	end
-	local function outsidePress(point: { x: number, y: number }): boolean
-		local delivered = false
-		local connections: { RBXScriptConnection } = {}
-		for _, node in playerGui:GetDescendants() do
-			if node.Name == "DismissOutside" and node:IsA("GuiButton") and shown(node) then
-				table.insert(
-					connections,
-					node.Activated:Connect(function()
-						delivered = true
-					end)
-				)
-			end
-		end
-		local ok, err = pcall(function()
-			pointer(point, true)
-			wait(0.03)
-			pointer(point, false)
-			wait(0.08)
-		end)
-		for _, connection in connections do
-			connection:Disconnect()
-		end
-		if not ok then
-			error(err)
-		end
-		return delivered
-	end
+	local session = require("./sweep_session")(lab, playerGui, ids, supplied)
+	local deps = session.deps
+	local input = session.input
+	local screenCenter = session.screenCenter
+	local wait = session.wait
+	local gui = session.gui
+	local frames = session.frames
 
-	local function surfaces(): { GuiObject }
-		local root = playerGui:FindFirstChild("Facet_Lab")
-		local overlays = root and root:FindFirstChild("PreviewOverlays", true)
-		local out: { GuiObject } = {}
-		for _, node in playerGui:GetDescendants() do
-			if
-				node:IsA("GuiObject")
-				and shown(node)
-				and (
-					node.Name == "SheetPanel"
-					or node.Name == "RadialPanel"
-					or node.Name == "AlertPanel"
-					or (overlays ~= nil and node:IsDescendantOf(overlays) and node:HasTag("facet-panel"))
-					or node:HasTag("facet-dialog")
-					or node:HasTag("facet-popover")
-					or node:HasTag("facet-menu")
-					or node:HasTag("facet-toast")
-				)
-			then
-				table.insert(out, node)
-			end
-		end
-		return out
-	end
+	local virtual = session.virtual
+	local observations = session.observations
+	local logged = session.logged
+	local audited = session.audited
+	local harness = session.harness
+	local present = session.present
+	local shown = session.shown
+	local pageFor = session.pageFor
+	local settledSnapshot = session.settledSnapshot
+	local reveal = session.reveal
+	local pointer = session.pointer
+	local key = session.key
+	local press = session.press
+	local outsidePress = session.outsidePress
+	local surfaces = session.surfaces
+	local observe = session.observe
 	for _, id in ids do
 		harness:case(id, {
 			id = `lab-sweep::{id}`,
 			run = function(context)
-				local row: Row = {
-					id = id,
-					options = 0,
-					pointer = 0,
-					keyboard = 0,
-					fields = 0,
-					drags = 0,
-					faults = {},
-					unsupported = {},
-					disabled = {},
-					dismissals = {},
-				}
-				observations[id] = row
-				currentRow = row
-				if deps.progress then
-					deps.progress(row, false)
-				end
-				local seen: { [string]: boolean } = {}
-				local buckets: { [Bucket]: { string } } =
-					{ faults = row.faults, unsupported = row.unsupported, disabled = row.disabled }
-				local function note(bucket: Bucket, message: string)
-					local identity = `{bucket}:{message}`
-					if not seen[identity] then
-						seen[identity] = true
-						table.insert(buckets[bucket], message)
-					end
-				end
-				local function attempt(label: string, action: () -> ...unknown): unknown
-					local ok, answer = pcall(action)
-					if not ok then
-						note("unsupported", `{label}: {answer}`)
-					end
-					return if ok then answer else nil
-				end
-				local function inspect(step: string, changed: Instance?)
-					row.step = step
-					if deps.progress then
-						deps.progress(row, false)
-					end
-					for where, message in lab.report().errors do
-						note("faults", `refused {where}: {message}`)
-					end
-					local root = playerGui:FindFirstChild("Facet_Lab")
-					if root then
-						for _, n in root:GetDescendants() do
-							local failure = Sweep.failure(n)
-							if failure and present(n) then
-								note("faults", `destination error: {failure}`)
-							end
-						end
-					end
-					if changed and changed:IsA("GuiObject") and changed.Parent and Visible(changed :: GuiObject) then
-						local size = (changed :: GuiObject).AbsoluteSize
-						if size.X < 1 or size.Y < 1 then
-							note("faults", `visible element has zero size: {changed:GetFullName()}`)
-						end
-					end
-					if Sweep.detached(gui.SelectedObject, playerGui) then
-						note("faults", `{step}: selection outside PlayerGui`)
-					end
-					local scope = changed
-					while
-						scope
-						and scope.Parent
-						and scope.Parent ~= pageFor(id)
-						and not string.match(scope.Name, "^C%d+$")
-					do
-						scope = scope.Parent
-					end
-					local page = pageFor(id)
-					local audit = Audit(audited, playerGui, { id }, {
-						current = true,
-						visibleOnly = true,
-						node = scope or (page and page:FindFirstChild("Playground")),
-					})
-					if audit ~= "audit: clean" then
-						note("faults", audit)
-					end
-				end
+				local row, note, attempt, inspect = observe(id)
 				local function tidy(mode: string, trigger: GuiObject?)
 					local panels = surfaces()
 					for _, panel in panels do
@@ -830,6 +312,7 @@ function Sweep.run(lab: Lab, playerGui: PlayerGui, ids: { string }, supplied: De
 								attempt(identity, function()
 									reveal(n)
 									local point = screenCenter(n)
+									local touchInset = session.touchInset()
 									if touchInset then
 										local center = n.AbsolutePosition + n.AbsoluteSize / 2 + touchInset
 										point = { x = center.X, y = center.Y }

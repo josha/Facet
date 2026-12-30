@@ -4,8 +4,8 @@ local Facet = require("../src")
 type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
 type RobloxTypes = typeof(require("@repo/tools/typecheck/aliases").RobloxTypes)
 type SkinLayer = typeof(require("@repo/tools/typecheck/aliases").SkinLayer)
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
-type Value<T> = typeof(require("@repo/src/vendor/compose/src/core").cell<<T>>(nil :: never))
+type ReadOnlyValue<T> = Facet.ReadOnlyValue<T>
+type Value<T> = Facet.Value<T>
 type Use = <T>(ReadOnlyValue<T>) -> T
 export type Size = { width: number, height: number }
 export type Device = { width: number?, height: number?, displaySize: string, input: string, rotates: boolean? }
@@ -91,6 +91,8 @@ export type Context = {
 }
 
 local function exports(): {
+	ReadOnlyValue: <T>() -> ReadOnlyValue<T>,
+	Value: <T>() -> Value<T>,
 	Context: Context,
 	Definition: Definition,
 	Scenario: Scenario,
