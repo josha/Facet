@@ -1,0 +1,133 @@
+name: Library benchmarks
+
+on:
+  workflow_call:
+    inputs:
+      base:
+        description: Commit that the candidate is compared with
+        type: string
+        default: ""
+      candidate:
+        description: Commit that is measured
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  ui-components:
+    name: UI components (shard ${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BENCHMARKS_REPOSITORY: voidmeld/luau-library-benchmarks
+      BENCHMARKS_REF: f0bb96822657e6cb2d78e4c7f8d489a538f784f4
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Check out Facet
+        uses: actions/checkout@v4
+        with:
+          path: facet
+          fetch-depth: 0
+          ref: ${{ inputs.candidate || github.sha }}
+          persist-credentials: false
+
+      - name: Check out the pinned benchmarks
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.BENCHMARKS_REPOSITORY }}
+          ref: ${{ env.BENCHMARKS_REF }}
+          path: benchmarks
+          persist-credentials: false
+
+      - name: Check out the base beside the candidate
+        env:
+          COMPARE_BASE: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ -z "$COMPARE_BASE" ] || [ "$COMPARE_BASE" = "0000000000000000000000000000000000000000" ]; then
+            COMPARE_BASE=HEAD^
+          fi
+          if ! git -C facet cat-file -e "$COMPARE_BASE^{commit}" 2>/dev/null; then
+            git -C facet fetch --no-tags origin "$COMPARE_BASE"
+          fi
+          base_sha=$(git -C facet rev-parse --verify "$COMPARE_BASE^{commit}")
+          echo "Comparing $(git -C facet rev-parse HEAD) with base $base_sha." | tee -a "$GITHUB_STEP_SUMMARY"
+          git -C facet worktree add --detach "$RUNNER_TEMP/base" "$base_sha"
+
+      - name: Install Rokit
+        env:
+          GITHUB_PAT: ${{ github.token }}
+        run: |
+          curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+
+      - name: Install the pinned toolchains
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          rokit authenticate github --token "$GITHUB_TOKEN"
+          for directory in "$GITHUB_WORKSPACE/benchmarks" "$GITHUB_WORKSPACE/facet" "$RUNNER_TEMP/base"; do
+            for attempt in 1 2 3; do
+              if (cd "$directory" && rokit install --no-trust-check); then
+                break
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                exit 1
+              fi
+              echo "Toolchain download failed; retrying in 10 seconds ($attempt/3)."
+              sleep 10
+            done
+          done
+
+      - name: Install each tree with its own pinned Compose
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd benchmarks && lute setup && lute pkg install --vendor --locked)
+          for directory in "$GITHUB_WORKSPACE/facet" "$RUNNER_TEMP/base"; do
+            if [ -z "$(git -C "$directory" ls-files src/vendor/compose | head -n 1)" ]; then
+              (cd "$directory" && lute pkg install --vendor --locked && lute run tools/facet sync compose)
+            fi
+          done
+
+      - name: Check parity and compare the candidate with its base
+        working-directory: benchmarks
+        env:
+          SHARD: ${{ matrix.shard }}/4
+        run: |
+          set -euo pipefail
+          key=$(sed -n 's/^    facet = "\(facet@[^"]*\)",$/\1/p' pkg.lock.luau)
+          test -n "$key"
+          rm -rf ".lpm/$key"
+          mkdir -p .scratch/ci build/library-benchmarks
+          cp "$GITHUB_WORKSPACE/facet/.github/library-benchmarks/check.luau" .scratch/ci/check.luau
+          status=0
+          lute run .scratch/ci/check.luau gate --shard "$SHARD" \
+            --base "$RUNNER_TEMP/base/src" --candidate "$GITHUB_WORKSPACE/facet/src" \
+            --package "$PWD/.lpm/$key" --out build/library-benchmarks \
+            2>&1 | tee build/library-benchmarks/report.txt || status=$?
+          {
+            echo '```'
+            cat build/library-benchmarks/report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Save the benchmark evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: library-benchmarks-shard${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: benchmarks/build/library-benchmarks/
+          if-no-files-found: ignore
+          retention-days: 3

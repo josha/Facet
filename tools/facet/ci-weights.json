@@ -234,6 +234,7 @@
     "agentic": 0.3,
     "architecture": 27.7,
     "art": 6.8,
+    "bloat": 1.7,
     "call-shape-drift": 2,
     "comments": 11.4,
     "control-props": 9.3,
