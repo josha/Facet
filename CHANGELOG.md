@@ -1,3 +1,7 @@
+# Unreleased
+
+- Keep a panel's outline on in every frame of `Motion.Fade`. The fade took its own outline away two frames before Roblox drew the theme's stroke again, so a white edge blinked at the end of a fade in.
+
 # 0.27.0
 
 - Repinned Compose to `v0.15.2` and Verify to `v0.35.0`.

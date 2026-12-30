@@ -148,7 +148,6 @@ return function(
 		local function fading(use: ComposeTypes.Use): boolean
 			return chrome ~= false and use(shown) and transparency(use) > 0
 		end
-		-- The style sheet turns the theme stroke on again a frame after the tag goes: the stand-in waits for it.
 		local edged = Compose.cell(false)
 		local held: RBXScriptConnection? = nil
 		local function release()
