@@ -1,6 +1,5 @@
 --!strict
 local Nodes = require("./lib/nodes")
-local Nodes = require("./lib/nodes")
 local FixtureRoblox = require("@verify/src/roblox")
 local Verify = require("@verify/src/core")
 local Cases = require("./lib/cases")
@@ -13,7 +12,6 @@ return function(verifyHarness: Verify.Harness)
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
 	type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
 	type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
-
 	local Compose = require("../src/vendor/compose/src/core")
 	local Facet = require("../src")
 	local Types = require("../src/ui/types")
@@ -21,7 +19,6 @@ return function(verifyHarness: Verify.Harness)
 	local overlay = require("./lib/overlay_world")
 	local reservations = require("../src/ui/reservations")
 	local Vector2 = require("./lib/native_engine").types.Vector2
-
 	local function mount(
 		build: (FacetControls, RobloxHost) -> Compose.Child,
 		options: Types.Config?,
@@ -43,7 +40,7 @@ return function(verifyHarness: Verify.Harness)
 			local observe = observation.observeProperty
 			observation.observeProperty = function(node, property, listener)
 				return observe(node, property, function()
-					if property ~= "AbsoluteSize" or (node :: Instance).Name ~= "Banner" then
+					if property ~= "AbsoluteSize" or (Nodes.as(node, "Instance")).Name ~= "Banner" then
 						listener()
 					end
 				end)
@@ -51,13 +48,13 @@ return function(verifyHarness: Verify.Harness)
 			local runtime: ComposeRuntime = Compose.createRuntime(host)
 			local UI = Facet.controls(runtime, {
 				types = engine.types,
-				services = { RunService = ({ Heartbeat = frames } :: unknown) :: RunService },
+				services = { RunService = Nodes.service({ Heartbeat = frames }, "RunService") },
 			})
 			local screen = engine.new("ScreenGui")
 			local stop, node = Nodes.mount(runtime, function()
 				return UI.Notice "Banner" { placement = "affixed", message = "Saved" }
 			end, screen, "Frame")
-			local banner = (node :: unknown) :: { AbsoluteSize: Vector2 }
+			local banner = node
 			engine.environment.poke(FixtureRoblox.assertInstance(banner), "AbsoluteSize", Vector2.new(800, 96))
 			expect(screen:GetAttribute("FacetInsetTop")):toBe(0)
 			frames:Fire(1 / 60)
@@ -171,7 +168,7 @@ return function(verifyHarness: Verify.Harness)
 			}
 			local UI = Facet.controls(runtime, {
 				types = engine.types,
-				services = { TextService = (service :: unknown) :: TextService },
+				services = { TextService = Nodes.service(service, "TextService") },
 			})
 			local content = Compose.cell("Saved")
 			local stop, node = Nodes.mount(runtime, function()
@@ -196,7 +193,7 @@ return function(verifyHarness: Verify.Harness)
 			local closes = 0
 			local w = mount(function(UI: FacetControls)
 				return UI.Notice "Connection" {
-					severity = "warning" :: "warning",
+					severity = "warning",
 					title = "Connection",
 					message = "Connection interrupted",
 					onDismiss = function()
@@ -334,7 +331,7 @@ return function(verifyHarness: Verify.Harness)
 					{ message = 4 },
 					{ message = "m", severity = "fatal" },
 					{ message = "m", appearance = "loud" },
-					{ message = "m", placement = "floating" :: "floating" },
+					{ message = "m", placement = "floating" },
 					{ message = "m", icon = 4 },
 					{ message = "m", link = { label = "L" } },
 					{ message = "m", link = { label = "L", onActivate = function() end, extra = 1 } },
@@ -348,13 +345,13 @@ return function(verifyHarness: Verify.Harness)
 						},
 					},
 					{ message = "m", onDismiss = true },
-					{ message = "m", controlSize = "huge" :: "huge" },
+					{ message = "m", controlSize = "huge" },
 					{ message = "m", tone = "x" },
 				}
 			do
 				local ok = pcall(function()
 					mount(function(UI: FacetControls)
-						return UI.Notice(bad :: never)
+						return Nodes.invoke(UI.Notice, bad)
 					end).stop()
 				end)
 				expect(`case {index}: {ok}`):toBe(`case {index}: false`)
@@ -379,8 +376,8 @@ return function(verifyHarness: Verify.Harness)
 			local w = mount(function(UI: FacetControls, Host: RobloxHost)
 				return Compose.show(shown, function()
 					return UI.Notice "Banner" {
-						placement = "affixed" :: "affixed",
-						severity = "warning" :: "warning",
+						placement = "affixed",
+						severity = "warning",
 						message = "Offline",
 					}
 				end)
@@ -402,12 +399,12 @@ return function(verifyHarness: Verify.Harness)
 			local w = mount(function(UI: FacetControls, Host: RobloxHost)
 				return Host.Frame {
 					Name = "Stack",
-					UI.Notice "Banner" { placement = "affixed" :: "affixed", message = "One" },
-					UI.Notice "Banner2" { placement = "affixed" :: "affixed", message = "Two" },
+					UI.Notice "Banner" { placement = "affixed", message = "One" },
+					UI.Notice "Banner2" { placement = "affixed", message = "Two" },
 				}
 			end)
 			local other = mount(function(UI: FacetControls)
-				return UI.Notice "Banner" { placement = "affixed" :: "affixed", message = "Elsewhere" }
+				return UI.Notice "Banner" { placement = "affixed", message = "Elsewhere" }
 			end)
 			local first, second = w.get("Banner", "Frame"), w.get("Banner2", "Frame")
 			w.engine.environment.poke(FixtureRoblox.assertInstance(first), "AbsolutePosition", Vector2.new(0, 0))
@@ -433,7 +430,7 @@ return function(verifyHarness: Verify.Harness)
 			local problems: { string } = {}
 			local message = Compose.cell("Short")
 			local w = mount(function(UI: FacetControls)
-				return UI.Notice "Banner" { placement = "affixed" :: "affixed", message = message }
+				return UI.Notice "Banner" { placement = "affixed", message = message }
 			end, {
 				onError = function(problem: unknown)
 					table.insert(problems, tostring(problem))
@@ -454,7 +451,7 @@ return function(verifyHarness: Verify.Harness)
 		scenario("a taller message grows the reservation live", function()
 			local message = Compose.cell("Short")
 			local w = mount(function(UI: FacetControls)
-				return UI.Notice "Banner" { placement = "affixed" :: "affixed", message = message }
+				return UI.Notice "Banner" { placement = "affixed", message = message }
 			end)
 			local banner = w.get("Banner", "Frame")
 			w.engine.environment.poke(banner, "AbsoluteSize", Vector2.new(800, 40))
@@ -466,141 +463,5 @@ return function(verifyHarness: Verify.Harness)
 		end)
 	end)
 
-	describe("native NavBar: the slot form", function()
-		local scenario = Cases.bdd(it, "native_notice_navbar::native NavBar: the slot form::")
-		scenario("Back fires by pointer, touch, keyboard and gamepad", function()
-			local backs = 0
-			local w = mount(function(UI: FacetControls)
-				return UI.NavBar "Top" {
-					title = "Tracks",
-					backLabel = "Back",
-					onBack = function()
-						backs += 1
-					end,
-				}
-			end)
-			local back = w.get("Back", "TextButton")
-			Nodes.fire(back.Activated)
-			w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Touch)
-			Nodes.fire(back.Activated)
-			w.gui.SelectedObject = back
-			expect(w.gui.SelectedObject):toBeNil()
-			w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.KeyboardAndMouse)
-			w.gui.SelectedObject = back
-			Nodes.fire(w.action("Activate").Pressed)
-			expect(backs):toBe(3)
-			w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
-			w.gui.SelectedObject = back
-			Nodes.fire(w.action("Activate").Pressed)
-			expect(backs):toBe(4)
-			expect(Nodes.find(back, "LeadingIcon") ~= nil):toBe(true)
-			w.stop()
-		end)
-
-		scenario("keeps its row form while an ancestor transition zoom is in flight", function()
-			local w = mount(function(UI: FacetControls, Host: RobloxHost)
-				return UI.NavBar "Top" {
-					title = "Shop",
-					trailing = Host.Frame { Name = "Tools", UI.Button "Close" { label = "Close" } },
-				}
-			end)
-			local bar = w.get("Top", "Frame")
-			local layout = assert(bar:FindFirstChildWhichIsA("UIListLayout"))
-			w.engine.environment.poke(w.get("TitleMeasure", "TextLabel"), "TextBounds", w.Vector2.new(70, 24))
-			w.size(w.get("Trailing", "ScrollingFrame"), 40, 40)
-			w.size(bar, 300, 40)
-			expect(layout.FillDirection):toBe(w.Enum.FillDirection.Horizontal)
-			local page = w.get("Page", "Frame")
-			page:SetAttribute("FacetTransitionZoom", 0.8)
-			w.size(bar, 90, 40)
-			expect(layout.FillDirection):toBe(w.Enum.FillDirection.Horizontal)
-			page:SetAttribute("FacetTransitionZoom", 1)
-			w.size(bar, 91, 40)
-			expect(layout.FillDirection):toBe(w.Enum.FillDirection.Vertical)
-			w.stop()
-		end)
-
-		scenario("shows Back while a boolean onBack cell is true and writes false", function()
-			local onBack = Compose.cell(false)
-			local w = mount(function(UI: FacetControls, Host: RobloxHost)
-				return UI.NavBar "Top" {
-					title = "Shop",
-					backLabel = "Parts",
-					onBack = onBack,
-					trailing = Host.Frame { Name = "Tools", UI.Button "Close" { label = "Close" } },
-				}
-			end)
-			local back, gap = w.get("Back", "TextButton"), w.get("BackGap", "Frame")
-			local layout = assert(w.get("Top", "Frame"):FindFirstChildWhichIsA("UIListLayout"))
-			expect(back.Visible or gap.Visible):toBe(false)
-			w.engine.environment.poke(w.get("TitleMeasure", "TextLabel"), "TextBounds", w.Vector2.new(70, 24))
-			w.size(back, 200, 24)
-			w.size(w.get("Trailing", "ScrollingFrame"), 40, 40)
-			w.size(w.get("Top", "Frame"), 300, 40)
-			expect(layout.FillDirection):toBe(w.Enum.FillDirection.Horizontal)
-			onBack:set(true)
-			expect(back.Visible and gap.Visible):toBe(true)
-			expect(layout.FillDirection):toBe(w.Enum.FillDirection.Vertical)
-			Nodes.fire(back.Activated)
-			expect((onBack:peek())):toBe(false)
-			expect(back.Visible or gap.Visible):toBe(false)
-			expect(layout.FillDirection):toBe(w.Enum.FillDirection.Horizontal)
-			w.stop()
-			local readOnly = Compose.formula(function(): boolean
-				return true
-			end)
-			local readOnlyBar = mount(function(UI: FacetControls)
-				return UI.NavBar { onBack = readOnly }
-			end)
-			local accepted = pcall(function()
-				Nodes.fire(readOnlyBar.get("Back", "TextButton").Activated)
-			end)
-			expect(accepted):toBe(false)
-			readOnlyBar.stop()
-		end)
-
-		scenario(
-			"a new bar keeps one row while its filling title row is still laid out, so it never flashes",
-			function()
-				local w = mount(function(UI: FacetControls, Host: RobloxHost)
-					return UI.NavBar "Top" {
-						title = "Garage",
-						trailing = Host.Frame { Name = "Tools", UI.Button "Edit" { label = "Edit" } },
-					}
-				end)
-				local layout = assert(w.get("Top", "Frame"):FindFirstChildWhichIsA("UIListLayout"))
-				w.engine.environment.poke(w.get("TitleMeasure", "TextLabel"), "TextBounds", w.Vector2.new(70, 24))
-				w.size(w.get("Trailing", "ScrollingFrame"), 40, 40)
-				w.size(w.get("Primary", "Frame"), 640, 24)
-				w.size(w.get("Center", "Frame"), 0, 0)
-				w.size(w.get("Top", "Frame"), 688, 40)
-				expect(layout.FillDirection):toBe(w.Enum.FillDirection.Horizontal)
-				w.stop()
-			end
-		)
-
-		scenario("UI.NavBar refuses a trailing array and a non-GuiObject slot", function()
-			for index, bad in
-				{
-					{ trailing = "array" },
-					{ leading = "text" },
-					{ center = 4 },
-					{ onBack = "go" },
-					{ titleWidth = 100 },
-				}
-			do
-				local ok = pcall(function()
-					mount(function(UI: FacetControls)
-						local built: { [string]: unknown } = {}
-						Nodes.merge(built, bad)
-						if built.trailing == "array" then
-							built.trailing = { UI.Button { label = "A" }, UI.Button { label = "B" } }
-						end
-						return UI.NavBar(built :: never)
-					end).stop()
-				end)
-				expect(`case {index}: {ok}`):toBe(`case {index}: false`)
-			end
-		end)
-	end)
+	require("./native_notice_navbar_slots")(verifyHarness)
 end

@@ -1,156 +1,26 @@
 --!strict
-type ReadOnlyValue<T> = typeof(require("@repo/src/vendor/compose/src/core").accumulator<<T, number>>(nil :: never))
+local typed = require("./lib/typed")
+local ComposeCore = require("../src/vendor/compose/src/core")
+type ReadOnlyValue<T> = ComposeCore.ReadOnlyValue<T>
 local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Cases = require("./lib/cases")
-local Facet = require("../src")
 
 return function(verifyHarness: Verify.Harness)
-	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
-	type FrameConstructor = typeof(require("@repo/tools/typecheck/aliases").FrameConstructor)
-
 	local Compose = require("../src/vendor/compose/src/core")
-	local Roblox = require("../src/vendor/compose/src/roblox")
 	local engineLib = require("./lib/native_engine")
-	local expect = Verify.expect
-
-	local find = Nodes.find
-
+	local expect = require("./native_slider_shapes_fixtures").expect
+	local find = require("./native_slider_shapes_fixtures").find
 	type Band = { lower: number, upper: number }
-	type Options = { engine: engineLib.Engine?, preferred: Enum.PreferredInput? }
-
-	local function world(spec: Nodes.Fields, options: Options?)
-		local o: Options = options or {}
-		local engine = o.engine or engineLib.new()
-		local runtime: ComposeRuntime = Roblox.createRuntime(engine)
-		local gui, input = engine.new("GuiService"), engine.new("UserInputService")
-		local E = engine.types.Enum
-		engine.environment.poke(input, "PreferredInput", o.preferred or E.PreferredInput.KeyboardAndMouse)
-		engine.environment.fakeOn(input, "GetLastInputType", function()
-			return E.UserInputType.MouseMovement
-		end)
-		local held: { [string]: boolean } = {}
-		engine.environment.fakeOn(input, "IsKeyDown", function(_: unknown, key: Enum.KeyCode)
-			return held[key.Name] == true
-		end)
-		engine.environment.fakeOn(input, "IsGamepadButtonDown", function(_: unknown, _pad: unknown, key: Enum.KeyCode)
-			return held[key.Name] == true
-		end)
-		local UI = Facet.controls(runtime, {
-			types = engine.types,
-			services = { GuiService = gui, UserInputService = input },
-			guiService = gui,
-		})
-		local commits: { string } = {}
-		local visible = Compose.cell(true)
-		local merged: { [string]: unknown } = {}
-		Nodes.merge(merged, spec)
-		merged.min = merged.min or 0
-		merged.max = merged.max or 100
-		if merged.range and merged.value == nil then
-			merged.value = Compose.cell({ lower = 20, upper = 60 })
-		elseif merged.value == nil then
-			merged.value = Compose.cell(50)
-		end
-		if merged.onCommit == nil then
-			merged.onCommit = function(value: number | Band, info: { thumb: string }?)
-				local text = if type(value) == "table" then `{value.lower}-{value.upper}` else tostring(value)
-				table.insert(commits, if info then `{info.thumb}:{text}` else text)
-			end
-		end
-		local screen = engine.new("ScreenGui")
-		local props = (merged :: unknown) :: Facet.SliderProps
-		local stop = runtime.mount(function()
-			return Facet.host(runtime).Frame({
-				Name = "Host",
-				Compose.show(visible, function()
-					return UI.Slider "Vol"(props)
-				end),
-			})
-		end, screen)
-		local node = Nodes.get(screen, "Vol", "Frame")
-		local track = Nodes.get(node, "Track", "Frame")
-		engine.environment.poke(
-			track,
-			"AbsoluteSize",
-			engine.types.Vector2.new(if merged.axis == "y" then 44 else 200, if merged.axis == "y" then 200 else 44)
-		)
-		engine.environment.poke(track, "AbsolutePosition", engine.types.Vector2.new(0, 0))
-		return {
-			engine = engine,
-			runtime = runtime,
-			gui = gui,
-			input = input,
-			held = held,
-			E = E,
-			commits = commits,
-			visible = visible,
-			value = merged.value :: Compose.Value<unknown>,
-			screen = screen,
-			stop = stop,
-			node = node,
-			track = track,
-		}
-	end
-
-	type World = typeof(world(nil :: never))
-
-	local function v(w: World, x: number, y: number)
-		return w.engine.types.Vector2.new(x, y)
-	end
-
-	local function action(w: World, name: string): InputAction?
-		for _, child in w.screen:GetChildren() do
-			if child:IsA("InputContext") and child.Enabled then
-				local found = child:FindFirstChild(name)
-				if found then
-					return Nodes.as(found, "InputAction")
-				end
-			end
-		end
-		return nil
-	end
-
-	local function press(w: World, name: string): boolean
-		local found = action(w, name)
-		if found == nil then
-			return false
-		end
-		Nodes.fire(found.Pressed)
-		Nodes.fire(found.Released)
-		return true
-	end
-
-	local function bindings(w: World, name: string): string
-		local found = action(w, name)
-		local keys = {}
-		for _, binding in if found then found:GetChildren() else {} do
-			table.insert(keys, Nodes.as(binding, "InputBinding").KeyCode.Name)
-		end
-		table.sort(keys)
-		return table.concat(keys, " ")
-	end
-
-	local function drag(w: World, node: Frame, from: Vector2, to: { Vector2 }?)
-		local detector = assert(node:FindFirstChildWhichIsA("UIDragDetector"))
-		Nodes.fire(detector.DragStart, from)
-		local points: { Vector2 } = to or {}
-		for _, point in points do
-			Nodes.fire(detector.DragContinue, point)
-		end
-		Nodes.fire(detector.DragEnd)
-	end
-
-	local function band(w: World): Band
-		local value = w.value:peek()
-		assert(type(value) == "table", "the value is not a band")
-		return value :: Band
-	end
-
-	local function pair(w: World): string
-		local value = band(w)
-		return `{value.lower}/{value.upper}`
-	end
+	local world = require("./native_slider_shapes_fixtures").world
+	type World = typeof(world(error("type only")))
+	local v = require("./native_slider_shapes_fixtures").v
+	local action = require("./native_slider_shapes_fixtures").action
+	local press = require("./native_slider_shapes_fixtures").press
+	local bindings = require("./native_slider_shapes_fixtures").bindings
+	local drag = require("./native_slider_shapes_fixtures").drag
+	local band = require("./native_slider_shapes_fixtures").band
+	local pair = require("./native_slider_shapes_fixtures").pair
 
 	verifyHarness:suite("native Slider axis", function()
 		local scenario = Cases.harness(verifyHarness, "native_slider_shapes::native Slider axis::")
@@ -173,7 +43,7 @@ return function(verifyHarness: Verify.Harness)
 			end
 		end)
 		scenario("a vertical track fills from the bottom edge and the thumb climbs as the value rises", function()
-			local w = world({ axis = "y" :: "y", step = 10 })
+			local w = world({ axis = "y", step = 10 })
 			local fill, thumb = Nodes.as(find(w.track, "Fill"), "Frame"), Nodes.as(find(w.track, "ThumbStop"), "Frame")
 			expect(w.track.Size.Y.Scale):toBe(1)
 			expect(w.track.Size.X.Offset):toBe(44)
@@ -192,7 +62,7 @@ return function(verifyHarness: Verify.Harness)
 		end)
 
 		scenario("Up and Down adjust a vertical track and Left and Right do not", function()
-			local w = world({ axis = "y" :: "y", step = 10 })
+			local w = world({ axis = "y", step = 10 })
 			w.gui.SelectedObject = w.node
 			expect((bindings(w, "IncreaseArrow"))):toBe("DPadUp Up")
 			expect((bindings(w, "DecreaseArrow"))):toBe("DPadDown Down")
@@ -209,7 +79,7 @@ return function(verifyHarness: Verify.Harness)
 
 		scenario("the arrow that lands the ring is not a value step; the next arrow is", function()
 			for _, key in { "Up", "DPadUp" } do
-				local w = world({ axis = "y" :: "y", step = 10 })
+				local w = world({ axis = "y", step = 10 })
 				w.held[key] = true
 				w.gui.SelectedObject = w.node
 				local increase = Nodes.as(action(w, "IncreaseArrow"), "InputAction")
@@ -222,7 +92,7 @@ return function(verifyHarness: Verify.Harness)
 				expect(`{key} next {w.value:peek()}`):toBe(`{key} next 60`)
 				w.stop()
 			end
-			local tabbed = world({ axis = "y" :: "y", step = 10 })
+			local tabbed = world({ axis = "y", step = 10 })
 			tabbed.gui.SelectedObject = tabbed.node
 			press(tabbed, "IncreaseArrow")
 			expect((tabbed.value:peek())):toBe(60)
@@ -416,7 +286,10 @@ return function(verifyHarness: Verify.Harness)
 			"keyboard and gamepad: the range is one stop and Return or A switches the handle the arrows move",
 			function()
 				for _, preferred in
-					{ false, engineLib.new().types.Enum.PreferredInput.Gamepad } :: { false | Enum.PreferredInput }
+					typed<<{ false | Enum.PreferredInput }>>({
+						false,
+						engineLib.new().types.Enum.PreferredInput.Gamepad,
+					})
 				do
 					local w = world({ range = true, step = 5 }, if preferred then { preferred = preferred } else nil)
 					w.gui.SelectedObject = w.node
@@ -461,7 +334,7 @@ return function(verifyHarness: Verify.Harness)
 		)
 
 		scenario("an illegal pair arriving at run time keeps the last legal band and stays driveable", function()
-			for _, bad in { { lower = 90, upper = 10 }, 5, false, { lower = 50, upper = 52 } } :: { unknown } do
+			for _, bad in typed<<{ unknown }>>({ { lower = 90, upper = 10 }, 5, false, { lower = 50, upper = 52 } }) do
 				local w = world({ range = true, minGap = 10, step = 10 })
 				w.value:set(bad)
 				expect(Nodes.as(find(w.track, "HandleLower"), "Frame").Position.X.Scale):toBeCloseTo(0.2, 1e-4)
@@ -480,7 +353,7 @@ return function(verifyHarness: Verify.Harness)
 
 		scenario("an initial NaN, a bad type and a bad gap are build errors", function()
 			local refused: { Nodes.Fields } = {
-				{ range = true, value = Compose.cell({ lower = 0 / 0, upper = 10 }) },
+				{ range = true, value = Compose.cell({ lower = math.nan, upper = 10 }) },
 				{ range = true, value = Compose.cell("wide") },
 				{ range = true, minGap = -1 },
 				{ range = true, minGap = 500 },
@@ -491,7 +364,7 @@ return function(verifyHarness: Verify.Harness)
 				end))):toBe(false)
 			end
 			local w = world({ range = true })
-			w.value:set({ lower = 0 / 0, upper = 10 })
+			w.value:set({ lower = math.nan, upper = 10 })
 			expect(Nodes.as(find(w.track, "HandleLower"), "Frame").Position.X.Scale):toBeCloseTo(0.2, 1e-4)
 			w.value:set({ lower = 10, upper = 30 })
 			expect(Nodes.as(find(w.track, "HandleLower"), "Frame").Position.X.Scale):toBeCloseTo(0.1, 1e-4)
@@ -599,112 +472,5 @@ return function(verifyHarness: Verify.Harness)
 		end)
 	end)
 
-	verifyHarness:suite("native Slider knob travel", function()
-		local scenario = Cases.harness(verifyHarness, "native_slider_shapes::native Slider knob travel::")
-		local function span(node: Frame, extent: number): (number, number)
-			local centre = node.Position.X.Scale * 200 + node.Position.X.Offset
-			return centre - extent / 2, centre + extent / 2
-		end
-
-		scenario("the default knob stops flush with each end of the rail and the fill ends under its centre", function()
-			local w = world({ value = Compose.cell(0) })
-			local thumb, fill = Nodes.as(find(w.track, "ThumbStop"), "Frame"), Nodes.as(find(w.track, "Fill"), "Frame")
-			local left = span(thumb, 24)
-			expect(left):toBeCloseTo(0, 1e-4)
-			expect(fill.Size.X.Scale * 200 + fill.Size.X.Offset):toBeCloseTo(12, 1e-4)
-			w.value:set(100)
-			local _, right = span(thumb, 24)
-			expect(right):toBeCloseTo(200, 1e-4)
-			expect(fill.Size.X.Scale * 200 + fill.Size.X.Offset):toBeCloseTo(188, 1e-4)
-			drag(w, w.track, v(w, 100, 22))
-			expect((w.value:peek())):toBeCloseTo(50, 1e-4)
-			drag(w, w.track, v(w, 12, 22))
-			expect((w.value:peek())):toBeCloseTo(0, 1e-4)
-			w.stop()
-		end)
-
-		scenario("each range handle travels by the size of its own art", function()
-			local sides: { [string]: number } = { lower = 12, upper = 40 }
-			local engine = engineLib.new()
-			local w = world({
-				range = true,
-				value = Compose.cell({ lower = 0, upper = 100 }),
-				thumbContent = function(info: { thumb: string })
-					local art = engine.new("Frame")
-					local side = sides[info.thumb]
-					art.Name = "Art_" .. info.thumb
-					engine.environment.poke(art, "AbsoluteSize", engine.types.Vector2.new(side, side))
-					return art
-				end,
-			}, { engine = engine })
-			local lower, upper =
-				Nodes.as(find(w.track, "HandleLower"), "Frame"), Nodes.as(find(w.track, "HandleUpper"), "Frame")
-			local lowerLeft = span(lower, sides.lower)
-			local _, upperRight = span(upper, sides.upper)
-			expect(lowerLeft):toBeCloseTo(0, 1e-4)
-			expect(upperRight):toBeCloseTo(200, 1e-4)
-			local fill = Nodes.as(find(w.track, "Fill"), "Frame")
-			local fillLeft = fill.Position.X.Scale * 200 + fill.Position.X.Offset
-			expect(fillLeft):toBeCloseTo(6, 1e-4)
-			expect(fillLeft + fill.Size.X.Scale * 200 + fill.Size.X.Offset):toBeCloseTo(180, 1e-4)
-			drag(w, upper, v(w, 180, 22), { v(w, 20 + 80, 22) })
-			expect(band(w).upper):toBeCloseTo(50, 1e-4)
-			drag(w, lower, v(w, 6, 22), { v(w, 6 + 188 * 0.25, 22) })
-			expect(band(w).lower):toBeCloseTo(25, 1e-4)
-			w.stop()
-		end)
-
-		scenario("a vertical and a rotated knob stop flush with the rail ends", function()
-			local w = world({ axis = "y" :: "y", value = Compose.cell(0) })
-			local thumb = Nodes.as(find(w.track, "ThumbStop"), "Frame")
-			local function centre(): number
-				return thumb.Position.Y.Scale * 200 + thumb.Position.Y.Offset
-			end
-			expect(centre() + 12):toBeCloseTo(200, 1e-4)
-			w.value:set(100)
-			expect(centre() - 12):toBeCloseTo(0, 1e-4)
-			drag(w, w.track, v(w, 22, 100))
-			expect((w.value:peek())):toBeCloseTo(50, 1e-4)
-			w.stop()
-			local turned = world({ rotation = 90, value = Compose.cell(50) })
-			drag(turned, turned.track, v(turned, 100, 22 + 88))
-			expect((turned.value:peek())):toBeCloseTo(100, 1e-4)
-			local _, right = span(Nodes.as(find(turned.track, "ThumbStop"), "Frame"), 24)
-			expect(right):toBeCloseTo(200, 1e-4)
-			turned.stop()
-		end)
-	end)
-
-	verifyHarness:suite("native Slider controlSize", function()
-		verifyHarness:case("building, driving and disposing a shaped slider leaves no connection behind", {
-			id = "native_slider_shapes::native Slider controlSize::building, driving and disposing a shaped slider leaves no connection behind",
-			run = function()
-				local engine = engineLib.new()
-				local runtime: ComposeRuntime = Roblox.createRuntime(engine)
-				local UI = Facet.controls(runtime, { types = engine.types })
-				local before = engine.census()
-				local value = Compose.cell({ lower = 10, upper = 90 })
-				local band: Facet.SliderRangeProps = {
-					value = value,
-					min = 0,
-					max = 100,
-					range = true,
-					minGap = 5,
-					thumb = "auto",
-					rotation = 45,
-					thumbContent = function(): Frame
-						return engine.new("Frame")
-					end,
-				}
-				local stop = runtime.mount(function()
-					return UI.Slider "Band"(band)
-				end, engine.new("ScreenGui"))
-				value:set({ lower = 20, upper = 80 })
-				stop()
-				local after = engine.census()
-				expect(after.connections):toBe(before.connections)
-				runtime:dispose()
-			end,
-		})
-	end)
+	require("./native_slider_shapes_knob_travel")(verifyHarness)
 end

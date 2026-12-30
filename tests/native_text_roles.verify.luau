@@ -3,134 +3,20 @@ local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 local Cases = require("./lib/cases")
 local Bdd = require("@verify/src/bdd")
-local VerifyRoblox = require("@verify/src/roblox")
 
 return function(verifyHarness: Verify.Harness)
 	local test = Bdd.create(verifyHarness)
 	local describe, it, expect = test.describe, test.it, test.expect
 	type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
-	local FixtureCollectionProps = require("../src/ui/collection_props")
-	local FixtureComposeTypes = require("../src/vendor/compose/src/core")
 	local Facet = require("../src")
 	local textDirection = require("../src/ui/text_direction")
-	local engines = require("./lib/native_engine")
-	local types = engines.types
-	local E, D2 = types.Enum, types.UDim2
-
-	type World = {
-		screen: Instance,
-		styled: (Instance, string) -> unknown,
-		find: (string) -> Instance,
-		stop: () -> (),
-	}
-
-	local LONG = "Midnight harbor racing league finals with friends"
-
-	local function world(build: (Facet.Controls, RobloxHost) -> { Facet.Child }): World
-		local roots: { VerifyRoblox.Instance } = {}
-		local engine, bridge = engines.new({
-			layout = {
-				roots = function()
-					return roots
-				end,
-				viewport = function()
-					return { X = 800, Y = 600 }
-				end,
-			},
-		})
-		local runtime = Facet.Roblox.createRuntime(engine)
-		local gui, input = engine.new("GuiService"), engine.new("UserInputService")
-		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
-			return nil
-		end)
-		engine.environment.fakeOn(input, "IsKeyDown", function()
-			return false
-		end)
-		local UI = Facet.controls(runtime, {
-			types = engine.types,
-			services = { GuiService = gui, UserInputService = input },
-			motionLevel = "none",
-		})
-		local Host: RobloxHost = Facet.host(runtime)
-		local parent = engine.new("Folder")
-		local stop, mounted = Nodes.mount(runtime, function()
-			local sheet =
-				Facet.themes.createStyleSheet(runtime, Facet.themes.neutralPackage(), { types = engine.types })
-			return Host.ScreenGui {
-				Name = "Screen",
-				sheet,
-				Host.StyleLink { StyleSheet = Facet.Compose.static(sheet) },
-				table.unpack(build(UI, Host)),
-			}
-		end, parent, "ScreenGui")
-		local screen = (mounted :: unknown) :: Instance
-		table.insert(roots, (screen :: unknown) :: VerifyRoblox.Instance)
-		local layout = assert(bridge.layout)
-		layout.step()
-		for _, node in screen:GetDescendants() do
-			if node:IsA("ScrollingFrame") then
-				engine.environment.poke(
-					(node :: unknown) :: VerifyRoblox.Instance,
-					"AbsoluteWindowSize",
-					node.AbsoluteSize
-				)
-			end
-		end
-		for _ = 1, 4 do
-			layout.step()
-		end
-		local ui = assert(bridge.ui)
-		return {
-			screen = screen,
-			styled = function(node: Instance, property: string): unknown
-				return ui.styled((node :: unknown) :: VerifyRoblox.Instance, property)
-			end,
-			find = function(name: string): Instance
-				return assert(screen:FindFirstChild(name, true), name)
-			end,
-			stop = function()
-				stop()
-				runtime:dispose()
-				parent:Destroy()
-			end,
-		}
-	end
-
-	local function roles(node: Instance): { string }
-		local found: { string } = {}
-		for _, tag in node:GetTags() do
-			if string.sub(tag, 1, 11) == "facet-type-" then
-				table.insert(found, string.sub(tag, 12))
-			end
-		end
-		return found
-	end
-
-	local function grid(
-		UI: Facet.Controls,
-		Host: RobloxHost,
-		overflow: ("visible" | "clip" | "grow")?,
-		render: (number) -> GuiObject
-	): Frame
-		local spec: FixtureCollectionProps.KeyedCollectionSpec<number, number> = {
-			from = { 1, 2, 3, 4 },
-			key = function(value: number): number
-				return value
-			end,
-			columns = 2,
-			itemSize = 120,
-			mode = "all",
-			contentOverflow = overflow,
-			render = function(current: FixtureComposeTypes.ReadOnlyValue<number>): GuiObject
-				return render(current:peek())
-			end,
-		}
-		return Host.Frame "Page" {
-			Size = D2.fromOffset(320, 600),
-			BackgroundTransparency = 1,
-			UI.VirtualGrid(spec),
-		}
-	end
+	local types = require("./native_text_roles_fixtures").types
+	local E = require("./native_text_roles_fixtures").E
+	local D2 = require("./native_text_roles_fixtures").D2
+	local LONG = require("./native_text_roles_fixtures").LONG
+	local world = require("./native_text_roles_fixtures").world
+	local roles = require("./native_text_roles_fixtures").roles
+	local grid = require("./native_text_roles_fixtures").grid
 
 	describe("text size roles", function()
 		local case = Cases.bdd(it, "native_text_roles::text size roles::")
@@ -186,7 +72,7 @@ return function(verifyHarness: Verify.Harness)
 					},
 				}
 			end)
-			local label = w.find("Title") :: TextLabel
+			local label = Nodes.as(w.find("Title"), "TextLabel")
 			expect(label.AutomaticSize):toBe(E.AutomaticSize.Y)
 			expect(label.Size):toBe(D2.fromScale(1, 0))
 			expect(label.AbsoluteSize.X):toBe(120)
@@ -197,7 +83,7 @@ return function(verifyHarness: Verify.Harness)
 			local w = world(function(UI: Facet.Controls): { Facet.Child }
 				return { UI.HStack { UI.Text "Name" { text = "Name" }, UI.Text "Value" { text = "Value" } } }
 			end)
-			local name, value = w.find("Name") :: TextLabel, w.find("Value") :: TextLabel
+			local name, value = Nodes.as(w.find("Name"), "TextLabel"), Nodes.as(w.find("Value"), "TextLabel")
 			expect(name.AutomaticSize):toBe(E.AutomaticSize.XY)
 			expect(value.AbsolutePosition.X > name.AbsolutePosition.X):toBe(true)
 			expect(value.AbsolutePosition.X < 200):toBe(true)
@@ -212,8 +98,8 @@ return function(verifyHarness: Verify.Harness)
 					end),
 				}
 			end)
-			local item = w.find("Item1") :: TextLabel
-			local content = assert(item:FindFirstAncestor("Content")) :: CanvasGroup
+			local item = Nodes.as(w.find("Item1"), "TextLabel")
+			local content = Nodes.as(assert(item:FindFirstAncestor("Content")), "CanvasGroup")
 			expect(content.AutomaticSize):toBe(E.AutomaticSize.Y)
 			expect(item.AbsoluteSize.X > 0):toBe(true)
 			expect(item.AbsoluteSize.X <= 160):toBe(true)
@@ -229,7 +115,8 @@ return function(verifyHarness: Verify.Harness)
 					end),
 				}
 			end)
-			local content = assert(Nodes.as(w.find("Item1"), "TextLabel"):FindFirstAncestor("Content")) :: CanvasGroup
+			local content =
+				Nodes.as(assert(Nodes.as(w.find("Item1"), "TextLabel"):FindFirstAncestor("Content")), "CanvasGroup")
 			expect(content.AutomaticSize):toBe(E.AutomaticSize.XY)
 			w.stop()
 		end)
@@ -244,9 +131,9 @@ return function(verifyHarness: Verify.Harness)
 					end),
 				}
 			end)
-			local short = Nodes.as(w.find("Card1"), "Frame"):FindFirstChild("Title", true) :: TextLabel
-			local long = Nodes.as(w.find("Card2"), "Frame"):FindFirstChild("Title", true) :: TextLabel
-			local clamp = long:FindFirstChild("LineClamp") :: UISizeConstraint?
+			local short = Nodes.as(Nodes.as(w.find("Card1"), "Frame"):FindFirstChild("Title", true), "TextLabel")
+			local long = Nodes.as(Nodes.as(w.find("Card2"), "Frame"):FindFirstChild("Title", true), "TextLabel")
+			local clamp = Nodes.maybe(long:FindFirstChild("LineClamp"), "UISizeConstraint")
 			expect(clamp ~= nil and short:FindFirstChild("LineClamp") ~= nil):toBe(true)
 			local s, l = short.AbsoluteSize, long.AbsoluteSize
 			local bound = if clamp then clamp.MaxSize.Y else 0
@@ -344,7 +231,7 @@ return function(verifyHarness: Verify.Harness)
 			copy:set("\u{05E9}\u{05DC}\u{05D5}\u{05DD}")
 			local found: { [string]: string } = {}
 			for _, name in { "Auto", "Unset", "Pinned" } do
-				found[name] = (w.find(name) :: TextLabel).TextXAlignment.Name
+				found[name] = (Nodes.as(w.find(name), "TextLabel")).TextXAlignment.Name
 			end
 			w.stop()
 			expect(found):toEqual({ Auto = "Right", Unset = "Right", Pinned = "Left" })
@@ -413,11 +300,11 @@ return function(verifyHarness: Verify.Harness)
 
 		case("follows bound text and a bound alignment", function()
 			local copy = Facet.Compose.cell("Ready")
-			local align = Facet.Compose.cell("start" :: "start" | "center" | "end")
+			local align = Facet.Compose.cell<<"start" | "center" | "end">>("start")
 			local w = world(function(UI: Facet.Controls): { Facet.Child }
 				return { UI.Text "Bound" { text = copy, textAlign = align } }
 			end)
-			local label = w.find("Bound") :: TextLabel
+			local label = Nodes.as(w.find("Bound"), "TextLabel")
 			expect(label.TextXAlignment):toBe(E.TextXAlignment.Left)
 			copy:set("\u{05E9}\u{05DC}\u{05D5}\u{05DD}")
 			expect(label.TextXAlignment):toBe(E.TextXAlignment.Right)
@@ -440,7 +327,7 @@ return function(verifyHarness: Verify.Harness)
 					},
 				}
 			end)
-			local label = w.find("Counted") :: TextLabel
+			local label = Nodes.as(w.find("Counted"), "TextLabel")
 			local start = label.TextXAlignment.Name
 			copy:set("\u{05E9}\u{05DC}\u{05D5}\u{05DD}")
 			expect(`{start} {label.TextXAlignment.Name} {reads > 0}`):toBe("Left Right true")

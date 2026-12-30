@@ -1,0 +1,444 @@
+--!strict
+local typed = require("./lib/typed")
+local exampleThemes = require("./lib/example_themes")
+local Nodes = require("./lib/nodes")
+local Verify = require("@verify/src/core")
+local Cases = require("./lib/cases")
+
+return function(verifyHarness: Verify.Harness)
+	local materialize = require("./lib/materialize")
+	local fadeKit = require("./lib/fade")
+	local Facet = require("../src")
+	local worlds = require("./lib/content_world")
+	local Compose = require("./native_menu_fixtures").Compose
+	local themes = require("../src/ui/themes")(Compose)
+	local UDim2 = require("./native_menu_fixtures").UDim2
+	local Vector2 = require("./native_menu_fixtures").Vector2
+	local FRAME = require("./native_menu_fixtures").FRAME
+	local items = require("./native_menu_fixtures").items
+	local NESTED = require("./native_menu_fixtures").NESTED
+	local labelled = require("./native_menu_fixtures").labelled
+	local panelOf = require("./native_menu_fixtures").panelOf
+	local modalOf = require("./native_menu_fixtures").modalOf
+	local lay = require("./native_menu_fixtures").lay
+	local open = require("./native_menu_fixtures").open
+	local scenario = Cases.harness(verifyHarness, "native_menu::native menu parity with main::")
+
+	scenario("dims the page behind a menu presented as a sheet and not behind a panel", function()
+		local one: Facet.MenuCommand = { id = "one", label = "One", onSelect = function() end }
+		local cases: { { presentation: "sheet" | "menu", dims: boolean } } = {
+			{ presentation = "sheet", dims = true },
+			{ presentation = "menu", dims = false },
+		}
+		for _, case in cases do
+			local world = worlds.new(function(UI, Host)
+				local spec: Facet.MenuSpec = {
+					trigger = UI.Button "Opener" { label = "More" },
+					presentation = case.presentation,
+					items = { one },
+				}
+				return Host.Frame { Name = "S", Size = UDim2.fromOffset(800, 600), UI.Menu(spec) }
+			end, { motionLevel = "none" })
+			Nodes.fire(world.get("Opener", "TextButton").Activated)
+			local panel = Nodes.as(panelOf(world), "Frame")
+			world.engine.environment.poke(world.get("Opener", "TextButton"), "AbsolutePosition", Vector2.new(100, 100))
+			world.engine.environment.poke(world.get("Opener", "TextButton"), "AbsoluteSize", Vector2.new(200, 40))
+			world.engine.environment.poke(
+				Nodes.as(modalOf(world, panel), "Frame"),
+				"AbsoluteSize",
+				Vector2.new(800, 600)
+			)
+			world.engine.environment.poke(panel, "AbsoluteSize", Vector2.new(220, 140))
+			world.engine.heartbeat:Fire(FRAME)
+			world.engine.heartbeat:Fire(FRAME)
+			local catcher = world.get("Scrim", "ScrollingFrame")
+			Verify.expect(`{case.presentation}: {catcher.BackgroundTransparency < 1}`)
+				:toBe(`{case.presentation}: {case.dims}`)
+			world.stop()
+		end
+	end)
+
+	scenario("calls onOpen and onClose once for each open and each close on every route", function()
+		local log: { string } = {}
+		local presented = Compose.cell(false)
+		local world = labelled({
+			items = NESTED,
+			isPresented = presented,
+			presentation = "menu",
+			onOpen = function()
+				table.insert(log, "open")
+			end,
+			onClose = function()
+				table.insert(log, "close")
+			end,
+		})
+		Verify.expect(log):toEqual({})
+		open(world)
+		Nodes.fire(world.get("skin", "TextButton", panelOf(world)).Activated)
+		Verify.expect(log):toEqual({ "open", "close" })
+		open(world)
+		Nodes.fire(world.get("DismissTarget", "TextButton", world.screen.Parent).Activated)
+		Verify.expect(log):toEqual({ "open", "close", "open", "close" })
+		presented:set(true)
+		Verify.expect(log):toEqual({ "open", "close", "open", "close", "open" })
+		Nodes.fire(world.get("Trigger", "TextButton").Activated)
+		Verify.expect(#log):toBe(5)
+		world.gui.SelectedObject = world.get("adjust", "TextButton", panelOf(world))
+		Nodes.fire(world.action("ModalBack").Pressed)
+		Verify.expect(log):toEqual({ "open", "close", "open", "close", "open", "close" })
+		Verify.expect((presented:peek())):toBe(false)
+		presented:set(true)
+		world.stop()
+		Verify.expect(log[#log]):toBe("close")
+		Verify.expect(#log):toBe(8)
+	end)
+
+	scenario("grows a Back row only in the sheet and shows the open path on the parent level", function()
+		for _, presentation in typed<<{ "menu" | "sheet" }>>({ "menu", "sheet" }) do
+			local world = labelled({ presentation = typed<<"menu" | "sheet">>(presentation), items = NESTED })
+			local panel = Nodes.as(open(world), "Frame")
+			Nodes.fire(world.get("adjust", "TextButton", panel).Activated)
+			Verify.expect(`{presentation} {world.find("Back", panel) ~= nil}`)
+				:toBe(`{presentation} {presentation == "sheet"}`)
+			if presentation == "menu" then
+				local parent = world.get("AncestorMenu", "ScrollingFrame", world.screen.Parent)
+				local row = world.get("adjust", "TextButton", parent)
+				Verify.expect((row:HasTag("facet-selected"))):toBe(true)
+				Verify.expect((world.get("skin", "TextButton", parent):HasTag("facet-selected"))):toBe(false)
+				Verify.expect(
+					Nodes.as(world.get("skin", "TextButton", parent):FindFirstChild("Hairline"), "Frame").Visible
+				)
+					:toBe(true)
+				for _, id in { "plain", "adjust", "skin" } do
+					local button = world.get(id, "TextButton", parent)
+					local content = button:FindFirstChild("Content")
+					local alignment = if content
+						then assert(content:FindFirstChildWhichIsA("UIListLayout")).HorizontalAlignment
+						else button.TextXAlignment
+					Verify.expect(`{id} {alignment.Name}`):toBe(`{id} Left`)
+				end
+			end
+			world.stop()
+		end
+	end)
+
+	scenario("insets an open ancestor level by the current theme's space.xs, following a theme swap", function()
+		local theme = Compose.cell(themes.neutralPackage())
+		local world = labelled({ presentation = "menu", items = NESTED }, { motionLevel = "none", theme = theme })
+		local panel = Nodes.as(open(world), "Frame")
+		Nodes.fire(world.get("adjust", "TextButton", panel).Activated)
+		local parent = world.get("AncestorMenu", "ScrollingFrame", world.screen.Parent)
+		local padding = assert(parent:FindFirstChildWhichIsA("UIPadding"))
+		Verify.expect(padding.PaddingLeft.Offset):toBe(theme:peek().metrics.space.xs)
+		local roomy = themes.neutralPackage()
+		roomy.metrics.space.xs = 10
+		theme:set(roomy)
+		Verify.expect(`{padding.PaddingLeft.Offset} {padding.PaddingTop.Offset}`):toBe("10 10")
+		world.stop()
+	end)
+
+	scenario("a skinned panel sizes to its rows plus the art carve and keeps them in its content box", function()
+		for _, name in { "pixel_quest", "fantasy_ornate" } do
+			local package = exampleThemes.build(name, Facet.themes)
+			local insets = assert(assert(package.chrome).panel.contentInsets)
+			local carve = {
+				left = assert(insets.left),
+				right = assert(insets.right),
+				top = assert(insets.top),
+				bottom = assert(insets.bottom),
+			}
+			for _, count in { 3, 30 } do
+				local world = labelled({ items = items(count), presentation = "menu" }, { theme = package })
+				local panel = Nodes.as(open(world), "Frame")
+				lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 200))
+				local rows = Nodes.as(panel:FindFirstChild("MenuRows", true), "Frame")
+				world.engine.environment.poke(rows, "AbsoluteSize", Vector2.new(220, count * 44))
+				local padding = assert(panel:FindFirstChildWhichIsA("UIPadding"))
+				Verify.expect(
+					`{padding.PaddingLeft.Offset} {padding.PaddingTop.Offset} {padding.PaddingRight.Offset} {padding.PaddingBottom.Offset}`
+				):toBe(`{carve.left} {carve.top} {carve.right} {carve.bottom}`)
+				local at: GuiObject = Nodes.as(rows.Parent, "ScrollingFrame")
+				while at ~= panel do
+					if at ~= rows.Parent or at:IsA("ScrollingFrame") then
+						Verify.expect(`{at.Name} {at.Size} {at.Position}`)
+							:toBe(`{at.Name} {UDim2.fromScale(1, 1)} {UDim2.new()}`)
+					end
+					at = Nodes.as(at.Parent, "GuiObject")
+				end
+				local want = math.min(count * 44 + carve.top + carve.bottom, 600 - 24)
+				Verify.expect(`{name} {count} {panel.Size.Y.Offset}`):toBe(`{name} {count} {want}`)
+				Verify.expect(panel.Size.X.Offset):toBe(220 + carve.left + carve.right)
+				world.stop()
+			end
+		end
+	end)
+
+	scenario("a panel on a live theme without an art carve keeps its rows in its content box", function()
+		for _, presentation in { "menu", "sheet" } do
+			for _, count in { 1, 30 } do
+				local world = labelled(
+					{ items = items(count), presentation = presentation },
+					{ theme = Compose.cell(themes.neutralPackage()), motionLevel = "none" }
+				)
+				local panel = Nodes.as(open(world), "Frame")
+				lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 200))
+				local rows = Nodes.as(panel:FindFirstChild("MenuRows", true), "Frame")
+				world.engine.environment.poke(rows, "AbsoluteSize", Vector2.new(220, count * 44 + 16))
+				local padding = assert(panel:FindFirstChildWhichIsA("UIPadding"))
+				local vertical = if padding then padding.PaddingTop.Offset + padding.PaddingBottom.Offset else 0
+				local horizontal = if padding then padding.PaddingLeft.Offset + padding.PaddingRight.Offset else 0
+				local want = math.min(count * 44 + 16, 600 - 24)
+				Verify.expect(`{presentation} {count} {panel.Size.Y.Offset - vertical}`)
+					:toBe(`{presentation} {count} {want}`)
+				Verify.expect(`{presentation} {count} {horizontal}`):toBe(`{presentation} {count} 0`)
+				world.stop()
+			end
+		end
+	end)
+
+	scenario("a 300-row sheet level cross-fades through a window-sized group, never one as tall as its rows", function()
+		local world = labelled({
+			items = { { id = "big", label = "Big", children = items(300) } },
+			presentation = "sheet",
+		}, {})
+		local panel = Nodes.as(open(world), "Frame")
+		lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(776, 200))
+		for _ = 1, 40 do
+			world.engine.heartbeat:Fire(FRAME)
+		end
+		Nodes.fire(world.get("big", "TextButton", panel).Activated)
+		for _ = 1, 3 do
+			world.engine.heartbeat:Fire(FRAME)
+		end
+		local rows = Nodes.as(panel:FindFirstChild("MenuRows", true), "Frame")
+		local scroller = Nodes.as(panel:FindFirstChild("MenuScroll", true), "ScrollingFrame")
+		local fading = 0
+		for _, node in panel:GetDescendants() do
+			if node:IsA("CanvasGroup") then
+				Verify.expect((node:IsDescendantOf(scroller))):toBe(false)
+				if rows:IsDescendantOf(node) then
+					Verify.expect(node.AutomaticSize):toBe(world.engine.types.Enum.AutomaticSize.None)
+					Verify.expect(node.Size):toBe(UDim2.fromScale(1, 1))
+					fading += 1
+				end
+			end
+		end
+		Verify.expect(fading >= 1):toBe(true)
+		world.stop()
+	end)
+
+	scenario("fades each stationary level in and dips out faster", function()
+		local world = labelled({ edge = "top", align = "end", items = NESTED, presentation = "menu" }, {})
+		local panel = Nodes.as(open(world), "Frame")
+		lay(world, panel, Vector2.new(300, 300), Vector2.new(200, 40), Vector2.new(220, 200))
+		local scale = materialize.of(panel)
+		local group = world.get("MenuGroup", "Frame", panel)
+		Verify.expect(scale.Scale):toBe(1)
+		Verify.expect((fadeKit.of(group))):toBe(1)
+		world.engine.heartbeat:Fire(FRAME)
+		world.engine.heartbeat:Fire(FRAME)
+		Verify.expect(scale.Scale):toBe(1)
+		Verify.expect(fadeKit.of(group) > 0):toBe(true)
+		local shrink = 1 - scale.Scale
+		Verify.expect(materialize.position(panel).X.Offset):toBeCloseTo(280 + 220 * shrink, 1)
+		Verify.expect(materialize.position(panel).Y.Offset):toBeCloseTo(96 + 200 * shrink, 2)
+		local enter = 2
+		while fadeKit.of(group) > 0 and enter < 60 do
+			world.engine.heartbeat:Fire(FRAME)
+			enter += 1
+		end
+		for _ = 1, 30 do
+			world.engine.heartbeat:Fire(FRAME)
+		end
+		Verify.expect(scale.Scale):toBe(1)
+		Verify.expect((materialize.position(panel))):toBe(UDim2.fromOffset(280, 96))
+		Nodes.fire(world.get("adjust", "TextButton", panel).Activated)
+		Verify.expect(scale.Scale):toBe(1)
+		Verify.expect((fadeKit.of(group))):toBe(1)
+		world.engine.heartbeat:Fire(FRAME)
+		world.engine.heartbeat:Fire(FRAME)
+		Verify.expect(scale.Scale):toBe(1)
+		Verify.expect(fadeKit.of(group) > 0):toBe(true)
+		for _ = 1, 30 do
+			world.engine.heartbeat:Fire(FRAME)
+		end
+		Verify.expect(scale.Scale):toBe(1)
+		Nodes.fire(world.get("DismissTarget", "TextButton", world.screen.Parent).Activated)
+		local exit, cleared = 0, 0
+		while world.engine.environment.isAlive(panel) and exit < 60 do
+			world.engine.heartbeat:Fire(FRAME)
+			exit += 1
+			if cleared == 0 and fadeKit.of(group) >= 0.95 then
+				cleared = exit
+			end
+		end
+		local timing = assert(require("../src/ui/themes")(Compose).neutralPackage().metrics.motion.menu)
+		Verify.expect(timing.exit < timing.enter):toBe(true)
+		Verify.expect(exit > 0 and exit <= math.ceil(timing.exit / FRAME) + 1):toBe(true)
+		Verify.expect(cleared < enter - 2):toBe(true)
+		Verify.expect(`clear {cleared} exit {exit} early {cleared > 0 and cleared < exit}`)
+			:toBe(`clear {cleared} exit {exit} early true`)
+		for _ = 1, 30 do
+			world.engine.heartbeat:Fire(FRAME)
+		end
+		Verify.expect((not world.engine.environment.isAlive(panel))):toBe(true)
+		world.stop()
+	end)
+
+	scenario("keeps default trailing and centered panels at their final anchor through the fade", function()
+		for
+			_,
+			case: {
+			edge: "trailing" | "bottom" | nil,
+			align: "start" | "center" | nil,
+			pivot: typeof(Vector2.new(0, 0)) | typeof(Vector2.new(110, 0)),
+			at: typeof(Vector2.new(100, 144)) | typeof(Vector2.new(304, 100)) | typeof(Vector2.new(90, 144)),
+		}
+		in
+			typed<<{
+				{
+					edge: "trailing" | "bottom" | nil,
+					align: "start" | "center" | nil,
+					pivot: typeof(Vector2.new(0, 0)) | typeof(Vector2.new(110, 0)),
+					at: typeof(Vector2.new(100, 144)) | typeof(Vector2.new(304, 100)) | typeof(Vector2.new(90, 144)),
+				}
+			}>>({
+				{ edge = nil, align = nil, pivot = Vector2.new(0, 0), at = Vector2.new(100, 144) },
+				{
+					edge = "trailing",
+					align = "start",
+					pivot = Vector2.new(0, 0),
+					at = Vector2.new(304, 100),
+				},
+				{
+					edge = "bottom",
+					align = "center",
+					pivot = Vector2.new(110, 0),
+					at = Vector2.new(90, 144),
+				},
+			})
+		do
+			local world = labelled({ edge = case.edge, align = case.align, items = items(3) }, {})
+			local panel = Nodes.as(open(world), "Frame")
+			lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 200))
+			world.engine.heartbeat:Fire(FRAME)
+			world.engine.heartbeat:Fire(FRAME)
+			local shrink = 1 - materialize.of(panel).Scale
+			Verify.expect(shrink):toBe(0)
+			Verify.expect(materialize.position(panel).X.Offset):toBeCloseTo(case.at.X + case.pivot.X * shrink, 1)
+			Verify.expect(materialize.position(panel).Y.Offset):toBeCloseTo(case.at.Y + case.pivot.Y * shrink, 1)
+			world.stop()
+		end
+	end)
+
+	scenario("removes the travel under reduced motion for the panel and each submenu level", function()
+		local world = labelled({ items = NESTED, presentation = "menu" })
+		local panel = Nodes.as(open(world), "Frame")
+		lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 200))
+		world.engine.heartbeat:Fire(FRAME)
+		world.engine.heartbeat:Fire(FRAME)
+		Verify.expect(materialize.of(panel).Scale):toBe(1)
+		Verify.expect((fadeKit.of(world.get("MenuGroup", "Frame", panel)))):toBe(0)
+		Nodes.fire(world.get("adjust", "TextButton", panel).Activated)
+		Verify.expect(materialize.of(panel).Scale):toBe(1)
+		world.engine.heartbeat:Fire(FRAME)
+		world.engine.heartbeat:Fire(FRAME)
+		Verify.expect(materialize.of(panel).Scale):toBe(1)
+		Verify.expect((fadeKit.of(world.get("MenuGroup", "Frame", panel)))):toBe(0)
+		world.stop()
+	end)
+
+	scenario("follows a trigger that moves while the menu is open", function()
+		local world = labelled({ items = items(3) })
+		local panel = Nodes.as(open(world), "Frame")
+		lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(220, 200))
+		Verify.expect((materialize.position(panel))):toBe(UDim2.fromOffset(100, 144))
+		world.engine.environment.poke(world.get("Trigger", "TextButton"), "AbsolutePosition", Vector2.new(260, 180))
+		Verify.expect((materialize.position(panel))):toBe(UDim2.fromOffset(260, 224))
+		world.engine.environment.poke(world.get("Trigger", "TextButton"), "AbsolutePosition", Vector2.new(260, 500))
+		Verify.expect((materialize.position(panel))):toBe(UDim2.fromOffset(260, 296))
+		world.stop()
+	end)
+
+	scenario("keeps a tall centered calendar menu inside the viewport when neither anchor side fits", function()
+		for _, align in { "center", "end" } do
+			local world = labelled({ edge = "bottom", align = align, items = items(12) })
+			local panel = Nodes.as(open(world), "Frame")
+			lay(world, panel, Vector2.new(496, 187), Vector2.new(220, 40), Vector2.new(220, 536))
+			world.engine.environment.poke(
+				Nodes.as(modalOf(world, panel), "Frame"),
+				"AbsoluteSize",
+				Vector2.new(1914, 701)
+			)
+			local position = materialize.position(panel)
+			Verify.expect(position.Y.Offset >= 8):toBe(true)
+			Verify.expect(position.Y.Offset + 536 <= 701 - 8):toBe(true)
+			Verify.expect(position.Y.Offset):toBe(157)
+			world.stop()
+		end
+	end)
+
+	scenario("clamps the panel inside the GuiService inset when its screen ignores the inset", function()
+		local world = labelled({ edge = "top", items = items(3) })
+		world.screen.IgnoreGuiInset = true
+		world.engine.environment.fakeOn(world.gui, "GetGuiInset", function()
+			return Vector2.new(40, 58), Vector2.new(24, 34)
+		end)
+		local panel = Nodes.as(open(world), "Frame")
+		lay(world, panel, Vector2.new(10, 20), Vector2.new(60, 40), Vector2.new(220, 200))
+		Verify.expect((materialize.position(panel))):toBe(UDim2.fromOffset(48, 66))
+		lay(world, panel, Vector2.new(700, 400), Vector2.new(60, 40), Vector2.new(220, 200))
+		Verify.expect((materialize.position(panel))):toBe(UDim2.fromOffset(800 - 24 - 8 - 220, 196))
+		world.engine.environment.poke(world.get("Trigger", "TextButton"), "AbsolutePosition", Vector2.new(300, 560))
+		Verify.expect(materialize.position(panel).Y.Offset + 200 <= 600 - 34 - 8):toBe(true)
+		world.stop()
+		local plain = labelled({ edge = "top", items = items(3) })
+		plain.engine.environment.fakeOn(plain.gui, "GetGuiInset", function()
+			return Vector2.new(40, 58), Vector2.new(24, 34)
+		end)
+		local inside = Nodes.as(open(plain), "Frame")
+		lay(plain, inside, Vector2.new(10, 20), Vector2.new(60, 40), Vector2.new(220, 200))
+		Verify.expect((materialize.position(inside))):toBe(UDim2.fromOffset(10, 64))
+		plain.stop()
+	end)
+
+	scenario("a menu shown as a sheet slides up from below the layer and never scales", function()
+		local world = labelled({ items = items(3), presentation = "sheet" }, {})
+		local panel = Nodes.as(open(world), "Frame")
+		lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(776, 200))
+		for _ = 1, 3 do
+			world.engine.heartbeat:Fire(FRAME)
+		end
+		local scale = materialize.of(panel)
+		Verify.expect(scale.Scale):toBe(1)
+		local early = materialize.position(panel).Y.Offset
+		for _ = 1, 40 do
+			world.engine.heartbeat:Fire(FRAME)
+		end
+		local rest = materialize.position(panel).Y.Offset
+		Verify.expect(early > rest):toBe(true)
+		Verify.expect(scale.Scale):toBe(1)
+		Verify.expect(rest):toBe(600 - 200 - 12)
+		world.stop()
+	end)
+
+	scenario("a sheet menu level change cross-fades its rows while they slide", function()
+		local world = labelled({ items = NESTED, presentation = "sheet" }, {})
+		local panel = Nodes.as(open(world), "Frame")
+		lay(world, panel, Vector2.new(100, 100), Vector2.new(200, 40), Vector2.new(776, 200))
+		for _ = 1, 40 do
+			world.engine.heartbeat:Fire(FRAME)
+		end
+		Nodes.fire(world.get("adjust", "TextButton", panel).Activated)
+		for _ = 1, 3 do
+			world.engine.heartbeat:Fire(FRAME)
+		end
+		local rows = world.get("MenuLevel", "Frame", panel)
+		Verify.expect(fadeKit.of(rows) > 0):toBe(true)
+		for _ = 1, 30 do
+			world.engine.heartbeat:Fire(FRAME)
+		end
+		Verify.expect((fadeKit.of(rows))):toBe(0)
+		world.stop()
+	end)
+end

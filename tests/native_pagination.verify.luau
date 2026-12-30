@@ -3,100 +3,22 @@ local Nodes = require("./lib/nodes")
 local Verify = require("@verify/src/core")
 
 return function(verifyHarness: Verify.Harness)
-	type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
-	type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
-	type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
-
-	local Facet = require("../src")
-	local worlds = require("./lib/content_world")
-	local window = require("../src/ui/pagination_window")
-	local Compose: ComposeModule = Facet.Compose
-
-	local function controlled(
-		initial: number,
-		extra: Nodes.Fields?
-	): (Facet.PaginationSpec, Facet.Value<number>, { number })
-		local page = Compose.cell(initial)
-		local asked: { number } = {}
-		local spec: Facet.PaginationSpec = {
-			pageCount = nil :: never,
-			page = page,
-			onChange = function(nextPage: number)
-				table.insert(asked, nextPage)
-				page:set(nextPage)
-			end,
-		}
-		Nodes.merge(spec, extra)
-		return spec, page, asked
-	end
-
-	local function mount(spec: Facet.PaginationSpec, width: number?, digit: number?)
-		local world = worlds.new(function(UI: FacetControls, Host: RobloxHost)
-			return Host.Frame {
-				Name = "Page",
-				UI.Button { Name = "Before", label = "Before" },
-				UI.Pagination "P"(spec),
-				UI.Button { Name = "After", label = "After" },
-			}
-		end)
-		local root = world.get("P", "Frame")
-		if digit then
-			world.bounds(Nodes.as(root:FindFirstChild("DigitMeasure"), "TextLabel"), digit * 10)
-			world.bounds(Nodes.as(root:FindFirstChild("EllipsisMeasure"), "TextLabel"), digit)
-		end
-		world.resize(root, width or 800, 44)
-		return world, root
-	end
-
-	local function mounted(root: Frame): { GuiObject }
-		local items: { GuiObject } = {}
-		for _, child in Nodes.as(root:FindFirstChild("Row"), "ScrollingFrame"):GetChildren() do
-			if child:IsA("GuiObject") then
-				table.insert(items, child)
-			end
-		end
-		table.sort(items, function(a: GuiObject, b: GuiObject): boolean
-			return a.LayoutOrder < b.LayoutOrder
-		end)
-		return items
-	end
-
-	local function text(root: Frame): string
-		local out = {}
-		for _, item in mounted(root) do
-			local name = item.Name
-			local page = string.match(name, "^Slot%-(%d+)$")
-			if page then
-				local button = Nodes.as(item:FindFirstChild("Page-" .. page), "TextButton")
-				table.insert(out, if button:GetAttribute("selected") then `[{page}]` else page)
-			elseif string.match(name, "^gap%-") then
-				table.insert(out, Nodes.as(item, "TextLabel").Text)
-			elseif name == "Label" then
-				table.insert(out, Nodes.as(item, "TextLabel").Text)
-			else
-				table.insert(out, string.lower(name))
-			end
-		end
-		return table.concat(out, " ")
-	end
-
-	local function row(current: number, count: number): string
-		local out = {}
-		local previous: number? = nil
-		for _, entry in window(current, count, 1, 1) do
-			if previous ~= nil and entry.page > previous + 1 then
-				table.insert(out, "…")
-			end
-			table.insert(out, tostring(entry.page))
-			previous = entry.page
-		end
-		return table.concat(out, " ")
-	end
-
 	verifyHarness:suite("native Pagination", function()
+		type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
+		type RobloxHost = typeof(require("@repo/tools/typecheck/aliases").RobloxHost)
+		local Facet = require("../src")
+		local worlds = require("./lib/content_world")
+		local window = require("../src/ui/pagination_window")
+		local Compose = require("./native_pagination_fixtures").Compose
+		local controlled = require("./native_pagination_fixtures").controlled
+		local mount = require("./native_pagination_fixtures").mount
+		local mounted = require("./native_pagination_fixtures").mounted
+		local text = require("./native_pagination_fixtures").text
+
 		verifyHarness:case("mounts the window, marks the current page and proposes without writing", {
 			id = "native_pagination::native Pagination::mounts the window, marks the current page and proposes without writing",
 			run = function()
+				Verify.expect(window(5, 10, 1, 1)[3].page):toBe(5)
 				local page = Compose.cell(5)
 				local asked: { number } = {}
 				local world, root = mount({
@@ -129,7 +51,7 @@ return function(verifyHarness: Verify.Harness)
 					return UI.Pagination "Cars" {
 						page = page,
 						pageCount = 3,
-						form = "step" :: "step",
+						form = "step",
 						label = function(current: number, count: number?): string
 							calls += 1
 							return `{names[current]} {current} / {count}`
@@ -167,7 +89,7 @@ return function(verifyHarness: Verify.Harness)
 					return UI.Pagination "Plain" {
 						page = 2,
 						pageCount = 6,
-						form = "step" :: "step",
+						form = "step",
 						showFirstLast = true,
 						onChange = function() end,
 					}
@@ -181,7 +103,7 @@ return function(verifyHarness: Verify.Harness)
 					return UI.Pagination "Open" {
 						page = 12,
 						hasNext = true,
-						form = "step" :: "step",
+						form = "step",
 						onChange = function() end,
 					}
 				end)
@@ -196,7 +118,7 @@ return function(verifyHarness: Verify.Harness)
 					return UI.Pagination "Empty" {
 						page = 1,
 						pageCount = 0,
-						form = "step" :: "step",
+						form = "step",
 						onChange = function() end,
 					}
 				end)
@@ -204,15 +126,15 @@ return function(verifyHarness: Verify.Harness)
 					:toBe("No pages")
 				empty.stop()
 				local full = worlds.new(function(UI: FacetControls)
-					return UI.Pagination "Full" {
+					return Nodes.named(UI.Pagination "Full", {
 						page = 2,
 						pageCount = 6,
-						form = "label" :: "label",
-						label = function(current: number): string
-							return if current == 2 then nil :: never else `Rank {current}`
+						form = "label",
+						label = function(current: number): string?
+							return if current == 2 then nil else `Rank {current}`
 						end,
 						onChange = function() end,
-					}
+					})
 				end)
 				Verify.expect(full.get("Full", "Frame").Size.X.Scale):toBe(1)
 				Verify.expect(Nodes.as(full.get("Full", "Frame"):FindFirstChild("Label", true), "TextLabel").Text)
@@ -236,12 +158,12 @@ return function(verifyHarness: Verify.Harness)
 							error("missing key")
 						end,
 					}
-					local translator = Compose.cell((spanish :: unknown) :: Translator?)
+					local translator = Compose.cell<<Translator?>>(Nodes.translator(spanish))
 					local world = worlds.new(function(UI: FacetControls)
 						return UI.Pagination "P" {
 							page = 3,
 							pageCount = 12,
-							form = "label" :: "label",
+							form = "label",
 							onChange = function() end,
 						}
 					end, { translator = translator })
@@ -339,7 +261,7 @@ return function(verifyHarness: Verify.Harness)
 		verifyHarness:case("reverses the row once in rtl and keeps the meaning of previous and next", {
 			id = "native_pagination::native Pagination::reverses the row once in rtl and keeps the meaning of previous and next",
 			run = function()
-				local spec, _, asked = controlled(5, { pageCount = 10, direction = "rtl" :: "rtl" })
+				local spec, _, asked = controlled(5, { pageCount = 10, direction = "rtl" })
 				local world, root = mount(spec)
 				Verify.expect((text(root))):toBe("next 10 … 6 [5] 4 … 1 previous")
 				Verify.expect(

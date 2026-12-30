@@ -6,69 +6,17 @@ local Cases = require("./lib/cases")
 
 return function(verifyHarness: Verify.Harness)
 	type Step = typeof(require("@repo/tools/typecheck/aliases").Step)
-	type ComposeModule = typeof(require("@repo/tools/typecheck/aliases").ComposeModule)
 	type ComposeRuntime = typeof(require("@repo/tools/typecheck/aliases").ComposeRuntime)
-	type ScreenGuiConstructor = typeof(require("@repo/tools/typecheck/aliases").ScreenGuiConstructor)
-	local cells = require("./lib/cells")
-
 	local Facet = require("../src")
 	local engines = require("./lib/native_engine")
-	local Roblox = require("./lib/native_engine").types
-	local Vector2, UDim2 = Roblox.Vector2, Roblox.UDim2
-	local Compose: ComposeModule = Facet.Compose
-	local themes = Facet.themes
-	local expect = Verify.expect
-
-	local find = Nodes.find
-
-	type WorldOptions = {
-		read theme: Facet.Input<Facet.ReadOnlyThemePackage>?,
-		read environment: typeof(require("@repo/tools/typecheck/aliases").ControlOptions.environment),
-	}
-
-	local function world(build: (Facet.Controls, Facet.Host, engines.Engine) -> Facet.Child, options: WorldOptions?)
-		local o: WorldOptions = options or {}
-		local engine = engines.new({
-			measureText = function(node: engines.TextNode)
-				local text = node.Text or ""
-				return Vector2.new(#text * 11, if #text > 0 then 20 else 0)
-			end,
-		})
-		local gui = engine.new("GuiService")
-		local input = engine.new("UserInputService")
-		engine.environment.fakeOn(input, "GetFocusedTextBox", function()
-			return nil
-		end)
-		local runtime: ComposeRuntime = Facet.Roblox.createRuntime(engine)
-		local UI = Facet.controls(runtime, {
-			types = engine.types,
-			services = { GuiService = gui, UserInputService = input },
-			theme = o.theme,
-			environment = o.environment,
-		})
-		local stop, screen = Nodes.mount(runtime, function()
-			return Facet.host(runtime).ScreenGui({
-				build(UI, Facet.host(runtime), engine),
-			})
-		end, engine.new("Folder"), "ScreenGui")
-		return {
-			engine = engine,
-			runtime = runtime,
-			screen = screen,
-			UI = UI,
-			step = function(count: number?)
-				for _ = 1, count or 1 do
-					engine.heartbeat:Fire(1 / 60)
-				end
-			end,
-			stop = function()
-				stop()
-				runtime:dispose()
-			end,
-		}
-	end
-
-	type World = typeof(world(nil :: never))
+	local Vector2 = require("./native_ported_behaviours_fixtures").Vector2
+	local UDim2 = require("./native_ported_behaviours_fixtures").UDim2
+	local Compose = require("./native_ported_behaviours_fixtures").Compose
+	local expect = require("./native_ported_behaviours_fixtures").expect
+	local find = require("./native_ported_behaviours_fixtures").find
+	local world = require("./native_ported_behaviours_fixtures").world
+	type World = typeof(world(error("type only")))
+	type Row = { [string]: unknown }
 
 	verifyHarness:suite("Card ring", function()
 		verifyHarness:case(
@@ -108,7 +56,10 @@ return function(verifyHarness: Verify.Harness)
 					end
 					expect(function()
 						local w = world(function(UI)
-							return UI.Card({ image = "rbxassetid://1", title = "T", ringTarget = "shadow" } :: never)
+							return Nodes.invoke(
+								UI.Card,
+								{ image = "rbxassetid://1", title = "T", ringTarget = "shadow" }
+							)
 						end)
 						w.stop()
 					end):toThrow()
@@ -116,8 +67,6 @@ return function(verifyHarness: Verify.Harness)
 			}
 		)
 	end)
-
-	type Row = { [string]: unknown }
 
 	verifyHarness:suite("Table editable cells", function()
 		verifyHarness:case("each editor proposes through onCellChange, a no-op commit proposes nothing, rows re-seed", {
@@ -229,19 +178,19 @@ return function(verifyHarness: Verify.Harness)
 				w.step()
 				expect(box.Text):toBe("Zed")
 				expect(function()
-					return w.UI.Table({
+					return Nodes.invoke(w.UI.Table, {
 						from = rows,
 						key = "id",
 						columns = { { id = "x", editor = "text" } },
-					} :: never)
+					})
 				end):toThrow()
 				expect(function()
-					return w.UI.Table({
+					return Nodes.invoke(w.UI.Table, {
 						from = rows,
 						key = "id",
 						onCellChange = print,
 						columns = { { id = "x", editor = "menu" } },
-					} :: never)
+					})
 				end):toThrow()
 				w.stop()
 			end,

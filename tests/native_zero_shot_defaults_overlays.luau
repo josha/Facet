@@ -1,0 +1,411 @@
+--!strict
+local Nodes = require("./lib/nodes")
+local Verify = require("@verify/src/core")
+
+return function(verifyHarness: Verify.Harness)
+	local Facet = require("../src")
+	type Use = Facet.Use
+	local Compose = Facet.Compose
+	local Roblox = require("@verify/src/roblox")
+	local engineLib = require("./lib/native_engine")
+	local overlay = require("./lib/overlay_world")
+	local reservations = require("../src/ui/reservations")
+	local engineTypes = engineLib.types
+	local Color3 = engineTypes.Color3
+	local UDim2 = engineTypes.UDim2
+	local Vector2 = engineTypes.Vector2
+
+	verifyHarness:case(
+		"Dialog and Sheet default to a dimmed backdrop scrim with opt-out and nested ZIndex stacking",
+		function()
+			local sheetOpen = Compose.cell(true)
+			local dialogOpen = Compose.cell(false)
+			local w = overlay.new(function(UI, Host)
+				return Host.Frame "Container" {
+					Size = UDim2.fromScale(1, 1),
+					UI.Sheet "Shop" {
+						isPresented = sheetOpen,
+						placement = "center",
+						title = "Shop",
+						content = function()
+							return Host.TextLabel "Copy" { Text = "Items" }
+						end,
+					},
+					UI.Dialog "Confirm" {
+						isPresented = dialogOpen,
+						title = "Buy item?",
+						content = function()
+							return Host.TextLabel "Ask" { Text = "Spend 100 coins?" }
+						end,
+					},
+				}
+			end, { motionLevel = "none" })
+			local sheetModal = w.get("Modal", "Frame")
+			local sheetScrim = Nodes.as(sheetModal:FindFirstChild("Scrim"), "ScrollingFrame")
+			Verify.expect(sheetScrim ~= nil and sheetScrim:HasTag("facet-scrim"))
+				:toBeTrueWith(`sheetScrim={tostring(sheetScrim)}`)
+			dialogOpen:set(true)
+			w.advance(1 / 60, 2)
+			local dialogModal = w.get("DialogModal", "Frame")
+			local dialogScrim = Nodes.as(dialogModal:FindFirstChild("Scrim"), "ScrollingFrame")
+			Verify.expect(dialogModal ~= nil and dialogScrim ~= nil and dialogScrim:HasTag("facet-scrim"))
+				:toBeTrueWith(`dialogModal={tostring(dialogModal)} dialogScrim={tostring(dialogScrim)}`)
+			Verify.expect(dialogModal.ZIndex > sheetModal.ZIndex)
+				:toBeTrueWith(`dialogZ={dialogModal.ZIndex} sheetZ={sheetModal.ZIndex}`)
+			w.stop()
+
+			local plain = overlay.new(function(UI, Host)
+				return UI.Dialog "NoScrim" {
+					isPresented = Compose.cell(true),
+					scrim = false,
+					title = "Plain",
+					content = function()
+						return Host.TextLabel "Copy" { Text = "Clear" }
+					end,
+				}
+			end, { motionLevel = "none" })
+			local plainScrim = plain.get("Scrim", "ScrollingFrame")
+			Verify.expect(plainScrim:HasTag("facet-scrim")):toBe(false)
+			Verify.expect(plainScrim.BackgroundTransparency):toBe(1)
+			plain.stop()
+
+			local noneSheet = overlay.new(function(UI, Host)
+				return UI.Sheet "NoScrimSheet" {
+					isPresented = Compose.cell(true),
+					placement = "center",
+					scrim = "none",
+					title = "Clear",
+					content = function()
+						return Host.TextLabel "Copy" { Text = "Clear" }
+					end,
+				}
+			end, { motionLevel = "none" })
+			local noneScrim = Nodes.as(noneSheet.find("Scrim"), "ScrollingFrame")
+			Verify.expect(noneScrim:HasTag("facet-scrim")):toBe(false)
+			Verify.expect(noneScrim.BackgroundTransparency):toBe(1)
+			noneSheet.stop()
+
+			local darkDialog = overlay.new(function(UI, Host)
+				return UI.Dialog "DarkScrim" {
+					isPresented = Compose.cell(true),
+					scrim = "dark",
+					title = "Dark",
+					content = function()
+						return Host.TextLabel "Copy" { Text = "Dim" }
+					end,
+				}
+			end, { motionLevel = "none" })
+			darkDialog.engine.environment.poke(assert(darkDialog.find("Panel")), "AbsoluteSize", Vector2.new(400, 180))
+			darkDialog.advance(1 / 60, 4)
+			local darkScrim = Nodes.as(darkDialog.find("Scrim"), "ScrollingFrame")
+			Verify.expect(darkScrim.BackgroundTransparency < 1)
+				:toBeTrueWith(`darkScrim={darkScrim.BackgroundTransparency}`)
+			darkDialog.stop()
+		end
+	)
+
+	verifyHarness:case(
+		"Button shortcut renders adaptive desktop/gamepad hints and hides on touch; modals show DismissHint",
+		function()
+			local pressed = 0
+			local w = overlay.new(function(UI, Host)
+				return Host.Frame "Root" {
+					Size = UDim2.fromScale(1, 1),
+					UI.Button "Interact" {
+						label = "Interact",
+						shortcut = { key = engineTypes.Enum.KeyCode.E, gamepad = engineTypes.Enum.KeyCode.ButtonX },
+						onActivate = function()
+							pressed += 1
+						end,
+					},
+					UI.Button "HiddenHint" {
+						label = "Silent",
+						shortcut = { key = engineTypes.Enum.KeyCode.F, showHint = false },
+						onActivate = function() end,
+					},
+					UI.Dialog "Modal" {
+						isPresented = Compose.cell(true),
+						title = "Settings",
+						content = function()
+							return Host.TextLabel "Body" { Text = "Options" }
+						end,
+					},
+					UI.Sheet "SheetModal" {
+						isPresented = Compose.cell(true),
+						placement = "center",
+						title = "Garage",
+						content = function()
+							return Host.TextLabel "SheetBody" { Text = "Karts" }
+						end,
+					},
+				}
+			end, { motionLevel = "none" })
+			local P = w.Enum.PreferredInput
+			local btn = w.get("Interact", "TextButton")
+			local hint = Nodes.as(btn:FindFirstChild("ShortcutHint", true), "Frame")
+			local silent = w.get("HiddenHint", "TextButton")
+			Verify.expect(hint ~= nil):toBe(true)
+			Verify.expect(silent:FindFirstChild("ShortcutHint", true)):toBe(nil)
+			local dismissHints: { GuiObject } = {}
+			for _, node in w.screen:GetDescendants() do
+				if node.Name == "DismissHint" and node:IsA("GuiObject") then
+					table.insert(dismissHints, node)
+				end
+			end
+			Verify.expect(#dismissHints >= 2):toBe(true)
+
+			w.engine.environment.poke(w.input, "PreferredInput", P.KeyboardAndMouse)
+			w.advance(1 / 60, 2)
+			Verify.expect(hint.Visible):toBe(true)
+			local keyLabel = Nodes.as(hint:FindFirstChild("Key", true), "TextLabel")
+			Verify.expect(keyLabel ~= nil and keyLabel:IsA("TextLabel") and keyLabel.Text == "E"):toBe(true)
+			for _, dismissHint in dismissHints do
+				Verify.expect(dismissHint.Visible):toBe(false)
+				Verify.expect(dismissHint:FindFirstChild("Key", true)):toBe(nil)
+			end
+
+			w.engine.environment.poke(w.input, "PreferredInput", P.Gamepad)
+			w.advance(1 / 60, 2)
+			Verify.expect(hint.Visible):toBe(true)
+			local padLabel = Nodes.as(hint:FindFirstChild("Key", true), "TextLabel")
+			Verify.expect(padLabel ~= nil and padLabel:IsA("TextLabel") and padLabel.Text == "X"):toBe(true)
+			for _, dismissHint in dismissHints do
+				Verify.expect(dismissHint.Visible):toBe(true)
+				local bLabel = Nodes.as(dismissHint:FindFirstChild("Key", true), "TextLabel")
+				Verify.expect(bLabel ~= nil and bLabel:IsA("TextLabel") and bLabel.Text == "B"):toBe(true)
+			end
+
+			w.engine.environment.poke(w.input, "PreferredInput", P.Touch)
+			w.advance(1 / 60, 2)
+			Verify.expect(hint.Visible):toBe(false)
+			for _, dismissHint in dismissHints do
+				Verify.expect(dismissHint.Visible):toBe(false)
+			end
+			Verify.expect(pressed):toBe(0)
+			w.stop()
+		end
+	)
+
+	verifyHarness:case("Composition publishes top and bottom HUD reservations for portrait toasts", function()
+		local roots: { Roblox.Instance } = {}
+		local viewport = { X = 390, Y = 844 }
+		local engine, bridge = engineLib.new({
+			layout = {
+				roots = function()
+					return roots
+				end,
+				viewport = function()
+					return viewport
+				end,
+			},
+		})
+		local T = engine.types
+		local player: PlayerGui = engine.new("PlayerGui")
+		player.Parent = engine.new("DataModel")
+		table.insert(roots, Roblox.assertInstance(player))
+		local runtime = Facet.Roblox.createRuntime(engine)
+		local Host = Facet.host(runtime)
+		local UI = Facet.controls(runtime, { types = T, motionLevel = "none" })
+		local screen: ScreenGui? = nil
+		local stop = runtime.mount(function()
+			local gui = Host.ScreenGui "HudGui" {
+				ScreenInsets = T.Enum.ScreenInsets.None,
+				UI.Composition "Hud" {
+					UI.Region "TopPill" {
+						zone = "top",
+						rank = 1,
+						Host.Frame "Pill" { Size = T.UDim2.fromOffset(180, 40) },
+					},
+					UI.Region "BottomDock" {
+						zone = "bottom",
+						rank = 2,
+						Host.Frame "Dock" { Size = T.UDim2.fromOffset(260, 56) },
+					},
+				},
+			}
+			screen = gui
+			return gui
+		end, player)
+		for _ = 1, 8 do
+			assert(bridge.layout).step()
+			engine.heartbeat:Fire(1 / 60)
+		end
+		local target = assert(screen)
+		local topRes = reservations.reserved(target, "top")
+		local bottomRes = reservations.reserved(target, "bottom")
+		Verify.expect(topRes >= 40):toBeTrueWith(`topRes={topRes}`)
+		Verify.expect(bottomRes >= 56):toBeTrueWith(`bottomRes={bottomRes}`)
+		stop()
+		runtime:dispose()
+		bridge.close()
+	end)
+
+	verifyHarness:case(
+		"enforces ten-foot activation with mouse+gamepad and legibility floors on explicit textSize",
+		function()
+			Verify.expect(Facet.adaptive.isTenFoot({
+				displaySize = "Large",
+				mouse = true,
+				touch = false,
+				preferredInput = "Gamepad",
+			})):toBe(true)
+			Verify.expect(Facet.adaptive.isTenFoot({
+				displaySize = "Large",
+				mouse = true,
+				touch = false,
+				preferredInput = "KeyboardAndMouse",
+			})):toBe(false)
+
+			local w = overlay.new(function(UI, Host)
+				return Host.Frame "Sizes" {
+					UI.Text "SmallCopy" { text = "Tiny", textSize = 10 },
+					UI.Button "SmallBtn" { label = "Go", textSize = 11 },
+				}
+			end, { motionLevel = "none" })
+			local copy = w.get("SmallCopy", "TextLabel")
+			local btn = w.get("SmallBtn", "TextButton")
+			Verify.expect(copy.TextSize >= 14):toBe(true)
+			Verify.expect(btn.TextSize >= 14):toBe(true)
+			w.engine.environment.poke(w.gui, "ViewportDisplaySize", w.Enum.DisplaySize.Large)
+			w.engine.environment.poke(w.input, "MouseEnabled", true)
+			w.engine.environment.poke(w.input, "TouchEnabled", false)
+			w.engine.environment.poke(w.input, "PreferredInput", w.Enum.PreferredInput.Gamepad)
+			w.advance(1 / 60, 2)
+			Verify.expect(copy.TextSize >= 24):toBe(true)
+			Verify.expect(btn.TextSize >= 24):toBe(true)
+			w.stop()
+		end
+	)
+
+	verifyHarness:case(
+		"Facet.themes.quick, Facet.present, reactive actions, empty Label, writable Dialog, and Region auto-reveal",
+		function()
+			local theme = Facet.themes.quick({
+				id = "neon-racer",
+				mode = "dark",
+				surface = Color3.fromRGB(16, 20, 36),
+				accent = "#00D4FF",
+				font = "TitilliumWeb",
+				displayFont = "Sarpanch",
+				finish = "glow",
+				radii = 10,
+			})
+			Verify.expect(theme.identity.id):toBe("neon-racer")
+			Verify.expect(theme.style.defaultTheme):toBe("Dark")
+			Verify.expect(theme.metrics.radii.control):toBe(10)
+			Verify.expect(theme.style.themes[1].colors.onAccent ~= nil):toBe(true)
+
+			local initialModal: string? = "shop"
+			local active = Compose.cell(initialModal)
+			local step = Compose.cell(1)
+			local dialogCell = Compose.cell(true)
+			local w = overlay.new(function(UI, Host)
+				return Host.Frame "Root" {
+					Size = UDim2.fromScale(1, 1),
+					UI.Label "IconBadge" { title = "", icon = "star", iconRole = "danger" },
+					UI.Badge "DangerBadge" { label = "Alert", status = "danger" },
+					UI.Region "ActionBar" {
+						zone = "topbar",
+						rank = 1,
+						trailing = true,
+						Host.Frame "Full" { Size = UDim2.fromOffset(300, 36) },
+						UI.Button "CompactMenu" { icon = "menu", name = "Menu" },
+					},
+					UI.Sheet "ShopSheet" {
+						isPresented = Facet.present(active, "shop"),
+						placement = "center",
+						title = "Shop",
+						actions = function(use: Use): { Facet.OverlayAction }
+							local n = use(step)
+							return {
+								{
+									id = `act_{n}`,
+									label = `Step {n}`,
+									role = "default",
+									onActivate = function() end,
+								},
+							}
+						end,
+						content = function()
+							return Host.TextLabel "ShopBody" { Text = "Shop" }
+						end,
+					},
+					UI.Sheet "GarageSheet" {
+						isPresented = Facet.present(active, "garage"),
+						placement = "center",
+						title = "Garage",
+						content = function()
+							return Host.TextLabel "GarageBody" { Text = "Garage" }
+						end,
+					},
+					UI.Dialog "WritableDialog" {
+						isPresented = dialogCell,
+						title = "Notice",
+						actions = function(use: Use): { Facet.DialogAction }
+							local n = use(step)
+							return {
+								{ id = `ok_{n}`, label = `OK {n}`, role = "default", onActivate = function() end },
+							}
+						end,
+						content = function()
+							return Host.TextLabel "DlgBody" { Text = "Hello" }
+						end,
+					},
+				}
+			end, { motionLevel = "none", theme = theme })
+
+			local label = w.get("IconBadge", "Frame")
+			local titleNode = Nodes.as(label:FindFirstChild("Title"), "TextLabel")
+			Verify.expect(titleNode ~= nil and titleNode:IsA("TextLabel") and titleNode.Visible == false):toBe(true)
+			Verify.expect(label:GetAttribute("AccessibleLabel")):toBe("star")
+			local actionBar = w.get("ActionBar", "Frame")
+			Verify.expect(actionBar:FindFirstChild("RevealHost")):toBe(nil)
+			Verify.expect(w.get("DangerBadge", "TextLabel"):HasTag("facet-status-error")):toBe(true)
+
+			local toastApp = Facet.app({
+				runtime = w.runtime,
+				types = engineTypes,
+				parent = w.screen,
+				theme = theme,
+			})
+			local t1 = toastApp.presentToast("Saved!")
+			local t2 = toastApp.presentToast({ message = "Warning!", status = "danger", position = "top" })
+			Verify.expect(t1.dismiss()):toBe(true)
+			Verify.expect(t2.dismiss()):toBe(true)
+			local hostRef = Facet.host(w.runtime)
+			Verify.expect(Facet.host(toastApp)):toBe(hostRef)
+			Compose.withRootOwner(function(rootOwner)
+				local built = hostRef.Frame({
+					Name = "HostBox",
+					hostRef.UICorner({ Name = "HostCorner" }),
+				})
+				Verify.expect(built.Name):toBe("HostBox")
+				Verify.expect(built:FindFirstChild("HostCorner") ~= nil):toBe(true)
+				Compose.owner.dispose(rootOwner)
+			end)
+			toastApp.dispose()
+
+			Verify.expect(w.get("act_1", "TextButton") ~= nil):toBe(true)
+			Verify.expect(w.get("ok_1", "TextButton") ~= nil):toBe(true)
+			step:set(2)
+			w.advance(1 / 60, 2)
+			Verify.expect(w.get("act_2", "TextButton") ~= nil):toBe(true)
+			Verify.expect(w.get("ok_2", "TextButton") ~= nil):toBe(true)
+
+			active:set("garage")
+			w.advance(1 / 60, 2)
+			Verify.expect(active:peek()):toBe("garage")
+			Verify.expect(w.get("GarageBody", "TextLabel") ~= nil):toBe(true)
+
+			active:set(nil)
+			w.advance(1 / 60, 2)
+			local dialogModal = w.get("DialogModal", "Frame")
+			local dismiss = Nodes.as(dialogModal:FindFirstChild("DismissTarget", true), "TextButton")
+			assert(dismiss and dismiss:IsA("TextButton"))
+			Nodes.fire(dismiss.Activated)
+			w.advance(1 / 60, 2)
+			Verify.expect(dialogCell:peek()):toBe(false)
+			w.stop()
+		end
+	)
+end
