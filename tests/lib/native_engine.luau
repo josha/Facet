@@ -1,4 +1,25 @@
 --!strict
+local NavigationProps = require("../../src/ui/navigation_props")
+local Compose = require("../../src/vendor/compose/src/core")
+type FacetControls = typeof(require("@repo/tools/typecheck/aliases").FacetControls)
+export type CatalogPage = {
+	cellWidth: number,
+	axes: { { key: string, values: { unknown } } },
+	states: { { name: string, props: { [string]: unknown } } },
+	base: ({ [string]: unknown }) -> { [string]: unknown },
+	make: (FacetControls, { [string]: unknown }, { [string]: unknown }?) -> Instance,
+	valid: ({ [string]: unknown }) -> boolean,
+}
+
+export type Modules = {
+	read catalog: (unknown) -> { [string]: CatalogPage },
+	read sheetDemo: (unknown, {}) -> NavigationProps.SheetSpec,
+	read design: (unknown) -> typeof(require("../fixtures/design_host_modules")),
+	read controls: (unknown) -> FacetControls,
+	read textCell: (unknown) -> Compose.Value<string>,
+	read cell: (unknown) -> Compose.Value<unknown>,
+	read cachedCell: <T>({ [string]: unknown }, string, () -> Compose.Value<T>) -> Compose.Value<T>,
+}
 
 local Lute = require("@verify/src/lute")
 local VerifyRoblox = require("@verify/src/roblox")
@@ -108,6 +129,12 @@ export type Nodes = {
 	read context: (fields: ContextFields) -> ExampleContext,
 	read capture: <R, A...>(build: (A...) -> R) -> ((A...) -> R, () -> R),
 	read service: <K>(fields: {}, class: K | "") -> index<Classes, K>,
+	read named: <T>(T, {}) -> T,
+	read translator: ({}) -> Translator,
+	read bag: (unknown) -> { [string | number]: unknown },
+	read fixtures: () -> Modules,
+	read invoke: <A..., R...>(target: (A...) -> R..., ...unknown) -> R...,
+	read fields: (value: unknown) -> { [string]: unknown },
 	read method: (target: unknown, name: string) -> (...unknown) -> Instance,
 	read insets: (padding: UIPadding) -> { [string]: UDim },
 	read selectionBehavior: (node: GuiBase2d) -> { [string]: Enum.SelectionBehavior },
@@ -414,7 +441,24 @@ local function method(target: { [string]: unknown }, name: string): unknown
 	return assert(target[name], `no {name}`)
 end
 
+local function fields(value: unknown): unknown
+	assert(type(value) == "table", "expected fixture fields")
+	return value
+end
+
+local function invoke(target: (...unknown) -> ...unknown, ...: unknown): ...unknown
+	return target(...)
+end
+
 local nodes = {
+	named = invoke,
+	translator = same,
+	bag = fields,
+	fixtures = function()
+		return require("./fixture_modules")
+	end,
+	invoke = invoke,
+	fields = fields,
 	capture = capture,
 	insets = insets,
 	selectionBehavior = selectionBehavior,

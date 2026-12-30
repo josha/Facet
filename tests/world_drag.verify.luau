@@ -11,7 +11,6 @@ local actions = require("./lib/actions")
 local pointerInput = require("./lib/pointer_input")
 local planePoint = require("../src/ui/drag_plane")
 local Native = require("../src/ui/engine_types")
-
 local function fixture(test: Verify.Context, level: ("normal" | "limited" | "none")?, inert: boolean?)
 	local engine, bridge = engines.new()
 	local runtime = Facet.Roblox.createRuntime(engine)
@@ -153,6 +152,22 @@ local function fixture(test: Verify.Context, level: ("normal" | "limited" | "non
 end
 
 return function(h: Verify.Harness)
+	local function reducedMotionCase(level: "limited" | "none")
+		h:case("world " .. level .. " motion has no lift or travel", function(test)
+			local w = fixture(test, level)
+			w.begin("armed")
+			Verify.expect(w.source:GetPivot().Position.Y):toBe(1)
+			w.session.hover(w.target)
+			Verify.expect(w.source:GetPivot()):toBe(w.goal)
+			w.session.finish(false)
+			Verify.expect(w.source:GetPivot()):toBe(w.engine.types.CFrame.new(0, 1, 0))
+			w.begin("armed")
+			w.session.commit(w.target)
+			Verify.expect(#w.drops):toBe(1)
+			Verify.expect(w.source:GetPivot()):toBe(w.goal)
+		end)
+	end
+
 	h:case("world pointer rays intersect an authored horizontal or tilted plane", function()
 		local V3, CF = engines.types.Vector3, engines.types.CFrame
 		local horizontal = planePoint(V3.new(1, 10, 3), V3.new(1, -2, 0), CF.new(0, 2, 0))
@@ -161,11 +176,13 @@ return function(h: Verify.Harness)
 		local point = assert(planePoint(V3.new(3, 4, 10), V3.new(0, 0, -1), tilted))
 		Verify.expect((point - V3.new(3, 4, 2)).Magnitude < 1e-6):toBe(true)
 	end)
+
 	h:case("parallel and backwards world pointer rays keep the last position", function()
 		local V3, CF = engines.types.Vector3, engines.types.CFrame
 		Verify.expect(planePoint(V3.new(0, 10, 0), V3.xAxis, CF.identity)):toBeNil()
 		Verify.expect(planePoint(V3.new(0, 10, 0), V3.yAxis, CF.identity)):toBeNil()
 	end)
+
 	h:case("world sessions hover, snap and drop through the shared proposal", function(test)
 		local w = fixture(test)
 		w.begin("pointer")
@@ -185,6 +202,7 @@ return function(h: Verify.Harness)
 		Verify.expect(w.session.state:peek()):toBeNil()
 		Verify.expect(w.counts()):toEqual({ starts = 1, ends = 1, enters = 1, leaves = 1 })
 	end)
+
 	h:case("cancel returns the held object and stops return resources", function(test)
 		local w = fixture(test)
 		local baseline = w.engine.census()
@@ -199,23 +217,11 @@ return function(h: Verify.Harness)
 		Verify.expect(#w.drops):toBe(0)
 		Verify.expect(w.engine.census()):toEqual(baseline)
 	end)
-	local function reducedMotionCase(level: "limited" | "none")
-		h:case("world " .. level .. " motion has no lift or travel", function(test)
-			local w = fixture(test, level)
-			w.begin("armed")
-			Verify.expect(w.source:GetPivot().Position.Y):toBe(1)
-			w.session.hover(w.target)
-			Verify.expect(w.source:GetPivot()):toBe(w.goal)
-			w.session.finish(false)
-			Verify.expect(w.source:GetPivot()):toBe(w.engine.types.CFrame.new(0, 1, 0))
-			w.begin("armed")
-			w.session.commit(w.target)
-			Verify.expect(#w.drops):toBe(1)
-			Verify.expect(w.source:GetPivot()):toBe(w.goal)
-		end)
-	end
+
 	reducedMotionCase("limited")
+
 	reducedMotionCase("none")
+
 	h:case("keyboard and gamepad pickup bindings start one armed session", function(test)
 		local w = fixture(test, "none")
 		local pickup = assert(w.screen:FindFirstChild("WorldDragPickUp", true))
@@ -236,6 +242,7 @@ return function(h: Verify.Harness)
 		Verify.expect(w.drops[1].mode):toBe("armed")
 		Verify.expect(w.counts().starts):toBe(1)
 	end)
+
 	h:case("a UI source and a world source use one placement handler", function(test)
 		local w = fixture(test, "none")
 		local placed: { Facet.DropInfo } = {}
@@ -266,6 +273,7 @@ return function(h: Verify.Harness)
 		Verify.expect(placed[1].complete(true)):toBe(false)
 		Verify.expect(placed[2].complete(true)):toBe(false)
 	end)
+
 	h:case("world arbitration denies a competing UI or camera owner", function(test)
 		local w = fixture(test, "none")
 		local pointer: InputObject = w.engine.new("InputObject")
@@ -280,6 +288,7 @@ return function(h: Verify.Harness)
 		w.session.finish(false)
 		Verify.expect(arbiter.get(pointer)):toBeNil()
 	end)
+
 	h:case("world teardown cancels landing and pending return without leaks", function(test)
 		local w = fixture(test)
 		w.begin("armed")
@@ -297,6 +306,7 @@ return function(h: Verify.Harness)
 		Verify.expect(w.registrations()):toBe(0)
 		Verify.expect(w.engine.census()):toEqual(w.nativeBeforeMount)
 	end)
+
 	h:case("world raycasts use the double's block geometry and source filter", function(test)
 		local w = fixture(test, "none")
 		local V3 = w.engine.types.Vector3
@@ -306,6 +316,7 @@ return function(h: Verify.Harness)
 		Verify.expect(assert(hit).Instance):toBe(w.target)
 		Verify.expect(assert(hit).Position.Y):toBe(0.5)
 	end)
+
 	h:case("public world pickup and destination actions share completion", function(test)
 		local w = fixture(test, "none")
 		local controlOptions: Facet.ControlOptions = {
@@ -372,6 +383,7 @@ return function(h: Verify.Harness)
 		Verify.expect(info.target):toBe(w.target)
 		Verify.expect(info.worldPlacement):toBe(w.goal)
 	end)
+
 	h:case("a press on the world hit area drags past the threshold and leaves a tap to the button", function(test)
 		local w = fixture(test, "none")
 		local controlOptions: Facet.ControlOptions = {
@@ -433,353 +445,8 @@ return function(h: Verify.Harness)
 		lift(held)
 		Verify.expect(ended):toBe(1)
 	end)
-	h:case("a touch on the hit area drags from UserInputService moves, not the touch's own signals", function(test)
-		local w = fixture(test, "none")
-		local controlOptions: Facet.ControlOptions = {
-			types = w.engine.types,
-			motionLevel = "none",
-			userInputService = w.input,
-			guiService = w.gui,
-			inputParent = w.screen,
-			services = { Workspace = w.world },
-		}
-		local UI = Facet.controls(w.runtime, controlOptions)
-		local starts, ended = 0, 0
-		local stop = w.runtime.mount(function()
-			local Host = w.ctx.Host
-			local slot = Host.TextButton { Name = "SlotButton" }
-			local tile = Host.Part { Anchored = true, Parent = Facet.Compose.static(w.world) }
-			local options: Facet.WorldDragOptions = {
-				plane = w.engine.types.CFrame.identity,
-				focusTarget = slot,
-				hitArea = slot,
-			}
-			UI.draggable(tile, {
-				payload = "tile",
-				world = options,
-				onStart = function()
-					starts += 1
-				end,
-				onEnd = function()
-					ended += 1
-				end,
-			})
-			local panel: Native.FrameNativeProps = { slot }
-			return Host.Frame(panel)
-		end, w.screen)
-		test:defer(stop)
-		local slot = Roblox.assertInstance(assert(w.screen:FindFirstChild("SlotButton", true)))
-		local Enum = w.engine.types.Enum
-		local silent = w.engine.new("BindableEvent")
-		local finger = w.object(Enum.UserInputType.Touch, 10, 10)
-		w.engine.environment.fakeOn(
-			Roblox.assertInstance(finger),
-			"GetPropertyChangedSignal",
-			function(_self: unknown, _name: string)
-				return silent.Event
-			end
-		)
-		w.engine.environment.fire(slot, "InputBegan", finger)
-		w.fire("InputBegan", finger, true)
-		finger.Position = w.engine.types.Vector3.new(40, 10, 0)
-		w.fire("InputChanged", finger, true)
-		Verify.expect(starts):toBe(1)
-		Verify.expect(ended):toBe(0)
-		finger.UserInputState = Enum.UserInputState.End
-		w.fire("InputEnded", finger, true)
-		Verify.expect(ended):toBe(1)
-	end)
-	h:case("a tap on a Facet Button that is the hit area and focus target arms pickup", function(test)
-		local w = fixture(test, "none")
-		local controlOptions: Facet.ControlOptions = {
-			types = w.engine.types,
-			motionLevel = "none",
-			userInputService = w.input,
-			guiService = w.gui,
-			inputParent = w.screen,
-			services = { Workspace = w.world },
-		}
-		local UI = Facet.controls(w.runtime, controlOptions)
-		local modes: { string } = {}
-		local ends: { string } = {}
-		local stop = w.runtime.mount(function()
-			local Host = w.ctx.Host
-			local slot = UI.Button "SlotButton" { label = "Tile" }
-			local tile = Host.Part { Anchored = true, Parent = Facet.Compose.static(w.world) }
-			local options: Facet.WorldDragOptions = {
-				plane = w.engine.types.CFrame.identity,
-				focusTarget = slot,
-				hitArea = slot,
-			}
-			UI.draggable(tile, {
-				payload = "tile",
-				world = options,
-				onStart = function(_payload: unknown, mode: "pointer" | "armed")
-					table.insert(modes, mode)
-				end,
-				onEnd = function(_accepted: boolean, reason: string?)
-					table.insert(ends, reason or "")
-				end,
-			})
-			local panel: Native.FrameNativeProps = { slot }
-			return Host.Frame(panel)
-		end, w.screen)
-		test:defer(stop)
-		local slot = Roblox.assertInstance(assert(w.screen:FindFirstChild("SlotButton", true)))
-		local Enum = w.engine.types.Enum
-		local tap = w.object(Enum.UserInputType.MouseButton1, 10, 10)
-		w.mouse(10, 10)
-		w.engine.environment.fire(slot, "InputBegan", tap)
-		w.fire("InputBegan", tap, true)
-		w.mouse(11, 10)
-		w.engine.environment.poke(Roblox.assertInstance(tap), "UserInputState", Enum.UserInputState.End)
-		w.engine.environment.fire(slot, "Activated", tap, 1)
-		w.fire("InputEnded", tap, true)
-		Verify.expect(#modes):toBe(1)
-		Verify.expect(modes[1]):toBe("armed")
-		Verify.expect(#ends):toBe(0)
-	end)
-	h:case(
-		"an armed world drag from a SurfaceGui shows its status in the overlay and follows the input type",
-		function(test)
-			local w = fixture(test, "none")
-			local overlay: Frame = w.engine.new("Frame")
-			overlay.Parent = w.screen
-			local controlOptions: Facet.ControlOptions = {
-				types = w.engine.types,
-				motionLevel = "none",
-				userInputService = w.input,
-				guiService = w.gui,
-				inputParent = w.screen,
-				overlayParent = overlay,
-				services = { Workspace = w.world },
-			}
-			local UI = Facet.controls(w.runtime, controlOptions)
-			local surface: SurfaceGui = w.engine.new("SurfaceGui")
-			surface.Parent = w.screen
-			local stop = w.runtime.mount(function()
-				local Host = w.ctx.Host
-				local slot = Host.TextButton { Name = "SlotButton" }
-				local tile = Host.Part { Anchored = true, Parent = Facet.Compose.static(w.world) }
-				local options: Facet.WorldDragOptions = {
-					plane = w.engine.types.CFrame.identity,
-					focusTarget = slot,
-				}
-				UI.draggable(tile, { payload = "tile", world = options })
-				local panel: Native.FrameNativeProps = { slot }
-				return Host.Frame(panel)
-			end, surface)
-			test:defer(stop)
-			local Enum = w.engine.types.Enum
-			w.engine.environment.poke(Roblox.assertInstance(w.input), "PreferredInput", Enum.PreferredInput.Gamepad)
-			local pickup = assert(surface:FindFirstChild("SlotButton", true))
-			w.engine.environment.poke(Roblox.assertInstance(w.gui), "SelectedObject", pickup)
-			local action: Instance? = nil
-			for _, node in w.screen:GetDescendants() do
-				if node:IsA("InputAction") and node.Name == "WorldDragPickUp" then
-					action = node
-				end
-			end
-			w.engine.environment.fire(Roblox.assertInstance(assert(action)), "Pressed")
-			local status = assert(overlay:FindFirstChild("DragStatusText", true))
-			assert(status:IsA("TextLabel"))
-			Verify.expect(surface:FindFirstChild("DragStatusText", true)):toBeNil()
-			Verify.expect(string.find(status.Text, "A: drop", 1, true) ~= nil):toBe(true)
-			w.engine.environment.poke(
-				Roblox.assertInstance(w.input),
-				"PreferredInput",
-				Enum.PreferredInput.KeyboardAndMouse
-			)
-			Verify.expect((string.find(status.Text, "A: drop", 1, true))):toBeNil()
-			Verify.expect(string.find(status.Text, "Enter: drop", 1, true) ~= nil):toBe(true)
-		end
-	)
-	h:case("a world drag keeps running when its status panel is destroyed under it", function(test)
-		local w = fixture(test, "none")
-		local overlay: Frame = w.engine.new("Frame")
-		overlay.Parent = w.screen
-		local controlOptions: Facet.ControlOptions = {
-			types = w.engine.types,
-			motionLevel = "none",
-			userInputService = w.input,
-			guiService = w.gui,
-			inputParent = w.screen,
-			overlayParent = overlay,
-			services = { Workspace = w.world },
-		}
-		local UI = Facet.controls(w.runtime, controlOptions)
-		local surface: SurfaceGui = w.engine.new("SurfaceGui")
-		surface.Parent = w.screen
-		local stop = w.runtime.mount(function()
-			local Host = w.ctx.Host
-			local slot = Host.TextButton { Name = "SlotButton" }
-			local tile = Host.Part { Anchored = true, Parent = Facet.Compose.static(w.world) }
-			local options: Facet.WorldDragOptions = {
-				plane = w.engine.types.CFrame.identity,
-				focusTarget = slot,
-			}
-			UI.draggable(tile, { payload = "tile", world = options })
-			local panel: Native.FrameNativeProps = { slot }
-			return Host.Frame(panel)
-		end, surface)
-		test:defer(stop)
-		local Enum = w.engine.types.Enum
-		w.engine.environment.poke(Roblox.assertInstance(w.input), "PreferredInput", Enum.PreferredInput.Gamepad)
-		local pickup = assert(surface:FindFirstChild("SlotButton", true))
-		w.engine.environment.poke(Roblox.assertInstance(w.gui), "SelectedObject", pickup)
-		local action: Instance? = nil
-		for _, node in w.screen:GetDescendants() do
-			if node:IsA("InputAction") and node.Name == "WorldDragPickUp" then
-				action = node
-			end
-		end
-		w.engine.environment.fire(Roblox.assertInstance(assert(action)), "Pressed")
-		local status = assert(overlay:FindFirstChild("DragStatus", true))
-		status:Destroy()
-		w.engine.environment.poke(
-			Roblox.assertInstance(w.input),
-			"PreferredInput",
-			Enum.PreferredInput.KeyboardAndMouse
-		)
-		local held = 0
-		for _, node in w.world:GetDescendants() do
-			if node:GetAttribute("FacetDragHeld") == true then
-				held += 1
-			end
-		end
-		Verify.expect(held):toBe(1)
-	end)
-	h:case("a world mouse press through FacetPointer drags and drops where it was last moved", function(test)
-		local w = fixture(test, "none")
-		local Enum = w.engine.types.Enum
-		local from, to = w.screenOf(w.source), w.screenOf(w.target)
-		local echo = w.object(Enum.UserInputType.MouseButton1, from.X, from.Y)
-		w.fire("InputBegan", echo, false)
-		Verify.expect(w.session.state:peek()):toBeNil()
-		w.mouse(from.X, from.Y)
-		w.primary(true)
-		local session = assert(w.session.state:peek())
-		Verify.expect(session.mode):toBe("pointer")
-		Verify.expect(session.position):toBe(from)
-		w.mouse(to.X, to.Y)
-		Verify.expect(w.target:GetAttribute("FacetDropState")):toBe("accepted")
-		w.mouse(30, 30)
-		w.mouse(to.X, to.Y)
-		w.primary(false)
-		w.engine.environment.poke(Roblox.assertInstance(echo), "UserInputState", Enum.UserInputState.End)
-		w.fire("InputEnded", echo, false)
-		Verify.expect(#w.drops):toBe(1)
-		Verify.expect(w.drops[1].mode):toBe("pointer")
-		Verify.expect(w.drops[1].target):toBe(w.target)
-		Verify.expect(w.counts()):toEqual({ starts = 1, ends = 1, enters = 2, leaves = 2 })
-	end)
-	h:case("a second finger during a world touch drag neither ends nor takes it", function(test)
-		local w = fixture(test, "none")
-		local Enum = w.engine.types.Enum
-		local from, to = w.screenOf(w.source), w.screenOf(w.target)
-		local one = w.object(Enum.UserInputType.Touch, from.X, from.Y)
-		w.fire("InputBegan", one, false)
-		Verify.expect(assert(w.session.state:peek()).mode):toBe("pointer")
-		local two = w.object(Enum.UserInputType.Touch, 100, 100)
-		w.fire("InputBegan", two, false)
-		w.engine.environment.poke(Roblox.assertInstance(two), "Position", w.engine.types.Vector3.new(120, 100, 0))
-		w.fire("InputChanged", two, false)
-		w.engine.environment.poke(Roblox.assertInstance(two), "UserInputState", Enum.UserInputState.End)
-		w.fire("InputEnded", two, false)
-		Verify.expect(assert(w.session.state:peek()).source):toBe(w.source)
-		Verify.expect(#w.drops):toBe(0)
-		w.engine.environment.poke(Roblox.assertInstance(one), "Position", w.engine.types.Vector3.new(to.X, to.Y, 0))
-		w.fire("InputChanged", one, false)
-		Verify.expect(w.target:GetAttribute("FacetDropState")):toBe("accepted")
-		w.engine.environment.poke(Roblox.assertInstance(one), "UserInputState", Enum.UserInputState.End)
-		w.fire("InputEnded", one, false)
-		Verify.expect(#w.drops):toBe(1)
-		Verify.expect(w.drops[1].target):toBe(w.target)
-	end)
-	h:case("a processed press that the world detector starts drags with FacetPointer movement", function(test)
-		local w = fixture(test, "none")
-		local Enum = w.engine.types.Enum
-		local from, to = w.screenOf(w.source), w.screenOf(w.target)
-		local press = w.object(Enum.UserInputType.MouseButton1, from.X, from.Y)
-		w.fire("InputBegan", press, true)
-		Verify.expect(w.session.state:peek()):toBeNil()
-		local detector = Roblox.assertInstance(assert(w.source:FindFirstChild("FacetWorldDragDetector")))
-		w.engine.environment.fire(detector, "DragStart")
-		Verify.expect(assert(w.session.state:peek()).mode):toBe("pointer")
-		w.mouse(from.X, from.Y)
-		w.mouse(to.X, to.Y)
-		Verify.expect(w.target:GetAttribute("FacetDropState")):toBe("accepted")
-		w.engine.environment.fire(detector, "DragEnd")
-		w.engine.environment.poke(Roblox.assertInstance(press), "UserInputState", Enum.UserInputState.End)
-		w.fire("InputEnded", press, true)
-		Verify.expect(#w.drops):toBe(1)
-		Verify.expect(w.counts().ends):toBe(1)
-	end)
-	h:case("where FacetPointer is inert a world mouse drag comes from UserInputService as before", function(test)
-		local w = fixture(test, "none", true)
-		local Enum = w.engine.types.Enum
-		local from, to = w.screenOf(w.source), w.screenOf(w.target)
-		local press = w.object(Enum.UserInputType.MouseButton1, from.X, from.Y)
-		w.fire("InputBegan", press, false)
-		Verify.expect(assert(w.session.state:peek()).mode):toBe("pointer")
-		w.fire("InputChanged", w.object(Enum.UserInputType.MouseMovement, to.X, to.Y), false)
-		Verify.expect(w.target:GetAttribute("FacetDropState")):toBe("accepted")
-		w.engine.environment.poke(Roblox.assertInstance(press), "UserInputState", Enum.UserInputState.End)
-		w.fire("InputEnded", press, false)
-		Verify.expect(#w.drops):toBe(1)
-		Verify.expect(actions.find(w.screen, "FacetPointer", "MousePosition")):toBeNil()
-	end)
-	h:case("world pending completion validates once and ignores late replies", function(test)
-		local w = fixture(test, "none")
-		local legal = true
-		local pending: Facet.DropInfo? = nil
-		local rejections = 0
-		local stop = w.runtime.mount(function()
-			w.session.register(w.target, {
-				worldPlacement = w.goal,
-				accepts = function()
-					return legal, "Occupied"
-				end,
-				onReject = function()
-					rejections += 1
-				end,
-				onDrop = function(_payload: unknown, info: Facet.DropInfo): "pending"
-					pending = info
-					return "pending"
-				end,
-			})
-			return w.runtime.constructors.Folder {}
-		end, w.screen)
-		test:defer(stop)
-		w.begin("armed")
-		w.session.commit(w.target)
-		Verify.expect(w.target:GetAttribute("FacetDropState")):toBe("pending")
-		Verify.expect(w.session.commit(w.target)):toBe(false)
-		legal = false
-		Verify.expect(assert(pending).complete(true)):toBe(false)
-		Verify.expect(assert(pending).complete(true)):toBe(false)
-		Verify.expect(rejections):toBe(1)
-		Verify.expect(w.source:GetPivot()):toBe(w.engine.types.CFrame.new(0, 1, 0))
-	end)
-	h:case("world model pivots snap and restore together", function(test)
-		local w = fixture(test, "none")
-		local model: Model = w.engine.new("Model")
-		model.Parent = w.world
-		w.source.Parent = model
-		local original = model:GetPivot()
-		w.session.begin(model, { payload = "tile", world = w.options }, "armed", nil, false)
-		w.session.hover(w.target)
-		Verify.expect(model:GetPivot()):toBe(w.goal)
-		w.session.finish(false)
-		Verify.expect(model:GetPivot()):toBe(original)
-	end)
-	h:case("the engine reduced motion preference suppresses world lift", function(test)
-		local w = fixture(test)
-		w.engine.environment.poke(Roblox.assertInstance(w.gui), "ReducedMotionEnabled", true)
-		w.begin("armed")
-		w.engine.heartbeat:Fire(1)
-		Verify.expect(w.source:GetPivot().Position.Y):toBe(1)
-		w.session.commit(w.target)
-		Verify.expect(#w.drops):toBe(1)
-	end)
+
+	require("./world_drag_touch")(h)
+
+	require("./world_drag_completion")(h)
 end
