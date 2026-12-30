@@ -155,9 +155,8 @@ return function(ctx: Types.Context): (label: TextLabel, options: Options) -> ()
 			return
 		end
 		local label, wrap = self.label, self.wrap
-		-- None: the wrapped height floor holds the label (holdHeight in text_layout), not an author's own mode
-		local authored = label.AutomaticSize ~= self.mode and label.AutomaticSize ~= E.AutomaticSize.None
-		if label.Size ~= self.size or authored then
+		local heldByHeightFloor = label.AutomaticSize == E.AutomaticSize.None
+		if label.Size ~= self.size or label.AutomaticSize ~= self.mode and not heldByHeightFloor then
 			self.active = false
 			local stop = self.stop
 			if not self.canFit and stop then
