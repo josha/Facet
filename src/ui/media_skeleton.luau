@@ -6,6 +6,8 @@ local ComposeTypes = require("../vendor/compose/src/core")
 local ControlTypes = require("./control_types")
 local MediaProps = require("./media_props")
 
+local SKELETON_KEYS = table.freeze({ "form", "lines", "controlSize", "corners" })
+
 type Shimmer = { clock: Types.Playback, visible: ComposeTypes.Value<number> }
 
 return function(ctx: Types.Context, UI: ControlTypes.Controls)
@@ -87,11 +89,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 		end
 		local frame = ctx.column(
 			rows,
-			ctx.props(
-				spec,
-				{ "form", "lines", "controlSize", "corners" },
-				{ Size = D2.new(1, 0, 0, 0), AutomaticSize = E.AutomaticSize.Y }
-			)
+			ctx.props(spec, SKELETON_KEYS, { Size = D2.new(1, 0, 0, 0), AutomaticSize = E.AutomaticSize.Y })
 		)
 		ctx.watchShown(frame, function(shown: boolean)
 			if shown then

@@ -2,12 +2,36 @@
 local Shared = require("./types")
 local Nav = require("./navigation_types")
 local parts = require("./overlay_parts")
-local scrollLock = require("./scroll_lock")
 local dragSession = require("./drag_session")
 local InputProps = require("./input_props")
 local NavigationProps = require("./navigation_props")
 local pageLayers = require("./nav_page_layers")
+local createResize = require("./navigation_split_resize")
 local ComposeTypes = require("../vendor/compose/src/core")
+
+local NAVIGATION_SPLIT_VIEW_KEYS = table.freeze({
+	"sidebar",
+	"detail",
+	"detailVisible",
+	"preferredCompactColumn",
+	"sidebarWidth",
+	"axis",
+	"resizable",
+	"alwaysShowResizeHandle",
+	"sidebarHeight",
+	"minSidebarHeight",
+	"maxSidebarHeight",
+	"minDetailHeight",
+	"compactHeight",
+	"minSidebarWidth",
+	"maxSidebarWidth",
+	"minDetailWidth",
+	"compactWidth",
+	"backLabel",
+	"detailLabel",
+	"compactBack",
+	"transition",
+})
 
 type Column = Nav.SplitColumn
 type Props = NavigationProps.NavigationSplitViewProps
@@ -17,8 +41,8 @@ type Registry = {
 }
 
 return function(ctx: Shared.Context, UI: Registry, surfaces: Nav.Surfaces)
-	local Host, Compose, runtime, read = ctx.Host, ctx.Compose, ctx.runtime, ctx.read
-	local D2, V2, E = ctx.types.UDim2, ctx.types.Vector2, ctx.types.Enum
+	local Host, Compose, read = ctx.Host, ctx.Compose, ctx.read
+	local D2 = ctx.types.UDim2
 	local layers = pageLayers(ctx)
 	UI.NavigationSplitView = ctx.construct("NavigationSplitView", function(spec: Props): Frame
 		assert(spec.axis == nil or spec.axis == "x" or spec.axis == "y", "NavigationSplitView.axis must be x or y")
@@ -49,34 +73,15 @@ return function(ctx: Shared.Context, UI: Registry, surfaces: Nav.Surfaces)
 		layers.checkTransition(spec.transition)
 		local transition: Nav.Transition? = if type(spec.transition) == "table" then spec.transition else nil
 		local built = false
-		local root = Host.Frame(ctx.props(spec, {
-			"sidebar",
-			"detail",
-			"detailVisible",
-			"preferredCompactColumn",
-			"sidebarWidth",
-			"axis",
-			"resizable",
-			"alwaysShowResizeHandle",
-			"sidebarHeight",
-			"minSidebarHeight",
-			"maxSidebarHeight",
-			"minDetailHeight",
-			"compactHeight",
-			"minSidebarWidth",
-			"maxSidebarWidth",
-			"minDetailWidth",
-			"compactWidth",
-			"backLabel",
-			"detailLabel",
-			"compactBack",
-			"transition",
-		}, { Name = "NavigationSplitView", Size = D2.fromScale(1, 1), BackgroundTransparency = 1 }))
+		local root = Host.Frame(
+			ctx.props(
+				spec,
+				NAVIGATION_SPLIT_VIEW_KEYS,
+				{ Name = "NavigationSplitView", Size = D2.fromScale(1, 1), BackgroundTransparency = 1 }
+			)
+		)
 		local size, unit = ctx.layoutSize(root), ctx.layoutUnit(root)
 		local input, tenFoot, hitFloor = ctx.effectiveInput(), ctx.tenFoot(), ctx.hitFloor()
-		local nativeInput = ctx.config.services.UserInputService
-		local preferred = if nativeInput then ctx.observe.PreferredInput(nativeInput) else nil
-		local hovered, dragging = Compose.cell(false), Compose.cell(false)
 		local gamepad = ctx.config.services.GamepadService
 		local cursor = if gamepad then ctx.observe.GamepadCursorEnabled(gamepad) else Compose.cell(false)
 		local resizable = Compose.formula(function(use: Shared.Use): boolean
@@ -134,30 +139,12 @@ return function(ctx: Shared.Context, UI: Registry, surfaces: Nav.Surfaces)
 		local detailVisibility: Shared.ReadOnlyValue<boolean>? = nil
 		local detailDrawn = Compose.cell(false)
 		local resize: TextButton
+		local finish: () -> ()
 		local function back()
 			column:set("sidebar")
 		end
 		local function build(content: Nav.Content): Instance
 			return if type(content) == "function" then content() else content
-		end
-		local cursorIcon = if vertical then "rbxasset://SystemCursors/SizeNS" else "rbxasset://SystemCursors/SizeEW"
-		local startPosition, startExtent = 0, 0
-		local releaseScroll: (() -> ())? = nil
-		local function finish()
-			dragging:set(false)
-			if releaseScroll then
-				releaseScroll()
-				releaseScroll = nil
-			end
-		end
-		local function dragTo(position: Vector2)
-			if releaseScroll then
-				extent:set(bounded(startExtent + (along(position) - startPosition) / unit:peek()))
-			end
-		end
-		Compose.cleanup(finish)
-		if ctx.config.services.UserInputService then
-			runtime.connect(ctx.config.services.UserInputService, "WindowFocusReleased", finish)
 		end
 		local departed = Compose.cell(false)
 		local prepared: { sidebar: Shared.Value<boolean>, detail: Shared.Value<boolean> } =
@@ -321,98 +308,24 @@ return function(ctx: Shared.Context, UI: Registry, surfaces: Nav.Surfaces)
 					}
 				end),
 			},
-			(function()
-				local resizeProps: Shared.TextButtonProps = {
-					Name = "Resize",
-					Active = canResize,
-					MouseEnter = function()
-						hovered:set(true)
-					end,
-					MouseLeave = function()
-						hovered:set(false)
-					end,
-					Text = "",
-					AutoButtonColor = false,
-					BackgroundTransparency = 1,
-					Visible = split,
-					Selectable = false,
-					Position = function(use: Shared.Use)
-						return dimensions(0, use(actualExtent), 0, 0)
-					end,
-					Size = function(use: Shared.Use)
-						return dimensions(0, gutter(use), 1, 0)
-					end,
-					Attributes = {
-						AccessibleLabel = "Resize split.",
-						FacetFocusPart = "Grip",
-					},
-					ctx.styled(
-						Host.Frame {
-							Name = "Line",
-							AnchorPoint = if vertical then V2.new(0, 0.5) else V2.new(0.5, 0),
-							Position = dimensions(0.5, 0, 0, 0),
-							Size = dimensions(0, 1, 1, 0),
-							BorderSizePixel = 0,
-						},
-						"divider"
-					),
-					Host.Frame {
-						Name = "Grip",
-						Visible = canResize,
-						BackgroundTransparency = 1,
-						Active = false,
-						Selectable = false,
-						AnchorPoint = V2.new(0.5, 0.5),
-						Position = D2.fromScale(0.5, 0.5),
-						Size = dimensions(0, 8, 0, 36),
-						Host.UICorner { CornerRadius = ctx.round },
-						ctx.styled(
-							Host.Frame {
-								Name = "Pill",
-								Active = false,
-								AnchorPoint = V2.new(0.5, 0.5),
-								Position = D2.fromScale(0.5, 0.5),
-								Size = dimensions(0, 3, 0, 24),
-								BorderSizePixel = 0,
-								Visible = function(use: Shared.Use): boolean
-									return read(spec.alwaysShowResizeHandle, use) == true
-										or use(hovered)
-										or use(dragging)
-										or input(use) ~= "KeyboardAndMouse"
-								end,
-								Host.UICorner { CornerRadius = ctx.round },
-							},
-							"grabber"
-						),
-					},
-					Host.UIDragDetector {
-						Enabled = function(use: Shared.Use): boolean
-							return canResize(use)
-								and (
-									preferred == nil
-									or use(preferred) ~= E.PreferredInput.Gamepad
-									or use(cursor) == true
-								)
-						end,
-						CursorIcon = cursorIcon,
-						ActivatedCursorIcon = cursorIcon,
-						DragStyle = E.UIDragDetectorDragStyle.TranslateLine,
-						DragAxis = if vertical then V2.new(0, 1) else V2.new(1, 0),
-						ResponseStyle = E.UIDragDetectorResponseStyle.CustomOffset,
-						DragStart = function(position: Vector2)
-							finish()
-							dragging:set(true)
-							startPosition, startExtent = along(position), actualExtent:peek()
-							releaseScroll = scrollLock.holdOwnedAncestors(root)
-						end,
-						DragContinue = dragTo,
-						DragEnd = function(position: Vector2)
-							dragTo(position)
-							finish()
-						end,
-					},
-				}
-				resize = Host.TextButton(resizeProps)
+			(function(): TextButton
+				resize, finish = createResize(
+					ctx,
+					spec,
+					root,
+					vertical,
+					along,
+					dimensions,
+					split,
+					canResize,
+					gutter,
+					bounded,
+					extent,
+					actualExtent,
+					unit,
+					input,
+					cursor
+				)
 				return resize
 			end)(),
 		})

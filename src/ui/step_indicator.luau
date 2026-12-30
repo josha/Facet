@@ -1,78 +1,25 @@
 --!strict
 local Types = require("./types")
 local Content = require("./content_types")
-local Nav = require("./navigation_types")
 local ThemeTypes = require("./theme_types")
 local ComposeTypes = require("../vendor/compose/src/core")
 local values = require("./content_values")
 local ContentProps = require("./content_props")
 local ControlTypes = require("./control_types")
 local InputProps = require("./input_props")
+local stepModel = require("./step_indicator_model")
 local reducedMotion = require("./motion").reduced
 
-type Snapshot = { steps: { Content.Step }, current: string?, index: { [string]: number } }
-
-local STATES: { [string]: string } =
-	{ complete = "Complete", current = "Current", upcoming = "Upcoming", error = "Error" }
-local STEP_KEYS: { [string]: boolean } =
-	{ id = true, label = true, description = true, state = true, navigable = true, enabled = true }
+local STEP_INDICATOR_KEYS =
+	table.freeze({ "steps", "current", "onSelect", "sizing", "listLabel", "controlSize", "enabled", "controls" })
 
 return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 	local Host, Compose, read, runtime = ctx.Host, ctx.Compose, ctx.read, ctx.runtime
 	local E, D2, V2, D = ctx.types.Enum, ctx.types.UDim2, ctx.types.Vector2, ctx.types.UDim
 
-	local function problem(steps: { Content.Step }, current: string?): string?
-		if type(steps) ~= "table" then
-			return "steps must be an array of steps"
-		end
-		if current ~= nil and type(current) ~= "string" then
-			return "current must be a step id or nil"
-		end
-		local seen: { [string]: boolean } = {}
-		for index, step in steps do
-			if type(step) ~= "table" then
-				return `step {index} must be a table`
-			end
-			local fields: unknown = step
-			assert(type(fields) == "table")
-			for key in fields do
-				if type(key) ~= "string" or not STEP_KEYS[key] then
-					return `step {index} has the unknown field '{tostring(key)}'`
-				end
-			end
-			local entry = step
-			if type(entry.id) ~= "string" or entry.id == "" then
-				return `step {index} needs a nonempty string id`
-			end
-			if seen[entry.id] then
-				return `two steps share the id '{entry.id}'`
-			end
-			seen[entry.id] = true
-			if type(entry.label) ~= "string" or string.find(entry.label, "%S") == nil then
-				return `step '{entry.id}' needs a nonempty label`
-			end
-			if entry.description ~= nil and type(entry.description) ~= "string" then
-				return `step '{entry.id}' description must be a string`
-			end
-			if entry.state ~= nil and STATES[entry.state] == nil then
-				return `step '{entry.id}' state must be complete, current, upcoming or error`
-			end
-			if entry.state == "current" and entry.id ~= current then
-				return `step '{entry.id}' is marked current, but current names '{tostring(current)}'`
-			end
-			if entry.navigable ~= nil and type(entry.navigable) ~= "boolean" then
-				return `step '{entry.id}' navigable must be a boolean`
-			end
-			if entry.enabled ~= nil and type(entry.enabled) ~= "boolean" then
-				return `step '{entry.id}' enabled must be a boolean`
-			end
-		end
-		return nil
-	end
-
 	UI.StepIndicator = ctx.construct("StepIndicator", function(spec: ContentProps.StepIndicatorSpec): Frame
 		local initialSteps, initialCurrent = read<<{ Content.Step }>>(spec.steps), read<<string?>>(spec.current)
-		local refusal = problem(initialSteps, initialCurrent)
+		local refusal = stepModel.problem(initialSteps, initialCurrent)
 		if refusal then
 			error(`Facet UI.StepIndicator: {refusal}`, 0)
 		end
@@ -94,21 +41,14 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		if spec.controls then
 			spec.controls.diagnostics = checks.list
 		end
-		local last: Snapshot
-		local function snapshot(steps: { Content.Step }, current: string?): Snapshot
-			local index: { [string]: number } = {}
-			for position, step in steps do
-				index[step.id] = position
-			end
-			return { steps = steps, current = if current and index[current] then current else nil, index = index }
-		end
-		last = snapshot(initialSteps, initialCurrent)
+		local last: stepModel.Snapshot
+		last = stepModel.snapshot(initialSteps, initialCurrent)
 		local refused = false
-		local model = Compose.formula(function(use: ComposeTypes.Use): Snapshot
+		local model = Compose.formula(function(use: ComposeTypes.Use): stepModel.Snapshot
 			local steps, current = read<<{ Content.Step }>>(spec.steps, use), read<<string?>>(spec.current, use)
-			local reason = problem(steps, current)
+			local reason = stepModel.problem(steps, current)
 			if reason == nil then
-				last, refused = snapshot(steps, current), false
+				last, refused = stepModel.snapshot(steps, current), false
 			elseif not refused then
 				refused = true
 				checks.note(`Facet UI.StepIndicator: {reason}; the last legal snapshot stays`)
@@ -121,25 +61,6 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		local function permitted(step: Content.Step): boolean
 			return onSelect ~= nil and step.navigable == true and step.enabled ~= false
 		end
-		local function stateOf(step: Content.Step, current: string?): string
-			return step.state or (if step.id == current then "current" else "upcoming")
-		end
-		local summary = Compose.formula(function(use: ComposeTypes.Use): string
-			local m = use(model)
-			if #m.steps == 0 then
-				return "No steps"
-			end
-			if m.current == nil then
-				return "No current step"
-			end
-			local position = m.index[m.current]
-			return ctx.phrase(
-				"Facet.StepOf",
-				"Step {current} of {count} — {label}",
-				{ current = position, count = #m.steps, label = m.steps[position].label },
-				use
-			)
-		end)
 		local function propose(id: string)
 			local m = model:peek()
 			local position = m.index[id]
@@ -163,7 +84,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 		end
 		local function liveState(id: string, use: ComposeTypes.Use): string?
 			local step = stepById(id, use)
-			return if step then stateOf(step, ctx.readSource(model, use).current) else nil
+			return if step then stepModel.stateOf(step, ctx.readSource(model, use).current) else nil
 		end
 		local cueSize = function(use: ComposeTypes.Use?): number
 			return (ctx.controlSize(spec.controlSize, "iconSize", use))
@@ -257,7 +178,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 				LayoutOrder = 2,
 				Text = function(use: ComposeTypes.Use): string
 					local state = liveState(id, use)
-					return if state then STATES[state] else ""
+					return if state then stepModel.STATES[state] else ""
 				end,
 				AutomaticSize = E.AutomaticSize.XY,
 			})
@@ -491,61 +412,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			end
 			return if widest * #m.steps + gap * (#m.steps - 1) <= width then "row" else "summary"
 		end)
-		local listOpen = Compose.cell(false)
-		Compose.watch(function(use: ComposeTypes.Use)
-			use(model)
-			if listOpen:peek() then
-				listOpen:set(false)
-			end
-		end)
-		local compact = ctx.row({
-			ctx.text({
-				Name = "Summary",
-				Text = summary,
-				TextTruncate = E.TextTruncate.AtEnd,
-				AutomaticSize = E.AutomaticSize.XY,
-			}),
-			Compose.show(function(use: ComposeTypes.Use): boolean
-				return #use(model).steps > 0
-			end, function()
-				return UI.Menu {
-					Name = "ShowSteps",
-					label = spec.listLabel or "Steps",
-					isPresented = listOpen,
-					enabled = enabled,
-					items = function(use: ComposeTypes.Use): { Nav.MenuItem<string> }
-						local items: { Nav.MenuItem<string> } = {}
-						local m = use(model)
-						for _, step in m.steps do
-							local id = step.id
-							local item: Nav.MenuCommand = {
-								id = `Item-{id}`,
-								label = step.label,
-								description = STATES[stateOf(step, m.current)],
-								marked = id == m.current,
-								enabled = permitted(step),
-								dismiss = false,
-								onSelect = function()
-									propose(id)
-								end,
-							}
-							table.insert(items, item)
-						end
-						return items
-					end,
-				}
-			end),
-		}, { Name = "SummaryRow" })
-		root = Host.Frame(ctx.props(spec, {
-			"steps",
-			"current",
-			"onSelect",
-			"sizing",
-			"listLabel",
-			"controlSize",
-			"enabled",
-			"controls",
-		}, {
+		local compact, summary, listOpen = stepModel.compactSummary(ctx, UI, spec, model, enabled, permitted, propose)
+		root = Host.Frame(ctx.props(spec, STEP_INDICATOR_KEYS, {
 			Name = "StepIndicator",
 			BackgroundTransparency = 1,
 			Size = D2.fromScale(1, 0),

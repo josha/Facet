@@ -1,81 +1,28 @@
 --!strict
 --!native
-export type Zone =
-	"topLeft"
-	| "top"
-	| "topRight"
-	| "left"
-	| "center"
-	| "right"
-	| "bottomLeft"
-	| "bottom"
-	| "bottomRight"
-	| "topbar"
-export type Declared = {
-	zone: Zone,
-	rank: number,
-	mayDrop: boolean,
-	sizes: { { x: number, y: number } },
-	hangs: { number }?,
-	leading: boolean?,
-	trailing: boolean?,
-	collapses: boolean?,
-}
-export type Strip = { x: number, y: number, lanes: number? }
-export type Shift = {
-	top: number,
-	bottom: number,
-	hang: number,
-	leanTop: number,
-	leanBottom: number,
-	lift: { [number]: number },
-}
-export type Area = { left: number, right: number, reach: number }
-export type Rows = { top: number, bottom: number }
-export type Miss = { how: "overlap" | "screen" | "controls" | "strip" | "gap", by: number, other: number? }
-type Edge = "top" | "bottom"
-type Stacked = { top: boolean, bottom: boolean, sink: boolean?, wide: boolean? }
+local zones = require("./composition_zones")
 
-local CELLS: { [string]: { number } } = {
-	topLeft = { 1, 1 },
-	top = { 2, 1 },
-	topRight = { 3, 1 },
-	left = { 1, 2 },
-	center = { 2, 2 },
-	right = { 3, 2 },
-	bottomLeft = { 1, 3 },
-	bottom = { 2, 3 },
-	bottomRight = { 3, 3 },
-	topbar = { 2, 1 },
-}
+export type Zone = zones.Zone
+export type Declared = zones.Declared
+export type Strip = zones.Strip
+export type Shift = zones.Shift
+export type Area = zones.Area
+export type Rows = zones.Rows
+export type Miss = zones.Miss
+type Edge = zones.Edge
+type Stacked = zones.Stacked
+type Extent = zones.Extent
+type Box = zones.Box
 
-type Extent = { x: number, y: number }
-type Box = { key: number, x: number, y: number, w: number, h: number }
-
+local CELLS, cellOf, edgeOf, visible, sizeAt = zones.CELLS, zones.cellOf, zones.edgeOf, zones.visible, zones.sizeAt
+local pack, reachOver, stripLanes, blocked = zones.pack, zones.reachOver, zones.stripLanes, zones.blocked
+local shorter, colliding, overflowing, advance = zones.shorter, zones.colliding, zones.overflowing, zones.advance
 local FLOWS: { [number]: number } = { [9] = 1, [11] = 3 }
 local ANCHOR = 48
-local SLIVER = 0.5
+local loadedMisses: typeof(require("./composition_miss"))? = nil
 local BOTTOM: { number } = { 7, 11, 15 }
-
-local function cellOf(zone: string, riding: boolean, trailing: boolean?): (number, number)
-	if zone == "topbar" and riding then
-		return 0, 0
-	end
-	local cell = if zone == "topbar" and trailing then CELLS.topRight else CELLS[zone]
-	return cell[1], cell[2]
-end
-
-local function visible(size: Extent?): boolean
-	return size ~= nil and size.x > 0 and size.y > 0
-end
-
-local function edgeOf(row: number): Edge
-	return if row == 1 then "top" else "bottom"
-end
-
 local DEFAULT_STACKED: Stacked = { top = false, bottom = false }
 local DEFAULT_LEANING: { [string]: number } = { top = 0, bottom = 0 }
-
 local function resolve(
 	width: number,
 	height: number,
@@ -97,8 +44,7 @@ local function resolve(
 	local lane = (width - 2 * gap) / 3
 	local lean: { [string]: number } = leaning or DEFAULT_LEANING
 	local function sizeOf(index: number): Extent?
-		local form = forms[index]
-		return if form > 0 then regions[index].sizes[form] else nil
+		return sizeAt(regions, forms, index)
 	end
 	local function stackedAt(edge: Edge): boolean
 		return if edge == "top" then stack.top else stack.bottom
@@ -191,22 +137,7 @@ local function resolve(
 			if items then
 				local edge = edgeOf(row)
 				local room = if stackedAt(edge) then width else (between(row, edge))
-				local widest, total, lineW, lineH = 0, -gap, -1, 0
-				for _, item in items do
-					if lineW >= 0 and lineW + gap + item.x <= room then
-						lineW += gap + item.x
-						lineH = math.max(lineH, item.y)
-					else
-						if lineW >= 0 then
-							widest = math.max(widest, lineW)
-							total += gap + lineH
-						end
-						lineW, lineH = item.x, item.y
-					end
-				end
-				widest = math.max(widest, lineW)
-				total += gap + lineH
-				zoneW[key], zoneH[key] = widest, total
+				zoneW[key], zoneH[key] = pack(items, room, gap)
 			end
 		end
 		for _, key in BOTTOM do
@@ -241,17 +172,12 @@ local function resolve(
 			end
 			return x, x + w
 		end
-		local function reachOver(left: number, right: number): number
-			local reach = 0
-			for _, area in areas or {} do
-				if area.right > area.left and left < area.right and right > area.left then
-					reach = math.max(reach, area.reach)
-				end
-			end
-			return reach
-		end
 		local function floorOf(key: number): number
-			return if areas == nil or (zoneW[key] or 0) <= 0 or (zoneH[key] or 0) <= 0 then 0 else reachOver(span(key))
+			return if areas == nil
+					or (zoneW[key] or 0) <= 0
+					or (zoneH[key] or 0) <= 0
+				then 0
+				else reachOver(areas, span(key))
 		end
 		local failing: { [number]: boolean } = {}
 		local function fail(key: number, wider: number?)
@@ -270,20 +196,7 @@ local function resolve(
 			end
 		end
 		if strip then
-			local filled: { [string]: boolean } = {}
-			local lanes = 0
-			for _, index in membersOf(0) do
-				if visible(sizeOf(index)) then
-					local lane = if regions[index].leading
-						then "leading"
-						elseif regions[index].trailing then "trailing"
-						else "middle"
-					if not filled[lane] then
-						filled[lane] = true
-						lanes += 1
-					end
-				end
-			end
+			local lanes = stripLanes(regions, forms, membersOf(0))
 			local empty = if lanes > 0 then math.max(0, (strip.lanes or 1) - lanes) else 0
 			if (zoneW[0] or 0) + empty * gap > strip.x then
 				fail(0)
@@ -298,22 +211,11 @@ local function resolve(
 		end
 		local function anchorFloor(column: number): number
 			local left = if column == 1 then 0 elseif column == 3 then width - ANCHOR else (width - ANCHOR) / 2
-			return reachOver(left, left + ANCHOR)
+			return reachOver(areas, left, left + ANCHOR)
 		end
 		local function raised(key: number): number
 			local tall = zoneH[key] or 0
 			return if tall > 0 then tall + floorOf(key) else 0
-		end
-		local function shorter(key: number, limit: number): boolean
-			for _, index in membersOf(key) do
-				for form = 1, forms[index] - 1 do
-					local size = regions[index].sizes[form]
-					if size and size.y <= limit then
-						return true
-					end
-				end
-			end
-			return false
 		end
 		local function settled(key: number): boolean
 			for _, index in membersOf(key) do
@@ -469,19 +371,11 @@ local function resolve(
 			end
 			return x, y
 		end
-		local function blocked(key: number): boolean
-			for _, index in membersOf(key) do
-				if failing[index] then
-					return true
-				end
-			end
-			return false
-		end
 		for column = 1, 3 do
 			for row = 1, 3 do
 				local key = column * 4 + row
 				local w, h = zoneW[key] or 0, zoneH[key] or 0
-				if w <= 0 or h <= 0 or blocked(key) then
+				if w <= 0 or h <= 0 or blocked(membersOf(key), failing) then
 					continue
 				end
 				local x, y = placed(key, h)
@@ -500,51 +394,6 @@ local function resolve(
 				end
 				table.insert(boxes, { key = key, x = x, y = y, w = w, h = h })
 			end
-		end
-		local function missOf(index: number, shown: { Box }): Miss
-			local region = regions[index]
-			local column, row = cellOf(region.zone, strip ~= nil and not landed[index], region.trailing)
-			local key = column * 4 + row
-			local box: Box? = nil
-			for _, other in shown do
-				if other.key == key then
-					box = other
-				end
-			end
-			if box == nil then
-				local wide = if strip then (zoneW[0] or 0) - strip.x else 0
-				local tall = if strip then (zoneH[0] or 0) - strip.y else 0
-				return { how = "strip", by = math.max(0, wide, tall) }
-			end
-			local depth, against = -math.huge, 0
-			for _, other in shown do
-				local across = math.min(box.x + box.w, other.x + other.w) - math.max(box.x, other.x)
-				local along = math.min(box.y + box.h, other.y + other.h) - math.max(box.y, other.y)
-				if other ~= box and math.min(across, along) > depth then
-					depth, against = math.min(across, along), other.key
-				end
-			end
-			local neighbor: number? = nil
-			local near = members[against]
-			if near then
-				for _, member in near do
-					if neighbor == nil and visible(sizeOf(member)) then
-						neighbor = member
-					end
-				end
-			end
-			local past = math.max(-box.x, box.x + box.w - width, -box.y, box.y + box.h - height)
-			if past > SLIVER and past >= depth then
-				return { how = "screen", by = past }
-			elseif depth > SLIVER then
-				return { how = "overlap", by = depth, other = neighbor }
-			end
-			local under = box.y + box.h + floorOf(key) - height
-			if floorOf(key) > 0 and under > SLIVER then
-				return { how = "controls", by = under }
-			end
-			local short = math.max(0, gap + depth)
-			return { how = "gap", by = short, other = if short > 0 then neighbor else nil }
 		end
 		local chosen: number? = nil
 		for index, region in regions do
@@ -587,7 +436,8 @@ local function resolve(
 			for _, key in { 5, 13 } do
 				local reserved = floorOf(key)
 				local limit = height - reserved - (if key == 13 then sink else 0)
-				tall = tall or (reserved > 0 and (zoneH[key] or 0) > limit and shorter(key, limit))
+				tall = tall
+					or (reserved > 0 and (zoneH[key] or 0) > limit and shorter(regions, forms, membersOf(key), limit))
 			end
 			if (crowded or tall) and not stack.wide and (zoneW[9] or 0) > 0 then
 				local next = table.clone(stack)
@@ -615,79 +465,36 @@ local function resolve(
 					end
 				end
 			end
-			local hit: { [number]: boolean } = {}
-			for first, a in shown do
-				for second = first + 1, #shown do
-					local b = shown[second]
-					if a.x < b.x + b.w and a.x + a.w > b.x and a.y < b.y + b.h and a.y + a.h > b.y then
-						hit[a.key], hit[b.key] = true, true
-					end
-				end
-			end
-			local overflow: { number } = {}
-			for index in failing do
-				if visible(sizeOf(index)) then
-					table.insert(overflow, index)
-				end
-			end
-			table.sort(overflow)
-			local colliding: { number } = {}
-			for key in hit do
-				for _, index in membersOf(key) do
-					if visible(sizeOf(index)) then
-						table.insert(colliding, index)
-					end
-				end
-			end
-			table.sort(colliding)
+			local overflow = overflowing(regions, forms, failing)
+			local crossed = colliding(regions, forms, members, shown)
 			local misses: { [number]: Miss } = {}
-			for _, index in overflow do
-				misses[index] = missOf(index, shown)
+			if #overflow > 0 then
+				local riding = { x = zoneW[0] or 0, y = zoneH[0] or 0 }
+				local missesOf = loadedMisses or require("./composition_miss")
+				loadedMisses = missesOf
+				misses = missesOf(
+					width,
+					height,
+					gap,
+					regions,
+					forms,
+					landed,
+					strip,
+					members,
+					riding,
+					shown,
+					floorOf,
+					overflow
+				)
 			end
-			return forms, landed, shift, overflow, { top = zoneW[9] or 0, bottom = zoneW[11] or 0 }, colliding, misses
+			return forms, landed, shift, overflow, { top = zoneW[9] or 0, bottom = zoneW[11] or 0 }, crossed, misses
 		end
-		local region = regions[chosen]
-		local form, last = forms[chosen], #region.sizes
-		local authored = if region.collapses and last > 1 then last - 1 else last
-		local strips = strip ~= nil and region.zone == "topbar"
-		if strips and not landed[chosen] and not returned[chosen] and form >= authored then
-			landed[chosen] = true
-			forms[chosen] = 1
-		elseif strips and landed[chosen] and authored < last and form == authored then
-			landed[chosen] = false
-			returned[chosen] = true
-			forms[chosen] = last
-		elseif form < last then
-			forms[chosen] += 1
-		else
-			forms[chosen] = 0
-		end
+		advance(regions[chosen], chosen, forms, landed, returned, strip ~= nil)
 	end
-end
-
-local function occupied(
-	regions: { Declared },
-	forms: { number },
-	landed: { boolean },
-	riding: boolean
-): { [string]: boolean }
-	local zones: { [string]: boolean } = {}
-	for index, region in regions do
-		local form = forms[index] or 0
-		local size = if form > 0 then region.sizes[form] else nil
-		local inStrip = region.zone == "topbar" and riding and not landed[index]
-		if visible(size) and not inStrip then
-			local home: string = if region.zone == "topbar"
-				then (if region.trailing then "topRight" else "top")
-				else region.zone
-			zones[home] = true
-		end
-	end
-	return zones
 end
 
 return {
 	CELLS = CELLS,
-	occupied = occupied,
+	occupied = zones.occupied,
 	resolve = resolve,
 }

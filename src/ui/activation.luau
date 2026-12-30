@@ -38,6 +38,7 @@ end
 type Listener = (InputObject?, number?) -> ()
 
 local owned: { [Instance]: { Listener } } = setmetatable({}, { __mode = "ks" })
+local activators: { [Instance]: Listener } = setmetatable({}, { __mode = "ks" })
 
 function activation.mark(node: Instance): () -> ()
 	if owned[node] == nil then
@@ -70,6 +71,17 @@ function activation.listen(node: Instance, listener: Listener): () -> ()
 	end
 end
 
+function activation.own(node: Instance, activate: Listener): () -> ()
+	if owned[node] == nil then
+		owned[node] = {}
+	end
+	activators[node] = activate
+	return function()
+		owned[node] = nil
+		activation.withdraw(node, activate)
+	end
+end
+
 local interceptors: { [Instance]: { (unknown) -> boolean } } = setmetatable({}, { __mode = "ks" })
 
 function activation.intercept(node: Instance, listener: (unknown) -> boolean): () -> ()
@@ -95,8 +107,6 @@ function activation.intercepted(node: Instance, input: unknown): boolean
 	end
 	return false
 end
-
-local activators: { [Instance]: Listener } = setmetatable({}, { __mode = "ks" })
 
 function activation.offer(node: Instance, activate: Listener)
 	activators[node] = activate

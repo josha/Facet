@@ -8,6 +8,17 @@ local NavigationProps = require("./navigation_props")
 local MenuPanel = require("./nav_menu_panel")
 local outsidePress = require("./outside_press")
 
+local COMBO_BOX_KEYS = table.freeze({
+	"value",
+	"text",
+	"options",
+	"enabled",
+	"acceptCustom",
+	"onChange",
+	"commitOnFocusLost",
+	"placeholder",
+})
+
 return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Surfaces)
 	local Host, Compose, runtime, read = ctx.Host, ctx.Compose, ctx.runtime, ctx.read
 	local readOptions = read<<{ Nav.PickerOption<string> }>>
@@ -162,16 +173,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					})
 				end),
 			},
-			ctx.props(spec, {
-				"value",
-				"text",
-				"options",
-				"enabled",
-				"acceptCustom",
-				"onChange",
-				"commitOnFocusLost",
-				"placeholder",
-			}, {
+			ctx.props(spec, COMBO_BOX_KEYS, {
 				Name = "ComboBox",
 				Size = D2.new(1, 0, 0, 44),
 				AutomaticSize = E.AutomaticSize.Y,

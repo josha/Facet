@@ -7,6 +7,8 @@ local ComposeTypes = require("../vendor/compose/src/core")
 local values = require("./content_values")
 local ContentProps = require("./content_props")
 
+local VOTE_KEYS = table.freeze({ "value", "onChange", "summary", "readOnly", "controlSize", "enabled", "controls" })
+
 local SIDES: { { side: Content.VoteValue, name: string, icon: string, label: string } } = {
 	{ side = "up", name = "Opt1", icon = "vote.up", label = "Upvote" },
 	{ side = "down", name = "Opt2", icon = "vote.down", label = "Downvote" },
@@ -168,15 +170,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls): ()
 			AutomaticSize = E.AutomaticSize.XY,
 		})
 		summary:AddTag("facet-secondary")
-		return Host.Frame(ctx.props(spec, {
-			"value",
-			"onChange",
-			"summary",
-			"readOnly",
-			"controlSize",
-			"enabled",
-			"controls",
-		}, {
+		return Host.Frame(ctx.props(spec, VOTE_KEYS, {
 			Name = "Vote",
 			BackgroundTransparency = 1,
 			Size = D2.fromOffset(0, 0),

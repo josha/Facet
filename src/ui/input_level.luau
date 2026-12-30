@@ -7,6 +7,21 @@ local themeSupport = require("./theme_support")
 local ControlTypes = require("./control_types")
 local ComposeTypes = require("../vendor/compose/src/core")
 
+local LEVEL_KEYS = table.freeze({
+	"value",
+	"count",
+	"allowZero",
+	"enabled",
+	"readOnly",
+	"glyphs",
+	"images",
+	"tint",
+	"segment",
+	"starSize",
+	"segmentSize",
+	"onChange",
+})
+
 type LevelSpec = Shared.TextButtonProps & inputKit.NumberSpec & InputTypes.LevelPickerOptions & {
 	read starSize: InputTypes.LevelSize?,
 }
@@ -226,20 +241,7 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				end,
 			},
 		}
-		local p = ctx.props(spec, {
-			"value",
-			"count",
-			"allowZero",
-			"enabled",
-			"readOnly",
-			"glyphs",
-			"images",
-			"tint",
-			"segment",
-			"starSize",
-			"segmentSize",
-			"onChange",
-		}, defaults)
+		local p = ctx.props(spec, LEVEL_KEYS, defaults)
 		p.Activated = function(input: InputObject, clickCount: number)
 			if suppressActivation then
 				suppressActivation = false

@@ -1,11 +1,16 @@
 --!strict
+local ComposeTypes = require("../vendor/compose/src/core")
 local Types = require("./types")
 
 type Listener = (string) -> ()
+type Stop = () -> ()
 type Entry = {
 	first: Listener?,
 	second: Listener?,
 	extra: { Listener }?,
+	firstStop: Stop?,
+	secondStop: Stop?,
+	owner: ComposeTypes.Owner?,
 	connection: RBXScriptConnection?,
 }
 local entries: { [Instance]: Entry } = setmetatable({}, { __mode = "ks" })
@@ -25,78 +30,115 @@ local WATCHED: { [string]: true } = {
 	Parent = true,
 }
 
-return function(ctx: Types.Context, label: Instance, listener: Listener, onStop: (() -> ())?): () -> ()
-	local entry = entries[label]
-	if entry == nil then
-		local created: Entry = { first = listener }
-		created.connection = label.Changed:Connect(function(property: string)
-			if WATCHED[property] == nil then
-				return
-			end
-			local first, second, extra = created.first, created.second, created.extra
-			if first ~= nil then
-				first(property)
-			end
-			if second ~= nil and (created.second == second or created.first == second) then
-				second(property)
-			end
-			if extra ~= nil then
-				for index = 1, #extra do
-					local callback = extra[index]
-					if
-						callback ~= nil
-						and (
-							created.first == callback
-							or created.second == callback
-							or (created.extra ~= nil and table.find(created.extra, callback) ~= nil)
-						)
-					then
-						callback(property)
-					end
-				end
-			end
-		end)
-		entry = created
-		entries[label] = created
-	elseif entry.first ~= listener and entry.second ~= listener then
-		if entry.first == nil then
-			entry.first = listener
-		elseif entry.second == nil then
-			entry.second = listener
-		else
-			local extra = entry.extra
-			if extra == nil then
-				entry.extra = { listener }
-			elseif table.find(extra, listener) == nil then
-				local copy = table.clone(extra)
-				table.insert(copy, listener)
-				entry.extra = copy
+local function notify(entry: Entry, property: string)
+	local first, second, extra = entry.first, entry.second, entry.extra
+	if first ~= nil then
+		first(property)
+	end
+	if second ~= nil and (entry.second == second or entry.first == second) then
+		second(property)
+	end
+	if extra ~= nil then
+		for index = 1, #extra do
+			local callback = extra[index]
+			if
+				callback ~= nil
+				and (
+					entry.first == callback
+					or entry.second == callback
+					or (entry.extra ~= nil and table.find(entry.extra, callback) ~= nil)
+				)
+			then
+				callback(property)
 			end
 		end
 	end
-	local held = entry
-	return ctx.Compose.cleanup(function()
-		if held.first == listener then
-			held.first = nil
-		elseif held.second == listener then
-			held.second = nil
-		elseif held.extra ~= nil then
-			local found = table.find(held.extra, listener)
-			if found ~= nil then
-				local copy = table.clone(held.extra)
-				table.remove(copy, found)
-				held.extra = if #copy > 0 then copy else nil
-			end
+end
+
+local function close(label: Instance, entry: Entry)
+	if entry.first == nil and entry.second == nil and entry.extra == nil then
+		local connection = entry.connection
+		if connection then
+			connection:Disconnect()
+			entry.connection = nil
 		end
-		if held.first == nil and held.second == nil and held.extra == nil then
-			if held.connection then
-				held.connection:Disconnect()
-				held.connection = nil
-			end
+		if entries[label] == entry then
 			entries[label] = nil
 		end
+	end
+end
+
+local function detach(label: Instance, entry: Entry, listener: Listener)
+	local stop: Stop? = nil
+	if entry.first == listener then
+		stop = entry.firstStop
+		entry.first, entry.firstStop = nil, nil
+	elseif entry.second == listener then
+		stop = entry.secondStop
+		entry.second, entry.secondStop = nil, nil
+	else
+		return
+	end
+	close(label, entry)
+	if stop then
+		stop()
+	end
+end
+
+local function release(label: Instance, entry: Entry)
+	local second, first = entry.second, entry.first
+	if second then
+		detach(label, entry, second)
+	end
+	if first then
+		detach(label, entry, first)
+	end
+	entry.owner = nil
+end
+
+local function addExtra(ctx: Types.Context, label: Instance, entry: Entry, listener: Listener, onStop: Stop?): () -> ()
+	local extra = table.clone(entry.extra or {})
+	table.insert(extra, listener)
+	entry.extra = extra
+	return ctx.Compose.cleanup(function()
+		local held = entry.extra
+		local found = if held then table.find(held, listener) else nil
+		if held and found then
+			local copy = table.clone(held)
+			table.remove(copy, found)
+			entry.extra = if #copy > 0 then copy else nil
+		end
+		close(label, entry)
 		if onStop then
 			onStop()
 		end
 	end)
+end
+
+return function(ctx: Types.Context, label: Instance, listener: Listener, onStop: Stop?): () -> ()
+	local owner = ctx.Compose.currentOwner()
+	local entry = entries[label]
+	if entry == nil then
+		local created: Entry = { first = listener, firstStop = onStop, owner = owner }
+		created.connection = label.Changed:Connect(function(property: string)
+			if WATCHED[property] then
+				notify(created, property)
+			end
+		end)
+		entry = created
+		entries[label] = created
+		ctx.Compose.cleanup(function()
+			release(label, created)
+		end)
+	elseif entry.owner == owner and entry.first == nil then
+		entry.first, entry.firstStop = listener, onStop
+	elseif entry.owner == owner and entry.second == nil then
+		entry.second, entry.secondStop = listener, onStop
+	else
+		return addExtra(ctx, label, entry, listener, onStop)
+	end
+	local held = entry
+	return function()
+		detach(label, held, listener)
+	end
 end

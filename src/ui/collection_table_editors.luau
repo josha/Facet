@@ -8,6 +8,23 @@ local CollectionProps = require("./collection_props")
 local ControlTypes = require("./control_types")
 local InputProps = require("./input_props")
 local NavigationProps = require("./navigation_props")
+
+local TABLE_EDITORS_KEYS = table.freeze({
+	"editor",
+	"value",
+	"onChange",
+	"draft",
+	"editing",
+	"editLabel",
+	"validate",
+	"label",
+	"enabled",
+	"busy",
+	"options",
+	"min",
+	"max",
+	"step",
+})
 local EDITORS = { text = true, number = true, toggle = true, menu = true }
 local SETTINGS = { "options", "min", "max", "step", "draft", "validate", "editLabel", "editable" }
 
@@ -379,22 +396,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 				}
 				else nil,
 		}
-		local root = ctx.Host.Frame(ctx.props(spec, {
-			"editor",
-			"value",
-			"onChange",
-			"draft",
-			"editing",
-			"editLabel",
-			"validate",
-			"label",
-			"enabled",
-			"busy",
-			"options",
-			"min",
-			"max",
-			"step",
-		}, defaults))
+		local root = ctx.Host.Frame(ctx.props(spec, TABLE_EDITORS_KEYS, defaults))
 		if spec.editor == "text" or spec.editor == "number" then
 			Compose.cleanup(activation.provideEdit(root, {
 				label = spec.editLabel or "Edit value",

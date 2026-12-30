@@ -77,13 +77,23 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 				or spec.image ~= nil
 			local trailing = spec.indicatorPosition == "trailing" or (spec.indicatorPosition == nil and spec.row ~= nil)
 			local sizeLive = dynamic(ctx.config.theme) or dynamic(spec.controlSize)
-			local function track(use: ComposeTypes.Use?): (number, number)
+			local function measure(use: ComposeTypes.Use?): (number, number)
 				if presentation == "switch" then
 					local height = ctx.controlSize(spec.controlSize, "iconSize", use) + 4
 					return math.round(38 * height / 24), height
 				end
 				local side = ctx.controlSize(spec.controlSize, "iconSize", use) + ctx.metric("space.xs", use)
 				return side, side
+			end
+			local fixedWide: number?, fixedTall: number? = nil, nil
+			if not sizeLive then
+				fixedWide, fixedTall = measure()
+			end
+			local function track(use: ComposeTypes.Use?): (number, number)
+				if fixedWide and fixedTall then
+					return fixedWide, fixedTall
+				end
+				return measure(use)
 			end
 			local function sizedValue<T>(compute: (ComposeTypes.Use?) -> T): Shared.Input<T>
 				return if sizeLive then compute else compute()
@@ -273,8 +283,13 @@ return function(ctx: Shared.Context, UI: ControlTypes.Controls, kit: inputKit.Ki
 						end
 						return D.new(0, offset)
 					end
-					if sizeLive or amount().Offset ~= 0 then
-						fields[key] = sizedValue(amount)
+					if sizeLive then
+						fields[key] = amount
+						return
+					end
+					local fixed = amount()
+					if fixed.Offset ~= 0 then
+						fields[key] = fixed
 					end
 				end
 				inset("left", "PaddingLeft")

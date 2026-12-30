@@ -5,8 +5,8 @@ local Design = require("../vendor/compose/src/design")
 local Types = require("./types")
 local controls = require("./controls")
 local derived = require("./fields")
-local icons = require("../ui/icons")
-local ThemeTypes = require("../ui/theme_types")
+local behaviors = require("./library_behaviors")
+local fieldKit = require("./library_fields")
 local Motion = require("./motion")
 local robloxTypes = require("../ui/roblox_types")
 local updateStyleTags = require("../ui/style_tags")
@@ -30,7 +30,8 @@ end
 
 local BUNDLED: Dependencies = { core = Compose, design = Design, roblox3DSchema = bundledRoblox3DSchema }
 
-local function noop() end
+local noop, refine = behaviors.noop, behaviors.refine
+local ICONS, plainFields, fieldsOf, seeds = fieldKit.ICONS, fieldKit.plainFields, fieldKit.fieldsOf, fieldKit.seeds
 
 local function copy(value: unknown): unknown
 	if type(value) ~= "table" then
@@ -46,80 +47,6 @@ end
 local function record(value: unknown): Record?
 	return if type(value) == "table" then value :: Record else nil
 end
-
-local LITERAL_KINDS: { [string]: string } = {
-	string = "string",
-	choice = "string",
-	color = "string",
-	number = "number",
-	boolean = "boolean",
-}
-
-local INPUT_FIELDS: { [Design.InputType]: Design.FieldType } = {
-	string = "string",
-	number = "number",
-	boolean = "boolean",
-	color = "color",
-	image = "string",
-	vector3 = "vector3",
-	list = "value",
-	record = "value",
-	slot = "content",
-}
-
-local function derivedFields(name: string): { [string]: Types.DerivedField }
-	local found = derived.controls[name]
-	return if found ~= nil then found.fields else {}
-end
-
-local ICONS: { string } = {}
-for _, set in { icons.BUILTIN, icons.ART } do
-	for iconName in set do
-		table.insert(ICONS, iconName)
-	end
-end
-table.sort(ICONS)
-
-local CHOICE: Design.FieldType = "choice"
-
-local function iconOptions(theme: ThemeTypes.ReadOnlyThemePackage?): { string }
-	local own = if theme ~= nil then theme.icons else nil
-	if own == nil then
-		return ICONS
-	end
-	local options = table.clone(ICONS)
-	for iconName in own do
-		if table.find(options, iconName) == nil then
-			table.insert(options, iconName)
-		end
-	end
-	table.sort(options)
-	return options
-end
-
-local function iconic(key: string, kind: Design.FieldType): boolean
-	return kind == "string" and string.match(key, "[iI]con$") ~= nil
-end
-
-local REQUIRES: { [string]: { [string]: { Literal } } } = {
-	corners = { surface = {} },
-	tail = { surface = { "panel" } },
-	sliceCenter = { scaleMode = { "slice" } },
-	sliceScale = { scaleMode = { "slice" }, sliceCenter = {} },
-	visibleLines = { multiline = { true } },
-	hug = { mode = { "all" } },
-	indicatorPosition = { style = { "radioGroup" } },
-	needle = { presentation = { "gauge" } },
-	sweep = { presentation = { "gauge" } },
-	segments = { presentation = { "bar" } },
-	leading = { zone = { "topbar" } },
-	trailing = { zone = { "topbar" } },
-	edge = { placement = { "side", "adaptive" } },
-	alpha = { onAlphaChange = {} },
-}
-
-local ON_BY_DEFAULT: { [string]: true } = { Visible = true, Interactable = true, AutoLocalize = true, enabled = true }
-local SUPERSEDED_BY: { [string]: string } = { textRole = "textSize", actionLabel = "actions" }
 
 local function actions(items: unknown, handler: string)
 	local list = record(items)
@@ -138,422 +65,13 @@ local function actions(items: unknown, handler: string)
 	end
 end
 
-local function sortedKeys<K, V>(source: { [K]: V }): { string }
-	local keys: { string } = {}
-	for key in source do
-		if type(key) == "string" then
-			table.insert(keys, key)
-		end
-	end
-	table.sort(keys)
-	return keys
-end
-
-type Build = {
-	values: Record,
-	live: Record,
-	props: { [string]: Resolved },
-	states: { [string]: Compose.Value<unknown> },
-	defaults: { [string]: Literal },
-	child: (index: number) -> () -> unknown,
-	children: () -> () -> unknown,
-	cell: (value: unknown) -> Compose.Value<unknown>,
-}
-type Behavior = {
-	template: boolean?,
-	ownChildren: boolean?,
-	paged: string?,
-	sized: boolean?,
-	setter: { key: string, property: string, constant: boolean? }?,
-	actions: { [string]: string }?,
-	luauTypes: { [string]: string }?,
-	requires: { [string]: { [string]: { Literal } } }?,
-	defaults: { [string]: Literal }?,
-	refused: { [string]: boolean }?,
-	initial: ((value: unknown, values: Record) -> unknown)?,
-	prepare: ((build: Build) -> ())?,
-}
-
-local LISTED: { [string]: { Literal } } = { style = { "automatic", "menu", "navigationLink" } }
-local TEXT: Behavior = { refused = { TextXAlignment = true, TextDirection = true } }
-local STACK: Behavior = { refused = { plate = true } }
-local LIST: Behavior = { template = true, ownChildren = true }
-local ITEMS: { [string]: string } = { items = "onSelect" }
-local ACTIONS: { [string]: string } = { actions = "onActivate" }
-
-local KIND_BEHAVIOR: { [string]: Behavior } = {
-	Alert = { actions = ACTIONS, luauTypes = { actions = "{ Facet.AlertAction }" } },
-	Button = {
-		prepare = function(build)
-			if build.props.label == nil and (build.props.icon ~= nil or build.props.glyph ~= nil) then
-				build.values.label = nil
-			end
-		end,
-	},
-	Callout = {
-		setter = { key = "isPresented", property = "onRetire", constant = false },
-		actions = ACTIONS,
-	},
-	Card = {
-		refused = { plate = true },
-		prepare = function(build)
-			local primary, menu = record(build.values.primaryAction), record(build.values.menu)
-			if primary ~= nil then
-				primary.onActivate = noop
-			end
-			if menu ~= nil then
-				actions(menu.items, "onSelect")
-			end
-		end,
-	},
-	CellEditor = { setter = { key = "value", property = "onChange" } },
-	ComboBox = {
-		luauTypes = { options = "{ Facet.PickerOption<string> }" },
-		prepare = function(build)
-			build.values.acceptCustom = function(value: unknown): (boolean, unknown)
-				return true, value
-			end
-		end,
-	},
-	DateTimePicker = {
-		setter = { key = "value", property = "onChange" },
-		initial = function(value, values)
-			local moment = record(value)
-			if moment ~= nil and values.time == true then
-				moment.hour = moment.hour or 0
-				moment.minute = moment.minute or 0
-			end
-			return value
-		end,
-	},
-	Dialog = {
-		setter = { key = "isPresented", property = "onPresentedChange" },
-		actions = ACTIONS,
-		luauTypes = { actions = "{ Facet.DialogAction }" },
-	},
-	ErrorBoundary = {
-		ownChildren = true,
-		prepare = function(build)
-			build.values.view, build.values.fallback = build.children(), build.child(0)
-		end,
-	},
-	HStack = STACK,
-	Image = { sized = true, defaults = { sliceCenter = { x0 = 0, y0 = 0, x1 = 1, y1 = 1 } } },
-	LevelPicker = {
-		prepare = function(build)
-			local values = build.values
-			if values.segment == "image" and values.images == nil then
-				values.segment = "glyph"
-			end
-			values.images = if values.segment == "image" then values.images else nil
-			values.glyphs = if values.segment == "glyph" then values.glyphs else nil
-		end,
-	},
-	Menu = {
-		actions = ITEMS,
-		prepare = function(build)
-			local values = build.values
-			if (values.trigger ~= nil or build.live.trigger ~= nil) and values.label == build.defaults.label then
-				values.label = nil
-			end
-		end,
-	},
-	NavBar = {
-		prepare = function(build)
-			build.values.onBack = noop
-		end,
-	},
-	NavigationSplitView = {
-		ownChildren = true,
-		defaults = { maxSidebarWidth = 480 },
-		prepare = function(build)
-			build.values.sidebar, build.values.detail = build.child(1), build.child(2)
-		end,
-	},
-	NavigationStack = {
-		ownChildren = true,
-		prepare = function(build)
-			local root, destinations = record(build.values.root), record(build.values.destinations)
-			if root ~= nil then
-				root.content = build.child(1)
-			end
-			for index, key in if destinations ~= nil then sortedKeys(destinations) else {} do
-				local destination = if destinations ~= nil then record(destinations[key]) else nil
-				if destination ~= nil then
-					destination.content = build.child(index + 1)
-				end
-			end
-		end,
-	},
-	Notice = { actions = ACTIONS },
-	NumberInput = {
-		prepare = function(build)
-			build.values.value = build.cell(tostring(build.values.numericValue or 0))
-		end,
-	},
-	Outline = LIST,
-	PageView = { ownChildren = true, paged = "pages" },
-	Pagination = { setter = { key = "page", property = "onChange" } },
-	Picker = {
-		luauTypes = { options = "{ Facet.PickerOption<string> }" },
-		requires = { maxHeight = LISTED, query = LISTED },
-		prepare = function(build)
-			if type(build.values.query) == "string" then
-				build.values.query = build.cell(build.values.query)
-			end
-		end,
-	},
-	Popover = { setter = { key = "isPresented", property = "onPresentedChange" } },
-	ProgressView = {
-		requires = { diameter = { presentation = { "circular", "gauge", "spinner" } } },
-		defaults = { min = 0, sweep = 240 },
-	},
-	RadialMenu = { actions = ITEMS },
-	RowActions = {
-		actions = { leading = "onActivate", trailing = "onActivate" },
-		luauTypes = { leading = "{ Facet.RowAction }", trailing = "{ Facet.RowAction }" },
-	},
-	Sheet = { actions = ACTIONS, luauTypes = { detents = "{ Facet.SheetDetent }" } },
-	Skeleton = {
-		prepare = function(build)
-			build.values.lines = if build.values.form == "line" then build.values.lines else nil
-		end,
-	},
-	SplitButton = { actions = ITEMS },
-	StepIndicator = { setter = { key = "current", property = "onSelect" } },
-	Table = {
-		ownChildren = true,
-		luauTypes = { columns = "{ Facet.TableColumn<$Item, $Key> }" },
-		prepare = function(build)
-			for _, column in record(build.values.columns) or {} do
-				local entry = record(column)
-				if entry ~= nil then
-					local field = entry.field or entry.id
-					entry.value = function(item: Record): unknown
-						return item[field]
-					end
-					entry.field = nil
-				end
-			end
-		end,
-	},
-	TabView = { ownChildren = true, paged = "tabs", luauTypes = { tabs = "{ Facet.Tab }" } },
-	Text = TEXT,
-	Timer = TEXT,
-	Toast = {
-		setter = { key = "isPresented", property = "onPresentedChange" },
-		prepare = function(build)
-			local values, props = build.values, build.props
-			if props.position ~= nil or props.width ~= nil or props.fade ~= nil then
-				values.action, values.closeButton = nil, nil
-			end
-			local action, presented = record(values.action), build.states.isPresented
-			if action ~= nil and presented ~= nil then
-				action.onActivate = function()
-					presented:set(false)
-				end
-			end
-		end,
-	},
-	Toggle = {
-		requires = { mixed = { presentation = { "checkbox" } } },
-		prepare = function(build)
-			local state = build.states.value
-			if build.values.mixed ~= nil and state ~= nil then
-				build.values.onChange = function(value: unknown)
-					state:set(value)
-				end
-			end
-		end,
-	},
-	Typewriter = TEXT,
-	VirtualGrid = LIST,
-	VirtualList = LIST,
-	Vote = { setter = { key = "value", property = "onChange" } },
-	VStack = STACK,
-}
-local PLAIN: Behavior = {}
-local LUAU_TYPES: { [string]: string } =
-	{ actions = "{ Facet.OverlayAction }", rowActions = "Facet.RowActionsOptions?" }
-
-local function refine(name: string, fields: { [string]: Design.Field }): { [string]: Design.Field }
-	local behavior = KIND_BEHAVIOR[name] or PLAIN
-	local own: { [string]: { [string]: { Literal } } } = behavior.requires or {}
-	local defaults: { [string]: Literal } = behavior.defaults or {}
-	local refused: { [string]: boolean } = behavior.refused or {}
-	for key in refused do
-		fields[key] = nil
-	end
-	for key, field in fields do
-		local requires = own[key] or REQUIRES[key]
-		if requires ~= nil then
-			local known = true
-			for other in requires do
-				known = known and fields[other] ~= nil
-			end
-			if known then
-				field.requires = requires
-			end
-		end
-		if defaults[key] ~= nil then
-			field.default = defaults[key]
-		elseif field.default == nil and field.type == "boolean" and ON_BY_DEFAULT[key] then
-			field.default = true
-		end
-	end
-	return fields
-end
-
-local function designField(
-	key: string,
-	field: Types.DerivedField | Types.FieldSpec,
-	own: { datatype: string?, also: { string }?, group: string?, order: number }
-): Design.Field
-	local icon = iconic(key, field.type)
-	return {
-		type = if icon then CHOICE else field.type,
-		options = if icon then ICONS else field.options,
-		datatype = if field.type == "color" then "Color3" else own.datatype,
-		also = own.also,
-		group = own.group,
-		order = own.order,
-	}
-end
-
-local function plainFields(source: { [string]: Types.DerivedField }): { [string]: Design.Field }
-	local fields: { [string]: Design.Field } = {}
-	for order, key in sortedKeys(source) do
-		local field = source[key]
-		local group = if string.match(key, "^%l") then "Control" else "Roblox"
-		fields[key] =
-			designField(key, field, { datatype = field.datatype, also = field.also, group = group, order = order })
-	end
-	return fields
-end
-
-local function fieldsOf(name: string, spec: Types.ControlSpec): { [string]: Design.Field }
-	local fields: { [string]: Design.Field } = {}
-	local order = 1000
-	local typed = derivedFields(name)
-	local luauTypes: { [string]: string } = (KIND_BEHAVIOR[name] or PLAIN).luauTypes or {}
-	for _, key in sortedKeys(typed) do
-		local field = typed[key]
-		local lower = string.lower(string.sub(key, 1, 1)) .. string.sub(key, 2)
-		if lower ~= key and spec.fields[lower] ~= nil and not (name == "Text" and key == "TextSize") then
-			continue
-		end
-		order += 1
-		local result =
-			designField(key, field, { datatype = field.datatype, also = field.also, group = "More", order = order })
-		result.advanced = true
-		fields[key] = result
-	end
-	for key, field in spec.fields do
-		local runtime = typed[key]
-		local also: { string }? = if field.format == "padding"
-			then { "number", "table" }
-			elseif field.format == "spacing" then { "number" }
-			elseif runtime and runtime.also then table.clone(runtime.also)
-			else nil
-		local kind = if runtime ~= nil then LITERAL_KINDS[runtime.type] else nil
-		if kind ~= nil and kind ~= LITERAL_KINDS[field.type] and (also == nil or table.find(also, kind) == nil) then
-			local list = also or {}
-			table.insert(list, kind)
-			also = list
-		end
-		local result = designField(key, field, { also = also, order = field.order })
-		result.label = field.label
-		result.default = field.default
-		result.tokens = field.tokens
-		result.perRow = field.perRow
-		result.luauType = if field.format == "padding" then "Facet.Sides" else luauTypes[key] or LUAU_TYPES[key]
-		fields[key] = result
-	end
-	if spec.content then
-		fields[spec.content] = { type = "content", label = "Content", group = "Control" }
-	end
-	return fields
-end
-
-local function seeds(name: string): { Types.Seed }
-	local spec = controls[name]
-	if spec == nil then
-		return {}
-	end
-	local declared = spec.seeds
-	if declared ~= nil then
-		return declared
-	end
-	if spec.container ~= true and spec.content == nil then
-		return {}
-	end
-	local props: { [string]: Types.Literal } = { text = "Make this content yours" }
-	local placeholder: Types.Seed = { kind = "Text", props = props }
-	return { placeholder }
-end
+local SUPERSEDED_BY: { [string]: string } = { textRole = "textSize", actionLabel = "actions" }
 
 local function color(types: Types.RobloxTypes, value: unknown): unknown
 	if type(value) == "string" and string.match(value, "^#%x%x%x%x%x%x$") then
 		return types.Color3.fromHex(value)
 	end
 	return value
-end
-
-local function enumItem(types: Types.RobloxTypes, enumName: string, item: string): unknown
-	for _, enum in types.Enum:GetEnums() do
-		if tostring(enum) == enumName then
-			return enum:FromName(item)
-		end
-	end
-	return nil
-end
-
-local function native3dKinds(schema: Design.Library): { [string]: Types.DerivedKind }
-	local function mapping(source: string): { [string]: string }
-		local found: { [string]: string } = {}
-		for property, key in string.gmatch(source, "(%w+)=(%w+)") do
-			found[property] = assert(key)
-		end
-		return found
-	end
-	local light = "Brightness=brightness Range=range Color=color Enabled=enabled Shadows=shadows"
-	local decal = "Texture=image Color3=color Transparency=transparency Face=face"
-	local mappings: { [string]: { [string]: string } } = {
-		Model = {},
-		Part = mapping(
-			"Size=size Color=color Material=material Transparency=transparency CanCollide=canCollide "
-				.. "CanQuery=canQuery CanTouch=canTouch CastShadow=castShadow"
-		),
-		PointLight = mapping(light),
-		SurfaceLight = mapping(light .. " Face=face Angle=angle"),
-		Decal = mapping(decal),
-		Texture = mapping(
-			decal .. " StudsPerTileU=tileU StudsPerTileV=tileV OffsetStudsU=offsetU OffsetStudsV=offsetV"
-		),
-	}
-	local datatypes: { [string]: string } = { Material = "Enum.Material", Size = "Vector3", Face = "Enum.NormalId" }
-	local result: { [string]: Types.DerivedKind } = {}
-	for name, mapping in mappings do
-		local kind = schema.kinds[name]
-		local fields: { [string]: Types.DerivedField } = {}
-		for property, key in mapping do
-			local field = kind.fields[key]
-			fields[property] = {
-				type = if datatypes[property] then "datatype" else field.type,
-				options = field.options,
-				datatype = datatypes[property],
-			}
-		end
-		result[name] = { children = kind.children == "list", fields = fields }
-	end
-	result.Part.fields.CFrame = { type = "datatype", datatype = "CFrame" }
-	result.Part.fields.Anchored = { type = "boolean" }
-	result.Part.fields.Reflectance = { type = "number" }
-	result.Part.fields.MaterialVariant = { type = "string" }
-	result.Part.fields.Shape = { type = "datatype", datatype = "Enum.PartType" }
-	result.Decal.fields.ZIndex = { type = "number" }
-	result.Texture.fields.ZIndex = { type = "number" }
-	return result
 end
 
 local function create(context: Context, dependencies: Dependencies?): Design.Library
@@ -563,54 +81,7 @@ local function create(context: Context, dependencies: Dependencies?): Design.Lib
 	local types = context.types or robloxTypes()
 
 	local function convert(datatype: string, literal: Literal): unknown
-		if datatype == "Color3" then
-			return color(types, literal)
-		end
-		local enumName = string.match(datatype, "^Enum%.(.+)$")
-		if enumName ~= nil then
-			return if type(literal) == "string" then enumItem(types, enumName, literal) else literal
-		end
-		if type(literal) ~= "table" then
-			return literal
-		end
-		local numbers: { number } = {}
-		for _, component in literal do
-			if type(component) == "number" then
-				table.insert(numbers, component)
-			end
-		end
-		if datatype == "CFrame" then
-			local length = 0
-			for _ in literal do
-				length += 1
-			end
-			assert(length == #numbers, "CFrame components must be numbers")
-			local x, y, z, i, j, k, l, m, n, o, p, q = table.unpack(numbers)
-			if length == 0 then
-				return types.CFrame.new()
-			elseif length == 3 then
-				return types.CFrame.new(x, y, z)
-			elseif length == 7 then
-				return types.CFrame.new(x, y, z, i, j, k, l)
-			end
-			assert(length == 12, "CFrame needs zero, three, seven or twelve components")
-			return types.CFrame.new(x, y, z, i, j, k, l, m, n, o, p, q)
-		end
-		local a, b, c, d = numbers[1] or 0, numbers[2] or 0, numbers[3] or 0, numbers[4] or 0
-		if datatype == "UDim2" then
-			return types.UDim2.new(a, b, c, d)
-		elseif datatype == "UDim" then
-			return types.UDim.new(a, b)
-		elseif datatype == "Vector2" then
-			return types.Vector2.new(a, b)
-		elseif datatype == "Vector3" then
-			return types.Vector3.new(a, b, c)
-		elseif datatype == "Rect" then
-			return types.Rect.new(a, b, c, d)
-		elseif datatype == "NumberRange" then
-			return types.NumberRange.new(a, b)
-		end
-		return nil
+		return if datatype == "Color3" then color(types, literal) else fieldKit.convert(types, datatype, literal)
 	end
 
 	local function binding(resolved: Resolved, datatype: string?): unknown
@@ -651,7 +122,7 @@ local function create(context: Context, dependencies: Dependencies?): Design.Lib
 	local kinds: { [string]: Design.Kind } = {}
 	for name, spec in controls do
 		local contentKey = spec.content
-		local behavior = KIND_BEHAVIOR[name] or PLAIN
+		local behavior = behaviors.kinds[name] or behaviors.plain
 		local templated = behavior.template == true
 		local bound = templated or name == "Table"
 		local kindFields = refine(name, fieldsOf(name, spec))
@@ -706,7 +177,7 @@ local function create(context: Context, dependencies: Dependencies?): Design.Lib
 					if spec.fields[key].format == "color" then
 						initial = color(types, initial)
 					elseif seedState then
-						initial = seedState(initial, values)
+						initial = seedState(initial, values, record)
 					end
 					local state = Core.cell(initial)
 					states[key] = state
@@ -774,6 +245,8 @@ local function create(context: Context, dependencies: Dependencies?): Design.Lib
 						cell = function(value: unknown): Compose.Value<unknown>
 							return Core.cell(value)
 						end,
+						record = record,
+						actions = actions,
 						child = child,
 						children = function()
 							return content(children)
@@ -876,7 +349,7 @@ local function create(context: Context, dependencies: Dependencies?): Design.Lib
 	local host = context.host
 	if host ~= nil then
 		local hostKinds = table.clone(derived.host)
-		for className, entry in native3dKinds(using.roblox3DSchema()) do
+		for className, entry in fieldKit.native3dKinds(using.roblox3DSchema()) do
 			hostKinds[className] = entry
 		end
 		for className, entry in hostKinds do
@@ -895,7 +368,7 @@ local function create(context: Context, dependencies: Dependencies?): Design.Lib
 	end
 
 	local tokens = context.tokens
-	local registered = iconOptions(context.theme)
+	local registered = fieldKit.iconOptions(context.theme)
 	for _, kind in kinds do
 		for _, field in kind.fields do
 			if field.options == ICONS then
@@ -907,21 +380,7 @@ local function create(context: Context, dependencies: Dependencies?): Design.Lib
 		end
 	end
 	if tokens ~= nil then
-		for _, kind in kinds do
-			for key, field in kind.fields do
-				if
-					field.type == "color"
-					or field.type == "number"
-					or field.type == "datatype"
-					or key == "width"
-					or key == "height"
-					or string.match(key, "[Gg]ap$")
-					or string.match(key, "[Pp]adding")
-				then
-					field.tokens = true
-				end
-			end
-		end
+		fieldKit.markTokens(kinds)
 	end
 	local prelude = { 'local Facet = require(game:GetService("ReplicatedStorage").Facet)' }
 	if tokens ~= nil then
@@ -977,24 +436,7 @@ local function create(context: Context, dependencies: Dependencies?): Design.Lib
 	}
 	local registrations: { [string]: Types.RegisteredDesign } = context.designs or {}
 	for name, registered in registrations do
-		local fields: { [string]: Design.Field } = {}
-		local defaults: { [string]: Literal } = {}
-		for order, input in registered.contract.inputs do
-			local field: Design.Field = {
-				type = if input.options ~= nil then "choice" else INPUT_FIELDS[input.type],
-				options = input.options,
-				datatype = if input.type == "color" then "Color3" elseif input.type == "vector3" then "Vector3" else nil,
-				luauType = input.luauType,
-				order = order,
-			}
-			fields[input.id] = field
-			if input.preview ~= nil then
-				defaults[input.id] = input.preview
-			end
-		end
-		for order, output in registered.contract.outputs do
-			fields[output.id] = { type = "event", order = #registered.contract.inputs + order }
-		end
+		local fields, defaults = fieldKit.registeredFields(registered)
 		local kind: Design.Kind = {
 			fields = fields,
 			defaults = defaults,

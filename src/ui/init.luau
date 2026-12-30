@@ -181,8 +181,11 @@ return function(Compose: Types.ComposeModule, runtime: Types.Runtime, options: T
 		group({ "Table", "CellEditor" }, function()
 			require("@self/collection_table")(ctx, UI, lists())
 		end),
-		group({ "Text", "Label" }, function()
+		group({ "Text" }, function()
 			require("@self/media_text")(ctx, UI, media())
+		end),
+		group({ "Label" }, function()
+			require("@self/media_label")(ctx, UI)
 		end),
 		group({ "Image" }, function()
 			require("@self/media_image")(ctx, UI, media())

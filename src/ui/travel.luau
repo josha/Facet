@@ -6,23 +6,25 @@ local ControlTypes = require("./control_types")
 local ZoomTravelProps = require("./zoom_travel_props")
 local reducedMotion = require("./motion").reduced
 
+local TRAVEL_KEYS = table.freeze({
+	"destination",
+	"content",
+	"path",
+	"onLanded",
+	"motion",
+	"transparency",
+	"stagger",
+	"lift",
+	"onStarted",
+})
+
 return function(ctx: Shared.Context, UI: ControlTypes.Controls, surfaces: Nav.Surfaces)
 	local Compose, Host, runtime = ctx.Compose, ctx.Host, ctx.runtime
 	local readDestination = ctx.read<<GuiObject>>
 	local D2, V2 = ctx.types.UDim2, ctx.types.Vector2
 	local function build(spec: ZoomTravelProps.TravelProps): Frame
 		assert(type(spec.content) == "function", "Facet UI.Travel: content is required")
-		local anchor = Host.Frame(ctx.props(spec, {
-			"destination",
-			"content",
-			"path",
-			"onLanded",
-			"motion",
-			"transparency",
-			"stagger",
-			"lift",
-			"onStarted",
-		}, {
+		local anchor = Host.Frame(ctx.props(spec, TRAVEL_KEYS, {
 			Name = "Travel",
 			BackgroundTransparency = 1,
 			Size = D2.fromOffset(0, 0),

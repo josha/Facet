@@ -9,6 +9,20 @@ local Drag = require("./drag_types")
 local geometry = require("./spatial_grid_geometry")
 local sessionOf = require("./drag_session")
 
+local SPATIAL_GRID_KEYS = table.freeze({
+	"from",
+	"key",
+	"placement",
+	"columns",
+	"rows",
+	"cellSize",
+	"gap",
+	"render",
+	"drag",
+	"drop",
+	"footprint",
+})
+
 return function(ctx: Types.Context, UI: Controls.Controls)
 	local C, Host, runtime = ctx.Compose, ctx.Host, ctx.runtime
 	local D2, V2, E = ctx.types.UDim2, ctx.types.Vector2, ctx.types.Enum
@@ -179,17 +193,13 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 				end, grid)
 			end
 		end
-		local properties = ctx.props(
-			spec,
-			{ "from", "key", "placement", "columns", "rows", "cellSize", "gap", "render", "drag", "drop", "footprint" },
-			{
-				Name = "SpatialGrid",
-				BackgroundTransparency = 1,
-				Size = function(use: Types.Use): UDim2
-					return dimensions({ column = 1, row = 1, width = spec.columns, height = spec.rows }, use)
-				end,
-			}
-		)
+		local properties = ctx.props(spec, SPATIAL_GRID_KEYS, {
+			Name = "SpatialGrid",
+			BackgroundTransparency = 1,
+			Size = function(use: Types.Use): UDim2
+				return dimensions({ column = 1, row = 1, width = spec.columns, height = spec.rows }, use)
+			end,
+		})
 		local root = Host.Frame(properties)
 		unit = ctx.layoutUnit(root)
 		register(root)

@@ -4,24 +4,13 @@ local ControlTypes = require("./control_types")
 local segmentMetrics = require("./segment_metrics")
 local Types = require("./types")
 local Nav = require("./navigation_types")
-local Media = require("./media_types")
-local Content = require("./content_types")
-local reducedMotion = require("./motion").reduced
-local scrollLock = require("./scroll_lock")
 local ComposeTypes = require("../vendor/compose/src/core")
 local NavigationProps = require("./navigation_props")
 local PickerParts = require("./nav_picker_parts")
+local OptionRow = require("./nav_picker_option_row")
+local Slide = require("./nav_picker_slide")
+local createStrip = require("./nav_picker_strip")
 local themeSupport = require("./theme_support")
-
-local RADIO_MARK = 18 + 8
-
-type SegmentBoxes = {
-	[GuiObject]: {
-		order: ComposeTypes.ReadOnlyValue<number>,
-		size: ComposeTypes.ReadOnlyValue<Vector2>,
-		at: ComposeTypes.ReadOnlyValue<Vector2>,
-	},
-}
 
 local function asMap(value: unknown): { [string]: unknown }
 	return value :: { [string]: unknown }
@@ -33,124 +22,42 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 	local readAutomatic = read<<Enum.AutomaticSize?>>
 	local readText = read<<string?>>
 	local E, D2, V2, D = ctx.types.Enum, ctx.types.UDim2, ctx.types.Vector2, ctx.types.UDim
+	local slideSelection = Slide.create(ctx)
+	local strips = createStrip(ctx, UI)
+	local renderOption = OptionRow.create(ctx, UI, surfaces, shared)
 	local pickerKeys, derive = shared.keys, shared.derive
-	local layoutWidth, sideChrome, wrapCaptions = shared.layoutWidth, shared.sideChrome, shared.wrapCaptions
-	local function slideSelection(
-		picker: GuiObject,
-		boxes: SegmentBoxes,
-		currentOrder: ComposeTypes.ReadOnlyValue<number>,
-		indicator: Types.Input<Nav.Indicator?>?
-	): ()
-		local reduced = reducedMotion(ctx)
-		local spring = ctx.motionSpring("control")
-		local laidOut = ctx.observe.AbsoluteContentSize(assert(picker:FindFirstChildWhichIsA("UIListLayout", true)))
-		local seenOrder: number?, seenStrip: Vector2? = nil, nil
-		local function reshaped(before: Vector2, after: Vector2): boolean
-			if before.Y <= 0 or after.Y <= 0 then
-				return math.abs(after.X - before.X) > 0.5 or math.abs(after.Y - before.Y) > 0.5
-			end
-			return math.abs(after.X * before.Y - before.X * after.Y) > 0.5 * math.max(before.Y, after.Y)
-		end
-		local function landsWithStrip(use: ComposeTypes.Use): boolean
-			local strip = use(laidOut)
-			if strip.X <= 0 or strip.Y <= 0 then
-				return true
-			end
-			local order = use(currentOrder)
-			local reflowed = seenStrip == nil or (order == seenOrder and reshaped(seenStrip, strip))
-			seenOrder, seenStrip = order, strip
-			return reduced(use) or reflowed
-		end
-		local sliding = runtime.spring(function(use: ComposeTypes.Use)
-			local strip = use(laidOut)
-			return if strip.X > 0
-					and strip.Y > 0
-					and read(indicator, use) ~= "underline"
-					and not reduced(use)
-				then use(currentOrder)
-				else 0
-		end, { period = spring.period, damping = spring.damping, tolerance = 1e-3, reducedMotion = landsWithStrip })
-		local probe: Frame? = nil
-		local _, slot = runtime.mount(function()
-			probe = Host.Frame "SlideUnit" { Size = D2.fromScale(1, 1), Visible = false }
-			return Host.Folder "Slide" { probe }
-		end, picker)
-		local basis = ctx.observe.AbsoluteSize(assert(probe))
-		local content = ctx.observe.AbsolutePosition(assert(probe))
-		local function rectAt(use: ComposeTypes.Use, order: number): (Vector2?, Vector2?)
-			local whole = use(basis)
-			if whole.X <= 0 or whole.Y <= 0 then
-				return nil, nil
-			end
-			local room = use(laidOut)
-			for _, box in boxes do
-				if use(box.order) == order then
-					local at = use(box.at) - use(content)
-					local size = use(box.size)
-					at = V2.new(math.clamp(at.X, 0, room.X), math.clamp(at.Y, 0, room.Y))
-					size = V2.new(math.min(size.X, room.X - at.X), math.min(size.Y, room.Y - at.Y))
-					return at / whole, size / whole
-				end
-			end
-			return nil, nil
-		end
-		local rect = Compose.formula(function(use: ComposeTypes.Use): { Vector2 }?
-			local strip = use(laidOut)
-			if strip.X <= 0 or strip.Y <= 0 then
-				return nil
-			end
-			local at = use(sliding)
-			local low = math.floor(at)
-			local fromAt, fromSize = rectAt(use, low)
-			local toAt, toSize = rectAt(use, low + 1)
-			local t = at - low
-			if fromAt == nil or fromSize == nil or (t > 0 and (toAt == nil or toSize == nil)) then
-				fromAt, fromSize = rectAt(use, use(currentOrder))
-				t = 0
-			end
-			local origin, extent = fromAt, fromSize
-			if origin == nil or extent == nil then
-				return nil
-			end
-			if t > 0 and toAt ~= nil and toSize ~= nil then
-				return { origin:Lerp(toAt, t), extent:Lerp(toSize, t) }
-			end
-			return { origin, extent }
-		end)
-		local shown = Compose.formula(function(use: ComposeTypes.Use): boolean
-			return read(indicator, use) ~= "underline"
-				and not reduced(use)
-				and use(rect) ~= nil
-				and use(currentOrder) ~= 0
-		end)
-		Compose.watch(function(use: ComposeTypes.Use)
-			themeSupport.setTag(runtime, picker, "facet-segmented-slides", use(shown))
-		end)
-		runtime.mount(function()
-			return ctx.styled(
-				Host.Frame "SelectionFill" {
-					ZIndex = 0,
-					Active = false,
-					Visible = shown,
-					Position = function(use: ComposeTypes.Use): UDim2
-						local box = use(rect)
-						return if box then D2.fromScale(box[1].X, box[1].Y) else D2.new()
-					end,
-					Size = function(use: ComposeTypes.Use): UDim2
-						local box = use(rect)
-						return if box then D2.fromScale(box[2].X, box[2].Y) else D2.new()
-					end,
-				},
-				"segment-fill"
-			)
-		end, slot)
+	local layoutWidth = shared.layoutWidth
+	local function radioMark(button: TextButton, trailing: boolean, selected: (ComposeTypes.Use) -> boolean)
+		runtime.mountFragment(function()
+			return {
+				ctx.styled(
+					Host.Frame "Indicator" {
+						Size = D2.fromOffset(18, 18),
+						LayoutOrder = if trailing then 1000 else 0,
+						BackgroundTransparency = 1,
+						ctx.corner(9),
+						ctx.styled(
+							Host.Frame "Dot" {
+								AnchorPoint = V2.new(0.5, 0.5),
+								Position = D2.fromScale(0.5, 0.5),
+								Size = D2.fromOffset(8, 8),
+								Visible = selected,
+								ctx.corner(4),
+							},
+							"fill"
+						),
+					},
+					"radio-mark"
+				),
+			}
+		end, (assert(button:FindFirstChild("Content"), "Picker radio rows use a content row")))
 	end
 	local function optionsStyle<V>(
 		spec: NavigationProps.PickerSpec<V>,
 		choice: PickerParts.Choice<V>,
 		style: string
 	): GuiObject
-		local isSelected, select, options = choice.isSelected, choice.select, choice.options
+		local isSelected, options = choice.isSelected, choice.options
 		local vertical = style ~= "segmented" or read(spec.axis) == "y"
 		local function across(use: ComposeTypes.Use?): boolean
 			return style == "segmented" and read(spec.axis, use) ~= "y"
@@ -191,7 +98,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			local sizing = if strip then stripAutomatic(use) else segmentedAutomatic(use)
 			return sizing == E.AutomaticSize.X or sizing == E.AutomaticSize.XY
 		end
-		local segmentBoxes: SegmentBoxes = {}
+		local segmentBoxes: Slide.SegmentBoxes = {}
 		local multipleOrder = if spec.multiple == true then Compose.cell(0) else nil
 		local chosenOrder = multipleOrder
 			or Compose.formula(function(use: ComposeTypes.Use): number
@@ -204,10 +111,11 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			end)
 		local captionHeights: { [Instance]: number } = {}
 		local tallestCaption = Compose.cell(0)
-		local function measureCaptions(): ()
+		local function measureCaption(node: Instance, height: number?): ()
+			captionHeights[node] = height
 			local tallest = 0
-			for _, height in captionHeights do
-				tallest = math.max(tallest, height)
+			for _, held in captionHeights do
+				tallest = math.max(tallest, held)
 			end
 			if tallest ~= tallestCaption:peek() then
 				tallestCaption:set(tallest)
@@ -258,6 +166,24 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			end
 			return nil
 		end
+		local menu: OptionRow.Menu<V> = {
+			spec = spec,
+			style = style,
+			vertical = vertical,
+			choice = choice,
+			shared = shared,
+			fixedOptions = fixedOptions,
+			room = room,
+			spilling = spilling,
+			multipleOrder = multipleOrder,
+			segmentBoxes = segmentBoxes,
+			across = across,
+			hugs = hugs,
+			stripHeight = stripHeight,
+			authoredHeight = authoredHeight,
+			measureCaption = measureCaption,
+			radioMark = radioMark,
+		}
 		local children: { ComposeTypes.Child } = {
 			Host.UIListLayout {
 				FillDirection = derive(function(use: ComposeTypes.Use?)
@@ -298,342 +224,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 					source: ComposeTypes.ReadOnlyValue<Nav.PickerOption<V>>,
 					index: ComposeTypes.ReadOnlyValue<number>
 				): Instance
-					local current = source:peek()
-					local fixed = fixedOptions and spec.query == nil
-					local fixedValue = current.value
-					local selected: (ComposeTypes.Use) -> boolean = if fixed
-						then function(use: ComposeTypes.Use): boolean
-							return isSelected(fixedValue, use)
-						end
-						else function(use: ComposeTypes.Use): boolean
-							return isSelected(use(source).value, use)
-						end
-					local sealed = style == "segmented" and current.icon ~= nil
-					local function labelOf(use: ComposeTypes.Use?): string
-						if read(spec.iconOnly, use) then
-							return ""
-						end
-						local option = if use and not fixed then use(source) else current
-						return read<<string>>(option.label, use)
-					end
-					local function nameOf(use: ComposeTypes.Use?): string
-						local option = if use and not fixed then use(source) else current
-						local badge = read(option.badge, use)
-						return tostring(read(option.label, use))
-							.. (if badge ~= nil and badge ~= "" then ` ({badge})` else "")
-					end
-					local function enabledOf(use: ComposeTypes.Use?): boolean
-						local option = if use and not fixed then use(source) else current
-						return read(spec.enabled, use) ~= false and read(option.enabled, use) ~= false
-					end
-					local button = UI.Button {
-						Name = tostring(current.id or current.value),
-						controlSize = spec.controlSize,
-						LayoutOrder = if fixed then index:peek() else index,
-						Size = function(use: ComposeTypes.Use)
-							if across(use) then
-								local height = stripHeight(use)
-								height = math.max(authoredHeight(use) or 0, height)
-								return D2.fromOffset(0, math.max(0, height - 2 * segmentMetrics.inset))
-							end
-							local height = if spec.controlSize ~= nil
-								then ctx.controlSize(spec.controlSize, "height", use)
-								else 44
-							local automatic = readAutomatic(spec.AutomaticSize, use)
-							local hug = style == "segmented"
-								and (automatic == E.AutomaticSize.X or automatic == E.AutomaticSize.XY)
-							return D2.new(if hug then 0 else 1, 0, 0, height)
-						end,
-						AutomaticSize = if style ~= "segmented"
-							then E.AutomaticSize.Y
-							else derive(function(use: ComposeTypes.Use?)
-								local automatic = readAutomatic(spec.AutomaticSize, use)
-								return if across(use)
-									then E.AutomaticSize.X
-									elseif
-										automatic == E.AutomaticSize.X or automatic == E.AutomaticSize.XY
-									then E.AutomaticSize.XY
-									else E.AutomaticSize.Y
-							end, spec.axis, spec.AutomaticSize),
-						label = derive(labelOf, if fixed then nil else source, spec.iconOnly, current.label),
-						name = derive(nameOf, if fixed then nil else source, current.label, current.badge),
-						subtitle = if source:peek().description ~= nil
-								or source:peek().badge ~= nil
-								or style == "radioGroup"
-								or not fixedOptions
-							then function(use: ComposeTypes.Use)
-								return readText(use(source).description, use) or ""
-							end
-							else nil,
-						icon = shared.liveIcon(source),
-						TextSize = spec.textSize,
-						TextXAlignment = if style == "segmented" then E.TextXAlignment.Center else nil,
-						trailingIcon = if read(spec.indicator) == "none" and style ~= "segmented"
-							then "checkmark"
-							else nil,
-						selected = function(use: ComposeTypes.Use)
-							local indicator = read(spec.indicator, use)
-							return selected(use)
-								and indicator ~= "underline"
-								and (indicator ~= "none" or style == "segmented")
-						end,
-						enabled = derive(enabledOf, if fixed then nil else source, spec.enabled, current.enabled),
-						haptic = if spec.multiple
-							then true
-							elseif ctx.config.pressHaptic == nil then false
-							else function(use: ComposeTypes.Use)
-								return not selected(use)
-							end,
-						onActivate = function()
-							select(source:peek().value)
-						end,
-					}
-					if sealed then
-						Compose.watch(function(use: ComposeTypes.Use)
-							themeSupport.setTag(runtime, button, "facet-button-glyph", labelOf(use) == "")
-						end)
-					end
-					local glyph = if sealed then button:FindFirstChild("LeadingIcon", true) else nil
-					if glyph and (current.badge ~= nil or not fixed) then
-						local corner = UI.badged(
-							Host.Frame { Name = "Anchor", BackgroundTransparency = 1, Size = D2.fromScale(1, 1) },
-							function(use: ComposeTypes.Use): string?
-								local badge = read(use(source).badge, use)
-								return if badge == nil then nil else tostring(badge)
-							end
-						)
-						runtime.decorate(corner, { Size = D2.fromScale(1, 1), AutomaticSize = E.AutomaticSize.None })
-						runtime.mount(function()
-							return corner
-						end, glyph)
-					end
-					if read(spec.indicator) == "none" and style ~= "segmented" then
-						local check = button:FindFirstChild("TrailingIcon", true)
-						if check and check:IsA("GuiObject") then
-							Compose.watch(function(use: ComposeTypes.Use)
-								check.Visible = selected(use)
-							end)
-						end
-					end
-					local badgeContent = button:FindFirstChild("Content")
-					if badgeContent and (current.badge ~= nil or not fixedOptions) then
-						runtime.mountFragment(function(): Types.ChildList
-							return {
-								Compose.show(function(use: ComposeTypes.Use)
-									local badge = read(use(source).badge, use)
-									return badge ~= nil and badge ~= "" and not sealed
-								end, function()
-									local last = tostring(read(source:peek().badge))
-									return UI.Badge {
-										Name = "Count",
-										LayoutOrder = 900,
-										label = function(use: ComposeTypes.Use): string
-											local badge = read(use(source).badge, use)
-											if badge ~= nil and badge ~= "" then
-												last = tostring(badge)
-											end
-											return last
-										end,
-									}
-								end),
-							}
-						end, badgeContent)
-					end
-					if style == "radioGroup" then
-						local trailing = spec.indicatorPosition == "trailing"
-						runtime.mountFragment(function()
-							return {
-								ctx.styled(
-									Host.Frame "Indicator" {
-										Size = D2.fromOffset(18, 18),
-										LayoutOrder = if trailing then 1000 else 0,
-										BackgroundTransparency = 1,
-										ctx.corner(9),
-										ctx.styled(
-											Host.Frame "Dot" {
-												AnchorPoint = V2.new(0.5, 0.5),
-												Position = D2.fromScale(0.5, 0.5),
-												Size = D2.fromOffset(8, 8),
-												Visible = selected,
-												ctx.corner(4),
-											},
-											"fill"
-										),
-									},
-									"radio-mark"
-								),
-							}
-						end, (assert(button:FindFirstChild("Content"), "Picker radio rows use a content row")))
-					end
-					if source:peek().indicator ~= nil or not fixedOptions then
-						local statusUI = UI
-						surfaces.attach(button, {
-							Compose.show(function(use: ComposeTypes.Use)
-								return use(source).indicator ~= nil
-							end, function()
-								return statusUI.StatusIndicator {
-									Name = "Status",
-									AnchorPoint = V2.new(1, 0.5),
-									Position = D2.new(1, -8, 0.5, 0),
-									status = function(use: ComposeTypes.Use): Media.Status
-										local mark = use(source).indicator
-										if mark == nil then
-											return "neutral"
-										end
-										local status = read<<Media.Status?>>(mark.status, use)
-										return if status == nil then "neutral" else status
-									end,
-									form = current.indicator and current.indicator.form,
-									count = function(use: ComposeTypes.Use)
-										local mark = use(source).indicator
-										return if mark then read<<number?>>(mark.count, use) else nil
-									end,
-								}
-							end),
-						})
-					end
-					local underlined = Compose.isValue(spec.indicator)
-						or type(spec.indicator) == "function"
-						or spec.indicator == "underline"
-					surfaces.attach(button, {
-						Host.UISizeConstraint {
-							MinSize = function(use: ComposeTypes.Use)
-								local strip = across(use)
-								local width = if strip
-									then math.max(
-										0,
-										44 - sideChrome(spec.controlSize, use, sealed and labelOf(use) == "")
-									)
-									else 44
-								return V2.new(width, if spec.controlSize ~= nil or strip then 0 else 44)
-							end,
-							MaxSize = if style == "segmented"
-								then function(use: ComposeTypes.Use): Vector2
-									return V2.new(math.max(44, use(room) - 2 * segmentMetrics.inset), math.huge)
-								end
-								else nil,
-						},
-						if underlined
-							then Compose.show(function(use: ComposeTypes.Use)
-								return read(spec.indicator, use) == "underline" and selected(use)
-							end, function()
-								return ctx.styled(
-									Host.Frame "SelectionIndicator" {
-										BorderSizePixel = 0,
-										Size = D2.new(1, 0, 0, 2),
-										Position = D2.new(0, 0, 1, -2),
-										Selectable = false,
-									},
-									"selection-indicator"
-								)
-							end)
-							else nil,
-					})
-					if style == "segmented" and not vertical then
-						surfaces.attach(button, {
-							Host.UIFlexItem {
-								FlexMode = function(use: ComposeTypes.Use): Enum.UIFlexMode
-									return if read(spec.sizing, use) == "hug"
-										then E.UIFlexMode.None
-										elseif across(use) then if use(spilling) or hugs(use)
-											then E.UIFlexMode.None
-											else E.UIFlexMode.Grow
-										else E.UIFlexMode.Fill
-								end,
-							},
-						})
-					end
-					if fixed and not (Compose.isValue(current.label) or type(current.label) == "function") then
-						button:SetAttribute("FacetLabel", current.label)
-					else
-						Compose.watch(function(use: ComposeTypes.Use)
-							button:SetAttribute("FacetLabel", read(use(source).label, use))
-						end)
-					end
-					local family = if style == "segmented" then "facet-segment" else "facet-choice"
-					button:AddTag(family)
-					if style == "radioGroup" then
-						wrapCaptions(button, spec.controlSize, function(use: ComposeTypes.Use): number
-							return use(room) - RADIO_MARK
-						end)
-					end
-					if style == "segmented" then
-						local function peers(use: ComposeTypes.Use): number
-							return #use(options)
-						end
-						wrapCaptions(button, spec.controlSize, function(use: ComposeTypes.Use): number
-							return use(room) - 2 * segmentMetrics.inset
-						end, peers)
-						shared.wrapWhenLong(button, function(use: ComposeTypes.Use): string
-							return `{use(room) - 2 * segmentMetrics.inset}|{peers(use)}`
-						end, button, true)
-						local caption = button:FindFirstChild("Title", true) or button:FindFirstChild("Label", true)
-						local extent = ctx.observe.AbsoluteSize(button)
-						if ctx.config.theme ~= nil then
-							local bounds: ComposeTypes.ReadOnlyValue<Vector2> = if caption
-									and caption:IsA("TextLabel")
-								then ctx.observe.TextBounds(caption)
-								else ctx.observe.TextBounds(button)
-							local captionUnit = ctx.layoutUnit(button)
-							Compose.watch(function(use: ComposeTypes.Use)
-								captionHeights[button] = use(bounds).Y / use(captionUnit)
-								measureCaptions()
-							end)
-						end
-						segmentBoxes[button] =
-							{ order = index, size = extent, at = ctx.observe.AbsolutePosition(button) }
-						Compose.cleanup(function()
-							captionHeights[button] = nil
-							segmentBoxes[button] = nil
-							measureCaptions()
-						end)
-					end
-					local content = button:FindFirstChild("Content")
-					local layout = if content then content:FindFirstChildWhichIsA("UIListLayout") else nil
-					if style ~= "segmented" and layout then
-						layout.HorizontalAlignment = E.HorizontalAlignment.Left
-					end
-					local currentTag = family .. "-current"
-					local trackMultiple = style == "segmented" and spec.multiple == true
-					Compose.watch(function(use: ComposeTypes.Use)
-						local indicator = read(spec.indicator, use)
-						local chosen = selected(use)
-						themeSupport.setTag(
-							runtime,
-							button,
-							currentTag,
-							chosen and indicator ~= "underline" and (indicator ~= "none" or style == "segmented")
-						)
-						if not trackMultiple then
-							return
-						end
-						local order = use(index)
-						local selectedOrder = assert(multipleOrder)
-						if chosen then
-							selectedOrder:set(order)
-						elseif selectedOrder:peek() == order then
-							selectedOrder:set(0)
-						end
-					end)
-					local section = source:peek().sectionTitle
-					if section ~= nil and style ~= "segmented" then
-						runtime.decorate(button, { LayoutOrder = 2 })
-						return ctx.column({
-							ctx.text({
-								Name = "SectionTitle",
-								Text = function(use: ComposeTypes.Use)
-									return readText(section, use) or ""
-								end,
-							}, nil, "caption"),
-							button,
-						}, {
-							Name = "Section-" .. button.Name,
-							LayoutOrder = index,
-							Size = D2.new(1, 0, 0, 0),
-							AutomaticSize = E.AutomaticSize.Y,
-						})
-					end
-					return button
+					return renderOption(menu, source, index)
 				end,
 			})
 		)
@@ -738,113 +329,13 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local overflows: ComposeTypes.ReadOnlyValue<boolean>? = nil
 		if scrolls then
 			local scroller = picker :: ScrollingFrame
-			scrollLock.own(scroller, ctx)
-			local layout = assert(picker:FindFirstChildWhichIsA("UIListLayout", true))
-			local extent = ctx.observe.AbsoluteContentSize(layout)
-			local unit = ctx.layoutUnit(picker)
-			local window = ctx.observe.AbsoluteWindowSize(scroller)
-			local base = p.Size
-			local function scaleOf(use: ComposeTypes.Use): number
-				local scale = use(unit)
-				return if scale > 0 then scale else 1
-			end
-			local moved = Compose.cell(0)
-			runtime.connect(scroller, "AncestryChanged", function()
-				moved:set(moved:peek() + 1)
-			end)
-			local placed = 0
-			Compose.watch(function(use: ComposeTypes.Use)
-				local place = use(moved)
-				if not across(use) then
-					spilling:set(false)
-					return
-				end
-				local view, length = use(window).X, use(extent).X
-				if place ~= placed then
-					placed = place
-					view, length = scroller.AbsoluteWindowSize.X, layout.AbsoluteContentSize.X
-				end
-				local room = view - 2 * segmentMetrics.inset * scaleOf(use)
-				spilling:set(room > 0 and length > room + 1)
-			end)
-			local spills: ComposeTypes.ReadOnlyValue<boolean> = spilling
-			overflows = spills
-			local fields = asMap(p)
-			local scrolling: { [string]: unknown } = {
-				Size = function(use: ComposeTypes.Use): UDim2
-					local size = readSize(base, use) or D2.new(1, 0, 0, stripHeight(use))
-					if not across(use) then
-						return size
-					end
-					local height = use(extent).Y / scaleOf(use)
-					return D2.new(
-						size.X.Scale,
-						size.X.Offset,
-						size.Y.Scale,
-						math.max(size.Y.Offset, height + 2 * segmentMetrics.inset)
-					)
-				end,
-			}
-			if fields.CanvasSize == nil then
-				scrolling.CanvasSize = function(use: ComposeTypes.Use): UDim2
-					if not use(spills) then
-						return D2.new(0, math.floor(use(window).X / scaleOf(use)), 1, 0)
-					end
-					return D2.new(0, math.ceil(use(extent).X / scaleOf(use)) + 2 * segmentMetrics.inset, 1, 0)
-				end
-			end
-			if fields.ScrollingEnabled == nil then
-				scrolling.ScrollingEnabled = function(use: ComposeTypes.Use): boolean
-					return use(spills)
-				end
-			end
-			if fields.ScrollBarThickness == nil then
-				scrolling.ScrollBarThickness = function(use: ComposeTypes.Use): number
-					return if use(spills) then segmentMetrics.inset - 1 else 0
-				end
-			end
-			if fields.ClipsDescendants == nil then
-				scrolling.ClipsDescendants = function(use: ComposeTypes.Use): boolean
-					return use(spills)
-				end
-			end
-			runtime.decorate(picker, scrolling)
-			local revealed: string? = nil
-			local shownOrder = 0
-			Compose.watch(function(use: ComposeTypes.Use)
-				if not use(spills) then
-					revealed = nil
-					if scroller.CanvasPosition.X ~= 0 then
-						scroller.CanvasPosition = V2.new(0, scroller.CanvasPosition.Y)
-					end
-					return
-				end
-				local order, view = use(chosenOrder), use(window).X
-				if order <= 0 or view <= 0 then
-					return
-				end
-				local chosen: GuiObject? = nil
-				for button, box in segmentBoxes do
-					if use(box.order) == order then
-						chosen = button
-						use(box.at)
-						use(box.size)
-					end
-				end
-				local key = `{order}:{view}:{use(extent).X}`
-				if chosen == nil or chosen.AbsoluteSize.X <= 0 or key == revealed then
-					return
-				end
-				local animated = revealed ~= nil and order ~= shownOrder
-				revealed, shownOrder = key, order
-				local inset = segmentMetrics.inset * scaleOf(use)
-				local start = chosen.AbsolutePosition.X - scroller.AbsolutePosition.X - inset
-				local length = chosen.AbsoluteSize.X + 2 * inset
-				local delta = if start < 0 then start elseif start + length > view then start + length - view else 0
-				if delta ~= 0 then
-					UI.scrollTo(scroller, { x = scroller.CanvasPosition.X + delta }, { animated = animated })
-				end
-			end)
+			overflows = strips(picker, scroller, asMap(p), p.Size, {
+				across = across,
+				spilling = spilling,
+				stripHeight = stripHeight,
+				chosenOrder = chosenOrder,
+				boxes = segmentBoxes,
+			})
 		end
 		local function marked(root: GuiObject): GuiObject
 			local signal = overflows

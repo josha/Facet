@@ -108,6 +108,9 @@ return function(ctx: Types.Context): Presence
 		local fontsReady = fontReadiness(ctx, nodes)
 		local sampled: { Vector2 } = {}
 		local signature = geometrySignature()
+		local guis: { [Instance]: GuiObject } = {}
+		local lettered: { [Instance]: TextLabel | TextButton | TextBox } = {}
+		local others: { [Instance]: boolean } = {}
 		local snapshot, complete = 0, false
 		local allowed: boolean? = nil
 		local rested = ctx.runtime.settled {
@@ -126,13 +129,26 @@ return function(ctx: Types.Context): Presence
 					filled = filled or (size.X > 0 and size.Y > 0)
 				end
 				for _, node in descendants do
-					measured = measured and not textMeasure.pending(node)
-					if node:IsA("GuiObject") then
-						signature.push(node.AbsolutePosition - origin)
-						signature.push(node.AbsoluteSize)
-						signature.push(node.Visible)
-						if node:IsA("TextLabel") or node:IsA("TextButton") or node:IsA("TextBox") then
-							signature.push(node.TextBounds)
+					local gui = guis[node]
+					if gui == nil and not others[node] then
+						if node:IsA("GuiObject") then
+							gui = node
+							guis[node] = node
+							if node:IsA("TextLabel") or node:IsA("TextButton") or node:IsA("TextBox") then
+								lettered[node] = node
+							end
+						else
+							others[node] = true
+						end
+					end
+					if gui then
+						signature.push(gui.AbsolutePosition - origin)
+						signature.push(gui.AbsoluteSize)
+						signature.push(gui.Visible)
+						local text = lettered[node]
+						if text then
+							measured = measured and not textMeasure.pending(text)
+							signature.push(text.TextBounds)
 						end
 					end
 				end

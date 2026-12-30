@@ -7,6 +7,8 @@ local ControlTypes = require("./control_types")
 local MediaProps = require("./media_props")
 local MediaShared = require("./media_shared")
 
+local STAGE_KEYS = table.freeze({ "content", "camera", "fieldOfView", "lazy" })
+
 local SETTLE_SECONDS = 0.15
 local VISIBLE_FRACTION = 0.5
 
@@ -177,7 +179,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 				CFrame = (spec.camera :: Types.Input<CFrame>?)
 					or types.CFrame.lookAt(types.Vector3.new(0, 2, 8), types.Vector3.new(0, 0, 0)),
 			}
-		local native = ctx.props(spec, { "content", "camera", "fieldOfView", "lazy" }, {
+		local native = ctx.props(spec, STAGE_KEYS, {
 			Size = D2.fromOffset(240, 180),
 			Ambient = types.Color3.new(1, 1, 1),
 			LightColor = types.Color3.new(1, 1, 1),

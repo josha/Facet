@@ -5,6 +5,19 @@ local Props = require("./hud_props")
 local MediaProps = require("./media_props")
 local format = require("./format")
 
+local TIMER_KEYS = table.freeze({
+	"deadline",
+	"start",
+	"now",
+	"hours",
+	"textRole",
+	"textAlign",
+	"direction",
+	"onComplete",
+	"controls",
+})
+local TIMER_TEXT_KEYS = table.freeze({ "text", "textRole", "textAlign", "direction" })
+
 return function(ctx: Shared.Context, UI: Controls.Controls)
 	local C, runtime = ctx.Compose, ctx.runtime
 	local readTime = ctx.read<<number?>>
@@ -15,12 +28,8 @@ return function(ctx: Shared.Context, UI: Controls.Controls)
 		local completed, text = C.cell(false), C.cell("")
 		local textProps: MediaProps.TextProps =
 			{ text = text, textRole = spec.textRole, textAlign = spec.textAlign, direction = spec.direction }
-		local fields = ctx.props(
-			spec,
-			{ "deadline", "start", "now", "hours", "textRole", "textAlign", "direction", "onComplete", "controls" },
-			textProps
-		)
-		local label = UI.Text(ctx.props(textProps, { "text", "textRole", "textAlign", "direction" }, fields))
+		local fields = ctx.props(spec, TIMER_KEYS, textProps)
+		local label = UI.Text(ctx.props(textProps, TIMER_TEXT_KEYS, fields))
 		assert(label:IsA("TextLabel"))
 		if spec.controls then
 			spec.controls.completed = completed

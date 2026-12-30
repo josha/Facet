@@ -4,16 +4,14 @@ local ControlTypes = require("./control_types")
 local Nav = require("./navigation_types")
 local EffectProps = require("./effect_props")
 local reducedMotion = require("./motion").reduced
+
+local FLASH_KEYS = table.freeze({ "target", "progress", "color", "mode" })
 return function(ctx: Shared.Context, UI: ControlTypes.Controls, surfaces: Nav.Surfaces)
 	local C, Host, runtime = ctx.Compose, ctx.Host, ctx.runtime
 	UI.Flash = ctx.construct("Flash", function(spec: EffectProps.FlashProps): Frame
 		local reduce = reducedMotion(ctx)
 		local anchor = Host.Frame(
-			ctx.props(
-				spec,
-				{ "target", "progress", "color", "mode" },
-				{ Size = ctx.types.UDim2.fromOffset(0, 0), BackgroundTransparency = 1 }
-			)
+			ctx.props(spec, FLASH_KEYS, { Size = ctx.types.UDim2.fromOffset(0, 0), BackgroundTransparency = 1 })
 		)
 		local portal = surfaces.overlay(anchor, true, function(): Instance
 			local parent = assert(surfaces.parent(anchor))

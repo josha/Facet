@@ -6,119 +6,36 @@ local Types = require("./types")
 local ControlTypes = require("./control_types")
 local ThemeTypes = require("./theme_types")
 local Engine = require("./engine_types")
-local Overlay = require("./overlay_types")
 local freeze = require("./freeze")
 local OverlayProps = require("./overlay_props")
 local specimenView = require("./specimen")
+local AppTypes = require("./app_types")
 
-export type Component = () -> ComposeTypes.Child
-export type AppOptions = {
-	types: Types.RobloxTypes?,
-	services: Types.Services?,
-	guiService: GuiService?,
-	userInputService: UserInputService?,
-	inputParent: Instance?,
-	overlayParent: Instance?,
-	toastParent: Types.Input<GuiBase2d?>?,
-	toastMaxVisible: number?,
-	toastQueueCapacity: number?,
-	toastPaused: Types.Input<boolean>?,
-	touchReservations: Types.Input<{ Types.TouchReservation }>?,
-	controlSize: Types.Input<Types.ControlSize?>?,
-	theme: Types.Input<ThemeTypes.ReadOnlyThemePackage>?,
-	icons: Types.Input<{ [string]: ThemeTypes.IconEntry }>?,
-	motionLevel: (Types.Input<Types.MotionLevel> | Types.Input<Types.MotionLevel?>)?,
-	environment: Types.EnvironmentPreview?,
-	keyboardNavigation: boolean?,
-	escapeNavigation: boolean?,
-	translator: Types.Input<Translator?>?,
-	pressHaptic: (HapticEffect | Types.HapticKind)?,
-	onError: ((unknown) -> ())?,
-	strictBuild: boolean?,
-	runtime: Types.Runtime?,
-	parent: Instance?,
-	name: string?,
-	screen: Engine.ScreenGuiNativeProps?,
-	sheet: ThemeTypes.ThemeOptions?,
-	focusRing: boolean?,
-	buttonGuides: Types.Input<boolean>?,
-	suspendGameplay: boolean?,
-}
-export type AnchoredOptions = {
-	source: Overlay.PopoverSource,
-	edge: Overlay.Edge?,
-	align: Overlay.Align?,
-	gap: number?,
-	crossOffset: number?,
-	tail: boolean?,
-	maxWidth: number?,
-	maxHeight: number?,
-	modal: boolean?,
-	cancelPolicy: ("dismiss" | "none")?,
-	onDismiss: ((Overlay.PopoverDismissReason) -> ())?,
-}
-export type ToastOptions = {
-	isPresented: Types.ValueBoolean?,
-	onPresentedChange: ((boolean, Overlay.ToastDismissReason?) -> ())?,
-	key: string?,
-	priority: number?,
-	duration: number?,
-	readFloor: number?,
-	reading: Types.Input<Overlay.ToastReading>?,
-	position: ("top" | "bottom")?,
-	width: ("fill" | "hug")?,
-	fade: boolean?,
-	onDismiss: ((Overlay.ToastDismissReason) -> ())?,
-}
-export type ToastSpec = ToastOptions & {
-	message: Types.ValueString?,
-	title: Types.ValueString?,
-	text: Types.ValueString?,
-	icon: string?,
-	status: string?,
-	severity: string?,
-	edge: ("top" | "bottom")?,
-	action: Overlay.ToastAction?,
-	closeButton: boolean?,
-}
-export type ToastInput = ((ControlTypes.Controls) -> Instance) | string | ToastSpec
-export type Toast = { id: number, dismiss: () -> boolean }
-export type MountOptions = { parent: Instance?, name: string?, screen: { [string]: unknown }? }
-export type App = {
-	runtime: Types.Runtime,
-	UI: ControlTypes.Controls,
-	mount: (component: Component, target: (Instance | MountOptions)?) -> (() -> (), ScreenGui),
-	sheet: () -> StyleSheet,
-	specimen: (parent: Instance?) -> (() -> (), ScreenGui),
-	refusal: (control: string, spec: unknown) -> string?,
-	construct: (control: string, spec: unknown) -> Instance,
-	controlNames: () -> { string },
-	prewarm: (names: { string }) -> () -> (),
-	presentAnchored: (
-		component: (ControlTypes.Controls) -> Instance,
-		options: AnchoredOptions
-	) -> (() -> (), ScreenGui),
-	presentToast: (component: ToastInput, options: ToastOptions?) -> Toast,
-	dispose: () -> (),
-}
+export type Component = AppTypes.Component
+export type AppOptions = AppTypes.AppOptions
+export type AnchoredOptions = AppTypes.AnchoredOptions
+export type ToastOptions = AppTypes.ToastOptions
+export type ToastSpec = AppTypes.ToastSpec
+export type ToastInput = AppTypes.ToastInput
+export type Toast = AppTypes.Toast
+export type MountOptions = AppTypes.MountOptions
+export type App = AppTypes.App
 type RobloxModule = { read createRuntime: typeof(require("../vendor/compose/src/roblox").createRuntime) }
 type StyleLinkHost = { StyleLink: ({ StyleSheet: unknown }) -> Instance }
 
-local TOAST_FIELDS: { [string]: boolean } = {
-	icon = true,
-	action = true,
-	closeButton = true,
-	isPresented = true,
-	onPresentedChange = true,
-	key = true,
-	priority = true,
-	duration = true,
-	readFloor = true,
-	reading = true,
-	position = true,
-	width = true,
-	fade = true,
-}
+type ToastPresenter = (component: ToastInput, options: ToastOptions?) -> Toast
+type Presentations = typeof(require("./app_presentations"))
+local loadedPresentations: Presentations? = nil
+
+local function presentations(): Presentations
+	local module = loadedPresentations
+	if module == nil then
+		local loaded = require("./app_presentations")
+		loadedPresentations = loaded
+		return loaded
+	end
+	return module
+end
 
 local function liveClient(): boolean
 	local ok, running = pcall(function(): boolean
@@ -359,149 +276,23 @@ return function(
 		component: (ControlTypes.Controls) -> Instance,
 		options: AnchoredOptions
 	): (() -> (), ScreenGui)
-		assert(type(component) == "function", "Facet app.presentAnchored: expected a component function")
-		assert(
-			type(options) == "table" and options.source ~= nil,
-			"Facet app.presentAnchored: options.source is required"
-		)
-		local open = Compose.cell(true)
-		local release: () -> () = function() end
-		local released = false
-		local spec: { [string]: unknown } = {}
-		for key, value in (options :: unknown) :: { [string]: unknown } do
-			spec[key] = value
-		end
-		spec.compact = "popover"
-		spec.isPresented = open
-		spec.onPresentedChange = function(value: boolean)
-			open:set(value)
-		end
-		spec.onDismiss = function(reason: Overlay.PopoverDismissReason)
-			if options.onDismiss then
-				options.onDismiss(reason)
-			end
-			if not released then
-				released = true
-				release()
-			end
-		end
-		spec.content = function(): Instance
-			return component(UI)
-		end
-		spec.Name = "Anchored"
-		local stop, screen = mount(function(): ComposeTypes.Child
+		return presentations().anchored(Compose, UI, mount, function(spec: { [unknown]: unknown }): Instance
 			return UI.Popover((spec :: unknown) :: OverlayProps.PopoverSpec)
-		end)
-		release = stop
-		local function close()
-			if not released then
-				released = true
-				stop()
-			end
-		end
-		return close, screen
+		end, component, options)
 	end
-	local toasts = 0
-	local toastLayer: ScreenGui? = nil
-	local TOAST_STATUS_ICONS: { [string]: string } = freeze({
-		info = "status.info",
-		success = "status.success",
-		warning = "status.warning",
-		error = "status.error",
-		danger = "status.error",
-	})
+	local toastPresenter: ToastPresenter? = nil
 	local function presentToast(component: ToastInput, options: ToastOptions?): Toast
-		assert(
-			type(component) == "function" or type(component) == "string" or type(component) == "table",
-			"Facet app.presentToast: expected a component function, message string, or toast options table"
-		)
-		local spec: { [string]: unknown } = {}
-		for key, value in (options or {}) :: { [string]: unknown } do
-			spec[key] = value
-		end
-		local userDismiss: ((Overlay.ToastDismissReason) -> ())? = if options then options.onDismiss else nil
-		if type(component) == "string" then
-			spec.message = component
-		elseif type(component) == "table" then
-			local message = component.message
-			if message == nil then
-				message = if component.text ~= nil then component.text else component.title
-			end
-			if message ~= nil then
-				spec.message = message
-			end
-			local given: unknown = component
-			assert(type(given) == "table")
-			for key, value in given do
-				if type(key) == "string" and TOAST_FIELDS[key] then
-					spec[key] = value
-				end
-			end
-			if component.position == nil and (component.edge == "top" or component.edge == "bottom") then
-				spec.position = component.edge
-			end
-			if spec.icon == nil then
-				local tone = component.status or component.severity
-				if tone ~= nil and TOAST_STATUS_ICONS[tone] then
-					spec.icon = TOAST_STATUS_ICONS[tone]
-				end
-			end
-			if component.onDismiss ~= nil then
-				userDismiss = component.onDismiss
-			end
-			assert(spec.message ~= nil, "Facet app.presentToast: toast table needs message (or text/title)")
-		end
-		local stop: () -> () = function() end
-		local live = true
-		local function finish()
-			if live then
-				live = false
-				stop()
-			end
-		end
-		spec.onDismiss = function(reason: Overlay.ToastDismissReason)
-			if userDismiss then
-				userDismiss(reason)
-			end
-			finish()
-		end
-		if type(component) == "function" then
-			local build = component
-			spec.content = function(): Instance
-				local body = build(UI)
-				assert(
-					not (typeof(body) == "Instance" and body:GetAttribute("FacetOverlayPlaceholder") == true),
-					"Facet app.presentToast: return toast content (such as UI.Text), not UI.Toast; app.presentToast already wraps the returned node in UI.Toast"
-				)
-				return body
-			end
-		end
-		toasts += 1
-		local id = toasts
-		if toastLayer == nil or toastLayer.Parent == nil then
-			local _, layer = mount(function(): ComposeTypes.Child
+		local present = toastPresenter
+		if present == nil then
+			local made: ToastPresenter = presentations().toastPresenter(UI, runtime, mount, function(): Instance
 				return Host.Folder { Name = "Toasts" }
-			end)
-			layer.Name = (settings.name or "Facet") .. "Toasts"
-			toastLayer = layer
+			end, function(spec: { [unknown]: unknown }): Instance
+				return UI.Toast((spec :: unknown) :: OverlayProps.ToastSpec)
+			end, settings)
+			toastPresenter = made
+			return made(component, options)
 		end
-		stop = runtime.mountFragment(function(): { ComposeTypes.Child }
-			spec.Name = `Toast{id}`
-			return UI.provide(function(): { ComposeTypes.Child }
-				return { UI.Toast((spec :: unknown) :: OverlayProps.ToastSpec) }
-			end)
-		end, assert(toastLayer))
-		if not live then
-			stop()
-		end
-		return freeze({
-			id = id,
-			dismiss = function(): boolean
-				local was = live
-				finish()
-				return was
-			end,
-		})
+		return present(component, options)
 	end
 	local function dispose()
 		if disposed then

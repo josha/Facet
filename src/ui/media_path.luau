@@ -7,6 +7,8 @@ local pathShapes = require("./nav_path_shapes")
 local ControlTypes = require("./control_types")
 local MediaProps = require("./media_props")
 
+local PATH_KEYS = table.freeze({ "points", "thickness", "closed", "role", "tint", "width", "height" })
+
 return function(ctx: Types.Context, UI: ControlTypes.Controls)
 	local Host, Compose = ctx.Host, ctx.Compose
 	local D2, read = ctx.types.UDim2, ctx.read
@@ -64,7 +66,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls)
 			assert(#points <= pathShapes.MAX_CONTROL_POINTS, "Facet Path takes at most 100 control points")
 			path:SetControlPoints(ctx.pathPoints(points))
 		end)
-		local props = ctx.props(spec, { "points", "thickness", "closed", "role", "tint", "width", "height" }, {
+		local props = ctx.props(spec, PATH_KEYS, {
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			Size = if width or height then D2.fromOffset(width or height or 0, height or width or 0) else nil,

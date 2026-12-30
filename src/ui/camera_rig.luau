@@ -9,6 +9,8 @@ local outsidePress = require("./outside_press")
 local pointerService = require("./pointer_service")
 local Motion = require("./motion")
 local Core = require("../vendor/compose/src/core")
+local rigOptions = require("./camera_rig_options")
+local world = require("./camera_rig_world")
 
 return function(ctx: Types.Context, UI: Controls.Controls)
 	local Compose, Host, runtime = ctx.Compose, ctx.Host, ctx.runtime
@@ -21,64 +23,11 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 		local arbiter, drag = gestureOf(ctx), sessionOf(ctx)
 		local pointer = pointerService.pointerOf(ctx)
 		local reduce = Motion.reduced(ctx)
-		local yawBounds = spec.yawBounds or V2.new(-math.pi, math.pi)
-		local pitchBounds = spec.pitchBounds or V2.new(-math.pi / 2 + 0.01, math.pi / 2 - 0.01)
-		local distanceBounds, bounds = spec.distanceBounds, spec.focusBounds
-		local function finite(n: number): boolean
-			return n == n and math.abs(n) < math.huge
-		end
-		local function range(value: Vector2)
-			assert(
-				finite(value.X) and finite(value.Y) and value.X <= value.Y,
-				"cameraRig requires finite ordered bounds"
-			)
-		end
-		range(yawBounds)
-		range(pitchBounds)
-		range(distanceBounds)
-		assert(distanceBounds.X > 0, "cameraRig distance must be positive")
-		assert(pitchBounds.X > -math.pi / 2 and pitchBounds.Y < math.pi / 2, "cameraRig pitch must avoid the poles")
-		for _, pair in
-			{
-				V2.new(bounds.min.X, bounds.max.X),
-				V2.new(bounds.min.Y, bounds.max.Y),
-				V2.new(bounds.min.Z, bounds.max.Z),
-			}
-		do
-			range(pair)
-		end
-		local function clampFocus(point: Vector3): Vector3
-			assert(finite(point.X) and finite(point.Y) and finite(point.Z), "cameraRig focus must be finite")
-			return V3.new(
-				math.clamp(point.X, bounds.min.X, bounds.max.X),
-				math.clamp(point.Y, bounds.min.Y, bounds.max.Y),
-				math.clamp(point.Z, bounds.min.Z, bounds.max.Z)
-			)
-		end
-		local function clampOrbit(value: Vector3): Vector3
-			assert(finite(value.X) and finite(value.Y) and finite(value.Z), "cameraRig orbit must be finite")
-			return V3.new(
-				math.clamp(value.X, yawBounds.X, yawBounds.Y),
-				math.clamp(value.Y, pitchBounds.X, pitchBounds.Y),
-				math.clamp(value.Z, distanceBounds.X, distanceBounds.Y)
-			)
-		end
-		local function orbitOf(pose: Props.CameraPose): Vector3
-			return clampOrbit(V3.new(pose.yaw, pose.pitch, pose.distance))
-		end
-		local initialFocus = clampFocus(spec.initial.focus)
-		local initialOrbit = orbitOf(spec.initial)
-		local presets: { [string]: Props.CameraPose } = {}
-		local authoredPresets: { [string]: Props.CameraPose } = spec.presets or {}
-		for name, pose in authoredPresets do
-			local orbit = orbitOf(pose)
-			presets[name] = { focus = clampFocus(pose.focus), yaw = orbit.X, pitch = orbit.Y, distance = orbit.Z }
-		end
-		local sensitivity, panSensitivity = spec.orbitSensitivity or 0.005, spec.panSensitivity or 0.01
-		local orbitSpeed, zoomSpeed = spec.orbitSpeed or 1.5, spec.zoomSpeed or 8
-		for _, value in { sensitivity, panSensitivity, orbitSpeed, zoomSpeed } do
-			assert(finite(value) and value > 0, "cameraRig input speeds must be finite and positive")
-		end
+		local options = rigOptions(ctx, spec)
+		local initialFocus, initialOrbit, presets = options.initialFocus, options.initialOrbit, options.presets
+		local clampFocus, clampOrbit, orbitOf = options.clampFocus, options.clampOrbit, options.orbitOf
+		local sensitivity, panSensitivity = options.sensitivity, options.panSensitivity
+		local orbitSpeed, zoomSpeed = options.orbitSpeed, options.zoomSpeed
 		local focus = Compose.cell(initialFocus)
 		local preset = Compose.cell<<string?>>(nil)
 		local focusRamp: Core.Ramp<Vector3> = vectorMotion.ramp(initialFocus, { ease = ctx.motionEase("travel") })
@@ -121,27 +70,6 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 		local function inset(): Vector2
 			local gui = ctx.config.guiService
 			return if gui then (gui:GetGuiInset()) else V2.zero
-		end
-		local function empty(point: Vector2): boolean
-			for _, hit in spec.inputRoot:GetGuiObjectsAtPosition(point.X, point.Y) do
-				if
-					hit.Active
-					or hit:IsA("GuiButton")
-					or hit:IsA("TextBox")
-					or hit:FindFirstAncestorWhichIsA("SurfaceGui") ~= nil
-				then
-					return false
-				end
-			end
-			return true
-		end
-		local function sunk(point: Vector2): boolean
-			for _, hit in spec.inputRoot:GetGuiObjectsAtPosition(point.X, point.Y) do
-				if hit.Active then
-					return true
-				end
-			end
-			return false
 		end
 		local function clear()
 			orbiting, panActive, pinchActive = nil, false, false
@@ -231,38 +159,9 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 			lastMove = now()
 			request(targetFocus + focusDelta, targetOrbit + orbitDelta, 0)
 		end
-		local detectorOwners: { [Instance]: Core.Owner } = {}
-		local function observeDetector(node: Instance)
-			if not node:IsA("DragDetector") or detectorOwners[node] then
-				return
-			end
-			local scope = Compose.owner.createChild(owner)
-			detectorOwners[node] = scope
-			Compose.withOwner(scope, function()
-				runtime.connect(node, "DragStart", function()
-					worldDrags[node] = true
-					haltInput()
-				end)
-				runtime.connect(node, "DragEnd", function()
-					worldDrags[node] = nil
-				end)
-				Compose.cleanup(function()
-					worldDrags[node], detectorOwners[node] = nil, nil
-				end)
-			end)
-		end
-		for _, node in workspace:GetDescendants() do
-			observeDetector(node)
-		end
-		runtime.connect(workspace, "DescendantAdded", observeDetector)
-		runtime.connect(workspace, "DescendantRemoving", function(node: Instance)
-			local scope = detectorOwners[node]
-			if scope then
-				Compose.owner.dispose(scope)
-			end
-		end)
+		world.watchDetectors(ctx, owner, workspace, worldDrags, haltInput)
 		local function pressed(key: unknown, point: Vector2, processed: boolean)
-			if processed or not empty(point) then
+			if processed or not world.empty(spec.inputRoot, point) then
 				uiContacts[key] = true
 				haltInput()
 				return
@@ -294,12 +193,12 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 			then
 				return
 			end
-			if sunk(point) or not available() then
+			if world.sunk(spec.inputRoot, point) or not available() then
 				haltInput()
 				return
 			end
 			if orbiting ~= nil then
-				if not empty(point) then
+				if not world.empty(spec.inputRoot, point) then
 					clear()
 					return
 				end
@@ -341,7 +240,7 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 				haltInput()
 				return
 			end
-			if empty(V2.new(event.Position.X, event.Position.Y)) then
+			if world.empty(spec.inputRoot, V2.new(event.Position.X, event.Position.Y)) then
 				interrupt()
 				request(targetFocus, targetOrbit - V3.new(0, 0, event.Position.Z * zoomSpeed), 0)
 			end
@@ -351,7 +250,7 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 				uiContacts[event] = nil
 				touchContacts[event] = nil
 			elseif phase == "Begin" then
-				if processed or not empty(V2.new(event.Position.X, event.Position.Y)) then
+				if processed or not world.empty(spec.inputRoot, V2.new(event.Position.X, event.Position.Y)) then
 					uiContacts[event] = true
 					haltInput()
 				elseif available() then
@@ -371,7 +270,7 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 				return false
 			end
 			for _, point in points do
-				if not empty(point - inset()) then
+				if not world.empty(spec.inputRoot, point - inset()) then
 					return false
 				end
 			end
@@ -434,7 +333,7 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 						interrupt()
 						pinchDistance, pinchActive = targetOrbit.Z, true
 						direct:set(true)
-					elseif pinchActive and finite(scale) and scale > 0 then
+					elseif pinchActive and scale < math.huge and scale > 0 then
 						request(targetFocus, V3.new(targetOrbit.X, targetOrbit.Y, pinchDistance / scale), 0)
 					end
 				end
@@ -447,35 +346,7 @@ return function(ctx: Types.Context, UI: Controls.Controls)
 			Sink = true,
 			Enabled = active,
 		}
-		for _, entry in
-			{
-				{ name = "CameraLeft", keys = { E.KeyCode.Left, E.KeyCode.A } },
-				{ name = "CameraRight", keys = { E.KeyCode.Right, E.KeyCode.D } },
-				{ name = "CameraUp", keys = { E.KeyCode.Up, E.KeyCode.W } },
-				{ name = "CameraDown", keys = { E.KeyCode.Down, E.KeyCode.S } },
-				{ name = "CameraIn", keys = { E.KeyCode.Equals, E.KeyCode.KeypadPlus, E.KeyCode.ButtonR2 } },
-				{ name = "CameraOut", keys = { E.KeyCode.Minus, E.KeyCode.KeypadMinus, E.KeyCode.ButtonL2 } },
-			}
-		do
-			local bindings: Types.InputActionProps = {
-				Name = entry.name,
-				Parent = Compose.static(context),
-				Type = E.InputActionType.Bool,
-				Pressed = function()
-					if available() then
-						interrupt()
-						keys[entry.name] = true
-					end
-				end,
-				Released = function()
-					keys[entry.name] = nil
-				end,
-			}
-			for _, key in entry.keys do
-				bindings[#bindings + 1] = Host.InputBinding { KeyCode = key }
-			end
-			Host.InputAction(bindings)
-		end
+		world.bindKeys(ctx, context, keys, available, interrupt)
 		Host.InputAction "CameraOrbit" {
 			Parent = Compose.static(context),
 			Type = E.InputActionType.Direction2D,

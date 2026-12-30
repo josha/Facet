@@ -13,6 +13,7 @@ local CollectionTypes = require("./collection_types")
 local Metrics = require("./collection_table_metrics")
 local Columns = require("./collection_table_columns")
 local createHighlight = require("./collection_highlight")
+local loadedExtras: typeof(require("./collection_table_row_extras"))? = nil
 export type Rows<V, K> = {
 	spec: CollectionTypes.TableShape<V, K>,
 	rowPolicySpec: CollectionTypes.TableShape<V, K>,
@@ -443,71 +444,9 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 			Compose.show(function(use: ComposeTypes.Use)
 				return use(disclosureWidth) > 0
 			end, function()
-				local open = Compose.cell(false)
-				local trigger = UI.Button "Details" {
-					icon = "status.info",
-					name = "Show details",
-					appearance = "utility",
-					Size = D2.new(0, 48, 1, 0),
-					Position = D2.new(1, -48, 0, 0),
-					AutomaticSize = E.AutomaticSize.None,
-				}
-				assert(trigger:IsA("GuiButton"))
-				return UI.Popover {
-					isPresented = open,
-					onPresentedChange = function(value: boolean)
-						open:set(value)
-					end,
-					trigger = trigger,
-					content = function(): Instance
-						return ctx.column({
-							Compose.keyed({
-								from = function(use: ComposeTypes.Use)
-									local hidden, result = use(collapsed), {}
-									for _, column in readColumns(spec.columns, use) do
-										if hidden[column.id] or use(truncated)[column.id] then
-											table.insert(result, column)
-										end
-									end
-									return result
-								end,
-								key = function(column: CollectionTypes.TableColumn<V, K>)
-									return column.id
-								end,
-								render = function(
-									column: ComposeTypes.ReadOnlyValue<CollectionTypes.TableColumn<V, K>>,
-									index: ComposeTypes.ReadOnlyValue<number>
-								)
-									return ctx.column({
-										ctx.text({
-											Text = function(use: ComposeTypes.Use)
-												return tostring(use(column).label or use(column).id)
-											end,
-											AutomaticSize = E.AutomaticSize.XY,
-										}),
-										if column:peek().detailRender
-											then (assert(column:peek().detailRender))(current, placement, key)
-											else ctx.text({
-												Name = "FullValue",
-												TextWrapped = true,
-												Size = D2.new(1, 0, 0, 0),
-												AutomaticSize = E.AutomaticSize.Y,
-												Text = function(use: ComposeTypes.Use)
-													local value = use(column)
-													return textOf(use(current), value)
-												end,
-											}),
-									}, {
-										Name = column:peek().id,
-										LayoutOrder = index,
-										Size = D2.new(1, 0, 0, 0),
-										AutomaticSize = E.AutomaticSize.Y,
-									})
-								end,
-							}),
-						}, { Size = D2.new(1, 0, 0, 0), AutomaticSize = E.AutomaticSize.Y })
-					end,
-				}
+				local extras = loadedExtras or require("./collection_table_row_extras")
+				loadedExtras = extras
+				return extras.disclosure(ctx, UI, spec, current, placement, key, collapsed, truncated, textOf)
 			end),
 		}
 		if editor then
@@ -518,21 +457,9 @@ return function<V, K>(ctx: Types.Context, UI: ControlTypes.Controls, shared: Row
 		row = policy.actions(ctx, rowPolicySpec, current, key:peek(), row, UI.RowActions, coordinator)
 		local actionButton = row:FindFirstChild("CellActions")
 		if actionButton and actionButton:IsA("GuiObject") then
-			local visible = ctx.observe.Visible(actionButton)
-			local size = ctx.observe.AbsoluteSize(actionButton)
-			Compose.watch(function(use: ComposeTypes.Use)
-				local width = if use(visible) then use(size).X / use(unitScale) else 0
-				if actionGutters:peek()[key:peek()] ~= width then
-					local gutters = table.clone(actionGutters:peek())
-					gutters[key:peek()] = width
-					actionGutters:set(gutters)
-				end
-			end)
-			Compose.cleanup(function()
-				local gutters = table.clone(actionGutters:peek())
-				gutters[key:peek()] = nil
-				actionGutters:set(gutters)
-			end)
+			local extras = loadedExtras or require("./collection_table_row_extras")
+			loadedExtras = extras
+			extras.reserveActions(ctx, actionButton, key, actionGutters, unitScale)
 		end
 		if editor then
 			row = editor.wrap(row, current, key:peek(), true)

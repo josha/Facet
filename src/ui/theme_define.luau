@@ -4,12 +4,34 @@ local ThemeTypes = require("./theme_types")
 local support = require("./theme_support")
 local themeFinish = require("./theme_finish")
 local themeMotion = require("./theme_motion")
-local DATA_FORMS = table.freeze({ "udim", "udim2", "vector2", "colorSequence", "numberSequence" })
 local SIZE_FLOOR = 14
 
-local copy, merge, frozen, shadowPresets = support.copy, support.merge, support.frozen, support.shadowPresets
-local linear, luminance, ratioOf = support.linear, support.rgbLuminance, support.rgbContrast
+local copy, merge, frozen, luminance = support.copy, support.merge, support.frozen, support.rgbLuminance
 local easings = (ComposeTypes.easing :: unknown) :: { read [string]: ((number) -> number)? }
+
+type MetricChecks = typeof(require("./theme_define_checks"))
+type PaletteChecks = typeof(require("./theme_define_palettes"))
+
+local loadedChecks: MetricChecks? = nil
+local loadedPalettes: PaletteChecks? = nil
+
+local function metricChecks(): MetricChecks
+	if loadedChecks ~= nil then
+		return loadedChecks
+	end
+	local loaded = require("./theme_define_checks")
+	loadedChecks = loaded
+	return loaded
+end
+
+local function paletteChecks(): PaletteChecks
+	if loadedPalettes ~= nil then
+		return loadedPalettes
+	end
+	local loaded = require("./theme_define_palettes")
+	loadedPalettes = loaded
+	return loaded
+end
 
 export type Definitions = {
 	define: (
@@ -17,34 +39,6 @@ export type Definitions = {
 		{ read [string]: unknown }?
 	) -> (ThemeTypes.ThemePackage?, ThemeTypes.ThemeReport),
 	checkCoverage: (ThemeTypes.ThemePackage, { ThemeTypes.CoverageNeed }) -> ThemeTypes.CoverageReport,
-}
-
-local EASING_STYLES: { [string]: boolean } = {
-	Linear = true,
-	Sine = true,
-	Back = true,
-	Quad = true,
-	Quart = true,
-	Quint = true,
-	Bounce = true,
-	Elastic = true,
-	Exponential = true,
-	Circular = true,
-	Cubic = true,
-}
-
-local MOTION_LIMITS: { { key: string, high: number, open: boolean? } } = {
-	{ key = "fast", high = 10 },
-	{ key = "normal", high = 10 },
-	{ key = "press", high = 10 },
-	{ key = "hover", high = 10 },
-	{ key = "reducedFade", high = 10, open = true },
-	{ key = "revealFadeShare", high = 1 },
-	{ key = "unfoldStart", high = 1 },
-	{ key = "restLimit", high = 1 },
-	{ key = "frameLimit", high = 1 },
-	{ key = "presentFadeIn", high = 1, open = true },
-	{ key = "presentFadeOut", high = 1, open = true },
 }
 
 local derivedTypeRoles: { [string]: { base: string, weight: string } } = {
@@ -56,123 +50,8 @@ local function polarity(colors: { [string]: ThemeTypes.RGB }): string
 	return if luminance(colors.surface) < luminance(colors.content) then "dark" else "light"
 end
 
-local function isColor(value: unknown): boolean
-	if typeof(value) ~= "table" then
-		return false
-	end
-	for _, channel in { "r", "g", "b" } do
-		local component = (value :: { [string]: unknown })[channel]
-		if type(component) ~= "number" or not (component >= 0 and component <= 1) then
-			return false
-		end
-	end
-	return true
-end
-
 local function contrastStep(from: ThemeTypes.RGB, to: ThemeTypes.RGB): number
 	return (luminance(to) + 0.05) / (luminance(from) + 0.05)
-end
-
-local function mix(from: ThemeTypes.RGB, to: ThemeTypes.RGB, amount: number): ThemeTypes.RGB
-	return {
-		r = from.r + (to.r - from.r) * amount,
-		g = from.g + (to.g - from.g) * amount,
-		b = from.b + (to.b - from.b) * amount,
-	}
-end
-
-local function legible(ink: ThemeTypes.RGB, grounds: { ThemeTypes.RGB }): ThemeTypes.RGB
-	local worst = grounds[1]
-	for _, ground in grounds do
-		if ratioOf(ink, ground) < ratioOf(ink, worst) then
-			worst = ground
-		end
-	end
-	local white: ThemeTypes.RGB, black: ThemeTypes.RGB = { r = 1, g = 1, b = 1 }, { r = 0, g = 0, b = 0 }
-	local toward, away = white, black
-	if luminance(worst) >= 0.1791 then
-		toward, away = black, white
-	end
-	for step = 1, 20 do
-		for _, target in { toward, away } do
-			local candidate = mix(ink, target, step / 20)
-			local passes = true
-			for _, ground in grounds do
-				passes = passes and ratioOf(candidate, ground) >= 4.5
-			end
-			if passes then
-				return candidate
-			end
-		end
-	end
-	return toward
-end
-
-local function readable(ink: ThemeTypes.RGB, grounds: { ThemeTypes.RGB }, amount: number, floor: number): ThemeTypes.RGB
-	local step = amount
-	while step > 0 do
-		local candidate = mix(ink, grounds[1], step)
-		local passes = true
-		for _, ground in grounds do
-			passes = passes and ratioOf(candidate, ground) >= floor
-		end
-		if passes then
-			return candidate
-		end
-		step -= 0.05
-	end
-	return ink
-end
-
-local function derivePalette(
-	authored: { [string]: ThemeTypes.RGB },
-	declared: ThemeTypes.PaletteExtra,
-	colors: { [string]: ThemeTypes.RGB }
-)
-	if not isColor(authored.surface) then
-		return
-	end
-	local surface, strong, content = colors.surface, colors.surfaceStrong, colors.content
-	if authored.contentStrong == nil and isColor(authored.content) then
-		colors.contentStrong = content
-		authored.contentStrong = content
-	end
-	if declared.contentSecondary == nil then
-		local grounds = { strong, surface }
-		local clear = readable(content, grounds, 0.25, 7)
-		declared.contentSecondary = if ratioOf(clear, strong) >= 7 and ratioOf(clear, surface) >= 7
-			then clear
-			else readable(content, grounds, 0.35, 4.5)
-	end
-	if declared.control == nil then
-		declared.control = mix(strong, content, 0.1)
-	end
-	if declared.controlSelected == nil then
-		local label = declared.onSelected or content
-		local selected = mix(strong, colors.accent, 0.35)
-		local step = 0.35
-		while step > 0 and ratioOf(label, selected) < 4.5 do
-			step -= 0.05
-			selected = mix(strong, colors.accent, step)
-		end
-		declared.controlSelected = selected
-	end
-end
-
-local function shade(value: ThemeTypes.RGB, step: number): ThemeTypes.RGB
-	local current = luminance(value)
-	local target = math.clamp((current + 0.05) * step - 0.05, 0, 1)
-	local levels: { number } = {}
-	for index, component in { value.r, value.g, value.b } do
-		levels[index] = math.clamp(if current > 0 then linear(component) * target / current else target, 0, 1)
-	end
-	local reached = 0.2126 * levels[1] + 0.7152 * levels[2] + 0.0722 * levels[3]
-	local lift = if reached < target then (target - reached) / (1 - reached) else 0
-	local function channel(level: number): number
-		local lifted = level + (1 - level) * lift
-		return if lifted <= 0.0031308 then lifted * 12.92 else 1.055 * lifted ^ (1 / 2.4) - 0.055
-	end
-	return { r = channel(levels[1]), g = channel(levels[2]), b = channel(levels[3]) }
 end
 
 local function checkCoverage(
@@ -248,6 +127,9 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 		if control and hover and pressed and steps[key] == nil then
 			steps[key] = { hover = contrastStep(control, hover), pressed = contrastStep(control, pressed) }
 		end
+	end
+	local function stepFor(colors: { [string]: ThemeTypes.RGB }): { hover: number, pressed: number }?
+		return steps[polarity(colors)]
 	end
 	local function define(
 		inputDefinition: ThemeTypes.ThemeDefinition | ThemeTypes.ThemePackage,
@@ -423,374 +305,12 @@ return function(neutral: ThemeTypes.ThemePackage, schema: string, typeRoles: { s
 				end
 			end
 		end
-		local controlSizes = (package.metrics :: { controlSizes: unknown }).controlSizes
-		local xsmall = if type(controlSizes) == "table" then (controlSizes :: { [string]: unknown }).xsmall else nil
-		if xsmall ~= nil then
-			for _, field in { "height", "paddingX", "iconSize" } do
-				local value = if type(xsmall) == "table" then (xsmall :: { [string]: unknown })[field] else nil
-				if type(value) ~= "number" or value < 0 then
-					fail(
-						"metrics.controlSizes.xsmall." .. field,
-						"The xsmall rung needs a height, a paddingX and an iconSize of 0 or more"
-					)
-				end
-			end
-		end
-		local targets = package.metrics.targetSizes
-		local sizes: { [string]: unknown } = if type(targets) == "table" then targets :: { [string]: unknown } else {}
-		local minimum = sizes.minimum
-		for _, name in { "pointer", "inline" } do
-			local value = sizes[name]
-			if
-				value ~= nil
-				and (type(value) ~= "number" or value < 24 or (type(minimum) == "number" and value > minimum))
-			then
-				fail("metrics.targetSizes." .. name, `targetSizes.{name} must be from 24 to targetSizes.minimum`)
-			end
-		end
-		for _, name in { "thumb", "thumbLarge" } do
-			local value = sizes[name]
-			if value ~= nil and (type(value) ~= "number" or (type(minimum) == "number" and value < minimum)) then
-				fail(
-					"metrics.targetSizes." .. name,
-					`targetSizes.{name} must be a number of pixels, at least targetSizes.minimum`
-				)
-			end
-		end
-		local controlFamilies = (package.metrics :: { controls: unknown }).controls
-		local sheetControls = if type(controlFamilies) == "table"
-			then (controlFamilies :: { [string]: unknown }).sheet
-			else nil
-		if sheetControls ~= nil and type(sheetControls) ~= "table" then
-			fail("metrics.controls.sheet", "controls.sheet must be a table")
-		elseif type(sheetControls) == "table" then
-			for _, name in { "edgeMargin", "shortEdgeMargin" } do
-				local value = (sheetControls :: { [string]: unknown })[name]
-				if value ~= nil and (type(value) ~= "number" or value ~= value or value < 0 or value == math.huge) then
-					fail(
-						"metrics.controls.sheet." .. name,
-						`controls.sheet.{name} must be a number of pixels, 0 or more`
-					)
-				end
-			end
-		end
-		local function numbersOnly(path: string, values: { [string]: number })
-			if type(values) ~= "table" then
-				fail(path, `{path} must be a table of numbers`)
-				return
-			end
-			for name, value in values do
-				if type(value) ~= "number" then
-					fail(
-						path .. "." .. tostring(name),
-						`{path}.{tostring(name)} must be a number: viewing distance and resolution scale it`
-					)
-				end
-			end
-		end
-		local metrics = package.metrics
-		numbersOnly("metrics.space", metrics.space)
-		numbersOnly("metrics.strokes", metrics.strokes)
-		numbersOnly("metrics.iconSizes", metrics.iconSizes)
-		numbersOnly("metrics.radii", metrics.radii)
-		numbersOnly("metrics.targetSizes", metrics.targetSizes)
-		if type(metrics.controls) == "table" then
-			for family, values in metrics.controls do
-				numbersOnly("metrics.controls." .. family, values)
-			end
-		end
-		local motion = (package.metrics :: { motion: unknown }).motion
-		if type(motion) ~= "table" then
-			fail("metrics.motion", "Motion tokens must be a table")
-		else
-			local function issue(path: string, message: string)
-				fail("metrics.motion." .. path, message)
-			end
-			local function number(path: string, value: unknown, low: number, high: number, open: boolean?)
-				if type(value) ~= "number" or value > high or value < low or (open == true and value == low) then
-					issue(path, `must be a number from {low} to {high}{if open then ", above " .. low else ""}`)
-				end
-			end
-			local tokens = motion :: { [string]: unknown }
-			local function each(group: string, check: (string, unknown) -> ())
-				local entries = tokens[group]
-				if entries == nil then
-					return
-				end
-				if type(entries) ~= "table" then
-					issue(group, "must be a table")
-					return
-				end
-				for key, value in entries :: { [unknown]: unknown } do
-					check(group .. "." .. tostring(key), value)
-				end
-			end
-			for _, limit in MOTION_LIMITS do
-				if tokens[limit.key] ~= nil then
-					number(limit.key, tokens[limit.key], 0, limit.high, limit.open)
-				end
-			end
-			for _, role in { "popover", "menu", "dialog", "reveal", "sheet", "toast", "radial", "durations" } do
-				each(role, function(path: string, value: unknown)
-					number(path, value, 0, 10)
-				end)
-			end
-			each("springs", function(path: string, value: unknown)
-				if typeof(value) ~= "table" then
-					issue(path, "must be { period, damping }")
-					return
-				end
-				local spring = value :: { period: unknown, damping: unknown }
-				number(path .. ".period", spring.period, 0, 10, true)
-				number(path .. ".damping", spring.damping, 0, 10, true)
-			end)
-			each("materialize", function(path: string, value: unknown)
-				number(path, value, 0, 10, true)
-			end)
-			each("distances", function(path: string, value: unknown)
-				number(path, value, 0, 10000)
-			end)
-			each("fling", function(path: string, value: unknown)
-				number(path, value, 0, 100000, path ~= "fling.projection")
-			end)
-			each("easing", function(path: string, value: unknown)
-				if type(value) ~= "string" or easingNames[value] == nil then
-					issue(path, "must name a Compose.easing function")
-				end
-			end)
-			each("styles", function(path: string, value: unknown)
-				if type(value) ~= "string" or EASING_STYLES[value] == nil then
-					issue(path, "must name an Enum.EasingStyle item")
-				end
-			end)
-		end
-		for index, rule in (package.rules or {}) :: { ThemeTypes.Rule } do
-			for property, value in (rule.properties or rule.props or {}) :: ThemeTypes.AuthoredRuleProperties do
-				if typeof(value) == "table" and getmetatable(value :: {}) == nil then
-					local form = (value :: unknown) :: { [string]: unknown }
-					local named = 0
-					for _, key in DATA_FORMS do
-						if form[key] ~= nil then
-							named += 1
-						end
-					end
-					if named == 0 and form.role == nil and form.metric == nil then
-						fail(
-							`rules.{index}.properties.{property}`,
-							"A rule value table must be a role, a metric, udim, udim2, vector2, colorSequence or numberSequence"
-						)
-					elseif named > 1 then
-						fail(`rules.{index}.properties.{property}`, "A rule value table must name one data form")
-					end
-				end
-				if type(value) == "table" then
-					local reference = (value :: unknown) :: { metric: unknown, role: unknown }
-					if
-						reference.metric ~= nil
-						and (reference.role ~= nil or support.numericMetric(package.metrics, reference.metric) == nil)
-					then
-						fail(
-							`rules.{index}.properties.{property}`,
-							"A metric reference must name one finite numeric theme metric"
-						)
-					end
-				end
-			end
-		end
-		local chrome: { [string]: ThemeTypes.SkinLayer } = package.chrome or {}
-		local shadows: { [string]: ThemeTypes.Shadow } = package.style.shadows or {}
-		local function checkLinks(value: unknown, path: string)
-			if typeof(value) ~= "table" then
-				return
-			end
-			local link = value :: { rotation: unknown, tint: unknown }
-			if link.rotation ~= nil and link.rotation ~= 0 and link.rotation ~= 180 then
-				fail(path .. ".rotation", "Art rotation must be 0 or 180")
-			end
-			local tint = link.tint :: { [string]: unknown }
-			if tint ~= nil then
-				for _, channel in { "r", "g", "b" } do
-					local amount = if type(tint) == "table" then tint[channel] else nil
-					if type(amount) ~= "number" or amount < 0 or amount > 1 then
-						fail(path .. ".tint", "Art tint needs r, g and b from 0 to 1")
-						break
-					end
-				end
-			end
-			for key, child in value :: { [unknown]: unknown } do
-				checkLinks(child, path .. "." .. tostring(key))
-			end
-		end
-		for slot, recipe in chrome do
-			if slot == "panelTail" and recipe.kind ~= "native" and recipe.kind ~= "none" then
-				local size, depth = recipe.size, recipe.overhang
-				if
-					recipe.kind ~= "fill"
-					or type(size) ~= "table"
-					or type(size.w) ~= "number"
-					or type(size.h) ~= "number"
-					or not (size.w > 0 and size.w < math.huge and size.h > 0 and size.h < math.huge)
-					or type(depth) ~= "number"
-					or not (depth > 0 and depth <= size.h)
-					or recipe.asset == nil
-					or (
-						recipe.margin ~= nil
-						and (type(recipe.margin) ~= "number" or not (recipe.margin >= 0 and recipe.margin < math.huge))
-					)
-				then
-					fail(
-						"chrome.panelTail",
-						"Panel tail needs kind fill, an asset, positive finite size w/h, overhang in (0, size.h], and a nonnegative finite margin"
-					)
-				end
-			end
-			local shadow = recipe.shadow
-			if type(shadow) == "string" and shadows[shadow] == nil and shadowPresets[shadow] == nil then
-				fail("chrome." .. slot .. ".shadow", "Unknown shadow preset " .. shadow)
-			end
-			checkLinks(recipe, "chrome." .. slot)
-		end
-		local function checkGlyph(value: unknown, path: string)
-			if type(value) ~= "table" or ((value :: unknown) :: { codepoint: unknown }).codepoint == nil then
-				return
-			end
-			local glyph = (value :: unknown) :: { codepoint: unknown, font: unknown }
-			local point = glyph.codepoint
-			if type(point) ~= "number" or point % 1 ~= 0 or point < 0 or point > 0x10FFFF then
-				local message = "A glyph codepoint must be an integer from 0 to 0x10FFFF"
-				fail(path .. ".codepoint", message)
-			end
-			if typeof(glyph.font) ~= "Font" and type(glyph.font) ~= "table" then
-				fail(path .. ".font", "A glyph needs a Font or a font spec")
-			end
-		end
-		local declared: unknown = package.icons
-		for name, entry in (if type(declared) == "table" then declared else {}) :: { [string]: unknown } do
-			if type(entry) == "table" and ((entry :: unknown) :: { default: unknown }).default ~= nil then
-				for state, variant in (entry :: unknown) :: { [string]: unknown } do
-					checkGlyph(variant, `icons.{name}.{state}`)
-				end
-			else
-				checkGlyph(entry, `icons.{name}`)
-			end
-		end
+		metricChecks()(package, easingNames, fail)
 		if #errors > 0 then
 			return rejected()
 		end
 		package.schema = schema
-		local contrast: { ThemeTypes.ContrastResult } = {}
-		local repairs: { ThemeTypes.ThemeIssue } = {}
-		local function repaired(name: string, role: string, ground: string)
-			table.insert(repairs, {
-				field = "style." .. name,
-				message = ("%s had a contrast below 4.5:1 on %s. Facet moved it toward white or black until it passed; set a color that passes to keep your own."):format(
-					role,
-					ground
-				),
-			})
-		end
-		for _, palette in package.style.themes do
-			if
-				type(palette) ~= "table"
-				or type(palette.name) ~= "string"
-				or (palette.colors ~= nil and type(palette.colors) ~= "table")
-			then
-				fail("style.themes", "Palettes require a name and color dictionary")
-				continue
-			end
-			local base = support.neutralBase(neutral, palette.colors)
-			local colors = merge(base.colors, palette.colors)
-			local valid = true
-			for role, value in colors do
-				if not isColor(value) then
-					valid = false
-					fail(
-						"colors." .. role,
-						if role == "extra"
-							then "'extra' belongs beside 'colors' in the palette, not inside 'colors'"
-							else "Colors require RGB components between zero and one"
-					)
-				end
-			end
-			local function judge(pair: string, ratio: number, message: string)
-				table.insert(contrast, { pair = pair, ratio = ratio, ok = ratio >= 4.5 })
-				if ratio < 4.5 then
-					fail("style." .. palette.name, message)
-				end
-			end
-			if valid then
-				if palette.colors ~= nil then
-					local authoredExtra: ThemeTypes.PaletteExtra = palette.extra or {}
-					palette.extra = authoredExtra
-					derivePalette(palette.colors, authoredExtra, colors)
-				end
-				local declared, step = palette.extra, steps[polarity(colors)]
-				if type(declared) == "table" and step ~= nil and isColor(declared.control) then
-					local control = declared.control :: ThemeTypes.RGB
-					if declared.controlHover == nil then
-						declared.controlHover = shade(control, step.hover)
-					end
-					if declared.controlPressed == nil then
-						declared.controlPressed = shade(control, step.pressed)
-					end
-				end
-				for _, pair in
-					{
-						{ "content", "surface" },
-						{ "contentStrong", "surfaceStrong" },
-						{ "onAccent", "accent" },
-						{ "onDanger", "danger" },
-						{ "onSuccess", "success" },
-						{ "onWarning", "warning" },
-					}
-				do
-					local ratio = ratioOf(colors[pair[1]], colors[pair[2]])
-					local authored = palette.colors
-					if ratio < 4.5 and authored ~= nil then
-						local fixed = legible(colors[pair[1]], { colors[pair[2]] })
-						colors[pair[1]] = fixed
-						authored[pair[1]] = fixed
-						ratio = ratioOf(fixed, colors[pair[2]])
-						repaired(palette.name, pair[1], pair[2])
-					end
-					judge(pair[1] .. "/" .. pair[2], ratio, pair[1] .. " contrast is below 4.5:1")
-				end
-				local extra = merge(base.extra or {}, palette.extra or {}) :: { [string]: ThemeTypes.RGB? }
-				local secondary = extra.contentSecondary
-				local owned = palette.extra
-				if
-					type(secondary) == "table"
-					and owned ~= nil
-					and (ratioOf(secondary, colors.surface) < 4.5 or ratioOf(secondary, colors.surfaceStrong) < 4.5)
-				then
-					secondary = legible(secondary, { colors.surface, colors.surfaceStrong })
-					owned.contentSecondary = secondary
-					extra.contentSecondary = secondary
-					repaired(palette.name, "contentSecondary", "surface and surfaceStrong")
-				end
-				if type(secondary) == "table" then
-					for _, ground in { "surface", "surfaceStrong" } do
-						judge(
-							"contentSecondary/" .. ground,
-							ratioOf(secondary, colors[ground]),
-							"contentSecondary contrast on " .. ground .. " is below 4.5:1"
-						)
-					end
-				end
-				local selectedFill = extra.controlSelected
-				local selectedLabel = extra.onSelected or colors.content
-				if type(selectedFill) == "table" and type(selectedLabel) == "table" then
-					local ratio = ratioOf(selectedLabel, selectedFill)
-					if ratio < 4.5 and owned ~= nil then
-						local fixed = legible(selectedLabel, { selectedFill })
-						owned.onSelected = fixed
-						ratio = ratioOf(fixed, selectedFill)
-						repaired(palette.name, "onSelected", "controlSelected")
-					end
-					judge("onSelected/controlSelected", ratio, "onSelected contrast is below 4.5:1")
-				end
-			end
-		end
+		local contrast, repairs = paletteChecks()(package, neutral, stepFor, fail)
 		if #errors > 0 then
 			return rejected(contrast)
 		end

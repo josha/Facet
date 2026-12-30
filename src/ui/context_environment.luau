@@ -92,10 +92,11 @@ return function(
 	end
 	local readTheme = ctx.read<<Theme.ReadOnlyThemePackage>>
 	local authored = config.theme
+	local distance: (ComposeTypes.Use?) -> boolean
 	ctx.runtime:watch(function()
 		local distant = Compose.formula(ctx.tenFoot())
-		local function distance(use: ComposeTypes.Use?): boolean
-			return ctx.readSource(distant, use)
+		distance = function(use: ComposeTypes.Use?): boolean
+			return if use then use(distant) else distant:peek()
 		end
 		setDistance(distance)
 		if authored ~= nil then
@@ -181,13 +182,19 @@ return function(
 		end
 	end
 	ctx.runtime:watch(function()
-		local effectiveInput = ctx.effectiveInput()
-		ctx.effectiveInput = always(effectiveInput)
-		local pointerOnly, tenFoot, hitFloor, touchFloor =
-			ctx.pointerOnly(), ctx.tenFoot(), ctx.hitFloor(), ctx.touchFloor()
-		ctx.pointerOnly = always(pointerOnly)
-		ctx.tenFoot = always(tenFoot)
-		ctx.hitFloor = always(hitFloor)
+		local function share<T>(compute: (ComposeTypes.Use?) -> T): (ComposeTypes.Use?) -> T
+			local value = Compose.formula(function(use: ComposeTypes.Use): T
+				return compute(use)
+			end)
+			return function(use: ComposeTypes.Use?): T
+				return if use then use(value) else value:peek()
+			end
+		end
+		ctx.effectiveInput = always(share(ctx.effectiveInput()))
+		ctx.pointerOnly = always(share(ctx.pointerOnly()))
+		ctx.tenFoot = always(distance)
+		ctx.hitFloor = always(share(ctx.hitFloor()))
+		local touchFloor = share(ctx.touchFloor())
 		ctx.touchFloor = always(touchFloor)
 		ctx.touchFloorActive = always(ctx.Compose.formula(function(use: ComposeTypes.Use): boolean
 			return touchFloor(use) > 0
