@@ -1,6 +1,8 @@
 # Unreleased
 
-- Put a `Dialog` at one side of the screen with `align = "start"` or `"end"`, and give its `width` a number in logical units. The default stays the centered panel.
+- Put a `Dialog` at one side of the screen with `align = "start"` or `"end"`, and give its `width` a number in logical units. The default stays the centered panel. A bound `width` or `align` with a value that is not valid is an error that names the property.
+- Let a child page of a `NavigationStack` inside a modal take Escape and the gamepad B button first. They closed the whole `Dialog`. At the root page they close it as before.
+- Stack the actions of a `Dialog` by the room inside the panel. A theme with panel insets wider than `space.m` cut long labels.
 - Widen wrapped text in a parent that hugs it when its words get longer. While the height floor held the label, the label kept the width of its old words and broke a longer word into lines. An `AutomaticSize` that the author sets on such a text afterwards stays.
 - Size text the same way when a cell or a function sets `wrap` as when `wrap = true` does. A bound `wrap` did not take the width of its line in a parent that hugs it.
 - Let go of a wrapped text's held height when it starts to truncate, and measure its lines again when only `RichText` changes.
