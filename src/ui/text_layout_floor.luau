@@ -77,7 +77,7 @@ local function buildWrapped(
 			clear()
 			return
 		end
-		local key = `{wide}|{text}|{points}|{spacing}|{font.Family}|{font.Weight.Name}|{font.Style.Name}`
+		local key = `{wide}|{style.rich}|{text}|{points}|{spacing}|{font.Family}|{font.Weight.Name}|{font.Style.Name}`
 		if key == last then
 			return
 		end

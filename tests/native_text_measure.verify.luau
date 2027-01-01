@@ -134,9 +134,10 @@ return function(harness: Verify.Harness)
 		t:expect(other.Size):toEqual(D2.fromScale(1, 0))
 		words:set("Slicks")
 		t:expect(node.Size):toEqual(D2.fromOffset(math.min(6 * node.TextSize + 1, 320), 0))
+		local short = node.Size
 		node.AutomaticSize = E.AutomaticSize.None
 		words:set("Normalmotor")
-		t:expect(node.Size):toEqual(D2.fromOffset(math.min(11 * node.TextSize + 1, 320), 0))
+		t:expect(node.Size):toEqual(short)
 		t:expect(node.AutomaticSize):toBe(E.AutomaticSize.None)
 	end)
 
@@ -437,4 +438,6 @@ return function(harness: Verify.Harness)
 	require("./native_text_measure_metrics")(harness)
 
 	require("./native_text_measure_service")(harness)
+
+	require("./native_text_hug_wrapped")(harness)
 end

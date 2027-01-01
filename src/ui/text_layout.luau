@@ -365,12 +365,20 @@ local function floorOf(self: MeasuredLayout, height: number): number
 	return if self.held then height else math.max(0, height - (self.wrappedInset or 0))
 end
 
+local holders: { [Instance]: MeasuredLayout } = setmetatable({}, { __mode = "kv" })
+
+local function holdsMode(label: Instance, mode: Enum.AutomaticSize): boolean
+	local layout = holders[label]
+	return layout ~= nil and layout.alive and layout.held == true and layout.snapMode == mode
+end
+
 local function holdHeight(self: MeasuredLayout, held: boolean)
 	if (self.held == true) == held then
 		return
 	end
 	local E = self.ctx.types.Enum
 	self.held = held
+	holders[self.label] = if held then self else nil
 	self.refreshing = true
 	runFloor(self)
 	self.label.AutomaticSize = if held then E.AutomaticSize.None else self.snapMode
@@ -385,6 +393,9 @@ checkStale = function(self: MeasuredLayout)
 	local measured = measuredFloor(self)
 	local label = self.label
 	local remeasure = self.remeasure
+	if self.held and not whole(self) then
+		holdHeight(self, false)
+	end
 	if remeasure and self.kind == "free" and freeX and glyph.X > 0 and not label.TextFits then
 		local attempt = `{glyph.X},{textStyle(self).key},{self.currentText}`
 		if attempt ~= self.clippedAttempt then
@@ -481,6 +492,7 @@ return {
 	holds = holds,
 	miswrapped = miswrapped,
 	floorOf = floorOf,
+	holdsMode = holdsMode,
 	holdHeight = holdHeight,
 	checkStale = checkStale,
 	settleLater = settleLater,
