@@ -78,16 +78,32 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 				0
 			)
 		end
-		local width = ctx.read<<Overlay.DialogWidth?>>(spec.width)
-		if type(width) == "number" then
+		local function requestedWidth(use: ComposeTypes.Use?): Overlay.DialogWidth
+			local value = ctx.read<<Overlay.DialogWidth?>>(spec.width, use)
+			if value == nil then
+				return "automatic"
+			end
 			assert(
-				width == width and width > 0 and width < math.huge,
-				"Facet UI.Dialog: width must be a preset or a finite positive logical width"
+				if type(value) == "number"
+					then value == value and value > 0 and value < math.huge
+					else table.find(parts.WIDTH_PRESETS, value) ~= nil,
+				"Facet UI.Dialog: width must be automatic, narrow, wide or a finite positive logical width"
 			)
-		else
-			parts.checkPreset(ctx, where, "width", spec.width, parts.WIDTH_PRESETS)
+			return value
 		end
-		parts.checkPreset(ctx, where, "align", spec.align, { "start", "center", "end" })
+		local function requestedAlign(use: ComposeTypes.Use?): Overlay.Align
+			local value = ctx.read<<Overlay.Align?>>(spec.align, use)
+			if value == nil then
+				return "center"
+			end
+			assert(
+				value == "start" or value == "center" or value == "end",
+				"Facet UI.Dialog: align must be start, center or end"
+			)
+			return value
+		end
+		requestedWidth(nil)
+		requestedAlign(nil)
 		parts.checkPreset(ctx, where, "presentation", spec.presentation, { "automatic", "inset" })
 		local function requestedHeight(use: ComposeTypes.Use?): Overlay.DialogBodyHeight?
 			local value = ctx.read<<Overlay.DialogBodyHeight?>>(spec.bodyHeight, use)
@@ -232,6 +248,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 							spec.onPresentedChange ~= nil or (cell ~= nil and spec.closeButton ~= false),
 							if dynamicActions or initialActionCount > 0 then actionsInput else nil,
 							requestedHeight,
+							requestedWidth,
+							requestedAlign,
 							press,
 							propose
 						)

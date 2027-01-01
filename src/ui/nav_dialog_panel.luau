@@ -32,6 +32,8 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		canDismissDialog: boolean,
 		actionsInput: Types.Input<{ read [number]: Overlay.Action }?>?,
 		requestedHeight: (ComposeTypes.Use?) -> Overlay.DialogBodyHeight?,
+		requestedWidth: (ComposeTypes.Use?) -> Overlay.DialogWidth,
+		requestedAlign: (ComposeTypes.Use?) -> Overlay.Align,
 		press: (Overlay.Action) -> (),
 		propose: (boolean, Overlay.DialogDismissReason) -> boolean
 	): (Nav.PresencePhase?) -> Surface
@@ -54,7 +56,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		end
 		local function widthPx(use: ComposeTypes.Use): number
 			local limit = math.max(0, use(extent).X - 2 * margin(use))
-			local width: Overlay.DialogWidth = ctx.read<<Overlay.DialogWidth?>>(spec.width, use) or "automatic"
+			local width = requestedWidth(use)
 			if type(width) == "number" then
 				return math.min(width * use(metricScale), limit)
 			end
@@ -206,7 +208,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 		local group: parts.ActionGroup? = nil
 		if actionsInput ~= nil then
 			group = parts.actions(ctx, UI, actionsInput, spec.actionLayout, function(use: ComposeTypes.Use)
-				return widthPx(use) - 2 * margin(use)
+				return math.max(0, widthPx(use) - panelInset("left", use) - panelInset("right", use))
 			end, press, nil, "UI.Dialog", math.huge, true)
 			table.insert(regions, assert(group).frame)
 		end
@@ -317,7 +319,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, surfaces: Nav.Sur
 			})
 		end
 		local function side(use: ComposeTypes.Use): Overlay.Align
-			local align = ctx.read<<Overlay.Align?>>(spec.align, use) or "center"
+			local align = requestedAlign(use)
 			return if use(covering) then "center" else align
 		end
 		local function offset(use: ComposeTypes.Use): number

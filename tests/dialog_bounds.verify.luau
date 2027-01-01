@@ -318,4 +318,8 @@ return function(harness: Verify.Harness)
 			t:expect(w.get("Panel", "Frame").Size.X.Offset < 844):toBe(true)
 		end,
 	})
+
+	require("./dialog_bounds_values")(harness)
+
+	require("./dialog_page_back")(harness)
 end

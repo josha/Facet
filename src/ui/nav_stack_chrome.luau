@@ -5,6 +5,7 @@ local dragSession = require("./drag_session")
 local ComposeTypes = require("../vendor/compose/src/core")
 local parts = require("./overlay_parts")
 local adaptive = require("./adaptive")
+local pageBack = require("./nav_page_back")
 local ControlTypes = require("./control_types")
 local NavigationProps = require("./navigation_props")
 local pageLayers = require("./nav_page_layers")
@@ -151,11 +152,20 @@ local function back<P>(
 		local drag = dragSession(ctx)
 		root:SetAttribute("FacetNavigationStack", true)
 		local nesting = Compose.cell(depth)
-		local _, context = ctx.action(root, "NavigationBack", { "Escape", "ButtonB" }, function(use: ComposeTypes.Use)
+		local function enabled(use: ComposeTypes.Use): boolean
 			return use(drag.state) == nil
 				and #use(spec.path) > 0
 				and (use(nesting) == 0 or surfaces.within(use(selectedObject), root))
-		end, pop, { priority = 1000 + depth })
+		end
+		pageBack.offer(ctx, root, enabled, pop)
+		local _, context = ctx.action(
+			root,
+			"NavigationBack",
+			{ "Escape", "ButtonB" },
+			enabled,
+			pop,
+			{ priority = 1000 + depth }
+		)
 		layers.nest(root, context, function(count: number)
 			nesting:set(count)
 		end)

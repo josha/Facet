@@ -29,13 +29,15 @@ see the context around a modal form, including on a short landscape screen.
 Start and end move the panel to that side of the layer, the theme's `space.xl`
 from its edge, and hang it from the top margin, so its top edge stays still
 when its height changes. Use them when the player must see something beside the panel. A
-panel that covers the safe area ignores `align`.
+panel that covers the safe area ignores `align`. When the layer is too narrow
+for that margin, the panel stays in the middle.
 
 `width` accepts a finite positive number in logical units, scaled as
 `bodyHeight` is, or the `automatic`, `narrow` and `wide` presets. For a bounded body,
 automatic width uses the wide preset at the wide size class and the automatic
 preset otherwise. The size class uses the layer width divided by the active
-metric scale. Every preset is capped by the layer width less the outer margins.
+metric scale. Every width is capped by the layer width less the outer margins.
+A readable `width` or `align` that gives `nil` takes the default.
 Unbounded confirmations keep their existing automatic width.
 
 Derive the host theme with `themes.forResolution(base, displayWidth, displayHeight)`
@@ -54,6 +56,7 @@ ScreenGui. The example's 420-unit preferred body height is an assumption for
 this small preferences form.
 
 Both sizing modes keep native navigation, modal focus and dismissal. A child
-page owns Back. The root page has no Back. Closing returns focus to the opener.
+page owns Back: Escape and the gamepad B button leave the page first, and close
+the Dialog at the root page. The root page has no Back. Closing returns focus to the opener.
 If the opener disappears and a new destination already has focus, dismissal
 keeps that selection.

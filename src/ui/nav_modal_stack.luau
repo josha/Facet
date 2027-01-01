@@ -6,6 +6,7 @@ local surfaceKit = require("./nav_surface_kit")
 local glass = require("./glass")
 local gameplayHold = require("./gameplay_hold")
 local entryUpgrade = require("./entry_upgrade")
+local pageBack = require("./nav_page_back")
 
 export type Modal = (() -> GuiObject, (string?) -> (), Nav.ModalOptions?) -> Frame
 
@@ -315,14 +316,11 @@ return function(ctx: Types.Context, kit: surfaceKit.Kit): Modal
 				end
 			end)
 		end
-		ctx.action(
-			root,
-			"ModalBack",
-			{ E.KeyCode.Escape, E.KeyCode.ButtonB },
-			true,
-			back,
-			{ priority = spec.priority or 2000 }
-		)
+		ctx.action(root, "ModalBack", { E.KeyCode.Escape, E.KeyCode.ButtonB }, true, function()
+			if not pageBack.take(ctx, root) then
+				back()
+			end
+		end, { priority = spec.priority or 2000 })
 		if gui and spec.entry then
 			entryUpgrade(ctx, {
 				gui = gui,

@@ -14,7 +14,8 @@ Dialog.title option values and behavior.
   so the longest label decides. The actions of an Alert, a Dialog and a Sheet
   also stack on a ten-foot screen (`ctx.tenFoot()`) or at the `Larger` and
   `Largest` preferred text sizes, each full width.
-- `width`: `automatic`, `narrow` or `wide`.
+- `width`: `automatic`, `narrow`, `wide` or a number. `align`: `start`, `center`
+  or `end`. See [bounded sizing](Dialog.sizing.md).
 - `contentSelectable`: `true` (the default) makes an overflowing body one
   selectable stop. With the selection on it, Up and Down scroll the body. At
   each end the selection moves on.
