@@ -27,11 +27,8 @@ Text.textRole option values and behavior.
   the row. Two wrapped texts share the shortage. A wrapped text with its own
   `UI.fill()` keeps the full-width default and fills the room. In a parent
   that hugs its width, a wrapped text is as wide as its line, up to 320
-  pixels, and wraps past that. `wrap` can be bound: the text changes its
-  sizing when it starts or stops wrapping. Explicit native
-  `Size` and `AutomaticSize` take precedence, also when they change after the
-  mount. Facet can hold `AutomaticSize` at `None` while the engine wraps the
-  text differently. Setting `None` again during that hold changes nothing. Fitted text keeps its fitting
+  pixels, and wraps past that. Explicit native
+  `Size` and `AutomaticSize` take precedence, also when set after the mount. Fitted text keeps its fitting
   defaults. A native `TextWrapped = false` overrides `wrap = true`.
 - A wrapped text with automatic height measures its lines with
   `TextService:GetTextBoundsAsync` at its styled font, size and line height,
