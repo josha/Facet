@@ -272,7 +272,7 @@ return function(ctx: Types.Context, UI: ControlTypes.Controls, shared: MediaShar
 		if not lines and not cut and not fit and spec.Size == nil and spec.AutomaticSize == nil then
 			hugText(label, {
 				canFit = canFit,
-				wrapped = spec.TextWrapped == true or (spec.TextWrapped == nil and spec.wrap == true),
+				wraps = spec.wrap ~= nil or spec.TextWrapped ~= nil,
 				placed = spec.Position ~= nil or spec.AnchorPoint ~= nil,
 				aligned = spec.textAlign ~= nil,
 			})

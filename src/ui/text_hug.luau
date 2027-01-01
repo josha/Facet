@@ -4,12 +4,14 @@ local ComposeTypes = require("../vendor/compose/src/core")
 local textChanges = require("./text_changes")
 local textMeasure = require("./text_measure")
 local textFit = require("./text_fit")
+local textLayout = require("./text_layout")
 
 local LOOSE_MEASURE = 320
 
-export type Options = { canFit: boolean, wrapped: boolean, placed: boolean, aligned: boolean }
+export type Options = { canFit: boolean, wraps: boolean, placed: boolean, aligned: boolean }
 
 type Wrap = {
+	owner: ComposeTypes.Owner?,
 	parentWatch: RBXScriptConnection?,
 	watched: Instance?,
 	cleaned: boolean?,
@@ -21,6 +23,7 @@ type Hug = {
 	label: TextLabel,
 	owner: ComposeTypes.Owner?,
 	canFit: boolean,
+	wraps: boolean,
 	placed: boolean,
 	aligned: boolean,
 	size: UDim2,
@@ -55,6 +58,44 @@ return function(ctx: Types.Context): (label: TextLabel, options: Options) -> ()
 		return if owner ~= nil then Compose.withOwner(owner, body) else body()
 	end
 
+	local function wrapOwner(self: Hug, wrap: Wrap): ComposeTypes.Owner?
+		if wrap.owner == nil and self.owner ~= nil then
+			wrap.owner = Compose.owner.createChild(self.owner)
+		end
+		return wrap.owner
+	end
+
+	local function fitTo(self: Hug, scale: number)
+		textFit.apply(self.label, scale, function(): UIScale
+			return within(self.owner, function(): UIScale
+				return Host.UIScale { Name = "TextFit" }
+			end)
+		end)
+	end
+
+	local function followWrapping(self: Hug)
+		local wrap = self.wrap
+		if not self.wraps or self.label.TextWrapped == (wrap ~= nil) then
+			return
+		end
+		if wrap == nil then
+			self.wrap = {}
+			if self.scaled then
+				self.scaled, self.settled = false, nil
+				fitTo(self, 1)
+			end
+			return
+		end
+		self.wrap = nil
+		unwatchParent(wrap)
+		if wrap.bend then
+			wrap.bend.Parent = nil
+		end
+		if wrap.owner then
+			Compose.owner.dispose(wrap.owner)
+		end
+	end
+
 	local function evaluateFit(self: Hug)
 		local label = self.label
 		if not self.filling or label.Parent == nil then
@@ -83,11 +124,7 @@ return function(ctx: Types.Context): (label: TextLabel, options: Options) -> ()
 		if inset then
 			width += inset.PaddingLeft.Offset + inset.PaddingRight.Offset
 		end
-		textFit.apply(label, textFit.target(ctx, label, room, width), function(): UIScale
-			return within(self.owner, function(): UIScale
-				return Host.UIScale { Name = "TextFit" }
-			end)
-		end)
+		fitTo(self, textFit.target(ctx, label, room, width))
 		local scale = textFit.current(label)
 		self.scaled = scale < 1
 		if self.filling and label.Size == self.size then
@@ -99,7 +136,7 @@ return function(ctx: Types.Context): (label: TextLabel, options: Options) -> ()
 	local function watchParent(self: Hug, wrap: Wrap, parent: Instance)
 		unwatchParent(wrap)
 		wrap.watched = parent
-		local owner = self.owner
+		local owner = wrapOwner(self, wrap)
 		if not wrap.cleaned and owner ~= nil then
 			wrap.cleaned = true
 			Compose.withOwner(owner, function()
@@ -119,7 +156,7 @@ return function(ctx: Types.Context): (label: TextLabel, options: Options) -> ()
 		if bends and not own then
 			local item = wrap.bend
 			if item == nil then
-				item = within(self.owner, function(): UIFlexItem
+				item = within(wrapOwner(self, wrap), function(): UIFlexItem
 					return Host.UIFlexItem { Name = "Bend", FlexMode = E.UIFlexMode.Shrink }
 				end)
 				wrap.bend = item
@@ -131,7 +168,7 @@ return function(ctx: Types.Context): (label: TextLabel, options: Options) -> ()
 	end
 
 	local function measureLoose(self: Hug, wrap: Wrap): number
-		local owner = self.owner
+		local owner = wrapOwner(self, wrap)
 		if wrap.natural == nil and owner ~= nil then
 			Compose.withOwner(owner, function()
 				local bounds = textMeasure.natural(ctx, self.label)
@@ -154,9 +191,11 @@ return function(ctx: Types.Context): (label: TextLabel, options: Options) -> ()
 		if not self.active then
 			return
 		end
-		local label, wrap = self.label, self.wrap
-		local heldByHeightFloor = label.AutomaticSize == E.AutomaticSize.None
-		if label.Size ~= self.size or label.AutomaticSize ~= self.mode and not heldByHeightFloor then
+		local label = self.label
+		if
+			label.Size ~= self.size
+			or (label.AutomaticSize ~= self.mode and not textLayout.holdsMode(label, self.mode))
+		then
 			self.active = false
 			local stop = self.stop
 			if not self.canFit and stop then
@@ -165,6 +204,8 @@ return function(ctx: Types.Context): (label: TextLabel, options: Options) -> ()
 			end
 			return
 		end
+		followWrapping(self)
+		local wrap = self.wrap
 		local parent = label.Parent
 		local automatic = if parent and parent:IsA("GuiObject") then parent.AutomaticSize else nil
 		local frame = automatic ~= nil
@@ -235,7 +276,7 @@ return function(ctx: Types.Context): (label: TextLabel, options: Options) -> ()
 	end
 
 	local function changed(self: Hug, property: string)
-		if property == "Parent" then
+		if property == "Parent" or property == "TextWrapped" then
 			hug(self)
 		elseif
 			property ~= "TextFits"
@@ -245,7 +286,7 @@ return function(ctx: Types.Context): (label: TextLabel, options: Options) -> ()
 		then
 			return
 		end
-		if self.canFit and self.filling then
+		if self.canFit and self.filling and self.wrap == nil then
 			local run = self.schedule
 			if run == nil then
 				run = within(self.owner, function(): () -> ()
@@ -264,6 +305,7 @@ return function(ctx: Types.Context): (label: TextLabel, options: Options) -> ()
 			label = label,
 			owner = Compose.currentOwner(),
 			canFit = options.canFit,
+			wraps = options.wraps,
 			placed = options.placed,
 			aligned = options.aligned,
 			size = label.Size,
@@ -272,9 +314,6 @@ return function(ctx: Types.Context): (label: TextLabel, options: Options) -> ()
 			scaled = false,
 			filling = true,
 		}
-		if options.wrapped then
-			self.wrap = {}
-		end
 		self.stop = textChanges(ctx, label, function(property: string)
 			changed(self, property)
 		end)
