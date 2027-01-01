@@ -105,9 +105,15 @@ return function(harness: Verify.Harness)
 				w.engine.environment.poke(btn(w, id), "TextBounds", Vector2.new(110, 20))
 			end
 			local direction = w.Enum.FillDirection
-			for _, step in { { 320, direction.Vertical }, { 340, direction.Horizontal }, { 339, direction.Vertical } } do
-				width:set(step[1] :: number)
-				t:expect(listOf(w).FillDirection):toBe(step[2])
+			for _, step in
+				{
+					{ width = 320, runs = direction.Vertical },
+					{ width = 340, runs = direction.Horizontal },
+					{ width = 339, runs = direction.Vertical },
+				}
+			do
+				width:set(step.width)
+				t:expect(listOf(w).FillDirection):toBe(step.runs)
 			end
 		end,
 	})
